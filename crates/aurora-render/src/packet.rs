@@ -126,9 +126,6 @@ pub(crate) struct FramePacket {
     pub params: FrameParams,
     pub lists: DrawLists,
     pub ui: Option<EguiFrame>,
-    /// The windows of the interface outside the viewer's (outside.rs):
-    /// opened, closed, and those to draw after this frame.
-    pub outside: crate::outside::Packet,
     pub surface: SurfaceState,
     pub settings: RenderSettings,
     /// Pixel whose depth to read back (hover; answered a few frames later).
@@ -192,8 +189,6 @@ pub(crate) struct FrameResult {
     /// The sea grid's shore maps made since the last result
     /// (`DrawLists::water_shore`).
     pub shore_maps: Vec<crate::water_shore::ShoreMap>,
-    /// What became of the windows outside since the last result.
-    pub outside: Vec<crate::OutsideEvent>,
     /// The ray tracer that drew this frame (`RtShadows::made`), 0 without
     /// one: turned off, or still being made.
     pub rt: u32,

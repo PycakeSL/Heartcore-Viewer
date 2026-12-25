@@ -895,7 +895,6 @@ impl ChatUi {
             }
             NearbyChatShortcut::CloseDocked => {
                 *conversations_open = false;
-                super::widgets::closed_by_user(ctx, "conversations");
             }
         }
     }
@@ -4518,14 +4517,7 @@ pub fn show(
     open: &mut bool,
 ) -> Vec<ConvAction> {
     let enlarged = st.previews.enlarged();
-    // outside, the window's own keys close the picture (in its body, below);
-    // its Ctrl+W comes back here as the window's close key, for the picture
-    // before the window
-    if super::widgets::floater_outside(ctx, egui::Id::unique("conversations")) {
-        st.previews.lightbox_close_key_outside(ctx);
-    } else {
-        st.previews.lightbox_keys(ctx);
-    }
+    st.previews.lightbox_keys(ctx);
     st.reorder.begin(ctx, world);
     // what the thumbnails' menus asked, drawn with the bars before
     let mut actions = std::mem::take(&mut st.thumbnails.actions);
@@ -4661,14 +4653,6 @@ pub fn show(
     let image_bounds = floater.show(ctx, p, open, |ui| {
         let focus_before = focus_before_body(ui);
         let bounds = ui.available_rect_before_wrap().intersect(ui.clip_rect());
-        // In its window outside the viewer's, the enlarged picture is drawn
-        // and closed there: drawn by the viewer's pass, it showed in the
-        // viewer's window (behind a game in gaming mode) while the body
-        // below stayed disabled, grey and deaf (#5034).
-        let outside = ui.ctx().viewport_id() != egui::ViewportId::ROOT;
-        if outside {
-            st.previews.lightbox_keys(ui.ctx());
-        }
         if enlarged {
             ui.disable();
         }
@@ -4691,10 +4675,7 @@ pub fn show(
             if !st.contacts && !minimized {
                 press_focuses_field(ui, focus_before, egui::Id::unique(("conv_input", st.selected)));
             }
-            if outside {
-                st.previews.lightbox(ui.ctx(), p, Some(bounds));
-            }
-            return (bounds, outside);
+            return bounds;
         }
         let h = (ui.available_height() - 6.0).max(140.0);
         ui.horizontal_top(|ui| {
@@ -4844,17 +4825,11 @@ pub fn show(
         if !st.contacts && !minimized {
             press_focuses_field(ui, focus_before, egui::Id::unique(("conv_input", st.selected)));
         }
-        if outside {
-            st.previews.lightbox(ui.ctx(), p, Some(bounds));
-        }
-        (bounds, outside)
+        bounds
     });
     docking::target(ctx, *open && !minimized && image_bounds.is_some());
-    // (drawn outside above; closed when the window was not drawn)
-    if !image_bounds.is_some_and(|(_, outside)| outside) {
-        st.previews
-            .lightbox(ctx, p, image_bounds.map(|(bounds, _)| bounds).filter(|_| *open));
-    }
+    // (closed when the window was not drawn)
+    st.previews.lightbox(ctx, p, image_bounds.filter(|_| *open));
     if tear_off {
         actions.push(ConvAction::Contacts(super::contacts::ContactsAction::ToggleTornOff));
     }
@@ -6847,11 +6822,6 @@ mod tests {
             interface.set_immersive(&ctx);
             frame(true, true);
             interface.set_hidden(&ctx, false);
-            let window = egui::Id::unique(id.as_str());
-            crate::outside::want(&ctx, window, true);
-            crate::outside::set_native(&ctx, window, true);
-            let _ = interface.follow_mouselook(&ctx, true, false);
-            assert!(nearby_chat_shown(&ctx, &st, !detached), "outside chat remains visible");
         }
     }
 

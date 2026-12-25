@@ -119,11 +119,6 @@ struct Window {
 #[derive(Default)]
 pub(crate) struct Popped {
     windows: Vec<Window>,
-    /// The floaters of the windows put away, docked back or closed with
-    /// their conversation since the last frame: like any window the user
-    /// closes, they open inside the next time (`widgets::closed_by_user`,
-    /// in [`show`]).
-    let_go: Vec<String>,
 }
 
 impl Popped {
@@ -247,9 +242,6 @@ impl Popped {
             Some(w) => {
                 w.hidden = hidden;
                 w.raise |= !hidden;
-                if hidden {
-                    self.let_go.push(w.floater.clone());
-                }
                 true
             }
             None => false,
@@ -262,7 +254,7 @@ impl Popped {
         let Some(at) = self.windows.iter().position(|w| w.conversation == conversation) else {
             return false;
         };
-        self.let_go.push(self.windows.remove(at).floater);
+        self.windows.remove(at);
         true
     }
 }
@@ -330,9 +322,7 @@ pub(super) fn claim_picker(ctx: &egui::Context) -> bool {
 /// and the Legacy Viewer's emoji picker, an `auto_close` floater
 /// (LLFloater::goneFromFront, indra/llui/llfloater.cpp, originally LGPL
 /// 2.1): a mouse button going down anywhere else, a drag and a right click
-/// included, or the focus going to another window of the viewer, whose
-/// pointer this window never sees (`outside::focus_went_elsewhere`). On
-/// the pass it first shows, only a press after the click that opened it
+/// included. On the pass it first shows, only a press after the click that opened it
 /// counts. Not a left press on `buttons` (its own and the other picker's,
 /// which open or close it on their click; a right press there opens the
 /// button's menu, away from this picker), nor a press on a menu open over
@@ -358,17 +348,11 @@ pub(super) fn pressed_away(ctx: &egui::Context, picker: &egui::Response, buttons
 fn landed_away(ctx: &egui::Context, picker: &egui::Response, buttons: &[egui::Rect]) -> bool {
     let id = picker.id.with("pressed_away_pass");
     let pass = ctx.cumulative_pass_nr_for(egui::ViewportId::ROOT);
-    let focus = crate::outside::focused_window(ctx);
     let seen = ctx.data_mut(|d| {
-        let last = d.get_temp::<(u64, Option<egui::ViewportId>)>(id);
-        d.insert_temp(id, (pass, focus));
-        last.filter(|(last, _)| last + 1 == pass)
+        let last = d.get_temp::<u64>(id);
+        d.insert_temp(id, pass);
+        last.is_some_and(|last| last + 1 == pass)
     });
-    if let Some((_, was)) = seen
-        && crate::outside::focus_went_elsewhere(ctx.viewport_id(), was, focus)
-    {
-        return true;
-    }
     // each press's own position: a release in the same pass (a quick tap, a
     // slow frame) has already cleared `PointerState::press_origin`, and a
     // slow frame may hold a press in the picker and then one away
@@ -383,9 +367,10 @@ fn landed_away(ctx: &egui::Context, picker: &egui::Response, buttons: &[egui::Re
     });
     // on the pass it first shows, the click that opened it ends with the
     // first release, and a press after it (a slow frame) is a press away
-    let from = match seen {
-        Some(_) => 0,
-        None => events.iter().position(|e| !e.2).map_or(events.len(), |i| i + 1),
+    let from = if seen {
+        0
+    } else {
+        events.iter().position(|e| !e.2).map_or(events.len(), |i| i + 1)
     };
     let mut presses = events[from..].iter().filter(|e| e.2).map(|&(pos, button, _)| (pos, button));
     presses.any(|(pos, button)| match ctx.layer_id_at(pos) {
@@ -515,9 +500,6 @@ pub(super) fn show(ctx: &egui::Context, env: Env, world: &mut World, st: &mut Ch
         gestures,
         style,
     } = env;
-    for floater in st.popped.let_go.drain(..) {
-        crate::ui::widgets::closed_by_user(ctx, &floater);
-    }
     let sessions: HashMap<Uuid, usize> = st.reorder.sessions(world).into_iter().collect();
     st.popped
         .windows
@@ -972,29 +954,6 @@ mod tests {
         for _ in 0..4 {
             frames.run(Vec::new(), |ui| kit.show(ui.ctx(), &p));
         }
-    }
-
-    /// A chat's window put away or docked back opens inside the next time;
-    /// the ones left alone stay outside.
-    #[test]
-    fn a_chat_window_outside_put_away_or_docked_opens_inside_the_next_time() {
-        let p = crate::theme::Theme::default().palette();
-        let (mut kit, mut frames) = docking_fixture(ChatStyle::Aurora, 1.0);
-        let ctx = frames.ctx.clone();
-        let window = egui::Id::unique(floater_id(Some(JANE)));
-        crate::outside::want(&ctx, window, true);
-        frames.run(Vec::new(), |ui| kit.show(ui.ctx(), &p));
-        assert!(crate::outside::wanted(&ctx, window));
-        assert!(kit.st.popped.set_hidden(Some(JANE), true));
-        frames.run(Vec::new(), |ui| kit.show(ui.ctx(), &p));
-        assert!(!crate::outside::wanted(&ctx, window));
-        assert!(kit.st.popped.set_hidden(Some(JANE), false));
-        crate::outside::want(&ctx, window, true);
-        frames.run(Vec::new(), |ui| kit.show(ui.ctx(), &p));
-        assert!(crate::outside::wanted(&ctx, window));
-        assert!(kit.st.popped.remove(Some(JANE)));
-        frames.run(Vec::new(), |ui| kit.show(ui.ctx(), &p));
-        assert!(!crate::outside::wanted(&ctx, window));
     }
 
     #[test]
@@ -1749,9 +1708,5 @@ mod tests {
         let on_text_menu = primary(TEXT_MENU + egui::vec2(10.0, 8.0));
         assert!(!after_with(on_text_menu.clone(), false, true), "a press on the field's menu");
         assert!(after(on_text_menu, false), "where the field's menu was, closed");
-        let ctx = egui::Context::default();
-        assert!(!pass(&ctx, Vec::new(), false));
-        crate::outside::focus_for_test(&ctx, Some(egui::Id::unique("people")));
-        assert!(pass(&ctx, Vec::new(), false), "the focus in another window of the viewer");
     }
 }

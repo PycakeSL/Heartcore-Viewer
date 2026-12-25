@@ -56,13 +56,6 @@
 //! window last used, and leaves what appeared on its own until it is used
 //! (feedback board post 1059). Firestorm's permission questions are toasts
 //! Close Window never closes.
-//!
-//! A window in its window outside the viewer's (outside.rs) is the front
-//! one when the keyboard is in it: the keys pressed there are its own
-//! ([`pressed_outside`]) and close it, or every window, at the next frame
-//! of the interface. Pressed in the viewer's window, Ctrl+W stays the
-//! front window's inside. Not in the Legacy Viewer, whose floaters stay
-//! inside its window.
 
 use crate::keybinds::{Input, Mods};
 use egui::{Id, Order};
@@ -102,9 +95,6 @@ struct State {
     prompts: Vec<(Id, u64, u64)>,
     target: Option<(Id, u64)>,
     all: bool,
-    /// Pressed in a window outside the viewer's, for the next frame: that
-    /// window to close, or every window (`None`), with the frame.
-    outside: Option<(Option<Id>, u64)>,
     /// When the user last brought each window or prompt forward: opened
     /// it (a window that appeared just after their click or shortcut) or
     /// pressed in it. One that appeared on its own is absent until pressed
@@ -283,17 +273,11 @@ pub fn begin(ctx: &egui::Context) {
             .collect()
     });
     state.raised(&windows, ctx.input(|i| i.time));
-    let outside = state.outside.take().filter(|(_, at)| at + 1 >= frame);
     // held down, it closes once, not on each repeat
     if ctx.memory(|m| m.top_modal_layer()).is_none() {
         let shift = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
         let any = !state.shown.is_empty() || !state.extra.is_empty() || !state.prompts.is_empty();
-        if let Some((asked, _)) = outside {
-            match asked {
-                Some(id) => state.target = Some((id, frame)),
-                None => state.all = any,
-            }
-        } else if pressed_alone(ctx, egui::Key::W, shift) && any {
+        if pressed_alone(ctx, egui::Key::W, shift) && any {
             ctx.input_mut(|i| i.consume_key(shift, egui::Key::W));
             state.all = true;
         } else if pressed_alone(ctx, egui::Key::W, egui::Modifiers::COMMAND) {
@@ -373,27 +357,6 @@ fn is_function_key(key: egui::Key) -> bool {
         key,
         F1 | F2 | F3 | F4 | F5 | F6 | F7 | F8 | F9 | F10 | F11 | F12 | F13 | F14 | F15 | F16 | F17 | F18 | F19 | F20
     )
-}
-
-/// In the pass of the window `id` outside the viewer's, before its fields
-/// read their keys: Ctrl+W pressed there closes that window, the one with
-/// the keyboard, and Ctrl+Shift+W every window, at the next frame of the
-/// interface ([`begin`]), where what answers the key first still does
-/// (Conversations closes its conversation shown). The key is taken: a field
-/// there does not erase a word with it.
-pub fn pressed_outside(ctx: &egui::Context, id: Id) {
-    let shift = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
-    let asked = if pressed_alone(ctx, egui::Key::W, shift) {
-        ctx.input_mut(|i| i.consume_key(shift, egui::Key::W));
-        None
-    } else if pressed_alone(ctx, egui::Key::W, egui::Modifiers::COMMAND) {
-        ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::W));
-        Some(id)
-    } else {
-        return;
-    };
-    let frame = ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT);
-    ctx.data_mut(|d| d.get_temp_mut_or_default::<State>(state_id()).outside = Some((asked, frame)));
 }
 
 /// Ctrl+Shift+W is closing every window this frame. Conversations uses it

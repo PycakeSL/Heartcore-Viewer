@@ -336,68 +336,6 @@ fn a_field_without_spelling_has_no_suggestions() {
     assert!(b.menu.open.as_ref().expect("opened").spell.is_none());
 }
 
-#[test]
-fn a_detached_field_applies_its_spelling_suggestion() {
-    crate::spelling::tests::ready();
-    let ctx = Context::default();
-    let theme = crate::theme::Theme::default();
-    theme.apply(&ctx, 1.0);
-    let palette = theme.palette();
-    let mut menu = TextMenu::default();
-    let mut text = String::from("Hello wrold");
-    let focused = std::cell::Cell::new(true);
-    let mut frame = |events: Vec<Event>| {
-        let mut input = RawInput {
-            viewport_id: egui::ViewportId::from_hash_of("detached chat"),
-            screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(500.0, 400.0))),
-            focused: focused.get(),
-            events,
-            ..Default::default()
-        };
-        input.viewports.entry(input.viewport_id).or_default();
-        let mut word = Pos2::ZERO;
-        let output = crate::ui::login::test_output(ctx.run_ui(input, |ui| {
-            menu.outside(ui, &palette, |ui| {
-                let mut out = egui::TextEdit::singleline(&mut text).id(Id::unique(FIELD)).show(ui);
-                word = out.galley_pos + out.galley.pos_from_cursor(CCursor::new(8)).center().to_vec2();
-                crate::ui::spelling::field(ui, &palette, &mut out, &mut text, false);
-            });
-        }));
-        let suggestion = output.shapes.iter().find_map(|shape| match &shape.shape {
-            egui::Shape::Text(label) if label.galley.job.text == "world" => Some(label.visual_bounding_rect().center()),
-            _ => None,
-        });
-        (word, suggestion)
-    };
-    let press = |pos, button, pressed| Event::PointerButton {
-        pos,
-        button,
-        pressed,
-        modifiers: Modifiers::NONE,
-    };
-    let (word, _) = frame(vec![]);
-    frame(vec![Event::PointerMoved(word), press(word, PointerButton::Primary, true)]);
-    frame(vec![press(word, PointerButton::Primary, false)]);
-    frame(vec![Event::PointerMoved(word), press(word, PointerButton::Secondary, true)]);
-    frame(vec![press(word, PointerButton::Secondary, false)]);
-    let started = std::time::Instant::now();
-    let suggestion = loop {
-        if let (_, Some(pos)) = frame(vec![]) {
-            break pos;
-        }
-        assert!(started.elapsed().as_secs() < 30, "the detached menu offers world");
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    };
-    frame(vec![
-        Event::PointerMoved(suggestion),
-        press(suggestion, PointerButton::Primary, true),
-    ]);
-    frame(vec![press(suggestion, PointerButton::Primary, false)]);
-    focused.set(false);
-    frame(vec![]);
-    assert_eq!(text, "Hello world");
-}
-
 /// The chat bar's field has the menu too when the bars have a scale of their
 /// own, where the field is shown.
 #[test]

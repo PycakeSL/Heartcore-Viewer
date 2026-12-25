@@ -11,7 +11,7 @@
 // See NOTICE.md.
 
 use super::*;
-use crate::ui::layout::{EDGE_GRIP, Edges, keep_title_in};
+use crate::ui::layout::{EDGE_GRIP, keep_title_in};
 
 struct Fixture {
     ctx: egui::Context,
@@ -259,48 +259,6 @@ fn toggling_a_minimized_floater_expands_it_and_a_shown_one_closes() {
     assert!(!f.open, "a window shown closes");
 }
 
-/// The button that sends a window outside the viewer is rare and easy to hit
-/// by mistake next to minimize: a gap separates them, and the minimized bar
-/// does not show it (it opens at full size anyway). A compact view goes
-/// outside as it is and keeps it.
-#[test]
-fn the_outside_button_has_a_gap_from_minimize_and_is_hidden_on_the_bar() {
-    let rect = |f: &Fixture, name: &str| {
-        f.ctx
-            .data(|d| d.get_temp::<egui::Rect>(egui::Id::unique((name, "collapse_fixture"))))
-    };
-    for compact in [None, Some(220.0)] {
-        let mut f = Fixture::new(false);
-        f.compact = compact;
-        for _ in 0..4 {
-            f.show(vec![]);
-        }
-        let (minimize, outside) = (
-            rect(&f, "floater_minimize").expect("minimize button"),
-            rect(&f, "floater_outside").expect("outside button"),
-        );
-        assert!(
-            minimize.left() - outside.right() >= OUTSIDE_GAP,
-            "a gap between minimize and outside ({compact:?})"
-        );
-        f.show(vec![egui::Event::PointerMoved(minimize.center())]);
-        f.button(minimize.center(), true);
-        f.button(minimize.center(), false);
-        assert!(floater_minimized(&f.ctx, "collapse_fixture"), "{compact:?}");
-        f.ctx
-            .data_mut(|d| d.remove::<egui::Rect>(egui::Id::unique(("floater_outside", "collapse_fixture"))));
-        for _ in 0..4 {
-            f.show(vec![]);
-        }
-        let shown = rect(&f, "floater_outside").is_some();
-        if compact.is_some() {
-            assert!(shown, "a compact view keeps the outside button");
-        } else {
-            assert!(!shown, "no outside button on the minimized bar");
-        }
-    }
-}
-
 /// A button that widens or narrows the window does nothing visible on the
 /// minimized bar (the window stays minimized): the bar and its right-click
 /// menu leave it out, as they leave out help and reset; the window's other
@@ -339,17 +297,10 @@ fn the_minimized_bar_leaves_the_size_buttons_out() {
     let floater = Floater::new("menu_fixture", "Window title", egui::pos2(0.0, 0.0), egui::vec2(440.0, 300.0))
         .size_action("arrows-minimize", "Compact view", &mut narrow)
         .action("file-export", "Export", &mut export);
-    let listed = |minimized, compact, outside| -> Vec<usize> {
-        floater
-            .menu_window(minimized, compact, outside)
-            .actions
-            .iter()
-            .map(|a| a.0)
-            .collect()
-    };
-    assert_eq!(listed(false, false, false), [0, 1]);
-    assert_eq!(listed(true, false, false), [1], "the bar's menu");
-    assert_eq!(listed(true, true, false), [0, 1], "a compact view's menu");
+    let listed = |minimized, compact| -> Vec<usize> { floater.menu_window(minimized, compact).actions.iter().map(|a| a.0).collect() };
+    assert_eq!(listed(false, false), [0, 1]);
+    assert_eq!(listed(true, false), [1], "the bar's menu");
+    assert_eq!(listed(true, true), [0, 1], "a compact view's menu");
 }
 
 /// The toolbar button of a window the app opens itself (issue #2143):
@@ -521,26 +472,15 @@ fn room() -> egui::Rect {
 #[test]
 fn title_bar_positions_are_kept_in_the_room() {
     let area = egui::Rect::from_min_max(egui::pos2(0.0, 30.0), egui::pos2(1280.0, 860.0));
-    let all = Edges::default();
-    let open = Edges {
-        left: false,
-        right: false,
-        bottom: false,
-    };
-    let keep = |x, y, edges| keep_title_in(area, egui::pos2(x, y), egui::vec2(440.0, 300.0), edges);
+    let keep = |x, y| keep_title_in(area, egui::pos2(x, y), egui::vec2(440.0, 300.0));
     // well inside: untouched
-    assert_eq!(keep(300.0, 200.0, all), egui::pos2(300.0, 200.0));
-    // by default the whole window comes back in
-    assert_eq!(keep(300.0, -700.0, all).y, 30.0);
-    assert_eq!(keep(300.0, 5000.0, all).y, 860.0 - 300.0);
-    assert_eq!(keep(5000.0, 200.0, all).x, 1280.0 - 440.0);
-    assert_eq!(keep(-5000.0, 200.0, all).x, 0.0);
-    // edges let open: a strip of it to grab stays in, as a Firestorm
-    // floater, never above the top
-    assert_eq!(keep(300.0, -700.0, open).y, 30.0);
-    assert_eq!(keep(300.0, 5000.0, open).y, 860.0 - EDGE_GRIP);
-    assert_eq!(keep(5000.0, 200.0, open).x, 1280.0 - EDGE_GRIP);
-    assert_eq!(keep(-5000.0, 200.0, open).x, -(440.0 - EDGE_GRIP));
+    assert_eq!(keep(300.0, 200.0), egui::pos2(300.0, 200.0));
+    // a strip of it to grab stays in, as a Firestorm floater, never above
+    // the top
+    assert_eq!(keep(300.0, -700.0).y, 30.0);
+    assert_eq!(keep(300.0, 5000.0).y, 860.0 - EDGE_GRIP);
+    assert_eq!(keep(5000.0, 200.0).x, 1280.0 - EDGE_GRIP);
+    assert_eq!(keep(-5000.0, 200.0).x, -(440.0 - EDGE_GRIP));
     // a default place is brought back whole when the window fits
     assert_eq!(
         fit_in(area, egui::pos2(1100.0, 700.0), egui::vec2(440.0, 300.0)),

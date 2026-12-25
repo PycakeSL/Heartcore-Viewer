@@ -20,7 +20,7 @@
 //! the log and to the bug reports, since what the driver and the compositor
 //! do with it depends on the screen under the window (variable refresh rate,
 //! screens of different rates). Every configuration of the surface goes
-//! through [`configure`], which counts the swapchain recreations for the
+//! through [`configure_main`], which counts the swapchain recreations for the
 //! crash reports.
 
 use std::collections::VecDeque;
@@ -30,7 +30,7 @@ use std::time::{Duration, Instant};
 
 use wgpu::PresentMode;
 
-use crate::outside::{NoImage, NoImages};
+use crate::surface_image::{NoImage, NoImages};
 
 /// Mode to configure the surface with, among those the surface supports.
 ///
@@ -42,17 +42,11 @@ use crate::outside::{NoImage, NoImages};
 ///   direct presentation ([`choose_for`]).
 ///
 /// `forced` (AURORA_PRESENT_MODE) wins when the surface supports it.
-pub(crate) fn choose(supported: &[PresentMode], vsync: bool, forced: Option<PresentMode>) -> PresentMode {
-    choose_for(supported, vsync, false, forced)
-}
-
-/// [`choose`] for the viewer's window: `Immediate` first for direct
-/// presentation too (`direct`, [`VsyncFirst`]).
 pub(crate) fn choose_for(supported: &[PresentMode], vsync: bool, direct: bool, forced: Option<PresentMode>) -> PresentMode {
     choose_with(supported, vsync, forced, direct || crate::dlss::hooks_swapchains())
 }
 
-/// [`choose`], with `Immediate` before `Mailbox` or not (`immediate`:
+/// [`choose_for`], with `Immediate` before `Mailbox` or not (`immediate`:
 /// Streamline's hooks on the swapchains, or direct presentation).
 fn choose_with(supported: &[PresentMode], vsync: bool, forced: Option<PresentMode>, immediate: bool) -> PresentMode {
     let has = |m: PresentMode| supported.contains(&m);
@@ -317,7 +311,7 @@ impl WindowHandles {
     }
 }
 
-/// Swapchain recreations since the start (every `configure` below).
+/// Swapchain recreations since the start (every `configure_main` below).
 static RECREATIONS: AtomicU64 = AtomicU64::new(0);
 
 /// The main window's images that did not come ([`main_no_image`]): for the
@@ -361,7 +355,7 @@ impl Timeouts {
 /// two waits, up to 1 s each: for the GPU to finish the earlier frame that
 /// used this image's semaphore, then for the driver to give an image
 /// (wgpu-hal vulkan/swapchain/native.rs `acquire`). Counted for the crash report
-/// ([`main_timeouts`]) and logged as a window outside's (outside.rs
+/// ([`main_timeouts`]) and logged (surface_image.rs
 /// `NoImages`): at once, then at most a line every 10 s. Called by the render
 /// thread and by frame generation's pacing thread, only when no image came.
 /// A window resized or hidden is not logged: every resize gives one.
@@ -398,24 +392,19 @@ pub fn main_timeouts() -> (u64, u64) {
 /// sl-ngx's presenter, if one runs, is paused through it (dlss.rs
 /// `pause_presenter`): wgpu waits for the whole device when it makes a
 /// swapchain again, which no queue may be used beside.
-pub(crate) fn configure(
+///
+/// Its size and recreations are what frame generation's pacing thread checks
+/// before presenting on that swapchain (frame_gen_present.rs).
+pub(crate) fn configure_main(
     surface: &wgpu::Surface<'_>,
     device: &wgpu::Device,
     lost: &crate::device_lost::DeviceLost,
     config: &wgpu::SurfaceConfiguration,
 ) {
     let _swapchain = SWAPCHAIN.lock().unwrap_or_else(|e| e.into_inner());
-    configure_locked(surface, device, lost, config);
-}
-
-/// [`configure`]'s work, `SWAPCHAIN` held: the count, sl-ngx's presenter
-/// paused, the surface configured (also [`configure_main`]'s).
-fn configure_locked(
-    surface: &wgpu::Surface<'_>,
-    device: &wgpu::Device,
-    lost: &crate::device_lost::DeviceLost,
-    config: &wgpu::SurfaceConfiguration,
-) {
+    MAIN_RECREATIONS.fetch_add(1, Ordering::Relaxed);
+    MAIN_SIZE.store((u64::from(config.width) << 32) | u64::from(config.height), Ordering::Relaxed);
+    MAIN_OUTDATED.store(false, Ordering::Relaxed);
     RECREATIONS.fetch_add(1, Ordering::Relaxed);
     #[cfg(all(feature = "dlss", target_os = "linux"))]
     let _paused = crate::dlss::pause_presenter();
@@ -438,7 +427,7 @@ fn configure_locked(
 /// later news). Neither reads a device already lost, and a device lost
 /// before or during the wait (which marks it) is not configured: the
 /// device-lost flag stops every draw, and the surface is left to the
-/// recovery, as [`try_configure`] leaves it.
+/// recovery, as [`try_configure_main`] leaves it.
 pub(crate) fn settled(device: &wgpu::Device, lost: &crate::device_lost::DeviceLost, configure: impl FnOnce()) {
     let _ = lost.wait(device);
     if lost.get() {
@@ -448,7 +437,7 @@ pub(crate) fn settled(device: &wgpu::Device, lost: &crate::device_lost::DeviceLo
     lost.poll(device);
 }
 
-/// [`configure`], and whether wgpu took the configuration. A surface whose
+/// [`configure_main`], and whether wgpu took the configuration. A surface whose
 /// first configuration failed must never be drawn: wgpu gives it no error
 /// handler, and `get_current_texture` on it then panics instead of returning
 /// an error (wgpu `CoreSurface::configure` sets the surface's error sink only
@@ -457,8 +446,7 @@ pub(crate) fn settled(device: &wgpu::Device, lost: &crate::device_lost::DeviceLo
 /// swapchain the surface will not take (`InvalidSurface`, its format, view
 /// formats, colour space, size, presentation or alpha mode, usage, queue
 /// family) and for `GpuWaitTimeout`, work another thread submitted during
-/// its wait, which a later try could pass: the window goes back inside all
-/// the same. Every other refusal, out-of-memory included, loses the device
+/// its wait, which a later try could pass. Every other refusal, out-of-memory included, loses the device
 /// (wgpu-core `handle_hal_error`) and gives `Ok`:
 /// the device-lost flag then stops every draw, and the recovery leaves the
 /// surface to the process (`Surfaces::leak`). That surface must not be
@@ -473,17 +461,8 @@ pub(crate) fn settled(device: &wgpu::Device, lost: &crate::device_lost::DeviceLo
 /// [`DeviceLost::poll_with`](crate::device_lost::DeviceLost::poll_with), as
 /// wgpu panics in `poll` on a lost device: a device lost before or during it
 /// gives `Ok` without a configuration, left to the recovery as above.
-pub(crate) fn try_configure(
-    surface: &wgpu::Surface<'_>,
-    device: &wgpu::Device,
-    lost: &crate::device_lost::DeviceLost,
-    config: &wgpu::SurfaceConfiguration,
-) -> Result<(), String> {
-    checked(device, lost, || configure(surface, device, lost, config))
-}
-
-/// [`try_configure`] for the main window's surface, through
-/// [`configure_main`], when its renderer is made (renderer.rs `Backend::new`):
+///
+/// Called when the window's renderer is made (renderer.rs `Backend::new`):
 /// the first configuration of a new window at the start and after each
 /// device-lost recovery, and again when the renderer is made again on the
 /// same window (`remake_refused`); and the first one of a surface DLSS frame
@@ -499,7 +478,7 @@ pub(crate) fn try_configure_main(
     checked(device, lost, || configure_main(surface, device, lost, config))
 }
 
-/// [`try_configure`]'s wait and error scope around `configure`.
+/// [`try_configure_main`]'s wait and error scope around `configure`.
 fn checked(device: &wgpu::Device, lost: &crate::device_lost::DeviceLost, configure: impl FnOnce()) -> Result<(), String> {
     match lost.poll_with(device, wgpu::PollType::wait_indefinitely()) {
         None => return Ok(()),
@@ -514,27 +493,10 @@ fn checked(device: &wgpu::Device, lost: &crate::device_lost::DeviceLost, configu
     }
 }
 
-/// [`configure`] for the main window's surface (the renderer's own; not the
-/// interface windows shown outside it): its size and
-/// recreations are what frame generation's pacing thread checks before
-/// presenting on that swapchain (frame_gen_present.rs).
-pub(crate) fn configure_main(
-    surface: &wgpu::Surface<'_>,
-    device: &wgpu::Device,
-    lost: &crate::device_lost::DeviceLost,
-    config: &wgpu::SurfaceConfiguration,
-) {
-    let _swapchain = SWAPCHAIN.lock().unwrap_or_else(|e| e.into_inner());
-    MAIN_RECREATIONS.fetch_add(1, Ordering::Relaxed);
-    MAIN_SIZE.store((u64::from(config.width) << 32) | u64::from(config.height), Ordering::Relaxed);
-    MAIN_OUTDATED.store(false, Ordering::Relaxed);
-    configure_locked(surface, device, lost, config);
-}
-
 /// Whether wgpu took a first configuration of the main window's surface, and
 /// the refusals since it last did. DLSS frame generation makes that surface
 /// again (renderer.rs `remake_surface`), and one whose first configuration
-/// wgpu refused must never be drawn ([`try_configure`]): no image is asked
+/// wgpu refused must never be drawn ([`try_configure_main`]): no image is asked
 /// of it, and the configuration is tried again at the next frame, then every
 /// [`REFUSED_RETRY`], until [`FirstConfiguration::given_up`].
 #[derive(Debug, Default)]
@@ -719,12 +681,12 @@ mod tests {
 
     #[test]
     fn vsync_off_never_waits_for_the_screen_when_the_surface_allows_it() {
-        assert_eq!(choose(&ALL, false, None), Mailbox);
-        assert_eq!(choose(&[Fifo, Immediate], false, None), Immediate);
-        assert_eq!(choose(&[Fifo, FifoRelaxed, Immediate], false, None), Immediate);
+        assert_eq!(choose_for(&ALL, false, false, None), Mailbox);
+        assert_eq!(choose_for(&[Fifo, Immediate], false, false, None), Immediate);
+        assert_eq!(choose_for(&[Fifo, FifoRelaxed, Immediate], false, false, None), Immediate);
         // nothing but synchronized modes: the one every surface has
-        assert_eq!(choose(&[Fifo, FifoRelaxed], false, None), Fifo);
-        assert_eq!(choose(&[], false, None), Fifo);
+        assert_eq!(choose_for(&[Fifo, FifoRelaxed], false, false, None), Fifo);
+        assert_eq!(choose_for(&[], false, false, None), Fifo);
     }
 
     #[test]
@@ -742,9 +704,9 @@ mod tests {
 
     #[test]
     fn vsync_on_is_always_synchronized() {
-        assert_eq!(choose(&ALL, true, None), FifoRelaxed);
-        assert_eq!(choose(&[Fifo, Mailbox, Immediate], true, None), Fifo);
-        assert_eq!(choose(&[], true, None), Fifo);
+        assert_eq!(choose_for(&ALL, true, false, None), FifoRelaxed);
+        assert_eq!(choose_for(&[Fifo, Mailbox, Immediate], true, false, None), Fifo);
+        assert_eq!(choose_for(&[], true, false, None), Fifo);
     }
 
     #[test]
@@ -752,7 +714,7 @@ mod tests {
         for supported in [&ALL[..], &[Fifo, Immediate], &[Fifo, Mailbox], &[Fifo, FifoRelaxed], &[Fifo]] {
             for vsync in [false, true] {
                 for forced in [None, Some(Immediate), Some(Mailbox), Some(Fifo), Some(FifoRelaxed)] {
-                    let mode = choose(supported, vsync, forced);
+                    let mode = choose_for(supported, vsync, false, forced);
                     assert!(supported.contains(&mode), "{supported:?} vsync={vsync} forced={forced:?}: {mode:?}");
                 }
             }
@@ -761,12 +723,12 @@ mod tests {
 
     #[test]
     fn forced_mode_only_when_supported() {
-        assert_eq!(choose(&ALL, false, Some(Immediate)), Immediate);
-        assert_eq!(choose(&ALL, true, Some(Immediate)), Immediate);
-        assert_eq!(choose(&ALL, false, Some(Fifo)), Fifo);
+        assert_eq!(choose_for(&ALL, false, false, Some(Immediate)), Immediate);
+        assert_eq!(choose_for(&ALL, true, false, Some(Immediate)), Immediate);
+        assert_eq!(choose_for(&ALL, false, false, Some(Fifo)), Fifo);
         // not offered by the surface: the usual rule
-        assert_eq!(choose(&[Fifo, Mailbox], false, Some(Immediate)), Mailbox);
-        assert_eq!(choose(&[Fifo], true, Some(Mailbox)), Fifo);
+        assert_eq!(choose_for(&[Fifo, Mailbox], false, false, Some(Immediate)), Mailbox);
+        assert_eq!(choose_for(&[Fifo], true, false, Some(Mailbox)), Fifo);
     }
 
     /// `direct_with` on a setting asked where it is offered.
@@ -815,7 +777,7 @@ mod tests {
     fn direct_presentation_is_immediate_with_vsync_off() {
         assert_eq!(choose_with(&ALL, false, None, true), Immediate);
         assert_eq!(choose_for(&ALL, false, true, None), Immediate);
-        assert_eq!(choose_for(&ALL, false, false, None), choose(&ALL, false, None));
+        assert_eq!(choose_for(&ALL, false, false, None), Mailbox);
         // vsync turned on in the session: synchronized again (`direct_with`
         // turns direct presentation off with it)
         assert_eq!(choose_for(&ALL, true, false, None), FifoRelaxed);

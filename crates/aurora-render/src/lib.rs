@@ -167,7 +167,6 @@ mod motion_debug;
 mod motion_history;
 mod occlusion;
 pub mod oit_stochastic;
-mod outside;
 pub mod pacing;
 mod packet;
 pub mod panorama;
@@ -215,6 +214,7 @@ pub mod spirv_fix;
 pub mod stars;
 pub mod start_progress;
 mod sun_shafts;
+mod surface_image;
 #[cfg(test)]
 mod terrain_tests;
 #[cfg(test)]
@@ -262,7 +262,6 @@ pub use gpu_cull::set_whole_chunk_uploads;
 pub use hud::HudView;
 pub use label_depth::{WORLD_OVERLAY_NEAR_W, clip_world_line, world_label_at, world_label_of, world_line_at};
 pub use main_thread::{GpuInfo, Renderer, VulkanLimits};
-pub use outside::{OutsideEvent, OutsideFrame, same_picture};
 /// The window's settings trace nothing for DLSS Ray Reconstruction
 /// (`RenderSettings::dlss_rr`) to clean up: Preferences says so when it is
 /// chosen and ready.

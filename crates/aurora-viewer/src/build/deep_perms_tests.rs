@@ -524,7 +524,7 @@ impl Harness {
                     result: Ok(items),
                 } => self.tool.on_task_inventory(&self.world, object, serial, items),
                 NetEvent::TaskInventory {
-                    object, result: Err(e), ..
+                    object, result: Err(_), ..
                 } => self.tool.task_inventory_failed(object),
                 NetEvent::ScriptRunning {
                     object_id,

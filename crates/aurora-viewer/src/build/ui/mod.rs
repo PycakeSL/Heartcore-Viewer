@@ -69,7 +69,7 @@ mod shape_preview;
 pub(in crate::build) mod texture;
 mod texture_preview;
 mod tool_floaters;
-pub(crate) use tool_floaters::{TOOL_WINDOWS, user_step};
+pub(crate) use tool_floaters::TOOL_WINDOWS;
 mod tools;
 mod workspace;
 
@@ -568,7 +568,7 @@ pub fn shortcuts(ctx: &egui::Context, tool: &mut BuildTool, world: &mut World, s
                 // when nothing can go (LLSelectMgr::canDoDelete), and then
                 // closes nothing.
                 let deletes = command == Shortcut::Delete && tool.can_delete(world);
-                tool_floaters::user_step(ctx, tool, |tool| command.run(tool, world, s));
+                command.run(tool, world, s);
                 if deletes {
                     crate::ui::menu::hide_menus(ctx);
                 }
@@ -774,14 +774,6 @@ pub fn show(
         floater = floater.auto_height();
     }
     let uuid_feedback = egui::Id::unique(INSPECTOR_ID).with("copy_uuid");
-    // Outside the viewer's window, the settings panel has no place beside
-    // the build window: its window there keeps the room for it, and the
-    // panel is drawn in the window's own pass, with the control an
-    // organization carries, which follows that window's pointer.
-    let outside = widgets::floater_outside(ctx, egui::Id::unique(INSPECTOR_ID));
-    if layout::settings_shown(ctx, tool) {
-        floater.side_outside = layout::SETTINGS_ROOM;
-    }
     // The Aurora main window may be closed while tool windows stay open
     // (tool_floaters.rs): its sections, their detached windows and the
     // settings panel beside it go with it.
@@ -793,17 +785,11 @@ pub fn show(
     if main_shown {
         floater.show(ctx, p, &mut open, |ui| {
             common::typography(ui);
-            // (in the window's own pass: outside the viewer's, it is another window)
             widgets::copied_feedback(ui.ctx(), p, uuid_feedback, window_rect(ui.ctx()));
             if s.legacy_window {
                 legacy_toggle_sections = legacy::body(ui, p, tool, world, s, mods, env);
             } else {
                 compact::body(ui, p, tool, world, s, mods, env);
-            }
-            if outside {
-                let room = widgets::side_room_outside(ui.ctx(), INSPECTOR_ID);
-                layout::settings(ui.ctx(), p, tool, world, s, mods, layout::Beside::Outside(room));
-                layout::finish(ui.ctx(), p, tool, s);
             }
         });
     }
@@ -828,7 +814,7 @@ pub fn show(
         widgets::size_floater(ctx, INSPECTOR_ID, Vec2::new(width, height));
     }
     if summary_clicked {
-        widgets::flip_floater(ctx, "object_weights", &mut tool.ui.weights_open);
+        tool.ui.weights_open = !tool.ui.weights_open;
     }
     if settings_clicked {
         layout::toggle_settings(tool);
@@ -864,10 +850,10 @@ pub fn show(
     if !s.legacy_window {
         tool_floaters::show(ctx, p, tool, world, s, mods, env);
     }
-    if !outside && main_shown {
+    if main_shown {
         // (beside the window: it steps aside with it)
         if !stepped_aside {
-            layout::settings(ctx, p, tool, world, s, mods, layout::Beside::Window);
+            layout::settings(ctx, p, tool, world, s, mods);
         }
         layout::finish(ctx, p, tool, s);
     }

@@ -547,7 +547,6 @@ impl PayUi {
             self.give(amount, world, actions);
         }
         if !open || close || ctx.input(|i| i.key_pressed(egui::Key::Escape)) && ctx.memory(|m| m.focused().is_none()) {
-            widgets::closed_by_user(ctx, "pay");
             self.payee = None;
         }
     }
@@ -899,7 +898,6 @@ impl PayUi {
             }
         });
         if !open || close {
-            widgets::closed_by_user(ctx, "object_payment");
             state.dialog = None;
             ctx.data_mut(|data| {
                 data.remove::<i32>(confirm_id);

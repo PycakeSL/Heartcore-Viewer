@@ -887,7 +887,6 @@ impl Editors {
                 Vec2::new(660.0, 520.0),
             )
             .cascade(super::widgets::CascadeGroup::Script)
-            .allow_partial_outside()
             .rename_title(e.name.clone(), e.can_edit && e.loaded && e.saving.is_none() && e.loading.is_none())
             .show(ctx, p, &mut open, |ui| {
                 view::body(
@@ -1757,10 +1756,6 @@ mod tests {
                 assert!(rect.bottom() > room.bottom());
             }
             assert!(rect.top() >= room.top());
-            assert_eq!(
-                super::super::layout::edges_for(&ctx, egui::Id::unique("ordinary_window")),
-                super::super::layout::Edges::default()
-            );
         }
     }
 

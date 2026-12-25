@@ -29,11 +29,7 @@ pub enum Action {
 /// `physics_on`: Preferences › Graphics › Avatar physics, without which the
 /// preview cannot move.
 pub fn show(ctx: &egui::Context, p: &Palette, world: &mut World, st: &mut State, physics_on: bool) -> Vec<Action> {
-    let closed_by_save = std::mem::take(&mut st.closed_by_save);
     if !st.open {
-        if closed_by_save {
-            widgets::closed_by_user(ctx, "physics_editor");
-        }
         return Vec::new();
     }
     let mut actions = Vec::new();
@@ -220,7 +216,6 @@ pub fn show(ctx: &egui::Context, p: &Palette, world: &mut World, st: &mut State,
             st.close_confirmation = true;
         } else {
             st.close(world);
-            widgets::closed_by_user(ctx, "physics_editor");
         }
     }
     if st.copy_name.is_some() {
@@ -280,7 +275,6 @@ pub fn show(ctx: &egui::Context, p: &Palette, world: &mut World, st: &mut State,
         }
         if discard {
             st.close(world);
-            widgets::closed_by_user(ctx, "physics_editor");
         }
         if cancel {
             st.close_confirmation = false;
@@ -408,18 +402,15 @@ mod tests {
         assert!(state.draft.as_ref().expect("draft").dirty(), "the draft stays");
     }
 
-    /// Escape closes the window as its cross does: it opens inside the next
-    /// time. With unsaved changes it closes once they are discarded or
-    /// saved, and stays where it is until then.
+    /// Escape closes the window as its cross does. With unsaved changes it
+    /// closes once they are discarded or saved, and stays until then.
     #[test]
-    fn the_physics_editor_closed_by_escape_opens_inside_the_next_time() {
+    fn the_physics_editor_closes_by_escape_once_its_changes_are_settled() {
         use crate::ui::widgets::elide_tests::{Frames, painted};
         let mut frames = Frames::new();
         let theme = crate::theme::Theme::default();
         theme.apply(&frames.ctx, 1.0);
         let p = theme.palette();
-        let ctx = frames.ctx.clone();
-        let window = egui::Id::unique("physics_editor");
         let escape = egui::Event::Key {
             key: egui::Key::Escape,
             physical_key: None,
@@ -429,8 +420,6 @@ mod tests {
         };
         for unsaved in ["", "discarded", "saved"] {
             let (mut world, mut state, _) = fixture();
-            crate::outside::want(&ctx, window, true);
-            crate::outside::set_native(&ctx, window, true);
             let draw = |frames: &mut Frames, world: &mut World, state: &mut State, events| {
                 frames.run(events, |ui| {
                     let _ = show(ui.ctx(), &p, world, state, true);
@@ -444,7 +433,6 @@ mod tests {
             }
             draw(&mut frames, &mut world, &mut state, vec![escape.clone()]);
             assert_eq!(state.open, !unsaved.is_empty());
-            assert_eq!(crate::outside::wanted(&ctx, window), state.open, "{unsaved}: asked first");
             if unsaved == "discarded" {
                 let mut texts = Vec::new();
                 for _ in 0..3 {
@@ -462,12 +450,11 @@ mod tests {
                     panic!("a save")
                 };
                 draw(&mut frames, &mut world, &mut state, Vec::new());
-                assert!(state.open && crate::outside::wanted(&ctx, window), "not saved yet");
+                assert!(state.open, "not saved yet");
                 state.saved(&mut world, request, Ok(*item));
                 draw(&mut frames, &mut world, &mut state, Vec::new());
             }
             assert!(!state.open, "{unsaved}");
-            assert!(!crate::outside::wanted(&ctx, window), "{unsaved}");
         }
     }
 }

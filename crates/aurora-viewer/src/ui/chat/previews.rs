@@ -238,9 +238,6 @@ pub struct Previews {
     revealed: HashSet<u64>,
     playing: Option<Playing>,
     lightbox: Option<Lightbox>,
-    /// Ctrl+W of Conversations' window outside, taken for the picture at
-    /// this frame of the interface ([`Self::lightbox_close_key_outside`]).
-    close_asked: Option<u64>,
     image_window: Option<Lightbox>,
     /// Offline capture: enlarge the first still/GIF, optionally zoomed/panned.
     demo_zoom: Option<String>,
@@ -269,7 +266,6 @@ impl Default for Previews {
             revealed: HashSet::new(),
             playing: None,
             lightbox: None,
-            close_asked: None,
             image_window: None,
             demo_zoom: std::env::var("AURORA_DEMO_PREVIEW_ZOOM").ok(),
         }
@@ -342,16 +338,10 @@ impl Previews {
         self.lightbox.is_some()
     }
 
-    /// Escape pressed in the window `pressed_in` (`None`: the viewer's own)
-    /// is the enlarged picture's, which closes on it: the key does nothing
-    /// else. The picture is in the window Conversations is drawn in; Escape
-    /// pressed in another window keeps its own use (with Conversations
-    /// outside, it did nothing at all in the viewer's window while a
-    /// picture was enlarged).
-    pub fn takes_escape(&self, ctx: &egui::Context, pressed_in: Option<egui::ViewportId>) -> bool {
-        let owner = egui::Id::unique("conversations");
-        let shown_in = crate::ui::widgets::floater_outside(ctx, owner).then(|| crate::outside::viewport(owner));
-        self.enlarged() && pressed_in == shown_in
+    /// Escape is the enlarged picture's, which closes on it: the key does
+    /// nothing else.
+    pub fn takes_escape(&self) -> bool {
+        self.enlarged()
     }
 
     pub fn image_window_open(&self) -> bool {
@@ -361,38 +351,17 @@ impl Previews {
     /// Before the conversation's editor and shortcuts receive keys.
     pub(super) fn lightbox_keys(&mut self, ctx: &egui::Context) {
         let owner = egui::Id::unique("conversations");
-        let frame = ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT);
-        let asked = self.close_asked.take() == Some(frame);
-        if self.enlarged()
-            && (asked
-                || (ctx.memory(|m| m.top_modal_layer()).is_none()
-                    && (crate::ui::close_key::take(ctx, egui::Id::unique("conversations"))
-                        || (ctx
-                            .top_layer_id()
-                            .is_none_or(|layer| layer.id == owner || layer.id == owner.with("image_enlargement"))
-                            && ctx.input_mut(|i| {
-                                i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
-                                    || i.consume_key(egui::Modifiers::COMMAND, egui::Key::W)
-                            })))))
-        {
-            self.close_lightbox(ctx);
-        }
-    }
-
-    /// In the viewer's pass, with Conversations in its window outside,
-    /// before that window is drawn. Ctrl+W pressed there is taken by the
-    /// window before its body runs and comes back at the interface's next
-    /// frame as the window's close key (`close_key::pressed_outside`): the
-    /// picture takes it first, as it does inside, or the whole window
-    /// closed with it. The picture itself is closed in the window's own
-    /// pass ([`Self::lightbox_keys`]), where the field that gets the
-    /// keyboard back is.
-    pub(super) fn lightbox_close_key_outside(&mut self, ctx: &egui::Context) {
         if self.enlarged()
             && ctx.memory(|m| m.top_modal_layer()).is_none()
-            && crate::ui::close_key::take(ctx, egui::Id::unique("conversations"))
+            && (crate::ui::close_key::take(ctx, owner)
+                || (ctx
+                    .top_layer_id()
+                    .is_none_or(|layer| layer.id == owner || layer.id == owner.with("image_enlargement"))
+                    && ctx.input_mut(|i| {
+                        i.consume_key(egui::Modifiers::NONE, egui::Key::Escape) || i.consume_key(egui::Modifiers::COMMAND, egui::Key::W)
+                    })))
         {
-            self.close_asked = Some(ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT));
+            self.close_lightbox(ctx);
         }
     }
 
@@ -660,12 +629,7 @@ impl Previews {
         // every frame of a drag (#941); outside a drag its height follows
         // its width when another video starts in it, or when the title
         // bar measured differently
-        // (in a window outside the picture keeps its shape in whatever room
-        // the user gives the window, which takes its shape once per video:
-        // `Floater::show_outside`)
-        let outer = ctx
-            .memory(|m| m.area_rect(egui::Id::unique(PLAYER_WINDOW)))
-            .filter(|_| !crate::outside::wanted(ctx, egui::Id::unique(PLAYER_WINDOW)));
+        let outer = ctx.memory(|m| m.area_rect(egui::Id::unique(PLAYER_WINDOW)));
         if let (Some(body), Some(outer)) = (body, outer)
             && !crate::ui::widgets::floater_minimized(ctx, PLAYER_WINDOW)
         {

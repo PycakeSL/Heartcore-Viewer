@@ -14,7 +14,7 @@
 //! title bars, and the title bar's right-click menu).
 //!
 //! Only the buttons most windows share can be hidden, each with a key
-//! ([`KNOWN`]): collapse, expand, outside, inside, help and reset. The close
+//! ([`KNOWN`]): collapse, expand, help and reset. The close
 //! cross and a window's own buttons (`Floater::action`: a compact view,
 //! undo, export…) always stay: they are often why the window is open.
 //! Choices live in two layers, as [`TitleButtons`]: all windows, then one
@@ -44,10 +44,6 @@ pub const COLLAPSE: &str = "collapse";
 /// can go without it (a double click on the title and the right-click menu
 /// still expand them).
 pub const EXPAND: &str = "expand";
-/// Out of the viewer's window, into a window of the system.
-pub const OUTSIDE: &str = "outside";
-/// Back inside the viewer's window, on a window outside it.
-pub const INSIDE: &str = "inside";
 /// The "?" with the window's help in its tooltip.
 pub const HELP: &str = "help";
 /// The window alone back to its default place and size.
@@ -72,16 +68,6 @@ pub const KNOWN: &[Known] = &[
         key: EXPAND,
         icon: "square",
         label: || aurora_i18n::tr!("ui-title-buttons-expand"),
-    },
-    Known {
-        key: OUTSIDE,
-        icon: super::OUTSIDE_ICON,
-        label: || aurora_i18n::tr!("common-window-outside"),
-    },
-    Known {
-        key: INSIDE,
-        icon: super::INSIDE_ICON,
-        label: || aurora_i18n::tr!("common-window-inside"),
     },
     Known {
         key: HELP,
@@ -456,8 +442,6 @@ pub fn take_preferences_asked() -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Pick {
     Collapse,
-    Outside,
-    Inside,
     /// The window's own button at this place of `Floater::actions`.
     Action(usize),
     Reset,
@@ -468,12 +452,8 @@ pub(super) enum Pick {
 pub(super) struct MenuWindow<'a> {
     pub id: &'a str,
     /// The icon and the words of its collapse button as it stands
-    /// (collapse, expand, compact or full view); None for a window outside
-    /// the viewer's without a compact view, which has none.
-    pub collapse: Option<(&'static str, &'static str)>,
-    /// None: it never leaves the viewer's window; Some(false): it is inside
-    /// and can go outside; Some(true): it is outside.
-    pub outside: Option<bool>,
+    /// (collapse, expand, compact or full view).
+    pub collapse: (&'static str, &'static str),
     /// (place in `Floater::actions`, icon, tooltip) of each of its own
     /// buttons the menu lists.
     pub actions: Vec<(usize, &'a str, &'a str)>,
@@ -489,15 +469,7 @@ impl MenuWindow<'_> {
             let k = KNOWN.iter().find(|k| k.key == key).expect("a standard key");
             (k.key.to_owned(), k.icon.to_owned(), (k.label)().to_owned())
         }
-        let mut out = Vec::new();
-        if self.collapse.is_some() {
-            out.push(standard(COLLAPSE));
-            out.push(standard(EXPAND));
-        }
-        if self.outside.is_some() {
-            out.push(standard(OUTSIDE));
-            out.push(standard(INSIDE));
-        }
+        let mut out = vec![standard(COLLAPSE), standard(EXPAND)];
         if self.help.is_some() {
             out.push(standard(HELP));
         }
@@ -512,15 +484,9 @@ impl MenuWindow<'_> {
 pub(super) fn menu(ui: &mut egui::Ui, p: &crate::theme::Palette, w: &MenuWindow) -> Option<Pick> {
     use crate::ui::menu;
     let mut pick = None;
-    if let Some((icon, label)) = w.collapse
-        && menu::item(ui, p, icon, label)
-    {
+    let (icon, label) = w.collapse;
+    if menu::item(ui, p, icon, label) {
         pick = Some(Pick::Collapse);
-    }
-    match w.outside {
-        Some(false) if menu::item(ui, p, super::OUTSIDE_ICON, aurora_i18n::tr!("common-window-outside")) => pick = Some(Pick::Outside),
-        Some(true) if menu::item(ui, p, super::INSIDE_ICON, aurora_i18n::tr!("common-window-inside")) => pick = Some(Pick::Inside),
-        _ => {}
     }
     for &(i, icon, tip) in &w.actions {
         if menu::item(ui, p, icon, tip) {
@@ -696,17 +662,17 @@ mod tests {
     fn sync_from_a_window_makes_its_buttons_every_windows() {
         let mut c = TitleButtons::default();
         c.apply(all(HELP, false));
-        c.apply(win("inventory", OUTSIDE, false));
+        c.apply(win("inventory", COLLAPSE, false));
         // a choice for a button the inventory does not show now
-        c.apply(win("inventory", INSIDE, false));
+        c.apply(win("inventory", EXPAND, false));
         c.apply(win("perf", HELP, true));
         c.apply(Edit::Sync {
             on: true,
-            from: Some(("inventory".into(), vec![HELP.into(), OUTSIDE.into(), RESET.into()])),
+            from: Some(("inventory".into(), vec![HELP.into(), COLLAPSE.into(), RESET.into()])),
         });
         assert!(c.sync);
-        assert!(!c.shown("destinations", OUTSIDE), "the inventory's choice is everyone's");
-        assert!(!c.shown("destinations", INSIDE), "its choices for buttons it does not show now too");
+        assert!(!c.shown("destinations", COLLAPSE), "the inventory's choice is everyone's");
+        assert!(!c.shown("destinations", EXPAND), "its choices for buttons it does not show now too");
         assert!(c.shown("destinations", RESET));
         assert!(c.window_choice("inventory", HELP).is_none(), "its own layer is every window's now");
         assert!(!c.shown("perf", HELP), "synced: perf's own choice waits");
@@ -800,10 +766,10 @@ mod tests {
 
     #[test]
     fn the_demo_override_reads_both_layers() {
-        let c = parse_override("help:0, inventory/outside:0,bad,reset:x", &TitleButtons::default());
+        let c = parse_override("help:0, inventory/collapse:0,bad,reset:x", &TitleButtons::default());
         assert!(!c.shown("perf", HELP));
-        assert!(!c.shown("inventory", OUTSIDE));
-        assert!(c.shown("perf", OUTSIDE));
+        assert!(!c.shown("inventory", COLLAPSE));
+        assert!(c.shown("perf", COLLAPSE));
         assert!(c.shown("perf", RESET));
         assert!(!c.sync);
         assert!(parse_override("sync:1", &TitleButtons::default()).sync);

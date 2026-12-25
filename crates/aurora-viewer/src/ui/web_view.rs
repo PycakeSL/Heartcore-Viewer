@@ -139,9 +139,6 @@ pub struct WebView {
     failed: Option<String>,
     /// The page has the keyboard (clicked; a click elsewhere releases it).
     pub focused: bool,
-    /// The window of the viewer that had the system's focus at the last
-    /// frame (`outside::focused_window`).
-    focus_seen: Option<egui::ViewportId>,
     /// A press on the page holds the pointer until its release: the page
     /// gets the moves and the release wherever the pointer goes
     /// (`read_web_pointer`).
@@ -600,15 +597,6 @@ impl WebView {
             command: i.modifiers.mac_cmd,
         });
         let to_px = |pos: egui::Pos2| (((pos.x - rect.left()) * ppp) as i32, ((pos.y - rect.top()) * ppp) as i32);
-        // a click in another window of the viewer is a click elsewhere too,
-        // and this window's pointer does not show it: the keys typed there
-        // would still go to the page
-        let window = crate::outside::focused_window(ui.ctx());
-        if crate::outside::focus_went_elsewhere(ui.ctx().viewport_id(), self.focus_seen, window) && self.focused {
-            self.focused = false;
-            p.focus(false);
-        }
-        self.focus_seen = window;
         // a pass that is not painted (the chat lays an unmeasured row out
         // once invisibly, at another rect, then again where it is drawn):
         // the painted pass gives the page its pointer, in its own rect
@@ -768,8 +756,6 @@ fn next_token() -> u64 {
 /// and the page never hears the button go up.
 fn read_web_pointer(ui: &egui::Ui, resp: &egui::Response, rect: egui::Rect, enabled: bool, captured: bool, token: u64) -> WebPointer {
     let owner_id = owner_id();
-    // (the main viewport's count: a page in a window drawn outside the
-    // viewer counts the same frames, outside.rs)
     let frame = ui.ctx().cumulative_frame_nr_for(egui::ViewportId::ROOT);
     let owner = ui.data(|d| d.get_temp::<CaptureOwner>(owner_id));
     let held_elsewhere = owner.is_some_and(|o| o.token != token && if o.held { o.frame + 1 >= frame } else { o.frame == frame });

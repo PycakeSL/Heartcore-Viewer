@@ -131,7 +131,7 @@ pub(crate) fn is_menu_layer(ctx: &egui::Context, layer: LayerId) -> bool {
 fn noted<R>(body: impl FnOnce(&mut Ui) -> R) -> impl FnOnce(&mut Ui) -> R {
     move |ui| {
         note_menu_layer(ui);
-        fitted(ui, body)
+        body(ui)
     }
 }
 
@@ -285,25 +285,6 @@ fn row_room(ui: &Ui) -> f32 {
     } else {
         window
     }
-}
-
-/// `body` kept inside its window, in a window outside the viewer's
-/// (outside.rs): the user resizes one down to its window's least size (220 ×
-/// 120 by default, `Floater::min_size`), smaller than many menus, whose
-/// entries past the edge could not be reached (five spelling suggestions
-/// over Cut, Copy, Paste, Delete and Select All are 300 points tall). The
-/// entries scroll in the window's height, and a row wider than the window
-/// cuts its label ([`row_presented`]). The viewer's own window never goes
-/// under 800 × 560 (app/gpu_recovery.rs): its menus are left as they are.
-/// Not in the Legacy Viewer, whose floaters stay inside its window.
-fn fitted<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
-    if ui.ctx().viewport_id() == egui::ViewportId::ROOT {
-        return body(ui);
-    }
-    crate::ui::scroll_area::ScrollArea::vertical()
-        .max_height(window_room(ui.ctx()).y)
-        .show(ui, body)
-        .inner
 }
 
 /// Menu style: the popup and sub-menu frames (`Frame::menu`) are built
@@ -912,8 +893,7 @@ fn row_presented(
     };
     let right = keys.as_ref().map_or(RIGHT, |k| k.size().x + PAD * 2.0 + tag_room);
     let beside = PAD + ICON + PAD + right + PAD;
-    // wider than its window (a window outside the viewer's, made narrow,
-    // `fitted`) or than its menu of a set width (`fixed_width`): the row
+    // wider than its window or than its menu of a set width (`fixed_width`): the row
     // keeps to it and its label is cut
     let room = row_room(ui);
     let galley = if beside + galley.size().x > room {
@@ -2491,145 +2471,6 @@ mod tests {
                 }
             }
         }
-    }
-
-    /// A menu taller and wider than its window outside the viewer's
-    /// (outside.rs: a window resized down to 220 x 120) keeps to it: its
-    /// entries scroll, down to the last one, and a label wider than the
-    /// window is cut. In the viewer's own window, which is never that
-    /// small, the menu keeps its height.
-    #[test]
-    fn a_menu_in_a_small_window_outside_keeps_to_it() {
-        use std::cell::RefCell;
-        use std::rc::Rc;
-        let ctx = egui::Context::default();
-        // (the theme's scroll bars take a strip beside the entries)
-        crate::theme::Theme::default().apply(&ctx, 1.0);
-        ctx.set_embed_viewports(false);
-        let window = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(220.0, 120.0));
-        let events: Rc<RefCell<Vec<egui::Event>>> = Rc::default();
-        let kept: Rc<RefCell<Vec<egui::epaint::ClippedShape>>> = Rc::default();
-        let (for_events, for_shapes) = (events.clone(), kept.clone());
-        // (no native window in a test: the pass of the window outside is
-        // run by hand, as outside.rs does)
-        egui::Context::set_immediate_viewport_renderer(move |ctx, viewport| {
-            let egui::ImmediateViewport {
-                ids, mut viewport_ui_cb, ..
-            } = viewport;
-            let info = egui::ViewportInfo {
-                parent: Some(ids.parent),
-                ..Default::default()
-            };
-            let input = egui::RawInput {
-                viewport_id: ids.this,
-                viewports: std::iter::once((ids.this, info)).collect(),
-                screen_rect: Some(window),
-                events: std::mem::take(&mut *for_events.borrow_mut()),
-                ..Default::default()
-            };
-            let mut out = ctx.run_ui(input, |ui| viewport_ui_cb(ui));
-            out.textures_delta.clear();
-            *for_shapes.borrow_mut() = out.shapes;
-        });
-        let p = crate::theme::Theme::default().palette();
-        let long = "An entry whose label is much longer than its window is wide";
-        // a frame of the viewer; the menu's place and the texts painted in
-        // the window the menu is in
-        let frame = |outside: bool, id: Id| -> (egui::Rect, Vec<(String, bool, egui::Pos2)>) {
-            let menu: Rc<RefCell<Option<egui::Rect>>> = Rc::default();
-            let draw = |ui: &mut Ui| {
-                let mut open = true;
-                popup_at(ui.ctx(), id, egui::pos2(10.0, 10.0), &mut open, &p, |ui| {
-                    item(ui, &p, "copy", long);
-                    for k in 0..12 {
-                        item(ui, &p, "copy", &format!("Entry {k}"));
-                    }
-                });
-                *menu.borrow_mut() = ui.ctx().read_response(id).map(|r| r.rect);
-            };
-            let input = egui::RawInput {
-                screen_rect: Some(window),
-                ..Default::default()
-            };
-            let mut root = ctx.run_ui(input, |ui| {
-                if outside {
-                    let id = egui::ViewportId::from_hash_of("small window outside");
-                    ui.ctx()
-                        .show_viewport_immediate(id, egui::ViewportBuilder::default(), |ui, _| draw(ui));
-                } else {
-                    draw(ui);
-                }
-            });
-            root.textures_delta.clear();
-            let shapes = if outside {
-                std::mem::take(&mut *kept.borrow_mut())
-            } else {
-                root.shapes
-            };
-            fn texts(shape: &egui::Shape, out: &mut Vec<(String, bool, egui::Pos2)>) {
-                match shape {
-                    egui::Shape::Text(t) => out.push((t.galley.job.text.clone(), t.galley.elided, t.pos)),
-                    egui::Shape::Vec(v) => v.iter().for_each(|s| texts(s, out)),
-                    _ => {}
-                }
-            }
-            let mut painted = Vec::new();
-            for s in &shapes {
-                texts(&s.shape, &mut painted);
-            }
-            (menu.borrow().unwrap_or(egui::Rect::NOTHING), painted)
-        };
-        // in the viewer's own window: the whole menu, past the window's edge
-        let inside = Id::unique("small_window_menu_inside");
-        let mut shown = (egui::Rect::NOTHING, Vec::new());
-        for _ in 0..4 {
-            shown = frame(false, inside);
-        }
-        assert!(shown.0.height() > window.height() + 100.0, "inside: {:?}", shown.0);
-        // in a window outside: inside the window
-        let outside = Id::unique("small_window_menu_outside");
-        // (the scroll bar's strip slides in over a few frames, and the menu
-        // is placed with last frame's width: read once it has settled)
-        for _ in 0..30 {
-            shown = frame(true, outside);
-        }
-        let (menu, painted) = &shown;
-        assert!(
-            window.expand(0.5).contains_rect(*menu),
-            "the menu {menu:?} in its window {window:?}"
-        );
-        assert!(
-            painted
-                .iter()
-                .any(|(t, cut, _)| long.starts_with(t.trim_end_matches('…')) && t.len() > 4 && *cut),
-            "the long label is cut: {painted:?}"
-        );
-        assert!(painted.iter().any(|(t, ..)| t == "Entry 0"), "{painted:?}");
-        assert!(
-            !painted.iter().any(|(t, ..)| t == "Entry 11"),
-            "the last entries are under the edge: {painted:?}"
-        );
-        // the wheel brings the last entries into the window
-        *events.borrow_mut() = vec![
-            egui::Event::PointerMoved(menu.center()),
-            egui::Event::MouseWheel {
-                unit: egui::MouseWheelUnit::Point,
-                delta: egui::vec2(0.0, -400.0),
-                phase: egui::TouchPhase::Move,
-                source: egui::MouseWheelSource::Unknown,
-                modifiers: Default::default(),
-            },
-        ];
-        for _ in 0..30 {
-            shown = frame(true, outside);
-        }
-        let (menu, painted) = &shown;
-        assert!(window.expand(0.5).contains_rect(*menu), "scrolled: {menu:?}");
-        let last = painted.iter().find(|(t, ..)| t == "Entry 11").map(|(_, _, at)| *at);
-        assert!(
-            last.is_some_and(|at| window.contains(at)),
-            "the wheel reaches the last entries: {painted:?}"
-        );
     }
 
     /// A menu of a set width keeps it ([`fixed_width`]): an entry, a line

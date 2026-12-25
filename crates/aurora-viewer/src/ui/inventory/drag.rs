@@ -478,8 +478,7 @@ fn feedback_id() -> egui::Id {
 /// The pointer is over the world: inside the viewer's window, and over no
 /// window of the interface. A held drag still tells where the pointer is
 /// beyond the edges of the window it began in; nothing of the world is
-/// there, and what is let go of there is carried to the viewer's other
-/// windows (`outside::carry`), not dropped.
+/// there, and what is let go of there is not dropped.
 pub(crate) fn over_world(ctx: &egui::Context) -> bool {
     in_world(
         ctx.is_pointer_over_egui(),
@@ -748,7 +747,7 @@ pub(crate) fn cursor(ctx: &egui::Context) -> Option<egui::CursorIcon> {
     // the flag is read before `input`: egui's context is locked inside it,
     // and reading its data there would wait on itself forever
     let right = right_drag(ctx);
-    if !(crate::outside::carry::dragging(ctx) || (right && ctx.input(|i| i.pointer.secondary_down()))) {
+    if !(ctx.input(|i| i.pointer.primary_down()) || (right && ctx.input(|i| i.pointer.secondary_down()))) {
         return None;
     }
     let pass = ctx.cumulative_pass_nr_for(egui::ViewportId::ROOT);
@@ -765,7 +764,7 @@ pub(crate) fn badge(ctx: &egui::Context, p: &Palette) {
     // (Esc ends a drag without dropping: egui's DragAndDrop does it)
     // (read outside `input`, which holds egui's context lock)
     let right = right_drag(ctx);
-    let held = crate::outside::carry::dragging(ctx) || (right && ctx.input(|i| i.pointer.secondary_down()));
+    let held = ctx.input(|i| i.pointer.primary_down()) || (right && ctx.input(|i| i.pointer.secondary_down()));
     let Some(pointer) = ctx.input(|i| i.pointer.interact_pos().filter(|_| held)) else {
         return;
     };

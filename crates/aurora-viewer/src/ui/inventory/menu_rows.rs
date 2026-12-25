@@ -10,24 +10,16 @@ use uuid::Uuid;
 
 const WIDTH: f32 = 272.0;
 
-/// The native window `viewport` lost the focus. The menu's own window is
-/// asked, not the pass under way: the inventory finishes its menus in the
-/// viewer's pass, while a menu of a window outside the viewer is drawn in
-/// that window's (#4820: the viewer's window, unfocused while the one
-/// outside was used, closed its sub-menus at every frame).
-fn lost_window_focus(ctx: &egui::Context, viewport: egui::ViewportId) -> bool {
+/// The viewer's window lost the focus.
+fn lost_window_focus(ctx: &egui::Context) -> bool {
     // A minimized window can lose and regain focus between rendered frames.
-    ctx.input_for(viewport, |i| {
-        !i.focused || i.events.iter().any(|event| matches!(event, egui::Event::WindowFocused(false)))
-    })
+    ctx.input(|i| !i.focused || i.events.iter().any(|event| matches!(event, egui::Event::WindowFocused(false))))
 }
 
 #[derive(Default)]
 pub(super) struct State {
     /// The inventory entry the open menu is for, and the menu's layer.
     root: Option<(Uuid, Id)>,
-    /// The window the menu is drawn in (`lost_window_focus`).
-    viewport: egui::ViewportId,
     frame: u64,
     right_frame: Option<u64>,
     last_right: Option<Pos2>,
@@ -56,9 +48,7 @@ impl State {
     /// A menu no longer drawn (the inventory closed, the popup replaced), or
     /// whose window lost the focus, is closed.
     pub(super) fn finish_frame(&mut self, ctx: &egui::Context) {
-        if self.root.is_some()
-            && (lost_window_focus(ctx, self.viewport) || self.frame != ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT))
-        {
+        if self.root.is_some() && (lost_window_focus(ctx) || self.frame != ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT)) {
             self.dismiss(ctx);
         }
     }
@@ -79,8 +69,7 @@ pub(super) fn show(ui: &mut Ui, p: &Palette, item: Uuid, available: &[Entry], pr
         // a newly opened menu can reuse the previous popup's id
         state.reset(ui.ctx());
     }
-    state.viewport = ui.ctx().viewport_id();
-    if lost_window_focus(ui.ctx(), state.viewport) || (!fresh && closed_by_hand(ui, state, frame)) {
+    if lost_window_focus(ui.ctx()) || (!fresh && closed_by_hand(ui, state, frame)) {
         state.dismiss(ui.ctx());
         ui.close();
         return None;

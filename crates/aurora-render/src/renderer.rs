@@ -55,10 +55,10 @@ use crate::gpu_cull::{
 };
 use crate::helpers::Helpers;
 use crate::light_tiles::{self, LightCulling, LightSets};
-use crate::outside::NoImage;
 use crate::packet::{Capture, FramePacket, FrameResult, SceneGpu, Spent, SurfaceState};
 use crate::pipeline_cache::CachedPipelines;
 use crate::shader_paths::{PathUse, ShaderPaths};
+use crate::surface_image::NoImage;
 use crate::types::*;
 use crate::ui_frame::EguiFrame;
 use crate::upload::FrameUploads;
@@ -3676,9 +3676,6 @@ pub(crate) struct Backend {
     /// Once the fixed texels failed to upload we cannot assume their
     /// alpha is one, even after handing the lost slots back for a retry.
     lost_fixed_alpha: Arc<AtomicBool>,
-    /// The surfaces of the interface's windows outside the viewer's
-    /// (outside.rs); the window's renderer alone has any.
-    outside: crate::outside::Surfaces,
 }
 
 impl Drop for Backend {
@@ -3726,7 +3723,6 @@ impl Drop for Backend {
             // (DLSS's features stay with the lost device: the flag says so
             // to dlss.rs, which never calls Streamline on it again)
             log::warn!("GPU device lost: the window surface is left to the process");
-            self.outside.leak();
             // (an image kept by the present gate too: the work that drew it
             // never finishes)
             self.present_gate.leak();
@@ -3757,10 +3753,6 @@ impl Drop for Backend {
             // is being dropped.
             unsafe { std::mem::ManuallyDrop::drop(&mut self.surface) };
         }
-        // the windows outside's surfaces too, before Streamline is shut
-        // down: destroying a surface and the wait before its swapchain goes
-        // still pass through its interposer on Windows
-        drop(std::mem::take(&mut self.outside));
         // the main renderer goes with its device (the viewer's exit):
         // Streamline is shut down on it, bounded, and lets
         // go of it (an external renderer shares the main one's device)
@@ -6867,7 +6859,7 @@ impl Backend {
         };
         // A surface whose first configuration wgpu refused must never be
         // drawn: wgpu would panic at the first frame's `get_current_texture`
-        // (present.rs `try_configure`, #5341). The start stops with the
+        // (present.rs `try_configure_main`, #5341). The start stops with the
         // reason instead: the message of a renderer that could not start, or
         // after a device-lost recovery, the close it already makes for one.
         // A device lost meanwhile stays a loss, which the recovery tries
@@ -8018,7 +8010,6 @@ impl Backend {
             },
             lost_textures: Vec::new(),
             lost_fixed_alpha,
-            outside: Default::default(),
         };
         r.rebuild_bind_groups();
         Ok(r)
@@ -13967,7 +13958,6 @@ impl Backend {
             // the previews draw into targets of their own: they stay, and
             // egui-wgpu gets meshes, not callbacks it does not know
             self.previews.render(
-                crate::preview::Shower::Viewer,
                 &self.device,
                 &self.queue,
                 &mut encoder,
@@ -14038,8 +14028,6 @@ impl Backend {
             snapshot,
             equirect: None,
             shore_maps: self.water_shore.take(),
-            // (`render` fills it once the windows outside are drawn)
-            outside: Vec::new(),
             rt: self.rt.as_ref().map_or(0, |rt| rt.made),
             lost_textures: std::mem::take(&mut self.lost_textures),
             spent,
@@ -14209,36 +14197,9 @@ impl Backend {
         {
             self.present_gate.install(side);
         }
-        let outside = std::mem::take(&mut packet.outside);
-        let index = packet.index;
         let mut result = self.render_frame(packet);
         result.equirect = self.equirect_reads.poll();
-        self.draw_outside(outside, index, &mut result);
         result
-    }
-
-    /// The interface's windows outside the viewer's (outside.rs), once the
-    /// viewer's own frame is submitted and presented: the texture changes
-    /// of the interface are applied, and egui's buffers are free.
-    fn draw_outside(&mut self, packet: crate::outside::Packet, index: u64, result: &mut FrameResult) {
-        if self.lost.get() {
-            return;
-        }
-        self.outside
-            .take(&self.device, &self.st_init.adapter, self.config.format, &self.lost, packet);
-        let drawn = self.outside.draw(
-            &self.device,
-            &self.queue,
-            &self.lost,
-            &mut self.egui,
-            &self.ui_textures,
-            &mut self.previews,
-            &mut self.ui_kept,
-            index,
-        );
-        result.stats.outside_windows = drawn.windows;
-        result.stats.outside_ms = drawn.ms;
-        result.outside = self.outside.take_events();
     }
 
     fn render_frame(&mut self, packet: FramePacket) -> FrameResult {
@@ -14311,7 +14272,6 @@ impl Backend {
                 log::info!("renderer: made again, whole ({took} ms)");
                 fresh.egui.0 = self.egui.0.take();
                 fresh.ui_textures = std::mem::take(&mut self.ui_textures);
-                fresh.outside = std::mem::take(&mut self.outside);
                 // (a set still compiling is the new one's to wait for: the
                 // old one's drop would hold this frame for it)
                 fresh.adopt_pipeline_workers(self);
@@ -14395,8 +14355,6 @@ impl Backend {
             mut params,
             lists: mut draw_lists,
             ui: mut egui_frame,
-            // (taken by `render` before the frame)
-            outside: _,
             surface,
             settings,
             hover,
@@ -14888,7 +14846,7 @@ impl Backend {
             // recovery makes a new window.
             None
         } else {
-            match crate::outside::image(self.surface.get_current_texture()) {
+            match crate::surface_image::image(self.surface.get_current_texture()) {
                 Ok(t) => Some(FrameTarget::Surface(t)),
                 Err(why) => {
                     crate::present::main_no_image(why);
@@ -21431,15 +21389,8 @@ impl Backend {
             } else {
                 crate::label_depth::skip(labels);
             }
-            self.previews.render(
-                crate::preview::Shower::Viewer,
-                &self.device,
-                &self.queue,
-                &mut encoder,
-                &mut self.egui,
-                &mut ui.primitives,
-                scale,
-            );
+            self.previews
+                .render(&self.device, &self.queue, &mut encoder, &mut self.egui, &mut ui.primitives, scale);
             // the meshes kept from frame to frame: drawn from buffers of
             // their own, uploaded when they change and not every frame
             self.ui_kept.resolve(&self.device, &self.queue, &mut ui.primitives, size, scale);
@@ -22140,7 +22091,7 @@ impl Backend {
                 prof.mark("fg present");
                 let second = self.surface.get_current_texture();
                 prof.mark("fg acquire");
-                match crate::outside::image(second) {
+                match crate::surface_image::image(second) {
                     Ok(t) => {
                         if let Some(fg) = &mut self.fg {
                             let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -22263,7 +22214,6 @@ impl Backend {
                 (bytes + self.taa_bytes + water_copy) as f32 / pixels as f32
             });
         stats.gpu_elements = self.timer.as_ref().and_then(|t| t.last_elements);
-        stats.gpu_by_pass = self.timer.as_ref().is_some_and(|t| t.marks && !t.pass_marks);
         stats.shadow.gpu_ms = self.timer.as_ref().and_then(|t| t.last_shadow_parts);
         stats.gpu_depth = self.timer.as_ref().and_then(|t| t.last_depth);
         stats.gpu_ssao = self.timer.as_ref().and_then(|t| t.last_ssao);

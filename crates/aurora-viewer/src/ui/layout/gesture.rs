@@ -115,12 +115,11 @@ impl Live {
 impl Windows {
     /// One frame of the gestures; see `layout::frame`. `area`: the work
     /// area, what a window snaps to; `room`: where it moves
-    /// (`layout::move_area`), `edges` stopping it.
+    /// (`layout::move_area`).
     pub(super) fn drive(
         &mut self,
         area: Rect,
         room: Rect,
-        edges: super::Edges,
         pixels_per_point: f32,
         pointer: Pointer,
         snap_enabled: bool,
@@ -236,7 +235,7 @@ impl Windows {
             self.live.limits = Some((window, limits));
             limits
         } else {
-            super::reach(room, start.size(), if shown.partial_outside { super::Edges::OPEN } else { edges })
+            super::reach(room, start.size())
         };
         let travel = constrained(start.translate(pointer.total), limits, pixels_per_point) - start.min;
         for (id, rect) in moved.start.iter().skip(1) {
@@ -354,7 +353,7 @@ impl Windows {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Edges, GAP, default_work_area, frame, restore, set_window_edges, set_work_area, windows};
+    use super::super::{GAP, default_work_area, frame, restore, set_work_area, windows};
     use crate::ui::snap;
     use egui::{Id, Pos2, Rect, Vec2};
 
@@ -664,7 +663,6 @@ mod tests {
     #[test]
     fn a_block_stays_whole_at_the_edge_of_the_screen() {
         let mut s = Session::new();
-        set_window_edges(&s.ctx, Edges::OPEN);
         s.glue();
         let offset = s.rect(B).min - s.rect(A).min;
         let work = default_work_area(Rect::from_min_size(Pos2::ZERO, s.screen));

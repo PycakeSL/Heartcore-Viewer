@@ -50,8 +50,8 @@ use std::sync::mpsc::{Receiver, SyncSender};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-use crate::outside::NoImage;
 use crate::pipeline_cache::CachedPipelines;
+use crate::surface_image::NoImage;
 
 /// Offscreen images in turn: the frame being drawn, the one the pacing
 /// thread holds, and one ready in between, so that the render thread does
@@ -952,9 +952,8 @@ impl Pacer {
     /// the GPU's (a late stamp would stretch the measured interval, then the
     /// sleeps, then the interval again).
     ///
-    /// Not while a surface is being configured (`present::SWAPCHAIN` held:
-    /// the main window's, a window outside it): wgpu waits
-    /// for the whole device there, and NVIDIA's driver faulted once in a
+    /// Not while a surface is being configured (`present::SWAPCHAIN` held):
+    /// wgpu waits for the whole device there, and NVIDIA's driver faulted once in a
     /// poll beside such work (renderer.rs `quiet_fsr_fg`). False once the
     /// device is lost, without polling it.
     fn poll(&self) -> bool {
@@ -1018,7 +1017,7 @@ impl Pacer {
         if self.lost.get() || crate::present::main_size() != (self.config.width, self.config.height) {
             return None;
         }
-        let image = match crate::outside::image(self.surface.get_current_texture()) {
+        let image = match crate::surface_image::image(self.surface.get_current_texture()) {
             Ok(t) => t,
             Err(why) => {
                 crate::present::main_no_image(why);
@@ -1532,7 +1531,7 @@ mod raw {
         /// reconfiguration: `present::SWAPCHAIN` held).
         fn fetch_swapchain(&mut self) -> bool {
             // SAFETY: the surface outlives this; read under the lock that
-            // `present::configure` takes.
+            // `present::configure_main` takes.
             let swapchain = unsafe { self.surface.as_hal::<hal::api::Vulkan>().and_then(|s| s.raw_native_swapchain()) };
             let Some(swapchain) = swapchain else {
                 return false;

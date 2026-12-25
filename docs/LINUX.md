@@ -174,7 +174,7 @@ The "Mute when minimised" option (Preferences, Sound and voice page) works
 on Wayland too. Firestorm mutes only when its window is minimised, which
 Wayland does not report to a window; the viewer counts its window as not
 shown when the compositor stops drawing it while the viewer does not have
-the focus (neither its main window nor one of its windows outside has it):
+the focus:
 minimised, or on another workspace. Whether a window that
 another one covers entirely counts depends on the compositor: GNOME
 (Mutter) and sway stop drawing it, so it counts; KWin keeps drawing it,

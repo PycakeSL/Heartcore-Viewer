@@ -175,10 +175,10 @@ futures-lite = "2.6.1"
 # already in the tree through winit, with these features (MIT, MIT /
 # Apache-2.0, MIT)
 wayland-client = { version = "0.31.15", features = ["system"] }
-# A window outside brought in front (outside/activation.rs): the
-# xdg-activation protocol, on winit's own connection (`system`, above).
-# Already in the tree through winit, with these features (MIT)
-wayland-protocols = { version = "0.32.13", features = ["client", "staging"] }
+# When the compositor shows the window (window_hidden.rs): the
+# presentation-time protocol, on winit's own connection (`system`, above).
+# Already in the tree through winit (MIT)
+wayland-protocols = { version = "0.32.13", features = ["client"] }
 x11rb = { version = "0.13.2", features = ["allow-unsafe-code", "dl-libxcb"] }
 xkbcommon-dl = { version = "0.4.2", features = ["x11"] }
 # The font directories fontconfig is configured with (ui/fonts.rs), for the

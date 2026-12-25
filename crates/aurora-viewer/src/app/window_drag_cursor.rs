@@ -3,9 +3,7 @@
 //! the window slides off the screen, and the cursor stops at that edge
 //! instead of running onto another screen (human request of 2026-12-03).
 //! Aurora's own: Firestorm confines the cursor in mouselook only
-//! (LLWindowWin32::setMouseClipping, called by LLToolGun). A drag that may
-//! send its window outside (`Settings::windows_tear_off`) is not confined,
-//! its pointer has to leave the window.
+//! (LLWindowWin32::setMouseClipping, called by LLToolGun).
 //!
 //! The floater marks such a drag during the interface's pass
 //! (`ui::layout::window_dragged`); the next frame, which has the window,

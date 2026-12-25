@@ -7195,8 +7195,6 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | Variable | Effect |
 |---|---|
 | `AURORA_DEMO_WINDOWS=<mode>` | Collapse, move and restore of the inventory title bar |
-| `AURORA_DEMO_WINDOW_EDGES=<l\|r\|b…>` | Screen edges the windows may cross for the run |
-| `AURORA_DEMO_WINDOW_TEAR_OFF=1\|0` | A title bar dragged past the viewer's edge sends its window outside (`1`) or slides it off the screen (`0`), for the run |
 | `AURORA_DEMO_MINIMIZED=<mode>` | Minimized Conversations: short bar, unread outline, expanded by its toolbar button |
 | `AURORA_DEMO_SNAP=<mode>` | Window snapping: Alt attachment, free move, detachment, grouped move, resize |
 | `AURORA_DEMO_RESIZE=<mode>[,<window>]` | Resize marks of a window: corner or edge hovered, corner or edge dragged or swept in and out |
@@ -7215,7 +7213,6 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | `AURORA_DEMO_SHADER_NOTICE=compiling` or `loading` | The demo shows the shader notice all the time: beside the Graphics title of Preferences, else as a spinner in the navigation bar |
 | `AURORA_DEMO_GRIDS=1\|pages` | Opens the grid manager with synthetic metadata |
 | `AURORA_DEMO_TOOLBOX=1`, `edit` or `<target>:<tool>` | Opens the Dev Toolbox (Customize, or a target and a tool pressed) |
-| `AURORA_DEMO_OUTSIDE=still\|busy[,sync][,click]\|conversations\|build` | A test window of the interface outside the viewer's window (its cost, its pointer and its keyboard), or the Conversations or the Build window sent outside |
 | `AURORA_DEMO_VOICE_PREFS=<modes>` | Voice preference overrides for offline comparisons |
 | `AURORA_DEMO_COLORBLIND=protan\|deutan\|tritan\|mono[:strength]` | Colour blindness of this run (Preferences › Accessibility), never saved |
 | `AURORA_DEMO_CONTRAST=1\|0` | High contrast palette on or off for this run (Preferences › Accessibility), never saved |
@@ -8557,25 +8554,9 @@ Viewer's upload window.
   it there: with the islands the windows move over the whole screen, a
   title left under an island comes out below the top row (above the bottom
   one), a window dragged past the bottom over the chat bar stops with the
-  top 16 points of its title above it and stays there once let go, and an
-  edge whose stop is on keeps the window whole on the screen. Capture at
-  `690,760` with `AURORA_FPS_LIMIT=60`. The drags past an edge take
-  `AURORA_DEMO_WINDOW_TEAR_OFF=0` when the setting is on: with tear-off on
-  the inventory leaves the viewer's window instead.
-- **`AURORA_DEMO_WINDOW_EDGES=<l|r|b…>`**: the left (`l`), right (`r`) or
-  bottom (`b`) edge lets the windows cross it for the run (Preferences ›
-  Interface, "Windows stop at the screen edges", not saved): past the right
-  edge, the left one or the bottom `EDGE_GRIP` (16 points) of the window
-  stays on screen, as Firestorm keeps of a floater; past the bottom over the
-  chat bar, 16 points of its title above the bar. With
-  `AURORA_DEMO_WINDOWS=reach-right` (`r`), `reach-left` (`l`), `reach-down`
-  or `reach-chat` (`b`).
-- **`AURORA_DEMO_WINDOW_TEAR_OFF=1|0`**: as Preferences › Interface, "Drag
-  a window outside the viewer's window", for the run, not saved. `1`: a
-  window whose title bar is dragged past the viewer's edge becomes a window
-  of its own outside the viewer's. `0` (the setting's default): the window
-  slides off the screen and stays inside, as in Firestorm. Unset, the
-  setting decides.
+  top 16 points of its title above it and stays there once let go, and a
+  window dragged past an edge keeps 16 points on the screen. Capture at
+  `690,760` with `AURORA_FPS_LIMIT=60`.
 - **`AURORA_DEMO_MINIMIZED=1|expand`**: double-clicks the real title bar of
   Conversations at frames 600–605; the window becomes a bar 200 points wide
   at most, outlined in the accent while messages are unread (the demo group
@@ -9060,67 +9041,6 @@ Viewer's upload window.
   Combine with `AURORA_DEMO_VOICE=speaking|cycle` and `AURORA_PROFILE=1` for
   matched visual/performance comparisons, or `AURORA_DEMO_CALL=group` to
   check that hiding world indicators leaves the call's controls intact.
-- **`AURORA_DEMO_OUTSIDE`**: at frame 300, opens a second window of the
-  system, drawn by the viewer's renderer on the render thread, with a test
-  picture (the palette's colours, a bar, a number) and three controls: a
-  button that shows the count of its clicks, a switch and a text field.
-  `still` (or `1`) shows
-  a picture that does not change: the window is drawn again only when its
-  picture or its size changes. `busy` moves the bar and counts the frames:
-  the window is drawn at every frame of the viewer, the worst case. `,sync`
-  synchronizes the window with its screen, which a window outside never is
-  when its surface offers another mode: it shows what that costs (the 3D
-  view falls to that screen's rate). With `AURORA_PROFILE=1`, the
-  `perf summary` lines gain `out_draws` (draws per frame of the viewer),
-  `out_ms` (the render thread's time on one draw) and `out_ms_max` (the
-  longest it spent on them after one frame), only when a window outside was
-  drawn. Compare `fps`, `frame`, `p95` and `rt_frame` with a run without
-  the variable, both with `AURORA_FPS_LIMIT=0`. Closing the window ends the
-  scenario; quitting the viewer with it open must leave no crash.
-  `,click` moves a scripted pointer over the button and clicks it 120
-  frames after the window opens: the log says
-  `AURORA_DEMO_OUTSIDE: the button was clicked (1)`. The log also notes
-  the switch and the length of the field's text (never the text). By hand:
-  the controls answer the pointer; typing goes to the field once it is
-  clicked, and nowhere else; with the focus in the window and not in its
-  field, the viewer's shortcuts and movement keys work as they do over a
-  window inside; and the 3D view keeps its frame rate with the focus in the
-  window (the rate shown in the top bar does not fall to the background
-  limit), which it loses only to another program. Leave `AURORA_PROFILE`
-  out for that check: a timed run has no background cap.
-  `conversations` opens the Conversations window in a window of its own,
-  as the button of its title bar sends it (the small window, next to the
-  minimize button). By hand: the window has the system's title bar and one
-  row of buttons; its menus and its emoji picker open in it; the windows it
-  opens (a profile) open in the viewer's; its first button brings it back
-  where it was; closed by the system's cross and opened again, it opens
-  inside; sent outside again, it is as large as it was there (it must not
-  come back shorter by the height of its title bar); quitting the viewer
-  with it outside leaves no crash. The demo profile keeps the choice like
-  any other: close the window with its cross before quitting, unless the
-  next start is the test (it opens outside again).
-  With `AURORA_DEMO_GPU_LOST=400`, the recovery replaces the window
-  outside as it replaces the viewer's: the log has a second
-  `window outside 2: …` line of the same size after
-  `GPU recovery: new window and renderer`, and the first window is gone.
-  `build` sends the Build window outside; open it with
-  `AURORA_DEMO_BUILD=create-preview,640,430,0`. By hand: the Create
-  tool's grid shows the shapes' pictures as inside (they are drawn by the
-  renderer into pictures of their own, like every 3D preview of a window);
-  its header is one dark row (the states, "UUID", the buttons) above the
-  line of the selection, with no empty band over it. With
-  `AURORA_PROFILE=1`, `out_draws` stays near 0 while nothing changes in
-  the window: a preview does not have it drawn again at every frame. With
-  `AURORA_DEMO_UI_FEATURE=cycle` (the interface off at frame 600, back at
-  900), the window stays up with its last picture under a shade and the
-  notice "Paused while the interface is off", and the log has one
-  `window outside 1: …` line only: it is not closed and opened again. With
-  `AURORA_PROFILE=1`, no `out_draws` is reported while it is off: the
-  notice is drawn once. The same holds by hand for mouselook, immersive
-  mode, "Hide the interface", the Director's playback and the photo mode's
-  full frame; in the first three the window stays live, in the others it
-  shows its notice and takes no click until the interface is back. With
-  the build tools open, Escape leaves the photo mode and they stay open.
 - **`AURORA_DEMO_TOOLBOX`**: `1` opens the Dev Toolbox (Advanced › Dev
   Toolbox, Ctrl+Alt+D); `edit` opens it in Customize (grips, "+ Add a
   tool"); `<target>:<tool>` chooses the target (0 nearest avatar, 1
@@ -13637,8 +13557,7 @@ What the inventory must show with these scenarios:
   (`RUST_LOG=info,aurora_viewer::app=debug`).
   On Wayland the window counts as minimized once the compositor has not
   drawn it for 1 s (`window_hidden.rs`) on a lit screen while the viewer
-  does not have the focus (neither its window nor a window outside has
-  it): minimize it, switch to another workspace, or
+  does not have the focus: minimize it, switch to another workspace, or
   send it to a special workspace and hide that (Hyprland). The log shows
   `window: the compositor stopped drawing the main window` with the
   callback's wait and the content updates the compositor discarded, then

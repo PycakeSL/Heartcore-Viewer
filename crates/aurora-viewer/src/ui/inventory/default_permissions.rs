@@ -35,7 +35,6 @@ pub(crate) fn show(ctx: &egui::Context, p: &Palette, open: &mut bool, creation: 
     });
     if close {
         *open = false;
-        widgets::closed_by_user(ctx, "inventory_default_permissions");
     }
 }
 
@@ -210,17 +209,12 @@ mod tests {
         assert!(matches!(actions.as_slice(), [super::super::InvAction::DefaultPermissions]));
     }
 
-    /// Its Close button closes the window outside as its cross does: it opens
-    /// inside the next time.
+    /// Its Close button closes the window.
     #[test]
-    fn closed_by_its_close_button_it_opens_inside_the_next_time() {
+    fn its_close_button_closes_it() {
         let mut frames = widgets::elide_tests::Frames::new();
         let theme = crate::theme::Theme::default();
         theme.apply(&frames.ctx, 1.0);
-        let ctx = frames.ctx.clone();
-        let window = egui::Id::unique("inventory_default_permissions");
-        crate::outside::want(&ctx, window, true);
-        crate::outside::set_native(&ctx, window, true);
         let (mut creation, mut imports) = (Defaults::default(), imports::Preferences::default());
         let mut open = true;
         let mut frame = |events, open: &mut bool| {
@@ -232,7 +226,7 @@ mod tests {
         for _ in 0..8 {
             texts = frame(Vec::new(), &mut open);
         }
-        assert!(open && crate::outside::wanted(&ctx, window));
+        assert!(open);
         let label = aurora_i18n::tr!("common-close");
         let close = texts
             .iter()
@@ -254,7 +248,7 @@ mod tests {
                 &mut open,
             );
         }
-        assert!(!open && !crate::outside::wanted(&ctx, window));
+        assert!(!open);
     }
 
     #[test]

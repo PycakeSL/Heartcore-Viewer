@@ -178,13 +178,6 @@ pub fn paint(painter: &egui::Painter, rect: Rect, slot: &Slot, kept: &Kept, plac
     }));
 }
 
-/// Whether two callbacks paint the same kept mesh at the same place; None
-/// unless both are of this module (`outside::same_picture`).
-pub(crate) fn same(a: &egui::PaintCallback, b: &egui::PaintCallback) -> Option<bool> {
-    let (a, b) = (a.callback.downcast_ref::<Painted>()?, b.callback.downcast_ref::<Painted>()?);
-    Some(a.slot == b.slot && a.kept.id == b.kept.id && a.place == b.place && a.opacity == b.opacity)
-}
-
 /// The primitive of a kept mesh, placed on the CPU.
 fn flattened(painted: &Painted, shown: Rect) -> (Primitive, bool) {
     match painted.shown(shown) {
@@ -541,12 +534,6 @@ impl UiKept {
     }
 }
 
-/// Whether `primitive` is a kept mesh that [`UiKept::resolve`] or
-/// [`flatten`] has yet to take.
-pub(crate) fn is_kept(primitive: &Primitive) -> bool {
-    painted_of(primitive).is_some()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -692,38 +679,6 @@ mod tests {
         assert!(primitives.iter().all(|p| painted_of(&p.primitive).is_none()));
     }
 
-    #[test]
-    fn two_frames_show_the_same_picture_only_with_the_same_mesh_at_the_same_place() {
-        let rect = Rect::from_min_size(pos2(8.0, 8.0), egui::vec2(48.0, 48.0));
-        let (slot, kept) = (Slot::default(), Kept::new(mesh()));
-        let callback = |kept: &Kept, place: Place| -> egui::PaintCallback {
-            let primitives = painted(|painter| paint(painter, rect, &slot, kept, place));
-            primitives
-                .into_iter()
-                .find_map(|p| match p.primitive {
-                    Primitive::Callback(c) => Some(c),
-                    Primitive::Mesh(_) => None,
-                })
-                .expect("the callback")
-        };
-        let first = callback(&kept, place());
-        assert_eq!(same(&first, &callback(&kept, place())), Some(true));
-        // moved with the camera
-        let moved = Place {
-            at: pos2(31.0, 20.0),
-            ..place()
-        };
-        assert_eq!(same(&first, &callback(&kept, moved)), Some(false));
-        // the same triangles made again are another mesh: the objects moved
-        assert_eq!(same(&first, &callback(&Kept::new(mesh()), place())), Some(false));
-        // nothing to say of a callback of another kind
-        let other = egui::PaintCallback {
-            rect,
-            callback: Arc::new(()),
-        };
-        assert_eq!(same(&first, &other), None);
-    }
-
     /// The pixels of a 64 x 64 surface after `primitives` are drawn on it
     /// by egui-wgpu, over a grey that shows what is see-through.
     fn drawn(
@@ -859,7 +814,7 @@ mod tests {
                 let mut on_gpu = frame_of(&device, &queue, &mut egui, frame);
                 kept_meshes.resolve(&device, &queue, &mut on_gpu, [64, 64], 1.0);
                 assert!(
-                    on_gpu.iter().all(|p| !is_kept(&p.primitive)),
+                    on_gpu.iter().all(|p| painted_of(&p.primitive).is_none()),
                     "nothing left for egui-wgpu to refuse"
                 );
                 let got = drawn(&device, &queue, &mut egui, format, &on_gpu);

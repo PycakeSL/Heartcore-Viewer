@@ -320,7 +320,6 @@ mod nearby_media;
 mod object_actions;
 mod object_menu;
 mod object_menu_demo;
-mod outside;
 mod own_motion;
 mod pay;
 mod payments_demo;
@@ -643,7 +642,8 @@ pub struct App {
     joystick: joystick::State,
     /// Keys and bindable mouse buttons held down.
     down: HashSet<Input>,
-    /// The main window's own snapshot, independent of detached focus changes.
+    /// The modifiers the system last told of the window, applied again when
+    /// its focus comes back.
     own_modifiers: ModifiersState,
     shift: bool,
     ctrl: bool,
@@ -706,22 +706,9 @@ pub struct App {
     /// The interface's shapes leave for the render thread, which
     /// tessellates them (aurora-render, ui_frame.rs).
     egui_hand_over: EguiHandOver,
-    /// The interface's windows outside the viewer's (outside.rs).
-    outside: crate::outside::Outside,
-    /// An item dragged out of one window, in hand until a click drops it
-    /// in another (outside/carry.rs).
-    carry: crate::outside::carry::Carry,
-    /// What the viewer's own window reads of a drag held in another window
-    /// over it, at the next pass (`carry_pointer`).
-    carry_own: Vec<egui::Event>,
     /// The keys an inventory list takes at the next pass, one at a time
     /// (`inventory::keys_in_order`).
     inventory_keys_held: Vec<egui::Event>,
-    /// The window such a drag is or was last over, and the keys held it
-    /// was given (`carry_keys`).
-    carry_keyed: Option<(WindowId, egui::Modifiers)>,
-    /// AURORA_DEMO_OUTSIDE: the test window outside, until it is closed.
-    outside_demo: Option<crate::outside::demo::Demo>,
     /// egui's textures kept on the CPU, for the renderer of a GPU recovery
     /// (egui_shadow.rs), and whether the next frame hands them all over.
     egui_shadow: egui_shadow::EguiShadow,
@@ -2173,7 +2160,6 @@ impl App {
         let cache_root = cache.clone();
         let geometry_needs = crate::scene::geometry_need::GeometryNeeds::load(&cache);
         let egui_ctx = egui::Context::default();
-        let outside = crate::outside::Outside::new(&egui_ctx);
         // Restore window state before the theme and fonts: loading egui's
         // memory drops pending font definitions and the transient text scale.
         if std::env::var_os("AURORA_CAPTURE").is_none() || std::env::var_os("AURORA_CAPTURE_LAYOUT").is_some() {
@@ -2329,12 +2315,7 @@ impl App {
             demo_people_states: false,
             ui_parts: Parts::default(),
             egui_hand_over: EguiHandOver::default(),
-            outside,
-            carry: Default::default(),
-            carry_own: Vec::new(),
             inventory_keys_held: Vec::new(),
-            carry_keyed: None,
-            outside_demo: None,
             egui_shadow: Default::default(),
             egui_replay: false,
             last_frame: Instant::now(),
@@ -4368,8 +4349,6 @@ impl App {
             // An already open map comes to the front either way
             // (setVisibleAndFrontmost); its search takes the keyboard again
             // only with the flag (LLFloaterWorldMap::onOpen runs on every show).
-            // Without the flag, a map in its window outside is not raised
-            // either: the system would give it the focus.
             if flags & aurora_net::beacon::FOCUS_MAP == 0 {
                 ui::widgets::show_floater_quietly(&self.egui_ctx, "worldmap", &mut self.panels.world_map);
             } else {
@@ -7150,11 +7129,22 @@ impl App {
         self.notif_ui.open = false;
     }
 
+    fn apply_window_modifiers(&mut self, modifiers: ModifiersState) {
+        self.super_held = modifiers.super_key();
+        self.shift = modifiers.shift_key();
+        self.ctrl = modifiers.control_key();
+        self.alt = modifiers.alt_key();
+        self.command = cfg!(target_os = "macos") && self.super_held;
+    }
+
+    /// The viewer is in front: its window has the focus.
+    fn in_front(&self) -> bool {
+        self.focused
+    }
+
     fn update_sounds(&mut self) {
         self.flush_object_sounds();
         let ui = &self.settings.audio.ui;
-        // (in front in any of the viewer's windows: Conversations may be
-        // in one outside)
         let in_front = self.in_front();
         let w = &mut self.world;
         // conversations by their IM mode (LLIMMgr::addMessage), never in
@@ -7758,7 +7748,7 @@ impl App {
     /// frame and when the window's size changes, frames being rare while it
     /// is minimised. Wayland tells no window that it is minimised: there
     /// the window counts as minimised while the compositor does not draw it
-    /// and the viewer (its window or a window outside) does not have the
+    /// and the viewer does not have the
     /// focus, from a cause that mutes (window_hidden.rs): not a locked
     /// session, nor its screen asleep or switched off, which keep the
     /// sound. Firestorm mutes on a minimise only
@@ -7872,7 +7862,7 @@ impl App {
             self.net_profile.event_applied(sent, now);
             // (more per frame in gaming mode's slow loop, app/gaming_mode.rs;
             // less while everything around arrives, app/interest_list.rs)
-            let usual = gaming_mode::event_budget(self.gaming_mode.on, self.outside.focused());
+            let usual = gaming_mode::event_budget(self.gaming_mode.on);
             let lag = now.saturating_duration_since(sent);
             if now.duration_since(t_ev) > self.interest_list.event_budget(usual, lag, covered, now) {
                 break;
@@ -10719,7 +10709,7 @@ impl App {
                 if torn_off {
                     self.settings.contacts.torn_off = true;
                 } else {
-                    ui::contacts::dock_back(&self.egui_ctx, &mut self.settings.contacts);
+                    self.settings.contacts.torn_off = false;
                     ui::widgets::open_floater(&self.egui_ctx, "conversations", &mut self.panels.chat);
                 }
             }
@@ -10892,9 +10882,6 @@ impl App {
         if !self.ui_image_cache.look(self.frame_count, shapes, now) {
             return;
         }
-        // (a picture shown in a window outside only is in use as well)
-        let cache = &mut self.ui_image_cache;
-        self.outside.passes(|shapes| cache.drawn_in(shapes, now));
         if let Some(own) = self.world.profiles.get(&self.world.agent_id) {
             self.ui_image_cache.used(&own.sl_image, now);
         }
@@ -11462,8 +11449,7 @@ impl App {
         // time to the screen starts here (Performance › latency, pacing.rs)
         if let Some(g) = &mut self.gfx {
             g.renderer.mark_input(Instant::now());
-            // the compositor's answers, on Wayland (window_hidden.rs); the
-            // focus in a window outside is the viewer's too
+            // the compositor's answers, on Wayland (window_hidden.rs)
             self.window_hidden.frame(event_loop, &g.window, wanted, in_front, locked);
         }
         self.sync_minimized_mute();
@@ -12781,8 +12767,7 @@ impl App {
             // What the build tools draw in the world goes with it, all of
             // it: the outlines here, the faces' halo and pattern, and below
             // the Create tool's preview, the holograms and the physics
-            // shapes. The tools may be open behind the photo view, or in a
-            // window outside. (Nor in an inventory item's picture, from its
+            // shapes. The tools may be open behind the photo view. (Nor in an inventory item's picture, from its
             // bare frame to its capture: `ImageJobs::photo_pending`, #5652.)
             let bare = self.photo_full_frame() || self.interface.ui_off || self.inventory_images.photo_pending();
             self.build.wireframe_supported = gfx.renderer.supports_selection_wireframe();
@@ -13072,8 +13057,6 @@ impl App {
                     world_clock()
                 };
                 self.scene.build_lists(&mut gfx.renderer, &cull, self.settings.shadows);
-                // (the keyboard in any of the viewer's windows: the Create tool is
-                // chosen in the build tools' window, which may be outside)
                 let anchor_armed = self.anchor_armed();
                 let preview = if (self.in_front() || self.demo && self.capture.is_some())
                     && !covered
@@ -13890,14 +13873,8 @@ impl App {
             self.system_fonts_pending = !ui::fonts::apply(&self.egui_ctx, &ui_font(&self.settings));
         }
         ui::fonts::preview::release_unused(&self.egui_ctx);
-        let tearoff_release = self.outside_frame_start(event_loop, &gfx.window, &mut gfx.renderer);
         let mut raw = gfx.egui_state.take_egui_input(&gfx.window);
-        if let Some(release) = tearoff_release {
-            // End the old press before processing any new pointer input.
-            raw.events.splice(..0, [release, egui::Event::PointerGone]);
-        }
         raw.events.extend(self.alt_text.drain(..).map(egui::Event::Text));
-        self.carry_own_input(&mut raw);
         self.demo_script_input(&mut raw);
         // Synthetic preedit uses the ordinary focused Conversations editor.
         if self.demo && self.frame_count == 710 && std::env::var("AURORA_DEMO_CHAT_INPUT").is_ok_and(|mode| mode == "ime") {
@@ -14211,13 +14188,6 @@ impl App {
             .prepare_scale_input(&raw, ctx.pixels_per_point(), self.numeric_drag.active());
         self.numeric_drag.before(&mut raw, ctx.pixels_per_point());
         let egui_state = &mut gfx.egui_state;
-        // (and what the windows outside read at their last pass)
-        let outside_events = self.outside.begin_frame(self.palette, || {
-            let text = egui_state.clipboard_text();
-            self.inventory_ui.clipboard_changed(text.as_deref());
-            text
-        });
-        self.inventory_ui.clipboard_input(&outside_events);
         self.inventory_ui.clipboard_input(&raw.events);
         if self.inventory_ui.cut
             && (self.inventory_ui.native_clipboard_changed()
@@ -14260,7 +14230,6 @@ impl App {
                 crate::demo::water::sea_panel(ui.ctx(), &self.scene.lists.water_sea);
             }
             actions.ui_scale_changed |= ui::options::scale_keyboard(ui.ctx(), &mut self.settings.ui_scale, &mut self.settings.bar_scale);
-            crate::outside::carry::hint(ui.ctx(), &self.palette);
             if inventory_drop.is_empty() {
                 inventory_drop = self.inventory_drag_input(ui.ctx(), &gfx.renderer);
                 if library_drop.is_none() {
@@ -14286,9 +14255,6 @@ impl App {
         if self.capture.is_none() {
             self.layout_autosave.after_pass(&ctx, Instant::now());
         }
-        // what the windows outside copy or open leaves with the viewer's
-        // own output: the same rules, and one clipboard
-        full.platform_output.commands.splice(0..0, self.outside.take_commands());
         ui::chat::previews::clipboard_update(&ctx, &mut full.platform_output);
         self.inventory_ui.clipboard_output(&full.platform_output.commands);
         self.thumbnail_clipboard_output(&full.platform_output.commands, || gfx.egui_state.clipboard_text());
@@ -14564,13 +14530,9 @@ impl App {
             (crate::cursors::Change::System, _) => crate::cursors::set_system(&gfx.window, icon),
             _ => {}
         }
-        self.outside.platform(event_loop);
         self.frame_profile.lap(Lap::Hover);
         self.evict_ui_images(&full.shapes);
-        // (the passes of the windows outside ended before the viewer's own)
-        let mut textures = self.outside.take_textures();
-        textures.append(std::mem::take(&mut full.textures_delta));
-        let textures_changed = !textures.set.is_empty();
+        let mut textures = std::mem::take(&mut full.textures_delta);
         if gpu_recovery::shadow_kept() {
             self.egui_shadow.note(&textures);
         }
@@ -14581,13 +14543,6 @@ impl App {
         let egui_frame = self
             .egui_hand_over
             .frame(&ctx, std::mem::take(&mut full.shapes), textures, full.pixels_per_point);
-        self.outside.hand(
-            &ctx,
-            &mut self.egui_hand_over,
-            &mut gfx.renderer,
-            self.palette.panel,
-            textures_changed,
-        );
 
         // apply UI actions
         if actions.font_changed {
@@ -14605,10 +14560,8 @@ impl App {
         // cross or Close in `draw_options`, or the toolbar button, the menu
         // entry and Ctrl+P through toggle_floater, each recorded as it
         // happens), followed here on every frame, whether they are drawn or
-        // not (Loading, interface hidden), and the cross of their window
-        // outside while their code does not run (`outside::keep`)
-        let closed_outside = self.outside.closed_while_kept(egui::Id::unique(ui::options::WINDOW));
-        if self.options_close_save.closed(&self.egui_ctx, self.panels.settings, closed_outside) {
+        // not (Loading, interface hidden)
+        if self.options_close_save.closed(&self.egui_ctx, self.panels.settings) {
             self.settings.save();
         }
         if actions.settings_changed || std::mem::take(&mut self.snapshots.settings_changed) {
@@ -14840,7 +14793,7 @@ impl App {
         // while a photo is drawn (app/gaming_mode.rs)
         let hidden = self.occluded || self.window_hidden.minimized(&gfx.window).unwrap_or(false);
         crate::window_show::tell_cover(&gfx.window);
-        let cap = gaming_mode::cap(cap, self.gaming_mode_pauses() && !timed, hidden, self.outside.focused());
+        let cap = gaming_mode::cap(cap, self.gaming_mode_pauses() && !timed, hidden);
         // the mode the window presents in, not the setting: Windows' DLSS
         // frame generation presents in the vsync-off mode whatever it says
         let vsync = presents_in_vsync(gfx.renderer.present_mode(), gfx.renderer.vsync());
@@ -17506,9 +17459,8 @@ impl App {
                     _ => None,
                 };
                 let can_build = self.world.rlva_can_build();
-                crate::build::ui::user_step(&self.egui_ctx, &mut self.build, |build| {
-                    build.bar_click(mode, button || mode.is_none(), can_build, &mut self.world, &mut self.settings.build);
-                });
+                self.build
+                    .bar_click(mode, button || mode.is_none(), can_build, &mut self.world, &mut self.settings.build);
                 self.flush_build();
             }
             BarAction::Logout => {
@@ -19343,7 +19295,6 @@ impl App {
         }
         if res.reset_windows {
             ui::widgets::reset_windows(ctx);
-            self.settings.outside_window_placements.clear();
             self.settings.save();
             ui::layout::save(ctx);
         }
@@ -19736,8 +19687,6 @@ impl App {
                     // the exit's question still shows: closing the window
                     // must not wait behind an interface nobody sees
                     a.exit = self.exit_prompt.show(&ctx, &p, self.in_world());
-                    // (the windows outside the viewer's stay as they are)
-                    crate::outside::keep(&ctx, &p, crate::outside::Kept::InterfaceOff);
                     return a;
                 }
                 // the full-frame photo view: the world and its own strip only
@@ -19760,8 +19709,6 @@ impl App {
                     }
                     // the exit's question still shows over the photo mode
                     a.exit = self.exit_prompt.show(&ctx, &p, self.in_world());
-                    // (the windows outside the viewer's stay as they are)
-                    crate::outside::keep(&ctx, &p, crate::outside::Kept::Photo);
                     return a;
                 }
                 // a held photo (freeze frame) instead of the world, under the windows
@@ -20699,31 +20646,6 @@ impl App {
                 // windows move over the whole screen; the Legacy Viewer's
                 // bars are full width, the windows stay between them
                 ui::layout::set_move_area(ui.ctx(), if classic_bars { area } else { ui.ctx().content_rect() });
-                let mut edges = ui::layout::Edges {
-                    left: self.settings.windows_stop_left,
-                    right: self.settings.windows_stop_right,
-                    bottom: self.settings.windows_stop_bottom,
-                };
-                // AURORA_DEMO_WINDOW_EDGES=<l|r|b…>: those edges let open for
-                // the run, nothing saved
-                if self.demo
-                    && let Ok(open) = std::env::var("AURORA_DEMO_WINDOW_EDGES")
-                {
-                    edges.left &= !open.contains('l');
-                    edges.right &= !open.contains('r');
-                    edges.bottom &= !open.contains('b');
-                }
-                ui::layout::set_window_edges(ui.ctx(), edges);
-                // AURORA_DEMO_WINDOW_TEAR_OFF=1|0: a drag past the edge sends
-                // the window outside, or slides it off the screen, for the
-                // run, nothing saved
-                let demo_tear_off = std::env::var("AURORA_DEMO_WINDOW_TEAR_OFF").ok().filter(|_| self.demo);
-                let tear_off = match demo_tear_off.as_deref() {
-                    Some("1") => true,
-                    Some("0") => false,
-                    _ => self.settings.windows_tear_off,
-                };
-                ui::layout::set_window_tear_off(ui.ctx(), tear_off);
                 ui::layout::frame(ui.ctx(), &p, self.settings.snap_windows);
                 self.toolbar_ui
                     .show(ui.ctx(), &p, bar_layout, toolbar_settings, self.settings.toolbar_selection.as_ref());
@@ -22799,7 +22721,6 @@ impl App {
                     self.autotune_request(request);
                 }
                 self.dev_toolbox_window(&ctx, &p, renderer);
-                self.outside_windows(&ctx, &p);
                 self.rlva_selftest_window(&ctx, &p);
                 self.about_window(&ctx, &p, renderer);
                 self.sysinfo_window(&ctx, &p, renderer);
@@ -23312,28 +23233,6 @@ impl ApplicationHandler for App {
                         "no-conversation" => a.conversation_voice_indicator = false,
                         _ => {}
                     }
-                }
-            }
-            // AURORA_DEMO_OUTSIDE=still|busy[,sync][,click]: a test window outside
-            // the viewer's (outside/demo.rs); conversations, build: that
-            // window sent outside, as its title bar's button sends it (the
-            // build window is opened by AURORA_DEMO_BUILD)
-            if let Ok(v) = std::env::var("AURORA_DEMO_OUTSIDE") {
-                let window = match v.as_str() {
-                    "conversations" => {
-                        self.panels.chat = true;
-                        Some("conversations")
-                    }
-                    "build" => Some(crate::build::ui::INSPECTOR_ID),
-                    _ => None,
-                };
-                if let Some(window) = window {
-                    crate::outside::want(&self.egui_ctx, egui::Id::unique(window), true);
-                } else {
-                    self.outside_demo = crate::outside::demo::parse(&v).map(crate::outside::demo::Demo::new);
-                }
-                if self.outside_demo.is_none() && window.is_none() {
-                    log::warn!("AURORA_DEMO_OUTSIDE={v}: conversations, build, or still or busy then \",sync\" and \",click\"");
                 }
             }
             // AURORA_DEMO_TOOLBOX=1, or "target:tool" (target 0 nearest, 1
@@ -26606,8 +26505,6 @@ impl ApplicationHandler for App {
         self.gfx = None;
         #[cfg(target_os = "linux")]
         crate::crash::renderer_dropped();
-        // (their surfaces went with the renderer)
-        self.outside.exit();
         self.window_hidden.exit();
         self.present_gate.close();
         // The voice threads end before the process does, the current
@@ -26632,19 +26529,6 @@ impl ApplicationHandler for App {
         if self.retired_window.as_ref().is_some_and(|w| w.id() == id) && !matches!(event, WindowEvent::CloseRequested) {
             return;
         }
-        // an item in hand between two windows: the press of the click that
-        // drops it, and what lets go of it, are no window's (outside/carry.rs)
-        if self.carry_window_event(id, &event) {
-            return;
-        }
-        // a window of the interface outside the viewer's reads its own
-        // events; a key it does not read, the modifiers and its focus that
-        // goes come on here, without the viewer's interface (app/outside.rs)
-        let from_outside = match self.outside_window_event(id, &event) {
-            outside::Went::Own => false,
-            outside::Went::Outside => return,
-            outside::Went::On => true,
-        };
         // before the windows and the world: both see the same button
         let event = self.read_command_click(event);
         self.typing_pointer.window_event(&event);
@@ -26672,12 +26556,9 @@ impl ApplicationHandler for App {
                 crate::gestures::keys::modifier_levels_after(modifier_levels_before, code, ke.state == ElementState::Pressed);
         }
         // egui-winit drops text while Ctrl is held. Preserve a real Windows
-        // layout character (Ctrl+Alt+2 -> @) for its focused text field. A
-        // key a window outside hands on is not typed in this one: its own
-        // fields are read in `outside_ctrl_alt_text`.
+        // layout character (Ctrl+Alt+2 -> @) for its focused text field.
         #[cfg(target_os = "windows")]
-        if !from_outside
-            && let WindowEvent::KeyboardInput { event: key, .. } = &event
+        if let WindowEvent::KeyboardInput { event: key, .. } = &event
             && let Some(text) = self.ctrl_alt_text(key)
         {
             // typing like any other: activity for auto-away, and the pointer
@@ -26721,9 +26602,8 @@ impl ApplicationHandler for App {
 
         // the digits of a Windows Alt code typed in a text field are kept
         // from it (alt_codes.rs); the character comes at Alt's release
-        // (typed in a window outside: `outside_alt_code_key` read it there)
         let pending_alt_chars = self.alt_text.len();
-        if !from_outside && self.alt_code_key(&event) {
+        if self.alt_code_key(&event) {
             return;
         }
         // the key a press counts as for the shortcuts: the keypad with
@@ -26838,8 +26718,7 @@ impl ApplicationHandler for App {
             return;
         };
         let first_event = g.egui_state.egui_input().events.len();
-        let resp = if from_outside
-            || chat_pass
+        let resp = if chat_pass
             || web_tab
             || lens_shortcut
             || held_pointer
@@ -26898,9 +26777,7 @@ impl ApplicationHandler for App {
             }
             WindowEvent::RedrawRequested if !self.exit_windows_hidden => self.frame(event_loop),
             WindowEvent::ModifiersChanged(m) => {
-                if !from_outside {
-                    self.own_modifiers = m.state();
-                }
+                self.own_modifiers = m.state();
                 self.apply_window_modifiers(m.state());
                 if !self.ctrl || self.alt {
                     self.build.reset_selection_wheel();
@@ -26938,9 +26815,7 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::Focused(false) => {
-                if !from_outside {
-                    self.own_modifiers = ModifiersState::empty();
-                }
+                self.own_modifiers = ModifiersState::empty();
                 self.super_held = false;
                 self.ime_preedit = false;
                 self.options_ui.cancel_joystick_capture();
@@ -27007,7 +26882,7 @@ impl ApplicationHandler for App {
                             || self.script_editors.color_open()
                             || eyedropper
                             || self.texture_pipette()
-                            || self.chat_ui.previews.takes_escape(&self.egui_ctx, self.outside.viewport_of(id))
+                            || self.chat_ui.previews.takes_escape()
                             || self.chat_ui.previews.image_window_open()
                             || self.imports.takes_escape(&self.egui_ctx)
                             || ui::emoji::picker_open(&self.egui_ctx))
@@ -27048,20 +26923,6 @@ impl ApplicationHandler for App {
                             self.toolbar_ui.shortcut_captured(binding, code == KeyCode::Escape);
                             self.egui_ctx.request_repaint();
                         }
-                        return;
-                    }
-                    // Undo and redo pressed in the interface editor popped
-                    // out in its own window are its own (`outside_key`): the
-                    // timeline or the build tools behind it would undo an edit of theirs with the same press. The
-                    // window the press came from decides, not the last
-                    // frame's focus.
-                    if pressed
-                        && from_outside
-                        && let Some(from) = self.outside.viewport_of(id)
-                        && let Some(key) = crate::keybinds::native_shortcut_key(&ke.logical_key, code)
-                        && self.toolbar_ui.keeps_outside_key(from, key, mods)
-                    {
-                        self.down.remove(&Input::key(code));
                         return;
                     }
                     // egui received Close Window above (Ctrl+W and
@@ -27476,7 +27337,7 @@ fn frame_cap(s: &Settings, focused: bool, in_world: bool, monitor_hz: f32, timed
 }
 
 /// DLSS frame generation runs only while the viewer is in front (its window
-/// or one of its windows outside has the focus), or for a timed run (a
+/// has the focus), or for a timed run (a
 /// capture, `AURORA_PROFILE`), which may stand behind. Left running behind
 /// another workspace, under Fifo, the window's first images once it was in
 /// front again waited up to 1 s each: the window froze for up to 11 s on

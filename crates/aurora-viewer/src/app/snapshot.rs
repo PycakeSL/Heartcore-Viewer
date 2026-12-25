@@ -2543,7 +2543,6 @@ impl App {
     /// The toolbar's 360 button closes the photo window, minimized or not.
     pub(super) fn photo_window_toggled_off(&mut self) {
         self.panels.snapshot = false;
-        crate::ui::widgets::closed_by_user(&self.egui_ctx, crate::ui::snapshot::WINDOW);
     }
 
     /// Escape leaves the full-frame view, then brings the free camera back,

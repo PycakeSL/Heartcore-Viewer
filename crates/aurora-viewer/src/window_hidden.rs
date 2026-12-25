@@ -14,8 +14,7 @@
 //! the viewer never commits the surface itself. A callback the compositor
 //! has held for `UNANSWERED` makes the window not drawn: minimised, on
 //! another workspace, behind a lock screen, or its screen asleep; while the
-//! viewer has the focus (its window or one of its windows outside,
-//! `App::in_front`) it still counts as shown. The first answer draws it
+//! viewer has the focus (`App::in_front`) it still counts as shown. The first answer draws it
 //! again. A loop that presents nothing hands the compositor no callback,
 //! and the window keeps its last state; but one whose presents wait for the
 //! compositor (present_gate.rs) says so, and counts as a callback held. A
@@ -51,8 +50,7 @@
 //! sound stays; the screen lit, the window is hidden while the viewer does
 //! not have the focus; the screen's state unknown, hidden only when the
 //! viewer lost the focus just before (`FOCUS_LOST`), as a minimise or a
-//! workspace switch moves the focus first. The focus moving between the
-//! main window and a window outside stays the viewer's: it is no loss. A
+//! workspace switch moves the focus first. A
 //! lock or the screen off told soon after (`LATE`) still keeps the sound;
 //! once neither holds any more (the screen read lit, for `WAKE` if it read
 //! off, and unlocked for `UNANSWERED`), a window still not drawn is hidden,
@@ -203,8 +201,7 @@ struct Watch {
     /// (`wp_presentation`, `presentation_read`): an answer no longer shows
     /// the window, an update presented does.
     presentation: bool,
-    /// The viewer had the focus at the last frame: its window or one of its
-    /// windows outside (`App::in_front`).
+    /// The viewer had the focus at the last frame (`App::in_front`).
     in_front: bool,
     /// When the viewer last lost the focus.
     focus_lost: Option<Instant>,
@@ -568,8 +565,7 @@ impl Watch {
     }
 
     /// Once a frame, after the compositor's answers are read: `in_front`,
-    /// the viewer has the focus (`App::in_front`: its window or one of its
-    /// windows outside); `locked`, the session is locked; `screen`, the
+    /// the viewer has the focus (`App::in_front`); `locked`, the session is locked; `screen`, the
     /// window's screen lit, off or unknown, read only when the episode
     /// needs it (`Episode::wants_screen`).
     fn state(&mut self, now: Instant, in_front: bool, locked: bool, screen: impl FnOnce() -> Option<bool>) -> State {
@@ -701,8 +697,7 @@ impl WindowHidden {
     /// session, while `wanted` (a reader wants the state: the mute when
     /// minimised or gaming mode is on), reads the compositor's answers and
     /// asks the next callback of `window`, the main one; `in_front`, the
-    /// viewer has the focus: its window or one of its windows outside
-    /// (`App::in_front`); `locked`, the session is locked (session_lock.rs),
+    /// viewer has the focus (`App::in_front`); `locked`, the session is locked (session_lock.rs),
     /// `None` while the lock is not read: "Mute when minimized" off, or its
     /// follower not started yet.
     pub fn frame(&mut self, event_loop: &ActiveEventLoop, window: &Window, wanted: bool, in_front: bool, locked: Option<bool>) {
@@ -1347,33 +1342,6 @@ mod tests {
         let state = watch.state(at(start, U + 2010), false, false, LIT);
         assert!(state.hidden && state.muted, "another program took the focus");
         assert!(!watch.state(at(start, U + 2020), true, false, LIT).hidden, "back in it");
-    }
-
-    #[test]
-    fn a_window_outside_with_the_focus_is_the_viewer_in_front() {
-        // the focus moves from the main window to a window outside
-        // (`App::in_front`), then the main window is not drawn (that
-        // window covers it): neither hidden nor a focus loss
-        let front = crate::outside::in_front;
-        let start = Instant::now();
-        let mut watch = drawn();
-        watch.state(start, front(true, false), false, UNKNOWN);
-        watch.state(at(start, 100), front(false, true), false, UNKNOWN);
-        let t0 = verdict(&mut watch, at(start, 200));
-        assert_eq!(watch.state(t0, front(false, true), false, UNKNOWN), State::default());
-        // another program takes the focus: hidden, and the screen's state
-        // unknown, the sound stays (the viewer had not lost the focus
-        // before the verdict)
-        let state = watch.state(at(t0, 1000), front(false, false), false, UNKNOWN);
-        assert!(state.hidden && !state.muted);
-        // the window outside loses the focus to another program just before
-        // the verdict: that is the viewer's loss, and it mutes
-        let mut watch = drawn();
-        watch.state(start, front(false, true), false, UNKNOWN);
-        watch.state(at(start, 100), front(false, false), false, UNKNOWN);
-        let t0 = verdict(&mut watch, at(start, 200));
-        let state = watch.state(t0, front(false, false), false, UNKNOWN);
-        assert!(state.hidden && state.muted);
     }
 
     #[test]

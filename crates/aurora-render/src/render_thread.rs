@@ -440,15 +440,11 @@ const LEAVE_WAIT: Duration = Duration::from_secs(3);
 
 /// A render thread of this process was left behind in the GPU (`Host`'s
 /// drop), even one that returned since: it drops its own reference to the
-/// device when its frame ends, and that frame might still start frame
-/// generation (Windows) or sl-ngx's presenter (Linux with DLSS), or make a
-/// window outside's first swapchain, after the exit looked, so the device
-/// stays to the process (`outside::device_kept_at_exit`).
-#[cfg(any(windows, all(feature = "dlss", target_os = "linux")))]
+/// device when its frame ends, so the device stays to the process at exit
+/// (main_thread.rs `ExitDevice`).
 static LEFT_BEHIND: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Whether a render thread of this process was ever left behind.
-#[cfg(any(windows, all(feature = "dlss", target_os = "linux")))]
 pub(crate) fn ever_left_behind() -> bool {
     LEFT_BEHIND.load(std::sync::atomic::Ordering::Relaxed)
 }
@@ -549,7 +545,6 @@ impl Drop for Host {
                     // result (the backend) is dropped as it ends, and the
                     // backend's drop shuts Streamline down there (dlss::closing)
                     crate::dlss::left_behind();
-                    #[cfg(any(windows, all(feature = "dlss", target_os = "linux")))]
                     LEFT_BEHIND.store(true, std::sync::atomic::Ordering::Relaxed);
                     return;
                 }

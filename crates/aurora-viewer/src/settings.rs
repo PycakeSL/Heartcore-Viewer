@@ -981,29 +981,12 @@ pub struct Settings {
     /// Windows snap to each other and to the edges while they are moved or
     /// resized (Firestorm SnapEnabled, on).
     pub snap_windows: bool,
-    /// Stops at the left, right and bottom edges of the viewer are off by
-    /// default, as in Firestorm (LLFloaterView::adjustToFitScreen lets a
-    /// floater dragged by the user go partly off screen). Windows may cross
-    /// those edges with their title bars within reach (`ui::layout::Edges`).
-    /// The top edge always stops them. A file keeps the stops it holds.
-    pub windows_stop_left: bool,
-    pub windows_stop_right: bool,
-    pub windows_stop_bottom: bool,
     /// Which buttons the windows' title bars show, for every window and for
     /// one kind of window (Preferences › Layout › Window title bars, and the
     /// title bar's right-click menu; `ui::widgets::title_buttons`). Empty:
     /// every button shown, as in Firestorm, whose FSHideHelpButtons (off)
     /// hides the help button alone. The close cross is never hidden.
     pub title_buttons: crate::ui::widgets::title_buttons::TitleButtons,
-    /// A window whose title bar is dragged past the viewer's edge becomes a
-    /// window of its own, outside the viewer's (`outside.rs`); off, it
-    /// slides off the screen as in Firestorm, where a floater never leaves
-    /// the viewer. Aurora's own; off by default since 2026-12-15 (human
-    /// request: Firestorm's way unless the user turns it on; it was on from
-    /// the switch of 2026-12-03 until then). Every earlier file turns it off
-    /// once (settings version 54), a choice made since stays. The title
-    /// bar's button sends a window outside either way.
-    pub windows_tear_off: bool,
     /// Performance opens with the session (Preferences › General, off):
     /// the user's choice only, not the window's state at exit. Off, the
     /// frame rate of the bars opens it.
@@ -1150,10 +1133,7 @@ pub struct Settings {
     pub window_maximized: bool,
     /// Last monitor identity/geometry for restoring this PC's main window.
     pub window_display: Option<crate::window_display::SavedDisplay>,
-    /// Last monitor/position for each detached interface window on this PC.
-    #[serde(deserialize_with = "crate::window_display::read_outside_placements")]
-    pub outside_window_placements: crate::window_display::OutsidePlacements,
-    /// Recover the viewer and detached-window placements when displays change.
+    /// Bring the viewer's window back when displays change.
     pub window_display_recovery: bool,
     /// Start in a borderless window covering the current monitor.
     pub window_fullscreen: bool,
@@ -2837,11 +2817,7 @@ impl Default for Settings {
             bar_scale: 1.0,
             particle_filters: Default::default(),
             snap_windows: true,
-            windows_stop_left: false,
-            windows_stop_right: false,
-            windows_stop_bottom: false,
             title_buttons: Default::default(),
-            windows_tear_off: false,
             // First launch (no settings file): the radar (People on its
             // first tab, top left), the mini-map (top right) and
             // Conversations (bottom right) are open, as asked by the human;
@@ -2914,7 +2890,6 @@ impl Default for Settings {
             window_y: None,
             window_maximized: false,
             window_display: None,
-            outside_window_placements: Default::default(),
             window_display_recovery: true,
             window_fullscreen: false,
             mfa_hash: String::new(),
@@ -4083,13 +4058,6 @@ impl Settings {
             // takes it once; another value chosen in the preferences
             // stays, and so does 4,000 picked again since
             self.bandwidth_kbps = aurora_net::throttle::DEFAULT_KBPS as u32;
-        }
-        if self.settings_version < 54 {
-            // dragging a window past the viewer's edge no longer sends it
-            // outside by default (#6606): every earlier file wrote the
-            // former "on", which cannot be told from a choice, so it goes
-            // off once, and a choice made since stays
-            self.windows_tear_off = false;
         }
         if !self.audio.enabled[VOICE_CHANNEL] {
             // this box used to switch a mixer channel of its own, leaving
@@ -6879,50 +6847,6 @@ mod tests {
         };
         lost = lost.sanitized();
         assert_eq!((lost.ui_scale, lost.bar_scale), (1.0, 1.0));
-    }
-
-    /// The window drag options: a file keeps its edge stops, and a drag past
-    /// the edge sends a window outside only once the user turns it on (off
-    /// by default, as Firestorm keeps a floater inside). Every file written
-    /// before version 54 held the former default "on", so it goes off once;
-    /// turned on since, it stays.
-    #[test]
-    fn window_drag_options_defaults_and_saved_choices() {
-        let read = |file: serde_json::Value| serde_json::from_value::<Settings>(file).expect("read settings").sanitized();
-        let stops = |s: &Settings| (s.windows_stop_left, s.windows_stop_right, s.windows_stop_bottom);
-        assert!(!Settings::default().windows_tear_off);
-        let all = serde_json::json!({
-            "settings_version": 49,
-            "windows_stop_left": true,
-            "windows_stop_right": true,
-            "windows_stop_bottom": true,
-        });
-        let kept = read(all);
-        assert_eq!(stops(&kept), (true, true, true));
-        assert!(!kept.windows_tear_off);
-        let one = serde_json::json!({ "settings_version": 49, "windows_stop_right": true });
-        let one = read(one);
-        assert_eq!(stops(&one), (false, true, false));
-        // a file without the field (never rewritten since the switch came)
-        // takes the new default
-        assert!(!one.windows_tear_off);
-        let off = serde_json::json!({ "settings_version": 49, "windows_tear_off": false });
-        assert!(!read(off).windows_tear_off);
-        for version in [49, 53] {
-            let former = serde_json::json!({ "settings_version": version, "windows_tear_off": true });
-            let former = read(former);
-            assert!(!former.windows_tear_off, "version {version}: the former default goes off once");
-            assert_eq!(former.settings_version, SETTINGS_VERSION);
-        }
-        let chosen = serde_json::json!({ "settings_version": SETTINGS_VERSION, "windows_tear_off": true });
-        assert!(read(chosen).windows_tear_off, "a choice made since stays");
-        let chosen = Settings {
-            windows_tear_off: true,
-            ..Settings::default()
-        };
-        let json = serde_json::to_string(&chosen).expect("save settings");
-        let reloaded = serde_json::from_str::<Settings>(&json).expect("reload settings").sanitized();
-        assert!(reloaded.windows_tear_off, "a choice made since stays after a save and reload");
     }
 
     /// "Hide the chat bar when not in use" became the "Chat bar" choice

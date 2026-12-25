@@ -208,8 +208,8 @@ pub fn init_filters(st: &mut InventoryUi, prefs: &InventoryPreferences) {
 }
 
 /// The Filters button shows or hides their window.
-pub(super) fn flip_filters(ctx: &egui::Context, st: &mut InventoryUi) {
-    widgets::flip_floater(ctx, &format!("inventory_filters_{}", st.ui_id), &mut st.filters_open);
+pub(super) fn flip_filters(st: &mut InventoryUi) {
+    st.filters_open = !st.filters_open;
 }
 
 fn filter_actions(ui: &mut egui::Ui, p: &Palette, st: &mut InventoryUi) {
@@ -221,10 +221,10 @@ fn filter_actions(ui: &mut egui::Ui, p: &Palette, st: &mut InventoryUi) {
     )
     .clicked()
     {
-        flip_filters(ui.ctx(), st);
+        flip_filters(st);
     }
     if underlined_button(ui, p, aurora_i18n::tr!("common-preferences"), st.preferences_open).clicked() {
-        widgets::flip_floater(ui.ctx(), &format!("inventory_preferences_{}", st.ui_id), &mut st.preferences_open);
+        st.preferences_open = !st.preferences_open;
     }
     // LLPanelMainInventory::toggleViewMode hides `collapse_expand_buttons`
     // in single folder mode: its list opens no folder in place.

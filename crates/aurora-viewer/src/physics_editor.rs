@@ -270,9 +270,6 @@ pub struct State {
     pub copy_name: Option<String>,
     pub close_confirmation: bool,
     pub close_after_save: bool,
-    /// The save asked for by a close is done and closed the window: the
-    /// window's code, which did not close it itself, sees it once.
-    pub closed_by_save: bool,
     creating: Option<Creating>,
     /// A new layer to edit once the outfit wears it
     /// (requestEditingWearable).
@@ -430,7 +427,6 @@ impl State {
                 world.inventory.add_items(vec![item]);
                 self.message = aurora_i18n::tr!("physics-saved").into();
                 self.copy_name = None;
-                self.closed_by_save = self.close_after_save;
                 if copied || self.close_after_save {
                     self.close(world);
                 }

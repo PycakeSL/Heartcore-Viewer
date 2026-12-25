@@ -206,10 +206,6 @@ impl TextMenu {
         }
     }
 
-    pub fn is_open(&self) -> bool {
-        self.open.is_some()
-    }
-
     /// A Paste chosen outside this menu (the script editor's own menus and
     /// toolbar) runs like this menu's: `field` takes the focus back, the
     /// clipboard is read before the next frame and played there as the
@@ -219,10 +215,6 @@ impl TextMenu {
         ctx.memory_mut(|m| m.request_focus(field));
         self.paste = None;
         self.pending = Some((field, Pending::Entry(Entry::Paste)));
-    }
-
-    pub fn dismiss(&mut self) {
-        self.open = None;
     }
 
     pub fn before(&mut self, ctx: &Context, input: &mut Vec<Event>, demo_frame: Option<u64>) {
@@ -278,19 +270,6 @@ impl TextMenu {
                 }
                 _ => {}
             }
-        }
-    }
-
-    pub(crate) fn outside(&mut self, ui: &mut egui::Ui, p: &Palette, draw: impl FnOnce(&mut egui::Ui)) {
-        // Focus belongs to the child viewport only after its pass has begun.
-        let mut events = ui.input_mut(|i| std::mem::take(&mut i.events));
-        self.before(ui.ctx(), &mut events, None);
-        ui.input_mut(|i| i.events = events);
-        draw(ui);
-        if ui.input(|i| i.focused) {
-            self.after(ui.ctx(), p);
-        } else {
-            self.dismiss();
         }
     }
 

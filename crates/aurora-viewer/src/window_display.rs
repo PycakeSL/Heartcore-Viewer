@@ -5,10 +5,8 @@
 //! saved window sizes are logical points.
 
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use winit::dpi::PhysicalPosition;
 use winit::monitor::MonitorHandle;
-use winit::window::Window;
 
 const SCALE_FACTOR_DENOMINATOR: u32 = 1000;
 const DECORATION_WIDTH: u32 = 16;
@@ -162,52 +160,6 @@ impl From<SavedDisplay> for Display {
 impl From<&SavedDisplay> for Display {
     fn from(saved: &SavedDisplay) -> Self {
         saved.clone().into()
-    }
-}
-
-/// Persisted placement of one detached interface window.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub(crate) struct SavedWindowPlacement {
-    pub position: Option<(i32, i32)>,
-    pub display: Option<SavedDisplay>,
-}
-
-/// Indexed by the same stable numeric egui IDs as the saved layout.
-pub(crate) type OutsidePlacements = HashMap<u64, SavedWindowPlacement>;
-
-pub(crate) fn read_outside_placements<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<OutsidePlacements, D::Error> {
-    // Preview builds of the feature stored the raw floater IDs as strings.
-    let entries = HashMap::<String, SavedWindowPlacement>::deserialize(deserializer)?;
-    Ok(entries
-        .into_iter()
-        .map(|(key, placement)| (key.parse().unwrap_or_else(|_| egui::Id::unique(key.as_str()).value()), placement))
-        .collect())
-}
-
-impl SavedWindowPlacement {
-    pub(crate) fn from_window(window: &Window) -> Option<Self> {
-        let position = normal_position(window)?;
-        Some(Self {
-            position: Some(position),
-            display: window.current_monitor().as_ref().and_then(SavedDisplay::from_monitor),
-        })
-    }
-}
-
-pub(crate) fn normal_position(window: &Window) -> Option<(i32, i32)> {
-    if window.fullscreen().is_some() || window.is_maximized() || window.is_minimized().unwrap_or(false) {
-        return None;
-    }
-    window.outer_position().ok().map(|p| (p.x, p.y))
-}
-
-pub(crate) fn remember(placements: &mut OutsidePlacements, key: u64, window: &Window) {
-    if let Some(mut placement) = SavedWindowPlacement::from_window(window) {
-        if placement.display.is_none() {
-            placement.display = placements.get(&key).and_then(|old| old.display.clone());
-        }
-        placements.insert(key, placement);
     }
 }
 
@@ -508,35 +460,6 @@ mod tests {
     #[test]
     fn no_display_information_leaves_the_window_to_the_caller() {
         assert!(restore_placement(None, Some((-3000, 0)), None, (800, 600), &[], 0).is_none());
-    }
-
-    #[test]
-    fn saved_outside_placement_round_trips_for_settings_persistence() {
-        let saved = SavedWindowPlacement {
-            position: Some((-1820, 80)),
-            display: Some(SavedDisplay {
-                name: Some("Panel A".into()),
-                x: -1920,
-                y: 0,
-                width: 1920,
-                height: 1080,
-                scale_milli: 1250,
-            }),
-        };
-        let encoded = serde_json::to_string(&saved).unwrap();
-        let decoded: SavedWindowPlacement = serde_json::from_str(&encoded).unwrap();
-        assert_eq!(decoded, saved);
-    }
-
-    #[test]
-    fn settings_accept_preview_placement_keys_and_rewrite_them_as_numeric_ids() {
-        let old = r#"{"outside_window_placements":{"conversations":{"position":[10,20]}}}"#;
-        let settings: crate::settings::Settings = serde_json::from_str(old).unwrap();
-        let key = egui::Id::unique("conversations").value();
-        assert_eq!(settings.outside_window_placements[&key].position, Some((10, 20)));
-        let written = serde_json::to_string(&settings).unwrap();
-        let reread: crate::settings::Settings = serde_json::from_str(&written).unwrap();
-        assert_eq!(reread.outside_window_placements, settings.outside_window_placements);
     }
 
     #[test]

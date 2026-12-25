@@ -412,8 +412,7 @@ impl History {
 }
 
 /// The windows with a history of their own: Ctrl+Z is theirs while one is
-/// in front of the editor, or has the system's focus in its own window
-/// outside the viewer's.
+/// in front of the editor.
 const OWN_HISTORY: [&str; 5] = [
     crate::build::ui::INSPECTOR_ID,
     crate::build::ui::TOOL_WINDOWS[0],
@@ -455,11 +454,7 @@ impl ToolbarUi {
         self.history.observe(settings, &now, settled, by_hand);
         let asked = match self.history_request.take() {
             Some(request) => Some((request, None)),
-            // popped out, the editor takes its keys in its own window
-            // (`outside_key`), not in the viewer's
-            None if keys && !crate::outside::native(ctx, egui::Id::unique(super::editor::WINDOW)) => {
-                self.history_key(ctx).map(|(request, key)| (request, Some(key)))
-            }
+            None if keys => self.history_key(ctx).map(|(request, key)| (request, Some(key))),
             None => None,
         };
         let Some((request, key)) = asked else {
@@ -517,38 +512,6 @@ impl ToolbarUi {
         self.history.taken_back(again);
     }
 
-    /// Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z in the editor popped out in its own
-    /// window, whose keys the viewer's window never gets: from inside it
-    /// (`ctx` is its own). None while a field has the keyboard, a menu is
-    /// open, a button is dragged, a shortcut is being recorded, or a dialog
-    /// waits in the viewer's window (`viewer_modal`: Restore defaults' or
-    /// Clear all's confirmation, an interface's Save or Delete).
-    /// Taken even with nothing to undo: nothing else in that window wants it.
-    pub(super) fn outside_key(&self, ctx: &egui::Context, viewer_modal: bool) -> Option<EditHistory> {
-        if viewer_modal
-            || self.confirm.is_some()
-            || self.shortcut_editing()
-            || Self::dragging(ctx)
-            || ctx.egui_wants_keyboard_input()
-            || egui::Popup::is_any_open(ctx)
-        {
-            return None;
-        }
-        let (history, (key, modifiers)) = pressed_history(ctx)?;
-        ctx.input_mut(|i| i.consume_key(modifiers, key));
-        Some(history)
-    }
-
-    /// A press that the editor popped out in its own window hands on to the
-    /// viewer's handling (no field of its own reads it) is its undo or
-    /// redo: kept from the animation timeline and the build
-    /// tools behind it, which would undo an edit of their own with the same
-    /// press (`outside_key` takes it in the editor's own pass). `from`: the
-    /// window the press came from, which a frame's focus may not show yet.
-    pub(crate) fn keeps_outside_key(&self, from: egui::ViewportId, key: egui::Key, mods: crate::keybinds::Mods) -> bool {
-        self.open && from == crate::outside::viewport(egui::Id::unique(super::editor::WINDOW)) && EditHistory::from_key(key, mods).is_some()
-    }
-
     /// Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z, not consumed yet: none while a field keeps
     /// its own history, a menu or a dialog is open, a button is dragged, a
     /// shortcut is being recorded, or a window with a history of its own is
@@ -559,11 +522,9 @@ impl ToolbarUi {
             || ctx.egui_wants_keyboard_input()
             || egui::Popup::is_any_open(ctx)
             || ctx.memory(|m| m.top_modal_layer()).is_some()
-            || OWN_HISTORY.iter().any(|window| {
-                let id = egui::Id::unique(window);
-                widgets::floater_above(ctx, window, super::editor::WINDOW)
-                    || (crate::outside::native(ctx, id) && crate::outside::in_focus(ctx, id))
-            })
+            || OWN_HISTORY
+                .iter()
+                .any(|window| widgets::floater_above(ctx, window, super::editor::WINDOW))
         {
             return None;
         }
@@ -1488,58 +1449,5 @@ mod tests {
             let _ = crate::ui::login::test_output(ctx.run_ui(input, |ui| fresh.push(ui.ctx().input(|i| fresh_press(&i.pointer)))));
         }
         assert_eq!(fresh, vec![true, false, false, false, true]);
-    }
-
-    /// Popped out, the editor leaves Ctrl+Z alone while a dialog waits in
-    /// the viewer's window (an interface's Save or Delete).
-    #[test]
-    fn the_popped_out_editor_waits_for_a_dialog_in_the_viewer_s_window() {
-        for (viewer_modal, expected) in [(true, None), (false, Some(EditHistory::Undo))] {
-            let ctx = egui::Context::default();
-            let toolbar = ToolbarUi::default();
-            let mut seen = None;
-            let input = egui::RawInput {
-                events: vec![egui::Event::Key {
-                    key: egui::Key::Z,
-                    physical_key: None,
-                    pressed: true,
-                    repeat: false,
-                    modifiers: egui::Modifiers::COMMAND,
-                }],
-                ..Default::default()
-            };
-            let _ = crate::ui::login::test_output(ctx.run_ui(input, |ui| seen = toolbar.outside_key(ui.ctx(), viewer_modal)));
-            assert_eq!(seen, expected, "dialog: {viewer_modal}");
-        }
-    }
-
-    /// Undo or redo pressed in the editor popped out is its own: the
-    /// animation timeline or the build tools behind it, which
-    /// the viewer's handling would also hand it to, keep theirs. The window
-    /// the press came from decides.
-    #[test]
-    fn the_popped_out_editor_keeps_its_undo_from_the_viewer() {
-        use crate::keybinds::Mods;
-        let mut toolbar = ToolbarUi {
-            open: true,
-            ..Default::default()
-        };
-        let editor = crate::outside::viewport(egui::Id::unique(super::super::editor::WINDOW));
-        let ctrl = Mods {
-            ctrl: true,
-            ..Default::default()
-        };
-        let shift = Mods { shift: true, ..ctrl };
-        assert!(toolbar.keeps_outside_key(editor, egui::Key::Z, ctrl));
-        assert!(toolbar.keeps_outside_key(editor, egui::Key::Y, ctrl));
-        assert!(toolbar.keeps_outside_key(editor, egui::Key::Z, shift));
-        assert!(
-            !toolbar.keeps_outside_key(editor, egui::Key::Delete, Mods::default()),
-            "not a history key"
-        );
-        let other = crate::outside::viewport(egui::Id::unique(crate::ui::phototools::WINDOW));
-        assert!(!toolbar.keeps_outside_key(other, egui::Key::Z, ctrl), "from another window outside");
-        toolbar.open = false;
-        assert!(!toolbar.keeps_outside_key(editor, egui::Key::Z, ctrl), "the editor closed");
     }
 }

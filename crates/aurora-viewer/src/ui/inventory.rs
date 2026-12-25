@@ -863,12 +863,11 @@ fn floater_id(id: Uuid) -> String {
 }
 
 /// Closes the windows whose last tab the user dragged to another one
-/// (`aurora::tabs::settle`): the additional one opens inside the next time.
-fn close_emptied(ctx: &egui::Context, windows: &mut [InventoryWindow]) {
+/// (`aurora::tabs::settle`).
+fn close_emptied(windows: &mut [InventoryWindow]) {
     for w in windows {
         if std::mem::take(&mut w.state.tabs_emptied) {
             w.open = false;
-            super::widgets::closed_by_user(ctx, &floater_id(w.id));
         }
     }
 }
@@ -4519,7 +4518,7 @@ pub fn show(
             .chain(windows.iter_mut().filter(|w| w.open).map(|w| &mut *w.state))
             .collect();
         aurora::tabs::settle(ctx, &mut panes, prefs, &mut spawned);
-        close_emptied(ctx, &mut windows);
+        close_emptied(&mut windows);
     }
     // Documents and confirmations outlive the inventory window which opened
     // them, just like the main inventory's auxiliary floaters.
@@ -4550,8 +4549,6 @@ pub fn show(
 mod delete_tests;
 #[cfg(test)]
 mod drag_tests;
-#[cfg(test)]
-mod outside_dialog_tests;
 #[cfg(test)]
 mod texture_tests;
 
@@ -10701,11 +10698,9 @@ mod tests {
 mod emptied_window_tests {
     use super::*;
 
-    /// A window closed as its last tab is dragged to another one is closed by
-    /// the user: the additional one opens inside the next time.
+    /// A window whose last tab was dragged to another one closes.
     #[test]
-    fn a_window_left_without_tabs_opens_inside_the_next_time() {
-        let ctx = egui::Context::default();
+    fn a_window_left_without_tabs_closes() {
         let window = |id, tabs_emptied| InventoryWindow {
             id,
             root: Uuid::nil(),
@@ -10718,12 +10713,7 @@ mod emptied_window_tests {
         };
         let other = Uuid::from_u128(7);
         let mut windows = [window(ADDITIONAL_WINDOW, true), window(other, false)];
-        let ids = [ADDITIONAL_WINDOW, other].map(|id| egui::Id::unique(floater_id(id).as_str()));
-        for id in ids {
-            crate::outside::want(&ctx, id, true);
-        }
-        close_emptied(&ctx, &mut windows);
+        close_emptied(&mut windows);
         assert_eq!(windows.each_ref().map(|w| w.open), [false, true]);
-        assert_eq!(ids.map(|id| crate::outside::wanted(&ctx, id)), [false, true]);
     }
 }

@@ -92,7 +92,6 @@ mod object_stage;
 mod omnifilter;
 mod open_files;
 mod open_path;
-mod outside;
 mod overlay_hooks;
 mod own_motion;
 mod physics_editor;

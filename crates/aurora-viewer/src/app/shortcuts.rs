@@ -76,7 +76,7 @@ impl App {
     pub(super) fn dock_contacts(&mut self) {
         // LLMultiFloater::addFloater(this, true): docked into Conversations,
         // selected
-        crate::ui::contacts::dock_back(&self.egui_ctx, &mut self.settings.contacts);
+        self.settings.contacts.torn_off = false;
         self.panels.contacts = false;
         self.chat_ui.contacts = true;
     }
