@@ -13837,7 +13837,6 @@ impl App {
             apply_ui_scale(&self.egui_ctx, &self.settings);
         }
         crate::theme::apply_motion(&self.egui_ctx, self.settings.reduce_motion);
-        crate::ui::aurora_bg::snow::update(&self.egui_ctx, self.settings.reduce_motion);
         self.demo_gains_tick(Instant::now());
         // Preferences saved once per closing, whatever closed them (their
         // cross or Close in `draw_options`, or the toolbar button, the menu

@@ -1,10 +1,7 @@
 //! The background of the login and of the loading screens without a last
 //! view: the brand gradient over the whole sky, red at the top and black at
 //! the horizon, a few twinkling stars and mountain silhouettes. Drawn with
-//! egui meshes: a few hundred vertices, no textures. In December it snows
-//! over it (`snow`).
-
-pub mod snow;
+//! egui meshes: a few hundred vertices, no textures.
 
 use crate::theme::Palette;
 use egui::epaint::{Mesh, Vertex, WHITE_UV};
@@ -18,12 +15,6 @@ fn v(pos: Pos2, color: Color32) -> Vertex {
 fn glow(c: Color32, k: f32) -> Color32 {
     let k = k.clamp(0.0, 1.0);
     Color32::from_rgba_premultiplied((c.r() as f32 * k) as u8, (c.g() as f32 * k) as u8, (c.b() as f32 * k) as u8, 0)
-}
-
-fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
-    let t = t.clamp(0.0, 1.0);
-    let m = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t) as u8;
-    Color32::from_rgb(m(a.r(), b.r()), m(a.g(), b.g()), m(a.b(), b.b()))
 }
 
 /// Deterministic pseudo-random in 0..1.
@@ -46,20 +37,17 @@ fn gradient(mesh: &mut Mesh, r: Rect, top: Color32, bottom: Color32) {
     mesh.add_triangle(i, i + 2, i + 3);
 }
 
-/// Paint the background over `rect`; `t` = time in seconds, `alpha` fades it,
-/// `snow` (0–1, `snow::amount`) is how much it snows.
-pub fn paint(painter: &egui::Painter, p: &Palette, rect: Rect, t: f32, alpha: f32, snow: f32) {
-    painter.extend(shapes(p, rect, rect, t, alpha, false, snow));
+/// Paint the background over `rect`; `t` = time in seconds, `alpha` fades it.
+pub fn paint(painter: &egui::Painter, p: &Palette, rect: Rect, t: f32, alpha: f32) {
+    painter.extend(shapes(p, rect, t, alpha, false));
 }
 
 /// The background as a frosted pane shows it: the same sky at the same
 /// moment, out of focus (no stars, the ridgelines feathered). The cards of the login screen
 /// draw it under their tint: the blur of the in-world windows only knows the
-/// 3D scene, and there is none behind them. The snow shows through too,
-/// blurred, where it falls outside; only the flakes that reach `visible` are
-/// drawn.
-pub fn frosted(p: &Palette, rect: Rect, visible: Rect, t: f32, snow: f32) -> Vec<Shape> {
-    shapes(p, rect, visible, t, 1.0, true, snow)
+/// 3D scene, and there is none behind them.
+pub fn frosted(p: &Palette, rect: Rect, t: f32) -> Vec<Shape> {
+    shapes(p, rect, t, 1.0, true)
 }
 
 /// Where the brand gradient starts at the top of the sky: under its full
@@ -72,8 +60,8 @@ const HORIZON: f32 = 0.78;
 pub const LOGIN_TINT: f32 = 0.56;
 
 /// The sky shown through a login card, with its own lights and panel tint.
-pub fn frosted_pane(p: &Palette, screen: Rect, t: f32, pane: Rect, lights: Vec<Shape>, snow: f32) -> Vec<Shape> {
-    let mut out = frosted(p, screen, pane, t, snow);
+pub fn frosted_pane(p: &Palette, screen: Rect, t: f32, pane: Rect, lights: Vec<Shape>) -> Vec<Shape> {
+    let mut out = frosted(p, screen, t);
     out.extend(lights);
     let alpha = (f32::from(p.panel_alpha) * LOGIN_TINT) as u8;
     out.push(Shape::rect_filled(
@@ -84,13 +72,10 @@ pub fn frosted_pane(p: &Palette, screen: Rect, t: f32, pane: Rect, lights: Vec<S
     out
 }
 
-/// `visible`: the part of `rect` that will show (the flakes elsewhere are
-/// skipped).
-fn shapes(p: &Palette, rect: Rect, visible: Rect, t: f32, alpha: f32, soft: bool, snow: f32) -> Vec<Shape> {
+/// The sky, its stars (none when `soft`, out of focus) and the ridgelines.
+fn shapes(p: &Palette, rect: Rect, t: f32, alpha: f32, soft: bool) -> Vec<Shape> {
     let mut out = Vec::new();
     let a = alpha.clamp(0.0, 1.0);
-    // the flakes fade with the sky
-    let snow = snow.clamp(0.0, 1.0) * a;
     let (w, h) = (rect.width(), rect.height());
     let fade = |c: Color32| c.gamma_multiply(a);
 
@@ -112,19 +97,14 @@ fn shapes(p: &Palette, rect: Rect, visible: Rect, t: f32, alpha: f32, soft: bool
         out.push(Shape::circle_filled(Pos2::new(x, y), s, glow(p.on_brand, 0.45 * tw * a)));
     }
 
-    // ---- mountains: two ridgelines (far lighter, near darker), the snow's
-    // depths around them
-    let snow_color = fade(snow::color(p));
-    let ridge = |out: &mut Vec<Shape>, seed: f32, base: f32, amp: f32, color: Color32, frost: f32| {
+    // ---- mountains: two ridgelines (far lighter, near darker)
+    let ridge = |out: &mut Vec<Shape>, seed: f32, base: f32, amp: f32, color: Color32| {
         let mut m = Mesh::default();
-        let mut caps = Mesh::default();
         const R: usize = 192;
         // out of focus, the crest fades in over this height; in focus over
         // about a pixel, as an antialiased edge (egui does not smooth the
         // edges of a mesh: the crests showed stair steps)
         let feather = if soft { h * 0.035 } else { 0.6 };
-        // the frosting on the crests: its depth below the crest line
-        let cap_depth = h * if soft { 0.02 } else { 0.011 };
         for s in 0..=R {
             let u = s as f32 / R as f32;
             let x = rect.left() + u * w;
@@ -137,13 +117,6 @@ fn shapes(p: &Palette, rect: Rect, visible: Rect, t: f32, alpha: f32, soft: bool
             m.vertices.push(v(Pos2::new(x, y - feather), Color32::TRANSPARENT));
             m.vertices.push(v(Pos2::new(x, y + feather), color));
             m.vertices.push(v(Pos2::new(x, rect.bottom().max(y + feather)), color));
-            if snow > 0.0 {
-                let white = color.lerp_to_gamma(snow_color, frost * snow * snow::cap(height));
-                // the same edge as the crest, then down to the ridge's colour
-                caps.vertices.push(v(Pos2::new(x, y - feather), Color32::TRANSPARENT));
-                caps.vertices.push(v(Pos2::new(x, y + feather), white));
-                caps.vertices.push(v(Pos2::new(x, y + feather + cap_depth), color));
-            }
         }
         for s in 0..R as u32 {
             let i = s * 3;
@@ -153,23 +126,9 @@ fn shapes(p: &Palette, rect: Rect, visible: Rect, t: f32, alpha: f32, soft: bool
             }
         }
         out.push(Shape::mesh(m));
-        if !caps.vertices.is_empty() {
-            for s in 0..R as u32 {
-                let i = s * 3;
-                for r in 0..2 {
-                    caps.add_triangle(i + r, i + 3 + r, i + r + 1);
-                    caps.add_triangle(i + r + 1, i + 3 + r, i + 4 + r);
-                }
-            }
-            out.push(Shape::mesh(caps));
-        }
     };
-    let flakes = |out: &mut Vec<Shape>, depth| out.extend(snow::flakes(p, rect, visible, t, snow, depth, soft));
-    flakes(&mut out, snow::Depth::Far);
-    ridge(&mut out, 0.7, 0.86, 0.16, fade(p.brand_at(0.88)), 0.42);
-    flakes(&mut out, snow::Depth::Middle);
-    ridge(&mut out, 2.9, 0.93, 0.13, fade(p.brand_at(0.96)), 0.30);
-    flakes(&mut out, snow::Depth::Near);
+    ridge(&mut out, 0.7, 0.86, 0.16, fade(p.brand_at(0.88)));
+    ridge(&mut out, 2.9, 0.93, 0.13, fade(p.brand_at(0.96)));
     out
 }
 

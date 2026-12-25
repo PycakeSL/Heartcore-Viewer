@@ -199,11 +199,6 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         COLOR,
         "content: the night sky behind the world map's globe, the stars' and the Milky Way's own colours",
     ),
-    (
-        "ui/aurora_bg/snow.rs",
-        COLOR,
-        "brand: the white of the snow falling over the aurora sky in December",
-    ),
 ];
 
 /// The comment that allows one line of content, followed by its reason.
