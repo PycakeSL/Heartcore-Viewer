@@ -667,8 +667,6 @@ ui-options-build-beam-color-hint = The colour of your beams, as the others see t
 
 app-mac-minimize = Minimise
 
-game-control-crosshair-hint = Draw a crosshair at the centre of the screen while flying the flycam.
-
 notecard-lsl-demo =
     # LSL in a notecard
     Use the **LSL** button, then type as in the script editor.

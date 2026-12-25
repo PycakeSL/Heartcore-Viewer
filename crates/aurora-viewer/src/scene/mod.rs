@@ -3700,12 +3700,6 @@ impl Scene {
         Self::object_transform_raw(world, idx, now, 0, None)
     }
 
-    /// An avatar's standing height from its shape, before mesh joint
-    /// overrides (the server's agent size), once its skeleton is built.
-    pub fn neutral_body_height(&self, avatar: &Uuid) -> Option<f32> {
-        self.skeletons.get(avatar).map(|s| s.neutral_body_height)
-    }
-
     /// An avatar's pelvis-to-foot after mesh joint overrides, once its
     /// skeleton is built: the joint measurement
     /// `LLAvatarAppearance::computeBodySize` keeps for RLVa `@adjustheight`

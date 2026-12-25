@@ -282,7 +282,6 @@ mod env_day_editor;
 mod env_editor;
 mod external_links;
 mod follow;
-mod game_control;
 mod gestures;
 mod give_demo;
 mod gpu_recovery;
@@ -643,8 +642,6 @@ pub struct App {
     restart_after_exit: bool,
     input: MoveInput,
     joystick: joystick::State,
-    /// Game Controls: GameControlData and the controller's local control.
-    game_control: game_control::State,
     /// Keys and bindable mouse buttons held down.
     down: HashSet<Input>,
     /// The main window's own snapshot, independent of detached focus changes.
@@ -2301,7 +2298,6 @@ impl App {
             restart_after_exit: false,
             input: MoveInput::default(),
             joystick: Default::default(),
-            game_control: Default::default(),
             down: HashSet::new(),
             shift: false,
             ctrl: false,
@@ -10246,7 +10242,6 @@ impl App {
 
     fn update_move_input(&mut self, typing: bool, dt: f32) {
         self.poll_joystick(dt);
-        self.game_control_frame(dt);
         let web_or_popup = self.media.focus.is_some() || self.web_has_focus() || egui::Popup::is_any_open(&self.egui_ctx);
         let typing = typing || web_or_popup;
         let (kb, m) = (&self.settings.keybinds, self.mods());
@@ -10290,7 +10285,7 @@ impl App {
         }
         // Route only the keyboard. Controls, the joystick and mouse steering
         // still send their own movement, even when they share a held direction.
-        let temp_run = (self.temp_run.is_some() || self.joystick.running || self.game_control.running) && !self.world.rlva.has("temprun");
+        let temp_run = (self.temp_run.is_some() || self.joystick.running) && !self.world.rlva.has("temprun");
         let seated_camera = SeatedView {
             sitting: self.world.agent.is_sitting(),
             in_world: self.in_world(),
@@ -10324,17 +10319,13 @@ impl App {
                 0.0
             }
         };
-        // The pad's gradual turn acts like the turn keys. The flycam paths
-        // below return before the avatar uses it, so they get it as the
+        // The pad's gradual turn acts like the turn keys. The flycam path
+        // below returns before the avatar uses it, so it gets it as the
         // turn key in that direction.
         i.pad_yaw = self.controls_pad_yaw;
-        if self.game_control.flycam || self.joystick.active {
+        if self.joystick.active {
             i.turn_left |= self.controls_pad_yaw > 0.0;
             i.turn_right |= self.controls_pad_yaw < 0.0;
-        }
-        if self.game_control.flycam {
-            self.game_control_flycam_step(&i, dt);
-            return;
         }
         // Under the joystick flycam the movement keys fly the flycam and the
         // avatar stays put, seated or not: LLViewerInput::getMode
@@ -10370,8 +10361,6 @@ impl App {
             i.up || joystick_up,
         );
         self.joystick_avatar(&mut i);
-        self.game_control_keyboard(&i);
-        self.game_control_avatar(&mut i);
         let gamepad = self.joystick.motion.gamepad && self.joystick.motion.moving();
         if self.camera.free().is_some() {
             // the photo's free camera takes the movement keys: the avatar
@@ -12262,7 +12251,6 @@ impl App {
         // ---- agent / camera
         let typing = self.egui_ctx.egui_wants_keyboard_input();
         self.update_move_input(typing, dt);
-        self.game_control_cursor_visibility();
         self.hold_demo_sky_view();
         self.update_autopilot(dt);
         self.update_selection_turn(dt);
@@ -19205,7 +19193,6 @@ impl App {
         // (panel_preferences_move.xml): only bounded by the fov limits
         self.options_ui.rlva_camera_fov_locked = false;
         self.options_ui.joystick = self.joystick.snapshot.clone();
-        self.options_ui.game_control = crate::game_control::View::of(&self.game_control.engine);
         self.options_ui.flycam_active = self.joystick.active;
         let before_camera = self.settings.camera.clone();
         let shown = crate::frame_profile::step("options_state", started);
@@ -20951,15 +20938,6 @@ impl App {
                     self.settings.debug.probes.then(|| self.probes.debug_list()),
                     &self.lod_infos,
                 );
-                // Game Controls' ShowCrosshair: the crosshair in the middle
-                // of the world view while the flycam flies
-                // (LLViewerWindow::draw, crosshairs.tga)
-                if self.camera.flycam.is_some() && self.settings.game_control.flycam_crosshair && !self.camera.mouselook() {
-                    let c = ctx.content_rect().center();
-                    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("flycam-xhair")));
-                    let picture = ui::crosshair::picture(&ctx, &self.settings.crosshair);
-                    ui::crosshair::draw(&painter, c, &self.settings.crosshair, picture.as_ref());
-                }
                 if self.camera.mouselook() {
                     let c = ctx.content_rect().center();
                     let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("xhair")));
@@ -27509,7 +27487,6 @@ impl ApplicationHandler for App {
         self.record_window_geometry(event_loop);
         self.attention_window();
         self.external_links();
-        self.game_control_dispatch(event_loop);
         if self.gfx.as_ref().is_some_and(|g| !g.shown) {
             // Hidden windows may receive no RedrawRequested event. Keep
             // producing frames until a real presentation makes it visible,

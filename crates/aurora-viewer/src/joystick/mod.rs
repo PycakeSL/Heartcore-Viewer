@@ -18,6 +18,7 @@ mod backend;
 mod bindings;
 pub mod capture;
 pub mod flycam;
+pub mod flycam_keys;
 mod zoom;
 
 pub use backend::{Backend, Use};

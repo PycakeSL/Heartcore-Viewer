@@ -161,9 +161,8 @@ impl App {
         } else if self.panels.settings && self.options_ui.page == crate::ui::options::Page::Controls && self.options_ui.tab != 0 {
             Use::List
         } else {
-            // the gamepads are always read: Game Controls sends them to the
-            // region whatever drives the avatar (LLGameControl::init always
-            // opens them)
+            // the gamepads are always read: one plugged in shows on its page,
+            // and takes over what an older version kept for it
             Use::Gamepad
         };
         self.joystick.backend.poll(mode, &mut self.joystick.snapshot);
@@ -289,9 +288,8 @@ impl App {
     }
 
     /// The joystick flycam's frame: the device flies it, and so do the
-    /// movement keys, through the Game Control flycam's key path
-    /// (`flycam_keys_step`), as the Legacy Viewer's MODE_FLYCAM bindings fly
-    /// its single flycam (#4613). The avatar gets no input meanwhile.
+    /// movement keys (`joystick::flycam_keys`), as the Legacy Viewer's
+    /// MODE_FLYCAM bindings do (#4613). The avatar gets no input meanwhile.
     pub(super) fn joystick_flycam_step(&mut self, keys: &MoveInput, dt: f32) {
         if self.joystick_input_focused()
             && !self.options_ui.joystick_capturing()
@@ -319,8 +317,9 @@ impl App {
         } else {
             &self.settings.joystick
         };
-        let allow_roll = !profile.auto_level;
-        self.flycam_keys_step(keys, allow_roll, dt);
+        if let Some(cam) = self.camera.flycam.as_mut() {
+            crate::joystick::flycam_keys::step(cam, keys, !profile.auto_level, dt);
+        }
         self.input = MoveInput::default();
         self.fb_since = None;
         self.lr_since = None;

@@ -2973,16 +2973,8 @@ fn rows_without_a_path_of_their_own_open_from_their_link() {
         ("keybinds.Forward", Page::Shortcuts, 0),
         ("audio.volume.music", Page::Sound, 0),
         ("audio.ui.TeleportOut", Page::Sound, 1),
-        ("game_control.avatar.strafe_left_right", Page::GameControls, 0),
         ("joystick.mapping.0", Page::Controls, 1),
         ("camera.camera_offset", Page::Camera, 0),
-        // another mode than the one edited, and two bindings side by side
-        ("game_control.flycam.enabled", Page::GameControls, 0),
-        ("game_control.flycam.zoom_in", Page::GameControls, 0),
-        ("game_control.flycam.zoom_out", Page::GameControls, 0),
-        ("game_control.flycam_allow_roll", Page::GameControls, 0),
-        ("game_controls.restore_actions.flycam", Page::GameControls, 0),
-        ("game_controls.device", Page::GameControls, 1),
         ("privacy.content_rated", Page::Privacy, 0),
         ("proxy.credentials", Page::Network, 0),
         ("spelling.auto_replace_keywords", Page::Chat, 6),
@@ -3000,10 +2992,6 @@ fn rows_without_a_path_of_their_own_open_from_their_link() {
             maturity: Some(aurora_net::search::AgentAccess::default()),
             ..Default::default()
         };
-        st.game_control.devices.push(crate::game_control::DeviceView {
-            id: "pad".to_owned(),
-            ..Default::default()
-        });
         let mut result = OptionsResult::default();
         st.open_setting(id.into());
         run_ui(&ctx, egui::RawInput::default(), |ui| {
@@ -3025,92 +3013,22 @@ fn rows_without_a_path_of_their_own_open_from_their_link() {
                 "{id}: not the row copied from"
             );
         }
-        if let Some(mode) = pages::game_controls::mode_of_link(id) {
-            assert_eq!(st.game_control_mode, Some(mode), "{id} shows its mode");
-        }
         assert!(!result.setting_unavailable, "{id}");
         assert!(!result.changed, "{id} changed a value");
     }
 }
 
-/// A game-control link that finds no row leaves the editor as it was: the
-/// mode edited and a binding waiting for input.
-#[test]
-fn a_refused_game_control_link_keeps_the_editor() {
-    use crate::game_control::Mode as Gc;
-    let ctx = egui::Context::default();
-    let p = crate::theme::Theme::default().palette();
-    let mut settings = Settings::default();
-    let defaults = Settings::default();
-    let capture = pages::game_controls::Capture {
-        mode: Gc::Captive,
-        axis: false,
-        action: crate::game_control::mappings::button_choices(Gc::Captive)[0],
-    };
-    let mut st = OptionsUi {
-        game_control_mode: Some(Gc::Captive),
-        game_control_capture: Some(capture),
-        ..Default::default()
-    };
-    let mut result = OptionsResult::default();
-    st.open_setting("game_control.flycam.no_such_binding".into());
-    // (still waiting before the link is checked: the controller's input
-    // stays away from the world)
-    assert_eq!(st.game_control_capture, Some(capture));
-    run_ui(&ctx, egui::RawInput::default(), |ui| {
-        count(ui, &p, &mut settings, &defaults, &mut st, &mut result);
-    });
-    assert!(result.setting_unavailable);
-    assert_eq!(st.game_control_mode, Some(Gc::Captive));
-    assert_eq!(st.game_control_capture, Some(capture));
-}
-
-/// A binding waiting for input keeps the editor on its mode: a link to
-/// another mode (it may come from outside the viewer) is refused, never
-/// cancels the capture.
-#[test]
-fn a_game_control_link_never_cancels_a_waiting_capture() {
-    use crate::game_control::Mode as Gc;
-    let ctx = egui::Context::default();
-    let p = crate::theme::Theme::default().palette();
-    let mut settings = Settings::default();
-    let defaults = Settings::default();
-    let capture = pages::game_controls::Capture {
-        mode: Gc::Captive,
-        axis: false,
-        action: crate::game_control::mappings::button_choices(Gc::Captive)[0],
-    };
-    let mut st = OptionsUi {
-        game_control_mode: Some(Gc::Captive),
-        game_control_capture: Some(capture),
-        ..Default::default()
-    };
-    let mut result = OptionsResult::default();
-    st.open_setting("game_control.flycam.zoom_in".into());
-    assert_eq!(st.game_control_mode, Some(Gc::Captive));
-    run_ui(&ctx, egui::RawInput::default(), |ui| {
-        count(ui, &p, &mut settings, &defaults, &mut st, &mut result);
-    });
-    assert!(result.setting_unavailable);
-    assert_eq!(st.game_control_mode, Some(Gc::Captive));
-    assert_eq!(st.game_control_capture, Some(capture));
-}
-
 /// Another window that opens a page of its own before a found link opens
-/// drops the link and puts back the mode it showed.
+/// drops the link.
 #[test]
 fn a_page_opened_by_another_window_drops_a_waiting_link() {
-    use crate::game_control::Mode as Gc;
     let ctx = egui::Context::default();
     let p = crate::theme::Theme::default().palette();
     let mut settings = Settings::default();
     let defaults = Settings::default();
-    let mut st = OptionsUi {
-        game_control_mode: Some(Gc::Avatar),
-        ..Default::default()
-    };
+    let mut st = OptionsUi::default();
     let mut result = OptionsResult::default();
-    st.open_setting("game_control.flycam.zoom_in".into());
+    st.open_setting("network.clear_cache".into());
     run_ui(&ctx, egui::RawInput::default(), |ui| {
         count(ui, &p, &mut settings, &defaults, &mut st, &mut result);
     });
@@ -3120,11 +3038,10 @@ fn a_page_opened_by_another_window_drops_a_waiting_link() {
     st.open_videos();
     assert!(st.go_to.is_none() && st.pending_setting.is_none());
     assert!(st.open_parent.is_empty());
-    assert_eq!(st.game_control_mode, Some(Gc::Avatar));
     assert_eq!((st.page, st.tab), (Page::Chat, 0));
     // the same for a page opened plainly (the sound panel's cog), and the
     // next frame stays on it
-    st.open_setting("game_control.flycam.zoom_in".into());
+    st.open_setting("network.clear_cache".into());
     run_ui(&ctx, egui::RawInput::default(), |ui| {
         count(ui, &p, &mut settings, &defaults, &mut st, &mut result);
     });
@@ -3135,7 +3052,6 @@ fn a_page_opened_by_another_window_drops_a_waiting_link() {
         body(ui, &p, &mut settings, &defaults, &mut st, &mut result, &mut close);
     });
     assert_eq!((st.page, st.tab), (Page::Sound, 0));
-    assert_eq!(st.game_control_mode, Some(Gc::Avatar));
 }
 
 /// A link to a row behind a folded cog unfolds it and lights that very row.
@@ -3181,21 +3097,17 @@ fn folded_row_link_lights(path: &str, page: Page, cogs: usize) {
 }
 
 /// Closing Preferences drops a link found but not opened yet: the next
-/// opening shows the page left, with the mode the resident had.
+/// opening shows the page left.
 #[test]
 fn closing_preferences_drops_a_waiting_link() {
-    use crate::game_control::Mode as Gc;
     let ctx = egui::Context::default();
     let p = crate::theme::Theme::default().palette();
     let mut settings = Settings::default();
     let defaults = Settings::default();
-    let mut st = OptionsUi {
-        game_control_mode: Some(Gc::Avatar),
-        ..Default::default()
-    };
+    let mut st = OptionsUi::default();
     st.open(Page::System, 0);
     let mut result = OptionsResult::default();
-    st.open_setting("game_control.flycam.zoom_in".into());
+    st.open_setting("network.clear_cache".into());
     run_ui(&ctx, egui::RawInput::default(), |ui| {
         count(ui, &p, &mut settings, &defaults, &mut st, &mut result);
     });
@@ -3207,71 +3119,6 @@ fn closing_preferences_drops_a_waiting_link() {
     crate::ui::login::test_output(output);
     assert!(st.go_to.is_none() && st.pending_setting.is_none());
     assert_eq!(st.page, Page::System);
-    assert_eq!(st.game_control_mode, Some(Gc::Avatar));
-}
-
-/// While a binding waits for input or a device calibrates, every link is
-/// refused: one to another Game Controls tab would end them too.
-#[test]
-fn no_link_opens_while_game_controls_capture_or_calibrate() {
-    use crate::game_control::Mode as Gc;
-    let ctx = egui::Context::default();
-    let p = crate::theme::Theme::default().palette();
-    let mut settings = Settings::default();
-    let defaults = Settings::default();
-    let capture = pages::game_controls::Capture {
-        mode: Gc::Avatar,
-        axis: false,
-        action: crate::game_control::mappings::button_choices(Gc::Avatar)[0],
-    };
-    let calibration = || pages::game_controls::Calibration {
-        device: "pad".to_owned(),
-        samples: Vec::new(),
-    };
-    for (capture, calibration) in [(Some(capture), None), (None, Some(calibration()))] {
-        for id in ["game_controls.device", "game_control.avatar.enabled", "system.backup_save"] {
-            let mut st = OptionsUi {
-                game_control_mode: Some(Gc::Avatar),
-                game_control_capture: capture,
-                game_control_calibration: calibration.clone(),
-                ..Default::default()
-            };
-            st.game_control.devices.push(crate::game_control::DeviceView {
-                id: "pad".to_owned(),
-                ..Default::default()
-            });
-            let mut result = OptionsResult::default();
-            st.open_setting(id.into());
-            run_ui(&ctx, egui::RawInput::default(), |ui| {
-                count(ui, &p, &mut settings, &defaults, &mut st, &mut result);
-            });
-            assert!(result.setting_unavailable, "{id}");
-            assert!(st.go_to.is_none(), "{id}");
-            assert_eq!(st.game_control_capture, capture, "{id}");
-            assert_eq!(st.game_control_mode, Some(Gc::Avatar), "{id}");
-        }
-    }
-}
-
-#[test]
-fn a_game_control_link_names_its_mode() {
-    use crate::game_control::Mode as Gc;
-    assert_eq!(pages::game_controls::mode_of_link("game_control.flycam.zoom_in"), Some(Gc::Flycam));
-    assert_eq!(
-        pages::game_controls::mode_of_link("game_controls.restore_actions.captive"),
-        Some(Gc::Captive)
-    );
-    assert_eq!(pages::game_controls::mode_of_link("game_control.cursor.enabled"), Some(Gc::Cursor));
-    // the switches drawn only in Flycam's section
-    for id in [
-        "game_control.flycam_allow_roll",
-        "game_control.flycam_hide_cursor",
-        "game_control.flycam_crosshair",
-    ] {
-        assert_eq!(pages::game_controls::mode_of_link(id), Some(Gc::Flycam), "{id}");
-    }
-    assert_eq!(pages::game_controls::mode_of_link("game_controls.device"), None);
-    assert_eq!(pages::game_controls::mode_of_link("keybinds.Forward"), None);
 }
 
 #[test]

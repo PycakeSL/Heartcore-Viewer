@@ -119,14 +119,13 @@ pub enum Page {
     Inventory,
     Controls,
     Gamepad,
-    GameControls,
     Shortcuts,
     System,
     Network,
 }
 
 impl Page {
-    pub const ALL: [Page; 22] = [
+    pub const ALL: [Page; 21] = [
         Page::Aurora,
         Page::Graphics,
         Page::Camera,
@@ -145,7 +144,6 @@ impl Page {
         Page::Inventory,
         Page::Controls,
         Page::Gamepad,
-        Page::GameControls,
         Page::Shortcuts,
         Page::System,
         Page::Network,
@@ -172,7 +170,6 @@ impl Page {
             Page::Inventory => "inventory",
             Page::Controls => "controls",
             Page::Gamepad => "gamepad",
-            Page::GameControls => "game-controls",
             Page::Shortcuts => "shortcuts",
             Page::System => "system",
             Page::Network => "network",
@@ -199,7 +196,6 @@ impl Page {
             Page::Inventory => aurora_i18n::tr!("common-inventory"),
             Page::Controls => aurora_i18n::tr!("ui-options-page-controls"),
             Page::Gamepad => aurora_i18n::tr!("joystick-gamepad"),
-            Page::GameControls => aurora_i18n::tr!("game-control-title"),
             Page::Shortcuts => aurora_i18n::tr!("ui-options-shortcuts"),
             Page::System => aurora_i18n::tr!("ui-options-page-system"),
             Page::Network => aurora_i18n::tr!("ui-options-network-and-cache"),
@@ -227,7 +223,6 @@ impl Page {
             Page::Inventory => aurora_i18n::tr!("ui-options-about-inventory"),
             Page::Controls => aurora_i18n::tr!("ui-options-about-controls"),
             Page::Gamepad => aurora_i18n::tr!("ui-options-about-gamepad"),
-            Page::GameControls => aurora_i18n::tr!("game-control-about"),
             Page::Shortcuts => aurora_i18n::tr!("ui-options-click-a-shortcut-then-press-the-desired-key-or"),
             Page::System => aurora_i18n::tr!("ui-options-about-system"),
             Page::Network => aurora_i18n::tr!("ui-options-about-network"),
@@ -255,9 +250,6 @@ impl Page {
             Page::Inventory => "box",
             Page::Controls => "mouse-filled",
             Page::Gamepad => "device-gamepad-filled",
-            // (the gamepad's icon is the Gamepad page's; this one sends to
-            // scripts and maps actions)
-            Page::GameControls => "device-gamepad-2-filled",
             Page::Shortcuts => "keyboard-filled",
             Page::System => "world-filled",
             Page::Network => "cloud-data-connection-filled",
@@ -468,18 +460,6 @@ pub struct OptionsUi {
     /// RLVa `@sendim`: the Do Not Disturb response is an IM, its field greyed.
     pub rlva_sendim_locked: bool,
     pub joystick: crate::joystick::Snapshot,
-    /// Game Controls: the controllers and the data sent (set by the app).
-    pub game_control: crate::game_control::View,
-    /// The mode whose mappings are edited (None: the live one).
-    game_control_mode: Option<crate::game_control::Mode>,
-    /// A binding waiting for the controller's next input (the app stops
-    /// sending and driving meanwhile).
-    pub game_control_capture: Option<pages::game_controls::Capture>,
-    /// The device of the two device tabs.
-    game_control_device: String,
-    game_control_show_all: bool,
-    /// Auto calibrate under way (sampled by the app).
-    pub game_control_calibration: Option<pages::game_controls::Calibration>,
     pub flycam_active: bool,
     pub anti_spam_blocks: Vec<(crate::world::anti_spam::Queue, uuid::Uuid, String)>,
     pub anti_spam_version: u64,
@@ -518,9 +498,6 @@ pub struct OptionsUi {
     go_to: Option<(Page, usize, Option<RowFlash>)>,
     /// A received preferences link, resolved against the real rows in the count pass.
     pending_setting: Option<String>,
-    /// The game-control mode a link replaced, put back if the link finds no
-    /// row.
-    link_restore: Option<Option<crate::game_control::Mode>>,
     /// The label of the row a link found (the tests check the very row).
     #[cfg(test)]
     link_row: Option<String>,
@@ -810,18 +787,6 @@ impl OptionsUi {
     /// Follow a shareable link without changing any of the resident's settings.
     /// The count pass locates the row, tab and folded parent by a stable path.
     pub fn open_setting(&mut self, path: String) {
-        // a game-control mode's rows are drawn only while that mode is the
-        // one edited: show the mode the link names, put back if the link
-        // finds no row. A link not opened yet is replaced: its mode is undone
-        // first. While a binding waits for input or a device calibrates, the
-        // count pass refuses every link (see `game_control_busy`).
-        self.undo_link_mode();
-        if let Some(mode) = pages::game_controls::mode_of_link(&path)
-            && !self.game_control_busy()
-        {
-            self.link_restore = Some(self.game_control_mode);
-            self.game_control_mode = Some(mode);
-        }
         self.pending_setting = Some(path);
         self.open_parent.clear();
         self.count_stale = true;
@@ -829,33 +794,15 @@ impl OptionsUi {
         self.go_to = None;
     }
 
-    /// A binding waits for the controller's next input, or a device
-    /// calibrates: both end when Game Controls leaves their tab or mode, and
-    /// the first one keeps the controller's input away from the world. A
-    /// link (which may come from outside the viewer) never ends them: the
-    /// resident finishes or cancels them first.
-    fn game_control_busy(&self) -> bool {
-        self.game_control_capture.is_some() || self.game_control_calibration.is_some()
-    }
-
-    /// A link whose row was never opened (refused, or dropped for another
-    /// page) puts back the game-control mode it showed.
-    fn undo_link_mode(&mut self) {
-        if let Some(before) = self.link_restore.take() {
-            self.game_control_mode = before;
-        }
-    }
-
     /// A page or tab opened by the resident or another window (`open`, the
-    /// tab strip) drops a link not opened yet: its destination, the folded
-    /// section it would unfold, and the mode it showed.
+    /// tab strip) drops a link not opened yet: its destination and the folded
+    /// section it would unfold.
     fn drop_link(&mut self) {
         self.pending_setting = None;
         if matches!(self.go_to, Some((_, _, Some(RowFlash::Link(_))))) {
             self.go_to = None;
             self.open_parent.clear();
         }
-        self.undo_link_mode();
     }
 
     /// Opens the Chat page on the YouTube player's settings (a player's
@@ -1857,10 +1804,6 @@ fn collect_link_rows() -> (Vec<(String, String, bool)>, Vec<LinkRow>) {
                 ..Default::default()
             });
             st.maturity = Some(aurora_net::search::AgentAccess::default());
-            st.game_control.devices.push(crate::game_control::DeviceView {
-                id: "collect".to_owned(),
-                ..Default::default()
-            });
             s.proxy.socks_auth = aurora_proxy::SocksAuth::UserPass;
         }
         let mut r = OptionsResult::default();
@@ -2108,7 +2051,6 @@ pub(super) fn setting_link_label(path: &str) -> String {
 /// The pages counted (modified rows, search hits), nothing drawn.
 fn count(ui: &mut egui::Ui, p: &Palette, s: &mut Settings, d: &Settings, st: &mut OptionsUi, r: &mut OptionsResult) {
     let query = st.query.clone();
-    let busy = st.game_control_busy() && st.pending_setting.take().is_some();
     // (read before the rows: a table kept during the count was not the one
     // they were matched with)
     let exact = setting_links_exact();
@@ -2132,12 +2074,8 @@ fn count(ui: &mut egui::Ui, p: &Palette, s: &mut Settings, d: &Settings, st: &mu
     if waiting {
         prepare_setting_links();
     }
-    let refused = busy || (!waiting && st.pending_setting.take().is_some());
-    if refused {
+    if !waiting && st.pending_setting.take().is_some() {
         r.setting_unavailable = true;
-        // (a refused link leaves the game-control editor on its mode; an
-        // accepted one keeps the mode to put back until it opens)
-        st.undo_link_mode();
     }
 }
 
@@ -2730,8 +2668,6 @@ fn body(ui: &mut egui::Ui, p: &Palette, s: &mut Settings, d: &Settings, st: &mut
     let cogs = std::mem::take(&mut st.open_parent);
     st.open_subs.extend(cogs);
     if let Some((page, tab, row)) = st.go_to.take() {
-        // a link's row opens: the game-control mode it showed stays
-        st.link_restore = None;
         st.show(page, tab);
         st.flash = row.map(|id| (id, now));
         st.flash_scroll = row.is_some();

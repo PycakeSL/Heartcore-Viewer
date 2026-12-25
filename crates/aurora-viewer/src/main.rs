@@ -51,7 +51,6 @@ mod fast_hash;
 mod file_watch;
 mod frame_par;
 mod frame_profile;
-mod game_control;
 mod gestures;
 mod gpu_driver;
 mod gpu_load;
