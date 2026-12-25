@@ -111,6 +111,8 @@ mod label_depth;
 mod light_skip_tests;
 pub mod light_tiles;
 pub mod main_thread;
+#[cfg(test)]
+mod metal_shader_tests;
 mod metalfx;
 mod metalfx_fg;
 mod motion_blur;
