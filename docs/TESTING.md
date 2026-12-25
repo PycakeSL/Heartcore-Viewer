@@ -7371,7 +7371,6 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | `AURORA_DEMO_ABOUT=info\|credits\|licences\|libraries[:end]` | Help › About Heartcore Viewer opens on its Info, Credits, Licences or Libraries tab |
 | `AURORA_DEMO_SYSINFO=1` | "Send system information" chosen in the friend's conversation: its confirmation |
 | `AURORA_DEMO_VOICE_CONTROLS=1` | The toolbar's Voice controls window opens (frame 600) on the nearby channel with three demo residents; with `AURORA_DEMO_CALL=conference` on the call's channel |
-| `AURORA_DEMO_COLLISIONS=1\|chat` | Residents bump, push and hit the agent; the "Bumps, pushes & hits" window opens on the list |
 | `AURORA_DEMO_RESTART=<seconds>[:manager][:fast][:still][:min][:lm]…` | The demo region announces its restart: the alert card, its steps, pill, bell card, Firestorm's box |
 | `AURORA_DEMO_LINK=stall:<frame>[:<seconds>],lost:<frame>` | The region goes silent (the unsteady-connection pill and its count), or the link is lost (login screen offering to go back to the same place) |
 | `AURORA_DEMO_COLORPICK=1` | Opens the compact colour picker of the first swatch shown |
@@ -8921,17 +8920,6 @@ Viewer's upload window.
   moderator) and "Leave call", which hangs up and brings the title back to
   nearby voice. Capture at frame 700 for the nearby list, after frame 1800
   to see Loup leave.
-- **`AURORA_DEMO_COLLISIONS=1|chat`**: MeanCollisionAlert as the simulator
-  sends it (`world/collisions.rs`), at 60 frames a second: the "Bumps,
-  pushes & hits" window opens at frame 600, a resident bumps the agent at
-  640, a second one pushes it with a script at 760, a third one hits it
-  with a scripted then a physical object at 880, and at 1000 the first one
-  bumps it again (that row comes back to the top with the new time) while
-  the second one hits it with an object and sends a type the viewer does
-  not know (left out, logged as `collision of unknown type`). `chat` also turns on "Collisions in nearby
-  chat" for this run (Preferences › Interface is not changed): one line
-  per collision, the name a link to the profile. Capture after frame 1000
-  with `AURORA_FPS_LIMIT=60`.
 - **`AURORA_DEMO_LINK=stall:<frame>[:<seconds>],lost:<frame>`**: the link
   with the agent's region as the user feels it (`ui/link_health.rs`).
   `stall` makes the demo region silent from that frame for that many

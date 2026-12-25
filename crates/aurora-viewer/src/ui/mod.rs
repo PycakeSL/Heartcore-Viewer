@@ -40,7 +40,6 @@ pub mod beams;
 pub mod bidi;
 pub mod blacklist;
 pub mod board;
-pub mod bumps;
 pub mod buy_currency;
 pub mod buy_land;
 pub mod call_invite;
@@ -248,8 +247,6 @@ pub struct Panels {
     pub money_tracker: bool,
     /// "Experiences" (Me menu): the agent's experiences by tab.
     pub experiences: bool,
-    /// "Bumps, pushes & hits" (Help menu): who bumped, pushed or hit us.
-    pub bumps: bool,
     /// "Grid status" (Help menu, toolbar): the grid's incidents.
     pub grid_status: bool,
     /// The built-in web browser (toolbar `webbrowser`).
@@ -347,7 +344,6 @@ impl Panels {
             asset_blacklist: false,
             money_tracker: false,
             experiences: false,
-            bumps: false,
             grid_status: false,
             web_browser: false,
             avatar_welcome: false,

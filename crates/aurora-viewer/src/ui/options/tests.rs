@@ -301,7 +301,6 @@ const BEFORE: &[&str] = &[
     "script_count_alert",
     "script_count_threshold",
     "region_restart",
-    "collisions",
     "confirm_payments",
     "payment_confirm_threshold",
     "name_tag_distance",

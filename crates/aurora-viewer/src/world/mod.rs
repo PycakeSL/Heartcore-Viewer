@@ -160,7 +160,6 @@ pub mod bridge;
 pub mod calls;
 pub mod chat_log;
 pub mod chat_service;
-pub mod collisions;
 pub mod complexity_notice;
 pub mod contact_sets;
 pub mod derender;
@@ -1135,8 +1134,6 @@ pub struct World {
     pub group_titles: names::GroupTitles,
     /// Script count and simulator version alerts (region_alerts.rs).
     pub region_alerts: region_alerts::RegionAlerts,
-    /// Bumps, pushes and hits (collisions.rs).
-    pub collisions: collisions::Collisions,
     /// Always fly after a teleport (FSFlyAfterTeleport, from the settings).
     pub fly_after_teleport: bool,
     /// "Teleport completed from <SLURL>" in nearby chat after a teleport to
@@ -1496,7 +1493,6 @@ impl World {
             offline_im_requested: false,
             group_titles: Default::default(),
             region_alerts: Default::default(),
-            collisions: Default::default(),
             fly_after_teleport: false,
             show_back_slurl: true,
             mark_unnamed_objects: false,
@@ -4644,10 +4640,6 @@ impl World {
                         position,
                         flags,
                     })
-            }
-            NetEvent::MeanCollisions(list) => {
-                self.on_mean_collisions(list);
-                None
             }
             NetEvent::Names(list) => {
                 let who: Vec<Uuid> = list.iter().map(|(id, _, _)| *id).collect();

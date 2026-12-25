@@ -1719,9 +1719,6 @@ pub struct Settings {
     pub show_accepted_in_inventory: bool,
     /// The region restart alert (Preferences › Interface › Region restart).
     pub region_restart: crate::world::region_restart::Settings,
-    /// Bumps, pushes and hits told in nearby chat or to scripts
-    /// (Preferences › Interface › Bumps, pushes & hits).
-    pub collisions: crate::world::collisions::Settings,
     /// "Reduce animations": the interface's pulses, shakes and spinners
     /// stand still (the region restart alert, the rez effect, the bounce of
     /// a hovered name plate), and egui's transitions end at once
@@ -3126,7 +3123,6 @@ impl Default for Settings {
             auto_accept_inventory_notify: true,
             show_accepted_in_inventory: false,
             region_restart: Default::default(),
-            collisions: Default::default(),
             reduce_motion: false,
             preview_camera_buttons: false,
             color_blindness: crate::colorblind::Deficiency::Off,

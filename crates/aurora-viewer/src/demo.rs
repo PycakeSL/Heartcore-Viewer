@@ -124,9 +124,6 @@ pub mod classifieds;
 /// AURORA_DEMO_CLOUDS: volumetric clouds under a fixed sky.
 #[path = "demo_clouds.rs"]
 pub mod clouds;
-/// Bumps, pushes and hits, and their window (AURORA_DEMO_COLLISIONS).
-#[path = "demo_collisions.rs"]
-pub mod collisions;
 /// Long nearby chat lines to see how the Compact style wraps them (#3137,
 /// AURORA_DEMO_COMPACT_WRAP).
 #[path = "demo_compact_wrap.rs"]

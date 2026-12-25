@@ -1155,8 +1155,8 @@ fn avatar_menu_reporting(
         // clipboard or conversation-history routes (RlvActions::canShowName).
         // The teleport offer and request stay in the people lists, as in the
         // Legacy Viewer's PeopleContextMenu. A chat opens no menu on a
-        // hidden name (`name_has_menu`); another list of names (the bumps)
-        // gets this one without the teleports.
+        // hidden name (`name_has_menu`); another list of names gets this one
+        // without the teleports.
         if kind != AvatarList::Name {
             if menu::item_if(
                 ui,

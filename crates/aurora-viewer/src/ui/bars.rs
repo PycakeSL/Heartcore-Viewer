@@ -1948,11 +1948,6 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
         if menu::command(ui, p, "report-abuse-title").item("flag-filled", aurora_i18n::tr!("report-abuse-title")) {
             *action = BarAction::ReportAbuse;
         }
-        // menu_viewer.xml: Help › Bumps, Pushes & Hits, after the reports
-        let bumps = aurora_i18n::tr!("bumps-title");
-        menu::identified(ui, "bumps", |ui| {
-            flip_window(ui, p, "bounce-right-filled", bumps, super::bumps::WINDOW, &mut panels.bumps)
-        });
         if st.release_notes
             && menu::command(ui, p, "help-server-release-notes").item("file-text-filled", aurora_i18n::tr!("help-server-release-notes"))
         {

@@ -1106,8 +1106,6 @@ pub struct App {
     /// "Asset blacklist" (World menu).
     blacklist_ui: ui::blacklist::BlacklistUi,
     group_titles_ui: ui::group_titles::GroupTitlesUi,
-    /// "Bumps, pushes & hits" (Help menu).
-    bumps_ui: ui::bumps::BumpsUi,
     /// The toolbar's Voice controls window (`ui/voice_controls.rs`).
     voice_controls_ui: ui::voice_controls::VoiceControlsUi,
     /// The Omnifilter Rules Editor (`ui/omnifilter.rs`).
@@ -2557,7 +2555,6 @@ impl App {
             worn_complete: Default::default(),
             blacklist_ui: Default::default(),
             group_titles_ui: Default::default(),
-            bumps_ui: Default::default(),
             voice_controls_ui: Default::default(),
             omnifilter_ui: Default::default(),
             grid_status: Default::default(),
@@ -12089,12 +12086,6 @@ impl App {
                 // AURORA_DEMO_SIM_VERSION=on: on for the run, not saved
                 version: self.settings.sim_version_alert || (self.demo && crate::demo::sim_version::forced()),
             };
-            // AURORA_DEMO_COLLISIONS=chat: the nearby chat lines for this run only
-            self.world.collisions.cfg = if self.demo {
-                crate::demo::collisions::settings(self.settings.collisions)
-            } else {
-                self.settings.collisions
-            };
             // FSDisableNeighbourRegionConnections, lifted while crossing
             let refuse = self.settings.no_neighbour_regions && self.world.agent_inside_main_region();
             if self.neighbours_refused != refuse {
@@ -15296,14 +15287,6 @@ impl App {
         }
         if self.demo && crate::demo::voice_controls::enabled() && self.frame_count == crate::demo::voice_controls::OPEN {
             ui::widgets::open_floater(&self.egui_ctx, ui::voice_controls::WINDOW, &mut self.panels.voice_controls);
-        }
-        if self.demo && crate::demo::collisions::mode().is_some() {
-            for event in crate::demo::collisions::events(self.frame_count) {
-                self.world.apply(event);
-            }
-            if self.frame_count == crate::demo::collisions::OPEN {
-                ui::widgets::open_floater(&self.egui_ctx, ui::bumps::WINDOW, &mut self.panels.bumps);
-            }
         }
         if self.demo && crate::demo::presence::position().is_some() {
             let agent = self.world.agent_id;
@@ -22405,7 +22388,6 @@ impl App {
                 self.sound_explorer_window(&ctx, &p);
                 self.animation_explorer_window(&ctx, &p);
                 self.avatar_render_settings_window(&ctx, &p);
-                self.bumps_ui.show(&ctx, &p, &self.world, &mut self.panels.bumps);
                 self.grid_status_window(&ctx, &p);
                 self.pose_stand_window(&ctx, &p);
                 self.omnifilter_ui.show(

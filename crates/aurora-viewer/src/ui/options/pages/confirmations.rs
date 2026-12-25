@@ -22,8 +22,7 @@
 //! ConfirmMerchantActiveChange, ConfirmMerchantClearVersion,
 //! ConfirmListingCutOrDelete, ConfirmMerchantUnlist), the alerts of the
 //! region (FSShowServerVersionChangeNotice, FSReportTotalScriptCountChanges,
-//! FSUseNewRegionRestartNotification…) and the collisions
-//! (FSCollisionMessagesInChat, FSReportCollisionMessages).
+//! FSUseNewRegionRestartNotification…).
 //!
 //! It is also the one list of every "don't ask / don't show again" answer,
 //! as the Legacy Viewer's Alerts tab (panel_preferences_alerts.xml,
@@ -248,24 +247,6 @@ pub fn page(cx: &mut Cx) {
             );
         });
     });
-    cx.group(tr!("bumps-title"), |cx| {
-        cx.toggle(
-            tr!("ui-options-collisions-in-chat"),
-            tr!("ui-options-collisions-in-chat-help"),
-            &field!(collisions.in_chat),
-        );
-        cx.toggle(
-            tr!("ui-options-collisions-report"),
-            tr!("ui-options-collisions-report-help"),
-            &field!(collisions.report),
-        );
-        let off = !cx.s.collisions.report;
-        cx.subs(off, |cx| {
-            cx.row(tr!("ui-options-collisions-channel"), "", &field!(collisions.channel), |ui, s| {
-                channel(ui, &mut s.collisions.channel)
-            });
-        });
-    });
     // the questions of other pages, their own rows: one list of them all
     cx.group(tr!("ui-options-asked-elsewhere"), |cx| {
         cx.borrow(
@@ -308,6 +289,6 @@ pub fn page(cx: &mut Cx) {
             &field!(build.warn_live_preview),
         );
     });
-    // the rest of these two, as the former Interface page reset them whole
-    cx.track(&fields!(region_restart, collisions));
+    // the rest of it, as the former Interface page reset it whole
+    cx.track(&fields!(region_restart));
 }
