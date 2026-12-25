@@ -2670,7 +2670,7 @@ fn sidebar(
                 st.modified_view = true;
                 st.cancel_capture();
             }
-            for page in Page::ALL.into_iter().skip(1) {
+            for page in Page::ALL {
                 if let Some(title) = page.section() {
                     ui.add_space(10.0);
                     let font = egui::FontId::new(11.0, super::fonts::semibold(ui.ctx()));
