@@ -6,9 +6,8 @@ issue numbers below are Aurora's). Human grid validation in Heartcore is
 pending. RLVa is **always on**: there is no switch, in the interface or in the
 settings file, where Firestorm has one, off by default. A `rlva_enabled` saved
 by an older version is not read.
-The restrictions, exceptions, modifiers, inventory locks and console are one
-click away: the RLVa button of the top bar (left click: the restrictions,
-right click: every window), and the RLVa entry of the main menu.
+The restrictions, exceptions, modifiers, inventory locks and console are in
+the RLVa entry of the main menu.
 RLVa starts with the first login (RlvHandler::setEnabled at
 STATE_LOGIN_CLEANUP) and never stops before the viewer quits
 (`world/rlva/switch.rs`). Object locks do not persist. The native next-login flag

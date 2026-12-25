@@ -1636,7 +1636,6 @@ pub fn demo_events(ctx: &egui::Context, frame: u64, state: &mut ToolbarUi) -> Ve
             state.open = editing;
         }
         let command = match target.trim_start_matches("edit-") {
-            "rlva" => "rlva",
             "menu" => "aurora_menu",
             "microphone" => "speak",
             "navigation" => "bar_navigation",

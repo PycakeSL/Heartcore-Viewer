@@ -20,7 +20,7 @@
 
 //! Aurora's top bar: glass islands laid over the world instead of a
 //! full-width band (variant A of the bars mockup the human validated). From
-//! the left: the Aurora menu, the RLVa button (when shown), the place
+//! the left: the main menu, the place
 //! (stretched to the account island,
 //! `place.rs`), the account (picture with the online status, balance), the
 //! system (SLT clock, latency, frame rate, Firestorm's traffic indicator,
@@ -281,30 +281,15 @@ pub(super) fn demo_open(ctx: &egui::Context, resp: &egui::Response, which: super
     }
 }
 
-/// Right-click menu of the menu island: the RLVa button, also in
-/// Preferences › Interface ("RLVa in the top bar", on by default).
+/// Right-click menu of the menu island.
 pub(super) fn menu_options(
     resp: &egui::Response,
     p: &Palette,
-    st: &StatusInfo,
-    action: &mut BarAction,
     toolbar: &mut crate::ui::toolbar::ToolbarUi,
     locked: bool,
 ) {
     menu::context_menu_of_button(resp, p, |ui| {
         let button = super::top::button("aurora_menu", "heartcore");
-        if toolbar.open
-            && menu::check(
-                ui,
-                p,
-                "lock-square-rounded-filled",
-                aurora_i18n::tr!("rlva-toolbar"),
-                st.show_rlva_button,
-                true,
-            )
-        {
-            *action = BarAction::ShowRlvaButton(!st.show_rlva_button);
-        }
         // its own island, no block of a bar: no block settings
         // locked, its settings are gone (human request, 2026-11-29)
         if !locked {
@@ -1242,10 +1227,9 @@ pub(crate) mod tests {
         assert_eq!(favorites_row_bottom(&ctx), None);
     }
 
-    pub(crate) fn status(stretch: bool, rlva: bool) -> StatusInfo<'static> {
+    pub(crate) fn status(stretch: bool) -> StatusInfo<'static> {
         StatusInfo {
             location_hidden: false,
-            show_rlva_button: rlva,
             show_huds: true,
             hud_keys: String::new(),
             hud_zoom: 1.0,
@@ -1385,7 +1369,6 @@ pub(crate) mod tests {
     pub(crate) fn block(ctx: &egui::Context, command: &str) -> Rect {
         let id = match command {
             "aurora_menu" => Id::unique("bars_island_menu"),
-            "rlva" => Id::unique("bars_island_rlva"),
             _ => crate::ui::bars::tool_button_id(command),
         };
         ctx.read_response(id).unwrap_or_else(|| panic!("no {command} block")).rect
@@ -1394,7 +1377,7 @@ pub(crate) mod tests {
     /// Two frames of the islands in a screen `width` wide (16:9), the
     /// pointer at `pointer`; the areas' rectangles by name, and what the
     /// last frame painted.
-    fn frames(width: f32, stretch: bool, rlva: bool, pointer: Pos2) -> (egui::Context, Vec<egui::epaint::ClippedShape>) {
+    fn frames(width: f32, stretch: bool, pointer: Pos2) -> (egui::Context, Vec<egui::epaint::ClippedShape>) {
         let ctx = egui::Context::default();
         let p = crate::theme::Theme::default().palette();
         let icons = Icons::default();
@@ -1403,7 +1386,7 @@ pub(crate) mod tests {
         let mut audio = settings.audio.clone();
         let mut audio_ui = crate::ui::audio::AudioUi::default();
         let mut notif = crate::ui::notifications::NotifUi::default();
-        let st = status(stretch, rlva);
+        let st = status(stretch);
         let mut shapes = Vec::new();
         for _ in 0..2 {
             let input = egui::RawInput {
@@ -1459,7 +1442,7 @@ pub(crate) mod tests {
             }
         }
         for width in [1280.0, 1536.0, 1920.0] {
-            let (ctx, shapes) = frames(width, true, true, Pos2::new(700.0, 400.0));
+            let (ctx, shapes) = frames(width, true, Pos2::new(700.0, 400.0));
             let system = ["bar_ping", "bar_fps"]
                 .iter()
                 .fold(block(&ctx, "bar_clock"), |all, command| all.union(block(&ctx, command)));
@@ -1494,7 +1477,7 @@ pub(crate) mod tests {
         let p = crate::theme::Theme::default().palette();
         let icons = Icons::default();
         let settings = crate::settings::Settings::default();
-        let mut st = status(true, false);
+        let mut st = status(true);
         st.maturity = aurora_i18n::text("common-general");
         for font in crate::ui::widgets::alignment_tests::fonts() {
             for zoom in [1.0f32, 1.25, 1.5] {
@@ -1622,7 +1605,7 @@ pub(crate) mod tests {
     #[test]
     fn the_system_island_shows_what_its_menu_keeps() {
         let ctx = egui::Context::default();
-        let mut st = status(true, true);
+        let mut st = status(true);
         let texts = readouts(&st);
         let ui_width = |st: &StatusInfo| {
             let mut w = 0.0;
@@ -1670,7 +1653,7 @@ pub(crate) mod tests {
     #[test]
     fn the_account_island_hides_the_balance() {
         let ctx = egui::Context::default();
-        let mut st = status(true, true);
+        let mut st = status(true);
         let width = |st: &StatusInfo| {
             let mut w = 0.0;
             let mut out = ctx.run_ui(Default::default(), |ui| w = account_width(ui, st));
@@ -1692,7 +1675,7 @@ pub(crate) mod tests {
     #[test]
     fn the_account_island_keeps_its_width_while_the_balance_ticks() {
         let ctx = egui::Context::default();
-        let mut st = status(true, true);
+        let mut st = status(true);
         let mut width = |balance: i32| {
             st.balance = Some(balance);
             let mut w = 0.0;
@@ -1713,7 +1696,7 @@ pub(crate) mod tests {
     #[test]
     fn the_readouts_hold_their_width() {
         let ctx = egui::Context::default();
-        let st = status(true, true);
+        let st = status(true);
         let width_at = |time: f64, item: Item, fps: f32, ping: u32| {
             let mut w = 0.0;
             let input = egui::RawInput {
@@ -1764,7 +1747,7 @@ pub(crate) mod tests {
     #[test]
     fn the_system_tooltip_and_menu_answer_the_pointer() {
         let ctx = egui::Context::default();
-        let st = status(true, true);
+        let st = status(true);
         frame_at(&ctx, &st, 0.0, vec![]);
         frame_at(&ctx, &st, 0.1, vec![]);
         let tip = || ctx.memory(|m| m.area_rect(Id::unique("bars_system_tip")));
@@ -1810,7 +1793,7 @@ pub(crate) mod tests {
             (aurora_i18n::tr!("graphics-fps-cap", limit = 120), true),
         ] {
             let mut frames = Frames::new();
-            let mut st = status(true, true);
+            let mut st = status(true);
             st.graphics_saved = vec![("My night profile".into(), false)];
             let p = crate::theme::Theme::default().palette();
             let mut action = BarAction::None;
@@ -1847,7 +1830,7 @@ pub(crate) mod tests {
     fn graphics_hover_allows_scrolling_long_profile_lists() {
         use crate::ui::widgets::elide_tests::Frames;
         let mut frames = Frames::new();
-        let mut st = status(true, true);
+        let mut st = status(true);
         st.graphics_saved = (0..20).map(|n| (format!("Profile {n:02}"), false)).collect();
         let p = crate::theme::Theme::default().palette();
         let mut action = BarAction::None;
@@ -1883,62 +1866,6 @@ pub(crate) mod tests {
         assert!(!super::super::graphics::is_open(&frames.ctx), "leaving closes the card");
     }
 
-    /// The left click opens the RLVa window; the right click offers its tabs.
-    #[test]
-    fn the_rlva_button_opens_its_window_and_its_right_click_the_tabs() {
-        let ctx = egui::Context::default();
-        let st = status(true, true);
-        frame_at(&ctx, &st, 0.0, vec![]);
-        frame_at(&ctx, &st, 0.1, vec![]);
-        let button = block(&ctx, "rlva").center();
-        frame_at(&ctx, &st, 0.2, vec![egui::Event::PointerMoved(button)]);
-        frame_at(&ctx, &st, 0.25, vec![press(button, egui::PointerButton::Secondary, true)]);
-        let action = frame_at(&ctx, &st, 0.3, vec![press(button, egui::PointerButton::Secondary, false)]);
-        assert!(matches!(action, BarAction::None), "right click only opens its menu");
-        frame_at(&ctx, &st, 0.35, vec![]);
-        assert!(egui::Popup::is_any_open(&ctx));
-        fn text(shape: &egui::Shape, label: &str) -> Option<Rect> {
-            match shape {
-                egui::Shape::Text(text) if text.galley.text() == label => Some(Rect::from_min_size(text.pos, text.galley.size())),
-                egui::Shape::Vec(shapes) => shapes.iter().find_map(|shape| text(shape, label)),
-                _ => None,
-            }
-        }
-        let shapes = ctx
-            .data(|data| data.get_temp::<Vec<egui::epaint::ClippedShape>>(Id::unique("islands_test_shapes")))
-            .expect("menu shapes");
-        let console = shapes
-            .iter()
-            .find_map(|shape| text(&shape.shape, aurora_i18n::tr!("rlva-tools-console")))
-            .expect("console row")
-            .center();
-        assert!(
-            shapes
-                .iter()
-                .any(|shape| text(&shape.shape, aurora_i18n::tr!("toolbar-interface-edit")).is_some())
-        );
-        frame_at(
-            &ctx,
-            &st,
-            0.4,
-            vec![
-                egui::Event::PointerMoved(console),
-                press(console, egui::PointerButton::Primary, true),
-            ],
-        );
-        let action = frame_at(&ctx, &st, 0.45, vec![press(console, egui::PointerButton::Primary, false)]);
-        assert!(matches!(action, BarAction::RlvaTab(crate::ui::rlva::Tab::Console)));
-        frame_at(&ctx, &st, 0.5, vec![]);
-        frame_at(
-            &ctx,
-            &st,
-            0.55,
-            vec![egui::Event::PointerMoved(button), press(button, egui::PointerButton::Primary, true)],
-        );
-        let action = frame_at(&ctx, &st, 0.6, vec![press(button, egui::PointerButton::Primary, false)]);
-        assert!(matches!(action, BarAction::RlvaWindow));
-    }
-
     /// The home button's right click offers Set Home to Here (instead of the
     /// island's own menu), greyed where the region does not allow it.
     #[test]
@@ -1952,7 +1879,7 @@ pub(crate) mod tests {
         }
         for allowed in [true, false] {
             let ctx = egui::Context::default();
-            let mut st = status(true, true);
+            let mut st = status(true);
             st.can_set_home = allowed;
             frame_at(&ctx, &st, 0.0, vec![]);
             frame_at(&ctx, &st, 0.1, vec![]);

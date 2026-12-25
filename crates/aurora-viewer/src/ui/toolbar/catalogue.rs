@@ -62,7 +62,6 @@ pub const COMMANDS: &[Command] = commands![
     "bar_notifications", "bell-filled", "toolbar-block-notifications", true;
     "bar_conversations", "messages-filled", "toolbar-block-conversations", true;
     "bar_chat", "message-filled", "toolbar-block-chat", true;
-    "rlva", "lock-square-rounded-filled", "ui-options-rlva", true;
     "import_texture", "photo-filled", "toolbar-import-textures", true;
     "import_sound", "file-music-filled", "toolbar-import-sounds", true;
     "import_animation", "run", "toolbar-import-animations", true;
@@ -208,6 +207,7 @@ const RETIRED: &[&str] = &[
     "primfeed",
     "regiontracker",
     "report_bug",
+    "rlva",
     "second_camera",
     "texture_library",
     "vr_view",

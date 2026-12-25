@@ -853,7 +853,7 @@ mod tests {
         theme.apply(&ctx, 1.0);
         let p = theme.palette();
         let mut panels = Panels::from_settings(&crate::settings::Settings::default());
-        let mut st = super::super::islands::tests::status(true, false);
+        let mut st = super::super::islands::tests::status(true);
         let width = |st: &StatusInfo, panels: &mut Panels| {
             let mut width = 0.0;
             for _ in 0..3 {

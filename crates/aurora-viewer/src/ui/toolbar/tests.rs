@@ -46,7 +46,6 @@ fn restore_defaults_reunites_information_and_separates_audio() {
         groups,
         [
             vec!["aurora_menu"],
-            vec!["rlva"],
             vec!["bar_navigation"],
             vec![
                 "bar_conversations",
@@ -646,7 +645,7 @@ fn moving_navigation_into_a_drawer_keeps_the_address_visible_and_does_not_duplic
 }
 
 #[test]
-fn drawer_contents_participate_in_live_menu_refresh_and_bug_visibility() {
+fn drawer_contents_participate_in_live_menu_refresh() {
     let mut settings = ToolbarSettings {
         composed: true,
         top: vec![button("drawer:tools"), button("inventory")],
@@ -655,7 +654,7 @@ fn drawer_contents_participate_in_live_menu_refresh_and_bug_visibility() {
     settings.drawers.insert(
         "drawer:tools".into(),
         drawers::Drawer {
-            buttons: vec![button("rlva"), button("menu:common-build/entry-mountain-filled")],
+            buttons: vec![button("menu:common-build/entry-mountain-filled")],
             ..Default::default()
         },
     );
@@ -682,10 +681,6 @@ fn drawer_contents_participate_in_live_menu_refresh_and_bug_visibility() {
     );
     assert!(!ToolbarUi::default().needs_commands(&ctx, Some(&ToolbarSettings::default())));
     assert!(ToolbarUi::default().needs_commands(&ctx, Some(&settings)));
-    assert!(settings.set_rlva_visible(&layout(), false));
-    assert!(settings.location("rlva", &layout()).is_none());
-    assert!(!settings.set_rlva_visible(&layout(), false));
-    assert_eq!(settings.drawers["drawer:tools"].buttons.len(), 1);
 }
 
 #[test]
@@ -862,7 +857,6 @@ fn top_composition_migrates_once_and_keeps_custom_buttons_and_appearance() {
     assert_eq!(custom, ["inventory", "people"]);
     for command in [
         "aurora_menu",
-        "rlva",
         "bar_navigation",
         "bar_status",
         "bar_balance",
@@ -1811,12 +1805,12 @@ fn toolbar_catalogue_holds_firestorm_commands_and_runs_the_ready_ones() {
     let skin = Layout::default();
     let all = catalogue(&skin);
     // every command but bar_account and bar_system, which stay out of the catalogue
-    assert_eq!(all.len(), 102);
+    assert_eq!(all.len(), 101);
     assert!(
         !all.iter()
             .any(|button| matches!(button.command.as_str(), "bar_account" | "bar_system"))
     );
-    assert_eq!(COMMANDS.len(), 104);
+    assert_eq!(COMMANDS.len(), 103);
     let mut ids: Vec<_> = COMMANDS.iter().map(|c| c.id).collect();
     ids.sort_unstable();
     ids.dedup();

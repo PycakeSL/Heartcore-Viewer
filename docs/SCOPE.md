@@ -12,7 +12,7 @@ This page is the list the rules of [AGENTS.md](../AGENTS.md) refer to
 
 | Area | What |
 |---|---|
-| **RLVa** | everything Aurora ported from Firestorm, always on, silent in the chat, with its own button in the top bar and its own entry in the main menu |
+| **RLVa** | everything Aurora ported from Firestorm, always on, silent in the chat, with its own entry in the main menu |
 | **Picture** | ray tracing, FSR (with its frame generation), global illumination, reflections, shadows, LOD fading, volumetric clouds, water, PBR, environments (EEP) |
 | **Speed** | GPU culling, texture memory management, auto-tune, impostors, frame limiter |
 | **Everyday Second Life** | chat, IM, groups, people, radar, contact sets, voice, inventory, outfits, appearance and shape, hover height, AO, gestures, notecards, search, places, map and mini-map, teleport history, parcels and region, media and parcel music, photos, profiles, money, marketplace listings |
@@ -78,6 +78,7 @@ drops its changes to them.
 | Resource monitor | the detailed view of the Performance window (threads, memory, network, disk…); the frame rate, its graph and the target frame rate stay |
 | Windows outside the viewer | a window dragged or sent out of the viewer's into one of the system; a conversation still detaches into its own window inside |
 | The second style of each window | Firestorm's version of the windows Aurora had redrawn (bars, inventory, chat lines, notifications, profiles, groups, search, places, land, region, map, build, controls…) and the Preferences › Aurora page that chose; the other settings of that page moved to the pages they belong to |
+| Detach and reset buttons of the window titles | Detach, Attach to Conversations and "Reset window" are in the title bar's right-click menu |
 | "Windows stop at the screen edges" | windows slide partly off the left, right and bottom, as in Firestorm |
 | Game Controls | the mapping of a gamepad's buttons and sticks sent to the scripts (GameControlData) |
 | Guided object replacement | the build window's step-by-step swap of an object for another |

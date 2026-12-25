@@ -6,7 +6,7 @@ fn menu_catalogue_collection_has_no_actions_and_contains_stable_distinct_command
     let ctx = egui::Context::default();
     let p = crate::theme::Theme::default().palette();
     let mut panels = Panels::from_settings(&crate::settings::Settings::default());
-    let mut st = super::islands::tests::status(true, true);
+    let mut st = super::islands::tests::status(true);
     st.marketplace = true;
     st.region_console = true;
     st.release_notes = true;
@@ -53,7 +53,7 @@ fn the_main_menu_shows_the_keys_of_its_rows() {
     let ctx = egui::Context::default();
     let p = crate::theme::Theme::default().palette();
     let mut panels = Panels::from_settings(&crate::settings::Settings::default());
-    let mut st = super::islands::tests::status(true, true);
+    let mut st = super::islands::tests::status(true);
     let mut painted = |keys: &str| {
         st.hud_keys = keys.to_owned();
         st.ui_feature_keys = "Ctrl+Alt+F1".to_owned();
@@ -98,7 +98,7 @@ fn moved_menu_commands_use_their_native_handlers_and_current_enabled_guards() {
     let ctx = egui::Context::default();
     let p = crate::theme::Theme::default().palette();
     let mut panels = Panels::from_settings(&crate::settings::Settings::default());
-    let mut st = super::islands::tests::status(true, true);
+    let mut st = super::islands::tests::status(true);
     let mut action = BarAction::None;
     let mut invoke = |command: &str, st: &StatusInfo| {
         ctx.run_ui(Default::default(), |ui| {
@@ -142,7 +142,7 @@ fn the_admin_menu_shows_in_god_mode_with_each_row_its_own_command() {
     let ctx = egui::Context::default();
     let p = crate::theme::Theme::default().palette();
     let mut panels = Panels::from_settings(&crate::settings::Settings::default());
-    let mut st = super::islands::tests::status(true, true);
+    let mut st = super::islands::tests::status(true);
     const ADMIN: &str = "menu:common-advanced/admin-menu";
     const DELETE: &str = "menu:common-advanced/admin-menu/admin-object/admin-delete";
     const PARCEL_OWNER: &str = "menu:common-advanced/admin-menu/admin-parcel/admin-force-owner";
@@ -207,7 +207,7 @@ fn menu_layout_reparents_groups_preserves_new_entries_and_rejects_cycles() {
     let ctx = egui::Context::default();
     let p = crate::theme::Theme::default().palette();
     let mut panels = Panels::from_settings(&crate::settings::Settings::default());
-    let st = super::islands::tests::status(true, true);
+    let st = super::islands::tests::status(true);
     ctx.run_ui(Default::default(), |ui| collect_menu(ui, &p, &mut panels, &st))
         .textures_delta
         .clear();
@@ -241,7 +241,7 @@ fn aurora_menu_hover_shows_one_tooltip() {
     });
     let p = crate::theme::Theme::default().palette();
     let settings = ToolbarSettings::default();
-    let st = islands::tests::status(true, true);
+    let st = islands::tests::status(true);
     let mut panels = Panels::from_settings(&crate::settings::Settings::default());
     let mut state = ToolbarUi::default();
     let mut count = 0;
@@ -304,7 +304,7 @@ fn categorized_catalogue_merges_about_land_and_preserves_a_saved_menu_copy() {
     let p = crate::theme::Theme::default().palette();
     let layout = Layout::default();
     let mut panels = Panels::from_settings(&crate::settings::Settings::default());
-    let st = islands::tests::status(true, true);
+    let st = islands::tests::status(true);
     ctx.run_ui(Default::default(), |ui| collect_menu(ui, &p, &mut panels, &st))
         .textures_delta
         .clear();
@@ -479,7 +479,7 @@ fn a_crowded_top_toolbar_preserves_the_address_and_status_islands() {
             tooltip: String::new(),
         })
         .collect();
-    let st = islands::tests::status(true, true);
+    let st = islands::tests::status(true);
     let mut panels = Panels::from_settings(&crate::settings::Settings::default());
     let mut toolbar = ToolbarUi::default();
     let mut minimum = 0.0;
@@ -511,7 +511,7 @@ fn a_crowded_top_toolbar_preserves_the_address_and_status_islands() {
     }
     let block = |command| islands::tests::block(&ctx, command);
     let place = block("bar_navigation");
-    assert!(block("rlva").right() <= place.left() + 0.5);
+    assert!(block("aurora_menu").right() <= place.left() + 0.5);
     assert!(place.right() <= block("bar_status").left() + 0.5);
     assert!(place.width() + 0.5 >= minimum);
 }
@@ -523,7 +523,7 @@ fn toolbar_only_commands_have_a_menu_row() {
     let ctx = egui::Context::default();
     let p = crate::theme::Theme::default().palette();
     let mut panels = Panels::from_settings(&crate::settings::Settings::default());
-    let st = super::islands::tests::status(true, true);
+    let st = super::islands::tests::status(true);
     let rows = [
         ("common-me", "picks"),
         ("common-me", "ao"),

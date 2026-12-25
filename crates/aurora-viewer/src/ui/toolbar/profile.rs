@@ -375,7 +375,6 @@ pub(crate) fn read(text: &str) -> Result<Profile, String> {
 
 /// The saved bars, without the other preferences.
 pub(crate) fn apply(profile: Profile, settings: &mut crate::settings::Settings) {
-    settings.show_rlva_button = profile.toolbar.placed("rlva", &Layout::default());
     let mut toolbar = profile.toolbar;
     toolbar.migrate_build_icons();
     toolbar.migrate_interfaces();
@@ -541,12 +540,10 @@ mod tests {
         let toolbar = profile.toolbar.clone();
         apply(profile, &mut settings);
         assert_eq!(settings.toolbar, Some(toolbar));
-        assert!(settings.show_rlva_button);
         let mut after = serde_json::to_value(&settings).expect("settings");
         for value in [&mut before, &mut after] {
             let object = value.as_object_mut().expect("settings object");
             object.remove("toolbar_common");
-            object.remove("show_rlva_button");
         }
         assert_eq!(before, after);
     }

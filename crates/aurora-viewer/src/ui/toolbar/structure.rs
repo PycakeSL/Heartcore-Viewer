@@ -300,7 +300,6 @@ pub fn top_buttons(existing: &[ToolButton]) -> Vec<ToolButton> {
     let mut result = Vec::new();
     for (index, group) in [
         button("aurora_menu").into_iter().collect::<Vec<_>>(),
-        button("rlva").into_iter().collect(),
         existing.to_vec(),
         button("bar_navigation").into_iter().collect(),
         [

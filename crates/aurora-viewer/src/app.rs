@@ -16622,9 +16622,6 @@ impl App {
         match a.bar {
             BarAction::ImportStreamList => self.import_stream_list(),
             BarAction::ExportStreamList => self.export_stream_list(),
-            BarAction::RlvaWindow => {
-                ui::widgets::toggle_floater(&self.egui_ctx, ui::rlva::WINDOW, &mut self.options_ui.rlva_tools.open);
-            }
             BarAction::RlvaTab(tab) => {
                 self.options_ui.rlva_tools.tab = tab;
                 ui::widgets::open_floater(&self.egui_ctx, ui::rlva::WINDOW, &mut self.options_ui.rlva_tools.open);
@@ -16865,10 +16862,6 @@ impl App {
             BarAction::BalanceRows(rows) => {
                 self.settings.balance_shows_received = rows.received;
                 self.settings.balance_shows_spent = rows.spent;
-                self.settings.save();
-            }
-            BarAction::ShowRlvaButton(shown) => {
-                self.settings.show_rlva_button = shown;
                 self.settings.save();
             }
             BarAction::Favorite(f) => self.favorite_action(f),
@@ -19023,11 +19016,6 @@ impl App {
                 }
                 let status = ui::bars::StatusInfo {
                     location_hidden: self.world.rlva.has("showloc"),
-                    show_rlva_button: if self.demo {
-                        ui::bars::demo::get().rlva.unwrap_or(self.settings.show_rlva_button)
-                    } else {
-                        self.settings.show_rlva_button
-                    },
                     show_huds: self.settings.show_huds,
                     hud_keys: self.settings.keybinds.menu_keys(Action::ShowHuds),
                     hud_zoom: self.world.hud_zoom,
@@ -19253,12 +19241,7 @@ impl App {
                 self.toolbar_ui.has_open_ims = self.chat_ui.has_open_ims;
                 let mut toolbar_migrated = self.settings.migrate_toolbar(self.world.agent_id);
                 let current_toolbar = self.settings.toolbar.get_or_insert_default();
-                let composed_now = current_toolbar.compose_top();
-                toolbar_migrated |= composed_now;
-                if composed_now && !self.settings.show_rlva_button {
-                    current_toolbar.top.retain(|button| button.command != "rlva");
-                }
-                toolbar_migrated |= current_toolbar.set_rlva_visible(layout, self.settings.show_rlva_button);
+                toolbar_migrated |= current_toolbar.compose_top();
                 let mut demo_toolbar = None;
                 // AURORA_DEMO_TOOLBAR=custom|side|labels|right: the mockup's
                 // side bar, for this run only
@@ -19677,9 +19660,6 @@ impl App {
                 ui::toolbar::ToolbarUi::restore_lock(toolbar_settings, lock_suspended);
                 toolbar_items::demo_keep(&ctx, toolbar_settings);
                 if toolbar_changed || chat_width_set || toolbar_migrated {
-                    if toolbar_settings.composed {
-                        self.settings.show_rlva_button = toolbar_settings.placed("rlva", bar_layout);
-                    }
                     self.settings.save();
                 }
                 // the thumbnails go with the button's edit, as a load's: its

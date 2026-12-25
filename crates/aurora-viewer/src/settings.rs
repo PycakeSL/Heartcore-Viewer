@@ -623,8 +623,6 @@ pub struct Settings {
     pub browser_home_page: String,
     /// PreferredBrowserBehavior (Preferences › Network and cache).
     pub browser_behavior: BrowserBehavior,
-    /// The top bar's RLVa button; the main menu keeps the same entries.
-    pub show_rlva_button: bool,
     /// The floating Stand / Stop flying buttons over the world
     /// (Preferences › Layout; on by default, like the Legacy Viewer's
     /// panel). Off: the panel never shows, the menus still stand or land.
@@ -2500,7 +2498,6 @@ impl Default for Settings {
             custom_language_file: String::new(),
             browser_home_page: crate::ui::web_browser::DEFAULT_HOME.into(),
             browser_behavior: BrowserBehavior::default(),
-            show_rlva_button: true,
             show_stand_fly_panel: true,
             show_huds: true,
             sun_beacon: false,

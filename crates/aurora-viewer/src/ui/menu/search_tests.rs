@@ -97,7 +97,7 @@ fn shots(case: Case, query: &str, pointer: Option<Pos2>) -> Vec<Shot> {
     let settings = crate::ui::toolbar::ToolbarSettings::default();
     let mut toolbar = crate::ui::toolbar::ToolbarUi::default();
     let mut panels = crate::ui::Panels::from_settings(&crate::settings::Settings::default());
-    let status = crate::ui::bars::islands::tests::status(true, true);
+    let status = crate::ui::bars::islands::tests::status(true);
     let button = case.button();
     let mut popup = Id::NULL;
     let mut out = Vec::new();

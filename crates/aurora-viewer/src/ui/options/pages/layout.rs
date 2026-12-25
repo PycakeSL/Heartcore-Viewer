@@ -36,7 +36,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                         false
                     },
                 );
-                cx.toggle(tr!("rlva-toolbar"), tr!("rlva-toolbar-help"), &field!(show_rlva_button));
                 // the Legacy Viewer's Stand / Stop flying panel
                 cx.toggle(
                     tr!("ui-options-stand-fly-panel"),

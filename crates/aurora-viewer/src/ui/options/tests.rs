@@ -275,7 +275,6 @@ const BEFORE: &[&str] = &[
     "window_display_recovery",
     "show_perf",
     "show_minimap",
-    "show_rlva_button",
     "show_stand_fly_panel",
     "place_bar_stretch",
     "place_bar_rights_text",

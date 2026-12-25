@@ -28,9 +28,6 @@ pub const FILE: &str = "interface.json";
 /// The per-account part of the interface.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Account {
-    /// The bug report button follows the bars (`profile::apply`).
-    #[serde(default)]
-    show_rlva_button: bool,
     toolbar: ToolbarSettings,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "selection::or_none")]
     selection: Option<Selection>,
@@ -42,7 +39,6 @@ impl Account {
     /// Nothing while the bars are not resolved yet (`Settings::migrate_toolbar`).
     fn current(s: &Settings) -> Option<Self> {
         Some(Account {
-            show_rlva_button: s.show_rlva_button,
             toolbar: s.toolbar.clone()?,
             selection: s.toolbar_selection.clone(),
             previous: s.toolbar_previous.clone(),
@@ -51,14 +47,12 @@ impl Account {
 
     /// The settings hold these very values: nothing to copy nor to write.
     fn held(&self, s: &Settings) -> bool {
-        self.show_rlva_button == s.show_rlva_button
-            && s.toolbar.as_ref() == Some(&self.toolbar)
+        s.toolbar.as_ref() == Some(&self.toolbar)
             && self.selection == s.toolbar_selection
             && self.previous == s.toolbar_previous
     }
 
     fn apply(self, s: &mut Settings) {
-        s.show_rlva_button = self.show_rlva_button;
         s.toolbar = Some(self.toolbar);
         s.toolbar_selection = self.selection;
         s.toolbar_previous = self.previous;

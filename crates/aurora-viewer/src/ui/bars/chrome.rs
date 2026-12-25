@@ -266,7 +266,7 @@ pub fn register(ui: &mut egui::Ui, button: &ToolButton, row: &super::Row, size: 
         .ctx()
         .data(|data| data.get_temp::<Metrics>(metrics_id()))
         .is_some_and(|metrics| metrics.active);
-    if !structure::is_block(&button.command) && !(active && matches!(button.command.as_str(), "aurora_menu" | "rlva")) {
+    if !structure::is_block(&button.command) && !(active && button.command == "aurora_menu") {
         return None;
     }
     if width(ui.ctx(), &button.command) == Some(0.0) {
@@ -750,7 +750,7 @@ pub fn show(
                     Id::unique(if intercepting { "bars_preview_menu" } else { "bars_island_menu" }),
                     slot.style.mode,
                 );
-                islands::menu_options(&response, p, st, &mut action, toolbar, settings.locked);
+                islands::menu_options(&response, p, toolbar, settings.locked);
                 toolbar.bar_source(&response, &slot.button, slot.bar, settings.locked);
                 crate::ui::menu::dropdown_placed(
                     &response,
@@ -761,22 +761,6 @@ pub fn show(
                         crate::ui::menu::searchable(ui, p, |ui| crate::ui::toolbar::commands::show(ui, p, toolbar, settings, ""));
                     },
                 );
-            }
-            "rlva" => {
-                let response = super::top::native_styled(
-                    &mut child,
-                    p,
-                    icons,
-                    &slot.button,
-                    slot.rect,
-                    Id::unique(if intercepting { "bars_preview_rlva" } else { "bars_island_rlva" }),
-                    slot.style.mode,
-                );
-                toolbar.bar_source(&response, &slot.button, slot.bar, settings.locked);
-                super::rlva_menu(&response, p, toolbar, settings.locked, &mut action, false);
-                if response.clicked() {
-                    action = BarAction::RlvaWindow;
-                }
             }
             _ => {}
         }

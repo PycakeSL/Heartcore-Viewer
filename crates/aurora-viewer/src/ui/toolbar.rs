@@ -390,50 +390,6 @@ impl ToolbarSettings {
         changed
     }
 
-    pub fn set_rlva_visible(&mut self, layout: &Layout, shown: bool) -> bool {
-        if self.placed("rlva", layout) == shown {
-            return false;
-        }
-        if shown {
-            let at = self
-                .top
-                .iter()
-                .position(|button| button.command == "aurora_menu")
-                .map_or(0, |index| index + 1);
-            let button = ToolButton {
-                command: "rlva".into(),
-                icon: "lock-square-rounded-filled".into(),
-                tooltip: String::new(),
-            };
-            if at > 0 {
-                self.top.insert(at, structure::separator(&uuid::Uuid::new_v4().to_string()));
-                self.top.insert(at + 1, button);
-            } else {
-                self.top.insert(0, button);
-                if self.top.len() > 1 {
-                    self.top.insert(1, structure::separator(&uuid::Uuid::new_v4().to_string()));
-                }
-            }
-        } else {
-            if self.buttons(layout).iter().any(|button| button.command == "rlva") {
-                self.buttons = Some(
-                    self.buttons(layout)
-                        .iter()
-                        .filter(|button| button.command != "rlva")
-                        .cloned()
-                        .collect(),
-                );
-            }
-            for buttons in [&mut self.top, &mut self.left, &mut self.right] {
-                buttons.retain(|button| button.command != "rlva");
-            }
-            for drawer in self.drawers.values_mut() {
-                drawer.buttons.retain(|button| button.command != "rlva");
-            }
-        }
-        true
-    }
-
     /// "Customize interface" on a bar becomes the Interfaces block
     /// (`drawers::migrate_interfaces`).
     pub fn migrate_interfaces(&mut self) -> bool {

@@ -153,7 +153,6 @@ fn the_place_is_saved_and_defaults_to_the_top_right() {
 fn status() -> StatusInfo<'static> {
     StatusInfo {
         location_hidden: false,
-        show_rlva_button: true,
         show_huds: true,
         hud_keys: String::new(),
         hud_zoom: 1.0,

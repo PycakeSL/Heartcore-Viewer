@@ -1653,8 +1653,7 @@ The reserved glyph uses the surrounding text's metrics, preserving the
 sentence baseline and line height. Unknown commands use a localized readable
 fallback; their actual URI stays available through the copy-link menu.
 
-RLVa is always on (no setting turns it off), exposed in Preferences > RLVa, the top bar's RLVa button and the main
-menu's RLVa entry (`ui/bars.rs`, `rlva_rows`) with the session's active
+RLVa is always on (no setting turns it off), exposed in Preferences > RLVa and the main menu's RLVa entry (`ui/bars.rs`, `rlva_rows`) with the session's active
 restrictions. `world/rlva.rs` owns parsing, object-scoped rules, strict
 exceptions, protocol replies and garbage collection. The shared exception
 checker requires secure issuers by default and all issuers under permissive=n;

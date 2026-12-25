@@ -92,7 +92,6 @@ impl Preset {
         toolbar.keep_interface_choices(settings.toolbar.as_ref());
         settings.toolbar = Some(toolbar);
         settings.toolbar_selection = Some(super::selection::Selection::builtin(self, skin));
-        settings.show_rlva_button = true;
         settings.chat_thumbnails = crate::settings::ChatThumbnails::TopRight;
         true
     }

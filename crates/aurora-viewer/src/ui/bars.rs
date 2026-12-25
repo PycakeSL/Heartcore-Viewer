@@ -88,8 +88,6 @@ pub enum BarAction {
     /// Build › Options › Default permissions (the Legacy Viewer's "Set
     /// Default Permissions...", Floater.ToggleOrBringToFront perms_default).
     DefaultPermissions,
-    /// The top bar's RLVa button: its window opened or closed.
-    RlvaWindow,
     /// The RLVa menu: the window on one of its tabs.
     RlvaTab(super::rlva::Tab),
     /// The RLVa menu: Preferences › RLVa.
@@ -243,8 +241,6 @@ pub enum BarAction {
         stretch: bool,
         rights_text: bool,
     },
-    /// The RLVa button shown or hidden (the menu island's right click).
-    ShowRlvaButton(bool),
     /// A click in the favourites (`favorites.rs`).
     Favorite(favorites::FavAction),
     /// The system island's right click: what it shows, the traffic
@@ -299,7 +295,6 @@ pub struct IslandsLook {
 
 pub struct StatusInfo<'a> {
     pub location_hidden: bool,
-    pub show_rlva_button: bool,
     pub show_huds: bool,
     /// The keys of World › HUDs › Show HUDs.
     pub hud_keys: String,
@@ -555,8 +550,8 @@ pub(super) fn balance_menu(ui: &mut egui::Ui, p: &Palette, st: &StatusInfo, acti
     super::toolbar::native_context::fallback(ui, p);
 }
 
-/// The RLVa menu's rows, in the main menu and on a right click of the top
-/// bar's button: the tabs of the RLVa window, then its preferences.
+/// The RLVa menu's rows, in the main menu: the tabs of the RLVa window,
+/// then its preferences.
 fn rlva_rows(ui: &mut egui::Ui, p: &Palette, action: &mut BarAction) {
     use super::rlva::Tab;
     for (key, icon, label, tab) in [
@@ -600,29 +595,6 @@ fn rlva_rows(ui: &mut egui::Ui, p: &Palette, action: &mut BarAction) {
     if menu::command(ui, p, "rlva-menu-preferences").item("settings-filled", aurora_i18n::tr!("rlva-menu-preferences")) {
         *action = BarAction::RlvaPreferences;
     }
-}
-
-/// Right-click menu of the top bar's RLVa button.
-pub(super) fn rlva_menu(
-    resp: &egui::Response,
-    p: &Palette,
-    toolbar: &mut super::toolbar::ToolbarUi,
-    locked: bool,
-    action: &mut BarAction,
-    also: bool,
-) {
-    menu::context_menu_also(resp, p, also, |ui| {
-        rlva_rows(ui, p, action);
-        // the menu island's: no block of a bar, no block settings
-        let button = top::button("rlva", "lock-square-rounded-filled");
-        // locked, its settings are gone (human request, 2026-11-29)
-        if !locked {
-            super::toolbar::section(ui, p, aurora_i18n::tr!("toolbar-button-settings"));
-            toolbar.button_edit_option(ui, p, &button, locked);
-        }
-        super::toolbar::native_context::start_group(ui, p);
-        toolbar.interface_edit_menu(ui, p, Some("rlva"));
-    });
 }
 
 pub(super) fn bell_menu(resp: &egui::Response, p: &Palette, dnd: bool) -> bool {
@@ -2212,7 +2184,6 @@ pub fn run_command(ctx: &egui::Context, cmd: &str, panels: &mut Panels) -> BarAc
     // a window shown closes, a minimized one expands (LLFloaterReg::toggleInstance)
     let toggle = |id: &str, open: &mut bool| super::widgets::toggle_floater(ctx, id, open);
     match cmd {
-        "rlva" => return BarAction::RlvaWindow,
         "conversations" => toggle("conversations", &mut panels.chat),
         "people" => {
             toggle("people", &mut panels.people);

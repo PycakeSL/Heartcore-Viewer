@@ -85,7 +85,7 @@ mod tests {
             ..Default::default()
         };
         let button = crate::ui::bars::top::button("bar_chat", "message-filled");
-        let status = islands::tests::status(true, true);
+        let status = islands::tests::status(true);
         let icons = Icons::default();
         let favorites = crate::ui::bars::favorites::View::default();
         let mut width = 380.0;
@@ -218,7 +218,7 @@ mod tests {
             ..Default::default()
         };
         let button = crate::ui::bars::top::button("bar_chat", "message-filled");
-        let status = islands::tests::status(true, true);
+        let status = islands::tests::status(true);
         let icons = Icons::default();
         let favorites = crate::ui::bars::favorites::View::default();
         let mut emoji = crate::ui::emoji::Emoji::load();
@@ -350,7 +350,7 @@ mod tests {
             ..Default::default()
         };
         let button = crate::ui::bars::top::button("bar_chat", "message-filled");
-        let status = islands::tests::status(true, true);
+        let status = islands::tests::status(true);
         let icons = Icons::default();
         let favorites = crate::ui::bars::favorites::View::default();
         let mut emoji = crate::ui::emoji::Emoji::load();
@@ -580,7 +580,7 @@ mod tests {
         if let Some(buttons) = settings.buttons.as_mut() {
             buttons.retain(|button| !matches!(button.command.as_str(), "sit" | "fly"));
         }
-        let status = islands::tests::status(true, true);
+        let status = islands::tests::status(true);
         let icons = Icons::default();
         let favorites = crate::ui::bars::favorites::View::default();
         let mut emoji = crate::ui::emoji::Emoji::load();
@@ -730,7 +730,7 @@ mod tests {
             ],
             ..Default::default()
         };
-        let status = islands::tests::status(true, true);
+        let status = islands::tests::status(true);
         let icons = Icons::default();
         let favorites = crate::ui::bars::favorites::View::default();
         let mut emoji = crate::ui::emoji::Emoji::load();
@@ -966,7 +966,7 @@ mod tests {
             .map(|button| button.command.clone())
             .find(|command| !structure::is_block(command) && !structure::is_separator(command))
             .expect("a plain button beside the chat block");
-        let status = islands::tests::status(true, true);
+        let status = islands::tests::status(true);
         let icons = Icons::default();
         let favorites = crate::ui::bars::favorites::View::default();
         let mut emoji = crate::ui::emoji::Emoji::load();

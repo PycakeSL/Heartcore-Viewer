@@ -75,7 +75,7 @@ pub(super) fn category(command: &str) -> Category {
         };
     }
     match command {
-        "move" | "mouselook" | "fly" | "sit" | "ao" | "rlva" | "movelock" | "move_lock" | "resync_animations" | "stop_animations"
+        "move" | "mouselook" | "fly" | "sit" | "ao" | "movelock" | "move_lock" | "resync_animations" | "stop_animations"
         | "appearance" | "profile" | "avatar" | "picks" | "pose_stand" | "wearable_favorites" | "stand_up" | "fly_override"
         | "quickjump" | "movelock_options" | "buy_currency" | "experiences" | "gestures" => Avatar,
         "conversations" | "speak" | "people" | "friends" | "contact_sets" | "block_list" | "radar" | "group_titles" | "voice"
@@ -231,7 +231,6 @@ fn primary(command: &str) -> bool {
             | "bar_chat"
             | "immersive"
             | "aurora_menu"
-            | "rlva"
             | "performance"
             | "voice"
             | "group_titles"

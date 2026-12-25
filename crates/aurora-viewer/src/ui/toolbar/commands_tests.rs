@@ -200,7 +200,6 @@ fn stationary_right_click_closes_and_reopens_bar_contexts_without_executing_acti
         for source in [
             "inventory",
             "aurora_menu",
-            "rlva",
             "bar_clock",
             "bar_volume",
             "bar_notifications",
@@ -426,7 +425,6 @@ fn normal_native_contexts_share_one_customization_entry_and_select_the_clicked_c
         for command in [
             "inventory",
             "aurora_menu",
-            "rlva",
             "bar_navigation",
             "bar_status",
             "bar_balance",
@@ -521,13 +519,13 @@ fn normal_native_contexts_share_one_customization_entry_and_select_the_clicked_c
                     "{command}: {key}"
                 );
             }
-            if matches!(command, "inventory" | "aurora_menu" | "rlva") {
+            if matches!(command, "inventory" | "aurora_menu") {
                 let edit = menu_point(&bench, aurora_i18n::tr!("toolbar-button-edit"));
                 assert!(edit.y > button_heading.y && entries[0].1.top() > edit.y, "{command}");
             }
             // a bar's button and a bar's own control: its removal, then
-            // its block's type (the main menu's and RLVa's are
-            // islands of their own in the Aurora style); the block's
+            // its block's type (the main menu's is an
+            // island of its own); the block's
             // layout rows wait for "Customize interface" (human request,
             // 2026-11-29)
             if command == "inventory" || command.starts_with("bar_") {
@@ -570,10 +568,6 @@ fn normal_native_contexts_share_one_customization_entry_and_select_the_clicked_c
                     );
                 }
             }
-            if command == "rlva" {
-                let copy = menu_point(&bench, aurora_i18n::tr!("rlva-tools-restrictions"));
-                assert!(copy.y < button_heading.y, "its own action first");
-            }
             // the lock, the interface edited or not, just above the
             // shared entry (human request, 2026-11-26)
             let lock = menu_point(&bench, aurora_i18n::tr!("toolbar-interface-lock"));
@@ -584,7 +578,6 @@ fn normal_native_contexts_share_one_customization_entry_and_select_the_clicked_c
                 "ui-bars-show-clock",
                 "ui-bars-show-fps",
                 "ui-bars-show-media",
-                "rlva-toolbar",
             ] {
                 assert!(
                     !bench.text.iter().any(|(text, _)| text == aurora_i18n::text(key)),
@@ -706,9 +699,9 @@ fn customize_interface_closes_the_right_click_and_the_next_one_has_its_customiza
 /// before the bars changes once a menu is open (the bell's id was automatic:
 /// its menu, keyed on it, was lost the next frame).
 #[test]
-fn rlva_and_notification_context_actions_remain_explicit_and_functional() {
+fn the_notification_context_action_remains_explicit_and_functional() {
     for menu_shifts_ids in [false, true] {
-        for (command, key) in [("rlva", "rlva-tools-console"), ("bar_notifications", "common-do-not-disturb")] {
+        for (command, key) in [("bar_notifications", "common-do-not-disturb")] {
             let mut bench = Bench {
                 native_top: true,
                 menu_open: false,
@@ -748,10 +741,7 @@ fn rlva_and_notification_context_actions_remain_explicit_and_functional() {
             bench.pointer(choice, Some(true));
             bench.pointer(choice, Some(false));
             assert!(
-                match command {
-                    "rlva" => matches!(bench.action, bars::BarAction::RlvaTab(crate::ui::rlva::Tab::Console)),
-                    _ => matches!(bench.action, bars::BarAction::SetStatus(status) if status.dnd),
-                },
+                matches!(bench.action, bars::BarAction::SetStatus(status) if status.dnd),
                 "explicit {key} still runs"
             );
             assert!(!bench.state.open);
@@ -952,7 +942,7 @@ fn old_school_text_menus_open_the_native_groups_and_dispatch_build_import() {
             // The app dispatches queued menu requests after drawing. This
             // focused toolbar fixture normally leaves them for its caller.
             ctx.run_ui(Default::default(), |ui| {
-                action = bars::dispatch_menu(ui, &p, &mut bench.panels, &bars::islands::tests::status(true, false));
+                action = bars::dispatch_menu(ui, &p, &mut bench.panels, &bars::islands::tests::status(true));
             })
             .textures_delta
             .clear();
@@ -1000,7 +990,7 @@ fn photographer_controls_render_and_personal_lighting_uses_the_native_handler() 
     let ctx = bench.ctx.clone();
     let p = crate::theme::Theme::default().palette();
     ctx.run_ui(Default::default(), |ui| {
-        bars::dispatch_menu(ui, &p, &mut bench.panels, &bars::islands::tests::status(true, false));
+        bars::dispatch_menu(ui, &p, &mut bench.panels, &bars::islands::tests::status(true));
     })
     .textures_delta
     .clear();
@@ -2116,7 +2106,7 @@ fn save_back_button_uses_the_native_action_and_rechecks_selection_on_dispatch() 
         bench.pointer(point, Some(false));
         let ctx = bench.ctx.clone();
         let p = crate::theme::Theme::default().palette();
-        let mut status = bars::islands::tests::status(true, false);
+        let mut status = bars::islands::tests::status(true);
         status.save_to_contents = dispatch_enabled;
         let mut action = bars::BarAction::None;
         ctx.run_ui(Default::default(), |ui| {
@@ -2267,7 +2257,7 @@ impl Bench {
         let p = crate::theme::Theme::default().palette();
         let icons = Icons::default();
         let layout = Layout::default();
-        let mut status = bars::islands::tests::status(true, false);
+        let mut status = bars::islands::tests::status(true);
         status.location_hidden = self.location_hidden;
         status.conversation_thumbnails = self.conversation_count;
         status.net_stats = self.net_stats;
@@ -2617,7 +2607,7 @@ fn drawer_settings_put_own_properties_first_and_flip_the_icon_picker_beside_the_
 #[test]
 fn editing_intercepts_native_and_regular_buttons_without_executing_their_actions() {
     for bar in Bar::ALL {
-        for command in ["bar_clock", "bar_fps", "bar_balance", "bar_volume", "rlva", "inventory", "speak"] {
+        for command in ["bar_clock", "bar_fps", "bar_balance", "bar_volume", "inventory", "speak"] {
             let mut bench = Bench {
                 native_top: true,
                 screen: Vec2::new(1920.0, 1080.0),
@@ -4003,7 +3993,7 @@ fn moved_notification_bells_still_toggle_the_native_list() {
 
 #[test]
 fn composed_native_buttons_can_be_removed_by_dragging_back_to_the_editor() {
-    for (command, id) in [("aurora_menu", "bars_island_menu"), ("rlva", "bars_island_rlva")] {
+    for (command, id) in [("aurora_menu", "bars_island_menu")] {
         let mut bench = Bench {
             native_top: true,
             screen: Vec2::new(1600.0, 900.0),

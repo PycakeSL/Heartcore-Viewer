@@ -199,16 +199,6 @@
         "tooltip": ""
       },
       {
-        "icon": "lock-square-rounded-filled",
-        "command": "rlva",
-        "tooltip": ""
-      },
-      {
-        "icon": "separator-vertical",
-        "command": "separator:top-3",
-        "tooltip": ""
-      },
-      {
         "icon": "layout-grid-filled",
         "command": "drawer:interfaces",
         "tooltip": ""

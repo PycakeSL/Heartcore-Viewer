@@ -78,8 +78,8 @@ pub(crate) struct Load {
 }
 
 /// Every preference an interface loaded writes besides the bars: the
-/// chosen interface, the RLVa button and the conversations' thumbnails
-/// (`Preset::apply`) and the bars kept for "Previous interface"
+/// chosen interface, the conversations' thumbnails (`Preset::apply`) and the
+/// bars kept for "Previous interface"
 /// (`notice::answer`, `notice::restore`): undone, that button and its bars
 /// are back. `a_load_takes_back_every_preference_it_wrote` fails on one
 /// written there and missing here.
@@ -110,7 +110,7 @@ macro_rules! loaded_fields {
     };
 }
 
-loaded_fields!(toolbar_selection, show_rlva_button, chat_thumbnails, toolbar_previous,);
+loaded_fields!(toolbar_selection, chat_thumbnails, toolbar_previous,);
 
 impl Load {
     pub(crate) fn new(was: &Settings, made: &Settings) -> Self {
@@ -1070,13 +1070,13 @@ mod tests {
         let mut history = History::default();
         edit(&mut history, settings.toolbar.as_ref().expect("bars"), &none);
         let was = settings.clone();
-        // a personal interface of the same buttons without the RLVa one
-        settings.show_rlva_button = !settings.show_rlva_button;
+        // a personal interface of the same buttons, its thumbnails placed elsewhere
+        settings.chat_thumbnails = crate::settings::ChatThumbnails::Off;
         history.loaded(Load::new(&was, &settings));
         edit(&mut history, settings.toolbar.as_ref().expect("bars"), &none);
         assert_eq!(history.depth(), (1, 0));
         apply(&mut history, &mut settings, EditHistory::Undo);
-        assert_eq!(settings.show_rlva_button, was.show_rlva_button);
+        assert_eq!(settings.chat_thumbnails, was.chat_thumbnails);
     }
 
     /// The thumbnails the app sets when the Conversations button leaves the
@@ -1194,9 +1194,9 @@ mod tests {
         edit(&mut history, settings.toolbar.as_ref().expect("bars"), &none);
         assert_eq!(history.depth(), (1, 0));
         history.closed(&none, false);
-        // a personal interface of the same buttons without the RLVa one
+        // a personal interface of the same buttons, its thumbnails placed elsewhere
         let was = settings.clone();
-        settings.show_rlva_button = !settings.show_rlva_button;
+        settings.chat_thumbnails = crate::settings::ChatThumbnails::Off;
         history.loaded(Load::new(&was, &settings));
         edit(&mut history, settings.toolbar.as_ref().expect("bars"), &none);
         assert_eq!(history.depth(), (0, 0));
