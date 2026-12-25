@@ -2417,7 +2417,7 @@ ui-options-typing-in-name-tags-hint = 近くのチャットに入力中の住人
 ui-options-typing-chevron = 「入力中」の前に山括弧を表示
 ui-options-typing-chevron-hint = 相手が入力中の間、プライベート会話のタブに「> 」を追加します。
 ui-options-flash-unread = 未読の会話を点滅
-ui-options-flash-unread-hint = 別の会話を読んでいる間にメッセージを受信した会話は、紫色に柔らかく点滅し、既読になるまで色が残ります。
+ui-options-flash-unread-hint = 別の会話を読んでいる間にメッセージを受信した会話は、赤色に柔らかく点滅し、既読になるまで色が残ります。
 ui-options-unread-mark = 一覧の未読の会話
 ui-options-unread-mark-hint = 会話一覧で未読メッセージのある会話の示し方です。左端の短い線、項目の背後で灰色に脈打つ表示、または画像のまわりの灰色の光から選びます。脈打つ表示と光はメッセージの受信時に動き、会話を読むまで薄く残ります。
 ui-options-unread-mark-tick = 線
@@ -2439,7 +2439,7 @@ ui-chat-thumbnails-more = { $n ->
    *[other] ほか{ $n }件の会話
     }
 ui-options-flash-conversations-button = 新着メッセージで「会話」ボタンを点滅
-ui-options-flash-conversations-button-hint = 会話ウィンドウを閉じているときにメッセージを受信すると、ボタンが紫色に柔らかく点滅し、ウィンドウを開くまで色が残ります。最小化中は代わりにウィンドウのバーが点滅し、未読メッセージがある間は色が残ります。
+ui-options-flash-conversations-button-hint = 会話ウィンドウを閉じているときにメッセージを受信すると、ボタンが赤色に柔らかく点滅し、ウィンドウを開くまで色が残ります。最小化中は代わりにウィンドウのバーが点滅し、未読メッセージがある間は色が残ります。
 ui-options-flash-conversations-nearby = 近くのチャットにも適用
 ui-options-flash-conversations-nearby-hint = 会話ウィンドウを閉じている間、住人の近くのチャットの行でもボタンを点滅させます。オブジェクトの行では点滅しません。ボタンの右クリックメニューからも無効にできます。
 ui-options-announce-incoming-im = 相手が入力を始めたらIMの着信を知らせる
@@ -12679,7 +12679,7 @@ import-sound-spectrum-low = 40 Hz
 import-figure-in-second-life = Second Life では
 import-sound-whole = 全体
 import-sound-stage-hint = 波形をクリックするとそこから再生します
-import-sound-stage-help = クリックするとそこから再生します。紫のハンドルをドラッグして切り詰めます。左右の矢印キーで再生位置を動かします。
+import-sound-stage-help = クリックするとそこから再生します。赤いハンドルをドラッグして切り詰めます。左右の矢印キーで再生位置を動かします。
 import-sound-pause = 一時停止
 import-sound-back = 最初に戻る
 import-sound-loop = ループ再生

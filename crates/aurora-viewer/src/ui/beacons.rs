@@ -80,8 +80,8 @@ pub fn color(p: &Palette, kind: Kind) -> egui::Color32 {
         Kind::Script => p.danger,
         Kind::Physical => p.success,
         Kind::Sound => p.amber,
-        // the skin's (`Palette::marks`): the accent's would take Scripts'
-        // red with a red accent (#6124)
+        // the marks' blue (`Palette::marks`): the accent's would take
+        // Scripts' red (#6124)
         Kind::Particle => p.marks.indigo_light,
         Kind::Media => p.on_accent,
     }

@@ -301,8 +301,8 @@ mod tests {
             assert_eq!(look.grip_lines, 3);
             assert_eq!(look.rest_inset, 2.0);
         }
-        // a light skin with a white window background (the dark violet
-        // then marks the drag, the light one would be 2.7:1)
+        // a light skin with a white window background and a pale light accent
+        // (the accent itself then marks the drag, the light one is 2:1)
         let light = crate::theme::Theme {
             panel: "#FFFFFF".into(),
             field: "#FFFFFF".into(),
@@ -310,6 +310,7 @@ mod tests {
             bar: "#FFFFFF".into(),
             ink: "#111318".into(),
             muted: "#5B6170".into(),
+            violet_light: "#FF9AA8".into(),
             ..crate::theme::Theme::default()
         }
         .skin_palette();

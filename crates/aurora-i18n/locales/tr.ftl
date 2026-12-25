@@ -2133,7 +2133,7 @@ ui-options-typing-in-name-tags-hint = Yakındaki sohbete yazan bir sakinin ad et
 ui-options-typing-chevron = "Yazıyor" öncesinde ok işareti
 ui-options-typing-chevron-hint = Diğer sakin yazarken özel bir sohbetin sekmesine "> " ekler.
 ui-options-flash-unread = Okunmamış sohbetleri yanıp söndür
-ui-options-flash-unread-hint = Siz başka bir sohbeti okurken ileti alan bir sohbetin girişi hafifçe mor renkte yanıp söner, ardından okunana kadar renkli kalır.
+ui-options-flash-unread-hint = Siz başka bir sohbeti okurken ileti alan bir sohbetin girişi hafifçe kırmızı renkte yanıp söner, ardından okunana kadar renkli kalır.
 ui-options-chat-latest-button = Son iletilere giden düğmeyi göster
 ui-options-chat-latest-button-hint = Bir sohbette yukarı kaydırdığınızda, alt kısmının üzerindeki bir düğme o zamandan beri kaç ileti geldiğini söyler ve sizi en sonuncusuna geri götürür.
 ui-options-chat-thumbnails = Sohbet küçük resimleri
@@ -2148,7 +2148,7 @@ ui-chat-thumbnails-more = { $n ->
    *[other] { $n } sohbet daha
     }
 ui-options-flash-conversations-button = Yeni iletilerde Sohbetler düğmesini yanıp söndür
-ui-options-flash-conversations-button-hint = Sohbetler penceresi kapalıyken bir ileti geldiğinde düğmesi hafifçe mor renkte yanıp söner, ardından pencere açılana kadar renkli kalır. Simge durumundayken bunun yerine pencerenin çubuğu yanıp söner, ardından iletiler okunmamış beklediği sürece renkli kalır.
+ui-options-flash-conversations-button-hint = Sohbetler penceresi kapalıyken bir ileti geldiğinde düğmesi hafifçe kırmızı renkte yanıp söner, ardından pencere açılana kadar renkli kalır. Simge durumundayken bunun yerine pencerenin çubuğu yanıp söner, ardından iletiler okunmamış beklediği sürece renkli kalır.
 ui-options-flash-conversations-nearby = Yakındaki sohbet için de
 ui-options-flash-conversations-nearby-hint = Sohbetler penceresi kapalıyken yakındaki sohbette bir sakinin satırı da düğmeyi yanıp söndürür; nesnelerin satırları asla. Düğmenin sağ tıklama menüsü de bunu kapatır.
 ui-options-announce-incoming-im = Gönderen yazmaya başlar başlamaz gelen Aİ'leri duyur

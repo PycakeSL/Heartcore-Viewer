@@ -2124,7 +2124,7 @@ ui-options-typing-in-name-tags-hint = 在附近聊天中輸入的居民，其名
 ui-options-typing-chevron = 在“正在輸入”前顯示尖角符號
 ui-options-typing-chevron-hint = 對方輸入時，在私聊對話分頁前加“> ”。
 ui-options-flash-unread = 閃爍未讀對話
-ui-options-flash-unread-hint = 您閱讀另一對話時，收到訊息的對話條目會以紫色柔和閃爍，之後保持著色直到被閱讀。
+ui-options-flash-unread-hint = 您閱讀另一對話時，收到訊息的對話條目會以紅色柔和閃爍，之後保持著色直到被閱讀。
 ui-options-chat-latest-button = 顯示“跳到最新訊息”按鈕
 ui-options-chat-latest-button-hint = 在對話中向上捲動時，底部上方的按鈕會顯示此後新到的訊息數，並帶您回到最新一條。
 ui-options-chat-thumbnails = 聊天縮圖
@@ -2139,7 +2139,7 @@ ui-chat-thumbnails-more = { $n ->
    *[other] 還有 { $n } 個對話
     }
 ui-options-flash-conversations-button = 有新訊息時閃爍對話按鈕
-ui-options-flash-conversations-button-hint = 對話視窗關閉時收到訊息，其按鈕會以紫色柔和閃爍，之後保持著色直到視窗被開啟。視窗最小化時，改為視窗標題欄閃爍，之後在訊息未讀期間保持著色。
+ui-options-flash-conversations-button-hint = 對話視窗關閉時收到訊息，其按鈕會以紅色柔和閃爍，之後保持著色直到視窗被開啟。視窗最小化時，改為視窗標題欄閃爍，之後在訊息未讀期間保持著色。
 ui-options-flash-conversations-nearby = 附近聊天也如此
 ui-options-flash-conversations-nearby-hint = 對話視窗關閉時，附近聊天中居民的訊息行也會讓按鈕閃爍；物件的訊息行則不會。按鈕的右鍵選單也可關閉此項。
 ui-options-announce-incoming-im = 傳送方一開始輸入就提示收到私聊

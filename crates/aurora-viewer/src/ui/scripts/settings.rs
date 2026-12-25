@@ -97,7 +97,7 @@ impl ColorRole {
             Self::String | Self::StringConstant => p.success,
             Self::Constant | Self::Compound => p.amber,
             Self::Integer | Self::Float => p.warn,
-            Self::Variable => p.indigo_light,
+            Self::Variable => p.marks.indigo_light,
         }
     }
 }

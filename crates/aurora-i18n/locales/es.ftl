@@ -2138,7 +2138,7 @@ ui-options-typing-in-name-tags-hint = La etiqueta de nombre de un residente que 
 ui-options-typing-chevron = Mostrar un signo antes de «Escribiendo»
 ui-options-typing-chevron-hint = Añade «> » a la pestaña de una conversación privada mientras el otro residente escribe.
 ui-options-flash-unread = Hacer parpadear las conversaciones sin leer
-ui-options-flash-unread-hint = La entrada de una conversación que recibe un mensaje mientras usted lee otra parpadea suavemente en violeta y queda resaltada hasta que se lee.
+ui-options-flash-unread-hint = La entrada de una conversación que recibe un mensaje mientras usted lee otra parpadea suavemente en rojo y queda resaltada hasta que se lee.
 ui-options-chat-latest-button = Mostrar el botón para ir a los últimos mensajes
 ui-options-chat-latest-button-hint = Al desplazarse hacia arriba en una conversación, un botón en su parte inferior indica cuántos mensajes han llegado desde entonces y le lleva al más reciente.
 ui-options-chat-thumbnails = Miniaturas de conversaciones
@@ -2154,7 +2154,7 @@ ui-chat-thumbnails-more =
        *[other] { $n } conversaciones más
     }
 ui-options-flash-conversations-button = Hacer parpadear el botón Conversaciones al recibir mensajes
-ui-options-flash-conversations-button-hint = Si llega un mensaje con la ventana Conversaciones cerrada, su botón parpadea suavemente en violeta y queda resaltado hasta abrirla. Si está minimizada, parpadea su barra y queda resaltada mientras haya mensajes sin leer.
+ui-options-flash-conversations-button-hint = Si llega un mensaje con la ventana Conversaciones cerrada, su botón parpadea suavemente en rojo y queda resaltado hasta abrirla. Si está minimizada, parpadea su barra y queda resaltada mientras haya mensajes sin leer.
 ui-options-flash-conversations-nearby = También para el chat local
 ui-options-flash-conversations-nearby-hint = Mientras la ventana Conversaciones está cerrada, la línea de un residente en el chat local también hace parpadear el botón; las de los objetos nunca. El menú del clic derecho del botón también permite desactivarlo.
 ui-options-announce-incoming-im = Anunciar los MI entrantes en cuanto el remitente empieza a escribir

@@ -2150,7 +2150,7 @@ ui-options-typing-in-name-tags-hint = A etiqueta de nome de um residente que dig
 ui-options-typing-chevron = Chevron antes de "está digitando"
 ui-options-typing-chevron-hint = Adiciona ">" à aba de uma conversa privada enquanto o outro residente digita.
 ui-options-flash-unread = Piscar conversas não lidas
-ui-options-flash-unread-hint = A entrada de uma conversa que recebe uma mensagem enquanto você lê outra pisca suavemente em violeta e permanece colorida até que seja lida.
+ui-options-flash-unread-hint = A entrada de uma conversa que recebe uma mensagem enquanto você lê outra pisca suavemente em vermelho e permanece colorida até que seja lida.
 ui-options-chat-latest-button = Mostrar botão para as mensagens mais recentes
 ui-options-chat-latest-button-hint = Ao rolar uma conversa para cima, aparece um botão na parte inferior. Ele mostra quantas mensagens novas chegaram e leva você à mais recente.
 ui-options-chat-thumbnails = Miniaturas de conversas
@@ -2166,7 +2166,7 @@ ui-chat-thumbnails-more =
        *[other] mais { $n } conversas
     }
 ui-options-flash-conversations-button = Piscar o botão Conversas para novas mensagens
-ui-options-flash-conversations-button-hint = Quando uma mensagem chega com a janela Conversas fechada, seu botão pisca suavemente em violeta e permanece colorido até que a janela seja aberta. Minimizada, a barra da janela pisca e permanece colorida enquanto as mensagens aguardam sem serem lidas.
+ui-options-flash-conversations-button-hint = Quando uma mensagem chega com a janela Conversas fechada, seu botão pisca suavemente em vermelho e permanece colorido até que a janela seja aberta. Minimizada, a barra da janela pisca e permanece colorida enquanto as mensagens aguardam sem serem lidas.
 ui-options-flash-conversations-nearby = Também para chat local
 ui-options-flash-conversations-nearby-hint = A linha de um residente no chat local também faz o botão piscar enquanto a janela Conversas está fechada; as linhas dos objetos nunca fazem isso. O menu de clique com o botão direito do botão também desativa isso.
 ui-options-announce-incoming-im = Avisar quando alguém começar a digitar uma mensagem instantânea

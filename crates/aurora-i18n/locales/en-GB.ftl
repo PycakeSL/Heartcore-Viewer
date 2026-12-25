@@ -158,7 +158,7 @@ ui-options-blocked-chat-greyed = Greyed
 
 ui-options-unread-mark-hint = How the Conversations list marks a conversation with unread messages: a tick at its left edge, a grey pulse behind the entry, or a grey glow around its image. The pulse and the glow move when a message arrives, then stay faint until the conversation is read.
 
-ui-options-flash-conversations-button-hint = Flash the Conversations button softly in violet when a message arrives with the window closed, then keep it coloured until the window is opened. Minimised, the window’s bar flashes instead, then stays coloured while messages wait unread.
+ui-options-flash-conversations-button-hint = Flash the Conversations button softly in red when a message arrives with the window closed, then keep it coloured until the window is opened. Minimised, the window’s bar flashes instead, then stays coloured while messages wait unread.
 
 common-color = Colour
 
@@ -584,7 +584,7 @@ notecard-lsl-demo =
 
 toolbar-title = Customise interface
 favorites-access-row = Favourites bar below the top bar
-ui-options-flash-unread-hint = Flash a conversation’s entry softly in violet when it receives a message while you read another one, then keep it coloured until it is read.
+ui-options-flash-unread-hint = Flash a conversation’s entry softly in red when it receives a message while you read another one, then keep it coloured until it is read.
 graphics-saved-help = Select a preset to apply it. Save updates that preset; Save as… stores the current rendering quality under another name. Frame rate limits, vertical synchronisation, hardware and environment stay unchanged.
 ui-options-plates-friend-tint = Colour friends’ plate backgrounds
 ui-options-spelling-extra-hint = Words in these dictionaries are also recognised as correctly spelled.

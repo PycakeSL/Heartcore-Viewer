@@ -53,21 +53,26 @@ pub struct Theme {
     pub font_scale: f32,
 }
 
+/// The blue of the marks and of the Z axis.
+const MARK_BLUE: Color32 = Color32::from_rgb(0x60, 0xA5, 0xFA);
+
 impl Default for Theme {
-    /// Brand colors from `scripts/aurora/brand.psd1`; window surfaces follow
-    /// the shared hierarchy documented in `docs/BRANDING.md`.
+    /// Heartcore's reds on neutral greys (`docs/BRANDING.md`). The names are
+    /// Aurora's, so that its changes merge: `violet` is the accent, with
+    /// `indigo` its deep shade, `violet_light`, `violet_pale` and
+    /// `indigo_light` its lighter ones, `navy` the darkest surface.
     fn default() -> Self {
         Theme {
-            violet: "#8B5CF6".into(),
-            indigo: "#4F46E5".into(),
+            violet: "#DC2742".into(),
+            indigo: "#A8162F".into(),
             teal: "#5EEAD4".into(),
-            navy: "#070B1F".into(),
+            navy: "#0B0D13".into(),
             panel: "#252830".into(),
             bar: "#1B1E26".into(),
             field: "#181B23".into(),
             raised: "#363B47".into(),
-            violet_light: "#A78BFA".into(),
-            violet_pale: "#C4B5FD".into(),
+            violet_light: "#F55A70".into(),
+            violet_pale: "#FFADB8".into(),
             ink: "#E8EDFB".into(),
             muted: "#9AA6C6".into(),
             muted_dim: "#6F7BA0".into(),
@@ -77,7 +82,7 @@ impl Default for Theme {
             success: "#4ADE80".into(),
             warn: "#FB923C".into(),
             danger_dim: "#A85252".into(),
-            indigo_light: "#818CF8".into(),
+            indigo_light: "#E88A97".into(),
             on_accent: "#FFFFFF".into(),
             brand: "#D81E3A".into(),
             brand_dark: "#000000".into(),
@@ -123,12 +128,12 @@ pub struct Palette {
     pub warn: Color32,
     pub danger_dim: Color32,
     pub indigo_light: Color32,
-    /// The Z axis of the build tools: the skin's light indigo, which the
-    /// interface accent does not recolour (X and Y are `danger`, `success`).
+    /// The Z axis of the build tools: a blue, which the interface accent does
+    /// not recolour (X and Y are `danger`, `success`).
     /// The Legacy Viewer keeps red, green and blue whatever the skin
     /// (LLManipTranslate::renderArrow, indra/newview/llmaniptranslate.cpp).
     pub axis_z: Color32,
-    /// The skin's accent and navy where they carry a meaning (`Marks`).
+    /// The colours that carry a meaning (`Marks`).
     pub marks: Marks,
     /// Text and icons on a face filled with the accent (primary button,
     /// selected tool, checked box): `ink` belongs to the panels, and a skin
@@ -150,12 +155,12 @@ pub struct Palette {
     pub high_contrast: bool,
 }
 
-/// The skin's violets and navy where they carry a meaning: a region's
-/// rating, a legend, a beacon, a role. The interface accent and background
-/// of the preferences (`crate::interface_colors`) leave them as the skin
-/// writes them, so that they never take the colour of another meaning (a
-/// red accent made the General badge Adult's red, #6124); the colour-blind
-/// and high-contrast palettes still apply to them, as to `axis_z`.
+/// The slate and the blue of what carries a meaning: a region's rating, a
+/// legend, a beacon, a role. The accent is a red, and so is danger, Adult or
+/// a script's beacon (#6124): these stay apart from it, whatever accent and
+/// background the preferences give (`crate::interface_colors`); the
+/// colour-blind and high-contrast palettes still apply to them, as to
+/// `axis_z`. `violet` is the slate, `violet_pale` the text on its wash.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Marks {
     pub violet: Color32,
@@ -226,12 +231,12 @@ impl Theme {
             warn: hex(&self.warn),
             danger_dim: hex(&self.danger_dim),
             indigo_light: hex(&self.indigo_light),
-            axis_z: hex(&self.indigo_light),
+            axis_z: MARK_BLUE,
             marks: Marks {
-                violet: hex(&self.violet),
-                violet_light: hex(&self.violet_light),
-                violet_pale: hex(&self.violet_pale),
-                indigo_light: hex(&self.indigo_light),
+                violet: Color32::from_rgb(0x64, 0x74, 0x8B),
+                violet_light: MARK_BLUE,
+                violet_pale: Color32::from_rgb(0xCB, 0xD5, 0xE1),
+                indigo_light: MARK_BLUE,
                 navy: hex(&self.navy),
             },
             on_accent: hex(&self.on_accent),
@@ -598,7 +603,7 @@ mod tests {
 
     #[test]
     fn hex_parsing() {
-        assert_eq!(hex("#8B5CF6"), Color32::from_rgb(0x8b, 0x5c, 0xf6));
+        assert_eq!(hex("#DC2742"), Color32::from_rgb(0xdc, 0x27, 0x42));
         assert_eq!(hex("070B1F"), Color32::from_rgb(7, 11, 31));
     }
 

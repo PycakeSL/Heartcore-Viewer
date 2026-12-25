@@ -74,11 +74,11 @@ fn the_accent_and_background_leave_the_marks() {
         let moderate = crate::ui::widgets::maturity_style(&p, aurora_i18n::text("common-moderate"));
         let adult = crate::ui::widgets::maturity_style(&p, aurora_i18n::text("common-adult"));
         let fill = |s: Option<(&str, Color32, Color32)>| s.map(|(_, bg, _)| bg);
-        assert_eq!(fill(general), Some(skin.violet), "{case}: General keeps the skin's violet");
+        assert_eq!(fill(general), Some(skin.marks.violet), "{case}: General keeps its slate");
         assert_ne!(fill(general), fill(adult), "{case}: General is not Adult");
-        assert_eq!(moderate.map(|(_, _, ink)| ink), Some(skin.navy), "{case}: Moderate's letter");
+        assert_eq!(moderate.map(|(_, _, ink)| ink), Some(skin.marks.navy), "{case}: Moderate's letter");
         let particles = crate::ui::beacons::color(&p, crate::world::beacons::Kind::Particle);
-        assert_eq!(particles, skin.indigo_light, "{case}: particle beacons");
+        assert_eq!(particles, skin.marks.indigo_light, "{case}: particle beacons");
         assert_ne!(
             particles,
             crate::ui::beacons::color(&p, crate::world::beacons::Kind::Script),
@@ -102,7 +102,7 @@ fn the_accent_leaves_the_z_axis_blue() {
         );
         assert_ne!(p.indigo_light, skin.indigo_light, "{accent}: the accent family still moves");
         let z = crate::build::draw::axis_color(&p, 2);
-        assert_eq!(z, skin.indigo_light, "{accent}");
+        assert_eq!(z, skin.axis_z, "{accent}");
         assert_ne!(z, crate::build::draw::axis_color(&p, 0), "{accent}: Z is not X");
         assert_ne!(z, crate::build::draw::axis_color(&p, 1), "{accent}: Z is not Y");
     }
@@ -376,7 +376,9 @@ fn texts_stay_readable_on_any_background() {
 #[test]
 fn any_accent_keeps_its_text_and_shows_on_the_panel() {
     let s = skin();
-    let need = TEXT.min(contrast(s.on_accent, s.violet));
+    // at worst (a middle grey), white and navy read equally well: the square
+    // root of their own contrast, a little under 4.5:1
+    let need = TEXT.min(contrast(s.on_accent, s.violet)).min(contrast(s.on_accent, s.navy).sqrt());
     for accent in sweep() {
         let (p, adjusted) = derive(
             s,
@@ -390,7 +392,7 @@ fn any_accent_keeps_its_text_and_shows_on_the_panel() {
         assert!([s.on_accent, s.navy].contains(&p.on_accent));
         assert_eq!(adjusted.accent, contrast(accent, s.panel) < UI, "{accent:?}");
     }
-    // the skin's violet keeps its white text, a bright yellow takes navy
+    // the skin's accent keeps its white text, a bright yellow takes navy
     assert_eq!(
         derive(
             s,

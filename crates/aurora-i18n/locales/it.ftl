@@ -2132,7 +2132,7 @@ ui-options-typing-in-name-tags-hint = Il tag del nome di un residente che sta sc
 ui-options-typing-chevron = Segno > prima di “sta scrivendo”
 ui-options-typing-chevron-hint = Aggiunge "> " alla scheda di una conversazione privata mentre l'altro residente scrive.
 ui-options-flash-unread = Fai lampeggiare le conversazioni non lette
-ui-options-flash-unread-hint = La voce di una conversazione che riceve un messaggio mentre se ne legge un'altra lampeggia dolcemente in viola, poi resta colorata finché non viene letta.
+ui-options-flash-unread-hint = La voce di una conversazione che riceve un messaggio mentre se ne legge un'altra lampeggia dolcemente in rosso, poi resta colorata finché non viene letta.
 ui-options-chat-latest-button = Mostra il pulsante per gli ultimi messaggi
 ui-options-chat-latest-button-hint = Quando si scorre verso l'alto in una conversazione, un pulsante in basso indica quanti messaggi sono arrivati da allora e riporta all'ultimo.
 ui-options-chat-thumbnails = Miniature delle conversazioni
@@ -2147,7 +2147,7 @@ ui-chat-thumbnails-more = { $n ->
    *[other] { $n } altre conversazioni
     }
 ui-options-flash-conversations-button = Fai lampeggiare il pulsante Conversazioni per i nuovi messaggi
-ui-options-flash-conversations-button-hint = Quando arriva un messaggio con la finestra Conversazioni chiusa, il suo pulsante lampeggia dolcemente in viola, poi resta colorato finché la finestra non viene aperta. Se è ridotta a icona, lampeggia invece la barra della finestra, poi resta colorata finché ci sono messaggi non letti.
+ui-options-flash-conversations-button-hint = Quando arriva un messaggio con la finestra Conversazioni chiusa, il suo pulsante lampeggia dolcemente in rosso, poi resta colorato finché la finestra non viene aperta. Se è ridotta a icona, lampeggia invece la barra della finestra, poi resta colorata finché ci sono messaggi non letti.
 ui-options-flash-conversations-nearby = Anche per la chat locale
 ui-options-flash-conversations-nearby-hint = Anche la riga di un residente nella chat locale fa lampeggiare il pulsante mentre la finestra Conversazioni è chiusa; le righe degli oggetti mai. Anche il menu del clic destro del pulsante può disattivarlo.
 ui-options-announce-incoming-im = Annuncia gli IM in arrivo appena il mittente inizia a scrivere

@@ -2173,7 +2173,7 @@ ui-options-typing-in-name-tags-hint = Tag imienia rezydenta, który pisze w czac
 ui-options-typing-chevron = Znak „>” przed „pisze”
 ui-options-typing-chevron-hint = Dodaje „> ” do karty rozmowy prywatnej, gdy drugi rezydent pisze.
 ui-options-flash-unread = Migaj nieprzeczytanymi rozmowami
-ui-options-flash-unread-hint = Pozycja rozmowy, która dostaje wiadomość podczas czytania innej, miga delikatnie na fioletowo, a potem pozostaje zabarwiona do przeczytania.
+ui-options-flash-unread-hint = Pozycja rozmowy, która dostaje wiadomość podczas czytania innej, miga delikatnie na czerwono, a potem pozostaje zabarwiona do przeczytania.
 ui-options-chat-latest-button = Pokazuj przycisk do najnowszych wiadomości
 ui-options-chat-latest-button-hint = Po przewinięciu rozmowy w górę przycisk na jej dole pokazuje, ile wiadomości przyszło od tego czasu, i przewija z powrotem do najnowszej.
 ui-options-chat-thumbnails = Miniatury rozmów
@@ -2190,7 +2190,7 @@ ui-chat-thumbnails-more = { $n ->
    *[other] { $n } kolejnej rozmowy
     }
 ui-options-flash-conversations-button = Migaj przyciskiem Rozmowy przy nowych wiadomościach
-ui-options-flash-conversations-button-hint = Gdy wiadomość przychodzi przy zamkniętym oknie Rozmowy, jego przycisk miga delikatnie na fioletowo, a potem pozostaje zabarwiony do otwarcia okna. Przy zminimalizowanym oknie miga zamiast tego pasek okna, a potem pozostaje zabarwiony, dopóki wiadomości czekają nieprzeczytane.
+ui-options-flash-conversations-button-hint = Gdy wiadomość przychodzi przy zamkniętym oknie Rozmowy, jego przycisk miga delikatnie na czerwono, a potem pozostaje zabarwiony do otwarcia okna. Przy zminimalizowanym oknie miga zamiast tego pasek okna, a potem pozostaje zabarwiony, dopóki wiadomości czekają nieprzeczytane.
 ui-options-flash-conversations-nearby = Także dla czatu w pobliżu
 ui-options-flash-conversations-nearby-hint = Wiersz rezydenta w czacie w pobliżu również powoduje miganie przycisku, gdy okno Rozmowy jest zamknięte; wiersze obiektów nigdy. Można to też wyłączyć w menu prawego przycisku tego przycisku.
 ui-options-announce-incoming-im = Zapowiadaj przychodzące wiadomości IM, gdy tylko nadawca zacznie pisać

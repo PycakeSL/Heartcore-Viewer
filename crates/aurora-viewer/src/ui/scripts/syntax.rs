@@ -955,6 +955,6 @@ mod tests {
         let resized = highlighter.layout("float delay;", &palette, FontId::monospace(18.0));
         assert_eq!(resized.text, "float delay;");
         assert!(resized.sections.iter().all(|s| s.format.font_id.size == 18.0));
-        assert!(resized.sections.iter().any(|s| s.format.color == palette.indigo_light));
+        assert!(resized.sections.iter().any(|s| s.format.color == palette.marks.indigo_light));
     }
 }

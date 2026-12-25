@@ -78,7 +78,7 @@ pub(crate) fn name(world: &World, id: &Uuid, format: u8) -> Option<String> {
 fn color(p: &Palette, kind: u8) -> Color32 {
     match kind {
         lookat::IDLE | lookat::AUTO_LISTEN | lookat::NONE => p.muted,
-        lookat::FREELOOK => p.indigo_light,
+        lookat::FREELOOK => p.marks.indigo_light,
         lookat::RESPOND | lookat::CONVERSATION => p.violet_pale,
         lookat::HOVER => p.teal,
         lookat::SELECT => p.rose,

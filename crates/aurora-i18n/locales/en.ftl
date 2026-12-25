@@ -2472,7 +2472,7 @@ ui-options-typing-in-name-tags-hint = The name tag of a resident who types in th
 ui-options-typing-chevron = Chevron before “is typing”
 ui-options-typing-chevron-hint = Add “> ” to the tab of a private conversation while the other resident types.
 ui-options-flash-unread = Flash unread conversations
-ui-options-flash-unread-hint = Flash a conversation’s entry softly in violet when it receives a message while you read another one, then keep it colored until it is read.
+ui-options-flash-unread-hint = Flash a conversation’s entry softly in red when it receives a message while you read another one, then keep it colored until it is read.
 ui-options-unread-mark = Unread conversations in the list
 ui-options-unread-mark-hint = How the Conversations list marks a conversation with unread messages: a tick at its left edge, a gray pulse behind the entry, or a gray glow around its image. The pulse and the glow move when a message arrives, then stay faint until the conversation is read.
 ui-options-unread-mark-tick = Tick
@@ -2494,7 +2494,7 @@ ui-chat-thumbnails-more = { $n ->
    *[other] { $n } more conversations
     }
 ui-options-flash-conversations-button = Flash the Conversations button for new messages
-ui-options-flash-conversations-button-hint = Flash the Conversations button softly in violet when a message arrives with the window closed, then keep it colored until the window is opened. Minimized, the window’s bar flashes instead, then stays colored while messages wait unread.
+ui-options-flash-conversations-button-hint = Flash the Conversations button softly in red when a message arrives with the window closed, then keep it colored until the window is opened. Minimized, the window’s bar flashes instead, then stays colored while messages wait unread.
 ui-options-flash-conversations-nearby = Also for nearby chat
 ui-options-flash-conversations-nearby-hint = Flash the button for a resident’s line in nearby chat while the Conversations window is closed; objects’ lines never do. Disable this from the button’s right-click menu as well.
 ui-options-announce-incoming-im = Announce incoming IMs as soon as the sender starts typing
@@ -12878,7 +12878,7 @@ import-sound-spectrum-low = 40 Hz
 import-figure-in-second-life = In Second Life
 import-sound-whole = Whole
 import-sound-stage-hint = Click the wave to listen from there
-import-sound-stage-help = Click to listen from there. Drag the violet handles to trim. Left and Right arrows move the playhead.
+import-sound-stage-help = Click to listen from there. Drag the red handles to trim. Left and Right arrows move the playhead.
 import-sound-pause = Pause
 import-sound-back = Back to the start
 import-sound-loop = Play in a loop

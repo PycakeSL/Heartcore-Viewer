@@ -2478,7 +2478,7 @@ ui-options-typing-in-name-tags-hint = L'étiquette d'un résident qui écrit dan
 ui-options-typing-chevron = Chevron devant « écrit »
 ui-options-typing-chevron-hint = Ajoute « > » à l'onglet d'une conversation privée pendant que l'autre résident écrit.
 ui-options-flash-unread = Faire clignoter les conversations non lues
-ui-options-flash-unread-hint = L'entrée d'une conversation qui reçoit un message pendant que vous en lisez une autre clignote doucement en violet, puis reste teintée jusqu'à sa lecture.
+ui-options-flash-unread-hint = L'entrée d'une conversation qui reçoit un message pendant que vous en lisez une autre clignote doucement en rouge, puis reste teintée jusqu'à sa lecture.
 ui-options-unread-mark = Conversations non lues dans la liste
 ui-options-unread-mark-hint = Comment la liste des conversations marque une conversation qui a des messages non lus : un trait sur son bord gauche, une pulsation grise derrière l'entrée ou un halo gris autour de son image. La pulsation et le halo s'animent à l'arrivée d'un message, puis restent discrets jusqu'à la lecture de la conversation.
 ui-options-unread-mark-tick = Trait
@@ -2500,7 +2500,7 @@ ui-chat-thumbnails-more = { $n ->
    *[other] { $n } autres conversations
     }
 ui-options-flash-conversations-button = Faire clignoter le bouton Conversations pour les nouveaux messages
-ui-options-flash-conversations-button-hint = Quand un message arrive alors que la fenêtre Conversations est fermée, son bouton clignote doucement en violet, puis reste teinté jusqu'à l'ouverture de la fenêtre. Minimisée, c'est la barre de la fenêtre qui clignote, puis reste teintée tant que des messages attendent d'être lus.
+ui-options-flash-conversations-button-hint = Quand un message arrive alors que la fenêtre Conversations est fermée, son bouton clignote doucement en rouge, puis reste teinté jusqu'à l'ouverture de la fenêtre. Minimisée, c'est la barre de la fenêtre qui clignote, puis reste teintée tant que des messages attendent d'être lus.
 ui-options-flash-conversations-nearby = Aussi pour le chat local
 ui-options-flash-conversations-nearby-hint = Une ligne d'un résident dans le chat local fait aussi clignoter le bouton quand la fenêtre Conversations est fermée ; les lignes des objets jamais. Le menu du clic droit sur le bouton le désactive aussi.
 ui-options-announce-incoming-im = Annoncer les MI entrants dès que l'expéditeur commence à écrire
@@ -12897,7 +12897,7 @@ import-sound-spectrum-low = 40 Hz
 import-figure-in-second-life = Dans Second Life
 import-sound-whole = Tout
 import-sound-stage-hint = Cliquez sur l’onde pour écouter à partir de là
-import-sound-stage-help = Cliquez pour écouter à partir de là. Faites glisser les poignées violettes pour couper. Les flèches gauche et droite déplacent la tête de lecture.
+import-sound-stage-help = Cliquez pour écouter à partir de là. Faites glisser les poignées rouges pour couper. Les flèches gauche et droite déplacent la tête de lecture.
 import-sound-pause = Pause
 import-sound-back = Revenir au début
 import-sound-loop = Jouer en boucle

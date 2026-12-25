@@ -3058,7 +3058,7 @@ fn shade_material(in: VsOut, m_in: Material) -> Shaded {
         col += caustic_light;
     }
     if ((rec.flags.x & FLAG_HIGHLIGHT) != 0u) {
-        col = mix(col, vec3<f32>(0.55, 0.36, 0.96), 0.35);
+        col = mix(col, vec3<f32>(0.86, 0.15, 0.26), 0.35);
         own *= 0.65;
     }
     if(water_fx_on(256u) && in.world_pos.z<frame.params.y && (rec.flags.x & FLAG_FULLBRIGHT) == 0u) {

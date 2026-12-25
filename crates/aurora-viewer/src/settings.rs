@@ -2242,18 +2242,38 @@ pub struct ColorSettings {
     pub mention_me: Rgba,
 }
 
+impl ColorSettings {
+    /// Aurora's default violets become Heartcore's defaults (version 59).
+    fn redden(&mut self) {
+        let new = Self::default();
+        for (color, violet, red) in [
+            (&mut self.tag_friend, 0x818CF8, new.tag_friend),
+            (&mut self.map_me, 0x8B5CF6, new.map_me),
+            (&mut self.chat_friends, 0x818CF8, new.chat_friends),
+            (&mut self.chat_object_im, 0xA78BFA, new.chat_object_im),
+            (&mut self.sender_avatar, 0xC4B5FD, new.sender_avatar),
+            (&mut self.mention_residents, 0x8B5CF6, new.mention_residents),
+            (&mut self.mention_me, 0x4F46E5, new.mention_me),
+        ] {
+            if *color == hex(violet) {
+                *color = red;
+            }
+        }
+    }
+}
+
 impl Default for ColorSettings {
     fn default() -> Self {
         ColorSettings {
             relation_names: true,
             tag_me: hex(0xFFFFFF),
-            tag_friend: hex(0x818CF8),
+            tag_friend: hex(0xFF9CA9),
             tag_muted: hex(0x6F7BA0),
             tag_linden: hex(0xF472B6),
-            map_me: hex(0x8B5CF6),
+            map_me: hex(0xDC2742),
             map_other: hex(0x4ADE80),
-            // gold since version 52: the indigo of the friends' tags and chat
-            // lines sank into the map tiles, next to our own violet
+            // gold since version 52: the colour of the friends' tags and chat
+            // lines sank into the map tiles
             map_friend: hex(0xFBBF24),
             map_linden: hex(0xF472B6),
             map_muted: hex(0x6F7BA0),
@@ -2267,12 +2287,12 @@ impl Default for ColorSettings {
             chat_mine: hex(0x9AA6C6),
             chat_others: hex(0xE8EDFB),
             chat_objects: hex(0x4ADE80),
-            chat_friends: hex(0x818CF8),
+            chat_friends: hex(0xFF9CA9),
             chat_linden: hex(0xF472B6),
             chat_muted: hex(0x6F7BA0),
             chat_system: hex(0x9AA6C6),
             chat_errors: hex(0xF87171),
-            chat_object_im: hex(0xA78BFA),
+            chat_object_im: hex(0xE9A3AD),
             chat_owner: hex(0xFCD34D),
             chat_urls: hex(0x5EEAD4),
             // every clickable link of a text (web, place, avatar, group)
@@ -2280,11 +2300,11 @@ impl Default for ColorSettings {
             chat_slurl: hex(0x5EEAD4),
             chat_direct: hex(0xFB923C),
             chat_beyond_range: 0.8,
-            sender_avatar: hex(0xC4B5FD),
+            sender_avatar: hex(0xFFADB8),
             sender_object: hex(0x4ADE80),
             mention_text: hex(0xFCD34D),
-            mention_residents: hex(0x8B5CF6),
-            mention_me: hex(0x4F46E5),
+            mention_residents: hex(0xDC2742),
+            mention_me: hex(0xA8162F),
         }
     }
 }
@@ -3781,6 +3801,9 @@ impl Settings {
             self.keybinds.add_second_huds_key();
         }
         if self.settings_version < 59 {
+            // Heartcore's reds: every earlier file wrote Aurora's violets
+            // for these colours; one chosen since stays
+            self.colors.redden();
             // the interface is locked by default (the human's request,
             // 2026-12-25): every earlier file wrote the former "off", which
             // cannot be told from a choice, so it locks once

@@ -2150,7 +2150,7 @@ ui-options-typing-in-name-tags-hint = Das Namensschild eines Einwohners, der im 
 ui-options-typing-chevron = Chevron vor „tippt“
 ui-options-typing-chevron-hint = Fügt „> “ zur Registerkarte einer privaten Unterhaltung hinzu, während der andere Einwohner tippt.
 ui-options-flash-unread = Ungelesene Unterhaltungen blinken lassen
-ui-options-flash-unread-hint = Der Eintrag einer Unterhaltung, die eine Nachricht erhält, während Sie eine andere lesen, blinkt sanft in Violett und bleibt dann so lange getönt, bis sie gelesen wird.
+ui-options-flash-unread-hint = Der Eintrag einer Unterhaltung, die eine Nachricht erhält, während Sie eine andere lesen, blinkt sanft in Rot und bleibt dann so lange getönt, bis sie gelesen wird.
 ui-options-chat-latest-button = Schaltfläche für neueste Nachrichten anzeigen
 ui-options-chat-latest-button-hint = Wenn Sie in einer Unterhaltung nach oben scrollen, zeigt unten eine Schaltfläche die Anzahl neuer Nachrichten an. Ein Klick bringt Sie zur neuesten Nachricht.
 ui-options-chat-thumbnails = Miniaturansichten der Unterhaltung
@@ -2166,7 +2166,7 @@ ui-chat-thumbnails-more =
        *[other] { $n } weitere Unterhaltungen
     }
 ui-options-flash-conversations-button = Schaltfläche „Unterhaltungen“ bei neuen Nachrichten blinken lassen
-ui-options-flash-conversations-button-hint = Wenn eine Nachricht bei geschlossenem Unterhaltungsfenster eingeht, blinkt die Schaltfläche sanft violett und bleibt dann getönt, bis das Fenster geöffnet wird. Im minimierten Zustand blinkt stattdessen die Fensterleiste und bleibt dann getönt, während die Nachrichten ungelesen warten.
+ui-options-flash-conversations-button-hint = Wenn eine Nachricht bei geschlossenem Unterhaltungsfenster eingeht, blinkt die Schaltfläche sanft rot und bleibt dann getönt, bis das Fenster geöffnet wird. Im minimierten Zustand blinkt stattdessen die Fensterleiste und bleibt dann getönt, während die Nachrichten ungelesen warten.
 ui-options-flash-conversations-nearby = Auch für den Chat in der Nähe
 ui-options-flash-conversations-nearby-hint = Auch eine Zeile eines Einwohners im Chat in der Nähe lässt die Schaltfläche blinken, während das Unterhaltungsfenster geschlossen ist; Zeilen von Objekten nie. Auch das Rechtsklickmenü der Schaltfläche schaltet dies aus.
 ui-options-announce-incoming-im = Eingehende IMs ankündigen, sobald der Absender zu tippen beginnt

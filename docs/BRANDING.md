@@ -4,7 +4,7 @@ The interface rules are Aurora Viewer's, whose widgets and theme Heartcore
 keeps; the name and the logo are Heartcore's own.
 
 The interface is **clean, modern and slightly glassy**: dark, calm
-surfaces, a single strong accent colour (violet), readable text, crisp and
+surfaces, a single strong accent colour (red), readable text, crisp and
 consistent icons. Every screen must look polished and finished.
 
 ## Palette
@@ -17,7 +17,7 @@ from Preferences › Appearance › Skin › Interface colours
 background (`panel`) and the text (`ink`), and the other accent, surface
 and text roles follow from those three; they pick `teal` too, one colour
 for all its uses, from which nothing follows. So never pick a role for its
-violet or its teal: a teal or pink accent, a red `teal`, or a light
+accent or its teal: a teal or pink accent, a red `teal`, or a light
 background, must still read.
 On a chosen background the states and `teal` move in lightness to read
 4.5:1, their hue kept; a configured chat colour goes through
@@ -25,22 +25,28 @@ On a chosen background the states and `teal` move in lightness to read
 
 ### Brand colours
 
+The names are Aurora's, so that its changes merge without a conflict: `violet`
+is the accent, which is a red here, and `indigo`, `violet_light`,
+`violet_pale` and `indigo_light` are its shades. No part of the interface is
+violet. What carries a meaning (a maturity rating, a legend, a beacon, a
+role, the Z axis) takes `Palette::marks` and `axis_z`, a slate and a blue, so
+that it is never read as the accent or as an error.
+
 | Name | Hex | Use |
 |---|---|---|
-| violet | `#8B5CF6` | main accent: selection, active button, focus, links |
-| indigo | `#4F46E5` | secondary accent |
+| violet | `#DC2742` | main accent: selection, active button, focus, links |
+| indigo | `#A8162F` | deep shade of the accent |
 | teal | `#5EEAD4` | small touch: "active / online" states, positive attention points; clickable links in texts (web, places, avatars, groups in the chat, the bubbles and the profiles) |
-| navy | `#070B1F` | deep background |
-| violet_light | `#A78BFA` | violet on a dark background (accent text, hover) |
-| violet_pale | `#C4B5FD` | very light violet (discreet details) |
-| indigo_light | `#818CF8` | light variant of indigo |
+| navy | `#0B0D13` | deep background |
+| violet_light | `#F55A70` | the accent on a dark background (accent text, hover) |
+| violet_pale | `#FFADB8` | very light accent (discreet details) |
+| indigo_light | `#E88A97` | muted light variant of the accent |
 | brand | `#D81E3A` | the red of the brand gradient |
 | brand_dark | `#000000` | the black it fades to |
 | on_brand | `#FFFFFF` | text and icons on the brand gradient |
 
 **The brand gradient goes from red to black** (`Palette::brand_at`, red at 0,
-black at 1). It is Heartcore's own: Aurora's violet, turquoise and rose
-gradients are not used. It never carries a meaning, since the red of an error
+black at 1). It is Heartcore's own: Aurora's gradients are not used. It never carries a meaning, since the red of an error
 is `danger`, and the interface colours the user picks leave it alone. Text on
 it is `on_brand`. Its uses: the login and loading sky, the line on the login
 card, the glow behind the logo, the progress bars (black where they start, red
@@ -58,7 +64,7 @@ picture, the rez effect, and the mark of Preferences › Heartcore.
 | ink | `#E8EDFB` | main text |
 | muted | `#9AA6C6` | secondary text, labels |
 | muted_dim | `#6F7BA0` | tertiary text, disabled |
-| on_accent | `#FFFFFF` | text and icons placed on a violet face: main button, active tool, tick of a checkbox, dot of a radio button, knob of a switch that is on |
+| on_accent | `#FFFFFF` | text and icons placed on an accent face: main button, active tool, tick of a checkbox, dot of a radio button, knob of a switch that is on |
 
 ### States
 
@@ -72,7 +78,7 @@ picture, the rez effect, and the mark of Preferences › Heartcore.
 
 The build axes take three of these colours, wherever an axis is shown (edit
 gizmo, X / Y / Z boxes of "Transform", value readout): X `danger`,
-Y `success`, Z `indigo_light` (`build::draw::axis_color`). Hovering and
+Y `success`, Z `axis_z`, a blue (`build::draw::axis_color`). Hovering and
 dragging a handle switch to `violet_light`, like any selection.
 
 ## Design rules
@@ -129,13 +135,6 @@ dragging a handle switch to `violet_light`, like any selection.
   loading and teleport banners slide in the same way. An instantaneous
   level (microphone) goes through `widgets::level`, which only smooths the
   jitter between two measurements. Never `egui::ProgressBar`.
-- **Vehicle instruments.** Flat tiles, all built alike: the name at the top
-  left, one aside at the top right, then one large figure with one thick arc
-  with round ends, or one picture in plain colours. No metal, no reflection,
-  no needle, no frame inside the tile. The speed and the lap arcs, which
-  fill like a progress bar, carry the brand gradient; every other one is a
-  single colour, `violet_light` while all is well, `amber`, then `danger`. A
-  warning is a solid `danger` strip across the bottom.
 - **Microphone button and panel.** The microphone stays in the centre of
   its button, like the neighbouring icons; the arrow that follows it points
   to the panel it opens above the bar. The panel (window glass) gives the
@@ -213,7 +212,7 @@ dragging a handle switch to `violet_light`, like any selection.
   without a visible border: the theme (`theme.rs`) gives their border the
   colour of the face, only input fields and checkboxes keep an outline. A
   button therefore sets neither a background nor a radius itself, except for
-  the main action (violet) or a destructive one (`danger`). An action with
+  the main action (the accent) or a destructive one (`danger`). An action with
   an icon uses `widgets::action_button`. The bottom toolbar has no
   separator lines: the spacing and the pill of the hovered or active button
   are enough.
@@ -222,11 +221,11 @@ dragging a handle switch to `violet_light`, like any selection.
   for a standalone setting (alone with its label:
   `widgets::switch_labeled`); lists of flags (rights, data of a report,
   cells of a table) keep checkboxes, drawn by `widgets::checkbox` (flat
-  square, violet and ticked when it is active), never by `ui.checkbox`.
+  square, in the accent and ticked when it is active), never by `ui.checkbox`.
 - **Radio buttons.** A choice among several goes through `widgets::radio`
   (`radio_value` for a value), never through `ui.radio`: the row of the
   checkbox (same size, same label, same hover), but round so that it is not
-  taken for a checkbox: thin ring at rest, violet around a dot when the
+  taken for a checkbox: thin ring at rest, the accent around a dot when the
   choice is made. It is the only round control of the interface; the other
   circles are marks (status dots, notification dot).
 - **Collapsible sections.** `widgets::collapsing`: a full-width row with a
@@ -249,19 +248,19 @@ dragging a handle switch to `violet_light`, like any selection.
   Lists scroll within their area and do not make the window grow.
   The build tools use a compact inspector with a rail of sections.
 - **Light navigation.** The tabs and navigation controls of the inventory
-  are underlined in grey at rest, in violet when activated, without an
+  are underlined in grey at rest, in the accent when activated, without an
   outline. Hover stays discreet. The secondary actions of dialogs keep
   their dark surface. The command bar directly follows the title;
   the clear cross is built into the filter, without moving the controls.
-- **A single accent colour per area.** Violet signals what is active or
+- **A single accent colour per area.** The accent signals what is active or
   important; the rest is neutral.
 - **Contrast and readability.** `ink` text on `panel`; secondary text in
-  `muted`. Never dark violet text on a dark background (use
-  `violet_light`). On a solid violet face, text and icons in `on_accent`
+  `muted`. Never the plain accent for text on a dark background (use
+  `violet_light`). On a solid accent face, text and icons in `on_accent`
   (neither hard-coded white, nor `ink`, which a skin can darken); on a
   `danger` or `amber` face, which are light, the text stays in `navy`.
   Signed height sliders use `widgets::height_slider`: a visible neutral
-  track, zero marker, violet fill from zero and a solid rectangular handle
+  track, zero marker, accent fill from zero and a solid rectangular handle
   in the theme's radius. Secondary controls can be grey while retaining
   their interaction; the hover-height manual controls switch automatic
   mode off when edited. The surrounding shared floater keeps its glass.

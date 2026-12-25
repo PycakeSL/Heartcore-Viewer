@@ -2133,7 +2133,7 @@ ui-options-typing-in-name-tags-hint = Navneskiltet til en beboer som skriver i c
 ui-options-typing-chevron = Vinkeltegn foran «skriver»
 ui-options-typing-chevron-hint = Legger til «> » på fanen til en privat samtale mens den andre beboeren skriver.
 ui-options-flash-unread = La uleste samtaler blinke
-ui-options-flash-unread-hint = Oppføringen til en samtale som får en melding mens du leser en annen, blinker svakt i fiolett og forblir farget til den er lest.
+ui-options-flash-unread-hint = Oppføringen til en samtale som får en melding mens du leser en annen, blinker svakt i rødt og forblir farget til den er lest.
 ui-options-chat-latest-button = Vis knappen til de nyeste meldingene
 ui-options-chat-latest-button-hint = Når du ruller opp i en samtale, viser en knapp nederst hvor mange meldinger som har kommet siden, og tar deg tilbake til den nyeste.
 ui-options-chat-thumbnails = Miniatyrbilder av samtaler
@@ -2148,7 +2148,7 @@ ui-chat-thumbnails-more = { $n ->
    *[other] { $n } samtaler til
     }
 ui-options-flash-conversations-button = La Samtaler-knappen blinke ved nye meldinger
-ui-options-flash-conversations-button-hint = Når en melding kommer mens Samtaler-vinduet er lukket, blinker knappen svakt i fiolett og forblir farget til vinduet åpnes. Når vinduet er minimert, blinker linjen til vinduet i stedet, og den forblir farget mens meldinger venter uleste.
+ui-options-flash-conversations-button-hint = Når en melding kommer mens Samtaler-vinduet er lukket, blinker knappen svakt i rødt og forblir farget til vinduet åpnes. Når vinduet er minimert, blinker linjen til vinduet i stedet, og den forblir farget mens meldinger venter uleste.
 ui-options-flash-conversations-nearby = Også for chat i nærheten
 ui-options-flash-conversations-nearby-hint = En beboers linje i chat i nærheten får også knappen til å blinke mens Samtaler-vinduet er lukket; linjer fra objekter gjør det aldri. Høyreklikkmenyen på knappen kan også slå det av.
 ui-options-announce-incoming-im = Meld innkommende IM-er så snart avsenderen begynner å skrive

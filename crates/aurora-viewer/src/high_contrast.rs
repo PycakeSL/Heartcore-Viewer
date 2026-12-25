@@ -1,6 +1,6 @@
 //! High contrast (Preferences › Accessibility › Vision, #906): for poor
 //! vision, the interface's palette is replaced by a sober one of opaque
-//! black surfaces, white text and one light violet accent, whatever the
+//! black surfaces, white text and one light red accent, whatever the
 //! skin's colours. The Legacy Viewer has no such option; this is Aurora's
 //! own.
 //!
@@ -49,16 +49,16 @@ pub fn demo_override() -> Option<bool> {
 /// tells it from the panel.
 pub fn palette() -> Palette {
     Palette {
-        violet: hex("#D0BCFF"),
-        indigo: hex("#D0BCFF"),
+        violet: hex("#FFB3BD"),
+        indigo: hex("#FFB3BD"),
         teal: hex("#8BE9FF"),
         navy: hex("#000000"),
         panel: hex("#000000"),
         bar: hex("#000000"),
         field: hex("#000000"),
         raised: hex("#1A1A1A"),
-        violet_light: hex("#E4D8FF"),
-        violet_pale: hex("#F0EAFF"),
+        violet_light: hex("#FFD0D6"),
+        violet_pale: hex("#FFE6E9"),
         ink: hex("#FFFFFF"),
         muted: hex("#E8E8E8"),
         muted_dim: hex("#D3D3D3"),
@@ -68,13 +68,13 @@ pub fn palette() -> Palette {
         success: hex("#8CFFA0"),
         warn: hex("#FFB000"),
         danger_dim: hex("#FF7B7B"),
-        indigo_light: hex("#D0BCFF"),
-        axis_z: hex("#D0BCFF"),
+        indigo_light: hex("#FFB3BD"),
+        axis_z: hex("#9CCBFF"),
         marks: crate::theme::Marks {
-            violet: hex("#D0BCFF"),
-            violet_light: hex("#E4D8FF"),
-            violet_pale: hex("#F0EAFF"),
-            indigo_light: hex("#D0BCFF"),
+            violet: hex("#CBD5E1"),
+            violet_light: hex("#9CCBFF"),
+            violet_pale: hex("#E2E8F0"),
+            indigo_light: hex("#9CCBFF"),
             navy: hex("#000000"),
         },
         on_accent: hex("#000000"),

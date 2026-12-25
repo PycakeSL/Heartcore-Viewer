@@ -55,8 +55,8 @@ fn exterior_halo(p: vec2<i32>) -> vec4<f32> {
         }
     }
     if (halo <= 0.01) { return vec4<f32>(0.0); }
-    // A narrow dark separator keeps the violet band visible against light
-    // or violet materials; all these pixels are OUTSIDE selected coverage.
+    // A narrow dark separator keeps the red band visible against light
+    // or red materials; all these pixels are OUTSIDE selected coverage.
     let separator = smoothstep(0.78, 0.90, halo);
     let color = params.color.rgb * mix(1.0, 0.12, separator);
     return vec4<f32>(output_color(color), min(halo * 1.35, 0.92) * params.color.a);

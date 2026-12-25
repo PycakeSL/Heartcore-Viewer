@@ -1515,7 +1515,7 @@ pub(crate) mod tests {
                 let badge = shapes
                     .iter()
                     .find_map(|c| match &c.shape {
-                        egui::Shape::Rect(r) if r.fill == p.violet && r.rect.width() < 20.0 => Some(r.rect),
+                        egui::Shape::Rect(r) if r.fill == p.marks.violet && r.rect.width() < 20.0 => Some(r.rect),
                         _ => None,
                     })
                     .unwrap_or_else(|| panic!("{case}: no badge"));
