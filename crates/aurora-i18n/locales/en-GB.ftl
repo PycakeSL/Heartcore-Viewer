@@ -371,8 +371,6 @@ ui-emoji-no-favorites = No favourite yet: right-click an emoji to keep it here.
 
 ui-options-vertical-synchronization = Vertical synchronisation
 
-ui-perf-vertical-synchronization-frame-rate-limit-presentation-render-thread-wait = Vertical synchronisation, frame rate limit, presentation, render thread wait
-
 build-ui-texture-synchronize-materials = Synchronise materials
 
 build-ui-object-size-meters = Size (metres)
@@ -421,26 +419,6 @@ ui-env-editor-cloud-color = Cloud colour
 ui-env-editor-sun-color = Sun & moon colour
 
 ui-env-editor-fog-color = Water fog colour
-
-monitor-info-textures-given-back = { $place ->
-    [gaming] Gaming mode: the textures have given their video memory back to your other programs. They load again when gaming mode ends.
-    [minimized] Window minimised: the textures have given their video memory back to your other programs. They load again when you come back.
-   *[behind] Window in the background: the textures have given their video memory back to your other programs. They load again when you come back.
-}
-
-monitor-row-scene = Scene and synchronisation
-
-monitor-row-sync = Object synchronisation
-
-monitor-desc-scene = Culling and draw lists, synchronisation of the objects received from the network, particles, lights and reflection probes.
-
-monitor-desc-world = UDP circuits with the region and its neighbours: object updates, movements, acknowledgements.
-
-monitor-region-neighbour = Neighbour
-
-monitor-huds-help = Detaching the HUDs you are not using saves memory and can make the viewer faster; they are often heavily scripted too. Minimising a HUD does not detach it.
-
-monitor-child-agents = + { $count } in neighbouring regions
 
 script-external-started = External editor opened. Its saves are synchronised with the script.
 

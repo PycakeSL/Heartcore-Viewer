@@ -527,12 +527,6 @@ impl ProbeManager {
             .collect()
     }
 
-    pub fn counts(&self) -> (usize, usize) {
-        let live = || self.probes.values().filter(|p| p.retired.is_none());
-        let complete = live().filter(|p| p.complete && p.slot.is_some()).count();
-        (live().count(), complete + usize::from(self.default_complete))
-    }
-
     /// Fade out and forget the retired probes whose place is taken: no probe
     /// around them is still waiting for its capture, or [`RETIRE_LIMIT`] has
     /// passed.
@@ -1629,7 +1623,11 @@ mod tests {
         // the new probe around it is not captured: full weight
         m.retire(0.5, now);
         assert_eq!(m.probes[&cell_key(0)].fade, 1.0);
-        assert_eq!(m.counts().0, 1, "the retired probe is not a candidate");
+        assert_eq!(
+            m.probes.values().filter(|p| p.retired.is_none()).count(),
+            1,
+            "the retired probe is not a candidate"
+        );
         // captured: it fades out, then goes
         m.probes.get_mut(&cell_key(1)).expect("new probe").complete = true;
         m.retire(0.5, now);

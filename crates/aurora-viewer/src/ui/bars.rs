@@ -273,8 +273,6 @@ pub enum BarAction {
         movement: bool,
         toggle: bool,
     },
-    /// Performance on its Network section (`perf::show_network`).
-    NetworkGraph,
     /// The toolbar's "Toolbar buttons" window.
     CustomizeBars,
     /// The toolbar's Stop Animations (Firestorm's stop_animations command).

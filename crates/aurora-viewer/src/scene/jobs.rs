@@ -594,7 +594,7 @@ pub(super) fn on_large_mesh_worker() -> bool {
     std::thread::current().name() == Some(LARGE_MESH_THREAD)
 }
 
-/// Opening the resource monitor also starts timers, without enabling logs.
+/// Whether the mesh work writes its lines (AURORA_PROFILE).
 pub(super) fn mesh_profile_log() -> bool {
     static LOG: OnceLock<bool> = OnceLock::new();
     *LOG.get_or_init(|| std::env::var_os("AURORA_PROFILE").is_some())

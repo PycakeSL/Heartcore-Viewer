@@ -531,7 +531,6 @@ fn read(path: &Path, key: &Key, count: usize, vertices: usize) -> Option<Vec<u8>
     let mut bytes = vec![0; HEADER + len];
     bytes[..HEADER].copy_from_slice(&header);
     reader.read_exact(&mut bytes[HEADER..]).ok()?;
-    crate::disk_io::read(crate::disk_io::Origin::Meshes, bytes.len());
     // The compact reader validates its own tangent section.
     if (len == count || original) && bytes[HEADER..].contains(&128) {
         return None;

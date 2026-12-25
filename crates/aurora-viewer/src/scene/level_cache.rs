@@ -118,7 +118,6 @@ pub(super) fn load(path: &Path) -> Option<Kept> {
     }
     let mut bytes = vec![0; len];
     reader.read_exact(&mut bytes).ok()?;
-    crate::disk_io::read(crate::disk_io::Origin::Meshes, len);
     let file = decode(bytes, aurora_assets::mesh_lod::VERSION)?;
     crate::cache::touch_reader(reader);
     Some(file)

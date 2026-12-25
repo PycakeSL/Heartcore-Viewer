@@ -164,11 +164,6 @@ impl WebBrowserUi {
         (self.web_has_focus(open) && self.web.running()).then_some(&mut self.web)
     }
 
-    /// The system id of the page's browser process, while one runs.
-    pub fn web_process_id(&self) -> Option<u32> {
-        self.web.process_id()
-    }
-
     /// Show `address` at the next frame (demo, or a link sent here).
     pub fn go_to(&mut self, address: &str) {
         if let Some(url) = normalize_address(address) {

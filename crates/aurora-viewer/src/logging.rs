@@ -275,7 +275,6 @@ impl LogSink for LogFile {
         if self.0.write_all(bytes).is_err() {
             self.1.store(true, Ordering::Relaxed);
         }
-        crate::disk_io::written(crate::disk_io::Origin::Logs, bytes.len());
     }
 
     fn sync(&mut self) {

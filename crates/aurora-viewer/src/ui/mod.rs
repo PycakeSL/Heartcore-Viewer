@@ -104,7 +104,6 @@ pub mod media_filter;
 pub mod media_pack;
 pub mod menu;
 pub mod minimap;
-pub mod monitor;
 pub mod mouselook_combat;
 pub mod movelock;
 pub mod nameplate;
@@ -472,8 +471,8 @@ mod tests {
             let radar = egui::Rect::from_min_size(super::people::default_pos(work), super::people::DEFAULT_SIZE);
             let map = super::minimap::default_rect(work);
             let perf = egui::Rect::from_min_size(
-                super::perf::default_pos(work, super::perf::COMPACT_W),
-                egui::vec2(super::perf::COMPACT_W + super::perf::SIDES, super::perf::COMPACT_H),
+                super::perf::default_pos(work, super::perf::WINDOW_W),
+                egui::vec2(super::perf::WINDOW_W + super::perf::SIDES, super::perf::WINDOW_H),
             );
             let chat = super::chat::default_rect(work);
             let windows = [("radar", radar), ("map", map), ("perf", perf), ("chat", chat)];
@@ -508,10 +507,10 @@ mod tests {
             assert_eq!(search.size(), egui::vec2(900.0, 600.0), "{width} x {height}");
             assert!(work.shrink(GAP - 0.01).contains_rect(search), "{width} x {height}: {search:?}");
             assert!((search.center() - work.center()).length() <= 1.0, "{width} x {height}: {search:?}");
-            let perf_pos = super::perf::default_pos(work, super::perf::COMPACT_W);
+            let perf_pos = super::perf::default_pos(work, super::perf::WINDOW_W);
             let perf = egui::Rect::from_min_size(
                 perf_pos,
-                egui::vec2(super::perf::COMPACT_W + super::perf::SIDES, super::perf::COMPACT_H),
+                egui::vec2(super::perf::WINDOW_W + super::perf::SIDES, super::perf::WINDOW_H),
             );
             let radar = egui::Rect::from_min_size(super::people::default_pos(work), super::people::DEFAULT_SIZE);
             for (name, rect) in [

@@ -1112,8 +1112,9 @@ mod tests {
             let mut preferences = InventoryPreferences::default();
             let mut actions = Vec::new();
             let mut open = true;
-            let mut frame = |events| {
-                headless_output(ctx.run_ui(
+            // one frame of the menu, then where it drew the entry `key`
+            let mut frame = |events, key: &str| {
+                let _ = headless_output(ctx.run_ui(
                     egui::RawInput {
                         screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(1600.0, 900.0))),
                         events,
@@ -1131,33 +1132,30 @@ mod tests {
                             },
                         );
                     },
-                ))
+                ));
+                state.menu.rect(key)
             };
-            for _ in 0..4 {
-                let _ = frame(Vec::new());
-            }
-            let output = frame(Vec::new());
-            let label = if remove {
-                aurora_i18n::tr!("common-remove-from-favorites")
-            } else {
-                aurora_i18n::tr!("common-add-to-favorites")
-            };
-            let pos = output
-                .shapes
-                .iter()
-                .find_map(|s| text_position(&s.shape, label))
-                .expect("batch action")
-                + egui::vec2(4.0, 4.0);
-            for pressed in [true, false] {
-                let _ = frame(vec![
-                    egui::Event::PointerMoved(pos),
-                    egui::Event::PointerButton {
-                        pos,
-                        button: egui::PointerButton::Primary,
-                        pressed,
-                        modifiers: egui::Modifiers::NONE,
-                    },
-                ]);
+            // a single change is the bar's own star; two open its sub-menu
+            let path: &[&str] = if remove { &["favorite"] } else { &["favorite", "favorite-add"] };
+            for key in path {
+                for _ in 0..4 {
+                    let _ = frame(Vec::new(), key);
+                }
+                let pos = frame(Vec::new(), key).expect("favorite entry").center();
+                for pressed in [true, false] {
+                    let _ = frame(
+                        vec![
+                            egui::Event::PointerMoved(pos),
+                            egui::Event::PointerButton {
+                                pos,
+                                button: egui::PointerButton::Primary,
+                                pressed,
+                                modifiers: egui::Modifiers::NONE,
+                            },
+                        ],
+                        key,
+                    );
+                }
             }
             let [InvAction::Edit(change)] = &actions[..] else {
                 panic!("favorite action");

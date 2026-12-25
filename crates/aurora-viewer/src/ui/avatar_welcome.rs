@@ -150,11 +150,6 @@ impl AvatarWelcomeUi {
         (self.web_has_focus(open) && self.web.running()).then_some(&mut self.web)
     }
 
-    /// The system id of the page's browser process, while one runs.
-    pub fn web_process_id(&self) -> Option<u32> {
-        self.web.process_id()
-    }
-
     /// Draw the window; returns the folder commands its page sent.
     pub fn show(&mut self, ctx: &egui::Context, p: &Palette, open: &mut bool, env: &PackWeb) -> Vec<FolderCommand> {
         if !*open {

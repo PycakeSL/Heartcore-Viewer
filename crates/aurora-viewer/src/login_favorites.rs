@@ -108,10 +108,7 @@ enum Change {
 
 fn read(path: &Path) -> std::io::Result<Vec<Record>> {
     match std::fs::read(path) {
-        Ok(bytes) if bytes.len() <= MAX_BYTES => {
-            crate::disk_io::read(crate::disk_io::Origin::Other, bytes.len());
-            serde_json::from_slice(&bytes).map_err(std::io::Error::other)
-        }
+        Ok(bytes) if bytes.len() <= MAX_BYTES => serde_json::from_slice(&bytes).map_err(std::io::Error::other),
         Ok(_) => Err(std::io::Error::other("stored favourites too large")),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(error) => Err(error),

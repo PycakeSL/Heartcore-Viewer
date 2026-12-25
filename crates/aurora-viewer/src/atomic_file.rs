@@ -80,8 +80,7 @@ fn read_within(mut read: impl FnMut() -> std::io::Result<Vec<u8>>, path: &Path, 
     }
 }
 
-/// Publish `bytes` as the file at `path` (counted as the viewer's other
-/// files in the disk statistics, `disk_io`), on the disk before it replaces
+/// Publish `bytes` as the file at `path`, on the disk before it replaces
 /// the old file: the user's files (settings, accounts, layout…) survive a
 /// hard reset of the PC. Without the flush, ext4 (Linux's default) brought
 /// a file created shortly before the reset back empty or not at all: an
@@ -90,7 +89,6 @@ fn read_within(mut read: impl FnMut() -> std::io::Result<Vec<u8>>, path: &Path, 
 /// ([`RENAME_PATIENCE`]): off the frame thread.
 pub fn write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     publish_with(path, bytes, true)?;
-    crate::disk_io::written(crate::disk_io::Origin::Other, bytes.len());
     Ok(())
 }
 

@@ -17,13 +17,10 @@ impl Storage {
         let (writer, writes) = crossbeam_channel::unbounded::<Saved>();
         let worker = std::thread::Builder::new().name("aurora-received-read".into()).spawn(move || {
             let saved = match std::fs::read(&path) {
-                Ok(bytes) => {
-                    crate::disk_io::read(crate::disk_io::Origin::Other, bytes.len());
-                    serde_json::from_slice(&bytes).unwrap_or_else(|error| {
-                        log::warn!("Cannot read received inventory state: {error}");
-                        Saved::default()
-                    })
-                }
+                Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|error| {
+                    log::warn!("Cannot read received inventory state: {error}");
+                    Saved::default()
+                }),
                 Err(error) => {
                     if error.kind() != std::io::ErrorKind::NotFound {
                         log::warn!("Cannot read received inventory state: {error}");

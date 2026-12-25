@@ -22,11 +22,9 @@ use egui::{RichText, Vec2};
 use std::collections::HashMap;
 use uuid::Uuid;
 
-// Same hierarchy as the resource monitor: body/controls 12, secondary 11,
-// section titles 13. Keep the theme's font families and global font scaling.
+// Body and controls 12, secondary text 11. Keep the theme's font families and global font scaling.
 pub(super) const BODY: f32 = 12.0;
 pub(super) const SMALL: f32 = 11.0;
-pub(super) const TITLE: f32 = 13.0;
 
 /// Preference text size as a layout multiplier. Below 1.0 the fixed Build
 /// geometry already fits; above it, reserved strips and absolute slots must

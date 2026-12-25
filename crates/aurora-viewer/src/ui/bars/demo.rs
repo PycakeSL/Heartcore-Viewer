@@ -20,9 +20,8 @@
 //! `profiles` (two saved quality fixtures), `fpspresets` (the fixtures and
 //! the FPS hover card, with either bar layout),
 //! `netgraph` (Firestorm's traffic indicator shown), `tplist` (earlier
-//! places in the session, the back arrow's list of them open), `sysperf` /
-//! `sysnet` (Performance opened from the island at frame 300, by its frame
-//! rate / its network, under the island); the clock: `clocklocal` (local
+//! places in the session, the back arrow's list of them open), `sysperf`
+//! (Performance opened at frame 300); the clock: `clocklocal` (local
 //! time, whatever is saved: a click then does not change it), `clockslt`
 //! (SLT, the same way), `noseconds`
 //! (without its seconds), `clock12` / `clock24` (12 / 24 hours). The hidden interface: `hidden`
@@ -107,7 +106,7 @@ pub struct DemoBars {
     pub clock_seconds: Option<bool>,
     pub clock_format: Option<crate::settings::ClockFormat>,
     /// Performance opened from the system island.
-    pub perf: Option<Perf>,
+    pub perf: bool,
     /// The interface hidden at frame 600; true: the pointer at the top edge.
     pub hidden: Option<bool>,
     /// The interface hidden, shown again, then a side button clicked.
@@ -154,15 +153,6 @@ impl DemoBars {
         let mode = self.window_enter?;
         matches!(frame, 100 | 200 | 300).then_some((mode, frame))
     }
-}
-
-/// How the demo opens Performance from the system island.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Perf {
-    /// Its frame rate.
-    Fps,
-    /// Its network (Performance on its Network section).
-    Network,
 }
 
 /// The favourites the demo's Favorites folder holds.
@@ -233,8 +223,7 @@ pub fn parse(value: &str) -> DemoBars {
             "clock12" => d.clock_format = Some(crate::settings::ClockFormat::H12),
             "clock24" => d.clock_format = Some(crate::settings::ClockFormat::H24),
             "noseconds" => d.clock_seconds = Some(false),
-            "sysperf" => d.perf = Some(Perf::Fps),
-            "sysnet" => d.perf = Some(Perf::Network),
+            "sysperf" => d.perf = true,
             "hidden" => d.hidden = Some(false),
             "reshown" => d.reshown = true,
             "peek" => d.hidden = Some(true),
@@ -284,7 +273,7 @@ pub fn parse(value: &str) -> DemoBars {
         || d.click_name
         || d.tip
         || d.net_stats.is_some()
-        || d.perf.is_some()
+        || d.perf
         || d.hidden.is_some();
     if d.classic.is_none() && (islands_only || d.chat_width.is_some()) {
         d.classic = Some(false);

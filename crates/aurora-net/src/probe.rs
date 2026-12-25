@@ -21,23 +21,6 @@ pub fn enable() {
     ENABLED.store(true, Relaxed);
 }
 
-/// Turn the probes on or off (the resource monitor, while it is open).
-/// Requests started while they counted still leave the in-flight count.
-pub fn set_enabled(on: bool) {
-    set_enabled_with_http_baseline(&ENABLED, on, || {
-        take_http();
-    });
-}
-
-fn set_enabled_with_http_baseline(enabled: &AtomicBool, on: bool, reset_http: impl FnOnce()) {
-    // Bytes credited before reopening do not belong to the new interval.
-    // Taking a sample clears period counters and leaves live requests in flight.
-    if on && !enabled.load(Relaxed) {
-        reset_http();
-    }
-    enabled.store(on, Relaxed);
-}
-
 /// The probes count (one relaxed load: the whole cost when they are off).
 #[inline]
 pub fn enabled() -> bool {
@@ -836,34 +819,6 @@ mod tests {
         // a bake: no parameter, a texture by what it accepts
         assert_eq!(HttpKind::of_asset("https://bake/texture/a/b/c", "image/x-j2c"), HttpKind::Texture);
         assert_eq!(HttpKind::of_asset("https://h/x", "*/*"), HttpKind::Asset);
-    }
-
-    #[test]
-    fn reopening_http_probes_discards_old_bytes_but_keeps_live_requests() {
-        let enabled = AtomicBool::new(true);
-        let counters = HttpCounters::new();
-        counters.bytes.store(10_000_000, Relaxed);
-        counters.done.store(1, Relaxed);
-        counters.in_flight.store(1, Relaxed);
-
-        set_enabled_with_http_baseline(&enabled, false, || panic!("closing must not reset the baseline"));
-        set_enabled_with_http_baseline(&enabled, true, || {
-            assert!(!enabled.load(Relaxed));
-            counters.take_period();
-        });
-        let first = counters.take_period();
-        assert_eq!(first.received_kbps(1.0), 0.0);
-        assert_eq!(first.done, 0);
-        assert_eq!(first.in_flight, 1);
-
-        counters.bytes.fetch_add(125_000, Relaxed);
-        counters.done.fetch_add(1, Relaxed);
-        counters.in_flight.fetch_sub(1, Relaxed);
-        set_enabled_with_http_baseline(&enabled, true, || panic!("an open monitor must not reset the baseline"));
-        let next = counters.take_period();
-        assert_eq!(next.received_kbps(1.0), 1000.0);
-        assert_eq!(next.done, 1);
-        assert_eq!(next.in_flight, 0);
     }
 
     #[test]

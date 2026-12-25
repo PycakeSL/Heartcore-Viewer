@@ -825,7 +825,7 @@ pub fn show(
         if hovered {
             ui.ctx().data_mut(|data| data.insert_temp(tip_id, command));
         }
-        islands::system_tip(ui.ctx(), p, icons, st, media, rect, hovered && !audio_ui.panel_open, &mut action);
+        islands::system_tip(ui.ctx(), p, icons, panels, st, media, rect, hovered && !audio_ui.panel_open);
     }
     if let Some(next) = toolbar.drawer_action.take()
         && !matches!(next, BarAction::None)

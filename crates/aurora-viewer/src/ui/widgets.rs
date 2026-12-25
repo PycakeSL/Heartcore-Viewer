@@ -3216,22 +3216,16 @@ pub fn place_floater(ctx: &egui::Context, id: &str, pos: egui::Pos2, size: Vec2)
 /// "Reset window positions and sizes" (Preferences › Layout): every window
 /// back to its default place and size, expanded, without touching a
 /// setting (`layout::reset_windows`). The groups of preview windows forget
-/// the rect they open at, and the Performance window the one of its full
-/// view.
+/// the rect they open at.
 pub fn reset_windows(ctx: &egui::Context) {
     super::layout::reset_windows(ctx);
     cascade::forget_saved(ctx);
-    super::perf::forget_monitor_rect(ctx);
 }
 
 /// The reset button of a floater's title bar (#4756): `reset_windows` for
-/// the window `id` alone (`layout::reset_window`). The Performance window
-/// forgets the rect of its full view too.
+/// the window `id` alone (`layout::reset_window`).
 pub fn reset_window(ctx: &egui::Context, id: &str) {
     super::layout::reset_window(ctx, egui::Id::unique(id));
-    if id == super::perf::WINDOW {
-        super::perf::forget_monitor_rect(ctx);
-    }
 }
 
 /// The title bar's reset button (`reset_window`): the icon of Preferences'

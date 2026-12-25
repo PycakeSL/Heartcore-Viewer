@@ -58,7 +58,7 @@ English.
 | An object in the world renders wrong | Select it (right-click › Edit) and press J2; for one face, point at it, then L1 and Copy | J2, L1 | The linkset's faces, or one prim | pass, material state, texture alpha class |
 | Textures stay grey or blurry | Point at a grey face, press L1 and Copy, then J3 | L1, J3, N3 | The face's state, the last warnings | texture state, memory pressure, failed downloads |
 | Stutters or low frame rate | Turn P3 on, reproduce for 30 s, press J5; a screenshot of P1 | P3, J5, P1 | The slow frames and their step | which step peaks (sync, upload, GPU) |
-| Disconnects or rubber-banding | Open N1, reproduce, press N2 then J3 | N1, N2, J3 | The region summary, the warnings | losses, last packet, simulator version |
+| Disconnects or rubber-banding | Reproduce, press N2 then J3 | N2, J3 | The region summary, the warnings | losses, last packet, simulator version |
 | The inventory stops loading (the count stops rising, "loading folders…" stays) | Wait a minute, press N4, then J3 | N4, J3 | The loader's state, the warnings | `reading` and `not read yet` folders, reads in flight and the oldest's age, last answer, retries |
 | Media or sound does not play | Turn M1 on, retry, press J3 | M1, J3 | The media lines and warnings | plugin and media state |
 | Voice does not connect or drops ("voice connection timed out", "voice connection lost") | Wait until voice gives up (about 30 s), press J3 | J3 | The warnings | the `voice: not connected` / `connection failed` / `connection lost` line: the ICE state and whether DTLS connected, the kinds of local addresses offered, the address pair ICE selected (none when no check got through), and its verdict |
@@ -160,11 +160,9 @@ text in Send a diagnostic), **live** (a text kept up to date there),
 | O8 | Avatar health | window | Stop animations, undeform, rebake, refresh attachments, reset skeleton |
 | O9 | Follow sculpts | toggle | Logs the attachment and sculpt-map changes of the target avatar (`sculpt watch:`) |
 | O10 | Avatar hitboxes | toggle | The avatars' hitboxes with Legacy Viewer parity, on the avatars within 32 m |
-| N1 | Network graph | window | Performance › Network |
 | N2 | Region summary | copy | Simulator version, time dilation, frame rates, counts, connected simulators, ping, losses |
 | N4 | Inventory loading | copy | Folders known, read, reading, failed, not read yet and over the server's limit; items, link originals unreadable and confirmed gone; the lost-items request's state; the background walk's reads in flight (and the oldest's age), queue, retries and their next time, the last answer, the freed unanswered reads, watchdog restarts and failed rounds. No names: for an inventory that stops loading |
-| P1 | Performance | window | The compact Performance window |
-| P2 | Resource monitor | window | Performance's full view |
+| P1 | Performance | window | The Performance window |
 | P3 | Slow frames | toggle | `slow sync:` lines for the frames whose scene sync takes over 30 ms |
 | P4 | What changes when still | toggle | `still check:` lines every second |
 | P5 | What the sync visits | toggle | `sync check:` lines every second |

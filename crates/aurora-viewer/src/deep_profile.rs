@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 
 /// Time covered by one set of lines.
 const PERIOD: Duration = Duration::from_secs(10);
-/// The probes are read this often (the resource monitor's second).
+/// The probes are read this often.
 const SECOND: Duration = Duration::from_secs(1);
 /// Message types listed in each direction.
 const TOP_MESSAGES: usize = 15;
@@ -283,16 +283,6 @@ impl ProbeTotals {
         }
         self.secs += later.secs;
     }
-
-    /// Texture decodes of the span: (count, median ms).
-    pub fn texture_decodes(&self) -> (u64, f32) {
-        (self.texture.count(), self.texture.percentile(50.0))
-    }
-
-    /// Mesh levels of detail built over the span: (count, median ms).
-    pub fn mesh_builds(&self) -> (u64, f32) {
-        (self.mesh_lod.count(), self.mesh_lod.percentile(50.0))
-    }
 }
 
 /// Compare with the first view of each second so a zoom that returns to
@@ -316,8 +306,7 @@ struct CameraActivity {
 }
 
 impl CameraActivity {
-    // Closing a ten-second probe report can reset the resource monitor's
-    // partial second. Keep the camera's interval independent of that cut.
+    // Its interval is independent of the probes' ten-second reports.
     fn sample(&mut self, view: View, now: Instant) {
         self.observe(view);
         if now.duration_since(*self.since.get_or_insert(now)) >= SECOND {
@@ -354,8 +343,6 @@ impl CameraActivity {
 pub struct DeepProfile {
     camera: CameraActivity,
     enabled: bool,
-    /// The probes count for the resource monitor, without a log line.
-    live: bool,
     start: Option<Instant>,
     frames: Frames,
     before: Option<Before>,
@@ -363,9 +350,6 @@ pub struct DeepProfile {
     second: Option<Instant>,
     /// The probes of the 10 s period so far (with AURORA_PROFILE).
     probes: ProbeTotals,
-    /// The probes of the last second, and its number.
-    last_second: Option<ProbeTotals>,
-    serial: u64,
 }
 
 impl Default for DeepProfile {
@@ -385,59 +369,30 @@ impl DeepProfile {
         DeepProfile {
             camera: CameraActivity::default(),
             enabled,
-            live: false,
             start: None,
             frames: Frames::default(),
             before: None,
             second: None,
             probes: ProbeTotals::default(),
-            last_second: None,
-            serial: 0,
-        }
-    }
-
-    /// The probes count while the resource monitor is open (they are on
-    /// for good with AURORA_PROFILE); nothing more is logged.
-    pub fn set_live(&mut self, live: bool) {
-        if live == self.live {
-            return;
-        }
-        self.live = live;
-        if !self.enabled {
-            probe::set_enabled(live);
-            self.second = None;
-            self.last_second = None;
         }
     }
 
     /// Reads the probes once a second, while they count; true when the
     /// main thread should call [`DeepProfile::end_frame`] too (logging).
     pub fn tick(&mut self, camera: Option<&crate::camera::Camera>) -> bool {
-        if !self.enabled && !self.live {
+        if !self.enabled {
             return false;
         }
         let now = Instant::now();
         let second = *self.second.get_or_insert(now);
         let elapsed = now.duration_since(second);
-        if self.enabled {
-            self.camera(camera, now);
-        }
+        self.camera(camera, now);
         if elapsed >= SECOND {
             self.second = Some(now);
             let taken = ProbeTotals::take(elapsed.as_secs_f32());
-            if self.enabled {
-                self.probes.merge(&taken);
-            }
-            self.last_second = Some(taken);
-            self.serial += 1;
+            self.probes.merge(&taken);
         }
-        self.enabled
-    }
-
-    /// What the probes counted over the last second, with the second's
-    /// number (None while they are off or before the first second).
-    pub fn last_second(&self) -> Option<(u64, &ProbeTotals)> {
-        self.last_second.as_ref().map(|p| (self.serial, p))
+        true
     }
 
     /// Only called while logging.
@@ -773,14 +728,11 @@ mod tests {
         let mut p = DeepProfile {
             camera: CameraActivity::default(),
             enabled: true,
-            live: false,
             start: None,
             frames: Frames::default(),
             before: None,
             second: None,
             probes: ProbeTotals::default(),
-            last_second: None,
-            serial: 0,
         };
         for (decoding, rebuilt) in [(10, 0), (30, 2)] {
             p.add(&FrameSample {

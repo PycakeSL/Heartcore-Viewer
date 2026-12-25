@@ -622,10 +622,7 @@ fn run(jobs: Receiver<Job>, loaded: Sender<Loaded>) {
                 let read = match owed.read(&path) {
                     Some(bytes) => Ok(Some(bytes)),
                     None => match std::fs::read(&path) {
-                        Ok(bytes) => {
-                            crate::disk_io::read(crate::disk_io::Origin::Logs, bytes.len());
-                            Ok(Some(bytes))
-                        }
+                        Ok(bytes) => Ok(Some(bytes)),
                         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
                         Err(e) => Err(e),
                     },
@@ -695,7 +692,6 @@ fn append(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     // one write: an append-mode write lands whole at the end of the file,
     // also when another viewer appends to it
     file.write_all(bytes)?;
-    crate::disk_io::written(crate::disk_io::Origin::Logs, bytes.len());
     Ok(())
 }
 
@@ -844,7 +840,6 @@ pub fn read_tail(path: &Path) -> std::io::Result<Vec<Entry>> {
     }
     let mut bytes = Vec::with_capacity(LOG_RECALL_SIZE as usize);
     file.take(LOG_RECALL_SIZE).read_to_end(&mut bytes)?;
-    crate::disk_io::read(crate::disk_io::Origin::Logs, bytes.len());
     Ok(parse(&bytes, cut))
 }
 
@@ -968,7 +963,6 @@ const TAIL_FILES: usize = 4;
 
 fn read_whole(path: &Path) -> std::io::Result<Vec<Entry>> {
     let bytes = std::fs::read(path)?;
-    crate::disk_io::read(crate::disk_io::Origin::Logs, bytes.len());
     Ok(parse(&bytes, false))
 }
 

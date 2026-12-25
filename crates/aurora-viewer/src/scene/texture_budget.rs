@@ -332,8 +332,7 @@ pub const BACKGROUNDED_AFTER: Duration = Duration::from_secs(60);
 pub const MINIMIZED_AFTER: Duration = Duration::from_secs(1);
 
 /// Why the highest step is held on purpose: the window stepped back and
-/// gives its textures' video memory back, the memory is not short (the
-/// resource monitor says so rather than warn, `ui/monitor/overview.rs`).
+/// gives its textures' video memory back, the memory is not short.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SteppedBack {
     /// Gaming mode (`Textures::set_stepped_back`).
@@ -346,7 +345,7 @@ pub enum SteppedBack {
 /// The step held for a window in the background ([`Pressure::held`]),
 /// and why; None when nothing holds it, or when the viewer is past the
 /// driver's budget now (`crowded`, the reading of this pass): the memory
-/// is short then, as the monitor's warning says.
+/// is short then.
 pub fn stepped_back(held: bool, crowded: bool, gaming_mode: bool, minimized: bool) -> Option<SteppedBack> {
     if !held || crowded {
         return None;

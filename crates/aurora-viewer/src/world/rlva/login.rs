@@ -99,7 +99,6 @@ impl State {
     pub fn load(path: PathBuf) -> Self {
         let flags = match std::fs::read(&path) {
             Ok(bytes) => {
-                crate::disk_io::read(crate::disk_io::Origin::Other, bytes.len());
                 if bytes.len() <= 1024 * 1024 {
                     serde_json::from_slice(&bytes).unwrap_or_default()
                 } else {

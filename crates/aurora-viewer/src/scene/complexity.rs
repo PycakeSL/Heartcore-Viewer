@@ -346,14 +346,7 @@ impl Scene {
     /// One worn object's share of its avatar's complexity, the root at
     /// `att` and its linked prims with their textures counted once
     /// (accountRenderComplexityForObject, capped at
-    /// MAX_ATTACHMENT_COMPLEXITY), and its scaled surface area. The
-    /// Performance window lists it per attachment, as the Legacy Viewer's
-    /// panel_performance_complexity (its ARC column, from
-    /// LLAvatarRenderNotifier::getObjectComplexityList).
-    pub fn attachment_complexity(&self, world: &World, att: usize) -> (u32, f32) {
-        self.attachment_cost(world, att, RandomState::new())
-    }
-
+    /// MAX_ATTACHMENT_COMPLEXITY), and its scaled surface area.
     fn attachment_cost(&self, world: &World, att: usize, seed: RandomState) -> (u32, f32) {
         let Some(root) = world.objects.get(att) else {
             return (0, 0.0);

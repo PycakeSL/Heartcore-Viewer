@@ -7224,7 +7224,7 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | `AURORA_DEMO_COLORS=accent:<hex>,surface:<hex>,text:<hex>,teal:<hex>` | Interface colours of this run (Preferences › Appearance › Skin), never saved |
 | `AURORA_DEMO_OPACITY=active:<0-1>,inactive:…,conversations:…,bars:…,menus:…,console:…,tags:…,minimap:…` | See-through surfaces of this run (Preferences › Appearance › Skin), never saved |
 | `AURORA_TITLE_BUTTONS=<key>:0\|1,<kind>/<key>:0\|1,…` | Title bar buttons shown or hidden for this demo run (Preferences › Layout › Window title bars), never saved |
-| `AURORA_DEMO_PERF=compact`, `full`, `network` or `monitor-<section>` | Opens the Performance window: compact, the resource monitor, or one of its sections |
+| `AURORA_DEMO_PERF=1` | Opens the Performance window |
 | `AURORA_DEMO_AUTOTUNE=1\|slow\|once` | The target frame rate (Autotune) running: on the real frames, or on a simulated heavy scene (with `AURORA_DEMO_CROWD=20`), with or without "Continuous" |
 | `AURORA_DEMO_SUITCASE=1` | The question before a Hypergrid teleport that leaves worn items behind |
 | `AURORA_DEMO_QUICKPREFS=1` | Opens the Quick preferences window (toolbar `quickprefs`) |
@@ -7617,27 +7617,6 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
   appear in both login layouts and account editors. Outside demo, catalogue
   editing requires logout. Human validation covers real login, the grid's
   search/welcome/help pages, same-grid hops and cross-grid Hypergrid travel.
-
-- **`AURORA_DEMO_PERF`**: `compact` opens the compact view (frame rate and
-  its graph); `full` the resource monitor on its overview; `network` the
-  monitor's Network section as the bars open it (the full view for this
-  opening only); `monitor-<section>` one section of the monitor:
-  `overview`, `subsystems`, `threads`, `memory`, `network`, `disk`, `scene`,
-  `region` or `autotune` (`scene-objects`: the scene on its objects; `scene-worn` and
-  `scene-huds`: what the agent wears on the body and on the screen, each
-  with its share of the complexity (none on a HUD), triangles, prims and
-  texture memory, the dearest first, with Inspect and Detach; combine with
-  `AURORA_DEMO_WORN=1` and `AURORA_DEMO_HUDS=1` for rows). The monitor samples every half second: allow
-  `AURORA_FPS_LIMIT=60` and `AURORA_CAPTURE_FRAMES=1500` (25 s) for graphs
-  with some history, and `AURORA_WINDOW_SIZE=1600,1000` so that its default
-  size (1180 × 760) fits. What to look for: the rail's nine sections with
-  their live figures; the overview's six tiles and their minute; the
-  subsystems' table sorted by a column (click a title), its parts unfolded,
-  the selected row's pane (threads, related settings, processor graph);
-  the threads' groups and the per-core bars; the region's simulator health
-  (the demo's simulator sends its statistics when the monitor asks). The
-  demo has no circuit: the network's UDP counters stay empty but for its
-  synthetic traffic, and no media process runs.
 
 - **`AURORA_DEMO_AUTOTUNE`**: opens the Performance window on its target
   frame rate (the Legacy Viewer's Autotune, `settings/autotune.rs`) and
@@ -11277,10 +11256,7 @@ Human grid validation: remember MFA for account A and B, restart the viewer, the
   first one lit for Enter; with `legacy`, typed in the location field, the
   list under it; `tplist,locations`, in that order, for history places to
   match), `netgraph` (Firestorm's traffic indicator shown before the audio
-  controls), `sysperf` / `sysnet` (Performance opened from the island at
-  frame 300, by its frame rate / its network: the full view 8 px under the
-  island, its left and right edges on the island's, down to the work
-  area's bottom; the compact view where it stands); the clock (#453):
+  controls), `sysperf` (Performance opened at frame 300); the clock (#453):
   `clocklocal` (local time instead of the saved time, so a click on the
   clock does not change it in that run), `clockslt` (SLT the same way),
   `noseconds` (without its
@@ -13311,7 +13287,7 @@ separate searches enabled and disabled; that preference controls only the text.
   `ms` milliseconds, as the replies of a wear and a detach are applied;
   each logs `demo inventory worn: … ms` or `taken off: … ms`: with
   `big:300000` they must stay under about 10 ms, against 260 to 400 ms
-  when every folder was sorted again at each reply; with `AURORA_DEMO_PERF=full` the Performance window stays open, its frame time graph flat while the Inventory window is closed), `replace`
+  when every folder was sorted again at each reply; with `AURORA_DEMO_PERF=1` the Performance window stays open, its frame time graph flat while the Inventory window is closed), `replace`
   (opens Replace links on the first object, which a link of every fifty
   items points to: with `big:300000`, about 120,000 objects to choose
   from; the frame rate must stay that of the window closed), `menu` (holds
@@ -15375,10 +15351,7 @@ What the inventory must show with these scenarios:
     and once the textures are lowered what the driver counts falls back
     under the budget (the `texture memory: pressure` lines give both).
   - With a value under what the viewer holds even without textures (512),
-    the Memory section of the Performance window
-    (`AURORA_DEMO_PERF=monitor-memory`) shows the budget in the warning
-    colour and the overview the warning "Video memory over the driver's
-    budget".
+    the `texture memory: pressure` lines name the shortage.
 - **`AURORA_TEXTURE_SLOTS=<n>`**: the texture table holds n textures
   instead of 262,144 (`aurora-render/src/textures.rs`; the `renderer ready:`
   line of the log gives its size). Each texture known to the streamer holds

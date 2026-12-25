@@ -316,7 +316,6 @@ mod login_start;
 mod lost_textures;
 mod marketplace_listings;
 mod media_pack;
-mod monitor;
 mod nearby_media;
 mod object_actions;
 mod object_menu;
@@ -684,10 +683,6 @@ pub struct App {
     /// The History window (a conversation's whole transcript).
     history_ui: ui::chat::history::HistoryUi,
     perf: PerfData,
-    /// The Performance window's full view (ui/monitor) and what its
-    /// snapshots need (app/monitor.rs).
-    monitor: ui::monitor::Monitor,
-    monitor_feed: monitor::MonitorFeed,
     /// The interface hidden (Alt+Shift+U) and the bars in mouselook.
     interface: ui::interface::Interface,
     /// AURORA_PROFILE: frame laps and the summary line in the log.
@@ -2324,8 +2319,6 @@ impl App {
             chat_import: Default::default(),
             legacy_lists: Default::default(),
             perf: PerfData::default(),
-            monitor: ui::monitor::Monitor::default(),
-            monitor_feed: monitor::MonitorFeed::default(),
             interface: Default::default(),
             frame_profile: FrameProfile::default(),
             net_profile: crate::net_profile::NetProfile::default(),
@@ -11966,7 +11959,6 @@ impl App {
                 self.on_app_event(e);
             }
         }
-        self.perf.events_ms = t_ev.elapsed().as_secs_f32() * 1000.0;
         self.send_animation_stops();
         // our script errors said on their channel (#1263), through RLVa's
         // @sendchannel like any other line
@@ -12216,7 +12208,6 @@ impl App {
             self.world.show_local_bakes(bakes);
         }
         self.local_bakes.apply(&mut self.scene, &mut gfx.renderer);
-        let t_up = Instant::now();
         let (w, h) = gfx.renderer.size();
         // a photo drawn at its own size this frame: its proportions, the
         // part of it this frame draws, the height its details are chosen for
@@ -13217,7 +13208,6 @@ impl App {
                 .stream(&mut gfx.renderer, &self.net, &self.world, texture_budget * 1024 * 1024, frame_time);
             texture_frame = Some(frame_time);
         }
-        self.perf.update_ms = t_up.elapsed().as_secs_f32() * 1000.0;
         self.frame_profile.lap(Lap::Stream);
         // the parts of the `Params` lap (`p_*` in the profile)
         let mut t_part = Instant::now();
@@ -14575,7 +14565,6 @@ impl App {
             _ => {}
         }
         self.outside.platform(event_loop);
-        self.perf.ui_ms = t_ui.elapsed().as_secs_f32() * 1000.0;
         self.frame_profile.lap(Lap::Hover);
         self.evict_ui_images(&full.shapes);
         // (the passes of the windows outside ended before the viewer's own)
@@ -15535,14 +15524,12 @@ impl App {
         if self.demo {
             ui::perf::demo_traffic(&mut net);
         }
-        self.perf
-            .frame(paced.as_secs_f32().min(0.1) * 1000.0, net, &self.last_render, &self.scene.stats);
+        self.perf.frame(paced.as_secs_f32().min(0.1) * 1000.0, net);
         self.frame_profile.lap(Lap::Tail);
         self.end_profile_frame(w, h);
         // before the deep profile, which takes the frame's upload bytes
         self.crash_frame();
         self.end_deep_profile(&gfx.renderer);
-        self.monitor_frame(&gfx.renderer);
         self.crash_state(&gfx.renderer, &gfx.window);
         self.gpu_stall_frame(&gfx.renderer);
         self.gfx = Some(gfx);
@@ -17119,8 +17106,6 @@ impl App {
     /// AURORA_PROFILE: the frame's share of the lines written every 10 s
     /// (deep_profile.rs), and what only their end reads.
     fn end_deep_profile(&mut self, renderer: &aurora_render::Renderer) {
-        self.monitor_feed.upload_bytes = self.scene.textures.stats.uploaded_bytes_frame;
-        // (the probes are read once a second for the resource monitor too)
         let in_world = self.in_world();
         if !self.deep_profile.tick(in_world.then_some(&self.camera)) {
             return;
@@ -17796,12 +17781,6 @@ impl App {
             }
             BarAction::ReleaseKeys => self.release_keys(),
             BarAction::MoveLockOptions => ui::widgets::open_floater(&self.egui_ctx, ui::movelock::WINDOW, &mut self.movelock_ui.open),
-            BarAction::NetworkGraph => {
-                ui::widgets::open_floater(&self.egui_ctx, "perf", &mut self.panels.perf);
-                ui::perf::show_network(&self.egui_ctx);
-                self.egui_ctx
-                    .move_to_top(egui::LayerId::new(egui::Order::Middle, egui::Id::unique("perf")));
-            }
             BarAction::CustomizeBars => ui::widgets::open_floater(&self.egui_ctx, ui::toolbar::EDITOR_WINDOW, &mut self.toolbar_ui.open),
             BarAction::StopAnimations => self.stop_current_animations(),
             BarAction::ResyncAnimations => self.scene.resync_animations(Instant::now()),
@@ -22808,14 +22787,17 @@ impl App {
                 }
                 t = self.ui_parts.lap(Part::UiMaps, t);
                 let mut open = self.panels.perf;
-                self.monitor.autotune = self.autotune_view();
-                let view = ui::perf::PerfView {
-                    data: &self.perf,
-                    gpu: &renderer.info,
+                let requests = {
+                    let view = ui::perf::PerfView {
+                        data: &self.perf,
+                        autotune: &self.autotune_view(),
+                    };
+                    ui::perf::show(&ctx, &p, &view, &mut open)
                 };
-                let monitor_actions = ui::perf::show(&ctx, &p, &view, &mut self.monitor, &mut open);
                 self.panels.perf = open;
-                self.monitor_actions(monitor_actions);
+                for request in requests {
+                    self.autotune_request(request);
+                }
                 self.dev_toolbox_window(&ctx, &p, renderer);
                 self.outside_windows(&ctx, &p);
                 self.rlva_selftest_window(&ctx, &p);
@@ -23706,29 +23688,10 @@ impl ApplicationHandler for App {
                     .load_texture(format!("demo-favorite-{id}"), image, egui::TextureOptions::LINEAR);
                 self.ui_images.insert(id, t);
             }
-            // AURORA_DEMO_PERF=compact|full|network|monitor-<section>: the
-            // performance window in that view (full: the resource monitor's
-            // overview; network or monitor-<section>: that section of it)
-            // a minute of synthetic traffic for the network's graphs
+            // AURORA_DEMO_PERF=1: the Performance window; a minute of synthetic
+            // traffic for the network's graphs
             self.perf.demo_history();
-            if let Ok(v) = std::env::var("AURORA_DEMO_PERF") {
-                self.panels.perf = true;
-                let v = v.trim();
-                if v == "network" {
-                    ui::perf::show_network(&self.egui_ctx);
-                } else if v == "monitor-scene-objects" {
-                    ui::perf::set_full(&self.egui_ctx, true);
-                    self.monitor.show_scene_objects();
-                } else if v == "monitor-scene-worn" || v == "monitor-scene-huds" {
-                    ui::perf::set_full(&self.egui_ctx, true);
-                    self.monitor.show_scene_worn(v.ends_with("huds"));
-                } else if let Some(tab) = v.strip_prefix("monitor-").and_then(ui::monitor::Tab::from_key) {
-                    ui::perf::set_full(&self.egui_ctx, true);
-                    ui::monitor::demo_tab(&self.egui_ctx, tab);
-                } else {
-                    ui::perf::set_full(&self.egui_ctx, v != "compact");
-                }
-            }
+            self.panels.perf |= std::env::var_os("AURORA_DEMO_PERF").is_some();
             // AURORA_DEMO_AUTOTUNE=1|slow|once: the target frame rate
             // running, on a simulated heavy scene with slow and once
             // (app/autotune.rs)
@@ -26481,8 +26444,7 @@ impl ApplicationHandler for App {
                 }
                 self.settings.show_huds = mode != "hidden";
                 self.panels.inventory = false;
-                // (kept with AURORA_DEMO_PERF: its Scene › HUDs lists these)
-                self.panels.perf &= std::env::var_os("AURORA_DEMO_PERF").is_some();
+                self.panels.perf = false;
                 self.panels.chat = false;
                 self.panels.appearance = false;
                 self.panels.settings = false;

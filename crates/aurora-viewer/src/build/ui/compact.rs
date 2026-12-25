@@ -172,20 +172,6 @@ fn icon_button_glyph(
     .inner
 }
 
-pub fn heading(ui: &mut egui::Ui, p: &Palette, icon: &str, title: &str, actions: impl FnOnce(&mut egui::Ui)) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 9.0;
-        let (rect, _) = ui.allocate_exact_size(Vec2::splat(17.0), egui::Sense::hover());
-        glyph(ui, rect, icon, p.violet_light);
-        ui.label(RichText::new(title).size(common::TITLE).strong().color(p.ink));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            actions(ui);
-        });
-    });
-    ui.add_space(10.0);
-}
-
 pub(super) fn selection_summary(p: &Palette, tool: &BuildTool, world: &World) -> egui::text::LayoutJob {
     let roots = tool.roots(world);
     let prims = tool.sel_prims(world);

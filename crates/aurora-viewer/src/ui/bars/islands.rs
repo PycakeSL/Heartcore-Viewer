@@ -209,7 +209,7 @@ pub(super) fn fps_text(fps: f32) -> String {
 
 /// The frame rate the bars show: the frames shown while DLSS frame
 /// generation shows frames (twice the drawn ones at 2×), else the frames
-/// drawn. The Resource monitor keeps counting the frames drawn.
+/// drawn.
 pub(super) fn shown_fps(st: &StatusInfo) -> f32 {
     st.fg_rates.map_or(st.fps, |(shown, _)| shown)
 }
@@ -401,11 +401,11 @@ pub fn top(
         &ctx,
         p,
         icons,
+        panels,
         st,
         media,
         sys_rect,
         readouts_hovered && !audio_ui.panel_open,
-        &mut action,
     );
     area(&ctx, p, "account", acc_rect, |ui| account(ui, p, st, acc_rect, &mut action));
     area(&ctx, p, "menu", menu_rect, |ui| {
@@ -927,7 +927,6 @@ pub(super) fn system_parts(
                     crate::ui::perf::paint_fg_tag(ui, p, tag, tag_rect, color);
                 }
                 if fps.clicked() {
-                    crate::ui::perf::place_under(ui.ctx(), island);
                     crate::ui::widgets::toggle_floater(ui.ctx(), "perf", &mut panels.perf);
                 }
                 if ui.is_enabled() {
@@ -940,8 +939,7 @@ pub(super) fn system_parts(
             }
             Item::Net => {
                 if traffic(ui, p, icons, st, rect).clicked() {
-                    crate::ui::perf::place_under(ui.ctx(), island);
-                    *action = BarAction::NetworkGraph;
+                    crate::ui::widgets::toggle_floater(ui.ctx(), "perf", &mut panels.perf);
                 }
             }
             Item::Media => {
@@ -981,7 +979,7 @@ pub(super) fn system_parts(
         .is_some_and(|pos| {
             !back.secondary_clicked() && island.contains(pos) && crate::ui::bar_scale::layer_at(&ctx, pos) == Some(ui.layer_id())
         });
-    menu::context_menu_also(&back, p, on_button, |ui| system_menu(ui, p, panels, st, island, action));
+    menu::context_menu_also(&back, p, on_button, |ui| system_menu(ui, p, panels, st, action));
     // the demo cannot right-click: the same menu where the pointer would be
     if only.is_none_or(|item| item == Item::Clock)
         && super::demo::get().open == Some(super::demo::Open::System)
@@ -991,19 +989,12 @@ pub(super) fn system_parts(
         let mut open = ctx.data(|d| d.get_temp::<bool>(id)).unwrap_or(true);
         // under the island at its right end, as the mockup draws it
         let at = Pos2::new(island.right() - 270.0, island.bottom() + MARGIN);
-        menu::popup_at(&ctx, id, at, &mut open, p, |ui| system_menu(ui, p, panels, st, island, action));
+        menu::popup_at(&ctx, id, at, &mut open, p, |ui| system_menu(ui, p, panels, st, action));
         ctx.data_mut(|d| d.insert_temp(id, open));
     }
-    // the demo cannot click: Performance opened from the island at frame
-    // 300, by its frame rate or its network
-    let demo = super::demo::get().perf;
-    if demo.is_some() && ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT) == 300 && !panels.perf {
-        crate::ui::perf::place_under(&ctx, island);
-        if demo == Some(super::demo::Perf::Network) {
-            *action = BarAction::NetworkGraph;
-        } else {
-            panels.perf = true;
-        }
+    // the demo cannot click: Performance opened at frame 300
+    if super::demo::get().perf && ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT) == 300 && !panels.perf {
+        panels.perf = true;
     }
     // gone under a menu or the volume panel
     let hovered = !fps_hovered && readouts_zone.is_positive() && ui.rect_contains_pointer(readouts_zone);
@@ -1048,14 +1039,14 @@ fn traffic(ui: &mut egui::Ui, p: &Palette, icons: &Icons, st: &StatusInfo, rect:
 /// (FSShowCurrencyBalanceInStatusbar) included, so a hidden balance comes
 /// back from a right click on the clock or the latency beside where it was,
 /// not only from the online status picture's menus.
-fn system_menu(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusInfo, island: Rect, action: &mut BarAction) {
+fn system_menu(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusInfo, action: &mut BarAction) {
     // Split controls expose their own functional properties; the old aggregate's
     // cross-field visibility choices belong to interface customization instead.
     if let Some(target) = crate::ui::toolbar::native_context::target(ui.ctx())
         && target != "bar_system"
     {
         match target.as_str() {
-            "bar_fps" => graphics_menu(ui, p, panels, st, island, action),
+            "bar_fps" => graphics_menu(ui, p, panels, st, action),
             "bar_clock" => clock_menu(ui, p, st, action),
             _ => {}
         }
@@ -1067,7 +1058,7 @@ fn system_menu(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusI
         }
         return;
     }
-    graphics_menu(ui, p, panels, st, island, action);
+    graphics_menu(ui, p, panels, st, action);
     menu::separator(ui, p);
     menu::section(ui, p, aurora_i18n::tr!("ui-bars-show-in-island"));
     let s = st.system_island;
@@ -1138,17 +1129,12 @@ fn readout_target(command: &str) -> bool {
     matches!(command, "bar_clock" | "bar_ping" | "bar_fps" | "bar_network")
 }
 
-fn graphics_menu(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusInfo, island: Rect, action: &mut BarAction) {
+fn graphics_menu(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusInfo, action: &mut BarAction) {
     use crate::camera::CameraPreset;
     menu::submenu(ui, p, "photo-filled", aurora_i18n::tr!("ui-bars-graphics-presets"), true, |ui| {
         super::graphics::choices(ui, p, st, action);
         if menu::item(ui, p, "gauge-filled", aurora_i18n::tr!("ui-bars-performance-window")) {
-            crate::ui::perf::place_under(ui.ctx(), island);
             crate::ui::widgets::open_floater(ui.ctx(), "perf", &mut panels.perf);
-        }
-        if menu::item(ui, p, "chart-area-line-filled", aurora_i18n::tr!("ui-bars-network-window")) {
-            crate::ui::perf::place_under(ui.ctx(), island);
-            *action = BarAction::NetworkGraph;
         }
     });
     menu::submenu(ui, p, "camera-filled", aurora_i18n::tr!("ui-bars-camera-presets"), true, |ui| {
@@ -1208,18 +1194,17 @@ const TIP_CURVE: f32 = 28.0;
 /// and bandwidth with the network's last minute (`perf::net_curve`, the
 /// Performance window's data), parcel music, what the clicks do. It shows
 /// after egui's tooltip delay over the readouts and stays while the
-/// pointer goes down into it, whose network row opens Performance on its
-/// Network section; a menu or the volume panel closes it.
+/// pointer goes down into it, whose network row opens Performance; a menu or the volume panel closes it.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn system_tip(
     ctx: &egui::Context,
     p: &Palette,
     icons: &Icons,
+    panels: &mut Panels,
     st: &StatusInfo,
     media: crate::ui::audio::MediaState,
     island: Rect,
     hovered: bool,
-    action: &mut BarAction,
 ) {
     let id = Id::unique("bars_system_tip");
     let (open_id, since_id) = (id.with("open"), id.with("since"));
@@ -1285,21 +1270,13 @@ pub(super) fn system_tip(
                 .show(ui, |ui| {
                     ui.spacing_mut().item_spacing = Vec2::ZERO;
                     ui.set_width(TIP_W - 2.0 - 18.0);
-                    tip_body(ui, p, icons, st, media, island, action);
+                    tip_body(ui, p, icons, panels, st, media);
                 });
         });
 }
 
 /// The rows of the system island's tooltip.
-fn tip_body(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    icons: &Icons,
-    st: &StatusInfo,
-    media: crate::ui::audio::MediaState,
-    island: Rect,
-    action: &mut BarAction,
-) {
+fn tip_body(ui: &mut egui::Ui, p: &Palette, icons: &Icons, panels: &mut Panels, st: &StatusInfo, media: crate::ui::audio::MediaState) {
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
@@ -1365,8 +1342,7 @@ fn tip_body(
     let curve = Rect::from_min_size(Pos2::new(rect.left(), row_rect.bottom() + 2.0), Vec2::new(w, TIP_CURVE));
     crate::ui::perf::net_curve(&ui.painter().with_clip_rect(curve.expand(1.0)), p, curve, 2.0, st.perf);
     if resp.clicked() {
-        crate::ui::perf::place_under(ui.ctx(), island);
-        *action = BarAction::NetworkGraph;
+        crate::ui::widgets::open_floater(ui.ctx(), "perf", &mut panels.perf);
     }
 
     let music = ui
@@ -1848,7 +1824,10 @@ pub(crate) mod tests {
             .0;
         });
         out.textures_delta.clear();
-        ctx.data_mut(|data| data.insert_temp(Id::unique("islands_test_shapes"), out.shapes));
+        ctx.data_mut(|data| {
+            data.insert_temp(Id::unique("islands_test_shapes"), out.shapes);
+            data.insert_temp(Id::unique("islands_test_perf"), panels.perf);
+        });
         action
     }
 
@@ -2029,8 +2008,7 @@ pub(crate) mod tests {
 
     /// The detailed tooltip opens after egui's delay over the readouts,
     /// under the island at its right end, stays while the pointer goes down
-    /// into it, and its network row opens Performance on its Network
-    /// section; a right click on the island's buttons opens its menu.
+    /// into it, and its network row opens Performance; a right click on the island's buttons opens its menu.
     #[test]
     fn the_system_tooltip_and_menu_answer_the_pointer() {
         let ctx = egui::Context::default();
@@ -2060,8 +2038,9 @@ pub(crate) mod tests {
         frame_at(&ctx, &st, 0.9, vec![egui::Event::PointerMoved(network)]);
         assert!(open(), "kept while the pointer goes into it");
         frame_at(&ctx, &st, 0.95, vec![press(network, egui::PointerButton::Primary, true)]);
-        let action = frame_at(&ctx, &st, 1.0, vec![press(network, egui::PointerButton::Primary, false)]);
-        assert!(matches!(action, BarAction::NetworkGraph), "the network row opens Performance");
+        frame_at(&ctx, &st, 1.0, vec![press(network, egui::PointerButton::Primary, false)]);
+        let opened = ctx.data(|d| d.get_temp::<bool>(Id::unique("islands_test_perf")));
+        assert_eq!(opened, Some(true), "the network row opens Performance");
         // away: closed
         frame_at(&ctx, &st, 1.1, vec![egui::Event::PointerMoved(Pos2::new(700.0, 500.0))]);
         assert!(!open(), "closed once the pointer left");
@@ -2287,215 +2266,5 @@ pub(crate) mod tests {
             let action = frame_at(&ctx, &st, 0.5, vec![press(at, egui::PointerButton::Primary, false)]);
             assert_eq!(matches!(action, BarAction::SetHome), allowed, "allowed {allowed}");
         }
-    }
-
-    /// One frame of the islands and of Performance (`open`), at `width` ×
-    /// 9/16, the work area under the islands and 60 px above the bottom
-    /// (the dock), at `time`, the pointer's `events`.
-    fn perf_frame(ctx: &egui::Context, width: f32, open: &mut bool, time: f64, events: Vec<egui::Event>) {
-        let p = crate::theme::Theme::default().palette();
-        let icons = Icons::default();
-        let settings = crate::settings::Settings::default();
-        let mut panels = Panels::from_settings(&settings);
-        let mut audio = settings.audio.clone();
-        let mut audio_ui = crate::ui::audio::AudioUi::default();
-        let mut notif = crate::ui::notifications::NotifUi::default();
-        let st = status(true, true);
-        let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(width, width * 9.0 / 16.0));
-        let data = crate::ui::perf::PerfData::default();
-        let gpu = aurora_render::GpuInfo {
-            name: String::new(),
-            backend: String::new(),
-            driver: String::new(),
-            bindless: false,
-            timestamps: false,
-            max_textures: 0,
-            vram_mb: None,
-            dedicated_mb: None,
-            shared_mb: None,
-            integrated: false,
-            vendor_id: 0,
-            max_texture_size: 0,
-            adapters: Vec::new(),
-            notice: None,
-            software: None,
-            vulkan: None,
-            ray_tracing: Default::default(),
-            dlss: Default::default(),
-            dlss_folder: None,
-            metalfx: Default::default(),
-            metalfx_fg: Default::default(),
-            direct_present: false,
-        };
-        let input = egui::RawInput {
-            screen_rect: Some(screen),
-            time: Some(time),
-            events,
-            ..Default::default()
-        };
-        let mut monitor = crate::ui::monitor::Monitor::default();
-        let mut out = ctx.run_ui(input, |ui| {
-            top(
-                ui,
-                &p,
-                &icons,
-                &mut panels,
-                &st,
-                &mut audio,
-                &mut audio_ui,
-                Default::default(),
-                &mut notif,
-                BellState::default(),
-                &mut crate::ui::toolbar::ToolbarUi::default(),
-                &crate::ui::toolbar::ToolbarSettings::default(),
-            );
-            crate::ui::layout::set_work_area(ui.ctx(), work_area(screen, screen.bottom() - 60.0));
-            let view = crate::ui::perf::PerfView { data: &data, gpu: &gpu };
-            crate::ui::perf::show(ui.ctx(), &p, &view, &mut monitor, open);
-        });
-        out.textures_delta.clear();
-    }
-
-    fn perf_rect(ctx: &egui::Context) -> Rect {
-        ctx.memory(|m| m.area_rect(Id::unique("perf"))).expect("the Performance window")
-    }
-
-    /// Performance opened from the system island: its full view (the
-    /// resource monitor) stands 8 px under the island, its right edge on
-    /// the island's (within half a pixel), at its own size and within the
-    /// work area, at the three widths; its edges resize it both ways. The
-    /// compact view keeps its own width and place.
-    #[test]
-    fn performance_opens_under_the_system_island() {
-        for width in [1280.0, 1536.0, 1920.0] {
-            let ctx = egui::Context::default();
-            let mut open = false;
-            let mut t = 0.0;
-            let mut frame = |ctx: &egui::Context, open: &mut bool, events: Vec<egui::Event>| {
-                t += 0.05;
-                perf_frame(ctx, width, open, t, events);
-            };
-            frame(&ctx, &mut open, vec![]);
-            frame(&ctx, &mut open, vec![]);
-            let island = system_rect(&ctx);
-            let work = crate::ui::layout::work_area(&ctx);
-
-            // full, the window's first opening: under the island
-            crate::ui::perf::set_full(&ctx, true);
-            crate::ui::perf::place_under(&ctx, island);
-            open = true;
-            for _ in 0..4 {
-                frame(&ctx, &mut open, vec![]);
-            }
-            let full = perf_rect(&ctx);
-            let case = format!("{width}: {full:?} under {island:?}");
-            assert!((full.right() - island.right()).abs() <= 0.5, "{case}");
-            assert!((full.top() - (island.bottom() + MARGIN)).abs() <= 0.5, "{case}");
-            assert!(full.bottom() <= work.bottom() + 0.5, "{case}: within the work area {work:?}");
-            assert!(full.width() <= work.width() + 0.5, "{case}: within the work area {work:?}");
-            assert!(full.width() >= crate::ui::monitor::MIN_SIZE.x.min(work.width()) - 0.5, "{case}");
-
-            let drag = |ctx: &egui::Context,
-                        open: &mut bool,
-                        from: Pos2,
-                        by: Vec2,
-                        frame: &mut dyn FnMut(&egui::Context, &mut bool, Vec<egui::Event>)| {
-                frame(ctx, open, vec![egui::Event::PointerMoved(from)]);
-                frame(ctx, open, vec![press(from, egui::PointerButton::Primary, true)]);
-                for k in 1..=4 {
-                    frame(ctx, open, vec![egui::Event::PointerMoved(from + by * k as f32 / 4.0)]);
-                }
-                frame(ctx, open, vec![press(from + by, egui::PointerButton::Primary, false)]);
-                frame(ctx, open, vec![]);
-            };
-            // the left side resizes it, as the bottom does
-            drag(
-                &ctx,
-                &mut open,
-                Pos2::new(full.left() + 1.0, full.center().y),
-                Vec2::new(60.0, 0.0),
-                &mut frame,
-            );
-            let narrower = perf_rect(&ctx);
-            assert!(
-                narrower.width() < full.width() - 30.0,
-                "{width}: the left side resizes it, {narrower:?}"
-            );
-            drag(
-                &ctx,
-                &mut open,
-                Pos2::new(narrower.center().x, narrower.bottom() - 1.0),
-                Vec2::new(0.0, -80.0),
-                &mut frame,
-            );
-            let shorter = perf_rect(&ctx);
-            assert!(
-                shorter.height() < narrower.height() - 40.0,
-                "{width}: the bottom resizes it, {shorter:?}"
-            );
-            assert!(shorter.bottom() <= work.bottom() + 0.5, "{width}: {shorter:?} within {work:?}");
-
-            // compact: its own width, wherever it stands
-            open = false;
-            frame(&ctx, &mut open, vec![]);
-            crate::ui::perf::set_full(&ctx, false);
-            crate::ui::perf::place_under(&ctx, island);
-            open = true;
-            for _ in 0..3 {
-                frame(&ctx, &mut open, vec![]);
-            }
-            let compact = perf_rect(&ctx);
-            assert_eq!(
-                compact.width(),
-                crate::ui::perf::COMPACT_W + crate::ui::perf::SIDES,
-                "{width}: compact"
-            );
-            assert!(
-                (compact.right() - island.right()).abs() > 0.5,
-                "{width}: the compact view stands where it stood"
-            );
-        }
-    }
-
-    /// The full view by default; a network opening (the tooltip's network
-    /// row, the traffic indicator, "Network graph…") shows it for itself
-    /// alone when the compact view was chosen, and the choice saved stays
-    /// as it was.
-    #[test]
-    fn a_network_opening_does_not_change_the_view_chosen() {
-        let ctx = egui::Context::default();
-        let mut open = false;
-        let mut t = 0.0;
-        let mut frame = |ctx: &egui::Context, open: &mut bool| {
-            t += 0.05;
-            perf_frame(ctx, 1536.0, open, t, vec![]);
-        };
-        frame(&ctx, &mut open);
-        frame(&ctx, &mut open);
-        let island = system_rect(&ctx);
-        let compact_w = crate::ui::perf::COMPACT_W + crate::ui::perf::SIDES;
-        let saved = |ctx: &egui::Context| ctx.data_mut(|d| d.get_persisted::<bool>(Id::unique(("perf", "monitor"))));
-        // nothing chosen: the full view
-        assert!(crate::ui::perf::is_full(&ctx), "the full view by default");
-        // the compact view chosen, then a network opening: full, this time
-        crate::ui::perf::set_full(&ctx, false);
-        crate::ui::perf::place_under(&ctx, island);
-        crate::ui::perf::show_network(&ctx);
-        open = true;
-        for _ in 0..3 {
-            frame(&ctx, &mut open);
-        }
-        assert!(perf_rect(&ctx).width() > compact_w + 100.0, "the full view for the network");
-        // closed during that full view
-        open = false;
-        frame(&ctx, &mut open);
-        assert_eq!(saved(&ctx), Some(false), "the network opening kept the compact view chosen");
-        // the frame rate's click: compact
-        crate::ui::perf::place_under(&ctx, island);
-        open = true;
-        for _ in 0..3 {
-            frame(&ctx, &mut open);
-        }
-        assert_eq!(perf_rect(&ctx).width(), compact_w, "the frame rate opens the compact view");
     }
 }

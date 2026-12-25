@@ -59,7 +59,6 @@ pub(crate) fn write_versioned(path: &Path, data: &[u8]) -> std::io::Result<[u8; 
 pub(crate) fn read_versioned(path: &Path) -> std::io::Result<(Vec<u8>, [u8; 32])> {
     use sha2::{Digest, Sha256};
     let file = std::fs::read(path)?;
-    crate::disk_io::read(origin_of(path), file.len());
     let version = Sha256::digest(&file).into();
     Ok((key().open(file)?, version))
 }
@@ -200,19 +199,18 @@ pub fn write_plain(path: impl AsRef<Path>, data: &[u8]) -> std::io::Result<()> {
 pub fn write_streamed(path: impl AsRef<Path>, data: &[u8]) -> std::io::Result<()> {
     let path = path.as_ref();
     crate::atomic_file::publish_from(path, |file| key().seal_to(data, file))?;
-    written(path, aurora_assets::sealed::sealed_len(data.len() as u64) as usize);
+    written(aurora_assets::sealed::sealed_len(data.len() as u64) as usize);
     Ok(())
 }
 
 fn publish(path: &Path, file: &[u8]) -> std::io::Result<()> {
     crate::atomic_file::publish(path, file)?;
-    written(path, file.len());
+    written(file.len());
     Ok(())
 }
 
-fn written(path: &Path, len: usize) {
+fn written(len: usize) {
     WRITTEN.fetch_add(len as u64, Ordering::Relaxed);
-    crate::disk_io::written(origin_of(path), len);
 }
 
 /// Whether a file not in the store format reads as it is. Only in the
@@ -261,7 +259,6 @@ pub fn read(path: impl AsRef<Path>) -> std::io::Result<Vec<u8>> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound && RENAMES.now(path.as_ref()) => std::fs::read(path.as_ref())?,
         d => d?,
     };
-    crate::disk_io::read(origin_of(path.as_ref()), d.len());
     open(d, plain_files_read())
 }
 
@@ -360,7 +357,6 @@ pub fn read_touch_if(path: &Path, accept: impl FnOnce(&[u8]) -> bool) -> std::io
     let mut file = open_recent(path)?;
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes)?;
-    crate::disk_io::read(origin_of(path), bytes.len());
     let data = open(bytes, plain_files_read())?;
     if !accept(&data) {
         return Err(std::io::ErrorKind::InvalidData.into());
@@ -526,21 +522,6 @@ pub fn rename_to_keyed_names(root: PathBuf) {
     });
 }
 
-/// What a cache file holds, by the folder it is in (the disk statistics).
-pub fn origin_of(path: &Path) -> crate::disk_io::Origin {
-    use crate::disk_io::Origin;
-    for part in path.components().rev().skip(1) {
-        match part.as_os_str().to_str() {
-            Some("tex" | "mat") => return Origin::Textures,
-            Some("mesh") => return Origin::Meshes,
-            Some("objects") => return Origin::Objects,
-            Some("inventory") => return Origin::Inventory,
-            _ => {}
-        }
-    }
-    Origin::Other
-}
-
 /// Mark a validated partial read as recently used (LRU eviction uses mtime).
 pub fn touch_reader(file: aurora_assets::sealed::Reader<std::fs::File>) {
     let _ = file.into_inner().set_modified(SystemTime::now());
@@ -554,10 +535,6 @@ enum Cmd {
 pub struct DiskCache {
     limit: Arc<AtomicU64>,
     usage: Arc<AtomicU64>,
-    /// Bytes of each folder of [`DIRS`] at the last walk.
-    by_dir: Arc<[AtomicU64; DIRS.len()]>,
-    /// The last eviction: when, files removed, bytes freed.
-    last_trim: Arc<parking_lot::Mutex<Option<(SystemTime, usize, u64)>>>,
     clearing: Arc<AtomicBool>,
     tx: crossbeam_channel::Sender<Cmd>,
 }
@@ -634,12 +611,6 @@ fn dir_index(root: &Path, path: &Path) -> Option<usize> {
     DIRS.iter().position(|d| first.as_os_str() == *d)
 }
 
-fn store_sizes(by_dir: &[AtomicU64; DIRS.len()], sizes: &[u64; DIRS.len()]) {
-    for (a, v) in by_dir.iter().zip(sizes) {
-        a.store(*v, Ordering::Relaxed);
-    }
-}
-
 impl DiskCache {
     pub fn new(root: PathBuf, limit_mb: u32) -> DiskCache {
         for d in DIRS {
@@ -647,13 +618,12 @@ impl DiskCache {
         }
         let limit = Arc::new(AtomicU64::new(limit_mb as u64 * 1024 * 1024));
         let usage = Arc::new(AtomicU64::new(0));
-        let by_dir: Arc<[AtomicU64; DIRS.len()]> = Arc::new(std::array::from_fn(|_| AtomicU64::new(0)));
-        let last_trim = Arc::new(parking_lot::Mutex::new(None));
         let clearing = Arc::new(AtomicBool::new(false));
         let (tx, rx) = crossbeam_channel::unbounded::<Cmd>();
         {
             let (root, limit, usage, clearing) = (root.clone(), limit.clone(), usage.clone(), clearing.clone());
-            let (by_dir, last_trim) = (by_dir.clone(), last_trim.clone());
+            // the bytes of each folder of [`DIRS`] at the last walk
+            let mut by_dir = [0u64; DIRS.len()];
             let mut last_walk = Instant::now();
             let _ = std::thread::Builder::new().name("aurora-cache".into()).spawn(move || {
                 loop {
@@ -673,10 +643,7 @@ impl DiskCache {
                             let estimate = usage.load(Ordering::Relaxed) + WRITTEN.swap(0, Ordering::Relaxed);
                             usage.store(estimate, Ordering::Relaxed);
                             // (the folders kept apart count apart)
-                            let apart_bytes: u64 = (0..DIRS.len())
-                                .filter(|&i| apart(i).is_some())
-                                .map(|i| by_dir[i].load(Ordering::Relaxed))
-                                .sum();
+                            let apart_bytes: u64 = (0..DIRS.len()).filter(|&i| apart(i).is_some()).map(|i| by_dir[i]).sum();
                             if estimate <= limit.load(Ordering::Relaxed) + apart_bytes && last_walk.elapsed() < Duration::from_secs(1800) {
                                 continue;
                             }
@@ -695,7 +662,7 @@ impl DiskCache {
                             log::info!("cache cleared ({} MB)", freed / (1024 * 1024));
                             let (files, sizes) = scan(&root);
                             usage.store(files.iter().map(|f| f.1).sum(), Ordering::Relaxed);
-                            store_sizes(&by_dir, &sizes);
+                            by_dir = sizes;
                             clearing.store(false, Ordering::Release);
                         }
                         Cmd::Trim => {
@@ -707,7 +674,6 @@ impl DiskCache {
                             files.sort_by_key(|f| f.2);
                             let gone = evictions(&root, &files, limit.load(Ordering::Relaxed));
                             if !gone.is_empty() {
-                                let before = total;
                                 let mut removed = 0usize;
                                 for i in gone {
                                     let (path, len, _) = &files[i];
@@ -720,10 +686,9 @@ impl DiskCache {
                                     }
                                 }
                                 log::info!("cache trimmed: {removed} files evicted, {} MB used", total / (1024 * 1024));
-                                *last_trim.lock() = Some((SystemTime::now(), removed, before - total));
                             }
                             usage.store(total, Ordering::Relaxed);
-                            store_sizes(&by_dir, &sizes);
+                            by_dir = sizes;
                         }
                     }
                 }
@@ -732,8 +697,6 @@ impl DiskCache {
         let cache = DiskCache {
             limit,
             usage,
-            by_dir,
-            last_trim,
             clearing,
             tx,
         };
@@ -766,23 +729,6 @@ impl DiskCache {
     /// Last measured size in bytes.
     pub fn usage(&self) -> u64 {
         self.usage.load(Ordering::Relaxed)
-    }
-
-    /// The size limit (bytes).
-    pub fn limit(&self) -> u64 {
-        self.limit.load(Ordering::Relaxed)
-    }
-
-    /// Bytes of each folder of [`DIRS`] at the last walk (the files
-    /// written since are only in [`DiskCache::usage`]).
-    pub fn usage_by_dir(&self) -> [u64; DIRS.len()] {
-        std::array::from_fn(|i| self.by_dir[i].load(Ordering::Relaxed))
-    }
-
-    /// The last eviction of this session: when, files removed, bytes
-    /// freed.
-    pub fn last_trim(&self) -> Option<(SystemTime, usize, u64)> {
-        *self.last_trim.lock()
     }
 }
 
@@ -833,20 +779,6 @@ mod tests {
         drop(rx);
         writer.write(PathBuf::new(), vec![0]);
         assert_eq!(writer.queued.load(Ordering::Relaxed), 0);
-    }
-
-    #[test]
-    fn files_count_under_their_folder() {
-        use crate::disk_io::Origin;
-        let root = Path::new("cache");
-        assert_eq!(origin_of(&root.join("tex").join("ab").join("x.j2c")), Origin::Textures);
-        assert_eq!(origin_of(&root.join("mesh").join("x")), Origin::Meshes);
-        assert_eq!(origin_of(&root.join("inventory").join("x.inv")), Origin::Inventory);
-        assert_eq!(origin_of(&root.join("anim").join("x")), Origin::Other);
-        assert_eq!(origin_of(&root.join("sound").join("x.ogg")), Origin::Other);
-        assert_eq!(origin_of(&root.join("settings").join("x.settings")), Origin::Other);
-        // a file named like a folder is not one
-        assert_eq!(origin_of(&root.join("tex")), Origin::Other);
     }
 
     #[test]
@@ -1022,17 +954,13 @@ mod tests {
             std::fs::File::options().append(true).open(&p).unwrap().set_modified(t).unwrap();
         }
         cache.trim();
-        let at = |d: &str| DIRS.iter().position(|x| *x == d).unwrap();
-        let want =
-            |by_dir: [u64; DIRS.len()]| by_dir[at("sound")] == 0 && by_dir[at("tex")] == 800 * 1024 && by_dir[at("settings")] == 10 * 1024;
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        while !want(cache.usage_by_dir()) && std::time::Instant::now() < deadline {
+        while cache.usage() != 810 * 1024 && std::time::Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(20));
         }
         assert!(!root.join("sound").join("old.ogg").exists(), "least recently used sound evicted");
         assert!(root.join("tex").join("a").exists() && root.join("tex").join("b").exists());
         assert!(root.join("settings").join("x.settings").exists());
-        assert!(want(cache.usage_by_dir()), "counted by folder: {:?}", cache.usage_by_dir());
         assert_eq!(cache.usage(), 810 * 1024);
         let _ = std::fs::remove_dir_all(&root);
     }

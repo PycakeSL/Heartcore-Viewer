@@ -370,18 +370,7 @@ impl App {
                 Some(TargetObject::Object(object)) => self.inspect_object(object),
                 None => self.world.system_message(tr!("dev-toolbox-no-target")),
             },
-            "N1" => {
-                crate::ui::widgets::open_floater(&ctx, "perf", &mut self.panels.perf);
-                crate::ui::perf::show_network(&ctx);
-            }
-            "P1" => {
-                crate::ui::perf::set_full(&ctx, false);
-                crate::ui::widgets::open_floater(&ctx, "perf", &mut self.panels.perf);
-            }
-            "P2" => {
-                crate::ui::perf::set_full(&ctx, true);
-                crate::ui::widgets::open_floater(&ctx, "perf", &mut self.panels.perf);
-            }
+            "P1" => crate::ui::widgets::open_floater(&ctx, "perf", &mut self.panels.perf),
             super::rlva_selftest::TOOL => self.request_rlva_selftest(),
             _ => {}
         }
@@ -595,11 +584,6 @@ impl App {
         let used_mb = renderer.textures.page_bytes() / (1024 * 1024);
         let target_mb = self.scene.textures.stats.target_bytes / (1024 * 1024);
         live.insert("N3", format!("{used_mb} / {target_mb} MB"));
-        let loss = crate::net_profile::loss_percent(&self.net_profile.last);
-        live.insert(
-            "N1",
-            format!("{:.0} kB/s · {loss:.0} %", (self.perf.net_rate.2 + self.perf.net_rate.3) / 8.0),
-        );
         let worst = self.perf.frame_ms.iter().copied().fold(0.0f32, f32::max);
         live.insert(
             "P1",

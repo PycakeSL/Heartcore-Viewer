@@ -1,5 +1,5 @@
-//! What the system knows of the process (AURORA_PROFILE and the resource
-//! monitor, Windows, Linux and macOS):
+//! What the system knows of the process (AURORA_PROFILE, the crash reports
+//! and the viewer statistics; Windows, Linux and macOS):
 //! its memory, and the CPU time of each of its threads, gathered by group
 //! of threads (the decode pool, the frame workers, the network runtime…).
 //! Linux reads it from `/proc` ([`proc_text`] parses it, on every system for
@@ -17,7 +17,7 @@ pub mod cores;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
-use macos::{child_times, process_trees, read_threads};
+use macos::read_threads;
 
 /// Time covered by one `cpu summary` line.
 const PERIOD: Duration = Duration::from_secs(10);
@@ -287,7 +287,7 @@ fn read_threads() -> (Vec<ThreadTime>, u64) {
             continue;
         };
         // the scheduler's own count is in nanoseconds; the ticks of `stat`
-        // (10 ms) are too coarse for half a second, and only a fallback
+        // (10 ms) are coarser, and only a fallback
         let cycles = std::fs::read_to_string(path.join("schedstat"))
             .ok()
             .and_then(|t| proc_text::parse_schedstat(&t))
@@ -306,13 +306,13 @@ fn read_threads() -> (Vec<ThreadTime>, u64) {
 #[cfg(target_os = "linux")]
 fn system_times() -> Option<(u64, u64)> {
     let text = std::fs::read_to_string("/proc/stat").ok()?;
-    proc_text::parse_proc_stat(&text).map(|(machine, _)| machine)
+    proc_text::parse_proc_stat(&text)
 }
 
 /// The machine's (idle, total) times, in clock ticks.
 #[cfg(target_os = "macos")]
 fn system_times() -> Option<(u64, u64)> {
-    macos::cpu_ticks().map(|(machine, _)| machine)
+    macos::cpu_ticks()
 }
 
 /// Clock ticks of a second, the unit of `/proc`'s CPU times.
@@ -456,483 +456,6 @@ pub fn start(main: u32) {
     let _ = main;
 }
 
-// ------------------------------------------------------- resource monitor
-
-/// One group of threads over the last half second (resource monitor).
-#[derive(Debug, Clone, PartialEq)]
-pub struct GroupLoad {
-    pub group: String,
-    pub threads: usize,
-    /// Share of one core (%), all its threads together.
-    pub percent: f32,
-    /// Share of one core of its busiest thread (%).
-    pub busiest: f32,
-    /// Scheduling priority of its threads (`THREAD_PRIORITY_*`), when read.
-    pub priority: Option<i32>,
-}
-
-/// A process the viewer started (a media plugin, with the processes it
-/// started in turn: a web page's renderers) over the last half second.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct ChildLoad {
-    pub pid: u32,
-    /// Share of one core (%).
-    pub percent: f32,
-    pub working_set: u64,
-}
-
-/// What the system says of the process and the machine, every half second
-/// while the resource monitor is open.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct CpuSnapshot {
-    /// Logical cores of the machine.
-    pub cores: usize,
-    /// The process, as a share of the whole machine (%).
-    pub process: f32,
-    /// The machine's whole load (%), every process together.
-    pub machine: Option<f32>,
-    /// Load of each logical core (%), when the system's counters answer.
-    pub per_core: Vec<f32>,
-    /// Groups of threads, the busiest first.
-    pub groups: Vec<GroupLoad>,
-    pub children: Vec<ChildLoad>,
-}
-
-/// How often the monitor's sampler reads the system.
-pub const LIVE_PERIOD: Duration = Duration::from_millis(500);
-
-struct Live {
-    wanted: std::sync::atomic::AtomicBool,
-    main: std::sync::atomic::AtomicU32,
-    children: parking_lot::Mutex<Vec<u32>>,
-    last: parking_lot::Mutex<Option<CpuSnapshot>>,
-}
-
-static LIVE: Live = Live {
-    wanted: std::sync::atomic::AtomicBool::new(false),
-    main: std::sync::atomic::AtomicU32::new(0),
-    children: parking_lot::Mutex::new(Vec::new()),
-    last: parking_lot::Mutex::new(None),
-};
-
-/// Samples the system every half second while `on` (the resource monitor
-/// is open; `main` is the main thread's id), on a thread of its own started
-/// the first time: listing the threads costs a few milliseconds the frame
-/// must not pay. Off, the thread sleeps and the last snapshot is dropped.
-pub fn set_live(on: bool, main: u32) {
-    use std::sync::atomic::Ordering::Relaxed;
-    LIVE.main.store(main, Relaxed);
-    if LIVE.wanted.swap(on, Relaxed) == on {
-        return;
-    }
-    if !on {
-        *LIVE.last.lock() = None;
-        return;
-    }
-    static STARTED: std::sync::Once = std::sync::Once::new();
-    STARTED.call_once(|| {
-        let spawned = std::thread::Builder::new().name("aurora-monitor".into()).spawn(live_loop);
-        if let Err(e) = spawned {
-            log::warn!("resource monitor sampler not started: {e}");
-        }
-    });
-}
-
-/// The processes whose load the sampler reads besides the viewer's (the
-/// media plugins).
-pub fn watch_children(pids: Vec<u32>) {
-    let mut c = LIVE.children.lock();
-    if *c != pids {
-        *c = pids;
-    }
-}
-
-/// The last snapshot (None before the first one, or while off).
-pub fn live_snapshot() -> Option<CpuSnapshot> {
-    LIVE.last.lock().clone()
-}
-
-fn live_loop() {
-    use std::sync::atomic::Ordering::Relaxed;
-    let mut sampler = Sampler::default();
-    loop {
-        std::thread::sleep(LIVE_PERIOD);
-        if !LIVE.wanted.load(Relaxed) {
-            sampler = Sampler::default();
-            continue;
-        }
-        let children = LIVE.children.lock().clone();
-        if let Some(snapshot) = sampler.sample(LIVE.main.load(Relaxed), &children) {
-            *LIVE.last.lock() = Some(snapshot);
-        }
-    }
-}
-
-/// The readings of the previous sample, to turn counters into loads.
-#[derive(Default)]
-struct Sampler {
-    at: Option<Instant>,
-    threads: HashMap<u32, u64>,
-    process: u64,
-    system: Option<(u64, u64)>,
-    /// Processes of the watched trees: pid → CPU time (100 ns).
-    children: HashMap<u32, u64>,
-    #[cfg(windows)]
-    cores: Option<CoreCounters>,
-    /// Each core's (idle, total) ticks at the previous sample.
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    cores: Vec<(u64, u64)>,
-}
-
-impl Sampler {
-    /// The machine's (idle, total) times and each core's load since the
-    /// last call.
-    #[cfg(windows)]
-    fn system_and_cores(&mut self) -> (Option<(u64, u64)>, Vec<f32>) {
-        let system = system_times();
-        (system, self.cores.get_or_insert_with(CoreCounters::open).read())
-    }
-
-    #[cfg(target_os = "linux")]
-    fn system_and_cores(&mut self) -> (Option<(u64, u64)>, Vec<f32>) {
-        let Some((system, cores)) = std::fs::read_to_string("/proc/stat")
-            .ok()
-            .and_then(|t| proc_text::parse_proc_stat(&t))
-        else {
-            return (None, Vec::new());
-        };
-        let loads = proc_text::core_loads(&self.cores, &cores);
-        self.cores = cores;
-        (Some(system), loads)
-    }
-
-    #[cfg(target_os = "macos")]
-    fn system_and_cores(&mut self) -> (Option<(u64, u64)>, Vec<f32>) {
-        let Some((system, cores)) = macos::cpu_ticks() else {
-            return (None, Vec::new());
-        };
-        let loads = proc_text::core_loads(&self.cores, &cores);
-        self.cores = cores;
-        (Some(system), loads)
-    }
-
-    /// A snapshot from the second sample on.
-    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
-    fn sample(&mut self, main: u32, children: &[u32]) -> Option<CpuSnapshot> {
-        let rate = aurora_render::thread_cpu::cycles_per_ms();
-        let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
-        let (threads, process) = read_threads();
-        let (system, per_core) = self.system_and_cores();
-        // each watched process with its descendants: (root, pid, time, memory)
-        let trees = if children.is_empty() {
-            HashMap::new()
-        } else {
-            process_trees(children)
-        };
-        let child_times: Vec<(u32, u32, u64, u64)> = trees
-            .iter()
-            .flat_map(|(&root, pids)| pids.iter().map(move |&pid| (root, pid)))
-            .filter_map(|(root, pid)| child_times(pid).map(|(t, ws)| (root, pid, t, ws)))
-            .collect();
-        let now = Instant::now();
-        let out = self.at.map(|at| {
-            let elapsed_ms = now.duration_since(at).as_secs_f64() * 1000.0;
-            let pct = |ms: f64| (ms / elapsed_ms.max(1.0) * 100.0) as f32;
-            let groups = group_times(&self.threads, &threads, main, rate)
-                .into_iter()
-                .map(|g| GroupLoad {
-                    percent: pct(g.ms),
-                    busiest: pct(g.busiest_ms),
-                    threads: g.threads,
-                    priority: group_priority(&threads, &g.group, main),
-                    group: g.group,
-                })
-                .collect();
-            let machine = match (self.system, system) {
-                (Some((idle0, total0)), Some((idle1, total1))) if total1 > total0 => {
-                    Some(((1.0 - idle1.saturating_sub(idle0) as f64 / (total1 - total0) as f64) * 100.0) as f32)
-                }
-                _ => None,
-            };
-            let process_ms = process.saturating_sub(self.process) as f64 / rate.max(1.0);
-            CpuSnapshot {
-                cores,
-                process: pct(process_ms) / cores as f32,
-                machine,
-                per_core,
-                groups,
-                children: children
-                    .iter()
-                    .filter(|root| trees.contains_key(root))
-                    .map(|&root| {
-                        let mut load = ChildLoad {
-                            pid: root,
-                            percent: 0.0,
-                            working_set: 0,
-                        };
-                        for &(_, pid, t, ws) in child_times.iter().filter(|c| c.0 == root) {
-                            // 100 ns units; a process new since the last sample counts from now
-                            load.percent += self
-                                .children
-                                .get(&pid)
-                                .map_or(0.0, |&t0| pct(t.saturating_sub(t0) as f64 / 10_000.0));
-                            load.working_set += ws;
-                        }
-                        load
-                    })
-                    .collect(),
-            }
-        });
-        self.at = Some(now);
-        self.threads = threads.iter().map(|t| (t.id, t.cycles)).collect();
-        self.process = process;
-        self.system = system;
-        self.children = child_times.iter().map(|&(_, pid, t, _)| (pid, t)).collect();
-        out
-    }
-
-    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
-    fn sample(&mut self, _main: u32, _children: &[u32]) -> Option<CpuSnapshot> {
-        None
-    }
-}
-
-/// The priority of the first thread of a group (a pool's threads share
-/// theirs).
-#[cfg(windows)]
-fn group_priority(threads: &[ThreadTime], group: &str, main: u32) -> Option<i32> {
-    use windows_sys::Win32::Foundation::CloseHandle;
-    use windows_sys::Win32::System::Threading::{GetThreadPriority, OpenThread, THREAD_QUERY_LIMITED_INFORMATION};
-    // (GetThreadPriority's error value, MAXLONG)
-    const THREAD_PRIORITY_ERROR_RETURN: i32 = i32::MAX;
-    let t = threads.iter().find(|t| group_of(&t.name, t.id, main) == group)?;
-    // SAFETY: the handle is checked, read and closed here.
-    unsafe {
-        let handle = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, 0, t.id);
-        if handle.is_null() {
-            return None;
-        }
-        let p = GetThreadPriority(handle);
-        CloseHandle(handle);
-        (p != THREAD_PRIORITY_ERROR_RETURN).then_some(p)
-    }
-}
-
-/// The nice value of the first thread of a group (a pool's threads share
-/// theirs): -20 to 19, higher gives way (`scene::jobs` lowers its pool by
-/// 10).
-#[cfg(target_os = "linux")]
-fn group_priority(threads: &[ThreadTime], group: &str, main: u32) -> Option<i32> {
-    let t = threads.iter().find(|t| group_of(&t.name, t.id, main) == group)?;
-    let text = std::fs::read_to_string(format!("/proc/self/task/{}/stat", t.id)).ok()?;
-    proc_text::parse_stat(&text).map(|s| s.nice)
-}
-
-/// No priority on macOS: the threads keep the system's default there (the
-/// decode pool is not lowered, `scene::jobs`), and Mach's levels do not map
-/// onto Windows' either.
-#[cfg(target_os = "macos")]
-fn group_priority(_threads: &[ThreadTime], _group: &str, _main: u32) -> Option<i32> {
-    None
-}
-
-/// Each of `roots` that still runs, with every process it started
-/// (directly or not), itself first.
-#[cfg(windows)]
-fn process_trees(roots: &[u32]) -> HashMap<u32, Vec<u32>> {
-    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
-    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
-        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
-    };
-    let mut parents: Vec<(u32, u32)> = Vec::new();
-    // SAFETY: the snapshot is checked and closed; the entry is sized as the
-    // calls expect.
-    unsafe {
-        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-        if snapshot == INVALID_HANDLE_VALUE || snapshot.is_null() {
-            return HashMap::new();
-        }
-        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
-        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
-        let mut more = Process32FirstW(snapshot, &mut entry) != 0;
-        while more {
-            parents.push((entry.th32ProcessID, entry.th32ParentProcessID));
-            more = Process32NextW(snapshot, &mut entry) != 0;
-        }
-        CloseHandle(snapshot);
-    }
-    descendants(roots, &parents)
-}
-
-#[cfg(target_os = "linux")]
-fn process_trees(roots: &[u32]) -> HashMap<u32, Vec<u32>> {
-    let Ok(dir) = std::fs::read_dir("/proc") else {
-        return HashMap::new();
-    };
-    let parents: Vec<(u32, u32)> = dir
-        .flatten()
-        .filter_map(|e| e.file_name().to_str().and_then(|n| n.parse::<u32>().ok()))
-        .filter_map(|pid| {
-            let stat = proc_text::parse_stat(&std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?)?;
-            Some((pid, stat.ppid))
-        })
-        .collect();
-    descendants(roots, &parents)
-}
-
-/// From (pid, parent pid) pairs: each root that is listed, with its
-/// descendants (a pid reused by an unrelated process after its parent
-/// ended can slip in: the system does not tell them apart).
-pub fn descendants(roots: &[u32], parents: &[(u32, u32)]) -> HashMap<u32, Vec<u32>> {
-    let mut out = HashMap::new();
-    for &root in roots {
-        if !parents.iter().any(|&(pid, _)| pid == root) {
-            continue;
-        }
-        let mut tree = vec![root];
-        let mut i = 0;
-        while i < tree.len() && tree.len() < 256 {
-            let parent = tree[i];
-            for &(pid, _) in parents.iter().filter(|&&(pid, p)| p == parent && pid != parent) {
-                if !tree.contains(&pid) {
-                    tree.push(pid);
-                }
-            }
-            i += 1;
-        }
-        out.insert(root, tree);
-    }
-    out
-}
-
-/// A child process's CPU time (100 ns) and working set, None once it has
-/// ended or cannot be read.
-#[cfg(windows)]
-fn child_times(pid: u32) -> Option<(u64, u64)> {
-    use windows_sys::Win32::Foundation::{CloseHandle, FILETIME};
-    use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
-    use windows_sys::Win32::System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_VM_READ};
-    let t = |f: FILETIME| (u64::from(f.dwHighDateTime) << 32) | u64::from(f.dwLowDateTime);
-    // SAFETY: the handle is checked and closed before returning; the calls
-    // write into structures of the size they are given.
-    unsafe {
-        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, 0, pid);
-        if handle.is_null() {
-            return None;
-        }
-        let (mut created, mut exited, mut kernel, mut user) =
-            (FILETIME::default(), FILETIME::default(), FILETIME::default(), FILETIME::default());
-        let ok = GetProcessTimes(handle, &mut created, &mut exited, &mut kernel, &mut user) != 0;
-        let mut m: PROCESS_MEMORY_COUNTERS = std::mem::zeroed();
-        m.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
-        let mem = K32GetProcessMemoryInfo(handle, &mut m, m.cb) != 0;
-        CloseHandle(handle);
-        ok.then(|| (t(kernel) + t(user), if mem { m.WorkingSetSize as u64 } else { 0 }))
-    }
-}
-
-#[cfg(target_os = "linux")]
-fn child_times(pid: u32) -> Option<(u64, u64)> {
-    let stat = proc_text::parse_stat(&std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?)?;
-    // SAFETY: no pointer, no state changed.
-    let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) }.max(0) as u64;
-    // ticks to the 100 ns of Windows' process times, which the sampler counts in
-    let time = ((stat.utime + stat.stime) as f64 * 1e7 / clock_ticks()) as u64;
-    Some((time, stat.rss_pages.saturating_mul(page)))
-}
-
-/// The system's per-core load counters (`\Processor(*)\% Processor Time`,
-/// by their English names whatever the system's language); none when they
-/// cannot be opened.
-#[cfg(windows)]
-struct CoreCounters {
-    query: windows_sys::Win32::System::Performance::PDH_HQUERY,
-    counter: windows_sys::Win32::System::Performance::PDH_HCOUNTER,
-}
-
-// SAFETY: the query handle is only ever used by the sampler's thread, which
-// owns the counters.
-#[cfg(windows)]
-unsafe impl Send for CoreCounters {}
-
-#[cfg(windows)]
-impl CoreCounters {
-    fn open() -> CoreCounters {
-        use windows_sys::Win32::System::Performance::{PdhAddEnglishCounterW, PdhCollectQueryData, PdhOpenQueryW};
-        let path: Vec<u16> = "\\Processor(*)\\% Processor Time\0".encode_utf16().collect();
-        let mut query = std::ptr::null_mut();
-        let mut counter = std::ptr::null_mut();
-        // SAFETY: the out pointers are valid; the path ends with a zero.
-        unsafe {
-            if PdhOpenQueryW(std::ptr::null(), 0, &mut query) != 0 {
-                return CoreCounters {
-                    query: std::ptr::null_mut(),
-                    counter: std::ptr::null_mut(),
-                };
-            }
-            if PdhAddEnglishCounterW(query, path.as_ptr(), 0, &mut counter) != 0 {
-                counter = std::ptr::null_mut();
-            }
-            // the first collection only sets the baseline
-            PdhCollectQueryData(query);
-        }
-        CoreCounters { query, counter }
-    }
-
-    /// Load of each logical core since the last read (%), in core order.
-    fn read(&mut self) -> Vec<f32> {
-        use windows_sys::Win32::System::Performance::{
-            PDH_FMT_COUNTERVALUE_ITEM_W, PDH_FMT_DOUBLE, PDH_MORE_DATA, PdhCollectQueryData, PdhGetFormattedCounterArrayW,
-        };
-        if self.counter.is_null() {
-            return Vec::new();
-        }
-        let mut cores: Vec<(u32, f32)> = Vec::new();
-        // SAFETY: the buffer is sized from the size the first call reports,
-        // aligned for the items, and only the `count` items it says it
-        // wrote are read; their names point inside that buffer.
-        unsafe {
-            if PdhCollectQueryData(self.query) != 0 {
-                return Vec::new();
-            }
-            let (mut size, mut count) = (0u32, 0u32);
-            if PdhGetFormattedCounterArrayW(self.counter, PDH_FMT_DOUBLE, &mut size, &mut count, std::ptr::null_mut()) != PDH_MORE_DATA {
-                return Vec::new();
-            }
-            let item = std::mem::size_of::<PDH_FMT_COUNTERVALUE_ITEM_W>();
-            let mut buffer: Vec<PDH_FMT_COUNTERVALUE_ITEM_W> = vec![std::mem::zeroed(); (size as usize).div_ceil(item) + 1];
-            if PdhGetFormattedCounterArrayW(self.counter, PDH_FMT_DOUBLE, &mut size, &mut count, buffer.as_mut_ptr()) != 0 {
-                return Vec::new();
-            }
-            for it in buffer.iter().take(count as usize) {
-                if it.szName.is_null() || it.FmtValue.CStatus != 0 {
-                    continue;
-                }
-                let len = (0..).take_while(|&i| *it.szName.add(i) != 0).count();
-                let name = String::from_utf16_lossy(std::slice::from_raw_parts(it.szName, len));
-                // "_Total" and anything not a plain core number left out
-                if let Ok(n) = name.parse::<u32>() {
-                    cores.push((n, it.FmtValue.Anonymous.doubleValue.clamp(0.0, 100.0) as f32));
-                }
-            }
-        }
-        cores.sort_by_key(|c| c.0);
-        cores.into_iter().map(|c| c.1).collect()
-    }
-}
-
-#[cfg(windows)]
-impl Drop for CoreCounters {
-    fn drop(&mut self) {
-        if !self.query.is_null() {
-            // SAFETY: the query was opened by `open` and is closed once.
-            unsafe {
-                windows_sys::Win32::System::Performance::PdhCloseQuery(self.query);
-            }
-        }
-    }
-}
-
 /// The text of Linux's `/proc` files, parsed. Pure, so that the tests run
 /// on every system; nothing here trusts the text: a line missing or
 /// malformed gives None, never a panic.
@@ -944,12 +467,9 @@ pub mod proc_text {
     pub struct Stat {
         /// The name, cut to 15 bytes by the kernel.
         pub comm: String,
-        pub ppid: u32,
         /// CPU time in user and system mode, in clock ticks.
         pub utime: u64,
         pub stime: u64,
-        pub nice: i32,
-        pub rss_pages: u64,
     }
 
     /// `pid (comm) state ppid …`: the name may hold spaces and brackets,
@@ -958,17 +478,14 @@ pub mod proc_text {
         let open = text.find('(')?;
         let close = text.rfind(')')?;
         let comm = text.get(open + 1..close)?.to_string();
-        // fields from the 3rd (state) on: ppid is the 4th, utime the 14th,
-        // stime the 15th, nice the 19th, rss the 24th (proc_pid_stat(5))
+        // fields from the 3rd (state) on: utime is the 14th, stime the 15th
+        // (proc_pid_stat(5))
         let f: Vec<&str> = text.get(close + 1..)?.split_whitespace().collect();
         let field = |n: usize| f.get(n - 3).copied();
         Some(Stat {
             comm,
-            ppid: field(4)?.parse().ok()?,
             utime: field(14)?.parse().ok()?,
             stime: field(15)?.parse().ok()?,
-            nice: field(19)?.parse().ok()?,
-            rss_pages: field(24)?.parse().ok()?,
         })
     }
 
@@ -1035,57 +552,18 @@ pub mod proc_text {
         })
     }
 
-    /// `/proc/stat`: the whole machine's (idle, total) ticks, then each
-    /// core's in core order. Idle counts the wait for the disk (`iowait`),
-    /// as Windows' idle time does; `guest` is already inside `user`.
-    pub fn parse_proc_stat(text: &str) -> Option<((u64, u64), Vec<(u64, u64)>)> {
-        let times = |rest: &str| -> Option<(u64, u64)> {
-            let v: Vec<u64> = rest.split_whitespace().take(8).map(|x| x.parse().ok()).collect::<Option<_>>()?;
-            // user nice system idle iowait irq softirq steal
-            (v.len() >= 5).then(|| (v[3] + v[4], v.iter().sum()))
-        };
-        let mut machine = None;
-        let mut cores: Vec<(u32, (u64, u64))> = Vec::new();
-        for line in text.lines() {
-            let Some(rest) = line.strip_prefix("cpu") else {
-                continue;
-            };
-            if let Some(rest) = rest.strip_prefix(' ') {
-                machine = times(rest);
-            } else if let Some((n, rest)) = rest.split_once(' ')
-                && let Ok(n) = n.parse::<u32>()
-                && let Some(t) = times(rest)
-            {
-                cores.push((n, t));
-            }
-        }
-        cores.sort_by_key(|c| c.0);
-        Some((machine?, cores.into_iter().map(|c| c.1).collect()))
-    }
-
-    /// Each core's load (%) between two readings of `/proc/stat`; nothing
-    /// until there are two, or when the cores changed (one brought online).
-    pub fn core_loads(before: &[(u64, u64)], now: &[(u64, u64)]) -> Vec<f32> {
-        if before.len() != now.len() {
-            return Vec::new();
-        }
-        before
-            .iter()
-            .zip(now)
-            .map(|(&(idle0, total0), &(idle1, total1))| {
-                let total = total1.saturating_sub(total0);
-                if total == 0 {
-                    return 0.0;
-                }
-                ((1.0 - idle1.saturating_sub(idle0) as f64 / total as f64) * 100.0).clamp(0.0, 100.0) as f32
-            })
-            .collect()
+    /// `/proc/stat`: the whole machine's (idle, total) ticks. Idle counts
+    /// the wait for the disk (`iowait`), as Windows' idle time does; `guest`
+    /// is already inside `user`.
+    pub fn parse_proc_stat(text: &str) -> Option<(u64, u64)> {
+        let rest = text.lines().find_map(|line| line.strip_prefix("cpu "))?;
+        let v: Vec<u64> = rest.split_whitespace().take(8).map(|x| x.parse().ok()).collect::<Option<_>>()?;
+        // user nice system idle iowait irq softirq steal
+        (v.len() >= 5).then(|| (v[3] + v[4], v.iter().sum()))
     }
 
     /// The names the viewer gives its threads that the kernel cuts to 15
-    /// bytes, as the resource monitor knows them (its roles,
-    /// `ui/monitor/threads.rs`, and its attribution, `ui/monitor/model.rs`,
-    /// whose test checks that each comes back whole).
+    /// bytes.
     const LONG_NAMES: &[&str] = &[
         "aurora-render-finish",
         "aurora-audio-out",
@@ -1132,13 +610,10 @@ mod tests {
         let line = "4242 (aurora-jobs-3) S 4100 4100 4000 0 -1 4194368 120 0 0 0 731 52 0 0 30 10 61 0 9001 \
                     10485760 2560 18446744073709551615 1 1 0 0 0 0 0 4096 0 0 0 0 -1 7 0 0 0 0 0\n";
         let s = proc_text::parse_stat(line).expect("parsed");
-        assert_eq!(
-            (s.comm.as_str(), s.ppid, s.utime, s.stime, s.nice, s.rss_pages),
-            ("aurora-jobs-3", 4100, 731, 52, 10, 2560)
-        );
+        assert_eq!((s.comm.as_str(), s.utime, s.stime), ("aurora-jobs-3", 731, 52));
         let odd = "17 (a) b (c) R 1 17 17 0 -1 0 0 0 0 0 5 6 0 0 20 -3 1 0 0 0 99 0";
         let s = proc_text::parse_stat(odd).expect("parsed");
-        assert_eq!((s.comm.as_str(), s.utime, s.stime, s.nice, s.rss_pages), ("a) b (c", 5, 6, -3, 99));
+        assert_eq!((s.comm.as_str(), s.utime, s.stime), ("a) b (c", 5, 6));
         assert_eq!(proc_text::parse_stat("17 (cut"), None);
         assert_eq!(proc_text::parse_stat("17 (short) R 1 2"), None);
         assert_eq!(proc_text::parse_schedstat("97843117 1593 2\n"), Some(97_843_117));
@@ -1169,16 +644,10 @@ mod tests {
     }
 
     #[test]
-    fn proc_stat_gives_each_core_and_the_machine() {
+    fn proc_stat_gives_the_machine() {
         let text = "cpu  100 0 50 800 50 0 0 0 0 0\ncpu1 60 0 20 400 20 0 0 0 0 0\ncpu0 40 0 30 400 30 0 0 0 0 0\n\
                     intr 1 2 3\nctxt 99\n";
-        let (machine, cores) = proc_text::parse_proc_stat(text).expect("parsed");
-        assert_eq!(machine, (850, 1000));
-        assert_eq!(cores, [(430, 500), (420, 500)]);
-        // core 0 then ran 30 ticks of 100, core 1 all of them
-        let later = [(500, 600), (420, 600)];
-        assert_eq!(proc_text::core_loads(&cores, &later), [30.0, 100.0]);
-        assert!(proc_text::core_loads(&[], &later).is_empty());
+        assert_eq!(proc_text::parse_proc_stat(text), Some((850, 1000)));
         assert_eq!(proc_text::parse_proc_stat("intr 1\n"), None);
     }
 
@@ -1232,48 +701,6 @@ mod tests {
             "process=170% of one core, 21.2% of 8 cores | machine=40.0% | main=90.0% aurora-jobs=70.0%(2t max=50.0%) aurora-net=10.0% \
              | quiet_groups=1"
         );
-    }
-
-    #[test]
-    fn a_plugin_counts_the_processes_it_started() {
-        // 10 started 11 and 12, 12 started 13; 20 is someone else's
-        let parents = [(10, 1), (11, 10), (12, 10), (13, 12), (20, 1)];
-        let trees = descendants(&[10, 99], &parents);
-        assert_eq!(trees.len(), 1, "a root that ended is left out");
-        assert_eq!(trees[&10], [10, 11, 12, 13]);
-    }
-
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    #[test]
-    fn the_sampler_reads_the_threads_and_the_cores_on_linux_and_macos() {
-        let main = current_thread_id();
-        let mut sampler = Sampler::default();
-        assert_eq!(sampler.sample(main, &[]), None, "the first sample is the baseline");
-        // a named thread busy until the sample is taken, and a child process
-        let (done, stop) = std::sync::mpsc::channel::<()>();
-        let busy = std::thread::Builder::new()
-            .name("probe-busy-1".into())
-            .spawn(move || {
-                while stop.try_recv() == Err(std::sync::mpsc::TryRecvError::Empty) {
-                    std::hint::spin_loop();
-                }
-            })
-            .expect("spawned");
-        let mut child = std::process::Command::new("sleep").arg("5").spawn().expect("sleep runs");
-        std::thread::sleep(Duration::from_millis(100));
-        let snapshot = sampler.sample(main, &[child.id()]);
-        let _ = done.send(());
-        busy.join().expect("joined");
-        let _ = child.kill();
-        let _ = child.wait();
-        let snapshot = snapshot.expect("second sample");
-        // (a share of the core, however small on a loaded machine)
-        let group = snapshot.groups.iter().find(|g| g.group == "probe-busy").expect("busy group listed");
-        assert!(group.percent > 0.0, "{group:?}");
-        assert!(snapshot.groups.iter().any(|g| g.group == "main"));
-        assert!(!snapshot.per_core.is_empty() && snapshot.machine.is_some());
-        assert_eq!(snapshot.children.len(), 1);
-        assert!(snapshot.children[0].working_set > 0);
     }
 
     #[test]

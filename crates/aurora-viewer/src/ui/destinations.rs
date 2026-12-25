@@ -158,11 +158,6 @@ impl DestinationsUi {
         (self.web_has_focus(open) && self.web.running()).then_some(&mut self.web)
     }
 
-    /// The system id of the guide's browser process, while one runs.
-    pub fn web_process_id(&self) -> Option<u32> {
-        self.web.process_id()
-    }
-
     /// `native`: Aurora's window, None for the guide's page. `wide`: the
     /// saved view of Aurora's window (`destinations_wide`), which it opens
     /// in and which follows the view chosen.

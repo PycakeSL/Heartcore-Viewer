@@ -1,30 +1,30 @@
-//! Performance window. The full view by default, the resource monitor
-//! (`ui/monitor`); the compact one shows the frame rate, the frame times and
-//! their graph. A title bar button goes from one to the other.
+//! Performance window: the frame rate, the frame times and their graph, and
+//! the target frame rate (`autotune`).
 
-use crate::scene::SceneStats;
+pub mod autotune;
+
 use crate::theme::Palette;
 use crate::ui::widgets::Floater;
 use aurora_net::NetStatsSnapshot;
-use aurora_render::{GpuElement, GpuInfo, RenderStats};
 use egui::{Color32, Rect, RichText, Sense, Stroke, pos2, vec2};
 use std::collections::VecDeque;
 use std::time::Instant;
 
 /// Frames kept for the graph and the min / max (4 s at 60 images/s).
 const HISTORY: usize = 240;
-/// Time constant of the breakdown smoothing (s): calm bars at any frame rate.
+/// Time constant of the network rates' smoothing (s): calm numbers at any
+/// frame rate.
 const SMOOTHING_S: f32 = 0.6;
 /// Time constant of the graph scale easing down (s).
 const GRAPH_EASE_S: f32 = 1.5;
 /// How often the numbers are refreshed (s): slow enough to be read.
 const REFRESH_S: f32 = 0.5;
-pub(crate) const COMPACT_W: f32 = 236.0;
+pub(crate) const WINDOW_W: f32 = 236.0;
 /// The two sides of the window around its content: margins and border.
 pub(crate) const SIDES: f32 = 22.0;
-/// Height of the compact window, as it lays itself out: only to place the
+/// Height of the window, the target frame rate folded: only to place the
 /// other windows of a first launch around it.
-pub(crate) const COMPACT_H: f32 = 182.0;
+pub(crate) const WINDOW_H: f32 = 210.0;
 const GRAPH_H: f32 = 64.0;
 /// Lowest top of the graph scale (images/s).
 const GRAPH_MIN_TOP: f32 = 72.0;
@@ -33,9 +33,6 @@ const GRAPH_MIN_TOP: f32 = 72.0;
 const NET_HISTORY: usize = 60;
 /// Lowest top of the network graph scale (kb/s).
 const NET_MIN_TOP: f32 = 10.0;
-
-/// CPU parts of a frame, in [`cpu_parts`] order.
-const CPU_PARTS: usize = 7;
 
 /// Frame times (ms) over the history.
 #[derive(Default, Clone, Copy, Debug, PartialEq)]
@@ -79,8 +76,7 @@ fn fps_of(ms: f32) -> f32 {
 
 /// The frames shown and drawn a second while DLSS or FSR frame generation
 /// shows frames (shown, drawn), else None: the top bar counts the shown
-/// ones, the Resource monitor the drawn ones beside the shown. The two
-/// never run together (DLSS's needs DLSS, FSR's TAA or FSR).
+/// ones. The two never run together (DLSS's needs DLSS, FSR's TAA or FSR).
 pub(crate) fn fg_rates() -> Option<(f32, f32)> {
     use aurora_render::DlssFgShown as S;
     let fg = aurora_render::dlss_fg_status();
@@ -106,7 +102,7 @@ pub(crate) fn fg_shown_per_drawn() -> Option<f32> {
 
 /// Frame generation's tag, "FG" on the colour of the rate it follows, laid out
 /// for a frame rate of `size` points: it follows each rate that counts the
-/// frames shown (the top bars, the Performance card, the Resource monitor).
+/// frames shown (the top bars, the Performance window).
 pub(crate) fn fg_tag_galley(ui: &egui::Ui, size: f32) -> std::sync::Arc<egui::Galley> {
     let font = egui::FontId::new((size * 0.8).max(9.0), crate::ui::fonts::semibold(ui.ctx()));
     // its ink is given when painted (`paint_fg_tag`)
@@ -174,16 +170,6 @@ fn grid_step(top: f32) -> f32 {
     }
 }
 
-/// CPU parts of a frame (ms): network → world, scene sync, culling and
-/// lists, the rest of the update, interface, GPU encoding, and the time
-/// left (vsync, frame limiter, present). Sync and culling run inside the
-/// update.
-fn cpu_parts(frame: f32, events: f32, update: f32, sync: f32, cull: f32, ui: f32, encode: f32) -> [f32; CPU_PARTS] {
-    let other = (update - sync - cull).max(0.0);
-    let busy = events + sync + cull + other + ui + encode;
-    [events, sync, cull, other, ui, encode, (frame - busy).max(0.0)]
-}
-
 /// Weight of a new sample in an exponential moving average with time
 /// constant `tau_s`, after `dt_ms` (independent of the frame rate).
 fn ease(dt_ms: f32, tau_s: f32) -> f32 {
@@ -208,28 +194,6 @@ pub struct PerfData {
     pub net_prev: Option<NetStatsSnapshot>,
     pub net_rate: (f32, f32, f32, f32), // pkts in/s, pkts out/s, kbps in, kbps out
     last_net: Instant,
-    // per-frame CPU timings (ms)
-    pub events_ms: f32,
-    pub update_ms: f32,
-    pub ui_ms: f32,
-    /// Smoothed GPU time by element (ms), drawn by the bar; None until the
-    /// GPU reports it (or never, without in-pass timestamps).
-    gpu: Option<[f32; GpuElement::ALL.len()]>,
-    /// The same, refreshed with `fps`, for the numbers.
-    gpu_shown: Option<[f32; GpuElement::ALL.len()]>,
-    /// The frame's whole GPU time (ms), with or without the elements:
-    /// Apple GPUs time a frame but not its elements (renderer.rs
-    /// `GpuTimer::marks`).
-    gpu_total: Option<f32>,
-    gpu_total_shown: Option<f32>,
-    /// The elements are timed pass by pass (`RenderStats::gpu_by_pass`).
-    pub gpu_by_pass: bool,
-    cpu: [f32; CPU_PARTS],
-    cpu_shown: [f32; CPU_PARTS],
-    /// Time of the render thread on a frame (ms), smoothed, and the value
-    /// refreshed with `fps`; 0 without a render thread.
-    render_thread: f32,
-    pub render_thread_shown: f32,
     /// Top of the graph scale (images/s): follows the fast frames, eases down.
     graph_top: f32,
     /// Network rates (kb/s) per second: (in, UDP + HTTP; out).
@@ -251,18 +215,6 @@ impl Default for PerfData {
             net_prev: None,
             net_rate: (0.0, 0.0, 0.0, 0.0),
             last_net: Instant::now(),
-            events_ms: 0.0,
-            update_ms: 0.0,
-            ui_ms: 0.0,
-            gpu: None,
-            gpu_shown: None,
-            gpu_total: None,
-            gpu_total_shown: None,
-            gpu_by_pass: false,
-            cpu: [0.0; CPU_PARTS],
-            cpu_shown: [0.0; CPU_PARTS],
-            render_thread: 0.0,
-            render_thread_shown: 0.0,
             graph_top: GRAPH_MIN_TOP,
             net_hist: VecDeque::with_capacity(NET_HISTORY),
             net_live: [0.0; 2],
@@ -272,49 +224,12 @@ impl Default for PerfData {
 }
 
 impl PerfData {
-    /// The frame's CPU parts and, when the GPU times them, its GPU
-    /// elements (ms), as last refreshed for reading.
-    pub fn frame_parts(&self) -> ([f32; CPU_PARTS], Option<[f32; GpuElement::ALL.len()]>) {
-        (self.cpu_shown, self.gpu_shown)
-    }
-
-    /// The frame's whole GPU time (ms): the elements' sum, or the frame's
-    /// own timing where the GPU cannot time its elements.
-    pub fn gpu_total(&self) -> Option<f32> {
-        self.gpu_shown.map(|g| g.iter().sum()).or(self.gpu_total_shown)
-    }
-
-    pub fn frame(&mut self, dt_ms: f32, net: NetStatsSnapshot, render: &RenderStats, scene: &SceneStats) {
+    pub fn frame(&mut self, dt_ms: f32, net: NetStatsSnapshot) {
         if self.frame_ms.len() >= HISTORY {
             self.frame_ms.pop_front();
         }
         self.frame_ms.push_back(dt_ms);
-        let cpu = cpu_parts(
-            dt_ms,
-            self.events_ms,
-            self.update_ms,
-            scene.sync_ms,
-            scene.cull_ms,
-            self.ui_ms,
-            render.cpu_encode_ms,
-        );
         let k = ease(dt_ms, SMOOTHING_S);
-        smooth(&mut self.cpu, &cpu, k);
-        // the render thread works beside the main thread: not a part of
-        // the bar above, which adds up to the frame time
-        self.render_thread += (render.thread_ms - self.render_thread) * k;
-        self.gpu = match (render.gpu_elements, self.gpu) {
-            (Some(now), Some(mut avg)) => {
-                smooth(&mut avg, &now, k);
-                Some(avg)
-            }
-            (now, _) => now,
-        };
-        self.gpu_by_pass = render.gpu_by_pass;
-        self.gpu_total = match (render.gpu_ms, self.gpu_total) {
-            (Some(now), Some(avg)) => Some(avg + (now - avg) * k),
-            (now, _) => now,
-        };
         let target = graph_top(&self.frame_ms);
         self.graph_top = if target > self.graph_top {
             target
@@ -329,10 +244,6 @@ impl PerfData {
             self.frames_since = 0;
             self.last_fps_update = Instant::now();
             self.frames = frame_stats(&self.frame_ms);
-            self.gpu_shown = self.gpu;
-            self.gpu_total_shown = self.gpu_total;
-            self.cpu_shown = self.cpu;
-            self.render_thread_shown = self.render_thread;
         }
         let p = *self.net_prev.get_or_insert_with(|| {
             self.last_net = Instant::now();
@@ -367,152 +278,12 @@ impl PerfData {
     }
 }
 
-/// The window's id, in both its views.
+/// The window's id.
 pub(crate) const WINDOW: &str = "perf";
 
 pub struct PerfView<'a> {
     pub data: &'a PerfData,
-    pub gpu: &'a GpuInfo,
-}
-
-/// The full view (the resource monitor) rather than the compact one;
-/// persisted with the UI layout (ui_layout.ron), the full view by default.
-fn full_id() -> egui::Id {
-    egui::Id::unique(("perf", "monitor"))
-}
-
-pub fn set_full(ctx: &egui::Context, full: bool) {
-    ctx.data_mut(|d| d.insert_persisted(full_id(), full));
-}
-
-/// The view shown now: the user's choice, or the full view asked for this
-/// opening only (`show_network`).
-pub fn is_full(ctx: &egui::Context) -> bool {
-    ctx.data(|d| d.get_temp::<bool>(full_once_id())).unwrap_or(false)
-        || ctx.data_mut(|d| d.get_persisted::<bool>(full_id())).unwrap_or(true)
-}
-
-/// The full view for this opening only (`show_network`): the saved choice
-/// of the window's button stays.
-fn full_once_id() -> egui::Id {
-    egui::Id::unique(("perf", "full-once"))
-}
-
-/// The window on the monitor's Network section, from the bars (the system
-/// island's right click, its tooltip, the traffic indicator): the full view
-/// for this opening only. The caller opens the window.
-pub fn show_network(ctx: &egui::Context) {
-    ctx.data_mut(|d| d.insert_temp(full_once_id(), true));
-    super::monitor::demo_tab(ctx, super::monitor::Tab::Network);
-}
-
-/// A placement under the system island asked (`place_under`), for the
-/// next frame the window is open.
-fn place_id() -> egui::Id {
-    egui::Id::unique(("perf", "place-under"))
-}
-
-/// The system island of this opening (`island`).
-fn island_id() -> egui::Id {
-    egui::Id::unique(("perf", "island"))
-}
-
-/// The window was shown last frame.
-fn shown_id() -> egui::Id {
-    egui::Id::unique(("perf", "shown"))
-}
-
-/// Where the full view stood and its size when last shown (persisted).
-fn monitor_rect_id() -> egui::Id {
-    egui::Id::unique(("perf", "monitor-rect"))
-}
-
-/// "Reset window positions and sizes": the full view opens again at its
-/// default place and size.
-pub(crate) fn forget_monitor_rect(ctx: &egui::Context) {
-    ctx.data_mut(|d| d.remove::<Rect>(monitor_rect_id()));
-}
-
-/// Performance opened from the system island of Aurora's bars (its frame
-/// rate, its tooltip's network row, the traffic indicator, its right
-/// click): the full view 8 px under the island, its right edge on the
-/// island's, for as long as it stays open (moved, it stays where it was
-/// put); the compact view keeps its own size and place. An open window
-/// stays where it is. The island is in the points the caller lays out in
-/// (the bars', at their scale), the window on the screen.
-pub fn place_under(ctx: &egui::Context, island: Rect) {
-    let island = crate::ui::bar_scale::to_screen(ctx, island);
-    if !ctx.data(|d| d.get_temp::<bool>(shown_id())).unwrap_or(false) {
-        ctx.data_mut(|d| d.insert_temp(place_id(), island));
-    }
-}
-
-/// The system island Performance opened from, for this opening.
-fn island(ctx: &egui::Context) -> Option<Rect> {
-    ctx.data(|d| d.get_temp::<Rect>(island_id()))
-}
-
-/// Each view's place and size before the window is laid out, each time it
-/// opens or changes view. The full view: under the system island when
-/// Performance opened from it (`place_under`), else where it stood when
-/// last shown, else in the middle of the work area; the size it had, the
-/// monitor's own at first, never larger than the work area. The compact
-/// view keeps its own size and place: back from a full view, it returns
-/// where it stood.
-fn place(ctx: &egui::Context, work: Rect, full: bool, open: bool) {
-    let was_shown = ctx.data(|d| d.get_temp::<bool>(shown_id())).unwrap_or(false);
-    let was_full = ctx.data(|d| d.get_temp::<bool>(shown_id().with("full"))).unwrap_or(false);
-    let compact_pos_id = shown_id().with("compact-pos");
-    if !open {
-        ctx.data_mut(|d| {
-            d.remove_temp::<bool>(shown_id());
-            d.remove::<Rect>(island_id());
-        });
-        return;
-    }
-    ctx.data_mut(|d| {
-        d.insert_temp(shown_id(), true);
-        d.insert_temp(shown_id().with("full"), full);
-        // asked from the island: for this opening
-        if let Some(island) = d.get_temp::<Rect>(place_id()) {
-            d.remove::<Rect>(place_id());
-            d.insert_temp(island_id(), island);
-        }
-    });
-    let stands = || {
-        egui::AreaState::load(ctx, egui::Id::unique("perf"))
-            .filter(|s| s.size.is_some())
-            .map(|s| s.left_top_pos())
-    };
-    if !full {
-        if !was_full {
-            // where the compact view stands, for its return
-            if let Some(pos) = stands() {
-                ctx.data_mut(|d| d.insert_temp(compact_pos_id, pos));
-            }
-        } else {
-            let pos = ctx
-                .data(|d| d.get_temp::<egui::Pos2>(compact_pos_id))
-                .or_else(stands)
-                .unwrap_or_else(|| default_pos(work, COMPACT_W));
-            super::widgets::place_floater(ctx, "perf", pos, vec2(COMPACT_W + SIDES, COMPACT_H));
-        }
-        return;
-    }
-    if was_shown && was_full {
-        // the full view as it stands, remembered for its next opening
-        if let Some(s) = egui::AreaState::load(ctx, egui::Id::unique("perf")).filter(|s| s.size.is_some()) {
-            ctx.data_mut(|d| d.insert_persisted(monitor_rect_id(), s.rect()));
-        }
-        return;
-    }
-    let last = ctx.data_mut(|d| d.get_persisted::<Rect>(monitor_rect_id()));
-    let size = last.map_or(super::monitor::DEFAULT_SIZE, |r| r.size()).min(work.size());
-    let top_left = match island(ctx) {
-        Some(island) => pos2(island.right() - size.x, island.bottom() + super::bars::islands::MARGIN),
-        None => last.map_or_else(|| work.center() - size / 2.0, |r| r.min),
-    };
-    super::widgets::place_floater(ctx, "perf", top_left, size);
+    pub autotune: &'a autotune::View,
 }
 
 /// Where the window stands before the user moves it: under the mini-map of
@@ -522,97 +293,27 @@ pub(crate) fn default_pos(work: egui::Rect, width: f32) -> egui::Pos2 {
     pos2(map.right() - width - SIDES, map.bottom() + super::layout::GAP)
 }
 
-/// The window: the compact view (frame rate and its graph), or the full
-/// one, the resource monitor; a title bar button goes from one to the
-/// other. Returns what the monitor asks of the app.
-pub fn show(
-    ctx: &egui::Context,
-    p: &Palette,
-    v: &PerfView,
-    monitor: &mut super::monitor::Monitor,
-    open: &mut bool,
-) -> Vec<super::monitor::Action> {
-    use super::monitor::Action;
-    let full = is_full(ctx);
-    let work = super::layout::work_area(ctx);
-    place(ctx, work, full, *open);
-    let mut actions = Vec::new();
-    if full {
-        if let Some(tab) = super::monitor::take_asked_tab(ctx) {
-            monitor.tab = tab;
-        }
-        let (mut compact, mut export, mut pause) = (false, false, false);
-        let (dot, state) = if monitor.paused {
-            (p.muted_dim, aurora_i18n::tr!("monitor-paused"))
-        } else {
-            (p.success, aurora_i18n::tr!("monitor-live"))
-        };
-        let (pause_icon, pause_tip) = if monitor.paused {
-            ("player-play-filled", aurora_i18n::tr!("monitor-resume"))
-        } else {
-            ("player-pause-filled", aurora_i18n::tr!("monitor-pause"))
-        };
-        let device = super::monitor::Device {
-            name: &v.gpu.name,
-            backend: &v.gpu.backend,
-            vram_mb: v.gpu.vram_mb,
-        };
-        let mut floater = Floater::new(
-            WINDOW,
-            aurora_i18n::tr!("monitor-title"),
-            work.center() - super::monitor::DEFAULT_SIZE / 2.0,
-            super::monitor::DEFAULT_SIZE,
-        )
-        .flush_body()
-        .help(aurora_i18n::tr!("monitor-help"))
-        .title_state(dot, state)
-        .action("arrows-minimize", aurora_i18n::tr!("ui-perf-compact-version"), &mut compact)
-        .action("file-export", aurora_i18n::tr!("monitor-export"), &mut export)
-        .action(pause_icon, pause_tip, &mut pause);
-        floater.min_size = super::monitor::MIN_SIZE;
-        floater.show(ctx, p, open, |ui| {
-            super::monitor::body(ui, p, monitor, &device, &mut actions);
-        });
-        if pause {
-            monitor.paused = !monitor.paused;
-        }
-        if export {
-            actions.push(Action::Export);
-        }
-        if compact {
-            actions.push(Action::Compact);
-        }
-        if actions.contains(&Action::Compact) {
-            actions.retain(|a| *a != Action::Compact);
-            set_full(ctx, false);
-            ctx.data_mut(|d| d.remove_temp::<bool>(full_once_id()));
-        }
-    } else {
-        let mut toggle = false;
-        Floater::new(
-            WINDOW,
-            aurora_i18n::tr!("common-performance"),
-            default_pos(work, COMPACT_W),
-            vec2(COMPACT_W, 0.0),
-        )
-        .fixed()
-        .help(aurora_i18n::tr!("ui-perf-the-graph-shows-fps-over-the-last-few-seconds"))
-        .action("arrows-maximize", aurora_i18n::tr!("monitor-open-full"), &mut toggle)
-        .show(ctx, p, open, |ui| {
-            ui.set_width(COMPACT_W);
-            headline(ui, p, v.data);
-            ui.add_space(6.0);
-            graph(ui, p, v.data);
-        });
-        if toggle {
-            set_full(ctx, true);
-        }
-    }
-    // the view of one opening ends with it
-    if !*open {
-        ctx.data_mut(|d| d.remove_temp::<bool>(full_once_id()));
-    }
-    actions
+/// The window: the frame rate, its graph, and the target frame rate.
+/// Returns what the target frame rate asks of the app.
+pub fn show(ctx: &egui::Context, p: &Palette, v: &PerfView, open: &mut bool) -> Vec<autotune::Request> {
+    let mut requests = Vec::new();
+    Floater::new(
+        WINDOW,
+        aurora_i18n::tr!("common-performance"),
+        default_pos(super::layout::work_area(ctx), WINDOW_W),
+        vec2(WINDOW_W, 0.0),
+    )
+    .fixed()
+    .help(aurora_i18n::tr!("ui-perf-the-graph-shows-fps-over-the-last-few-seconds"))
+    .show(ctx, p, open, |ui| {
+        ui.set_width(WINDOW_W);
+        headline(ui, p, v.data);
+        ui.add_space(6.0);
+        graph(ui, p, v.data);
+        ui.add_space(4.0);
+        requests = autotune::show(ui, p, v.autotune);
+    });
+    requests
 }
 
 fn fps_color(p: &Palette, fps: f32) -> Color32 {
@@ -816,76 +517,6 @@ pub fn last_rates(d: &PerfData) -> (f32, f32) {
     d.net_hist.back().copied().unwrap_or_default()
 }
 
-/// The GPU parts of a frame, in [`GpuElement::ALL`] order: name and help
-/// (the resource monitor's breakdown).
-pub(crate) fn gpu_part_names() -> [(&'static str, &'static str); GpuElement::ALL.len()] {
-    GpuElement::ALL.map(|el| match el {
-        GpuElement::ShadowsDepth => (
-            aurora_i18n::tr!("ui-perf-shadows-and-depth"),
-            aurora_i18n::tr!("ui-perf-sun-shadows-depth-prepass-occlusion"),
-        ),
-        GpuElement::Effects => (
-            aurora_i18n::tr!("ui-perf-effects"),
-            aurora_i18n::tr!("ui-perf-ambient-occlusion-reflections-water-mirrors-probes-screen-space-reflections"),
-        ),
-        GpuElement::TerrainSky => (
-            aurora_i18n::tr!("ui-perf-terrain-and-sky"),
-            aurora_i18n::tr!("ui-perf-region-terrain-and-sky"),
-        ),
-        GpuElement::Objects => (
-            aurora_i18n::tr!("ui-perf-objects-and-avatars"),
-            aurora_i18n::tr!("ui-perf-opaque-or-masked-prims-meshes-and-avatars-impostors"),
-        ),
-        GpuElement::Water => (
-            aurora_i18n::tr!("common-water"),
-            aurora_i18n::tr!("ui-perf-water-surface-refraction-waves"),
-        ),
-        GpuElement::Transparent => (
-            aurora_i18n::tr!("ui-perf-transparent-objects-and-particles"),
-            aurora_i18n::tr!("ui-perf-semi-transparent-faces-and-particles"),
-        ),
-        GpuElement::Weather => (
-            aurora_i18n::tr!("ui-perf-weather"),
-            aurora_i18n::tr!("ui-perf-rain-and-wet-surfaces"),
-        ),
-        GpuElement::Post => (
-            aurora_i18n::tr!("ui-perf-post-processing"),
-            aurora_i18n::tr!("ui-perf-glow-anti-aliasing-taa-smaa-tone-mapping"),
-        ),
-    })
-}
-
-/// The CPU parts of a frame, in [`cpu_parts`] order: name and help.
-pub(crate) fn cpu_part_names() -> [(&'static str, &'static str); CPU_PARTS] {
-    [
-        (
-            aurora_i18n::tr!("ui-perf-network-to-world"),
-            aurora_i18n::tr!("ui-perf-simulator-messages-applied-to-world"),
-        ),
-        (
-            aurora_i18n::tr!("ui-perf-scene"),
-            aurora_i18n::tr!("ui-perf-geometry-textures-and-objects-sent-to-the-gpu"),
-        ),
-        (
-            aurora_i18n::tr!("ui-perf-culling-and-lists"),
-            aurora_i18n::tr!("ui-perf-visibility-choices-and-draw-lists"),
-        ),
-        (
-            aurora_i18n::tr!("ui-perf-avatars-and-camera"),
-            aurora_i18n::tr!("ui-perf-animations-agent-camera-texture-streaming"),
-        ),
-        (aurora_i18n::tr!("common-interface"), aurora_i18n::tr!("ui-perf-windows-and-bars")),
-        (
-            aurora_i18n::tr!("ui-perf-gpu-encoding"),
-            aurora_i18n::tr!("ui-perf-preparing-rendering-commands-with-the-render-thread-only-the"),
-        ),
-        (
-            aurora_i18n::tr!("ui-perf-waiting"),
-            aurora_i18n::tr!("ui-perf-vertical-synchronization-frame-rate-limit-presentation-render-thread-wait"),
-        ),
-    ]
-}
-
 /// The demo has no circuit: counters that grow like a session's traffic
 /// (about 1.2 Mb/s in and 100 kb/s out, in waves), added to the network's,
 /// so that the graphs of the window and the bars show a minute of traffic
@@ -922,118 +553,41 @@ impl PerfData {
 mod tests {
     use super::*;
 
-    /// Performance opens under the system island where the bars' scale shows
-    /// it.
+    /// The window keeps its width, the target frame rate folded or not, in
+    /// each of its states.
     #[test]
-    fn the_island_performance_opens_under_is_placed_on_the_screen() {
-        use crate::ui::bar_scale;
-        let island = Rect::from_min_size(egui::pos2(900.0, 8.0), egui::vec2(300.0, 40.0));
-        for ratio in [0.8, 1.0, 1.01, 1.25] {
-            let ctx = egui::Context::default();
-            bar_scale::set_ratio(&ctx, ratio);
-            let _ = crate::ui::login::test_output(ctx.run_ui(Default::default(), |ui| {
-                bar_scale::scope(ui.ctx(), || place_under(ui.ctx(), island));
-                bar_scale::end_frame(ui.ctx());
-            }));
-            let placed = ctx.data(|d| d.get_temp::<Rect>(place_id())).expect("asked");
-            assert_eq!(placed, bar_scale::scaled(island, ratio), "at {ratio}");
-        }
-    }
-
-    /// A GPU that times the frame but not its elements (Apple GPUs) still
-    /// has its GPU time shown; with the elements, the total is their sum.
-    #[test]
-    fn the_gpu_total_without_the_elements() {
-        let mut perf = PerfData::default();
-        let render = RenderStats {
-            gpu_ms: Some(6.0),
-            ..Default::default()
-        };
-        perf.frame(16.0, NetStatsSnapshot::default(), &render, &SceneStats::default());
-        perf.last_fps_update = Instant::now() - std::time::Duration::from_secs(1);
-        perf.frame(16.0, NetStatsSnapshot::default(), &render, &SceneStats::default());
-        assert_eq!(perf.frame_parts().1, None);
-        assert_eq!(perf.gpu_total(), Some(6.0));
-
-        let mut perf = PerfData::default();
-        let mut elements = [0.0; GpuElement::ALL.len()];
-        elements[0] = 1.0;
-        elements[3] = 2.5;
-        let render = RenderStats {
-            gpu_ms: Some(9.0),
-            gpu_elements: Some(elements),
-            ..Default::default()
-        };
-        perf.frame(16.0, NetStatsSnapshot::default(), &render, &SceneStats::default());
-        perf.last_fps_update = Instant::now() - std::time::Duration::from_secs(1);
-        perf.frame(16.0, NetStatsSnapshot::default(), &render, &SceneStats::default());
-        assert_eq!(perf.gpu_total(), Some(3.5));
-    }
-
-    /// The resource monitor keeps its size in each of its sections.
-    #[test]
-    fn the_monitor_keeps_its_size_in_every_section() {
-        use super::super::monitor::snapshot::*;
-        let gpu = GpuInfo {
-            name: "Test GPU".into(),
-            backend: "Vulkan".into(),
-            driver: String::new(),
-            bindless: true,
-            timestamps: true,
-            max_textures: 4096,
-            vram_mb: Some(8192),
-            dedicated_mb: Some(8192),
-            shared_mb: None,
-            integrated: false,
-            vendor_id: 0,
-            max_texture_size: 0,
-            adapters: vec!["Test GPU".into()],
-            notice: None,
-            software: None,
-            vulkan: None,
-            ray_tracing: Default::default(),
-            dlss: Default::default(),
-            dlss_folder: None,
-            metalfx: Default::default(),
-            metalfx_fg: Default::default(),
-            direct_present: false,
-        };
+    fn the_window_keeps_its_width() {
+        use crate::settings::autotune::{Config, Status};
         let data = PerfData::default();
-        for tab in super::super::monitor::Tab::ALL {
-            crate::ui::widgets::steady_tests::assert_window_steady(
-                "perf",
-                &[super::super::monitor::DEFAULT_SIZE, super::super::monitor::MIN_SIZE],
-                aurora_i18n::tr!("monitor-status-live"),
-                || {
-                    let mut m = super::super::monitor::Monitor::default();
-                    m.tab = tab;
-                    for fps in [58.0, 60.0, 61.0] {
-                        m.history.push(Snapshot {
-                            attribution: Default::default(),
-                            cpu: None,
-                            probes: None,
-                            fps,
-                            fg_shown_fps: None,
-                            frame_ms: 1000.0 / fps,
-                            parts: FrameParts::default(),
-                            memory: None,
-                            page_faults_per_s: None,
-                            vram: Default::default(),
-                            texture: TextureInfo::default(),
-                            geometry: GeometryInfo::default(),
-                            net: NetInfo::default(),
-                            regions: Vec::new(),
-                            disk: DiskInfo::default(),
-                            scene: SceneInfo::default(),
-                            region: None,
-                        });
-                    }
-                    m
-                },
-                |m, ctx, p| {
-                    show(ctx, p, &PerfView { data: &data, gpu: &gpu }, m, &mut true);
-                },
-            );
+        let p = crate::theme::Theme::default().palette();
+        for unfolded in [false, true] {
+            for status in [Status::Off, Status::Lowering, Status::CannotReach, Status::Finished] {
+                let view = autotune::View {
+                    config: Config {
+                        continuous: true,
+                        by_distance: true,
+                        ..Default::default()
+                    },
+                    status,
+                    ..Default::default()
+                };
+                let ctx = egui::Context::default();
+                if unfolded {
+                    autotune::unfold(&ctx);
+                }
+                for _ in 0..4 {
+                    crate::ui::login::test_output(ctx.run_ui(Default::default(), |ui| {
+                        let view = PerfView {
+                            data: &data,
+                            autotune: &view,
+                        };
+                        assert_eq!(show(ui.ctx(), &p, &view, &mut true), vec![], "nothing asked by itself");
+                    }));
+                }
+                let rect = ctx.memory(|m| m.area_rect(egui::Id::unique(WINDOW))).expect("the window");
+                assert_eq!(rect.width(), WINDOW_W + SIDES, "{status:?}, unfolded {unfolded}");
+                assert_eq!(rect.height() > WINDOW_H + 100.0, unfolded, "{status:?}: {rect:?}");
+            }
         }
     }
 
@@ -1049,14 +603,6 @@ mod tests {
             }
         );
         assert_eq!(frame_stats(&VecDeque::new()), FrameStats::default());
-    }
-
-    #[test]
-    fn cpu_parts_fill_the_frame() {
-        // update 6 ms holds sync 2 + cull 1: 3 ms of other updates
-        let parts = cpu_parts(16.0, 1.0, 6.0, 2.0, 1.0, 2.0, 3.0);
-        assert_eq!(parts, [1.0, 2.0, 1.0, 3.0, 2.0, 3.0, 4.0]);
-        assert_eq!(parts.iter().sum::<f32>(), 16.0);
     }
 
     #[test]
@@ -1098,14 +644,5 @@ mod tests {
         assert_eq!(fmt_rate(850.4), "850 kb/s");
         assert_eq!(fmt_rate(1250.0), "1.2 Mb/s");
         assert_eq!(fmt_rate(2_500_000.0), "2.50 Gb/s");
-    }
-
-    #[test]
-    fn cpu_parts_never_negative() {
-        // stale sync / cull larger than the update, a frame shorter than the work
-        let parts = cpu_parts(5.0, 1.0, 1.0, 2.0, 1.0, 2.0, 3.0);
-        assert!(parts.iter().all(|&x| x >= 0.0));
-        assert_eq!(parts[3], 0.0);
-        assert_eq!(parts[6], 0.0);
     }
 }

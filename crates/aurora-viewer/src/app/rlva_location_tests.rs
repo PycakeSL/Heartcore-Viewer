@@ -53,18 +53,3 @@ fn showloc_about_names_the_hidden_region_without_a_position() {
     assert_eq!(rows[0].value, Value::Text("Aurora Demo".into()));
     assert_eq!(rows.len(), 2);
 }
-
-/// The Monitor names the agent's simulator and those it has a circuit with
-/// "(Hidden region)" under @showloc.
-#[test]
-fn showloc_hides_the_monitor_regions() {
-    let mut w = showloc_world();
-    let main = w.main_region.expect("arrived");
-    w.estate.stats = Some((main, std::sync::Arc::new(Default::default())));
-    let hidden = aurora_i18n::tr!("rlva-hidden-region");
-    assert_eq!(super::monitor::region_health(&w).map(|r| r.name).as_deref(), Some(hidden));
-    assert_eq!(super::monitor::link_name(&w, Some(main)), hidden);
-    w.rlva_console_input("@showloc=y");
-    assert_eq!(super::monitor::link_name(&w, Some(main)), w.region_name());
-    assert_eq!(super::monitor::region_health(&w).map(|r| r.name), Some(w.region_name()));
-}

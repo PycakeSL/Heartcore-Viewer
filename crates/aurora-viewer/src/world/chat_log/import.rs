@@ -436,7 +436,6 @@ pub fn merge_file(source: &Path, target: &Path) -> std::io::Result<u64> {
         return Ok(0);
     }
     let theirs = std::fs::read(source)?;
-    crate::disk_io::read(crate::disk_io::Origin::Logs, theirs.len());
     let group = target
         .file_stem()
         .and_then(|stem| stem.to_str())
@@ -447,7 +446,6 @@ pub fn merge_file(source: &Path, target: &Path) -> std::io::Result<u64> {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
             Err(e) => return Err(e),
         };
-        crate::disk_io::read(crate::disk_io::Origin::Logs, ours.len());
         let Some((text, added)) = merged(&ours, &theirs, group) else {
             return Ok(0);
         };
@@ -456,7 +454,6 @@ pub fn merge_file(source: &Path, target: &Path) -> std::io::Result<u64> {
         }
         let still = || target.metadata().map_or(0, |m| m.len()) == ours.len() as u64;
         if crate::atomic_file::write_if(target, &text, still)? {
-            crate::disk_io::written(crate::disk_io::Origin::Logs, text.len());
             return Ok(added);
         }
     }
@@ -468,10 +465,7 @@ pub fn merge_file(source: &Path, target: &Path) -> std::io::Result<u64> {
 fn legacy_conversations(folder: &Path) -> Vec<super::conversations::Conversation> {
     use super::conversations;
     match std::fs::read(folder.join(conversations::FILE)) {
-        Ok(bytes) => {
-            crate::disk_io::read(crate::disk_io::Origin::Logs, bytes.len());
-            conversations::parse_file(&bytes, conversations::now()).0
-        }
+        Ok(bytes) => conversations::parse_file(&bytes, conversations::now()).0,
         Err(_) => Vec::new(),
     }
 }

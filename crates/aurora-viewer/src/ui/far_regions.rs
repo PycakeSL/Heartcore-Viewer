@@ -82,7 +82,7 @@ pub fn show(
             ui.label(tr!(
                 "far-regions-summary",
                 count = listing.regions.len() as i64,
-                size = super::monitor::fmt::bytes(listing.bytes() as f64)
+                size = size_text(listing.bytes() as f64)
             ));
             ui.add_space(6.0);
             let width = ui.available_width();
@@ -134,7 +134,7 @@ pub fn show(
                         } else {
                             tr!("far-regions-land")
                         };
-                        let size = RichText::new(super::monitor::fmt::bytes(region.bytes as f64)).color(p.muted);
+                        let size = RichText::new(size_text(region.bytes as f64)).color(p.muted);
                         column(ui, SIZE, egui::Label::new(size));
                         column(ui, DAY, egui::Label::new(super::notification_center::day_label(region.seen, now)));
                         column(ui, KEPT, egui::Label::new(RichText::new(kept).color(p.muted)));
@@ -149,4 +149,21 @@ pub fn show(
             }
         });
     forgot
+}
+
+/// A size: KB under a megabyte, MB under a gigabyte, GB with two decimals
+/// above.
+fn size_text(bytes: f64) -> String {
+    const MIB: f64 = 1024.0 * 1024.0;
+    const GIB: f64 = MIB * 1024.0;
+    let number = aurora_i18n::number;
+    if bytes >= GIB {
+        tr!("memory-gb", value = number(bytes / GIB, 2))
+    } else if bytes > 0.0 && bytes < MIB {
+        tr!("memory-kb", value = number(bytes / 1024.0, 0))
+    } else if bytes >= 10.0 * MIB || bytes == 0.0 {
+        tr!("memory-mb", value = number(bytes / MIB, 0))
+    } else {
+        tr!("memory-mb", value = number(bytes / MIB, 1))
+    }
 }

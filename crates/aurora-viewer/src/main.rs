@@ -40,7 +40,6 @@ mod desktop_entry;
 mod destination_guide;
 mod dev_toolbox;
 mod disable_glass;
-mod disk_io;
 #[cfg(any(windows, target_os = "linux"))]
 mod dlss_install;
 mod dof;

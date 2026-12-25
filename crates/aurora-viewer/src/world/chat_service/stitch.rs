@@ -285,7 +285,6 @@ pub fn read_stitched(
             let mut out = Vec::new();
             for path in transcript_family(&family.dir, &family.stem) {
                 if let Ok(bytes) = std::fs::read(&path) {
-                    crate::disk_io::read(crate::disk_io::Origin::Logs, bytes.len());
                     out.extend(
                         crate::world::chat_log::store::parse(&bytes, false)
                             .iter()

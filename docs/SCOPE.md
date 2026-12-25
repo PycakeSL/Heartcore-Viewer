@@ -66,6 +66,7 @@ drops its changes to them.
 | Group title by region | the Group titles window stays: every title in one list, one click to wear it |
 | Region tracker | with the world map's Track region button |
 | Money tracker | the payment cards, the notices and the L$ at the balance stay |
+| Resource monitor | the detailed view of the Performance window (threads, memory, network, disk…); the frame rate, its graph and the target frame rate stay |
 | Film recording | the Director's recorder, its sound and the ffmpeg download |
 | Badge of the Aurora team | the list of its avatars; Linden Lab's mark stays, it tells real employees from the others |
 | Toolbar buttons that did nothing yet | Flickr, Primfeed, Discord, Phototools' camera |

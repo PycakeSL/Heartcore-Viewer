@@ -226,11 +226,6 @@ impl SignupUi {
         [&mut self.legal_web, &mut self.web].into_iter().find(|w| w.focused && w.running())
     }
 
-    /// The system ids of the window's browser processes.
-    pub fn web_process_ids(&self) -> [Option<u32>; 2] {
-        [self.web.process_id(), self.legal_web.process_id()]
-    }
-
     /// Draw the window (and the Terms window over it); returns the new
     /// account's name and password once the page sends them.
     pub fn show(&mut self, ctx: &egui::Context, p: &Palette, env: &SignupWeb) -> Option<Credentials> {

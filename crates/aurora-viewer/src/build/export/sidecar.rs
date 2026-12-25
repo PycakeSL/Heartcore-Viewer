@@ -83,7 +83,6 @@ pub(crate) fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     {
         let _ = dir.sync_all();
     }
-    crate::disk_io::written(crate::disk_io::Origin::Other, bytes.len());
     Ok(())
 }
 

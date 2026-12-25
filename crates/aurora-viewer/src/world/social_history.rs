@@ -150,7 +150,6 @@ fn read_fields(path: &Path, include_recent: bool) -> io::Result<Option<Saved>> {
     if bytes.len() as u64 > MAX_BYTES {
         return Err(io::Error::other("social history exceeds size limit"));
     }
-    crate::disk_io::read(crate::disk_io::Origin::Other, bytes.len());
     #[derive(Deserialize)]
     struct Tabs {
         version: u32,
@@ -186,7 +185,6 @@ fn write_if(path: &Path, saved: &Saved, still: impl FnOnce() -> bool) -> io::Res
         return Err(io::Error::other("social history exceeds size limit"));
     }
     if crate::atomic_file::write_if(path, &bytes, still)? {
-        crate::disk_io::written(crate::disk_io::Origin::Other, bytes.len());
         Ok(())
     } else {
         Err(io::Error::other("session ended"))

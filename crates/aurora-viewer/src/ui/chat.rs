@@ -4489,7 +4489,7 @@ const DEFAULT_MIN_H: f32 = 240.0;
 /// 1280 x 720 window; FSFloaterIMContainer opens at 396 x 390).
 pub(crate) fn default_rect(work: egui::Rect) -> egui::Rect {
     let gap = super::layout::GAP;
-    let performance_bottom = super::perf::default_pos(work, super::perf::COMPACT_W).y + super::perf::COMPACT_H;
+    let performance_bottom = super::perf::default_pos(work, super::perf::WINDOW_W).y + super::perf::WINDOW_H;
     let room = work.bottom() - gap - (performance_bottom + gap);
     let size = egui::vec2(DEFAULT_SIZE.x, room.clamp(DEFAULT_MIN_H, DEFAULT_SIZE.y));
     egui::Rect::from_min_size(work.right_bottom() - egui::Vec2::splat(gap) - size, size)

@@ -2404,7 +2404,7 @@ fn fg_unavailable_text(reason: Option<aurora_render::DlssFgUnavailable>) -> Stri
 /// Preferences' line under the frame generation switch, from what runs
 /// (`aurora_render::dlss_fg_status`): what shows the frames (the fallback:
 /// why and what it costs), and Reflex only when it is not running. The
-/// frame rates are the top bar's and the Resource monitor's.
+/// frame rates are the top bar's.
 fn fg_status_line(status: &aurora_render::DlssFgStatus) -> String {
     use aurora_i18n::tr;
     use aurora_render::{DlssFgHeld, DlssFgRefusal, DlssFgShown};

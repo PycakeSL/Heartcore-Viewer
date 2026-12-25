@@ -228,15 +228,10 @@ impl App {
 }
 
 impl App {
-    /// The rate the loop was held to last frame (0 for none).
-    pub(super) fn held_to(&self) -> f32 {
-        self.autotune.held_to
-    }
-
     /// What the Performance window shows of Autotune.
-    pub(super) fn autotune_view(&self) -> crate::ui::monitor::autotune::View {
+    pub(super) fn autotune_view(&self) -> crate::ui::perf::autotune::View {
         let live = Tuned::read(&self.settings);
-        crate::ui::monitor::autotune::View {
+        crate::ui::perf::autotune::View {
             config: self.settings.autotune.clone(),
             status: self.autotune_status(),
             frame_ms: self.autotune.tuner.as_ref().and_then(Tuner::frame_ms),
@@ -248,8 +243,8 @@ impl App {
     }
 
     /// The window's Start, Stop, Keep and choices.
-    pub(super) fn autotune_request(&mut self, request: crate::ui::monitor::autotune::Request) {
-        use crate::ui::monitor::autotune::Request;
+    pub(super) fn autotune_request(&mut self, request: crate::ui::perf::autotune::Request) {
+        use crate::ui::perf::autotune::Request;
         match request {
             Request::Start => self.autotune_start(),
             Request::Stop => self.autotune_stop(),
@@ -303,8 +298,7 @@ impl App {
             return;
         };
         self.panels.perf = true;
-        ui::perf::set_full(&self.egui_ctx, true);
-        ui::monitor::demo_tab(&self.egui_ctx, ui::monitor::Tab::Autotune);
+        ui::perf::autotune::unfold(&self.egui_ctx);
         self.settings.autotune.target_fps = 30;
         self.settings.autotune.continuous = mode != "once";
         self.autotune_start();

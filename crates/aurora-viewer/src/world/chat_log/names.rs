@@ -273,7 +273,6 @@ fn conversation_log_stem_at(path: &Path, participant: Uuid) -> Option<String> {
         return None;
     }
     let bytes = std::fs::read(path).ok()?;
-    crate::disk_io::read(crate::disk_io::Origin::Logs, bytes.len());
     let text = String::from_utf8_lossy(&bytes);
     let mut best: Option<(i64, String)> = None;
     for line in text.lines() {
@@ -921,7 +920,6 @@ fn has_stamped_line(path: &Path) -> bool {
     if f.take(4096).read_to_end(&mut head).is_err() {
         return false;
     }
-    crate::disk_io::read(crate::disk_io::Origin::Logs, head.len());
     let head = head.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&head);
     String::from_utf8_lossy(head).lines().any(super::format::starts_with_stamp)
 }
