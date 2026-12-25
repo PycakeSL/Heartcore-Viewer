@@ -41,7 +41,19 @@ impl App {
         self.settings.camera.apply_shot(&shot);
         presets::store(&mut self.settings.camera_shots, shot);
         self.settings.save();
-        self.camera.reset_to_defaults(&mut self.world.agent, &self.settings.camera);
+        self.show_camera_preset();
+    }
+
+    /// The camera goes to the preset or the view just chosen, whose offsets
+    /// are in the settings: over a seat's own camera too (#6937,
+    /// `Camera::show_preset`), unless RLVa locks the presets
+    /// (RlvActions::isCameraPresetLocked).
+    pub(super) fn show_camera_preset(&mut self) {
+        if self.world.rlva.camera_preset_locked(Uuid::nil()) {
+            self.camera.reset_to_defaults(&mut self.world.agent, &self.settings.camera);
+        } else {
+            self.camera.show_preset(&mut self.world.agent, &self.settings.camera);
+        }
     }
 
     /// Rear, Front, Side or Shoulder view, as the user saved it or as its
@@ -50,7 +62,7 @@ impl App {
     pub(super) fn switch_camera_view(&mut self, view: CameraPreset) {
         self.world.rlva.user_chose_camera_view();
         self.settings.camera.apply_view(view, &self.settings.camera_views);
-        self.camera.reset_to_defaults(&mut self.world.agent, &self.settings.camera);
+        self.show_camera_preset();
         self.settings.save();
     }
 
@@ -73,7 +85,7 @@ impl App {
             return;
         }
         log::info!("camera view saved: {view:?} at {camera:.2?}, focus {focus:.2?}");
-        self.camera.reset_to_defaults(&mut self.world.agent, &self.settings.camera);
+        self.show_camera_preset();
         self.settings.save();
     }
 
@@ -116,7 +128,7 @@ impl App {
             self.photo_free_camera();
         }
         self.settings.camera.apply_shot(&shot);
-        self.camera.reset_to_defaults(&mut self.world.agent, &self.settings.camera);
+        self.show_camera_preset();
         self.settings.save();
     }
 
