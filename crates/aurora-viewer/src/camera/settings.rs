@@ -51,12 +51,10 @@ mod first_person_tests {
     #[test]
     fn first_person_options_default_off_and_keep_a_saved_choice() {
         let migrated: CameraSettings = serde_json::from_str("{}").unwrap();
-        assert!(!migrated.show_avatar_in_mouselook);
         assert!(!migrated.mouselook_follow_eyes);
         assert_eq!(migrated.third_person_follow_joint, None);
         assert_eq!(migrated.third_person_follow_intensity, 100);
         let chosen = CameraSettings {
-            show_avatar_in_mouselook: true,
             mouselook_follow_eyes: true,
             third_person_follow_joint: Some(CameraFollowJoint::Head),
             third_person_follow_intensity: 75,
@@ -64,7 +62,6 @@ mod first_person_tests {
         };
         let saved = serde_json::to_string(&chosen).unwrap();
         let loaded: CameraSettings = serde_json::from_str(&saved).unwrap();
-        assert!(loaded.show_avatar_in_mouselook);
         assert!(loaded.mouselook_follow_eyes);
         assert_eq!(loaded.third_person_follow_joint, Some(CameraFollowJoint::Head));
         assert_eq!(loaded.third_person_follow_intensity, 75);
@@ -393,10 +390,6 @@ pub struct CameraSettings {
     pub hover_affects_camera: bool,
     /// TrackFocusObject: the camera follows the moving object it is focused on.
     pub track_focus_object: bool,
-    /// EnableMouselook.
-    pub enable_mouselook: bool,
-    /// FirstPersonAvatarVisible (Legacy Viewer), off by default.
-    pub show_avatar_in_mouselook: bool,
     /// Optional animated eye position; mouse aim never follows head rotation.
     pub mouselook_follow_eyes: bool,
     /// Move the third-person avatar camera and focus with this animated joint.
@@ -412,8 +405,6 @@ pub struct CameraSettings {
     /// FSEnableRightclickMenuInMouselook: Alt + right click opens the
     /// context menu in mouselook (otherwise the right button only zooms).
     pub mouselook_alt_right_menu: bool,
-    /// FSShowMouselookInstructions: "Press Esc to return to world view".
-    pub show_mouselook_instructions: bool,
     /// FSMouselookCombatFeatures (off): the name and distance of the avatar
     /// ahead under the crosshair; ExodusMouselookIFF (off): arrows toward
     /// the avatars out of view within ExodusMouselookIFFRange (380 m)
@@ -456,8 +447,6 @@ impl Default for CameraSettings {
             reset_view_turns_avatar: false,
             hover_affects_camera: false,
             track_focus_object: true,
-            enable_mouselook: true,
-            show_avatar_in_mouselook: false,
             mouselook_follow_eyes: false,
             third_person_follow_joint: None,
             third_person_follow_intensity: 100,
@@ -465,7 +454,6 @@ impl Default for CameraSettings {
             // no zoom until the wheel is turned once while the button is held
             mouselook_zoom_fov: None,
             mouselook_alt_right_menu: false,
-            show_mouselook_instructions: true,
             mouselook_combat: false,
             mouselook_iff: false,
             mouselook_iff_range: 380.0,
@@ -695,7 +683,6 @@ mod reset_view_tests {
             dynamic_strength: 0.0,
             third_person_follow_joint: Some(CameraFollowJoint::Head),
             third_person_follow_intensity: 60,
-            enable_mouselook: false,
             ..Default::default()
         };
         let mut reset = chosen.clone();

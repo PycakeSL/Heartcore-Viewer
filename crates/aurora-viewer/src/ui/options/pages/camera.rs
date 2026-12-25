@@ -259,16 +259,6 @@ fn mouselook(cx: &mut Cx) {
     use aurora_i18n::tr;
     cx.group(tr!("common-mouselook"), |cx| {
         cx.toggle(
-            tr!("ui-options-camera-enable-first-person-view"),
-            tr!("ui-options-camera-press-m-or-zoom-into-your-avatar-s-head"),
-            &field!(camera.enable_mouselook),
-        );
-        cx.toggle(
-            tr!("ui-options-camera-show-avatar-mouselook"),
-            tr!("ui-options-camera-show-avatar-mouselook-tip"),
-            &field!(camera.show_avatar_in_mouselook),
-        );
-        cx.toggle(
             tr!("ui-options-camera-follow-eyes"),
             tr!("ui-options-camera-follow-eyes-tip"),
             &field!(camera.mouselook_follow_eyes),
@@ -282,11 +272,6 @@ fn mouselook(cx: &mut Cx) {
             tr!("ui-options-camera-exit-with-mouse-wheel"),
             tr!("ui-options-camera-scroll-toward-yourself-to-leave-mouselook"),
             &field!(camera.wheel_exits_mouselook),
-        );
-        cx.toggle(
-            tr!("ui-options-camera-show-how-to-leave"),
-            tr!("ui-options-camera-show-how-to-leave-tip"),
-            &field!(camera.show_mouselook_instructions),
         );
         cx.toggle(
             tr!("ui-options-camera-show-interface"),

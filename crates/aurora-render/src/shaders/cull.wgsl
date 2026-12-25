@@ -125,7 +125,6 @@ const F_WATER_AIR: u32 = 1024u;
 // blended faces that are not rigged cast too (off: AURORA_BLEND_SHADOWS=0)
 const F_BLEND_CASTS: u32 = 2048u;
 const F_FIRST_PERSON: u32 = 4096u;
-const F_SHOW_SELF: u32 = 8192u;
 
 struct CullFace {
     index_count: u32,
@@ -476,9 +475,6 @@ fn face_mask(i: u32) -> u32 {
     }
     let is_avatar = (o.flags & OBJ_AVATAR) != 0u;
     let own_first_person = (frame.sizes.w & F_FIRST_PERSON) != 0u && frame.groups.y != 0u && o.avatar == frame.groups.y - 1u;
-    if (own_first_person && (frame.sizes.w & F_SHOW_SELF) == 0u) {
-        return 0u;
-    }
     // avatar limit (impostors are pictured by the CPU), too complex
     // (silhouette without attachments), still loading (cloud)
     if (o.avatar != NO_OBJECT) {

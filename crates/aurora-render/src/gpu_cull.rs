@@ -205,7 +205,6 @@ pub mod frame_flags {
     /// (`shadow_cull::blend_casts`).
     pub const BLEND_CASTS: u32 = 2048;
     pub const FIRST_PERSON: u32 = 4096;
-    pub const SHOW_SELF: u32 = 8192;
 }
 
 const CLASSIFY_GROUP: u32 = 128;
@@ -501,11 +500,8 @@ impl CullFrame {
         if probe_shadow.is_some() {
             flags |= frame_flags::PROBE_SHADOW;
         }
-        if let Some((_, show)) = view.first_person {
+        if view.first_person.is_some() {
             flags |= frame_flags::FIRST_PERSON;
-            if show {
-                flags |= frame_flags::SHOW_SELF;
-            }
         }
         for (k, s) in spots.iter().enumerate() {
             if s.is_some() {
@@ -528,7 +524,7 @@ impl CullFrame {
             eye: view.eye.extend(view.draw_distance).to_array(),
             dist: [view.shadow_distance, view.reflection_distance, view.pixel_scale, merge_size],
             sizes: [0, 0, 0, flags],
-            groups: [0, view.first_person.and_then(|(id, _)| id.checked_add(1)).unwrap_or(0), 0, 0],
+            groups: [0, view.first_person.and_then(|id| id.checked_add(1)).unwrap_or(0), 0, 0],
             edge: [view.edge[0], view.edge[1], 0.0, 0.0],
             shadow_cone: [[0.0; 4]; 4],
             shadow_reach: [0.0; 4],
@@ -540,8 +536,8 @@ impl CullFrame {
 /// renderer adds the views it computes itself: cascades, reflections).
 #[derive(Debug, Clone, Copy)]
 pub struct GpuCullView {
-    /// Own avatar slot and FirstPersonAvatarVisible; None outside mouselook.
-    pub first_person: Option<(u32, bool)>,
+    /// Own avatar slot, drawn without its head; None outside mouselook.
+    pub first_person: Option<u32>,
     /// Main view frustum (`CullView` planes; may be the frozen debug view).
     pub planes: [Vec4; 6],
     pub eye: Vec3,
@@ -734,9 +730,6 @@ pub fn face_bins_from(
     }
     let is_avatar = o.flags & object_flags::AVATAR != 0;
     let own_first_person = frame.sizes[3] & frame_flags::FIRST_PERSON != 0 && frame.groups[1] != 0 && o.avatar == frame.groups[1] - 1;
-    if own_first_person && frame.sizes[3] & frame_flags::SHOW_SELF == 0 {
-        return (0, false);
-    }
     if o.avatar != NO_OBJECT {
         if o.avatar >= n {
             return (0, false);
@@ -2013,7 +2006,7 @@ mod tests {
         let original: Vec<_> = (0..faces.len()).map(|i| face_bins(&frame, &faces, &objects, &spheres, i)).collect();
         assert!(original.iter().all(|v| v.0 & 1 != 0));
         frame.groups[1] = 1;
-        frame.sizes[3] |= frame_flags::FIRST_PERSON | frame_flags::SHOW_SELF;
+        frame.sizes[3] |= frame_flags::FIRST_PERSON;
         for (i, original_mask) in original.iter().enumerate() {
             let (mask, _) = face_bins(&frame, &faces, &objects, &spheres, i);
             if i == 1 || i == 2 {
@@ -2027,11 +2020,6 @@ mod tests {
                 assert_eq!(mask, original_mask.0, "body and other avatars stay visible");
             }
         }
-        frame.sizes[3] &= !frame_flags::SHOW_SELF;
-        for i in 0..3 {
-            assert_eq!(face_bins(&frame, &faces, &objects, &spheres, i), (0, false));
-        }
-        assert_eq!(face_bins(&frame, &faces, &objects, &spheres, 3), original[3]);
         frame.sizes[3] &= !frame_flags::FIRST_PERSON;
         for (i, expected) in original.into_iter().enumerate() {
             assert_eq!(
@@ -2060,11 +2048,10 @@ mod tests {
                 .trim_end_matches('u');
             v.parse().unwrap_or_else(|_| panic!("{name}: {v}"))
         };
-        let pairs: [(&str, u32); 51] = [
+        let pairs: [(&str, u32); 50] = [
             ("F_PROBE_SHADOW", frame_flags::PROBE_SHADOW),
             ("F_SHADOW_SIDES", frame_flags::SHADOW_SIDES),
             ("F_FIRST_PERSON", frame_flags::FIRST_PERSON),
-            ("F_SHOW_SELF", frame_flags::SHOW_SELF),
             ("OBJ_FIRST_PERSON_HIDDEN", object_flags::FIRST_PERSON_HIDDEN),
             ("FACE_FIRST_PERSON_HIDDEN", FACE_FIRST_PERSON_HIDDEN),
             ("PASS_WATER_EXCLUSION", pass::WATER_EXCLUSION),
@@ -3279,7 +3266,6 @@ mod tests {
         frame.edge = [frame.eye[3] * 0.2, 9000.0, 0.0, 0.0];
         frame.groups[1] = 1;
         frame.sizes[3] = frame_flags::FIRST_PERSON
-            | frame_flags::SHOW_SELF
             | frame_flags::SHADOWS
             | frame_flags::REFLECTIONS
             | frame_flags::WATER

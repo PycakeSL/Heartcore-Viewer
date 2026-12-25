@@ -855,7 +855,7 @@ impl Camera {
     /// view never enters it to be thrown out a frame later, the cursor taken
     /// in between (#3357). The wheel then stops at the closest zoom.
     pub fn change_to_mouselook(&mut self, agent: &mut AgentState, s: &CameraSettings, animate: bool) {
-        if !s.enable_mouselook || self.rlva.no_mouselook {
+        if self.rlva.no_mouselook {
             return;
         }
         self.enter_mouselook(agent, s, animate);

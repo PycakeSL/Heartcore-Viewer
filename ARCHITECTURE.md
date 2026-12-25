@@ -1400,12 +1400,12 @@ only a primary title drag released there uses the existing reattachment path.
 Detached entries leave both chat lists; closing nearby chat or Contacts restores
 its pinned tab without opening the container.
 
-First-person avatar visibility follows `LLAgent::needsRenderAvatar/Head` and
-`LLVOAvatarSelf::updateAttachmentVisibility`: `CameraSettings::show_avatar_in_mouselook`
-defaults off. System head faces and `avatar_lad.xml` attachment-point visibility
+Our own avatar is always drawn in mouselook, without its head, as the reference
+viewers do with FirstPersonAvatarVisible on (`LLAgent::needsRenderAvatar/Head`,
+`LLVOAvatarSelf::updateAttachmentVisibility`). System head faces and `avatar_lad.xml` attachment-point visibility
 are classified once, independently of their material or skinning. Mouselook and
 the own-avatar slot travel in the existing culling frame; GPU and CPU main lists
-hide those faces without rebuilding records or disturbing the enabled body's
+hide those faces without rebuilding records or disturbing the body's
 shadow/reflection geometry. HUDs and other avatars keep their ordinary visibility.
 Camera visibility uses the completed mouselook transition, keeping the head
 visible throughout the incoming approach (Legacy Viewer `cameraMouselook`).

@@ -1303,8 +1303,9 @@ pub struct Scene {
     env_tex: [(Uuid, u32); 6],
     /// Index of the agent avatar (always drawn).
     pub agent_idx: Option<usize>,
-    /// FirstPersonAvatarVisible while in mouselook; None otherwise.
-    pub first_person: Option<bool>,
+    /// In mouselook: our avatar is drawn without its head
+    /// (`first_person_hidden`).
+    pub first_person: bool,
     rlva_render_state: (Option<Uuid>, bool, bool),
     /// The glTF materials `@setcam_textures` covers (`rlva_pbr_snapshot`).
     rlva_pbr_covered: HashSet<Uuid>,
@@ -2317,7 +2318,7 @@ impl Scene {
             fov_y: 1.0,
             env_tex: [(Uuid::nil(), 0); 6],
             agent_idx: None,
-            first_person: None,
+            first_person: false,
             rlva_render_state: (None, false, false),
             rlva_pbr_covered: HashSet::new(),
             lists: DrawLists::default(),
@@ -5443,16 +5444,12 @@ impl Scene {
     }
 
     fn first_person_object_visible(&self, idx: usize, g: &ObjGpu) -> bool {
-        g.hud
-            || self.first_person.is_none()
-            || self.agent_idx.is_none()
-            || g.avatar(idx) != self.agent_idx
-            || (self.first_person == Some(true) && !g.first_person_hidden)
+        g.hud || !self.first_person || self.agent_idx.is_none() || g.avatar(idx) != self.agent_idx || !g.first_person_hidden
     }
 
-    pub fn set_first_person(&mut self, show: Option<bool>) {
-        if self.first_person != show {
-            self.first_person = show;
+    pub fn set_first_person(&mut self, on: bool) {
+        if self.first_person != on {
+            self.first_person = on;
             self.hover.invalidate();
         }
     }
@@ -6248,12 +6245,7 @@ impl Scene {
                 }
                 return;
             }
-            let own_first_person = self
-                .first_person
-                .filter(|_| self.agent_idx.is_some() && g.avatar(idx) == self.agent_idx);
-            if own_first_person == Some(false) {
-                return;
-            }
+            let own_first_person = self.first_person && self.agent_idx.is_some() && g.avatar(idx) == self.agent_idx;
             // The exact placement written to the GPU, including this frame's
             // moving/worn anchor, without visiting the world's parent chain,
             // with the geometry whose faces it places.
@@ -6381,8 +6373,7 @@ impl Scene {
             let face_height = face_place
                 .filter(|_| under_water_plane.is_some())
                 .map(|(model, geom)| (blend_order::FaceHeight::new(model), geom));
-            let face_in_view =
-                |f: &FaceDraw| in_view && !(own_first_person == Some(true) && (g.first_person_hidden || f.first_person_hidden));
+            let face_in_view = |f: &FaceDraw| in_view && !(own_first_person && (g.first_person_hidden || f.first_person_hidden));
             if in_view && let Some(&root) = selection_contours.get(&idx) {
                 let solid = if root {
                     &mut l.select_outline_root
@@ -6709,7 +6700,7 @@ impl Scene {
         self.lists.select_outline_prims = result.select_outline_prims;
         if gpu_mode {
             self.lists.gpu = Some(GpuCullView {
-                first_person: self.agent_idx.and_then(|own| self.first_person.map(|show| (own as u32, show))),
+                first_person: self.agent_idx.filter(|_| self.first_person).map(|own| own as u32),
                 planes: view.planes,
                 eye: view.eye,
                 draw_distance: dd,
@@ -8764,9 +8755,9 @@ mod tests {
             ..Default::default()
         };
         let other = own + world.objects.len() + 1;
-        for mode in [None, Some(false), Some(true), None] {
+        for mode in [false, true, false] {
             scene.set_first_person(mode);
-            assert_eq!(scene.first_person_object_visible(own, &body), mode != Some(false));
+            assert!(scene.first_person_object_visible(own, &body), "our body is always drawn");
             assert!(scene.first_person_object_visible(other, &body));
             for (id, hidden) in [(29_001, true), (29_002, true), (29_003, false), (29_004, true)] {
                 let idx = world.objects.index_of_uuid(&crate::demo::action_id(id)).unwrap();
@@ -8777,18 +8768,12 @@ mod tests {
                     rigged: true,
                     ..Default::default()
                 };
-                assert_eq!(
-                    scene.first_person_object_visible(idx, &attachment),
-                    mode.is_none() || mode == Some(true) && !hidden
-                );
+                assert_eq!(scene.first_person_object_visible(idx, &attachment), !mode || !hidden);
                 let rigid = ObjGpu {
                     rigged: false,
                     ..attachment
                 };
-                assert_eq!(
-                    scene.first_person_object_visible(idx, &rigid),
-                    mode.is_none() || mode == Some(true) && !hidden
-                );
+                assert_eq!(scene.first_person_object_visible(idx, &rigid), !mode || !hidden);
                 let other_attachment = ObjGpu {
                     owner_avatar: Some(other),
                     ..rigid

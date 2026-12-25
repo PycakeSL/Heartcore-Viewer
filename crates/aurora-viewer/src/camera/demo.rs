@@ -35,8 +35,8 @@
 //!   no crosshair) with mouse motion from 625 to 640 (the view stays), Alt
 //!   let go at 650 and the same motion from 655 to 670 (the view turns), out
 //!   at 700
-//! - `ground-ml-body-on|off`: ground sit at 520, enter at 600, stand at 760.
-//! - `ml-eyes-on-body-on|ml-eyes-off-body-on`: animate the head with optional
+//! - `ground-ml-body`: ground sit at 520, enter at 600, stand at 760.
+//! - `ml-eyes-on-body|ml-eyes-off-body`: animate the head with optional
 //!   eye following; prefix `ground-` to exercise ground sitting.
 //! - `head-follow|pelvis-follow|hand-follow`: animate the named body part and
 //!   enable that third-person camera joint.
@@ -355,14 +355,12 @@ pub fn steps(spec: &str, frame: u64) -> Vec<Step> {
             661 => out.extend([Step::Release, Step::Log]),
             _ => {}
         },
-        mode @ ("ml-body-on"
-        | "ml-body-off"
-        | "ground-ml-body-on"
-        | "ground-ml-body-off"
-        | "ml-eyes-on-body-on"
-        | "ml-eyes-off-body-on"
-        | "ground-ml-eyes-on-body-on"
-        | "ground-ml-eyes-off-body-on") => match frame {
+        mode @ ("ml-body"
+        | "ground-ml-body"
+        | "ml-eyes-on-body"
+        | "ml-eyes-off-body"
+        | "ground-ml-eyes-on-body"
+        | "ground-ml-eyes-off-body") => match frame {
             520 | 760 if mode.starts_with("ground-") => out.push(Step::GroundSit),
             600 | 700 => out.extend([Step::ToggleMouselook, Step::Log]),
             620..=640 => {
@@ -459,10 +457,8 @@ pub fn steps(spec: &str, frame: u64) -> Vec<Step> {
         | "sit-ml"
         | "sit-ml-reclined"
         | "sit-ml-periscope"
-        | "sit-ml-body-on"
-        | "sit-ml-body-off"
-        | "sit-ml-reclined-body-on"
-        | "sit-ml-reclined-body-off") => {
+        | "sit-ml-body"
+        | "sit-ml-reclined-body") => {
             if (250..=700).contains(&frame) {
                 out.push(Step::SitEvents);
             }

@@ -5415,8 +5415,7 @@ impl App {
                 }
             }
         }
-        if spec.ends_with("-body-on") || spec.ends_with("-body-off") {
-            self.settings.camera.show_avatar_in_mouselook = spec.ends_with("-body-on");
+        if spec.ends_with("-body") {
             self.settings.camera.mouselook_follow_eyes = spec.contains("-eyes-on");
             if self.frame_count == 500 {
                 for event in crate::demo::first_person_visibility_events() {
@@ -12322,11 +12321,7 @@ impl App {
                 let overlays = self.settings.world_overlays;
                 self.scene
                     .update_land_overlays(&mut gfx.renderer, &self.world, overlays, &self.palette);
-                self.scene.set_first_person(
-                    self.camera
-                        .first_person_view()
-                        .then_some(self.settings.camera.show_avatar_in_mouselook),
-                );
+                self.scene.set_first_person(self.camera.first_person_view());
                 // (the frame's water clock, as FrameParams::time below)
                 self.scene.water_clock = if self.demo {
                     crate::demo::water::inspection_time(world_clock())
@@ -19741,20 +19736,6 @@ impl App {
                         let crosshair = demo.as_ref().unwrap_or(&self.settings.crosshair);
                         let picture = ui::crosshair::picture(&ctx, crosshair);
                         ui::crosshair::draw(&painter, c, crosshair, picture.as_ref());
-                    }
-                    if self.settings.camera.show_mouselook_instructions {
-                        // LLViewerWindow::drawMouselookInstructions: the way
-                        // out, half transparent above the bottom bar (the
-                        // hidden cursor cannot reach its button)
-                        let key = self.settings.keybinds.get(crate::keybinds::Action::ResetCamera)[0]
-                            .as_ref()
-                            .map_or_else(|| aurora_i18n::tr!("keybinds-esc").to_string(), |b| b.label());
-                        let text = aurora_i18n::tr!("app-mouselook-leave", key = key);
-                        let at = egui::pos2(c.x, bottom_top - 16.0);
-                        let font = egui::FontId::proportional(18.0);
-                        let shadow = at + egui::vec2(1.0, 1.0);
-                        painter.text(shadow, egui::Align2::CENTER_BOTTOM, &text, font.clone(), p.navy.gamma_multiply(0.6));
-                        painter.text(at, egui::Align2::CENTER_BOTTOM, &text, font, p.ink.gamma_multiply(0.6));
                     }
                 }
                 if self.skin.layout.chat_toasts
