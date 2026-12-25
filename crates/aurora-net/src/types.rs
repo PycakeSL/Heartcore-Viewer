@@ -456,105 +456,11 @@ pub struct SunInfo {
     pub usec_since_start: u64,
 }
 
-/// What an OpenSim region says about its own grid in SimulatorFeatures'
-/// "OpenSimExtras" (LFSimFeatureHandler::setSupportedFeatures). Each is empty
-/// when the region does not give it, always on Second Life. After a
-/// Hypergrid teleport they name the grid the agent is on now, not the one
-/// it logged in to.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct OpenSimExtras {
-    /// "GridURL": the grid's Hypergrid address (`host:port`, any scheme
-    /// stripped), LFSimFeatureHandler::hyperGridURL.
-    pub grid_url: String,
-    /// "search-server-url": the grid's web search page.
-    pub search_url: String,
-    /// "map-server-url": the grid's map tile server.
-    pub map_url: String,
-    /// "avatar-picker-url": the grid's Avatar Welcome Pack page
-    /// (LFSimFeatureHandler::avatarPickerURL). `None` when the region does
-    /// not name the key: only then does the login response's page count; a
-    /// key given empty means "no welcome pack" and wins over it
-    /// (LFSimFeatureHandler::setSupportedFeatures tests `extras.has`).
-    pub avatar_picker_url: Option<String>,
-    /// "destination-guide-url": the grid's Destination Guide page
-    /// (LFSimFeatureHandler::destinationGuideURL). `None` when the region
-    /// does not name the key: only then does the login response's page
-    /// count; a key given empty means "no guide" and wins over it
-    /// (LFSimFeatureHandler::setSupportedFeatures tests `extras.has`).
-    pub destination_guide_url: Option<String>,
-    /// "whisper-range", "say-range", "shout-range": how far the region's
-    /// chat carries, in meters (None: the usual 10, 20 and 100 m).
-    pub whisper_range: Option<f32>,
-    pub say_range: Option<f32>,
-    pub shout_range: Option<f32>,
-    /// "MinPrimScale", "MaxPrimScale": the sizes a prim may take on this
-    /// region (None: the usual 0.01 and 64 m).
-    pub min_prim_scale: Option<f32>,
-    pub max_prim_scale: Option<f32>,
-}
-
-/// The largest chat range or prim size a region may give: the Legacy
-/// Viewer's OS_MAX_PRIM_SCALE (indra/llmath/xform.h).
-const MAX_REGION_FIGURE: f32 = 65536.0;
-
-impl OpenSimExtras {
-    /// Read from SimulatorFeatures' "OpenSimExtras" map.
-    pub fn from_llsd(extras: &aurora_llsd::Llsd) -> Self {
-        let grid_url = extras["GridURL"].to_string_value();
-        // Only the scheme is stripped, the port and any path stay, as
-        // LFSimFeatureHandler does.
-        let grid_url = match grid_url.split_once("://") {
-            Some((_, rest)) => rest.to_owned(),
-            None => grid_url,
-        };
-        // a positive, finite figure, or nothing (a region's own word on
-        // these is trusted no further), capped like OS_MAX_PRIM_SCALE so a
-        // ring or a size stays drawable
-        let figure = |key: &str| {
-            let v = &extras[key];
-            match v {
-                aurora_llsd::Llsd::Integer(_) | aurora_llsd::Llsd::Real(_) | aurora_llsd::Llsd::String(_) => {
-                    let n = v.as_f64() as f32;
-                    (n.is_finite() && n > 0.0).then_some(n.min(MAX_REGION_FIGURE))
-                }
-                _ => None,
-            }
-        };
-        Self {
-            grid_url: grid_url.trim().to_owned(),
-            search_url: extras["search-server-url"].to_string_value().trim().to_owned(),
-            map_url: extras["map-server-url"].to_string_value().trim().to_owned(),
-            avatar_picker_url: extras
-                .has("avatar-picker-url")
-                .then(|| extras["avatar-picker-url"].to_string_value().trim().to_owned()),
-            destination_guide_url: extras
-                .has("destination-guide-url")
-                .then(|| extras["destination-guide-url"].to_string_value().trim().to_owned()),
-            whisper_range: figure("whisper-range"),
-            say_range: figure("say-range"),
-            shout_range: figure("shout-range"),
-            min_prim_scale: figure("MinPrimScale"),
-            max_prim_scale: figure("MaxPrimScale"),
-        }
-    }
-}
-
 #[derive(Debug, Clone)]
 pub enum NetEvent {
     /// GrantGodlikePowers: the god level the region gives us (0: none,
     /// 200 and more: an administrator of the grid or of the region).
     GodLevel(u8),
-    /// OpenRegionInfo's MaxLinkCount, in children (LLWorld::setMaxLinkedPrims).
-    RegionLinkLimit {
-        handle: RegionHandle,
-        max_children: Option<u32>,
-    },
-    /// OpenRegionInfo, whole: the Region / Estate window's "Region
-    /// settings" tab (Aurora-Sim based grids).
-    OpenRegionSettings {
-        handle: RegionHandle,
-        settings: Box<crate::open_region::OpenRegionSettings>,
-    },
     /// The mute list (LLMuteList): downloaded file, keep the cached copy, or
     /// empty on the server.
     MuteList(crate::social::MuteListSource),
@@ -800,23 +706,6 @@ pub enum NetEvent {
         lsl_syntax_id: Uuid,
         /// "LuaScriptsEnabled": the region runs SLua scripts.
         lua_scripts: bool,
-        /// "OpenSimExtras" "GridStatusRSS" and "GridStatus": an OpenSim
-        /// grid's status feed and page (Help › Grid status); empty when
-        /// not given, always on Second Life.
-        grid_status_feed: String,
-        grid_status_page: String,
-        /// "OpenSimExtras" "currency-base-uri": the region's own currency
-        /// helper, ahead of the grid's (LFSimFeatureHandler's
-        /// mHelperUriOverride); empty when not given.
-        currency_base_uri: String,
-        /// The rest of an OpenSim region's "OpenSimExtras" this viewer uses.
-        opensim: OpenSimExtras,
-        /// "OpenSimExtras" "currency": the region's own money symbol
-        /// (mCurrencySymbolOverride); empty when not given.
-        currency_symbol: String,
-        /// "OpenSimExtras" "ExportSupported": the region honours the export
-        /// permission (LFSimFeatureHandler::simSupportsExport).
-        export_supported: bool,
         /// "GroupChatPostLinksEnabled": the region applies the group ability
         /// to post links in chat (LLViewerRegion::groupChatPostLinksEnabled).
         group_chat_post_links: bool,
@@ -957,7 +846,7 @@ pub enum NetEvent {
         message: String,
     },
     /// The agent's region will restart (AlertInfo RegionRestartMinutes /
-    /// RegionRestartSeconds, or OpenSim's `/RESTART_X_…`; region_restart.rs).
+    /// RegionRestartSeconds; region_restart.rs).
     RegionRestart(crate::region_restart::Notice),
     /// "Region restart cancelled." (region_restart.rs).
     RegionRestartCancelled,
@@ -1590,27 +1479,11 @@ pub enum NetEvent {
         attachment: bool,
         coalesced: bool,
     },
-    /// The main circuit, including changes that reuse a region handle.
-    BakeDestination {
-        destination: crate::local_bakes::Destination,
+    /// The main circuit, including changes that reuse a region handle: the
+    /// capabilities it has so far (none after a new seed).
+    MainCircuit {
+        handle: RegionHandle,
         caps: Arc<HashMap<String, String>>,
-    },
-    /// Answer to `UploadBake`: the new texture.
-    BakeUploaded {
-        request: Uuid,
-        result: Result<Uuid, String>,
-    },
-    /// Answer to `QueryCachedBakes` (AgentCachedTextureResponse): the
-    /// texture the region keeps for each face asked, nil when it has none.
-    CachedBakes {
-        serial: i32,
-        faces: Vec<(u8, Uuid)>,
-    },
-    /// The simulator lacks one of our bakes (RebakeAvatarTextures): the
-    /// texture it named, or all of them when it named none.
-    RebakeRequested {
-        source: crate::local_bakes::Destination,
-        texture: Uuid,
     },
     /// Answer to a server appearance (bake) request: success, or the COF
     /// version the server expected.
@@ -1969,7 +1842,6 @@ pub enum NetCommand {
     /// `NetEvent::UserInfoUpdateFailed`.
     UpdateUserInfo {
         directory_visibility: String,
-        im_via_email: Option<bool>,
     },
     /// Fetch the page of the region's ServerReleaseNotes capability,
     /// answered by `NetEvent::ServerReleaseNotes`.
@@ -2730,27 +2602,6 @@ pub enum NetCommand {
         item: Uuid,
         favorite: bool,
     },
-    /// Upload one of our own bakes, on a grid that does not bake
-    /// (`UploadBakedTexture`): answered by `BakeUploaded`.
-    UploadBake {
-        permit: Arc<crate::local_bakes::Permit>,
-        request: Uuid,
-        j2c: Vec<u8>,
-    },
-    /// Send our appearance with our own bakes (AgentSetAppearance). Report
-    /// the first successful socket write or the reason it never went out.
-    SetAppearance {
-        permit: Arc<crate::local_bakes::Permit>,
-        appearance: Box<crate::local_bakes::Appearance>,
-        dispatched: crossbeam_channel::Sender<crate::local_bakes::Dispatch>,
-    },
-    /// Ask the region for the bakes it keeps, by (cache key, face):
-    /// answered by `CachedBakes`.
-    QueryCachedBakes {
-        permit: Arc<crate::local_bakes::Permit>,
-        serial: i32,
-        keys: Vec<(Uuid, u8)>,
-    },
     /// Ask the server to rebuild our appearance from the Current Outfit
     /// folder (UpdateAvatarAppearance capability).
     RequestServerAppearance {
@@ -2876,83 +2727,5 @@ impl NetEvent {
             code: None,
             region: String::new(),
         }
-    }
-}
-
-#[cfg(test)]
-mod opensim_extras_tests {
-    use super::{MAX_REGION_FIGURE, OpenSimExtras};
-    use aurora_llsd::Llsd;
-
-    #[test]
-    fn opensim_extras_strip_only_the_scheme_of_the_grid_url() {
-        let extras = Llsd::Map(
-            [
-                ("GridURL", "http://hg.osgrid.org:80/"),
-                ("search-server-url", " https://search.example/?q=[QUERY] "),
-                ("map-server-url", "https://maps.example/"),
-                ("avatar-picker-url", " https://avatars.example/[GRID_LOWERCASE]/ "),
-                ("destination-guide-url", " https://guide.example/[GRID_LOWERCASE]/ "),
-            ]
-            .into_iter()
-            .map(|(k, v)| (k.to_owned(), Llsd::String(v.to_owned())))
-            .collect(),
-        );
-        let read = OpenSimExtras::from_llsd(&extras);
-        assert_eq!(read.grid_url, "hg.osgrid.org:80/");
-        assert_eq!(read.search_url, "https://search.example/?q=[QUERY]");
-        assert_eq!(read.map_url, "https://maps.example/");
-        assert_eq!(read.avatar_picker_url.as_deref(), Some("https://avatars.example/[GRID_LOWERCASE]/"));
-        // a key present but empty is not an absent one
-        let empty = Llsd::Map(
-            [("avatar-picker-url".to_owned(), Llsd::String(String::new()))]
-                .into_iter()
-                .collect(),
-        );
-        assert_eq!(OpenSimExtras::from_llsd(&empty).avatar_picker_url.as_deref(), Some(""));
-        assert_eq!(OpenSimExtras::from_llsd(&Llsd::new_map()).avatar_picker_url, None);
-        assert_eq!(
-            read.destination_guide_url.as_deref(),
-            Some("https://guide.example/[GRID_LOWERCASE]/")
-        );
-        // a key present but empty is not an absent one
-        let empty = Llsd::Map(
-            [("destination-guide-url".to_owned(), Llsd::String(String::new()))]
-                .into_iter()
-                .collect(),
-        );
-        assert_eq!(OpenSimExtras::from_llsd(&empty).destination_guide_url.as_deref(), Some(""));
-        assert_eq!(OpenSimExtras::from_llsd(&Llsd::new_map()).destination_guide_url, None);
-        // a GridURL given without a scheme, as most grids do
-        let bare = Llsd::Map(
-            [("GridURL".to_owned(), Llsd::String("grid.example:8002".to_owned()))]
-                .into_iter()
-                .collect(),
-        );
-        assert_eq!(OpenSimExtras::from_llsd(&bare).grid_url, "grid.example:8002");
-        // chat ranges and prim sizes, as integers or reals; nonsense ignored
-        let limits = Llsd::Map(
-            [
-                ("say-range", Llsd::Integer(30)),
-                ("shout-range", Llsd::Real(256.0)),
-                ("whisper-range", Llsd::Integer(-5)),
-                ("MinPrimScale", Llsd::Real(0.001)),
-                ("MaxPrimScale", Llsd::String("256".into())),
-            ]
-            .into_iter()
-            .map(|(k, v)| (k.to_owned(), v))
-            .collect(),
-        );
-        let read = OpenSimExtras::from_llsd(&limits);
-        assert_eq!(
-            (read.whisper_range, read.say_range, read.shout_range),
-            (None, Some(30.0), Some(256.0))
-        );
-        assert_eq!((read.min_prim_scale, read.max_prim_scale), (Some(0.001), Some(256.0)));
-        // a huge but finite figure is capped, so a ring or a size stays drawable
-        let huge = Llsd::Map([("say-range".to_owned(), Llsd::Real(1e38))].into_iter().collect());
-        assert_eq!(OpenSimExtras::from_llsd(&huge).say_range, Some(MAX_REGION_FIGURE));
-        // Second Life: no OpenSimExtras at all
-        assert_eq!(OpenSimExtras::from_llsd(&Llsd::Undef), OpenSimExtras::default());
     }
 }

@@ -71,7 +71,7 @@ impl World {
             .index_of_uuid(&self.agent_id)
             .and_then(|idx| self.objects.get(idx))
             .map_or(0.84, |o| 0.5 * o.scale.z);
-        let position = start_position(self.agent.position, half_height, size, self.max_object_height(), |p| {
+        let position = start_position(self.agent.position, half_height, size, crate::build::MAX_OBJECT_Z, |p| {
             self.ground_height(p)
         });
         self.set_home.pending = Some((handle, position));

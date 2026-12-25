@@ -32,17 +32,8 @@ const DEFAULT_SIZE: Vec2 = Vec2::new(980.0, 680.0);
 const MIN_SIZE: Vec2 = Vec2::new(560.0, 400.0);
 
 /// The `MarketplaceURL` setting of Firestorm (app_settings/settings.xml). Its
-/// menu entry only shows on Second Life grids (GridCheck "secondlife"), and
-/// opens this address on both of them.
-const SECOND_LIFE: &str = "https://marketplace.secondlife.com/";
-
-/// The Marketplace page of a grid, None on a grid without one.
-pub fn home(grid: &crate::settings::GridChoice) -> Option<&'static str> {
-    match grid {
-        crate::settings::GridChoice::SecondLife | crate::settings::GridChoice::SecondLifeBeta => Some(SECOND_LIFE),
-        crate::settings::GridChoice::Custom => None,
-    }
-}
+/// menu entry opens this address on both grids.
+pub const HOME: &str = "https://marketplace.secondlife.com/";
 
 /// LLFloaterMarketplace::isMarketplaceURL: the address starts with the
 /// Marketplace's, scheme and trailing slashes left out.
@@ -186,7 +177,7 @@ mod tests {
 
     #[test]
     fn marketplace_urls_are_recognised_like_firestorm() {
-        let home = SECOND_LIFE;
+        let home = HOME;
         for url in [
             "https://marketplace.secondlife.com/",
             "https://marketplace.secondlife.com",
@@ -203,22 +194,12 @@ mod tests {
         ] {
             assert!(!is_marketplace_url(url, home), "{url}");
         }
-        // no home, no Marketplace
-        assert!(!is_marketplace_url("https://marketplace.secondlife.com/", ""));
-    }
-
-    #[test]
-    fn the_marketplace_belongs_to_the_second_life_grids() {
-        use crate::settings::GridChoice;
-        assert_eq!(home(&GridChoice::SecondLife), Some(SECOND_LIFE));
-        assert_eq!(home(&GridChoice::SecondLifeBeta), Some(SECOND_LIFE));
-        assert_eq!(home(&GridChoice::Custom), None);
     }
 
     #[test]
     fn a_link_opens_its_page_and_the_menu_goes_home() {
         let mut m = MarketplaceUi {
-            home_loaded: SECOND_LIFE.into(),
+            home_loaded: HOME.into(),
             ..Default::default()
         };
         m.open(Some("https://marketplace.secondlife.com/p/x".into()));

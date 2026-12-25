@@ -244,8 +244,8 @@ impl Source {
 pub struct Catalog {
     pub root: Option<Uuid>,
     /// `#Heartcore`, or the Legacy Viewer's brand folder, from the last load.
-    /// OpenSim's Hypergrid rename keeps this id and its parent and only
-    /// changes the name. Alchemy has no brand folder.
+    /// Kept by id, so that a renamed folder is still found. Alchemy has no
+    /// brand folder.
     brand: Option<Uuid>,
     pub sets: Vec<Set>,
     pub loading: bool,
@@ -410,8 +410,8 @@ impl Catalog {
         self.missing.clear();
         self.loading = !fetch(inv, inv.root, &mut self.waiting, &mut self.failed);
         // The brand folder must be fetched before its AO child can be found.
-        // A Hypergrid teleport renames it in place. Keep the loaded id; look
-        // up by name only when nothing is known, or after reload forgot it.
+        // Renamed in place, it is still the one loaded: look up by name
+        // only when nothing is known, or after reload forgot it.
         let brand_name = match source {
             Source::Native => Some(BRAND),
             Source::Aurora => Some(AURORA_FOLDER),
@@ -560,8 +560,8 @@ impl Catalog {
         self.missing.dedup();
     }
 
-    /// The `#Heartcore` folder of the last load, kept by id while OpenSim's
-    /// Hypergrid rename changes its name. None for an import catalogue.
+    /// The `#Heartcore` folder of the last load, kept by id whatever its
+    /// name became. None for an import catalogue.
     pub fn native_brand(&self) -> Option<Uuid> {
         self.brand.filter(|_| self.source == Source::Native)
     }

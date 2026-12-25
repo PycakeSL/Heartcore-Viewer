@@ -334,34 +334,12 @@ pub fn environment_applies_locally(item: &InvItem) -> bool {
     item.asset_type == 56 && !item.asset_id.is_nil()
 }
 
-/// The Export permission bit (PERM_EXPORT, an OpenSim extension).
-pub const EXPORT: u32 = aurora_net::build::perm::EXPORT;
-
-/// Where an object export is asked: the grid decides which rule applies
-/// (LLGridManager::isInSecondLife, LFSimFeatureHandler::exportPolicy).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ExportGrid {
-    SecondLife,
-    /// An OpenSim region; `export_supported` is its "ExportSupported"
-    /// simulator feature (EXPORT_ALLOWED when true, EXPORT_DENIED else).
-    OpenSim {
-        export_supported: bool,
-    },
-}
-
 /// Whether an inventory item lets its asset (a texture, a sculpt map) be
 /// written to an exported file: FSExportPermsCheck::canExportAsset
-/// (indra/newview/fsexportperms.cpp, Cinder Biscuits, LGPL 2.1). On
-/// Second Life and on an OpenSim region without export, only the item's
-/// creator may; on an OpenSim region with export, the item's Export bit.
-/// The Legacy Viewer reads the item's owner mask there; [`agent_mask`] is
-/// the same for the agent's own items and stricter for the others (their
-/// everyone mask), such as the Library's.
-pub fn asset_export_allowed(item: &InvItem, agent: Uuid, grid: ExportGrid) -> bool {
-    match grid {
-        ExportGrid::OpenSim { export_supported: true } => agent_mask(item, agent) & EXPORT != 0,
-        ExportGrid::SecondLife | ExportGrid::OpenSim { export_supported: false } => !agent.is_nil() && item.creator == agent,
-    }
+/// (indra/newview/fsexportperms.cpp, Cinder Biscuits, LGPL 2.1): only the
+/// item's creator may.
+pub fn asset_export_allowed(item: &InvItem, agent: Uuid) -> bool {
+    !agent.is_nil() && item.creator == agent
 }
 
 /// Whether the agent may write one wearable's slider values to an appearance
@@ -437,12 +415,11 @@ pub fn in_type(inv: &Inventory, id: Uuid, kind: i32) -> bool {
 pub fn library(inv: &Inventory, id: Uuid) -> bool {
     inv.folders.get(&id).is_some_and(|f| f.library) || parent(inv, id).and_then(|p| inv.folders.get(&p)).is_some_and(|f| f.library)
 }
-/// "Restore to last position" may rez the object back: in Second Life only
-/// a copy of it, since a no-copy object could be lost on the way
-/// (LLItemBridge::restoreToWorld, "CantRestoreToWorldNoCopy"); OpenSim
-/// keeps it in any case.
-pub fn restorable(it: &aurora_net::inventory::InvItem, opensim: bool) -> bool {
-    opensim || it.owner_mask & COPY != 0
+/// "Restore to last position" may rez the object back: only a copy of it,
+/// since a no-copy object could be lost on the way
+/// (LLItemBridge::restoreToWorld, "CantRestoreToWorldNoCopy").
+pub fn restorable(it: &aurora_net::inventory::InvItem) -> bool {
+    it.owner_mask & COPY != 0
 }
 /// The next owner's rights of an item can be changed: by an owner who may
 /// transfer it, never on a calling card or a landmark

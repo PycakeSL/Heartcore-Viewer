@@ -149,10 +149,6 @@ pub struct WorldMapUi {
     /// The teleport history's days in the drawer: the zone of Places
     /// (`tp_history_zone`), set by the app before each frame.
     pub history_zone: crate::settings::HistoryZone,
-    /// The session's grid is Second Life's, set by the app before each
-    /// frame: the globe seen whole is then around the mainland, on another
-    /// grid around the place the map shows (`globe::middle_for`).
-    pub second_life: bool,
     /// The session's grid is Second Life's main grid (Agni), set by the app
     /// before each frame: the only one the sectors' atlas maps
     /// (`sectors.rs`).
@@ -206,7 +202,6 @@ impl Default for WorldMapUi {
             demo_keep_place: false,
             demo_scale: None,
             history_zone: crate::settings::HistoryZone::default(),
-            second_life: true,
             // the app says so before each frame; no atlas built until then
             agni: false,
             globe: None,
@@ -225,8 +220,7 @@ impl Default for WorldMapUi {
 pub enum WorldMapAction {
     TeleportHome,
     TeleportLandmark(Uuid),
-    /// A place of the history, by its global position: on another OpenSim
-    /// grid the app goes through its gatekeeper.
+    /// A place of the history, by its global position.
     TeleportHistory(glam::DVec3),
     /// The place card's "Info": the profile of the place.
     OpenPlace(Source),
@@ -376,7 +370,7 @@ impl WorldMapUi {
     /// A globe on the place the map shows, around the grid's land.
     fn new_globe(&self, world: &World, cam: &MapCamera, pinned: bool) -> globe::Globe {
         let focus = self.view_center_grid(world, cam);
-        globe::Globe::new(focus, self.second_life, pinned)
+        globe::Globe::new(focus, pinned)
     }
 
     /// Where a globe that takes over starts (regions): the flat map's

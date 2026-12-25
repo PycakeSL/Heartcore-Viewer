@@ -841,7 +841,7 @@ impl Key {
             cut: (world.agent.position.z / CUT_STEP).round() as i32,
             water,
             feather: feather.to_bits(),
-            largest: world.prim_limits().max.to_bits(),
+            largest: crate::build::PrimLimits::default().max.to_bits(),
         }
     }
 }
@@ -913,8 +913,7 @@ struct Sketch {
 
 /// Whether a prim of `scale` is scenery the map leaves out: larger on a
 /// side than a prim can be built with on our region (`largest`: 64 m on
-/// Second Life, DEFAULT_MAX_PRIM_SCALE of indra/llmath/xform.h; an OpenSim
-/// region's own MaxPrimScale). Only a megaprim of old passes it.
+/// Second Life, DEFAULT_MAX_PRIM_SCALE of indra/llmath/xform.h). Only a megaprim of old passes it.
 fn scenery(scale: Vec3, largest: f32) -> bool {
     scale.max_element() > largest + SCENERY_SLACK
 }
@@ -1540,7 +1539,7 @@ mod tests {
         assert!(scenery(Vec3::new(640.0, 340.0, 10.0), second_life));
         assert!(scenery(Vec3::new(256.0, 256.0, 0.5), second_life));
         assert!(scenery(Vec3::new(2.0, 2.0, 100.0), second_life));
-        // an OpenSim region where prims of 256 m can be built keeps its sea
+        // where prims of 256 m can be built, a sea of them stays
         assert!(!scenery(Vec3::new(256.0, 256.0, 0.5), 256.0));
         assert!(scenery(Vec3::new(640.0, 340.0, 10.0), 256.0));
     }
@@ -1629,7 +1628,7 @@ mod tests {
                 cut: (world.agent.position.z / CUT_STEP).round() as i32,
                 water: 0,
                 feather: 1.0f32.to_bits(),
-                largest: world.prim_limits().max.to_bits(),
+                largest: crate::build::PrimLimits::default().max.to_bits(),
             };
             Outlines::of(world, key, Revision::of(world), around, reach, 2.0, 1.0, Instant::now())
         }

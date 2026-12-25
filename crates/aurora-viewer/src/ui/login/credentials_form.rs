@@ -61,13 +61,12 @@ pub fn content(
     new_account: bool,
     progress: Option<(&str, f32)>,
 ) -> bool {
-    let grids_open = crate::ui::grids::is_open(ui.ctx());
     // the keys typed in the sign-up page reach egui too: its Enter is not
     // ours; nor is the Enter of a focused Try again, which presses it
     let retry_focused = form.store_retry_button.is_some_and(|id| ui.ctx().memory(|m| m.has_focus(id)));
-    let enter = !grids_open && !form.signup_open && !retry_focused && !egui::Popup::is_any_open(ui.ctx()) && widgets::enter_pressed(ui);
+    let enter = !form.signup_open && !retry_focused && !egui::Popup::is_any_open(ui.ctx()) && widgets::enter_pressed(ui);
     let can = ui
-        .add_enabled_ui(!form.busy && !grids_open, |ui| {
+        .add_enabled_ui(!form.busy, |ui| {
             ui.label(
                 RichText::new(if new_account {
                     aurora_i18n::tr!("login-accounts-add")
@@ -85,7 +84,7 @@ pub fn content(
                 // favourites (FSPanelLogin::onUsernameTextChanged)
                 let key = options.key();
                 let mut favorites = super::StartFavorites::of(&form.favorites, &form.start_favorite, &key);
-                let edited = super::carousel::controls(ui, p, icons, &mut options, &mut form.start_slurl, &mut favorites, &settings.grids);
+                let edited = super::carousel::controls(ui, p, icons, &mut options, &mut form.start_slurl, &mut favorites);
                 favorites.keep(&mut form.start_favorite, key);
                 if edited {
                     let changed_grid = options.uri != settings.login_uri();
@@ -196,9 +195,7 @@ pub fn content(
                 crate::ui::scroll_area::ScrollArea::vertical().max_height(120.0).show(ui, |ui| {
                     ui.label(terms);
                 });
-                if let Some(url) = super::terms_url(terms, &settings.login_uri()) {
-                    super::terms_link(ui, p, &url);
-                }
+                super::terms_link(ui, p, &super::terms_url(terms));
                 widgets::checkbox(
                     ui,
                     p,
@@ -246,8 +243,7 @@ pub fn content(
                 && (form.next_server.is_none() || form.accept_next_server)
                 && (form.unencrypted_server.is_none() || form.accept_unencrypted)
         })
-        .inner
-        && !grids_open;
+        .inner;
     ui.add_space(10.0);
     if form.busy {
         connection_progress(ui, p, progress, form);
@@ -272,9 +268,9 @@ pub fn content(
     );
     let pressed = widgets::default_button(button).clicked() || (can && enter && !egui::Popup::is_any_open(ui.ctx()));
     // a new account: "Create an account" under the login button
-    if new_account && !grids_open {
+    if new_account {
         ui.add_space(4.0);
-        super::create_account_button(ui, p, settings, form, Vec2::new(ui.available_width(), 28.0));
+        super::create_account_button(ui, p, form, Vec2::new(ui.available_width(), 28.0));
     }
     if pressed {
         settings.remember_username = true;

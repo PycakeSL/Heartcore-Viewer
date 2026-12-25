@@ -1729,13 +1729,12 @@ impl MiniMap {
             draw_tracking(&painter, rect, sp, TRACK_COLOR, t.z - cam.pos.z, None);
         }
 
-        // --- chat rings: the region's whisper, say and shout ranges (10,
-        // 20 and 100 m unless an OpenSim region says otherwise) ---
+        // --- chat rings: the whisper, say and shout ranges ---
         let me = world.agent.position;
         let gme = to_global(world, me);
         let me_at = view.to_screen(gme.0, gme.1);
         if k.map_ranges {
-            let ranges = crate::world::radar::chat_ranges();
+            let ranges = crate::world::radar::CHAT_RANGES;
             for (on, r, col) in [
                 (k.map_whisper_on, ranges.whisper, k.map_whisper),
                 (k.map_say_on, ranges.say, k.map_say),

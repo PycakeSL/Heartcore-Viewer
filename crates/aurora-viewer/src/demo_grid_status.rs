@@ -7,8 +7,8 @@
 //! - `1` or `open`: the window opens at frame 600.
 //! - `new`: at frame 700 a new incident comes in the feed: the button
 //!   flashes eight times, then stays tinted until the window is opened.
-//! - `none`: the grid publishes no feed (an OpenSim grid without
-//!   GridStatusRSS); the window opens at frame 600.
+//! - `none`: the grid publishes no feed;
+//!   the window opens at frame 600.
 //! - `error`: the feed cannot be read; the window opens at frame 600.
 
 use chrono::{Duration, FixedOffset, Utc};

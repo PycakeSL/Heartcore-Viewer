@@ -399,7 +399,6 @@ mod tests {
             notecard_copy_tx,
             inventory_move_tx,
             inventory_udp_tx,
-            appearance_serial: 0,
             appearance_queue: Default::default(),
             own_profile: None,
             notecard_copies: HashMap::new(),

@@ -1112,12 +1112,6 @@ fn post_links_ability_follows_the_region() {
         materials_max: None,
         lsl_syntax_id: Uuid::nil(),
         lua_scripts: false,
-        grid_status_feed: String::new(),
-        grid_status_page: String::new(),
-        currency_base_uri: String::new(),
-        opensim: Default::default(),
-        currency_symbol: String::new(),
-        export_supported: false,
         group_chat_post_links: enabled,
     };
     world.apply(features(true));

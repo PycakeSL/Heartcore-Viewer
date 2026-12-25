@@ -41,9 +41,7 @@ pub const CHAT_RANGE: f32 = 20.0;
 /// Range of a shout (CHAT_SHOUT_RADIUS).
 pub const SHOUT_RANGE: f32 = 100.0;
 
-/// How far chat carries on the agent's region: OpenSim regions may say
-/// otherwise in their OpenSimExtras (LFSimFeatureHandler::whisperRange,
-/// sayRange, shoutRange), else the usual 10, 20 and 100 m.
+/// How far chat carries.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ChatRanges {
     pub whisper: f32,
@@ -51,47 +49,12 @@ pub struct ChatRanges {
     pub shout: f32,
 }
 
-impl Default for ChatRanges {
-    fn default() -> Self {
-        ChatRanges {
-            whisper: WHISPER_RANGE,
-            say: CHAT_RANGE,
-            shout: SHOUT_RANGE,
-        }
-    }
-}
-
-impl ChatRanges {
-    pub fn from_extras(extras: Option<&aurora_net::OpenSimExtras>) -> Self {
-        let usual = Self::default();
-        let Some(e) = extras else { return usual };
-        ChatRanges {
-            whisper: e.whisper_range.unwrap_or(usual.whisper),
-            say: e.say_range.unwrap_or(usual.say),
-            shout: e.shout_range.unwrap_or(usual.shout),
-        }
-    }
-}
-
-/// The agent's region's ranges, set by the app as it changes: one value for
-/// the whole interface, as the Legacy Viewer's LFSimFeatureHandler.
-static RANGES: std::sync::RwLock<ChatRanges> = std::sync::RwLock::new(ChatRanges {
+pub const CHAT_RANGES: ChatRanges = ChatRanges {
     whisper: WHISPER_RANGE,
     say: CHAT_RANGE,
     shout: SHOUT_RANGE,
-});
+};
 
-pub fn chat_ranges() -> ChatRanges {
-    RANGES.read().map(|r| *r).unwrap_or_default()
-}
-
-pub fn set_chat_ranges(ranges: ChatRanges) {
-    if let Ok(mut current) = RANGES.write()
-        && *current != ranges
-    {
-        *current = ranges;
-    }
-}
 /// FS_RADAR_LIST_UPDATE_INTERVAL.
 const SWEEP_INTERVAL: f64 = 1.0;
 /// Seconds the avatars of a region left behind by a teleport stay in the
@@ -219,8 +182,7 @@ pub struct Radar {
 /// origin sits at `region_offset` in the render frame) reaches us at `me`
 /// from beyond the say range. LLViewerChat::getChatColor
 /// (indra/newview/llviewerchat.cpp) dims such a line: the 3D distance,
-/// strictly beyond the region's say range (20 m, or the OpenSim region's
-/// own), and only for a line that carries a position (an exact zero is
+/// strictly beyond the say range (20 m), and only for a line that carries a position (an exact zero is
 /// none, as for an IM).
 pub fn beyond_say_range(position: Vec3, region_offset: Vec3, me: Vec3, say: f32) -> bool {
     position != Vec3::ZERO && (region_offset + position).distance_squared(me) > say * say
@@ -277,7 +239,7 @@ impl Radar {
         now: f64,
     ) -> Vec<Event> {
         self.last_sweep = Some(now);
-        let say = chat_ranges().say;
+        let say = CHAT_RANGES.say;
         self.leave_regions(my_region, gaps, draw_distance, now);
         self.arrived.clear();
         self.departed.clear();
@@ -568,18 +530,6 @@ pub fn sightings(world: &World) -> Vec<Sighting> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn opensim_regions_set_their_own_chat_ranges() {
-        assert_eq!(ChatRanges::from_extras(None), ChatRanges::default());
-        let extras = aurora_net::OpenSimExtras {
-            say_range: Some(30.0),
-            shout_range: Some(256.0),
-            ..Default::default()
-        };
-        let r = ChatRanges::from_extras(Some(&extras));
-        assert_eq!((r.whisper, r.say, r.shout), (WHISPER_RANGE, 30.0, 256.0));
-    }
-
     const HERE: RegionHandle = 1;
     const THERE: RegionHandle = 2;
 
@@ -666,8 +616,6 @@ mod tests {
         assert!(beyond_say_range(Vec3::new(148.5, 128.0, 20.0), here, me, 20.0));
         // the height counts: 15 m across, 15 m up is 21.2 m
         assert!(beyond_say_range(Vec3::new(143.0, 128.0, 35.0), here, me, 20.0));
-        // an OpenSim region's own say range
-        assert!(!beyond_say_range(Vec3::new(158.0, 128.0, 20.0), here, me, 30.0));
         // a neighbouring region's speaker, 10 m across the border
         assert!(!beyond_say_range(
             Vec3::new(2.0, 128.0, 20.0),

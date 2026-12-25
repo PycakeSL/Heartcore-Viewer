@@ -42,9 +42,9 @@ fn showloc_hides_the_connected_region_of_the_agents_slurl() {
     let hidden = format!("http://maps.secondlife.com/secondlife/{}", aurora_i18n::tr!("rlva-hidden-region"));
     assert_eq!(w.back_slurl().as_deref(), Some(hidden.as_str()));
     let here = w.region_name();
-    assert_eq!(w.rlva_slurl_on(None, &here, Vec3::new(1.0, 2.0, 3.0)), hidden);
+    assert_eq!(w.rlva_slurl(&here, Vec3::new(1.0, 2.0, 3.0)), hidden);
     assert_eq!(
-        w.rlva_slurl_on(None, "Far Away", Vec3::new(1.0, 2.0, 3.0)),
+        w.rlva_slurl("Far Away", Vec3::new(1.0, 2.0, 3.0)),
         "http://maps.secondlife.com/secondlife/Far%20Away/1/2/3"
     );
     let (label, regions) = w.rlva_slurl_hidden_regions().expect("@showloc");

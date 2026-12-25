@@ -64,7 +64,7 @@ pub fn place(req: &Request) -> Placement {
     let accounts = req.accounts.as_deref().filter(|root| acceptable(root, req.identity.agent, account));
     if req.share
         && let Some(root) = accounts
-        && let Some((dir, viewer_root)) = account.and_then(|a| a.resolve_chat_dir(root))
+        && let Some((dir, viewer_root)) = account.map(|a| a.resolve_chat_dir(root))
     {
         let (scheme, legacy_count) = names::probe_shared_dir(&dir, Some(&viewer_root));
         return Placement {
@@ -142,7 +142,7 @@ pub fn check(picked: &Path, agent: Uuid, account: Option<&import::Account>) -> F
         let offer = picked.parent().and_then(|parent| matching_subfolder_in(parent, agent, account));
         return FolderCheck::Refused { why, folder, offer };
     }
-    let Some((dir, viewer_root)) = account.and_then(|a| a.resolve_chat_dir(picked)) else {
+    let Some((dir, viewer_root)) = account.map(|a| a.resolve_chat_dir(picked)) else {
         return FolderCheck::Plain {
             root: picked.to_path_buf(),
         };
@@ -164,7 +164,7 @@ pub fn check(picked: &Path, agent: Uuid, account: Option<&import::Account>) -> F
 /// one holding transcripts, or one that exists, `(viewer root, folder
 /// name)`, when that root is itself acceptable.
 fn matching_subfolder_in(root: &Path, agent: Uuid, account: Option<&import::Account>) -> Option<(PathBuf, String)> {
-    let (dir, viewer_root) = account?.resolve_chat_dir(root)?;
+    let (dir, viewer_root) = account?.resolve_chat_dir(root);
     if names::legacy_log_count(&dir) == 0 && !(dir != root && dir.is_dir()) {
         return None;
     }

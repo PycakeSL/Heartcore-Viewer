@@ -73,35 +73,6 @@ const SCREEN_MARGIN: f32 = 16.0;
 /// that were not clicked.
 const THROTTLE: Duration = Duration::from_secs(5);
 
-/// Where "Create an account" leads for the login form's grid.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SignupPage {
-    /// Linden Lab's sign-up page and its commands.
-    SecondLife,
-    /// Another grid's registration page.
-    Grid(String),
-}
-
-/// The page of the login form's grid: Second Life's on Linden Lab's grids,
-/// else the saved grid's registration page when it gives one (a web page);
-/// None when there is nowhere to create an account (the button is hidden).
-pub fn signup_page(settings: &crate::settings::Settings) -> Option<SignupPage> {
-    if settings.grid != crate::settings::GridChoice::Custom || aurora_net::login::is_linden_login(&settings.login_uri()) {
-        return Some(SignupPage::SecondLife);
-    }
-    let register = crate::grids::active(settings)?.register.trim();
-    is_web_page(register).then(|| SignupPage::Grid(register.to_owned()))
-}
-
-fn is_web_page(url: &str) -> bool {
-    reqwest::Url::parse(url).is_ok_and(|u| {
-        matches!(u.scheme(), "http" | "https")
-            && u.host_str().is_some_and(|h| !h.is_empty())
-            && u.username().is_empty()
-            && u.password().is_none()
-    })
-}
-
 /// The origin of a Second Life page: https on secondlife.com or one of its
 /// sub-domains (`web_view::origin`'s form).
 fn second_life_origin(document: &str) -> bool {
@@ -153,8 +124,7 @@ pub struct Credentials {
 
 #[derive(Default)]
 pub struct SignupUi {
-    /// The page shown, while the window is open.
-    page: Option<SignupPage>,
+    open: bool,
     web: WebView,
     /// The Terms, Conditions or Privacy page over it.
     legal: Option<&'static str>,
@@ -167,38 +137,25 @@ pub struct SignupUi {
 }
 
 impl SignupUi {
-    /// Open the window on `page` (LLFloaterJoin::onOpen navigates again).
-    pub fn open(&mut self, page: SignupPage) {
-        log::info!(
-            "sign-up: opening {}",
-            match &page {
-                SignupPage::SecondLife => "the Second Life sign-up page",
-                SignupPage::Grid(_) => "the grid's registration page",
-            }
-        );
-        self.close();
-        self.web.navigate(match &page {
-            SignupPage::SecondLife => JOIN_PAGE,
-            SignupPage::Grid(url) => url,
-        });
-        if page == SignupPage::SecondLife {
-            self.web.accept_join_commands();
-        }
-        self.page = Some(page);
+    /// Open the window on Linden Lab's sign-up page (LLFloaterJoin::onOpen
+    /// navigates again).
+    pub fn open(&mut self) {
+        log::info!("sign-up: opening the Second Life sign-up page");
+        self.open_at(JOIN_PAGE);
     }
 
     /// Open the window on another address (`AURORA_DEMO_SIGNUP`): the
     /// sign-up commands are heard, `join` only from a Second Life page.
-    pub fn open_demo(&mut self, url: &str) {
+    pub fn open_at(&mut self, url: &str) {
         self.close();
         self.web.navigate(url);
         self.web.accept_join_commands();
-        self.page = Some(SignupPage::SecondLife);
+        self.open = true;
     }
 
     /// Close the window; its browsers stop at the next frame.
     pub fn close(&mut self) {
-        self.page = None;
+        self.open = false;
         self.legal = None;
         self.last_unclicked = None;
         let (web, legal) = (std::mem::take(&mut self.web), std::mem::take(&mut self.legal_web));
@@ -211,7 +168,7 @@ impl SignupUi {
     }
 
     pub fn is_open(&self) -> bool {
-        self.page.is_some()
+        self.open
     }
 
     /// The clicked page owns native keys, like LLMediaCtrl.
@@ -230,13 +187,12 @@ impl SignupUi {
     /// account's name and password once the page sends them.
     pub fn show(&mut self, ctx: &egui::Context, p: &Palette, env: &SignupWeb) -> Option<Credentials> {
         self.drop_retired();
-        let page = self.page.clone()?;
+        if !self.open {
+            return None;
+        }
         let screen = ctx.content_rect().size();
         let view = fit(JOIN_VIEW, screen);
-        let title = match page {
-            SignupPage::SecondLife => aurora_i18n::tr!("signup-title"),
-            SignupPage::Grid(_) => aurora_i18n::tr!("ui-login-create-account"),
-        };
+        let title = aurora_i18n::tr!("signup-title");
         let covered = self.legal.is_some();
         let mut close = false;
         widgets::Modal::new(Id::unique("signup_window")).login_surface(p).show(ctx, |ui| {
@@ -335,7 +291,6 @@ fn title_row(ui: &mut egui::Ui, p: &Palette, title: &str, width: f32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::{GridChoice, Settings};
 
     fn request(command: JoinCommand, clicked: bool, document: Option<&str>) -> JoinRequest {
         JoinRequest {
@@ -402,34 +357,6 @@ mod tests {
     }
 
     #[test]
-    fn the_button_leads_to_second_life_or_the_grid_s_own_page() {
-        let mut settings = Settings::default();
-        for grid in [GridChoice::SecondLife, GridChoice::SecondLifeBeta] {
-            let name = format!("{grid:?}");
-            settings.grid = grid;
-            assert_eq!(signup_page(&settings), Some(SignupPage::SecondLife), "{name}");
-        }
-        settings.grid = GridChoice::Custom;
-        settings.custom_login_uri = "https://login.agni.lindenlab.com/cgi-bin/login.cgi".into();
-        assert_eq!(signup_page(&settings), Some(SignupPage::SecondLife));
-        settings.custom_login_uri = "http://grid.example:8002/".into();
-        // a grid that is not saved, or names no page: no button
-        assert_eq!(signup_page(&settings), None);
-        settings.grids.push(crate::grids::Grid {
-            name: "Example".into(),
-            login: "http://grid.example:8002/".into(),
-            register: "javascript:alert(1)".into(),
-            ..Default::default()
-        });
-        assert_eq!(signup_page(&settings), None);
-        settings.grids[0].register = " https://grid.example/register ".into();
-        assert_eq!(
-            signup_page(&settings),
-            Some(SignupPage::Grid("https://grid.example/register".into()))
-        );
-    }
-
-    #[test]
     fn pages_keep_their_size_and_shrink_on_a_small_screen() {
         assert_eq!(fit(JOIN_VIEW, Vec2::new(1920.0, 1080.0)), JOIN_VIEW);
         let small = fit(JOIN_VIEW, Vec2::new(1024.0, 720.0));
@@ -441,7 +368,7 @@ mod tests {
     #[test]
     fn the_page_s_commands_reach_the_window() {
         let mut signup = SignupUi::default();
-        signup.open(SignupPage::SecondLife);
+        signup.open();
         assert!(signup.is_open());
         signup.web.join_requests.push(request(JoinCommand::TermsOfService, true, None));
         let ctx = egui::Context::default();

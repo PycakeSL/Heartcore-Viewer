@@ -149,7 +149,7 @@ again at the next login.
 
 ## Second Life links
 
-Preferences › Language and updates › "Open SLURL and Hypergrid links in
+Preferences › Language and updates › "Open SLURL links in
 Heartcore" makes Heartcore the handler of `secondlife://`, `hop://` and
 `x-grid-location-info://` links for the current user. It writes a hidden
 desktop entry, `~/.local/share/applications/heartcore-viewer-slurl.desktop`,

@@ -32,7 +32,7 @@ use crate::theme::Palette;
 use crate::ui::context::{self, AvatarList, CtxAction};
 use crate::ui::{menu, presence, widgets};
 use crate::world::World;
-use crate::world::radar::{ChatRanges, chat_ranges};
+use crate::world::radar::CHAT_RANGES;
 use aurora_i18n::UiUpper;
 use egui::{Color32, FontId, Pos2, Rect, Sense, Vec2};
 use uuid::Uuid;
@@ -84,11 +84,7 @@ pub(super) enum Band {
 impl Band {
     /// An unknown range (a coarse location without altitude) is beyond.
     pub(super) fn of(range: Option<f32>) -> Band {
-        Self::within(range, chat_ranges())
-    }
-
-    /// The band of a range for these chat ranges (the region's own on OpenSim).
-    fn within(range: Option<f32>, r: ChatRanges) -> Band {
+        let r = CHAT_RANGES;
         match range {
             Some(d) if d <= r.whisper => Band::Whisper,
             Some(d) if d <= r.say => Band::Say,
@@ -111,7 +107,7 @@ impl Band {
     /// "Whisper · 10 m".
     pub(super) fn title(self) -> String {
         let m = |r: f32| aurora_i18n::number(f64::from(r), 0);
-        let r = chat_ranges();
+        let r = CHAT_RANGES;
         match self {
             Band::Whisper => aurora_i18n::tr!("people-band-whisper", range = m(r.whisper)),
             Band::Say => aurora_i18n::tr!("people-band-say", range = m(r.say)),
@@ -474,7 +470,7 @@ fn list_part(
     let counts = (!radar::nearby_hidden(world)).then(|| {
         [
             data.radar.total,
-            list.iter().filter(|r| r.range.is_some_and(|d| d <= chat_ranges().say)).count(),
+            list.iter().filter(|r| r.range.is_some_and(|d| d <= CHAT_RANGES.say)).count(),
             list.iter().filter(|r| r.friend).count(),
         ]
     });
@@ -567,7 +563,7 @@ fn list_part(
                 // double click: the camera goes to the avatar and follows it
                 // (LLAvatarActions::zoomIn, FSPanelRadar)
                 if action.activate {
-                    radar::zoom_from_list(ui, st, row, data, actions);
+                    radar::zoom_from_list(ui, st, row, actions);
                 }
                 // menu_fs_radar.xml, menu_fs_radar_multiselect.xml for several
                 if !anonymous {
@@ -1237,7 +1233,6 @@ mod tests {
             settings: &mut settings,
             voice: &voice,
             draw_distance: 96.0,
-            second_life: true,
             now: 0.0,
             pics: &pics,
         };
@@ -1283,7 +1278,6 @@ mod tests {
             settings: &mut settings,
             voice: &voice,
             draw_distance: 96.0,
-            second_life: true,
             now: 0.0,
             pics: &pics,
         };
@@ -1390,20 +1384,6 @@ mod tests {
                 }
             }
         }
-    }
-
-    #[test]
-    fn the_bands_follow_the_region_s_own_chat_ranges() {
-        let far = ChatRanges {
-            whisper: 15.0,
-            say: 30.0,
-            shout: 256.0,
-        };
-        assert_eq!(Band::within(Some(12.0), far), Band::Whisper);
-        assert_eq!(Band::within(Some(25.0), far), Band::Say);
-        assert_eq!(Band::within(Some(200.0), far), Band::Shout);
-        assert_eq!(Band::within(Some(300.0), far), Band::Beyond);
-        assert_eq!(Band::within(None, far), Band::Beyond);
     }
 
     #[test]

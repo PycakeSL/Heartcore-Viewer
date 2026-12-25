@@ -151,9 +151,6 @@ const TRUSTED: &[&str] = &[
     // the viewer Heartcore is based on (About); the former
     // auroraviewer.com is not trusted (once released, anyone could own it)
     "aurora-viewer.org",
-    // OpenSimulator
-    "opensimulator.org",
-    "osgrid.org",
     // Second Life community
     "flickr.com",
     "primfeed.com",

@@ -1190,11 +1190,11 @@ impl App {
                 user_agent,
             });
         }
-        let login = self.world.login.as_ref()?;
-        let base = profile::grid_web_profile(&self.settings.grid, &login.raw["web_profile_url"].to_string_value())?;
+        self.world.login.as_ref()?;
+        let base = profile::grid_web_profile(self.settings.grid);
         let (cookie, raw) = self.media.openid.current()?;
         Some(profile::Web {
-            profile: profile::profile_url(&base)?,
+            profile: profile::profile_url(base)?,
             openid: raw,
             openid_host: cookie.domain,
             user_agent,
@@ -1320,18 +1320,12 @@ impl App {
             }
         };
         let own = self.photo_postcard_sender();
-        // the sender's address, off Second Life only (OpenSim compatibility)
-        let from = (self.settings.grid == crate::settings::GridChoice::Custom)
-            .then(|| self.world.user_info.info.as_ref().map(|i| i.email.clone()))
-            .flatten()
-            .filter(|e| !e.is_empty());
         aurora_net::postcard::Postcard {
             to: form.to.trim().to_owned(),
             name: or(&form.name, &own),
             subject: or(&form.subject, aurora_i18n::tr!("photo-email-default-subject")),
             message: or(&form.message, aurora_i18n::tr!("photo-email-default-message")),
             pos_global: self.world.agent_global().map_or([0.0; 3], |g| g.to_array()),
-            from,
         }
     }
 

@@ -60,16 +60,16 @@ impl Session<'_> {
     }
 
     /// LLAgent::sendAgentUpdateUserInfo: the capability, else UpdateUserInfo.
-    pub(super) fn update_user_info(&mut self, directory_visibility: String, im_via_email: Option<bool>) {
+    pub(super) fn update_user_info(&mut self, directory_visibility: String) {
         let Some(url) = self.main_cap("UserInfo") else {
-            let m = user_info::udp_update(self.agent_id(), self.session_id(), &directory_visibility, im_via_email);
+            let m = user_info::udp_update(self.agent_id(), self.session_id(), &directory_visibility);
             self.send_main(&m, true);
             return;
         };
         let http = self.sh.caps_http.clone();
         let events = self.sh.events.clone();
         tokio::spawn(async move {
-            if let Err(e) = user_info::update(&http, &url, &directory_visibility, im_via_email).await {
+            if let Err(e) = user_info::update(&http, &url, &directory_visibility).await {
                 log::warn!("user info: failed to set user information ({e})");
                 let _ = events.send(NetEvent::UserInfoUpdateFailed(e));
             }

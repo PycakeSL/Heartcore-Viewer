@@ -899,9 +899,9 @@ pub(crate) fn clicked_link_action(url: &str) -> super::context::CtxAction {
     if let Some(place) = crate::slurl::place_link(url) {
         let location = place.location;
         if place.teleport {
-            CtxAction::TeleportToPlace(location.target(), location.pos)
+            CtxAction::TeleportToPlace(location.region.clone(), location.pos)
         } else {
-            CtxAction::ShowPlaceInfo(location.target(), location.pos)
+            CtxAction::ShowPlaceInfo(location.region.clone(), location.pos)
         }
     } else if let Some(link) = crate::slapp::parse(url) {
         CtxAction::AppLink(link)

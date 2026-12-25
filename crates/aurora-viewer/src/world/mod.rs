@@ -248,7 +248,6 @@ pub mod social_history;
 pub mod sound_parcels;
 pub mod staff;
 pub mod status;
-pub mod suitcase;
 pub mod system_messages;
 pub mod teleport_access;
 pub mod teleport_cancel;
@@ -327,28 +326,11 @@ pub struct Region {
     /// Object capacity (SimStats ObjectCapacity, LLViewerRegion::getMaxTasks);
     /// 0 until known.
     pub max_tasks: u32,
-    /// An OpenSim grid's status feed and page (SimulatorFeatures'
-    /// OpenSimExtras GridStatusRSS, GridStatus); empty when not given.
-    pub grid_status: (String, String),
-    /// OpenSimExtras' currency-base-uri: this region's currency helper.
-    pub currency_base_uri: String,
-    /// What an OpenSim region says of its grid (GridURL, search and map
-    /// servers): after a Hypergrid teleport, the grid we are on now.
-    pub opensim: aurora_net::OpenSimExtras,
-    /// Its SimulatorFeatures came: `opensim` is what the region says of its
-    /// grid, not what was there before they came.
+    /// Its SimulatorFeatures came.
     pub features_known: bool,
-    /// OpenSimExtras' currency: this region's money symbol.
-    pub currency_symbol: String,
-    /// OpenSimExtras' ExportSupported: the export permission applies here.
-    pub export_supported: bool,
     /// SimulatorFeatures' GroupChatPostLinksEnabled: the group ability to
     /// post links in chat applies here, so the role editor shows it.
     pub group_chat_post_links: bool,
-    pub max_link_children: Option<u32>,
-    /// OpenRegionInfo (Aurora-Sim based grids): the Region / Estate
-    /// window's "Region settings".
-    pub open_settings: Option<aurora_net::open_region::OpenRegionSettings>,
     pub animated_object_max_tris: u32,
 }
 
@@ -782,10 +764,6 @@ pub struct World {
     bake_refreshes: HashMap<Uuid, u64>,
     shape_preview: Option<Vec<u8>>,
     preview_bakes: HashMap<usize, Uuid>,
-    /// Our own bakes as last sent (local_bakes.rs). The region does not send
-    /// our appearance back after a change (OpenSim sends it to the others),
-    /// so ours shows them as LLVOAvatarSelf shows its own composites.
-    local_bakes: HashMap<usize, Uuid>,
     shape_preview_generation: u64,
     /// Other avatars' shapes gliding to a new appearance (shape_tween.rs).
     pub shape_tweens: shape_tween::ShapeTweens,
@@ -852,8 +830,9 @@ pub struct World {
     pub tp_progress: f32,
     pub tp_status: String,
     pub tp_failed: bool,
-    /// The simulator's last teleport failure, for its popup (`teleport_failure`).
-    pub tp_failure: Option<teleport_failure::Failure>,
+    /// The simulator's last teleport failure, worded for its popup
+    /// (`teleport_failure`).
+    pub tp_failure: Option<String>,
     /// Whether the teleport screen offers Cancel, and a cancel sent.
     pub tp_cancel: teleport_cancel::TeleportCancel,
     /// Outfit restore at login (Current Outfit folder).
@@ -867,8 +846,6 @@ pub struct World {
     /// Message of the day writes it again to the nearby chat.
     pub motd: String,
     pub balance: Option<i32>,
-    /// The grid's money symbol, from the login (`app::buy_currency::grid_currency`).
-    pub grid_currency: String,
     /// m² of land the account holds (MoneyBalanceReply SquareMetersCommitted,
     /// LLStatusBar::getSquareMetersCommitted).
     pub land_committed: i32,
@@ -1056,16 +1033,6 @@ pub struct World {
     /// `tp_storage` (LLViewerParcelMgr's teleport finished signal): global
     /// position and when it happened.
     tp_record: Option<(glam::DVec3, Instant)>,
-    /// A saved place whose grid was not known yet: its global position and
-    /// region, given its `hop://` SLURL when the region's SimulatorFeatures
-    /// come.
-    tp_slurl_pending: Option<(glam::DVec3, String, Vec3)>,
-    /// On an OpenSim grid, the login grid as a Hypergrid address
-    /// (`grids::home`, set by the app); None on Second Life.
-    pub home_grid: Option<String>,
-    /// A region of this session named its grid (OpenSim's GridURL): one
-    /// that names none may be on another grid, reached by Hypergrid.
-    pub grid_named: bool,
     /// Between the change of region of a border crossing and its arrival.
     crossing: bool,
     /// The last arrival was a border crossing: the agent was not placed.
@@ -1142,11 +1109,11 @@ pub struct World {
     /// fully, 2 always fully (Settings::render_exceptions), copied from the
     /// settings each frame for the menus of the people lists.
     pub render_exceptions: std::collections::HashMap<Uuid, u8>,
-    /// The place a teleport leaves (grid, region, position), taken at its
+    /// The place a teleport leaves (region, position), taken at its
     /// TeleportFinish (LLAgent::setTeleportState(TELEPORT_MOVING) saves the
     /// "back" SLURL there) and said on its arrival, its SLURL made then as
     /// the Legacy Viewer's getSLURLString is.
-    tp_back_slurl: Option<(Option<String>, String, Vec3)>,
+    tp_back_slurl: Option<(String, Vec3)>,
     /// The account's list of open private and group conversations (open_ims.rs).
     social_history: social_history::History,
     /// Fixed before login; distinct from the transcript folder key.
@@ -1305,7 +1272,6 @@ impl World {
             bake_refreshes: HashMap::new(),
             shape_preview: None,
             preview_bakes: HashMap::new(),
-            local_bakes: HashMap::new(),
             shape_preview_generation: 0,
             shape_tweens: Default::default(),
             alerts: VecDeque::new(),
@@ -1330,7 +1296,6 @@ impl World {
             events_this_frame: 0,
             motd: String::new(),
             balance: None,
-            grid_currency: "L$".into(),
             land_committed: 0,
             land_credit: 0,
             upload_cost: None,
@@ -1398,9 +1363,6 @@ impl World {
             tp_history: tphistory::TeleportHistory::default(),
             tp_storage: Default::default(),
             tp_record: None,
-            tp_slurl_pending: None,
-            home_grid: None,
-            grid_named: false,
             crossing: false,
             arrived_by_crossing: false,
             local_teleport: false,
@@ -1509,7 +1471,6 @@ impl World {
                 at: std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |d| d.as_secs() as i64),
-                grid: self.grid_of(handle),
             });
         }
         // the arrows' list names the place by its parcel too
@@ -1521,62 +1482,37 @@ impl World {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0.0, |d| d.as_secs_f64());
-        // OpenSim: the SLURL names the place's grid, for going back to it
-        // after a Hypergrid teleport (LLTeleportHistoryPersistentItem::mSLURL)
-        let local = self
-            .main_region
-            .map(|h| {
-                let (ox, oy) = aurora_net::handle_to_origin(h);
-                Vec3::new((global.x - ox as f64) as f32, (global.y - oy as f64) as f32, global.z as f32)
-            })
-            .unwrap_or(Vec3::ZERO);
-        let grid = self.main_region.and_then(|h| self.grid_of(h));
-        let slurl = match &grid {
-            Some(grid) => crate::slurl::make_on(Some(grid), &region, local),
-            None => String::new(),
-        };
-        self.tp_slurl_pending = (grid.is_none() && self.home_grid.is_some()).then(|| (global, region.clone(), local));
-        self.tp_storage.add(&title, global, now, slurl);
-    }
-
-    /// On an OpenSim grid, the grid a region is on (`grids::here`): its
-    /// GridURL, else the login grid. None on Second Life, or until the
-    /// region's SimulatorFeatures came.
-    pub fn grid_of(&self, handle: RegionHandle) -> Option<String> {
-        let home = self.home_grid.as_deref()?;
-        let region = self.regions.get(&handle)?;
-        region.lsl_syntax_id?;
-        crate::grids::here(Some(home), Some(&region.opensim))
+        self.tp_storage.add(&title, global, now);
     }
 
     /// LLAgentUI::buildSLURL (indra/newview/llagentui.cpp): where the agent
-    /// is now, on the main region's grid. None before the first arrival or
-    /// with no region name yet. Under RLVa `@showloc` a connected region is
-    /// "(Hidden region)" (`rlva_slurl_on`).
+    /// is now. None before the first arrival or with no region name yet.
+    /// Under RLVa `@showloc` a connected region is "(Hidden region)"
+    /// (`rlva_slurl`).
     pub(crate) fn back_slurl(&self) -> Option<String> {
-        let (grid, region, pos) = self.back_place()?;
-        Some(self.rlva_slurl_on(grid.as_deref(), &region, pos))
+        let (region, pos) = self.back_place()?;
+        Some(self.rlva_slurl(&region, pos))
     }
 
-    /// Where the agent is now: grid, region and position of `back_slurl`.
-    fn back_place(&self) -> Option<(Option<String>, String, Vec3)> {
+    /// Where the agent is now: region and position of `back_slurl`.
+    fn back_place(&self) -> Option<(String, Vec3)> {
         if !self.arrived_once {
             return None;
         }
         let handle = self.main_region?;
         let name = self.regions.get(&handle).map(|r| r.name.as_str()).filter(|n| !n.is_empty())?;
-        Some((self.grid_of(handle), name.to_owned(), self.agent.position))
+        Some((name.to_owned(), self.agent.position))
     }
 
     /// LLSLURL::getSLURLString (indra/newview/llslurl.cpp, fsslurl.cpp):
-    /// the SLURL of a place on `grid`, "(Hidden region)" with no position
-    /// under RLVa `@showloc` for a region the agent is connected to
+    /// the SLURL of a place, "(Hidden region)" with no position under RLVa
+    /// `@showloc` for a region the agent is connected to
     /// (RlvUtil::isNearbyRegion, rlvcommon.cpp: the exact name).
-    pub(crate) fn rlva_slurl_on(&self, grid: Option<&str>, region: &str, pos: Vec3) -> String {
+    pub(crate) fn rlva_slurl(&self, region: &str, pos: Vec3) -> String {
         if self.rlva_hides_region(region) {
-            crate::slurl::hidden_on(grid, aurora_i18n::tr!("rlva-hidden-region"))
+            crate::slurl::make_hidden(aurora_i18n::tr!("rlva-hidden-region"))
         } else {
-            crate::slurl::make_on(grid, region, pos)
+            crate::slurl::make_plain(region, pos)
         }
     }
 
@@ -2073,16 +2009,7 @@ impl World {
     /// its REGION_FLAGS_ALLOW_DIRECT_TELEPORT (Second Life viewer,
     /// indra/llmessage/llregionflags.h), or an estate manager's override.
     /// A region whose handshake has not come yet is left to the simulator.
-    ///
-    /// Only Second Life's flags are trusted: OpenSim's statistics message
-    /// rebuilds them without this one (`EstateManagementModule.
-    /// GetRegionFlags`), replacing the handshake's true value every few
-    /// seconds. Elsewhere the simulator decides, as the reference viewers
-    /// always let it.
-    pub fn allows_direct_teleport(&self, h: RegionHandle, second_life: bool) -> bool {
-        if !second_life {
-            return true;
-        }
+    pub fn allows_direct_teleport(&self, h: RegionHandle) -> bool {
         let flags = self.regions.get(&h).and_then(|r| r.info.as_ref()).map(|i| i.region_flags);
         Self::direct_teleport_allowed(flags, self.can_manage_estate(h))
     }
@@ -2108,15 +2035,6 @@ impl World {
             && self
                 .main()
                 .is_some_and(|region| region.caps.get("FetchInventoryDescendents2").is_some_and(|url| !url.is_empty()))
-    }
-
-    /// Whether we bake our own avatar: the region does not
-    /// (`UpdateAvatarAppearance`) but takes our bakes (`UploadBakedTexture`).
-    /// Only on the region's full answer: a neighbour's first seed answer can
-    /// stand for the main region's for a while after a crossing (#750), and
-    /// a partial one must never make a region that bakes get our own bakes.
-    pub fn bakes_locally(&self) -> bool {
-        self.main().is_some_and(|region| aurora_net::local_bakes::supported(&region.caps))
     }
 
     /// `inventory_writable` on a grid with AIS, for what must stay away from
@@ -2584,7 +2502,7 @@ impl World {
         let mut clipped = local - delta * factor;
         clipped.x = clipped.x.clamp(0.0, size.x - 1e-5);
         clipped.y = clipped.y.clamp(0.0, size.y - 1e-5);
-        clipped.z = clipped.z.clamp(0.0, self.max_object_height() - 1e-5);
+        clipped.z = clipped.z.clamp(0.0, crate::build::MAX_OBJECT_Z - 1e-5);
         origin + clipped
     }
 
@@ -2860,15 +2778,8 @@ impl World {
             lua_scripts: false,
             materials_limits: Default::default(),
             max_tasks: 0,
-            grid_status: Default::default(),
-            currency_base_uri: String::new(),
-            max_link_children: None,
-            open_settings: None,
             animated_object_max_tris: 0,
-            opensim: Default::default(),
             features_known: false,
-            currency_symbol: String::new(),
-            export_supported: false,
             group_chat_post_links: false,
         });
         if inserted || grew {
@@ -3252,7 +3163,7 @@ impl World {
 
     /// Run the outfit restore and the wears waiting for their items; its
     /// network commands are left in `self.outfit.commands`.
-    pub fn update_outfit(&mut self, second_life: bool, now: Instant) {
+    pub fn update_outfit(&mut self, now: Instant) {
         if !self.outfit.needs_update(now) {
             return;
         }
@@ -3275,7 +3186,6 @@ impl World {
             agent: self.agent_id,
             ready,
             first_login,
-            second_life,
         };
         self.outfit.update(inputs, now);
     }
@@ -3355,15 +3265,6 @@ impl World {
 
     /// Publish one complete local editor generation without changing the
     /// authoritative appearance received from the server.
-    /// Show the bakes we just sent on our own avatar.
-    pub fn show_local_bakes(&mut self, bakes: HashMap<usize, Uuid>) {
-        if self.local_bakes != bakes {
-            self.local_bakes = bakes;
-            let agent = self.agent_id;
-            self.refresh_bakes(&agent);
-        }
-    }
-
     pub fn preview_bakes(&mut self, bakes: HashMap<usize, Uuid>) {
         if self.preview_bakes != bakes {
             self.preview_bakes = bakes;
@@ -3379,25 +3280,14 @@ impl World {
             return self.bake_texture(self.objects.index_of_uuid(&self.agent_id)?, te_index);
         }
         if o.full_id == self.agent_id
-            && let Some(id) = self.preview_bakes.get(&te_index).or_else(|| self.local_bakes.get(&te_index))
+            && let Some(id) = self.preview_bakes.get(&te_index)
         {
             return Some(*id);
         }
         self.server_bake_texture(avatar_idx, te_index)
     }
 
-    /// The bake worn, not the wearable editor's preview: our own local bake
-    /// as last sent, else the server's.
-    pub fn worn_bake_texture(&self, avatar_idx: usize, te_index: usize) -> Option<Uuid> {
-        let o = self.objects.get(avatar_idx)?;
-        if o.full_id == self.agent_id
-            && let Some(id) = self.local_bakes.get(&te_index)
-        {
-            return Some(*id);
-        }
-        self.server_bake_texture(avatar_idx, te_index)
-    }
-
+    /// The bake worn, not the wearable editor's preview.
     pub fn server_bake_texture(&self, avatar_idx: usize, te_index: usize) -> Option<Uuid> {
         let o = self.objects.get(avatar_idx)?;
         if self.is_local_copy(&o.full_id) {
@@ -3465,7 +3355,6 @@ impl World {
                         first: l.first_name.clone(),
                         last: l.last_name.clone(),
                         grid,
-                        labels: self.chat_log.grid_labels().to_vec(),
                     });
                 }
                 // LLVOAvatar::getFullname, sent when an offline friendship
@@ -3557,14 +3446,13 @@ impl World {
                 r.info = Some(info);
                 None
             }
-            NetEvent::BakeDestination { destination, ref caps } => {
+            NetEvent::MainCircuit { handle, caps } => {
                 // A replacement seed starts with an empty map. A retained
-                // circuit may already have its own capabilities. Install
-                // that snapshot before the new round can query the cache.
-                if !caps.is_empty() || self.regions.contains_key(&destination.handle) {
-                    self.ensure_region(destination.handle, (256, 256)).caps = caps.clone();
+                // circuit may already have its own capabilities.
+                if !caps.is_empty() || self.regions.contains_key(&handle) {
+                    self.ensure_region(handle, (256, 256)).caps = caps;
                 }
-                Some(ev)
+                None
             }
             NetEvent::Capabilities { handle, caps } => {
                 self.ensure_region(handle, (256, 256)).caps = caps;
@@ -3576,14 +3464,6 @@ impl World {
                 }
                 None
             }
-            NetEvent::RegionLinkLimit { handle, max_children } => {
-                self.ensure_region(handle, (256, 256)).max_link_children = max_children;
-                None
-            }
-            NetEvent::OpenRegionSettings { handle, settings } => {
-                self.ensure_region(handle, (256, 256)).open_settings = Some(*settings);
-                None
-            }
             NetEvent::SimulatorFeatures {
                 handle,
                 animated_object_max_tris,
@@ -3593,39 +3473,17 @@ impl World {
                 materials_max,
                 lsl_syntax_id,
                 lua_scripts,
-                grid_status_feed,
-                grid_status_page,
-                currency_base_uri,
-                opensim,
-                currency_symbol,
-                export_supported,
                 group_chat_post_links,
             } => {
-                self.grid_named |= !opensim.grid_url.is_empty();
                 let r = self.ensure_region(handle, (256, 256));
                 r.features_known = true;
                 r.animated_object_max_tris = animated_object_max_tris;
                 r.lsl_syntax_id = Some(lsl_syntax_id);
                 r.lua_scripts = lua_scripts;
-                r.grid_status = (grid_status_feed, grid_status_page);
-                r.currency_base_uri = currency_base_uri;
-                r.opensim = opensim;
-                r.currency_symbol = currency_symbol;
-                r.export_supported = export_supported;
                 r.group_chat_post_links = group_chat_post_links;
                 r.voice_server = voice_server_type;
                 r.avatar_hover_height = avatar_hover_height;
                 r.materials_limits = crate::scene::legacy_mat::RegionLimits::from_features(materials_rate, materials_max);
-                // the place we arrived at learns its grid
-                if Some(handle) == self.main_region
-                    && let Some(grid) = self.grid_of(handle)
-                {
-                    self.tp_history.set_grid(handle, Some(grid.clone()));
-                    if let Some((global, region, local)) = self.tp_slurl_pending.take() {
-                        self.tp_storage
-                            .set_slurl(global, crate::slurl::make_on(Some(&grid), &region, local));
-                    }
-                }
                 None
             }
             NetEvent::SimulatorFeaturesUnknown { handle } => {
@@ -3636,11 +3494,6 @@ impl World {
                     r.animated_object_max_tris = 0;
                     r.lsl_syntax_id = None;
                     r.lua_scripts = false;
-                    r.grid_status = Default::default();
-                    r.currency_base_uri = String::new();
-                    r.opensim = Default::default();
-                    r.currency_symbol = String::new();
-                    r.export_supported = false;
                     r.group_chat_post_links = false;
                     r.voice_server = String::new();
                     r.avatar_hover_height = false;
@@ -3758,7 +3611,6 @@ impl World {
                             position,
                             parcel: String::new(),
                             at,
-                            grid: self.grid_of(handle),
                         }
                     };
                     self.tp_history.arrived(entry);
@@ -3784,8 +3636,8 @@ impl World {
                     self.friends_only_teleport_arrival();
                     self.tp_cancel.on_end();
                 }
-                if let Some((grid, region, pos)) = self.tp_back_slurl.take().filter(|_| self.teleporting) {
-                    let slurl = self.rlva_slurl_on(grid.as_deref(), &region, pos);
+                if let Some((region, pos)) = self.tp_back_slurl.take().filter(|_| self.teleporting) {
+                    let slurl = self.rlva_slurl(&region, pos);
                     self.say_back_slurl(&slurl);
                 }
                 self.teleporting = false;
@@ -4272,7 +4124,7 @@ impl World {
                     // the viewer's own ones stay a notice
                     if let Some(code) = code {
                         log::warn!("teleport failed: '{reason}' (code '{code}')");
-                        self.tp_failure = Some(teleport_failure::Failure { text: said, reason });
+                        self.tp_failure = Some(said);
                     }
                 }
                 None
@@ -5688,7 +5540,7 @@ impl World {
         let beyond_range = !kind.is_own()
             && c.region
                 .and_then(|h| self.region_offset(h))
-                .is_some_and(|offset| radar::beyond_say_range(c.position, offset, self.agent.position, radar::chat_ranges().say));
+                .is_some_and(|offset| radar::beyond_say_range(c.position, offset, self.agent.position, radar::CHAT_RANGES.say));
         self.push_chat(ChatLine {
             time,
             from,
@@ -6941,67 +6793,10 @@ impl World {
         self.main().is_some_and(|r| r.caps.contains_key(name))
     }
 
-    /// The currency helper the agent's region names in place of the grid's
-    /// (LFSimFeatureHandler::helperUriOverride); None when it names none.
-    pub fn currency_base_uri(&self) -> Option<&str> {
-        self.main().map(|r| r.currency_base_uri.as_str()).filter(|uri| !uri.is_empty())
-    }
-
-    /// Tea::getCurrency: the agent's region's own symbol, else the grid's
-    /// (`grid_currency`).
-    pub fn currency_symbol(&self) -> &str {
-        self.main()
-            .map(|r| r.currency_symbol.trim())
-            .filter(|symbol| !symbol.is_empty())
-            .unwrap_or(&self.grid_currency)
-    }
-
-    /// The agent's region honours OpenSim's export permission
-    /// (LFSimFeatureHandler::simSupportsExport).
-    pub fn export_supported(&self) -> bool {
-        self.main().is_some_and(|r| r.export_supported)
-    }
-
     /// The region we are in applies the ability to post links in group
     /// chat (LLViewerRegion::groupChatPostLinksEnabled for gAgent's region).
     pub fn group_chat_post_links(&self) -> bool {
         self.main().is_some_and(|r| r.group_chat_post_links)
-    }
-
-    /// The status feed and page the agent's region names for its OpenSim
-    /// grid (LFSimFeatureHandler::gridStatusRSS, gridStatusURL).
-    pub fn grid_status_extras(&self) -> Option<(&str, &str)> {
-        self.main().map(|r| (r.grid_status.0.as_str(), r.grid_status.1.as_str()))
-    }
-
-    /// The sizes a prim may take on the agent's region (its OpenSimExtras,
-    /// else Second Life's limits).
-    /// LLWorld::getMaxLinkedPrims plus the root: 255 children on Second
-    /// Life, 10,000 on OpenSim until OpenRegionInfo supplies another limit.
-    pub fn link_limit(&self) -> usize {
-        let default = if self.home_grid.is_some() { 10000 } else { 255 };
-        self.main().and_then(|r| r.max_link_children).unwrap_or(default) as usize + 1
-    }
-
-    /// LLWorld::getRegionMaxHeight: how high an object may go, by the grid
-    /// logged in to (refreshLimits, isInOpenSim).
-    pub fn max_object_height(&self) -> f32 {
-        if self.home_grid.is_some() {
-            crate::build::OPENSIM_MAX_OBJECT_Z
-        } else {
-            crate::build::MAX_OBJECT_Z
-        }
-    }
-
-    pub fn prim_limits(&self) -> crate::build::PrimLimits {
-        crate::build::PrimLimits::from_extras(self.opensim_extras())
-    }
-
-    /// The agent's region's own word on its OpenSim grid (GridURL, search
-    /// and map servers), None before the first region; empty fields until
-    /// its SimulatorFeatures came.
-    pub fn opensim_extras(&self) -> Option<&aurora_net::OpenSimExtras> {
-        self.main().map(|r| &r.opensim)
     }
 
     /// `id` talked with us now (LLRecentPeople::add), here.
@@ -8936,7 +8731,7 @@ mod motion_tests {
         assert_eq!((session.items.len(), session.current), (places, places - 1));
         let hidden = &session.items[session.current];
         assert!(hidden.is_hidden(), "the place keeps a destination: {hidden:?}");
-        assert!(hidden.parcel.is_empty() && hidden.grid.is_none());
+        assert!(hidden.parcel.is_empty());
         assert!(world.tp_history.back_name().is_some(), "the places before the restriction stay");
         world.flush_arrival(Instant::now() + std::time::Duration::from_secs(10));
         assert!(
@@ -8998,8 +8793,7 @@ mod motion_tests {
             region: String::new(),
         });
         let failure = world.tp_failure.clone().expect("popup kept");
-        assert_eq!(failure.text, aurora_i18n::tr!("teleport-error-noaccess-tport"));
-        assert_eq!(failure.reason, "You cannot go there");
+        assert_eq!(failure, aurora_i18n::tr!("teleport-error-noaccess-tport"));
         let said = aurora_i18n::tr!(
             "world-mod-teleport-failed",
             reason = aurora_i18n::tr!("teleport-error-noaccess-tport").to_owned()
@@ -9013,8 +8807,8 @@ mod motion_tests {
         assert!(world.tp_failure.is_none());
         assert_eq!(world.chat.len(), lines, "refused by RLVa: nothing is said");
 
-        // OpenSim's EntityTransferModule: an empty reason and no AlertInfo is
-        // still the simulator's failure (the Legacy Viewer's popup, empty)
+        // an empty reason and no AlertInfo is still the simulator's failure
+        // (the Legacy Viewer's popup, empty)
         world.begin_teleport(true);
         world.apply(NetEvent::TeleportFailed {
             reason: String::new(),
@@ -9022,7 +8816,7 @@ mod motion_tests {
             region: String::new(),
         });
         let failure = world.tp_failure.clone().expect("popup kept for an empty reason");
-        assert!(failure.text.is_empty() && failure.reason.is_empty());
+        assert!(failure.is_empty());
     }
 
     #[test]
@@ -9250,17 +9044,13 @@ mod motion_tests {
         assert_eq!(world.clip_to_visible_regions(start, end), end);
     }
 
-    /// Past the last region, the height stops at the grid's own limit.
+    /// Past the last region, the height stops where an object's does.
     #[test]
-    fn the_clip_at_the_last_region_keeps_the_height_the_grid_allows() {
-        let (mut world, _, _) = fixture();
+    fn the_clip_at_the_last_region_keeps_the_height_of_an_object() {
+        let (world, _, _) = fixture();
         let start = Vec3::new(255.0, 100.0, 6000.0);
         let end = Vec3::new(258.0, 100.0, 6000.0);
         assert!((world.clip_to_visible_regions(start, end).z - 4096.0).abs() < 0.01);
-        world.home_grid = Some("example.invalid:8002".into());
-        assert_eq!(world.clip_to_visible_regions(start, end).z, 6000.0);
-        let (from, above) = (Vec3::new(255.0, 100.0, 12_000.0), Vec3::new(258.0, 100.0, 12_000.0));
-        assert!((world.clip_to_visible_regions(from, above).z - 10_000.0).abs() < 0.01);
     }
 
     /// LLHUDEffectResetSkeleton::update: only an avatar resetting itself.
@@ -11060,12 +10850,6 @@ mod motion_tests {
             materials_max: Some(50),
             lsl_syntax_id: Uuid::from_u128(5),
             lua_scripts: true,
-            grid_status_feed: String::new(),
-            grid_status_page: String::new(),
-            currency_base_uri: String::new(),
-            opensim: Default::default(),
-            currency_symbol: String::new(),
-            export_supported: true,
             group_chat_post_links: true,
         });
         assert!(world.regions[&here].lua_scripts && world.regions[&here].features_known);
@@ -11074,7 +10858,7 @@ mod motion_tests {
 
         let r = &world.regions[&here];
         assert!(!r.features_known && !r.lua_scripts && !r.avatar_hover_height);
-        assert!(!r.export_supported && !r.group_chat_post_links);
+        assert!(!r.group_chat_post_links);
         assert_eq!(r.lsl_syntax_id, None);
         assert_eq!(r.animated_object_max_tris, 0);
         assert!(r.voice_server.is_empty());
@@ -11108,12 +10892,6 @@ mod motion_tests {
                 materials_max: None,
                 lsl_syntax_id: Uuid::nil(),
                 lua_scripts: false,
-                grid_status_feed: String::new(),
-                grid_status_page: String::new(),
-                currency_base_uri: String::new(),
-                opensim: Default::default(),
-                currency_symbol: String::new(),
-                export_supported: false,
                 group_chat_post_links: false,
             };
             world.apply(features(true));
@@ -11685,40 +11463,5 @@ mod direct_teleport_tests {
         assert_eq!(world.containing_region(interior, Vec3::new(10.0, 10.0, 20.0)), region);
         let outside = aurora_net::origin_to_handle(2000, 2000);
         assert_eq!(world.containing_region(outside, Vec3::new(10.0, 10.0, 20.0)), outside);
-    }
-
-    /// OpenSim's statistics message carries flags built by
-    /// EstateManagementModule.GetRegionFlags, which leaves
-    /// AllowDirectTeleport out: it replaces the handshake's true value, and
-    /// must not hold our recovery there.
-    #[test]
-    fn opensims_stats_flags_do_not_hold_direct_teleport() {
-        let mut world = World::new(Arc::new(crate::scene::avatar::AvatarLibrary::load()));
-        let mut info = crate::demo::events()
-            .into_iter()
-            .find_map(|e| match e {
-                NetEvent::RegionHandshake(info) => Some((*info).clone()),
-                _ => None,
-            })
-            .expect("demo handshake");
-        let handle = info.handle;
-        info.region_flags |= aurora_net::region_flags::ALLOW_DIRECT_TELEPORT;
-        world.main_region = Some(handle);
-        world.ensure_region(handle, (256, 256));
-        world.apply(NetEvent::RegionHandshake(Arc::new(info)));
-        assert!(world.allows_direct_teleport(handle, true));
-        world.apply(NetEvent::RegionFlags {
-            handle,
-            flags: 0,
-            max_tasks: 15_000,
-        });
-        assert!(
-            !world.allows_direct_teleport(handle, true),
-            "Second Life reads the statistics flags"
-        );
-        assert!(
-            world.allows_direct_teleport(handle, false),
-            "OpenSim's statistics message leaves the flag out: the simulator decides"
-        );
     }
 }

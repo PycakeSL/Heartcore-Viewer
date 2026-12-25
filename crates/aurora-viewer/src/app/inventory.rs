@@ -876,7 +876,7 @@ impl App {
             }
             InvAction::Restore(id) => {
                 if let Some(it) = self.world.inventory.items.get(&id).cloned() {
-                    if !rules::restorable(&it, self.world.home_grid.is_some()) {
+                    if !rules::restorable(&it) {
                         // CantRestoreToWorldNoCopy
                         self.world.notifications.push(
                             crate::world::notifications::Kind::Alert,

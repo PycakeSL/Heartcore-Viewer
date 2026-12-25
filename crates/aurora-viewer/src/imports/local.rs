@@ -408,7 +408,7 @@ impl Imports {
         let size = Some(size);
         // the size the ObjectAdd carries (BuildTool::place)
         let settings = crate::build::BuildTool::anchor_settings(s, size);
-        let scale = world.prim_limits().clamp3(glam::Vec3::from_array(settings.new_prim_size));
+        let scale = crate::build::PrimLimits::default().clamp3(glam::Vec3::from_array(settings.new_prim_size));
         let waiting = aurora_i18n::tr!("import-try-anchor-wait");
         if build.creating(now) || build.late_near(scale, point, now) {
             self.message = waiting.into();

@@ -171,30 +171,14 @@ fn linking_reports_distinct_owner_and_region_refusals_without_sending() {
 }
 
 #[test]
-fn linking_limits_count_prims_and_follow_grid_and_region_settings() {
+fn linking_counts_prims_up_to_the_limit() {
+    let (mut world, mut tool, _) = fixture(256);
+    tool.link(&mut world);
+    assert_eq!(sent(&tool).len(), 1);
     let (mut world, mut tool, _) = fixture(257);
-    assert_eq!(world.link_limit(), 256);
     tool.link(&mut world);
     assert!(sent(&tool).is_empty());
     assert!(tool.ui.link_error.is_some());
-    world.home_grid = Some("example.invalid:8002".into());
-    assert_eq!(world.link_limit(), 10001);
-    tool.link(&mut world);
-    assert_eq!(sent(&tool).len(), 1);
-    tool.out.clear();
-    let handle = world.main_region.unwrap();
-    world.apply(NetEvent::RegionLinkLimit {
-        handle,
-        max_children: Some(3),
-    });
-    assert_eq!(world.link_limit(), 4);
-    tool.link(&mut world);
-    assert!(sent(&tool).is_empty());
-    world.apply(NetEvent::RegionLinkLimit {
-        handle,
-        max_children: None,
-    });
-    assert_eq!(world.link_limit(), 10001);
 }
 
 #[test]
@@ -271,15 +255,6 @@ fn linking_shortcut_does_not_bypass_edit_linked_mode() {
 }
 
 #[test]
-fn linking_large_opensim_selections_retain_their_full_property_replies() {
-    let (mut world, mut tool, _) = fixture(4098);
-    world.home_grid = Some("example.invalid:8002".into());
-    assert!(tool.can_link(&world));
-    tool.link(&mut world);
-    assert_eq!(sent(&tool)[0].1.len(), 4098);
-}
-
-#[test]
 fn linking_reselection_waits_for_new_properties_instead_of_reusing_cached_owners() {
     let (mut world, mut tool, indices) = fixture(2);
     let cached = tool.props.values().cloned().collect();
@@ -300,9 +275,9 @@ fn linking_reselection_waits_for_new_properties_instead_of_reusing_cached_owners
 
 #[test]
 fn linking_counts_every_prim_in_an_existing_large_linkset() {
-    let (mut world, mut tool, indices) = fixture(4098);
+    let (mut world, mut tool, indices) = fixture(257);
     let parent = world.objects.get(indices[0]).unwrap().key.local_id;
-    let updates = indices[1..4097]
+    let updates = indices[1..256]
         .iter()
         .map(|&index| {
             let mut update = world.objects.get(index).unwrap().to_update();
@@ -312,14 +287,9 @@ fn linking_counts_every_prim_in_an_existing_large_linkset() {
         .collect();
     let handle = world.main_region.unwrap();
     world.apply(NetEvent::ObjectUpdates { handle, objects: updates });
-    world.home_grid = Some("example.invalid:8002".into());
-    world.apply(NetEvent::RegionLinkLimit {
-        handle,
-        max_children: Some(4096),
-    });
     assert_eq!(tool.roots(&world).len(), 2);
     tool.link(&mut world);
-    assert!(sent(&tool).is_empty(), "4,098 prims exceed the 4,097-prim regional limit");
+    assert!(sent(&tool).is_empty(), "257 prims exceed the 256-prim limit");
     assert!(tool.ui.link_error.is_some());
 }
 

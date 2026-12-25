@@ -50,7 +50,6 @@ const THIS_PC: &[&str] = &[
     "last_login",
     "remember_password",
     "grid",
-    "custom_login_uri",
     "start_location",
     "start_region",
     "window_width",
@@ -315,8 +314,7 @@ impl Settings {
         self.remember_username = current.remember_username;
         self.last_login = current.last_login.clone();
         self.remember_password = current.remember_password;
-        self.grid = current.grid.clone();
-        self.custom_login_uri = current.custom_login_uri.clone();
+        self.grid = current.grid;
         self.start_location = current.start_location.clone();
         self.start_region = current.start_region.clone();
         self.window_width = current.window_width;
@@ -420,8 +418,7 @@ mod tests {
             username: "someone".into(),
             remember_username: true,
             remember_password: true,
-            grid: crate::settings::GridChoice::Custom,
-            custom_login_uri: "http://grid.test/".into(),
+            grid: crate::settings::GridChoice::SecondLifeBeta,
             start_location: "last".into(),
             start_region: "Somewhere".into(),
             window_width: 1234,

@@ -38,7 +38,7 @@ licence, are named with their licence in the Licence column of "Authors of
 the ported code" below, and their notices are kept in sections of their own
 further down (the pose stand, the desktop notifications, the stream title
 display, the chat bar's command line and the LSL preprocessor, the contact
-set windows, the currency symbol of OpenSim grids, and the third-party code
+set windows, the currency symbol, and the third-party code
 that some of the sources carry).
 
 These ports are modified versions of that code: the Aurora Viewer
@@ -190,10 +190,9 @@ above.
 | Contact sets, `newview/lggcontactsets.cpp` — Copyright © 2011 Greg Hendrickson (LordGregGreg Back); `fspanelcontactsets.cpp`, `fsfloatercontactsetconfiguration.cpp`, `fsfloateraddtocontactset.cpp` — Copyright © 2013 Cinder Roxley | `aurora-viewer/src/world/contact_sets.rs`, `world/contact_sets/`, `ui/contacts.rs`, `ui/contacts/`, `ui/people/sets.rs`, `ui/people/sets/`, `ui/context.rs`, `ui/context/entries.rs`, `ui/colors.rs` | `lggcontactsets.cpp`: originally LGPL 2.1 or later; Cinder Roxley's three files: Boost Software License 1.0, retained alongside this GPL-3.0-or-later adaptation (section "Contact set windows" below) |
 | Area search, `newview/fsareasearch.cpp` — Copyright © 2012 Techwolf Lupindo | `aurora-viewer/src/app/area_search.rs`, `app/interest_list.rs`, `ui/area_search.rs`, `ui/area_search/`, `settings/area_search.rs`, `build/property_query.rs` | Originally LGPL 2.1 |
 | Local mesh, `newview/vjlocalmesh.cpp` — Copyright © 2022 Vaalith Jinn | `aurora-viewer/src/imports/local.rs`, `imports/local/scene.rs`, `app/imports.rs` | Originally LGPL 2.1 |
-| Grids and SLURLs, `newview/fsgridhandler.cpp`, `fsslurl.cpp` — with modifications Copyright © 2012 arminweatherwax | `aurora-viewer/src/grids.rs`, `slurl.rs`, `legacy_profile.rs` | Originally LGPL 2.1 |
+| Grids and SLURLs, `newview/fsgridhandler.cpp`, `fsslurl.cpp` — with modifications Copyright © 2012 arminweatherwax | `aurora-viewer/src/slurl.rs`, `legacy_profile.rs` | Originally LGPL 2.1 |
 | Media lists, `newview/floatermedialists.cpp` — Copyright © 2011 Sione Lomu | `aurora-viewer/src/media/filter.rs` | Originally LGPL 2.1 |
 | Simulator features, `newview/lfsimfeaturehandler.cpp` — Copyright © 2013 Liru Færs | `aurora-viewer/src/grid_status.rs`, `world/inventory/actions.rs` | Originally LGPL 2.1 or later |
-| Region settings of Aurora-Sim based grids, `newview/llpanelopenregionsettings.cpp` — Copyright © 2011 Patrick Sapinski, Matthew Beardmore | `aurora-net/src/open_region.rs`; `aurora-viewer/src/ui/region/opensim.rs` | Originally LGPL 2.1 |
 | Interface sounds, `newview/fspanelpreferenceuisounds.cpp` — Copyright © 2026 Firestorm Viewer Project, written by PanteraPolnocy after ideas of Zi Ree | `aurora-viewer/src/ui_sound.rs`, `ui/options/pages/sound.rs` | Originally LGPL 2.1 |
 | LSL preprocessor, `newview/fslslpreproc.cpp`, `fslslpreproc.h` — Copyright © 2010 Modular Systems | `aurora-viewer/src/ui/scripts/preprocessor/`, `app/scripts.rs` | BSD-3-Clause, retained alongside this GPL-3.0-or-later adaptation (section "LSL preprocessor and camera framing by Modular Systems" below) |
 | Calculator, `llmath/llcalc.cpp`, `llcalcparser.h` — Copyright © 2008 Aimee Walton | `aurora-viewer/src/build/calc.rs` | Originally LGPL 2.1 |
@@ -943,7 +942,7 @@ need not be included in binary distributions; it is kept here all the same).
 
 ## Currency symbol by arminweatherwax
 
-The symbol an OpenSim grid or region names in place of "L$"
+The money symbol
 (`crates/aurora-i18n/src/lib.rs`, followed by
 `crates/aurora-viewer/src/app/buy_currency.rs`) follows Firestorm's
 `llcommon/tea.cpp` and `tea.h`, which are not LGPL: their author released

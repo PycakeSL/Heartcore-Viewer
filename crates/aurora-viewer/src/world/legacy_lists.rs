@@ -362,7 +362,6 @@ mod tests {
             first: "Mira".into(),
             last: "Resident".into(),
             grid: "agni".into(),
-            labels: Vec::new(),
         };
         let mut found = find(&[root.clone(), root.clone()], &account);
         assert_eq!(found.len(), 1);
@@ -418,7 +417,6 @@ mod tests {
             first: "Mira".into(),
             last: "Resident".into(),
             grid: "aditi".into(),
-            labels: Vec::new(),
         };
         let found: Vec<PathBuf> = find(std::slice::from_ref(&root), &account).into_iter().map(|f| f.dir).collect();
         assert_eq!(

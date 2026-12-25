@@ -379,29 +379,6 @@ enum Screen {
     World,
 }
 
-/// What a held Hypergrid teleport does once accepted.
-enum SuitcaseGo {
-    /// A named destination (navigation bar, links, history), resolved again.
-    Named { destination: String, pos: Vec3, look_at: Vec3 },
-    /// The world map's teleport to its tracked spot, sent as it was.
-    Map {
-        command: Box<NetCommand>,
-        label: String,
-        show: bool,
-    },
-}
-
-/// A Hypergrid teleport waiting for its question (`App::suitcase_held`).
-struct SuitcaseAsk {
-    go: SuitcaseGo,
-    grid: String,
-    names: Vec<crate::world::suitcase::LeftBehind>,
-    dont_ask: bool,
-    /// A step of the navigation history: it keeps its place in the list
-    /// until the question is answered (`App::answer_suitcase`).
-    history: bool,
-}
-
 struct Gfx {
     /// Before the window: the renderer's surface, made from the window's
     /// raw handles, goes first (the renderer also keeps the window until
@@ -923,17 +900,11 @@ pub struct App {
     /// Teleport asked by a place link, waiting for a yes (TeleportViaSLAPP),
     /// with the state of its "Do not show again" box.
     place_confirm: Option<(String, Vec3, bool)>,
-    /// A Hypergrid teleport held back by its question (`world::suitcase`):
-    /// the destination as asked, position, look at, the grid, the worn items
-    /// left behind and the "Do not show again" box.
-    suitcase_ask: Option<SuitcaseAsk>,
-    /// The question was answered: the next teleport goes without it.
-    suitcase_passed: bool,
     /// External web link waiting for the warning's answer.
     url_confirm: Option<context_menu::UrlConfirm>,
-    /// The open CouldNotTeleportReason popup: the reason as worded and its
-    /// Hypergrid explanation, both settled when the failure arrived.
-    tp_failure_popup: Option<(String, Option<&'static str>)>,
+    /// The open CouldNotTeleportReason popup: the reason as worded when the
+    /// failure arrived.
+    tp_failure_popup: Option<String>,
     /// The media filter's question on screen.
     media_filter_prompt: ui::media_filter::PromptUi,
     script_dialogs_were: usize,
@@ -1091,12 +1062,6 @@ pub struct App {
     /// Preferences › Remove Aurora from this computer (`app/uninstall.rs`).
     uninstall: uninstall::Uninstall,
     buy_currency_ui: ui::buy_currency::BuyCurrencyUi,
-    /// The login's re-read of the OpenSim grid's get_grid_info: its
-    /// service and currency helper (`refresh_grid_helper`).
-    grid_helper_refresh: Option<crossbeam_channel::Receiver<Result<(String, String), crate::grids::Error>>>,
-    /// The currency helper the agent's region last named, told once per
-    /// change (`notice_region_helper`).
-    region_helper_seen: Option<String>,
     /// The Pay window of a resident or a group (`ui/pay.rs`).
     pay_ui: ui::pay::PayUi,
     /// "Money tracker" (Me menu): the L$ received and paid.
@@ -1131,7 +1096,6 @@ pub struct App {
     options_ui: ui::options::OptionsUi,
     /// Preferences saved once whenever they close, by any path (#3239, #5166).
     options_close_save: ui::options::SaveOnClose,
-    grids_ui: ui::grids::Manager,
     audio_ui: ui::audio::AudioUi,
     /// The nearby media panel under the media button (app/nearby_media.rs).
     nearby_media: nearby_media::State,
@@ -1430,8 +1394,6 @@ pub struct App {
     shape_camera: Option<Camera>,
     physics_ui: crate::physics_editor::State,
     wearable_ui: crate::wearable_editor::State,
-    /// Our own bakes on a grid that does not bake (local_bakes.rs).
-    local_bakes: crate::local_bakes::LocalBakes,
     /// Me › Avatar health and the customise animation.
     avatar_health: avatar_health::AvatarHealth,
     /// "Reload avatar": when each avatar was last reloaded.
@@ -2385,8 +2347,6 @@ impl App {
             unblock_link_ask: None,
             object_menu: Default::default(),
             place_confirm: None,
-            suitcase_ask: None,
-            suitcase_passed: false,
             url_confirm: None,
             tp_failure_popup: None,
             media_filter_prompt: Default::default(),
@@ -2491,8 +2451,6 @@ impl App {
             about: Default::default(),
             uninstall: Default::default(),
             buy_currency_ui: Default::default(),
-            grid_helper_refresh: None,
-            region_helper_seen: None,
             pay_ui: Default::default(),
             experiences_ui: Default::default(),
             buy_land_ui: Default::default(),
@@ -2513,7 +2471,6 @@ impl App {
             map_tiles: ui::map_tiles::MapTiles::new(),
             options_ui: Default::default(),
             options_close_save: Default::default(),
-            grids_ui: Default::default(),
             audio_ui: Default::default(),
             nearby_media: Default::default(),
             notif_ui: Default::default(),
@@ -2683,7 +2640,6 @@ impl App {
             shape_camera: None,
             physics_ui: Default::default(),
             wearable_ui: Default::default(),
-            local_bakes: Default::default(),
             avatar_health: Default::default(),
             avatar_reloads: Default::default(),
             last_social_poll: Instant::now(),
@@ -2741,18 +2697,6 @@ impl App {
             if items.is_empty() {
                 return;
             }
-        }
-        // a region that does not bake: our own bakes stand for the server's
-        if let NetCommand::RequestServerAppearance { cof_version } = cmd
-            && self.world.bakes_locally()
-        {
-            self.local_bakes.refresh();
-            self.world.apply(NetEvent::AppearanceRequestResult {
-                cof_version,
-                success: true,
-                expected: None,
-            });
-            return;
         }
         self.settings.inventory.creation_permissions.prepare(&mut cmd);
         if !self.object_profile.retain_selection(&self.world, &mut cmd) {
@@ -3728,7 +3672,7 @@ impl App {
             } else if self.demo {
                 String::new()
             } else {
-                crate::world::social_history::grid_key(&s.grid, &s.custom_login_uri)
+                crate::world::social_history::grid_key(&s.grid)
             };
         }
         // ChatServiceEnabled: the manager reads it when the login starts
@@ -3752,9 +3696,8 @@ impl App {
         log.set_grid(if off {
             String::new()
         } else {
-            crate::world::chat_log::grid_name(&s.grid, &s.custom_login_uri, self.demo)
+            crate::world::chat_log::grid_name(&s.grid, self.demo)
         });
-        log.set_grid_labels(crate::world::chat_log::grid_labels(s, self.demo));
         // the chosen folder (InstantMessageLogPath) and the yes to sharing
         // a Legacy Viewer's
         bind_chat_log_folder(log, s);
@@ -3851,13 +3794,7 @@ impl App {
         let start = if let Some(place) = reconnect {
             place
         } else if let Some(location) = slurl.as_ref().or(typed.as_ref()) {
-            match login_start::start(&self.settings, location) {
-                Ok(start) => start,
-                Err(error) => {
-                    self.login_form.error = Some(error.text().to_owned());
-                    return;
-                }
-            }
+            login_start::start(location)
         } else if let Some(favorite) = favorite {
             favorite
         } else if self.settings.start_location == "home" {
@@ -3969,8 +3906,6 @@ impl App {
         }
         // Autotune ends with the session too, the user's values back
         self.autotune_stop();
-        // the login screen and Preferences say "L$" again, not the last grid's money
-        aurora_i18n::set_currency("");
         // Capture the layout before replacing account-specific UI state.
         self.chat_ui.remember_layout(&mut self.settings);
         self.settings.show_camera_controls = self.panels.camera_controls;
@@ -4035,7 +3970,6 @@ impl App {
         self.particle_editor = Default::default();
         self.particle_inject = Default::default();
         // its teleport belongs to the session that held it
-        self.suitcase_ask = None;
         self.follow_recovery = None;
         // a question left open belongs to its session: a yes in the next one
         // would act on another session's objects
@@ -4149,7 +4083,6 @@ impl App {
         self.shape_camera = None;
         self.physics_ui = Default::default();
         self.wearable_ui = Default::default();
-        self.local_bakes.end_session(&mut self.scene);
         self.reset_avatar_health();
         self.avatar_reloads = Default::default();
         self.interactions = Default::default();
@@ -4517,27 +4450,6 @@ impl App {
             self.inventory_result(request, result);
             return;
         }
-        if let NetEvent::BakeDestination { destination, .. } = &ev {
-            self.local_bakes.set_destination(*destination, Instant::now());
-            return;
-        }
-        if let NetEvent::BakeUploaded { request, result } = &ev {
-            self.local_bakes.uploaded(*request, result);
-            return;
-        }
-        if let NetEvent::CachedBakes { serial, faces } = &ev {
-            self.local_bakes.cached_answer(*serial, faces);
-            return;
-        }
-        if let NetEvent::RebakeRequested { source, texture } = &ev {
-            if self.local_bakes.rebake_from(&self.world, source, Instant::now()) {
-                log::info!("local bake: the region lacks a bake ({texture}), baking again");
-            }
-            return;
-        }
-        if let NetEvent::InventoryPreview { item, asset, result } = &ev {
-            self.local_bakes.loaded(*item, *asset, result);
-        }
         if let NetEvent::InventoryPreview { item, asset, result } = ev {
             self.toolbar_notecard_preview(item, asset, &result);
             if crate::build::ui::layout_notecard_loaded(&mut self.build, &mut self.world, &mut self.settings.build, item, &result) {
@@ -4854,11 +4766,7 @@ impl App {
             NetEvent::DefaultObjectPermsSent { result } => match result {
                 Ok(()) => {
                     self.build.default_object_perms_posted = true;
-                    // FSCommon::applyDefaultBuildPreferences: OpenSim keeps
-                    // setting them on each new prim
-                    if self.second_life() {
-                        self.build.default_object_perms = None;
-                    }
+                    self.build.default_object_perms = None;
                 }
                 // LLFloaterPermsDefault::updateCapCoro: told only once a
                 // post has succeeded (sCapSent)
@@ -4896,8 +4804,6 @@ impl App {
                 self.parcel_music
                     .enter(!self.demo && self.settings.parcel_music_accounts.contains(&l.agent_id));
                 self.session_started(l.session_id);
-                self.refresh_grid_helper();
-                self.world.grid_currency = buy_currency::grid_currency(&l.raw, self.settings.grid == crate::settings::GridChoice::Custom);
                 self.named_teleport = Default::default();
                 if !self.demo {
                     let root = self.world.inventory.root;
@@ -4965,7 +4871,7 @@ impl App {
                 self.world.parcel_env.saves = if self.demo {
                     Default::default()
                 } else {
-                    let grid = crate::world::chat_log::grid_name(&self.settings.grid, &self.settings.custom_login_uri, false);
+                    let grid = crate::world::chat_log::grid_name(&self.settings.grid, false);
                     crate::world::parcel_env::Saves::load(
                         crate::settings::account_dir(&l.agent_id).join(crate::world::parcel_env::file_name(&grid)),
                     )
@@ -7037,7 +6943,7 @@ impl App {
                 Follow::Place(link) => {
                     if let Some(l) = crate::slurl::parse(&link) {
                         self.notif_ui.open = false;
-                        ui::context::request(ctx, ui::context::CtxAction::ShowPlace(l.target(), l.pos));
+                        ui::context::request(ctx, ui::context::CtxAction::ShowPlace(l.region.clone(), l.pos));
                     }
                 }
                 Follow::Inventory(item) => {
@@ -7761,7 +7667,7 @@ impl App {
             if !self.demo
                 && let NetEvent::LoggedIn(l) = &ev
             {
-                let grid = crate::world::chat_log::grid_name(&self.settings.grid, &self.settings.custom_login_uri, false);
+                let grid = crate::world::chat_log::grid_name(&self.settings.grid, false);
                 self.settings.select_chat_log_account(&grid, l.agent_id);
                 self.sync_chat_log();
             }
@@ -8155,7 +8061,7 @@ impl App {
             ),
             crate::world::notice_topics::Topic::Teleport,
         );
-        self.teleport_to_location(l.target(), l.pos);
+        self.teleport_to_location(l.region.clone(), l.pos);
     }
 
     /// The box "Do not show again" of a teleport confirmation was ticked and
@@ -8166,158 +8072,8 @@ impl App {
         self.settings.save();
     }
 
-    /// A Hypergrid teleport from the home grid (a `gatekeeper:region` name)
-    /// while worn items are outside My Suitcase: held for the question,
-    /// once per teleport.
-    fn suitcase_held(&mut self, asked: &str, resolved: &str, pos: Vec3, look_at: Vec3) -> bool {
-        if std::mem::take(&mut self.suitcase_passed) {
-            return false;
-        }
-        let Some((grid, _)) = resolved.rsplit_once(':') else {
-            return false;
-        };
-        let go = SuitcaseGo::Named {
-            destination: asked.to_owned(),
-            pos,
-            look_at,
-        };
-        self.suitcase_ask_for(grid, go)
-    }
-
-    /// The world map's teleport to a spot it tracks under a `hop://` label
-    /// (an address typed in its search): another grid's region, reached by
-    /// handle, so the grid comes from that label.
-    fn suitcase_held_map(&mut self, command: &NetCommand, label: &str, show: bool) -> bool {
-        let sim = match command {
-            NetCommand::TeleportTo { handle, .. } => {
-                let (x, y) = aurora_net::handle_to_origin(*handle);
-                self.world.map.sim_at(x / 256, y / 256).map(|(_, s)| s.name.clone())
-            }
-            _ => None,
-        };
-        // the link region's map name, else the label without the
-        // " (x, y, z)" the map adds
-        let typed = label.rsplit_once(" (").map_or(label, |(text, _)| text);
-        let grid = sim
-            .as_deref()
-            .and_then(crate::grids::link_grid)
-            .or_else(|| crate::slurl::parse_hypergrid(typed).and_then(|place| place.grid));
-        let Some(grid) = grid else {
-            return false;
-        };
-        log::info!("hypergrid: map teleport to {grid} (region {sim:?})");
-        let go = SuitcaseGo::Map {
-            command: Box::new(command.clone()),
-            label: label.to_owned(),
-            show,
-        };
-        self.suitcase_ask_for(&grid, go)
-    }
-
-    /// Where the agent is, for the Hypergrid line of a teleport failure:
-    /// Second Life, its OpenSim login grid, or another grid by Hypergrid
-    /// (LFSimFeatureHandler::hyperGridURL against the login grid).
-    fn teleport_failure_grid(&self) -> crate::world::teleport_failure::Grid {
-        use crate::world::teleport_failure::Grid;
-        if self.demo && crate::demo::teleport_failure().is_some_and(|(_, hypergrid)| hypergrid) {
-            return Grid::OpenSimAway;
-        }
-        let Some(home) = crate::grids::home(&self.settings) else {
-            return Grid::SecondLife;
-        };
-        let away = crate::grids::current(&self.settings, self.world.opensim_extras())
-            .is_some_and(|here| !crate::grids::same_grid(&self.settings, &here, &home));
-        if away { Grid::OpenSimAway } else { Grid::OpenSimHome }
-    }
-
-    /// The question for a teleport to `grid`, when it leaves worn items
-    /// behind; true when the teleport is held for it.
-    fn suitcase_ask_for(&mut self, grid: &str, go: SuitcaseGo) -> bool {
-        if !self.settings.warn_hypergrid_suitcase || self.demo_suitcase_off() {
-            return false;
-        }
-        let extras = self.world.opensim_extras();
-        let at_home = crate::grids::current(&self.settings, extras)
-            .zip(crate::grids::home(&self.settings))
-            .is_some_and(|(here, home)| crate::grids::same_grid(&self.settings, &here, &home));
-        let going_home = crate::grids::same_grid(&self.settings, grid, &crate::grids::home(&self.settings).unwrap_or_default());
-        let names = if at_home && !going_home {
-            crate::world::suitcase::left_behind(&self.world.inventory)
-        } else {
-            Vec::new()
-        };
-        log::info!(
-            "hypergrid: to {grid}, from the home grid {at_home}, going home {going_home}, suitcase {}, {} worn items outside it",
-            crate::world::suitcase::folder(&self.world.inventory).is_some(),
-            names.len()
-        );
-        if names.is_empty() {
-            return false;
-        }
-        log::info!(
-            "hypergrid: {} worn items not in My Suitcase, asking before the teleport",
-            names.len()
-        );
-        // the grid by its saved name when it has one
-        let shown = crate::grids::known(&self.settings, grid).map_or_else(|| grid.to_owned(), |g| g.name.clone());
-        self.suitcase_ask = Some(SuitcaseAsk {
-            go,
-            grid: shown,
-            names,
-            dont_ask: false,
-            history: false,
-        });
-        true
-    }
-
-    /// The question's answer. A held step of the history keeps its place
-    /// until then, and leaves it as a teleport that never started does
-    /// (Cancel, or a refusal of the retry).
-    fn answer_suitcase(&mut self, ask: SuitcaseAsk, yes: bool) {
-        if !yes {
-            if ask.history {
-                self.world.tp_history.failed();
-            }
-            return;
-        }
-        if ask.dont_ask {
-            self.settings.warn_hypergrid_suitcase = false;
-            self.settings.save();
-        }
-        log::info!("hypergrid: teleport accepted with worn items left behind");
-        let started = match ask.go {
-            SuitcaseGo::Named { destination, pos, look_at } => {
-                self.suitcase_passed = true;
-                let started = self.teleport_to_location_looking(destination, pos, look_at);
-                // consumed by the question's check, unless the retry
-                // stopped before it (the destination no longer resolves)
-                self.suitcase_passed = false;
-                started
-            }
-            SuitcaseGo::Map { command, label, show } => self.request_user_teleport(*command, label, show),
-        };
-        if ask.history && !started {
-            self.world.tp_history.failed();
-        }
-    }
-
-    /// Demo mode keeps the question to its own scenario.
-    fn demo_suitcase_off(&self) -> bool {
-        self.demo && std::env::var_os("AURORA_DEMO_SUITCASE").is_none()
-    }
-
     /// Teleport to a position of a region given by name: the current region
     /// directly, others through a map lookup by name.
-    fn grid_region(&mut self, region: &str) -> Option<String> {
-        match crate::grids::resolve(&self.settings, self.world.opensim_extras(), region) {
-            Ok(region) => Some(region),
-            Err(error) => {
-                self.world.system_message(error.text());
-                None
-            }
-        }
-    }
-
     /// Whether the teleport started (false: refused or not found).
     fn teleport_to_location(&mut self, region: String, pos: Vec3) -> bool {
         self.teleport_to_location_looking(region, pos, Vec3::X)
@@ -8327,7 +8083,7 @@ impl App {
     /// the region refuses it with a TeleportFailed without AlertInfo (the
     /// reason is the code). False when the variable is not set.
     fn demo_teleport_refused(&mut self) -> bool {
-        let Some((reason, _)) = crate::demo::teleport_failure() else {
+        let Some(reason) = crate::demo::teleport_failure() else {
             return false;
         };
         self.world.apply(NetEvent::TeleportStarted { flags: 0 });
@@ -8340,10 +8096,6 @@ impl App {
     }
 
     fn teleport_to_location_looking(&mut self, region: String, pos: Vec3, look_at: Vec3) -> bool {
-        let asked = region.clone();
-        let Some(region) = self.grid_region(&region) else {
-            return false;
-        };
         let here = self.world.region_name();
         let local = region.eq_ignore_ascii_case(&here);
         let command = if local {
@@ -8364,10 +8116,6 @@ impl App {
             }
         };
         if !self.user_teleport_allowed(&command) {
-            return false;
-        }
-        // asked once RLVa allows it: held for its question, not started yet
-        if !local && self.suitcase_held(&asked, &region, pos, look_at) {
             return false;
         }
         self.begin_teleport(format!("{} ({:.0}, {:.0}, {:.0})", region, pos.x, pos.y, pos.z), !local);
@@ -9653,22 +9401,6 @@ impl App {
                 aurora_i18n::tr!("app-teleporting-to-2", value0 = e.region.to_string()),
                 crate::world::notice_topics::Topic::Teleport,
             );
-            // a place of another grid: its handle means nothing here; a
-            // teleport that never left (RLVa, an unknown region) leaves the
-            // history where it was, as the same-grid path does below
-            if let Some(grid) = e.grid.as_deref()
-                && let Some(started) = self.teleport_other_grid(grid, &e.region, e.position)
-            {
-                if started {
-                    return;
-                }
-                match self.suitcase_ask.as_mut() {
-                    // held for the question: the place stays pending
-                    Some(ask) => ask.history = true,
-                    None => self.world.tp_history.failed(),
-                }
-                return;
-            }
             if !self.request_user_teleport(
                 NetCommand::TeleportTo {
                     handle: e.handle,
@@ -9683,26 +9415,8 @@ impl App {
         }
     }
 
-    /// A place of another OpenSim grid than the one we are on (after a
-    /// Hypergrid teleport): its region through that grid's gatekeeper, as
-    /// LLTeleportHistory::goToItem / LLTeleportHistoryStorage::goToItem do
-    /// (sendNamedRegionRequest of "gatekeeper:region", then the teleport).
-    /// None when the place is on this grid: the caller teleports as usual;
-    /// else whether the teleport started.
-    fn teleport_other_grid(&mut self, grid: &str, region: &str, pos: Vec3) -> Option<bool> {
-        let here = crate::grids::here(self.world.home_grid.as_deref(), self.world.opensim_extras());
-        if here
-            .as_deref()
-            .is_none_or(|here| crate::grids::same_grid(&self.settings, here, grid))
-        {
-            return None;
-        }
-        Some(self.teleport_to_location(crate::grids::target(grid, region), pos))
-    }
-
     /// A saved place of the Places window or the map's history, by its
-    /// global position: on another grid through its SLURL, else by its
-    /// position on this grid (LLTeleportHistoryStorage::goToItem).
+    /// global position (LLTeleportHistoryStorage::goToItem).
     fn teleport_saved_place(&mut self, global: glam::DVec3) {
         if let Some(item) = self.world.tp_storage.items.iter().rev().find(|item| item.global == global).cloned() {
             self.teleport_history_item(item);
@@ -9711,18 +9425,8 @@ impl App {
         }
     }
 
-    /// The clicked visit identifies the grid even when two visits share coordinates
-    /// (LLTeleportHistoryStorage::goToItem uses the selected history entry).
+    /// LLTeleportHistoryStorage::goToItem: the selected history entry.
     fn teleport_history_item(&mut self, item: crate::world::tphistory::HistoryItem) {
-        if !item.slurl.is_empty()
-            && let Some(place) = crate::slurl::parse_hypergrid(&item.slurl)
-            && let Some(grid) = place.grid.as_deref()
-            && self.teleport_other_grid(grid, &place.region, place.pos).is_some()
-        {
-            // its global position is another grid's: nothing to track here
-            self.world.map.track = None;
-            return;
-        }
         let global = item.global;
         self.world.map.track_location(global.x, global.y, global.z as f32, true);
         if let Some(track) = self.world.map.track.as_mut() {
@@ -10451,17 +10155,8 @@ impl App {
             return None;
         }
         let file = match self.settings.grid {
-            GridChoice::SecondLife => "avatar_name_cache.xml".to_owned(),
-            GridChoice::SecondLifeBeta => "avatar_name_cache.aditi.xml".to_owned(),
-            GridChoice::Custom => {
-                let grid: String = self
-                    .settings
-                    .custom_login_uri
-                    .chars()
-                    .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' })
-                    .collect();
-                format!("avatar_name_cache.{}.xml", grid.trim_matches('_'))
-            }
+            GridChoice::SecondLife => "avatar_name_cache.xml",
+            GridChoice::SecondLifeBeta => "avatar_name_cache.aditi.xml",
         };
         Some(crate::settings::cache_dir().join(file))
     }
@@ -11008,35 +10703,20 @@ impl App {
     /// Map server tiles, connected regions known to the world map, map
     /// requests and teleports queued by the maps, tracking arrival.
     fn update_maps(&mut self) {
-        // the OpenSim grids the SLURLs and saved places name: the login one,
-        // and the one we are on (None on Second Life and in the demo)
-        let home = if self.demo { None } else { crate::grids::home(&self.settings) };
-        if self.world.home_grid != home {
-            self.world.home_grid = home;
-        }
-        // the Linden Lab mark is for the Second Life grids' Lindens (the
-        // demo's come by key, `demo::staff`): one flag, no scan
-        crate::world::staff::set_second_life(
-            !self.demo
-                && matches!(
-                    self.settings.grid,
-                    crate::settings::GridChoice::SecondLife | crate::settings::GridChoice::SecondLifeBeta
-                ),
-        );
-        crate::slurl::set_grid(crate::grids::here(self.world.home_grid.as_deref(), self.world.opensim_extras()));
+        // the Linden Lab mark is by the last name on the grids (the demo's
+        // come by key, `demo::staff`): one flag, no scan
+        crate::world::staff::set_live(!self.demo);
         // RLVa @showloc: every SLURL a window shows names a connected region
         // "(Hidden region)" (LLSLURL::getSLURLString, llslurl.cpp)
         crate::slurl::set_hidden_regions(self.world.rlva_slurl_hidden_regions());
         self.world.map.hide_location_labels = self.world.rlva.has("showloc");
-        // the region's chat ranges, for every range the interface draws or
-        // counts (OpenSim regions may set their own)
-        crate::world::radar::set_chat_ranges(crate::world::radar::ChatRanges::from_extras(self.world.opensim_extras()));
         if !self.demo
             && let Some(l) = &self.world.login
         {
-            // the region's map-server-url (a Hypergrid visit shows the
-            // visited grid's tiles), else the login's, else MapServerURL
-            let url = crate::grids::map_server(self.world.opensim_extras(), l.raw["map-server-url"].as_str());
+            // the login's map-server-url, else MapServerURL
+            let url = Some(l.raw["map-server-url"].as_str().trim())
+                .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
+                .unwrap_or("https://map.secondlife.com/");
             self.map_tiles.configure(url, self.net.runtime(), self.net.caps_http());
         }
         self.map_tiles.update(&self.egui_ctx);
@@ -11203,9 +10883,6 @@ impl App {
                 {
                     self.request_friend_join_teleport(c, avatar, self.world.agent.flying, false)
                 } else if !self.user_teleport_allowed(&c) {
-                    false
-                } else if self.suitcase_held_map(&c, &dest, show) {
-                    // held for its question (worn items left behind)
                     false
                 } else {
                     self.request_user_teleport(c, dest, show)
@@ -11800,8 +11477,7 @@ impl App {
                 }
             }
             // outfit restore at login (queues the COF fetch below)
-            let second_life = !matches!(self.settings.grid, crate::settings::GridChoice::Custom);
-            self.world.update_outfit(second_life, Instant::now());
+            self.world.update_outfit(Instant::now());
             // copies of the worn objects on their way (world/avatar_cache)
             self.world.avatar_cache.set_enabled(self.settings.avatar_cache);
             self.world.update_avatar_cache(Instant::now());
@@ -11990,13 +11666,6 @@ impl App {
         self.wearable_ui
             .preview
             .apply(&mut self.world, &mut self.scene, &mut gfx.renderer, Some(&self.egui_ctx));
-        for command in self.local_bakes.update(&self.world, &mut self.scene) {
-            self.send(command);
-        }
-        if let Some(bakes) = self.local_bakes.take_sent() {
-            self.world.show_local_bakes(bakes);
-        }
-        self.local_bakes.apply(&mut self.scene, &mut gfx.renderer);
         let (w, h) = gfx.renderer.size();
         // a photo drawn at its own size this frame: its proportions, the
         // part of it this frame draws, the height its details are chosen for
@@ -12444,10 +12113,6 @@ impl App {
             let appearance = if skip_demo_loading { 0 } else { self.settings.avatar_loading_mode };
             self.scene.prepare_avatar_loading(&self.world, appearance);
             let completed = self.scene.update_poses(&mut self.world, self.camera.position, world_frame);
-            self.scene.set_auto_hover_second_life(matches!(
-                self.settings.grid,
-                crate::settings::GridChoice::SecondLife | crate::settings::GridChoice::SecondLifeBeta
-            ));
             self.scene.update_auto_hover(
                 &mut self.world,
                 self.settings.auto_hover_height,
@@ -17853,23 +17518,6 @@ impl App {
         }
     }
 
-    /// Help › Knowledge base: the help page of the grid info of an OpenSim
-    /// grid, none on Second Life (update_grid_help, llviewermenu.cpp).
-    /// AURORA_DEMO_GRID_HELP=<page>: a page of the tester's choice in demo,
-    /// named after its host.
-    fn grid_help(&self) -> Option<ui::bars::GridHelp> {
-        if self.demo {
-            let url = std::env::var("AURORA_DEMO_GRID_HELP").ok().filter(|u| !u.trim().is_empty())?;
-            let grid = crate::grids::authority(&url)?;
-            return Some(ui::bars::GridHelp { grid, url });
-        }
-        let grid = crate::grids::active(&self.settings)?;
-        (!grid.help.trim().is_empty()).then(|| ui::bars::GridHelp {
-            grid: grid.name.clone(),
-            url: grid.help.trim().to_owned(),
-        })
-    }
-
     /// How the islands are set: the
     /// settings, or what `AURORA_DEMO_BARS` asks for in demo (never saved).
     fn bars_look(&self) -> ui::bars::IslandsLook {
@@ -17893,7 +17541,6 @@ impl App {
         match self.settings.grid {
             crate::settings::GridChoice::SecondLife => SearchGrid::Main,
             crate::settings::GridChoice::SecondLifeBeta => SearchGrid::Beta,
-            crate::settings::GridChoice::Custom => SearchGrid::Other,
         }
     }
 
@@ -17915,25 +17562,13 @@ impl App {
             };
             return Some(crate::world::search::WebHome { url, identified: false });
         }
-        if self.settings.grid == crate::settings::GridChoice::Custom {
-            let login_search = self.world.login.as_ref().map(|l| l.raw["search"].as_str()).unwrap_or("");
-            return crate::grids::opensim_search_url(
-                &self.settings,
-                self.world.opensim_extras(),
-                login_search,
-                self.search_ui.web_query(),
-                aurora_i18n::grid_language(),
-                self.world.agent_access().preferred,
-            )
-            .map(|url| crate::world::search::WebHome { url, identified: false });
-        }
-        crate::world::search::web_home(
+        Some(crate::world::search::web_home(
             self.search_grid(),
             self.search_ui.web_query(),
             self.world.agent_access(),
             aurora_i18n::grid_language(),
             self.search_session(),
-        )
+        ))
     }
 
     /// LLFloaterReg::showInstance("add_landmark"): World › Landmark this
@@ -17986,94 +17621,50 @@ impl App {
         }
     }
 
-    /// The Marketplace page of the grid (World › SL Marketplace), None on a
-    /// grid without one. AURORA_DEMO_MARKETPLACE=<page>: a page of the
+    /// The Marketplace page (World › SL Marketplace), None in demo without
+    /// one. AURORA_DEMO_MARKETPLACE=<page>: a page of the
     /// tester's choice in demo, which also stands for the Marketplace links.
     fn marketplace_home(&self) -> Option<String> {
         if self.demo {
             return std::env::var("AURORA_DEMO_MARKETPLACE").ok().filter(|u| !u.trim().is_empty());
         }
-        ui::marketplace::home(&self.settings.grid).map(str::to_owned)
+        Some(ui::marketplace::HOME.to_owned())
     }
 
-    /// The grid's Destination Guide page (LFSimFeatureHandler::
-    /// destinationGuideURL), None on a grid without one.
+    /// The grid's Destination Guide page, None in demo without one.
     /// AURORA_DEMO_DESTINATIONS=<page>: a page of the tester's choice in
     /// demo, "sl" for the Second Life guide's address; the native modes
     /// (compact, wide, legacy, empty) have the Second Life guide's.
     fn destination_guide(&self) -> Option<String> {
-        use ui::destinations::{GuideGrid, guide_url};
-        let language = aurora_i18n::grid_language();
+        use ui::destinations::guide_url;
         if self.demo {
             let page = std::env::var("AURORA_DEMO_DESTINATIONS").ok().filter(|u| !u.trim().is_empty())?;
             if page.trim() == "sl" || crate::demo::destinations::mode().is_some() {
-                return guide_url(GuideGrid::SecondLife, language);
+                return Some(guide_url(crate::settings::GridChoice::SecondLife));
             }
             return Some(page.trim().to_owned());
         }
-        match self.settings.grid {
-            crate::settings::GridChoice::SecondLife => guide_url(GuideGrid::SecondLife, language),
-            crate::settings::GridChoice::SecondLifeBeta => guide_url(GuideGrid::SecondLifeBeta, language),
-            crate::settings::GridChoice::Custom => {
-                let region = self.world.opensim_extras().and_then(|e| e.destination_guide_url.as_deref());
-                let login = self
-                    .world
-                    .login
-                    .as_ref()
-                    .map(|l| l.raw["destination_guide_url"].as_str())
-                    .unwrap_or("");
-                let id = crate::grids::active(&self.settings)
-                    .map(|g| {
-                        if g.nickname.is_empty() {
-                            g.name.as_str()
-                        } else {
-                            g.nickname.as_str()
-                        }
-                    })
-                    .unwrap_or("");
-                guide_url(GuideGrid::OpenSim { region, login, id }, language)
-            }
-        }
+        Some(guide_url(self.settings.grid))
     }
 
-    /// The grid's Avatar Welcome Pack page (LFSimFeatureHandler::
-    /// avatarPickerURL), None on a grid without one.
+    /// The grid's Avatar Welcome Pack page, None in demo without one.
     /// AURORA_DEMO_AVATAR_WELCOME=<page>: a page of the tester's choice in
     /// demo, "sl" for the Second Life page's address.
     fn avatar_welcome_page(&self) -> Option<String> {
-        use ui::avatar_welcome::{PackGrid, pack_url};
-        let language = aurora_i18n::grid_language();
+        use ui::avatar_welcome::pack_url;
         if self.demo {
             let page = std::env::var("AURORA_DEMO_AVATAR_WELCOME").ok().filter(|u| !u.trim().is_empty())?;
-            return match page.trim() {
-                "sl" => pack_url(PackGrid::SecondLife, language),
-                page => Some(page.to_owned()),
-            };
+            return Some(match page.trim() {
+                "sl" => pack_url(crate::settings::GridChoice::SecondLife),
+                page => page.to_owned(),
+            });
         }
-        match self.settings.grid {
-            crate::settings::GridChoice::SecondLife => pack_url(PackGrid::SecondLife, language),
-            crate::settings::GridChoice::SecondLifeBeta => pack_url(PackGrid::SecondLifeBeta, language),
-            crate::settings::GridChoice::Custom => {
-                let region = self.world.opensim_extras().and_then(|e| e.avatar_picker_url.as_deref());
-                let login = self.world.login.as_ref().map(|l| l.raw["avatar-picker-url"].as_str()).unwrap_or("");
-                let id = crate::grids::active(&self.settings)
-                    .map(|g| {
-                        if g.nickname.is_empty() {
-                            g.name.as_str()
-                        } else {
-                            g.nickname.as_str()
-                        }
-                    })
-                    .unwrap_or("");
-                pack_url(PackGrid::OpenSim { region, login, id }, language)
-            }
-        }
+        Some(pack_url(self.settings.grid))
     }
 
-    /// Where Aurora's Destinations window reads the guide: the feed of the
-    /// Second Life guide's page on both Second Life grids (guide.js reads
-    /// the main grid's on both), the demo's made-up guide in demo; None
-    /// shows the guide's web page (another grid's guide).
+    /// Where the Destinations window reads the guide: the feed of the Second
+    /// Life guide's page (guide.js reads the main grid's on both grids), the
+    /// demo's made-up guide in demo.
     fn destination_feed(&self) -> Option<crate::destination_guide::Source> {
         use crate::destination_guide::Source;
         if self.demo {
@@ -18081,10 +17672,7 @@ impl App {
                 .and_then(crate::demo::destinations::fixture)
                 .map(Source::Demo);
         }
-        match self.settings.grid {
-            crate::settings::GridChoice::SecondLife | crate::settings::GridChoice::SecondLifeBeta => Some(Source::Live),
-            crate::settings::GridChoice::Custom => None,
-        }
+        Some(Source::Live)
     }
 
     /// "Create an account": the sign-up window over the login screen, on
@@ -18095,13 +17683,13 @@ impl App {
         if self.demo && !self.signup_demo_opened {
             self.signup_demo_opened = true;
             match std::env::var("AURORA_DEMO_SIGNUP").ok().filter(|v| !v.trim().is_empty()) {
-                Some(page) if page.trim() == "1" => self.signup_ui.open(ui::signup::SignupPage::SecondLife),
-                Some(page) => self.signup_ui.open_demo(page.trim()),
+                Some(page) if page.trim() == "1" => self.signup_ui.open(),
+                Some(page) => self.signup_ui.open_at(page.trim()),
                 None => {}
             }
         }
-        if let Some(page) = self.login_form.create_account.take() {
-            self.signup_ui.open(page);
+        if std::mem::take(&mut self.login_form.create_account) {
+            self.signup_ui.open();
         }
         if !self.signup_ui.is_open() {
             self.signup_ui.drop_retired();
@@ -18698,21 +18286,11 @@ impl App {
         self.login_form.mfa_read(key, answered);
     }
 
-    /// Logged in (or about to) on Second Life rather than an OpenSim grid
-    /// (AURORA_DEMO_USERINFO=opensim: the demo plays another grid). A typed
-    /// address of Linden Lab's own server counts (`login_accounts::second_life`).
-    fn second_life(&self) -> bool {
-        crate::login_accounts::second_life(&self.settings.grid, &self.settings.login_uri()) && !(self.demo && crate::demo::home::opensim())
-    }
-
-    /// The session's grid is Second Life's main grid (Agni): Second Life's,
-    /// and neither the beta grid nor a typed Aditi address. The demo follows
-    /// the grid chosen, as for `second_life`: on Agni (the default) its map
+    /// The session's grid is Second Life's main grid (Agni), not the beta
+    /// grid. The demo follows the grid chosen: on Agni (the default) its map
     /// shows the sectors, and `--grid aditi` shows their pill greyed.
     fn agni(&self) -> bool {
-        self.second_life()
-            && self.settings.grid != crate::settings::GridChoice::SecondLifeBeta
-            && !self.settings.login_uri().to_ascii_lowercase().contains(".aditi.")
+        self.settings.grid == crate::settings::GridChoice::SecondLife
     }
 
     /// The preferences window, in the world and over the login screen. Every
@@ -18767,13 +18345,10 @@ impl App {
         }
         self.options_ui.maturity = self.world.login.is_some().then(|| self.world.agent_access());
         // the account settings the grid keeps, asked at each opening
-        // (AURORA_DEMO_USERINFO=opensim: another grid's)
-        let second_life = self.second_life();
-        self.world.follow_preferences(self.panels.settings, second_life);
+        self.world.follow_preferences(self.panels.settings);
         self.options_ui.account = self.world.login.is_some().then(|| ui::options::privacy::Account {
             info: self.world.user_info.info.clone(),
             show_in_search: self.world.show_in_search(),
-            second_life,
         });
         self.options_ui.login_favorites = self.login_favorites.key().map(|key| self.login_form.favorites.shown(key));
         self.options_ui.friends_only = (!self.world.agent_id.is_nil()).then_some(self.world.friends_only());
@@ -19257,7 +18832,6 @@ impl App {
                 if std::mem::take(&mut self.login_form.cancel_login) && self.cancel_login() && matches!(a.login, LoginAction::Login) {
                     a.login = LoginAction::None;
                 }
-                self.grid_link_question(&ctx, &p);
                 self.sync_remembered_password();
                 // the cogwheel of the login screen (settings before login);
                 // the screen's cards are areas of the same order, and a click
@@ -19726,13 +19300,10 @@ impl App {
                     region_console: self.world.main_has_cap("SimConsoleAsync"),
                     god_level: self.world.god_level,
                     admin_objects: !self.build.selection.is_empty(),
-                    admin_requests: self.world.opensim_extras().is_none(),
                     motd: !self.world.motd.is_empty(),
-                    grid_help: self.grid_help(),
                     marketplace: self.marketplace_home().is_some()
                         || (self.demo && crate::world::marketplace::demo::Mode::from_env().is_some()),
                     avatar_welcome: avatar_welcome_page.is_some(),
-                    linden_home: self.second_life(),
                     destinations: self.destination_guide().is_some() || self.destination_feed().is_some(),
                     parcel_icons: match (self.world.main().and_then(|r| r.info.as_ref()), self.world.parcel.as_deref()) {
                         (Some(region), Some(parcel)) => ui::parcel_icons::parcel_icons(&ui::parcel_icons::ParcelState {
@@ -20678,7 +20249,7 @@ impl App {
                 // who hears the nearby chat, and who of them types (the
                 // radar's avatars in chat range, `World::is_typing_nearby`;
                 // never one whose chat is blocked, #1395)
-                let chat_ranges = crate::world::radar::chat_ranges();
+                let chat_ranges = crate::world::radar::CHAT_RANGES;
                 self.chat_ui.nearby_count = ui::chat::earshot_count(
                     self.radar.entries().filter(|e| !e.left_behind).map(|e| e.range),
                     self.chat_ui.earshot_range(chat_ranges),
@@ -20766,13 +20337,11 @@ impl App {
                 self.contacts_people_ui.pane_groups = self.settings.contacts.tab == 1;
 
                 let pane_groups_before = self.contacts_people_ui.pane_groups;
-                let second_life = self.second_life();
                 let contacts_radar = ui::people::RadarData {
                     radar: &self.radar,
                     settings: &mut self.settings.radar,
                     voice: &voice_levels,
                     draw_distance: self.settings.draw_distance,
-                    second_life,
                     now: self.radar_clock.elapsed().as_secs_f64(),
                     pics: &self.avatar_pics,
                 };
@@ -21009,7 +20578,6 @@ impl App {
                     self.on_contacts_action(c, &mut a);
                 }
                 t = self.ui_parts.lap(Part::UiChat, t);
-                let second_life = self.second_life();
                 // the rows selected in People › Near you, ringed on its map
                 // (the floater's map rings nobody); the map is drawn above
                 // the rows, so it could not see a newer selection anyway
@@ -21036,7 +20604,6 @@ impl App {
                     settings: &mut self.settings.radar,
                     voice: &voice_levels,
                     draw_distance: self.settings.draw_distance,
-                    second_life,
                     now: self.radar_clock.elapsed().as_secs_f64(),
                     pics: &self.avatar_pics,
                 };
@@ -21071,18 +20638,8 @@ impl App {
                         ui::people::PeopleAction::RosterProfile(id) => {
                             self.profile_ui.open_in(&mut self.world, crate::world::names::NameScope::Roster, id);
                         }
-                        ui::people::PeopleAction::ZoomRefused { name, why } => {
-                            let meters = |d: f32| aurora_i18n::number(f64::from(d), 0);
-                            let text = match why {
-                                ui::people::ZoomRefusal::BeyondDrawDistance { range, draw_distance } => aurora_i18n::tr!(
-                                    "radar-zoom-beyond-draw-distance",
-                                    name = name,
-                                    distance = meters(range),
-                                    draw = meters(draw_distance)
-                                ),
-                                ui::people::ZoomRefusal::Unplaced => aurora_i18n::tr!("radar-zoom-unplaced", name = name),
-                            };
-                            self.world.system_message(text);
+                        ui::people::PeopleAction::ZoomRefused { name } => {
+                            self.world.system_message(aurora_i18n::tr!("radar-zoom-unplaced", name = name));
                         }
                         ui::people::PeopleAction::GroupChat(id) => {
                             self.world.ui_sounds.push(UiSound::StartIm);
@@ -21329,51 +20886,14 @@ impl App {
                     }
                     ui::context::request(&ctx, ui::context::CtxAction::TeleportToPlaceConfirmed(region, pos));
                 }
-                // AURORA_DEMO_SUITCASE: the question, as a Hypergrid teleport
-                // from the plaza would ask it (docs/TESTING.md)
-                if self.demo && self.frame_count == 300 && std::env::var_os("AURORA_DEMO_SUITCASE").is_some() {
-                    self.suitcase_ask = Some(SuitcaseAsk {
-                        go: SuitcaseGo::Named {
-                            destination: "hop://hg.example-grid.org:80/Harbor%20Plaza/128/128/25".into(),
-                            pos: Vec3::new(128.0, 128.0, 25.0),
-                            look_at: Vec3::X,
-                        },
-                        grid: "hg.example-grid.org:80".into(),
-                        names: [
-                            ("Short Hair", 6, 17, 0),
-                            ("Fur Trim - Mesh Body", 6, 17, 0),
-                            ("Mesh Head - Short Neck", 6, 17, 0),
-                            ("Leather Jacket", 5, 18, 5),
-                            ("Mesh Body v1.2", 6, 17, 0),
-                            ("Shape", 13, 18, 0),
-                            ("Fluffy Tail", 6, 17, 0),
-                        ]
-                        .map(|(name, asset_type, inv_type, flags)| crate::world::suitcase::LeftBehind {
-                            name: name.into(),
-                            asset_type,
-                            inv_type,
-                            flags,
-                        })
-                        .to_vec(),
-                        dont_ask: false,
-                        history: false,
-                    });
-                }
-                if let Some(ask) = self.suitcase_ask.as_mut()
-                    && let Some(yes) = ui::context::suitcase_confirm(&ctx, &p, &ask.grid, &ask.names, &mut ask.dont_ask)
-                    && let Some(ask) = self.suitcase_ask.take()
-                {
-                    self.answer_suitcase(ask, yes);
-                }
                 // CouldNotTeleportReason: worded once, when the failure arrives
-                if let Some(failure) = self.world.tp_failure.take() {
-                    let hint = crate::world::teleport_failure::hint(&failure.reason, self.teleport_failure_grid());
-                    self.tp_failure_popup = Some((failure.text, hint));
+                if let Some(said) = self.world.tp_failure.take() {
+                    self.tp_failure_popup = Some(said);
                 }
                 let closed = self
                     .tp_failure_popup
                     .as_ref()
-                    .is_some_and(|(said, hint)| ui::context::teleport_failed(&ctx, &p, &self.world, said, *hint));
+                    .is_some_and(|said| ui::context::teleport_failed(&ctx, &p, &self.world, said));
                 if closed {
                     self.tp_failure_popup = None;
                 }
@@ -21806,9 +21326,6 @@ impl App {
                 if ui::owned_land::show(&ctx, &p, &mut self.world, &mut self.panels.owned_land) {
                     self.show_world_map();
                 }
-                self.poll_grid_helper();
-                self.notice_region_helper();
-                self.follow_currency_symbol();
                 a.currency = self.buy_currency_ui.show(&ctx, &p, &self.world);
                 a.currency.extend(self.show_buy_land(&ctx, &p));
                 // links and names clicked anywhere (LLAgentHandler)
@@ -21823,15 +21340,7 @@ impl App {
                 let profile_base = match self.settings.grid {
                     // AURORA_DEMO_FEED=<page>: the feed browser on a local page
                     _ if self.demo => std::env::var("AURORA_DEMO_FEED").ok(),
-                    ref grid => crate::snapshot::profile::grid_web_profile(
-                        grid,
-                        &self
-                            .world
-                            .login
-                            .as_ref()
-                            .map(|l| l.raw["web_profile_url"].to_string_value())
-                            .unwrap_or_default(),
-                    ),
+                    grid => Some(crate::snapshot::profile::grid_web_profile(grid).to_owned()),
                 };
                 // World › SL Marketplace: the same plugins, browser settings
                 // and OpenID cookie (LLFloaterMarketplace::postBuild)
@@ -21860,9 +21369,7 @@ impl App {
                 );
                 // the Avatar Welcome Pack: the same plugins and browser
                 // settings, and the OpenID cookie on Second Life only
-                let pack_cookie = cookie
-                    .as_ref()
-                    .filter(|_| !self.demo && self.settings.grid != crate::settings::GridChoice::Custom);
+                let pack_cookie = cookie.as_ref().filter(|_| !self.demo);
                 let wears = self.avatar_welcome_ui.show(
                     &ctx,
                     &p,
@@ -21880,9 +21387,7 @@ impl App {
                 // settings, and the OpenID cookie on Second Life
                 // (LLFloaterDestinations::postBuild, getOpenIDCookie)
                 let guide = self.destination_guide();
-                let guide_cookie = cookie
-                    .as_ref()
-                    .filter(|_| !self.demo && self.settings.grid != crate::settings::GridChoice::Custom);
+                let guide_cookie = cookie.as_ref().filter(|_| !self.demo);
                 // Aurora's window, else the page
                 let feed = self.destination_feed();
                 let native = feed.map(|source| ui::destinations::Native {
@@ -22173,7 +21678,6 @@ impl App {
                     avatars: &self.avatar_pics,
                 };
                 self.worldmap_ui.history_zone = self.places_ui.demo_zone.unwrap_or(self.settings.tp_history_zone);
-                self.worldmap_ui.second_life = self.second_life();
                 self.worldmap_ui.agni = self.agni();
                 let wm = self.worldmap_ui.show(
                     &ctx,
@@ -22376,16 +21880,6 @@ impl App {
                 }
             }
         }
-        if self.demo && self.frame_count == 550 && std::env::var_os("AURORA_DEMO_GRIDS").is_some() {
-            self.grids_ui.demo(&mut self.settings);
-        }
-        self.grids_ui.show(
-            &ctx,
-            &p,
-            &mut self.settings,
-            matches!(self.screen, Screen::Login) && !self.login_form.busy || self.demo,
-            self.net.runtime(),
-        );
         a.exit = self.exit_prompt.show(&ctx, &p, self.in_world());
         a.settings_changed |= self.interface_notice(&ctx, &p);
         if let Some(preset) = self.toolbar_ui.preset_request.take() {
@@ -24328,13 +23822,10 @@ impl ApplicationHandler for App {
                             first: l.first_name.clone(),
                             last: l.last_name.clone(),
                             grid: "demo".into(),
-                            labels: Vec::new(),
                         });
-                        let place = self.world.chat_log.dir().map(chatlog::legacy_root).and_then(|root| {
-                            let folder = account.as_ref()?.chat_folder(&root)?;
-                            Some((root, folder))
-                        });
-                        if let Some((root, folder)) = place {
+                        let place = self.world.chat_log.dir().map(chatlog::legacy_root).zip(account);
+                        if let Some((root, account)) = place {
+                            let folder = account.chat_folder(&root);
                             if let Err(e) = chatlog::seed_shared(&root, &folder, me, &self.world.own_name()) {
                                 log::warn!("demo Legacy Viewer transcripts not written: {e}");
                             }

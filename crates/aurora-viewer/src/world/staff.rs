@@ -20,21 +20,18 @@ use super::World;
 use std::sync::atomic::{AtomicBool, Ordering};
 use uuid::Uuid;
 
-/// The agent is on a Second Life grid (Agni or Aditi): the only grids
-/// whose "Linden" last name is Linden Lab's. Set by the app with the grid
-/// it logged in to (`set_second_life`); off until then.
-static SECOND_LIFE: AtomicBool = AtomicBool::new(false);
+/// Logged in to the grid, set by the app; off in demo mode, whose residents
+/// are invented (`demo::staff`).
+static LIVE: AtomicBool = AtomicBool::new(false);
 
-/// The grid of the session is Second Life's (Agni or Aditi), or not.
-pub fn set_second_life(on: bool) {
-    SECOND_LIFE.store(on, Ordering::Relaxed);
+pub fn set_live(on: bool) {
+    LIVE.store(on, Ordering::Relaxed);
 }
 
 /// Whose staff a resident is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mark {
-    /// A Linden Lab employee: the last name "Linden" (LLMuteList::isLinden),
-    /// on the Second Life grids only (OpenSim names are anyone's).
+    /// A Linden Lab employee: the last name "Linden" (LLMuteList::isLinden).
     Linden,
 }
 
@@ -42,7 +39,7 @@ pub enum Mark {
 /// avatar name (a display name can say anything).
 pub fn mark(world: &World, id: &Uuid) -> Option<Mark> {
     let names = &world.social.avatar_names;
-    let linden = SECOND_LIFE.load(Ordering::Relaxed)
+    let linden = LIVE.load(Ordering::Relaxed)
         && names
             .get(id)
             .is_some_and(|n| super::mutes::is_linden(&n.user_name_for_display(&names.options)));
@@ -52,12 +49,12 @@ pub fn mark(world: &World, id: &Uuid) -> Option<Mark> {
 /// The mark of a resident whose legacy name is `legacy` (the name plates,
 /// which already have it).
 pub fn mark_named(id: &Uuid, legacy: &str) -> Option<Mark> {
-    mark_on(SECOND_LIFE.load(Ordering::Relaxed), id, legacy)
+    mark_on(LIVE.load(Ordering::Relaxed), id, legacy)
 }
 
-/// `mark_named` on a grid that is Second Life's (`second_life`) or not.
-fn mark_on(second_life: bool, id: &Uuid, legacy: &str) -> Option<Mark> {
-    ((second_life && super::mutes::is_linden(legacy)) || crate::demo::staff::is_linden(id)).then_some(Mark::Linden)
+/// `mark_named` on the grid (`live`) or in demo mode.
+fn mark_on(live: bool, id: &Uuid, legacy: &str) -> Option<Mark> {
+    ((live && super::mutes::is_linden(legacy)) || crate::demo::staff::is_linden(id)).then_some(Mark::Linden)
 }
 
 #[cfg(test)]
@@ -65,13 +62,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn lindens_are_marked_by_their_last_name_on_second_life_only() {
+    fn lindens_are_marked_by_their_last_name_on_the_grid_only() {
         let id = Uuid::from_u128(7);
         assert_eq!(mark_on(true, &id, "Philip Linden"), Some(Mark::Linden));
         assert_eq!(mark_on(true, &id, "philip.linden"), Some(Mark::Linden));
         assert_eq!(mark_on(true, &id, "Lindenberg Resident"), None);
         assert_eq!(mark_on(true, &id, "Nova Example"), None);
-        // an OpenSim or other grid: anyone may be named "Linden"
+        // the demo's invented residents
         assert_eq!(mark_on(false, &id, "Philip Linden"), None);
         assert_eq!(mark_on(false, &id, "philip.linden"), None);
     }

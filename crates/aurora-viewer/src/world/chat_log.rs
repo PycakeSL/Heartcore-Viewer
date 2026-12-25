@@ -95,7 +95,7 @@ impl Default for Config {
 
 /// Name of the grid in the transcripts' path. The demo is its own grid: its
 /// files can never be those of an account, whatever the folder.
-pub fn grid_name(choice: &crate::settings::GridChoice, custom_login_uri: &str, demo: bool) -> String {
+pub fn grid_name(choice: &crate::settings::GridChoice, demo: bool) -> String {
     use crate::settings::GridChoice;
     if demo {
         return "demo".to_owned();
@@ -103,31 +103,7 @@ pub fn grid_name(choice: &crate::settings::GridChoice, custom_login_uri: &str, d
     match choice {
         GridChoice::SecondLife => "agni".to_owned(),
         GridChoice::SecondLifeBeta => "aditi".to_owned(),
-        GridChoice::Custom => {
-            let uri: String = custom_login_uri
-                .trim()
-                .chars()
-                .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' })
-                .collect();
-            // the prefix keeps another grid from naming itself like one above
-            format!("custom_{}", uri.trim_matches('_'))
-        }
     }
-}
-
-/// The labels Firestorm may give the login grid in its folder names
-/// (`legacy_profile::legacy_labels`), from the grid's entry in the grid list:
-/// none on Second Life's grids and the demo's.
-pub fn grid_labels(settings: &crate::settings::Settings, demo: bool) -> Vec<String> {
-    if demo || settings.grid != crate::settings::GridChoice::Custom {
-        return Vec::new();
-    }
-    // a grid logged in to by an address the list does not hold: its name
-    // is not known
-    let Some(grid) = crate::grids::active(settings) else {
-        return Vec::new();
-    };
-    crate::legacy_profile::legacy_labels(&grid.name, Some(&settings.custom_login_uri))
 }
 
 /// The account in the Legacy layout: the names come from the server, so what
@@ -137,8 +113,6 @@ fn legacy_account(first: &str, last: &str, grid: &str) -> import::Account {
         first: names::clean_file_name(first),
         last: names::clean_file_name(last),
         grid: grid.to_owned(),
-        // a shared folder is on Second Life's grids only (`chat_folder`)
-        labels: Vec::new(),
     }
 }
 
@@ -206,9 +180,6 @@ pub struct ChatLog {
     /// Grid of the next login (given by the app before it logs in); empty
     /// when this run keeps no transcripts.
     grid: String,
-    /// Firestorm's labels of that grid (`grid_labels`), to find the
-    /// account's folders to import from.
-    grid_labels: Vec<String>,
     /// Folder holding one folder per account, when it is not the one of the
     /// settings: chosen in the preferences (InstantMessageLogPath), tests.
     accounts: Option<PathBuf>,
@@ -310,18 +281,6 @@ impl ChatLog {
         if self.open.is_none() {
             self.grid = grid;
         }
-    }
-
-    /// Firestorm's labels of the next login's grid (`grid_labels`).
-    pub fn set_grid_labels(&mut self, labels: Vec<String>) {
-        if self.open.is_none() {
-            self.grid_labels = labels;
-        }
-    }
-
-    /// Firestorm's labels of the grid of the session (`grid_labels`).
-    pub fn grid_labels(&self) -> &[String] {
-        &self.grid_labels
     }
 
     /// The account is known: its folder becomes the one written and read,
@@ -1174,15 +1133,14 @@ impl ChatLog {
     /// Import from everything found for the account, without the files that
     /// did not change since the last import (at login), and without what
     /// the user chose not to save: unlike the window, nobody asked for this
-    /// import. Not on a grid whose folders cannot be told apart: nobody
-    /// would see which were read. Asked before the login's folder is known,
-    /// it starts once it is.
+    /// import. Asked before the login's folder is known, it starts once it
+    /// is.
     pub fn import_found(&mut self, account: import::Account) -> bool {
         let kinds = import::Kinds {
             im: self.cfg.log_im,
             nearby: self.cfg.log_nearby,
         };
-        if !account.grid_known() || !kinds.any() {
+        if !kinds.any() {
             return false;
         }
         if self.open.as_ref().is_some_and(|o| o.place.is_none()) {
@@ -1970,17 +1928,10 @@ mod tests {
     #[test]
     fn grids_have_distinct_names() {
         use crate::settings::GridChoice;
-        assert_eq!(grid_name(&GridChoice::SecondLife, "", false), "agni");
-        assert_eq!(grid_name(&GridChoice::SecondLifeBeta, "", false), "aditi");
-        assert_eq!(
-            grid_name(&GridChoice::Custom, "http://127.0.0.1:9000/", false),
-            "custom_http___127_0_0_1_9000"
-        );
-        // a custom grid cannot pass for the main one, nor for the demo
-        assert_eq!(grid_name(&GridChoice::Custom, "agni", false), "custom_agni");
-        assert_eq!(grid_name(&GridChoice::Custom, "demo", false), "custom_demo");
-        for choice in [GridChoice::SecondLife, GridChoice::SecondLifeBeta, GridChoice::Custom] {
-            assert_eq!(grid_name(&choice, "http://example.invalid/", true), "demo");
+        assert_eq!(grid_name(&GridChoice::SecondLife, false), "agni");
+        assert_eq!(grid_name(&GridChoice::SecondLifeBeta, false), "aditi");
+        for choice in [GridChoice::SecondLife, GridChoice::SecondLifeBeta] {
+            assert_eq!(grid_name(&choice, true), "demo");
         }
     }
 

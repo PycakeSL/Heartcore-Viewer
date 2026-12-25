@@ -1060,7 +1060,7 @@ when unfocused") is ignored during a screenshot.
 | `AURORA_DEMO_TP_CAM=alt\|alt-off` | The camera on a point before the demo teleport, "Return after a teleport in the region" on or off |
 | `AURORA_TP_SCREEN=legacy` or `alt` | The teleport screen of before 2026-10-17, to compare |
 | `AURORA_DEMO_TP_NO_ARRIVAL=1` | The region never confirms the demo teleport |
-| `AURORA_DEMO_TELEPORT_FAILED=<reason>\|empty[,hypergrid]` | Every teleport is refused with that reason: the Teleport failed popup |
+| `AURORA_DEMO_TELEPORT_FAILED=<reason>\|empty` | Every teleport is refused with that reason: the Teleport failed popup |
 | `AURORA_DEMO_TP_CANCEL=1\|locked` | The teleport screen's Cancel pressed during the demo teleport, or a teleport that cannot be cancelled |
 | `AURORA_DEMO_TP_AWAY=1` | Departure out of range of the demo region, then return |
 | `AURORA_DEMO_AUTO_UNMUTE=1` | Ambient sounds and sound effects muted, unmuted by the demo teleport (see Details) |
@@ -1436,10 +1436,8 @@ when unfocused") is ignored during a screenshot.
   (frame 240 at the earliest). `1` or `"x,y,z"`: immediate local arrival,
   without a loading screen; `remote` simulates the progress between regions.
   The loading picture of a region larger than 256 m is the stitched level-1
-  map tiles (the same cells the minimap draws). The offline demo has no map
-  server, so that picture is checked on an OpenSim var region of at least
-  512 m: loading screen after a teleport, About Land's header, and
-  Region/Estate's overview. A 256 m region stays one tile.
+  map tiles (the same cells the minimap draws). A
+  256 m region, as every one of Second Life, stays one tile.
 - **`AURORA_DEMO_TP_CAM`** (issue #2828): with `AURORA_DEMO_TP`, the camera
   is put on a point 8 m ahead just before the teleport, as with Alt and a
   click. `alt` keeps Preferences › Camera › "Return after a teleport in the
@@ -1457,18 +1455,15 @@ when unfocused") is ignored during a screenshot.
   0.4 s have passed, its bar finishing in 0.15 s
   (`app/teleport_screen.rs`). With `AURORA_PROFILE=1` the teleport
   timeline ends `arrived (teleport screen hidden)`, or `…, old screen)`.
-- **`AURORA_DEMO_TELEPORT_FAILED=<reason>|empty[,hypergrid]`** (issue #3416): every
+- **`AURORA_DEMO_TELEPORT_FAILED=<reason>|empty`** (issue #3416): every
   teleport the resident asks for (map, landmark, Home, a link, in the region
   or to another one, `AURORA_DEMO_TP=remote` included) starts, then the
   region refuses it with that reason as a TeleportFailed would. A code of
   the Legacy Viewer's teleport_strings.xml (`noaccess_tport`, `no_host`…)
-  shows its readable text; anything else is shown as sent. `,hypergrid` puts
-  the agent on another OpenSim grid: `Unauthorized,hypergrid` adds the line
-  that explains a refused return home, `Could not resolve Landmark grid
-  gatekeeper,hypergrid` the one for an unreachable grid.
+  shows its readable text; anything else is shown as sent.
   `RegionTPSpecialUsageBlocked` (no region name in the demo) gives the Skill
   Gaming sentence without a name, its FAQ link clickable. `empty` sends an
-  empty reason, as OpenSim's EntityTransferModule does: the popup still
+  empty reason: the popup still
   opens, with "Teleport failed." alone. The popup says "Teleport failed."
   with the reason, OK closes it, and the nearby chat keeps the same wording.
 - **`AURORA_DEMO_TP_NO_ARRIVAL=1`**: with `AURORA_DEMO_TP=remote`, the bar
@@ -4050,7 +4045,6 @@ migrate-alchemy-done, empty, unavailable.
   animesh alike. Slow Motion Animations slows only our avatar (0.2), the
   others keep the global speed. Nothing is saved: a restart is back at 1.0.
 - **`AURORA_DEMO_AO=interface|interface-group|interface-track|interface-combine|interface-sets|interface-essentials|interface-swim`**: the AO window, one page per group. `interface` opens General with Standing open (six synthetic standing entries); `interface-group` unfolds a group that plays together, `interface-track` opens a layer tab, `interface-combine` the guided dialog, `interface-sets` the "Your sets" panel, `interface-essentials` the six Essentials slots, and `interface-swim` the Swimming page. Check EN/FR/JA, the set card and its panel (a click on a set opens it to edit, "Use this set" puts it in use and "Active" marks the set in use; sets dragged into a new order keep it; rename in place, duplicate, load at login, delete with its confirmation, the open set's sit and mouselook options, the New set and Import tiles, migration and reload), groups and their counts, slots folded until opened and each group keeping its open slot, drops from the inventory onto any slot, the take-turns card (the track of stops from Automatic to 2 min, seconds, the time left on the knob while the slot plays, order menu), row drag reordering (the dropped row stays in place while it is saved; a move during a save waits its turn), together stacks (made from an entry's menu, add, rename, split, remove), layers (the + Layer tab, rename, move, dissolve, remove), Up / Down between slots, and the preview column: our outfit on the Inspect window's 3D stage, posed by a hidden copy of our avatar playing the previewed entry with its layers over our own face, tail and deformer animations (the slot's stock animation while empty), framed upright and held still, turned by a drag; its left edge resizes it; "Updating inventory…" then "Set saved" show beside the entry's name; the world must show no second avatar, shadow, light or name tag. A window saved at the old one-column size opens once at the three-column size. Inventory operations use the normal mutation/acknowledgement path against the offline simulator. Examples never seed a user's inventory.
-- **`AURORA_DEMO_AO=unavailable`**: seeds a native AO, then at frame 360 applies the same in-place rename OpenSim sends on a Hypergrid teleport (`#Heartcore` becomes `#Heartcore (Unavailable)`, version −1). The AO window must still list its set. Inventory opens beside it on that renamed folder. Offline only; a reload while the folder is renamed finds no sets. The Legacy Viewer would make a second `#Firestorm` and `#AO` there; Heartcore deliberately makes no twin `#Heartcore`.
 - **`AURORA_DEMO_AO=1`**: opens the AO manager, with two standing poses in
   a cycle, walk, run, sit, fly, typing and an importable notecard.
   The movement keys change the state. `transitions` chains the
@@ -7068,7 +7062,6 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | `AURORA_DEMO_OPTIONS=<page>[/<tab>][:<what>]` | Opens preferences on a page, search, modified settings, open cogs, the system font list, reset, or a graphics preset dialog/list |
 | `AURORA_DEMO_CACHE_MOVE=<folder>` | At frame 600, that folder chosen as the cache's: the "cache will be moved" notice and the pending folder in Preferences; that scripted choice is never saved |
 | `AURORA_DEMO_SHADER_NOTICE=compiling` or `loading` | The demo shows the shader notice all the time: beside the Graphics title of Preferences, else as a spinner in the navigation bar |
-| `AURORA_DEMO_GRIDS=1\|pages` | Opens the grid manager with synthetic metadata |
 | `AURORA_DEMO_TOOLBOX=1`, `edit` or `<target>:<tool>` | Opens the Dev Toolbox (Customize, or a target and a tool pressed) |
 | `AURORA_DEMO_VOICE_PREFS=<modes>` | Voice preference overrides for offline comparisons |
 | `AURORA_DEMO_COLORBLIND=protan\|deutan\|tritan\|mono[:strength]` | Colour blindness of this run (Preferences › Accessibility), never saved |
@@ -7080,12 +7073,10 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | `AURORA_TITLE_BUTTONS=<key>:0\|1,<kind>/<key>:0\|1,…` | Title bar buttons shown or hidden for this demo run (Preferences › Layout › Window title bars), never saved |
 | `AURORA_DEMO_PERF=1` | Opens the Performance window |
 | `AURORA_DEMO_AUTOTUNE=1\|slow\|once` | The target frame rate (Autotune) running: on the real frames, or on a simulated heavy scene (with `AURORA_DEMO_CROWD=20`), with or without "Continuous" |
-| `AURORA_DEMO_SUITCASE=1` | The question before a Hypergrid teleport that leaves worn items behind |
 | `AURORA_DEMO_QUICKPREFS=1` | Opens the Quick preferences window (toolbar `quickprefs`) |
 | `AURORA_DEMO_PHOTOTOOLS=env\|light\|dof\|general[:photo]` | Opens the Phototools window (toolbar `phototools`) on a tab, with `:photo` the photo window too |
 | `AURORA_DEMO_DEBUG_SETTINGS=1`, `warning` or `<search>` | Opens the Debug Settings window (toolbar `settings_debug`) |
 | `AURORA_DEMO_BUY_CURRENCY=<mode>` | Demo balance and "Buy L$" window |
-| `AURORA_DEMO_CURRENCY=<symbol>` | An OpenSim grid's own money symbol (KC, OS$…) shown in place of L$ |
 | `AURORA_DEMO_BUY_LAND=<mode>[:confirm]` | Plaza parcel for sale and "Buy land" window |
 | `AURORA_DEMO_BUY_PASS=sell\|none\|own` | The ground menu's "Buy access" on the plaza parcel |
 | `AURORA_DEMO_PAY=<mode>` | Demo balance and the Pay window of a resident or a group |
@@ -7164,7 +7155,7 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | `AURORA_DEMO_MATURITY=agree\|disagree\|fail` | Maturity rating changed, the server's answer |
 | `AURORA_DEMO_TELEPORT_ACCESS=entry\|region\|lure[:accept]` | A teleport refused for its content rating, and its prompt |
 | `AURORA_DEMO_HOME=<outcome>[:set]` | World › Set Home to Here and the region's answer |
-| `AURORA_DEMO_USERINFO=hidden\|liaison\|opensim\|fail\|savefail` | Preferences › Privacy › Visibility, the account settings the grid keeps |
+| `AURORA_DEMO_USERINFO=hidden\|liaison\|fail\|savefail` | Preferences › Privacy › Visibility, the account settings the grid keeps |
 | `AURORA_DEMO_SLURLS=1\|offer` | Place links with their region rating badges, one region looked up |
 | `AURORA_DEMO_APPLINKS=1\|actions\|preview\|<command>[:restore]` | URI examples, visible action markers, their previews or a minimize/reopen scenario |
 | `AURORA_DEMO_EXPERIENCE=1\|auto\|profile\|blocked\|walk\|arrive\|edit\|scenes\|leave` | Experiences asking: a door to click, a pad to walk into, a parcel greeter on arrival; `scenes`: an experience's environment pushes, then its clear; `leave`: a parcel that refuses it ends its environment; also fills Me › Experiences; `edit` opens the club experience's Edit tab |
@@ -7173,7 +7164,7 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | `AURORA_DEMO_CONTACTS_FILTER=<query>` | Prefills the groups filter of Contacts (with `AURORA_DEMO_CONTACTS=groups`) |
 | `AURORA_DEMO_SET_NOTICES=config\|config-responses\|config-bottom\|chat` | A contact set's own online notices and automatic responses |
 | `AURORA_DEMO_CHATLOG=<mode>` | Conversation history, offline IMs, the Chat Service's direct history (`service`) and saved private/group conversation restoration |
-| `AURORA_DEMO_LEGACY_LISTS=1\|run\|again\|none\|unreadable\|other-grid` | The import of a Legacy Viewer's lists in Preferences |
+| `AURORA_DEMO_LEGACY_LISTS=1\|run\|again\|none\|unreadable` | The import of a Legacy Viewer's lists in Preferences |
 | `AURORA_DEMO_GLYPHS=1\|2\|rtl\|rtl2` | Names, titles and chat in extended characters (system fonts); `rtl`, `rtl2`: right-to-left text |
 | `AURORA_DEMO_EMOJI_PICKER=1\|<text>` | Conversations open on the emoji picker, a text in the input field |
 | `AURORA_DEMO_EMOJI_CODES=<text>` | Conversations input holding a text with the keyboard: emoji code suggestions |
@@ -7256,7 +7247,6 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | `AURORA_DEMO_SEARCH=<tab>[:text]` | "Search" on a tab (or Aurora's "all" chip), search done |
 | `AURORA_DEMO_SEARCH_WEB=<page>` | Page loaded by the Web tab of "Search" in demo; `teleport` opens the offline link test |
 | `AURORA_DEMO_EVENT_TIMES=1\|grid-behind` | Events start from the next hour. `grid-behind` puts the demo grid clock one hour behind the computer |
-| `AURORA_DEMO_GRID_HELP=<page>` | Help › Knowledge base shown, opening this page |
 | `AURORA_DEMO_MARKETPLACE=<page>` | Marketplace window open at start on this page |
 | `AURORA_DEMO_WEB_BROWSER=<page>` | Toolbar web browser window open at start on this page |
 | `AURORA_DEMO_AVATAR_WELCOME=<page>\|sl` | Avatar Welcome Pack window open at start on this page (`sl`: the Second Life page) |
@@ -7461,16 +7451,6 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
   notices that pile up during the run are the cases' own refused attempts;
   the avatar ends beside where its seat was. No grid is contacted.
 
-- **`AURORA_DEMO_GRIDS=1|pages`** opens the grid manager with synthetic metadata
-  without contacting a grid; `pages` selects its Web pages tab. Combine with
-  `AURORA_DEMO_LOGIN=cards8` to inspect the dialog over the account selector.
-  Inspect the narrow catalogue and Connection / Web pages tabs; add, edit
-  and remove entries. Wheel, arrow keys and dragging must not browse accounts
-  behind the dialog; normal browsing resumes after Close. Saved grids
-  appear in both login layouts and account editors. Outside demo, catalogue
-  editing requires logout. Human validation covers real login, the grid's
-  search/welcome/help pages, same-grid hops and cross-grid Hypergrid travel.
-
 - **`AURORA_DEMO_AUTOTUNE`**: opens the Performance window on its target
   frame rate (the Legacy Viewer's Autotune, `settings/autotune.rs`) and
   starts it towards 30 fps. `1` tunes on the real frames (the demo is light:
@@ -7583,12 +7563,6 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
   setting in Preferences (open both to compare) and is saved on release.
   Capture after frame 300, with `--language fr` and `--language en`.
   At `AURORA_TEXT_SIZE=1.5`, long labels wrap before the sliders (#3613).
-- **`AURORA_DEMO_SUITCASE=1`**: at frame 300, the question a Hypergrid
-  teleport from the home grid asks when worn items are not in My Suitcase:
-  seven invented items, an invented grid as the destination. "Teleport anyway" goes
-  on to a demo teleport, Cancel and a click outside close it, "Do not show
-  again" turns Preferences › Confirmations' switch off. Outside this mode
-  the demo never asks.
 - **`AURORA_DEMO_BUY_CURRENCY=<mode>`**: gives a balance of L$ 479 and opens
   "Buy L$". The purchase service is simulated (made-up rate): no real L$,
   no request sent. `click` opens nothing: click the balance in the top
@@ -7599,15 +7573,10 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
   with a password (OK greyed out as long as it is empty). `direct`: purchase
   without confirmation. `error`: refusal by the service shown in the
   window, with its link. `nopayment`: account without a payment method.
-  `grid`: grid with no known purchase service. `opensim`: an OpenSim grid,
-  the form at once with 1000 entered (no payment method check). After Buy
+  After Buy
   then OK: the
   window closes, the balance goes up and the bell receives the
   notification.
-- **`AURORA_DEMO_CURRENCY=<symbol>`**: the symbol an OpenSim grid names
-  in its login answer (`currency`), shown wherever L$ is: the balance, Buy
-  L$, Pay, Buy Land, prices. Combine with `AURORA_DEMO_BUY_CURRENCY` or
-  `AURORA_DEMO_PAY` to see the windows.
 - **`AURORA_DEMO_BUY_LAND=<mode>[:confirm]`**: the plaza parcel (16384 m²) is for sale
   by a demo resident for L$ 4,500, with its objects, and "Buy land" opens on it.
   The land service is simulated: nothing is sent, the purchase only moves
@@ -8648,8 +8617,7 @@ Viewer's upload window.
   simulator cancels at once, the card turns green then leaves); `min` reduces
   it to its pill, `closed` closes it (it comes back as a pill at 30 s), `lm`
   opens the landmark menu, `bell` opens the bell's list, `toast` makes an IM
-  arrive, `dnd` turns do not disturb on (a pill only), `opensim` plays
-  OpenSim's notice (`/RESTART_X_SECONDS`, its sound). Capture with
+  arrive, `dnd` turns do not disturb on (a pill only). Capture with
   `AURORA_FPS_LIMIT=60` at frame 700 (the drop and the shake are over).
   Preferences › Interface › Region restart (alert, shake: the alert / the view
   / none, the channel announcement) and "Reduce animations" change it live.
@@ -10663,13 +10631,11 @@ Human grid validation: remember MFA for account A and B, restart the viewer, the
   alert alone confirms; `forbidden`: the region has no
   REGION_FLAGS_ALLOW_SET_HOME, the menu entry is greyed. `:set` asks for it
   by itself at frame 700 (capture at about 780).
-- **`AURORA_DEMO_USERINFO=hidden|liaison|opensim|fail|savefail`**: what the
+- **`AURORA_DEMO_USERINFO=hidden|liaison|fail|savefail`**: what the
   demo grid keeps of the account, for Preferences › Privacy › Visibility
   (with `AURORA_DEMO_OPTIONS=12`). Without it: seen online by everyone.
   `hidden`: "Only friends and groups know I am online" ticked; `liaison`:
-  ticked and locked (a value the checkbox cannot change); `opensim`: another
-  grid, the e-mail checkbox with the demo address instead of the button to
-  the account's page; `fail`: the settings never come, the switches stay
+  ticked and locked (a value the checkbox cannot change); `fail`: the settings never come, the switches stay
   greyed; `savefail`: a change is refused, a notice says so and the
   switches go back to what the grid has.
 - **`AURORA_DEMO_EXPERIENCE=1|auto|profile|blocked|walk|arrive|edit|scenes|leave`**: experiences
@@ -11050,14 +11016,13 @@ Human grid validation: remember MFA for account A and B, restart the viewer, the
   into a menu, contact sets wrap when needed, and every quick action stays
   visible. The list controls must stay inside their pane. Returning
   from the large layout to a reduced one restores the list and its selection.
-- **`AURORA_DEMO_LEGACY_LISTS=1|run|again|none|unreadable|other-grid`**: a
+- **`AURORA_DEMO_LEGACY_LISTS=1|run|again|none|unreadable`**: a
   Legacy Viewer's folder is made up in
   `config\demo\accounts\<demo account uuid>\legacy-lists\` and Preferences ›
   Language and updates opens on it. `1` waits in the import window, `run`
   imports (an object of the plaza leaves the world, the row says what was
   added), `again` imports twice (the row says there is nothing new), `none`
-  shows a folder missing, `unreadable` a media list that cannot be read and
-  `other-grid` the warning of a grid whose folders cannot be told apart. The
+  shows a folder missing and `unreadable` a media list that cannot be read. The
   four lists are in memory during the run; no transcript is written or
   removed.
 - **`AURORA_DEMO_CHATLOG=im|find|history[:find]|offline|service[:skew|refine|self]|restore[:slow|echo]|import[:run|again|login|same|none]|shared[:on[:log]]|long:<n>[:scroll]`**:
@@ -11416,15 +11381,7 @@ Human grid validation: remember MFA for account A and B, restart the viewer, the
   `ask-covenant` asks before clearing it (EstateChangeCovenant); a notecard
   dropped from the inventory asks the same. The demo simulator keeps the
   covenant it is sent and answers the next EstateCovenantRequest with it (the
-  notecard's text, or "This estate has no covenant"). `open-settings` makes the
-  demo region an Aurora-Sim one: it offers DispatchOpenRegionSettings and sends
-  OpenRegionInfo on arrival (draw distance 256 m, prims 64 m and 32 m physical,
-  255 links and 32 physical, no limit on items given, name tags briefly, 60
-  groups), and Manage scrolls to its "Region settings". With `pending`, the
-  draw distance turns to 512 m and the minimap off, "2 changes not sent yet";
-  the demo simulator answers Apply with the values sent. Without
-  `open-settings` the section and the tab are not there, as on Second Life and
-  OpenSim. `telehub` opens the region rules' Advanced fold, the window taller:
+  notecard's text, or "This estate has no covenant"). `telehub` opens the region rules' Advanced fold, the window taller:
   the demo region's telehub "Arrival point" with two spawn points; the demo
   simulator applies Connect and Add the selection (a prim selected with the
   build tools), the x of a spawn point and Disconnect, and answers TelehubInfo.
@@ -11627,16 +11584,14 @@ Human grid validation: remember MFA for account A and B, restart the viewer, the
   content rating (Yes / No / Cancel), then confirm the fee. The server also
   refuses a name already created during the run, and a fee above the balance.
 - **`AURORA_DEMO_GOD=1`**: at frame 400 Advanced › Request Admin Status is
-  asked, and the demo grants god level 200 at once (OpenSim's level for a
-  region owner or a grid god): the crown leads the navigation bar's parcel
+  asked, and the demo grants god level 200 at once: the crown leads the navigation bar's parcel
   icons, its tooltip names the level, and nearby chat says "Entering god
   mode, level 200". Advanced then offers "Leave admin status", which takes
   the crown away with "Leaving god mode, level 200". Outside the demo the
   request goes to the region (RequestGodlikePowers), which answers with
-  GrantGodlikePowers or not at all. On an OpenSim grid, test as the region
-  owner: the crown and the notice on Ctrl+Alt+G, then gone on Leave. With the
+  GrantGodlikePowers or not at all. With the
   level, Advanced › Admin appears: Object (its entries need a selection),
-  Parcel and, outside OpenSim, Region. In the demo they are only logged
+  Parcel and Region. In the demo they are only logged
   ("admin: …").
 - **`AURORA_DEMO_LAND_MODERATION=menu|none|freeze|eject|eject-ban|estate-menu|estate-kick|estate-home|estate-ban`**: the
   violet wolf stands on our land (the ParcelOverlay cell under it becomes
@@ -11786,10 +11741,6 @@ Human grid validation: remember MFA for account A and B, restart the viewer, the
   the Web tab of the demo loads
   nothing: the search page of the grid is only opened once
   connected.
-- **`AURORA_DEMO_GRID_HELP=<page>`**: Help › Knowledge base shows in demo
-  as on an OpenSim grid whose grid info gives this help page, with the
-  page's host as the grid's name at the right end of the row. Without it
-  the entry is hidden, as on Second Life.
 - **`AURORA_DEMO_WEB_BROWSER=<page>`**: the toolbar's Web browser window
   (`webbrowser`, LLFloaterWebContent) open at start on this page; a local
   `file:///…` page is enough, with no grid or network. Without it the demo

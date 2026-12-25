@@ -214,7 +214,7 @@ fn location(raw: &str) -> Option<(String, glam::Vec3)> {
     let link = crate::slurl::place_link(&format!("secondlife:///app/teleport/{raw}"))?;
     let l = link.location;
     let region = clean(&l.region, MAX_NAME, false);
-    (link.teleport && l.grid.is_none() && !region.is_empty() && l.pos.is_finite()).then_some((region, l.pos))
+    (link.teleport && !region.is_empty() && l.pos.is_finite()).then_some((region, l.pos))
 }
 
 /// A picture's address: https, a host on the internet, nothing more.

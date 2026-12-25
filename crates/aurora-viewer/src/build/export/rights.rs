@@ -29,27 +29,22 @@
 //! 2.1). An item's own rule is the shared
 //! `world::inventory::actions::asset_export_allowed`.
 //!
-//! - Second Life: a prim we own and created, and no other. A mesh then also
-//!   needs us as its uploader (the mesh header's creator), a sculpted prim a
-//!   sculpt map we uploaded (the J2C comment's "a=") or an item of ours that
-//!   lets it be exported.
-//! - OpenSim with "ExportSupported": a prim we created, or whose Export bit
-//!   we hold (LLPermissions::allowOpenSimExportBy); a sculpt map needs an
-//!   item that lets it be exported, a mesh nothing more.
-//! - OpenSim without: as Second Life; a sculpt map then needs an item we
-//!   created.
+//! - A prim we own and created, and no other. A mesh then also needs us as
+//!   its uploader (the mesh header's creator), a sculpted prim a sculpt map
+//!   we uploaded (the J2C comment's "a=") or an item of ours that lets it be
+//!   exported.
 //!
-//! Stricter than the Legacy Viewer on Second Life: its canExportNode also
+//! Stricter than the Legacy Viewer: its canExportNode also
 //! exports a megaprim (a prim larger than the region allows) made by one
 //! named resident, whoever owns it, and one of ours we no longer own. Linden
 //! Lab's policy on third-party viewers (2.b) asks that the user be the
 //! creator of every component before an export, so Aurora has no such case.
 //! - A texture is written only with an inventory item that lets it be
-//!   exported, or (Second Life) our own upload of which we hold an item:
+//!   exported, or our own upload of which we hold an item:
 //!   the file takes that item's name. The blank texture is never written.
 
 use crate::world::inventory::Inventory;
-use crate::world::inventory::actions::{ExportGrid, asset_export_allowed};
+use crate::world::inventory::actions::asset_export_allowed;
 use aurora_net::inventory::InvItem;
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
@@ -90,7 +85,6 @@ pub enum Shape {
 #[derive(Clone)]
 pub struct Context<'a> {
     pub agent: Uuid,
-    pub grid: ExportGrid,
     /// By asset, by name then id so that the file name taken from the first
     /// one does not change between runs.
     by_asset: HashMap<Uuid, Vec<&'a InvItem>>,
@@ -98,7 +92,7 @@ pub struct Context<'a> {
 
 impl<'a> Context<'a> {
     /// The context for the textures and sculpt maps `assets`.
-    pub fn new(agent: Uuid, grid: ExportGrid, inventory: &'a Inventory, assets: &HashSet<Uuid>) -> Self {
+    pub fn new(agent: Uuid, inventory: &'a Inventory, assets: &HashSet<Uuid>) -> Self {
         let mut by_asset: HashMap<Uuid, Vec<&InvItem>> = HashMap::new();
         if !assets.is_empty() {
             for item in inventory.items.values().filter(|i| assets.contains(&i.asset_id)) {
@@ -108,7 +102,7 @@ impl<'a> Context<'a> {
         for items in by_asset.values_mut() {
             items.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
         }
-        Self { agent, grid, by_asset }
+        Self { agent, by_asset }
     }
 
     fn items_of(&self, asset: Uuid) -> &[&'a InvItem] {
@@ -116,41 +110,28 @@ impl<'a> Context<'a> {
     }
 
     fn some_item_allows(&self, asset: Uuid) -> bool {
-        !asset.is_nil() && self.items_of(asset).iter().any(|i| asset_export_allowed(i, self.agent, self.grid))
+        !asset.is_nil() && self.items_of(asset).iter().any(|i| asset_export_allowed(i, self.agent))
     }
 
     /// Only look for an upload if it could change the decision. A face
     /// always needs an item for its file name, a sculpt map does not.
     pub fn needs_comment(&self, id: Uuid, sculpt: bool) -> bool {
-        self.grid == ExportGrid::SecondLife
-            && !self.agent.is_nil()
+        !self.agent.is_nil()
             && !id.is_nil()
             && (sculpt || (id != aurora_prim::te::BLANK_TEXTURE && !self.items_of(id).is_empty()))
             && !self.some_item_allows(id)
     }
 
-    /// Only Second Life consults the mesh header, and only after the
-    /// object itself passes FSExportPermsCheck::canExportNode.
+    /// The mesh header is consulted only after the object itself passes FSExportPermsCheck::canExportNode.
     pub(super) fn needs_mesh_header(&self, p: &PrimFacts) -> bool {
-        self.grid == ExportGrid::SecondLife && matches!(p.shape, Shape::Mesh { creator: None }) && object(self, p)
+        matches!(p.shape, Shape::Mesh { creator: None }) && object(self, p)
     }
 }
 
 fn object(cx: &Context, p: &PrimFacts) -> bool {
+    // no megaprim case, unlike canExportNode (the module's note)
     let agent = cx.agent;
-    if agent.is_nil() {
-        return false;
-    }
-    let ours = p.owner == agent && !p.group_owned;
-    match cx.grid {
-        // no megaprim case, unlike canExportNode (the module's note)
-        ExportGrid::SecondLife | ExportGrid::OpenSim { export_supported: false } => ours && p.creator == agent,
-        // allowOpenSimExportBy: allowOperationBy(PERM_EXPORT, agent, no group)
-        ExportGrid::OpenSim { export_supported: true } => {
-            let mask = if ours { p.owner_mask } else { p.everyone_mask };
-            p.creator == agent || mask & aurora_net::build::perm::EXPORT != 0
-        }
-    }
+    !agent.is_nil() && p.owner == agent && !p.group_owned && p.creator == agent
 }
 
 /// Whether the prim may be exported (canExportNode with `dae`: a mesh may
@@ -160,13 +141,10 @@ pub fn prim(cx: &Context, p: &PrimFacts) -> bool {
         return false;
     }
     let agent = cx.agent;
-    match (&p.shape, cx.grid) {
-        (Shape::Prim, _) => true,
-        (Shape::Mesh { creator }, ExportGrid::SecondLife) => *creator == Some(agent),
-        (Shape::Mesh { .. }, ExportGrid::OpenSim { .. }) => true,
-        (Shape::Sculpt { map, uploader }, grid) => {
-            (grid == ExportGrid::SecondLife && *uploader == Some(agent)) || cx.some_item_allows(*map)
-        }
+    match &p.shape {
+        Shape::Prim => true,
+        Shape::Mesh { creator } => *creator == Some(agent),
+        Shape::Sculpt { map, uploader } => *uploader == Some(agent) || cx.some_item_allows(*map),
     }
 }
 
@@ -179,8 +157,7 @@ pub fn texture(cx: &Context, id: Uuid, uploader: Option<Uuid>) -> Option<String>
     }
     let items = cx.items_of(id);
     let first = items.first()?;
-    let comment = cx.grid == ExportGrid::SecondLife && uploader == Some(cx.agent);
-    let allowed = comment || cx.some_item_allows(id);
+    let allowed = uploader == Some(cx.agent) || cx.some_item_allows(id);
     allowed.then(|| file_stem(&first.name))
 }
 
@@ -201,15 +178,12 @@ pub fn file_stem(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::world::inventory::actions::{COPY, EXPORT, FULL, MODIFY, TRANSFER};
+    use crate::world::inventory::actions::{COPY, FULL, MODIFY, TRANSFER};
 
     const ME: Uuid = Uuid::from_u128(0xA1);
     const OTHER: Uuid = Uuid::from_u128(0xB2);
     const LIBRARY: Uuid = Uuid::from_u128(0xC3);
     const MAP: Uuid = Uuid::from_u128(0x5C);
-    const SL: ExportGrid = ExportGrid::SecondLife;
-    const OS_EXPORT: ExportGrid = ExportGrid::OpenSim { export_supported: true };
-    const OS_DENIED: ExportGrid = ExportGrid::OpenSim { export_supported: false };
 
     fn facts(creator: Uuid, owner: Uuid, shape: Shape) -> PrimFacts {
         PrimFacts {
@@ -222,9 +196,9 @@ mod tests {
         }
     }
 
-    fn cx(grid: ExportGrid, inventory: &Inventory) -> Context<'_> {
+    fn cx(inventory: &Inventory) -> Context<'_> {
         let assets = inventory.items.values().map(|i| i.asset_id).collect();
-        Context::new(ME, grid, inventory, &assets)
+        Context::new(ME, inventory, &assets)
     }
 
     fn inventory(items: Vec<InvItem>) -> Inventory {
@@ -262,9 +236,9 @@ mod tests {
     }
 
     #[test]
-    fn second_life_exports_only_the_prims_we_own_and_created() {
+    fn only_the_prims_we_own_and_created_are_exported() {
         let inv = inventory(vec![]);
-        let c = cx(SL, &inv);
+        let c = cx(&inv);
         assert!(prim(&c, &facts(ME, ME, Shape::Prim)), "our own work");
         assert!(!prim(&c, &facts(OTHER, ME, Shape::Prim)), "bought, even full permissions");
         assert!(!prim(&c, &facts(ME, OTHER, Shape::Prim)), "made by us, someone else's now");
@@ -286,33 +260,27 @@ mod tests {
     /// The Legacy Viewer exports a megaprim of the resident who made them,
     /// whoever owns it, and one of ours that someone else owns: Aurora reads
     /// no size and knows no such resident, so the creator of every prim
-    /// exported is its user, on every grid without the Export permission.
+    /// exported is its user.
     #[test]
     fn no_prim_exports_for_its_size_or_for_who_made_the_megaprims() {
         let megaprim_maker = Uuid::from_u128(0x7ffd02d0_12f4_48b4_9640_695708fd4ae4);
         let inv = inventory(vec![]);
-        for grid in [SL, OS_DENIED] {
-            let c = cx(grid, &inv);
-            assert!(!prim(&c, &facts(megaprim_maker, OTHER, Shape::Prim)), "their megaprim, someone's");
-            assert!(!prim(&c, &facts(megaprim_maker, ME, Shape::Prim)), "their megaprim, ours now");
-            assert!(!prim(&c, &facts(ME, OTHER, Shape::Prim)), "ours, someone else's now");
-        }
+        let c = cx(&inv);
+        assert!(!prim(&c, &facts(megaprim_maker, OTHER, Shape::Prim)), "their megaprim, someone's");
+        assert!(!prim(&c, &facts(megaprim_maker, ME, Shape::Prim)), "their megaprim, ours now");
+        assert!(!prim(&c, &facts(ME, OTHER, Shape::Prim)), "ours, someone else's now");
     }
 
     #[test]
-    fn a_mesh_on_second_life_needs_us_as_its_uploader() {
+    fn a_mesh_needs_us_as_its_uploader() {
         let inv = inventory(vec![]);
-        let c = cx(SL, &inv);
+        let c = cx(&inv);
         assert!(prim(&c, &facts(ME, ME, Shape::Mesh { creator: Some(ME) })));
         assert!(
             !prim(&c, &facts(ME, ME, Shape::Mesh { creator: Some(OTHER) })),
             "someone else's mesh on our prim"
         );
         assert!(!prim(&c, &facts(ME, ME, Shape::Mesh { creator: None })), "header not read yet");
-        assert!(
-            prim(&cx(OS_EXPORT, &inv), &facts(ME, ME, Shape::Mesh { creator: None })),
-            "OpenSim: no mesh check"
-        );
     }
 
     #[test]
@@ -320,7 +288,7 @@ mod tests {
         let inv = inventory(vec![]);
         let mesh = Shape::Mesh { creator: None };
         let ours = facts(ME, ME, mesh.clone());
-        let sl = cx(SL, &inv);
+        let sl = cx(&inv);
         assert!(sl.needs_mesh_header(&ours));
         assert!(!sl.needs_mesh_header(&facts(ME, OTHER, mesh.clone())));
         assert!(!sl.needs_mesh_header(&facts(OTHER, ME, mesh)));
@@ -331,9 +299,6 @@ mod tests {
                 creator: Some(Uuid::nil())
             }
         )));
-        for grid in [OS_EXPORT, OS_DENIED] {
-            assert!(!cx(grid, &inv).needs_mesh_header(&ours));
-        }
     }
 
     #[test]
@@ -342,13 +307,11 @@ mod tests {
         for creator in [None, Some(ME), Some(OTHER)] {
             let items = creator.into_iter().map(|id| item(1, "Map", MAP, ME, id, FULL, 0, false));
             let inv = inventory(items.collect());
-            for grid in [SL, OS_DENIED, OS_EXPORT] {
-                let c = cx(grid, &inv);
-                let face_changes = texture(&c, MAP, None) != texture(&c, MAP, Some(ME));
-                let sculpt_changes = prim(&c, &sculpt(None)) != prim(&c, &sculpt(Some(ME)));
-                assert_eq!(c.needs_comment(MAP, false), face_changes, "face {grid:?} {creator:?}");
-                assert_eq!(c.needs_comment(MAP, true), sculpt_changes, "sculpt {grid:?} {creator:?}");
-            }
+            let c = cx(&inv);
+            let face_changes = texture(&c, MAP, None) != texture(&c, MAP, Some(ME));
+            let sculpt_changes = prim(&c, &sculpt(None)) != prim(&c, &sculpt(Some(ME)));
+            assert_eq!(c.needs_comment(MAP, false), face_changes, "face {creator:?}");
+            assert_eq!(c.needs_comment(MAP, true), sculpt_changes, "sculpt {creator:?}");
         }
     }
 
@@ -356,185 +319,81 @@ mod tests {
     fn a_sculpted_prim_needs_its_map_uploaded_by_us_or_an_item_that_allows_it() {
         let sculpt = |uploader| facts(ME, ME, Shape::Sculpt { map: MAP, uploader });
         let empty = inventory(vec![]);
-        assert!(prim(&cx(SL, &empty), &sculpt(Some(ME))), "the map's comment names us");
-        assert!(!prim(&cx(SL, &empty), &sculpt(Some(OTHER))));
-        assert!(!prim(&cx(SL, &empty), &sculpt(None)), "no comment, no item");
-        assert!(!prim(&cx(OS_DENIED, &empty), &sculpt(Some(ME))), "OpenSim reads no comment");
+        assert!(prim(&cx(&empty), &sculpt(Some(ME))), "the map's comment names us");
+        assert!(!prim(&cx(&empty), &sculpt(Some(OTHER))));
+        assert!(!prim(&cx(&empty), &sculpt(None)), "no comment, no item");
 
-        // (what, item holding the map, Second Life, OpenSim without export, with export)
+        // (what, item holding the map, exported)
         let cases = [
-            (
-                "its own upload, full permissions",
-                item(1, "a", MAP, ME, ME, FULL | EXPORT, 0, false),
-                true,
-                true,
-                true,
-            ),
+            ("its own upload, full permissions", item(1, "a", MAP, ME, ME, FULL, 0, false), true),
             (
                 "its own upload, no copy",
                 item(1, "a", MAP, ME, ME, MODIFY | TRANSFER, 0, false),
                 true,
-                true,
-                false,
             ),
             (
                 "its own upload, no transfer",
                 item(1, "a", MAP, ME, ME, COPY | MODIFY, 0, false),
                 true,
-                true,
-                false,
             ),
             (
                 "its own upload, no modify",
                 item(1, "a", MAP, ME, ME, COPY | TRANSFER, 0, false),
                 true,
-                true,
-                false,
             ),
-            (
-                "bought, full permissions",
-                item(1, "a", MAP, ME, OTHER, FULL, 0, false),
-                false,
-                false,
-                false,
-            ),
-            (
-                "bought, Export allowed",
-                item(1, "a", MAP, ME, OTHER, FULL | EXPORT, 0, false),
-                false,
-                false,
-                true,
-            ),
-            (
-                "group owned",
-                item(1, "a", MAP, ME, OTHER, FULL | EXPORT, 0, true),
-                false,
-                false,
-                false,
-            ),
-            (
-                "someone else's",
-                item(1, "a", MAP, OTHER, OTHER, FULL | EXPORT, 0, false),
-                false,
-                false,
-                false,
-            ),
-            (
-                "a Library item",
-                item(1, "a", MAP, LIBRARY, LIBRARY, FULL | EXPORT, COPY, false),
-                false,
-                false,
-                false,
-            ),
+            ("bought, full permissions", item(1, "a", MAP, ME, OTHER, FULL, 0, false), false),
+            ("group owned", item(1, "a", MAP, ME, OTHER, FULL, 0, true), false),
+            ("someone else's", item(1, "a", MAP, OTHER, OTHER, FULL, 0, false), false),
+            ("a Library item", item(1, "a", MAP, LIBRARY, LIBRARY, FULL, COPY, false), false),
         ];
-        for (what, it, sl, denied, allowed) in cases {
+        for (what, it, allowed) in cases {
             let inv = inventory(vec![it]);
-            assert_eq!(prim(&cx(SL, &inv), &sculpt(None)), sl, "Second Life: {what}");
-            assert_eq!(prim(&cx(OS_DENIED, &inv), &sculpt(None)), denied, "OpenSim without export: {what}");
-            assert_eq!(prim(&cx(OS_EXPORT, &inv), &sculpt(None)), allowed, "OpenSim with export: {what}");
+            assert_eq!(prim(&cx(&inv), &sculpt(None)), allowed, "{what}");
         }
-    }
-
-    #[test]
-    fn opensim_with_export_reads_the_creator_or_the_export_bit_we_hold() {
-        let inv = inventory(vec![]);
-        let c = cx(OS_EXPORT, &inv);
-        assert!(prim(&c, &facts(ME, OTHER, Shape::Prim)), "we created it, someone else owns it");
-        let mut bought = facts(OTHER, ME, Shape::Prim);
-        assert!(!prim(&c, &bought), "bought without Export");
-        bought.owner_mask = FULL | EXPORT;
-        assert!(prim(&c, &bought), "bought with Export");
-        let mut theirs = facts(OTHER, OTHER, Shape::Prim);
-        theirs.owner_mask = FULL | EXPORT;
-        assert!(!prim(&c, &theirs), "their owner's Export is not ours");
-        theirs.everyone_mask = EXPORT;
-        assert!(prim(&c, &theirs), "Export given to everyone");
-        let mut group = facts(OTHER, ME, Shape::Prim);
-        group.group_owned = true;
-        group.owner_mask = FULL | EXPORT;
-        assert!(!prim(&c, &group), "deeded: the group's Export, not ours");
-        assert!(!prim(&cx(OS_DENIED, &inv), &bought), "the region does not honour Export");
-        assert!(prim(&cx(OS_DENIED, &inv), &facts(ME, ME, Shape::Prim)), "our own work");
     }
 
     #[test]
     fn a_texture_takes_the_name_of_an_item_that_allows_it() {
         let tex = Uuid::from_u128(0x7E);
-        // (what, item, Second Life, OpenSim without export, with export)
+        // (what, item, exported)
         let cases = [
             (
                 "its own upload, full permissions",
-                item(1, "My wood", tex, ME, ME, FULL | EXPORT, 0, false),
-                true,
-                true,
+                item(1, "My wood", tex, ME, ME, FULL, 0, false),
                 true,
             ),
             (
                 "its own upload, no copy",
                 item(1, "My wood", tex, ME, ME, MODIFY | TRANSFER, 0, false),
                 true,
-                true,
-                false,
             ),
             (
                 "its own upload, no transfer",
                 item(1, "My wood", tex, ME, ME, COPY | MODIFY, 0, false),
                 true,
-                true,
-                false,
             ),
             (
                 "its own upload, no modify",
                 item(1, "My wood", tex, ME, ME, COPY | TRANSFER, 0, false),
                 true,
-                true,
-                false,
             ),
             (
                 "bought, full permissions",
                 item(1, "My wood", tex, ME, OTHER, FULL, 0, false),
                 false,
-                false,
-                false,
             ),
-            (
-                "bought, Export allowed",
-                item(1, "My wood", tex, ME, OTHER, FULL | EXPORT, 0, false),
-                false,
-                false,
-                true,
-            ),
-            (
-                "group owned",
-                item(1, "My wood", tex, ME, OTHER, FULL | EXPORT, 0, true),
-                false,
-                false,
-                false,
-            ),
-            (
-                "someone else's",
-                item(1, "My wood", tex, OTHER, OTHER, FULL | EXPORT, 0, false),
-                false,
-                false,
-                false,
-            ),
+            ("group owned", item(1, "My wood", tex, ME, OTHER, FULL, 0, true), false),
+            ("someone else's", item(1, "My wood", tex, OTHER, OTHER, FULL, 0, false), false),
             (
                 "a Library item",
-                item(1, "My wood", tex, LIBRARY, LIBRARY, FULL | EXPORT, COPY, false),
-                false,
-                false,
+                item(1, "My wood", tex, LIBRARY, LIBRARY, FULL, COPY, false),
                 false,
             ),
         ];
-        for (what, it, sl, denied, allowed) in cases {
+        for (what, it, allowed) in cases {
             let inv = inventory(vec![it]);
-            let name = |grid| texture(&cx(grid, &inv), tex, None);
-            assert_eq!(name(SL).is_some(), sl, "Second Life: {what}");
-            assert_eq!(name(OS_DENIED).is_some(), denied, "OpenSim without export: {what}");
-            assert_eq!(name(OS_EXPORT).is_some(), allowed, "OpenSim with export: {what}");
-            if sl {
-                assert_eq!(name(SL).as_deref(), Some("My_wood"));
-            }
+            let name = texture(&cx(&inv), tex, None);
+            assert_eq!(name.as_deref(), allowed.then_some("My_wood"), "{what}");
         }
     }
 
@@ -542,21 +401,12 @@ mod tests {
     fn our_upload_comment_needs_an_item_for_the_file_name() {
         let tex = Uuid::from_u128(0x7E);
         let bought = inventory(vec![item(1, "Wood", tex, ME, OTHER, FULL, 0, false)]);
-        assert_eq!(
-            texture(&cx(SL, &bought), tex, Some(ME)).as_deref(),
-            Some("Wood"),
-            "comment names us"
-        );
-        assert_eq!(texture(&cx(OS_DENIED, &bought), tex, Some(ME)), None, "OpenSim reads no comment");
+        assert_eq!(texture(&cx(&bought), tex, Some(ME)).as_deref(), Some("Wood"), "comment names us");
         let empty = inventory(vec![]);
-        assert_eq!(
-            texture(&cx(SL, &empty), tex, Some(ME)),
-            None,
-            "no item: no name, as the Legacy Viewer"
-        );
+        assert_eq!(texture(&cx(&empty), tex, Some(ME)), None, "no item: no name, as the Legacy Viewer");
         let blank = inventory(vec![item(1, "Blank", aurora_prim::te::BLANK_TEXTURE, ME, ME, FULL, 0, false)]);
         assert_eq!(
-            texture(&cx(SL, &blank), aurora_prim::te::BLANK_TEXTURE, Some(ME)),
+            texture(&cx(&blank), aurora_prim::te::BLANK_TEXTURE, Some(ME)),
             None,
             "never the blank texture"
         );
@@ -569,7 +419,7 @@ mod tests {
             item(2, "zebra", tex, ME, OTHER, FULL, 0, false),
             item(1, "apple", tex, ME, ME, FULL, 0, false),
         ]);
-        assert_eq!(texture(&cx(SL, &inv), tex, None).as_deref(), Some("apple"));
+        assert_eq!(texture(&cx(&inv), tex, None).as_deref(), Some("apple"));
     }
 
     #[test]

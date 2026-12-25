@@ -483,7 +483,7 @@ pub fn paint_region_borders(painter: &egui::Painter, proj: &Projection, visible:
 /// The lines of the regions' borders, in regions: each region's west and
 /// south sides whole, and the stretches of its east and north sides where
 /// no region lies beyond (that region draws them as its own west or south
-/// side). Cell by cell, so that a large OpenSim region beside a smaller
+/// side). Cell by cell, so that a larger region beside a smaller
 /// one keeps the stretch of its side the smaller one does not reach.
 fn region_border_lines(visible: &[(u32, u32)], sims: &Sims) -> Vec<((f64, f64), (f64, f64))> {
     let mut lines = Vec::new();
@@ -763,7 +763,7 @@ mod tests {
         assert_eq!((count, seen.len()), (417, 394));
     }
 
-    /// The regions' borders: each side drawn once, and a large OpenSim
+    /// The regions' borders: each side drawn once, and a larger
     /// region beside smaller ones keeps the stretches of its east and north
     /// sides that they do not reach.
     #[test]

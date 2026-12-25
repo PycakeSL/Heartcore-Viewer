@@ -193,7 +193,6 @@ fn status() -> StatusInfo<'static> {
         release_keys: false,
         marketplace: false,
         avatar_welcome: false,
-        linden_home: false,
         destinations: false,
         parcel_landmark: None,
         can_set_home: false,
@@ -203,9 +202,7 @@ fn status() -> StatusInfo<'static> {
         region_console: false,
         god_level: 0,
         admin_objects: false,
-        admin_requests: true,
         motd: false,
-        grid_help: None,
         islands: IslandsLook {
             stretch: true,
             rights_text: false,

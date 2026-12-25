@@ -135,7 +135,7 @@ impl Default for Settings {
 pub enum Cue {
     /// The alert opens: it drops in, the taskbar icon flashes.
     Open,
-    /// The restart sound (UISndRestart, or UISndRestartOpenSim).
+    /// The restart sound (UISndRestart).
     Sound,
     /// The shake (of the alert or of the view, by the setting).
     Shake,
@@ -153,7 +153,6 @@ pub enum Cue {
 pub struct Restart {
     pub region: String,
     pub handle: Option<RegionHandle>,
-    pub opensim: bool,
     /// Seconds left (fractional: the count goes on between two frames).
     remaining: f64,
     /// The seconds of the first notice: the bar empties over them.
@@ -245,7 +244,7 @@ pub struct Tracker {
 
 impl Tracker {
     /// A notice of the simulator. `region` names it when the simulator did
-    /// not (OpenSim: the agent's region, LLViewerRegion::getName); `classic`:
+    /// not (the agent's region, LLViewerRegion::getName); `classic`:
     /// Firestorm's box, which plays its sound and shakes at every notice
     /// (LLFloaterRegionRestarting::updateTime).
     pub fn notice(&mut self, notice: &aurora_net::region_restart::Notice, region: &str, handle: Option<RegionHandle>) -> Vec<Cue> {
@@ -257,7 +256,6 @@ impl Tracker {
             let mut a = Restart {
                 region: name,
                 handle,
-                opensim: notice.opensim,
                 remaining: seconds,
                 total: seconds.max(1.0),
                 phase: Phase::Live,
@@ -279,7 +277,6 @@ impl Tracker {
         } else if let Some(a) = self.alert.as_mut() {
             let from = a.level();
             a.remaining = seconds;
-            a.opensim |= notice.opensim;
             if notice.region.is_some() {
                 a.region = name;
             }
@@ -412,7 +409,6 @@ mod tests {
         Notice {
             seconds,
             region: Some("Aurora Demo".into()),
-            opensim: false,
         }
     }
 
@@ -519,16 +515,14 @@ mod tests {
     }
 
     #[test]
-    fn opensim_notices_name_the_agents_region() {
+    fn a_notice_without_a_name_is_about_the_agents_region() {
         let mut t = Tracker::default();
         let n = Notice {
             seconds: 120,
             region: None,
-            opensim: true,
         };
         t.notice(&n, "Sandbox", Some(1));
-        let a = t.alert.as_ref().expect("alert");
-        assert_eq!((a.region.as_str(), a.opensim), ("Sandbox", true));
+        assert_eq!(t.alert.as_ref().map(|a| a.region.as_str()), Some("Sandbox"));
     }
 
     #[test]

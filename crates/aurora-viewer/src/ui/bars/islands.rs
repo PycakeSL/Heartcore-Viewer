@@ -1285,7 +1285,6 @@ pub(crate) mod tests {
             release_keys: false,
             marketplace: false,
             avatar_welcome: false,
-            linden_home: false,
             destinations: false,
             parcel_landmark: None,
             can_set_home: false,
@@ -1295,9 +1294,7 @@ pub(crate) mod tests {
             region_console: false,
             god_level: 0,
             admin_objects: false,
-            admin_requests: true,
             motd: false,
-            grid_help: None,
             islands: IslandsLook {
                 stretch,
                 rights_text: false,

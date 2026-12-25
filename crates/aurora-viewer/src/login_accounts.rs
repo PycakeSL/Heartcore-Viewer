@@ -56,10 +56,7 @@ impl Account {
     }
 
     pub fn apply(&self, settings: &mut crate::settings::Settings) {
-        settings.grid = grid(&self.uri);
-        if settings.grid == crate::settings::GridChoice::Custom {
-            settings.custom_login_uri = self.uri.clone();
-        }
+        settings.grid = grid(&self.uri).unwrap_or(crate::settings::GridChoice::SecondLife);
         settings.start_location = self.start_location.clone();
         settings.start_region = self.start_region.clone();
     }
@@ -73,23 +70,22 @@ fn last_location() -> String {
     "last".into()
 }
 
-pub fn grid(uri: &str) -> crate::settings::GridChoice {
+/// The grid of a saved account's address; None for one of another grid,
+/// saved by an earlier build or by Aurora.
+pub fn grid(uri: &str) -> Option<crate::settings::GridChoice> {
     use crate::settings::GridChoice;
     match uri.trim() {
-        aurora_net::login::SL_MAIN_GRID => GridChoice::SecondLife,
-        aurora_net::login::SL_BETA_GRID => GridChoice::SecondLifeBeta,
-        _ => GridChoice::Custom,
+        aurora_net::login::SL_MAIN_GRID => Some(GridChoice::SecondLife),
+        aurora_net::login::SL_BETA_GRID => Some(GridChoice::SecondLifeBeta),
+        _ => None,
     }
 }
 
-/// Whether a login is Second Life's: one of the two built-in grids, or a
-/// typed address whose host is Linden Lab's. `grid` knows the built-in
-/// addresses to the letter only, so the same server typed with another
-/// case, port, path or a final `/` is Custom to it; the rules that are
-/// stricter on Second Life (what may be exported, Linden Lab's policy on
-/// third-party viewers, 2.b) must not loosen for a retyped address.
-pub fn second_life(choice: &crate::settings::GridChoice, login_uri: &str) -> bool {
-    *choice != crate::settings::GridChoice::Custom || aurora_net::login::is_linden_login(login_uri)
+/// The accounts the login screen shows: those of other grids stay in the
+/// file, which keeps them, and are never listed.
+fn shown(mut accounts: Vec<Account>) -> Vec<Account> {
+    accounts.retain(|account| grid(&account.uri).is_some());
+    accounts
 }
 
 /// The catalogue, and whether something in it was left out because this
@@ -117,7 +113,7 @@ pub fn load() -> Vec<Account> {
     match read(&catalogue.path) {
         Ok((mut accounts, _)) => {
             catalogue.owed.lock().iter().for_each(|c| c.apply(&mut accounts));
-            accounts
+            shown(accounts)
         }
         Err(error) => {
             log::warn!("account catalogue unreadable: {error}");
@@ -350,7 +346,7 @@ fn queue(what: &'static str, accounts: &mut Vec<Account>, edit: Change) {
     let number = ISSUED.fetch_add(1, Ordering::Relaxed) + 1;
     crate::saves::change(catalogue_path(), move || {
         let answer = match change(edit) {
-            Ok((accounts, _)) => Answer::Saved(accounts),
+            Ok((accounts, _)) => Answer::Saved(shown(accounts)),
             Err(error) => {
                 log::warn!("{what}: {error}");
                 Answer::Failed { reorder }
@@ -423,7 +419,7 @@ pub fn remember_place(account: &Account, place: LastPlace) -> Remembered {
     } else if owed {
         Remembered::Owed
     } else {
-        Remembered::Saved(accounts)
+        Remembered::Saved(shown(accounts))
     }
 }
 
@@ -471,28 +467,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_retyped_linden_address_is_still_second_life() {
-        use crate::settings::GridChoice;
-        assert!(second_life(&GridChoice::SecondLife, aurora_net::login::SL_MAIN_GRID));
-        assert!(second_life(&GridChoice::SecondLifeBeta, aurora_net::login::SL_BETA_GRID));
-        for typed in [
-            "https://login.agni.lindenlab.com/cgi-bin/login.cgi/",
-            "https://LOGIN.AGNI.LINDENLAB.COM/cgi-bin/login.cgi",
-            "https://login.agni.lindenlab.com:443/cgi-bin/login.cgi",
-            " https://login.agni.lindenlab.com/cgi-bin/login.cgi?x ",
-            "https://login.aditi.lindenlab.com/cgi-bin/login.cgi/",
-        ] {
-            assert_eq!(grid(typed), GridChoice::Custom, "{typed}: not a built-in address");
-            assert!(second_life(&GridChoice::Custom, typed), "{typed}: Linden Lab's server all the same");
-        }
-        for other in [
+    fn accounts_of_other_grids_are_kept_aside() {
+        let mut accounts = Vec::new();
+        for uri in [
+            aurora_net::login::SL_MAIN_GRID,
             "https://login.other-grid.example/",
-            "https://other-grid.example/lindenlab.com/login.cgi",
-            "https://lindenlab.com.other-grid.example/",
+            aurora_net::login::SL_BETA_GRID,
             "",
         ] {
-            assert!(!second_life(&GridChoice::Custom, other), "{other}: another grid");
+            let mut account = Account::from_settings(&crate::settings::Settings::default(), true, None);
+            account.uri = uri.into();
+            accounts.push(account);
         }
+        let uris: Vec<String> = shown(accounts).into_iter().map(|account| account.uri).collect();
+        assert_eq!(uris, [aurora_net::login::SL_MAIN_GRID, aurora_net::login::SL_BETA_GRID]);
     }
 
     #[test]

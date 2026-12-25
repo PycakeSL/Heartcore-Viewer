@@ -78,7 +78,6 @@ impl State {
             settings: &mut radar_settings,
             voice: &voice,
             draw_distance: 64.0,
-            second_life: true,
             now: 0.0,
             pics: &pics,
         };

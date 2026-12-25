@@ -104,13 +104,11 @@ fn sides(aspect: Aspect, long: u32, window: (u32, u32)) -> [u32; 2] {
     }
 }
 
-/// The grid's web profile address (LLGridManager::getWebProfileURL):
-/// Second Life's, the beta grid's, or the `web_profile_url` of the login.
-pub fn grid_web_profile(grid: &crate::settings::GridChoice, login_url: &str) -> Option<String> {
+/// The grid's web profile address (LLGridManager::getWebProfileURL).
+pub fn grid_web_profile(grid: crate::settings::GridChoice) -> &'static str {
     match grid {
-        crate::settings::GridChoice::SecondLife => Some("https://my.secondlife.com/".to_owned()),
-        crate::settings::GridChoice::SecondLifeBeta => Some("https://my.secondlife-beta.com/".to_owned()),
-        crate::settings::GridChoice::Custom => Some(login_url.to_owned()).filter(|u| !u.trim().is_empty()),
+        crate::settings::GridChoice::SecondLife => "https://my.secondlife.com/",
+        crate::settings::GridChoice::SecondLifeBeta => "https://my.secondlife-beta.com/",
     }
 }
 

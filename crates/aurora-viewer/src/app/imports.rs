@@ -122,11 +122,6 @@ impl App {
         let expired = self.imports.expire_local_appearances(&mut self.world.objects);
         self.build
             .forget_expired_local_picker_appearances(&expired, &self.imports.local_appearance_targets);
-        self.imports.sound_limit = if self.settings.grid == crate::settings::GridChoice::Custom {
-            60
-        } else {
-            30
-        };
         self.imports.expire_quotes();
         let discarded: Vec<_> = std::mem::take(&mut self.imports.discarded_quotes);
         for token in discarded {

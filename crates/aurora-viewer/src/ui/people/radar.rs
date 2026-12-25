@@ -238,9 +238,6 @@ pub struct RadarData<'a> {
     /// Voice participants: level and speaking.
     pub voice: &'a HashMap<Uuid, (f32, bool)>,
     pub draw_distance: f32,
-    /// Logged in to Second Life (not OpenSim): a double click zooms on an
-    /// avatar at any distance (LLAvatarActions::canZoomIn).
-    pub second_life: bool,
     /// Clock of the radar's sweeps.
     pub now: f64,
     /// Profile pictures the viewer holds.
@@ -344,22 +341,12 @@ pub(super) struct Row {
 /// (FSRadar::zoomAvatar, LLAvatarActions::canZoomIn). A drawn avatar is
 /// followed at once. One known only by its radar position is reached there
 /// and followed once it is drawn (the app waits for it), as the Legacy Viewer
-/// zooms on the radar entry's global position. On Second Life any distance
-/// is reached: the simulator sends what is around the camera, so the avatar
-/// arrives once the camera is there. On OpenSim an avatar beyond the draw
-/// distance is refused (RenderFarClip), as the Legacy Viewer does. Without a
-/// height there is no point to look at: refused on both, where the Legacy
-/// Viewer would look at the 1020 m placeholder height.
-pub(super) fn zoom_on(loaded: bool, range: Option<f32>, draw_distance: f32, second_life: bool) -> Result<(), super::ZoomRefusal> {
-    use super::ZoomRefusal;
-    if loaded {
-        return Ok(());
-    }
-    match range {
-        None => Err(ZoomRefusal::Unplaced),
-        Some(range) if !second_life && range > draw_distance => Err(ZoomRefusal::BeyondDrawDistance { range, draw_distance }),
-        Some(_) => Ok(()),
-    }
+/// zooms on the radar entry's global position, at any distance: the
+/// simulator sends what is around the camera, so the avatar arrives once the
+/// camera is there. Without a height there is no point to look at: refused,
+/// where the Legacy Viewer would look at the 1020 m placeholder height.
+fn can_zoom_on(loaded: bool, range: Option<f32>) -> bool {
+    loaded || range.is_some()
 }
 
 /// Seconds during which more double clicks on the same refused row say
@@ -368,27 +355,21 @@ const ZOOM_REFUSAL_QUIET: f64 = 10.0;
 
 /// The double click of a row, in either look: the camera goes to the avatar,
 /// or the chat says once why it cannot.
-pub(super) fn zoom_from_list(ui: &egui::Ui, st: &mut PeopleUi, row: &Row, data: &RadarData, actions: &mut Vec<PeopleAction>) {
-    match zoom_on(row.loaded, row.range, data.draw_distance, data.second_life) {
-        Ok(()) => {
-            st.zoom_refused = None;
-            context::request(ui.ctx(), CtxAction::ZoomAvatar(row.id));
-        }
-        Err(why) => {
-            let now = ui.input(|i| i.time);
-            if st
-                .zoom_refused
-                .is_some_and(|(id, at)| id == row.id && now - at < ZOOM_REFUSAL_QUIET)
-            {
-                return;
-            }
-            st.zoom_refused = Some((row.id, now));
-            actions.push(PeopleAction::ZoomRefused {
-                name: row.name.clone(),
-                why,
-            });
-        }
+pub(super) fn zoom_from_list(ui: &egui::Ui, st: &mut PeopleUi, row: &Row, actions: &mut Vec<PeopleAction>) {
+    if can_zoom_on(row.loaded, row.range) {
+        st.zoom_refused = None;
+        context::request(ui.ctx(), CtxAction::ZoomAvatar(row.id));
+        return;
     }
+    let now = ui.input(|i| i.time);
+    if st
+        .zoom_refused
+        .is_some_and(|(id, at)| id == row.id && now - at < ZOOM_REFUSAL_QUIET)
+    {
+        return;
+    }
+    st.zoom_refused = Some((row.id, now));
+    actions.push(PeopleAction::ZoomRefused { name: row.name.clone() });
 }
 
 /// Age in days of a profile, when it tells it (also for the age alert).
@@ -621,34 +602,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_double_click_reaches_an_avatar_not_drawn_yet_within_the_draw_distance() {
-        use super::super::ZoomRefusal;
-        for second_life in [false, true] {
-            // drawn: always followed
-            assert_eq!(zoom_on(true, Some(300.0), 160.0, second_life), Ok(()));
-            assert_eq!(zoom_on(true, None, 160.0, second_life), Ok(()));
-            // 120 m, draw distance 160 m, not drawn yet
-            assert_eq!(zoom_on(false, Some(120.0), 160.0, second_life), Ok(()));
-            assert_eq!(zoom_on(false, Some(160.0), 160.0, second_life), Ok(()));
-            // no height: no point to look at
-            assert_eq!(zoom_on(false, None, 160.0, second_life), Err(ZoomRefusal::Unplaced));
-        }
-        // beyond the draw distance: refused on OpenSim only
-        assert_eq!(
-            zoom_on(false, Some(300.0), 160.0, false),
-            Err(ZoomRefusal::BeyondDrawDistance {
-                range: 300.0,
-                draw_distance: 160.0
-            })
-        );
-    }
-
-    #[test]
-    fn a_double_click_reaches_an_avatar_at_any_distance_on_second_life() {
+    fn a_double_click_reaches_an_avatar_at_any_distance_once_its_height_is_known() {
+        // drawn: always followed
+        assert!(can_zoom_on(true, Some(300.0)) && can_zoom_on(true, None));
         // the simulator sends what is around the camera
         // (LLAvatarActions::canZoomIn: "special case for SL")
-        assert_eq!(zoom_on(false, Some(300.0), 160.0, true), Ok(()));
-        assert_eq!(zoom_on(false, Some(4000.0), 64.0, true), Ok(()));
+        assert!(can_zoom_on(false, Some(120.0)) && can_zoom_on(false, Some(4000.0)));
+        // no height: no point to look at
+        assert!(!can_zoom_on(false, None));
     }
 
     fn name_filter_world() -> (World, Radar) {
@@ -707,7 +668,6 @@ mod tests {
             settings: &mut settings,
             voice: &HashMap::new(),
             draw_distance: 96.0,
-            second_life: true,
             now: 0.0,
             pics: &HashMap::new(),
         };
@@ -769,7 +729,6 @@ mod tests {
             settings: &mut settings,
             voice: &HashMap::new(),
             draw_distance: 96.0,
-            second_life: true,
             now: 0.0,
             pics: &HashMap::new(),
         };

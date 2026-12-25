@@ -20,11 +20,8 @@
 //! Help › Grid status: the grid's status feed, read off the frame.
 //!
 //! Port of LLFloaterGridStatus::startGridStatusTimer / getGridStatusRSSCoro
-//! (indra/newview/llfloatergridstatus.cpp, originally LGPL 2.1) and of the
-//! feed's choice in LFSimFeatureHandler::setSupportedFeatures
-//! (lfsimfeaturehandler.cpp): Second Life's Atom feed (GridStatusRSS), an
-//! OpenSim grid's own through its SimulatorFeatures' OpenSimExtras, none
-//! otherwise. The feed is fetched every GridStatusUpdateDelay (60 s) while
+//! (indra/newview/llfloatergridstatus.cpp, originally LGPL 2.1): Second
+//! Life's Atom feed (GridStatusRSS), fetched every GridStatusUpdateDelay (60 s) while
 //! the Grid status command stands on a toolbar (LLToolBarView::hasCommand);
 //! an entry that is new, or whose `updated` changed, after the first
 //! answer flashes that command's button (sItemsMap, flashCommand).
@@ -437,8 +434,7 @@ impl GridStatus {
     /// or changed (after the first answer): the button flashes.
     pub fn poll(&mut self, rt: &tokio::runtime::Handle, feed: Option<&str>, page: Option<&str>, wanted: bool, now: Instant) -> bool {
         if self.feed.as_deref() != feed {
-            // another grid, or a region of an OpenSim grid naming another
-            // feed: what was seen of the old one says nothing of this one
+            // another feed: what was seen of the old one says nothing of this one
             let (tx, rx) = (self.tx.clone(), self.rx.clone());
             let flash = self.flash;
             *self = Self {
@@ -507,16 +503,6 @@ impl GridStatus {
         self.load = Load::Loaded;
         news
     }
-}
-
-/// The feed and the status page of the grid: Second Life's, else what the
-/// region's OpenSimExtras give (`GridStatusRSS`, `GridStatus`).
-pub fn sources(second_life: bool, extras: Option<(&str, &str)>) -> (Option<String>, Option<String>) {
-    if second_life {
-        return (Some(SECOND_LIFE_FEED.into()), Some(SECOND_LIFE_PAGE.into()));
-    }
-    let (feed, page) = extras.unwrap_or_default();
-    (web_link(feed), web_link(page))
 }
 
 #[cfg(test)]

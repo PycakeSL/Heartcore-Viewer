@@ -69,56 +69,17 @@ fn window_size(chrome: Vec2) -> Vec2 {
 /// The `AvatarWelcomePack` default (app_settings/settings.xml).
 const SECOND_LIFE_PAGE: &str = "https://lecs-viewer-web-components.s3.amazonaws.com/v3.0/[GRID_LOWERCASE]/vawp/index.html";
 
-/// The grid the page is asked for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PackGrid<'a> {
-    /// Second Life's main grid (grid id "Agni").
-    SecondLife,
-    /// Second Life's beta grid (grid id "Aditi").
-    SecondLifeBeta,
-    /// Another grid: the page it names, the region's first. `region` is
-    /// `None` when the region does not give the key at all: then (and only
-    /// then) the login response's page counts, as in
-    /// LFSimFeatureHandler::setSupportedFeatures.
-    OpenSim {
-        region: Option<&'a str>,
-        login: &'a str,
-        /// The grid's id ([GRID_LOWERCASE]): its saved nickname.
-        id: &'a str,
-    },
-}
-
-/// The welcome pack page of `grid`, None on a grid without one (or with an
-/// address that is not a web page). [GRID_LOWERCASE], [GRID] and [LANGUAGE]
-/// are filled as LLWeb::expandURLSubstitutions does ([GRID] is
-/// "secondlife.com" on every grid but Linden Lab's staging one);
-/// [SESSION_ID] is left empty: the session never goes to the page's site.
-/// Spaces and backslashes are escaped (LLWeb::escapeURL).
-pub fn pack_url(grid: PackGrid, language: &str) -> Option<String> {
-    let (template, id) = match grid {
-        PackGrid::SecondLife => (SECOND_LIFE_PAGE, "agni"),
-        PackGrid::SecondLifeBeta => (SECOND_LIFE_PAGE, "aditi"),
-        PackGrid::OpenSim { region, login, id } => {
-            let template = region.unwrap_or(login).trim();
-            if template.is_empty() {
-                return None;
-            }
-            (template, id)
-        }
-    };
-    let url = template
-        .replace("[GRID_LOWERCASE]", &id.to_lowercase())
-        .replace("[GRID]", "secondlife.com")
-        .replace("[LANGUAGE]", language)
-        .replace("[SESSION_ID]", "")
-        .replace(' ', "%20")
-        .replace('\\', "%5C");
-    is_web_page(&url).then_some(url)
-}
-
-/// An http or https address with a host.
-fn is_web_page(url: &str) -> bool {
-    reqwest::Url::parse(url).is_ok_and(|u| matches!(u.scheme(), "http" | "https") && u.host_str().is_some_and(|h| !h.is_empty()))
+/// The welcome pack page of `grid`: [GRID_LOWERCASE] is the grid's id
+/// (LLWeb::expandURLSubstitutions).
+pub fn pack_url(grid: crate::settings::GridChoice) -> String {
+    use crate::settings::GridChoice;
+    SECOND_LIFE_PAGE.replace(
+        "[GRID_LOWERCASE]",
+        match grid {
+            GridChoice::SecondLife => "agni",
+            GridChoice::SecondLifeBeta => "aditi",
+        },
+    )
 }
 
 /// Where the window's browser looks and with what.
@@ -133,8 +94,7 @@ pub struct PackWeb<'a> {
 #[derive(Default)]
 pub struct AvatarWelcomeUi {
     web: WebView,
-    /// The page the running browser was sent to (the grid's page can change
-    /// after a Hypergrid teleport: handleUrlChanged).
+    /// The page the running browser was sent to (handleUrlChanged).
     loaded: String,
     /// What the window adds around the web view, as last measured.
     chrome: Option<Vec2>,
@@ -197,7 +157,7 @@ impl AvatarWelcomeUi {
     /// Draws the page; returns the web view's size (None: no page).
     fn contents(&mut self, ui: &mut egui::Ui, p: &Palette, env: &PackWeb) -> Option<Vec2> {
         let Some(url) = env.url else {
-            // the page is gone (a Hypergrid region): stop the browser so that
+            // the page is gone (a logout): stop the browser so that
             // no focus or key stays with a page that is not drawn
             if self.web.running() || self.web.focused || !self.loaded.is_empty() {
                 self.web.close();
@@ -232,48 +192,13 @@ mod tests {
     #[test]
     fn second_life_pages_follow_the_grid_id() {
         assert_eq!(
-            pack_url(PackGrid::SecondLife, "fr").as_deref(),
-            Some("https://lecs-viewer-web-components.s3.amazonaws.com/v3.0/agni/vawp/index.html")
+            pack_url(crate::settings::GridChoice::SecondLife),
+            "https://lecs-viewer-web-components.s3.amazonaws.com/v3.0/agni/vawp/index.html"
         );
         assert_eq!(
-            pack_url(PackGrid::SecondLifeBeta, "en").as_deref(),
-            Some("https://lecs-viewer-web-components.s3.amazonaws.com/v3.0/aditi/vawp/index.html")
+            pack_url(crate::settings::GridChoice::SecondLifeBeta),
+            "https://lecs-viewer-web-components.s3.amazonaws.com/v3.0/aditi/vawp/index.html"
         );
-    }
-
-    #[test]
-    fn another_grid_names_its_own_page_or_has_none() {
-        let grid = |region: &'static str, login| PackGrid::OpenSim {
-            region: Some(region).filter(|r| *r != "<absent>"),
-            login,
-            id: "MyGrid",
-        };
-        // the region's first, then the login response's
-        assert_eq!(
-            pack_url(grid(" https://r.example/[GRID_LOWERCASE]/[LANGUAGE] ", "https://l.example/"), "ja").as_deref(),
-            Some("https://r.example/mygrid/ja")
-        );
-        assert_eq!(
-            pack_url(grid("<absent>", "https://l.example/p?x=a b"), "en").as_deref(),
-            Some("https://l.example/p?x=a%20b")
-        );
-        // the region's key given empty: no welcome pack, whatever the login says
-        assert_eq!(pack_url(grid("", "https://l.example/"), "en"), None);
-        // none named, or not a web page: no welcome pack
-        assert_eq!(pack_url(grid("<absent>", ""), "en"), None);
-        assert_eq!(pack_url(grid("javascript:alert(1)", ""), "en"), None);
-        assert_eq!(pack_url(grid("file:///c:/pack.html", ""), "en"), None);
-        assert_eq!(pack_url(grid("https://", ""), "en"), None);
-    }
-
-    #[test]
-    fn the_session_never_goes_into_the_address() {
-        let grid = PackGrid::OpenSim {
-            region: Some("https://g.example/?sid=[SESSION_ID]&grid=[GRID]"),
-            login: "",
-            id: "",
-        };
-        assert_eq!(pack_url(grid, "en").as_deref(), Some("https://g.example/?sid=&grid=secondlife.com"));
     }
 
     #[test]

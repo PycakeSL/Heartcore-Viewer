@@ -161,19 +161,16 @@ impl App {
                 j2c,
             });
         }
-        let grid = match self.settings.grid {
-            crate::settings::GridChoice::SecondLife | crate::settings::GridChoice::SecondLifeBeta => "Second Life".to_owned(),
-            _ => crate::world::chat_log::grid_name(&self.settings.grid, &self.settings.custom_login_uri, self.demo),
-        };
+        let grid = "Second Life";
         let mut actions = Vec::new();
         if self.demo {
-            actions = self.report_abuse_demo(&grid);
+            actions = self.report_abuse_demo(grid);
         }
         if !self.report_abuse.open && self.report_abuse.notice.is_none() && self.report_abuse.thanks.is_none() {
             return;
         }
         self.report_abuse.refresh_names(&mut self.world);
-        actions.extend(self.report_abuse.show(ctx, p, &mut self.world, &grid));
+        actions.extend(self.report_abuse.show(ctx, p, &mut self.world, grid));
         for action in actions {
             match action {
                 ReportAction::Pick => {

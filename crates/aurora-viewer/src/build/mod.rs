@@ -161,17 +161,11 @@ const UNLIMITED_PLACEMENT_RAY: f32 = 129.0;
 pub const MIN_PRIM_SCALE: f32 = 0.01;
 pub const MAX_PRIM_SCALE: f32 = 64.0;
 /// The highest place of an object, LLWorld::getRegionMaxHeight (llmath/xform.h
-/// SL_MAX_OBJECT_Z, and OS_MAX_OBJECT_Z on an OpenSim grid). The Second Life
-/// viewer and Alchemy keep 4096 m everywhere; Firestorm's limit follows the
-/// grid, since OpenSim takes objects up to 10,000 m (#6079).
-/// `World::max_object_height` gives the one that applies.
+/// SL_MAX_OBJECT_Z).
 pub const MAX_OBJECT_Z: f32 = 4096.0;
-pub const OPENSIM_MAX_OBJECT_Z: f32 = 10_000.0;
 
-/// The sizes a prim may take on the agent's region: OpenSim regions may set
-/// their own in OpenSimExtras (MinPrimScale, MaxPrimScale, which
-/// LFSimFeatureHandler hands to LLWorld::setRegionMin/MaxPrimScale for
-/// LLManipScale), else Second Life's.
+/// The sizes a prim may take (LLWorld::getRegionMinPrimScale and
+/// getRegionMaxPrimScale, for LLManipScale).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PrimLimits {
     pub min: f32,
@@ -188,17 +182,6 @@ impl Default for PrimLimits {
 }
 
 impl PrimLimits {
-    pub fn from_extras(extras: Option<&aurora_net::OpenSimExtras>) -> Self {
-        let usual = Self::default();
-        let Some(e) = extras else { return usual };
-        let limits = PrimLimits {
-            min: e.min_prim_scale.unwrap_or(usual.min),
-            max: e.max_prim_scale.unwrap_or(usual.max),
-        };
-        // a region contradicting itself keeps the usual limits
-        if limits.min <= limits.max { limits } else { usual }
-    }
-
     pub fn clamp(self, v: f32) -> f32 {
         v.clamp(self.min, self.max)
     }
@@ -890,37 +873,6 @@ impl PendingTake {
 }
 
 #[cfg(test)]
-mod prim_limit_tests {
-    use super::PrimLimits;
-    use glam::Vec3;
-
-    #[test]
-    fn opensim_regions_widen_or_narrow_the_prim_sizes() {
-        assert_eq!(PrimLimits::from_extras(None), PrimLimits::default());
-        let big = aurora_net::OpenSimExtras {
-            max_prim_scale: Some(256.0),
-            min_prim_scale: Some(0.001),
-            ..Default::default()
-        };
-        let limits = PrimLimits::from_extras(Some(&big));
-        assert_eq!(limits.clamp3(Vec3::new(0.0005, 100.0, 300.0)), Vec3::new(0.001, 100.0, 256.0));
-        // only one side given: the other stays Second Life's
-        let only_max = aurora_net::OpenSimExtras {
-            max_prim_scale: Some(128.0),
-            ..Default::default()
-        };
-        assert_eq!(PrimLimits::from_extras(Some(&only_max)).min, 0.01);
-        // a region contradicting itself keeps the usual limits
-        let broken = aurora_net::OpenSimExtras {
-            min_prim_scale: Some(10.0),
-            max_prim_scale: Some(1.0),
-            ..Default::default()
-        };
-        assert_eq!(PrimLimits::from_extras(Some(&broken)), PrimLimits::default());
-    }
-}
-
-#[cfg(test)]
 mod hud_tests {
     use super::*;
 
@@ -1293,10 +1245,6 @@ pub(crate) fn rekey_map<V>(map: &mut HashMap<ObjKey, V>, pairs: &[(ObjKey, ObjKe
 pub struct BuildTool {
     /// Capability of the active renderer, including after device recovery.
     pub wireframe_supported: bool,
-    /// The asset ids our inventory lets be exported, for Build › General's
-    /// Export box, with the inventory generation and agent they were read
-    /// for: rebuilt when the inventory changes, never walked each frame.
-    pub(crate) export_assets: Option<(u64, Uuid, HashSet<Uuid>)>,
     wheel_selection: cycle::Wheel,
     /// Faces last inspected and their mode (object -> one bit per face shown
     /// in Blinn-Phong); object display choices live in the world.
@@ -1414,8 +1362,8 @@ pub struct BuildTool {
     pub shape_capture: bool,
     /// The Objects default permissions a new prim is given itself
     /// (FSCommon::applyDefaultBuildPreferences): while the region was not
-    /// told them this session (LLFloaterPermsDefault::getCapSent), and on
-    /// OpenSim always. None once Second Life has them. Set by the app.
+    /// told them this session (LLFloaterPermsDefault::getCapSent).
+    /// None once Second Life has them. Set by the app.
     pub default_object_perms: Option<crate::creation_permissions::Rights>,
     /// A post of them succeeded this session (sCapSent): a later failure
     /// is told (the DefaultObjectPermissions alert).
@@ -1484,7 +1432,6 @@ impl Default for BuildTool {
     fn default() -> Self {
         BuildTool {
             wireframe_supported: true,
-            export_assets: None,
             wheel_selection: cycle::Wheel::default(),
             material_preview_faces: HashMap::new(),
             material_preview_mode: None,
@@ -3725,7 +3672,7 @@ impl BuildTool {
             let Some((shape, rotation, own_size)) = s.create_volume() else {
                 return;
             };
-            let scale = world.prim_limits().clamp3(own_size.unwrap_or(Vec3::from_array(s.new_prim_size)));
+            let scale = crate::build::PrimLimits::default().clamp3(own_size.unwrap_or(Vec3::from_array(s.new_prim_size)));
             let hit = self
                 .creation_hit
                 .take()
@@ -4115,7 +4062,7 @@ impl BuildTool {
             ),
             None => (new_world_pos - off, new_world_rot.normalize()),
         };
-        let limits = world.prim_limits();
+        let limits = crate::build::PrimLimits::default();
         let scale = size.map(|v| limits.clamp3(v));
         if let Some(o) = world.objects.get_mut(idx) {
             o.position = local_pos;

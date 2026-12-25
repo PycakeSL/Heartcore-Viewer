@@ -318,7 +318,7 @@ fn build(categories: &[Category], key: Key, filter: &str, visited: &HashSet<Stri
 /// The guide's link of `place`, read as the web view reads it.
 fn teleport(ctx: &egui::Context, place: &Place) {
     if let Some(link) = crate::slurl::place_link(&place.teleport_link()) {
-        request(ctx, CtxAction::TeleportToPlace(link.location.target(), link.location.pos));
+        request(ctx, CtxAction::TeleportToPlace(link.location.region.clone(), link.location.pos));
     }
 }
 

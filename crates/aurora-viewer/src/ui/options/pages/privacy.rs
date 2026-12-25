@@ -40,17 +40,6 @@ pub struct Account {
     pub info: Option<UserInfo>,
     /// Our profile's "show in search" flag, None until it comes.
     pub show_in_search: Option<bool>,
-    /// Second Life keeps the e-mail of offline IMs on its web page.
-    pub second_life: bool,
-}
-
-/// setPersonalInfo: the address in the label, cut at 30 characters.
-fn shown_email(email: &str) -> String {
-    if email.chars().count() > 30 {
-        format!("{}...", email.chars().take(30).collect::<String>())
-    } else {
-        email.to_owned()
-    }
 }
 
 /// The settings the grid keeps; before login, a line says so
@@ -99,44 +88,27 @@ fn account_group(cx: &mut Cx) {
                 false
             },
         );
-        if account.second_life {
-            // the setting lives on the account's web page
-            cx.link_as("privacy.offline_im_email").row(
-                tr!("ui-options-offline-im-email"),
-                tr!("ui-options-offline-im-email-web-hint"),
-                &Nothing,
-                |ui, _| {
-                    if widgets::action_button(
-                        ui,
-                        &p,
-                        "external-link",
-                        tr!("ui-options-offline-im-email-open"),
-                        widgets::ActionKind::Flat,
-                        egui::Vec2::new(0.0, 24.0),
-                    )
-                    .clicked()
-                    {
-                        ui.ctx().open_url(egui::OpenUrl::new_tab(SECOND_LIFE_EMAIL_SETTINGS));
-                    }
-                    false
-                },
-            );
-        } else {
-            let mut email = info.as_ref().is_some_and(|i| i.im_via_email);
-            let address = info.as_ref().map(|i| shown_email(&i.email)).unwrap_or_default();
-            let known = info.is_some();
-            cx.link_as("privacy.offline_im_email").row_with(
-                &tr!("ui-options-offline-im-email-to", email = address),
-                tr!("ui-options-offline-im-email-hint"),
-                &Nothing,
-                |ui, _, _, r| {
-                    if ui.add_enabled_ui(known, |ui| toggle(ui, &p, &mut email)).inner {
-                        r.account = Some(Change::ImViaEmail(email));
-                    }
-                    false
-                },
-            );
-        }
+        // the setting lives on the account's web page
+        cx.link_as("privacy.offline_im_email").row(
+            tr!("ui-options-offline-im-email"),
+            tr!("ui-options-offline-im-email-web-hint"),
+            &Nothing,
+            |ui, _| {
+                if widgets::action_button(
+                    ui,
+                    &p,
+                    "external-link",
+                    tr!("ui-options-offline-im-email-open"),
+                    widgets::ActionKind::Flat,
+                    egui::Vec2::new(0.0, 24.0),
+                )
+                .clicked()
+                {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(SECOND_LIFE_EMAIL_SETTINGS));
+                }
+                false
+            },
+        );
     });
 }
 
@@ -290,16 +262,4 @@ pub(super) fn page(cx: &mut Cx) {
             );
         }
     });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_long_address_is_cut_like_the_legacy_viewer() {
-        assert_eq!(shown_email("resident@example.com"), "resident@example.com");
-        let long = "a.very.long.resident.name@example-provider.com";
-        assert_eq!(shown_email(long), "a.very.long.resident.name@exam...");
-    }
 }

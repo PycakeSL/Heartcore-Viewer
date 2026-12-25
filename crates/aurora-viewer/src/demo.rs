@@ -2665,39 +2665,15 @@ pub fn lure_scene() -> Option<LureScene> {
     }
 }
 
-/// `AURORA_DEMO_TELEPORT_FAILED=<reason>[,hypergrid]`: every teleport is
-/// refused with that reason (a code of teleport_strings.xml or a simulator's
-/// text), as a region's TeleportFailed; `,hypergrid` puts the agent on
-/// another OpenSim grid for the explanation line. `empty` sends an empty
-/// reason, as OpenSim's EntityTransferModule does.
-pub fn teleport_failure() -> Option<(String, bool)> {
+/// `AURORA_DEMO_TELEPORT_FAILED=<reason>`: every teleport is refused with
+/// that reason (a code of teleport_strings.xml or a simulator's text), as a
+/// region's TeleportFailed. `empty` sends an empty reason.
+pub fn teleport_failure() -> Option<String> {
     let value = std::env::var("AURORA_DEMO_TELEPORT_FAILED").ok()?;
-    teleport_failure_value(&value)
-}
-
-fn teleport_failure_value(value: &str) -> Option<(String, bool)> {
-    let value = value.trim();
-    let (reason, hypergrid) = match value.rsplit_once(',') {
-        Some((reason, "hypergrid")) => (reason.trim(), true),
-        _ => (value, false),
-    };
-    match reason {
+    match value.trim() {
         "" => None,
-        "empty" => Some((String::new(), hypergrid)),
-        _ => Some((reason.to_owned(), hypergrid)),
-    }
-}
-
-#[cfg(test)]
-mod teleport_failure_tests {
-    #[test]
-    fn the_demo_teleport_failure_reads_its_reason_and_hypergrid() {
-        use super::teleport_failure_value as read;
-        assert_eq!(read("no_host"), Some(("no_host".into(), false)));
-        assert_eq!(read("Unauthorized,hypergrid"), Some(("Unauthorized".into(), true)));
-        assert_eq!(read("empty"), Some((String::new(), false)));
-        assert_eq!(read("empty,hypergrid"), Some((String::new(), true)));
-        assert_eq!(read("  "), None);
+        "empty" => Some(String::new()),
+        reason => Some(reason.to_owned()),
     }
 }
 
@@ -5578,7 +5554,6 @@ fn caps() -> std::collections::HashMap<String, String> {
         .into_iter()
         .chain(sim_extras::caps())
         .chain(crate::build::demo_sim::caps())
-        .chain(region::open_settings_caps())
         .chain(chatlog::service_caps())
         .collect();
     if crate::world::inventory::demo::big().is_some_and(|big| big.fetch) {
@@ -5662,7 +5637,6 @@ pub fn events() -> Vec<NetEvent> {
         })),
     ];
     ev.extend(group::simulator_features());
-    ev.extend(region::open_settings_event(HANDLE));
     // parcel overlay (mini-map property lines): four parcels split at
     // x = y = 128 m and a for-sale lot in the south-east corner
     let mut cells = vec![1u8; 64 * 64];

@@ -1021,8 +1021,6 @@ pub enum SearchGrid {
     /// Another Second Life grid (the beta grid): Firestorm's [GRID] still
     /// gives "secondlife.com" for it, which is the main grid's site.
     Beta,
-    /// Not a Second Life grid: no search page.
-    Other,
 }
 
 /// The search page of the web tab and how it is opened.
@@ -1035,7 +1033,7 @@ pub struct WebHome {
     pub identified: bool,
 }
 
-/// The search page of `grid`, None when it has none. The session only
+/// The search page of `grid`. The session only
 /// identifies the agent to the search site of the grid it was opened on: on
 /// the main grid the page is opened with it, as Firestorm does; on the beta
 /// grid the address derived is still the main grid's site, so the page is
@@ -1043,17 +1041,14 @@ pub struct WebHome {
 /// by the human: Firestorm sends the beta session id (and gives the beta
 /// OpenID cookie to the browser) to search.secondlife.com. `query` is the
 /// text of Aurora's field (the Legacy tab opens the page without one).
-pub fn web_home(grid: SearchGrid, query: &str, access: search::AgentAccess, language: &str, session: Option<Uuid>) -> Option<WebHome> {
+pub fn web_home(grid: SearchGrid, query: &str, access: search::AgentAccess, language: &str, session: Option<Uuid>) -> WebHome {
     // LLWeb::expandURLSubstitutions: [GRID] is "secondlife.com" for every
     // grid but Linden Lab's staging one
-    let domain = match grid {
-        SearchGrid::Main | SearchGrid::Beta => "secondlife.com",
-        SearchGrid::Other => return None,
-    };
+    let domain = "secondlife.com";
     let session = session.filter(|_| grid == SearchGrid::Main);
     let url = web_url(domain, query, access, language, session);
     let identified = session.is_some_and(|id| url.contains(&id.to_string()));
-    Some(WebHome { url, identified })
+    WebHome { url, identified }
 }
 
 /// Whether `url` is a page of the grid's search site: https, and the host
@@ -1568,22 +1563,20 @@ mod tests {
     fn the_session_stays_on_the_grid_it_was_opened_on() {
         let session = Uuid::from_u128(0x5E55_1011_0000_4000_8000_0000_0000_00A1);
         // main grid: as Firestorm, the page is opened with the session
-        let main = web_home(SearchGrid::Main, "", ACCESS, "fr", Some(session)).expect("search page");
+        let main = web_home(SearchGrid::Main, "", ACCESS, "fr", Some(session));
         assert!(main.identified);
         assert_eq!(main.url, web_url("secondlife.com", "", ACCESS, "fr", Some(session)));
         assert!(main.url.contains(&format!("&sid={session}&")));
         // beta grid: the same site, but neither sid nor cookie
-        let beta = web_home(SearchGrid::Beta, "", ACCESS, "fr", Some(session)).expect("search page");
+        let beta = web_home(SearchGrid::Beta, "", ACCESS, "fr", Some(session));
         assert!(!beta.identified, "the browser gets no OpenID cookie");
         assert_eq!(beta.url, web_url("secondlife.com", "", ACCESS, "fr", None));
         assert!(!beta.url.contains("sid") && !beta.url.contains(&session.to_string()));
         // without a session the main grid's page is anonymous too
-        let none = web_home(SearchGrid::Main, "", ACCESS, "fr", None).expect("search page");
+        let none = web_home(SearchGrid::Main, "", ACCESS, "fr", None);
         assert!(!none.identified && !none.url.contains("sid"));
-        // any other grid: no page, as before
-        assert_eq!(web_home(SearchGrid::Other, "", ACCESS, "fr", Some(session)), None);
         // the text of Aurora's field goes to the page, escaped
-        let asked = web_home(SearchGrid::Main, "lune rousse", ACCESS, "fr", None).expect("search page");
+        let asked = web_home(SearchGrid::Main, "lune rousse", ACCESS, "fr", None);
         assert!(asked.url.contains("query_term=lune%20rousse&"), "{}", asked.url);
     }
 

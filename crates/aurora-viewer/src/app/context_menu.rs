@@ -1159,14 +1159,9 @@ impl App {
                 }
             }
             CtxAction::ShowPlaceInfo(region, pos) => {
-                if let Some(region) = self.grid_region(&region) {
-                    self.show_place_profile(crate::world::place_details::Source::Link { region, pos });
-                }
+                self.show_place_profile(crate::world::place_details::Source::Link { region, pos });
             }
             CtxAction::ShowPlace(region, pos) => {
-                let Some(region) = self.grid_region(&region) else {
-                    return;
-                };
                 // LLWorldMapHandler::handle: trackURL, then the map opens
                 // centred on the place ("center")
                 self.world.map.show_region(&region, pos);

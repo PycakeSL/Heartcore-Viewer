@@ -488,11 +488,23 @@ impl Default for HoverTips {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+/// Second Life's main grid, or its beta grid (Aditi).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub enum GridChoice {
+    // (a file saved when other grids could be chosen)
+    #[serde(alias = "Custom")]
     SecondLife,
     SecondLifeBeta,
-    Custom,
+}
+
+impl GridChoice {
+    /// The address of the grid's login server.
+    pub fn login_uri(self) -> &'static str {
+        match self {
+            GridChoice::SecondLife => aurora_net::login::SL_MAIN_GRID,
+            GridChoice::SecondLifeBeta => aurora_net::login::SL_BETA_GRID,
+        }
+    }
 }
 
 /// Debug overlays (the Dev Toolbox's toggles), not saved: they reset at each launch.
@@ -768,9 +780,6 @@ pub struct Settings {
     /// store; Firestorm "Remember password"). Off by default.
     pub remember_password: bool,
     pub grid: GridChoice,
-    pub custom_login_uri: String,
-    /// Saved grid metadata, independent of the account catalogue.
-    pub grids: Vec<crate::grids::Grid>,
     /// The login servers (`aurora_net::login::unencrypted_server`) the user
     /// agreed to log in to over plain http, asked once each. "Reset
     /// everything" forgets them: the question comes back.
@@ -981,11 +990,6 @@ pub struct Settings {
     /// box "Do not show again" of the confirmation turns it off). Firestorm
     /// keeps one "ignore" per notification: one setting here for the three.
     pub confirm_teleports: bool,
-    /// Ask before a Hypergrid teleport that leaves worn items behind: with
-    /// OpenSim's suitcase, another grid loads only what is in My Suitcase
-    /// (`world::suitcase`). Not a Legacy Viewer setting; its box "Do not
-    /// show again" turns it off.
-    pub warn_hypergrid_suitcase: bool,
     /// SettingsMakeNoTrans is asked (its "ignore" box turns it off; shown
     /// by default like the notification).
     pub confirm_no_transfer_settings: bool,
@@ -2596,8 +2600,6 @@ impl Default for Settings {
             debug_settings_changed_only: false,
             debug_settings_warning_ignored: false,
             grid: GridChoice::SecondLife,
-            custom_login_uri: "http://127.0.0.1:9000/".into(),
-            grids: Vec::new(),
             unencrypted_logins: Vec::new(),
             start_location: "last".into(),
             start_region: String::new(),
@@ -2671,7 +2673,6 @@ impl Default for Settings {
             stage_light: false,
             tp_history_zone: HistoryZone::Slt,
             confirm_teleports: true,
-            warn_hypergrid_suitcase: true,
             confirm_no_transfer_settings: true,
             confirm_object_bonus: true,
             confirm_return_to_owner: true,
@@ -3509,7 +3510,6 @@ impl Settings {
         {
             self.graphics_saved_active = None;
         }
-        self.grids.retain_mut(|grid| grid.validate().is_ok());
         if let Some(on) = self.former_chat_timestamps.take() {
             self.chat_timestamps_nearby = on;
             self.chat_timestamps_im = on;
@@ -4203,8 +4203,6 @@ impl Settings {
             remember_username: old.remember_username,
             last_login: old.last_login,
             grid: old.grid,
-            custom_login_uri: old.custom_login_uri,
-            grids: old.grids,
             start_location: old.start_location,
             start_region: old.start_region,
             window_width: old.window_width,
@@ -4417,11 +4415,7 @@ impl Settings {
     }
 
     pub fn login_uri(&self) -> String {
-        match self.grid {
-            GridChoice::SecondLife => aurora_net::login::SL_MAIN_GRID.into(),
-            GridChoice::SecondLifeBeta => aurora_net::login::SL_BETA_GRID.into(),
-            GridChoice::Custom => self.custom_login_uri.trim().to_owned(),
-        }
+        self.grid.login_uri().to_owned()
     }
 
     /// The account the login fields name, as `login_accounts::Account::key`

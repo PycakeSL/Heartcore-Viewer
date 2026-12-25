@@ -84,9 +84,6 @@ pub const REQUESTED_CAPS: &[&str] = &[
     // the General panel's "Apply", the estate lists, the Estate panel's
     // "Apply", the region's experiences and its restart schedule
     "DispatchRegionInfo",
-    // the "Region settings" tab of Aurora-Sim based grids
-    // (LLPanelRegionOpenSettingsInfo, buildCapabilityNames)
-    "DispatchOpenRegionSettings",
     "EnvironmentSettings",
     "EstateAccess",
     "EstateChangeInfo",
@@ -114,13 +111,10 @@ pub const REQUESTED_CAPS: &[&str] = &[
     "IsExperienceAdmin",
     "IsExperienceContributor", // asked like the Second Life viewer, unused yet
     "UpdateExperience",
-    "GetMesh",
-    "GetMesh2",
     "GetMetadata",
     // build floater: land impact, object weights, physics shape costs
     "GetObjectCost",
     "GetObjectPhysicsData",
-    "GetTexture",
     // the group profile (llviewerregion.cpp buildCapabilityNames): the ban
     // list (LLGroupMgr::sendGroupBanRequest), the experiences a group owns
     // (LLExperienceCache::getGroupExperiences), the member list
@@ -212,8 +206,7 @@ pub const REQUESTED_CAPS: &[&str] = &[
     "TextureStats",              // asked like the Second Life viewer, unused yet
     "UntrustedSimulatorMessage", // asked like the Second Life viewer, unused yet
     "UpdateAvatarAppearance",
-    // our own bakes, where the region does not bake (OpenSim)
-    "UploadBakedTexture",
+    "UploadBakedTexture",      // asked like the Second Life viewer, unused yet
     "UploadAgentProfileImage", // asked like the Second Life viewer, unused yet
     // the maturity preference (LLAgent::sendMaturityPreferenceToServer)
     "UpdateAgentInformation",
@@ -232,12 +225,6 @@ pub const REQUESTED_CAPS: &[&str] = &[
     // Preferences › Privacy: online visibility, offline IMs by e-mail
     // (LLAgent::sendAgentUserInfoRequest / sendAgentUpdateUserInfo)
     "UserInfo",
-    // OpenSim's flag for PBR terrain, not a capability: only a viewer that
-    // asks for it gets the region's terrain materials (TerrainPBR1-4) in
-    // RegionHandshake's TerrainDetail0-3, the others get the legacy terrain
-    // textures. Firestorm asks for it on every grid; Aurora only off Second
-    // Life (OFF_SECOND_LIFE_CAPS).
-    "VETPBR",
     "ViewerAsset",
     "ViewerBenefits",     // asked like the Second Life viewer, unused yet
     "ViewerMetrics",      // asked like the Second Life viewer, unused yet
@@ -245,25 +232,6 @@ pub const REQUESTED_CAPS: &[&str] = &[
     "ViewerStats",
     "VoiceSignalingRequest",
 ];
-
-/// Names of `REQUESTED_CAPS` the Second Life viewer does not ask for, asked
-/// only on other grids (#5969): `GetTexture`, `GetMesh` and `GetMesh2`,
-/// which Second Life retired for `ViewerAsset`; `VETPBR` (OpenSim's PBR
-/// terrain flag) and `DispatchOpenRegionSettings` (Aurora-Sim's region
-/// settings). All five come from Firestorm's list, which asks for them on
-/// every grid. On Second Life the seed request
-/// carries the Second Life viewer's list exactly
-/// (LLViewerRegionImpl::buildCapabilityNames).
-pub const OFF_SECOND_LIFE_CAPS: &[&str] = &["DispatchOpenRegionSettings", "GetMesh", "GetMesh2", "GetTexture", "VETPBR"];
-
-/// The capability names posted to a region's seed: `REQUESTED_CAPS`, less
-/// `OFF_SECOND_LIFE_CAPS` on Second Life.
-pub fn requested_caps(second_life: bool) -> impl Iterator<Item = &'static str> {
-    REQUESTED_CAPS
-        .iter()
-        .copied()
-        .filter(move |cap| !second_life || !OFF_SECOND_LIFE_CAPS.contains(cap))
-}
 
 /// LLAgentLanguage::update: exact LLSD fields and boolean visibility.
 pub fn agent_language_body(language: &str, public: bool) -> Llsd {
@@ -367,7 +335,6 @@ mod language_tests {
     fn the_region_estate_capabilities_are_requested() {
         for cap in [
             "DispatchRegionInfo",
-            "DispatchOpenRegionSettings",
             "EstateAccess",
             "EstateChangeInfo",
             "RegionExperiences",
@@ -539,29 +506,14 @@ mod language_tests {
         }
     }
 
+    /// #5969: only what the Second Life viewer asks for. A new name Heartcore
+    /// alone would ask for fails here.
     #[test]
-    fn opensim_pbr_terrain_is_asked_for() {
-        // OpenSim sends PBR terrain materials only to viewers asking for it
-        assert!(REQUESTED_CAPS.contains(&"VETPBR"));
-        assert!(requested_caps(false).any(|cap| cap == "VETPBR"));
-    }
-
-    /// #5969: on Second Life, only what the Second Life viewer asks for;
-    /// elsewhere, everything.
-    #[test]
-    fn the_names_the_second_life_viewer_does_not_ask_for_go_only_to_other_grids() {
-        for cap in OFF_SECOND_LIFE_CAPS {
-            assert!(REQUESTED_CAPS.contains(cap), "{cap}");
-            assert!(!requested_caps(true).any(|c| c == *cap), "{cap}");
-            assert!(requested_caps(false).any(|c| c == *cap), "{cap}");
-        }
-        assert_eq!(requested_caps(false).count(), REQUESTED_CAPS.len());
-        // exactly the Second Life viewer's list: a new name Aurora alone asks
-        // for goes into OFF_SECOND_LIFE_CAPS, or this fails
-        let second_life: std::collections::HashSet<_> = requested_caps(true).collect();
+    fn nothing_the_second_life_viewer_does_not_ask_for_is_requested() {
+        let requested: std::collections::HashSet<_> = REQUESTED_CAPS.iter().copied().collect();
         let reference: std::collections::HashSet<_> = SECOND_LIFE_VIEWER.iter().copied().collect();
-        assert_eq!(second_life, reference);
-        assert_eq!(requested_caps(true).count(), SECOND_LIFE_VIEWER.len());
+        assert_eq!(requested, reference);
+        assert_eq!(REQUESTED_CAPS.len(), SECOND_LIFE_VIEWER.len());
     }
 
     #[test]
@@ -747,17 +699,16 @@ fn jittered(wait: Duration) -> Duration {
 }
 
 /// POST the list of wanted capabilities to the seed and return the map
-/// (`requested_caps`: `second_life`, the login is Linden Lab's).
+/// (`REQUESTED_CAPS`).
 /// `still_wanted` is asked before each new attempt: the session ended, or
 /// the region has another seed by now.
 pub async fn resolve_seed(
     http: &reqwest::Client,
     seed: &str,
-    second_life: bool,
     retry: SeedRetry,
     still_wanted: impl Fn() -> bool,
 ) -> Result<HashMap<String, String>, CapsError> {
-    let req = Llsd::Array(requested_caps(second_life).map(Llsd::from).collect());
+    let req = Llsd::Array(REQUESTED_CAPS.iter().copied().map(Llsd::from).collect());
     // The seed itself may omit the scheme. libcurl would still POST it.
     let seed = crate::curl_url::ensure_scheme(seed);
     let mut last_err = CapsError::Status(0);
@@ -1453,7 +1404,7 @@ mod tests {
             .timeout(Duration::from_secs(5))
             .build()
             .expect("HTTP client");
-        let resolved = resolve_seed(&http, &seed, false, SeedRetry::FIRESTORM, || true)
+        let resolved = resolve_seed(&http, &seed, SeedRetry::FIRESTORM, || true)
             .await
             .expect("seed response");
         assert!(server.await.expect("seed server"), "simulator was not told to send ObjectAnimation");
@@ -1501,7 +1452,7 @@ mod tests {
             .timeout(Duration::from_secs(5))
             .build()
             .expect("HTTP client");
-        let resolved = resolve_seed(&http, &seed, false, SeedRetry::FIRESTORM, || true)
+        let resolved = resolve_seed(&http, &seed, SeedRetry::FIRESTORM, || true)
             .await
             .expect("seed response");
         server.await.expect("seed server");
@@ -1678,9 +1629,7 @@ mod tests {
         use std::sync::atomic::Ordering;
         // two refusals and a reply that is not a map, then the capabilities
         let (seed, count) = seed_server(vec![503, 0, 503, 200]).await;
-        let caps = resolve_seed(&client(), &seed, false, quick(31), || true)
-            .await
-            .expect("capabilities");
+        let caps = resolve_seed(&client(), &seed, quick(31), || true).await.expect("capabilities");
         assert_eq!(caps.get("ViewerAsset").map(String::as_str), Some("http://127.0.0.1/asset"));
         assert_eq!(count.load(Ordering::SeqCst), 4);
     }
@@ -1689,16 +1638,14 @@ mod tests {
     async fn a_seed_that_never_answers_is_given_up_after_every_attempt() {
         use std::sync::atomic::Ordering;
         let (seed, count) = seed_server(Vec::new()).await;
-        let err = resolve_seed(&client(), &seed, false, quick(6), || true)
-            .await
-            .expect_err("given up");
+        let err = resolve_seed(&client(), &seed, quick(6), || true).await.expect_err("given up");
         assert!(matches!(err, CapsError::Status(503)), "{err}");
         assert_eq!(count.load(Ordering::SeqCst), 6);
         // the session ended, or the region changed its seed: no more requests
         let (seed, count) = seed_server(Vec::new()).await;
         let wanted = std::sync::atomic::AtomicBool::new(true);
         let stop_after_two = || count.load(Ordering::SeqCst) < 2 && wanted.load(Ordering::SeqCst);
-        resolve_seed(&client(), &seed, false, quick(31), stop_after_two)
+        resolve_seed(&client(), &seed, quick(31), stop_after_two)
             .await
             .expect_err("stopped");
         assert_eq!(count.load(Ordering::SeqCst), 2);
@@ -1723,7 +1670,7 @@ mod tests {
             timeout: Duration::from_millis(60),
             ..quick(3)
         };
-        let err = resolve_seed(&client(), &seed, false, retry, || true).await.expect_err("no reply");
+        let err = resolve_seed(&client(), &seed, retry, || true).await.expect_err("no reply");
         assert!(matches!(err, CapsError::Http(_)), "{err}");
         assert_eq!(count.load(Ordering::SeqCst), 3);
     }

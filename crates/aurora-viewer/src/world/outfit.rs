@@ -116,7 +116,6 @@ pub struct OutfitInputs<'a> {
     /// The outfit folder chosen at registration (`initial-outfit`), on the
     /// first login only, when the response names a folder and a gender.
     pub initial_outfit: Option<String>,
-    pub second_life: bool,
     /// Inventory items attached to our avatar now (AttachItemID).
     pub worn: HashSet<Uuid>,
     /// COF version of the last AvatarAppearance received for us.
@@ -495,9 +494,7 @@ impl OutfitRestore {
                     self.stage = Stage::Done;
                     return;
                 };
-                if w.second_life {
-                    self.commands.push(NetCommand::DummyWearablesUpdate);
-                }
+                self.commands.push(NetCommand::DummyWearablesUpdate);
                 self.cof = cof;
                 self.ready_at = Some(now);
                 self.refetch_cof(w.inventory);
@@ -652,9 +649,7 @@ impl OutfitRestore {
         match &self.initial {
             Some(outfit) => {
                 log::info!("outfit: first login, wearing the initial outfit {name:?} ({outfit:?})");
-                if w.second_life {
-                    self.commands.push(NetCommand::DummyWearablesUpdate);
-                }
+                self.commands.push(NetCommand::DummyWearablesUpdate);
             }
             // the Legacy Viewer creates the standard wearables
             // (createStandardWearables); not done yet, see the AV plan
@@ -977,7 +972,6 @@ mod tests {
             ready: true,
             first_login: false,
             initial_outfit: None,
-            second_life: true,
             worn: worn.iter().map(|w| Uuid::from_u128(*w)).collect(),
             received_cof_version: 3,
         }
@@ -1679,11 +1673,10 @@ mod tests {
         inv
     }
 
-    fn first_login(r: &mut OutfitRestore, inv: &mut Inventory, initial: Option<&str>, second_life: bool) {
+    fn first_login(r: &mut OutfitRestore, inv: &mut Inventory, initial: Option<&str>) {
         let mut w = inputs(inv, &[]);
         w.first_login = true;
         w.initial_outfit = initial.map(str::to_owned);
-        w.second_life = second_life;
         r.update(w, Instant::now());
     }
 
@@ -1693,7 +1686,7 @@ mod tests {
         // the same name in the Library too: My Outfits wins
         add_folder(&mut inv, 23, 21, "Female Avatar", -1, true);
         let mut r = OutfitRestore::default();
-        first_login(&mut r, &mut inv, Some("female avatar"), true);
+        first_login(&mut r, &mut inv, Some("female avatar"));
         assert!(r.is_done(), "nothing to restore");
         assert!(matches!(r.commands.as_slice(), [NetCommand::DummyWearablesUpdate]));
         assert_eq!(r.take_initial_outfit(), Some(InitialOutfit::Mine(Uuid::from_u128(13))));
@@ -1704,9 +1697,8 @@ mod tests {
     fn a_registration_outfit_only_in_the_library_is_copied() {
         let mut inv = new_account();
         let mut r = OutfitRestore::default();
-        // OpenSim: no DummyWearablesUpdate (Legacy Bake)
-        first_login(&mut r, &mut inv, Some("Male Avatar"), false);
-        assert!(r.commands.is_empty());
+        first_login(&mut r, &mut inv, Some("Male Avatar"));
+        assert!(matches!(r.commands.as_slice(), [NetCommand::DummyWearablesUpdate]));
         assert_eq!(r.take_initial_outfit(), Some(InitialOutfit::Library("Male Avatar".into())));
     }
 
@@ -1715,7 +1707,7 @@ mod tests {
         for initial in [None, Some("Nowhere")] {
             let mut inv = new_account();
             let mut r = OutfitRestore::default();
-            first_login(&mut r, &mut inv, initial, true);
+            first_login(&mut r, &mut inv, initial);
             assert!(r.is_done());
             assert!(r.commands.is_empty());
             assert_eq!(r.take_initial_outfit(), None);

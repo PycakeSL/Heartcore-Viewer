@@ -354,7 +354,7 @@ fn demo_transcripts_dir(accounts: &Path, agent: Uuid) -> PathBuf {
     store::folder(
         accounts,
         &store::Identity {
-            grid: crate::world::chat_log::grid_name(&crate::settings::GridChoice::SecondLife, "", true),
+            grid: crate::world::chat_log::grid_name(&crate::settings::GridChoice::SecondLife, true),
             agent,
         },
     )

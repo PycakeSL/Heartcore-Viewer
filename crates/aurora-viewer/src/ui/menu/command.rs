@@ -28,7 +28,6 @@ impl<K: AsRef<str>> Named<'_, K> {
         item_if(icon: &str, label: &str, enabled: bool);
         item_keys(icon: &str, label: &str, keys: &str);
         item_tip(icon: &str, label: &str, enabled: bool, tip: &str);
-        item_detail(icon: &str, label: &str, detail: &str);
         check(icon: &str, label: &str, checked: bool, enabled: bool);
         check_keys(icon: &str, label: &str, checked: bool, enabled: bool, keys: &str);
         toggle(icon: &str, label: &str, on: &mut bool);

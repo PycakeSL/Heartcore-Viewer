@@ -14,8 +14,7 @@
 //! (LLFloaterGridStatus::checkGridStatusRSS), the button's flash on a new
 //! entry, the window and its demo (`grid_status.rs`).
 use super::*;
-use crate::grid_status::{DEMO_FEED, SECOND_LIFE_PAGE};
-use crate::settings::GridChoice;
+use crate::grid_status::{DEMO_FEED, SECOND_LIFE_FEED, SECOND_LIFE_PAGE};
 
 impl App {
     /// Each frame, after the bars (the button's flash shows from the next).
@@ -30,8 +29,7 @@ impl App {
                 has_feed.then(|| SECOND_LIFE_PAGE.to_owned()),
             )
         } else {
-            let second_life = matches!(self.settings.grid, GridChoice::SecondLife | GridChoice::SecondLifeBeta);
-            crate::grid_status::sources(second_life, self.world.grid_status_extras())
+            (Some(SECOND_LIFE_FEED.to_owned()), Some(SECOND_LIFE_PAGE.to_owned()))
         };
         let open = self.panels.grid_status;
         // the Legacy Viewer loads the page at each opening

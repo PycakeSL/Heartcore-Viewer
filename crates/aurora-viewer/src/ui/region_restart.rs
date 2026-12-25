@@ -1026,7 +1026,6 @@ mod tests {
             &Notice {
                 seconds,
                 region: Some("Aurora Démo".into()),
-                opensim: false,
             },
             "",
             Some(1),

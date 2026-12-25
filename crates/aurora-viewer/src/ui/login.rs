@@ -100,9 +100,9 @@ pub struct LoginForm {
     pub portraits: std::collections::HashMap<uuid::Uuid, egui::TextureHandle>,
     pub portrait_rx: Option<crossbeam_channel::Receiver<(uuid::Uuid, egui::ColorImage)>>,
     pub password: String,
-    /// "Create an account" was pressed: the page the app opens
+    /// "Create an account" was pressed: the app opens the sign-up window
     /// (`ui/signup.rs`).
-    pub create_account: Option<super::signup::SignupPage>,
+    pub create_account: bool,
     /// The sign-up window is open over the form: the keys typed in its page
     /// reach egui too, so the form's Enter and arrow shortcuts wait.
     pub signup_open: bool,
@@ -278,15 +278,15 @@ pub(crate) fn client_tagline() -> &'static str {
 const SECOND_LIFE_TERMS: &str = "https://secondlife.com/app/tos/";
 
 /// The page of the Terms of Service a login asks to accept: the first web
-/// address of the login server's `message` (an OpenSim grid names its page
-/// there, LLFloaterTOS::postBuild), else Linden Lab's page on their grids.
-pub(crate) fn terms_url(message: &str, login_uri: &str) -> Option<String> {
+/// address of the login server's `message` (LLFloaterTOS::postBuild), else
+/// Linden Lab's page.
+pub(crate) fn terms_url(message: &str) -> String {
     let named = message.split_whitespace().find_map(|word| {
         let word = word.trim_matches(|c: char| matches!(c, '<' | '>' | '(' | ')' | '[' | ']' | '"' | '\'' | ',' | ';' | '.'));
         let url = reqwest::Url::parse(word).ok()?;
         matches!(url.scheme(), "http" | "https").then(|| String::from(url))
     });
-    named.or_else(|| aurora_net::login::is_linden_login(login_uri).then(|| SECOND_LIFE_TERMS.to_owned()))
+    named.unwrap_or_else(|| SECOND_LIFE_TERMS.to_owned())
 }
 
 /// The link to the Terms of Service page, opened in the browser.
@@ -301,18 +301,30 @@ pub(crate) fn terms_link(ui: &mut egui::Ui, p: &Palette, url: &str) {
     }
 }
 
+/// The menu of the login's grid: Second Life, or its beta grid. The account
+/// cards name it with an icon (`lead`) instead of a label beside it.
+pub(super) fn grid_menu(ui: &mut egui::Ui, grid: &mut GridChoice, lead: Option<&MenuLead>) {
+    let name = |grid: GridChoice| match grid {
+        GridChoice::SecondLife => "Second Life",
+        GridChoice::SecondLifeBeta => "Aditi",
+    };
+    let combo = egui::ComboBox::from_id_salt(ui.scope_id().with("grid_catalogue"))
+        .width(ui.available_width())
+        .truncate();
+    let shown = MenuLead::selected_text(lead, combo, name(*grid).to_owned()).show_ui(ui, |ui| {
+        for choice in [GridChoice::SecondLife, GridChoice::SecondLifeBeta] {
+            ui.selectable_value(grid, choice, name(choice));
+        }
+    });
+    if let Some(lead) = lead {
+        lead.name(ui, shown.response, None);
+    }
+}
+
 /// "Create an account" (LLPanelLogin::onClickSignUp, FSPanelLogin::
-/// onClickNewAccount): Second Life's sign-up page, or the grid's own
-/// registration page, in the sign-up window; hidden on a grid that has none.
+/// onClickNewAccount): Second Life's sign-up page, in the sign-up window.
 /// `size`: its room (a width of 0 fits the label).
-pub(crate) fn create_account_button(ui: &mut egui::Ui, p: &Palette, settings: &Settings, form: &mut LoginForm, size: Vec2) {
-    let Some(page) = super::signup::signup_page(settings) else {
-        return;
-    };
-    let hint = match &page {
-        super::signup::SignupPage::SecondLife => aurora_i18n::tr!("ui-login-create-account-hint").to_owned(),
-        super::signup::SignupPage::Grid(url) => url.clone(),
-    };
+pub(crate) fn create_account_button(ui: &mut egui::Ui, p: &Palette, form: &mut LoginForm, size: Vec2) {
     if widgets::action_button(
         ui,
         p,
@@ -321,10 +333,10 @@ pub(crate) fn create_account_button(ui: &mut egui::Ui, p: &Palette, settings: &S
         ActionKind::Flat,
         size,
     )
-    .on_hover_text(hint)
+    .on_hover_text(aurora_i18n::tr!("ui-login-create-account-hint"))
     .clicked()
     {
-        form.create_account = Some(page);
+        form.create_account = true;
     }
 }
 
@@ -1395,7 +1407,7 @@ pub fn show(
             login_card = card(ui, p, 24, true, |ui| {
                 ui.set_width(card_w - 48.0);
                 ui.spacing_mut().item_spacing.y = 6.0;
-                let enabled = !form.busy && !super::grids::is_open(&ctx);
+                let enabled = !form.busy;
                 ui.add_enabled_ui(enabled, |ui| {
                     ui.label(RichText::new(aurora_i18n::tr!("ui-login-login")).size(18.0).strong().color(p.ink));
                     ui.add_space(6.0);
@@ -1456,12 +1468,7 @@ pub fn show(
                     // grid and start location side by side
                     ui.columns(2, |cols| {
                         caption(&mut cols[0], p, aurora_i18n::tr!("ui-login-grid"));
-                        let mut uri = settings.login_uri();
-                        super::grids::selector(&mut cols[0], &settings.grids, &mut uri, None);
-                        settings.grid = crate::login_accounts::grid(&uri);
-                        if settings.grid == GridChoice::Custom && !uri.is_empty() {
-                            settings.custom_login_uri = uri;
-                        }
+                        grid_menu(&mut cols[0], &mut settings.grid, None);
                         caption(&mut cols[1], p, aurora_i18n::tr!("ui-login-start"));
                         let width = cols[1].available_width();
                         let key = crate::login_favorites::key(&settings.login_uri(), &settings.username);
@@ -1479,18 +1486,6 @@ pub fn show(
                     });
                     let key = crate::login_favorites::key(&settings.login_uri(), &settings.username);
                     let favorite_chosen = StartFavorites::of(&form.favorites, &form.start_favorite, &key).chosen().is_some();
-                    if settings.grid == GridChoice::Custom {
-                        field(
-                            ui,
-                            p,
-                            icons,
-                            "login_grid",
-                            "world-filled",
-                            "http://grille.exemple:8002/",
-                            &mut settings.custom_login_uri,
-                            None,
-                        );
-                    }
                     if settings.start_location == "region" && form.start_slurl.is_none() && !favorite_chosen {
                         field(
                             ui,
@@ -1510,7 +1505,7 @@ pub fn show(
                         // "Create an account" at the end of the row: the card
                         // keeps its height in a low window
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            create_account_button(ui, p, settings, form, Vec2::new(0.0, 24.0));
+                            create_account_button(ui, p, form, Vec2::new(0.0, 24.0));
                         });
                     });
                     ui.horizontal(|ui| {
@@ -1591,9 +1586,7 @@ pub fn show(
                     crate::ui::scroll_area::ScrollArea::vertical().max_height(120.0).show(ui, |ui| {
                         ui.label(RichText::new(&msg).size(12.0).color(p.muted));
                     });
-                    if let Some(url) = terms_url(&msg, &settings.login_uri()) {
-                        terms_link(ui, p, &url);
-                    }
+                    terms_link(ui, p, &terms_url(&msg));
                     if ui
                         .add_enabled(
                             !form.busy,
@@ -1773,20 +1766,15 @@ mod tests {
     }
 
     /// The Terms of Service link: the page the server's message names, else
-    /// Linden Lab's on their grids, else none.
+    /// Linden Lab's.
     #[test]
     fn the_terms_link_is_the_page_the_server_names_or_linden_lab_s() {
-        let grid = "http://grid.example.org:8002/";
+        assert_eq!(terms_url("Please accept the new terms."), SECOND_LIFE_TERMS);
         assert_eq!(
-            terms_url("Please accept the new terms.", aurora_net::login::SL_MAIN_GRID).as_deref(),
-            Some(SECOND_LIFE_TERMS)
+            terms_url("Read them (https://terms.example.org/tos.html)."),
+            "https://terms.example.org/tos.html"
         );
-        assert_eq!(
-            terms_url("Read them (https://grid.example.org/tos.html).", grid).as_deref(),
-            Some("https://grid.example.org/tos.html")
-        );
-        assert_eq!(terms_url("Accept the terms.", grid), None);
-        assert_eq!(terms_url("ftp://grid.example.org/tos", grid), None);
+        assert_eq!(terms_url("ftp://terms.example.org/tos"), SECOND_LIFE_TERMS);
     }
 
     /// The critical message is a step of its own: reading it sets

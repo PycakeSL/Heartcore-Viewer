@@ -26,18 +26,14 @@ impl App {
     /// transcripts (`chat_log::grid_name`), with or without transcripts.
     pub(super) fn legacy_lists_account(&self) -> Option<Account> {
         let login = self.world.login.as_ref()?;
-        let (grid, labels) = match self.world.chat_log.identity() {
-            Some(identity) => (identity.grid.clone(), self.world.chat_log.grid_labels().to_vec()),
-            None => (
-                crate::world::chat_log::grid_name(&self.settings.grid, &self.settings.custom_login_uri, self.demo),
-                crate::world::chat_log::grid_labels(&self.settings, self.demo),
-            ),
+        let grid = match self.world.chat_log.identity() {
+            Some(identity) => identity.grid.clone(),
+            None => crate::world::chat_log::grid_name(&self.settings.grid, self.demo),
         };
         Some(Account {
             first: login.first_name.clone(),
             last: login.last_name.clone(),
             grid,
-            labels,
         })
     }
 
@@ -69,7 +65,6 @@ impl App {
             self.options_ui.legacy_lists.found = Some(Vec::new());
             return;
         };
-        self.options_ui.legacy_lists.other_grid = !account.grid_known() || (self.demo && mode() == Some(Mode::OtherGrid));
         let apps = match &self.legacy_lists.demo_apps {
             Some(apps) => apps.clone(),
             None => self.world.chat_log.legacy_apps(),
@@ -180,7 +175,7 @@ impl App {
         self.world.media_filter = Default::default();
         self.world.contact_sets = Default::default();
         self.legacy_lists.demo_imports = match mode {
-            Mode::Window | Mode::None | Mode::Unreadable | Mode::OtherGrid => 0,
+            Mode::Window | Mode::None | Mode::Unreadable => 0,
             Mode::Run => 1,
             Mode::Again => 2,
         };

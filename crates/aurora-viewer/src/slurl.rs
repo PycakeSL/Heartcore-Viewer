@@ -38,30 +38,6 @@ use glam::Vec3;
 pub struct Location {
     pub region: String,
     pub pos: Vec3,
-    /// Explicit grid authority of a hop / x-grid-location-info link.
-    pub grid: Option<String>,
-}
-
-impl Location {
-    pub fn target(&self) -> String {
-        self.grid
-            .as_ref()
-            .map_or_else(|| self.region.clone(), |grid| crate::grids::target(grid, &self.region))
-    }
-}
-
-/// The OpenSim grid the agent is on now (`grids::current`), set by the app
-/// as it changes; None on Second Life. A global like the Legacy Viewer's
-/// LFSimFeatureHandler, so the many place links need not carry it.
-static GRID: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(None);
-
-/// Name the grid the SLURLs made from now on are for (None: Second Life).
-pub fn set_grid(grid: Option<String>) {
-    if let Ok(mut current) = GRID.write()
-        && *current != grid
-    {
-        *current = grid;
-    }
 }
 
 thread_local! {
@@ -84,16 +60,13 @@ pub fn set_hidden_regions(hidden: Option<(String, Vec<String>)>) {
     });
 }
 
-/// The SLURL of a place on the grid the agent is on, as a window shows or
-/// copies it: on Second Life
-/// `http://maps.secondlife.com/secondlife/Region%20Name/x/y/z`, on an OpenSim
-/// grid `hop://grid.example:8002/Region%20Name/x/y/z`. Under RLVa `@showloc`
+/// The SLURL of a place, as a window shows or copies it:
+/// `http://maps.secondlife.com/secondlife/Region%20Name/x/y/z`. Under RLVa `@showloc`
 /// a region the agent is connected to is the "(Hidden region)" label, with
 /// no position (`.../secondlife/(Hidden region)`), as
 /// LLSLURL::getSLURLString does with RlvUtil::isNearbyRegion
 /// (indra/newview/llslurl.cpp, rlvcommon.cpp: the exact region name).
 pub fn make(region: &str, pos: Vec3) -> String {
-    let grid = GRID.read().ok().and_then(|g| g.clone());
     let hidden = HIDDEN.with(|h| {
         h.borrow()
             .as_ref()
@@ -101,37 +74,29 @@ pub fn make(region: &str, pos: Vec3) -> String {
             .map(|(label, _)| label.clone())
     });
     match hidden {
-        Some(label) => hidden_on(grid.as_deref(), &label),
-        None => make_on(grid.as_deref(), region, pos),
+        Some(label) => make_hidden(&label),
+        None => make_plain(region, pos),
     }
 }
 
-/// The SLURL of a region RLVa `@showloc` hides: the grid's base then
+/// The SLURL of a region RLVa `@showloc` hides: the maps address then
 /// `label` as it is, no position (LLGridManager::getSLURLBase +
 /// RlvStrings::getString(Hidden::Region) in LLSLURL::getSLURLString).
-pub fn hidden_on(grid: Option<&str>, label: &str) -> String {
-    let base = make_on(grid, "", Vec3::ZERO);
+pub fn make_hidden(label: &str) -> String {
+    let base = make_plain("", Vec3::ZERO);
     let base = base.strip_suffix("/0/0/0").unwrap_or(&base);
     format!("{base}{label}")
 }
 
-/// LLSLURL::getSLURLString: Second Life's maps address, or on an OpenSim
-/// grid `hop://<grid>/` (DEFAULT_HOP_BASE, fsgridhandler.cpp), the grid
-/// being the Hypergrid address of the region's grid (LLAgentUI::buildSLURL
-/// uses LFSimFeatureHandler::hyperGridURL). Deliberate difference: the
-/// Legacy Viewer gives the other place links the login grid, which is
-/// wrong while visiting another grid; here every link names the grid the
-/// agent is on, where its region was found.
-pub fn make_on(grid: Option<&str>, region: &str, pos: Vec3) -> String {
+/// LLSLURL::getSLURLString: Second Life's maps address, whatever RLVa hides
+/// (`make` applies `@showloc`).
+pub fn make_plain(region: &str, pos: Vec3) -> String {
     let (x, y, z) = (
         pos.x.round().max(0.0) as i32,
         pos.y.round().max(0.0) as i32,
         pos.z.round().max(0.0) as i32,
     );
-    match grid.map(str::trim).filter(|g| !g.is_empty()) {
-        Some(grid) => format!("hop://{}/{}/{x}/{y}/{z}", grid.trim_end_matches('/'), encode(region)),
-        None => format!("http://maps.secondlife.com/secondlife/{}/{x}/{y}/{z}", encode(region)),
-    }
+    format!("http://maps.secondlife.com/secondlife/{}/{x}/{y}/{z}", encode(region))
 }
 
 pub fn encode(s: &str) -> String {
@@ -192,8 +157,9 @@ pub fn parse(input: &str) -> Option<Location> {
         return None;
     }
     let lower = s.to_lowercase();
+    // the links of other grids lead nowhere here
     if lower.starts_with("hop://") || lower.starts_with("x-grid-location-info://") {
-        return parse_hypergrid(s);
+        return None;
     }
     // strip the known URL prefixes down to "Region/x/y/z"
     let mut rest: Option<&str> = None;
@@ -224,7 +190,7 @@ pub fn parse(input: &str) -> Option<Location> {
             return None;
         }
         let pos = coords(&parts[1..parts.len().min(4)]).unwrap_or(Vec3::new(128.0, 128.0, 0.0));
-        return Some(Location { region, pos, grid: None });
+        return Some(Location { region, pos });
     }
     // "Region (x, y, z)" as shown in the bar (optionally "Parcel, Region (...) - Maturity")
     if let (Some(open), Some(close)) = (s.rfind('('), s.rfind(')'))
@@ -238,7 +204,6 @@ pub fn parse(input: &str) -> Option<Location> {
                 return Some(Location {
                     region: region.to_owned(),
                     pos,
-                    grid: None,
                 });
             }
         }
@@ -249,7 +214,7 @@ pub fn parse(input: &str) -> Option<Location> {
         if let Some(pos) = coords(&parts[1..parts.len().min(4)]) {
             let region = decode(parts[0]).trim().to_owned();
             if !region.is_empty() {
-                return Some(Location { region, pos, grid: None });
+                return Some(Location { region, pos });
             }
         }
     }
@@ -261,55 +226,12 @@ pub fn parse(input: &str) -> Option<Location> {
         return Some(Location {
             region: parts[0].trim().to_owned(),
             pos,
-            grid: None,
         });
     }
     // bare region name: its center, on the ground
     Some(Location {
         region: s.to_owned(),
         pos: Vec3::new(128.0, 128.0, 0.0),
-        grid: None,
-    })
-}
-
-/// LLSLURL's OpenSim schemes. Keep the authority separate until the app
-/// resolves it against the current grid and its known gatekeepers.
-pub fn parse_hypergrid(input: &str) -> Option<Location> {
-    let url = reqwest::Url::parse(input.trim()).ok()?;
-    if !matches!(url.scheme(), "hop" | "x-grid-location-info") || !url.username().is_empty() || url.password().is_some() {
-        return None;
-    }
-    let host = url.host_str()?;
-    let address = match url.port() {
-        Some(port) => format!("{host}:{port}"),
-        None => host.to_owned(),
-    };
-    let grid = crate::grids::authority(&address)?;
-    let path = url.path().trim_matches('/');
-    let path = if url.scheme() == "x-grid-location-info" {
-        path.strip_prefix("region/")
-            .or_else(|| path.strip_prefix("secondlife/"))
-            .unwrap_or(path)
-    } else {
-        path
-    };
-    let parts: Vec<_> = path.split('/').collect();
-    if parts.len() > 4 {
-        return None;
-    }
-    let decoded = decode(&parts.first()?.replace('+', "%2B"));
-    if decoded.chars().any(char::is_control) {
-        return None;
-    }
-    let region = decoded.trim().to_owned();
-    if region.is_empty() || region.contains(['/', '\\']) || region.chars().any(char::is_control) {
-        return None;
-    }
-    let pos = coords(&parts[1..])?;
-    Some(Location {
-        region,
-        pos,
-        grid: Some(grid),
     })
 }
 
@@ -331,22 +253,6 @@ pub struct PlaceLink {
 /// (`secondlife:///app/teleport/...`), indra/llui/llurlentry.cpp.
 pub fn place_link(url: &str) -> Option<PlaceLink> {
     let lower = url.to_ascii_lowercase();
-    if lower.starts_with("hop://") || lower.starts_with("x-grid-location-info://") {
-        let location = parse_hypergrid(url)?;
-        let label = format!(
-            "{} ({:.0},{:.0},{:.0}) — {}",
-            location.region,
-            location.pos.x,
-            location.pos.y,
-            location.pos.z,
-            location.grid.as_deref().unwrap_or_default()
-        );
-        return Some(PlaceLink {
-            location,
-            label,
-            teleport: false,
-        });
-    }
     let after = |prefix: &str| lower.starts_with(prefix).then(|| &url[prefix.len()..]);
     // (rest, teleport link, minimum number of coordinates)
     let (rest, teleport, min) = if let Some(r) = [
@@ -386,7 +292,6 @@ pub fn place_link(url: &str) -> Option<PlaceLink> {
         location: Location {
             region,
             pos: coords(nums).unwrap_or(Vec3::new(128.0, 128.0, 0.0)),
-            grid: None,
         },
         label,
         teleport,
@@ -395,55 +300,8 @@ pub fn place_link(url: &str) -> Option<PlaceLink> {
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn opensim_slurls_name_their_grid_and_read_back() {
-        let pos = Vec3::new(128.4, 64.6, 22.0);
-        assert_eq!(
-            make_on(None, "Région 1", pos),
-            "http://maps.secondlife.com/secondlife/R%C3%A9gion%201/128/65/22"
-        );
-        let hop = make_on(Some("grid.example:8002"), "Région 1", pos);
-        assert_eq!(hop, "hop://grid.example:8002/R%C3%A9gion%201/128/65/22");
-        let back = parse_hypergrid(&hop).expect("a hop SLURL reads back");
-        assert_eq!(back.grid.as_deref(), Some("grid.example:8002"));
-        assert_eq!(back.region, "Région 1");
-        assert_eq!(back.pos, Vec3::new(128.0, 65.0, 22.0));
-        // the navigation bar's parser keeps the grid too
-        assert_eq!(parse(&hop).and_then(|l| l.grid).as_deref(), Some("grid.example:8002"));
-        // an empty grid is Second Life's link
-        assert!(make_on(Some(" "), "R", pos).starts_with("http://maps.secondlife.com/"));
-    }
 
     use super::*;
-
-    #[test]
-    fn hypergrid_links_keep_the_grid_in_every_target() {
-        for scheme in ["hop", "x-grid-location-info"] {
-            let url = format!("{scheme}://grid.example:8002/Aurora%20D%C3%A9mo/12/34/56");
-            let location = parse(&url).expect("Hypergrid location");
-            assert_eq!(location.region, "Aurora Démo");
-            assert_eq!(location.grid.as_deref(), Some("grid.example:8002"));
-            assert_eq!(location.pos, Vec3::new(12.0, 34.0, 56.0));
-            let target = parse_hypergrid(&location.target()).expect("context target");
-            assert_eq!(target.region, location.region);
-            assert_eq!(target.grid, location.grid);
-            let place = place_link(&url).expect("clickable place");
-            assert!(place.label.contains("grid.example:8002"));
-            assert!(!place.teleport);
-        }
-        assert_eq!(parse_hypergrid("hop://grid.example/A+B").expect("plus is literal").region, "A+B");
-        assert!(parse_hypergrid("hop://[::1]:9000/Test/1/2/3").is_some());
-        for invalid in [
-            "hop:///Region",
-            "hop://user:secret@grid.example/Region",
-            "hop://grid.example/Region/NaN/1/2",
-            "hop://grid.example/Region/1/2/3/4",
-            "hop://grid.example/%0ARegion",
-            "hop://grid.example/%2FRegion",
-        ] {
-            assert!(parse_hypergrid(invalid).is_none(), "{invalid}");
-        }
-    }
 
     #[test]
     fn place_links() {
@@ -536,12 +394,8 @@ mod rlva_tests {
             "http://maps.secondlife.com/secondlife/aurora%20d%C3%A9mo/1/2/3"
         );
         assert_eq!(
-            make_on(None, "Aurora Démo", Vec3::new(12.0, 34.0, 56.0)),
+            make_plain("Aurora Démo", Vec3::new(12.0, 34.0, 56.0)),
             "http://maps.secondlife.com/secondlife/Aurora%20D%C3%A9mo/12/34/56"
-        );
-        assert_eq!(
-            hidden_on(Some("grid.example:8002"), "(Hidden region)"),
-            "hop://grid.example:8002/(Hidden region)"
         );
         set_hidden_regions(None);
         assert_eq!(

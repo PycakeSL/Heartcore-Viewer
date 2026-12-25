@@ -55,7 +55,7 @@ pub struct State {
     demo: Option<Demo>,
 }
 
-/// `AURORA_DEMO_RESTART=<seconds>[:manager][:fast][:still][:min][:lm][:bell][:toast][:dnd][:opensim][:closed]`.
+/// `AURORA_DEMO_RESTART=<seconds>[:manager][:fast][:still][:min][:lm][:bell][:toast][:dnd][:closed]`.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Demo {
     pub seconds: i32,
@@ -69,7 +69,6 @@ pub struct Demo {
     pub bell: bool,
     pub toast: bool,
     pub dnd: bool,
-    pub opensim: bool,
     pub closed: bool,
     started: bool,
 }
@@ -92,7 +91,6 @@ impl Demo {
                 "bell" => d.bell = true,
                 "toast" => d.toast = true,
                 "dnd" => d.dnd = true,
-                "opensim" => d.opensim = true,
                 "closed" => d.closed = true,
                 other => log::warn!("AURORA_DEMO_RESTART: unknown option {other:?}"),
             }
@@ -130,15 +128,9 @@ impl State {
 }
 
 impl App {
-    /// AlertMessage RegionRestartMinutes / RegionRestartSeconds, or
-    /// OpenSim's `/RESTART_X_…` (attempt_standard_notification,
-    /// process_alert_core).
+    /// AlertMessage RegionRestartMinutes / RegionRestartSeconds
+    /// (attempt_standard_notification).
     pub(super) fn on_region_restart(&mut self, notice: Notice) {
-        let sound = if notice.opensim {
-            UiSound::RestartOpenSim
-        } else {
-            UiSound::Restart
-        };
         let region = notice.region.clone().unwrap_or_else(|| self.world.region_name());
         // RegionRestartMinutes / RegionRestartSeconds for the system, at
         // each notice (the alert flashes on its own when it opens)
@@ -155,7 +147,7 @@ impl App {
             self.world
                 .notifications
                 .push(Kind::Alert, aurora_i18n::tr!("region-restart-title"), body, Data::None);
-            self.world.ui_sounds.push(sound);
+            self.world.ui_sounds.push(UiSound::Restart);
             self.world
                 .system_notice(aurora_i18n::tr!("region-restart-chat"), crate::world::notice_topics::Topic::Region);
             return;
@@ -198,7 +190,7 @@ impl App {
         let Some(a) = self.world.region_restart.alert.as_ref() else {
             return;
         };
-        let (opensim, region, minimized, seconds) = (a.opensim, a.region.clone(), a.minimized, a.seconds());
+        let (region, minimized, seconds) = (a.region.clone(), a.minimized, a.seconds());
         for cue in cues {
             match *cue {
                 Cue::Open => {
@@ -221,10 +213,7 @@ impl App {
                     }
                     self.region_restart.bell = Some(id);
                 }
-                Cue::Sound => self
-                    .world
-                    .ui_sounds
-                    .push(if opensim { UiSound::RestartOpenSim } else { UiSound::Restart }),
+                Cue::Sound => self.world.ui_sounds.push(UiSound::Restart),
                 Cue::Shake if !reduce => {
                     let shake = self.settings.region_restart.shake;
                     if shake == Shake::View {
@@ -597,8 +586,7 @@ impl App {
         }
         self.on_region_restart(Notice {
             seconds: d.seconds,
-            region: (!d.opensim).then(|| self.world.region_name()),
-            opensim: d.opensim,
+            region: Some(self.world.region_name()),
         });
         // the mockup's states: a count started at 5 minutes, its bar
         // emptied that far

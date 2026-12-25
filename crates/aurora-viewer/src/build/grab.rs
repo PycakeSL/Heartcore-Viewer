@@ -240,7 +240,7 @@ impl BuildTool {
         if let Some(h) = world.ground_height(point) {
             point.z = point.z.max(h);
         }
-        point.z = point.z.min(world.max_object_height());
+        point.z = point.z.min(crate::build::MAX_OBJECT_Z);
         g.offset_from_camera = point - cam.eye;
         let Some(off) = world.region_offset(g.region) else {
             self.grab.state = Some(g);

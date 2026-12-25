@@ -853,14 +853,6 @@ impl Modal {
         Self(self.0, self.1, true)
     }
 
-    /// A denser tint for editors with many fields, keeping the skin's glass.
-    pub fn stronger_tint(mut self) -> Self {
-        if let Some((_, tint)) = &mut self.1 {
-            *tint = 0.78;
-        }
-        self
-    }
-
     pub fn show<T>(self, ctx: &egui::Context, body: impl FnOnce(&mut egui::Ui) -> T) -> egui::ModalResponse<T> {
         let mut out = None;
         let shown = self.show_dyn(ctx, &mut super::dyn_body(body, &mut out));

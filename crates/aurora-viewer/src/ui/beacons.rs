@@ -213,7 +213,7 @@ pub fn draw_guides(
         // the minimap's ring colours (MapWhisperRingColor, MapChatRingColor,
         // MapShoutRingColor), at the region's ranges
         let k = super::colors::get();
-        let ranges = crate::world::radar::chat_ranges();
+        let ranges = crate::world::radar::CHAT_RANGES;
         let at = world.agent.position;
         for (radius, col) in [
             (ranges.whisper, k.map_whisper),

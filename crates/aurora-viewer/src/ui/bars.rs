@@ -369,16 +369,11 @@ pub struct StatusInfo<'a> {
     /// A script holds a control and no RLVa lock forbids letting it go:
     /// Advanced › Release Keys is enabled (`app::release_keys::enabled`).
     pub release_keys: bool,
-    /// The grid has a Marketplace (World › SL Marketplace is shown only on
-    /// the Second Life grids, GridCheck "secondlife").
+    /// World › SL Marketplace is shown (always outside the demo).
     pub marketplace: bool,
-    /// The grid has an Avatar Welcome Pack (Me › Avatar Welcome Pack… is
-    /// shown only then, GridFeatureCheck avatar_picker).
+    /// Me › Avatar Welcome Pack… is shown (always outside the demo).
     pub avatar_welcome: bool,
-    /// World › My Linden Home is shown (GridCheck "secondlife").
-    pub linden_home: bool,
-    /// The grid has a Destination Guide (World › Destinations is shown only
-    /// then, GridFeatureCheck destination_guide).
+    /// World › Destinations is shown (always outside the demo).
     pub destinations: bool,
     /// The landmark lying on the agent's parcel (hasParcelLandmark): the
     /// star is lit and World › Landmark this place greyed out.
@@ -402,15 +397,8 @@ pub struct StatusInfo<'a> {
     pub god_level: u8,
     /// Objects are selected: Admin › Object's entries act on them.
     pub admin_objects: bool,
-    /// The region answers GodlikeMessage and StateSave: OpenSim ignores
-    /// both (no handler in LLClientView's subscribers), so Get Asset IDs,
-    /// Claim Public Land and Save Region State are left out there.
-    pub admin_requests: bool,
     /// The grid sent a message at login (Contents › Message of the day).
     pub motd: bool,
-    /// The help page of the grid info (OpenSim), with the grid's name:
-    /// Help › Knowledge base shows only with one.
-    pub grid_help: Option<GridHelp>,
     pub islands: IslandsLook,
     /// Our name and profile picture (the account island).
     pub own_name: &'a str,
@@ -470,14 +458,6 @@ pub struct MenuToggles {
     pub picks: bool,
     pub chat_bar: bool,
     pub gaming_mode: bool,
-}
-
-/// Help › Knowledge base, the Legacy Viewer's "[CURRENT_GRID] Help": the
-/// grid's name (at the right end of the row) and its help page.
-#[derive(Debug, Clone, PartialEq)]
-pub struct GridHelp {
-    pub grid: String,
-    pub url: String,
 }
 
 /// World › World tooltips: the Legacy Viewer's Show Tips, Show Land
@@ -1367,9 +1347,8 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
         if menu::command(ui, p, "owned-land-title").item("map", aurora_i18n::tr!("owned-land-title")) {
             *action = BarAction::OwnedLand;
         }
-        // menu_viewer.xml: My Linden Home after Show Owned Land, Second
-        // Life grids only
-        if st.linden_home && menu::command(ui, p, "linden-home-menu").item("home-2-filled", aurora_i18n::tr!("linden-home-menu")) {
+        // menu_viewer.xml: My Linden Home after Show Owned Land
+        if menu::command(ui, p, "linden-home-menu").item("home-2-filled", aurora_i18n::tr!("linden-home-menu")) {
             *action = BarAction::LindenHome;
         }
         menu::command(ui, p, "world-show-more").submenu("dots-filled", aurora_i18n::tr!("world-show-more"), true, |ui| {
@@ -1737,7 +1716,7 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
             // Advanced › Admin (menu_viewer.xml), while the region keeps
             // our god level
             if st.god_level > 0 {
-                admin_menu(ui, p, st.admin_objects, st.admin_requests, action);
+                admin_menu(ui, p, st.admin_objects, action);
             }
             // Advanced › Quiet Snapshots (PlayModeUISndSnapshot)
             let quiet = aurora_i18n::tr!("photo-quiet-snapshots");
@@ -1804,21 +1783,7 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
         rlva_rows(ui, p, action);
     });
     menu::command(ui, p, "common-help").submenu("help-circle-filled", aurora_i18n::tr!("common-help"), true, |ui| {
-        // menu_viewer.xml: the grid's help first, then Check Grid status
-        // before the reports.
-        // The grid's help shows only when the grid info gives a help page
-        // (update_grid_help, llviewermenu.cpp).
-        use super::context::{CtxAction, request};
-        if let Some(help) = &st.grid_help
-            && menu::command(ui, p, "ui-bars-knowledge-base").item_detail(
-                "article-filled",
-                aurora_i18n::tr!("ui-bars-knowledge-base"),
-                &help.grid,
-            )
-        {
-            request(ui.ctx(), CtxAction::OpenUrl(help.url.clone()));
-            menu::separator(ui, p);
-        }
+        // menu_viewer.xml: Check Grid status before the reports
         let grid_status = aurora_i18n::tr!("toolbar-command-grid-status");
         let tower = "building-broadcast-tower-filled";
         menu::identified(ui, "grid_status", |ui| {
@@ -3637,7 +3602,7 @@ pub fn bottom_bar(
 /// (`menu::command`): the main menu is drawn from the command catalogue,
 /// which drops a row without one, and the whole Admin menu was gone in god
 /// mode (#5359).
-fn admin_menu(ui: &mut egui::Ui, p: &Palette, objects: bool, requests: bool, action: &mut BarAction) {
+fn admin_menu(ui: &mut egui::Ui, p: &Palette, objects: bool, action: &mut BarAction) {
     // (the key is the label's i18n key, as the other rows of the menu)
     let mut row = |ui: &mut egui::Ui, icon: &str, key: &str, label: &str, enabled: bool, a: AdminAction| {
         if menu::command(ui, p, key).item_if(icon, label, enabled) {
@@ -3686,16 +3651,14 @@ fn admin_menu(ui: &mut egui::Ui, p: &Palette, objects: bool, requests: bool, act
                 objects,
                 AdminAction::Lock,
             );
-            if requests {
-                row(
-                    ui,
-                    "id-filled",
-                    "admin-asset-ids",
-                    aurora_i18n::tr!("admin-asset-ids"),
-                    objects,
-                    AdminAction::AssetIds,
-                );
-            }
+            row(
+                ui,
+                "id-filled",
+                "admin-asset-ids",
+                aurora_i18n::tr!("admin-asset-ids"),
+                objects,
+                AdminAction::AssetIds,
+            );
         });
         menu::command(ui, p, "admin-parcel").submenu("map-pin-filled", aurora_i18n::tr!("admin-parcel"), true, |ui| {
             row(
@@ -3706,29 +3669,25 @@ fn admin_menu(ui: &mut egui::Ui, p: &Palette, objects: bool, requests: bool, act
                 true,
                 AdminAction::ParcelForceOwnerToMe,
             );
-            if requests {
-                row(
-                    ui,
-                    "flag-filled",
-                    "admin-claim-public-land",
-                    aurora_i18n::tr!("admin-claim-public-land"),
-                    true,
-                    AdminAction::ClaimPublicLand,
-                );
-            }
+            row(
+                ui,
+                "flag-filled",
+                "admin-claim-public-land",
+                aurora_i18n::tr!("admin-claim-public-land"),
+                true,
+                AdminAction::ClaimPublicLand,
+            );
         });
-        if requests {
-            menu::command(ui, p, "admin-region").submenu("world-filled", aurora_i18n::tr!("admin-region"), true, |ui| {
-                row(
-                    ui,
-                    "device-floppy-filled",
-                    "admin-save-region-state",
-                    aurora_i18n::tr!("admin-save-region-state"),
-                    true,
-                    AdminAction::SaveRegionState,
-                );
-            });
-        }
+        menu::command(ui, p, "admin-region").submenu("world-filled", aurora_i18n::tr!("admin-region"), true, |ui| {
+            row(
+                ui,
+                "device-floppy-filled",
+                "admin-save-region-state",
+                aurora_i18n::tr!("admin-save-region-state"),
+                true,
+                AdminAction::SaveRegionState,
+            );
+        });
     });
 }
 

@@ -54,11 +54,6 @@ pub struct TpEntry {
     pub parcel: String,
     /// Arrival, in seconds since the epoch (UTC).
     pub at: i64,
-    /// On an OpenSim grid, the grid of the place as a Hypergrid address
-    /// (`grids::here`), once its region's SimulatorFeatures told it; None
-    /// on Second Life or until then. Back / Forward to a place of another
-    /// grid go through that grid's gatekeeper (LLTeleportHistory::goToItem).
-    pub grid: Option<String>,
 }
 
 impl TpEntry {
@@ -78,7 +73,6 @@ impl TpEntry {
             position: Vec3::ZERO,
             parcel: String::new(),
             at,
-            grid: None,
         }
     }
 
@@ -171,17 +165,6 @@ impl TeleportHistory {
     pub fn name_parcel(&mut self, parcel: &str) {
         if let Some(e) = self.items.get_mut(self.current) {
             e.parcel = parcel.trim().to_owned();
-        }
-    }
-
-    /// The current place's grid, once its region's SimulatorFeatures came
-    /// (they follow the arrival).
-    pub fn set_grid(&mut self, handle: RegionHandle, grid: Option<String>) {
-        if let Some(e) = self.items.get_mut(self.current)
-            && e.handle == handle
-            && e.grid.is_none()
-        {
-            e.grid = grid;
         }
     }
 
@@ -291,7 +274,7 @@ pub struct HistoryItem {
     pub global: DVec3,
     /// Seconds since the epoch (UTC).
     pub date: f64,
-    /// Firestorm's OpenSim SLURL, kept as read.
+    /// The SLURL Firestorm's file may give, kept as read.
     pub slurl: String,
 }
 
@@ -488,12 +471,10 @@ impl HistoryStorage {
         }
     }
 
-    /// Automatic import is only for a fresh local history on Agni, or on
-    /// another grid whose Firestorm folder is known (`grid_known`). Manual
-    /// imports use the common lists dialog, including its other-grid warning.
+    /// Automatic import is only for a fresh local history on Agni. Manual
+    /// imports use the common lists dialog.
     pub fn start_initial_import(&mut self, account: crate::legacy_profile::Account, apps: Vec<PathBuf>) {
-        let grid = account.grid == "agni" || (account.is_custom() && account.grid_known());
-        if !grid || !self.check_initial_import() {
+        if account.grid != "agni" || !self.check_initial_import() {
             return;
         }
         let (sender, receiver) = crossbeam_channel::bounded(1);
@@ -580,14 +561,12 @@ impl HistoryStorage {
     /// LLTeleportHistoryStorage::addItem: the same title within 5 m replaces
     /// the older entry and keeps its position (teleports through the history
     /// would otherwise creep up a meter each time).
-    /// `slurl`: on an OpenSim grid the place's `hop://` SLURL, which names
-    /// its grid (empty on Second Life, or until the grid is known).
-    pub fn add(&mut self, title: &str, global: DVec3, date: f64, slurl: String) {
+    pub fn add(&mut self, title: &str, global: DVec3, date: f64) {
         let mut item = HistoryItem {
             title: title.to_owned(),
             global,
             date,
-            slurl,
+            slurl: String::new(),
         };
         if let Some(i) = self
             .items
@@ -603,20 +582,6 @@ impl HistoryStorage {
             self.items.sort_by(|a, b| a.date.total_cmp(&b.date));
         }
         self.save();
-    }
-
-    /// The newest place at `global` gets the SLURL that names its grid,
-    /// when that came after it was saved.
-    pub fn set_slurl(&mut self, global: DVec3, slurl: String) {
-        if let Some(item) = self
-            .items
-            .iter_mut()
-            .rev()
-            .find(|x| x.slurl.is_empty() && (x.global - global).length() < MAX_GLOBAL_POS_OFFSET)
-        {
-            item.slurl = slurl;
-            self.save();
-        }
     }
 
     /// "Remove from history" (removeItem + save).
@@ -1237,7 +1202,6 @@ mod tests {
             position: Vec3::new(128.0, 128.0, 25.0),
             parcel: String::new(),
             at: 0,
-            grid: None,
         }
     }
 
@@ -1247,9 +1211,7 @@ mod tests {
         for place in ["Home", "Plaza", "Store"] {
             h.arrived(e(place));
         }
-        let mut away = e("Wright Plaza");
-        away.grid = Some("hg.osgrid.org:80".into());
-        h.arrived(away);
+        h.arrived(e("Wright Plaza"));
         assert_eq!(h.go_back().map(|t| t.region), Some("Store".into()));
         // refused (RLVa, a region not found): the app says so
         h.failed();
@@ -1258,40 +1220,6 @@ mod tests {
         h.arrived(e("Beach"));
         let regions: Vec<_> = h.items.iter().map(|t| t.region.as_str()).collect();
         assert_eq!(regions, ["Home", "Plaza", "Store", "Wright Plaza", "Beach"]);
-    }
-
-    #[test]
-    fn a_place_learns_its_grid_once_and_for_its_own_region() {
-        let mut h = TeleportHistory::default();
-        h.arrived(e("Wright Plaza"));
-        // another region's features: not ours
-        h.set_grid(aurora_net::origin_to_handle(512, 512), Some("other.example".into()));
-        assert_eq!(h.session().items[0].grid, None);
-        h.set_grid(e("x").handle, Some("hg.osgrid.org".into()));
-        assert_eq!(h.session().items[0].grid.as_deref(), Some("hg.osgrid.org"));
-        // known once: a later answer does not move it
-        h.set_grid(e("x").handle, Some("elsewhere.example".into()));
-        assert_eq!(h.session().items[0].grid.as_deref(), Some("hg.osgrid.org"));
-    }
-
-    #[test]
-    fn a_saved_place_gets_its_slurl_when_the_grid_comes_later() {
-        let mut s = HistoryStorage::in_memory(Vec::new());
-        let here = DVec3::new(256_140.0, 256_120.0, 25.0);
-        s.add(
-            "Plaza, Wright Plaza",
-            DVec3::new(1.0, 1.0, 1.0),
-            1.0,
-            "hop://a.example/A/1/1/1".into(),
-        );
-        s.add("Plaza, Wright Plaza", here, 2.0, String::new());
-        s.set_slurl(
-            here + DVec3::new(0.0, 0.0, 1.0),
-            "hop://hg.osgrid.org/Wright%20Plaza/140/120/25".into(),
-        );
-        assert_eq!(s.items[1].slurl, "hop://hg.osgrid.org/Wright%20Plaza/140/120/25");
-        // a place that already names its grid keeps it
-        assert_eq!(s.items[0].slurl, "hop://a.example/A/1/1/1");
     }
 
     #[test]
@@ -1386,7 +1314,7 @@ mod tests {
         assert_eq!(h.forward_name().as_deref(), Some("(Hidden)"));
         for asked in [h.go_forward(), h.go_to(1)] {
             let asked = asked.expect("a hidden place is asked for like another");
-            assert_eq!((asked.handle, asked.position, asked.grid), (0, Vec3::ZERO, None));
+            assert_eq!((asked.handle, asked.position), (0, Vec3::ZERO));
             // the grid refuses it: we are still at A, the list as it was
             h.failed();
             let s = h.session();
@@ -1479,31 +1407,16 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let mut s = HistoryStorage::load(path.clone());
         assert!(s.items.is_empty());
-        s.add(
-            "Place d'Aurora, Aurora Démo",
-            DVec3::new(256_140.0, 256_120.0, 25.0),
-            1000.0,
-            String::new(),
-        );
-        s.add(
-            "Lagune, Lagune Boréale",
-            DVec3::new(256_316.0, 256_200.0, 22.0),
-            2000.0,
-            String::new(),
-        );
+        s.add("Place d'Aurora, Aurora Démo", DVec3::new(256_140.0, 256_120.0, 25.0), 1000.0);
+        s.add("Lagune, Lagune Boréale", DVec3::new(256_316.0, 256_200.0, 22.0), 2000.0);
         // back to the first place, a meter higher: same entry, original position
-        s.add(
-            "Place d'Aurora, Aurora Démo",
-            DVec3::new(256_140.0, 256_120.0, 26.0),
-            3000.0,
-            String::new(),
-        );
+        s.add("Place d'Aurora, Aurora Démo", DVec3::new(256_140.0, 256_120.0, 26.0), 3000.0);
         assert_eq!(s.items.len(), 2);
         assert_eq!(s.items[1].title, "Place d'Aurora, Aurora Démo");
         assert_eq!(s.items[1].global.z, 25.0);
         assert_eq!(s.items[1].date, 3000.0);
         // an older date is sorted in
-        s.add("Nordheim", DVec3::new(256_000.0, 256_300.0, 40.0), 1500.0, String::new());
+        s.add("Nordheim", DVec3::new(256_000.0, 256_300.0, 40.0), 1500.0);
         assert_eq!(s.items[0].title, "Nordheim");
         s.flush();
         let again = HistoryStorage::load(path.clone());
@@ -1545,7 +1458,7 @@ mod tests {
         std::fs::write(&path, &text).unwrap();
         let mut s = HistoryStorage::load(path.clone());
         assert_eq!(s.items.len(), 1);
-        s.add("Nordheim", DVec3::new(256_000.0, 256_300.0, 40.0), 2000.0, String::new());
+        s.add("Nordheim", DVec3::new(256_000.0, 256_300.0, 40.0), 2000.0);
         s.flush();
         let saved = std::fs::read(&path).unwrap();
         let lines: Vec<&[u8]> = saved.split(|&b| b == b'\n').collect();
@@ -1579,7 +1492,7 @@ mod tests {
         let _ = std::fs::create_dir_all(path.join("inside"));
         let mut s = HistoryStorage::load(path.clone());
         assert!(s.path.is_none());
-        s.add("Nordheim", DVec3::new(256_000.0, 256_300.0, 40.0), 2000.0, String::new());
+        s.add("Nordheim", DVec3::new(256_000.0, 256_300.0, 40.0), 2000.0);
         assert_eq!(s.items.len(), 1);
         assert!(writers().snapshot(&path).is_none());
         // nothing to import is not a failed save
@@ -1599,7 +1512,7 @@ mod tests {
         let path = dir.join(TELEPORT_HISTORY_FILE);
         let mut s = HistoryStorage::load(path.clone());
         assert!(s.items.is_empty() && s.path.is_some());
-        s.add("Nordheim", DVec3::new(256_000.0, 256_300.0, 40.0), 2000.0, String::new());
+        s.add("Nordheim", DVec3::new(256_000.0, 256_300.0, 40.0), 2000.0);
         drop(s);
         assert_eq!(HistoryStorage::load(path.clone()).items.len(), 1);
         // A normal shutdown drains the writer before another process opens the file.
@@ -1626,7 +1539,6 @@ mod tests {
             first: "Jane".into(),
             last: "Doe".into(),
             grid: "agni".into(),
-            labels: Vec::new(),
         };
         let apps = vec![root.join("legacy")];
         let mut storage = HistoryStorage::load(path.clone());
@@ -1653,52 +1565,6 @@ mod tests {
         assert!(storage.initial_import.is_none());
         assert_eq!(storage.merge(places(row)).unwrap(), 0);
         assert_eq!(std::fs::read(source.join(TELEPORT_HISTORY_FILE)).unwrap(), row);
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    /// On another grid, only once Firestorm's folder of that grid is known,
-    /// and only from that folder.
-    #[test]
-    fn first_login_on_another_grid_imports_its_own_folder_only() {
-        use crate::legacy_profile::Account;
-        let root = std::env::temp_dir().join(format!("aurora-tphist-other-grid-{}", uuid::Uuid::new_v4()));
-        let legacy = root.join("legacy");
-        let row = b"{'title':'Plaza','global_pos':[r1,r2,r3],'date':d\"2024-03-01T10:00:00.123456Z\"}\n";
-        let elsewhere = b"{'title':'Elsewhere','global_pos':[r1,r2,r3],'date':d\"2024-03-02T10:00:00.123456Z\"}\n";
-        for (folder, rows) in [
-            ("jane_doe.osgrid", &row[..]),
-            ("jane_doe.metropolis", &elsewhere[..]),
-            ("jane_doe", &elsewhere[..]),
-        ] {
-            std::fs::create_dir_all(legacy.join(folder)).unwrap();
-            std::fs::write(legacy.join(folder).join(TELEPORT_HISTORY_FILE), rows).unwrap();
-        }
-        let mut account = Account {
-            first: "Jane".into(),
-            last: "Doe".into(),
-            grid: "custom_http___login_osgrid_org".into(),
-            labels: Vec::new(),
-        };
-        let apps = vec![legacy];
-        let mut storage = HistoryStorage::load(root.join("unknown").join(TELEPORT_HISTORY_FILE));
-        storage.start_initial_import(account.clone(), apps.clone());
-        assert!(storage.initial_import.is_none());
-        account.labels = vec!["osgrid".into()];
-        let mut storage = HistoryStorage::load(root.join("account").join(TELEPORT_HISTORY_FILE));
-        storage.start_initial_import(account, apps);
-        let rows = storage
-            .initial_import
-            .take()
-            .unwrap()
-            .recv_timeout(std::time::Duration::from_secs(5))
-            .unwrap();
-        let (tx, rx) = crossbeam_channel::bounded(1);
-        tx.send(rows).unwrap();
-        storage.initial_import = Some(rx);
-        assert_eq!(storage.poll_initial_import().unwrap().unwrap(), 1);
-        assert_eq!(storage.items, places(row));
-        // the merge's save runs on the writer: done before the folder goes
-        storage.flush();
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -1773,18 +1639,18 @@ mod tests {
         );
         writing.recv().unwrap();
         let mut first = HistoryStorage::load(path.clone());
-        first.add("First", pos, 1.0, String::new());
+        first.add("First", pos, 1.0);
 
         let mut next = HistoryStorage::load(path.clone());
         assert_eq!(next.items[0].title, "First");
-        next.add("Second", pos, 2.0, String::new());
+        next.add("Second", pos, 2.0);
         drop(next);
         drop(first); // an older session going away cannot replay its first visit
 
         let other_path = dir.join("other").join(TELEPORT_HISTORY_FILE);
         let mut other = HistoryStorage::load(other_path.clone());
         assert!(other.items.is_empty());
-        other.add("Other account", pos, 3.0, String::new());
+        other.add("Other account", pos, 3.0);
         other.flush();
         assert_eq!(parse(&std::fs::read(other_path).unwrap()).0[0].title, "Other account");
 

@@ -18,11 +18,10 @@
 //! (indra/newview/lllogininstance.cpp), originally LGPL 2.1: the Legacy
 //! Viewer reads what is typed in its location combo as an LLSLURL, so a
 //! pasted SLURL (`http://maps.secondlife.com/secondlife/…`,
-//! `secondlife://…`, `hop://…`), `Region/x/y/z` or a bare region name all
+//! `secondlife://…`), `Region/x/y/z` or a bare region name all
 //! start there, a bare name at the region's centre on the ground
 //! (128, 128, 0).
 
-use crate::settings::Settings;
 use crate::slurl::Location;
 use aurora_net::StartLocation;
 
@@ -34,17 +33,14 @@ pub(super) fn region(start_location: &str, typed: &str) -> Option<Location> {
     crate::slurl::parse(typed)
 }
 
-/// The login's start: the region resolved against the login grid (a
-/// Hypergrid link of another grid goes through its gatekeeper) and the
-/// position in whole metres.
-pub(super) fn start(settings: &Settings, location: &Location) -> Result<StartLocation, crate::grids::Error> {
-    let name = crate::grids::resolve(settings, None, &location.target())?;
-    Ok(StartLocation::Region {
-        name,
+/// The login's start: the region, and the position in whole metres.
+pub(super) fn start(location: &Location) -> StartLocation {
+    StartLocation::Region {
+        name: location.region.clone(),
         x: location.pos.x.round() as u32,
         y: location.pos.y.round() as u32,
         z: location.pos.z.round() as u32,
-    })
+    }
 }
 
 #[cfg(test)]
@@ -52,8 +48,7 @@ mod tests {
     use super::*;
 
     fn login(typed: &str) -> Option<String> {
-        let settings = Settings::default();
-        region("region", typed).map(|l| start(&settings, &l).expect("main-grid place").to_login_string())
+        region("region", typed).map(|l| start(&l).to_login_string())
     }
 
     #[test]
@@ -84,12 +79,5 @@ mod tests {
         assert!(region("region", "   ").is_none());
         assert!(region("last", "Ahern").is_none());
         assert!(region("home", "http://maps.secondlife.com/secondlife/Ahern/1/2/3").is_none());
-    }
-
-    #[test]
-    fn a_hypergrid_link_is_refused_on_second_life() {
-        let settings = Settings::default();
-        let location = region("region", "hop://grid.example:8002/Region/1/2/3").expect("a Hypergrid place");
-        assert!(start(&settings, &location).is_err());
     }
 }

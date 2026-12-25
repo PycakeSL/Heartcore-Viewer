@@ -530,7 +530,7 @@ pub fn after(
             (Some(Token::Mention(_, letters)), Scope::Nearby(_)) => {
                 // the nearby chat's participants for `@`: the region's say
                 // range (FSNearbyChatControl, LFSimFeatureHandler::sayRange)
-                let say = crate::world::radar::chat_ranges().say;
+                let say = crate::world::radar::CHAT_RANGES.say;
                 let around: Vec<Person> = shared.nearby.iter().filter(|(_, d)| *d <= say).map(|(p, _)| p.clone()).collect();
                 mention_matches(&around, letters, SHOWN).into_iter().map(Item::Person).collect()
             }

@@ -59,6 +59,7 @@ drops its changes to them.
 | "Look at camera", "Turn to camera" and the photo's isolation | |
 | GIF picker | link previews stay |
 | 3D sound for headphones and reverb | world sounds are panned between the ears, as in Firestorm; the Doppler shift, and sounds muffled behind walls (off by default), stay |
+| Other grids (OpenSim, Hypergrid, the grid manager) | Second Life and its beta grid, Aditi, stay; with the avatar baking, region settings, currencies and suitcase only the other grids have. An account saved for one of them is kept in the file, not shown |
 | Mini AO window | the AO's toolbar panel and its full window stay |
 | Far terrain | the land drawn past the draw distance, its light objects and its Saved regions window; past the draw distance there is fog, as in Firestorm. Planet curvature stays |
 | Commands typed in the chat bar | teleport, draw distance, dice… : menus and shortcuts do them |

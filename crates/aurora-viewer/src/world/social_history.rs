@@ -117,21 +117,11 @@ pub struct History {
     save_due: Option<Instant>,
 }
 
-/// Exact custom login URIs have separate keys, including URIs that differ only
-/// in punctuation. This deliberately differs from chat_log::grid_name and
-/// its transcript-folder naming. No URI is written in the path or logged.
-pub fn grid_key(grid: &crate::settings::GridChoice, uri: &str) -> String {
+/// The folder of the login's grid.
+pub fn grid_key(grid: &crate::settings::GridChoice) -> String {
     match grid {
         crate::settings::GridChoice::SecondLife => "agni".into(),
         crate::settings::GridChoice::SecondLifeBeta => "aditi".into(),
-        crate::settings::GridChoice::Custom => {
-            use sha2::{Digest, Sha256};
-            let digest: String = Sha256::digest(uri.trim().as_bytes())
-                .iter()
-                .map(|byte| format!("{byte:02x}"))
-                .collect();
-            format!("custom-{digest}")
-        }
     }
 }
 
@@ -563,15 +553,10 @@ mod tests {
         agni.recent.add(me, other, false, "", SystemTime::UNIX_EPOCH);
         save_during_use(&mut agni);
         assert!(agni.social_history.flush(Duration::from_secs(10)));
-        for (agent, grid) in [(me, "aditi"), (other, "agni"), (me, "custom-one")] {
+        for (agent, grid) in [(me, "aditi"), (other, "agni")] {
             let w = start(&root, agent, grid);
             assert!(w.reopen_ims.is_empty() && w.recent.is_empty());
         }
-        use crate::settings::GridChoice;
-        assert_ne!(
-            grid_key(&GridChoice::Custom, "https://example.invalid/a-b"),
-            grid_key(&GridChoice::Custom, "https://example.invalid/a_b")
-        );
         drop(agni);
         std::fs::remove_dir_all(root).unwrap();
     }

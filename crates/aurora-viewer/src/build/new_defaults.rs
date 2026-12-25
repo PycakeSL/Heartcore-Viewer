@@ -41,7 +41,7 @@
 //!
 //! The next owner rights of the Objects default permissions go out before
 //! the flags, in one ObjectPermissions, while the region has not taken
-//! them from AgentPreferences this session, and always on OpenSim
+//! them from AgentPreferences this session
 //! (`BuildTool::default_object_perms`).
 
 use super::{BuildSettings, BuildTool, FLAGS_CREATE_SELECTED};

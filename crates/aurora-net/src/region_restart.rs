@@ -21,8 +21,6 @@
 //!   `RegionRestartMinutes` / `RegionRestartSeconds`, with the region's
 //!   `NAME` and `MINUTES` / `SECONDS` in its LLSD ExtraParams. Its English
 //!   text (AlertData) is not shown: the viewer words it itself.
-//! - OpenSim sends a system message instead: `/RESTART_X_MINUTES n` or
-//!   `/RESTART_X_SECONDS n`.
 //! - "Region restart cancelled." (a system message, after the slash) closes
 //!   the alert.
 
@@ -33,11 +31,9 @@ use aurora_llsd::Llsd;
 pub struct Notice {
     /// Seconds left, as the simulator counts them.
     pub seconds: i32,
-    /// The region's name (AlertInfo NAME); OpenSim does not give it, the
-    /// viewer uses the agent's region.
+    /// The region's name (AlertInfo NAME); without it the viewer uses the
+    /// agent's region.
     pub region: Option<String>,
-    /// OpenSim's text notice (UISndRestartOpenSim instead of UISndRestart).
-    pub opensim: bool,
 }
 
 /// What an AlertMessage says about a region restart.
@@ -64,30 +60,13 @@ pub fn from_alert_info(name: &str, extra: &[u8]) -> Option<Notice> {
     Some(Notice {
         seconds: seconds.max(0),
         region,
-        opensim: false,
     })
 }
 
-/// The AlertData text of an AlertMessage (process_alert_core): OpenSim's
-/// restart notices and the cancellation, both system messages ("/…").
+/// The AlertData text of an AlertMessage (process_alert_core): the
+/// cancellation, a system message ("/…").
 pub fn from_text(message: &str) -> Option<Restart> {
     let text = message.strip_prefix('/')?;
-    // LLStringUtil::convertToS32(text.substr(18)): the number after the space
-    let number = |rest: &str| rest.trim().parse::<i32>().ok();
-    if let Some(rest) = text.strip_prefix("RESTART_X_MINUTES") {
-        return Some(Restart::Notice(Notice {
-            seconds: number(rest).unwrap_or(0).max(0).saturating_mul(60),
-            region: None,
-            opensim: true,
-        }));
-    }
-    if let Some(rest) = text.strip_prefix("RESTART_X_SECONDS") {
-        return Some(Restart::Notice(Notice {
-            seconds: number(rest).unwrap_or(0).max(0),
-            region: None,
-            opensim: true,
-        }));
-    }
     text.starts_with("Region restart cancelled.").then_some(Restart::Cancelled)
 }
 
@@ -139,7 +118,6 @@ mod tests {
         let n = from_alert_info("RegionRestartMinutes", b"{'MINUTES':i5,'NAME':'Aurora Demo'}\0").expect("a notice");
         assert_eq!(n.seconds, 300);
         assert_eq!(n.region.as_deref(), Some("Aurora Demo"));
-        assert!(!n.opensim);
         let n = from_alert_info(
             "RegionRestartSeconds",
             b"<?xml version=\"1.0\" ?><llsd><map><key>NAME</key><string>Iris</string><key>SECONDS</key><integer>30</integer></map></llsd>",
@@ -159,19 +137,10 @@ mod tests {
     }
 
     #[test]
-    fn opensim_notices_are_system_messages() {
-        let notice = |seconds| {
-            Some(Restart::Notice(Notice {
-                seconds,
-                region: None,
-                opensim: true,
-            }))
-        };
-        assert_eq!(from_text("/RESTART_X_MINUTES 2"), notice(120));
-        assert_eq!(from_text("/RESTART_X_SECONDS 45"), notice(45));
-        assert_eq!(from_text("RESTART_X_SECONDS 45"), None, "a system message starts with a slash");
+    fn the_cancellation_is_a_system_message() {
         assert_eq!(from_text("/Region restart cancelled."), Some(Restart::Cancelled));
         assert_eq!(from_text("/Region restart cancelled. By the owner"), Some(Restart::Cancelled));
+        assert_eq!(from_text("Region restart cancelled."), None, "a system message starts with a slash");
         assert_eq!(from_text("Home position set."), None);
     }
 

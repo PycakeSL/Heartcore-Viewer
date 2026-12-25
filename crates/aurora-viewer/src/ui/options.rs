@@ -1735,17 +1735,12 @@ fn collect_link_rows() -> (Vec<(String, String, bool)>, Vec<LinkRow>) {
     // maturity, a controller, SOCKS with a user name): a row a resident can
     // reach has a link even when the default state hides it. A Collect pass
     // runs the branches `Cx::conditional` hides, so the logged-in pass holds
-    // every game-control mode's rows. The account is Second Life's: its
-    // offline-IM row has the plain label (the OpenSim one names an address,
-    // empty here, and two labels for one id would make it ambiguous).
+    // every game-control mode's rows.
     for logged_in in [false, true] {
         let mut s = Settings::default();
         let mut st = OptionsUi::default();
         if logged_in {
-            st.account = Some(privacy::Account {
-                second_life: true,
-                ..Default::default()
-            });
+            st.account = Some(privacy::Account::default());
             st.maturity = Some(aurora_net::search::AgentAccess::default());
             s.proxy.socks_auth = aurora_proxy::SocksAuth::UserPass;
         }
@@ -1870,7 +1865,6 @@ fn frame_setting_labels(key: LabelsKey) -> Option<(std::sync::Arc<SettingLabels>
 struct LabelsKey {
     language: &'static str,
     user_catalog: bool,
-    currency: &'static str,
 }
 
 impl LabelsKey {
@@ -1878,7 +1872,6 @@ impl LabelsKey {
         Self {
             language: aurora_i18n::language(),
             user_catalog: aurora_i18n::user_catalog_selected(),
-            currency: aurora_i18n::currency(),
         }
     }
 }
@@ -1927,20 +1920,10 @@ fn spawn_setting_links() {
             let started = std::time::Instant::now();
             let (table, kept) = build_setting_labels(key);
             let ms = started.elapsed().as_secs_f64() * 1000.0;
-            // (the symbol is the grid's text: written escaped)
             if kept {
-                log::info!(
-                    "setting links ready: {} for {} ({:?}) in {ms:.1} ms",
-                    table.len(),
-                    key.language,
-                    key.currency
-                );
+                log::info!("setting links ready: {} for {} in {ms:.1} ms", table.len(), key.language);
             } else {
-                log::info!(
-                    "setting links for {} ({:?}) not kept: the language or money changed during the build",
-                    key.language,
-                    key.currency
-                );
+                log::info!("setting links for {} not kept: the language changed during the build", key.language);
             }
         }
     });

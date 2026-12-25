@@ -289,7 +289,7 @@ pub fn sender_color(line: &ChatLine) -> Color32 {
 /// radar's theme colors for both, so that a distance reads the same
 /// everywhere. Its whisper band has the chat's color there too.
 pub fn range_color(p: &crate::theme::Palette, range: Option<f32>) -> Color32 {
-    range_color_in(p, range, crate::world::radar::chat_ranges())
+    range_color_in(p, range, crate::world::radar::CHAT_RANGES)
 }
 
 pub fn range_color_in(p: &crate::theme::Palette, range: Option<f32>, r: crate::world::radar::ChatRanges) -> Color32 {

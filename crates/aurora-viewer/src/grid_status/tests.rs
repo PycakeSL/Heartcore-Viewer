@@ -161,20 +161,3 @@ fn the_feed_follows_the_grid() {
     assert!(!s.poll(rt.handle(), Some("https://b.example/feed"), None, false, now));
     assert!(s.entries.is_empty());
 }
-
-#[test]
-fn second_life_has_its_feed_and_an_opensim_grid_names_its_own() {
-    assert_eq!(
-        sources(true, None),
-        (Some(SECOND_LIFE_FEED.to_owned()), Some(SECOND_LIFE_PAGE.to_owned()))
-    );
-    assert_eq!(sources(false, None), (None, None));
-    assert_eq!(
-        sources(false, Some(("https://grid.example/status.rss", "https://grid.example/status"))),
-        (
-            Some("https://grid.example/status.rss".to_owned()),
-            Some("https://grid.example/status".to_owned())
-        )
-    );
-    assert_eq!(sources(false, Some(("file:///C:/feed.xml", ""))), (None, None));
-}

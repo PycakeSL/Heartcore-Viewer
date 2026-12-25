@@ -18,6 +18,7 @@
 //! starts (the Legacy Viewer's `--grid`, `--loginuri`, `--login` and the
 //! startup SLURL of app_settings/cmd_line.xml).
 
+use crate::settings::GridChoice;
 use std::sync::{Mutex, OnceLock};
 
 #[derive(Debug, Default)]
@@ -31,7 +32,7 @@ pub struct Cli {
     pub fps_limit: Option<u32>,
     /// `--grid <name>` or `--loginuri <uri>` (CmdLineGridChoice,
     /// CmdLineLoginURI): the grid the login screen starts on.
-    pub grid: Option<Grid>,
+    pub grid: Option<GridChoice>,
     /// The startup SLURL (CmdLineLoginLocation): `--url <slurl>`, `-url`
     /// (the form the system's `secondlife:` handler passes) or a bare
     /// argument. Like the Legacy Viewer's `last_option`, nothing after it is
@@ -53,17 +54,6 @@ pub struct Cli {
     pub safe: bool,
     help: bool,
     version: bool,
-}
-
-/// The grid named by `--grid` or `--loginuri`.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Grid {
-    SecondLife,
-    SecondLifeBeta,
-    /// Another grid's login URI.
-    LoginUri(String),
-    /// A name or nickname from the saved grid catalogue.
-    Named(String),
 }
 
 /// `--login`: the account to log in with as soon as the login screen opens
@@ -185,32 +175,27 @@ fn is_legacy_password(value: &str) -> bool {
 }
 
 /// `--grid`: the names the Legacy Viewer's grid manager knows for the two
-/// Second Life grids (agni / aditi, their login hosts), or a login URI.
-fn parse_grid(value: &str) -> Option<Grid> {
+/// Second Life grids (agni / aditi, their login hosts), or their login URI.
+fn parse_grid(value: &str) -> Option<GridChoice> {
     let name = value.trim().to_ascii_lowercase();
     match name.as_str() {
-        "agni" | "secondlife" | "second life" | "sl" | "main" | "util.agni.lindenlab.com" => Some(Grid::SecondLife),
-        "aditi" | "beta" | "secondlife_beta" | "util.aditi.lindenlab.com" => Some(Grid::SecondLifeBeta),
-        _ if name.starts_with("http://") || name.starts_with("https://") => parse_login_uri(value),
-        _ if !name.is_empty() => Some(Grid::Named(value.trim().to_owned())),
-        _ => None,
+        "agni" | "secondlife" | "second life" | "sl" | "main" | "util.agni.lindenlab.com" => Some(GridChoice::SecondLife),
+        "aditi" | "beta" | "secondlife_beta" | "util.aditi.lindenlab.com" => Some(GridChoice::SecondLifeBeta),
+        _ => parse_login_uri(value),
     }
 }
 
-/// `--loginuri`: the two Second Life grids keep their own choice, any
-/// other URI is a custom grid.
-fn parse_login_uri(value: &str) -> Option<Grid> {
+/// `--loginuri`: the login server of one of the two grids; any other is
+/// refused, and the login screen keeps its grid.
+fn parse_login_uri(value: &str) -> Option<GridChoice> {
     let uri = value.trim();
-    if uri.is_empty() {
-        return None;
+    let grid = [GridChoice::SecondLife, GridChoice::SecondLifeBeta]
+        .into_iter()
+        .find(|grid| uri.eq_ignore_ascii_case(grid.login_uri()));
+    if grid.is_none() && !uri.is_empty() {
+        eprintln!("{}", aurora_i18n::tr!("cli-unknown-grid", grid = uri));
     }
-    Some(if uri.eq_ignore_ascii_case(aurora_net::login::SL_MAIN_GRID) {
-        Grid::SecondLife
-    } else if uri.eq_ignore_ascii_case(aurora_net::login::SL_BETA_GRID) {
-        Grid::SecondLifeBeta
-    } else {
-        Grid::LoginUri(uri.to_owned())
-    })
+    grid
 }
 
 fn parse_fps_limit(value: &str) -> Option<u32> {
@@ -418,23 +403,17 @@ mod tests {
 
     #[test]
     fn grid_names_and_login_uris() {
-        assert_eq!(args(&["--grid", "agni"]).grid, Some(Grid::SecondLife));
-        assert_eq!(args(&["--grid=Aditi"]).grid, Some(Grid::SecondLifeBeta));
-        assert_eq!(args(&["--grid", "My Grid"]).grid, Some(Grid::Named("My Grid".into())));
-        assert_eq!(args(&["--grid", "util.aditi.lindenlab.com"]).grid, Some(Grid::SecondLifeBeta));
-        assert_eq!(
-            args(&["--grid", "http://grid.example:8002/"]).grid,
-            Some(Grid::LoginUri("http://grid.example:8002/".into()))
-        );
-        assert_eq!(args(&["--grid", "nowhere"]).grid, Some(Grid::Named("nowhere".into())));
+        assert_eq!(args(&["--grid", "agni"]).grid, Some(GridChoice::SecondLife));
+        assert_eq!(args(&["--grid=Aditi"]).grid, Some(GridChoice::SecondLifeBeta));
+        assert_eq!(args(&["--grid", "util.aditi.lindenlab.com"]).grid, Some(GridChoice::SecondLifeBeta));
+        for other in ["My Grid", "http://grid.example:8002/"] {
+            assert_eq!(args(&["--grid", other]).grid, None, "{other}");
+        }
         assert_eq!(
             args(&["--loginuri", aurora_net::login::SL_BETA_GRID]).grid,
-            Some(Grid::SecondLifeBeta)
+            Some(GridChoice::SecondLifeBeta)
         );
-        assert_eq!(
-            args(&["--loginuri=https://login.example/cgi"]).grid,
-            Some(Grid::LoginUri("https://login.example/cgi".into()))
-        );
+        assert_eq!(args(&["--loginuri=https://login.example/cgi"]).grid, None);
     }
 
     #[test]
@@ -462,7 +441,7 @@ mod tests {
         // an option is not a password
         assert_eq!(
             args(&["--login", "Synthetic", "Resident", "--grid", "aditi"]).grid,
-            Some(Grid::SecondLifeBeta)
+            Some(GridChoice::SecondLifeBeta)
         );
     }
 

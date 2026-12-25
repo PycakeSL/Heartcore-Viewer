@@ -209,10 +209,25 @@ fn wear(world: &mut crate::world::World, scene: &mut crate::scene::Scene, outfit
         scene.meshes.insert_local(id, piece.data, piece.header, Some(piece.skin));
         objects.push(worn(piece.local, id, wearer, piece.rgba));
     }
-    // as our own bakes, not the wearable editor's preview, which the editor
-    // replaces and clears
-    world.show_local_bakes(HIDDEN.map(|slot| (slot, crate::scene::avatar::IMG_INVISIBLE)).into());
+    hide_body(world);
     world.apply(NetEvent::ObjectUpdates { handle: HANDLE, objects });
+}
+
+/// The body's bakes made invisible in our appearance, as an alpha layer
+/// gives them.
+fn hide_body(world: &mut crate::world::World) {
+    let Some(mut look) = world.server_appearance().cloned() else {
+        return;
+    };
+    let mut te = look.texture_entry.as_deref().cloned().unwrap_or_default();
+    for slot in HIDDEN {
+        if let Some(face) = te.faces.get_mut(slot) {
+            face.texture = crate::scene::avatar::IMG_INVISIBLE;
+        }
+    }
+    look.texture_entry = Some(std::sync::Arc::new(te));
+    look.cof_version += 1;
+    world.apply(NetEvent::Appearance(look));
 }
 
 #[cfg(test)]

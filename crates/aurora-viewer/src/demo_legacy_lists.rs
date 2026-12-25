@@ -18,8 +18,6 @@ pub enum Mode {
     None,
     /// The account's only list cannot be read.
     Unreadable,
-    /// The window as on a grid whose folders cannot be told apart.
-    OtherGrid,
 }
 
 pub fn mode() -> Option<Mode> {
@@ -28,7 +26,6 @@ pub fn mode() -> Option<Mode> {
         "again" => Mode::Again,
         "none" => Mode::None,
         "unreadable" => Mode::Unreadable,
-        "other-grid" => Mode::OtherGrid,
         "1" => Mode::Window,
         _ => return None,
     })
@@ -102,7 +99,6 @@ mod tests {
             first: "Demo".into(),
             last: "Resident".into(),
             grid: "demo".into(),
-            labels: Vec::new(),
         };
         seed(&root, "Demo Resident", Mode::Window, Some(Uuid::from_u128(7))).unwrap();
         let found = find(std::slice::from_ref(&root), &account);

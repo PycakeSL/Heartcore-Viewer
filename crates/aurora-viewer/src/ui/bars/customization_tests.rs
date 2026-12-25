@@ -156,7 +156,6 @@ fn the_admin_menu_shows_in_god_mode_with_each_row_its_own_command() {
     // not a god: no Admin menu
     assert!(collect(&st).find(ADMIN).is_none());
     st.god_level = 200;
-    st.admin_requests = true;
     let catalogue = collect(&st);
     assert!(
         catalogue.unnamed.is_empty(),
@@ -182,12 +181,6 @@ fn the_admin_menu_shows_in_god_mode_with_each_row_its_own_command() {
     // nothing selected: the Object rows are greyed, the others are not
     assert!(catalogue.find(DELETE).is_some_and(|entry| !entry.enabled));
     assert!(catalogue.find(PARCEL_OWNER).is_some_and(|entry| entry.enabled));
-    // OpenSim answers neither request: those rows are left out there
-    st.admin_requests = false;
-    let catalogue = collect(&st);
-    assert!(catalogue.find(SAVE_STATE).is_none());
-    assert!(catalogue.find(DELETE).is_some());
-    st.admin_requests = true;
     let mut invoke = |command: &str, st: &StatusInfo| {
         let mut action = BarAction::None;
         ctx.run_ui(Default::default(), |ui| {

@@ -37,7 +37,6 @@ use crate::build::export::{Format, ImageFormat, Settings, TextureFiles, collada,
 use crate::build::ui::export::{Action, Progress, Summary};
 use crate::scene::jobs::Jobs;
 use crate::scene::textures::{EXPORT_TRANSFERS, PreviewSource, TextureStreamer};
-use crate::world::inventory::actions::ExportGrid;
 use crate::world::objects::ObjKey;
 use aurora_net::fetch::MAX_EXPORT_ORIGINAL_BYTES;
 use crossbeam_channel::{Receiver, Sender};
@@ -605,18 +604,6 @@ impl Job {
 }
 
 impl App {
-    /// The rules' grid: Second Life, or OpenSim with or without the
-    /// region's export (LFSimFeatureHandler::exportPolicy).
-    fn export_grid(&self) -> ExportGrid {
-        if self.second_life() {
-            ExportGrid::SecondLife
-        } else {
-            ExportGrid::OpenSim {
-                export_supported: self.world.export_supported(),
-            }
-        }
-    }
-
     /// Object.ExportCollada (FSObjectExportCollada), and its OBJ sibling:
     /// the window on the menu's selection.
     pub(super) fn open_object_export(&mut self, id: Uuid, format: Format) {
@@ -704,7 +691,6 @@ impl App {
         let job = &mut self.object_export_job;
         job.refreshed = Some(now);
         job.collect_comments(now, &self.scene.textures);
-        let grid = self.export_grid();
         let props = |id: Uuid| self.object_export_props(id);
         // every texture and sculpt map of the selection, its items read in
         // one pass of the inventory
@@ -719,7 +705,7 @@ impl App {
                 map.into_iter().chain(faces)
             })
             .collect();
-        let cx = Context::new(self.world.agent_id, grid, &self.world.inventory, &assets);
+        let cx = Context::new(self.world.agent_id, &self.world.inventory, &assets);
         let mut total = 0;
         let mut waiting = false;
         let mut allowed = Vec::new();
@@ -770,8 +756,7 @@ impl App {
                     }
                     _ => None,
                 };
-                let mesh_creator =
-                    (grid == ExportGrid::SecondLife && matches!(facts.shape, rights::Shape::Mesh { .. })).then_some(cx.agent);
+                let mesh_creator = matches!(facts.shape, rights::Shape::Mesh { .. }).then_some(cx.agent);
                 allowed.push(gather::Selection::new(o, uploaded, mesh_creator));
             }
         }

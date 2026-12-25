@@ -363,7 +363,6 @@ fn a_reused_local_key_cannot_replace_the_object_offered_before_save() {
 
 #[test]
 fn a_mesh_waits_for_its_header_and_checks_the_creator_again_when_gathered() {
-    use crate::world::inventory::actions::ExportGrid;
     use aurora_prim::params::{LL_SCULPT_TYPE_MESH, SculptParams};
 
     let (mut world, mut scene, idx) = lamp_root();
@@ -382,16 +381,9 @@ fn a_mesh_waits_for_its_header_and_checks_the_creator_again_when_gathered() {
             ..Default::default()
         })
     };
-    let sl = Context::new(me, ExportGrid::SecondLife, &world.inventory, &Default::default());
-    let os = Context::new(
-        me,
-        ExportGrid::OpenSim { export_supported: false },
-        &world.inventory,
-        &Default::default(),
-    );
+    let sl = Context::new(me, &world.inventory, &Default::default());
     let check = |scene: &Scene, cx: &Context| facts(prim, scene, &props, cx, |_| unreachable!()).unwrap();
     assert_eq!(check(&scene, &sl), Err(Waiting::Mesh));
-    assert!(super::rights::prim(&os, &check(&scene, &os).unwrap()));
     scene.meshes.insert_demo_unavailable(id);
     assert!(!super::rights::prim(&sl, &check(&scene, &sl).unwrap()));
 

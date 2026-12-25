@@ -92,8 +92,6 @@ pub enum UiSound {
     RadarRegionLeave,
     RadarAgeAlert,
     Restart,
-    /// The region restart notice of an OpenSim grid (UISndRestartOpenSim).
-    RestartOpenSim,
     /// A photo taken (UISndSnapshot).
     Snapshot,
     ScriptFloaterOpen,
@@ -140,7 +138,7 @@ const WINDOW_OPEN: Uuid = u(0xc80260ba_41fd_8a46_768a_6bf236360e3a);
 const WINDOW_CLOSE: Uuid = u(0x2c346eda_b60c_ab33_1119_b8941916a499);
 const MIC_TOGGLE: Uuid = u(0xd9f73cf8_17b4_6f7a_1565_7951226c305d);
 const NEARBY_CHAT: Uuid = u(0xa3f48b85_c29f_1f97_ebb6_644b7c053512);
-/// UISndInvalidOp and UISndMovelockToggle share UISndRestartOpenSim's asset.
+/// UISndInvalidOp and UISndMovelockToggle share an asset.
 const INVALID_OP: Uuid = u(0x4174f859_0d3d_c517_c424_72923dc21f65);
 
 macro_rules! e {
@@ -159,7 +157,7 @@ use UiSound as S;
 
 /// Every interface sound, in the order of the preferences list.
 #[rustfmt::skip]
-pub const CATALOG: [Entry; 49] = [
+pub const CATALOG: [Entry; 48] = [
     e!(S::Click, "Click", aurora_i18n::tr!("ui-sound-click-button-pressed"), CLICK, true),
     e!(S::ClickRelease, "ClickRelease", aurora_i18n::tr!("ui-sound-click-button-released"), CLICK, true),
     e!(S::BadKeystroke, "BadKeystroke", aurora_i18n::tr!("ui-sound-key-rejected"), u(0x2ca849ba_2885_4bc3_90ef_d4987a5b983a), true),
@@ -173,7 +171,6 @@ pub const CATALOG: [Entry; 49] = [
     e!(S::PieMenuHide, "PieMenuHide", aurora_i18n::tr!("ui-sound-context-menu-closed"), Uuid::nil(), true),
     e!(S::Alert, "Alert", aurora_i18n::tr!("ui-sound-alert"), ALERT, true),
     e!(S::Restart, "Restart", aurora_i18n::tr!("ui-sound-region-restart"), u(0xb92a0f64_7709_8811_40c5_16afd624a45f), true),
-    e!(S::RestartOpenSim, "RestartOpenSim", aurora_i18n::tr!("ui-sound-region-restart-opensim"), u(0x4174f859_0d3d_c517_c424_72923dc21f65), true),
     e!(S::TeleportOut, "TeleportOut", aurora_i18n::tr!("common-teleport-2"), u(0xd7a9a565_a013_2a69_797d_5332baa1a947), true),
     e!(S::MoneyChangeUp, "MoneyChangeUp", aurora_i18n::tr!("ui-sound-l-received"), u(0x77a018af_098e_c037_51a6_178f05877c6f), true),
     e!(S::MoneyChangeDown, "MoneyChangeDown", aurora_i18n::tr!("ui-sound-l-spent"), u(0x104974e3_dfda_428b_99ee_b0d4e748d3a3), true),

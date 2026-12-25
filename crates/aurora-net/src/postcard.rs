@@ -38,23 +38,17 @@ pub struct Postcard {
     pub message: String,
     /// Where the photo was taken, global metres (the e-mail's SLurl).
     pub pos_global: [f64; 3],
-    /// The sender's address, given off Second Life only (OpenSim needs it).
-    pub from: Option<String>,
 }
 
 /// generatePostBody.
 pub fn body(p: &Postcard) -> Llsd {
-    let mut body = llsd_map! {
+    llsd_map! {
         "pos-global" => Llsd::Array(p.pos_global.iter().map(|v| Llsd::Real(*v)).collect()),
         "to" => p.to.as_str(),
         "name" => p.name.as_str(),
         "subject" => p.subject.as_str(),
         "msg" => p.message.as_str(),
-    };
-    if let (Some(from), Llsd::Map(m)) = (&p.from, &mut body) {
-        m.insert("from".into(), Llsd::from(from.as_str()));
     }
-    body
 }
 
 /// onSend's check of the recipients: one or more addresses separated by
@@ -159,29 +153,25 @@ async fn llsd_reply(r: reqwest::Response) -> Result<Llsd, Error> {
 mod tests {
     use super::*;
 
-    fn card(from: Option<&str>) -> Postcard {
+    fn card() -> Postcard {
         Postcard {
             to: "a@example.org".into(),
             name: "Nova Demo".into(),
             subject: "Postcard".into(),
             message: "Look!".into(),
             pos_global: [256_128.0, 256_640.5, 22.25],
-            from: from.map(str::to_owned),
         }
     }
 
     #[test]
     fn the_body_carries_the_legacy_fields() {
-        let b = aurora_llsd::from_xml(&aurora_llsd::to_xml(&body(&card(None)))).unwrap();
+        let b = aurora_llsd::from_xml(&aurora_llsd::to_xml(&body(&card()))).unwrap();
         assert_eq!(b["to"].as_str(), "a@example.org");
         assert_eq!(b["name"].as_str(), "Nova Demo");
         assert_eq!(b["subject"].as_str(), "Postcard");
         assert_eq!(b["msg"].as_str(), "Look!");
         let pos: Vec<f64> = b["pos-global"].as_array().iter().map(Llsd::as_f64).collect();
         assert_eq!(pos, vec![256_128.0, 256_640.5, 22.25]);
-        assert!(!b.has("from"), "Second Life knows the sender");
-        let b = body(&card(Some("me@example.org")));
-        assert_eq!(b["from"].as_str(), "me@example.org");
     }
 
     #[test]

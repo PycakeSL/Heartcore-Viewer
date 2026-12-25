@@ -363,7 +363,6 @@ mod tests {
             "remember_password",
             "mfa_hash",
             "grid",
-            "custom_login_uri",
             "start_location",
             "start_region",
             "window_x",

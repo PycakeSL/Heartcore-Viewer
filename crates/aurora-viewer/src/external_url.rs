@@ -154,17 +154,6 @@ mod tests {
     }
 
     #[test]
-    fn hypergrid_external_link_opens_details_without_teleporting() {
-        for scheme in ["hop", "x-grid-location-info"] {
-            let Request::Place(location) = classify(&format!("{scheme}://grid.example:8002/Region/12/34/56")) else {
-                panic!("place");
-            };
-            assert_eq!(location.grid.as_deref(), Some("grid.example:8002"));
-            assert_eq!(location.pos, Vec3::new(12.0, 34.0, 56.0));
-        }
-    }
-
-    #[test]
     fn places() {
         let want = ("Aurora Démo".to_owned(), [12, 34, 56]);
         assert_eq!(place("secondlife://Aurora%20D%C3%A9mo/12/34/56"), want);
@@ -278,7 +267,6 @@ mod tests {
     #[test]
     fn label() {
         let l = Location {
-            grid: None,
             region: "Ahern".into(),
             pos: Vec3::new(12.4, 34.6, 56.0),
         };

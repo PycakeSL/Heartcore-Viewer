@@ -68,14 +68,9 @@ pub fn reply(position: Vec3) -> Vec<NetEvent> {
     }
 }
 
-/// `AURORA_DEMO_USERINFO=hidden|liaison|opensim|fail|savefail`.
+/// `AURORA_DEMO_USERINFO=hidden|liaison|fail|savefail`.
 fn user_info_scene() -> String {
     std::env::var("AURORA_DEMO_USERINFO").unwrap_or_default()
-}
-
-/// The account behaves as on another grid (the e-mail checkbox).
-pub fn opensim() -> bool {
-    user_info_scene() == "opensim"
 }
 
 /// What the demo grid keeps of the account.
@@ -88,8 +83,6 @@ fn account() -> UserInfo {
             "liaison" => "liaison".into(),
             _ => user_info::VISIBILITY_DEFAULT.into(),
         },
-        im_via_email: true,
-        email: "resident@example.com".into(),
     };
     ACCOUNT
         .lock()
@@ -105,19 +98,13 @@ pub fn user_info_reply(cmd: &aurora_net::NetCommand) -> Option<Vec<NetEvent>> {
         } else {
             Ok(account())
         })]),
-        aurora_net::NetCommand::UpdateUserInfo {
-            directory_visibility,
-            im_via_email,
-        } => {
+        aurora_net::NetCommand::UpdateUserInfo { directory_visibility } => {
             if user_info_scene() == "savefail" {
                 return Some(vec![NetEvent::UserInfoUpdateFailed(user_info::Error::Refused("demo".into()))]);
             }
             let mut a = account();
             a.directory_visibility = directory_visibility.clone();
-            if let Some(on) = im_via_email {
-                a.im_via_email = *on;
-            }
-            log::info!("demo user info: saved {} (e-mail {:?})", a.directory_visibility, im_via_email);
+            log::info!("demo user info: saved {}", a.directory_visibility);
             if let Ok(mut kept) = ACCOUNT.lock() {
                 *kept = Some(a);
             }

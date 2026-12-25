@@ -61,9 +61,8 @@ impl State {
 
 fn grid_name(account: &Account) -> &'static str {
     match crate::login_accounts::grid(&account.uri) {
-        GridChoice::SecondLife => "Second Life",
-        GridChoice::SecondLifeBeta => "Aditi",
-        GridChoice::Custom => aurora_i18n::tr!("ui-login-other-grid"),
+        Some(GridChoice::SecondLifeBeta) => "Aditi",
+        _ => "Second Life",
     }
 }
 

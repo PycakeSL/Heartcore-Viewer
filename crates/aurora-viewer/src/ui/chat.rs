@@ -1555,7 +1555,7 @@ fn place_link(
     size: f32,
     emphasis: super::fonts::TextEmphasis,
 ) {
-    if place.location.grid.is_none() && super::widgets::region_badge_in_text(ui, p, ratings, &place.location.region, size).is_some() {
+    if super::widgets::region_badge_in_text(ui, p, ratings, &place.location.region, size).is_some() {
         ui.add_space(3.0);
     }
     let k = super::colors::get();
@@ -1582,9 +1582,9 @@ fn place_link(
         super::context::request(
             ui.ctx(),
             if place.teleport {
-                CtxAction::TeleportToPlace(l.target(), l.pos)
+                CtxAction::TeleportToPlace(l.region.clone(), l.pos)
             } else {
-                CtxAction::ShowPlaceInfo(l.target(), l.pos)
+                CtxAction::ShowPlaceInfo(l.region.clone(), l.pos)
             },
         );
     }
@@ -1930,9 +1930,7 @@ fn line_job(
         };
         let badge = match &link {
             Some(Link::Url(u)) => Some(LinkBadge::Web(u.clone())),
-            Some(Link::Place(_, place)) if place.location.grid.is_none() => {
-                world.map.ratings.get(&place.location.region).map(LinkBadge::Rating)
-            }
+            Some(Link::Place(_, place)) => world.map.ratings.get(&place.location.region).map(LinkBadge::Rating),
             _ => None,
         };
         if let Some(badge) = badge {
@@ -2622,7 +2620,7 @@ fn place_menu(r: &egui::Response, p: &Palette, url: &str, place: &crate::slurl::
         let l = &place.location;
         let teleport = |ui: &mut egui::Ui| {
             if super::menu::item(ui, p, "location-filled", aurora_i18n::tr!("ui-chat-teleport-to-this-location")) {
-                super::context::request(ui.ctx(), CtxAction::TeleportToPlace(l.target(), l.pos));
+                super::context::request(ui.ctx(), CtxAction::TeleportToPlace(l.region.clone(), l.pos));
             }
         };
         let map_label = if place.teleport {
@@ -2632,7 +2630,7 @@ fn place_menu(r: &egui::Response, p: &Palette, url: &str, place: &crate::slurl::
         };
         let map = |ui: &mut egui::Ui| {
             if super::menu::item(ui, p, "map", map_label) {
-                super::context::request(ui.ctx(), CtxAction::ShowPlace(l.target(), l.pos));
+                super::context::request(ui.ctx(), CtxAction::ShowPlace(l.region.clone(), l.pos));
             }
         };
         if place.teleport {
@@ -2646,7 +2644,7 @@ fn place_menu(r: &egui::Response, p: &Palette, url: &str, place: &crate::slurl::
                 "info-circle-filled",
                 aurora_i18n::tr!("ui-chat-show-information-about-this-place"),
             ) {
-                super::context::request(ui.ctx(), CtxAction::ShowPlaceInfo(l.target(), l.pos));
+                super::context::request(ui.ctx(), CtxAction::ShowPlaceInfo(l.region.clone(), l.pos));
             }
             super::menu::separator(ui, p);
             map(ui);
@@ -5652,9 +5650,7 @@ fn line_extras(
         }
     }
     for (_, link) in &line_links {
-        if let Link::Place(_, place) = link
-            && place.location.grid.is_none()
-        {
+        if let Link::Place(_, place) = link {
             super::widgets::region_rating(ui.ctx(), &world.map.ratings, &place.location.region);
         }
     }
@@ -5907,9 +5903,9 @@ fn bubble_link(ctx: &egui::Context, p: &Palette, world: &World, k: usize, rect: 
                         super::context::request(
                             ui.ctx(),
                             if place.teleport {
-                                CtxAction::TeleportToPlace(l.target(), l.pos)
+                                CtxAction::TeleportToPlace(l.region.clone(), l.pos)
                             } else {
-                                CtxAction::ShowPlaceInfo(l.target(), l.pos)
+                                CtxAction::ShowPlaceInfo(l.region.clone(), l.pos)
                             },
                         );
                     }
@@ -6976,31 +6972,6 @@ mod tests {
         assert!(shown.contains("Demo Builders"), "{shown}");
         assert!(shown.contains('…'), "{shown}");
         assert!(!shown.contains("secondlife:///app"), "{shown}");
-    }
-
-    #[test]
-    fn hypergrid_links_are_native_places_in_chat_and_labelled_text() {
-        for text in [
-            "See hop://grid.example:8002/Region/12/34/56 here",
-            "See [x-grid-location-info://grid.example:8002/region/Region/12/34/56 My place] here",
-        ] {
-            let parts = segments(text);
-            let place = parts
-                .iter()
-                .find_map(|part| match part {
-                    Seg::Place(_, place) => Some(place),
-                    _ => None,
-                })
-                .expect("native place");
-            assert_eq!(place.location.grid.as_deref(), Some("grid.example:8002"));
-            assert_eq!(place.location.region, "Region");
-            assert_eq!(place.location.pos, glam::Vec3::new(12.0, 34.0, 56.0));
-            assert_eq!(place.location.target(), "hop://grid.example:8002/Region");
-            assert!(
-                !parts.iter().any(|part| matches!(part, Seg::Url(_))),
-                "no external browser dispatch"
-            );
-        }
     }
 
     #[test]

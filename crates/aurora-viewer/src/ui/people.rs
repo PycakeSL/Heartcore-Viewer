@@ -110,16 +110,6 @@ pub(super) fn matches_name(world: &World, scope: NameScope, id: &Uuid, shown: &s
 /// Id of the window.
 pub(crate) const WINDOW: &str = "people";
 
-/// Why a double click on the radar does not move the camera.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum ZoomRefusal {
-    /// Not drawn, and farther than the draw distance (metres).
-    BeyondDrawDistance { range: f32, draw_distance: f32 },
-    /// Not drawn, and its coarse location has no height: there is no point
-    /// to look at.
-    Unplaced,
-}
-
 pub enum PeopleAction {
     OpenIm(Uuid),
     /// "View profile" (menu_people_nearby.xml / friends, Avatar.Profile).
@@ -146,7 +136,6 @@ pub enum PeopleAction {
     /// (FSRadar::zoomAvatar's camera_no_focus): the chat says why.
     ZoomRefused {
         name: String,
-        why: ZoomRefusal,
     },
     /// The bell of a group: receive its notices or not.
     GroupNotices(Uuid, bool),

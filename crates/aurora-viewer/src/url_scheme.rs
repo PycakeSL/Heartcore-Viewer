@@ -451,7 +451,7 @@ mod xdg {
         let mimes: String = SCHEMES.iter().map(|s| format!("x-scheme-handler/{s};")).collect();
         let exec = exec_line(exe);
         format!(
-            "[Desktop Entry]\nType=Application\nName=Heartcore Viewer\nComment=Opens Second Life and Hypergrid links\n\
+            "[Desktop Entry]\nType=Application\nName=Heartcore Viewer\nComment=Opens Second Life links\n\
              Exec={exec}\nIcon=aurora-viewer\nTerminal=false\nNoDisplay=true\nMimeType={mimes}\n"
         )
     }

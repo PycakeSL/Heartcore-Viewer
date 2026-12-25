@@ -650,7 +650,7 @@ pub fn show_transform_arranged(
         if local {
             [-reach..=reach, -reach..=reach, -reach..=reach]
         } else {
-            [0.0..=region.0, 0.0..=region.1, 0.0..=world.max_object_height()]
+            [0.0..=region.0, 0.0..=region.1, 0.0..=crate::build::MAX_OBJECT_Z]
         },
         decimals,
         can_move,
@@ -668,7 +668,7 @@ pub fn show_transform_arranged(
         tool.set_transform(world, s, Some(Vec3::from_array(pos)), None, None, e.commit);
     }
     let mut size = scale.to_array();
-    let limits = world.prim_limits();
+    let limits = crate::build::PrimLimits::default();
     let mut slot_ui = slot(ui, 1);
     let (e, paste, copy) = vec_block(
         slot_ui.as_mut().unwrap_or(&mut *ui),

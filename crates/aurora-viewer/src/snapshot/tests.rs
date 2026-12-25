@@ -642,10 +642,9 @@ fn profile_posts_escape_their_caption_like_lluri() {
     );
     assert_eq!(profile::profile_url("  "), None);
     assert_eq!(
-        profile::grid_web_profile(&crate::settings::GridChoice::SecondLife, "").as_deref(),
-        Some("https://my.secondlife.com/")
+        profile::grid_web_profile(crate::settings::GridChoice::SecondLife),
+        "https://my.secondlife.com/"
     );
-    assert_eq!(profile::grid_web_profile(&crate::settings::GridChoice::Custom, ""), None);
 }
 
 #[test]

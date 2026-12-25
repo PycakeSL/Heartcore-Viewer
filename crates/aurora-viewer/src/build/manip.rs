@@ -638,7 +638,7 @@ impl Manip {
             started: false,
             linked,
             copy_refused: None,
-            limits: world.prim_limits(),
+            limits: crate::build::PrimLimits::default(),
             axis: Vec3::X,
             normal: Vec3::Z,
             start_hit_offset: Vec3::ZERO,
@@ -1982,7 +1982,7 @@ fn clamp_world_moves(world: &World, movers: &[Mover], mut targets: Vec<(Vec3, Qu
         if let Some(ground) = world.ground_height(to) {
             to.z = to.z.max(ground - 0.5 * m.scale.length());
         }
-        to.z = to.z.min(world.max_object_height());
+        to.z = to.z.min(crate::build::MAX_OBJECT_Z);
         if m.root && m.parent.is_none() {
             let from = world.objects.get(m.idx).map_or(m.pos, |o| m.region_off + o.position);
             to = world.clip_to_visible_regions(from, to);
@@ -3138,7 +3138,7 @@ mod tests {
 
     #[test]
     fn world_moves_stop_at_the_visible_regions_edge_and_the_height_limits() {
-        let mut world = hud_world();
+        let world = hud_world();
         let now = Instant::now();
         let movers = world
             .objects
@@ -3159,7 +3159,7 @@ mod tests {
         // Past the last region: held at its edge, like clipToVisibleRegions.
         let held = at(Vec3::new(edge + 40.0, m.pos.y, m.pos.z));
         assert!(held.x < edge && held.x > m.pos.x, "{held}");
-        // Too high: Second Life's limit; underground: half the diagonal below the ground.
+        // Too high; underground: half the diagonal below the ground.
         assert_eq!(at(Vec3::new(m.pos.x, m.pos.y, 9000.0)).z, 4096.0);
         let ground = world.ground_height(m.pos).unwrap();
         let deep = at(Vec3::new(m.pos.x, m.pos.y, ground - 100.0));
@@ -3167,10 +3167,6 @@ mod tests {
         // Inside the region, the move is left as it is.
         let inside = m.pos + Vec3::new(0.5, 0.5, 1.0);
         assert!(at(inside).abs_diff_eq(inside, 1e-5));
-        // An OpenSim grid: up to 10,000 m (#6079).
-        world.home_grid = Some("example.invalid:8002".into());
-        assert_eq!(clamped(&world, Vec3::new(m.pos.x, m.pos.y, 9000.0)).z, 9000.0);
-        assert_eq!(clamped(&world, Vec3::new(m.pos.x, m.pos.y, 12_000.0)).z, 10_000.0);
     }
 
     fn hud_world() -> World {

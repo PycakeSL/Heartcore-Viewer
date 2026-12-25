@@ -18,8 +18,6 @@ pub struct State {
     /// The folder to read.
     pub chosen: usize,
     pub parts: Parts,
-    /// A grid whose folders cannot be told apart (`Account::grid_known`).
-    pub other_grid: bool,
 }
 
 pub(super) fn modal(ctx: &egui::Context, p: &Palette, st: &mut OptionsUi, r: &mut OptionsResult, open: bool) {
@@ -50,10 +48,6 @@ pub(super) fn modal(ctx: &egui::Context, p: &Palette, st: &mut OptionsUi, r: &mu
                     } else if radio(ui, p, state.chosen == i, text).clicked() {
                         state.chosen = i;
                     }
-                }
-                if state.other_grid {
-                    ui.add_space(6.0);
-                    ui.label(RichText::new(tr!("ui-options-legacy-lists-other-grid")).size(12.5).color(p.muted));
                 }
                 ui.add_space(6.0);
                 let folder = &found[state.chosen];

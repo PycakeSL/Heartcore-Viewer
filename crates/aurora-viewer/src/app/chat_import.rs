@@ -9,8 +9,7 @@ use std::sync::mpsc::{Receiver, channel};
 #[derive(Default)]
 pub(super) struct ChatImport {
     /// The searches under way: a folder chosen does not stop the first one.
-    /// Their folders, and whether to tick them.
-    looking: Vec<Receiver<(Vec<Found>, bool)>>,
+    looking: Vec<Receiver<Vec<Found>>>,
     /// AURORA_DEMO_CHATLOG=import:again: its second run started.
     again: bool,
 }
@@ -23,7 +22,6 @@ impl App {
             first: login.first_name.clone(),
             last: login.last_name.clone(),
             grid: log.identity()?.grid.clone(),
-            labels: log.grid_labels().to_vec(),
         };
         Some((account, log.dir()?.to_path_buf()))
     }
@@ -37,8 +35,8 @@ impl App {
         self.chat_import.looking.push(rx);
         let _ = std::thread::Builder::new().name("aurora-chatlog-find".into()).spawn(move || {
             let found = match chosen {
-                Some(dir) => (vec![import::inspect_chosen(&dir, &account, &target)], true),
-                None => (import::find(&apps, &account, &target), account.grid_known()),
+                Some(dir) => vec![import::inspect_chosen(&dir, &account, &target)],
+                None => import::find(&apps, &account, &target),
             };
             let _ = tx.send(found);
         });
@@ -87,11 +85,11 @@ impl App {
             }
             Err(e) => e == std::sync::mpsc::TryRecvError::Empty,
         });
-        for (found, tick) in answers {
+        for found in answers {
             let list = self.options_ui.chat_import.found.get_or_insert_default();
             for f in found {
                 if !list.iter().any(|(known, _)| known.dir == f.dir) {
-                    let ticked = tick && f.files > 0 && !f.same;
+                    let ticked = f.files > 0 && !f.same;
                     list.push((f, ticked));
                 }
             }

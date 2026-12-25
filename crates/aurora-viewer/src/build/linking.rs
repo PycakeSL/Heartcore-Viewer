@@ -17,6 +17,9 @@
 use super::*;
 use crate::ui::context::flags::{AFFECTS_NAVMESH, OBJECT_MODIFY};
 
+/// LLWorld::getMaxLinkedPrims on Second Life: 255 children, and the root.
+const MAX_LINKED_PRIMS: usize = 256;
+
 pub(super) fn permanent(world: &World, index: usize) -> bool {
     // LLViewerObject::isPermanentEnforced. This viewer has no god mode.
     world
@@ -112,7 +115,7 @@ impl BuildTool {
             Some(aurora_i18n::tr!("build-link-downloading").into())
         } else {
             let total: usize = roots.iter().map(|&r| members(world, r).len()).sum();
-            let limit = world.link_limit();
+            let limit = MAX_LINKED_PRIMS;
             if total > limit {
                 Some(aurora_i18n::tr!(
                     "build-link-too-many",

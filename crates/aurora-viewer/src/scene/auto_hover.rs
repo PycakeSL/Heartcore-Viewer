@@ -64,7 +64,6 @@ pub(super) struct AutoHover {
     base: Option<Arc<anim::SkeletonBase>>,
     base_hash: u64,
     matrices: Vec<Mat4>,
-    second_life: bool,
     /// When our hover height began waiting for the login outfit restore,
     /// when that restore started, whether the wait is over for this login,
     /// and whether it holds now.
@@ -90,7 +89,6 @@ impl Default for AutoHover {
             base: None,
             base_hash: 0,
             matrices: Vec::new(),
-            second_life: true,
             outfit_wait: None,
             outfit_started: None,
             outfit_waited: false,
@@ -355,17 +353,12 @@ fn bits(values: &[f32], hash: &mut impl Hasher) {
 /// SL's shape-derived agent size is bounded to 1.1..2.45 m. Its standing
 /// physical bounding box is another 0.2 m taller (llGetAgentSize wiki).
 /// The half-height therefore includes 0.1 m on each side of the centre;
-/// it is not a surface/contact correction. Legacy's AgentSetAppearance
-/// omits shape hover on OpenSim, where this Havok padding does not apply.
-fn standing_box_height(body_height: f32, shape_hover: f32, second_life: bool) -> Option<f32> {
+/// it is not a surface/contact correction.
+fn standing_box_height(body_height: f32, shape_hover: f32) -> Option<f32> {
     if !body_height.is_finite() || body_height <= 0.0 || !shape_hover.is_finite() {
         return None;
     }
-    Some(if second_life {
-        (body_height + shape_hover).clamp(1.1, 2.45) + 0.2
-    } else {
-        body_height
-    })
+    Some((body_height + shape_hover).clamp(1.1, 2.45) + 0.2)
 }
 
 /// HUDs without avatar foot skin cannot alter calibration. A foot-rigged
@@ -396,17 +389,9 @@ fn has_rigged_foot_mesh(scene: &Scene, world: &World, root: usize, avatar: uuid:
 }
 
 impl Scene {
-    pub fn set_auto_hover_second_life(&mut self, second_life: bool) {
-        self.auto_hover.second_life = second_life;
-    }
-
     pub fn automatic_hover_box_height(&self, world: &World) -> Option<f32> {
         let skeleton = self.skeletons.get(&world.agent_id)?;
-        standing_box_height(
-            skeleton.neutral_body_height,
-            skeleton.neutral_shape_hover,
-            self.auto_hover.second_life,
-        )
+        standing_box_height(skeleton.neutral_body_height, skeleton.neutral_shape_hover)
     }
 
     /// Keep the raw estimate for immediate offset previews, without decoding
@@ -507,8 +492,7 @@ impl Scene {
         avatar.hash(&mut hash);
         world.visual_params(&avatar).unwrap_or(&[]).hash(&mut hash);
         state.base_hash.hash(&mut hash);
-        state.second_life.hash(&mut hash);
-        let box_height = standing_box_height(skeleton.neutral_body_height, skeleton.neutral_shape_hover, state.second_life)?;
+        let box_height = standing_box_height(skeleton.neutral_body_height, skeleton.neutral_shape_hover)?;
         let matrices = &state.matrices;
         let ground = skeleton.neutral_root_height - 0.5 * box_height;
         bits(&[ground], &mut hash);
@@ -617,7 +601,7 @@ impl Scene {
                 self.gpu
                     .get(idx)
                     .is_some_and(|g| g.is_avatar && g.bom_mask & (1u64 << part.bake_te.min(63)) != 0)
-                    || world.worn_bake_texture(idx, part.bake_te) == Some(super::avatar::IMG_INVISIBLE)
+                    || world.server_bake_texture(idx, part.bake_te) == Some(super::avatar::IMG_INVISIBLE)
             })
         });
         system_feet_hidden.hash(&mut hash);
@@ -981,13 +965,12 @@ mod tests {
 
     #[test]
     fn standing_physical_box_uses_shape_limits_and_havok_padding_without_live_state() {
-        assert_eq!(standing_box_height(1.9, 0.0, true), Some(2.1));
-        assert!((standing_box_height(1.9, 0.2, true).unwrap() - 2.3).abs() < 1e-6);
-        assert!((standing_box_height(0.5, 0.0, true).unwrap() - 1.3).abs() < 1e-6);
-        assert!((standing_box_height(4.0, 0.0, true).unwrap() - 2.65).abs() < 1e-6);
-        assert_eq!(standing_box_height(1.9, 0.2, false), Some(1.9));
-        assert_eq!(standing_box_height(f32::NAN, 0.0, true), None);
-        assert_eq!(standing_box_height(1.9, f32::INFINITY, true), None);
+        assert_eq!(standing_box_height(1.9, 0.0), Some(2.1));
+        assert!((standing_box_height(1.9, 0.2).unwrap() - 2.3).abs() < 1e-6);
+        assert!((standing_box_height(0.5, 0.0).unwrap() - 1.3).abs() < 1e-6);
+        assert!((standing_box_height(4.0, 0.0).unwrap() - 2.65).abs() < 1e-6);
+        assert_eq!(standing_box_height(f32::NAN, 0.0), None);
+        assert_eq!(standing_box_height(1.9, f32::INFINITY), None);
     }
 
     #[test]
@@ -1217,6 +1200,21 @@ mod tests {
         }));
     }
 
+    /// Our avatar's lower bake, as an outfit's appearance gives it.
+    fn wear_lower_bake(world: &mut World, slot: usize, texture: uuid::Uuid) {
+        let mut te = aurora_prim::TextureEntry::default();
+        te.faces[slot].texture = texture;
+        world.apply(NetEvent::Appearance(aurora_net::AvatarAppearance {
+            avatar_id: world.agent_id,
+            texture_entry: Some(Arc::new(te)),
+            visual_params: world.avatar_lib.shape_params.values_with(&[]),
+            cof_version: 0,
+            appearance_version: 0,
+            hover_height: 0.0,
+            attachments: Vec::new(),
+        }));
+    }
+
     /// The scene finds the hidden system lower body itself (here an
     /// invisible lower bake, as an alpha layer gives) and a change of it
     /// changes the signature, so the estimate is run again.
@@ -1228,10 +1226,11 @@ mod tests {
             let snapshot = scene.sole_snapshot(world, agent, &scene.auto_hover).unwrap();
             (snapshot.estimate.system_feet_hidden, snapshot.signature)
         };
+        let lower = world.avatar_lib.parts.iter().find(|part| part.name == "lower").unwrap().bake_te;
+        wear_lower_bake(&mut world, lower, uuid::Uuid::nil());
         let (hidden, shown) = snapshot(&world);
         assert!(!hidden, "the system feet of a plain avatar are shown");
-        let lower = world.avatar_lib.parts.iter().find(|part| part.name == "lower").unwrap().bake_te;
-        world.show_local_bakes([(lower, super::super::avatar::IMG_INVISIBLE)].into());
+        wear_lower_bake(&mut world, lower, super::super::avatar::IMG_INVISIBLE);
         let (hidden, signature) = snapshot(&world);
         assert!(hidden, "an invisible lower bake hides the system feet");
         assert_ne!(signature, shown, "hiding the system feet must run the estimate again");
@@ -1240,7 +1239,7 @@ mod tests {
         world.preview_bakes([(lower, uuid::Uuid::from_u128(77))].into());
         assert_eq!(snapshot(&world), (true, signature), "a wearable preview changed the measured feet");
         world.preview_bakes(Default::default());
-        world.show_local_bakes(Default::default());
+        wear_lower_bake(&mut world, lower, uuid::Uuid::nil());
         assert_eq!(snapshot(&world), (false, shown));
         // RLVa's @showself only stops drawing our avatar (the Legacy
         // Viewer's LLAgent::needsRenderAvatar): what stands is unchanged.
@@ -1911,7 +1910,7 @@ mod tests {
         scene.update_poses(&mut world, Vec3::ZERO, now);
         // Put the standing physical box bottom at zero in an empty world.
         let skeleton = &scene.skeletons[&world.agent_id];
-        let box_height = standing_box_height(skeleton.neutral_body_height, skeleton.neutral_shape_hover, true).unwrap();
+        let box_height = standing_box_height(skeleton.neutral_body_height, skeleton.neutral_shape_hover).unwrap();
         world.objects.get_mut(owner).unwrap().position.z = 0.5 * box_height;
         world.agent.position.z = 0.5 * box_height;
         settle(&mut scene, &mut world, now);
@@ -2027,7 +2026,7 @@ mod tests {
             "bare feet must have a geometric minimum"
         );
         let skeleton = &scene.skeletons[&world.agent_id];
-        let box_height = standing_box_height(skeleton.neutral_body_height, skeleton.neutral_shape_hover, true).unwrap();
+        let box_height = standing_box_height(skeleton.neutral_body_height, skeleton.neutral_shape_hover).unwrap();
         let owner = world.objects.index_of_uuid(&world.agent_id).unwrap();
         world.objects.get_mut(owner).unwrap().position.z = 0.5 * box_height;
         world.agent.position.z = 0.5 * box_height;
@@ -2055,7 +2054,7 @@ mod tests {
         settle(&mut scene, &mut world, now);
         let shoe_height = world.hover_height.value();
         let skeleton = &scene.skeletons[&world.agent_id];
-        let box_height = standing_box_height(skeleton.neutral_body_height, skeleton.neutral_shape_hover, true).unwrap();
+        let box_height = standing_box_height(skeleton.neutral_body_height, skeleton.neutral_shape_hover).unwrap();
         let ground = skeleton.neutral_root_height - 0.5 * box_height;
         let foot = scene.auto_hover.matrices[lib.rig.names["mFootLeft"]].w_axis.z;
         let foot_base = ground - foot;
@@ -2418,7 +2417,7 @@ mod tests {
             .unwrap()
             .scale
             .z;
-        let box_height = standing_box_height(skeleton.neutral_body_height, skeleton.neutral_shape_hover, true).unwrap();
+        let box_height = standing_box_height(skeleton.neutral_body_height, skeleton.neutral_shape_hover).unwrap();
         let ground = skeleton.neutral_root_height - 0.5 * box_height;
         assert!(
             (world.hover_height.value() - (ground - foot + 0.22)).abs() < 1e-5,

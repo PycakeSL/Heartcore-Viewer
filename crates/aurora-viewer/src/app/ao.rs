@@ -43,20 +43,6 @@ impl App {
                     self.panels.ao = false;
                     self.toolbar_ui.ao_quick.open = true;
                 }
-                Some("unavailable") => {
-                    // The catalogue has already loaded #Heartcore. OpenSim's
-                    // Hypergrid rename keeps the id and the parent.
-                    let brand = inventory::child(&self.world.inventory, self.world.inventory.root, crate::world::bridge::FOLDER);
-                    if let Some(mut info) = brand.and_then(|id| self.world.inventory.folders.get(&id)).map(|f| f.info.clone()) {
-                        info.name = "#Heartcore (Unavailable)".into();
-                        info.version = -1;
-                        self.world.inventory.server_updated(vec![info], Vec::new());
-                    }
-                    self.panels.inventory = true;
-                    self.inventory_ui
-                        .open_folders([Some(self.world.inventory.root), brand].into_iter().flatten());
-                    crate::ui::widgets::place_floater(&self.egui_ctx, "ao", egui::pos2(90.0, 80.0), egui::vec2(600.0, 710.0));
-                }
                 Some(mode @ ("migrate" | "migrate-done" | "migrate-alchemy" | "migrate-alchemy-done")) => {
                     self.panels.ao = true;
                     let mut migration = crate::ao::migration::Migration::default();

@@ -190,7 +190,6 @@ mod tests {
     #[test]
     fn refuses_other_grids_and_untrusted_redirects() {
         assert!(Client::new(SearchGrid::Beta, None, None).is_err());
-        assert!(Client::new(SearchGrid::Other, None, None).is_err());
         let id = Uuid::from_u128(1);
         for url in [
             "http://search.secondlife.com/",

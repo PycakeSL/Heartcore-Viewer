@@ -236,12 +236,6 @@ pub fn simulator_features() -> Option<NetEvent> {
         materials_max: None,
         lsl_syntax_id: Uuid::nil(),
         lua_scripts: false,
-        grid_status_feed: String::new(),
-        grid_status_page: String::new(),
-        currency_base_uri: String::new(),
-        opensim: Default::default(),
-        currency_symbol: String::new(),
-        export_supported: false,
         group_chat_post_links: !v.split(':').any(|part| part == "no-links"),
     })
 }

@@ -1428,88 +1428,6 @@ fn an_appearance_xml_export_needs_modify_rights_on_the_wearable() {
 }
 
 #[test]
-fn an_asset_export_needs_the_items_creator_or_its_export_bit_on_opensim() {
-    let (agent, other, library) = (id(9931), id(9932), id(9933));
-    let item = |owner, creator, group_owned, owner_mask, everyone_mask| InvItem {
-        owner,
-        creator,
-        group_owned,
-        owner_mask,
-        everyone_mask,
-        ..Default::default()
-    };
-    let sl = ExportGrid::SecondLife;
-    let denied = ExportGrid::OpenSim { export_supported: false };
-    let allowed = ExportGrid::OpenSim { export_supported: true };
-    // (what, item, Second Life and OpenSim without export, OpenSim with export)
-    let cases = [
-        (
-            "its own upload, full permissions",
-            item(agent, agent, false, FULL | EXPORT, 0),
-            true,
-            true,
-        ),
-        ("its own upload, no Export bit", item(agent, agent, false, FULL, 0), true, false),
-        (
-            "its own upload, no copy",
-            item(agent, agent, false, MODIFY | TRANSFER, 0),
-            true,
-            false,
-        ),
-        (
-            "its own upload, no transfer",
-            item(agent, agent, false, COPY | MODIFY, 0),
-            true,
-            false,
-        ),
-        (
-            "its own upload, no modify",
-            item(agent, agent, false, COPY | TRANSFER, 0),
-            true,
-            false,
-        ),
-        ("bought, full permissions", item(agent, other, false, FULL, 0), false, false),
-        ("bought, Export allowed", item(agent, other, false, FULL | EXPORT, 0), false, true),
-        (
-            "group owned, its own upload",
-            item(agent, agent, true, FULL | EXPORT, 0),
-            true,
-            false,
-        ),
-        (
-            "group owned, Export to everyone",
-            item(agent, other, true, FULL | EXPORT, EXPORT),
-            false,
-            true,
-        ),
-        ("someone else's", item(other, other, false, FULL | EXPORT, 0), false, false),
-        (
-            "a Library item",
-            item(library, library, false, FULL | EXPORT, COPY | TRANSFER),
-            false,
-            false,
-        ),
-    ];
-    for (what, item, creator_rule, export_rule) in cases {
-        assert_eq!(asset_export_allowed(&item, agent, sl), creator_rule, "Second Life: {what}");
-        assert_eq!(
-            asset_export_allowed(&item, agent, denied),
-            creator_rule,
-            "OpenSim without export: {what}"
-        );
-        assert_eq!(
-            asset_export_allowed(&item, agent, allowed),
-            export_rule,
-            "OpenSim with export: {what}"
-        );
-    }
-    assert!(
-        !asset_export_allowed(&item(agent, Uuid::nil(), false, FULL, 0), Uuid::nil(), sl),
-        "no agent"
-    );
-}
-
-#[test]
 fn the_agent_holds_the_everyone_mask_of_contents_in_someone_elses_object() {
     let (agent, friend) = (id(9921), id(9922));
     let item = |owner_id, group_owned| aurora_net::build::TaskItem {
@@ -1664,9 +1582,8 @@ fn a_no_copy_object_is_not_restored_to_its_last_position_in_second_life() {
         asset_type: 6,
         ..Default::default()
     };
-    assert!(restorable(&object(COPY | MODIFY | TRANSFER), false));
-    assert!(!restorable(&object(MODIFY | TRANSFER), false));
-    assert!(restorable(&object(MODIFY | TRANSFER), true), "OpenSim keeps it");
+    assert!(restorable(&object(COPY | MODIFY | TRANSFER)));
+    assert!(!restorable(&object(MODIFY | TRANSFER)));
 }
 
 #[test]
@@ -2635,4 +2552,25 @@ fn folders_set_back_to_unread_change_the_generation() {
     let after = inv.generation;
     inv.mark_unread([folder, Uuid::from_u128(601)]);
     assert_eq!(inv.generation, after, "nothing changed: no new generation");
+}
+
+#[test]
+fn an_asset_export_needs_the_items_creator() {
+    let (agent, other) = (id(9931), id(9932));
+    let item = |owner, creator, owner_mask| InvItem {
+        owner,
+        creator,
+        owner_mask,
+        ..Default::default()
+    };
+    let cases = [
+        ("its own upload, full permissions", item(agent, agent, FULL), true),
+        ("its own upload, no copy", item(agent, agent, MODIFY | TRANSFER), true),
+        ("bought, full permissions", item(agent, other, FULL), false),
+        ("someone else's", item(other, other, FULL), false),
+    ];
+    for (what, item, allowed) in cases {
+        assert_eq!(asset_export_allowed(&item, agent), allowed, "{what}");
+    }
+    assert!(!asset_export_allowed(&item(agent, Uuid::nil(), FULL), Uuid::nil()), "no agent");
 }

@@ -1953,101 +1953,10 @@ pub fn teleport_confirm(ctx: &egui::Context, p: &Palette, id: &str, text: &str, 
     answer
 }
 
-/// Before a Hypergrid teleport that leaves worn items behind (`world::suitcase`):
-/// the grid it goes to and what will be missing there. Some(true) teleports
-/// anyway, Some(false) cancels; `dont_ask` is the "Do not show again" box,
-/// which the caller saves once the teleport is accepted.
-pub fn suitcase_confirm(
-    ctx: &egui::Context,
-    p: &Palette,
-    grid: &str,
-    items: &[crate::world::suitcase::LeftBehind],
-    dont_ask: &mut bool,
-) -> Option<bool> {
-    use egui::RichText;
-    let mut answer = None;
-    let modal = crate::ui::widgets::Modal::new(egui::Id::unique("hypergrid_suitcase_confirm")).show(ctx, |ui| {
-        ui.set_width(400.0);
-        ui.horizontal(|ui| {
-            super::widgets::glyph(ui, "alert-triangle-filled", p.amber, 20.0);
-            ui.label(
-                RichText::new(aurora_i18n::tr!("ui-hypergrid-suitcase-title"))
-                    .size(15.0)
-                    .strong()
-                    .color(p.ink),
-            );
-        });
-        ui.add_space(6.0);
-        ui.add(
-            egui::Label::new(
-                RichText::new(aurora_i18n::tr!(
-                    "ui-hypergrid-suitcase-text",
-                    count = items.len() as i64,
-                    grid = grid.to_owned()
-                ))
-                .size(12.5)
-                .color(p.muted),
-            )
-            .wrap(),
-        );
-        ui.add_space(8.0);
-        // the items as the inventory shows them, in a card of their own
-        super::widgets::surface(ui, p, |ui| {
-            crate::ui::scroll_area::ScrollArea::vertical()
-                .max_height(176.0)
-                .auto_shrink([false, true])
-                .show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 4.0;
-                    for item in items {
-                        ui.horizontal(|ui| {
-                            let icon = super::inventory::item_icon(item.asset_type, item.inv_type, item.flags);
-                            let tint = super::inventory::item_icon_color(item.asset_type, item.inv_type, p);
-                            super::widgets::glyph(ui, icon, tint, 16.0);
-                            ui.add(egui::Label::new(RichText::new(&item.name).size(12.5).color(p.ink)).truncate());
-                        });
-                    }
-                });
-        });
-        ui.add_space(6.0);
-        ui.add(
-            egui::Label::new(
-                RichText::new(aurora_i18n::tr!("ui-hypergrid-suitcase-hint"))
-                    .size(11.5)
-                    .color(p.muted),
-            )
-            .wrap(),
-        );
-        ui.add_space(8.0);
-        super::widgets::checkbox(
-            ui,
-            p,
-            dont_ask,
-            RichText::new(aurora_i18n::tr!("ui-context-do-not-show-again"))
-                .size(12.5)
-                .color(p.muted),
-        );
-        ui.add_space(10.0);
-        // the action, then Cancel (the default), like the other confirmations
-        ui.horizontal(|ui| {
-            if super::widgets::flat_button(ui, p, aurora_i18n::tr!("ui-hypergrid-suitcase-go")).clicked() {
-                answer = Some(true);
-            }
-            if super::widgets::default_button(super::widgets::flat_button(ui, p, aurora_i18n::tr!("common-cancel"))).clicked() {
-                answer = Some(false);
-            }
-        });
-    });
-    if modal.should_close() && answer.is_none() {
-        answer = Some(false);
-    }
-    answer
-}
-
 /// A teleport the simulator refused or could not finish
 /// (`world::teleport_failure`): the Legacy Viewer's `CouldNotTeleportReason`
-/// alert, "Teleport failed." and the reason, with the line that explains an
-/// OpenSim Hypergrid refusal under it. True once closed.
-pub fn teleport_failed(ctx: &egui::Context, p: &Palette, world: &World, reason: &str, hint: Option<&str>) -> bool {
+/// alert, "Teleport failed." and the reason. True once closed.
+pub fn teleport_failed(ctx: &egui::Context, p: &Palette, world: &World, reason: &str) -> bool {
     use egui::RichText;
     let mut closed = false;
     let modal = crate::ui::widgets::Modal::new(egui::Id::unique("teleport_failed")).show(ctx, |ui| {
@@ -2065,14 +1974,6 @@ pub fn teleport_failed(ctx: &egui::Context, p: &Palette, world: &World, reason: 
         // its links clickable, as the alert's text parses them (the Skill
         // Gaming FAQ of RegionTPSpecialUsageBlocked)
         super::chat::text_with_links(ui, p, world, NameScope::World.into(), reason, &[], 12.5, p.ink);
-        if let Some(hint) = hint {
-            ui.add_space(6.0);
-            ui.add(
-                egui::Label::new(RichText::new(hint).size(12.0).color(p.muted))
-                    .wrap()
-                    .selectable(true),
-            );
-        }
         ui.add_space(10.0);
         if super::widgets::default_button(super::widgets::flat_button(ui, p, aurora_i18n::tr!("common-ok"))).clicked() {
             closed = true;
@@ -2203,83 +2104,6 @@ fn external_link_lines(danger: bool, launch: bool) -> Vec<LinkLine> {
         (false, true) => vec![LinkLine::Launch],
         (false, false) => vec![LinkLine::Unknown],
     }
-}
-
-/// The answer to a place link naming another grid.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GridLinkAnswer {
-    Switch,
-    /// An unknown grid, added by hand in the grid manager: the link itself
-    /// reaches it over https only, a grid on plain http is added there.
-    Add,
-    Cancel,
-}
-
-/// A link opened from outside the viewer names another grid than the login
-/// screen's: switch to `address` (`name`: the grid manager's name for it)?
-/// `Switch` on "Switch grid", `Add` on "Add in grid manager…" (an
-/// unknown grid only), `Cancel` on "Cancel" or a click outside.
-pub fn grid_link_confirm(ctx: &egui::Context, p: &Palette, address: &str, name: Option<&str>) -> Option<GridLinkAnswer> {
-    use egui::RichText;
-    let mut answer = None;
-    let modal = crate::ui::widgets::Modal::new(egui::Id::unique("grid_link_confirm")).show(ctx, |ui| {
-        ui.set_width(380.0);
-        ui.horizontal(|ui| {
-            let (rect, _) = ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::hover());
-            if let Some(t) = super::icons::global("alert-triangle-filled") {
-                let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
-                ui.painter().image(t.id(), rect, uv, p.amber);
-            }
-            ui.label(
-                RichText::new(aurora_i18n::tr!("ui-login-grid-link-title"))
-                    .size(15.0)
-                    .strong()
-                    .color(p.ink),
-            );
-        });
-        ui.add_space(6.0);
-        crate::ui::widgets::dialog_text(
-            ui,
-            RichText::new(aurora_i18n::tr!("ui-login-grid-link-text")).size(12.5).color(p.muted),
-        );
-        ui.add_space(6.0);
-        if let Some(name) = name {
-            ui.label(RichText::new(name).size(12.5).strong().color(p.ink));
-        }
-        ui.add(
-            egui::Label::new(RichText::new(address).size(12.0).monospace().color(p.ink))
-                .wrap()
-                .selectable(true),
-        );
-        ui.add_space(8.0);
-        // the action, then "Cancel", like the other confirmations
-        ui.horizontal(|ui| {
-            if super::widgets::flat_button(ui, p, aurora_i18n::tr!("ui-login-grid-link-switch")).clicked() {
-                answer = Some(GridLinkAnswer::Switch);
-            }
-            if name.is_none() && super::widgets::flat_button(ui, p, aurora_i18n::tr!("ui-login-grid-link-add")).clicked() {
-                answer = Some(GridLinkAnswer::Add);
-            }
-            if super::widgets::default_button(super::widgets::flat_button(ui, p, aurora_i18n::tr!("common-cancel"))).clicked() {
-                answer = Some(GridLinkAnswer::Cancel);
-            }
-        });
-        if name.is_none() {
-            ui.add_space(4.0);
-            ui.add(
-                egui::Label::new(
-                    RichText::new(aurora_i18n::tr!("ui-login-grid-link-add-hint"))
-                        .size(11.5)
-                        .color(p.muted),
-                )
-                .wrap(),
-            );
-        }
-    });
-    if modal.should_close() && answer.is_none() {
-        answer = Some(GridLinkAnswer::Cancel);
-    }
-    answer
 }
 
 #[cfg(test)]

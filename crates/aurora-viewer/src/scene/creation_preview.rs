@@ -52,9 +52,7 @@ impl Placement {
         }
         crate::build::BuildTool::region_at(world, point)?;
         let (shape, rotation, own_size) = settings.create_volume()?;
-        let scale = world
-            .prim_limits()
-            .clamp3(own_size.unwrap_or(Vec3::from_array(settings.new_prim_size)));
+        let scale = crate::build::PrimLimits::default().clamp3(own_size.unwrap_or(Vec3::from_array(settings.new_prim_size)));
         let (position, rotation) = settings.creation_pose(rotation, scale, hit);
         let axes = glam::Mat3::from_quat(rotation);
         let half_height = Vec3::new(axes.x_axis.z, axes.y_axis.z, axes.z_axis.z).abs().dot(scale) * 0.5;
