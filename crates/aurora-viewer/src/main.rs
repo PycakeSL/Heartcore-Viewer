@@ -38,7 +38,6 @@ mod demo;
 #[cfg(target_os = "linux")]
 mod desktop_entry;
 mod destination_guide;
-mod dev_toolbox;
 mod disable_glass;
 #[cfg(any(windows, target_os = "linux"))]
 mod dof;
@@ -203,7 +202,7 @@ fn main() -> anyhow::Result<()> {
     aurora_i18n::select("default", cli::get().language.as_deref());
     crash::start();
     logging::init();
-    // the shader reload (Dev Toolbox T2, AURORA_SHADER_RELOAD) reads the
+    // the shader reload (AURORA_SHADER_RELOAD) reads the
     // source checkout: development builds alone. After the log starts, so
     // that the folder it found reaches the log
     aurora_render::shader_reload::set_development_build(env!("AURORA_BUILD_PROFILE") != "release");

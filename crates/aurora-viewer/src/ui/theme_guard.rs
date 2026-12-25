@@ -200,11 +200,6 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "content: the night sky behind the world map's globe, the stars' and the Milky Way's own colours",
     ),
     (
-        "ui/debug_overlay.rs",
-        COLOR,
-        "debug overlay: lines drawn in the world, not a window",
-    ),
-    (
         "ui/aurora_bg/snow.rs",
         COLOR,
         "brand: the white of the snow falling over the aurora sky in December",

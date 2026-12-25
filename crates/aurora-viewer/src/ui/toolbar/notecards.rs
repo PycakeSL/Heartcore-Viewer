@@ -771,16 +771,30 @@ mod tests {
         (inv, item)
     }
 
+    /// `#Aurora/Aurora Interfaces`, only read.
     fn folder(inv: &mut Inventory) -> Uuid {
         demo_folder(inv, ACCOUNT).expect("folder")
     }
 
+    /// `#Heartcore/Heartcore Interfaces`, where the exports go.
+    fn export_folder(inv: &mut Inventory) -> Uuid {
+        let library::Path::Ready(folder) = library::resolve(inv).expect("path") else {
+            panic!("folder")
+        };
+        folder
+    }
+
     /// A notecard named `name` in `#Aurora/Aurora Interfaces`.
     fn folder_card(inv: &mut Inventory, template: &InvItem, id: u128, name: &str) -> InvItem {
+        let parent = folder(inv);
+        card_in(inv, parent, template, id, name)
+    }
+
+    fn card_in(inv: &mut Inventory, parent: Uuid, template: &InvItem, id: u128, name: &str) -> InvItem {
         let mut item = template.clone();
         item.id = Uuid::from_u128(id);
         item.asset_id = Uuid::from_u128(id + 10_000);
-        item.parent = folder(inv);
+        item.parent = parent;
         item.name = name.into();
         inv.add_items(vec![item.clone()]);
         item
@@ -939,7 +953,7 @@ mod tests {
     #[test]
     fn an_exported_interface_imports_back_as_the_same_interface() {
         let (mut inv, template) = inventory();
-        let destination = folder(&mut inv);
+        let destination = export_folder(&mut inv);
         let text = interface(Preset::Photographer);
         let mut state = State::default();
         let (id, _) = state.library.put(None, "Studio", text.clone());
@@ -1057,7 +1071,8 @@ mod tests {
     #[test]
     fn an_export_replaces_the_notecard_of_its_name_when_it_may_be_changed() {
         let (mut inv, template) = inventory();
-        let held = folder_card(&mut inv, &template, 500, "Studio");
+        let exports = export_folder(&mut inv);
+        let held = card_in(&mut inv, exports, &template, 500, "Studio");
         let mut state = State::default();
         let (id, _) = state.library.put(None, "Studio", interface(Preset::Photographer));
         let Some(NetCommand::SaveInventoryContent {
@@ -1088,7 +1103,7 @@ mod tests {
         // nor one of two of that name: which one is not ours to guess
         let mut state = State::default();
         let (id, _) = state.library.put(None, "Studio", interface(Preset::Photographer));
-        folder_card(&mut inv, &template, 501, "Studio");
+        card_in(&mut inv, exports, &template, 501, "Studio");
         assert_eq!(
             state.start_export(&mut inv, id).err(),
             Some(aurora_i18n::tr!(
@@ -1105,7 +1120,7 @@ mod tests {
     #[test]
     fn an_export_waits_for_the_inventory_and_its_confirmed_remapped_folders() {
         let (mut inv, _) = inventory();
-        let destination = folder(&mut inv);
+        let destination = export_folder(&mut inv);
         let brand = inv.folders[&destination].info.parent;
         inv.remove(&[destination, brand]);
         inv.queue.clear();
@@ -1137,7 +1152,7 @@ mod tests {
         let mut reply = actions::demo_mutate(&mut inv, ACCOUNT, change).expect("native folder reply");
         reply.created = remapped;
         assert!(state.folders_created(request, &Ok(reply)));
-        let destination = folder(&mut inv);
+        let destination = export_folder(&mut inv);
         let Some(NetCommand::CreateNotecardItem { parent, name, data, .. }) = state.advance(&mut inv).expect("upload") else {
             panic!("notecard creation")
         };
@@ -1151,7 +1166,7 @@ mod tests {
     fn an_export_is_cancelled_by_a_folder_failure_a_timeout_or_an_account_change() {
         for case in 0..3 {
             let (mut inv, _) = inventory();
-            let destination = folder(&mut inv);
+            let destination = export_folder(&mut inv);
             inv.remove(&[destination]);
             let mut state = State::default();
             let (id, _) = state.library.put(None, "Studio", interface(Preset::OldSchool));

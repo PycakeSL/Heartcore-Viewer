@@ -9,7 +9,7 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! One asset id display rule for the Dev Toolbox and the explorers, in bulk:
+//! One asset id display rule for the explorers and lists, in bulk:
 //! the rule of `actions::asset_uuid_shown` (an inventory item holding the
 //! asset with copy, modify and transfer, LLViewerInventoryItem::
 //! getProtectedAssetUUID, indra/newview/llviewerinventory.cpp, and the UUID
@@ -27,10 +27,8 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 use uuid::Uuid;
 
-/// How a hidden id starts in a text (`dev_toolbox::legend` reads it back).
+/// How a hidden id starts in a text.
 pub const HIDDEN: &str = "hidden-";
-/// Hex digits of the tag after [`HIDDEN`].
-pub const TAG_LEN: usize = 8;
 
 /// How long the windows that redraw every frame keep a set built for an
 /// older inventory (`Inventory::recent_full_permission_assets`).
@@ -186,15 +184,6 @@ impl AssetIds {
         }
     }
 
-    /// The rule for the Dev Toolbox's texts, which are mostly textures: as
-    /// [`Self::of`], and built-in ids only while RLVa @viewtexture holds.
-    pub fn diagnostics(world: &crate::world::World) -> Self {
-        Self {
-            restricted: !world.inventory.can_preview(0),
-            ..Self::of(world)
-        }
-    }
-
     /// Whether `id` may be written out, copied or offered.
     pub fn shown(&self, id: &Uuid) -> bool {
         built_in(id) || self.every || (!self.restricted && (self.full.contains(id) || self.local.contains(id)))
@@ -207,40 +196,6 @@ impl AssetIds {
         } else {
             AssetId::Hidden(tag(&id))
         }
-    }
-
-    /// `text` with every id it writes in full (8-4-4-4-12 hexadecimal
-    /// digits) passed through [`Self::id`]: for free text such as the log
-    /// lines the Dev Toolbox copies, whose ids may be anything (an asset,
-    /// an object, an agent). An id the rule does not show becomes its tag.
-    pub fn hide_in(&self, text: &str) -> String {
-        const LEN: usize = 36;
-        let bytes = text.as_bytes();
-        let hex = |i: usize| bytes.get(i).is_some_and(u8::is_ascii_hexdigit);
-        let mut out = String::with_capacity(text.len());
-        let mut start = 0;
-        let mut i = 0;
-        while i + LEN <= bytes.len() {
-            let shaped = (i == 0 || !(hex(i - 1) || bytes[i - 1] == b'-'))
-                && !(hex(i + LEN) || bytes.get(i + LEN) == Some(&b'-'))
-                && (0..LEN).all(|k| {
-                    if matches!(k, 8 | 13 | 18 | 23) {
-                        bytes[i + k] == b'-'
-                    } else {
-                        hex(i + k)
-                    }
-                });
-            if shaped && let Ok(id) = Uuid::parse_str(&text[i..i + LEN]) {
-                out.push_str(&text[start..i]);
-                out.push_str(&self.id(id).to_string());
-                i += LEN;
-                start = i;
-            } else {
-                i += 1;
-            }
-        }
-        out.push_str(&text[start..]);
-        out
     }
 }
 
@@ -382,7 +337,7 @@ mod tests {
         let ids = AssetIds::new(&inv, std::iter::empty(), false);
         let (a, b) = (Uuid::from_u128(0x2bd25806_c894_2b00_807e_495a276ddcd5), Uuid::from_u128(0x71));
         let text = ids.id(a).to_string();
-        assert!(text.starts_with(HIDDEN) && text.len() == HIDDEN.len() + TAG_LEN, "{text}");
+        assert!(text.starts_with(HIDDEN) && text.len() == HIDDEN.len() + 8, "{text}");
         assert_eq!(text, ids.id(a).to_string(), "the same tag for the same asset");
         assert_ne!(text, ids.id(b).to_string());
         let hex = a.simple().to_string();
@@ -499,43 +454,5 @@ mod tests {
             "item image source check, 50k items, id not found: {:.3} ms a call",
             ms(start.elapsed()) / 20.0
         );
-    }
-
-    #[test]
-    fn free_text_keeps_only_the_ids_the_rule_shows() {
-        let mut inv = owned();
-        let full = Uuid::from_u128(0xF0);
-        let theirs = Uuid::from_u128(0xB0);
-        item(&mut inv, 1, full, FULL);
-        item(&mut inv, 2, theirs, COPY);
-        let ids = AssetIds::new(&inv, std::iter::empty(), false);
-        let blank = aurora_prim::te::BLANK_TEXTURE;
-        let line = format!("settings asset {theirs}: unreadable; texture {full}, blank {blank} — é");
-        let hidden = ids.hide_in(&line);
-        assert!(!hidden.contains(&theirs.to_string()), "{hidden}");
-        assert!(
-            hidden.contains(&ids.id(theirs).to_string()),
-            "the same tag as the windows: {hidden}"
-        );
-        assert!(
-            hidden.contains(&full.to_string()) && hidden.contains(&blank.to_string()),
-            "{hidden}"
-        );
-        assert!(hidden.ends_with(" — é"));
-        assert_eq!(
-            ids.hide_in(&theirs.to_string().to_uppercase()),
-            ids.id(theirs).to_string(),
-            "any case"
-        );
-        // not an id: longer hexadecimal runs, a missing group, no ids at all
-        for text in [
-            format!("a{theirs}"),
-            format!("{theirs}-0"),
-            theirs.simple().to_string(),
-            "no id here".to_owned(),
-            String::new(),
-        ] {
-            assert_eq!(ids.hide_in(&text), text);
-        }
     }
 }

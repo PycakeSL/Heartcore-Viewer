@@ -2784,182 +2784,13 @@ ui-profile-disconnected = Відключено
 app-disconnected = { "Відключено: " }{ $reason }
 app-disconnected-lost = { "Відключено: " }{ $reason } Увійдіть знову, щоб повернутися туди, де ви були.
 app-logging-out = Вихід…
-dev-toolbox-title = Інструменти розробника
-dev-toolbox-menu = Інструменти розробника
 sim-console-menu = Консоль регіону
 sim-console-title = Консоль регіону: { $region }
 sim-console-unsupported = Цей регіон не підтримує консоль симулятора.
 sim-console-not-sent = ПОМИЛКА: сервер не отримав останню команду.
 sim-console-hint = Команда, потім Enter
-dev-toolbox-help = Інструменти налагодження в одному місці. Кожна кнопка має ідентифікатор (J2, L1…), що не залежить від мови: агент або розробник може попросити вас натиснути її й вставити те, що вона копіює, замість усього журналу. «Налаштувати» переміщує кнопки; клацніть кнопку правою кнопкою, щоб закріпити її в групі «Обране».
-dev-toolbox-toggles-on = { $count ->
-    [one] Увімкнено { $count } перемикач
-    [few] Увімкнено { $count } перемикачі
-    [many] Увімкнено { $count } перемикачів
-   *[other] Увімкнено { $count } перемикача
-    }
-dev-toolbox-search = Інструмент або ідентифікатор (J2, L1…)
-dev-toolbox-customize = Налаштувати
-dev-toolbox-done = Готово
-dev-toolbox-target = Ціль
-dev-toolbox-target-nearest = Найближчий аватар
-dev-toolbox-target-me = Мій аватар
-dev-toolbox-target-selection = Вибране
-dev-toolbox-target-cursor = Під курсором
-dev-toolbox-target-nearest-hint = у межах 3 м, цілитися не треба
-dev-toolbox-target-me-hint = ви й те, що на вас
-dev-toolbox-target-selection-hint = права кнопка › Редагувати
-dev-toolbox-target-cursor-hint = остання поверхня під вказівником
-dev-toolbox-aim = Прицілитися
-dev-toolbox-aim-frozen = Зафіксовано
-dev-toolbox-aim-picking = Клацніть поверхню…
-dev-toolbox-aim-help = Натисніть, потім клацніть поверхню у світі: вона стане ціллю й залишиться нею (це клацання нічого не торкає й не рухає). Натисніть ще раз, щоб ціль стежила за вказівником.
-dev-toolbox-target-avatar = { $name } · { $distance } м · вдягнених предметів: { $worn }
-dev-toolbox-target-nearest-none = Немає аватара в межах 3 м
-dev-toolbox-target-me-text = Мій аватар · вдягнених предметів: { $worn }
-dev-toolbox-target-selected = { $name } · { $count ->
-    [one] вибрано { $count } зв'язаний набір
-    [few] вибрано { $count } зв'язані набори
-    [many] вибрано { $count } зв'язаних наборів
-   *[other] вибрано { $count } зв'язаного набору
-    }
-dev-toolbox-target-selection-none = Нічого не вибрано — права кнопка › Редагувати
-dev-toolbox-target-surface = Прим { $id } · { $kind } · грань { $face }
-dev-toolbox-target-cursor-none = Під вказівником ще нічого: наведіть вказівник на світ
-dev-toolbox-edit-hint = Перетягніть кнопку, щоб перемістити її у своїй групі чи в іншу. Групу перетягують за заголовок. Компонування зберігається.
-dev-toolbox-new-group = Нова група
-dev-toolbox-new-group-title = Мої інструменти
-dev-toolbox-default-layout = Компонування за замовчуванням
-dev-toolbox-add-tool = + Додати інструмент
-dev-toolbox-removed = вилучено
-dev-toolbox-pin = Закріпити в обраному
-dev-toolbox-unpin = Відкріпити з обраного
-dev-toolbox-copy-id = Копіювати ідентифікатор «{ $id }»
-dev-toolbox-remove = Вилучити з інструментів розробника
-dev-toolbox-no-match = Немає інструмента, що відповідає «{ $query }».
-dev-toolbox-on = Увімк.
-dev-toolbox-kind-toggle = Перемикач
-dev-toolbox-kind-copy = Копіювання
-dev-toolbox-kind-live = Живий перегляд
-dev-toolbox-kind-window = Вікно
-dev-toolbox-group-favorites = Обране
-dev-toolbox-group-favorites-hint = закріплені
-dev-toolbox-group-reports = Звіти
-dev-toolbox-group-reports-hint = те, що ви вставляєте для агента
-dev-toolbox-group-live = Живі перегляди
-dev-toolbox-group-live-hint = завжди актуальні
-dev-toolbox-group-rendering = Рендеринг
-dev-toolbox-group-rendering-hint = малюються поверх зображення
-dev-toolbox-group-objects = Об'єкти й аватари
-dev-toolbox-group-objects-hint = діють на ціль
-dev-toolbox-group-network = Мережа й продуктивність
-dev-toolbox-j1 = Налагодження в журнал
-dev-toolbox-j2 = Налагодження в буфер обміну
-dev-toolbox-j3 = Копіювати попередження
-dev-toolbox-j4 = Копіювати конфігурацію системи
-dev-toolbox-j5 = Копіювати вивід інструмента
-dev-toolbox-j6 = Відкрити папку журналів
-dev-toolbox-j7 = Помилки скриптів
-dev-toolbox-j9 = Скелет вдягненого анімешу
-dev-toolbox-j10 = Стан вкладки «Контакти»
-dev-toolbox-l1 = Під курсором
-dev-toolbox-l2 = Вдягнені предмети цілі
-dev-toolbox-l3 = Живі проблеми
-dev-toolbox-n3 = Завантаження
-dev-toolbox-r1 = Показати прозорість
-dev-toolbox-r2 = … також прив'язані до скелета об'єкти
-dev-toolbox-r3 = Прохід і альфа для кожної грані
-dev-toolbox-r4 = Каркас
-dev-toolbox-r5 = Показати світіння
-dev-toolbox-r6 = Каскади тіней
-dev-toolbox-r7 = Фонове затінення (AO)
-dev-toolbox-r8 = Об'єкти зі світінням
-dev-toolbox-r9 = Джерела світла
-dev-toolbox-r10 = Зонди відображень
-dev-toolbox-r11 = Сортування локальних джерел світла
-dev-toolbox-r12 = Сортування зондів відображень
-dev-toolbox-r13 = Призупинити рендеринг
-dev-toolbox-o1 = Обмежувальні рамки
-dev-toolbox-o2 = Рівні деталізації (LOD)
-dev-toolbox-o3 = Відсікання
-dev-toolbox-o4 = Заморозити відсікання
-dev-toolbox-o5 = Скелети
-dev-toolbox-o6 = Складність в іменних табличках
-dev-toolbox-o7 = Огляд об'єктів
-dev-toolbox-o8 = Стан аватарів
-dev-toolbox-o9 = Стежити за скульптами
-dev-toolbox-n2 = Зведення регіону
-dev-toolbox-p1 = Продуктивність
-dev-toolbox-p3 = Повільні кадри
-dev-toolbox-p4 = Що змінюється в нерухомості
-dev-toolbox-p5 = Що обходить синхронізація
-dev-toolbox-p6 = Профіль у журнал
-dev-toolbox-m1 = Налагодження медіа
-dev-toolbox-t1 = Самоперевірка RLVa
-dev-toolbox-live = Наживо
-dev-toolbox-see-warnings = Переглянути й копіювати (J3)
-dev-toolbox-no-warning = Жодного попередження від запуску
-dev-toolbox-live-warnings = { $count } за 2 хв
-dev-toolbox-live-warnings-total = { $count ->
-    [one] { $count } попередження
-    [few] { $count } попередження
-    [many] { $count } попереджень
-   *[other] { $count } попередження
-    }
-dev-toolbox-live-lines = { $count ->
-    [one] { $count } рядок за 60 с
-    [few] { $count } рядки за 60 с
-    [many] { $count } рядків за 60 с
-   *[other] { $count } рядка за 60 с
-    }
-dev-toolbox-live-not-drawn = грань не малюється
-dev-toolbox-live-nothing-pointed = під вказівником нічого
-dev-toolbox-live-left-out = { $count ->
-    [one] пропущено { $count } грань
-    [few] пропущено { $count } грані
-    [many] пропущено { $count } граней
-   *[other] пропущено { $count } грані
-    }
-dev-toolbox-live-frame = { $ms } мс · найгірше { $worst }
-dev-toolbox-live-threshold = поріг { $ms } мс
-dev-toolbox-live-on-target = на цілі
-dev-toolbox-live-of-target = цілі
-dev-toolbox-live-health = перепікання, оновлення…
-dev-toolbox-send = Надіслати діагностику
-dev-toolbox-what-j1 = Той самий текст, що й J2, також записаний у журнал сеансу
-dev-toolbox-what-j2 = Що вдягнено на ціль, грань за гранню, і об'єкти в межах 12 м
-dev-toolbox-what-j3 = Останні 50 попереджень і помилок, без адрес
-dev-toolbox-what-j4 = Версія, обладнання та налаштування графіки
-dev-toolbox-what-j9 = Вдягнені анімовані об'єкти цілі: скіновані суглоби, перевизначення суглобів, керівний скелет і анімації
-dev-toolbox-what-j5 = Що за останні 60 с записали увімкнені засоби діагностики (P3, P4, P5, P6, O9, M1)
-dev-toolbox-what-l1 = Останній прим під вказівником, кожна грань
-dev-toolbox-what-l2 = Приєднані об'єкти цілі, їхні намальовані й пропущені грані
-dev-toolbox-what-l3 = Останні 20 попереджень, завжди актуальні
-dev-toolbox-what-n2 = Без назви регіону й без жодних адрес
-dev-toolbox-what-n3 = Пам'ять текстур, завантаження, меші й матеріали
-dev-toolbox-hide-names = Приховати імена мешканців
-dev-toolbox-hide-names-hint = Аватар 1, Аватар 2… у скопійованому тексті. Радимо для публічної проблеми.
-dev-toolbox-with-system = Додати конфігурацію системи (J4)
-dev-toolbox-with-system-hint = Версія, GPU, драйвер, налаштування графіки.
-dev-toolbox-preview = Попередній перегляд
-dev-toolbox-stats = { $lines ->
-    [one] { $lines } рядок
-    [few] { $lines } рядки
-    [many] { $lines } рядків
-   *[other] { $lines } рядка
-    } · { $kb } КБ
-dev-toolbox-waiting = Очікування назв вдягнених предметів…
-dev-toolbox-press-hint = Натисніть цей інструмент, щоб створити його текст.
-dev-toolbox-fits = Поміщається в коментар GitHub (65 536 символів)
-dev-toolbox-too-long = Задовгий для коментаря GitHub: збережіть як .txt і додайте файл
 dev-toolbox-copy = Копіювати
 dev-toolbox-copied = Скопійовано
-dev-toolbox-save = Зберегти як .txt
-dev-toolbox-log = Журнал
-dev-toolbox-log-help = Записати цей текст у журнал сеансу
-dev-toolbox-nothing-sent = Heartcore нічого не надсилає: ви самі вибираєте, куди вставити цей текст.
-dev-toolbox-no-avatar-target = Немає аватара для цієї цілі: станьте в межах 3 м від нього або виберіть те, що на ньому вдягнено
-dev-toolbox-no-target = Для цієї цілі нічого оглядати
 rlva-selftest-title = Самоперевірка RLVa
 rlva-selftest-confirm-title = Запустити самоперевірку RLVa?
 rlva-selftest-confirm-intro = Цей інструмент розробки перевіряє RLVa з вашим аватаром на гріді, до якого ви ввійшли. Радимо тестовий аватар.
@@ -2973,7 +2804,6 @@ rlva-selftest-start = Почати
 rlva-selftest-run-again = Запустити знову
 rlva-selftest-progress = { $done } з { $total } випадків
 rlva-selftest-idle = Ще нічого не запускалося.
-dev-toolbox-no-tool-output = За останні 60 с жоден засіб діагностики нічого не записав: спершу увімкніть P3, P4, P5, P6, O9 або M1.
 common-default = За замовчуванням
 demo-scrolling-smooth = Прокручування (ПЛАВНЕ)
 build-ui-general-set-group = Встановити групу…
@@ -3944,7 +3774,6 @@ ui-options-gpu-recovery-tip = Коли драйвер відеокарти ск�
 busy-pause-window-title = { $title } — Призупинено
 video-memory-full-notice = Відеопам'ять заповнена, і світ неможливо намалювати. Закрийте програми, що використовують відеокарту: світ повернеться сам.
 video-memory-full-window-title = { $title } — Відеопам'ять заповнена
-busy-pause-forced-notice = Рендеринг призупинено з Інструментів розробника (R13). Натисніть R13 ще раз, щоб продовжити.
 toolbar-command-gaming-mode = Ігровий режим
 gaming-mode-notice = Ігровий режим: Heartcore відпочиває, поки ви граєте. Поверніться до вікна, щоб продовжити.
 gaming-mode-notice-button = Ігровий режим: Heartcore відпочиває, поки ви граєте. Натисніть «Ігровий режим» ще раз, щоб продовжити.
@@ -5871,9 +5700,6 @@ ui-options-double-click = Подвійне клацання
 ui-options-other-shortcuts = Інше
 ui-options-commands-channel = Канал
 ui-options-logs-and-tools = Журнали й інструменти
-ui-options-debug-tools = Інструменти налагодження
-ui-options-debug-tools-help = Інструменти розробника: оверлеї, статистика й діагностика, колишня сторінка «Налагодження»
-ui-options-open-dev-toolbox = Відкрити інструменти розробника
 ui-options-everything-will-be-downloaded-again-as-needed = Усе буде завантажено знову за потреби
 ui-land-options-all-categories = Усі категорії
 ui-inventory-controls-all-dates = Усі дати
@@ -6541,8 +6367,6 @@ app-demo = демо
 build-ui-tools-auctions = аукціони
 ui-land-mod-feb = лют.
 build-ui-texture-wood-grain = деревні волокна
-ui-debug-overlay-outside-view = поза полем зору
-ui-debug-overlay-rigged = ригований
 ui-bars-group-invitations-rejected = запрошення до груп відхиляються
 session-the-region-does-not-provide-the-agentprofile-capability = Регіон не надає можливості AgentProfile
 session-land-the-region-does-not-provide-the-extenvironment-capability = Регіон не надає можливості ExtEnvironment
@@ -6579,7 +6403,6 @@ login-next-server-refused = Сервер входу попросив продо�
 login-server-error = Сервер входу не зміг завершити вхід (HTTP { $status }). Зазвичай це проблема на боці гріда: спробуйте ще раз за кілька хвилин і перевірте сторінку стану гріда, чи немає відомої проблеми. Якщо це повторюється, перевірте мережу і налаштування брандмауера.
 login-not-a-login-server = Ця адреса відповіла, але не як сервер входу: вона надіслала вебсторінку або щось інше замість відповіді на вхід. Перевірте URI входу гріда (він часто відрізняється від адреси вебсайту гріда) і спробуйте ще раз.
 fetch-transport-error = Помилка транспорту
-ui-debug-overlay-too-small = замалий
 ui-bars-teleports-rejected = телепорти відхиляються
 world-mod-an-object = об'єкт
 ui-bars-voice-not-connected-2 = голосовий чат не під'єднано
@@ -7125,7 +6948,6 @@ status-shouts-2 = { "(кричить) " }
 status-whispers-2 = { "(шепоче) " }
 status-im-call = ОП/Дзвінок
 status-sit = Сісти
-status-m-falling = { $value0 }{ " м, падіння " }{ $value1 }
 status-loading-2 = (завантаження…)
 status-name-loading = { $name }{ "  (завантаження…)" }
 status-empty = (порожньо)

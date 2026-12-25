@@ -123,6 +123,17 @@ pub(super) struct ExplorerState {
 }
 
 impl App {
+    /// The name of an object from the properties the build tools or the
+    /// object menu received.
+    fn known_object_name(&self, id: &Uuid) -> Option<String> {
+        self.build
+            .props
+            .get(id)
+            .or_else(|| self.interactions.props.get(id))
+            .map(|p| p.name.clone())
+            .filter(|n| !n.is_empty())
+    }
+
     pub(super) fn animation_explorer_window(&mut self, ctx: &egui::Context, p: &crate::theme::Palette) {
         // RecentAnimationList::addAnimation keeps our own motions only while
         // the window is open.

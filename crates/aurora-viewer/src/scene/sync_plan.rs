@@ -240,22 +240,6 @@ pub(super) fn wait_token(key: &GeomKey) -> u64 {
     h.finish().max(1)
 }
 
-/// The detail level of an object as the debug overlay shows it.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct LodInfo {
-    /// Where the object is drawn (centre and radius of its bounds).
-    pub at: Vec3,
-    pub bounds: f32,
-    /// Level of the geometry it is drawn with (0 lowest, 3 highest).
-    pub shown: u8,
-    /// Level its distance asks for at this moment.
-    pub asked: u8,
-    /// Radius and distance the level comes from (`lod_metrics`).
-    pub radius: f32,
-    pub distance: f32,
-    pub rigged: bool,
-}
-
 /// LLVolume::mLODScaleBias (LLVolume::generate): what scales an object's
 /// size into the radius its detail level is chosen with. Sculpts follow
 /// their path like any other volume (a circle, as the build tools make
@@ -367,17 +351,12 @@ impl SyncCtx<'_> {
             .or_else(|| Scene::object_transform_in(self.world, idx, self.now, 0, Some(self.xf)))
     }
 
-    /// (radius, distance) used for an object's LOD (LLVOVolume::calcLOD):
-    /// rigged meshes use their skeleton owner's distance and size (an
-    /// animated object's animated box, anim_box.rs), other volumes the
-    /// LOD-biased scale (LLVolume::mLODScaleBias).
-    pub(super) fn lod_metrics(&self, idx: usize, o: &Object, pos: Vec3) -> (f32, f32) {
-        let frame = self.lod_frame(idx, o, pos);
-        (frame.radius, frame.level_distance)
-    }
-
-    /// One transform supplies both the detail level and the size on
-    /// screen for the lighter variants of that level.
+    /// The radius and distance used for an object's LOD
+    /// (LLVOVolume::calcLOD): rigged meshes use their skeleton owner's
+    /// distance and size (an animated object's animated box, anim_box.rs),
+    /// other volumes the LOD-biased scale (LLVolume::mLODScaleBias). One
+    /// transform supplies both the detail level and the size on screen for
+    /// the lighter variants of that level.
     pub(super) fn lod_frame(&self, idx: usize, o: &Object, pos: Vec3) -> LodFrame {
         let world = self.world;
         let eye = self.eye;
@@ -466,35 +445,6 @@ impl SyncCtx<'_> {
     pub(super) fn band_for(&self, idx: usize, frame: LodFrame) -> u8 {
         let shown = self.gpu.get(idx).and_then(ObjGpu::high_variant).filter(|_| self.lod_margin);
         frame.band(self.lod_factor, self.fov_y, self.worn_near, self.geometry_pressure, shown)
-    }
-
-    /// What the debug overlay shows of the detail level of object `idx`
-    /// (ui/debug_overlay.rs): None for what has no level of its own
-    /// (avatars, HUD attachments, objects not drawn yet).
-    pub(super) fn lod_info(&self, idx: usize) -> Option<LodInfo> {
-        let g = self.gpu.get(idx)?;
-        let o = self.world.objects.get(idx)?;
-        if g.is_avatar || g.hud || g.faces.is_empty() {
-            return None;
-        }
-        let (pos, _, _) = self.transform(idx)?;
-        let (radius, distance) = self.lod_metrics(idx, o, pos);
-        let level = |key: Option<GeomKey>| key?.level();
-        Some(LodInfo {
-            at: g.center,
-            bounds: g.radius,
-            shown: level(g.geom)?,
-            asked: super::mesh_inspection::effective_lod(
-                self.mesh_lod_overrides,
-                self.mesh_lod_resets,
-                o,
-                false,
-                self.level_for(idx, o, radius, distance),
-            ),
-            radius,
-            distance,
-            rigged: g.rigged,
-        })
     }
 
     /// Model matrix and bounds of an object drawn with `geom`.
@@ -893,16 +843,6 @@ impl Scene {
             mat_gen: self.materials.generation,
             mat_changes: &self.mat_changes,
         }
-    }
-
-    /// The detail levels of the objects within `range` of `eye`, for the
-    /// debug overlay.
-    pub fn lod_infos(&self, world: &World, records: &RecordStore, eye: Vec3, now: Instant, range: f32) -> Vec<LodInfo> {
-        let ctx = self.sync_ctx(world, records, eye, now);
-        (0..self.gpu.len())
-            .filter(|&idx| self.gpu[idx].center.distance(eye) - self.gpu[idx].radius < range)
-            .filter_map(|idx| ctx.lod_info(idx))
-            .collect()
     }
 }
 

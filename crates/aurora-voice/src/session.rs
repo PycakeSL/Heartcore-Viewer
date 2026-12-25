@@ -1143,7 +1143,7 @@ async fn session_loop(
 
 /// Logs why a connection ends, from webrtc's statistics before the close
 /// (crate::ice_report): the status the user sees says only "lost" or
-/// "timed out", and the warning is what a log or the Dev Toolbox's J3 shows.
+/// "timed out", and the warning is what a log shows.
 async fn log_end(pc: &Arc<dyn PeerConnection>, end: End, started: Instant) {
     let report = pc.get_stats(Instant::now(), StatsSelector::None).await;
     log::warn!("{}", IceView::from_report(&report).line(end, started.elapsed()));

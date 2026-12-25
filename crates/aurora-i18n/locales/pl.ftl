@@ -2784,182 +2784,13 @@ ui-profile-disconnected = Rozłączono
 app-disconnected = { "Rozłączono: " }{ $reason }
 app-disconnected-lost = { "Rozłączono: " }{ $reason } Zaloguj się ponownie, aby wrócić w to samo miejsce.
 app-logging-out = Wylogowywanie…
-dev-toolbox-title = Narzędzia deweloperskie
-dev-toolbox-menu = Narzędzia deweloperskie
 sim-console-menu = Konsola regionu
 sim-console-title = Konsola regionu: { $region }
 sim-console-unsupported = Ten region nie obsługuje konsoli symulatora.
 sim-console-not-sent = BŁĄD: Ostatnie polecenie nie zostało odebrane przez serwer.
 sim-console-hint = Polecenie, potem Enter
-dev-toolbox-help = Narzędzia debugowania w jednym miejscu. Każdy przycisk ma identyfikator (J2, L1…), który nie zależy od języka: agent lub programista może poprosić o naciśnięcie jednego z nich i wklejenie tego, co skopiuje, zamiast całego logu. Dostosuj, aby przenieść przyciski; kliknij przycisk prawym przyciskiem, aby przypiąć go do Ulubionych.
-dev-toolbox-toggles-on = { $count ->
-    [one] { $count } przełącznik włączony
-    [few] { $count } przełączniki włączone
-    [many] { $count } przełączników włączonych
-   *[other] { $count } przełącznika włączonego
-    }
-dev-toolbox-search = Narzędzie lub identyfikator (J2, L1…)
-dev-toolbox-customize = Dostosuj
-dev-toolbox-done = Gotowe
-dev-toolbox-target = Cel
-dev-toolbox-target-nearest = Najbliższy awatar
-dev-toolbox-target-me = Mój awatar
-dev-toolbox-target-selection = Zaznaczenie
-dev-toolbox-target-cursor = Pod kursorem
-dev-toolbox-target-nearest-hint = w promieniu 3 m, bez celowania
-dev-toolbox-target-me-hint = własny awatar i to, co ma na sobie
-dev-toolbox-target-selection-hint = prawy przycisk › Edytuj
-dev-toolbox-target-cursor-hint = ostatnia wskazana powierzchnia
-dev-toolbox-aim = Celuj
-dev-toolbox-aim-frozen = Zamrożony
-dev-toolbox-aim-picking = Kliknij powierzchnię…
-dev-toolbox-aim-help = Naciśnij, a potem kliknij powierzchnię w świecie: staje się celem i pozostaje nim (to kliknięcie niczego nie dotyka ani nie przesuwa). Naciśnij ponownie, aby cel podążał za wskaźnikiem.
-dev-toolbox-target-avatar = { $name } · { $distance } m · noszone przedmioty: { $worn }
-dev-toolbox-target-nearest-none = Brak awatara w promieniu 3 m
-dev-toolbox-target-me-text = Mój awatar · noszone przedmioty: { $worn }
-dev-toolbox-target-selected = { $name } · { $count ->
-    [one] { $count } zaznaczony zbiór części
-    [few] { $count } zaznaczone zbiory części
-    [many] { $count } zaznaczonych zbiorów części
-   *[other] { $count } zaznaczonego zbioru części
-    }
-dev-toolbox-target-selection-none = Nic nie zaznaczono — prawy przycisk › Edytuj
-dev-toolbox-target-surface = Prim { $id } · { $kind } · strona { $face }
-dev-toolbox-target-cursor-none = Jeszcze nic nie wskazano: przesuń wskaźnik nad świat
-dev-toolbox-edit-hint = Przeciągnij przycisk, aby przenieść go w obrębie grupy lub do innej. Grupę przeciągnij za tytuł. Układ jest zapisywany.
-dev-toolbox-new-group = Nowa grupa
-dev-toolbox-new-group-title = Moje narzędzia
-dev-toolbox-default-layout = Układ domyślny
-dev-toolbox-add-tool = + Dodaj narzędzie
-dev-toolbox-removed = usunięto
-dev-toolbox-pin = Przypnij do Ulubionych
-dev-toolbox-unpin = Odepnij od Ulubionych
-dev-toolbox-copy-id = Skopiuj identyfikator „{ $id }”
-dev-toolbox-remove = Usuń z narzędzi deweloperskich
-dev-toolbox-no-match = Żadne narzędzie nie pasuje do „{ $query }”.
-dev-toolbox-on = Włączone
-dev-toolbox-kind-toggle = Przełącznik
-dev-toolbox-kind-copy = Kopiuj
-dev-toolbox-kind-live = Widok na żywo
-dev-toolbox-kind-window = Okno
-dev-toolbox-group-favorites = Ulubione
-dev-toolbox-group-favorites-hint = przypięte
-dev-toolbox-group-reports = Raporty
-dev-toolbox-group-reports-hint = co wkleja się dla agenta
-dev-toolbox-group-live = Widoki na żywo
-dev-toolbox-group-live-hint = aktualizowane na bieżąco
-dev-toolbox-group-rendering = Renderowanie
-dev-toolbox-group-rendering-hint = rysowane nad widokiem
-dev-toolbox-group-objects = Obiekty i awatary
-dev-toolbox-group-objects-hint = działają na cel
-dev-toolbox-group-network = Sieć i wydajność
-dev-toolbox-j1 = Debug do logu
-dev-toolbox-j2 = Debug do schowka
-dev-toolbox-j3 = Skopiuj ostrzeżenia
-dev-toolbox-j4 = Kopiuj konfigurację systemu
-dev-toolbox-j5 = Kopiuj wynik narzędzia
-dev-toolbox-j6 = Otwórz folder logów
-dev-toolbox-j7 = Błędy skryptów
-dev-toolbox-j9 = Szkielet noszonego animesha
-dev-toolbox-j10 = Stan karty Kontakty
-dev-toolbox-l1 = Pod kursorem
-dev-toolbox-l2 = Noszone przedmioty celu
-dev-toolbox-l3 = Problemy na żywo
-dev-toolbox-n3 = Wczytywanie
-dev-toolbox-r1 = Pokaż przezroczystość
-dev-toolbox-r2 = … także obiekty riggowane
-dev-toolbox-r3 = Przejście i alfa na stronę
-dev-toolbox-r4 = Obraz szkieletowy
-dev-toolbox-r5 = Pokaż poświatę
-dev-toolbox-r6 = Kaskady cieni
-dev-toolbox-r7 = Okluzja otoczenia
-dev-toolbox-r8 = Obiekty z poświatą
-dev-toolbox-r9 = Światła
-dev-toolbox-r10 = Sondy refleksyjne
-dev-toolbox-r11 = Sortowanie świateł lokalnych
-dev-toolbox-r12 = Sortowanie sond refleksyjnych
-dev-toolbox-r13 = Wstrzymaj renderowanie
-dev-toolbox-o1 = Bryły brzegowe
-dev-toolbox-o2 = Poziomy szczegółowości (LOD)
-dev-toolbox-o3 = Odrzucanie (culling)
-dev-toolbox-o4 = Zamroź odrzucanie
-dev-toolbox-o5 = Szkielety
-dev-toolbox-o6 = Złożoność w tagach imion
-dev-toolbox-o7 = Zbadaj obiekty
-dev-toolbox-o8 = Kondycja awatarów
-dev-toolbox-o9 = Śledź sculpty
-dev-toolbox-n2 = Podsumowanie regionu
-dev-toolbox-p1 = Wydajność
-dev-toolbox-p3 = Wolne klatki
-dev-toolbox-p4 = Co się zmienia w bezruchu
-dev-toolbox-p5 = Co odwiedza synchronizacja
-dev-toolbox-p6 = Profil w logu
-dev-toolbox-m1 = Debugowanie mediów
-dev-toolbox-t1 = Autotest RLVa
-dev-toolbox-live = Na żywo
-dev-toolbox-see-warnings = Pokaż i kopiuj (J3)
-dev-toolbox-no-warning = Brak ostrzeżeń od startu
-dev-toolbox-live-warnings = { $count } w 2 min
-dev-toolbox-live-warnings-total = { $count ->
-    [one] { $count } ostrzeżenie
-    [few] { $count } ostrzeżenia
-    [many] { $count } ostrzeżeń
-   *[other] { $count } ostrzeżenia
-    }
-dev-toolbox-live-lines = { $count ->
-    [one] { $count } wiersz w 60 s
-    [few] { $count } wiersze w 60 s
-    [many] { $count } wierszy w 60 s
-   *[other] { $count } wiersza w 60 s
-    }
-dev-toolbox-live-not-drawn = strona nienarysowana
-dev-toolbox-live-nothing-pointed = nic nie wskazano
-dev-toolbox-live-left-out = { $count ->
-    [one] { $count } pominięta strona
-    [few] { $count } pominięte strony
-    [many] { $count } pominiętych stron
-   *[other] { $count } pominiętej strony
-    }
-dev-toolbox-live-frame = { $ms } ms · najgorsze { $worst }
-dev-toolbox-live-threshold = próg { $ms } ms
-dev-toolbox-live-on-target = na celu
-dev-toolbox-live-of-target = celu
-dev-toolbox-live-health = rebake, odświeżenie…
-dev-toolbox-send = Wyślij diagnostykę
-dev-toolbox-what-j1 = Ten sam tekst co J2, zapisany też w logu sesji
-dev-toolbox-what-j2 = Co nosi cel, strona po stronie, i obiekty w promieniu 12 m
-dev-toolbox-what-j3 = Ostatnie 50 ostrzeżeń i błędów, bez adresów
-dev-toolbox-what-j4 = Wersja, sprzęt i ustawienia graficzne
-dev-toolbox-what-j9 = Noszone obiekty animowane celu: stawy skórowane, nadpisania stawów, szkielet sterujący i animacje
-dev-toolbox-what-j5 = Co włączona diagnostyka zapisała w ciągu ostatnich 60 s (P3, P4, P5, P6, O9, M1)
-dev-toolbox-what-l1 = Ostatnio wskazany prim, każda strona
-dev-toolbox-what-l2 = Dodatki celu, ich strony narysowane i pominięte
-dev-toolbox-what-l3 = Ostatnie 20 ostrzeżeń, zawsze aktualne
-dev-toolbox-what-n2 = Bez nazwy regionu ani adresu
-dev-toolbox-what-n3 = Pamięć tekstur, pobierania, mesze i materiały
-dev-toolbox-hide-names = Ukryj imiona rezydentów
-dev-toolbox-hide-names-hint = Awatar 1, Awatar 2… w skopiowanym tekście. Zalecane dla publicznego zgłoszenia.
-dev-toolbox-with-system = Dołącz konfigurację systemu (J4)
-dev-toolbox-with-system-hint = Wersja, GPU, sterownik, ustawienia graficzne.
-dev-toolbox-preview = Podgląd
-dev-toolbox-stats = { $lines ->
-    [one] { $lines } wiersz
-    [few] { $lines } wiersze
-    [many] { $lines } wierszy
-   *[other] { $lines } wiersza
-    } · { $kb } KB
-dev-toolbox-waiting = Oczekiwanie na nazwy noszonych przedmiotów…
-dev-toolbox-press-hint = Naciśnij to narzędzie, aby utworzyć jego tekst.
-dev-toolbox-fits = Mieści się w komentarzu GitHub (65 536 znaków)
-dev-toolbox-too-long = Za długi na komentarz GitHub: zapisz go jako .txt i dołącz plik
 dev-toolbox-copy = Kopiuj
 dev-toolbox-copied = Skopiowano
-dev-toolbox-save = Zapisz jako .txt
-dev-toolbox-log = Log
-dev-toolbox-log-help = Zapisuje ten tekst w logu sesji
-dev-toolbox-nothing-sent = Heartcore nic nie wysyła: miejsce wklejenia tego tekstu wybiera użytkownik.
-dev-toolbox-no-avatar-target = Brak awatara dla tego celu: stań w odległości 3 m od awatara lub zaznacz to, co ma na sobie
-dev-toolbox-no-target = Nic do sprawdzenia dla tego celu
 rlva-selftest-title = Autotest RLVa
 rlva-selftest-confirm-title = Uruchomić autotest RLVa?
 rlva-selftest-confirm-intro = To narzędzie deweloperskie sprawdza RLVa na własnym awatarze, w świecie, do którego zalogowano. Zalecany jest awatar testowy.
@@ -2973,7 +2804,6 @@ rlva-selftest-start = Start
 rlva-selftest-run-again = Uruchom ponownie
 rlva-selftest-progress = Przypadki: { $done } z { $total }
 rlva-selftest-idle = Jeszcze nic nie uruchomiono.
-dev-toolbox-no-tool-output = Żadna diagnostyka nie zapisała niczego w ciągu ostatnich 60 s: najpierw włącz P3, P4, P5, P6, O9 lub M1.
 common-default = Domyślne
 demo-scrolling-smooth = Przewijanie (SMOOTH)
 build-ui-general-set-group = Ustaw grupę…
@@ -3944,7 +3774,6 @@ ui-options-gpu-recovery-tip = Gdy sterownik karty graficznej zostanie zresetowan
 busy-pause-window-title = { $title } — Wstrzymane
 video-memory-full-notice = Pamięć wideo jest pełna i nie można narysować świata. Zamknij programy korzystające z karty graficznej: świat wróci sam.
 video-memory-full-window-title = { $title } — Pamięć wideo pełna
-busy-pause-forced-notice = Renderowanie wstrzymane z Narzędzi deweloperskich (R13). Naciśnij ponownie R13, aby wznowić.
 toolbar-command-gaming-mode = Tryb gry
 gaming-mode-notice = Tryb gry: Heartcore odpoczywa w trakcie gry. Wróć do okna, aby wznowić.
 gaming-mode-notice-button = Tryb gry: Heartcore odpoczywa w trakcie gry. Naciśnij ponownie Tryb gry, aby wznowić.
@@ -5878,9 +5707,6 @@ ui-options-double-click = Dwuklik
 ui-options-other-shortcuts = Inne
 ui-options-commands-channel = Kanał
 ui-options-logs-and-tools = Logi i narzędzia
-ui-options-debug-tools = Narzędzia debugowania
-ui-options-debug-tools-help = Narzędzia deweloperskie: nakładki, statystyki i diagnostyka, dawniej strona Debug
-ui-options-open-dev-toolbox = Otwórz Narzędzia deweloperskie
 ui-options-everything-will-be-downloaded-again-as-needed = Wszystko zostanie w razie potrzeby pobrane ponownie
 ui-land-options-all-categories = Wszystkie kategorie
 ui-inventory-controls-all-dates = Wszystkie daty
@@ -6548,8 +6374,6 @@ app-demo = demo
 build-ui-tools-auctions = aukcje
 ui-land-mod-feb = lut
 build-ui-texture-wood-grain = słoje drewna
-ui-debug-overlay-outside-view = poza widokiem
-ui-debug-overlay-rigged = riggowane
 ui-bars-group-invitations-rejected = zaproszenia do grup odrzucane
 session-the-region-does-not-provide-the-agentprofile-capability = Region nie udostępnia capability AgentProfile
 session-land-the-region-does-not-provide-the-extenvironment-capability = Region nie udostępnia capability ExtEnvironment
@@ -6586,7 +6410,6 @@ login-next-server-refused = Serwer logowania poprosił o kontynuowanie logowania
 login-server-error = Serwer logowania nie mógł dokończyć logowania (HTTP { $status }). Zwykle jest to problem po stronie świata: spróbuj ponownie za kilka minut i sprawdź na stronie stanu świata, czy problem jest znany. Jeśli to się powtarza, sprawdź konfigurację sieci i zapory.
 login-not-a-login-server = Ten adres odpowiedział, ale nie jako serwer logowania: wysłał stronę internetową lub coś innego zamiast odpowiedzi logowania. Sprawdź URI logowania świata (często różni się od adresu strony internetowej świata) i spróbuj ponownie.
 fetch-transport-error = Błąd transportu
-ui-debug-overlay-too-small = za mały
 ui-bars-teleports-rejected = teleporty odrzucane
 world-mod-an-object = obiekt
 ui-bars-voice-not-connected-2 = głos niepołączony
@@ -7132,7 +6955,6 @@ status-shouts-2 = { "(krzyczy) " }
 status-whispers-2 = { "(szepcze) " }
 status-im-call = IM/Rozmowa
 status-sit = Usiądź
-status-m-falling = { $value0 }{ " m, spadanie " }{ $value1 }
 status-loading-2 = (wczytywanie…)
 status-name-loading = { $name }{ "  (wczytywanie…)" }
 status-empty = (pusty)

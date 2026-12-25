@@ -213,16 +213,6 @@ ui-options-keywords-color = Change the message colour
 
 ui-options-camera-offset-from-the-avatar-in-meters-x-forward-y = Set the offset from the avatar, in metres: X forward, Y left, Z up (Ctrl+wheel raises the camera).
 
-dev-toolbox-help = Debug tools in one place. Each button has an identifier (J2, L1…) that does not depend on the language: an agent or a developer can ask you to press one and to paste what it copies, instead of your whole log. Customise to move the buttons; right-click a button to pin it to Favourites.
-
-dev-toolbox-customize = Customise
-
-dev-toolbox-pin = Pin to Favourites
-
-dev-toolbox-unpin = Unpin from Favourites
-
-dev-toolbox-group-favorites = Favourites
-
 common-favorites = Favourites
 
 ui-options-always-show-teleport-cancel-help = Shows Cancel on the teleport screen even when the region says the teleport cannot be cancelled. The region still will not cancel those, and RLVa restrictions can still hide the button.

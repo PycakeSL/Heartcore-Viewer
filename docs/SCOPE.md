@@ -60,6 +60,7 @@ drops its changes to them.
 | GIF picker | link previews stay |
 | 3D sound for headphones and reverb | world sounds are panned between the ears, as in Firestorm; the Doppler shift, and sounds muffled behind walls (off by default), stay |
 | Other grids (OpenSim, Hypergrid, the grid manager) | Second Life and its beta grid, Aditi, stay; with the avatar baking, region settings, currencies and suitcase only the other grids have. An account saved for one of them is kept in the file, not shown |
+| Developer toolbox | with its debug drawings and copied diagnostics; "Show transparency", the rendering types, the Performance window and, in development builds, the RLVa self-test (main menu › RLVa) stay |
 | Mini AO window | the AO's toolbar panel and its full window stay |
 | Far terrain | the land drawn past the draw distance, its light objects and its Saved regions window; past the draw distance there is fog, as in Firestorm. Planet curvature stays |
 | Commands typed in the chat bar | teleport, draw distance, dice… : menus and shortcuts do them |
@@ -105,7 +106,6 @@ Present today, and not needed by everyone. The human decides.
 | Feature | Why it could go |
 |---|---|
 | Immersive mode, sounds muffled behind walls | |
-| Developer toolbox | useful to debug Heartcore itself |
 | Avatar cache tools | rarely opened |
 
 Offered for removal in December 2026 and kept: gaming mode, 360° photos, link

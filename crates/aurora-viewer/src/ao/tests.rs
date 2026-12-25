@@ -666,8 +666,7 @@ fn inventory_round_trip_preserves_firestorm_options_and_originals() {
 #[test]
 fn import_aliases_groups_and_invalid_lines_without_losing_valid_entries() {
     let (inv, _) = fixture();
-    let note =
-        "# comment\n[Stand.1]Demo Stand A, Demo Type|Demo Stand B\n[Walk.N]Demo Walk\n[Bad]Nope\n[Running]Missing|Demo Run\n";
+    let note = "# comment\n[Stand.1]Demo Stand A, Demo Type|Demo Stand B\n[Walk.N]Demo Walk\n[Bad]Nope\n[Running]Missing|Demo Run\n";
     let (set, warnings) = inventory::import(&inv, demo::NOTECARD, note).expect("import");
     assert_eq!(warnings.len(), 2);
     assert!(set.states[&State::Standing].steps[0].group);

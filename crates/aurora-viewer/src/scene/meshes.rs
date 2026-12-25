@@ -3452,30 +3452,6 @@ impl MaterialStreamer {
         self.entries.get(id).and_then(|e| e.material.clone())
     }
 
-    /// Diagnostic: the state of a material, without requesting it.
-    pub fn describe(&self, id: &Uuid) -> String {
-        let Some(e) = self.entries.get(id) else {
-            return "not requested".into();
-        };
-        let retry = e
-            .retry_at
-            .map(|t| t.saturating_duration_since(Instant::now()).as_secs())
-            .filter(|s| *s > 0)
-            .map(|s| format!(", retry in {s} s"))
-            .unwrap_or_default();
-        match e.state {
-            MatState::Ready => "loaded".into(),
-            MatState::New | MatState::Cache => "reading the disk cache".into(),
-            MatState::Fetching => format!("downloading (failures {})", e.failures),
-            MatState::Retry => format!(
-                "waiting to download (failures {}, last status {}{retry})",
-                e.failures, e.last_status
-            ),
-            MatState::Missing if e.last_status == 0 && e.failures == 0 => "missing: invalid asset".into(),
-            MatState::Missing => format!("missing: HTTP {} after {} attempt(s)", e.last_status, e.failures),
-        }
-    }
-
     /// (loaded, pending, missing) materials, for the streaming summary.
     pub fn counts(&self) -> (usize, usize, usize) {
         let mut c = (0, 0, 0);
@@ -6997,7 +6973,7 @@ mod tests {
         assert!(matches!(s.resolve(&id), MaterialStatus::Missing));
         assert!(s.generation > gen0, "faces using it are rebuilt with their overrides");
         assert_eq!(s.counts(), (0, 0, 1));
-        assert!(s.describe(&id).contains("HTTP 403"));
+        assert_eq!(s.entries[&id].last_status, 403);
     }
 
     #[test]
@@ -7028,7 +7004,6 @@ mod tests {
         s.entries.get_mut(&id).expect("entry").state = MatState::Fetching;
         s.on_material(id, None);
         assert!(matches!(s.resolve(&id), MaterialStatus::Missing));
-        assert_eq!(s.describe(&id), "missing: invalid asset");
         let other = Uuid::from_u128(4);
         s.resolve(&other);
         s.on_material(other, Some(PbrMaterial::default()));

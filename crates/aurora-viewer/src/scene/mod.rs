@@ -59,7 +59,6 @@ pub mod anchors;
 pub mod anim;
 mod anim_box;
 pub mod animesh;
-pub mod animesh_report;
 mod auto_hover;
 pub mod avatar;
 pub mod avatar_drip;
@@ -71,7 +70,6 @@ pub mod build_hologram;
 pub mod complexity;
 pub mod creation_preview;
 pub(crate) mod default_motions;
-pub mod describe;
 pub mod draw_limits;
 pub mod drawn;
 pub mod edge_fade;
@@ -113,7 +111,6 @@ mod plants;
 pub mod probes;
 pub mod render_types;
 pub mod rez;
-mod sculpt_watch;
 mod selection_demo;
 pub mod settings;
 pub mod shape;
@@ -125,11 +122,8 @@ pub mod still_check;
 pub mod surface_area;
 mod sync_check;
 mod sync_plan;
-mod sync_slow;
-mod tree_detail;
-mod world_overlays;
-pub use sync_plan::LodInfo;
 pub mod sync_sets;
+mod sync_slow;
 mod tangent_cache;
 pub mod tangents;
 mod terrain_surface;
@@ -139,6 +133,8 @@ pub mod texture_importance;
 mod texture_load;
 pub mod texture_loading;
 mod texture_ui;
+mod tree_detail;
+mod world_overlays;
 use terrain_surface::SurfaceGpu;
 pub mod textures;
 pub mod water;
@@ -1041,7 +1037,6 @@ pub struct Scene {
     /// the water.
     pub avatar_wet: avatar_wet::AvatarWet,
     auto_hover: auto_hover::AutoHover,
-    sculpt_watch: Option<sculpt_watch::SculptWatch>,
     /// Optional local-only diagnostic toggle, exposed in Hover Height by
     /// AURORA_TEST_NEUTRAL_POSE, initially off. Keep evaluating the real motion controller
     /// while displaying the exact shaped rest skeleton used by auto hover.
@@ -1288,8 +1283,6 @@ pub struct Scene {
     /// The lights' boxes while Beacons > Bounding boxes for lights is on.
     pub light_boxes: Vec<crate::world::beacons::LightBox>,
     land_overlays: world_overlays::LandOverlays,
-    /// Dev Toolbox R3: every face tinted by the pass it is drawn in.
-    pass_view: bool,
     /// Culling view of the last lists (debug overlay).
     pub last_cull: Option<CullView>,
     complexity_at: Option<Instant>,
@@ -2097,66 +2090,6 @@ impl Scene {
         self.debug_alpha = debug_alpha;
     }
 
-    /// Dev Toolbox P4 "What changes when still" (AURORA_STILL_CHECK).
-    pub fn set_still_check(&mut self, on: bool) {
-        if on != self.still.is_some() {
-            self.still = on.then(still_check::StillCheck::start);
-        }
-    }
-
-    /// Dev Toolbox P5 "What the sync visits" (AURORA_SYNC_CHECK).
-    pub fn set_sync_check(&mut self, on: bool) {
-        if on != self.sync_check.is_some() {
-            self.sync_check = on.then(sync_check::SyncCheck::start);
-        }
-    }
-
-    pub fn sync_check_on(&self) -> bool {
-        self.sync_check.is_some()
-    }
-
-    /// Dev Toolbox P3 "Slow frames" (AURORA_SYNC_SLOW): the limit in ms.
-    pub fn set_slow_sync(&mut self, limit_ms: Option<f32>) {
-        self.sync_slow = limit_ms;
-    }
-
-    pub fn slow_sync(&self) -> Option<f32> {
-        self.sync_slow
-    }
-
-    /// Dev Toolbox O9 "Follow sculpts" (AURORA_SCULPT_WATCH) of an avatar.
-    pub fn set_sculpt_watch(&mut self, target: Option<Uuid>) {
-        if target != self.sculpt_watch.as_ref().map(|w| w.target()) {
-            self.sculpt_watch = target.map(sculpt_watch::SculptWatch::new);
-        }
-    }
-
-    pub fn sculpt_watch_target(&self) -> Option<Uuid> {
-        self.sculpt_watch.as_ref().map(|w| w.target())
-    }
-
-    /// Dev Toolbox R3 "Pass and alpha per face": opaque faces in green,
-    /// masked in blue, blended in red, fully transparent ones (built for it,
-    /// like the transparency overlay builds them) in yellow.
-    pub fn set_pass_view(&mut self, world: &mut World, on: bool) {
-        if self.pass_view == on {
-            return;
-        }
-        let invisible_built = self.debug_alpha.is_some() || self.pass_view;
-        self.pass_view = on;
-        if invisible_built != (self.debug_alpha.is_some() || on) {
-            for (idx, slot) in world.objects.slots.iter_mut().enumerate() {
-                let Some(object) = slot else { continue };
-                if object.is_avatar() || !(0..aurora_prim::te::MAX_TES).any(|face| te_invisible(object, face)) {
-                    continue;
-                }
-                object.material_dirty = true;
-                object.render.needs_records = true;
-                self.sets.dirty.insert(idx);
-            }
-        }
-    }
-
     /// Either object highlight needs records even for fully transparent faces.
     /// Switching styles reuses those records, still hidden in ordinary passes.
     pub fn set_object_selection(&mut self, world: &mut World, wire: HashMap<usize, bool>, contours: HashMap<usize, bool>, occlude: bool) {
@@ -2274,7 +2207,6 @@ impl Scene {
             avatar_wet: Default::default(),
             jobs,
             job_rx,
-            sculpt_watch: sculpt_watch::SculptWatch::from_env(),
             geoms: Default::default(),
             flexibles: Default::default(),
             mirror_plane: None,
@@ -2363,7 +2295,6 @@ impl Scene {
             beacon_markers: Vec::new(),
             light_boxes: Vec::new(),
             land_overlays: Default::default(),
-            pass_view: false,
             last_cull: None,
             impostors: Default::default(),
             far_avatars: Default::default(),
@@ -4383,9 +4314,6 @@ impl Scene {
         }
         self.alpha_changes_tmp = changed;
         self.parts.lap(Part::SyncAlpha, t_part);
-        if let Some(watch) = &mut self.sculpt_watch {
-            watch.poll(world, &self.gpu, &self.textures, now);
-        }
         if let Some(mut s) = slow {
             s.step("alpha");
             let gpu = &self.gpu;
@@ -5295,7 +5223,7 @@ impl Scene {
         let plant = plants::plant_face(o);
         let visible = world.rlva_object_visible(idx);
         g.rlva_hidden = !visible;
-        let shows_invisible = self.debug_alpha.is_some() || self.pass_view || self.beacon_highlights.contains(&idx) || selected_object;
+        let shows_invisible = self.debug_alpha.is_some() || self.beacon_highlights.contains(&idx) || selected_object;
         // What face `fi` is drawn with: its texture face, its material and
         // whether it is fully transparent (then drawn for a tool only).
         // None for a face not drawn: an object RLVa hides, or a fully
@@ -6138,7 +6066,6 @@ impl Scene {
         self.last_cull = Some(*view);
         let gpu_mode = renderer.gpu_culling();
         let debug_alpha = self.debug_alpha;
-        let pass_view = self.pass_view;
         let dd = self.draw_distance;
         let shadow_dist = dd.min(256.0);
         // terrain (none while the Surface Patch rendering type is hidden:
@@ -6372,7 +6299,7 @@ impl Scene {
         let mut visit = std::mem::take(&mut self.visit_tmp);
         visit.clear();
         if gpu_mode {
-            let debug = debug_alpha.is_some() || pass_view;
+            let debug = debug_alpha.is_some();
             let selection = &self.selection_wire;
             let captured = |g: &ObjGpu, i: usize| !plan.capture.is_empty() && g.avatar(i).is_some_and(|a| plan.capture.contains_key(&a));
             if by_index {
@@ -6501,8 +6428,6 @@ impl Scene {
             select_faces: Vec<DrawCmd>,
             select_pattern: Vec<DrawCmd>,
             debug_blue: Vec<DrawCmd>,
-            debug_green: Vec<DrawCmd>,
-            debug_yellow: Vec<DrawCmd>,
             casters: Vec<ShadowCaster>,
             refl: Vec<ShadowCaster>,
             refl_blend: Vec<blend_order::BlendEntry>,
@@ -6531,8 +6456,6 @@ impl Scene {
             select_faces: Vec::new(),
             select_pattern: Vec::new(),
             debug_blue: Vec::new(),
-            debug_green: Vec::new(),
-            debug_yellow: Vec::new(),
             casters: Vec::new(),
             refl: Vec::new(),
             refl_blend: Vec::new(),
@@ -6761,14 +6684,6 @@ impl Scene {
                         _ => {}
                     }
                 }
-                if pass_view && in_view {
-                    match pass {
-                        Pass::Opaque | Pass::OpaqueTwoSided => l.debug_green.push(cmd),
-                        Pass::Mask | Pass::MaskTwoSided => l.debug_blue.push(cmd),
-                        Pass::Blend => l.debug_red.push(cmd),
-                        Pass::Hidden => l.debug_yellow.push(cmd),
-                    }
-                }
                 if in_view {
                     match wire {
                         Some(true) => l.select_root.push(cmd),
@@ -6930,8 +6845,6 @@ impl Scene {
             a.impostor_blend.append(&mut b.impostor_blend);
             a.debug_red.append(&mut b.debug_red);
             a.debug_blue.append(&mut b.debug_blue);
-            a.debug_green.append(&mut b.debug_green);
-            a.debug_yellow.append(&mut b.debug_yellow);
             a.select_root.append(&mut b.select_root);
             a.select_child.append(&mut b.select_child);
             a.select_outline_root.append(&mut b.select_outline_root);
@@ -7030,8 +6943,6 @@ impl Scene {
         self.lists.impostor_sprites = std::mem::take(&mut plan.sprites);
         self.lists.debug_red = result.debug_red;
         self.lists.debug_blue = result.debug_blue;
-        self.lists.debug_green = result.debug_green;
-        self.lists.debug_yellow = result.debug_yellow;
         self.lists.select_root = result.select_root;
         self.lists.select_child = result.select_child;
         self.lists.select_outline_root = result.select_outline_root;

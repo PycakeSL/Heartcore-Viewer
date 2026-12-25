@@ -146,12 +146,12 @@ impl App {
         if late && self.worn_trace.reported.is_none_or(|t| now.saturating_duration_since(t) >= REPORT) {
             self.worn_trace.reported = Some(now);
             log::info!("worn trace: avatars looked at in {:.2} ms", cost.as_secs_f64() * 1e3);
-            self.log_worn_trace(now, false);
+            self.log_worn_trace(now);
         }
     }
 
-    /// The report; `all`: the avatars still arriving too (J2).
-    pub(super) fn log_worn_trace(&self, now: Instant, all: bool) {
+    /// The report of the avatars that wait for too long.
+    fn log_worn_trace(&self, now: Instant) {
         let net = self.net.stats.snapshot();
         let trace = self.net.stats.worn.lock();
         if !worn_trace::enabled() {
@@ -168,7 +168,7 @@ impl App {
                 .get(id)
                 .map_or(Duration::ZERO, |(t, _)| now.saturating_duration_since(*t))
         };
-        let mut late: Vec<&Around> = incomplete.iter().filter(|a| all || waited(&a.id) >= LATE).collect();
+        let mut late: Vec<&Around> = incomplete.iter().filter(|a| waited(&a.id) >= LATE).collect();
         late.sort_by(|a, b| a.distance.total_cmp(&b.distance));
         let mut fates: BTreeMap<Fate, usize> = BTreeMap::new();
         for (id, _) in late.iter().flat_map(|a| &a.missing) {

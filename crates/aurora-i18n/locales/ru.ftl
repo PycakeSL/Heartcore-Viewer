@@ -2808,188 +2808,13 @@ ui-profile-disconnected = Отключено
 app-disconnected = { "Связь прервана: " }{ $reason }
 app-disconnected-lost = { "Связь прервана: " }{ $reason } Войдите снова, чтобы вернуться на прежнее место.
 app-logging-out = Выход из аккаунта…
-dev-toolbox-title = Инструменты разработчика
-dev-toolbox-menu = Инструменты разработчика
 sim-console-menu = Консоль региона
 sim-console-title = Консоль региона: { $region }
 sim-console-unsupported = Этот регион не поддерживает консоль симулятора.
 sim-console-not-sent = ОШИБКА: сервер не получил последнюю команду.
 sim-console-hint = Введите команду и нажмите Enter
-dev-toolbox-help = Отладочные инструменты в одном окне. У каждой кнопки есть идентификатор (J2, L1 и т. д.), который не зависит от языка. Помощник или разработчик может попросить нажать кнопку и вставить скопированные сведения вместо всего журнала. В режиме «Настроить» кнопки можно перемещать. Чтобы закрепить кнопку в избранном, щёлкните по ней правой кнопкой.
-dev-toolbox-toggles-on =
-    { $count ->
-        [one] Включён { $count } параметр
-        [few] Включены { $count } параметра
-        [many] Включено { $count } параметров
-       *[other] Включено параметров: { $count }
-    }
-dev-toolbox-search = Инструмент или идентификатор (J2, L1…)
-dev-toolbox-customize = Настроить
-dev-toolbox-done = Готово
-dev-toolbox-target = Цель
-dev-toolbox-target-nearest = Ближайший аватар
-dev-toolbox-target-me = Мой аватар
-dev-toolbox-target-selection = Выделение
-dev-toolbox-target-cursor = Под указателем
-dev-toolbox-target-nearest-hint = в пределах 3 м, наводиться не нужно
-dev-toolbox-target-me-hint = вы и надетые предметы
-dev-toolbox-target-selection-hint = правая кнопка → Редактировать
-dev-toolbox-target-cursor-hint = последняя поверхность под указателем
-dev-toolbox-aim = Выбрать цель
-dev-toolbox-aim-frozen = Зафиксировано
-dev-toolbox-aim-picking = Щёлкните по поверхности…
-dev-toolbox-aim-help = Нажмите кнопку, затем щёлкните по поверхности в мире. Она станет фиксированной целью, а щелчок ничего не переместит и не вызовет действие касания. Повторное нажатие вернёт отслеживание указателя.
-dev-toolbox-target-avatar = { $name } · { $distance } м · надето предметов: { $worn }
-dev-toolbox-target-nearest-none = Нет аватаров в пределах 3 м
-dev-toolbox-target-me-text = Мой аватар · надето предметов: { $worn }
-dev-toolbox-target-selected =
-    { $name } · { $count ->
-        [one] выбран { $count } связанный объект
-        [few] выбрано { $count } связанных объекта
-        [many] выбрано { $count } связанных объектов
-       *[other] выбрано связанных объектов: { $count }
-    }
-dev-toolbox-target-selection-none = Ничего не выделено · правая кнопка → Редактировать
-dev-toolbox-target-surface = Прим { $id } · { $kind } · грань { $face }
-dev-toolbox-target-cursor-none = Пока ничего не выбрано. Наведите указатель на объект в мире.
-dev-toolbox-edit-hint = Перетаскивайте кнопки внутри группы или между группами. Чтобы переместить группу, перетащите её заголовок. Компоновка сохраняется.
-dev-toolbox-new-group = Новая группа
-dev-toolbox-new-group-title = Мои инструменты
-dev-toolbox-default-layout = Компоновка по умолчанию
-dev-toolbox-add-tool = + Добавить инструмент
-dev-toolbox-removed = убрано
-dev-toolbox-pin = Закрепить в избранном
-dev-toolbox-unpin = Открепить из избранного
-dev-toolbox-copy-id = Копировать идентификатор «{ $id }»
-dev-toolbox-remove = Убрать из инструментов
-dev-toolbox-no-match = По запросу «{ $query }» инструменты не найдены.
-dev-toolbox-on = Вкл.
-dev-toolbox-kind-toggle = Переключатель
-dev-toolbox-kind-copy = Копирование
-dev-toolbox-kind-live = В реальном времени
-dev-toolbox-kind-window = Окно
-dev-toolbox-group-favorites = Избранное
-dev-toolbox-group-favorites-hint = закреплено
-dev-toolbox-group-reports = Отчёты
-dev-toolbox-group-reports-hint = данные для диагностики
-dev-toolbox-group-live = Текущие показатели
-dev-toolbox-group-live-hint = обновляются автоматически
-dev-toolbox-group-rendering = Отрисовка
-dev-toolbox-group-rendering-hint = поверх сцены
-dev-toolbox-group-objects = Объекты и аватары
-dev-toolbox-group-objects-hint = применяются к цели
-dev-toolbox-group-network = Сеть и производительность
-dev-toolbox-j1 = Диагностика в журнал
-dev-toolbox-j2 = Диагностика в буфер обмена
-dev-toolbox-j3 = Копировать предупреждения
-dev-toolbox-j4 = Копировать конфигурацию системы
-dev-toolbox-j5 = Копировать вывод инструмента
-dev-toolbox-j6 = Открыть папку журналов
-dev-toolbox-j7 = Ошибки скриптов
-dev-toolbox-j9 = Скелет надетого анимеша
-dev-toolbox-j10 = Состояние вкладки контактов
-dev-toolbox-l1 = Под указателем
-dev-toolbox-l2 = Надетые предметы цели
-dev-toolbox-l3 = Текущие проблемы
-dev-toolbox-n3 = Загрузка
-dev-toolbox-r1 = Показать прозрачные поверхности
-dev-toolbox-r2 = …включая объекты с привязкой к скелету
-dev-toolbox-r3 = Проход отрисовки и альфа по граням
-dev-toolbox-r4 = Каркас
-dev-toolbox-r5 = Показать свечение
-dev-toolbox-r6 = Каскады теней
-dev-toolbox-r7 = Фоновое затенение
-dev-toolbox-r8 = Объекты со свечением
-dev-toolbox-r9 = Источники света
-dev-toolbox-r10 = Датчики отражений
-dev-toolbox-r11 = Порядок локальных источников света
-dev-toolbox-r12 = Порядок датчиков отражений
-dev-toolbox-r13 = Приостановить отрисовку
-dev-toolbox-o1 = Границы объектов
-dev-toolbox-o2 = Уровни детализации (LOD)
-dev-toolbox-o3 = Отсечение
-dev-toolbox-o4 = Зафиксировать отсечение
-dev-toolbox-o5 = Скелеты
-dev-toolbox-o6 = Сложность в табличках имён
-dev-toolbox-o7 = Осмотр объектов
-dev-toolbox-o8 = Состояние аватара
-dev-toolbox-o9 = Отслеживать скульптурные примы
-dev-toolbox-n2 = Сводка по региону
-dev-toolbox-p1 = Производительность
-dev-toolbox-p3 = Медленные кадры
-dev-toolbox-p4 = Изменения в состоянии покоя
-dev-toolbox-p5 = Объекты синхронизации
-dev-toolbox-p6 = Профиль в журнале
-dev-toolbox-m1 = Отладка медиа
-dev-toolbox-t1 = Самопроверка RLVa
-dev-toolbox-live = В реальном времени
-dev-toolbox-see-warnings = Показать и скопировать (J3)
-dev-toolbox-no-warning = С запуска предупреждений не было
-dev-toolbox-live-warnings = { $count } за 2 мин
-dev-toolbox-live-warnings-total =
-    { $count ->
-        [one] { $count } предупреждение
-        [few] { $count } предупреждения
-        [many] { $count } предупреждений
-       *[other] { $count } предупреждения
-    }
-dev-toolbox-live-lines =
-    { $count ->
-        [one] { $count } строка за 60 с
-        [few] { $count } строки за 60 с
-        [many] { $count } строк за 60 с
-       *[other] { $count } строки за 60 с
-    }
-dev-toolbox-live-not-drawn = грань не отрисовывается
-dev-toolbox-live-nothing-pointed = под указателем ничего нет
-dev-toolbox-live-left-out =
-    { $count ->
-        [one] пропущена { $count } грань
-        [few] пропущены { $count } грани
-        [many] пропущено { $count } граней
-       *[other] пропущено граней: { $count }
-    }
-dev-toolbox-live-frame = { $ms } мс · максимум { $worst }
-dev-toolbox-live-threshold = порог { $ms } мс
-dev-toolbox-live-on-target = для цели
-dev-toolbox-live-of-target = у цели
-dev-toolbox-live-health = пересборка текстур, обновление…
-dev-toolbox-send = Отправить диагностические данные
-dev-toolbox-what-j1 = Тот же текст, что у J2, дополнительно записывается в журнал сеанса
-dev-toolbox-what-j2 = Надетые предметы цели с разбивкой по граням и объекты в пределах 12 м
-dev-toolbox-what-j3 = Последние 50 предупреждений и ошибок без адресов
-dev-toolbox-what-j4 = Версия, оборудование и настройки графики
-dev-toolbox-what-j9 = Надетые анимированные объекты цели: суставы с весами, переопределения суставов, управляющий скелет и анимации
-dev-toolbox-what-j5 = Данные включённых диагностик за последние 60 с (P3, P4, P5, P6, O9, M1)
-dev-toolbox-what-l1 = Все грани последнего прима под указателем
-dev-toolbox-what-l2 = Вложения цели, их отрисованные и пропущенные грани
-dev-toolbox-what-l3 = Последние 20 предупреждений с автоматическим обновлением
-dev-toolbox-what-n2 = Без названия региона и адресов
-dev-toolbox-what-n3 = Память текстур, загрузки, меши и материалы
-dev-toolbox-hide-names = Скрыть имена жителей
-dev-toolbox-hide-names-hint = В скопированном тексте будут «Аватар 1», «Аватар 2» и т. д. Подходит для публичного отчёта.
-dev-toolbox-with-system = Приложить конфигурацию системы (J4)
-dev-toolbox-with-system-hint = Версия, видеокарта, драйвер и настройки графики.
-dev-toolbox-preview = Предпросмотр
-dev-toolbox-stats =
-    { $lines ->
-        [one] { $lines } строка
-        [few] { $lines } строки
-        [many] { $lines } строк
-       *[other] { $lines } строки
-    } · { $kb } КБ
-dev-toolbox-waiting = Ожидание названий надетых предметов…
-dev-toolbox-press-hint = Нажмите кнопку инструмента, чтобы получить текст.
-dev-toolbox-fits = Помещается в комментарий GitHub (65 536 символов)
-dev-toolbox-too-long = Не помещается в комментарий GitHub. Сохраните как .txt и приложите файл.
 dev-toolbox-copy = Копировать
 dev-toolbox-copied = Скопировано
-dev-toolbox-save = Сохранить как .txt
-dev-toolbox-log = Журнал
-dev-toolbox-log-help = Записать этот текст в журнал сеанса
-dev-toolbox-nothing-sent = Текст остаётся на компьютере. Вы сами выбираете, куда его вставить.
-dev-toolbox-no-avatar-target = Для этой цели нет аватара. Подойдите к аватару на расстояние до 3 м или выделите надетый на нём предмет.
-dev-toolbox-no-target = У этой цели нечего осматривать
 rlva-selftest-title = Самопроверка RLVa
 rlva-selftest-confirm-title = Запустить самопроверку RLVa?
 rlva-selftest-confirm-intro = Этот инструмент разработчика проверяет RLVa на вашем аватаре в гриде, в котором вы сейчас находитесь. Рекомендуется использовать тестовый аватар.
@@ -3003,7 +2828,6 @@ rlva-selftest-start = Начать
 rlva-selftest-run-again = Запустить снова
 rlva-selftest-progress = Проверено: { $done } из { $total }
 rlva-selftest-idle = Проверка ещё не запускалась.
-dev-toolbox-no-tool-output = За последние 60 с данных нет. Сначала включите P3, P4, P5, P6, O9 или M1.
 common-default = По умолчанию
 demo-scrolling-smooth = Прокрутка (SMOOTH)
 build-ui-general-set-group = Назначить группу…
@@ -3979,7 +3803,6 @@ ui-options-gpu-recovery-tip = При перезапуске драйвера, н
 busy-pause-window-title = { $title } — пауза
 video-memory-full-notice = Видеопамять заполнена, поэтому мир не отрисовывается. Закройте программы, использующие видеокарту. Отрисовка возобновится автоматически.
 video-memory-full-window-title = { $title } — видеопамять заполнена
-busy-pause-forced-notice = Отрисовка приостановлена инструментом разработчика R13. Нажмите его ещё раз, чтобы продолжить.
 toolbar-command-gaming-mode = Игровой режим
 gaming-mode-notice = Игровой режим: пока вы играете, активность Heartcore снижена. Вернитесь в окно, чтобы продолжить.
 gaming-mode-notice-button = Игровой режим: пока вы играете, активность Heartcore снижена. Нажмите «Игровой режим» ещё раз, чтобы продолжить.
@@ -5926,9 +5749,6 @@ ui-options-double-click = Двойной щелчок
 ui-options-other-shortcuts = Другие
 ui-options-commands-channel = Канал
 ui-options-logs-and-tools = Журналы и инструменты
-ui-options-debug-tools = Отладочные инструменты
-ui-options-debug-tools-help = Инструменты разработчика: оверлеи, статистика и диагностика, ранее на странице «Отладка».
-ui-options-open-dev-toolbox = Открыть инструменты разработчика
 ui-options-everything-will-be-downloaded-again-as-needed = Данные будут загружены заново по мере необходимости
 ui-land-options-all-categories = Все категории
 ui-inventory-controls-all-dates = Все даты
@@ -6598,8 +6418,6 @@ app-demo = демо
 build-ui-tools-auctions = аукционы
 ui-land-mod-feb = февр.
 build-ui-texture-wood-grain = древесная текстура
-ui-debug-overlay-outside-view = вне поля зрения
-ui-debug-overlay-rigged = с привязкой к скелету
 ui-bars-group-invitations-rejected = приглашения в группы отклоняются
 session-the-region-does-not-provide-the-agentprofile-capability = В регионе недоступна служба AgentProfile
 session-land-the-region-does-not-provide-the-extenvironment-capability = В регионе недоступна служба ExtEnvironment
@@ -6636,7 +6454,6 @@ login-next-server-refused = Сервер предложил продолжить
 login-server-error = Сервер не смог завершить вход (HTTP { $status }). Обычно проблема на стороне грида. Повторите попытку через несколько минут и проверьте страницу состояния грида. Если ошибка повторяется, проверьте сеть и настройки брандмауэра.
 login-not-a-login-server = По этому адресу получен ответ, но вместо ответа сервера входа пришла веб-страница или другие данные. Проверьте URI входа в грид. Он часто отличается от адреса сайта грида. Затем попробуйте снова.
 fetch-transport-error = Ошибка передачи
-ui-debug-overlay-too-small = слишком мал
 ui-bars-teleports-rejected = телепорты отклоняются
 world-mod-an-object = объект
 ui-bars-voice-not-connected-2 = голос не подключён
@@ -7186,7 +7003,6 @@ status-shouts-2 = { "(крик) " }
 status-whispers-2 = { "(шёпот) " }
 status-im-call = ЛС / звонок
 status-sit = Сесть
-status-m-falling = { $value0 }{ " м, падение " }{ $value1 }
 status-loading-2 = (загрузка…)
 status-name-loading = { $name }{ "  (загрузка…)" }
 status-empty = (пусто)

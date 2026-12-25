@@ -507,25 +507,16 @@ impl GridChoice {
     }
 }
 
-/// Debug overlays (the Dev Toolbox's toggles), not saved: they reset at each launch.
+/// Debug views, not saved: they reset at each launch. The rendering types
+/// and the transparency are menu entries; the others are for the demo's
+/// pictures (AURORA_DEMO_DEBUG).
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct DebugView {
-    /// Complexity under the name tags, green to red (Firestorm FSTagShowARW).
-    pub complexity_tags: bool,
     /// "Show transparency" (Ctrl+Alt+T,LLDrawPoolAlpha::sShowDebugAlpha).
     pub show_alpha: bool,
     /// ... rigged faces too (Firestorm sShowDebugAlphaRigged).
     pub show_alpha_rigged: bool,
     pub wireframe: bool,
-    /// Object bounding boxes.
-    pub bounds: bool,
-    /// Bounding boxes colored by what the culling decided.
-    pub culling: bool,
-    /// Keep the culling view where it is (move around to see what it drops).
-    pub freeze_culling: bool,
-    pub lights: bool,
-    /// Objects with glowing faces.
-    pub glow_objects: bool,
     /// Glow amount view (red = glow x10).
     pub glow_view: bool,
     /// The shadow cascade each pixel reads, instead of the image.
@@ -536,41 +527,12 @@ pub struct DebugView {
     pub check_light_sets: bool,
     /// Magenta where the sort of the reflection probes misses one.
     pub check_probe_sets: bool,
-    pub probes: bool,
-    pub skeletons: bool,
-    /// The avatars' hitboxes with the Legacy Viewer's Avatar Hitboxes parity
-    /// (Developer › Render Metadata › Avatar Hitboxes): the avatar's own
-    /// oriented box, half its scale in either direction. Visual parity only:
-    /// picking still tests the fixed click box (see `scene::picking`).
-    pub avatar_hitboxes: bool,
-    /// Detail level of the objects around the pointer, with the distance
-    /// and the radius it comes from (Firestorm: Develop › Render Metadata ›
-    /// LOD Info).
-    pub lod_info: bool,
-    /// Dev Toolbox R3: every face tinted by the pass it is drawn in.
-    pub pass_view: bool,
     /// Advanced › Rendering types: what is not drawn (the Legacy Viewer's
     /// render types, not saved there either).
     pub hidden_types: crate::scene::render_types::Hidden,
 }
 
 impl DebugView {
-    /// One view at a time replaces the image: the one just turned on
-    /// (`before`: the state the interface started from) turns the others
-    /// off.
-    pub fn keep_one_view(&mut self, before: &DebugView) {
-        let turned_on = [
-            self.glow_view && !before.glow_view,
-            self.shadow_view && !before.shadow_view,
-            self.ao_view && !before.ao_view,
-        ];
-        if let Some(kept) = turned_on.iter().position(|&on| on) {
-            self.glow_view = kept == 0;
-            self.shadow_view = kept == 1;
-            self.ao_view = kept == 2;
-        }
-    }
-
     /// What the renderer is asked for.
     pub fn render(&self) -> aurora_render::DebugRender {
         aurora_render::DebugRender {
@@ -579,18 +541,6 @@ impl DebugView {
             check_light_sets: self.check_light_sets,
             check_probe_sets: self.check_probe_sets,
         }
-    }
-
-    /// An overlay drawn over the 3D view is on.
-    pub fn any_overlay(&self) -> bool {
-        self.bounds
-            || self.culling
-            || self.lights
-            || self.glow_objects
-            || self.probes
-            || self.skeletons
-            || self.avatar_hitboxes
-            || self.lod_info
     }
 }
 
@@ -695,9 +645,6 @@ pub struct Settings {
     pub debug_settings_changed_only: bool,
     /// The "ignore" of the DebugSettingsWarning notification.
     pub debug_settings_warning_ignored: bool,
-    /// The Dev Toolbox's arrangement (Customize); None: the default one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub dev_toolbox: Option<crate::dev_toolbox::tools::Layout>,
     /// Local construction preferences and layout, shared by every account.
     pub build: crate::build::BuildSettings,
     /// Camera (Firestorm "Move & View › View").
@@ -2567,7 +2514,6 @@ impl Default for Settings {
             beacons: Default::default(),
             world_overlays: Default::default(),
             debug: DebugView::default(),
-            dev_toolbox: None,
             build: Default::default(),
             camera: Default::default(),
             crosshair: Default::default(),
@@ -5996,34 +5942,6 @@ mod tests {
         }
     }
 
-    /// The views that replace the image: the last one turned on stays.
-    #[test]
-    fn one_debug_view_replaces_the_image_at_a_time() {
-        let mut d = DebugView {
-            glow_view: true,
-            lod_info: true,
-            ..Default::default()
-        };
-        let before = d;
-        // nothing turned on: nothing changes
-        d.keep_one_view(&before);
-        assert_eq!(d, before);
-        d.ao_view = true;
-        d.keep_one_view(&before);
-        assert!(d.ao_view && !d.glow_view && !d.shadow_view);
-        let before = d;
-        d.shadow_view = true;
-        d.keep_one_view(&before);
-        assert!(d.shadow_view && !d.ao_view && !d.glow_view);
-        // turned off: none is left, and the rest is untouched
-        let before = d;
-        d.shadow_view = false;
-        d.check_probe_sets = true;
-        d.keep_one_view(&before);
-        assert!(!d.shadow_view && !d.ao_view && !d.glow_view && d.lod_info && d.check_probe_sets);
-        let asked = d.render();
-        assert!(asked.check_probe_sets && !asked.check_light_sets && !asked.shadows && !asked.ambient_occlusion);
-    }
     use crate::keybinds::{Action, Input};
     use winit::keyboard::KeyCode;
 

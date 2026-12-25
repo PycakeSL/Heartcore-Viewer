@@ -15,11 +15,9 @@
 //! The AvatarAppearance message lists the worn objects by id
 //! (AttachmentBlock, kept as LLVOAvatar::mSimAttachments,
 //! indra/newview/llvoavatar.cpp, originally LGPL 2.1). The Legacy Viewer only
-//! compares the counts, to know when to stop waiting; here the Dev Toolbox's
-//! J2 also names the ones that never came, at any time, so that a tester's
-//! paste tells whether the simulator never listed them, listed them without
-//! sending them, or sent them under another key. Diagnostic only: nothing
-//! here changes what is drawn or asked for.
+//! compares the counts, to know when to stop waiting; here the ones that
+//! never came are named too, for the avatars completed again
+//! (app/worn_complete.rs) and the worn trace (app/worn_trace.rs).
 
 use super::World;
 use aurora_net::worn_trace::{Receipt, WornTrace};
@@ -58,29 +56,6 @@ pub fn compare(appearance: bool, listed: &[(Uuid, u8)], worn: &[(Uuid, Option<Uu
         arrived: worn.len(),
         arrived_listed,
         missing,
-    }
-}
-
-impl WornVsListed {
-    /// The J2 line (object ids and point numbers only: no names, no assets).
-    pub fn line(&self) -> String {
-        if !self.appearance {
-            return format!("worn objects: no appearance received yet, {} arrived", self.arrived);
-        }
-        let mut out = format!(
-            "worn objects: {} listed by the simulator, {} arrived ({} of the listed, {} not listed)",
-            self.listed,
-            self.arrived,
-            self.arrived_listed,
-            self.arrived - self.arrived_listed
-        );
-        if self.missing.is_empty() {
-            out.push_str(", none missing");
-        } else {
-            let ids: Vec<String> = self.missing.iter().map(|(id, point)| format!("{id} on point {point}")).collect();
-            out.push_str(&format!(", {} missing: {}", self.missing.len(), ids.join(", ")));
-        }
-        out
     }
 }
 
@@ -243,10 +218,6 @@ mod tests {
         let r = compare(true, &[(id(1), 2), (id(2), 5)], &[(id(1), None), (id(2), Some(id(20)))]);
         assert_eq!((r.listed, r.arrived, r.arrived_listed), (2, 2, 2));
         assert!(r.missing.is_empty());
-        assert_eq!(
-            r.line(),
-            "worn objects: 2 listed by the simulator, 2 arrived (2 of the listed, 0 not listed), none missing"
-        );
     }
 
     #[test]
@@ -254,10 +225,6 @@ mod tests {
         let r = compare(true, &[(id(1), 2), (id(2), 5), (id(3), 39)], &[(id(1), None), (id(9), None)]);
         assert_eq!((r.listed, r.arrived, r.arrived_listed), (3, 2, 1));
         assert_eq!(r.missing, vec![(id(2), 5), (id(3), 39)]);
-        assert!(
-            r.line()
-                .ends_with(&format!("2 missing: {} on point 5, {} on point 39", id(2), id(3)))
-        );
     }
 
     #[test]
@@ -268,14 +235,8 @@ mod tests {
 
     #[test]
     fn without_an_appearance_or_a_list() {
-        assert_eq!(
-            compare(false, &[], &[(id(1), None)]).line(),
-            "worn objects: no appearance received yet, 1 arrived"
-        );
-        let r = compare(true, &[], &[]);
-        assert_eq!(
-            r.line(),
-            "worn objects: 0 listed by the simulator, 0 arrived (0 of the listed, 0 not listed), none missing"
-        );
+        let r = compare(false, &[], &[(id(1), None)]);
+        assert_eq!((r.appearance, r.listed, r.arrived, r.missing.len()), (false, 0, 1, 0));
+        assert_eq!(compare(true, &[], &[]).missing, vec![]);
     }
 }

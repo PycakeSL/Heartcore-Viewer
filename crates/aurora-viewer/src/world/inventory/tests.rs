@@ -2473,7 +2473,6 @@ fn an_unreadable_item_is_read_again_only_a_few_rounds() {
     inv.expire_given_up(std::time::Instant::now() + ITEM_GIVE_UP * 2);
     assert!(inv.read_exhausted(&busy));
     assert!(!inv.broken(&busy));
-    assert_eq!(inv.unreadable_items(), 1);
 }
 
 /// A server busy for a while never marks a real item broken for the

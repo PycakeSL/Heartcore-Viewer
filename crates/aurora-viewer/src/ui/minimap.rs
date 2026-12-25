@@ -452,8 +452,6 @@ fn fallback_name(world: &World, id: &Uuid) -> Option<String> {
 /// The colour of an avatar's dot: LLNetMap::getAvatarColor (its mark, its
 /// contact set, its relation), or the others' colour while RLVa or the name
 /// settings hide its name (LLNetMap::draw, indra/newview/llnetmap.cpp).
-/// The Dev Toolbox's hitboxes take it too, as LLDrawPoolAvatar::renderAvatars
-/// does (stricter there: the Legacy Viewer's hitbox does not ask RLVa).
 pub(crate) fn avatar_color(world: &World, id: &Uuid) -> Color32 {
     if names_allowed(world, id) {
         // AURORA_UI_STEADY=0|alt: the name made for every dot, to compare

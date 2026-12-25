@@ -14,8 +14,7 @@
 
 //! What the computer is (LLFloaterAbout::getInfo's CPU, memory, concurrency
 //! and OS lines, indra/newview/llfloaterabout.cpp, originally LGPL 2.1),
-//! read with sysinfo. Shared by About (`app/about.rs`) and the Dev
-//! Toolbox's J4. sysinfo takes a while to read the system: the frame asks
+//! read with sysinfo for About (`app/about.rs`). sysinfo takes a while to read the system: the frame asks
 //! a `Reading`, filled by a thread, and never waits for it.
 
 use std::sync::{Arc, OnceLock};

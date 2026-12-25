@@ -71,7 +71,7 @@ impl Report {
         )
     }
 
-    /// The body of the report (the Dev Toolbox adds the build header).
+    /// The body of the report (the application adds the build header).
     pub fn text(&self) -> String {
         let mut text = format!(
             "RLVa self-test: {}\ncontroller: {}; in-world cases (phase 2): {}\n",

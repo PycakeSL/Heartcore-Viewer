@@ -2576,32 +2576,6 @@ impl TextureStreamer {
             .collect()
     }
 
-    /// Diagnostic: why a face drawn with `slot` for texture `id` would not
-    /// show that texture (None when it should).
-    pub fn face_problem(&self, id: &Uuid, slot: u32, table: &aurora_render::textures::TextureTable) -> Option<&'static str> {
-        if reserved_slot(id).is_some() || self.local_slots.contains_key(id) {
-            return None;
-        }
-        let Some(e) = self.entries.get(id) else {
-            return Some("texture not requested");
-        };
-        if e.slot != slot {
-            return Some("drawn with another slot than the streamer's (stale record)");
-        }
-        if e.slot == NO_SLOT {
-            return Some("no slot: the texture table was full when it was first used (drawn white)");
-        }
-        let Some(discard) = e.decoded else {
-            return Some("not loaded yet");
-        };
-        let expected = e.info.map(|i| ((i.width >> discard).max(1), (i.height >> discard).max(1)));
-        match table.size_of(slot) {
-            None => Some("slot free in the renderer"),
-            Some((1, 1)) if expected.is_some_and(|s| s != (1, 1)) => Some("renderer still holds the 1×1 placeholder"),
-            _ => None,
-        }
-    }
-
     /// After any change to an entry: its states in the counters, and its
     /// place on the list of `update` when it has work.
     fn settle(todo: &mut Vec<Uuid>, counts: &mut Counts, id: Uuid, e: &mut Entry) {
@@ -3360,29 +3334,6 @@ impl TextureStreamer {
 
     pub fn sculpt_map(&self, id: &Uuid) -> Option<Arc<SculptMap>> {
         self.entries.get(id).and_then(|e| e.sculpt.clone())
-    }
-
-    /// State only, for the explicitly selected avatar's attachment diagnostic.
-    pub(super) fn sculpt_watch_status(&self, id: &Uuid) -> String {
-        let Some(e) = self.entries.get(id) else {
-            return format!("no-entry null={}", id.is_nil());
-        };
-        format!(
-            "refs={} keep_pixels={} complete={} bytes={} info={:?} decoded={:?} want={} cache={} fetching={} decoding={} failures={} gone={} queued={}",
-            e.refs,
-            e.keep_pixels,
-            e.complete,
-            e.data.len(),
-            e.info,
-            e.decoded,
-            e.want,
-            e.cache_state,
-            e.fetching,
-            e.decoding,
-            e.failures,
-            e.gone,
-            e.queued,
-        )
     }
 
     /// Keep a texture resident and deliver a small RGBA copy for the UI,

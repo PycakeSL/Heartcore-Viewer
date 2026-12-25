@@ -168,7 +168,7 @@ impl App {
         let input = Input::key(KeyCode::F9);
         for (slot, shift) in [false, true].into_iter().enumerate() {
             (self.ctrl, self.alt, self.shift, self.alt_graph) = (false, false, shift, true);
-            self.options_ui.capture = Some(Capture::Binding(Action::DevToolbox, slot));
+            self.options_ui.capture = Some(Capture::Binding(Action::DebugSettings, slot));
             if let Some(captured) = self.options_ui.capture_key(KeyCode::F9, true, false) {
                 self.finish_capture(captured);
             }
@@ -180,20 +180,20 @@ impl App {
                     shift,
                 },
             );
-            let captured = self.settings.keybinds.get(Action::DevToolbox)[slot].as_ref() == Some(&expected);
-            self.panels.dev_toolbox = false;
+            let captured = self.settings.keybinds.get(Action::DebugSettings)[slot].as_ref() == Some(&expected);
+            self.panels.debug_settings = false;
             self.on_input(input.clone(), true);
             self.on_input(input.clone(), false);
             log::info!(
                 "demo altgr shortcuts: slot={slot} shift={shift} captured={captured} opened={}",
-                self.panels.dev_toolbox
+                self.panels.debug_settings
             );
         }
         self.settings.keybinds = bindings;
         self.settings.save();
         (self.ctrl, self.alt, self.shift, self.alt_graph) = modifiers;
         self.options_ui.open(Page::Shortcuts, 4);
-        self.options_ui.query = crate::keybinds::label(Action::DevToolbox).into();
+        self.options_ui.query = crate::keybinds::label(Action::DebugSettings).into();
     }
 
     /// Every key event of the window, before anything can take it.
@@ -306,7 +306,7 @@ mod tests {
         for slot in 0..2 {
             for shift in [false, true] {
                 let mut options = OptionsUi::default();
-                options.capture = Some(Capture::Binding(Action::DevToolbox, slot));
+                options.capture = Some(Capture::Binding(Action::DebugSettings, slot));
                 assert_eq!(options.capture_key(KeyCode::AltRight, true, false), None);
                 let input = options.capture_key(KeyCode::F9, true, false).flatten().expect("captured F9");
                 let mods = keyboard_mods(
@@ -318,7 +318,7 @@ mod tests {
                     true,
                     options.capture.is_some(),
                 );
-                assert!(options.take_capture() == Some(Capture::Binding(Action::DevToolbox, slot)));
+                assert!(options.take_capture() == Some(Capture::Binding(Action::DebugSettings, slot)));
                 let captured = Binding::captured(input.clone(), mods);
                 let ctrl_alt = Binding::captured(
                     input,
@@ -330,12 +330,12 @@ mod tests {
                 );
                 assert_eq!(captured, ctrl_alt);
                 let mut keys = KeyBindings::default();
-                keys.set(Action::DevToolbox, slot, Some(captured));
-                assert!(keys.users(&ctrl_alt).contains(&Action::DevToolbox));
+                keys.set(Action::DebugSettings, slot, Some(captured));
+                assert!(keys.users(&ctrl_alt).contains(&Action::DebugSettings));
                 let saved = serde_json::to_vec(&keys).expect("save synthetic shortcuts");
                 let loaded: KeyBindings = serde_json::from_slice(&saved).expect("reload synthetic shortcuts");
-                assert_eq!(loaded.get(Action::DevToolbox)[slot], Some(ctrl_alt));
-                assert_eq!(loaded.triggered(&Input::key(KeyCode::F9), mods), Some(Action::DevToolbox));
+                assert_eq!(loaded.get(Action::DebugSettings)[slot], Some(ctrl_alt));
+                assert_eq!(loaded.triggered(&Input::key(KeyCode::F9), mods), Some(Action::DebugSettings));
             }
         }
     }
@@ -373,9 +373,9 @@ mod tests {
         let mut keys = KeyBindings::default();
         let input = Input::key(KeyCode::ArrowUp);
         let mods = keyboard_mods(Mods::default(), true, false, false);
-        keys.set(Action::DevToolbox, 0, Some(Binding::captured(input.clone(), mods)));
+        keys.set(Action::DebugSettings, 0, Some(Binding::captured(input.clone(), mods)));
         let mut down = HashSet::new();
-        assert_eq!(keys.update_held_input(&mut down, &input, true, mods), Some(Action::DevToolbox));
+        assert_eq!(keys.update_held_input(&mut down, &input, true, mods), Some(Action::DebugSettings));
         assert!(
             !keys.held(Action::Forward, &down, Mods::default()),
             "AltGr released before the arrow"

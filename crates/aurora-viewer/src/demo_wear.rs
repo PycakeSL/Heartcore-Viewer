@@ -221,7 +221,7 @@ fn hide_body(world: &mut crate::world::World) {
     let mut look = world.server_appearance().cloned().unwrap_or_else(|| aurora_net::AvatarAppearance {
         avatar_id: world.agent_id,
         texture_entry: own.and_then(|o| o.te.clone()),
-        visual_params: Vec::new(),
+        visual_params: world.avatar_lib.shape_params.values_with(&[]),
         cof_version: 0,
         appearance_version: 1,
         hover_height: 0.0,

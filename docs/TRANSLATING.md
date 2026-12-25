@@ -167,8 +167,7 @@ Japanese, beyond the plural:
   Viewer's Japanese interface writes them the same way. The value of a
   placeable is formatted by the code and stays as it is, and so does what
   the user types or compares with another text: key names (Ctrl, WASD), chat
-  commands, file names and extensions, the identifiers of the Dev Toolbox
-  tools (J2, L1).
+  commands, file names and extensions.
 - Terms: アバター, インベントリ, フレンド, グループ, 区画 (parcel),
   リージョン, 不動産 (estate), オブジェクト, 装着 (attach), アウトフィット,
   容姿 (appearance), 初期設定 (Preferences), 設定 (Aurora's own settings),

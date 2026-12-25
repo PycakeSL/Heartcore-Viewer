@@ -127,7 +127,7 @@ impl StillCheck {
             .map(|_| StillCheck::start())
     }
 
-    /// The check started now (also the Dev Toolbox's P4).
+    /// The check started now.
     pub fn start() -> StillCheck {
         StillCheck {
             since: Instant::now(),

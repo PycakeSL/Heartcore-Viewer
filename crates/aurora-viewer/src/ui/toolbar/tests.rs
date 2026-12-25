@@ -1816,7 +1816,7 @@ fn toolbar_catalogue_holds_firestorm_commands_and_runs_the_ready_ones() {
         !all.iter()
             .any(|button| matches!(button.command.as_str(), "bar_account" | "bar_system"))
     );
-    assert_eq!(COMMANDS.len(), 106);
+    assert_eq!(COMMANDS.len(), 105);
     let mut ids: Vec<_> = COMMANDS.iter().map(|c| c.id).collect();
     ids.sort_unstable();
     ids.dedup();

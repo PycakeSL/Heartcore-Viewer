@@ -1143,23 +1143,6 @@ fn facing(dir: Vec3) -> Option<Quat> {
 }
 
 impl Controller {
-    /// Dev Toolbox J9: the motions playing, newest first, with their local
-    /// time (s) and blend weight.
-    pub(crate) fn playing(&self, now: Instant) -> Vec<(Uuid, Arc<BoundAnim>, f64, f32)> {
-        let now = self.paused_at.unwrap_or_else(|| self.animation_clock.map(now));
-        self.motions
-            .iter()
-            .map(|m| (m.id, m.anim.clone(), m.local_time(now), m.weight))
-            .collect()
-    }
-
-    /// Dev Toolbox J9: the last frame's local rotations, animated position
-    /// offsets from the rest skeleton (empty before the first), and the
-    /// pelvis's animated position under the root (kept apart).
-    pub(crate) fn held_pose(&self) -> (&[Quat], &[Vec3], Option<Vec3>) {
-        (&self.rot, &self.pos_delta, self.pelvis_offset)
-    }
-
     /// Apply Preferences › Avatars › the animation clock without restarting live loops.
     /// Enabling catches up to the known phase; disabling keeps the current phase
     /// and uses the Legacy Viewer clock for subsequent starts and pauses.
@@ -2902,6 +2885,12 @@ mod tests {
         assert!(!c.signals.contains_key(&b.id));
     }
 
+    /// The local time (s) of the newest motion.
+    fn motion_time(controller: &Controller, now: Instant) -> f64 {
+        let now = controller.paused_at.unwrap_or_else(|| controller.animation_clock.map(now));
+        controller.motions[0].local_time(now)
+    }
+
     #[test]
     fn animation_speed_reanchors_phase_and_freezes_while_paused() {
         let rig = rig();
@@ -2927,22 +2916,22 @@ mod tests {
         let mut controller = Controller::default();
         controller.set_time_factor(0.5, start);
         controller.sync(&[signal(id, 1, start)], start, |_| Some(animation.clone()));
-        assert!((controller.playing(at(2.0))[0].2 - 1.0).abs() < 1e-6);
+        assert!((motion_time(&controller, at(2.0)) - 1.0).abs() < 1e-6);
 
         controller.set_time_factor(2.0, at(2.0));
         assert!(
-            (controller.playing(at(2.0))[0].2 - 1.0).abs() < 1e-6,
+            (motion_time(&controller, at(2.0)) - 1.0).abs() < 1e-6,
             "speed change keeps the phase"
         );
-        assert!((controller.playing(at(3.0))[0].2 - 3.0).abs() < 1e-6);
+        assert!((motion_time(&controller, at(3.0)) - 3.0).abs() < 1e-6);
 
         controller.set_paused(true, at(3.0));
         controller.set_paused(false, at(5.0));
         assert!(
-            (controller.playing(at(5.0))[0].2 - 3.0).abs() < 1e-6,
+            (motion_time(&controller, at(5.0)) - 3.0).abs() < 1e-6,
             "pause does not advance the phase"
         );
-        assert!((controller.playing(at(5.5))[0].2 - 4.0).abs() < 1e-6);
+        assert!((motion_time(&controller, at(5.5)) - 4.0).abs() < 1e-6);
     }
 
     #[test]
@@ -2994,7 +2983,7 @@ mod tests {
         controller.set_time_factor(0.2, start);
         let sample = start + Duration::from_secs(3);
         controller.sync(&[signal(id, 1, start)], sample, |_| Some(animation.clone()));
-        assert!((controller.playing(sample)[0].2 - 3.0).abs() < 1e-6);
+        assert!((motion_time(&controller, sample) - 3.0).abs() < 1e-6);
     }
 
     /// The import preview's clip leads the motions whichever started first,

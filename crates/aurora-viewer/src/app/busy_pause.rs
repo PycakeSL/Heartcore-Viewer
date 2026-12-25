@@ -34,10 +34,6 @@ pub(super) struct BusyPause {
     /// AURORA_DEMO_BUSY_PAUSE: a click in the window while paused, the
     /// demo's busy card is over (its window often has the focus already).
     pub(super) demo_released: bool,
-    /// Dev Toolbox R13: the same pause on demand, in front or behind, with
-    /// or without the setting, until R13 is pressed again (a click in the
-    /// window does not end it: the button itself is one).
-    pub(super) forced: bool,
     /// The setting follows the newest change made in any Aurora window
     /// (instances.rs): the one that pauses is the window behind.
     pub(super) follow: crate::instances::SwitchFollow,
@@ -69,7 +65,7 @@ impl BusyPause {
     }
 
     pub(super) fn paused(&self) -> bool {
-        self.paused || self.forced
+        self.paused
     }
 }
 
@@ -139,8 +135,6 @@ impl App {
                 crate::ui::widgets::overlay(ui, p, egui::Margin::symmetric(16, 10), |ui| {
                     let text = if gaming {
                         self.gaming_mode_notice()
-                    } else if self.busy_pause.forced {
-                        aurora_i18n::tr!("busy-pause-forced-notice")
                     } else {
                         aurora_i18n::tr!("busy-pause-notice")
                     };

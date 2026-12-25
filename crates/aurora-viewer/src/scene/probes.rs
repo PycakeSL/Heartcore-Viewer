@@ -518,15 +518,6 @@ impl ProbeManager {
         self.crossfading = on;
     }
 
-    /// Probes for the debug overlay: (origin, radius, kind: 0 automatic,
-    /// 1 manual sphere, -1 manual box, box world-to-unit transform, captured).
-    pub fn debug_list(&self) -> Vec<(Vec3, f32, f32, Mat4, bool)> {
-        self.probes
-            .values()
-            .map(|p| (p.origin, p.radius, p.kind, p.box_inv, p.complete && p.slot.is_some()))
-            .collect()
-    }
-
     /// Fade out and forget the retired probes whose place is taken: no probe
     /// around them is still waiting for its capture, or [`RETIRE_LIMIT`] has
     /// passed.

@@ -1,4 +1,4 @@
-//! The RLVa self-test, a Dev Toolbox tool of development builds: once the
+//! The RLVa self-test, in the RLVa menu of development builds: once the
 //! human is logged in and confirms its dialog, it makes its own scripted
 //! test objects in the avatar's inventory, issues real RLVa commands through
 //! them, tries the restricted actions and writes a pass / fail report.
@@ -26,6 +26,7 @@ use std::collections::{HashSet, VecDeque};
 use std::time::{Duration, Instant};
 use uuid::Uuid;
 
+pub mod anonymize;
 mod cases;
 mod cases_cam;
 mod cases_chat;

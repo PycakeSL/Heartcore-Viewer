@@ -1,13 +1,10 @@
-//! The RLVa self-test in the application (world/rlva_selftest.rs): the Dev
-//! Toolbox tool and its confirmation, the frame step, and the hand-over of
+//! The RLVa self-test in the application (world/rlva_selftest.rs): its
+//! menu entry and its confirmation, the frame step, and the hand-over of
 //! what the runner asks for to the same send and receive paths as the
 //! interface's own commands and the session's own events.
 use super::*;
 use crate::ui::rlva_selftest::{Action as UiAction, SelfTestUi};
 use crate::world::rlva_selftest::{self as selftest, Mode, Out, Runner, sim::Sim};
-
-/// The identifier of the tool in the Dev Toolbox.
-pub(super) const TOOL: &str = "T1";
 
 #[derive(Default)]
 pub(super) struct SelfTest {
@@ -24,7 +21,7 @@ pub(super) struct SelfTest {
 }
 
 impl App {
-    /// The tool was pressed: its window, and the dialog that asks for a run.
+    /// Its menu entry was chosen: its window, and the dialog that asks for a run.
     pub(super) fn request_rlva_selftest(&mut self) {
         if !selftest::available() || !self.in_world() {
             return;
@@ -101,15 +98,35 @@ impl App {
             return;
         }
         if let Some(report) = self.rlva_selftest.runner.report() {
-            let mut text = crate::dev_toolbox::header(aurora_version::version(), TOOL, None, true);
-            text.push('\n');
-            text.push_str(&crate::dev_toolbox::anonymize::anonymize(
+            let mut text = format!("Heartcore {} · RLVa self-test · names hidden\n", aurora_version::version());
+            text.push_str(&selftest::anonymize::anonymize(
                 &report.text(),
                 &self.residents(),
                 Some(self.world.agent_id),
             ));
             self.rlva_selftest.text = Some(text);
         }
+    }
+
+    /// The residents the report may name: the avatars in the scene and us.
+    fn residents(&self) -> Vec<selftest::anonymize::Resident> {
+        let mut out = Vec::new();
+        for (_, o) in self.world.objects.avatars() {
+            let mut names = Vec::new();
+            if let Some(n) = self.world.social.avatar_names.get(&o.full_id) {
+                names.push(format!("{} ({})", n.display_name, n.username));
+                names.push(n.display_name.clone());
+                names.push(n.username.clone());
+                names.push(format!("{} {}", n.legacy_first, n.legacy_last));
+            }
+            names.push(self.world.social.name_of(&o.full_id));
+            if let Some(legacy) = o.display_name() {
+                names.push(legacy);
+            }
+            names.retain(|n| n.trim().chars().count() >= 3 && n != "…");
+            out.push(selftest::anonymize::Resident { id: o.full_id, names });
+        }
+        out
     }
 
     /// The confirmation dialog and the tool's window.

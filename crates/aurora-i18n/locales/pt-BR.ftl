@@ -2758,176 +2758,13 @@ ui-profile-disconnected = Desconectado
 app-disconnected = { "Desconectado: " }{ $reason }
 app-disconnected-lost = { "Desconectado: " }{ $reason } Faça login novamente para voltar para onde estava.
 app-logging-out = Saindo…
-dev-toolbox-title = Caixa de ferramentas de desenvolvimento
-dev-toolbox-menu = Caixa de ferramentas de desenvolvimento
 sim-console-menu = Console regional
 sim-console-title = Console regional: { $region }
 sim-console-unsupported = Esta região não suporta o console do simulador.
 sim-console-not-sent = ERRO: O último comando não foi recebido pelo servidor.
 sim-console-hint = Comando e depois Enter
-dev-toolbox-help = Ferramentas de depuração em um só lugar. Cada botão possui um identificador (J2, L1…) que não depende do idioma: um agente ou desenvolvedor pode pedir que você pressione um e cole o que ele copia, em vez de todo o seu log. Personalize para mover os botões; clique com o botão direito em um botão para fixá-lo em Favoritos.
-dev-toolbox-toggles-on =
-    { $count ->
-        [one] { $count } opção ativada
-       *[other] { $count } opções ativadas
-    }
-dev-toolbox-search = Ferramenta ou identificador (J2, L1…)
-dev-toolbox-customize = Personalizar
-dev-toolbox-done = Concluído
-dev-toolbox-target = Alvo
-dev-toolbox-target-nearest = Avatar mais próximo
-dev-toolbox-target-me = Meu avatar
-dev-toolbox-target-selection = Seleção
-dev-toolbox-target-cursor = Sob o cursor
-dev-toolbox-target-nearest-hint = a até 3 m, sem precisar mirar
-dev-toolbox-target-me-hint = você e o que você veste
-dev-toolbox-target-selection-hint = clique com o botão direito › Editar
-dev-toolbox-target-cursor-hint = última superfície apontada
-dev-toolbox-aim = Mira
-dev-toolbox-aim-frozen = Congelado
-dev-toolbox-aim-picking = Clique em uma superfície…
-dev-toolbox-aim-help = Pressione e clique em uma superfície do mundo: ela se torna o alvo e permanece (esse clique não toca e não move nada). Pressione novamente para que o alvo siga o ponteiro.
-dev-toolbox-target-avatar = { $name } · { $distance } m · { $worn } itens vestidos
-dev-toolbox-target-nearest-none = Nenhum avatar dentro de 3 m
-dev-toolbox-target-me-text = Meu avatar · { $worn } itens vestidos
-dev-toolbox-target-selected =
-    { $name } · { $count ->
-        [one] { $count } conjunto de links selecionado
-       *[other] { $count } conjuntos de links selecionados
-    }
-dev-toolbox-target-selection-none = Nada selecionado — clique com o botão direito › Editar
-dev-toolbox-target-surface = Prim { $id } · { $kind } · face { $face }
-dev-toolbox-target-cursor-none = Nada apontado ainda: mova o ponteiro sobre o mundo
-dev-toolbox-edit-hint = Arraste um botão para movê-lo, em seu grupo ou para outro. Arraste um grupo pelo título. O layout é salvo.
-dev-toolbox-new-group = Novo grupo
-dev-toolbox-new-group-title = Minhas ferramentas
-dev-toolbox-default-layout = Layout padrão
-dev-toolbox-add-tool = + Adicionar uma ferramenta
-dev-toolbox-removed = removido
-dev-toolbox-pin = Fixar nos Favoritos
-dev-toolbox-unpin = Desafixar dos Favoritos
-dev-toolbox-copy-id = Copiar o identificador “{ $id }”
-dev-toolbox-remove = Remover da caixa de ferramentas
-dev-toolbox-no-match = Nenhuma ferramenta corresponde a “{ $query }”.
-dev-toolbox-on = Ligado
-dev-toolbox-kind-toggle = Alternar
-dev-toolbox-kind-copy = Copiar
-dev-toolbox-kind-live = Visualização ao vivo
-dev-toolbox-kind-window = Janela
-dev-toolbox-group-favorites = Favoritos
-dev-toolbox-group-favorites-hint = fixado
-dev-toolbox-group-reports = Relatórios
-dev-toolbox-group-reports-hint = o que você cola para um agente
-dev-toolbox-group-live = Visualizações ao vivo
-dev-toolbox-group-live-hint = mantido atualizado
-dev-toolbox-group-rendering = Renderização
-dev-toolbox-group-rendering-hint = desenhado sobre a vista
-dev-toolbox-group-objects = Objetos e avatares
-dev-toolbox-group-objects-hint = agem sobre o alvo
-dev-toolbox-group-network = Rede e desempenho
-dev-toolbox-j1 = Depuração no registro
-dev-toolbox-j2 = Depuração na área de transferência
-dev-toolbox-j3 = Copiar os avisos
-dev-toolbox-j4 = Copiar a configuração do sistema
-dev-toolbox-j5 = Copiar a saída de uma ferramenta
-dev-toolbox-j6 = Abrir a pasta de registros
-dev-toolbox-j7 = Erros de script
-dev-toolbox-j9 = Esqueleto de animesh vestido
-dev-toolbox-j10 = Estado da aba Contatos
-dev-toolbox-l1 = Sob o cursor
-dev-toolbox-l2 = Itens vestidos pelo alvo
-dev-toolbox-l3 = Problemas ao vivo
-dev-toolbox-n3 = Carregando
-dev-toolbox-r1 = Mostrar transparência
-dev-toolbox-r2 = … objetos rigged também
-dev-toolbox-r3 = Passe e alfa por face
-dev-toolbox-r4 = Estrutura de arame
-dev-toolbox-r5 = Mostrar brilho
-dev-toolbox-r6 = Cascatas de sombras
-dev-toolbox-r7 = Oclusão de ambiente
-dev-toolbox-r8 = Objetos com brilho
-dev-toolbox-r9 = Luzes
-dev-toolbox-r10 = Sondas de reflexão
-dev-toolbox-r11 = Ordenação das luzes locais
-dev-toolbox-r12 = Ordenação das sondas de reflexão
-dev-toolbox-r13 = Pausar a renderização
-dev-toolbox-o1 = Caixas delimitadoras
-dev-toolbox-o2 = Níveis de detalhe (LOD)
-dev-toolbox-o3 = Descarte de geometria
-dev-toolbox-o4 = Congelar descarte
-dev-toolbox-o5 = Esqueletos
-dev-toolbox-o6 = Complexidade em etiquetas de nome
-dev-toolbox-o7 = Inspecionar objetos
-dev-toolbox-o8 = Saúde do avatar
-dev-toolbox-o9 = Acompanhar sculpts
-dev-toolbox-n2 = Resumo da região
-dev-toolbox-p1 = Desempenho
-dev-toolbox-p3 = Quadros lentos
-dev-toolbox-p4 = O que muda quando parado
-dev-toolbox-p5 = O que a sincronização visita
-dev-toolbox-p6 = Perfil no log
-dev-toolbox-m1 = Depuração de mídia
-dev-toolbox-t1 = Autoteste do RLVa
-dev-toolbox-live = Ao vivo
-dev-toolbox-see-warnings = Visualizar e copiar (J3)
-dev-toolbox-no-warning = Nenhum aviso desde o início
-dev-toolbox-live-warnings = { $count } em 2 minutos
-dev-toolbox-live-warnings-total =
-    { $count ->
-        [one] { $count } aviso
-       *[other] { $count } avisos
-    }
-dev-toolbox-live-lines =
-    { $count ->
-        [one] { $count } linha em 60 s
-       *[other] { $count } linhas em 60 s
-    }
-dev-toolbox-live-not-drawn = face não desenhada
-dev-toolbox-live-nothing-pointed = nada apontado
-dev-toolbox-live-left-out =
-    { $count ->
-        [one] { $count } face deixada de fora
-       *[other] { $count } faces deixadas de fora
-    }
-dev-toolbox-live-frame = { $ms } ms · pior { $worst }
-dev-toolbox-live-threshold = limite { $ms } ms
-dev-toolbox-live-on-target = no alvo
-dev-toolbox-live-of-target = do alvo
-dev-toolbox-live-health = refazer, atualizar…
-dev-toolbox-send = Enviar um diagnóstico
-dev-toolbox-what-j1 = O mesmo texto de J2, também gravado no log da sessão
-dev-toolbox-what-j2 = O que o alvo veste, face por face, e os objetos dentro de 12 m
-dev-toolbox-what-j3 = Os últimos 50 avisos e erros, sem endereços
-dev-toolbox-what-j4 = Versão, configurações de hardware e gráficos
-dev-toolbox-what-j9 = Os objetos animados vestidos pelo alvo: juntas com pesos, substituições de juntas, esqueleto de controle e animações
-dev-toolbox-what-j5 = O que o diagnóstico ativado escreveu nos últimos 60 s (P3, P4, P5, P6, O9, M1)
-dev-toolbox-what-l1 = O último prim apontado, todas as faces
-dev-toolbox-what-l2 = Os anexos do alvo, suas faces desenhadas e omitidas
-dev-toolbox-what-l3 = Os últimos 20 avisos, mantidos atualizados
-dev-toolbox-what-n2 = Sem nome da região nem endereço
-dev-toolbox-what-n3 = Memória de textura, downloads, malhas e materiais
-dev-toolbox-hide-names = Ocultar os nomes dos residentes
-dev-toolbox-hide-names-hint = Avatar 1, Avatar 2… no texto copiado. Recomendado para uma issue pública.
-dev-toolbox-with-system = Anexar a configuração do sistema (J4)
-dev-toolbox-with-system-hint = Versão, GPU, driver, configurações gráficas.
-dev-toolbox-preview = Visualização
-dev-toolbox-stats =
-    { $lines ->
-        [one] { $lines } linha
-       *[other] { $lines } linhas
-    } · { $kb } KB
-dev-toolbox-waiting = Aguardando os nomes dos itens vestidos…
-dev-toolbox-press-hint = Pressione esta ferramenta para gerar o texto dela.
-dev-toolbox-fits = Cabe em um comentário do GitHub (65.536 caracteres)
-dev-toolbox-too-long = Longo demais para um comentário do GitHub: salve-o como .txt e anexe o arquivo
 dev-toolbox-copy = Copiar
 dev-toolbox-copied = Copiado
-dev-toolbox-save = Salvar como .txt
-dev-toolbox-log = Registro
-dev-toolbox-log-help = Gravar este texto no log da sessão
-dev-toolbox-nothing-sent = Heartcore não envia nada: você escolhe onde colar este texto.
-dev-toolbox-no-avatar-target = Nenhum avatar para este alvo: fique a até 3 m de um ou selecione o que ele veste
-dev-toolbox-no-target = Nada para inspecionar para este alvo
 rlva-selftest-title = Autoteste do RLVa
 rlva-selftest-confirm-title = Executar o autoteste do RLVa?
 rlva-selftest-confirm-intro = Esta ferramenta de desenvolvimento verifica o RLVa com seu avatar no grid atual. Recomenda-se usar um avatar de teste.
@@ -2941,7 +2778,6 @@ rlva-selftest-start = Iniciar
 rlva-selftest-run-again = Executar novamente
 rlva-selftest-progress = { $done } de { $total } testes
 rlva-selftest-idle = Nenhum teste executado ainda.
-dev-toolbox-no-tool-output = Nenhum diagnóstico escreveu nada nos últimos 60 s: ligue primeiro P3, P4, P5, P6, O9 ou M1.
 common-default = Padrão
 demo-scrolling-smooth = Rolagem (SUAVE)
 build-ui-general-set-group = Definir grupo…
@@ -3908,7 +3744,6 @@ ui-options-gpu-recovery-tip = Se o driver da placa de vídeo for reiniciado, por
 busy-pause-window-title = { $title } — Pausado
 video-memory-full-notice = A memória de vídeo está cheia e o mundo não pode ser desenhado. Feche programas que usam a placa de vídeo. A imagem volta automaticamente.
 video-memory-full-window-title = { $title } — Memória de vídeo cheia
-busy-pause-forced-notice = Renderização pausada na Caixa de ferramentas de desenvolvimento (R13). Pressione R13 novamente para retomar.
 toolbar-command-gaming-mode = Modo jogos
 gaming-mode-notice = Modo jogos: o Heartcore está pausado enquanto você joga. Volte à janela para retomar.
 gaming-mode-notice-button = Modo jogos: o Heartcore está pausado enquanto você joga. Selecione Modo jogos novamente para retomar.
@@ -5819,9 +5654,6 @@ ui-options-double-click = Clique duplo
 ui-options-other-shortcuts = Outros
 ui-options-commands-channel = Canal
 ui-options-logs-and-tools = Registros e ferramentas
-ui-options-debug-tools = Ferramentas de depuração
-ui-options-debug-tools-help = A Caixa de ferramentas de desenvolvimento: sobreposições, estatísticas e diagnósticos, antiga página Debug
-ui-options-open-dev-toolbox = Abrir a Caixa de ferramentas de desenvolvimento
 ui-options-everything-will-be-downloaded-again-as-needed = Tudo será baixado novamente conforme necessário
 ui-land-options-all-categories = Todas as categorias
 ui-inventory-controls-all-dates = Todas as datas
@@ -6487,8 +6319,6 @@ app-demo = demonstração
 build-ui-tools-auctions = leilões
 ui-land-mod-feb = fev
 build-ui-texture-wood-grain = veio de madeira
-ui-debug-overlay-outside-view = visão externa
-ui-debug-overlay-rigged = rigged
 ui-bars-group-invitations-rejected = convites de grupo rejeitados
 session-the-region-does-not-provide-the-agentprofile-capability = A região não fornece o recurso AgentProfile
 session-land-the-region-does-not-provide-the-extenvironment-capability = A região não fornece o recurso ExtEnvironment
@@ -6525,7 +6355,6 @@ login-next-server-refused = O servidor pediu para continuar o login sem criptogr
 login-server-error = O servidor não conseguiu concluir o login (HTTP { $status }). Normalmente, é um problema no grid. Tente novamente em alguns minutos e consulte a página de status. Se persistir, confira a rede e o firewall.
 login-not-a-login-server = O endereço respondeu com uma página da web ou outro conteúdo, sem uma resposta de login. Confira o URI de login do grid, que costuma ser diferente do site, e tente novamente.
 fetch-transport-error = Erro de transporte
-ui-debug-overlay-too-small = muito pequeno
 ui-bars-teleports-rejected = teleportes rejeitados
 world-mod-an-object = um objeto
 ui-bars-voice-not-connected-2 = voz não conectada
@@ -7069,7 +6898,6 @@ status-shouts-2 = { "(grita) " }
 status-whispers-2 = { "(sussurra) " }
 status-im-call = IM/Chamada
 status-sit = Sentar
-status-m-falling = { $value0 }{ " m, caindo " }{ $value1 }
 status-loading-2 = (carregando…)
 status-name-loading = { $name }{ "  (carregando…)" }
 status-empty = (vazio)

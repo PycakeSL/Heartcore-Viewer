@@ -24,8 +24,7 @@
 //! Preferences › Network and cache: the bandwidth, the download
 //! connections and the neighbouring regions, the disk cache (its size, its
 //! folder: the Legacy Viewer's Network & Files › CacheLocation, applied at
-//! the next start), the web browser, the proxies (`proxy.rs`), the logs and
-//! the Dev Toolbox.
+//! the next start), the web browser, the proxies (`proxy.rs`) and the logs.
 
 use super::super::cx::{Cx, Nothing, field, fields};
 use super::super::{Folder, FolderChoice, SLIDER_W, format_bytes, path_label};
@@ -248,27 +247,6 @@ pub fn page(cx: &mut Cx) {
                 .clicked()
                 {
                     crate::logging::open_logs_dir();
-                }
-                false
-            },
-        );
-        // the former Debug page of the window
-        cx.link_as("network.debug_tools").row_with(
-            tr!("ui-options-debug-tools"),
-            tr!("ui-options-debug-tools-help"),
-            &Nothing,
-            |ui, _, _, r| {
-                if action_button(
-                    ui,
-                    &p,
-                    "code-circle-filled",
-                    tr!("ui-options-open-dev-toolbox"),
-                    ActionKind::Flat,
-                    Vec2::new(0.0, 26.0),
-                )
-                .clicked()
-                {
-                    r.open_dev_toolbox = true;
                 }
                 false
             },

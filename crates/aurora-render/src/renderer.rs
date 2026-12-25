@@ -1587,8 +1587,6 @@ struct Pipelines {
     debug_red: wgpu::RenderPipeline,
     land_overlay: wgpu::RenderPipeline,
     debug_blue: wgpu::RenderPipeline,
-    debug_green: wgpu::RenderPipeline,
-    debug_yellow: wgpu::RenderPipeline,
     /// Debug wireframe (None without POLYGON_MODE_LINE).
     debug_wire: Option<wgpu::RenderPipeline>,
     /// Selection wireframes (SilhouetteParentColor / SilhouetteChildColor).
@@ -4882,8 +4880,6 @@ struct Ranges {
     debug_red: (u64, u32),
     land_overlay: (u64, u32),
     debug_blue: (u64, u32),
-    debug_green: (u64, u32),
-    debug_yellow: (u64, u32),
     select_root: (u64, u32),
     creation_preview: (u64, u32),
     physics_shapes: (u64, u32),
@@ -7037,17 +7033,6 @@ impl Backend {
             &[("debug_r", 0.0), ("debug_g", 0.2), ("debug_b", 1.0), ("debug_a", 0.35)],
             false,
         );
-        // Dev Toolbox R3 (pass per face): opaque faces and hidden ones
-        let debug_green = debug(
-            "debug green",
-            &[("debug_r", 0.1), ("debug_g", 0.85), ("debug_b", 0.3), ("debug_a", 0.3)],
-            false,
-        );
-        let debug_yellow = debug(
-            "debug yellow",
-            &[("debug_r", 1.0), ("debug_g", 0.85), ("debug_b", 0.1), ("debug_a", 0.45)],
-            false,
-        );
         let debug_wire = device.features().contains(wgpu::Features::POLYGON_MODE_LINE).then(|| {
             debug(
                 "debug wire",
@@ -7674,8 +7659,6 @@ impl Backend {
             debug_red: debug_red.resolve(&mut done),
             land_overlay: land_overlay.resolve(&mut done),
             debug_blue: debug_blue.resolve(&mut done),
-            debug_green: debug_green.resolve(&mut done),
-            debug_yellow: debug_yellow.resolve(&mut done),
             debug_wire: debug_wire.resolve(&mut done),
             select_wire: select_wire.resolve(&mut done),
             hud_select_wire: hud_select_wire.resolve(&mut done),
@@ -12363,8 +12346,6 @@ impl Backend {
         rg.debug_red = push(cpu, &lists.debug_red);
         rg.land_overlay = push(cpu, &lists.land_overlay);
         rg.debug_blue = push(cpu, &lists.debug_blue);
-        rg.debug_green = push(cpu, &lists.debug_green);
-        rg.debug_yellow = push(cpu, &lists.debug_yellow);
         rg.select_root = push(cpu, &lists.select_root);
         rg.creation_preview = push(cpu, &lists.creation_preview);
         rg.physics_shapes = push(cpu, &lists.physics_shapes);
@@ -14714,8 +14695,6 @@ impl Backend {
             draw(pass, &self.pipelines.land_overlay, rg.land_overlay);
             draw(pass, &self.pipelines.debug_red, rg.debug_red);
             draw(pass, &self.pipelines.debug_blue, rg.debug_blue);
-            draw(pass, &self.pipelines.debug_green, rg.debug_green);
-            draw(pass, &self.pipelines.debug_yellow, rg.debug_yellow);
             draw(pass, &self.pipelines.physics_fill, rg.physics_shapes);
             if let Some(wire) = &self.pipelines.physics_wire {
                 draw(pass, wire, rg.physics_shapes);

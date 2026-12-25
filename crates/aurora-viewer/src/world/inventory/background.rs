@@ -154,11 +154,6 @@ pub struct BackgroundFetch {
     /// When the failed folders were last asked again, and how many times.
     failed_round: Option<Instant>,
     failed_rounds: u32,
-    /// For the loading report (Dev Toolbox N4): the last reply, and how
-    /// often the deadline and the watchdog fired.
-    last_reply: Option<Instant>,
-    expired_total: usize,
-    watchdog_total: usize,
     /// Folders seen fetching with no read of this walk, and since when.
     orphaned: HashMap<Uuid, Instant>,
     /// How many times the watchdog asked again for each read parent's
@@ -265,7 +260,6 @@ impl BackgroundFetch {
                 TREE_DEADLINE.as_secs(),
                 READ_DEADLINE.as_secs()
             );
-            self.expired_total += expired.len();
             for request in expired {
                 // (no answer in time: a subtree is read in parts)
                 self.on_reply_at(inv, request, &[], Err(FetchError::timeout()), now);
@@ -470,7 +464,6 @@ impl BackgroundFetch {
                     f.state = FetchState::Unknown;
                 }
             }
-            self.watchdog_total += 1;
             self.queue.extend(lost.into_iter().map(|id| (id, Kind::FolderAndContent)));
         }
         // (the first walk ends on its own; a folder the user's own read
@@ -488,7 +481,6 @@ impl BackgroundFetch {
             .collect();
         parents.sort_unstable();
         if !parents.is_empty() {
-            self.watchdog_total += 1;
             log::warn!(
                 "inventory background fetch: idle with unread folders under {} folders, asked again",
                 parents.len()
@@ -512,7 +504,6 @@ impl BackgroundFetch {
         if failed_due {
             self.failed_round = Some(now);
             self.failed_rounds += 1;
-            self.watchdog_total += 1;
             log::warn!(
                 "inventory background fetch: {} folders that failed asked again (round {} of {FAILED_ROUNDS})",
                 failed.len(),
@@ -520,88 +511,6 @@ impl BackgroundFetch {
             );
             self.queue.extend(failed.into_iter().map(|id| (id, Kind::Recursive)));
         }
-    }
-
-    /// The loader's state in a few lines (Dev Toolbox N4): what a tester
-    /// pastes when the inventory stops loading, no log needed.
-    pub fn report(&self, inv: &Inventory, now: Instant) -> String {
-        let mut counts = [0usize; 4];
-        let mut known = 0;
-        for f in inv.folders.values().filter(|f| !f.library) {
-            known += 1;
-            // (a folder over the server's limit is counted on its own line,
-            // never as reading or unread: the walk does not read it again)
-            if inv.too_big.contains(&f.info.id) {
-                continue;
-            }
-            counts[match f.state {
-                FetchState::Fetched => 0,
-                FetchState::Fetching => 1,
-                FetchState::Failed => 2,
-                FetchState::Unknown => 3,
-            }] += 1;
-        }
-        let ago = |at: Option<Instant>| {
-            at.map_or_else(
-                || "never".to_owned(),
-                |at| format!("{} s ago", now.saturating_duration_since(at).as_secs()),
-            )
-        };
-        let oldest = self
-            .in_flight
-            .values()
-            .map(|r| now.saturating_duration_since(r.sent).as_secs())
-            .max();
-        let next_retry = self.retries.iter().map(|r| r.due.saturating_duration_since(now).as_secs()).min();
-        // (findLostItems: sent once a session, as on the Legacy Viewer; one
-        // given up is sent again only at the next main region's
-        // capabilities, `resume`)
-        let lost_items = if !self.orphans_requested {
-            "not asked yet".to_owned()
-        } else if self.orphans_pending.is_some() {
-            format!("asked, waiting ({})", ago(self.orphans_sent))
-        } else if self.orphans_failed {
-            "failed or unanswered, asked again at the next region change".to_owned()
-        } else {
-            "answered".to_owned()
-        };
-        format!(
-            "Inventory loading\n\
-             folders: {} known, {} read, {} reading, {} failed, {} not read yet, {} over the server's limit\n\
-             items: {} known, {} links' originals unreadable, {} confirmed gone\n\
-             lost items: {lost_items}\n\
-             walk: {}, {} reads in flight (oldest {}), {} queued, {} waiting for a retry (next in {}), {} more asked by the user\n\
-             last answer: {}; unanswered reads freed: {}; watchdog restarts: {}; failed rounds: {} of {FAILED_ROUNDS}\n\
-             AIS: inventory {}, library {}",
-            known,
-            counts[0],
-            counts[1],
-            counts[2],
-            counts[3],
-            inv.too_big.len(),
-            inv.items.len(),
-            inv.unreadable_items(),
-            inv.missing_items.len(),
-            if !self.started {
-                "not started"
-            } else if self.is_idle() {
-                "idle"
-            } else {
-                "busy"
-            },
-            self.in_flight.len(),
-            oldest.map_or_else(|| "none".to_owned(), |s| format!("{s} s")),
-            self.queue.len(),
-            self.retries.len(),
-            next_retry.map_or_else(|| "none".to_owned(), |s| format!("{s} s")),
-            self.waiting.len(),
-            ago(self.last_reply),
-            self.expired_total,
-            self.watchdog_total,
-            self.failed_rounds,
-            if self.legacy[0] { "no (legacy reads)" } else { "yes" },
-            if self.legacy[1] { "no (legacy reads)" } else { "yes" },
-        )
     }
 
     pub fn on_orphans_reply(&mut self, request: u64, success: bool) -> bool {
@@ -810,7 +719,6 @@ impl BackgroundFetch {
         else {
             return;
         };
-        self.last_reply = Some(now);
         let single = children.is_empty();
         let targets = if single { vec![folder] } else { children.clone() };
         if let Err(error) = outcome {

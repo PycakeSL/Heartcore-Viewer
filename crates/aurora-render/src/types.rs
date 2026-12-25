@@ -776,11 +776,6 @@ pub struct DrawLists {
     pub debug_red: Vec<DrawCmd>,
     /// ... and faces masked by their material in blue.
     pub debug_blue: Vec<DrawCmd>,
-    /// Dev Toolbox "Pass and alpha per face": opaque faces in green, faces
-    /// left hidden (fully transparent) in yellow; masked ones go to
-    /// `debug_blue`, blended ones to `debug_red`.
-    pub debug_green: Vec<DrawCmd>,
-    pub debug_yellow: Vec<DrawCmd>,
     /// Parcel ownership and property lines, on existing terrain geometry.
     pub land_overlay: Vec<DrawCmd>,
     /// Hide build highlights behind scene depth. Applies to world and HUD objects.
@@ -892,8 +887,6 @@ impl DrawLists {
         self.physics_shapes.clear();
         self.debug_red.clear();
         self.debug_blue.clear();
-        self.debug_green.clear();
-        self.debug_yellow.clear();
         self.land_overlay.clear();
         self.clear_object_highlights();
         self.select_faces.clear();
@@ -950,8 +943,6 @@ impl DrawLists {
         self.glow_alpha.clone_from(&src.glow_alpha);
         self.debug_red.clone_from(&src.debug_red);
         self.debug_blue.clone_from(&src.debug_blue);
-        self.debug_green.clone_from(&src.debug_green);
-        self.debug_yellow.clone_from(&src.debug_yellow);
         self.land_overlay.clone_from(&src.land_overlay);
         self.selection_occlusion = src.selection_occlusion;
         self.select_root.clone_from(&src.select_root);
@@ -1018,8 +1009,6 @@ impl DrawLists {
         self.glow_alpha.clear();
         self.debug_red.clear();
         self.debug_blue.clear();
-        self.debug_green.clear();
-        self.debug_yellow.clear();
         self.land_overlay.clear();
         self.clear_object_highlights();
         self.select_faces.clear();

@@ -171,11 +171,6 @@ impl SyncCheck {
         Some(check)
     }
 
-    /// The check started now (the Dev Toolbox's P5).
-    pub fn start() -> SyncCheck {
-        SyncCheck::new(Instant::now())
-    }
-
     fn new(now: Instant) -> SyncCheck {
         SyncCheck {
             since: now,

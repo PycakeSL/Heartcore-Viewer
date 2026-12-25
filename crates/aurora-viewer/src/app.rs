@@ -255,8 +255,6 @@ mod conversation_log;
 mod crash_state;
 mod cursor_hold;
 mod derender;
-mod describe;
-mod dev_toolbox;
 mod folders;
 mod gaming_mode;
 mod hover_pick;
@@ -589,7 +587,7 @@ pub struct App {
     window_icon: Option<winit::window::Icon>,
     world: World,
     bridge_runtime: crate::world::bridge::Bridge,
-    /// The RLVa self-test (Dev Toolbox T1, development builds only).
+    /// The RLVa self-test (development builds only).
     rlva_selftest: rlva_selftest::SelfTest,
     native_anchor: crate::movement::movelock::Controller,
     anchor_stands: crate::ao::anchor::StandCheck,
@@ -871,8 +869,6 @@ pub struct App {
     tp_keeps_look_at: Option<glam::Vec3>,
     /// Teleport diagnostics still to log (seconds after the arrival).
     tp_checks: Vec<f32>,
-    /// Debug: culling view kept while "Freeze culling" is on.
-    frozen_cull: Option<CullView>,
     /// The camera's recent speed, for the textures' importance to it.
     texture_motion: crate::scene::texture_importance::CameraMotion,
     /// Re-evaluated at device creation, including for existing profiles.
@@ -916,14 +912,6 @@ pub struct App {
     /// Movement keys held since, and the server position then (stuck agent).
     stuck_watch: Option<(Instant, Vec3)>,
     stuck_logged: Option<Instant>,
-    /// Attachment diagnostics written to the log (0, 1 or 2 times).
-    attachments_logged: u8,
-    /// A "Debug to log" press waiting for the names it asked
-    /// (app/describe.rs): when it is written, what, and where.
-    describe: Option<describe::Pending>,
-    /// The Dev Toolbox: the window's state, and the app's (app/dev_toolbox.rs).
-    dev_toolbox: ui::dev_toolbox::DevToolboxUi,
-    toolbox: dev_toolbox::Toolbox,
     /// The region console's command line (Advanced › Region console).
     sim_console_input: ui::sim_console::ConsoleInput,
     loading_frac: f32,
@@ -1291,9 +1279,6 @@ pub struct App {
     geometry_needs: crate::scene::geometry_need::GeometryNeeds,
     /// AURORA_DEMO_TURN: fast camera turns.
     turn_demo: Option<crate::demo::turn::TurnDemo>,
-    /// Detail levels of the objects around the camera, while the debug
-    /// overlay shows them.
-    lod_infos: Vec<crate::scene::LodInfo>,
     /// Parcel snapshots and group names the place profiles want.
     place_images: std::collections::HashSet<uuid::Uuid>,
     place_groups: std::collections::HashSet<uuid::Uuid>,
@@ -2334,7 +2319,6 @@ impl App {
             move_complete_at: None,
             tp_keeps_look_at: None,
             tp_checks: Vec::new(),
-            frozen_cull: None,
             texture_motion: Default::default(),
             modest_texture_hardware: false,
             sound_cues: Default::default(),
@@ -2356,10 +2340,6 @@ impl App {
             sea_saved: Default::default(),
             stuck_watch: None,
             stuck_logged: None,
-            attachments_logged: 0,
-            describe: None,
-            dev_toolbox: Default::default(),
-            toolbox: Default::default(),
             sim_console_input: Default::default(),
             loading_frac: 0.0,
             loading_target: 0.0,
@@ -2578,7 +2558,6 @@ impl App {
             geometry_demo: None,
             geometry_needs,
             turn_demo: None,
-            lod_infos: Vec::new(),
             place_groups: Default::default(),
             land_ui: Default::default(),
             land_gate: Default::default(),
@@ -6066,7 +6045,6 @@ impl App {
             Action::RegionEstate => ui::widgets::toggle_floater(&self.egui_ctx, ui::region::WINDOW, &mut self.panels.region_estate),
             Action::Search => ui::widgets::toggle_floater(&self.egui_ctx, ui::search::WINDOW, &mut self.panels.search),
             Action::Performance => ui::widgets::toggle_floater(&self.egui_ctx, "perf", &mut self.panels.perf),
-            Action::DevToolbox => ui::widgets::toggle_floater(&self.egui_ctx, ui::dev_toolbox::WINDOW, &mut self.panels.dev_toolbox),
             Action::RequestAdminStatus => self.request_admin_status(true),
             Action::DebugSettings => {
                 ui::widgets::toggle_floater(&self.egui_ctx, ui::debug_settings::WINDOW, &mut self.panels.debug_settings)
@@ -11960,13 +11938,6 @@ impl App {
             texture_aspect,
             camera_fast,
         );
-        // debug: frozen culling view (move around to see what it drops)
-        if self.settings.debug.freeze_culling {
-            cull = *self.frozen_cull.get_or_insert(cull);
-        } else {
-            self.frozen_cull = None;
-        }
-
         if let Some(still) = &mut self.scene.still {
             still.frame(crate::scene::still_check::View {
                 camera: self.camera.position,
@@ -12037,7 +12008,6 @@ impl App {
                 _ => None,
             };
             self.scene.set_debug_alpha(&mut self.world, debug_alpha);
-            self.scene.set_pass_view(&mut self.world, self.settings.debug.pass_view);
             // finished jobs only leave cheap work to the main thread (their
             // data is staged for the GPU by the jobs): a short budget is
             // enough, and keeps a burst of results from stretching a frame
@@ -12348,9 +12318,6 @@ impl App {
                     texture_aspect,
                     camera_fast,
                 );
-                if self.settings.debug.freeze_culling {
-                    cull = *self.frozen_cull.get_or_insert(cull);
-                }
                 self.scene.fov_y = self.camera.fov_y;
                 self.build.cam = crate::build::geom::Cam::for_world(
                     self.camera.position,
@@ -12632,24 +12599,6 @@ impl App {
                     self.world.apply(ev);
                 }
             }
-            // Preferences › Debug › Detail levels: what the overlay labels
-            self.lod_infos = if self.settings.debug.lod_info {
-                let range = ui::debug_overlay::RANGE;
-                self.scene
-                    .lod_infos(&self.world, &gfx.renderer.records, self.camera.position, Instant::now(), range)
-            } else {
-                Vec::new()
-            };
-            // diagnostic: our attachments 40 s and 120 s after arrival
-            let since_arrival = self.move_complete_at.map(|t| t.elapsed().as_secs()).unwrap_or(0);
-            if (self.attachments_logged == 0 && since_arrival >= 40) || (self.attachments_logged == 1 && since_arrival >= 120) {
-                self.attachments_logged += 1;
-                let ids = crate::world::inventory::asset_ids::AssetIds::diagnostics(&self.world);
-                self.scene
-                    .log_attachments(&self.world, self.world.agent_id, &gfx.renderer, &|_| None, &ids, None);
-                self.scene.log_attachments_near(&self.world, 10.0, &gfx.renderer, &ids);
-            }
-            self.finish_describe(&gfx.renderer);
             let texture_budget = self.settings.texture_budget(
                 gfx.renderer.info.dedicated_mb,
                 gfx.renderer.info.shared_mb,
@@ -13864,7 +13813,6 @@ impl App {
         } else {
             self.hover_drawn.cancel(&mut gfx.renderer);
         }
-        self.track_toolbox_hover(&gfx.renderer);
         if self.plate_cursor() {
             full.platform_output.cursor_icon = egui::CursorIcon::PointingHand;
             full.platform_output.cursor_image = self.cursors.image(crate::interaction::Action::Touch, false);
@@ -16796,6 +16744,7 @@ impl App {
                 self.options_ui.rlva_tools.tab = tab;
                 ui::widgets::open_floater(&self.egui_ctx, ui::rlva::WINDOW, &mut self.options_ui.rlva_tools.open);
             }
+            BarAction::RlvaSelfTest => self.request_rlva_selftest(),
             BarAction::RlvaPreferences => {
                 ui::widgets::open_floater(&self.egui_ctx, ui::options::WINDOW, &mut self.panels.settings);
                 self.options_ui.open(ui::options::Page::Rlva, 0);
@@ -18588,9 +18537,6 @@ impl App {
                 crate::world::notifications::Data::None,
             );
         }
-        if res.open_dev_toolbox {
-            ui::widgets::open_floater(&self.egui_ctx, ui::dev_toolbox::WINDOW, &mut self.panels.dev_toolbox);
-        }
         if res.uninstall {
             self.uninstall_asked();
         }
@@ -19053,16 +18999,14 @@ impl App {
                         &self.settings.audio,
                         {
                             let s = &self.settings;
-                            // debug: on every tag
-                            let all = s.debug.complexity_tags;
-                            (all || s.tag_complexity).then_some(ui::hud::TagComplexity {
+                            s.tag_complexity.then_some(ui::hud::TagComplexity {
                                 values: &self.scene.avatar_complexity,
                                 areas: &self.scene.avatar_area,
                                 too_complex: &self.scene.too_complex,
                                 max: s.max_complexity,
                                 max_area: s.max_attachment_area,
-                                only_too_complex: !all && s.tag_complexity_too_complex_only,
-                                own: all || s.tag_complexity_own,
+                                only_too_complex: s.tag_complexity_too_complex_only,
+                                own: s.tag_complexity_own,
                             })
                         },
                         self.scene.loading_bars.then(|| self.scene.loading_avatars()),
@@ -19135,16 +19079,6 @@ impl App {
                             ctrl: self.ctrl,
                             alt: self.alt,
                         },
-                    );
-                    // the debug hitboxes are world overlays too: none in an
-                    // item's picture (#5652) or over a held photo
-                    ui::debug_overlay::draw_hitboxes(
-                        &ctx,
-                        &self.world,
-                        &self.scene,
-                        projector,
-                        self.camera.position,
-                        &self.settings.debug,
                     );
                 }
                 let tg = crate::frame_profile::step("tags_hover", tg);
@@ -19999,16 +19933,6 @@ impl App {
                     }
                     self.settings.world_overlays.land_owners = self.settings.build.show_parcel_owners;
                 }
-                ui::debug_overlay::draw(
-                    &ctx,
-                    &self.world,
-                    &self.scene,
-                    projector,
-                    self.camera.position,
-                    &self.settings.debug,
-                    self.settings.debug.probes.then(|| self.probes.debug_list()),
-                    &self.lod_infos,
-                );
                 if self.camera.mouselook() {
                     let c = ctx.content_rect().center();
                     let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("xhair")));
@@ -21714,7 +21638,6 @@ impl App {
                 for request in requests {
                     self.autotune_request(request);
                 }
-                self.dev_toolbox_window(&ctx, &p, renderer);
                 self.rlva_selftest_window(&ctx, &p);
                 self.about_window(&ctx, &p, renderer);
                 self.sysinfo_window(&ctx, &p, renderer);
@@ -22196,24 +22119,6 @@ impl ApplicationHandler for App {
                     }
                 }
             }
-            // AURORA_DEMO_TOOLBOX=1, or "target:tool" (target 0 nearest, 1
-            // selection, 2 under the cursor, 3 my avatar; tool: the one "Send a diagnostic"
-            // shows, e.g. "0:J4"), or "edit" (Customize): the Dev Toolbox
-            if let Ok(v) = std::env::var("AURORA_DEMO_TOOLBOX") {
-                self.panels.dev_toolbox = true;
-                self.panels.perf = false;
-                if v == "edit" {
-                    self.dev_toolbox.edit = true;
-                } else if let Some((target, tool)) = v.split_once(':') {
-                    if let Some(t) = target.parse::<usize>().ok().and_then(|i| crate::dev_toolbox::Target::ALL.get(i)) {
-                        self.dev_toolbox.target = *t;
-                    }
-                    if let Some(t) = crate::dev_toolbox::tools::find(tool) {
-                        self.dev_toolbox.selected = t.id;
-                        self.toolbox.demo_press = Some(t.id);
-                    }
-                }
-            }
             // before the login scenarios: with AURORA_DEMO_LOGIN the
             // preferences open over the login screen (its cogwheel)
             if let Ok(mode) = std::env::var("AURORA_DEMO_ANTI_SPAM") {
@@ -22235,11 +22140,6 @@ impl ApplicationHandler for App {
                 self.panels.settings = true;
                 self.panels.perf = false;
                 let value = std::env::var("AURORA_DEMO_OPTIONS").unwrap_or_default();
-                // the former Debug page: the Dev Toolbox
-                if value.split(':').next() == Some("9") {
-                    self.panels.settings = false;
-                    self.panels.dev_toolbox = true;
-                }
                 if value.split(':').nth(1) == Some("animations-sync") {
                     self.settings.synchronize_animations = true;
                 }
@@ -22586,30 +22486,19 @@ impl ApplicationHandler for App {
             if let Some(t) = std::env::var("AURORA_DEMO_TOD").ok().and_then(|v| v.parse::<u8>().ok()) {
                 self.panels.time_of_day = t.min(crate::world::env::TIME_OF_DAY_PRESETS);
             }
-            // AURORA_DEMO_DEBUG="bounds,culling,..." turns debug overlays on (captures)
+            // AURORA_DEMO_DEBUG="alpha,shadows,..." turns debug views on (captures)
             if let Ok(v) = std::env::var("AURORA_DEMO_DEBUG") {
                 let d = &mut self.settings.debug;
                 for k in v.split(',').map(str::trim) {
                     match k {
-                        "complexity" => d.complexity_tags = true,
                         "alpha" => d.show_alpha = true,
                         "alpha_rigged" => d.show_alpha_rigged = true,
                         "wire" => d.wireframe = true,
-                        "bounds" => d.bounds = true,
-                        "culling" => d.culling = true,
-                        "freeze" => d.freeze_culling = true,
-                        "lights" => d.lights = true,
-                        "glow" => d.glow_objects = true,
                         "glow_view" => d.glow_view = true,
-                        "probes" => d.probes = true,
-                        "skeletons" => d.skeletons = true,
-                        "lod" => d.lod_info = true,
-                        "hitboxes" => d.avatar_hitboxes = true,
                         "shadows" => d.shadow_view = true,
                         "ao" => d.ao_view = true,
                         "check_lights" => d.check_light_sets = true,
                         "check_probes" => d.check_probe_sets = true,
-                        "pass" => d.pass_view = true,
                         _ => {}
                     }
                 }
@@ -26415,6 +26304,22 @@ fn left_view(forward: Vec3, (eye, target): (Vec3, Vec3)) -> bool {
 }
 
 impl App {
+    /// The end of a shader reload (AURORA_SHADER_RELOAD=watch), said once.
+    fn shader_reload_notice(&mut self) {
+        use aurora_render::shader_reload::Outcome;
+        let Some(outcome) = aurora_render::shader_reload::take_outcome() else {
+            return;
+        };
+        let text = match outcome {
+            Outcome::Reloaded { changed, ms } => {
+                let files = if changed.is_empty() { "-".to_string() } else { changed.join(", ") };
+                aurora_i18n::tr!("shader-reload-done", files = files, ms = ms)
+            }
+            Outcome::Failed(failure) => aurora_i18n::tr!("shader-reload-failed", error = failure.to_string()),
+        };
+        self.world.system_message(text);
+    }
+
     /// #3964: a sky scenario's capture keeps its camera until its last frame.
     /// Movement input brings the camera back behind the avatar (resetView),
     /// and keys reaching the window from elsewhere (another automation, a

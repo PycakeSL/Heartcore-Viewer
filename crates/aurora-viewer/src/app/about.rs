@@ -310,8 +310,8 @@ impl App {
 /// out, the server version kept (LLAppViewer::getViewerInfo with
 /// AboutPositionRLVShowLoc, indra/newview/llappviewer.cpp: "You are in
 /// [REGION]").
-/// The anti-aliasing a frame is drawn with, for Help › About and the
-/// Dev Toolbox: the setting's, except FSR 3.1's place taken by Apple
+/// The anti-aliasing a frame is drawn with, for Help › About:
+/// the setting's, except FSR 3.1's place taken by Apple
 /// MetalFX on a Mac, which the setting cannot tell from the FSR that stands
 /// in for a MetalFX that failed or is still being made
 /// (`Renderer::metalfx_drawing`).

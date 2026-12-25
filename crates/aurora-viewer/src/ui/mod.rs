@@ -54,10 +54,8 @@ pub mod context;
 pub mod controls;
 pub mod conversation_log;
 pub mod crosshair;
-pub mod debug_overlay;
 pub mod debug_settings;
 pub mod destinations;
-pub mod dev_toolbox;
 pub mod display_name;
 pub mod emoji;
 pub mod env_day_editor;
@@ -178,9 +176,7 @@ pub mod worldmap;
 pub struct Panels {
     pub chat: bool,
     pub perf: bool,
-    /// The Dev Toolbox (Advanced › Dev Toolbox, Ctrl+Alt+D).
     pub debug_settings: bool,
-    pub dev_toolbox: bool,
     /// Advanced › Region console (SimConsoleAsync, estate managers).
     pub sim_console: bool,
     /// Group titles (FSFloaterGroupTitles): the toolbar's command and
@@ -283,7 +279,6 @@ impl Panels {
             perf: settings.show_perf,
             debug_settings: false,
             camera_position: false,
-            dev_toolbox: false,
             sim_console: false,
             group_titles: false,
             wearable_favorites: false,

@@ -94,6 +94,8 @@ pub enum BarAction {
     RlvaTab(super::rlva::Tab),
     /// The RLVa menu: Preferences › RLVa.
     RlvaPreferences,
+    /// The RLVa self-test (development builds).
+    RlvaSelfTest,
     /// Help › Report Abuse (LLFloaterReporter::showFromMenu).
     ReportAbuse,
     /// Help › Server release notes (LLFloaterAbout's release notes link).
@@ -597,6 +599,12 @@ fn rlva_rows(ui: &mut egui::Ui, p: &Palette, action: &mut BarAction) {
         if menu::command(ui, p, key).item(icon, label) {
             *action = BarAction::RlvaTab(tab);
         }
+    }
+    // development builds only (world/rlva_selftest.rs)
+    if crate::world::rlva_selftest::available()
+        && menu::command(ui, p, "rlva-selftest").item("test-pipe-2-filled", aurora_i18n::tr!("rlva-selftest-title"))
+    {
+        *action = BarAction::RlvaSelfTest;
     }
     menu::separator(ui, p);
     if menu::command(ui, p, "rlva-menu-preferences").item("settings-filled", aurora_i18n::tr!("rlva-menu-preferences")) {
@@ -1646,17 +1654,6 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
             });
             window_entry(ui, p, panels, action, "quickprefs");
             command_entry(ui, p, panels, action, "gaming_mode", Some(st.toggles.gaming_mode));
-            let toolbox = aurora_i18n::tr!("dev-toolbox-menu");
-            menu::identified(ui, "toolbox", |ui| {
-                flip_window(
-                    ui,
-                    p,
-                    "code-circle-filled",
-                    toolbox,
-                    crate::ui::dev_toolbox::WINDOW,
-                    &mut panels.dev_toolbox,
-                )
-            });
             // Advanced.ShowDebugSettings
             let debug_settings = aurora_i18n::tr!("toolbar-command-debug-settings");
             menu::identified(ui, "debug-settings", |ui| {

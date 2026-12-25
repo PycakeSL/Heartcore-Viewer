@@ -4875,29 +4875,16 @@ both open states and the selection count. Capture at frame 620.
   view or the water's reflection shows their mean light. With
   `AURORA_PROFILE=1`, `g_terrain_sky` is about 0.18 ms at 1600 × 900 on
   an RTX 5070 Ti.
-- **`AURORA_DEMO_DEBUG`**: comma-separated list among `bounds`,
-  `culling`, `lights`, `probes`, `skeletons`, `hitboxes`, `alpha`, `alpha_rigged`, `wire`, `complexity`,
-  `glow`, `glow_view`, `freeze`, `lod`, `shadows`, `ao`, `check_lights`,
-  `check_probes`, `pass`: the toggles of the Dev Toolbox (formerly
-  Preferences › Debug); `pass` is R3, every face tinted by its pass (green
-  opaque, blue masked, red blended, yellow hidden). `shadows` is the view
+- **`AURORA_DEMO_DEBUG`**: comma-separated list among `alpha`,
+  `alpha_rigged`, `wire`, `glow_view`, `shadows`, `ao`, `check_lights` and
+  `check_probes`, the views the pictures of this file ask for. `alpha` is
+  "Show transparency" (Ctrl+Alt+T). `shadows` is the view
   of `AURORA_DEBUG_SHADOWS`; `ao` shows the ambient occlusion of the screen
   alone, light grey where nothing is occluded (everywhere when the effect is
   off); `check_lights` and `check_probes` are the checks of
   `AURORA_LIGHT_TILES=check` and `AURORA_PROBE_WALK=check`, asked while the
   viewer runs. One view at a time replaces the image (glow, shadows or
-  ambient occlusion). `hitboxes` is O10, the avatars' hitboxes of the
-  Legacy Viewer's Avatar Hitboxes. Boxes follow the scene's draw distance,
-  use the colour of each avatar's minimap dot and keep the reported facing
-  and hover-free position. Pan across the screen edge to check that visible
-  edge segments remain. A wall should hide only the part of the box behind
-  it (`AURORA_LABEL_OCCLUSION=0` draws the boxes over the scene).
-  `lod` (Preferences › Debug › Detail
-  levels) labels the objects around the pointer with the level they are
-  drawn at (0 to 3), the one their distance asks for when it is another,
-  and the distance and radius it comes from, the numbers of Firestorm's
-  Develop › Render Metadata › LOD Info: green at the finest level, orange
-  below it, red while the geometry of the level asked for is not shown.
+  ambient occlusion).
 - **`AURORA_DEMO_EEP_PARCEL=1|parcel|default|stale`**: EEP replies replayed
   as the grid sends them (`demo_eep.rs`) — a region day at dusk then,
   0.4 s later, the agent's parcel with no day (`1`: dusk
@@ -7058,11 +7045,10 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | `AURORA_DEMO_PEOPLE_FILTER=<text>` | Initial name filter for a People demo scenario |
 | `AURORA_DEMO_ANTI_SPAM=1\|off\|global\|text\|burst` | Synthetic offer, script prompt and sound floods with Protections controls; `burst` many sources at once, one grouped notice |
 | `AURORA_DEMO_RLVA=enabled` | Scripted restrictions, listed in Preferences > RLVa |
-| `AURORA_DEMO_RLVA=selftest` | Runs the RLVa self-test (Dev Toolbox T1), both phases, against the demo's simulated region |
+| `AURORA_DEMO_RLVA=selftest` | Runs the RLVa self-test, both phases, against the demo's simulated region |
 | `AURORA_DEMO_OPTIONS=<page>[/<tab>][:<what>]` | Opens preferences on a page, search, modified settings, open cogs, the system font list, reset, or a graphics preset dialog/list |
 | `AURORA_DEMO_CACHE_MOVE=<folder>` | At frame 600, that folder chosen as the cache's: the "cache will be moved" notice and the pending folder in Preferences; that scripted choice is never saved |
 | `AURORA_DEMO_SHADER_NOTICE=compiling` or `loading` | The demo shows the shader notice all the time: beside the Graphics title of Preferences, else as a spinner in the navigation bar |
-| `AURORA_DEMO_TOOLBOX=1`, `edit` or `<target>:<tool>` | Opens the Dev Toolbox (Customize, or a target and a tool pressed) |
 | `AURORA_DEMO_VOICE_PREFS=<modes>` | Voice preference overrides for offline comparisons |
 | `AURORA_DEMO_COLORBLIND=protan\|deutan\|tritan\|mono[:strength]` | Colour blindness of this run (Preferences › Accessibility), never saved |
 | `AURORA_DEMO_CONTRAST=1\|0` | High contrast palette on or off for this run (Preferences › Accessibility), never saved |
@@ -7435,8 +7421,8 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
   `run-autopilot-always` turns Always run on at 715, runs to a point from
   720 and gets @alwaysrun at 730: Always run goes off, the run to the point
   goes on, so the `SetAlwaysRun` sent at 730 stays true.
-  `selftest` runs the RLVa self-test of the Dev Toolbox (T1,
-  [docs/DEV_TOOLBOX.md](DEV_TOOLBOX.md#the-rlva-self-test)): its
+  `selftest` runs the RLVa self-test
+  ([RLVA.md](RLVA.md#the-rlva-self-test)): its
   confirmation dialog opens at frame 300 with the in-world cases ticked and
   is answered at frame 420 (capture it at 360). It is the one start that no
   human pressed, in demo mode only. Both phases run against the demo's
@@ -8825,20 +8811,6 @@ Viewer's upload window.
   Combine with `AURORA_DEMO_VOICE=speaking|cycle` and `AURORA_PROFILE=1` for
   matched visual/performance comparisons, or `AURORA_DEMO_CALL=group` to
   check that hiding world indicators leaves the call's controls intact.
-- **`AURORA_DEMO_TOOLBOX`**: `1` opens the Dev Toolbox (Advanced › Dev
-  Toolbox, Ctrl+Alt+D); `edit` opens it in Customize (grips, "+ Add a
-  tool"); `<target>:<tool>` chooses the target (0 nearest avatar, 1
-  selection, 2 under the cursor, 3 my avatar) and presses the tool once the world shows
-  (frame 600), its text in "Send a diagnostic": `0:J1` for the worn items of
-  the avatar within 3 m (with `AURORA_DEMO_POS=134.5,128`,
-  `AURORA_DEMO_CROWD=4`, `AURORA_DEMO_ANIMESH=1`), `0:J4` for the system
-  configuration, `0:N3` for the loads, `0:J9` for the skeleton of the
-  animesh the nearest avatar wears (with the same position, crowd and
-  `AURORA_DEMO_ANIMESH=1`; its text also goes to the log after `demo dev
-  toolbox J9:`: one worn animesh on point 6, 5 joint overrides from mesh
-  `d0d0a111-…0100`, the demo animation playing). Prefer J1 to J2 in automated runs:
-  J2 copies to the clipboard of the PC. Capture after frame 1000 when names
-  are asked (3 s).
 - **`AURORA_DEMO_CACHE_MOVE=<folder>`** (#3239): at frame 600 Preferences
   open and `<folder>` is chosen as the cache's folder, as the folder dialog of
   Network and cache › Location would choose it. A modal says the cache will
@@ -8870,15 +8842,14 @@ Viewer's upload window.
   (`0` Graphics, `1` Layout, `2` Appearance, `3` Chat, `4` Mouse and
   keyboard, `5` Appearance › Colours, `6` Network and cache, `7` Sound and
   voice, `8` Shortcuts, `10` Camera, `11` Commands, `12` Privacy, `13`
-  Aurora, `14` Accessibility); `9`, the former Debug page, opens the Dev
-  Toolbox instead. Shortcuts (`shortcuts`, or `8`) opens on Movement:
+  Aurora, `14` Accessibility). Shortcuts (`shortcuts`, or `8`) opens on Movement:
   Fly/Land's Home key reads Home in English and Japanese and Début in
   French (#3415). There is no separate demo for that label. `<what>`:
   - `altgr` on `shortcuts`: at frame 600, captures AltGr + F9 and AltGr +
-    Shift + F9 in the Dev Toolbox's two slots, dispatches each through the
+    Shift + F9 in Debug Settings' two slots, dispatches each through the
     real shortcut handler and restores the demo's saved bindings. Both
     `demo altgr shortcuts` log lines must say `captured=true opened=true`;
-    the toolbox stays open, the shortcut page shows its ordinary binding.
+    Debug Settings stays open, the shortcut page shows its ordinary binding.
   - `proxy` on `network`: reveals the Proxy group, scrolled to its voice
     switch, with its rows open: the
     HTTP proxy, the SOCKS 5 proxy and its authentication, the other HTTP
@@ -12147,7 +12118,7 @@ objects asked for and never received, the packets lost, the local ids taken
 from another object, the camera last told to the region against ours, the
 avatars whose appearance never came; one
 line per avatar, nearest first, and one per object that came. An avatar
-that completes after 10 s has a line too. J2 writes the report at once.
+that completes after 10 s has a line too.
 
 **`AURORA_WORN_COMPLETE=0`** — the avatars left without what they wear are
 not completed, to compare (`app/worn_complete.rs`). Otherwise, once avatars
@@ -13748,8 +13719,6 @@ What the inventory must show with these scenarios:
 | `AURORA_CLICK_PICK=wait` or `check` | Depth under a click read by waiting for the GPU, or checked |
 | `AURORA_HOVER_LEGACY=1` or `ab` | Search for the object under the cursor as before the classes and the triangle hierarchies |
 | `AURORA_STILL_CHECK=1` | What changes when the image should be still |
-| `AURORA_SCULPT_WATCH=<avatar UUID>` | Logs changed attachment geometry and sculpt-map states for one avatar |
-| `AURORA_DEMO_DESCRIBE=<frame>[,clipboard]` | Opens the Dev Toolbox and presses J1 (J2) at that frame |
 | `AURORA_DEBUG_GLOW=1` | Glow diagnostics |
 | `AURORA_GLOW_SKIP=<mask>` | Removes a family of faces from the glow |
 | `AURORA_MEDIA_DEBUG=1` | Media diagnostics |
@@ -13862,8 +13831,7 @@ What the inventory must show with these scenarios:
 | `AURORA_ST_GUARDS=0` | The stochastic transparency's tests for a NaN left out of the alpha passes and of the resolve's samples, to measure what they cost; development builds only |
 | `AURORA_SHADER_PRUNE=off`, `paths`, `alt` or `alt:all` | The scene's shader modules given to the drivers with the code that cannot run, as before `shader_prune.rs`; or without the code of the compiled-out paths only, the folded sets of `AURORA_PIPELINE_FOLD` made from the generic module; or those sets with and without a fragment module of their own, five seconds each; or everything against nothing, the folded sets with their own module against the generic pipelines of the plain shaders: same image, to measure what the removal gives |
 | `AURORA_ALT_SECONDS=<n>` | How long each half of the alternations of `AURORA_PIPELINE_FOLD`, `AURORA_PIPELINE_FOLD_MORE`, `AURORA_SHADER_PRUNE`, `AURORA_RT_SUN_MORE_PASS` and `AURORA_RT_GLASS` lasts (five seconds by default), to leave the seconds that follow a change out of a measure |
-| `AURORA_SHADER_RELOAD=1` or `watch` | The scene and water shaders read from the source checkout from the start; `watch`: reloaded each time one is saved (Dev Toolbox T2 reloads them on demand); development builds only |
-| `AURORA_DEMO_SHADER_RELOAD=<frame>` | The demo presses T2 (shader reload) at that frame |
+| `AURORA_SHADER_RELOAD=1` or `watch` | The scene and water shaders read from the source checkout from the start; `watch`: reloaded each time one is saved ; development builds only |
 | `AURORA_MESH_CPU=portable\|sse41\|avx\|avx2` | Limit the instruction set used by Quasar mesh kernels |
 | `AURORA_VERTEX_BATCHES=0\|p18\|four\|1` | Select mesh vertex preparation for comparison |
 | `AURORA_MESH_ORDER=adaptive\|baseline\|asset` | Choose the Quasar sorter, Meshoptimizer, or the asset order |
@@ -14343,15 +14311,14 @@ What the inventory must show with these scenarios:
   order). A level built from other geometry than its last build is built
   in full, and a level here is made again when its faces change.
 
-- **Shader reload: `AURORA_SHADER_RELOAD=1|watch`, Dev Toolbox T2,
-  `AURORA_DEMO_SHADER_RELOAD=<frame>`** (`aurora-render/src/shader_reload.rs`;
-  development builds only, `dev`, `ci`, `debugging`: a published build has
-  neither the tool nor the variable). To test a WGSL change while logged in,
+- **Shader reload: `AURORA_SHADER_RELOAD=1|watch`** (`aurora-render/src/shader_reload.rs`;
+  development builds only, `dev`, `ci`, `debugging`: a published build does not
+  read the variable). To test a WGSL change while logged in,
   without a restart: edit the file in the checkout the viewer was built
   from (the one `cargo run` started it from, else the first checkout above
-  the executable, else the working directory's), then press **T2** (or run with
+  the executable, else the working directory's), with
   `AURORA_SHADER_RELOAD=watch`, which reloads within half a second of a
-  save). With `1` or `watch` the files
+  save. With `1` or `watch` the files
   are read from the checkout from the start, unchecked; otherwise the build's
   copy stays until a reload validates. The renderer reads `common.wgsl`,
   `shadow_plane.wgsl`, `water_spectrum.wgsl`, `object.wgsl`, `env.wgsl`, `water_sim.wgsl`,
@@ -14373,12 +14340,10 @@ What the inventory must show with these scenarios:
   shaders (clouds, SSR, post…) keep their baked copy, the soft shadows'
   mask too: test an edit of `shadow_plane.wgsl` with `AURORA_SOFT_SHADOWS=0`. Do not commit a
   shader edited only for a test: Cargo bakes the checkout at the next
-  build. Demo check: build, tint the sky in `fs_sky` of `env.wgsl`, run the
-  built executable (not `cargo run`, which would bake the edit) with
-  `AURORA_DEMO=1 AURORA_DEMO_SHADER_RELOAD=800
-  AURORA_CAPTURE_FRAMES=600,1100`: the sky is tinted in the second capture
-  only; break `object.wgsl` too and the second capture keeps the first's
-  look, with the error in chat.
+  build. Demo check: build, run the built executable (not `cargo run`, which
+  would bake the edit) with `AURORA_DEMO=1 AURORA_SHADER_RELOAD=watch`, tint
+  the sky in `fs_sky` of `env.wgsl` and save: the sky takes the tint; break
+  `object.wgsl` and the look stays, with the error in chat.
 - **`AURORA_DEMO_VIEWER_STATS=1`** (`aurora_net::viewer_stats`,
   `app/viewer_stats.rs`): on the grid the session posts Linden Lab's viewer
   statistics to the region's `ViewerStats` capability once the agent has
@@ -14605,7 +14570,7 @@ during the reading.
   for themselves instead of once a frame. The picture is the same. `alt`:
   the old way one second in three, `xmode=old` / `xmode=new` at the end of the
   `perf summary` lines; it follows those lines, so it needs the profile on
-  (`AURORA_PROFILE=1`, or Dev Toolbox P6): never on, `alt` keeps the new
+  (`AURORA_PROFILE=1`): never on, `alt` keeps the new
   way; turned off, it keeps the way of its last second, old or new.
   Compare `u_maps`, `u_people`, `u_tags` and
   `u_chat` with the mini-map, People and Conversations open: the walk
@@ -17377,29 +17342,6 @@ during the reading.
   of detail, size, distance, movement announced by the simulator
   (`scene/still_check.rs`). In demo as on the grid.
 
-**`AURORA_SCULPT_WATCH=<avatar UUID>`** samples only that avatar's attachment
-tree every 500 ms and emits `sculpt watch:` lines when its state changes.
-It records object/map identifiers, raw sculpt parameters, path/profile bytes,
-expected/requested/bound geometry, CPU map dimensions and texture streaming
-state. This distinguishes ordinary-prim classification, a null/missing map,
-and geometry left bound while a sculpt waits. It changes no object, rendering
-setting or asset request. No names, locations, texture pixels or service URLs
-are added to these lines. In normal mode the human connects and positions the
-camera; the diagnostic is disabled unless explicitly configured.
-
-**`AURORA_DEMO_DESCRIBE=<frame>[,clipboard]`** opens the Dev Toolbox and
-presses J1 "Debug to log" at that frame (`clipboard`: J2 "Debug to
-clipboard", which also copies and logs `dev toolbox: J2 copied (N lines)`). The lines
-follow at once in demo, or after 3 s when names of worn items were asked:
-`describe:` (scope), `attachments of …` per avatar within 10 m, `attachment
-'<name>' <root id> point …` per attachment (prims with no face drawn, faces
-left out for a texture-entry alpha of 0 or without triangles), and for the
-avatars within 3 m, or the selected linkset, one `prim …` line per prim with
-every face: drawn (`[fi tex … rgba … legacy / glTF alpha mode, cutoff …
-tex alpha … -> Pass]`) or `left out` with its reason. To check a change of
-these lines, stand the demo avatar near the crowd (`AURORA_DEMO_POS`) and
-grep the session log for `prim ` and `left out`.
-
 **`AURORA_GPU_VALIDATION=1`** loads the Khronos validation layer
 (`VK_LAYER_KHRONOS_validation`, from the Vulkan SDK or the system's
 validation layers package) with wgpu's own checks, and the layer's
@@ -18262,7 +18204,7 @@ Wind-driven sea (`:sea`): the camera looks from the dunes over the lagoon, and a
 
 `:sea-kelp` looks along a bed of kelp on the lagoon's floor from under the water: 25 flexible blades some 4.7 m down, half with the wind sensitivity at 0 (the Legacy Viewer's default). Under the water a flexible prim takes the water's motion instead of the air's wind (`scene/flexible.rs` `FlexiWater`): the swell's surge, back and forth under each crest and trough, fading with the depth as the swell's orbital motion does (all the way to the bed in the shallows), with a little buoyancy so the blades stand up rather than droop; all of them sway, whatever their wind sensitivity. Compare with `AURORA_FLEXI_WATER=0`: the blades droop and stand still (no wind) or lean with the air's wind. On the grid, check kelp, seaweed and hair under the water, and a flexible prim half out of the water (its part above keeps the air's wind).
 
-With `AURORA_DEMO_WATER_SHADERS=1`, an offline viewer loads common/spectrum, scene object/environment, water simulation, swept-wake and caustics WGSL from the source checkout the viewer was built in (the one `cargo run` started it from, else the first checkout above the executable; never the working directory's) when pipelines are created, and names it in the log (`demo water shaders: WGSL from …`); an executable outside its checkout keeps the baked shaders. Restart the demo after editing shaders, or reload them in place with Dev Toolbox T2 (development builds, `AURORA_SHADER_RELOAD` in the rendering table); no build is needed for each visual comparison. This switch is ignored without `AURORA_DEMO`; normal viewers and final acceptance runs use baked shaders. Missing source files fall back to the baked version.
+With `AURORA_DEMO_WATER_SHADERS=1`, an offline viewer loads common/spectrum, scene object/environment, water simulation, swept-wake and caustics WGSL from the source checkout the viewer was built in (the one `cargo run` started it from, else the first checkout above the executable; never the working directory's) when pipelines are created, and names it in the log (`demo water shaders: WGSL from …`); an executable outside its checkout keeps the baked shaders. Restart the demo after editing shaders, or reload them in place with `AURORA_SHADER_RELOAD` (development builds, in the rendering table); no build is needed for each visual comparison. This switch is ignored without `AURORA_DEMO`; normal viewers and final acceptance runs use baked shaders. Missing source files fall back to the baked version.
 
 Water contact checks: foam must have continuous torn edges without a regular dotted pore pattern, including close views and low quality. Static terrain must not acquire object-contact foam. Walking/running and surface swimming must leave a visible short wake and modest bow spray even with a pose without foot downstrokes. Individual shallow downstrokes add droplets; deeply submerged bodies/limbs create no spray through the surface. Only the head releases air while immersed and moving/entering, at most one packet every 1.25 seconds: two small bubbles at low quality, three at medium, four at high/ultra. The water underside must show the exterior crossbar and sky through a wave-distorted window, with submerged-scene reflection toward grazing angles. Moving a target farther along the same ray after its exit into air must not add underwater fog. Idle avatars emit none. Ripples can remain active with spray and bubbles disabled; switching particle effects must not change displacement. The GPU packs particle emitters separately from particle-free events and honours the shared particle budget.
 

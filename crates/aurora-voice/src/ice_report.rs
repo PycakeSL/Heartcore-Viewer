@@ -22,8 +22,7 @@
 //! check got through.
 //!
 //! Addresses are never written, only their kind (`IPv4 private`,
-//! `IPv6 global`…): the warning is meant to be copied with the Dev Toolbox
-//! (J3) and pasted on an issue.
+//! `IPv6 global`…): the warning is meant to be pasted in a report.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;

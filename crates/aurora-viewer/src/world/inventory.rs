@@ -856,12 +856,6 @@ impl Inventory {
         }
     }
 
-    /// Links' originals unreadable after their attempts, not answered gone
-    /// (Dev Toolbox N4); the confirmed-gone ones are counted apart.
-    pub fn unreadable_items(&self) -> usize {
-        self.item_failures.keys().filter(|id| self.read_exhausted(id)).count()
-    }
-
     /// A broken link's original: confirmed gone, and not received since.
     pub fn broken(&self, id: &Uuid) -> bool {
         self.missing_items.contains(id) && !self.items.contains_key(id)

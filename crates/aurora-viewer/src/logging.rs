@@ -143,122 +143,6 @@ fn redact(line: &str) -> std::borrow::Cow<'_, str> {
     out.into()
 }
 
-thread_local! {
-    /// What this thread logs while a capture runs (`capture`).
-    static CAPTURE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
-}
-
-/// Run `f` and return, besides its result, the lines it logged on this
-/// thread without their timestamp and target (the diagnostic copied to the
-/// clipboard, scene/describe.rs). env_logger writes in the calling thread.
-pub fn capture<R>(f: impl FnOnce() -> R) -> (R, String) {
-    CAPTURE.with(|c| *c.borrow_mut() = Some(String::new()));
-    let result = f();
-    let text = CAPTURE.with(|c| c.borrow_mut().take()).unwrap_or_default();
-    (result, strip_headers(&text))
-}
-
-/// Log lines without env_logger's header
-/// ("[2026-10-20T12:00:00.000Z INFO  aurora_viewer::scene] text").
-fn strip_headers(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for line in text.lines() {
-        let line = match line.strip_prefix('[').and_then(|l| l.split_once("] ")) {
-            Some((_, rest)) => rest,
-            None => line,
-        };
-        out.push_str(line);
-        out.push('\n');
-    }
-    out
-}
-
-/// A line the Dev Toolbox keeps in memory: J3 and L3 show the last warnings,
-/// J5 the recent output of a diagnostic, without reading the log file.
-#[derive(Debug, Clone)]
-pub struct Recent {
-    pub at: std::time::Instant,
-    /// "HH:MM:SS" of the record's header (UTC, as in the log).
-    pub clock: String,
-    pub level: log::Level,
-    pub text: String,
-}
-
-const WARNINGS_KEPT: usize = 200;
-const TOOL_LINES_KEPT: usize = 600;
-
-/// The diagnostics whose output J5 copies, by the start of their lines.
-pub const TOOL_PREFIXES: &[(&str, &str)] = &[
-    ("P3", "slow sync:"),
-    ("P4", "still check:"),
-    ("P5", "sync check:"),
-    ("P6", "perf summary:"),
-    ("P6", "net summary:"),
-    ("O9", "sculpt watch:"),
-    ("M1", "media objects:"),
-];
-
-static WARNINGS: std::sync::Mutex<std::collections::VecDeque<Recent>> = std::sync::Mutex::new(std::collections::VecDeque::new());
-static TOOL_LINES: std::sync::Mutex<std::collections::VecDeque<(&'static str, Recent)>> =
-    std::sync::Mutex::new(std::collections::VecDeque::new());
-
-/// The header of a record: (clock, level, the message after the header).
-fn parse_record(text: &str) -> Option<(&str, log::Level, &str)> {
-    let rest = text.strip_prefix('[')?;
-    let (header, message) = rest.split_once("] ")?;
-    let mut parts = header.split_whitespace();
-    let stamp = parts.next()?;
-    let level = parts.next()?.parse().ok()?;
-    let clock = stamp.split_once('T').map_or(stamp, |(_, t)| t.get(..8).unwrap_or(t));
-    Some((clock, level, message.trim_end()))
-}
-
-/// Keep what the Dev Toolbox shows from one record.
-fn remember(text: &str) {
-    let Some((clock, level, message)) = parse_record(text) else {
-        return;
-    };
-    let recent = || Recent {
-        at: std::time::Instant::now(),
-        clock: clock.to_owned(),
-        level,
-        text: message.to_owned(),
-    };
-    if level <= log::Level::Warn
-        && let Ok(mut ring) = WARNINGS.lock()
-    {
-        if ring.len() == WARNINGS_KEPT {
-            ring.pop_front();
-        }
-        ring.push_back(recent());
-    }
-    if let Some((tool, _)) = TOOL_PREFIXES.iter().find(|(_, prefix)| message.starts_with(prefix))
-        && let Ok(mut ring) = TOOL_LINES.lock()
-    {
-        if ring.len() == TOOL_LINES_KEPT {
-            ring.pop_front();
-        }
-        ring.push_back((tool, recent()));
-    }
-}
-
-/// The last `n` warnings and errors, the oldest first.
-pub fn recent_warnings(n: usize) -> Vec<Recent> {
-    WARNINGS
-        .lock()
-        .map(|ring| ring.iter().skip(ring.len().saturating_sub(n)).cloned().collect())
-        .unwrap_or_default()
-}
-
-/// The lines the diagnostics of [`TOOL_PREFIXES`] wrote in the last `since`.
-pub fn tool_lines(since: std::time::Duration) -> Vec<(&'static str, Recent)> {
-    let now = std::time::Instant::now();
-    TOOL_LINES
-        .lock()
-        .map(|ring| ring.iter().filter(|(_, r)| now.duration_since(r.at) <= since).cloned().collect())
-        .unwrap_or_default()
-}
-
 /// Where the writer thread puts the lines: a log file or the console.
 trait LogSink: Send {
     fn put(&mut self, bytes: &[u8]);
@@ -533,12 +417,6 @@ impl Write for Tee {
             return Ok(buf.len());
         }
         let text = redact(&text);
-        CAPTURE.with(|c| {
-            if let Some(s) = c.borrow_mut().as_mut() {
-                s.push_str(&text);
-            }
-        });
-        remember(&text);
         match self {
             Self::Queued(queue) => queue.push(text.into_owned()),
             Self::Direct(sinks) => {
@@ -749,7 +627,7 @@ mod tests {
         assert!(!super::duplicate_voice_write("[ERROR webrtc::peer_connection::driver] read failed"));
     }
 
-    use super::{KEEP_FOR, KEEP_NEWEST, LogSink, Queue, dropped_line, is_viewer_log, parse_record, prune_choice, redact, strip_headers};
+    use super::{KEEP_FOR, KEEP_NEWEST, LogSink, Queue, dropped_line, is_viewer_log, prune_choice, redact};
     use std::sync::mpsc::{Receiver, Sender, channel};
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
@@ -1003,22 +881,6 @@ mod tests {
         let per = |d: Duration| d.as_nanos() / LINES as u128;
         println!("per line: direct {} ns, queued {} ns", per(direct), per(queued));
         let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn record_headers_give_clock_and_level() {
-        let (clock, level, message) =
-            parse_record("[2026-10-20T02:34:46.538Z WARN  aurora_viewer::scene::textures] texture memory: pressure\n").unwrap();
-        assert_eq!(clock, "02:34:46");
-        assert_eq!(level, log::Level::Warn);
-        assert_eq!(message, "texture memory: pressure");
-        assert!(parse_record("  continuation line").is_none());
-    }
-
-    #[test]
-    fn captured_lines_lose_their_header() {
-        let text = "[2026-10-20T12:00:00.000Z INFO  aurora_viewer::scene::describe] attachment '?' point 40\n  prim [0 tex] x\n";
-        assert_eq!(strip_headers(text), "attachment '?' point 40\n  prim [0 tex] x\n");
     }
 
     #[test]

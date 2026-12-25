@@ -2998,8 +2998,8 @@ mod tests {
     fn viewer_support_folders_stay_above_system_folders_with_every_sort() {
         let (mut inv, _) = fixture();
         let root = inv.root;
-        folder(&mut inv, 30, root, -1, "#Heartcore");
-        folder(&mut inv, 31, root, -1, "#Firestorm");
+        folder(&mut inv, 30, root, -1, "#Firestorm");
+        folder(&mut inv, 31, root, -1, "#Heartcore");
         folder(&mut inv, 32, root, -1, "#RLV");
         for by_date in [false, true] {
             for system_first in [false, true] {

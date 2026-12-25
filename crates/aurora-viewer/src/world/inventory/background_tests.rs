@@ -1287,7 +1287,7 @@ fn a_loaded_walk_sweeps_again_only_after_a_change() {
 }
 
 /// The lost-items request is sent once a session, as findLostItems is; one
-/// never answered is given up, shown in N4, and sent again only at the next
+/// never answered is given up, and sent again only at the next
 /// region's capabilities.
 #[test]
 fn an_unanswered_lost_items_request_is_given_up_until_the_next_region() {
@@ -1298,10 +1298,10 @@ fn an_unanswered_lost_items_request_is_given_up_until_the_next_region() {
     let start = Instant::now();
     let first = fetch.pump_at(&mut inv, AGENT, start);
     assert!(matches!(first[..], [NetCommand::FetchInventoryOrphans { .. }]));
-    assert!(fetch.report(&inv, start).contains("lost items: asked, waiting"));
+    assert!(fetch.orphans_pending.is_some(), "asked, waiting");
     let later = start + READ_DEADLINE;
     assert!(fetch.pump_at(&mut inv, AGENT, later).is_empty(), "given up, not asked again");
-    assert!(fetch.report(&inv, later).contains("asked again at the next region change"));
+    assert!(fetch.orphans_failed);
     fetch.resume(&inv);
     assert!(
         fetch
@@ -1335,22 +1335,4 @@ fn a_read_tree_is_walked_in_one_step_per_folder() {
         "nothing to read"
     );
     assert!(fetch.queue.is_empty(), "{} steps left after one pump", fetch.queue.len());
-}
-
-/// N4 counts a folder over the server's limit on its own line, never as
-/// reading or unread while the walk is idle.
-#[test]
-fn n4_counts_an_over_limit_folder_only_as_over_the_limit() {
-    let tree = [(10, 1, -1), (11, 1, -1)];
-    let mut inv = skeleton(&tree);
-    inv.folders.values_mut().for_each(|f| f.state = FetchState::Fetched);
-    if let Some(f) = inv.folders.get_mut(&id(11)) {
-        f.state = FetchState::Fetching;
-    }
-    inv.too_big.insert(id(11));
-    let report = BackgroundFetch::default().report(&inv, Instant::now());
-    assert!(
-        report.contains("folders: 3 known, 2 read, 0 reading, 0 failed, 0 not read yet, 1 over the server's limit"),
-        "{report}"
-    );
 }

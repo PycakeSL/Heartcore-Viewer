@@ -613,7 +613,7 @@ impl Default for FrameProfile {
 impl FrameProfile {
     pub fn new(enabled: bool) -> Self {
         // the named steps follow the summaries; a profile turned off and on
-        // again (Dev Toolbox P6) starts without the steps of the frames in
+        // again starts without the steps of the frames in
         // between
         COLLECTING.store(enabled, std::sync::atomic::Ordering::Relaxed);
         STEPS.with_borrow_mut(Vec::clear);
@@ -1338,8 +1338,7 @@ fn profiling() -> bool {
 }
 
 /// Whether the named steps are collected (`step`): while a frame profile
-/// logs its summaries, from AURORA_PROFILE or turned on later (Dev
-/// Toolbox P6), so that a summary's `steps:` is never empty for want of
+/// logs its summaries, from AURORA_PROFILE or turned on later, so that a summary's `steps:` is never empty for want of
 /// collecting them.
 static COLLECTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 

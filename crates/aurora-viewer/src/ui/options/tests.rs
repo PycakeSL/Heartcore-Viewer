@@ -994,7 +994,7 @@ fn every_page_names_its_tabs() {
     }
     // the numbers of the former pages still open a page (the docs' demos)
     assert_eq!(Page::parse("0"), Some((Page::Graphics, 0)));
-    assert_eq!(Page::parse("9"), None, "the former Debug page is the Dev Toolbox");
+    assert_eq!(Page::parse("9"), None, "the former Debug page");
     assert_eq!(
         Page::Graphics.tabs()[5..],
         [

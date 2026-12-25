@@ -1,7 +1,7 @@
 //! Development builds only (`dev`, `ci`, `debugging`): the renderer's WGSL
 //! read again from the source checkout while the viewer runs, so a shader
-//! change is seen without a restart and a new login (Dev Toolbox T2,
-//! `AURORA_SHADER_RELOAD`, docs/TESTING.md).
+//! change is seen without a restart and a new login
+//! (`AURORA_SHADER_RELOAD`, docs/TESTING.md).
 //!
 //! A request ([`request`]) is taken by every backend at its next frame
 //! (`Backend::poll_shader_reload`): on its pipeline worker it reads the

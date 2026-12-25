@@ -756,8 +756,8 @@ pub struct World {
     /// The worn objects each avatar's last AvatarAppearance listed, kept
     /// even when the message itself is dropped (stale, no parameters): the
     /// Legacy Viewer fills mSimAttachments in parseAppearanceMessage, before
-    /// those checks. Read by the Dev Toolbox's J2 (world/worn_listed.rs) and
-    /// the worn objects cache (world/avatar_cache).
+    /// those checks. Read by world/worn_listed.rs and the worn
+    /// objects cache (world/avatar_cache).
     listed_worn: HashMap<Uuid, Vec<(Uuid, u8)>>,
     appearance_counter: u64,
     /// Bakes the scene swapped in, by avatar (`refresh_bakes`).
@@ -2125,11 +2125,6 @@ impl World {
         let commands = self.inventory_background.pump(&mut self.inventory, self.agent_id);
         self.inventory.set_background_idle(self.inventory_background.is_idle());
         commands
-    }
-
-    /// The background inventory walk's state (Dev Toolbox N4).
-    pub fn inventory_loading_report(&self) -> String {
-        self.inventory_background.report(&self.inventory, std::time::Instant::now())
     }
 
     /// Persist the fetched inventory (next login skips unchanged folders).
