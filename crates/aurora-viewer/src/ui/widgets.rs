@@ -1923,10 +1923,10 @@ impl<'a> Floater<'a> {
 /// menu and row of the interface has a closure of its own: when
 /// `Floater::show` was generic over it, the compiler made one copy of its
 /// 1,300 lines (and of the egui code under it) per window, about 7 % of
-/// the viewer crate's code before optimisation (TASKS.md, task
-/// `compile-cost`). The helper keeps a small generic shell that hands this
-/// closure to its `dyn` body, which calls it at most once; `out` holds
-/// what the caller's closure returned, `None` when it was not called.
+/// the viewer crate's code before optimisation. The helper keeps a small
+/// generic shell that hands this closure to its `dyn` body, which calls it
+/// at most once; `out` holds what the caller's closure returned, `None` when
+/// it was not called.
 pub(crate) fn dyn_body<'a, R>(body: impl FnOnce(&mut egui::Ui) -> R + 'a, out: &'a mut Option<R>) -> impl FnMut(&mut egui::Ui) + 'a {
     let mut body = Some(body);
     move |ui| {

@@ -919,10 +919,6 @@ pub struct App {
     loading_frac: f32,
     loading_target: f32,
     frame_count: u64,
-    /// AURORA_DEMO_INVENTORY=ime, AURORA_DEMO_CHAT_INPUT=os-ime: frames whose
-    /// output told the input method to drop its composition, since the start
-    /// (scripts/test-ime-linux.py).
-    demo_ime_interrupts: u64,
     demo_rlva_frame: Option<u64>,
     /// Whether RLVa runs: from the first login until the viewer quits
     /// (world/rlva/switch.rs).
@@ -2347,7 +2343,6 @@ impl App {
             loading_frac: 0.0,
             loading_target: 0.0,
             frame_count: 0,
-            demo_ime_interrupts: 0,
             demo_rlva_frame: None,
             rlva_switch: Default::default(),
             rlva_minimap: Default::default(),
@@ -11050,21 +11045,6 @@ impl App {
         {
             self.chat_ui.conv_focus_request = true;
         }
-        // AURORA_DEMO_CHAT_INPUT=os-ime (scripts/test-ime-linux.py): what the
-        // system's input method put in the empty field, once a second
-        if self.demo
-            && self.frame_count >= 700
-            && self.frame_count.is_multiple_of(60)
-            && std::env::var("AURORA_DEMO_CHAT_INPUT").is_ok_and(|mode| mode == "os-ime")
-        {
-            let field = egui::Id::unique(("conv_input", self.chat_ui.selected));
-            let focused = self.egui_ctx.memory(|m| m.has_focus(field));
-            log::info!(
-                "demo chat os-ime: frame={}, text={:?}, field_focus={focused}",
-                self.frame_count,
-                self.chat_ui.draft_mut(self.chat_ui.selected)
-            );
-        }
         // AURORA_DEMO_SPELLING=menu|replace: the chat bar takes the keyboard,
         // its caret at the end
         if self.demo
@@ -13586,30 +13566,6 @@ impl App {
         ui::chat::previews::clipboard_update(&ctx, &mut full.platform_output);
         self.inventory_ui.clipboard_output(&full.platform_output.commands);
         self.thumbnail_clipboard_output(&full.platform_output.commands, || gfx.egui_state.clipboard_text());
-        // AURORA_DEMO_INVENTORY=ime, AURORA_DEMO_CHAT_INPUT=os-ime: what the
-        // viewer asks of the system's input method (scripts/test-ime-linux.py).
-        // A drop of the composition lasts one frame: every one is counted, and
-        // the count is logged once a second with this frame's request.
-        if self.demo
-            && (std::env::var("AURORA_DEMO_INVENTORY").is_ok_and(|mode| matches!(mode.as_str(), "ime" | "aurora-ime"))
-                || std::env::var("AURORA_DEMO_CHAT_INPUT").is_ok_and(|mode| mode == "os-ime"))
-        {
-            let ime = match &full.platform_output.ime {
-                None => "off",
-                Some(ime) if ime.should_interrupt_composition => "interrupt",
-                Some(_) => "on",
-            };
-            if ime == "interrupt" {
-                self.demo_ime_interrupts += 1;
-            }
-            if self.frame_count >= 700 && self.frame_count.is_multiple_of(60) {
-                log::info!(
-                    "demo ime output: frame={}, ime={ime}, interrupts={}",
-                    self.frame_count,
-                    self.demo_ime_interrupts
-                );
-            }
-        }
         // interface sounds of the widgets; the sounds are SL assets, loaded
         // once logged in
         let in_world_view = matches!(self.screen, Screen::World);
@@ -24843,7 +24799,7 @@ impl ApplicationHandler for App {
                 self.panels.chat = true;
                 let text = if mode == "long" {
                     "A long paragraph with café and emoji 🙂 that wraps within the chat field.\n".repeat(12)
-                } else if matches!(mode.as_str(), "ime" | "os-ime") {
+                } else if mode == "ime" {
                     String::new()
                 } else {
                     "First paragraph with café 🙂\n\nSecond paragraph\nCtrl+Shift+Enter adds a new line".into()
