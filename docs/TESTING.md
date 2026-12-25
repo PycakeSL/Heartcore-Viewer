@@ -6278,7 +6278,9 @@ where Customize interface is gone. A row that can never be chosen (a type the
 block cannot take) is not listed, and locked, the settings are hidden while
 Customize interface stays. Customizing a locked interface only pauses the
 lock: Lock interface stays ticked and the editor's header says the interface
-locks again when the window closes. Bug version copying and bell
+locks again when the window closes. The interface is locked by default, in a
+new profile and once in an earlier one; these scenarios start unlocked unless
+their name says `locked`. Bug version copying and bell
 DND must only run when chosen. `contexts-icons-inventory` opens the Edit button
 window at frame 450 (name, icon, shortcut, display with Inherited first),
 clicks its icon at frame 500 and filters the icon picker beside the window to

@@ -59,7 +59,6 @@ owned-land-contributions = 向群組貢獻的土地
 owned-land-contribution = { $area } 平方米
 toolbar-title = 工具列按鈕
 toolbar-remove = 移除此按鈕
-toolbar-locked-bars = 鎖定工具列
 toolbar-help-modes = 按鈕的顯示方式如圖所示，或者僅顯示為圖示，具體取決於每個工具列的設定。
 toolbar-search = 尋找指令（{ $count }）
 toolbar-in-dock = 在停靠區

@@ -59,7 +59,6 @@ owned-land-contribution = { $area } m²
 toolbar-title = Customize interface
 toolbar-remove = Remove button
 toolbar-interface-lock = Lock interface
-toolbar-locked-bars = Lock the bars
 toolbar-help-modes = Choose icons, labels, both or the bar default for each button. Drag entries inside the Heartcore menu to rearrange it.
 toolbar-search = Filter commands ({ $count })
 toolbar-in-dock = In the dock

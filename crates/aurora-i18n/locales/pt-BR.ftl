@@ -58,7 +58,6 @@ owned-land-contributions = Contribuições de terras para grupos
 owned-land-contribution = { $area } m²
 toolbar-title = Botões da barra de ferramentas
 toolbar-remove = Remover este botão
-toolbar-locked-bars = Travar as barras
 toolbar-help-modes = Os botões aparecem como mostrado aqui, ou apenas como ícones, dependendo das configurações de cada barra.
 toolbar-search = Encontre um comando ({ $count })
 toolbar-in-dock = No dock

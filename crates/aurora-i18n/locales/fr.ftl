@@ -59,7 +59,6 @@ owned-land-contribution = { $area } m²
 toolbar-title = Boutons et menus
 toolbar-remove = Retirer ce bouton
 toolbar-interface-lock = Verrouiller l’interface
-toolbar-locked-bars = Verrouiller les barres
 toolbar-help-modes = Choisissez une icône, un libellé, les deux ou le défaut de la barre pour chaque bouton. Glissez les options dans le menu Heartcore pour le réorganiser.
 toolbar-search = Chercher une commande ({ $count })
 toolbar-in-dock = Dans le dock

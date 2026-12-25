@@ -2152,7 +2152,7 @@ pub(crate) fn max_texture_resolution_choice(v: u32) -> u32 {
         .unwrap_or(MAX_TEXTURE_RESOLUTIONS[0])
 }
 
-const SETTINGS_VERSION: u32 = 58;
+const SETTINGS_VERSION: u32 = 59;
 
 /// The world render percentage that draws at the display's logical
 /// resolution, as the Legacy Viewer does on a Mac with RenderHiDPI 0: 50 on
@@ -3780,6 +3780,14 @@ impl Settings {
             // former empty slot; the user's own shortcuts stay
             self.keybinds.add_second_huds_key();
         }
+        if self.settings_version < 59 {
+            // the interface is locked by default (the human's request,
+            // 2026-12-25): every earlier file wrote the former "off", which
+            // cannot be told from a choice, so it locks once
+            for toolbar in self.toolbar.iter_mut().chain(self.legacy_toolbars.values_mut()) {
+                toolbar.locked = true;
+            }
+        }
         if !self.audio.mic_gain.is_finite() {
             self.audio.mic_gain = 1.0;
         }
@@ -4040,7 +4048,7 @@ impl Settings {
             // a profile with no bars of its own starts on the modular
             // interface: its notice has nothing to announce
             self.interface_notice_seen |= earlier.is_none();
-            self.toolbar = Some(earlier.unwrap_or_default());
+            self.toolbar = Some(earlier.unwrap_or_else(crate::ui::toolbar::ToolbarSettings::first));
             changed = true;
         }
         if let Some(toolbar) = &mut self.toolbar {

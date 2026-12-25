@@ -58,7 +58,6 @@ owned-land-contributions = Внески землі групам
 owned-land-contribution = { $area } м²
 toolbar-title = Кнопки панелі інструментів
 toolbar-remove = Вилучити цю кнопку
-toolbar-locked-bars = Закріпити панелі
 toolbar-help-modes = Кнопки мають такий вигляд, як тут, або показуються лише значками — залежно від налаштувань кожної панелі.
 toolbar-search = Знайти команду ({ $count })
 toolbar-in-dock = У доку

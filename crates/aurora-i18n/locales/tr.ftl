@@ -57,7 +57,6 @@ owned-land-contributions = Gruplara arazi katkıları
 owned-land-contribution = { $area } m²
 toolbar-title = Araç çubuğu düğmeleri
 toolbar-remove = Bu düğmeyi kaldır
-toolbar-locked-bars = Çubukları kilitle
 toolbar-help-modes = Düğmeler, her çubuğun ayarlarına göre burada gösterildiği gibi ya da yalnızca simge olarak görünür.
 toolbar-search = Bir komutu bul ({ $count })
 toolbar-in-dock = Rıhtımda

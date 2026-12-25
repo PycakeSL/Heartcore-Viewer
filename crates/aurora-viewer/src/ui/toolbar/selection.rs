@@ -98,7 +98,7 @@ impl View {
         let current = profile::snapshot(toolbar, layout);
         self.inferred = Preset::ALL
             .into_iter()
-            .find(|preset| Selection::builtin(*preset, layout).baseline == current);
+            .find(|preset| Selection::builtin(*preset, layout).baseline.same_bars(&current));
         self.input = Some(toolbar.clone());
         self.skin_buttons = toolbar.buttons(layout).to_vec();
         self.snapshot = Some(current);
@@ -110,7 +110,9 @@ impl View {
 
     pub fn dirty(&self, selected: Option<&Selection>) -> bool {
         match selected {
-            Some(selection) => selection.source == Source::Custom || self.snapshot.as_ref() != Some(&selection.baseline),
+            Some(selection) => {
+                selection.source == Source::Custom || !self.snapshot.as_ref().is_some_and(|now| now.same_bars(&selection.baseline))
+            }
             None => self.inferred.is_none(),
         }
     }
@@ -142,6 +144,11 @@ mod tests {
             assert_eq!(restored.toolbar_selection.as_ref(), Some(&selection));
             view.refresh(&original, &layout);
             assert!(!view.dirty(Some(&selection)), "reverting clears unsaved state");
+            let mut locked = original.clone();
+            locked.locked = !locked.locked;
+            view.refresh(&locked, &layout);
+            assert!(!view.dirty(Some(&selection)), "the lock is no change of an interface");
+            assert_eq!(view.source(None), Some(Source::Builtin(preset)), "nor hides which one it is");
         }
     }
 

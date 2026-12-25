@@ -57,7 +57,6 @@ owned-land-contributions = Взносы в земельные лимиты гр�
 owned-land-contribution = { $area } м²
 toolbar-title = Кнопки панелей
 toolbar-remove = Убрать эту кнопку
-toolbar-locked-bars = Закрепить панели
 toolbar-help-modes = В зависимости от настроек панели кнопки отображаются как здесь или только значками.
 toolbar-search = Поиск команды ({ $count })
 toolbar-in-dock = В доке

@@ -57,7 +57,6 @@ owned-land-contributions = Landbeiträge an Gruppen
 owned-land-contribution = { $area } m²
 toolbar-title = Schaltflächen in der Symbolleiste
 toolbar-remove = Diese Schaltfläche entfernen
-toolbar-locked-bars = Leisten sperren
 toolbar-help-modes = Abhängig von den Einstellungen der einzelnen Leisten werden die Schaltflächen wie hier gezeigt oder nur als Symbole angezeigt.
 toolbar-search = Einen Befehl finden ({ $count })
 toolbar-in-dock = Im Dock

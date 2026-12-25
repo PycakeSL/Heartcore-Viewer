@@ -59,7 +59,6 @@ owned-land-contribution = { $area }㎡
 toolbar-title = ボタンとメニュー
 toolbar-remove = このボタンを削除
 toolbar-interface-lock = インターフェースをロック
-toolbar-locked-bars = バーをロック
 toolbar-help-modes = 各ボタンをアイコン、テキスト、両方、バーの既定から選べます。Heartcoreメニュー内の項目もドラッグして並べ替えられます。
 toolbar-search = コマンドを検索（{ $count }）
 toolbar-in-dock = ドック内

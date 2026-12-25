@@ -58,7 +58,6 @@ owned-land-total = 合计：{ $actual } 平方米 · { $billable } 平方米 计
 owned-land-contributions = 向群组贡献的土地
 owned-land-contribution = { $area } 平方米
 toolbar-remove = 移除此按钮
-toolbar-locked-bars = 锁定工具栏
 toolbar-search = 查找命令（{ $count }）
 toolbar-in-dock = 在停靠区
 toolbar-in-left = 在左侧工具栏

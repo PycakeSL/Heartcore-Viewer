@@ -29,6 +29,10 @@ pub const FILE: &str = "interface.json";
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Account {
     toolbar: ToolbarSettings,
+    /// Written since the interface is locked by default: a file without it
+    /// locks once (`read`), and the user's own choice stays afterwards.
+    #[serde(default)]
+    locked_once: bool,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "selection::or_none")]
     selection: Option<Selection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -40,6 +44,7 @@ impl Account {
     fn current(s: &Settings) -> Option<Self> {
         Some(Account {
             toolbar: s.toolbar.clone()?,
+            locked_once: true,
             selection: s.toolbar_selection.clone(),
             previous: s.toolbar_previous.clone(),
         })
@@ -76,6 +81,8 @@ fn read(path: &Path) -> Result<Option<Account>, String> {
         Ok(bytes) => serde_json::from_slice::<Account>(&bytes)
             .map(|mut account| {
                 account.toolbar.sanitize();
+                account.toolbar.locked |= !account.locked_once;
+                account.locked_once = true;
                 Some(account)
             })
             .map_err(|e| e.to_string()),
@@ -293,6 +300,27 @@ mod tests {
         assert_eq!(chosen(&s), Some(Uuid::from_u128(1)));
         s.select_interface_account(second_file);
         assert_eq!(chosen(&s), Some(Uuid::from_u128(2)));
+    }
+
+    /// The interface is locked by default: the file of an account from
+    /// before that locks once, and unlocking it stays.
+    #[test]
+    fn an_earlier_account_locks_its_interface_once() {
+        let file = scratch().join(FILE);
+        let mut s = Settings::default();
+        choose(&mut s, Uuid::from_u128(1), "Studio", Preset::Photographer);
+        let mut old = serde_json::to_value(Account::current(&s).unwrap()).unwrap();
+        old.as_object_mut().unwrap().remove("locked_once");
+        assert_eq!(old["toolbar"]["locked"], false);
+        std::fs::write(&file, serde_json::to_vec(&old).unwrap()).unwrap();
+        s.select_interface_account(file.clone());
+        assert!(s.toolbar.as_ref().unwrap().locked, "locked once");
+        s.toolbar.as_mut().unwrap().locked = false;
+        s.release_interface_account();
+        flush();
+        s.toolbar.as_mut().unwrap().locked = true;
+        s.select_interface_account(file);
+        assert!(!s.toolbar.as_ref().unwrap().locked, "the user's choice stays");
     }
 
     #[test]

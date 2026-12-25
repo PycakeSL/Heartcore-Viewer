@@ -199,6 +199,9 @@ pub struct ToolbarSettings {
     /// The bottom toolbar. None follows the skin; Some([]) deliberately
     /// keeps an empty toolbar.
     pub buttons: Option<Vec<ToolButton>>,
+    /// "Lock interface": a drag moves no button. A new profile starts locked
+    /// (`ToolbarSettings::first`), and an older one locks once
+    /// (`Settings::migrated`, `settings::interface_account`).
     pub locked: bool,
     /// The quick import bar's block got its buttons, once (`drawers::ensure_import_bar`).
     pub import_bar_filled: bool,
@@ -263,6 +266,15 @@ pub struct ToolbarSettings {
 }
 
 impl ToolbarSettings {
+    /// The bars of a profile that has none yet: the defaults, locked (the
+    /// human's request, 2026-12-25).
+    pub fn first() -> Self {
+        Self {
+            locked: true,
+            ..Default::default()
+        }
+    }
+
     pub fn compose_chat(&mut self, layout: &Layout) -> bool {
         if self.chat_composed {
             return false;

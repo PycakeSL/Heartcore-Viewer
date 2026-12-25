@@ -17194,7 +17194,7 @@ impl App {
             return;
         }
         let layout = self.dock_layout.of(&self.skin.layout, self.settings.chat_bar.hides()).clone();
-        let toolbar = self.settings.toolbar.get_or_insert_default();
+        let toolbar = self.settings.toolbar.get_or_insert_with(ui::toolbar::ToolbarSettings::first);
         let mut buttons = toolbar.buttons(&layout).to_vec();
         let has = buttons.iter().any(|b| b.command == "favorites");
         if access == FavoritesAccess::Dock && !has {
@@ -19240,7 +19240,7 @@ impl App {
                 self.chat_ui.has_open_ims = !self.world.social.ims.is_empty();
                 self.toolbar_ui.has_open_ims = self.chat_ui.has_open_ims;
                 let mut toolbar_migrated = self.settings.migrate_toolbar(self.world.agent_id);
-                let current_toolbar = self.settings.toolbar.get_or_insert_default();
+                let current_toolbar = self.settings.toolbar.get_or_insert_with(ui::toolbar::ToolbarSettings::first);
                 toolbar_migrated |= current_toolbar.compose_top();
                 let mut demo_toolbar = None;
                 // AURORA_DEMO_TOOLBAR=custom|side|labels|right: the mockup's
@@ -19248,6 +19248,8 @@ impl App {
                 if self.demo && std::env::var_os("AURORA_DEMO_TOOLBAR").is_some() {
                     let layout = self.dock_layout.of(layout, autohide_chat_bar);
                     let mut t = self.settings.toolbar.clone().unwrap_or_default();
+                    // (the scenarios move buttons)
+                    t.locked = false;
                     ui::toolbar::demo_settings(&mut t, layout);
                     t.compose_top();
                     demo_toolbar = Some(t);
@@ -19256,7 +19258,8 @@ impl App {
                 // bars of the run's own
                 if self.demo && toolbar_items::demo() {
                     let layout = self.dock_layout.of(layout, autohide_chat_bar);
-                    let base = self.settings.toolbar.clone().unwrap_or_default();
+                    let mut base = self.settings.toolbar.clone().unwrap_or_default();
+                    base.locked = false;
                     if let Some(t) = toolbar_items::demo_toolbar(&ctx, &self.world.inventory, &base, layout) {
                         demo_toolbar = Some(t);
                     }
@@ -19315,7 +19318,7 @@ impl App {
                 let history_keys = self.media.focus.is_none() && !self.web_has_focus();
                 let toolbar_settings = match demo_toolbar.as_mut() {
                     Some(t) => t,
-                    None => self.settings.toolbar.get_or_insert_default(),
+                    None => self.settings.toolbar.get_or_insert_with(ui::toolbar::ToolbarSettings::first),
                 };
                 // the dock leaves the Conversations button out of its default
                 let bar_layout = self.dock_layout.of(layout, autohide_chat_bar);

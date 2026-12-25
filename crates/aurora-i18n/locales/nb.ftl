@@ -58,7 +58,6 @@ owned-land-contributions = Landbidrag til grupper
 owned-land-contribution = { $area } m²
 toolbar-title = Verktøylinjeknapper
 toolbar-remove = Fjern denne knappen
-toolbar-locked-bars = Lås linjene
 toolbar-help-modes = Knappene vises slik de vises her, eller bare som ikoner, avhengig av innstillingene for hver linje.
 toolbar-search = Finn en kommando ({ $count })
 toolbar-in-dock = I dokken

@@ -1067,10 +1067,9 @@ fn toolbar_shared_empty_layout_wins_over_legacy_accounts_and_defaults_follow_the
 
     let mut missing: crate::settings::Settings = serde_json::from_str("{}").expect("missing settings");
     assert!(missing.migrate_toolbar(account));
-    assert_eq!(
-        missing.toolbar.as_ref().expect("common defaults").buttons(&layout()),
-        layout().toolbar
-    );
+    let first = missing.toolbar.as_ref().expect("common defaults");
+    assert_eq!(first.buttons(&layout()), layout().toolbar);
+    assert!(first.locked, "a new profile's interface is locked");
 }
 
 #[test]

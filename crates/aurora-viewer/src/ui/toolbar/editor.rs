@@ -437,7 +437,7 @@ impl ToolbarUi {
                     }
                 });
                 let mut locked = ToolbarUi::lock_shown(ui.ctx(), settings.locked);
-                if widgets::checkbox(ui, p, &mut locked, aurora_i18n::tr!("toolbar-locked-bars")).changed() {
+                if widgets::checkbox(ui, p, &mut locked, aurora_i18n::tr!("toolbar-interface-lock")).changed() {
                     self.pending = Some(Edit::Lock);
                 }
                 if ui

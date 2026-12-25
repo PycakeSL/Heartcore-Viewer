@@ -57,7 +57,6 @@ owned-land-contributions = Terreno donato ai gruppi
 owned-land-contribution = { $area } m²
 toolbar-title = Pulsanti della barra
 toolbar-remove = Rimuovi questo pulsante
-toolbar-locked-bars = Blocca le barre
 toolbar-help-modes = I pulsanti appaiono come qui, oppure solo come icone, secondo le impostazioni di ciascuna barra.
 toolbar-search = Trova un comando ({ $count })
 toolbar-in-dock = Nel dock

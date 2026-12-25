@@ -83,6 +83,19 @@ pub(crate) struct Profile {
     pub toolbar: ToolbarSettings,
 }
 
+impl Profile {
+    /// The same bars, whatever the interface lock, which belongs to no
+    /// interface (`drawers::keep_interface_choices`).
+    pub fn same_bars(&self, other: &Self) -> bool {
+        if self.toolbar.locked == other.toolbar.locked {
+            return self == other;
+        }
+        let mut other = other.clone();
+        other.toolbar.locked = self.toolbar.locked;
+        *self == other
+    }
+}
+
 fn invalid() -> String {
     aurora_i18n::tr!("toolbar-notecard-invalid").into()
 }

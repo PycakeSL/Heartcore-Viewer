@@ -57,7 +57,6 @@ owned-land-contributions = Wkłady ziemi dla grup
 owned-land-contribution = { $area } m²
 toolbar-title = Przyciski paska narzędzi
 toolbar-remove = Usuń ten przycisk
-toolbar-locked-bars = Zablokuj paski
 toolbar-help-modes = Przyciski są wyświetlane tak jak tutaj lub tylko jako ikony, zależnie od ustawień danego paska.
 toolbar-search = Znajdź polecenie ({ $count })
 toolbar-in-dock = W doku
