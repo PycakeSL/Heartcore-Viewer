@@ -163,7 +163,9 @@ protocol, unchanged.
   folded parent folders. A link's own label does not create that marker.
   Node/subtree attachthis/detachthis locks and same-issuer exceptions follow
   shared links and folded folders; inventory mutation checks prevent moves,
-  copies, renames or deletion from invalidating folder locks.
+  copies, renames or deletion from invalidating folder locks. Appearance's
+  Rename and Delete of an outfit follow the same folder locks, in the menu
+  and again as the request is sent.
 - Forced wear: attach/over/all/allover, detach/all/me, remattach, remoutfit,
   through the native COF planner. Shared-folder queries: getinv, getinvworn,
   findfolder/s, getpath/new; attachment and outfit presence/name queries.
