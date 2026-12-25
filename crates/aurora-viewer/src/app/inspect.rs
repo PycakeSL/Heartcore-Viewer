@@ -21,7 +21,7 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! "Inspect Objects" (ui/inspect.rs): which prims the window lists
+//! "Inspect Objects" (ui/inspect/): which prims the window lists
 //! and where their figures come from — the ObjectProperties the simulator
 //! sends for selected prims, the scene for geometry and textures. Follows
 //! LLFloaterInspect::onOpen / refresh (indra/newview/llfloaterinspect.cpp).

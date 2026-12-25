@@ -26,8 +26,7 @@
 //! - Windows' notification identity (`system_notify.rs`);
 //! - the credential store's entries, deleted without being read: the cache
 //!   key (`cache_key.rs`), each saved login's password hash and
-//!   second-factor authorization (`credentials.rs`), the crash reports'
-//!   GitHub authorization (`crash/github.rs`).
+//!   second-factor authorization (`credentials.rs`).
 //!
 //! The folders stay: the running viewer uses them, and deleting a folder
 //! after the exit would need a process outliving the viewer, deleting

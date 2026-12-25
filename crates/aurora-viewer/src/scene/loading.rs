@@ -305,7 +305,7 @@ struct State {
     shown: f32,
     /// When each part was last complete (the `shown after` log line).
     timeline: Timeline,
-    /// A copy of an avatar already loaded (the animation editor's mirror):
+    /// A copy of an avatar already loaded (the AO's preview):
     /// shown once its parts are there, with no settling delay.
     copy: bool,
 }

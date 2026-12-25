@@ -219,7 +219,7 @@ impl std::ops::BitAnd for ShaderPaths {
 }
 
 /// How long a path no frame used stays compiled: a feature that comes and
-/// goes (a mirror in view, the fog under a roof) does not compile the
+/// goes (a mirror in view) does not compile the
 /// pipelines again each time, and a feature switched off for a moment in
 /// Preferences comes back at once.
 const HOLD: Duration = Duration::from_secs(15);

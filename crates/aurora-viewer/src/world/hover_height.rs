@@ -80,14 +80,14 @@ pub enum Posture {
     /// Sitting on the ground.
     OnGround,
     /// Crouched on the ground, in place or crouch-walking: the down key held
-    /// (or latched by the crouch toggle) while not flying, swimming or seated.
+    /// (or latched by the crouch toggle) while not flying or seated.
     Crouching,
 }
 
 /// Whether our avatar is crouched, for its crouching height: the controls
 /// last sent held the down key (in place, crouch-walking, or latched by the
-/// crouch toggle) while it walks on the ground. Flying, swimming and walking
-/// on water descend or dive with that key instead; in the air (falling,
+/// crouch toggle) while it walks on the ground. Flying
+/// descends with that key instead; in the air (falling,
 /// jumping: the region's own animations on us) the region does not crouch
 /// us; and a script that took CONTROL_DOWN without passing it on (LLAgent's
 /// isControlGrabbed) keeps the avatar from crouching.

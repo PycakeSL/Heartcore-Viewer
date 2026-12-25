@@ -11,8 +11,8 @@
 //! one to the other every six seconds. `wall`: the states of `voice`, the
 //! wall in front of the two on the left, and two boxes with the same
 //! floating text, one behind the wall: what the scene hides has no label
-//! (ui/label_cover.rs). `foliage`: the same with cut-out leaves in the
-//! wall's place, the plates seen through them (label_depth.rs: they must
+//! (aurora-render label_depth.rs). `foliage`: the same with cut-out leaves in the
+//! wall's place, the plates seen through them (they must
 //! not shimmer under temporal anti-aliasing).
 
 use super::{HANDLE, IDLE_ANIM, floor_at, prim, shape, te};

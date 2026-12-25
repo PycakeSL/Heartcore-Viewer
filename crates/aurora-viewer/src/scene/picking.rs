@@ -3798,7 +3798,7 @@ pub(crate) mod tests {
 
         set_media(&mut world, true);
         assert_eq!(targets(&world, &mut scene), Some(back), "plain alpha-zero media panel");
-        // Beacon and poser checks still see the panel itself.
+        // Beacon checks still see the panel itself.
         assert_eq!(scene.hud_pick(&world, cursor, false).unwrap().0, front);
 
         // A scripted button behind the invisible media panel takes hover and press.

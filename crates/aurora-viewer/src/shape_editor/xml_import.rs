@@ -22,8 +22,7 @@
 //! reported and the rest still applies. Textures in the file are ignored, as
 //! there. The weights only change the unsaved draft: Save keeps them.
 //!
-//! The native dialog, the bounded read and the parse run on a worker thread,
-//! like the outfit JSON import (`ui/appearance/json.rs`).
+//! The native dialog, the bounded read and the parse run on a worker thread.
 use super::Draft;
 use crate::scene::shape::ShapeParams;
 use std::{

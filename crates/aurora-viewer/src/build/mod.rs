@@ -270,7 +270,7 @@ pub struct BuildSettings {
     /// Its distance off the surface (metres, into it when negative).
     pub place_offset: f32,
     /// Aurora: a hologram while the move handles drag the selection (the
-    /// selection itself, or where it began); Preferences › Aurora. Off by
+    /// selection itself, or where it began); Preferences › Build. Off by
     /// default: a move looks as the Legacy Viewer's.
     pub move_hologram: MoveHologram,
     /// RotationStep (degrees) outside the snap ring.

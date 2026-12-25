@@ -132,9 +132,7 @@ protocol, unchanged.
   standtp records the pre-sit location of a sit asked while it is held, by
   hand or forced, and returns only after a successful sit followed by a
   stand; a ground sit records none.
-  A landmark dropped in the world opens no portal where the teleport by that
-  landmark is refused (tplm, or unsit while seated); crossing a portal is a
-  teleport to a location, refused under tploc. The Teleport Home menu entries
+  The Teleport Home menu entries
   are greyed under either tplm or tploc; the Home buttons and the teleport
   itself give way only under both.
 - Actions: buy, pay, rez; linkset touchall/world/attach/attachself/attachother,

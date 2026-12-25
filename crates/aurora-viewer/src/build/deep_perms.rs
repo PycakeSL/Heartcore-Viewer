@@ -48,8 +48,7 @@
 //! one-level change of their item, as without the option.
 //!
 //! Every stage is confirmed by what the simulator sends back (the new
-//! object, its properties, the listings, ScriptRunningReply), with the stage
-//! skeleton of the replacement job (`replace/transaction.rs`). A failure
+//! object, its properties, the listings, ScriptRunningReply). A failure
 //! after a rez deletes that copy and leaves its original untouched; a
 //! refused or lost rez stops the whole job.
 

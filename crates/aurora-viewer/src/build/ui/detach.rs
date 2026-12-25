@@ -9,8 +9,7 @@
 //! The detached windows close with the build window and come back with it
 //! when editing starts again, each where the user left it: which ones are
 //! shown is a build setting, their rects live in the window layout
-//! (`ui_layout.ron`) like every floater's. The Legacy window style keeps
-//! its own panels and has none of this.
+//! (`ui_layout.ron`) like every floater's.
 
 use super::{Env, INSPECTOR_ID, common, compact, layout};
 use crate::build::layout::Block;

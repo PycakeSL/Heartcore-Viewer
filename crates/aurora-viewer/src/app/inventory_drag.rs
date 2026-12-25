@@ -1264,7 +1264,7 @@ mod tests {
     }
 
     /// Over our HUD an item goes into the contents; an object needs Ctrl and
-    /// never rezzes, and a portal has no place there.
+    /// never rezzes.
     #[test]
     fn our_hud_takes_contents_and_is_no_support_to_rez() {
         use crate::ui::context::flags::{OBJECT_MODIFY, OBJECT_YOU_OWNER};

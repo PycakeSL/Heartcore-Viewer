@@ -182,7 +182,7 @@ mod tests {
     }
 
     /// #6989 with a window outside: both windows' images time out for ten
-    /// minutes (one line each 10 s, aurora-render outside.rs `NoImages`),
+    /// minutes (one line each 10 s, aurora-render surface_image.rs `NoImages`),
     /// the window outside holds the render thread every 2 s and the network
     /// times out now and then. The viewer's own window has its line among the
     /// last ones, told apart by its module.

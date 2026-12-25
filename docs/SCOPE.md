@@ -28,11 +28,11 @@ drops its changes to them.
 |---|---|
 | Second camera window | the main camera, its presets and the flycam stay |
 | Director | the camera track, scenes and recording tools |
-| Aurora Weather | its rain, snow, fog, thunder, debris and northern lights; region environments (EEP) stay, and so do the waves and the wind on the sea (Sea window). The renderer's shaders for them are still in `aurora-render`, never switched on: taking them out touches the shared environment shader and is worth a change of its own |
+| Aurora Weather | its rain, snow, fog, thunder, debris and northern lights; region environments (EEP) stay, and so do the waves and the wind on the sea (Sea window). Its shaders and passes are gone from `aurora-render` too |
 | VR view | the headset renderer and its settings |
 | Stream title window | parcel music stays, with its title in the music controls |
 | Address bar | the place's name stays in the status bar, whose menu has a field to teleport by region name or link |
-| Portals | landmarks and teleports stay; the portal clipping of the avatar shaders is still there, never switched on |
+| Portals | landmarks and teleports stay |
 | Vehicle instruments and menu | vehicles themselves work as in any viewer |
 | IK Edit and poser | animations, AO and pose stands stay |
 | Avatar studio | the ordinary appearance and shape windows stay |
@@ -70,6 +70,8 @@ drops its changes to them.
 | Windows outside the viewer | a window dragged or sent out of the viewer's into one of the system; a conversation still detaches into its own window inside |
 | The second style of each window | Firestorm's version of the windows Aurora had redrawn (bars, inventory, chat lines, notifications, profiles, groups, search, places, land, region, map, build, controls…) and the Preferences › Aurora page that chose; the other settings of that page moved to the pages they belong to |
 | "Windows stop at the screen edges" | windows slide partly off the left, right and bottom, as in Firestorm |
+| Game Controls | the mapping of a gamepad's buttons and sticks sent to the scripts (GameControlData); the joystick and gamepad page that moves the avatar and the camera stays |
+| Guided object replacement | the build window's step-by-step swap of an object for another |
 | Film recording | the Director's recorder, its sound and the ffmpeg download |
 | Badge of the Aurora team | the list of its avatars; Linden Lab's mark stays, it tells real employees from the others |
 | Toolbar buttons that did nothing yet | Flickr, Primfeed, Discord, Phototools' camera |
@@ -96,11 +98,12 @@ Present today, and not needed by everyone. The human decides.
 
 | Feature | Why it could go |
 |---|---|
-| Gaming mode | pauses the picture while a game runs |
-| 360° photos | the plain snapshot is enough for many |
-| Link previews | contact outside services |
 | Immersive mode, immersive sound | |
-| Interface editor | the toolbar can be arranged without it |
-| Destination guide, avatar welcome pack | Second Life web pages |
 | Developer toolbox | useful to debug Heartcore itself |
-| Omnifilter, avatar cache tools | rarely opened |
+| Avatar cache tools | rarely opened |
+
+Offered for removal in December 2026 and kept: gaming mode, 360° photos, link
+previews, the toolbar editor, the destination guide, the avatar welcome pack,
+Omnifilter, Markdown notecards, the zoom of each HUD, L$ received and spent,
+Marketplace listings, favorite wearables, the sound and animation explorers,
+and the 3D object stage of Inspect and Area Search.

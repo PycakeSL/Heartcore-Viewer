@@ -192,14 +192,6 @@ pub fn seed_interface(inv: &mut Inventory, owner: Uuid, mode: &str) -> Uuid {
     let id = seed(inv, owner);
     let mut catalog = inventory::Catalog::default();
     catalog.refresh(inv);
-    if mode == "interface-swim-missing"
-        && let Some(state) = catalog.selected(id).and_then(|s| s.states.get(&State::Floating))
-        && let Ok(change) = inventory::remove(inv, state.folder)
-    {
-        let _ = crate::world::inventory::actions::demo_mutate(inv, owner, change);
-        catalog.invalidate();
-        catalog.refresh(inv);
-    }
     let original = inv
         .items
         .values()

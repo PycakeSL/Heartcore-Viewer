@@ -755,7 +755,7 @@ fn counted(busy: Busy, work: impl FnOnce() + Send + 'static) -> impl FnOnce() + 
 
 /// Run `work` on a job's thread; None when it panics. The panic hook
 /// (logging.rs) has already logged the panic with its backtrace, as for the
-/// other panics the viewer survives (settings/saver.rs): the caller turns
+/// other panics the viewer survives: the caller turns
 /// None into its asset's failure result. Costs nothing measurable when
 /// nothing panics (no allocation, one call frame).
 pub fn caught<T>(work: impl FnOnce() -> T) -> Option<T> {

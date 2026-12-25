@@ -11,7 +11,7 @@
 
 //! Volumetric clouds in the offline demo
 //! (`AURORA_DEMO_CLOUDS=fair|broken|stratocumulus|overcast`): the setting
-//! Preferences › Aurora › Clouds is turned on, and the region answers its
+//! Preferences › Graphics › clouds is turned on, and the region answers its
 //! ExtEnvironment with a one-key day whose sky is fixed: the sun high in the
 //! south-east, the Legacy Viewer's haze and cloud colours, and a cover that
 //! gives the preset's cloud type (aurora-render `clouds.rs`: the type follows

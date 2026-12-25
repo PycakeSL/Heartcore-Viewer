@@ -12,9 +12,8 @@
 //! The analytic two-segment solver: a joint pair reaches a target with a
 //! shaped end-local contact point. Like LLJointSolverRP3::solve
 //! (indra/llcharacter/lljointsolverrp3.cpp), it uses segment lengths and a
-//! pole plane. The IK goals of the editors (`scene::ik::body`) and the
-//! native foot placement (`scene::anim::legacy_grounding`) solve through it;
-//! nothing is sent to the simulator.
+//! pole plane. The native foot placement (`scene::anim::grounding`) solves
+//! through it; nothing is sent to the simulator.
 
 use glam::{Quat, Vec3};
 

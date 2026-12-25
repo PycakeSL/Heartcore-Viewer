@@ -283,8 +283,7 @@ pub mod neon_room;
 /// (AURORA_DEMO_NIGHT_SKY).
 #[path = "demo_night_sky.rs"]
 pub mod night_sky;
-/// The notification center's mockup scenario, in either style
-/// (AURORA_DEMO_NOTIFS).
+/// The notification center's mockup scenario (AURORA_DEMO_NOTIFS).
 #[path = "demo_notifs.rs"]
 pub mod notifs;
 /// What objects say in the nearby chat among residents, as compact rows or

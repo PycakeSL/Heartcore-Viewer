@@ -28,8 +28,7 @@
 //! export of the whole appearance (`world::appearance_xml`), and the file
 //! never carries a texture, joint or mesh id, whatever the rights.
 //!
-//! The native dialog and the write run on a worker thread, like the outfit
-//! JSON export (`ui/appearance/json.rs`); the text is built on the click,
+//! The native dialog and the write run on a worker thread; the text is built on the click,
 //! a few hundred short lines.
 use super::Draft;
 use crate::scene::shape::ShapeParams;

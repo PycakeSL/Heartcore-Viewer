@@ -10,7 +10,7 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! The rez effect (Preferences › Aurora, "Rez effect"): nothing shows grey
+//! The rez effect: nothing shows grey
 //! while it loads. A face whose texture has not come (its slot still points
 //! at the grey placeholder) is drawn as a glowing grid by the shader itself
 //! (`rez_still_grey` in object.wgsl), near or far, from its first frame, and

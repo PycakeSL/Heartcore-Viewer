@@ -1,7 +1,6 @@
 //! An event queue of the viewer's own on winit's Wayland connection, for
-//! what winit does not ask the compositor for the viewer: a window outside
-//! brought in front (outside/activation.rs), the frame callbacks that
-//! tell whether the main window is drawn (window_hidden.rs), and those a
+//! what winit does not ask the compositor for the viewer: the frame
+//! callbacks that tell whether the main window is drawn (window_hidden.rs), and those a
 //! Fifo present waits for (present_gate.rs).
 //!
 //! winit reads the connection; a queue only hands its objects what was
