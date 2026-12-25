@@ -2,8 +2,7 @@
 // generated or the real frame copied to the swapchain image. The generated
 // frame takes the real frame's pixel wherever the interface drew (the real
 // frame differs there from its scene before the interface: elsewhere they
-// are the same image, copied twice), as DLSS frame generation's mix does
-// (dlss_fg_mix.wgsl). The SDK blends by how much they differ
+// are the same image, copied twice). The SDK blends by how much they differ
 // (ffx_frameinterpolation_inpainting.h, CalculateStaticContentFactor),
 // which left faint interface pixels (text edges, glass, a name tag fading
 // with distance) partly generated: weaker in the generated frames than in

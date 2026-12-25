@@ -13,7 +13,7 @@ This page is the list the rules of [AGENTS.md](../AGENTS.md) refer to
 | Area | What |
 |---|---|
 | **RLVa** | everything Aurora ported from Firestorm, always on, silent in the chat, with its own button in the top bar and its own entry in the main menu |
-| **Picture** | ray tracing, DLSS, global illumination, reflections, shadows, LOD fading, volumetric clouds, water, PBR, environments (EEP) |
+| **Picture** | ray tracing, FSR (with its frame generation), global illumination, reflections, shadows, LOD fading, volumetric clouds, water, PBR, environments (EEP) |
 | **Speed** | GPU culling, texture memory management, auto-tune, impostors, frame limiter |
 | **Everyday Second Life** | chat, IM, groups, people, radar, contact sets, voice, inventory, outfits, appearance and shape, hover height, AO, gestures, notecards, search, places, map and mini-map, teleport history, parcels and region, media and parcel music, photos, profiles, money, marketplace listings |
 | **Building** | the build window with all its modes, mesh and texture upload, materials, script editor, object export |
@@ -73,7 +73,7 @@ drops its changes to them.
 | Badge of the Aurora team | the list of its avatars; Linden Lab's mark stays, it tells real employees from the others |
 | Toolbar buttons that did nothing yet | Flickr, Primfeed, Discord, Phototools' camera |
 | Aurora's update check, crash and bug reports, news feed | they belong to Aurora; the crash window stays, on this computer only |
-| Aurora's DLSS updater scripts | they build Aurora, not Heartcore; DLSS itself stays |
+| NVIDIA DLSS | with its Ray Reconstruction, frame generation, Reflex, the installer in Preferences and the setup scripts; FSR and its frame generation stay for every card, MetalFX on a Mac |
 
 ## Left as Aurora has it
 

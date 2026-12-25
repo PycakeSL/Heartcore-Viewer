@@ -206,8 +206,6 @@ pub enum Kind {
     Instances,
     MediaPlugins,
     Transcripts,
-    /// The NVIDIA DLSS files Preferences installs (a `dlss` build only).
-    Dlss,
     /// The desktop entry and icon a Linux user installed from the archive.
     MenuEntry,
     /// The viewer's own executable (its bundle on macOS).
@@ -319,7 +317,6 @@ pub fn folder_candidates(chosen_cache: &[PathBuf], transcripts: &[PathBuf]) -> V
     out.push((Kind::Instances, crate::instances::folder()));
     out.push((Kind::MediaPlugins, crate::settings::media_plugins_dir()));
     out.extend(transcripts.iter().cloned().map(|dir| (Kind::Transcripts, dir)));
-    out.extend(dlss_listed(aurora_render::dlss_folder(), aurora_render::dlss_default_folder()).map(|dir| (Kind::Dlss, dir)));
     // docs/LINUX.md, "Start the viewer": installed by the user, from the archive
     if cfg!(target_os = "linux")
         && let Some(base) = directories::BaseDirs::new()
@@ -332,26 +329,6 @@ pub fn folder_candidates(chosen_cache: &[PathBuf], transcripts: &[PathBuf]) -> V
         out.push((Kind::Viewer, viewer_location(&exe)));
     }
     out
-}
-
-/// The DLSS folder to list (`in_use`: where DLSS takes its files; `default`:
-/// the folder the viewer creates for them, None in a build without DLSS):
-/// only the default one, while DLSS uses it (with no `AURORA_DLSS_DIR`, or
-/// one naming that same folder). Another folder `AURORA_DLSS_DIR` names is
-/// the user's and may hold anything else (their home, an SDK): it is never
-/// offered for deletion, and a parent folder listed would swallow the other
-/// entries (`remaining`). The same folder is told by its spelling, or once
-/// both exist by their resolved paths (an `AURORA_DLSS_DIR` written with
-/// `..` or through a link).
-pub fn dlss_listed(in_use: Option<PathBuf>, default: Option<PathBuf>) -> Option<PathBuf> {
-    let default = default?;
-    let in_use = in_use?;
-    let same = in_use == default
-        || matches!(
-            (std::fs::canonicalize(&in_use), std::fs::canonicalize(&default)),
-            (Ok(used), Ok(made)) if used == made
-        );
-    same.then_some(default)
 }
 
 /// The interface's name of a part.
@@ -399,7 +376,6 @@ pub fn kind_label(kind: Kind) -> &'static str {
         Kind::Instances => tr!("uninstall-kind-instances"),
         Kind::MediaPlugins => tr!("uninstall-kind-media-plugins"),
         Kind::Transcripts => tr!("uninstall-kind-transcripts"),
-        Kind::Dlss => tr!("uninstall-kind-dlss"),
         Kind::MenuEntry => tr!("uninstall-kind-menu-entry"),
         Kind::Viewer => tr!("uninstall-kind-viewer"),
     }

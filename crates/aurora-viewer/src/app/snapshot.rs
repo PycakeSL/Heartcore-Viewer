@@ -273,21 +273,6 @@ pub(super) enum DrawFailure {
     Busy,
 }
 
-/// What draws a photo where the view's last frame was `drawing`: a photo is
-/// drawn at its own size (renderer.rs `fsr_upscale`), so DLSS is DLAA there,
-/// Ray Reconstruction too once refused for the photos (`rr_refused`, with
-/// DLSS still on: the frame it was refused in was FSR's, the next is not),
-/// and FSR takes MetalFX's place (`follow_metalfx`).
-fn photo_upscaler(drawing: Option<aurora_render::DlssDrawing>, rr_refused: bool) -> Option<aurora_render::DlssDrawing> {
-    use aurora_render::DlssDrawing::{Dlaa, Dlss, MetalFx, Rr};
-    match drawing {
-        _ if rr_refused => Some(Dlaa),
-        Some(Dlss | Dlaa) => Some(Dlaa),
-        Some(Rr) => Some(Rr),
-        Some(MetalFx) | None => None,
-    }
-}
-
 impl DrawFailure {
     /// As the crash report tells it.
     fn noted(self) -> crash_photo::End {
@@ -1515,16 +1500,13 @@ impl App {
         });
     }
 
-    /// What costs most in a photo, as the crash report's effect words, with
-    /// the upscaler its next step draws with.
+    /// What costs most in a photo, as the crash report's effect words: FSR
+    /// takes MetalFX's place in a photo (`follow_metalfx`).
     pub(super) fn photo_costly(&self, renderer: &Renderer) -> String {
         let drawn = (self.photo_shadow_quality(), self.photo_ambient_occlusion());
-        let dlss = self.settings.dlss && aurora_render::dlss_support() == aurora_render::DlssSupport::Ready;
-        let rr_refused = dlss && aurora_render::dlss_rr_snapshot_refused();
-        let upscaler = photo_upscaler(renderer.dlss_drawing(), rr_refused);
         // (as many samples as the card has, at most those asked)
         let msaa = format!("aa-msaa{}", self.msaa_samples(renderer));
-        super::crash_state::effects_drawn(&self.settings, drawn, upscaler)
+        super::crash_state::effects_drawn(&self.settings, drawn, false)
             .split(',')
             .map(|word| if word.starts_with("aa-msaa") { msaa.as_str() } else { word })
             .filter(|word| {
@@ -3360,17 +3342,6 @@ fn raise_dialog(_title: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_photo_is_told_with_what_draws_it_not_the_view() {
-        use aurora_render::DlssDrawing::{Dlaa, Dlss, MetalFx, Rr};
-        assert_eq!(photo_upscaler(None, false), None);
-        assert_eq!(photo_upscaler(Some(Dlss), false), Some(Dlaa));
-        assert_eq!(photo_upscaler(Some(Rr), false), Some(Rr));
-        assert_eq!(photo_upscaler(Some(Rr), true), Some(Dlaa));
-        assert_eq!(photo_upscaler(None, true), Some(Dlaa), "after the frame it was refused in");
-        assert_eq!(photo_upscaler(Some(MetalFx), false), None);
-    }
 
     #[test]
     fn the_same_message_said_again_is_a_new_one() {

@@ -12,7 +12,7 @@ viewer.
 - **RLVa first**: always on, with its own button in the top bar and its own
   menu for the restrictions, exceptions, locks and console. What is
   implemented: [docs/RLVA.md](docs/RLVA.md).
-- **The picture stays**: ray tracing, DLSS, LOD fading, GPU culling, PBR.
+- **The picture stays**: ray tracing, FSR, LOD fading, GPU culling, PBR.
 - **The rest is small**: one way to do each thing. What was kept, removed and
   why: [docs/SCOPE.md](docs/SCOPE.md).
 

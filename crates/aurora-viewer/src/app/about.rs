@@ -223,7 +223,7 @@ impl App {
                 None => vec![Row::key("about-os", "about-reading")],
             },
         });
-        let aa = aa_name(s.antialiasing, renderer.dlss_drawing());
+        let aa = aa_name(s.antialiasing, renderer.metalfx_drawing());
         sections.push(Section {
             icon: "photo-filled",
             title: "about-section-graphics",
@@ -315,16 +315,13 @@ impl App {
 /// AboutPositionRLVShowLoc, indra/newview/llappviewer.cpp: "You are in
 /// [REGION]").
 /// The anti-aliasing a frame is drawn with, for Help › About and the
-/// Dev Toolbox: the setting's, except FSR 3.1's place taken by DLSS, which
-/// the setting cannot tell from the FSR that stands in for a DLSS that
-/// failed or is still being made (`Renderer::dlss_drawing`); Apple MetalFX
-/// on a Mac likewise.
-pub(super) fn aa_name(antialiasing: u8, dlss: Option<aurora_render::DlssDrawing>) -> &'static str {
-    match (antialiasing, dlss) {
-        (7, Some(aurora_render::DlssDrawing::Dlss)) => "NVIDIA DLSS",
-        (7, Some(aurora_render::DlssDrawing::Dlaa)) => "NVIDIA DLAA",
-        (7, Some(aurora_render::DlssDrawing::Rr)) => "NVIDIA DLSS Ray Reconstruction",
-        (7, Some(aurora_render::DlssDrawing::MetalFx)) => "Apple MetalFX",
+/// Dev Toolbox: the setting's, except FSR 3.1's place taken by Apple
+/// MetalFX on a Mac, which the setting cannot tell from the FSR that stands
+/// in for a MetalFX that failed or is still being made
+/// (`Renderer::metalfx_drawing`).
+pub(super) fn aa_name(antialiasing: u8, metalfx: bool) -> &'static str {
+    match (antialiasing, metalfx) {
+        (7, true) => "Apple MetalFX",
         _ => ["none", "FXAA", "MSAA 2x", "MSAA 4x", "MSAA 8x", "TAA", "SMAA", "FSR 3.1"]
             .get(antialiasing as usize)
             .copied()

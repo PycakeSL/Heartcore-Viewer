@@ -307,7 +307,7 @@ const SAND_COLOUR: vec3<f32> = vec3<f32>(0.62, 0.49, 0.32);
 const FEATURE_NO_EMISSIVE: u32 = 1u;
 
 // frame.features.x: a temporal anti-aliasing blends the frames (TAA, FSR,
-// DLSS): a dither may change from one frame to the next, its history makes
+// MetalFX): a dither may change from one frame to the next, its history makes
 // a fade of it (object.wgsl `lod_fade_clip`)
 const FEATURE_TEMPORAL_AA: u32 = 2u;
 

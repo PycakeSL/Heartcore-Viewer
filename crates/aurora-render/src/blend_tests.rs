@@ -1675,10 +1675,9 @@ fn an_impostor_card_clears_the_motion_behind_it_and_keeps_the_normal_gpu() {
     assert_eq!(pixel[3], CARD_SURFACE, "beside the cards");
 }
 
-/// DLSS super resolution, the MetalFX upscaler and MetalFX's frame
-/// interpolation take a pixel for drawn by the prepass, and its stored
+/// The MetalFX upscaler and MetalFX's frame interpolation take a pixel for drawn by the prepass, and its stored
 /// motion for its own, a 0 included, when its normal is not 0
-/// (dlss_motion.wgsl `motion_of`): a card that cleared the motion alone, in
+/// (metalfx_motion.wgsl `motion_of`): a card that cleared the motion alone, in
 /// front of a surface, read there as a thing that moves with the camera,
 /// and tore in the frames made between two drawn ones. For them the card
 /// clears the normal too, and the pixel is moved by the camera through the
@@ -1986,10 +1985,6 @@ fn the_lighting_depth_passes_leave_out_the_lying_texels() {
             "{stage} feeds a pass that reads the face's normal"
         );
     }
-    assert!(
-        !body(&object, "fs_depth_rr_face").contains("texel_lies"),
-        "Ray Reconstruction's guides keep the face"
-    );
     let rising = body(&object, "fs_depth_occlusion");
     assert!(
         rising.contains("lying_depth(in.clip, behind_depth(vec2<i32>(in.clip.xy)), lies)"),

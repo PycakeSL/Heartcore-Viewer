@@ -4,10 +4,9 @@
 //! and later on an Apple GPU): nothing of Apple's is shipped with the
 //! viewer. It draws while the anti-aliasing is FSR and Preferences ›
 //! Graphics › Anti-aliasing is MetalFX (`RenderSettings::metalfx`;
-//! `AURORA_METALFX=1` or `0` overrides it for a run), as DLSS does on Linux
-//! and Windows (dlss.rs): FSR's render size, jitter and texture bias stay as
-//! they are. MetalFX takes DLSS's inputs, from the same pass
-//! (shaders/dlss_motion.wgsl: the motion in uv without the jitter, the
+//! `AURORA_METALFX=1` or `0` overrides it for a run): FSR's render size, jitter and texture bias stay as
+//! they are. MetalFX's inputs come from one pass
+//! (shaders/metalfx_motion.wgsl: the motion in uv without the jitter, the
 //! scene's colour made safe), and writes the image the post passes read
 //! instead of FSR's. FSR stays beside it for the display depth and for the
 //! frames MetalFX cannot draw.
@@ -15,7 +14,7 @@
 //! The scaler is made on a worker thread ([`Maker`]), FSR drawing until it
 //! is there. Its work goes into a command buffer of its own (a wgpu encoder
 //! opened through wgpu-hal's Metal backend), submitted right after the
-//! encoder its inputs were drawn in, as DLSS's is. wgpu's Metal textures are
+//! encoder its inputs were drawn in. wgpu's Metal textures are
 //! hazard-tracked, so Metal orders the scaler's reads after the passes that
 //! wrote them, and the alpha pass after its write.
 //!
@@ -67,7 +66,7 @@ pub(crate) fn motion_scale(render: (u32, u32)) -> [f32; 2] {
 }
 
 /// The jitter given to MetalFX, in render pixels: where the jitter moved the
-/// image (the renderer's `taa_jitter`, y down), as FSR and DLSS take it.
+/// image (the renderer's `taa_jitter`, y down), as FSR takes it.
 /// `AURORA_METALFX_JITTER=x|y|xy` flips the axes named, to debug it (a
 /// still scene must resolve sharp).
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -111,7 +110,7 @@ pub(crate) fn metal_usage(usage: wgpu::TextureUsages) -> usize {
 }
 
 /// What MetalFX reads, at the render size: the scene, its depth (the
-/// occlusion depth FSR and DLSS read, reverse-Z), the prepass motion and
+/// occlusion depth FSR reads, reverse-Z), the prepass motion and
 /// FSR's generated reactive mask (fsr.rs `Fsr::reactive`).
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) struct Inputs<'a> {
@@ -121,7 +120,7 @@ pub(crate) struct Inputs<'a> {
     pub reactive: &'a wgpu::Texture,
 }
 
-/// The frame's values (dlss.rs `Frame`).
+/// The frame's values.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) struct Frame {
     pub motion_reproj: [[f32; 4]; 4],
@@ -388,7 +387,7 @@ mod imp {
         depth: wgpu::Texture,
         /// FSR's generated reactive mask, given to a scaler made to read one
         reactive: Option<wgpu::Texture>,
-        /// the inputs' pass writes these two (dlss_motion.wgsl `fs_main`)
+        /// the inputs' pass writes these two (metalfx_motion.wgsl `fs_main`)
         motion: (wgpu::Texture, wgpu::TextureView),
         color: (wgpu::Texture, wgpu::TextureView),
         output: (wgpu::Texture, wgpu::TextureView),
@@ -472,8 +471,7 @@ mod imp {
             // Only MetalFX writes the output, in commands wgpu does not see,
             // so wgpu would count it unwritten and clear it before the alpha
             // pass, after MetalFX drew into it: one black frame per scaler.
-            // A clear wgpu tracks, once, marks it written (dlss.rs does the
-            // same).
+            // A clear wgpu tracks, once, marks it written.
             {
                 let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
                     label: Some("MetalFX output clear"),
@@ -496,7 +494,7 @@ mod imp {
             }
             let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("MetalFX inputs"),
-                source: wgpu::ShaderSource::Wgsl(include_str!("shaders/dlss_motion.wgsl").into()),
+                source: wgpu::ShaderSource::Wgsl(include_str!("shaders/metalfx_motion.wgsl").into()),
             });
             let pass = |label, entry_point, targets: &[Option<wgpu::ColorTargetState>]| {
                 use crate::pipeline_cache::CachedPipelines as _;

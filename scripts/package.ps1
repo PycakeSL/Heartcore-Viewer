@@ -14,11 +14,7 @@ param(
     [Parameter(Mandatory)][string]$Exe,
     [Parameter(Mandatory)][string]$Out,
     # repository whose assets go with the exe (default: this script's)
-    [string]$Source = (Split-Path $PSScriptRoot -Parent),
-    # a build with the `dlss` feature (docs/DLSS.md): its setup script goes
-    # next to the exe, where the viewer's Graphics page tells the user to
-    # run it
-    [switch]$Dlss
+    [string]$Source = (Split-Path $PSScriptRoot -Parent)
 )
 
 New-Item -ItemType Directory -Force -Path (Join-Path $Out 'assets/emoji') -ErrorAction Stop | Out-Null
@@ -54,10 +50,6 @@ Copy-Item -LiteralPath $docs -Destination $Out -ErrorAction Stop
 if (-not [IO.Path]::GetExtension($Exe) -and -not $IsMacOS) {
     Copy-Item -LiteralPath (Join-Path $Source 'packaging/linux/heartcore-viewer.desktop') -Destination $Out -ErrorAction Stop
     Copy-Item -LiteralPath (Join-Path $Source 'assets/branding/heartcore-logo.svg') -Destination (Join-Path $Out 'heartcore-viewer.svg') -ErrorAction Stop
-}
-if ($Dlss) {
-    $setup = if ([IO.Path]::GetExtension($Exe) -eq '.exe') { 'dlss-setup.ps1' } else { 'dlss-setup.sh' }
-    Copy-Item -LiteralPath (Join-Path $Source "scripts/$setup") -Destination $Out -ErrorAction Stop
 }
 $taskExePath = (Resolve-Path -LiteralPath $Exe).Path
 $taskVersion = (& $taskExePath --version --language=en | Out-String).Trim() -replace '^Heartcore Viewer ', ''

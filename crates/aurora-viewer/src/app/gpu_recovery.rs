@@ -72,10 +72,6 @@ impl App {
             return Err(super::graphics_start::demo_lacks(mode.trim())
                 .unwrap_or_else(|| aurora_render::RenderError::NoAdapter("AURORA_GPU_START_FAIL".into())));
         }
-        // DLSS frame generation and Reflex as the settings are now: on
-        // Windows, Streamline loads them with the instance or not at all
-        aurora_render::dlss_fg_at_start(self.settings.dlss_fg);
-        aurora_render::dlss_reflex_at_start(aurora_render::DlssReflex::from_index(self.settings.dlss_reflex));
         // (the device takes a second queue for frame generation's presents
         // only while it is on)
         aurora_render::set_fsr_fg_wanted(self.settings.fsr_fg);
@@ -151,8 +147,6 @@ impl App {
         );
         self.options_ui.gpu_software.clone_from(&renderer.info.software);
         self.options_ui.ray_tracing = renderer.info.ray_tracing;
-        self.options_ui.dlss = renderer.info.dlss;
-        self.options_ui.dlss_folder = renderer.info.dlss_folder.clone();
         self.options_ui.metalfx = renderer.info.metalfx;
         self.options_ui.metalfx_fg = renderer.info.metalfx_fg;
         self.options_ui.direct_present = renderer.info.direct_present;

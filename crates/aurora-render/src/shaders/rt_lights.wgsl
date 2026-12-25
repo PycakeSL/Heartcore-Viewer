@@ -140,8 +140,6 @@ struct Params {
     // `uncovered_rays`), and 16 more for the history read at its old place
     // (rt_shadows.rs `ab_off`: the diagnosis `AURORA_RT_AB`).
     tuning: vec4<f32>,
-    // x: the most frames the history averages, 0 for HISTORY's (1 under
-    // DLSS Ray Reconstruction's raw passes, which average them itself)
     sun: vec4<f32>,
     history: vec4<f32>, // y: sun disc radius, z: ray reach
 };
@@ -1954,9 +1952,6 @@ fn lights_reuse(id: vec3<u32>, phase: u32) {
         }
         if (light_changed(world)) {
             kept = min(kept, params.changes.z);
-        }
-        if (params.history.x > 0.0) {
-            kept = min(kept, params.history.x);
         }
         frames = min(h.a + 1.0, kept);
         var was_share = h.r;

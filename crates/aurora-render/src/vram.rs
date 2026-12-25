@@ -324,14 +324,6 @@ fn forced_budget() -> Option<u64> {
     })
 }
 
-/// The budget frame generation's gate and the captures' Ray Reconstruction
-/// admit by: AURORA_VRAM_BUDGET_MB
-/// (`forced`) when it is lower than the driver's, to test the refusal, never
-/// when it is higher (its feature would be made where the driver has no room).
-fn gate_budget(forced: Option<u64>, driver: u64) -> u64 {
-    forced.map_or(driver, |forced| forced.min(driver))
-}
-
 /// How long a higher budget must hold before it is given out (module).
 pub const BUDGET_WINDOW: std::time::Duration = std::time::Duration::from_secs(60);
 
@@ -384,25 +376,6 @@ struct Sample {
     headroom: i64,
     /// the driver's own figures, for the crash report only
     reading: Reading,
-    /// when the driver query that gave it began: what was made before
-    /// counts in its usage
-    began: std::time::Instant,
-    /// wgpu's bytes allocated as that query ran ([`baseline`]), for frame
-    /// generation's gate; None where not read (builds without DLSS)
-    allocated: Option<u64>,
-}
-
-/// wgpu's bytes allocated as a driver query ran, from those read just
-/// before it (`before`) and just after (`after`): the lesser, so what was
-/// freed while it ran lowers the baseline, and what was made counts in
-/// the usage and since (twice, never not at all). Only a release and an
-/// allocation both inside one query escape it. None without both.
-#[cfg_attr(
-    not(any(test, all(feature = "dlss", any(target_os = "linux", all(windows, target_arch = "x86_64"))))),
-    allow(dead_code, reason = "builds with DLSS only")
-)]
-fn baseline(before: Option<u64>, after: Option<u64>) -> Option<u64> {
-    before.zip(after).map(|(b, a)| b.min(a))
 }
 
 /// The bytes of textures and buffers the process holds now: wgpu's
@@ -425,20 +398,6 @@ pub struct VideoMemoryProbe {
     /// For the card's identity, read once on demand (`card`).
     #[cfg(not(target_os = "macos"))]
     adapter: wgpu::Adapter,
-    /// The device whose bytes allocated the sampling thread reads around
-    /// its queries ([`baseline`]), under this lock and never taken out:
-    /// emptied as the probe goes, before the thread stops, so a thread left
-    /// to a stuck driver keeps no device alive, and the device is never
-    /// dropped on it.
-    #[cfg(all(feature = "dlss", any(target_os = "linux", all(windows, target_arch = "x86_64"))))]
-    device: Arc<parking_lot::Mutex<Option<wgpu::Device>>>,
-}
-
-#[cfg(all(feature = "dlss", any(target_os = "linux", all(windows, target_arch = "x86_64"))))]
-impl Drop for VideoMemoryProbe {
-    fn drop(&mut self) {
-        drop(self.device.lock().take());
-    }
 }
 
 const PROBE_INTERVAL: Duration = Duration::from_millis(250);
@@ -486,15 +445,8 @@ struct BudgetSampler {
 }
 
 impl BudgetSampler {
-    #[cfg(any(test, target_os = "macos"))]
-    fn new(mut query: impl FnMut() -> Option<(u64, u64, u64, u64)> + Send + 'static, interval: Duration) -> Self {
-        Self::start(move || query().map(|reading| (reading, None)), interval)
-    }
-
-    /// The sampling thread, `query` giving the driver's reading and wgpu's
-    /// bytes allocated as it ran ([`baseline`]), when read.
-    #[allow(clippy::type_complexity, reason = "the reading and its baseline, read in one place")]
-    fn start<R: Into<Reading>>(mut query: impl FnMut() -> Option<(R, Option<u64>)> + Send + 'static, interval: Duration) -> Self {
+    /// The sampling thread, `query` giving the driver's reading.
+    fn new<R: Into<Reading>>(mut query: impl FnMut() -> Option<R> + Send + 'static, interval: Duration) -> Self {
         let latest = Arc::new(parking_lot::Mutex::new(None));
         let control = Arc::new((
             parking_lot::Mutex::new(Control {
@@ -518,7 +470,6 @@ impl BudgetSampler {
                     }
                     c.phase = Phase::Querying;
                 }
-                let began = std::time::Instant::now();
                 let reading = query();
                 {
                     let mut c = lock.lock();
@@ -529,7 +480,7 @@ impl BudgetSampler {
                     // (an end waiting on the query goes on at once)
                     wake.notify_all();
                 }
-                if let Some((reading, allocated)) = reading {
+                if let Some(reading) = reading {
                     let reading: Reading = reading.into();
                     let (dedicated_budget, dedicated_usage, shared_budget, shared_usage) = reading.heaps;
                     let now = std::time::Instant::now();
@@ -555,8 +506,6 @@ impl BudgetSampler {
                         shared_budget,
                         headroom,
                         reading,
-                        began,
-                        allocated,
                     });
                     if logged.is_none_or(|last| budget.abs_diff(last) >= BUDGET_LOG_STEP) {
                         logged = Some(budget);
@@ -597,16 +546,8 @@ impl BudgetSampler {
         Self { latest, control }
     }
 
-    #[cfg(test)]
     fn read(&self) -> Option<(u64, u64, u64)> {
-        self.read_began()
-            .map(|(budget, usage, shared_budget, _, _)| (budget, usage, shared_budget))
-    }
-
-    fn read_began(&self) -> Option<(u64, u64, u64, std::time::Instant, Option<u64>)> {
-        self.latest
-            .lock()
-            .map(|s| (s.budget, s.usage, s.shared_budget, s.began, s.allocated))
+        self.latest.lock().map(|s| (s.budget, s.usage, s.shared_budget))
     }
 
     fn headroom(&self) -> Option<i64> {
@@ -672,35 +613,17 @@ fn plausible(budget: u64, usage: u64) -> bool {
 }
 
 impl VideoMemoryProbe {
-    #[cfg_attr(
-        not(all(feature = "dlss", any(target_os = "linux", all(windows, target_arch = "x86_64")))),
-        allow(unused_variables, reason = "frame generation's baseline: builds with DLSS only")
-    )]
-    pub fn new(adapter: wgpu::Adapter, device: &wgpu::Device) -> Self {
+    pub fn new(adapter: wgpu::Adapter) -> Self {
         let integrated = cfg!(not(target_os = "macos")) && adapter.get_info().device_type == wgpu::DeviceType::IntegratedGpu;
         #[cfg(not(target_os = "macos"))]
         let card = adapter.clone();
         #[cfg(not(target_os = "macos"))]
         let roles = std::sync::OnceLock::new();
-        #[cfg(all(feature = "dlss", any(target_os = "linux", all(windows, target_arch = "x86_64"))))]
-        let device = Arc::new(parking_lot::Mutex::new(Some(device.clone())));
-        #[cfg(all(feature = "dlss", any(target_os = "linux", all(windows, target_arch = "x86_64"))))]
-        let held = device.clone();
         #[cfg(not(target_os = "macos"))]
-        let sampler = BudgetSampler::start(
+        let sampler = BudgetSampler::new(
             move || {
                 let roles = *roles.get_or_init(|| Self::budget_heaps(&adapter, integrated));
-                let roles = roles?;
-                // (wgpu's bytes around the query, for frame generation's
-                // gate: read under the lock, the device never taken out)
-                #[cfg(all(feature = "dlss", any(target_os = "linux", all(windows, target_arch = "x86_64"))))]
-                let before = held.lock().as_ref().map(allocated);
-                let reading = Self::query(&adapter, roles)?;
-                #[cfg(all(feature = "dlss", any(target_os = "linux", all(windows, target_arch = "x86_64"))))]
-                let allocated = baseline(before, held.lock().as_ref().map(allocated));
-                #[cfg(not(all(feature = "dlss", any(target_os = "linux", all(windows, target_arch = "x86_64")))))]
-                let allocated = None;
-                Some((reading, allocated))
+                Self::query(&adapter, roles?)
             },
             PROBE_INTERVAL,
         );
@@ -711,8 +634,6 @@ impl VideoMemoryProbe {
             integrated,
             #[cfg(not(target_os = "macos"))]
             adapter: card,
-            #[cfg(all(feature = "dlss", any(target_os = "linux", all(windows, target_arch = "x86_64"))))]
-            device,
         }
     }
 
@@ -720,30 +641,13 @@ impl VideoMemoryProbe {
     /// quarter second. A blocked query keeps the previous conservative
     /// budget; None until the first reading or when none is available.
     pub fn read(&self, device: &wgpu::Device) -> Option<VideoMemory> {
-        let (budget, usage, shared_budget, _, _) = self.sampler.read_began()?;
+        let (budget, usage, shared_budget) = self.sampler.read()?;
         Some(VideoMemory {
             budget: forced_budget().unwrap_or(budget),
             usage,
             allocated: allocated(device),
             shared_budget,
         })
-    }
-
-    /// The video memory free in that sample, in bytes, negative past the
-    /// budget (`gate_budget`), and when its driver query began. No driver
-    /// call.
-    pub fn free(&self) -> Option<(i64, std::time::Instant)> {
-        let (budget, usage, _, began, _) = self.sampler.read_began()?;
-        Some((gate_budget(forced_budget(), budget) as i64 - usage as i64, began))
-    }
-
-    /// Frame generation's gate's reading (dlss.rs `fg_memory`): the budget
-    /// (`gate_budget`), the usage, when the driver query of the sample
-    /// began and wgpu's bytes allocated as it ran (None without them: a
-    /// build without DLSS). No driver call.
-    pub fn fg_reading(&self) -> Option<(u64, u64, std::time::Instant, u64)> {
-        let (budget, usage, _, began, then) = self.sampler.read_began()?;
-        Some((gate_budget(forced_budget(), budget), usage, began, then?))
     }
 
     /// The tightest headroom of the last [`BUDGET_WINDOW`], in bytes: the
@@ -890,13 +794,6 @@ mod tests {
     const MB: u64 = 1 << 20;
 
     #[test]
-    fn gate_budget_takes_a_lower_override_only() {
-        assert_eq!(gate_budget(None, 8_000 * MB), 8_000 * MB);
-        assert_eq!(gate_budget(Some(2_000 * MB), 8_000 * MB), 2_000 * MB);
-        assert_eq!(gate_budget(Some(32_000 * MB), 8_000 * MB), 8_000 * MB);
-    }
-
-    #[test]
     fn a_blocked_driver_query_cannot_block_cached_reads_or_shutdown() {
         for initial in [None, Some((8_000 * MB, 4_000 * MB, 0, 0))] {
             let (entered_tx, entered_rx) = std::sync::mpsc::channel();
@@ -975,7 +872,7 @@ mod tests {
                 let _ = entered_tx.send(());
                 let _ = release_rx.recv();
                 let _ = returned_tx.send(());
-                None
+                None::<Reading>
             },
             Duration::from_millis(1),
         );
@@ -1031,37 +928,6 @@ mod tests {
         assert_eq!(h.update(mb(2_000), at(6)), mb(-512));
         // the minute after that reading, the headroom since
         assert_eq!(h.update(mb(2_000), at(66)), mb(2_000));
-    }
-
-    /// Frame generation's baseline: the lesser of wgpu's bytes before and
-    /// after the query, so a release while it ran lowers it.
-    #[test]
-    fn the_baseline_is_the_lesser_of_the_bytes_around_the_query() {
-        // 200 MB freed while the query ran: the bytes after
-        assert_eq!(baseline(Some(2_000 * MB), Some(1_800 * MB)), Some(1_800 * MB));
-        // 300 MB made while it ran: the bytes before (they count since)
-        assert_eq!(baseline(Some(2_000 * MB), Some(2_300 * MB)), Some(2_000 * MB));
-        // the device gone at the end: no baseline, no reading for the gate
-        assert_eq!(baseline(Some(2_000 * MB), None), None);
-        assert_eq!(baseline(None, None), None);
-    }
-
-    /// The sampler keeps the baseline read with its query, and when that
-    /// query began.
-    #[test]
-    fn the_sampler_keeps_the_bytes_read_around_its_query() {
-        let before = Instant::now();
-        let sampler = BudgetSampler::start(
-            move || Some(((8_000 * MB, 1_000 * MB, 0, 0), Some(1_500 * MB))),
-            Duration::from_secs(60),
-        );
-        let start = Instant::now();
-        while sampler.read_began().is_none() && start.elapsed() < Duration::from_secs(5) {
-            std::thread::sleep(Duration::from_millis(1));
-        }
-        let (budget, usage, _, began, allocated) = sampler.read_began().expect("a reading");
-        assert_eq!((budget, usage, allocated), (8_000 * MB, 1_000 * MB, Some(1_500 * MB)));
-        assert!(began >= before && began <= Instant::now());
     }
 
     #[test]

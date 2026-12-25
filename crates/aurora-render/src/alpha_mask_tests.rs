@@ -37,7 +37,7 @@ fn edge_out(record:u32,pixel:vec2<f32>)->bool {{return false;}}
 struct Material {{color:vec4<f32>}};
 struct Shaded {{color:vec4<f32>}};
 // (object.wgsl's third output, the base colour, has no target here: dropped)
-struct GOut {{@location(0) color:vec4<f32>,@location(1) gbuf:vec4<f32>,@location(2) albedo:vec4<f32>}};
+struct GOut {{@location(0) color:vec4<f32>,@location(1) gbuf:vec4<f32>}};
 var<private> g_albedo:vec3<f32>=vec3<f32>(0.0);
 fn eval_material(v:VsOut,front:bool)->Material {{
     let r=records[v.record];

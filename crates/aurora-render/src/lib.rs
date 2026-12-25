@@ -53,42 +53,6 @@ mod debris;
 #[cfg_attr(target_os = "macos", path = "dedicated_none.rs")]
 mod dedicated;
 mod device_lost;
-mod dlss;
-mod dlss_fg;
-/// What the user runs to install NVIDIA's DLSS files (docs/DLSS.md).
-pub const DLSS_SETUP: &str = if cfg!(windows) { "dlss-setup.ps1" } else { "dlss-setup.sh" };
-/// Whether DLSS draws now: Preferences reads it each frame, since Streamline can
-/// refuse after the device opened for it (`DlssSupport::Failed`). Cheap
-/// once the device is open.
-pub fn dlss_support() -> DlssSupport {
-    dlss::support()
-}
-/// Tries DLSS again after Streamline refused it (Preferences' button,
-/// `DlssSupport::Failed`, or under Ray Reconstruction once refused):
-/// Streamline's start is asked again, Ray Reconstruction too, and each
-/// renderer makes its DLSS anew at its next frame. Preferences shows Ready again
-/// only once a feature is made.
-pub fn dlss_retry() {
-    dlss::retry();
-}
-/// DLSS draws in FSR's place: the setting (`RenderSettings::dlss`), unless
-/// `AURORA_DLSS` overrides it for this launch (dlss.rs). Preferences asks
-/// it too, so that its page names what draws.
-pub fn dlss_wanted(setting: bool) -> bool {
-    dlss::wanted(setting)
-}
-/// The folder DLSS takes the user's files from, which Preferences' install
-/// writes: `AURORA_DLSS_DIR`, else [`dlss_default_folder`]. None in a build
-/// without DLSS.
-pub fn dlss_folder() -> Option<std::path::PathBuf> {
-    dlss::folder_named().map(std::path::PathBuf::from)
-}
-/// The folder the viewer creates for the DLSS files when `AURORA_DLSS_DIR`
-/// names none: `aurora-dlss` in the user's local data folder. None in a
-/// build without DLSS, which never creates it.
-pub fn dlss_default_folder() -> Option<std::path::PathBuf> {
-    dlss::default_folder().map(std::path::PathBuf::from)
-}
 /// Whether MetalFX draws now: Preferences reads it each frame, since MetalFX
 /// can refuse a scaler after the device opened (`MetalFxSupport::Failed`).
 pub fn metalfx_support() -> MetalFxSupport {
@@ -122,12 +86,6 @@ pub fn metalfx_fg_support() -> MetalFxSupport {
 /// and only on macOS.
 pub fn metalfx_fg_wanted(setting: bool) -> bool {
     metalfx_fg::wanted(setting)
-}
-/// DLSS frame generation is wanted, for the setting given:
-/// `AURORA_DLSS_FG` wins over it (what `RenderSettings::frame_generation`
-/// asks), so that Preferences shows its status when the variable turns it on.
-pub fn dlss_fg_wanted(setting: bool) -> bool {
-    dlss::fg_wanted(setting)
 }
 pub use device_lost::{
     GPU_WORK_NONE, GPU_WORK_VERDICTS, ever_lost, in_guarded_drop, in_guarded_poll, in_guarded_start, in_guarded_ui_upload,
@@ -200,7 +158,6 @@ mod rt_lights_debug;
 mod rt_noise;
 mod rt_shadows;
 mod selection;
-mod setup_work;
 mod shader_paths;
 pub mod shader_prune;
 pub mod shader_reload;
@@ -262,136 +219,8 @@ pub use gpu_cull::set_whole_chunk_uploads;
 pub use hud::HudView;
 pub use label_depth::{WORLD_OVERLAY_NEAR_W, clip_world_line, world_label_at, world_label_of, world_line_at};
 pub use main_thread::{GpuInfo, Renderer, VulkanLimits};
-/// The window's settings trace nothing for DLSS Ray Reconstruction
-/// (`RenderSettings::dlss_rr`) to clean up: Preferences says so when it is
-/// chosen and ready.
-pub use renderer::rr_untraced as dlss_rr_untraced;
 pub use renderer::{CASCADES, RenderError, eye_view_proj};
 
-/// DLSS frame generation can be chosen: Streamline, started on the
-/// device, supports it (Linux's sl-ngx with frame generation, Windows'
-/// Streamline with it loaded; dlss.rs).
-pub fn dlss_fg_ready() -> bool {
-    dlss::fg_ready()
-}
-/// Why DLSS frame generation cannot be chosen, when Streamline said why
-/// (dlss.rs): what Preferences says under it. None while it can, and in a
-/// build or start where Streamline was not asked.
-pub fn dlss_fg_unavailable() -> Option<DlssFgUnavailable> {
-    dlss::fg_unavailable()
-}
-/// The DLSS frame generation setting as the renderer is about to be made
-/// (before `Renderer::new`): on Windows, Streamline loads frame generation
-/// at its start only when it is wanted then.
-pub fn dlss_fg_at_start(setting: bool) {
-    dlss::set_fg_at_start(setting);
-}
-/// The DLSS frame generation setting `setting` takes effect only after a
-/// restart: on Windows, Streamline loaded frame generation, or not, at its
-/// start.
-pub fn dlss_fg_restart(setting: bool) -> bool {
-    dlss::fg_restart(setting)
-}
-/// NVIDIA Reflex as it is asked for, for the setting given
-/// (`RenderSettings::dlss_reflex`): `AURORA_DLSS_REFLEX` wins over it, so
-/// that Preferences shows what runs. Frame generation raises it to On
-/// ([`DlssReflex::with_fg`]).
-pub fn dlss_reflex_wanted(setting: DlssReflex) -> DlssReflex {
-    dlss::reflex_wanted(setting)
-}
-/// Reflex can run, and its setting take effect, in this start: Windows'
-/// Streamline with Reflex loaded and supported; on Linux, a device whose
-/// sl-ngx presenter has `VK_NV_low_latency2` (whether the presenter runs
-/// now is `dlss_fg_status` and `dlss_reflex_alone`) (dlss.rs).
-pub fn dlss_reflex_ready() -> bool {
-    dlss::reflex_ready()
-}
-/// The Reflex setting as the renderer is about to be made (before
-/// `Renderer::new`): on Windows, Streamline loads Reflex at its start only
-/// when it, or frame generation, is wanted then.
-pub fn dlss_reflex_at_start(setting: DlssReflex) {
-    dlss::set_reflex_at_start(setting);
-}
-/// The Reflex setting `setting` takes effect only after a restart: on
-/// Windows, Streamline started without Reflex loaded.
-pub fn dlss_reflex_restart(setting: DlssReflex) -> bool {
-    dlss::reflex_restart(setting)
-}
-/// DLSS frame generation runs in the window, under Fifo: the frame cap
-/// stands aside (dlss_fg.rs; Linux only, Windows' Streamline paces its
-/// own presents).
-pub use dlss_fg::running as dlss_fg_running;
-/// DLSS frame generation as it runs in the window, over the last second:
-/// what shows its frames, Reflex, frames shown per frame drawn and both
-/// rates (dlss_fg.rs), for Preferences.
-pub use dlss_fg::{
-    FgHeld as DlssFgHeld, FgRefusal as DlssFgRefusal, FgShown as DlssFgShown, FgStatus as DlssFgStatus, ReflexAlone as DlssReflexAlone,
-    reflex_alone as dlss_reflex_alone, status as dlss_fg_status,
-};
-
-/// The DLSS folder's sl-ngx against this viewer's (Linux; dlss.rs): one
-/// built for another viewer version is updated in the background at the
-/// start, and used from the next.
-#[derive(Clone, Debug, PartialEq)]
-pub enum DlssUpdate {
-    /// nothing to say: the folder has this viewer's sl-ngx, or no DLSS
-    None,
-    /// being built now
-    Running,
-    /// built: used from the next start
-    Done,
-    /// NVIDIA's licence changed since the install: the setup script, run
-    /// by hand, shows it
-    Licence,
-    /// not updated, with the script's last line or why it did not run
-    Failed(String),
-}
-
-/// sl-ngx's update for this viewer, for Preferences.
-pub fn dlss_update() -> DlssUpdate {
-    #[cfg(all(feature = "dlss", target_os = "linux"))]
-    {
-        use dlss::update::State;
-        match dlss::update::state() {
-            State::Unknown | State::Current => DlssUpdate::None,
-            State::Running => DlssUpdate::Running,
-            State::Done(_) => DlssUpdate::Done,
-            State::Licence => DlssUpdate::Licence,
-            State::Failed(why) => DlssUpdate::Failed(why),
-        }
-    }
-    #[cfg(not(all(feature = "dlss", target_os = "linux")))]
-    DlssUpdate::None
-}
-/// DLSS Ray Reconstruction can be chosen: the device was opened with its
-/// extensions and Streamline did not refuse it (dlss.rs).
-pub fn dlss_rr_ready() -> bool {
-    dlss::rr_ready()
-}
-/// The device was opened with DLSS Ray Reconstruction's extensions
-/// (dlss.rs).
-pub fn dlss_rr_device() -> bool {
-    dlss::rr_device()
-}
-/// Streamline offered DLSS Ray Reconstruction on this device, then refused it (its
-/// feature, or the video memory): [`dlss_retry`] asks again. Unlike Streamline
-/// saying it is not available there, which no retry changes (dlss.rs).
-pub fn dlss_rr_refused() -> bool {
-    dlss::rr_refused_here()
-}
-/// DLSS Ray Reconstruction refused for a photo or film frame on this device:
-/// the captures as large draw super resolution, the window keeps it, until
-/// one draws with it again ([`dlss_rr_snapshot_waits`]), [`dlss_retry`],
-/// another model or the next device (dlss.rs).
-pub fn dlss_rr_snapshot_refused() -> bool {
-    dlss::snapshot_rr_refused_here()
-}
-/// That refusal is tried again by itself, at a photo or film that begins
-/// with enough more video memory free; if not, only [`dlss_retry`] or
-/// another model does.
-pub fn dlss_rr_snapshot_waits() -> bool {
-    dlss::snapshot_rr_waits()
-}
 // What a tile of a photo draws around what it keeps for the soft shadows.
 pub use render_thread::on_render_thread;
 pub use soft_shadows::tile_reach as soft_shadow_tile_reach;
@@ -558,8 +387,8 @@ pub fn set_fsr_fg_wanted(on: bool) {
 }
 
 /// FSR frame generation's frames shown and drawn a second, over the last
-/// second, while it shows frames (frame_gen_present.rs); the counters of
-/// the interface read it as DLSS frame generation's (`dlss_fg_status`).
+/// second, while it shows frames (frame_gen_present.rs), for the counters
+/// of the interface.
 pub fn fsr_fg_rates() -> Option<(f32, f32)> {
     frame_gen_present::rates()
 }
@@ -584,16 +413,6 @@ mod shader_tests {
         if let Err(e) = v.validate(&module) {
             panic!("{}", e.emit_to_string(src));
         }
-    }
-
-    #[test]
-    fn dlss_fg_mix_shader_is_valid() {
-        validate(include_str!("shaders/dlss_fg_mix.wgsl"));
-    }
-
-    #[test]
-    fn dlss_fg_ui_shader_is_valid() {
-        validate(include_str!("shaders/dlss_fg_ui.wgsl"));
     }
 
     #[test]

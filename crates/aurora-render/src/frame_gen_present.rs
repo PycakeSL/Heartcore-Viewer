@@ -906,7 +906,7 @@ static RATES: Mutex<Option<(Instant, f32, f32)>> = Mutex::new(None);
 
 /// Frames shown and drawn a second, while frame generation shows frames:
 /// what the pacing thread presented over its last second, if it presented
-/// in the last two (perf.rs `fg_rates`, as DLSS frame generation's).
+/// in the last two (perf.rs `fg_rates`).
 pub(crate) fn rates() -> Option<(f32, f32)> {
     let rates = *RATES.lock().ok()?;
     rates

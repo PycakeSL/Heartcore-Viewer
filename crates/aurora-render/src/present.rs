@@ -37,60 +37,23 @@ use crate::surface_image::{NoImage, NoImages};
 /// - vsync on: `FifoRelaxed` (a late frame is shown at once instead of
 ///   waiting one more refresh), else `Fifo`, which every surface has;
 /// - vsync off: `Mailbox` (never waits for the screen, no tearing), else
-///   `Immediate` (never waits, tears), else `Fifo`; `Immediate` first while
-///   NVIDIA's Streamline hooks the swapchains ([`unpaced_order`]), and for
-///   direct presentation ([`choose_for`]).
+///   `Immediate` (never waits, tears), else `Fifo`; `Immediate` first for
+///   direct presentation (`direct`, [`VsyncFirst`]).
 ///
 /// `forced` (AURORA_PRESENT_MODE) wins when the surface supports it.
 pub(crate) fn choose_for(supported: &[PresentMode], vsync: bool, direct: bool, forced: Option<PresentMode>) -> PresentMode {
-    choose_with(supported, vsync, forced, direct || crate::dlss::hooks_swapchains())
-}
-
-/// [`choose_for`], with `Immediate` before `Mailbox` or not (`immediate`:
-/// Streamline's hooks on the swapchains, or direct presentation).
-fn choose_with(supported: &[PresentMode], vsync: bool, forced: Option<PresentMode>, immediate: bool) -> PresentMode {
     let has = |m: PresentMode| supported.contains(&m);
     if let Some(mode) = forced.filter(|m| has(*m)) {
         return mode;
     }
     let wanted: &[PresentMode] = if vsync {
         &[PresentMode::FifoRelaxed]
-    } else {
-        unpaced_order(immediate)
-    };
-    wanted.iter().copied().find(|m| has(*m)).unwrap_or(PresentMode::Fifo)
-}
-
-/// The modes that never wait for the screen, in the order vsync off takes
-/// them: `Mailbox` first, unless `immediate` is asked: direct presentation
-/// ([`VsyncFirst`]), or Streamline's hooks on the swapchains (Windows builds
-/// with the `dlss` feature and NVIDIA's files).
-///
-/// Streamline's frame generation plugin (`sl.dlss_g`, 2.14.16) makes every
-/// swapchain itself once it is loaded at its start, and paces a `Mailbox`
-/// one as vsync on ("VSync interval 1" in its log), frame generation on or
-/// off: the present waited for the screen, 60 FPS at most on a 60 Hz screen
-/// under SMAA with the frame rate limit off, against about 770 under
-/// `Immediate` (RTX 4080 SUPER, demo). Without that plugin, its interposer
-/// still held each `Mailbox` acquire (120 FPS, against 600 under
-/// `Immediate`). `Immediate` is the mode it takes as vsync off, as
-/// Firestorm's vsync off (`wglSwapIntervalEXT(0)`) is: it may tear.
-fn unpaced_order(immediate: bool) -> &'static [PresentMode] {
-    if immediate {
+    } else if direct {
         &[PresentMode::Immediate, PresentMode::Mailbox]
     } else {
         &[PresentMode::Mailbox, PresentMode::Immediate]
-    }
-}
-
-/// The mode the window is really presented in, for the frame limiter, Help ›
-/// About and the bug reports: Fifo while sl-ngx's presenter has the window
-/// (`presenter`; Linux: DLSS frame generation, or Reflex alone), the only mode
-/// its swapchain has, else `configured`, the renderer's own. While the
-/// presenter runs for Reflex alone, `configured` stays the vsync setting's:
-/// the window gets it back when the presenter stops.
-pub(crate) fn presented(configured: PresentMode, presenter: bool) -> PresentMode {
-    if presenter { PresentMode::Fifo } else { configured }
+    };
+    wanted.iter().copied().find(|m| has(*m)).unwrap_or(PresentMode::Fifo)
 }
 
 /// AURORA_PRESENT_MODE value (diagnostics): `immediate`, `mailbox`, `fifo`
@@ -134,23 +97,21 @@ const NVIDIA: u32 = 0x10de;
 
 /// Whether the settings offer direct presentation on a card of `vendor`: on
 /// Windows with an NVIDIA one, whose driver has the slow path it leaves
-/// ([`VsyncFirst`]). Not while Streamline hooks the swapchains: it makes them
-/// its own way, in `Immediate` already ([`unpaced_order`]).
+/// ([`VsyncFirst`]).
 pub(crate) fn direct_offered(vendor: u32) -> bool {
-    direct_offered_with(cfg!(windows), vendor, crate::dlss::hooks_swapchains())
+    direct_offered_with(cfg!(windows), vendor)
 }
 
-fn direct_offered_with(windows: bool, vendor: u32, hooked: bool) -> bool {
-    windows && vendor == NVIDIA && !hooked
+fn direct_offered_with(windows: bool, vendor: u32) -> bool {
+    windows && vendor == NVIDIA
 }
 
 /// Whether the window presents directly: the setting where it is `offered`,
 /// or `AURORA_DIRECT_PRESENT` for this launch, whatever the setting and the
-/// card. Never with vsync, under Streamline's hooks, nor in a mode
+/// card. Never with vsync, nor in a mode
 /// `AURORA_PRESENT_MODE` forces, which is then the one to measure.
 pub(crate) fn direct(asked: Presentation, offered: bool) -> bool {
-    let barred = forced().is_some() || crate::dlss::hooks_swapchains();
-    direct_with(asked, offered, direct_forced(), barred)
+    direct_with(asked, offered, direct_forced(), forced().is_some())
 }
 
 fn direct_with(asked: Presentation, offered: bool, launch: Option<bool>, barred: bool) -> bool {
@@ -222,7 +183,7 @@ impl VsyncFirst {
         let has_vsync = matches!(now, Some(PresentMode::Fifo | PresentMode::FifoRelaxed));
         (direct && chosen == PresentMode::Immediate && !has_vsync).then(|| Self {
             // the mode the vsync setting takes
-            mode: choose_with(supported, true, None, false),
+            mode: choose_for(supported, true, false, None),
             left: VSYNC_FIRST_FRAMES,
         })
     }
@@ -240,74 +201,6 @@ impl VsyncFirst {
     /// They were all shown: the chosen mode is due.
     pub(crate) fn done(&self) -> bool {
         self.left == 0
-    }
-}
-
-/// Whether the window's surface is made again before a switch from `old` to
-/// `new`, for DLSS frame generation (`fg`): from a mode that never waits for
-/// the screen to Fifo, on Wayland ([`WindowHandles`]).
-///
-/// NVIDIA's Vulkan driver (620.73.04) paces Fifo through the compositor's
-/// commit timing (`wp_commit_timer_v1`, one for each Vulkan surface, which
-/// lives as long as the surface, not the swapchain). Mailbox sends it no
-/// times, so after a while without frame generation its first targets are
-/// as old as that while, then one is as far ahead, which the compositor
-/// obeys: no swapchain image comes back for that long (seen at 15 s, the
-/// time frame generation had been off). A new surface starts a new timer
-/// (8 switches out of 8 without a stall, against 6 stalls in 14 switches
-/// without).
-pub(crate) fn renews_surface(old: PresentMode, new: PresentMode, fg: bool) -> bool {
-    fg && new == PresentMode::Fifo && matches!(old, PresentMode::Mailbox | PresentMode::Immediate)
-}
-
-/// What the window's surface is made from again ([`renews_surface`]): the
-/// instance and the window's raw handles, kept by the window's renderer
-/// alone. Wayland only: the driver's commit timer is a Wayland object.
-#[derive(Clone)]
-pub(crate) struct WindowHandles {
-    instance: wgpu::Instance,
-    display: wgpu::rwh::RawDisplayHandle,
-    window: wgpu::rwh::RawWindowHandle,
-}
-
-// SAFETY: the handles are plain pointers to the window's `wl_display` and
-// `wl_surface`. They are only used on the render thread, by the window's
-// renderer, to make the window's surface again; the host keeps the window
-// until that renderer is dropped (`Renderer::new`'s surface, main_thread.rs),
-// as for the surface first made from them.
-unsafe impl Send for WindowHandles {}
-// SAFETY: as above; nothing is written through them.
-unsafe impl Sync for WindowHandles {}
-
-impl WindowHandles {
-    /// None off Wayland, or without the handles.
-    pub(crate) fn wayland(
-        instance: &wgpu::Instance,
-        window: &(impl wgpu::rwh::HasWindowHandle + wgpu::rwh::HasDisplayHandle),
-    ) -> Option<Self> {
-        let window_handle = window.window_handle().ok()?.as_raw();
-        let display = window.display_handle().ok()?.as_raw();
-        matches!(window_handle, wgpu::rwh::RawWindowHandle::Wayland(_)).then(|| Self {
-            instance: instance.clone(),
-            display,
-            window: window_handle,
-        })
-    }
-
-    /// A new surface on the window. The old one must be gone first: the
-    /// driver's `wp_fifo_v1` and `wp_commit_timer_v1` exist once for each
-    /// `wl_surface`, and a second of either is a protocol error.
-    ///
-    /// # Safety
-    /// The window must still be alive (the caller is its renderer).
-    pub(crate) unsafe fn surface(&self) -> Result<wgpu::Surface<'static>, wgpu::CreateSurfaceError> {
-        // SAFETY: the caller's promise, and the handles are the window's own.
-        unsafe {
-            self.instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::RawHandle {
-                raw_display_handle: Some(self.display),
-                raw_window_handle: self.window,
-            })
-        }
     }
 }
 
@@ -389,10 +282,6 @@ pub fn main_timeouts() -> (u64, u64) {
 /// crash reports say how many there were just before the end (#1701, a
 /// device lost while the window was being resized).
 ///
-/// sl-ngx's presenter, if one runs, is paused through it (dlss.rs
-/// `pause_presenter`): wgpu waits for the whole device when it makes a
-/// swapchain again, which no queue may be used beside.
-///
 /// Its size and recreations are what frame generation's pacing thread checks
 /// before presenting on that swapchain (frame_gen_present.rs).
 pub(crate) fn configure_main(
@@ -406,8 +295,6 @@ pub(crate) fn configure_main(
     MAIN_SIZE.store((u64::from(config.width) << 32) | u64::from(config.height), Ordering::Relaxed);
     MAIN_OUTDATED.store(false, Ordering::Relaxed);
     RECREATIONS.fetch_add(1, Ordering::Relaxed);
-    #[cfg(all(feature = "dlss", target_os = "linux"))]
-    let _paused = crate::dlss::pause_presenter();
     settled(device, lost, || surface.configure(device, config));
 }
 
@@ -465,8 +352,7 @@ pub(crate) fn settled(device: &wgpu::Device, lost: &crate::device_lost::DeviceLo
 /// Called when the window's renderer is made (renderer.rs `Backend::new`):
 /// the first configuration of a new window at the start and after each
 /// device-lost recovery, and again when the renderer is made again on the
-/// same window (`remake_refused`); and the first one of a surface DLSS frame
-/// generation made again (`Backend::configure_window`, [`FirstConfiguration`]).
+/// same window (`remake_refused`).
 /// Its resizes are not checked here: once a configuration succeeded, wgpu
 /// reports a refusal to the device's error handler instead of panicking.
 pub(crate) fn try_configure_main(
@@ -490,102 +376,6 @@ fn checked(device: &wgpu::Device, lost: &crate::device_lost::DeviceLost, configu
     match pollster::block_on(refused.pop()) {
         None => Ok(()),
         Some(e) => Err(format!("its swapchain could not be made: {e}")),
-    }
-}
-
-/// Whether wgpu took a first configuration of the main window's surface, and
-/// the refusals since it last did. DLSS frame generation makes that surface
-/// again (renderer.rs `remake_surface`), and one whose first configuration
-/// wgpu refused must never be drawn ([`try_configure_main`]): no image is asked
-/// of it, and the configuration is tried again at the next frame, then every
-/// [`REFUSED_RETRY`], until [`FirstConfiguration::given_up`].
-#[derive(Debug, Default)]
-pub(crate) struct FirstConfiguration {
-    configured: bool,
-    refused: Option<Refused>,
-}
-
-/// The refusals in a row: how many, the first and the last.
-#[derive(Debug)]
-struct Refused {
-    tries: u32,
-    first: Instant,
-    last: Instant,
-}
-
-/// Between two tries of a refused first configuration, after the one at the
-/// next frame: each waits for the whole device.
-const REFUSED_RETRY: Duration = Duration::from_millis(500);
-
-/// The refusals in a row, and the time since the first, after which the
-/// window is given up: both, as a window behind others draws few frames and
-/// one being resized tries at each.
-const REFUSED_TRIES: u32 = 20;
-const REFUSED_FOR: Duration = Duration::from_secs(10);
-
-impl FirstConfiguration {
-    /// The surface was made again, or its window given to sl-ngx's presenter.
-    pub(crate) fn made_again(&mut self) {
-        self.configured = false;
-    }
-
-    /// wgpu took a configuration: how many it had refused before it.
-    pub(crate) fn taken(&mut self) -> u32 {
-        self.configured = true;
-        self.refused.take().map_or(0, |r| r.tries)
-    }
-
-    /// wgpu refused it at `now`: how many in a row.
-    pub(crate) fn refused(&mut self, now: Instant) -> u32 {
-        let r = self.refused.get_or_insert(Refused {
-            tries: 0,
-            first: now,
-            last: now,
-        });
-        r.tries += 1;
-        r.last = now;
-        r.tries
-    }
-
-    /// The surface may be asked for an image.
-    pub(crate) fn configured(&self) -> bool {
-        self.configured
-    }
-
-    /// A refused configuration is to be tried again at `now`.
-    pub(crate) fn retry_due(&self, now: Instant) -> bool {
-        !self.configured
-            && self
-                .refused
-                .as_ref()
-                .is_some_and(|r| r.tries < 2 || now.saturating_duration_since(r.last) >= REFUSED_RETRY)
-    }
-
-    /// wgpu refuses the window for good: the viewer closes. Final, as the
-    /// main thread reads it a frame later: the renderer neither configures
-    /// such a window nor gives it to sl-ngx's presenter.
-    pub(crate) fn given_up(&self) -> bool {
-        !self.configured
-            && self
-                .refused
-                .as_ref()
-                .is_some_and(|r| r.tries >= REFUSED_TRIES && r.last.saturating_duration_since(r.first) >= REFUSED_FOR)
-    }
-}
-
-/// Debug: `AURORA_SURFACE_REFUSE=<from>[-<to>]` has wgpu refuse those first
-/// configurations of a window surface DLSS frame generation made again,
-/// counted from the first (`docs/TESTING.md`), with a size no device takes.
-pub(crate) fn refuse_for_test(config: &mut wgpu::SurfaceConfiguration) {
-    static AT: std::sync::OnceLock<Option<std::ops::RangeInclusive<u64>>> = std::sync::OnceLock::new();
-    static COUNT: AtomicU64 = AtomicU64::new(0);
-    let Some(at) = AT.get_or_init(|| crate::dlss::fg_fail_range(&std::env::var("AURORA_SURFACE_REFUSE").ok()?)) else {
-        return;
-    };
-    let n = COUNT.fetch_add(1, Ordering::Relaxed) + 1;
-    if at.contains(&n) {
-        log::warn!("AURORA_SURFACE_REFUSE: first configuration {n} made to be refused");
-        config.width = 1 << 20;
     }
 }
 
@@ -690,19 +480,6 @@ mod tests {
     }
 
     #[test]
-    fn streamline_hooks_take_immediate_for_vsync_off() {
-        assert_eq!(choose_with(&ALL, false, None, true), Immediate);
-        // a surface without it: the other mode that never waits
-        assert_eq!(choose_with(&[Fifo, Mailbox], false, None, true), Mailbox);
-        assert_eq!(choose_with(&[Fifo], false, None, true), Fifo);
-        // vsync on and AURORA_PRESENT_MODE are left as they are
-        assert_eq!(choose_with(&ALL, true, None, true), FifoRelaxed);
-        assert_eq!(choose_with(&ALL, false, Some(Mailbox), true), Mailbox);
-        // without the hooks, Mailbox as before
-        assert_eq!(choose_with(&ALL, false, None, false), Mailbox);
-    }
-
-    #[test]
     fn vsync_on_is_always_synchronized() {
         assert_eq!(choose_for(&ALL, true, false, None), FifoRelaxed);
         assert_eq!(choose_for(&[Fifo, Mailbox, Immediate], true, false, None), Fifo);
@@ -741,12 +518,11 @@ mod tests {
     fn direct_presentation_is_offered_on_windows_with_an_nvidia_card() {
         const AMD: u32 = 0x1002;
         const INTEL: u32 = 0x8086;
-        assert!(direct_offered_with(true, NVIDIA, false));
+        assert!(direct_offered_with(true, NVIDIA));
         for vendor in [AMD, INTEL, 0] {
-            assert!(!direct_offered_with(true, vendor, false), "{vendor:#x}");
+            assert!(!direct_offered_with(true, vendor), "{vendor:#x}");
         }
-        assert!(!direct_offered_with(false, NVIDIA, false), "Linux and macOS");
-        assert!(!direct_offered_with(true, NVIDIA, true), "Streamline makes the swapchains");
+        assert!(!direct_offered_with(false, NVIDIA), "Linux and macOS");
     }
 
     #[test]
@@ -775,13 +551,15 @@ mod tests {
 
     #[test]
     fn direct_presentation_is_immediate_with_vsync_off() {
-        assert_eq!(choose_with(&ALL, false, None, true), Immediate);
         assert_eq!(choose_for(&ALL, false, true, None), Immediate);
+        // a surface without it: the other mode that never waits
+        assert_eq!(choose_for(&[Fifo, Mailbox], false, true, None), Mailbox);
+        assert_eq!(choose_for(&[Fifo], false, true, None), Fifo);
         assert_eq!(choose_for(&ALL, false, false, None), Mailbox);
         // vsync turned on in the session: synchronized again (`direct_with`
         // turns direct presentation off with it)
         assert_eq!(choose_for(&ALL, true, false, None), FifoRelaxed);
-        // a mode forced for the launch, or for Linux's frame generation
+        // a mode forced for the launch
         assert_eq!(choose_for(&ALL, false, true, Some(Fifo)), Fifo);
     }
 
@@ -819,57 +597,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn surface_made_again_only_for_frame_generation_from_an_unpaced_mode() {
-        assert!(renews_surface(Mailbox, Fifo, true));
-        assert!(renews_surface(Immediate, Fifo, true));
-        // the timer was kept fed: vsync on, or Fifo already
-        assert!(!renews_surface(FifoRelaxed, Fifo, true));
-        assert!(!renews_surface(Fifo, Fifo, true));
-        // frame generation off, or AURORA_PRESENT_MODE keeping another mode
-        assert!(!renews_surface(Mailbox, Fifo, false));
-        assert!(!renews_surface(Fifo, Mailbox, false));
-        assert!(!renews_surface(Mailbox, Immediate, true));
-    }
-
-    #[test]
-    fn refused_first_configuration_is_tried_again_then_given_up() {
-        let t0 = Instant::now();
-        let mut first = FirstConfiguration::default();
-        // nothing tried yet: not configured, but no retry of its own
-        assert!(!first.configured() && !first.retry_due(t0) && !first.given_up());
-        assert_eq!(first.taken(), 0);
-        assert!(first.configured() && !first.retry_due(t0));
-
-        first.made_again();
-        assert!(!first.configured() && !first.retry_due(t0));
-        // the second try at the next frame, then one every half second
-        assert_eq!(first.refused(t0), 1);
-        assert!(first.retry_due(t0));
-        assert_eq!(first.refused(t0), 2);
-        assert!(!first.retry_due(t0) && !first.retry_due(t0 + REFUSED_RETRY / 2));
-        assert!(first.retry_due(t0 + REFUSED_RETRY));
-        // a resize's tries do not give it up early, nor a slow window's time
-        for _ in 2..REFUSED_TRIES * 2 {
-            first.refused(t0 + REFUSED_FOR / 2);
-        }
-        assert!(!first.given_up());
-
-        // taken at last: the refusals are forgotten
-        assert_eq!(first.taken(), REFUSED_TRIES * 2);
-        assert!(first.configured() && !first.given_up());
-        first.made_again();
-        for i in 1..REFUSED_TRIES {
-            first.refused(t0 + REFUSED_FOR * i);
-        }
-        assert!(!first.given_up());
-        first.refused(t0 + REFUSED_FOR * REFUSED_TRIES);
-        assert!(first.given_up());
-        // and stays so, its surface made once more
-        first.made_again();
-        assert!(first.given_up());
-    }
-
     /// The only test to call [`main_no_image`]: its counts are the process's.
     #[test]
     fn only_the_main_windows_timeouts_are_counted_and_resizes_say_nothing() {
@@ -903,21 +630,6 @@ mod tests {
         }
         assert_eq!(timeouts.count(at(3699)), (11, 3602));
         assert!(timeouts.recent.len() <= 11);
-    }
-
-    /// Linux, Reflex without frame generation: the window waits for the screen
-    /// whatever the vsync setting, and is the setting's again afterwards.
-    #[test]
-    fn the_mode_reported_is_fifo_while_the_presenter_has_the_window() {
-        for configured in [
-            PresentMode::Mailbox,
-            PresentMode::Immediate,
-            PresentMode::FifoRelaxed,
-            PresentMode::Fifo,
-        ] {
-            assert_eq!(presented(configured, true), PresentMode::Fifo, "{configured:?}");
-            assert_eq!(presented(configured, false), configured);
-        }
     }
 
     #[test]

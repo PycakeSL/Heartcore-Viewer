@@ -2,11 +2,11 @@
 //! labels of beacons and guides): drawn on the generated frame where that
 //! frame has them.
 //!
-//! Frame generation (FSR's or MetalFX's, frame_gen.rs; DLSS's on Linux,
-//! dlss_fg.rs) makes its frame half way between the last real frame and
+//! Frame generation (FSR's or MetalFX's, frame_gen.rs)
+//! makes its frame half way between the last real frame and
 //! this one, from the scene before the interface, and the frame shown takes
 //! the real frame's pixel wherever the interface drew
-//! (shaders/frame_gen_present.wgsl, shaders/dlss_fg_mix.wgsl). The world
+//! (shaders/frame_gen_present.wgsl). The world
 //! labels are drawn with the interface: on the generated frame they stood
 //! where the next real frame has them, half a frame ahead of the heads they
 //! follow, so they stepped once every two frames shown while the scene

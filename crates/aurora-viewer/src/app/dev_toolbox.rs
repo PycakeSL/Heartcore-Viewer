@@ -715,7 +715,7 @@ impl App {
         );
         let (w, h) = renderer.size();
         let _ = writeln!(out, "Screen: {w}×{h} at {:.0} Hz", self.screen_rate.hz());
-        let aa = super::about::aa_name(self.settings.antialiasing, renderer.dlss_drawing());
+        let aa = super::about::aa_name(self.settings.antialiasing, renderer.metalfx_drawing());
         let _ = writeln!(
             out,
             "Graphics: shadows {}, AA {aa}, draw distance {:.0} m, texture budget {} MB",

@@ -387,13 +387,12 @@ fn skirt(size: f32, range: [f32; 2]) -> f32 {
     (size * 0.01 + (range[1] - range[0]) * 0.1).clamp(4.0, 80.0)
 }
 
-/// What the pipelines depend on: samples, the G-buffer, Ray Reconstruction's
-/// base colour, the shaders' optional paths (the scene's).
+/// What the pipelines depend on: samples, the G-buffer, the shaders' optional
+/// paths (the scene's).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) struct Key {
     pub samples: u32,
     pub gbuf: Option<wgpu::TextureFormat>,
-    pub albedo: bool,
     pub paths: crate::shader_paths::ShaderPaths,
 }
 
@@ -1095,17 +1094,11 @@ fn make_pipeline(
         write_mask: wgpu::ColorWrites::COLOR,
     })];
     if let Some(format) = key.gbuf {
-        let target = |format| {
-            Some(wgpu::ColorTargetState {
-                format,
-                blend: None,
-                write_mask: wgpu::ColorWrites::ALL,
-            })
-        };
-        targets.push(target(format));
-        if key.albedo {
-            targets.push(target(crate::renderer::ALBEDO_FORMAT));
-        }
+        targets.push(Some(wgpu::ColorTargetState {
+            format,
+            blend: None,
+            write_mask: wgpu::ColorWrites::ALL,
+        }));
     }
     let make = |label, models: bool, vs, fs, fs_g| {
         device.create_render_pipeline_cached(&wgpu::RenderPipelineDescriptor {

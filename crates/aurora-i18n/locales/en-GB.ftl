@@ -102,18 +102,6 @@ ui-options-synchronizes-frames-with-the-monitor-refresh-rate-no-tearing = Synchr
 
 ui-options-blend-order-help = Choose how to sort transparent surfaces. Standard sorts them object by object, as the Legacy Viewer does: surfaces that cross or sit inside one another can show in the wrong order. Exact composes them in their true order at each pixel, whatever the object, for more time on the GPU and more video memory. Its levels set how faint a layer must be to be mixed with its neighbours instead of placed one by one: Full places every layer, Fast costs the least. Stochastic estimates that order from 8 random samples per pixel averaged over the frames: close to Exact when still, with a faint grain and a softer image in motion; the only one of the two that also works with MSAA. Standard is used in place of Exact with MSAA.
 
-ui-options-dlss-update-licence = sl-ngx was not updated: NVIDIA’s DLSS licence changed since it was installed. Run { $script } to read it and update.
-
-ui-options-dlss-not-installed = NVIDIA’s DLSS files are not installed yet. Install NVIDIA DLSS below downloads them from NVIDIA once you accept NVIDIA’s licence. Restart the viewer to start DLSS. The files go in { $folder }.
-
-ui-options-dlss-install-help = Download DLSS from NVIDIA and set it up after you accept NVIDIA’s licence.
-
-ui-options-dlss-install-fetching = Loading NVIDIA’s licence…
-
-ui-options-dlss-install-intro-windows = DLSS is made by NVIDIA and is not part of Heartcore. The viewer downloads it from NVIDIA (about 58 MB) and sets it up. Read and accept NVIDIA’s licence first:
-
-ui-options-dlss-install-intro-linux = DLSS is made by NVIDIA and is not part of Heartcore. The viewer downloads it from NVIDIA (about 118 MB) and builds its library with g++. Read and accept NVIDIA’s licence first:
-
 ui-options-colored-sky-ambient = Coloured sky ambient
 
 ui-options-pbr-rendering-hint = Turn this off to save video memory. Heartcore keeps the base colour and transparency (alpha) of objects and terrain and skips the secondary PBR texture maps.
@@ -664,11 +652,8 @@ notecard-lsl-demo =
 
 toolbar-title = Customise interface
 favorites-access-row = Favourites bar below the top bar
-ui-options-dlss-fg-help = DLSS makes a frame between each two the viewer draws and shows it, for smoother motion at the same cost of drawing. The screen paces the frames: the viewer draws at half its refresh rate and shows every refresh, with vertical synchronisation on and the frame rate limit set aside while it runs. Adds a little input latency. Experimental, off by default.
 ui-options-flash-unread-hint = Flash a conversation’s entry softly in violet when it receives a message while you read another one, then keep it coloured until it is read.
 graphics-saved-help = Select a preset to apply it. Save updates that preset; Save as… stores the current rendering quality under another name. Frame rate limits, vertical synchronisation, hardware and environment stay unchanged.
-ui-options-dlss-fg-help-windows = DLSS makes a frame between each two the viewer draws and shows it, for smoother motion at the same cost of drawing. NVIDIA’s library presents the frames itself, with Reflex to keep input latency down; vertical synchronisation is not applied while it runs. Turning it on takes effect after a restart; turning it off stops it at once, and NVIDIA’s library lets go of the window at the next restart. Needs Windows 10 (20H1) or later with hardware-accelerated GPU scheduling on. Experimental, off by default.
-ui-options-dlss-reflex-help = Enable NVIDIA Reflex to shorten the time between your input and the screen by keeping the graphics card from queueing up frames. On + Boost also keeps the card’s clocks up while the processor holds it back, using more power. Frame generation keeps Reflex at least On, as NVIDIA requires. On Windows, restart the viewer to apply the change when you enable Reflex from Off, unless frame generation was on at the start. On Linux, sl-ngx’s presenter runs it on a swapchain of its own, which presents under vertical synchronisation whatever that setting, with a copy of each frame. Experimental, off by default.
 ui-options-plates-friend-tint = Colour friends’ plate backgrounds
 ui-options-spelling-extra-hint = Words in these dictionaries are also recognised as correctly spelled.
 keybinds-orbit-counterclockwise = Orbit anticlockwise

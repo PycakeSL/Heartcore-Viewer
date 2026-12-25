@@ -329,8 +329,8 @@ pub struct StatusInfo<'a> {
     pub maturity: &'a str,
     pub position: glam::Vec3,
     pub fps: f32,
-    /// While DLSS frame generation shows frames: the frames shown and the
-    /// frames drawn a second (aurora_render::dlss_fg_status). The bars then
+    /// While frame generation shows frames: the frames shown and the
+    /// frames drawn a second (`ui::perf::fg_rates`). The bars then
     /// show the frames shown, marked FG, and their hover both.
     pub fg_rates: Option<(f32, f32)>,
     pub flying: bool,

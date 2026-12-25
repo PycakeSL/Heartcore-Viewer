@@ -41,7 +41,6 @@ mod destination_guide;
 mod dev_toolbox;
 mod disable_glass;
 #[cfg(any(windows, target_os = "linux"))]
-mod dlss_install;
 mod dof;
 mod editor_sync;
 mod external_url;
@@ -386,14 +385,10 @@ fn run_viewer() -> anyhow::Result<()> {
     saves::wait(std::time::Duration::from_secs(5));
     // the browsers stop with the app; their private profiles are removed
     // once the plugins have ended (no wait without a private browser)
-    let restart = app.requested_restart();
     app.leak_session_at_exit();
     drop(app);
     media::private_profile::finish(std::time::Duration::from_secs(8));
     world::tphistory::finish_writes();
     result?;
-    if restart {
-        app::restart_plain();
-    }
     Ok(())
 }

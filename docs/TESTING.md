@@ -628,8 +628,7 @@ rate.
 frame draws the full world into a caller-owned GPU texture instead of acquiring
 the desktop swapchain. The saved image must show the scene without egui,
 nameplates, worn HUDs, selection or debug overlays. Other frames follow the
-normal desktop path. This checks the output boundary for VR; it does not connect
-to OpenXR or provide stereo views.
+normal desktop path.
 
 `AURORA_DEMO_JOYSTICK`: at frame 600, injects a synthetic eight-axis
 controller through the production input path, without connecting a device
@@ -646,15 +645,10 @@ after the furthest avatar returns to the player. In Avatar flight, B/Circle asce
 and X/Square descends;
 flycam down/up are X (Square)/B (Circle). X (Square) crouches in Avatar and
 First Person; Y (Triangle) resets the current view in every mode. First Person
-returns to the current head position and avatar heading; VR Avatar recenters by horizontal translation,
-clearing pan while preserving zoom; Flycam removes artificial pitch and roll without moving.
+returns to the current head position and avatar heading; Flycam removes artificial pitch and roll without moving.
 Earlier default flycam height bindings migrate to B/X once, alongside the
 new pan/target layout. Other custom bindings remain editable in Map controls.
-In VR, seated keyboard movement reaches vehicle controls and flycam keyboard travel
-remains independent of the avatar. First Person and the player-focused Avatar camera
-follow seated avatar/vehicle yaw while keeping the horizon level. VR ignores creator
-seat views, forced first-person requests and scripted follow-camera poses, retaining
-its own orbit, pan and zoom. Desktop mouse and keyboard retain the native seat and
+Desktop mouse and keyboard retain the native seat and
 FollowCam paths. Gamepad orbit, pan and zoom can take over the seated view and
 retain the adjustment while driving. Avatar and Flycam look sensitivity default to 4.0,
 first-person look sensitivity to 1.875. Movement, orbit and zoom retain the pan
@@ -4474,7 +4468,7 @@ both open states and the selection count. Capture at frame 620.
   shape crosses a threshold of level of detail both ways, each tree two.
   Watch their outlines as they change: with `AURORA_LOD_FADE=1` the facets
   and the branches dissolve into the next level in a quarter of a second,
-  under TAA, FSR or DLSS as a fade, otherwise as a fine screen door, the
+  under TAA or FSR as a fade, otherwise as a fine screen door, the
   spheres' glow holds steady through it, and no shape switches back as
   soon as the avatar turns back (the trees keep the Second Life viewer's
   thresholds, without that margin); with `AURORA_LOD_FADE=0` they pop at
@@ -5906,8 +5900,7 @@ both open states and the selection count. Capture at frame 620.
   turning past them from frame 690 for 40 frames, by `<turn>` thousandths
   of a radian a frame (11 by default): what the ground keeps of the gaps
   between the needles it was seen through. With ray tracing on,
-  `AURORA_AA=6` (in this scene DLSS's Ray Reconstruction smooths the dots
-  away), `AURORA_FPS_LIMIT=60`, `AURORA_DEMO_SUN=116,40` and
+  `AURORA_AA=6`, `AURORA_FPS_LIMIT=60`, `AURORA_DEMO_SUN=116,40` and
   `AURORA_CAPTURE_FRAMES=700,710,720,729,744`, the plate beside the pines
   has no dark dot from frame 720 on (`AURORA_RT_AB=gap,off` shows them,
   below).
@@ -7251,7 +7244,6 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | `AURORA_SPLASH_CAPTURE=<file.png>` | Screenshot of the startup splash as it closes |
 | `AURORA_DEMO_GPU_DRIVER=old\|old-linux\|aged` | Out of date graphics driver warning on the login screen |
 | `AURORA_DEMO_GPU_STALL=<frame>[:<seconds>]` | The render thread holds a frame as a graphics card that stopped answering would |
-| `AURORA_DEMO_GPU_SETUP=<frame>[:<seconds>]` | The render thread holds a frame in setup, as DLSS's first start after a driver update does: no "not responding" box |
 | `AURORA_DEMO_GPU_LOST=<frame>` | The GPU device is taken as lost at that frame, as after a driver reset |
 | `AURORA_DEMO_GPU_LOST_UPLOAD=<frame>` | The GPU device is lost right before that frame's interface upload, after the frame's own checks |
 | `AURORA_DEMO_GPU_RESTART_FAIL=1\|all\|device\|device-all` | After a GPU loss, the first start of the new renderer fails as on a card lost again while it starts; `device`: the card refuses the device instead; `all`, `device-all`: every start |
@@ -9147,8 +9139,7 @@ Viewer's upload window.
   - the rows of the former filters, lit a moment and scrolled to:
     `0:tonemap` (Graphics › Image › Tone mapping), `0:occlusion` (Light ›
     Indirect light, its cog opened), `graphics/7:ray-tracing` (the Ray
-    tracing tab), `0:bloom`, `graphics/4:reflex` (NVIDIA DLSS › Reflex and
-    its note, with the `dlss` feature and DLSS chosen), `name-tags`, `attention`
+    tracing tab), `0:bloom`, `name-tags`, `attention`
     (Chat › Notifications), `tip-toast` (Chat › Notifications, the online /
     offline toasts' duration, greyed with Aurora's center) and
     `tip-toast-legacy` (the same with the Legacy toasts for the session: the
@@ -10157,28 +10148,6 @@ Human grid validation: remember MFA for account A and B, restart the viewer, the
   With `AURORA_FPS_LIMIT=60`, frame 600 comes about 10 s after the start.
   The window's close button during the stall closes at once (the exit
   prompt cannot be drawn).
-- **`AURORA_DEMO_GPU_SETUP=<frame>[:<seconds>]`**, with `AURORA_DEMO=1`: the
-  render thread holds that frame (30 s by default) inside its setup
-  (`setup_work.rs`), as NVIDIA's DLSS start does for about 13 s on the
-  first start after a driver update, while it rebuilds its cache. The log
-  says `AURORA_DEMO_GPU_SETUP: frame <n> held <s> in setup`, then after 2 s
-  `the render thread has held a frame for …, … of it in a demo setup
-  (AURORA_DEMO_GPU_SETUP): frames wait`; the image stays as it was, the
-  window keeps answering, and **no** "the graphics card is not responding"
-  box shows, nor any `notice shown` line. It is still a stall for the
-  records, as a setup may hang: after 6 s (`…: recorded, no notice in
-  setup`) the crash session holds `gpu-stall.txt`, its second line `In
-  setup: <s> s of it, a demo setup (AURORA_DEMO_GPU_SETUP) still running`,
-  so a viewer closed or ended from outside (`kill -9`) meanwhile offers the
-  safe graphics at the next start. When the frame ends, `the graphics card
-  finished its frame again: drawing resumes`, and the file goes. Setup past 60 s counts as a stall again
-  (`SETUP_CAP`): with `AURORA_DEMO_GPU_SETUP=300:70` the box shows about
-  66 s in. Compare `AURORA_DEMO_GPU_STALL=300:15`, which shows the box at
-  6 s. The real setups counted (`dlss.rs`) are DLSS's start and its
-  feature's creation; on Windows each feature's first evaluate, where
-  Streamline makes it, and frame generation's first present; on Linux
-  frame generation's presenter and each feature's first generated frame.
-  The log line `DLSS: start took … ms` gives the start's time.
 - **`AURORA_DEMO_GPU_RESTART_FAIL=1`**, with `AURORA_DEMO=1` and
   `AURORA_DEMO_GPU_LOST` (#4508): after the simulated loss, the first start
   of the new renderer fails with the panic wgpu gives on a device lost
@@ -13737,7 +13706,7 @@ What the inventory must show with these scenarios:
     texture of `AURORA_DEMO_FOLIAGE`, about a metre a repeat) in the wall's
     place: Nova's and Tess's plates, Sol's pill and the hidden box's
     floating text are seen through the gaps, cut by each leaf. Under
-    temporal anti-aliasing (`AURORA_AA=5`, `7`, DLSS) the scene's depth is
+    temporal anti-aliasing (`AURORA_AA=5`, `7`) the scene's depth is
     jittered and the cut is steadied over the frames
     (`aurora-render/src/label_depth.rs`): the plates must not shimmer
     between the leaves while the camera is still, and follow the leaves
@@ -14168,7 +14137,6 @@ What the inventory must show with these scenarios:
 | `AURORA_NOVSYNC=1` | Turns off vertical sync |
 | `AURORA_PRESENT_MODE=<mode>` | Forces the present mode of the swapchain |
 | `AURORA_DIRECT_PRESENT=0` or `1` | Forces the "Direct display" setting (Graphics › Smoothness) for the launch, on any card (Details) |
-| `AURORA_SURFACE_REFUSE=<from>[-<to>]` | Linux under Wayland: wgpu refuses these first configurations of the window's surface once DLSS frame generation gives it back, counted from the first (Details) |
 | `AURORA_WINDOW_HOLD=0` | No frames while a mouse button is held on the window frame or the system menu is open, as before (Windows) |
 | `AURORA_CPU_CULL=1` | Draw lists built on the CPU |
 | `AURORA_OBJECT_FADE=1` or `0` | Objects fade at the draw distance and when they arrive, or do not, over Preferences' switch |
@@ -14207,7 +14175,6 @@ What the inventory must show with these scenarios:
 | `AURORA_TEXTURE_FETCH_RANK=cycle` | Reprioritize downloads only on completed usage passes |
 | `AURORA_RENDER_THREAD=0` | Frames drawn on the main thread |
 | `AURORA_FRAME_PACING=0\|always` | No frame pacing (the input waits in the frame queue when the GPU sets the pace), or the wait on every frame (0.8.4) |
-| `AURORA_FG_PACING=0` | DLSS frame generation on Linux (`dlss` feature): no pace before the input. With it, while sl-ngx's presenter sets the pace (frames wait for it, it neither idles nor waits on the GPU), the next frame reads its input once the presenter has taken the frame before, instead of waiting a presenter period behind it with stale input; counted in the profile's `pace`, and its numbers in the log every 600 generations. Needs an sl-ngx with `slngxPresenterPace` |
 | `AURORA_FRAME_PRIORITY=normal` or `alt` | The frame's threads at normal priority, or both priorities alternately |
 | `AURORA_FRAME_CORES=off`, `on` or `alt` | No performance cores kept for the main and render threads on a hybrid processor, kept on any processor of at least six cores, or kept two seconds in three (with `AURORA_PROFILE=1`) |
 | `AURORA_ALLOCATOR=system` | The system's memory allocator instead of mimalloc, as before |
@@ -14273,12 +14240,6 @@ What the inventory must show with these scenarios:
 | `AURORA_TAA_MOTION=0` or `alt` | TAA reprojected through the camera alone, without the motion vectors, as before |
 | `AURORA_TAA_BLEND_MOTION=0` | TAA without the depth and motion of the blended faces and of the impostor cards, as before |
 | `AURORA_FSR_QUALITY=<0-4>` | FSR's mode for this launch, with `AURORA_AA=7`: native AA, quality, balanced, performance, ultra performance |
-| `AURORA_DLSS=<1/0>`, `AURORA_DLSS_DIR=<folder>`, `AURORA_DLSS_PRESET=<n>` | Builds with the `dlss` feature only (docs/DLSS.md): 1 draws DLSS in FSR's place for this launch whatever the DLSS setting (with FSR chosen: `AURORA_AA=7`), 0 keeps NVIDIA's files out of it; the folder of the user's DLSS files (a viewer whose sl-ngx, `libsl_ngx.<commit>.so`, it lacks builds it there in the background at its start: put a test build there under that name too); NVIDIA's render preset number for this launch (11 K, 12 L, 13 M, 0 its own) |
-| `AURORA_DLSS_RR=<1/0>`, `AURORA_DLSS_RR_PRESET=<n>` | Builds with the `dlss` feature only (docs/DLSS.md): 1 draws DLSS Ray Reconstruction with DLSS for this launch whatever the setting, 0 keeps it out, its device extensions too; NVIDIA's Ray Reconstruction preset number for this launch (4 D, 5 E, 6 F, 0 its own) |
-| `AURORA_DLSS_RR_SHOW=<guide>`, `AURORA_DLSS_RR_SHOW_SCALE=<x>`, `AURORA_DLSS_RR_TRANSPOSED=1`, `AURORA_DLSS_RR_BEHIND=1`, `AURORA_DLSS_RR_FAIL=1\|snapshot:<from>[-<to>]` | Ray Reconstruction debugging (`dlss` feature): a guide drawn over the image, the camera matrices transposed, the surface behind the blended faces opaque to the eye, a refusal as if from Streamline |
-| `AURORA_DLSS_FG=1` or `0`, `AURORA_DLSS_FG_DUMP=<folder>`, `AURORA_DLSS_FG_DUMP_AT=<n>`, `AURORA_DLSS_FG_FRAMES=<n>`, `AURORA_DLSS_FG_UI=0` | DLSS frame generation (`dlss` feature; Linux's through sl-ngx's presenter, or the prototype's two presents where it cannot run, Windows' through Streamline; docs/DLSS.md): 1 or 0 turns it on or off for the launch whatever the setting (Preferences › Graphics › Image › NVIDIA DLSS › Frame generation; on Windows also whether Streamline loads it); on Windows, `n` generated frames per frame drawn (1 by default, the card's most at most), and `AURORA_DLSS_FG_UI=0` (or `off`) gives Streamline the image before the interface alone, not the interface apart with its recomposition, for a comparison; on Linux, while it runs the window presents under Fifo, except that an `AURORA_PRESENT_MODE` other than `fifo` (one the window offers) keeps sl-ngx's presenter from starting: the viewer presents both frames itself, in that mode, and Preferences says why; the shown, interface-free, NGX's generated (`between`) and the generated frame as presented, under the real frame's interface (`generated`), images of three frames in a row written as PPM into the folder, from the `n`-th generation (300 by default) |
-| `AURORA_DLSS_REFLEX=0`, `1` or `2` (or `off`, `on`, `boost`) | NVIDIA Reflex with DLSS (`dlss` feature; docs/DLSS.md, *Reflex*): Off, On or On + Boost for the launch whatever the setting (Preferences › Graphics › Image › NVIDIA DLSS › Reflex); frame generation still raises Off to On, as NVIDIA requires; on Windows also whether Streamline loads Reflex and PCL at its start; on Linux sl-ngx's presenter, the only swapchain Reflex reaches there, runs for it without frame generation too, real frames only, under Fifo whatever the vsync setting (an `AURORA_PRESENT_MODE` other than `fifo` keeps it from starting, and Reflex is then off); the log's `DLSS: Reflex off`, `on` or `on + boost` says what Streamline was given |
-| `AURORA_DLSS_JITTER=x`, `y` or `xy`, `AURORA_DLSS_ALPHA=1` or `0`, `AURORA_DLSS_EXPOSURE=dlss`, `AURORA_DLSS_FAIL=<n>[,<n>]`, `AURORA_DLSS_FG_FAIL=<from>[-<to>]`, `AURORA_DLSS_SETTLE=0` | DLSS debugging (`dlss` feature): the jitter's sign flipped on the axes named; the scene's alpha upscaled by DLSS, or left as DLSS wrote it; DLSS's own exposure instead of the viewer's (Details); those evaluates failed (counted from the first), to see DLSS made again and then given up; those frame generations failed (Details); a feature made at every size of a resize, as before, to time it (the log times each feature's release after it was retired) |
 | `AURORA_METALFX=<1/0>` | macOS: Apple MetalFX draws in FSR's place for this launch (with `AURORA_AA=7`), or not, whatever the setting |
 | `AURORA_METALFX_JITTER=x`, `y` or `xy` | MetalFX debugging: the jitter's sign flipped on the axes named |
 | `AURORA_LOW_POWER_MODE=1` or `0` | Low Power Mode counts as on, or off, for this launch, whatever the system says: the frame rate limit of power saving |
@@ -14288,7 +14249,7 @@ What the inventory must show with these scenarios:
 | `AURORA_FSR_SHARPNESS=<0-1>` or `off` | FSR's RCAS sharpening for this launch, or none |
 | `AURORA_FSR_REACTIVE=0` | FSR without the reactive mask it generates from the blended faces |
 | `AURORA_FSR_BLEND_MOTION=0` | FSR without the depth and motion of the blended faces |
-| `AURORA_FSR_CARDS_MOTION=0` | FSR, DLSS super resolution and MetalFX without the depth and the cleared motion of the impostor cards, as before |
+| `AURORA_FSR_CARDS_MOTION=0` | FSR and MetalFX without the depth and the cleared motion of the impostor cards, as before |
 | `AURORA_FSR_COMPOSITION=0` | FSR without its transparency and composition mask (running texture animations) |
 | `AURORA_FSR_MIP_BIAS=0` | FSR's smaller modes without the textures' mip bias |
 | `AURORA_FSR_FG=0\|1` | FSR Frame Generation (Preferences › Graphics › Image, FSR's group) off or on for this launch |
@@ -14333,7 +14294,6 @@ What the inventory must show with these scenarios:
 | `AURORA_SOFT_PROJECTORS=0` | With the soft shadows, the projectors keep their 5-tap shadows (to measure their cost apart) |
 | `AURORA_SHADER_LOOPS=bounded` | Measure only, Metal: the compute passes' shaders keep the counter wgpu writes into every loop, as before (`compute_modules.rs`), to compare the frame time; the picture is the same |
 | `AURORA_SHADER_PATHS=all` or `<seconds>` | The scene's shaders keep every optional path compiled in (as before, the settings' too), or drop an unused one after that many seconds instead of 15 |
-| `AURORA_RT_RAW=1`, `spatial` or `0`, `AURORA_RT_GI_RAW=1` | The ray-traced passes' own denoisers skipped or kept for this launch, any build |
 | `AURORA_RT_POSE_BUDGET=<millions>` | The posed vertices the ray tracer builds again in a frame held at that count for this launch (`4`: the fixed count of before) |
 | `AURORA_RT_POSE_SHARE=<percent>` | The share of a frame's time those builds may take, for this launch (1 to 50; 15 by default) |
 | `AURORA_RT_POSE_EVERY=<frames>` | The avatars' traced levels built again one frame in that many only, the nearest avatar's included: on the avatar in view, what a group does to a card with no time to pose it whole |
@@ -14444,7 +14404,7 @@ What the inventory must show with these scenarios:
   sculpted or mesh object's threshold (a low LOD factor brings it near):
   no pop, no hole, no level switching back and forth at the threshold;
   with 0, the instant swap of the Second Life viewer and Firestorm. The
-  dither moves with TAA, FSR and DLSS, which smooth it, and stays still
+  dither moves with TAA and FSR, which smooth it, and stays still
   with the other anti-aliasing modes and in the shadows. Rigged meshes,
   avatars, HUDs, flexible prims, plants, blended faces and the draw lists
   of `AURORA_CPU_CULL=1` still swap at once.
@@ -14470,7 +14430,7 @@ What the inventory must show with these scenarios:
   frames at most); **yellow to green** a kept history, from 2 frames to
   `HISTORY_SUN`; any of them **paler** where further rays were traced this
   frame. `lamps`, the local lights' share: red at one frame, yellow to green
-  up to `HISTORY`. Nothing is drawn on the sky. Under DLSS or FSR the
+  up to `HISTORY`. Nothing is drawn on the sky. Under FSR the
   colours are those of the traced pixels, stretched over the upscaled
   image. With `AURORA_DEMO_RT_WALK=1`, a still camera and a capture at
   frame 1100: green everywhere, a pale line along each shadow's edge, red
@@ -14686,7 +14646,7 @@ What the inventory must show with these scenarios:
     frame's screen is told from the two frames' eyes (renderer.rs
     `MotionCamera`); then through the two views, as before, whose
     translations are rounded to a float's step at the eye's place in the
-    region: high above the ground, while the view moves, TAA, FSR, DLSS,
+    region: high above the ground, while the view moves, TAA, FSR,
     the frame generation and GTAO read their history up to a pixel from
     its place on what is close, another way at each frame (0.9 pixel at
     4K on a surface a metre away at 4,000 m, by the test
@@ -14772,18 +14732,6 @@ What the inventory must show with these scenarios:
   `short+held` kept against rays that disagreed, `short+none` no cause
   noted), and `surface-moved`,
   `shadow-moves` and `extra-rays` whatever the history's length.
-- **`AURORA_RT_RAW`, `AURORA_RT_GI_RAW`** (`rt_shadows.rs` `set_raw`, any
-  build): `AURORA_RT_RAW=1` skips both of the traced shadows' denoisers,
-  the temporal history and the à-trous filter, `spatial` the à-trous filter only, `0`
-  neither; with DLSS Ray Reconstruction drawing, the default keeps every
-  pass's own denoiser, and these force it either way.
-  `AURORA_RT_GI_RAW=1` hands the ray-traced indirect light to Ray
-  Reconstruction without its own à-trous filter too, nor the pooling of
-  its sky pass's shares (its history stays; the reflections keep theirs
-  unless `AURORA_RT_RAW` says otherwise).
-  Look at the speckle and the smear of the traced shadows and the
-  indirect light in a dim interior with many lights while the camera
-  turns.
 - **`AURORA_RT_POSE_BUDGET=<millions of vertices>`** (`rt_shadows.rs`
   `pose_budget`): the avatars the ray tracer poses and builds again in a
   frame fit in a budget of vertices, 4.2 million at the least and up to
@@ -14853,67 +14801,6 @@ What the inventory must show with these scenarios:
   renderer never does (a frame's builds are encoded and submitted in
   order). A level built from other geometry than its last build is built
   in full, and a level here is made again when its faces change.
-- **Ray Reconstruction debugging** (`dlss` feature, docs/DLSS.md):
-  `AURORA_DLSS_RR_SHOW=diffuse`, `specular`, `normals`, `roughness` or
-  `albedo` draws that guide over the image (the specular one times
-  `AURORA_DLSS_RR_SHOW_SCALE`, 0.1 by default).
-  `AURORA_DLSS_RR_TRANSPOSED=1` hands Streamline the camera matrices transposed,
-  to compare with the row-major layout NVIDIA documents: they matter where
-  the reflections move with the camera, so look at the reflections on
-  glossy floors and on the water while the camera turns and moves.
-  `AURORA_DLSS_RR_BEHIND=1` gives Ray Reconstruction the depth, motion and
-  guides of the opaque surface behind the blended faces opaque to the eye,
-  as before (the impostor cards stay in all three): with `AURORA_RT_SHADOWS=1`,
-  `AURORA_DEMO_RT_WALK=1` and
-  `AURORA_DEMO_HAIR_CARDS=24,layered` (our avatar walks from frame 700 in a
-  blended hair), the hair then smears the history of what lies behind it
-  while it moves, and `AURORA_DLSS_RR_SHOW=normals` shows the ground's
-  normals in its place; by default it keeps its own. `AURORA_DLSS_RR_FAIL=1`
-  has Ray Reconstruction refused as if Streamline had, so DLSS falls back to
-  super resolution and Preferences shows the refusal and Try again.
-  `AURORA_DLSS_RR_FAIL=snapshot:<from>[-<to>]` refuses it for the photos and
-  films alone, as full video memory does: the features made for them are
-  counted from 1 (a line in the log each, the preview's too; the equal parts
-  of a photo share one), and those from `<from>` to `<to>` are refused. The window keeps Ray
-  Reconstruction; the log says what the refusal waits for, and then
-  `tried again` or `not tried` as a photo begins. Memory another program
-  lets go counts 60 s later (the budget is the lowest of that long).
-  `AURORA_DEMO_SNAPSHOT_EVERY=<frames>` takes the demo's photo again and
-  again, to see a later one.
-- **DLSS's exposure: `AURORA_DLSS_EXPOSURE=dlss`** (`dlss` feature,
-  docs/DLSS.md): DLSS super resolution works with the viewer's exposure,
-  Preferences' times the automatic one, as the tone mapping applies it
-  (NVIDIA's advice to an engine that has its own); `dlss` gives DLSS's own
-  guess instead, the way before, to compare. The log's `DLSS: exposure …`
-  line names the one in use (Ray Reconstruction takes none). Where the two
-  part, the difference shows: a dark interior or a night, which the
-  automatic exposure lifts, with an avatar or an object moving against the
-  background (trails, a blurred edge), and a change of light, which the
-  viewer's exposure follows over two seconds and DLSS's own at once
-  (a flicker or a pulse in fine detail).
-- **Frame generation failed: `AURORA_DLSS_FG_FAIL=<from>[-<to>]`** (`dlss`
-  feature; docs/DLSS.md): fails the generations from `<from>` to
-  `<to>`, counted from the first (on Windows, the frames that ask Streamline
-  for one); `<from>` alone, every one from it on. Ten
-  failures in a row turn frame generation off: Preferences, under its switch,
-  and the log say whether it will be tried again by itself, and it is tried once
-  more, at least 5 seconds later and with the window in front, or behind
-  too in a capture or with `AURORA_PROFILE` (`900-909` fails before that
-  try, `900-919` through it, after which it stays off). Nine in a row
-  change nothing.
-- **Window refused after frame generation: `AURORA_SURFACE_REFUSE=<from>[-<to>]`**
-  (Linux under Wayland, with DLSS frame generation or Reflex): the window's
-  surface is made again when sl-ngx's presenter takes it, and configured for
-  the first time when the window comes back to the viewer (frame generation
-  and Reflex both off, as Reflex alone keeps the presenter, or the window
-  behind others without `AURORA_PROFILE` or a capture). This has wgpu refuse
-  those configurations from `<from>` to `<to>`, counted from the first, each
-  new try included; `<from>` alone, every one from it on.
-  A refused window keeps its last picture and its frames are skipped; it is
-  tried again at once, then every half second. `1-4` comes back after about
-  a second, the log saying `configured after … refusals`; `1` alone (every
-  one) closes the viewer after about 10 seconds, the reason in the log, and the
-  next start opens the crash window.
 
 - **Shader reload: `AURORA_SHADER_RELOAD=1|watch`, Dev Toolbox T2,
   `AURORA_DEMO_SHADER_RELOAD=<frame>`** (`aurora-render/src/shader_reload.rs`;
@@ -15044,7 +14931,7 @@ What the inventory must show with these scenarios:
   driver, not asked for`, or `asked for; not readable after a loss` when
   the fence that confirms a loss could not be made). A device that does not open with it opens
   without it, the log saying why, before anything else is given up (frame
-  generation's second queue, DLSS in VR, ray queries). After a real loss
+  generation's second queue, ray queries). After a real loss
   (`AURORA_DEMO_GPU_HANG`, which resets the GPU for every program: run it
   where nothing else uses the card) the log has `Driver fault report after
   the loss: …`, the crash report a **Driver fault report** row, and, once
@@ -15155,7 +15042,7 @@ What the inventory must show with these scenarios:
   is redrawn without a copy: the cost in motion shows when turning the
   camera during the reading.
 - **`AURORA_LABEL_STEADY=0`**: under temporal anti-aliasing (`AURORA_AA=5`,
-  `7`, DLSS, MetalFX) the labels take each frame's own depth test, as
+  `7`, MetalFX) the labels take each frame's own depth test, as
   before: no history of the part shown (`aurora-render/src/label_depth.rs`),
   and plates seen through cut-out leaves shimmer at each leaf's edge.
   Scene: `AURORA_DEMO_TAGS=foliage`, consecutive frames captured with and
@@ -15260,9 +15147,7 @@ What the inventory must show with these scenarios:
   driver counts for the viewer stays the real figure. It replaces the
   budget given out, the driver's lowest of the last minute (log line
   `GPU memory budget: … given out`), which a smaller card would not show
-  either. Frame generation's gate (Linux and Windows, DLSS) and the retry of Ray
-  Reconstruction for photos and films take it only when it is lower than
-  the driver's budget.
+  either.
   - In demo, `AURORA_DEMO_STREAM=3000` with `AURORA_VRAM_BUDGET_MB=2048`
     behaves like a small card: the texture target leaves 20 % of the
     budget free with the rest of what the viewer holds (render targets,
@@ -15505,17 +15390,15 @@ What the inventory must show with these scenarios:
     (`AURORA_RT_AB=mask` shows it marking them, as it did).
   - `AURORA_FSR_BLEND_MOTION=0` drops the depth and motion the blended
     faces covered from 10 % give FSR: the edges of a glass panel turn
-    jagged. DLSS frame generation with Ray Reconstruction reads the same
-    depth and motion: with the switch at 0, a hair's fringe moves with
-    the scene behind it in the generated frames.
+    jagged.
   - `AURORA_FSR_CARDS_MOTION=0` drops the depth and the cleared motion
-    the far avatars' impostor cards give FSR, DLSS super resolution and
+    the far avatars' impostor cards give FSR and
     MetalFX, as they give TAA (`AURORA_TAA_BLEND_MOTION` above, the same
     scenario with `AURORA_AA=7`): with `0` a card's pixel keeps the depth
     and the motion of the ground or the wall behind it, and its history
-    is moved with that surface while the camera turns. Under DLSS and
-    MetalFX the card clears the mesh normal under it too: they take a
-    pixel for drawn by that normal, and read a card that cleared the
+    is moved with that surface while the camera turns. Under
+    MetalFX the card clears the mesh normal under it too: it takes a
+    pixel for drawn by that normal, and reads a card that cleared the
     motion alone, in front of the ground, as a thing that moves with the
     camera. With ray-traced reflections (`AURORA_RT_REFLECTIONS=1`) the
     surface behind a card is then mirrored by its triangles' normal: a
@@ -15627,7 +15510,7 @@ What the inventory must show with these scenarios:
   - Under those anti-aliasings a far avatar's impostor card also clears
     the motion and the mesh normal under it, in the pass that draws its
     depth (`sprite_motion`, `BlendMotionReader::cards_cleared`): the
-    motion input takes a pixel for drawn by its normal (dlss_motion.wgsl
+    motion input takes a pixel for drawn by its normal (metalfx_motion.wgsl
     `motion_of`), so a card in front of the ground was moved as the ground
     and torn in the frames made. With `AURORA_AA=6`,
     `AURORA_DEMO_CROWD=40`, `AURORA_MAX_AVATARS=1`,
@@ -15697,11 +15580,9 @@ What the inventory must show with these scenarios:
     frame then shows on time with the GPU busy too.
     `AURORA_FG_PRESENT_QUEUE=0` keeps wgpu's one queue, to compare (on
     Metal too, where MetalFX's frames have a second queue of their own).
-    The second queue is asked only where neither a VR runtime nor DLSS
-    opens the device (`open_device`), and only with frame generation on at
-    the start: a device DLSS opened (a build with the `dlss` feature on a
-    card that has it) presents on wgpu's queue (`frame gen: presents on
-    wgpu's queue`), and what follows does not run there.
+    The second queue is asked only with frame generation on at the start
+    (`open_device`); without it, frames present on wgpu's queue (`frame
+    gen: presents on wgpu's queue`), and what follows does not run there.
     When frame generation goes off, the second queue's objects are
     destroyed once it is idle; with a copy still queued after a second (a
     GPU hung short of a loss) a thread of its own waits for that
@@ -15731,8 +15612,8 @@ What the inventory must show with these scenarios:
     labels were moved onto it (below), `moved_<n>` (the generated frame
     with them) and `labelled_<n>` (the real frame's image right after its
     labels).
-- **`AURORA_FG_LABELS=0`**: frame generation (FSR's and MetalFX's, and
-  DLSS's on Linux) shows its frames with the world labels (name tags,
+- **`AURORA_FG_LABELS=0`**: frame generation (FSR's and MetalFX's)
+  shows its frames with the world labels (name tags,
   floating texts, the labels of beacons and guides) where the next real
   frame has them, as before (`fg_labels.rs`). Unset, the window's image is
   copied right after the labels and they are drawn again on the generated
@@ -15760,8 +15641,6 @@ What the inventory must show with these scenarios:
   the camera stops. With `AURORA_PROFILE=1` the
   copies and the second label pass are in `g_interface` (about 0.11 ms a
   drawn frame at 1920 x 1080 on an RTX 4090).
-  Windows' DLSS frame generation (Streamline) recomposes the interface
-  itself: its labels stay where the real frame has them.
 - **`AURORA_SSIL=1|0|alt`**: Preferences › Graphics › Indirect light
   (GTAO) for this launch, without changing the saved setting; it needs the
   GTAO method. A pass after GTAO's gathers the light on a visibility
@@ -16084,8 +15963,8 @@ What the inventory must show with these scenarios:
   shadows and the reflections on, which the traced reflections need: as
   saved, or `AURORA_SHADOWS=3 AURORA_SSR=1`), under TAA
   (`AURORA_AA=5`) and FSR (`AURORA_AA=7 AURORA_FSR_QUALITY=1`, with
-  `AURORA_DLSS=0` or `AURORA_METALFX=0` where the saved settings have DLSS
-  or MetalFX on: they would draw in FSR's place): the panels
+  `AURORA_METALFX=0` where the saved settings have MetalFX on: it would
+  draw in FSR's place): the panels
   keep the dark room's colours in an even sheen, with no bright dot, and
   nothing in them moves in a still view. With `AURORA_RT_AB=grain+steady+mask,off` (the switch of
   the counts below: the three changes taken out) the two most polished
@@ -17300,7 +17179,7 @@ What the inventory must show with these scenarios:
 - **`AURORA_DIRECT_PRESENT=0|1`**: "Direct display" (Preferences ›
   Graphics › Smoothness, off by default) forced off or on for the launch,
   without saving it. The setting only shows, and only acts, on Windows with
-  an NVIDIA card, and not in a build whose swapchains Streamline makes;
+  an NVIDIA card;
   `1` applies it on any card. Vertical sync and `AURORA_PRESENT_MODE` win
   over it. With it on, the window's first 4 frames are shown with vsync,
   then its swapchain is made again in `Immediate`: a window that never had
@@ -18016,22 +17895,7 @@ checks; until a later layer fixes it, launch `gpu` with
 `VK_KHRONOS_VALIDATION_GPUAV_DESCRIPTOR_CHECKS=false`,
 `VK_KHRONOS_VALIDATION_GPUAV_POST_PROCESS_DESCRIPTOR_INDEXING=false` and
 `VK_KHRONOS_VALIDATION_GPUAV_BUFFER_ADDRESS_OOB=false`. Its other checks
-still run. Both values also reach the Vulkan instance of the OpenXR
-runtime in VR, which wgpu does not create itself: it loads the same layer
-with the same checks, and the layer's messages reach the log in wgpu's
-words (`gpu_validation.rs`), unless a warning says they could not be routed
-there: a quiet log then proves nothing. If the runtime refuses the layer, or
-it is not installed, that instance is made without it. On Windows with DLSS, the
-instances made through Streamline (`dlss.rs`, and the VR runtime's when
-DLSS is set up) are never given the layer: Streamline's own message
-handler crashes on the layer's messages. Either
-way the log says so in a warning that starts
-`AURORA_GPU_VALIDATION: … is made without the validation layer`; it names that
-instance only (one that finds no GPU gives way to a plain instance, which is
-checked). To validate such a run: install the layer if it is missing; on
-Windows with DLSS set up, start with `AURORA_DLSS=0`, with or without VR; if
-the VR runtime refused the layer, start without VR. On Linux, DLSS's instance
-is wgpu's and is checked.
+still run.
 
 ## Build and test internals
 
@@ -18181,9 +18045,7 @@ thread.
     packet;
   - `pace` (main thread, in `limiter`): the frame pacing's wait for the
     GPU to finish the frame before, before the next frame reads its input
-    (0 when the GPU is not the limit, or with `AURORA_FRAME_PACING=0`),
-    and with DLSS frame generation on Linux sl-ngx's presenter's pace
-    (0 while it does not set the pace, or with `AURORA_FG_PACING=0`);
+    (0 when the GPU is not the limit, or with `AURORA_FRAME_PACING=0`);
   - `input`: from the start of the frame, where it reads its input, to its
     presentation (the latency the pacing cuts; what the GPU still draws
     after `present` is not in it).
@@ -18330,11 +18192,6 @@ thread.
     colour after the opaque scene);
   - `g_bloom`: the bloom levels alone (`AURORA_BLOOM`, 0 while off), also
     counted in `g_post`;
-  - `g_fg`: DLSS frame generation's work, after the frame's and **not**
-    counted in `gpu`: its copies, the generation, the interface mix and the
-    copies for sl-ngx's presenter (on Windows only what the viewer submits:
-    Streamline generates at the present); 0 while it is off, or on a card
-    without timestamps between passes;
   - `g_between`, `g_copies`, `g_interface`, each with its longest frame
     (`_max`): the GPU's time outside the passes, **not** counted in `gpu`,
     from two timestamps written first and last in each frame's submit.

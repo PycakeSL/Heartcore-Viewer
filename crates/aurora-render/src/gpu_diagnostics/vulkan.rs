@@ -1,5 +1,5 @@
 //! `VK_EXT_device_fault`: asked for when the device is created, on every
-//! way it opens (main_thread.rs `open_device`, dlss.rs, frame_gen_present.rs),
+//! way it opens (main_thread.rs `open_device`, frame_gen_present.rs),
 //! and read once after a loss. Nothing is removed from what
 //! wgpu or those paths ask for. With `AURORA_GPU_MARKERS=1`, the pass
 //! markers' `VK_AMD_buffer_marker` too.

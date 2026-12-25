@@ -1596,119 +1596,6 @@ pub enum RayTracingSupport {
     Unsupported,
 }
 
-/// The model DLSS draws with (NVIDIA's render presets, Streamline's
-/// `sl::DLSSPreset`): NVIDIA's own choice per mode by
-/// default (K for DLAA, Quality and Balanced, M for Performance, L for
-/// Ultra Performance in SDK 310.6), which a driver update may change; a
-/// named one is pinned in every mode.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum DlssModel {
-    #[default]
-    Default,
-    /// Preset K: the best image of the lighter models.
-    K,
-    /// Preset L: sharper and steadier, at a higher cost (RTX 40 and later).
-    L,
-    /// Preset M: close to L's image at nearer K's cost (RTX 40 and later).
-    M,
-}
-
-impl DlssModel {
-    /// Its `sl::DLSSPreset` value.
-    pub fn preset(self) -> u32 {
-        match self {
-            DlssModel::Default => 0,
-            DlssModel::K => 11,
-            DlssModel::L => 12,
-            DlssModel::M => 13,
-        }
-    }
-}
-
-/// The model DLSS Ray Reconstruction draws with (`RenderSettings::dlss_rr`;
-/// NVIDIA's `NVSDK_NGX_RayReconstruction_Hint_Render_Preset`
-/// in `nvsdk_ngx_defs_dlssd.h`): NVIDIA's own choice by default, F (RR 2)
-/// with driver 310.9.0 (DLSS's on-screen indicator); D
-/// and E are the first transformer models, E the one for a depth-of-field
-/// guide, which Aurora does not give it (its depth of field comes after the
-/// upscale). A, B and C were removed.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum DlssRrModel {
-    #[default]
-    Default,
-    D,
-    E,
-    F,
-}
-
-impl DlssRrModel {
-    /// Its `NVSDK_NGX_RayReconstruction_Hint_Render_Preset` value.
-    pub fn preset(self) -> u32 {
-        match self {
-            DlssRrModel::Default => 0,
-            DlssRrModel::D => 4,
-            DlssRrModel::E => 5,
-            DlssRrModel::F => 6,
-        }
-    }
-}
-
-/// NVIDIA Reflex with DLSS (`RenderSettings::dlss_reflex`; `sl::ReflexMode`
-/// in sl_reflex.h): the renderer waits before it reads the input so that
-/// the GPU's queue stays short, Boost also keeps the GPU's clocks up. Frame
-/// generation needs at least On, which it runs whatever this says
-/// ([`DlssReflex::with_fg`]).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
-pub enum DlssReflex {
-    #[default]
-    Off,
-    On,
-    Boost,
-}
-
-impl DlssReflex {
-    /// What runs: frame generation running raises Off to On (NVIDIA's
-    /// DLSS-G guide: Reflex in low-latency mode whenever frame generation
-    /// is on); On and Boost stay as chosen.
-    pub fn with_fg(self, fg: bool) -> Self {
-        if fg { self.max(DlssReflex::On) } else { self }
-    }
-
-    /// Its `sl::ReflexMode` value: eOff, eLowLatency, eLowLatencyWithBoost.
-    pub fn sl_mode(self) -> u32 {
-        match self {
-            DlssReflex::Off => 0,
-            DlssReflex::On => 1,
-            DlssReflex::Boost => 2,
-        }
-    }
-
-    /// The viewer's setting for the mode ([`DlssReflex::from_index`]'s).
-    pub fn index(self) -> u8 {
-        self as u8
-    }
-
-    /// The viewer's setting (0 Off, 1 On, 2 On + Boost); anything else Off.
-    pub fn from_index(i: u8) -> Self {
-        match i {
-            1 => DlssReflex::On,
-            2 => DlssReflex::Boost,
-            _ => DlssReflex::Off,
-        }
-    }
-
-    /// `AURORA_DLSS_REFLEX`'s value: `0`/`off`, `1`/`on`, `2`/`boost`
-    /// (any case); None for anything else, empty included.
-    pub fn parse(v: &str) -> Option<Self> {
-        match v.trim().to_ascii_lowercase().as_str() {
-            "0" | "off" => Some(DlssReflex::Off),
-            "1" | "on" => Some(DlssReflex::On),
-            "2" | "boost" => Some(DlssReflex::Boost),
-            _ => None,
-        }
-    }
-}
-
 /// Whether Apple MetalFX can draw (metalfx.rs): what Preferences › Graphics ›
 /// Anti-aliasing shows of it. Its frame interpolation answers with the same
 /// (metalfx_fg.rs, macOS 26 and later), for the generated frames.
@@ -1728,79 +1615,6 @@ pub enum MetalFxSupport {
     NotMacOs,
 }
 
-/// Whether DLSS can draw: what Preferences › Graphics › FSR shows of it.
-/// DLSS is in builds with the `dlss` feature only, from files the user
-/// adds (`dlss.rs`).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum DlssSupport {
-    /// The device was opened with the DLSS extensions: the setting applies at
-    /// once.
-    Ready,
-    /// `AURORA_DLSS=0` kept Streamline out for this run.
-    Off,
-    /// The user's files are there and the device was opened without Streamline
-    /// (not an NVIDIA card, or the driver refused it): the log says why.
-    NoDevice,
-    /// The user's files are not in the folder (`GpuInfo::dlss_folder`).
-    NoFiles,
-    /// The device was opened for DLSS, but Streamline would not start, make DLSS
-    /// or evaluate it: FSR draws, and the log says why. Changes while the
-    /// viewer runs ([`crate::dlss_support`]); Preferences' button tries
-    /// again ([`crate::dlss_retry`]).
-    Failed,
-    /// The user's files are there, but the device was opened after a
-    /// device loss without Streamline: Streamline was still busy on the lost device, in
-    /// a call that had not returned, and is not called beside it; or a
-    /// render thread was left behind in a GPU call, its DLSS kept (for the
-    /// rest of the run). FSR draws until the viewer restarts (or, after a
-    /// loss, another device opens). On Windows also after a loss that left
-    /// Streamline started on the lost device: the next device opens with the
-    /// extensions, but DLSS stays off until the viewer restarts.
-    Busy,
-    /// A build without the `dlss` feature.
-    #[default]
-    NotBuilt,
-}
-
-/// Why Streamline said DLSS frame generation cannot run on this device
-/// (`slIsFeatureSupported`, and on Windows Reflex): what Preferences says
-/// under the setting in place of a reason it cannot know
-/// ([`crate::dlss_fg_unavailable`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DlssFgUnavailable {
-    /// Windows' hardware-accelerated GPU scheduling is off
-    /// (`eErrorOSDisabledHWS`).
-    GpuSchedulingOff,
-    /// Windows is older than 10 20H1 (`eErrorOSOutOfDate`).
-    WindowsOutOfDate,
-    /// The NVIDIA driver is too old for it (`eErrorDriverOutOfDate`).
-    DriverOutOfDate,
-    /// The DLSS folder has no frame generation library, or it would not
-    /// load (`eErrorFeatureMissing`, `eErrorFeatureFailedToLoad`).
-    FilesMissing,
-    /// The graphics card has no frame generation
-    /// (`eErrorAdapterNotSupported`, `eErrorFeatureNotSupported`).
-    Card,
-    /// Any other answer: its `sl::Result` name, for the user to pass on.
-    Other(&'static str),
-}
-
-/// What drew a frame in FSR's place ([`RenderStats::dlss_drawing`]): the
-/// setting still says FSR 3.1 (DLSS is a choice inside it, and FSR draws
-/// whenever DLSS cannot), so the reports name what drew instead.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DlssDrawing {
-    /// DLSS super resolution, from a smaller render size.
-    Dlss,
-    /// DLAA: DLSS at the display size (render scale 100 %).
-    Dlaa,
-    /// DLSS Ray Reconstruction, at any render size: it also denoises the
-    /// traced lighting.
-    Rr,
-    /// Apple MetalFX's temporal upscaler, on macOS (metalfx.rs).
-    MetalFx,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RenderSettings {
     /// Percentage of the window resolution used by the world; UI stays native.
@@ -1809,9 +1623,6 @@ pub struct RenderSettings {
     pub aa: AntiAliasing,
     /// With FSR: RCAS's strength (0..1), none without RCAS.
     pub fsr_sharpness: Option<f32>,
-    /// With FSR: NVIDIA DLSS draws the upscaled frame in FSR's place, when
-    /// the device was opened for it (`DlssSupport::Ready`).
-    pub dlss: bool,
     /// With FSR, on macOS: Apple MetalFX's temporal upscaler draws the
     /// upscaled frame in FSR's place, where the device has it
     /// (`MetalFxSupport::Ready`).
@@ -1820,20 +1631,6 @@ pub struct RenderSettings {
     /// faces, the particles and the water leave no trail (experimental, off
     /// by default; macOS 14.4 and later, metalfx.rs).
     pub metalfx_reactive: bool,
-    /// With DLSS: its Ray Reconstruction denoises the ray-traced light in
-    /// the renderer's place, from guides the scene pass draws
-    /// ([`Self::rr_guides`]).
-    pub dlss_rr: bool,
-    /// With DLSS: its frame generation shows a frame made between each two
-    /// drawn, paced by the screen ([`Self::frame_generation`]).
-    pub dlss_fg: bool,
-    /// With DLSS: NVIDIA Reflex, at least On while frame generation runs
-    /// ([`DlssReflex::with_fg`]).
-    pub dlss_reflex: DlssReflex,
-    /// The model DLSS draws with.
-    pub dlss_model: DlssModel,
-    /// The model Ray Reconstruction draws with, when it draws.
-    pub dlss_rr_model: DlssRrModel,
     /// Frame generation (frame_gen.rs): with TAA or FSR, on Vulkan.
     pub fsr_fg: bool,
     /// Frame generation by Apple MetalFX's frame interpolator
@@ -1911,36 +1708,9 @@ pub struct RenderSettings {
 
 impl RenderSettings {
     /// The frame draws the G-buffer (normal, roughness, metallic) for SSR
-    /// or the rain; the renderer draws it for Ray Reconstruction's guides
-    /// too (renderer.rs, `rr_wanted`).
+    /// or the rain.
     pub fn gbuffer(&self) -> bool {
         self.ssr || self.rain_surfaces
-    }
-
-    /// DLSS Ray Reconstruction is asked for (`dlss_rr`, unless
-    /// `AURORA_DLSS_RR` says otherwise): DLSS draws the FSR frames on a
-    /// device opened with Ray Reconstruction's extensions. The renderer
-    /// draws its guides, the G-buffer with a base colour beside it, when Streamline
-    /// has not refused it and something is traced (renderer.rs,
-    /// `rr_wanted`); super resolution draws otherwise.
-    pub fn rr_guides(&self) -> bool {
-        matches!(self.aa, AntiAliasing::Fsr(_))
-            && crate::dlss::wanted(self.dlss)
-            && crate::dlss::rr_wanted(self.dlss_rr)
-            && crate::dlss::rr_device()
-    }
-
-    /// DLSS frame generation runs (`dlss_fg`, unless `AURORA_DLSS_FG` says
-    /// otherwise): DLSS draws the FSR frames and Streamline, started on the
-    /// device, supports it. On Linux (sl-ngx, a prototype) the renderer
-    /// draws the frame aside and presents two, under Fifo (dlss_fg.rs); on
-    /// Windows Streamline, which loaded it at its start, makes the frames
-    /// at the present (dlss.rs, `Dlss::fg_present`).
-    pub fn frame_generation(&self) -> bool {
-        matches!(self.aa, AntiAliasing::Fsr(_))
-            && crate::dlss::wanted(self.dlss)
-            && crate::dlss::fg_wanted(self.dlss_fg)
-            && crate::dlss::fg_ready()
     }
 }
 
@@ -1953,14 +1723,8 @@ impl Default for RenderSettings {
             // pipelines are the first settings'), not the viewer's default (SMAA, in its own settings)
             aa: AntiAliasing::Msaa(4),
             fsr_sharpness: Some(0.8),
-            dlss: false,
             metalfx: false,
             metalfx_reactive: false,
-            dlss_rr: false,
-            dlss_fg: false,
-            dlss_reflex: DlssReflex::Off,
-            dlss_model: DlssModel::Default,
-            dlss_rr_model: DlssRrModel::Default,
             fsr_fg: false,
             metalfx_fg: false,
             tonemapper: Tonemapper::KhronosNeutral,
@@ -2605,8 +2369,8 @@ pub struct FrameParams {
     pub photo_context: PhotoContext,
     /// A photo is being drawn in parts (the viewer's photo job, from its
     /// first part asked to its last taken), the frames between its parts
-    /// included: the renderer keeps the pipelines and the captures'
-    /// Ray Reconstruction state it began with until it is over.
+    /// included: the renderer keeps the pipelines it began with until
+    /// it is over.
     pub photo_job: Option<PhotoJob>,
     pub camera_pos: Vec3,
     pub near: f32,
@@ -3034,11 +2798,11 @@ pub struct RenderStats {
     /// Aurora Weather: snow lies on the ground (local or the region's), as
     /// the footprints' map and the snow cover read it.
     pub snow_lying: bool,
-    /// DLSS drew this frame (a skipped frame: the last one that reached
-    /// the upscale), and in which mode; None when FSR or another
-    /// anti-aliasing did (the setting alone cannot tell: FSR stands in
-    /// for a DLSS that failed or is still being made).
-    pub dlss_drawing: Option<DlssDrawing>,
+    /// MetalFX drew this frame (a skipped frame: the last one that reached
+    /// the upscale); false when FSR or another anti-aliasing did (the
+    /// setting alone cannot tell: FSR stands in for a MetalFX that failed
+    /// or is still being made).
+    pub metalfx_drawing: bool,
     pub draws: u32,
     pub shadow_draws: u32,
     pub shadow: ShadowStats,
@@ -3129,11 +2893,6 @@ pub struct RenderStats {
     /// GPU time of the bloom levels alone (ms), part of
     /// [`GpuElement::Post`] (0 while off).
     pub gpu_bloom: Option<f32>,
-    /// GPU time of DLSS frame generation's work (ms): its copies, the
-    /// generation, the interface mix and the copies for sl-ngx's
-    /// presenter, after the frame's own GPU time and not in it (None in a
-    /// frame without it, or without timestamps between passes)
-    pub gpu_fg: Option<f32>,
     /// GPU time of the rest of [`GpuElement::Effects`] (ms): the planar
     /// reflections (with the refracted water light), the reflection probe,
     /// the scene copy (with the cut-out pass and the submerged water
@@ -3196,10 +2955,6 @@ pub struct RenderStats {
     /// The render targets could not be made: video memory is full, the
     /// frame shows the interface alone, and they are tried again.
     pub video_memory_full: bool,
-    /// wgpu refused to show the window again after DLSS frame generation,
-    /// try after try (renderer.rs `configure_first`): nothing more can be
-    /// drawn to it, the viewer closes.
-    pub window_refused: bool,
     /// Main thread: the sleep the frame pacing asks before the next frame
     /// reads its input (pacing.rs, ms).
     pub pace_ms: f32,
@@ -3449,36 +3204,6 @@ mod tests {
         assert_eq!(ShaderWork::of([true, true]), Some(Loading));
         assert_eq!(ShaderWork::of([true, false]), Some(Compiling));
         assert_eq!(ShaderWork::of([false, true]), Some(Compiling));
-    }
-
-    /// Frame generation raises Reflex Off to On and leaves the user's On or
-    /// Boost; without it the choice holds, Off included.
-    #[test]
-    fn frame_generation_runs_reflex_at_least_on() {
-        use super::DlssReflex::{Boost, Off, On};
-        assert_eq!(super::DlssReflex::default(), Off);
-        assert_eq!(Off.with_fg(true), On);
-        assert_eq!(On.with_fg(true), On);
-        assert_eq!(Boost.with_fg(true), Boost);
-        for mode in [Off, On, Boost] {
-            assert_eq!(mode.with_fg(false), mode);
-        }
-        // sl::ReflexMode's values, in the setting's order
-        assert_eq!([Off, On, Boost].map(super::DlssReflex::sl_mode), [0, 1, 2]);
-        assert_eq!([0, 1, 2, 3, 255].map(super::DlssReflex::from_index), [Off, On, Boost, Off, Off]);
-    }
-
-    /// `AURORA_DLSS_REFLEX` takes the numbers and the names, in any case;
-    /// anything else (empty included) leaves the setting alone.
-    #[test]
-    fn the_reflex_override_reads_numbers_and_names() {
-        use super::DlssReflex::{Boost, Off, On};
-        for (v, mode) in [("0", Off), ("off", Off), ("1", On), (" On ", On), ("2", Boost), ("BOOST", Boost)] {
-            assert_eq!(super::DlssReflex::parse(v), Some(mode), "{v}");
-        }
-        for v in ["", " ", "3", "low", "on+boost"] {
-            assert_eq!(super::DlssReflex::parse(v), None, "{v}");
-        }
     }
 
     #[test]

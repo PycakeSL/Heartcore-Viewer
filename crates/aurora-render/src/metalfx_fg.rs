@@ -16,7 +16,7 @@
 //! for them (renderer.rs `BlendMotionReader::FrameGen`).
 //!
 //! Its inputs are its own copies, drawn in the frame's encoder at the point
-//! frame generation takes the scene (`fs_depth_motion`, dlss_motion.wgsl:
+//! frame generation takes the scene (`fs_depth_motion`, metalfx_motion.wgsl:
 //! the depth as it is, the motion in uv without the jitter, the camera's
 //! where the prepass drew none). Its work goes into a command buffer of its
 //! own (a wgpu encoder opened through wgpu-hal's Metal backend), submitted
@@ -70,7 +70,7 @@ pub(crate) fn support() -> crate::MetalFxSupport {
 pub(crate) const WARM_UP: u32 = 3;
 
 /// The near plane over the far one, for the depth MetalFX is given
-/// (`fs_depth_motion`, dlss_motion.wgsl): a reverse-Z depth `near / z` less
+/// (`fs_depth_motion`, metalfx_motion.wgsl): a reverse-Z depth `near / z` less
 /// this, over one less this, is the depth of a projection that ends at the
 /// far plane. 0, the depth as it is, without two planes in order.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -220,7 +220,7 @@ mod imp {
         }
     }
 
-    /// The pipeline of the inputs' pass (dlss_motion.wgsl), its fragment
+    /// The pipeline of the inputs' pass (metalfx_motion.wgsl), its fragment
     /// entry named, or why the device refused it. The driver compiles it:
     /// 105 to 152 ms on an Apple M5 Pro the first time Metal sees the
     /// shader, under a millisecond once it is in Metal's cache, so the
@@ -233,7 +233,7 @@ mod imp {
         let (pipeline, refused) = crate::gpu_alloc::scoped_error(device, || {
             let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("MetalFX frame interpolation inputs"),
-                source: wgpu::ShaderSource::Wgsl(include_str!("shaders/dlss_motion.wgsl").into()),
+                source: wgpu::ShaderSource::Wgsl(include_str!("shaders/metalfx_motion.wgsl").into()),
             });
             use crate::pipeline_cache::CachedPipelines as _;
             device.create_render_pipeline_cached(&wgpu::RenderPipelineDescriptor {
@@ -486,7 +486,7 @@ mod imp {
         queue: wgpu::Queue,
         render: (u32, u32),
         display: (u32, u32),
-        /// the inputs' pass writes these two (dlss_motion.wgsl
+        /// the inputs' pass writes these two (metalfx_motion.wgsl
         /// `fs_depth_motion`)
         motion: (wgpu::Texture, wgpu::TextureView),
         depth: (wgpu::Texture, wgpu::TextureView),

@@ -267,15 +267,14 @@ impl Timeline {
 /// Preferences', `App::photo_shadow_quality`).
 #[cfg(test)]
 pub(super) fn effects(settings: &crate::settings::Settings, drawn: (u8, u8)) -> String {
-    effects_drawn(settings, drawn, None)
+    effects_drawn(settings, drawn, false)
 }
 
-/// [`effects`], with what drew in FSR 3.1's place: `aa-dlss` (with FSR's
-/// quality, which sets DLSS's render size) or `aa-dlaa` when DLSS drew the
-/// last frame, `aa-metalfx` when Apple MetalFX did on a Mac (with FSR's
-/// quality too), `aa-fsr` when FSR did (the setting is the same for all,
-/// and FSR stands in for a DLSS that failed or is still being made).
-pub(super) fn effects_drawn(settings: &crate::settings::Settings, drawn: (u8, u8), dlss: Option<aurora_render::DlssDrawing>) -> String {
+/// [`effects`], with what drew in FSR 3.1's place: `aa-metalfx` when Apple
+/// MetalFX did on a Mac (with FSR's quality), `aa-fsr` when FSR did (the
+/// setting is the same for both, and FSR stands in for a MetalFX that
+/// failed or is still being made).
+pub(super) fn effects_drawn(settings: &crate::settings::Settings, drawn: (u8, u8), metalfx: bool) -> String {
     use std::fmt::Write;
     let mut out = String::new();
     let mut word = |on: bool, text: std::fmt::Arguments| {
@@ -311,17 +310,10 @@ pub(super) fn effects_drawn(settings: &crate::settings::Settings, drawn: (u8, u8
         4 => word(true, format_args!("aa-msaa8")),
         5 => word(true, format_args!("aa-taa")),
         6 => word(true, format_args!("aa-smaa")),
-        7 => match dlss {
-            Some(aurora_render::DlssDrawing::Dlss) => word(true, format_args!("aa-dlss{}", settings.fsr_quality)),
-            Some(aurora_render::DlssDrawing::Dlaa) => word(true, format_args!("aa-dlaa")),
-            Some(aurora_render::DlssDrawing::Rr) => word(true, format_args!("aa-dlss-rr{}", settings.fsr_quality)),
-            Some(aurora_render::DlssDrawing::MetalFx) => word(true, format_args!("aa-metalfx{}", settings.fsr_quality)),
-            None => word(true, format_args!("aa-fsr{}", settings.fsr_quality)),
-        },
+        7 if metalfx => word(true, format_args!("aa-metalfx{}", settings.fsr_quality)),
+        7 => word(true, format_args!("aa-fsr{}", settings.fsr_quality)),
         _ => {}
     }
-    // DLSS frame generation presenting two frames for each drawn
-    word(aurora_render::dlss_fg_running(), format_args!("dlss-fg"));
     word(settings.blend_order > 0, format_args!("blend-exact{}", settings.blend_order));
     word(settings.bloom, format_args!("bloom"));
     word(settings.planet_curvature, format_args!("curvature"));
@@ -460,15 +452,12 @@ pub(super) fn options(settings: &crate::settings::Settings, gpu_cull: bool) -> S
     word(rt && rt_indirect && s.rt_gi_probes, "rt-gi-probes", None);
     word(rt && rt_reflections && s.ssr, "rt-reflections", None);
     // Anti-aliasing, graphics card, frames per second, parcels
-    // FSR and DLSS (`aa7`) set the world's size in the render scale's place;
-    // DLSS's own settings count only under it, as the page greys them under
-    // another anti-aliasing
+    // FSR and MetalFX (`aa7`) set the world's size in the render scale's
+    // place
     let upscaler = s.antialiasing == 7;
-    let dlss = upscaler && s.dlss;
     let metalfx = upscaler && s.metalfx;
-    let fsr = upscaler && !s.dlss && !s.metalfx;
+    let fsr = upscaler && !s.metalfx;
     word(true, "aa", Some(u32::from(s.antialiasing)));
-    word(dlss, "dlss", None);
     word(metalfx, "metalfx", None);
     word(metalfx && s.metalfx_reactive, "metalfx-reactive", None);
     word(s.allow_overlays, "overlays", None);
@@ -575,15 +564,10 @@ pub(super) fn options(settings: &crate::settings::Settings, gpu_cull: bool) -> S
     word(s.specular_aa, "specular-aa", None);
     word(true, "blend", Some(u32::from(s.blend_order)));
     word(upscaler, "fsr-quality", Some(u32::from(s.fsr_quality)));
-    word(dlss, "dlss-model", Some(u32::from(s.dlss_model)));
-    word(dlss && s.dlss_rr, "dlss-rr", None);
-    word(dlss && s.dlss_rr, "dlss-rr-model", Some(u32::from(s.dlss_rr_model)));
-    word(dlss && s.dlss_fg, "dlss-fg", None);
-    word(dlss, "reflex", Some(u32::from(s.dlss_reflex)));
     // FSR's sharpening replaces the one below; its frame generation needs
-    // TAA or FSR (`aa5`, `aa7`), is hidden under DLSS and on macOS
+    // TAA or FSR (`aa5`, `aa7`), is hidden on macOS
     word(fsr, "fsr-sharpness", Some(s.fsr_sharpness));
-    let fsr_fg = !dlss && matches!(s.antialiasing, 5 | 7) && !cfg!(target_os = "macos");
+    let fsr_fg = matches!(s.antialiasing, 5 | 7) && !cfg!(target_os = "macos");
     word(fsr_fg && s.fsr_fg, "fsr-fg", None);
     // MetalFX's frame interpolation, on a Mac, with any anti-aliasing
     word(cfg!(target_os = "macos") && s.metalfx_fg, "metalfx-fg", None);
@@ -819,7 +803,7 @@ impl App {
             ..Default::default()
         };
         let drawn = (self.photo_shadow_quality(), self.photo_ambient_occlusion());
-        state.effects = effects_drawn(&self.settings, drawn, renderer.dlss_drawing());
+        state.effects = effects_drawn(&self.settings, drawn, renderer.metalfx_drawing());
         state.options = options(&self.settings, renderer.gpu_culling());
         live.apply(&mut state);
         state.window_state = if window.is_minimized().unwrap_or(false) {
@@ -947,7 +931,7 @@ mod tests {
         assert_eq!(kept.state(), Some(&state(85.0, 5)));
     }
 
-    /// Every switch on and every level at its top, DLSS chosen: one of the
+    /// Every switch on and every level at its top, FSR chosen: one of the
     /// longest lists the options can make.
     fn every_option_on() -> crate::settings::Settings {
         let mut s = crate::settings::Settings {
@@ -974,7 +958,6 @@ mod tests {
             rt_shadow_lamps: 64,
             rt_gi_probes: true,
             antialiasing: 7,
-            dlss: true,
             metalfx_reactive: true,
             allow_overlays: true,
             render_scale_auto: true,
@@ -1028,11 +1011,6 @@ mod tests {
             specular_aa: true,
             blend_order: 5,
             fsr_quality: 4,
-            dlss_model: 3,
-            dlss_rr: true,
-            dlss_rr_model: 3,
-            dlss_fg: true,
-            dlss_reflex: 2,
             fsr_fg: true,
             metalfx_fg: true,
             hdr_emissive: true,
@@ -1085,24 +1063,15 @@ mod tests {
         let named = |list: &str, word: &str| list.split(',').any(|w| w.trim_end_matches(|c: char| c.is_ascii_digit()) == word);
         let all = every_option_on();
         let longest = options(&all, false);
-        // the choices the page keeps apart: DLSS or FSR, an upscaler or the
+        // the choices the page keeps apart: an upscaler or the
         // render scale, the real night sky or the Legacy one
         let variants = [
             longest.clone(),
-            // FSR draws: its sharpening and frame generation
-            options(
-                &Settings {
-                    dlss: false,
-                    ..every_option_on()
-                },
-                false,
-            ),
             // TAA with the render scale chosen by hand, and vsync in
             // direct presentation's place
             options(
                 &Settings {
                     antialiasing: 5,
-                    dlss: false,
                     render_scale_auto: false,
                     vsync: true,
                     ..every_option_on()
@@ -1120,10 +1089,9 @@ mod tests {
                 true,
             ),
             options(&Settings::default(), true),
-            // MetalFX on a Mac, in DLSS's place
+            // MetalFX on a Mac, in FSR's place
             options(
                 &Settings {
-                    dlss: false,
                     metalfx: true,
                     ..every_option_on()
                 },
@@ -1170,12 +1138,12 @@ mod tests {
             !named(&water_off, "water-fx") && !named(&water_off, "water-caustics"),
             "{water_off}"
         );
-        // what another setting greys is left out with it: DLSS under
+        // what another setting greys is left out with it: FSR under
         // another anti-aliasing, ray tracing without shadows, its
         // reflections and the normals without SSR, the tone mapping without
         // HDR, the real sky's rows under the Legacy one
-        let smaa = &variants[3];
-        assert!(!named(smaa, "dlss") && !named(smaa, "dlss-model"), "{smaa}");
+        let smaa = &variants[2];
+        assert!(!named(smaa, "fsr-quality") && !named(smaa, "fsr-sharpness"), "{smaa}");
         assert!(!named(smaa, "night-gain") && has(smaa, "night-legacy"), "{smaa}");
         let no_shadows = options(
             &Settings {
@@ -1209,22 +1177,17 @@ mod tests {
         for word in ["exposure", "tonemapper", "tonemap-mix", "sharpen"] {
             assert!(named(&longest, word) && !named(&no_hdr, word), "{word}: {no_hdr}");
         }
-        // FSR's sharpening in the place of the other, not under DLSS
-        let metalfx = &variants[5];
-        assert!(has(metalfx, "metalfx") && !has(metalfx, "dlss"), "{metalfx}");
-        assert!(
-            has(metalfx, "metalfx-reactive") && !has(&variants[1], "metalfx-reactive"),
-            "{metalfx}"
-        );
+        // FSR's sharpening in the place of the other, not under MetalFX
+        let metalfx = &variants[4];
+        assert!(has(metalfx, "metalfx") && !has(&longest, "metalfx"), "{metalfx}");
+        assert!(has(metalfx, "metalfx-reactive") && !has(&longest, "metalfx-reactive"), "{metalfx}");
         assert!(named(metalfx, "sharpen") && !named(metalfx, "fsr-sharpness"), "{metalfx}");
-        let fsr = &variants[1];
-        assert!(named(fsr, "fsr-sharpness") && !named(fsr, "sharpen"), "{fsr}");
-        assert!(!named(&longest, "fsr-sharpness"), "{longest}");
+        assert!(named(&longest, "fsr-sharpness") && !named(&longest, "sharpen"), "{longest}");
         // an upscaler sets the size in the render scale's place
-        for list in [&longest, fsr] {
+        for list in [&longest, metalfx] {
             assert!(!named(list, "scale") && !named(list, "scale-auto"), "{list}");
         }
-        assert!(has(&variants[3], "scale-auto"), "{}", variants[3]);
+        assert!(has(smaa, "scale-auto"), "{smaa}");
         // fractions in hundredths, levels as they are
         assert!(has(&longest, "lod400"), "{longest}");
         assert!(has(&longest, "shadows4"), "{longest}");
@@ -1284,28 +1247,6 @@ mod tests {
     }
 
     #[test]
-    fn a_dlss_frame_is_named_for_what_drew_it() {
-        let settings = crate::settings::Settings {
-            antialiasing: 7,
-            fsr_quality: 2,
-            dlss: true,
-            ..Default::default()
-        };
-        let drawn = (settings.shadow_quality, settings.ssao);
-        let words = |dlss| effects_drawn(&settings, drawn, dlss);
-        let dlss = words(Some(aurora_render::DlssDrawing::Dlss));
-        assert!(dlss.split(',').any(|w| w == "aa-dlss2") && !dlss.contains("aa-fsr"), "{dlss}");
-        let dlaa = words(Some(aurora_render::DlssDrawing::Dlaa));
-        assert!(dlaa.split(',').any(|w| w == "aa-dlaa") && !dlaa.contains("aa-fsr"), "{dlaa}");
-        // FSR standing in for DLSS: the setting's word
-        assert!(words(None).split(',').any(|w| w == "aa-fsr2"), "{}", words(None));
-        // the report keeps both DLSS words, and FSR's
-        assert!(crate::crash::summary_state_value(&dlss).is_some(), "{dlss}");
-        assert!(crate::crash::summary_state_value(&dlaa).is_some(), "{dlaa}");
-        assert!(crate::crash::summary_state_value(&words(None)).is_some(), "{}", words(None));
-    }
-
-    #[test]
     fn a_metalfx_frame_is_named_for_it() {
         let settings = crate::settings::Settings {
             antialiasing: 7,
@@ -1314,25 +1255,9 @@ mod tests {
             ..Default::default()
         };
         let drawn = (settings.shadow_quality, settings.ssao);
-        let words = effects_drawn(&settings, drawn, Some(aurora_render::DlssDrawing::MetalFx));
+        let words = effects_drawn(&settings, drawn, true);
         assert!(words.split(',').any(|w| w == "aa-metalfx1") && !words.contains("aa-fsr"), "{words}");
         assert!(crate::crash::summary_state_value(&words).is_some(), "{words}");
-    }
-
-    #[test]
-    fn a_ray_reconstruction_frame_is_named_for_it() {
-        let settings = crate::settings::Settings {
-            antialiasing: 7,
-            fsr_quality: 3,
-            dlss: true,
-            ..Default::default()
-        };
-        let drawn = (settings.shadow_quality, settings.ssao);
-        let rr = effects_drawn(&settings, drawn, Some(aurora_render::DlssDrawing::Rr));
-        assert!(rr.split(',').any(|w| w == "aa-dlss-rr3"), "{rr}");
-        assert!(!rr.contains("aa-fsr") && !rr.split(',').any(|w| w == "aa-dlss3"), "{rr}");
-        // the report keeps the word
-        assert!(crate::crash::summary_state_value(&rr).is_some(), "{rr}");
     }
 
     #[test]

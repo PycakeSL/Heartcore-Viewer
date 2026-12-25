@@ -118,9 +118,7 @@ fn build_at(record: &super::Record, dir: &Path, boot_unix: Option<u64>) -> Summa
         .and_then(|code| code.trim().strip_prefix("0x").and_then(hex32));
     // A failed allocation counts only when the process then failed fast (or
     // nobody saw how it ended): one that was handled leaves a note too.
-    // Nor does one before the window was given up, which ended the session.
-    let window_refused = super::ended_window_refused(dir);
-    let oom = out_of_memory(&text("oom.txt")).filter(|_| !window_refused && matches!(exit_code, None | Some(FAST_FAIL)));
+    let oom = out_of_memory(&text("oom.txt")).filter(|_| matches!(exit_code, None | Some(FAST_FAIL)));
     let (reason, title_reason) = if !panic.trim().is_empty() {
         ("Rust panic".to_owned(), "Rust panic".to_owned())
     } else if let Some((size, ..)) = &oom {
@@ -134,11 +132,6 @@ fn build_at(record: &super::Record, dir: &Path, boot_unix: Option<u64>) -> Summa
         (format!("Native exception 0x{code:08X}"), format!("native exception 0x{code:08X}"))
     } else if let Some((number, name)) = native_text.lines().next().and_then(native_signal) {
         (format!("Native signal {name} ({number})"), format!("native signal {name}"))
-    } else if window_refused {
-        (
-            "Window refused by the graphics driver".to_owned(),
-            "window refused by the graphics driver".to_owned(),
-        )
     } else if dir.join("failure.txt").exists() {
         // Its text is an error chain with paths: the kind alone is public.
         (
@@ -374,24 +367,18 @@ fn build_at(record: &super::Record, dir: &Path, boot_unix: Option<u64>) -> Summa
             .ok()
     }) {
         // the header's lines, before the stacks
-        let header = || stall_text.lines().skip(1).take_while(|line| !line.starts_with("Thread: "));
-        // the render thread's setup inside the hold (DLSS's start after a
-        // driver update); plain words only, the session folder being local
-        // data and the summary published
-        let setup = header()
-            .find_map(|line| line.strip_prefix("In setup: "))
-            .filter(|setup| setup.len() <= 120 && setup.chars().all(|c| c.is_ascii_alphanumeric() || " ',()_.-".contains(c)))
-            .map(|setup| format!("; the render thread's setup: {setup}"))
-            .unwrap_or_default();
+        let mut header = stall_text.lines().skip(1).take_while(|line| !line.starts_with("Thread: "));
         // the renderer drawing at the stall, not the start's: a reset may
         // have moved it to or from the CPU (#3740)
-        let software = header().any(|line| line == super::watchdog::STALL_SOFTWARE);
+        let software = header.any(|line| line == super::watchdog::STALL_SOFTWARE);
         rows.push((
             "GPU not responding",
             if software {
-                format!("noticed after {seconds} s, the window still answering{setup}; no GPU hung: the CPU was drawing the frames (software renderer)")
+                format!(
+                    "noticed after {seconds} s, the window still answering; no GPU hung: the CPU was drawing the frames (software renderer)"
+                )
             } else {
-                format!("noticed after {seconds} s (how long the GPU hung is unknown), the window still answering{setup}")
+                format!("noticed after {seconds} s (how long the GPU hung is unknown), the window still answering")
             },
         ));
     }
@@ -2099,7 +2086,7 @@ mod tests {
             ),
         )
         .unwrap();
-        std::fs::write(dir.join("gpu-stall.txt"), super::super::watchdog::stall_header(9, None, true)).unwrap();
+        std::fs::write(dir.join("gpu-stall.txt"), super::super::watchdog::stall_header(9, true)).unwrap();
         let body = build_at(&record, &dir, None).body;
         for expected in [
             "| GPU | llvmpipe (LLVM 19.1.7, 256 bits) (Vulkan, driver llvmpipe Mesa 25.0.7) |",
@@ -2110,7 +2097,7 @@ mod tests {
         }
         // a reset gave the viewer a graphics card back before the stall: the
         // stall's own line says who drew, not the start's notice
-        std::fs::write(dir.join("gpu-stall.txt"), super::super::watchdog::stall_header(9, None, false)).unwrap();
+        std::fs::write(dir.join("gpu-stall.txt"), super::super::watchdog::stall_header(9, false)).unwrap();
         let body = build_at(&record, &dir, None).body;
         assert!(
             body.contains("| GPU not responding | noticed after 9 s (how long the GPU hung is unknown), the window still answering |"),
@@ -2122,14 +2109,14 @@ mod tests {
     #[test]
     fn a_stall_after_a_reset_to_the_software_renderer_says_the_cpu_drew() {
         // the start had a graphics card (no notice); a reset fell back to
-        // the software renderer, and the stall came after; the setup line
-        // and the stacks around the renderer's line change nothing
+        // the software renderer, and the stall came after; the stacks after
+        // the renderer's line change nothing
         let (dir, record) = session();
-        let header = super::super::watchdog::stall_header(9, Some("2 s of it, all over"), true);
+        let header = super::super::watchdog::stall_header(9, true);
         std::fs::write(dir.join("gpu-stall.txt"), format!("{header}\nThread: render\n  0x0\n")).unwrap();
         let body = build_at(&record, &dir, None).body;
         assert!(
-            body.contains("| GPU not responding | noticed after 9 s, the window still answering; the render thread's setup: 2 s of it, all over; no GPU hung: the CPU was drawing the frames (software renderer) |"),
+            body.contains("| GPU not responding | noticed after 9 s, the window still answering; no GPU hung: the CPU was drawing the frames (software renderer) |"),
             "{body}"
         );
         std::fs::remove_dir_all(dir).unwrap();
@@ -2175,23 +2162,9 @@ mod tests {
     }
 
     #[test]
-    fn a_refused_window_has_its_own_title_and_other_failures_stay_private() {
+    fn a_failures_text_stays_private() {
         let (dir, record) = session();
-        std::fs::write(dir.join("failure.txt"), super::super::WINDOW_REFUSED).unwrap();
-        let summary = build(&record, &dir);
-        assert_eq!(summary.title, "Crash: window refused by the graphics driver (0.7.1+3.gabcdef)");
-        assert!(
-            summary.body.contains("| Crash | Window refused by the graphics driver |"),
-            "{}",
-            summary.body
-        );
-        // an allocation that failed earlier and was handled is not the cause
-        std::fs::write(dir.join("oom.txt"), OOM).unwrap();
-        let summary = build(&record, &dir);
-        assert_eq!(summary.title, "Crash: window refused by the graphics driver (0.7.1+3.gabcdef)");
-        assert!(!summary.body.contains("Out of memory ("), "{}", summary.body);
-        std::fs::remove_file(dir.join("oom.txt")).unwrap();
-        // any other failure: the kind alone, never its text
+        // the kind alone, never its text
         std::fs::write(dir.join("failure.txt"), "Viewer startup / event loop error: PRIVATE_TEXT").unwrap();
         let summary = build(&record, &dir);
         assert_eq!(summary.title, "Crash: startup or event loop failure (0.7.1+3.gabcdef)");
@@ -3174,26 +3147,6 @@ mod tests {
         ] {
             assert!(body.contains(expected), "missing {expected:?} in\n{body}");
         }
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn a_stall_names_the_render_threads_setup_in_it_in_plain_words_only() {
-        let (dir, record) = session();
-        let stall = |setup: Option<&str>| {
-            std::fs::write(dir.join("gpu-stall.txt"), super::super::watchdog::stall_header(9, setup, false)).unwrap();
-            build_at(&record, &dir, None).body
-        };
-        let body = stall(Some("7 s of it, DLSS's start still running"));
-        assert!(
-            body.contains("| GPU not responding | noticed after 9 s (how long the GPU hung is unknown), the window still answering; the render thread's setup: 7 s of it, DLSS's start still running |"),
-            "{body}"
-        );
-        let body = stall(None);
-        assert!(body.contains("the window still answering |") && !body.contains("setup:"), "{body}");
-        // the session folder is local data: no markup reaches the summary
-        let body = stall(Some("[x](https://example.com) | `y`"));
-        assert!(body.contains("the window still answering |") && !body.contains("example"), "{body}");
         std::fs::remove_dir_all(dir).unwrap();
     }
 

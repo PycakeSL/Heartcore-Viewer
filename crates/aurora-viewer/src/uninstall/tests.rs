@@ -463,58 +463,6 @@ fn the_source_scan_reads_split_calls_and_skips_comments_and_literals() {
 }
 
 #[test]
-fn a_dlss_folder_other_than_the_default_is_never_listed() {
-    let root = std::env::temp_dir().join(format!("aurora-uninstall-dlss-{}", std::process::id()));
-    let custom = root.join("home");
-    std::fs::create_dir_all(&custom).expect("custom folder");
-    std::fs::write(custom.join("thesis.odt"), b"not the viewer's").expect("unrelated file");
-    let default = root.join("data/aurora-dlss");
-    // AURORA_DLSS_DIR names another folder of the user's: nothing to delete there
-    assert_eq!(dlss_listed(Some(custom.clone()), Some(default.clone())), None);
-    assert_eq!(dlss_listed(Some(PathBuf::from("/")), Some(default.clone())), None);
-    // the folder the viewer made, while DLSS uses it: with no
-    // AURORA_DLSS_DIR, or one that names that same folder
-    assert_eq!(dlss_listed(Some(default.clone()), Some(default.clone())), Some(default.clone()));
-    let same = root.join("data/./aurora-dlss/");
-    assert_eq!(dlss_listed(Some(same), Some(default.clone())), Some(default.clone()));
-    // spelled another way, through `..`: the same folder once it exists
-    let around = default.join("../aurora-dlss");
-    assert_eq!(dlss_listed(Some(around.clone()), Some(default.clone())), None);
-    std::fs::create_dir_all(&default).unwrap();
-    assert_eq!(dlss_listed(Some(around), Some(default.clone())), Some(default.clone()));
-    // an existing folder beside it is still another one
-    let beside = root.join("data/other");
-    std::fs::create_dir_all(&beside).unwrap();
-    assert_eq!(dlss_listed(Some(beside), Some(default.clone())), None);
-    // a link to it, and Windows' verbatim spelling: the same folder, and
-    // the default path is what is listed
-    #[cfg(unix)]
-    {
-        let link = root.join("dlss-link");
-        std::os::unix::fs::symlink(&default, &link).unwrap();
-        assert_eq!(dlss_listed(Some(link), Some(default.clone())), Some(default.clone()));
-    }
-    #[cfg(windows)]
-    {
-        // (a verbatim path takes no `/`: the components joined again)
-        let plain: PathBuf = default.components().collect();
-        let verbatim = PathBuf::from(format!(r"\\?\{}", plain.display()));
-        assert_eq!(dlss_listed(Some(verbatim), Some(default.clone())), Some(default.clone()));
-    }
-    // a build without DLSS
-    assert_eq!(dlss_listed(None, None), None);
-    // and the custom folder cannot swallow the other entries
-    let candidates: Vec<(Kind, PathBuf)> = [(Kind::Logs, custom.join("logs")), (Kind::Settings, root.join("config"))]
-        .into_iter()
-        .chain(dlss_listed(Some(root.clone()), Some(default)).map(|dir| (Kind::Dlss, dir)))
-        .collect();
-    let left = remaining(candidates, |_| true);
-    assert_eq!(left.len(), 2);
-    assert!(left.iter().all(|r| r.path != root && !r.kinds.contains(&Kind::Dlss)));
-    let _ = std::fs::remove_dir_all(&root);
-}
-
-#[test]
 fn every_folder_the_viewer_writes_in_its_data_folder_is_listed() {
     // #5832: the viewers' status files were left behind unlisted. Every folder the sources join to the
     // local data folder, or put beside the logs or the media plugins, has a
@@ -556,35 +504,5 @@ fn every_folder_the_viewer_writes_in_its_data_folder_is_listed() {
             "{name}: {} not listed as {kind:?}",
             path.display()
         );
-    }
-    // the DLSS folder: the default one of a DLSS build, while DLSS uses it
-    // (no AURORA_DLSS_DIR, or one naming that same folder); never in a
-    // build without DLSS
-    let dlss: Vec<&PathBuf> = listed
-        .iter()
-        .filter(|(kind, _)| *kind == Kind::Dlss)
-        .map(|(_, path)| path)
-        .collect();
-    let dlss_build = cfg!(all(
-        feature = "dlss",
-        any(target_os = "linux", all(windows, target_arch = "x86_64"))
-    ));
-    let data = if cfg!(windows) {
-        std::env::var_os("LOCALAPPDATA").filter(|d| !d.is_empty()).map(PathBuf::from)
-    } else {
-        std::env::var_os("XDG_DATA_HOME")
-            .filter(|d| !d.is_empty())
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")))
-    };
-    let default = data.map(|data| data.join("aurora-dlss"));
-    let in_use = std::env::var_os("AURORA_DLSS_DIR")
-        .filter(|d| !d.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| default.clone());
-    // the same folder however AURORA_DLSS_DIR spells it (`dlss_listed`)
-    match dlss_listed(in_use, default).filter(|_| dlss_build) {
-        Some(default) => assert_eq!(dlss, [&default]),
-        None => assert!(dlss.is_empty(), "{dlss:?}"),
     }
 }

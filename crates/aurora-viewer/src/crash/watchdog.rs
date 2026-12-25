@@ -197,11 +197,7 @@ pub const EFFECT_WORDS: &[&str] = &[
     "aa-taa",
     "aa-smaa",
     "aa-fsr",
-    "aa-dlss",
-    "aa-dlaa",
-    "aa-dlss-rr",
     "aa-metalfx",
-    "dlss-fg",
     "blend-exact",
     "bloom",
     "glow",
@@ -243,7 +239,6 @@ pub const OPTION_WORDS: &[&str] = &[
     "rt-reflections",
     // Anti-aliasing, graphics card, frames per second, parcels
     "aa",
-    "dlss",
     "metalfx",
     "metalfx-reactive",
     "overlays",
@@ -334,11 +329,6 @@ pub const OPTION_WORDS: &[&str] = &[
     "specular-aa",
     "blend",
     "fsr-quality",
-    "dlss-model",
-    "dlss-rr",
-    "dlss-rr-model",
-    "dlss-fg",
-    "reflex",
     "fsr-sharpness",
     "fsr-fg",
     "metalfx-fg",
@@ -859,15 +849,10 @@ fn save_freeze(dir: &Path, main: Option<&super::native::Thread>, seconds: u64) -
 pub const STALL_SOFTWARE: &str = "Renderer: software (the CPU draws)";
 
 /// `gpu-stall.txt`'s header: the stall's length on the first line, the one
-/// the crash summary parses, then the render thread's setup inside it when
-/// there was some (`aurora_render::Renderer::stall_setup`), then
-/// [`STALL_SOFTWARE`] when the CPU was drawing.
-pub fn stall_header(seconds: u64, setup: Option<&str>, software: bool) -> String {
+/// the crash summary parses, then [`STALL_SOFTWARE`] when the CPU was
+/// drawing.
+pub fn stall_header(seconds: u64, software: bool) -> String {
     let mut header = format!("GPU stall: no frame for {seconds} s");
-    if let Some(setup) = setup {
-        header.push_str("\nIn setup: ");
-        header.push_str(setup);
-    }
     if software {
         header.push('\n');
         header.push_str(STALL_SOFTWARE);

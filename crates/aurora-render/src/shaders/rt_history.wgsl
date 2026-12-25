@@ -117,7 +117,7 @@ fn back_of(pixel: vec2<i32>, world: vec3<f32>, dist: f32) -> Back {
 // (`packed`, its xy), the shading's without its normal map; `flat`, the
 // triangle's from depth (rt_view.wgsl `normal_at`), where the prepass drew
 // none: the target is cleared to 0, which no normal packs to (object.wgsl
-// `oct_encode`; dlss_motion.wgsl `motion_of` tells a drawn pixel so too).
+// `oct_encode`; metalfx_motion.wgsl `motion_of` tells a drawn pixel so too).
 // `near`: `flat` as well where the two are more than 45° apart, for a pass
 // whose depth is not the one the target's normals were drawn with
 // (rt_reflect.wgsl `face_normal`).

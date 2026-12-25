@@ -629,15 +629,6 @@ pub struct App {
     /// Throttle of the "sky frame" log line.
     sky_log: crate::world::env::SkyLog,
     camera: Camera,
-    /// sl-ngx's update for this viewer version finished (Linux,
-    /// `aurora_render::dlss_update`): its dialog was opened (once per run),
-    /// and what it says while it is open.
-    dlss_update_offered: bool,
-    dlss_update_dialog: Option<aurora_render::DlssUpdate>,
-    /// That dialog's Restart was pressed, or the DLSS installation's
-    /// (dlss_install): the exit under way starts the viewer again
-    /// (main.rs).
-    restart_after_exit: bool,
     input: MoveInput,
     joystick: joystick::State,
     /// Keys and bindable mouse buttons held down.
@@ -2274,9 +2265,6 @@ impl App {
             probes: Default::default(),
             sky_log: Default::default(),
             camera: Camera::default(),
-            dlss_update_offered: false,
-            dlss_update_dialog: None,
-            restart_after_exit: false,
             input: MoveInput::default(),
             joystick: Default::default(),
             down: HashSet::new(),
@@ -7916,15 +7904,14 @@ impl App {
         self.instances.leave();
         // closed while the graphics card still holds a frame, from its
         // notice or not: reported, and the next start offers the safe
-        // graphics (app/gpu_stall.rs); a frame held in the render thread's
-        // setup too (a setup that hangs), the setup named in the record
-        if let Some((stalled, setup, software)) = self.gfx.as_ref().and_then(|g| {
-            g.renderer
-                .stalled_for()
-                .map(|s| (s, gpu_stall::setup_note(&g.renderer), g.renderer.info.software.is_some()))
-        }) {
+        // graphics (app/gpu_stall.rs)
+        if let Some((stalled, software)) = self
+            .gfx
+            .as_ref()
+            .and_then(|g| g.renderer.stalled_for().map(|s| (s, g.renderer.info.software.is_some())))
+        {
             // the whole stall and where the render thread is now
-            crate::crash::gpu_stalled(stalled.as_secs(), setup.as_deref(), software);
+            crate::crash::gpu_stalled(stalled.as_secs(), software);
             crate::crash::gpu_closed();
         }
         self.sync_local_picker_bindings();
@@ -8043,106 +8030,6 @@ impl App {
         }
         if let Some(window) = &self.retired_window {
             window.set_visible(false);
-        }
-    }
-
-    /// A plain restart was asked (sl-ngx's update dialog, the DLSS
-    /// installation), done as the viewer ends (main.rs).
-    pub fn requested_restart(&self) -> bool {
-        self.restart_after_exit
-    }
-
-    /// sl-ngx's update dialog: opened once its update has finished (Linux,
-    /// aurora-render dlss.rs), drawn on every screen, the login's too, since
-    /// the update starts with the viewer. Restart quits through the usual
-    /// exit (the logout first, in the world) and starts the viewer again.
-    fn dlss_update_ui(&mut self, ctx: &egui::Context, p: &Palette) {
-        if !self.dlss_update_offered {
-            let update = aurora_render::dlss_update();
-            if dlss_update_dialog(&update, aurora_render::dlss_wanted(self.settings.dlss)) {
-                self.dlss_update_offered = true;
-                self.dlss_update_dialog = Some(update);
-            } else if update == aurora_render::DlssUpdate::Running {
-                // the login screen draws only when something moves
-                ctx.request_repaint_after(Duration::from_secs(1));
-            }
-        }
-        let Some(update) = &self.dlss_update_dialog else {
-            return;
-        };
-        if self.exit_prompt.open || self.interface.ui_off {
-            return;
-        }
-        let Some(body) = ui::options::dlss_update_line(update) else {
-            self.dlss_update_dialog = None;
-            return;
-        };
-        let done = *update == aurora_render::DlssUpdate::Done;
-        let in_world = self.in_world();
-        let mut answer = None;
-        ui::widgets::Modal::new(egui::Id::unique("dlss-update")).show(ctx, |ui| {
-            ui.set_max_width(430.0);
-            ui.heading(if done {
-                aurora_i18n::tr!("dlss-update-title")
-            } else {
-                aurora_i18n::tr!("dlss-update-failed-title")
-            });
-            ui.label(body);
-            if done && in_world {
-                ui.label(aurora_i18n::tr!("dlss-update-logout"));
-            }
-            ui.horizontal(|ui| {
-                let size = egui::vec2(0.0, 28.0);
-                if done {
-                    if ui::widgets::action_button(
-                        ui,
-                        p,
-                        "x",
-                        aurora_i18n::text("dlss-update-later"),
-                        ui::widgets::ActionKind::Flat,
-                        size,
-                    )
-                    .clicked()
-                    {
-                        answer = Some(false);
-                    }
-                    if ui::widgets::action_button(
-                        ui,
-                        p,
-                        "refresh",
-                        aurora_i18n::text("dlss-update-restart"),
-                        ui::widgets::ActionKind::Primary,
-                        size,
-                    )
-                    .clicked()
-                    {
-                        answer = Some(true);
-                    }
-                } else if ui::widgets::action_button(
-                    ui,
-                    p,
-                    "check",
-                    aurora_i18n::text("common-ok"),
-                    ui::widgets::ActionKind::Primary,
-                    size,
-                )
-                .clicked()
-                {
-                    answer = Some(false);
-                }
-            });
-        });
-        match answer {
-            Some(true) => {
-                self.dlss_update_dialog = None;
-                self.restart_after_exit = true;
-                self.confirm_exit(ui::exit::Action::Quit);
-                // an editor that asked to save first stopped the exit: a
-                // later quit is not a restart
-                self.restart_after_exit = self.exit_prompt.quitting();
-            }
-            Some(false) => self.dlss_update_dialog = None,
-            None => {}
         }
     }
 
@@ -13430,14 +13317,6 @@ impl App {
             env.sun_dir = sun;
         }
         self.options_ui.sky_tone_mapped = !env.sky.no_post;
-        // DLSS that Streamline refused after the device opened for it: FSR draws,
-        // and Preferences says so (the other states are fixed at the start)
-        if matches!(
-            self.options_ui.dlss,
-            aurora_render::DlssSupport::Ready | aurora_render::DlssSupport::Failed
-        ) {
-            self.options_ui.dlss = aurora_render::dlss_support();
-        }
         // MetalFX refused a scaler at this size (or made one again): FSR
         // draws meanwhile, and Preferences says so
         if matches!(
@@ -14748,15 +14627,6 @@ impl App {
             self.shutdown(event_loop);
             return;
         }
-        // the window's surface refused again and again (its reason is in the
-        // log): nothing more can be shown either
-        if stats.window_refused && !gfx.renderer.device_lost() {
-            log::error!("the window can no longer be drawn: ending the session");
-            crate::crash::window_refused();
-            self.gfx = Some(gfx);
-            self.shutdown(event_loop);
-            return;
-        }
         // a background thread the session cannot go on without panicked
         // (crash/threads.rs): leave cleanly, the crash window says which
         if let Some(thread) = crate::crash::thread_died() {
@@ -14794,8 +14664,8 @@ impl App {
         let hidden = self.occluded || self.window_hidden.minimized(&gfx.window).unwrap_or(false);
         crate::window_show::tell_cover(&gfx.window);
         let cap = gaming_mode::cap(cap, self.gaming_mode_pauses() && !timed, hidden);
-        // the mode the window presents in, not the setting: Windows' DLSS
-        // frame generation presents in the vsync-off mode whatever it says
+        // the mode the window presents in, not the setting: the two differ
+        // for a frame after a change
         let vsync = presents_in_vsync(gfx.renderer.present_mode(), gfx.renderer.vsync());
         // Low Power Mode, or a computer that runs hot: a lower cap, last,
         // so that it knows the rate it lowers (app/power_saving.rs)
@@ -14831,11 +14701,6 @@ impl App {
                 wait_until(self.frame_start + target);
             }
         }
-        // DLSS, with or without frame generation: sl-ngx's presenter's pace
-        // (Linux), then Reflex's sleep (Linux and Windows), last before the
-        // next frame reads its input, as Reflex wants it; outside Autotune's
-        // frame time, waits like the limiter's
-        gfx.renderer.reflex_sleep();
         self.frame_profile.lap(Lap::Limiter);
         // the rate the loop is held to
         let held_to = shown_rate(cap, vsync, monitor_hz);
@@ -19204,14 +19069,6 @@ impl App {
             self.disk_cache.clear();
             self.net.send(NetCommand::ClearObjectCache);
         }
-        #[cfg(any(windows, target_os = "linux"))]
-        if res.restart_for_dlss {
-            self.restart_after_exit = true;
-            self.confirm_exit(ui::exit::Action::Quit);
-            // a quit turned down (unsaved work) leaves no restart for a
-            // later quit
-            self.restart_after_exit = self.exit_prompt.quitting();
-        }
         if res.open_chat_logs
             && let Some(dir) = self.world.chat_log.dir()
         {
@@ -19403,7 +19260,6 @@ impl App {
             ui.disable();
             ctx.memory_mut(|m| m.set_modal_layer(egui::Modal::default_area(egui::Id::unique("viewer_exit")).layer()));
         }
-        self.dlss_update_ui(&ctx, &p);
         // mouselook begun or ended: the windows go or come back, and the
         // fields let the keyboard go (#2897)
         let mouselook = matches!(self.screen, Screen::World) && self.camera.mouselook();
@@ -27336,7 +27192,7 @@ fn frame_cap(s: &Settings, focused: bool, in_world: bool, monitor_hz: f32, timed
     if cap.is_finite() { cap } else { 0.0 }
 }
 
-/// DLSS frame generation runs only while the viewer is in front (its window
+/// Frame generation runs only while the viewer is in front (its window
 /// has the focus), or for a timed run (a
 /// capture, `AURORA_PROFILE`), which may stand behind. Left running behind
 /// another workspace, under Fifo, the window's first images once it was in
@@ -27358,8 +27214,7 @@ fn frame_generation_allowed(in_front: bool, timed: bool, power_held: bool) -> bo
 }
 
 /// Frames shown per frame drawn: 1 without frame generation, 2 with one
-/// generated for each real frame (DLSS's or FSR's), more with DLSS's
-/// multi-frame generation. As measured over the last second
+/// generated for each real frame. As measured over the last second
 /// (`ui::perf::fg_shown_per_drawn`), rounded: the generators make a whole
 /// number of frames for each one drawn. (The first second of a start is not
 /// measured yet: the frames drawn then are not divided.)
@@ -27400,8 +27255,8 @@ fn shown_rate(cap: f32, vsync: bool, monitor_hz: f32) -> f32 {
 /// frames shown (0 = none): the user's frame rate limit counts what the
 /// screen shows, as the top bar does, so with frame generation the viewer
 /// draws a half (a third, a quarter) of it. The generators space the frames
-/// they show by the drawn frames' interval (frame_gen_present.rs, sl-ngx's
-/// presenter, Streamline), so a slower drawn rate stays evenly paced.
+/// they show by the drawn frames' interval (frame_gen_present.rs), so a
+/// slower drawn rate stays evenly paced.
 /// A cap stays a cap: at least 1 drawn a second.
 fn drawn_cap(shown_cap: f32, per_drawn: f32) -> f32 {
     if shown_cap >= 1.0 {
@@ -27608,45 +27463,6 @@ fn capture_files(path: &std::path::Path, frames: &str) -> Vec<(u64, std::path::P
         .collect()
 }
 
-/// Start this viewer again as the process ends (a restart asked from a
-/// dialog: the DLSS installation, dlss_install, or sl-ngx's update): the
-/// identity of this instance is kept (title, frame cap, language, grid),
-/// not the one-time login or start place.
-pub fn restart_plain() {
-    let Some(mut command) = restart_command() else {
-        log::warn!("restart: the viewer's path is unknown");
-        return;
-    };
-    match command.spawn() {
-        Ok(_) => log::info!("restarting"),
-        Err(e) => log::warn!("restart failed: {e}"),
-    }
-}
-
-fn restart_command() -> Option<std::process::Command> {
-    let cli = crate::cli::get();
-    let exe = std::env::current_exe().ok()?;
-    let mut command = std::process::Command::new(exe);
-    if let Some(title) = &cli.title {
-        command.arg("--title").arg(title);
-    }
-    if let Some(fps) = cli.fps_limit {
-        command.arg("--fps-limit").arg(fps.to_string());
-    }
-    if let Some(language) = &cli.language {
-        command.arg("--language").arg(language);
-    }
-    Some(command)
-}
-
-/// sl-ngx's update opens its dialog once it has finished, built or not,
-/// and only while DLSS is the anti-aliasing chosen: for another, a restart
-/// changes nothing, and Preferences still says it.
-fn dlss_update_dialog(update: &aurora_render::DlssUpdate, dlss_wanted: bool) -> bool {
-    use aurora_render::DlssUpdate;
-    dlss_wanted && matches!(update, DlssUpdate::Done | DlssUpdate::Licence | DlssUpdate::Failed(_))
-}
-
 #[cfg(test)]
 mod tests {
     use super::{
@@ -27756,21 +27572,6 @@ mod tests {
             std::time::Instant::now() + std::time::Duration::from_millis(10),
         );
         assert_eq!(sounds.voices(), 0, "the stopped loop is not resurrected");
-    }
-
-    #[test]
-    fn sl_ngx_update_opens_its_dialog_once_finished_and_with_dlss_chosen() {
-        use aurora_render::DlssUpdate;
-        let dialog = super::dlss_update_dialog;
-        // finished: built (restart), or not (what to run)
-        for update in [DlssUpdate::Done, DlssUpdate::Licence, DlssUpdate::Failed("no g++".into())] {
-            assert!(dialog(&update, true), "{update:?} with DLSS chosen");
-            assert!(!dialog(&update, false), "{update:?}: no restart matters without DLSS");
-        }
-        // nothing to say yet, or nothing at all
-        for update in [DlssUpdate::None, DlssUpdate::Running] {
-            assert!(!dialog(&update, true), "{update:?}");
-        }
     }
 
     #[test]
@@ -28446,10 +28247,10 @@ mod tests {
         // none known to be generated: drawn as shown
         assert_eq!(shown_per_drawn(None), 1.0);
         assert_eq!(drawn_cap(shown, shown_per_drawn(None)), 90.0);
-        // one generated for each drawn (DLSS's or FSR's): half drawn
+        // one generated for each drawn : half drawn
         assert_eq!(shown_per_drawn(Some(1.97)), 2.0);
         assert_eq!(drawn_cap(shown, shown_per_drawn(Some(2.0))), 45.0);
-        // DLSS's multi-frame generation, 4x
+        // a generator of three frames for each drawn, 4x
         assert_eq!(drawn_cap(shown, shown_per_drawn(Some(4.0))), 22.5);
         // no cap stays none, a low one stays a cap
         assert_eq!(drawn_cap(0.0, 2.0), 0.0);
@@ -28475,7 +28276,7 @@ mod tests {
     #[test]
     fn vsync_pacing_follows_the_mode_presented() {
         use aurora_render::wgpu::PresentMode as M;
-        assert!(presents_in_vsync(Some(M::Fifo), false), "forced Fifo (Linux DLSS frame generation)");
+        assert!(presents_in_vsync(Some(M::Fifo), false), "forced Fifo");
         assert!(presents_in_vsync(Some(M::FifoRelaxed), false));
         assert!(
             !presents_in_vsync(Some(M::Immediate), true),

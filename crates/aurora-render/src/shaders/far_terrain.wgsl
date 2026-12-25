@@ -115,7 +115,6 @@ fn far_kept(in: FarOut) -> bool {
 
 struct FarShaded {
     color: vec3<f32>,
-    albedo: vec3<f32>,
     normal: vec3<f32>,
 };
 
@@ -141,7 +140,6 @@ fn far_lit(albedo: vec3<f32>, n: vec3<f32>, world_pos: vec3<f32>, pixel: vec2<f3
         let lit = shade_pbr(albedo, 0.0, 0.95, 0.95, 1.0, n, v, world_pos, 1.0, pixel, true);
         out.color = apply_fog(lit, world_pos);
     }
-    out.albedo = albedo;
     out.normal = n;
     return out;
 }
@@ -170,7 +168,6 @@ fn fs_far_g(in: FarOut) -> GOut {
         o.color = vec4<f32>(s.color, 1.0);
         // matte, not metallic: no screen-space reflection on it
         o.gbuf = vec4<f32>(oct_encode(s.normal), 1.0, 0.0);
-        o.albedo = vec4<f32>(s.albedo, 1.0);
     } else {
         discard;
     }
@@ -252,7 +249,6 @@ fn fs_far_block_g(in: FarOut) -> GOut {
         let s = far_shade(in, dx, dy);
         o.color = vec4<f32>(s.color, 1.0);
         o.gbuf = vec4<f32>(oct_encode(s.normal), 1.0, 0.0);
-        o.albedo = vec4<f32>(s.albedo, 1.0);
     } else {
         discard;
     }
@@ -349,7 +345,6 @@ fn fs_far_model_g(in: FarModelOut) -> GOut {
         let s = far_model_shade(in, dx, dy);
         o.color = vec4<f32>(s.color, 1.0);
         o.gbuf = vec4<f32>(oct_encode(s.normal), 1.0, 0.0);
-        o.albedo = vec4<f32>(s.albedo, 1.0);
     } else {
         discard;
     }

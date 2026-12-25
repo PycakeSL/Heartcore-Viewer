@@ -524,9 +524,8 @@ impl DeviceLost {
     }
 
     /// The frame of the latest submission noted (0 before any): work
-    /// submitted between frames, outside a frame's own path (DLSS's
-    /// feature and its first clear, dlss.rs), is noted under the frame it
-    /// follows, so that it shows in the line of a loss too.
+    /// submitted between frames, outside a frame's own path, is noted under
+    /// the frame it follows, so that it shows in the line of a loss too.
     pub fn last_frame(&self) -> u64 {
         self.work.lock().ok().and_then(|w| w.submitted.map(|(s, _)| s.frame)).unwrap_or(0)
     }
@@ -604,13 +603,13 @@ pub(crate) fn gpu_errors() -> u64 {
 /// counted from before the call, as it was (a call that blocks across a
 /// reset is the hang's own time). The frame's submits go through it: the
 /// frame's, the journal's copies, a skipped frame's uploads. Some others
-/// do not (the depth pick's, the frame generation pacer's, DLSS's empty ones): the card finishing one of them
+/// do not (the depth pick's, the frame generation pacer's): the card finishing one of them
 /// is not seen, so a long one ahead of tracked work counts toward the
 /// stall. A submit with an error during it is no news of the work:
 /// wgpu-core 30 returns from a rejected one before it reads the GPU's
 /// progress (an error of another thread at the same time only skips one
-/// news). Nor is one inside a [`crate::gpu_alloc::scoped`] (DLSS's
-/// setup): its scopes take a refusal there, and the device's handler
+/// news). Nor is one inside a [`crate::gpu_alloc::scoped`]: its
+/// scopes take a refusal there, and the device's handler
 /// never counts it. Nor is one once the loss is marked (`DeviceLost::news`):
 /// a loss another thread found leaves the device's handler out too.
 pub fn submit_tracked(
@@ -952,7 +951,7 @@ mod tests {
 
     /// Runs `body` with `watch` as the panic hook for the panics of this
     /// thread alone. A test elsewhere in the binary that panics on purpose
-    /// on a thread of its own, without [`PANICS`] (dlss.rs's poisoned lock),
+    /// on a thread of its own, without [`PANICS`],
     /// reaches the hook too: its panic goes to the hook in place before, as
     /// without this one, instead of being taken for this test's (the flaky
     /// "the hook knew the panic was the guarded drop's" on macOS).

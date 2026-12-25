@@ -1431,7 +1431,7 @@ fn cs_gi_reuse(@builtin(global_invocation_id) id: vec3<u32>) {
     // A pixel with little or no history: its few rays, held to the light
     // around it, so that one which met a bright face does not light the
     // whole leaf for a frame. Dense foliage loses its history at every frame
-    // under a jittered projection (TAA, FSR, DLSS), each pixel on another
+    // under a jittered projection (TAA, FSR, MetalFX), each pixel on another
     // leaf or the sky between them, and sparkled; a turn of the view did it
     // everywhere. Not where the light changed: that light is new.
     if ((past.count < FRESH_FRAMES || past.loose)
@@ -1451,9 +1451,7 @@ fn cs_gi_reuse(@builtin(global_invocation_id) id: vec3<u32>) {
     let rays = select(1.0, f32(RESET_RAYS), params.mode.w < 0.5);
     var count = min(rays, params.half.w);
     if (past.count > 0.0) {
-        // (a moving surface's few frames, never more than `half.w`: that is
-        // AURORA_RT_RAW's cap of one, rt_shadows.rs `history_cap`, and
-        // otherwise at least 32, above HISTORY_MOVING)
+        // (a moving surface's few frames, never more than `half.w`)
         var most = min(select(params.half.w, HISTORY_MOVING, back.moving), params.half.w);
         most = 1.0 / lamps_fresh(world, 1.0 / most);
         if (light_changed(world)) {

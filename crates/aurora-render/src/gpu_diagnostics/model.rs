@@ -116,7 +116,7 @@ pub(crate) const PASSES: [(&str, &str); PASS_COUNT] = [
     ("snow", "deep snow's surface"),
     ("scene-copy", "the scene copy"),
     ("scene-b", "scene pass B (reflections, water, glow, blended faces, particles)"),
-    ("upscaling", "the cursor's depth picks, then DLSS or MetalFX upscaling"),
+    ("upscaling", "the cursor's depth picks, then MetalFX upscaling"),
     ("bloom", "anti-aliasing, sun shafts and bloom"),
     ("post", "post-processing and the HUDs"),
 ];

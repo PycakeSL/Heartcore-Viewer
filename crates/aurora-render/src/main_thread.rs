@@ -98,11 +98,6 @@ pub struct GpuInfo {
     /// Whether this device ray-traces (Preferences › Graphics › Ray
     /// tracing).
     pub ray_tracing: crate::RayTracingSupport,
-    /// Whether DLSS can draw (Preferences › Graphics › FSR).
-    pub dlss: crate::DlssSupport,
-    /// The folder DLSS looks in for the user's files; None without the
-    /// `dlss` feature.
-    pub dlss_folder: Option<String>,
     /// Whether Apple MetalFX can draw (Preferences › Graphics ›
     /// Anti-aliasing), on a Mac.
     pub metalfx: crate::MetalFxSupport,
@@ -480,13 +475,6 @@ pub struct Renderer {
     recent_work: std::collections::VecDeque<(u64, crate::types::MemoryWork, u64)>,
     /// Lines of long GPU waits written: since when, how many.
     wait_lines: (Instant, u32),
-    /// DLSS frame generation on sl-ngx's presenter (Linux): the last frame
-    /// handed over for the window (no output, no capture), whose taking by
-    /// the presenter the next frame's input waits for (`reflex_sleep`),
-    /// and that wait.
-    #[cfg_attr(not(all(feature = "dlss", target_os = "linux")), allow(dead_code, reason = "Linux's DLSS only"))]
-    window_frame: Option<u64>,
-    present_paced: Duration,
     /// When the frame being built began reading its input.
     input_at: Option<Instant>,
     /// The same for the pacing's gate (`input_at` leaves with the packet),
@@ -601,10 +589,6 @@ impl Renderer {
             desc.flags = gpu_instance_flags(std::env::var_os("AURORA_GPU_VALIDATION").as_deref());
             desc
         };
-        #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-        #[allow(unused_mut)] // reassigned only by the Windows enumeration retries below
-        let mut instance = crate::dlss::instance(&desc()).unwrap_or_else(|| wgpu::Instance::new(desc()));
-        #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
         #[allow(unused_mut)] // reassigned only by the Windows enumeration retries below
         let mut instance = wgpu::Instance::new(desc());
         // ---- the GPU: every adapter listed, then tried in our order
@@ -665,8 +649,6 @@ impl Renderer {
                 // Every retry uses a plain instance.
                 drop(instance);
                 instance = wgpu::Instance::new(desc());
-                // a device from the plain instance has no DLSS extensions
-                crate::dlss::forget_instance();
                 adapters = pollster::block_on(instance.enumerate_adapters(crate::BACKENDS));
                 if adapters.is_empty() {
                     log::warn!(
@@ -888,8 +870,6 @@ impl Renderer {
             software,
             vulkan: vulkan_limits(&adapter),
             ray_tracing,
-            dlss: crate::dlss::support_on(&device),
-            dlss_folder: crate::dlss::folder_named(),
             metalfx: crate::metalfx::support_on(&device),
             metalfx_fg: crate::metalfx_fg::support_on(&device),
             direct_present: crate::present::direct_offered(ainfo.vendor),
@@ -937,7 +917,7 @@ impl Renderer {
             }
         );
         let anim_clock = crate::tex_anim::AnimClock::new(Instant::now());
-        let video_memory = crate::vram::VideoMemoryProbe::new(adapter.clone(), &device);
+        let video_memory = crate::vram::VideoMemoryProbe::new(adapter.clone());
         let pacing = std::env::var("AURORA_FRAME_PACING").ok();
         let gpu_frames = Arc::new(crate::pacing::GpuFrames::new(crate::pacing::wanted(pacing.as_deref())));
         let pace_gate = crate::pacing::Gate::new(crate::pacing::always(pacing.as_deref()));
@@ -964,7 +944,6 @@ impl Renderer {
             device: device.clone(),
             queue,
             surface: Some(Arc::new(surface)),
-            window: crate::present::WindowHandles::wayland(&instance, &*window),
             external: false,
             output_format: None,
             adapter,
@@ -1080,8 +1059,6 @@ impl Renderer {
             gpu_waited: Duration::ZERO,
             recent_work: std::collections::VecDeque::with_capacity(4),
             wait_lines: (Instant::now(), 0),
-            window_frame: None,
-            present_paced: Duration::ZERO,
             input_at: None,
             frame_began: None,
             pace_gate,
@@ -1465,37 +1442,6 @@ impl Renderer {
         self.stalled.then(|| owner.held_for()).flatten()
     }
 
-    /// [`Renderer::stalled_for`] less the render thread's setup during the
-    /// hold (`setup_work.rs`: NGX's start after a driver update held a frame
-    /// 13 s on a card that answered), once that is still past
-    /// [`STALL_AFTER`]: what the stall notice counts. The frames still wait
-    /// the whole hold, and the crash records count it all (closed during a
-    /// setup that hangs, the next start offers the safe graphics), naming
-    /// the setup ([`Renderer::stall_setup`]).
-    pub fn stalled_outside_setup(&self) -> Option<Duration> {
-        let Host::Thread { owner, .. } = &self.host else {
-            return None;
-        };
-        self.stalled
-            .then(|| owner.held_outside_setup())
-            .flatten()
-            .filter(|held| *held >= STALL_AFTER)
-    }
-
-    /// The setup inside the frame held now ([`Renderer::stalled_for`]):
-    /// how long (up to `SETUP_CAP`), and the setup running now if one is,
-    /// for the crash records. `None` without a stall or without setup in it.
-    pub fn stall_setup(&self) -> Option<(Duration, Option<&'static str>)> {
-        let Host::Thread { owner, .. } = &self.host else {
-            return None;
-        };
-        if !self.stalled {
-            return None;
-        }
-        let (_, setup) = owner.held_and_setup()?;
-        (!setup.is_zero()).then(|| (setup, owner.setup_running().map(|(what, _)| what)))
-    }
-
     /// Before a frame is built: wait for the render thread to be free, at
     /// most [`STALL_AFTER`] (then [`STALL_POLL`] while it stays stuck).
     /// False when it is still held: the stores keep their writes for the
@@ -1517,14 +1463,7 @@ impl Renderer {
             Ok(false) => {
                 if !std::mem::replace(&mut self.stalled, true) {
                     let held = owner.held_for().unwrap_or(STALL_AFTER);
-                    match owner.setup_running() {
-                        Some((what, running)) => log::warn!(
-                            "the render thread has held a frame for {held:?}, {running:?} of it in {what}: frames wait, the window keeps answering"
-                        ),
-                        None => {
-                            log::warn!("the graphics card has not finished a frame for {held:?}: frames wait, the window keeps answering")
-                        }
-                    }
+                    log::warn!("the graphics card has not finished a frame for {held:?}: frames wait, the window keeps answering");
                 }
                 false
             }
@@ -1574,9 +1513,6 @@ impl Renderer {
     /// Frame generation may run on the next frames: only while the
     /// window is in front, or for a timed run, and not while power saving
     /// holds the frame rate (the viewer's `frame_generation_allowed`).
-    /// Behind another workspace DLSS's stops, and the window presents in
-    /// the vsync setting's mode until it is in front again
-    /// (`Renderer::fg_on` on the render thread).
     pub fn set_frame_generation_allowed(&mut self, allowed: bool) {
         self.fg_allowed = allowed;
     }
@@ -1596,11 +1532,11 @@ impl Renderer {
         self.last_stats.present_mode
     }
 
-    /// DLSS drew the last frame the backend finished, and in which mode:
-    /// None when FSR stood in for it (Help › About and the crash report
-    /// name the upscaler that drew, not the setting's FSR 3.1).
-    pub fn dlss_drawing(&self) -> Option<crate::DlssDrawing> {
-        self.last_stats.dlss_drawing
+    /// MetalFX drew the last frame the backend finished: false when FSR
+    /// stood in for it (Help › About and the crash report name the upscaler
+    /// that drew, not the setting's FSR 3.1).
+    pub fn metalfx_drawing(&self) -> bool {
+        self.last_stats.metalfx_drawing
     }
 
     /// Aurora Weather: snow lay on the ground in the last frame the backend
@@ -2103,24 +2039,7 @@ impl Renderer {
             }
             self.recent_work.push_back((index, stats.memory_work, stats.journal_bytes));
         }
-        if output.is_none() && capture.is_none() {
-            self.window_frame = Some(index);
-        }
         self.handed_input = self.frame_began;
-        // the video memory free, for frame generation to be made only with
-        // room for it (dlss.rs `fg_room_for`): the last complete
-        // sample, when its query began and wgpu's bytes allocated as it ran
-        // (none without them), no driver call here. Each frame,
-        // not only once frame generation is ready: DLSS turned on makes it
-        // on its first frame
-        #[cfg(all(feature = "dlss", any(target_os = "linux", all(windows, target_arch = "x86_64"))))]
-        {
-            crate::dlss::fg_memory(self.video_memory.fg_reading());
-        }
-        // (the last sample, no driver call)
-        let memory_free = (capture.is_some() || params.photo_job.is_some())
-            .then(|| self.video_memory.free())
-            .flatten();
         let packet = FramePacket {
             output,
             index,
@@ -2143,7 +2062,6 @@ impl Renderer {
             drawn: std::mem::take(&mut self.drawn_requests),
             drawn_forgotten: std::mem::take(&mut self.drawn_forgotten),
             capture,
-            memory_free,
             equirect: self.equirect_request.take(),
             present_gate: self.present_gate.take(),
             motion_cut: std::mem::take(&mut self.motion_cut),
@@ -2171,18 +2089,6 @@ impl Renderer {
         };
         self.frames += 1;
         let built = t0.elapsed();
-        // Reflex by Streamline (Windows): the frame leaves this thread, the
-        // end of its simulation, whose start its sleep marked (dlss.rs
-        // `win_simulation_end`); before the hand-over's wait for the render
-        // thread, which is not the simulation's work. Every frame: its sleep
-        // came before the main thread knew whether it would be the window's
-        // or a photo drawn offscreen, and a start is never left open (the
-        // render thread marks the submit of the window's frames alone)
-        #[cfg(all(feature = "dlss", windows, target_arch = "x86_64"))]
-        if !self.failed && !self.stalled && !self.lost.get() {
-            crate::dlss::win_simulation_end(index as u32);
-        }
-
         // ---- to the backend
         let mut results: [Option<Box<FrameResult>>; 2] = [None, None];
         let mut waited = free_wait;
@@ -2243,7 +2149,6 @@ impl Renderer {
             // counted twice
             stats = RenderStats {
                 video_memory_full: self.last_stats.video_memory_full,
-                window_refused: self.last_stats.window_refused,
                 gpu_ms: self.last_stats.gpu_ms,
                 gpu_pixels: self.last_stats.gpu_pixels,
                 gpu_photo_ms: self.last_stats.gpu_photo_ms,
@@ -2262,7 +2167,6 @@ impl Renderer {
                 far_terrain: self.last_stats.far_terrain,
                 gpu_soft: self.last_stats.gpu_soft,
                 gpu_bloom: self.last_stats.gpu_bloom,
-                gpu_fg: self.last_stats.gpu_fg,
                 gpu_effects: self.last_stats.gpu_effects,
                 gpu_weather: self.last_stats.gpu_weather,
                 occluded: self.last_stats.occluded,
@@ -2299,7 +2203,7 @@ impl Renderer {
             stats.packet_ms = ms(built);
             stats.cpu_encode_ms += stats.packet_ms;
         }
-        stats.pace_ms = ms(self.gpu_waited + self.present_paced);
+        stats.pace_ms = ms(self.gpu_waited);
         // the pacing's gate (pacing.rs): this frame's main-thread time, from
         // its input to the hand-over, without the back-pressure; the render
         // thread's and the GPU's of the last frame finished, the swapchain
@@ -2338,40 +2242,6 @@ impl Renderer {
             self.pace_gate
                 .unpaced_period(at.saturating_duration_since(last).as_secs_f32() * 1000.0);
         }
-    }
-
-    /// Once a frame is handed over and the frame limiter has waited, last
-    /// before the next frame reads its input, while DLSS frame generation
-    /// or Reflex alone runs on sl-ngx's presenter (Linux): the presenter's
-    /// pace, until it has taken the last frame handed over for the window
-    /// (dlss.rs `present_pace`, counted in the profile's pace), then
-    /// Reflex's sleep, with Reflex (dlss.rs `reflex_sleep`); by Streamline
-    /// (Windows, frame generation or Reflex alone): Reflex's sleep. The
-    /// time it took; nothing without them, on a lost device, or while the
-    /// render thread holds a frame.
-    pub fn reflex_sleep(&mut self) -> Duration {
-        self.present_paced = Duration::ZERO;
-        #[cfg(all(feature = "dlss", target_os = "linux"))]
-        if !self.failed && !self.stalled && !self.lost.get() {
-            let t = Instant::now();
-            if let Some(last) = self.window_frame
-                && crate::dlss::present_pace(last.wrapping_add(1) as u32)
-            {
-                self.present_paced = t.elapsed();
-            }
-            crate::dlss::reflex_sleep();
-            return t.elapsed();
-        }
-        // Windows: Streamline's, with the next frame's index (dlss.rs
-        // `win_reflex_sleep`)
-        #[cfg(all(feature = "dlss", windows, target_arch = "x86_64"))]
-        if !self.failed && !self.stalled && !self.lost.get() {
-            let t = Instant::now();
-            if crate::dlss::win_reflex_sleep(self.frames as u32) {
-                return t.elapsed();
-            }
-        }
-        Duration::ZERO
     }
 
     /// Once a frame is handed over, before the next one reads its input:
@@ -2862,14 +2732,6 @@ fn open_device(adapter: &wgpu::Adapter) -> Result<OpenedDevice, RenderError> {
             opened => opened,
         }
     };
-    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-    let (device, queue) = if let Some(opened) = crate::dlss::request_device(adapter, &descriptor(asked), alim.clone(), &fault) {
-        // (the instance carries the DLSS extensions, dlss.rs)
-        opened
-    } else {
-        request(&mut fault).map_err(RenderError::Device)?
-    };
-    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     let (device, queue) = request(&mut fault).map_err(RenderError::Device)?;
     let fault_report = crate::gpu_diagnostics::Recorder::new(&device, &fault);
     let ray_queries = ray_queries && features.contains(crate::rt_shadows::FEATURES) == asked.contains(crate::rt_shadows::FEATURES);
@@ -3079,21 +2941,6 @@ fn gpu_instance_flags(validation: Option<&std::ffi::OsStr>) -> wgpu::InstanceFla
     }
 }
 
-/// The warning for a Vulkan instance made outside wgpu, which the
-/// validation layer does not reach (docs/TESTING.md, *Details*): `None`
-/// unless `AURORA_GPU_VALIDATION` asked for the layer, so a validation run
-/// says what went unchecked instead of passing silently. It names that
-/// instance only: one that finds no GPU is dropped for a plain instance,
-/// which the layer does reach.
-#[cfg(any(test, all(feature = "dlss", windows, target_arch = "x86_64")))]
-pub(crate) fn validation_unreached(flags: wgpu::InstanceFlags, instance: &str, instead: &str) -> Option<String> {
-    flags.contains(wgpu::InstanceFlags::VALIDATION).then(|| {
-        format!(
-            "AURORA_GPU_VALIDATION: {instance} is made without the validation layer, so a device opened on it is not checked; to validate, {instead}"
-        )
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3214,28 +3061,6 @@ mod tests {
         assert!(!gpu_instance_flags(Some("1".as_ref())).contains(gpu));
         assert!(gpu_instance_flags(Some("1".as_ref())).contains(wgpu::InstanceFlags::VALIDATION));
         assert!(!gpu_instance_flags(None).contains(wgpu::InstanceFlags::VALIDATION));
-    }
-
-    /// An instance the layer does not reach is named in the log for both
-    /// validation values, and never without them.
-    #[test]
-    fn an_unchecked_instance_is_named_only_under_validation() {
-        let named = |value: Option<&str>| {
-            validation_unreached(
-                gpu_instance_flags(value.map(AsRef::as_ref)),
-                "Streamline's Vulkan instance",
-                "start without DLSS",
-            )
-        };
-        assert_eq!(named(None), None);
-        for value in ["1", "gpu"] {
-            let text = named(Some(value)).expect("validation asked for");
-            assert!(
-                text.contains("Streamline's Vulkan instance is made without the validation layer"),
-                "{text}"
-            );
-            assert!(text.ends_with("to validate, start without DLSS"), "{text}");
-        }
     }
 
     #[test]

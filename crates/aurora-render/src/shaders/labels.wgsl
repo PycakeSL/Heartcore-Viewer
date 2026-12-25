@@ -357,7 +357,7 @@ fn nearest_at(frag: vec2<f32>) -> Nearest {
 // How far `n`, seen at `frag`, moved on the screen since the last frame, in
 // pixels: its own motion where the prepass drew it (an avatar that walks, or
 // that the camera follows), else the camera's through its depth, as frame
-// generation has it (frame_gen.wgsl `input_motion`, dlss_motion.wgsl
+// generation has it (frame_gen.wgsl `input_motion`, metalfx_motion.wgsl
 // `motion_of`).
 fn motion_of(frag: vec2<f32>, n: Nearest) -> vec2<f32> {
     let last = vec2<i32>(textureDimensions(scene_motion)) - 1;

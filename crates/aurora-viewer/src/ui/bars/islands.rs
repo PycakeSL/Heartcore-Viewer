@@ -207,7 +207,7 @@ pub(super) fn fps_text(fps: f32) -> String {
     aurora_i18n::number(f64::from(fps), 0)
 }
 
-/// The frame rate the bars show: the frames shown while DLSS frame
+/// The frame rate the bars show: the frames shown while frame
 /// generation shows frames (twice the drawn ones at 2×), else the frames
 /// drawn.
 pub(super) fn shown_fps(st: &StatusInfo) -> f32 {

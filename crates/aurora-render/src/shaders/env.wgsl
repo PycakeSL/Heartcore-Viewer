@@ -663,7 +663,6 @@ fn fs_sky_g(in: SkyOut) -> GOut {
     var o: GOut;
     o.color = sky_pixel(in);
     o.gbuf = vec4<f32>(0.5, 0.5, 1.0, 0.0);
-    o.albedo = vec4<f32>(0.0);
     return o;
 }
 
@@ -1129,7 +1128,6 @@ fn fs_terrain_g(in: TerrainOut) -> GOut {
     var o: GOut;
     o.color = vec4<f32>(terrain_color(in), 1.0);
     o.gbuf = vec4<f32>(oct_encode(normalize(in.normal)), 1.0, 0.0);
-    o.albedo = vec4<f32>(g_albedo, 1.0);
     return o;
 }
 
@@ -1148,7 +1146,6 @@ fn fs_terrain_pbr_g(in: TerrainPbrOut) -> GOut {
     let shaded = terrain_pbr_shaded(in);
     o.color = shaded.color;
     o.gbuf = gbuffer(shaded);
-    o.albedo = vec4<f32>(g_albedo, 1.0);
     return o;
 }
 
@@ -7996,15 +7993,13 @@ fn fs_snow_fill(in: SnowMeshOut) -> @location(0) vec4<f32> {
 }
 
 // The same with the G-buffer: rough, as the terrain is (no reflection is
-// drawn on it), and its base colour for Ray Reconstruction's guides. What
-// the snow buries no longer leaves its own there.
+// drawn on it).
 @fragment
 fn fs_snow_fill_g(in: SnowMeshOut) -> GOut {
     let c = snow_mesh_lit(in, snow_mesh_marked(in));
     var o: GOut;
     o.color = vec4<f32>(c.rgb / max(c.a, 0.001) * snow_mesh_tint(in), 1.0);
     o.gbuf = vec4<f32>(oct_encode(normalize(in.n)), 1.0, 0.0);
-    o.albedo = vec4<f32>(vec3<f32>(0.92) * snow_tint().rgb, 1.0);
     return o;
 }
 

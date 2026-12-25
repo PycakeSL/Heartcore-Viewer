@@ -201,11 +201,6 @@ zbus = "5.19.0"
 async-io = "2.6.0"
 futures-lite = "2.6.1"
 
-[features]
-# NVIDIA DLSS (aurora-render dlss.rs), from files the user installs (Linux,
-# Windows x86-64); off by default (docs/DLSS.md)
-dlss = ["aurora-render/dlss"]
-
 # libmimalloc-sys is never named in the sources: it is listed only to hold
 # the version mimalloc builds (see the comment above its line)
 [package.metadata.cargo-machete]

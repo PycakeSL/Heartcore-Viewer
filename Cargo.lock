@@ -696,7 +696,6 @@ dependencies = [
  "aurora-assets",
  "aurora-llsd",
  "aurora-mesh",
- "aurora-version",
  "bcdec_rs",
  "block2 0.6.2",
  "bytemuck",

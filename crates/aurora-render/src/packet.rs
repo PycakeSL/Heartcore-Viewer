@@ -64,7 +64,7 @@ pub(crate) struct SurfaceState {
     pub width: u32,
     pub height: u32,
     pub presentation: crate::present::Presentation,
-    /// DLSS frame generation may run: the window is in front, or a timed
+    /// Frame generation may run: the window is in front, or a timed
     /// run (`MainThread::set_frame_generation_allowed`).
     pub fg_allowed: bool,
     /// The window is minimised (0 x 0): no image is asked of the swapchain,
@@ -140,12 +140,6 @@ pub(crate) struct FramePacket {
     /// drawn for if they still wait.
     pub drawn_forgotten: Vec<u64>,
     pub capture: Option<Capture>,
-    /// The video memory free, in bytes, negative past the budget, and when
-    /// it was read, with a capture or a photo under way (none without a
-    /// reading): what a Ray
-    /// Reconstruction refused for one is tried again by (dlss.rs
-    /// `snapshot_begins`).
-    pub memory_free: Option<(i64, std::time::Instant)>,
     /// The panorama to project from the cube of the six faces, before the
     /// frame is drawn (equirect.rs); answered by a later result.
     pub equirect: Option<Box<crate::EquirectJob>>,

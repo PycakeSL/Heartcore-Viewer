@@ -1916,42 +1916,16 @@ pub struct Settings {
     pub fsr_quality: u8,
     /// With FSR, its sharpening (RCAS) in percent; 0 turns it off.
     pub fsr_sharpness: u32,
-    /// With FSR, NVIDIA DLSS draws in its place, from files the user adds
-    /// (a build with the `dlss` feature; docs/DLSS.md).
-    /// Preferences shows it as its own anti-aliasing choice; the file keeps
-    /// FSR so a build without DLSS reads FSR. A choice of this computer's,
-    /// not a graphics preset's.
-    pub dlss: bool,
     /// With FSR, on a Mac: Apple MetalFX's temporal upscaler draws in its
     /// place (aurora-render metalfx.rs). Preferences shows it as its own
-    /// anti-aliasing choice; the file keeps FSR, as for `dlss`. Like `dlss`,
-    /// this computer's.
+    /// anti-aliasing choice; the file keeps FSR, so the same settings read
+    /// elsewhere draw with FSR. A choice of this computer's, not a graphics
+    /// preset's.
     pub metalfx: bool,
     /// With MetalFX: it reads FSR's generated reactive mask (experimental,
     /// off by default; macOS 14.4 and later; aurora-render metalfx.rs). Like
     /// `metalfx`, this computer's.
     pub metalfx_reactive: bool,
-    /// The model DLSS draws with: 0 NVIDIA's choice per mode, 1 K, 2 L,
-    /// 3 M (`aurora_render::DlssModel`). Like `dlss`, this computer's.
-    pub dlss_model: u8,
-    /// With DLSS, its Ray Reconstruction denoises the ray-traced light on
-    /// top of Aurora's own filters (experimental, off by default; `AURORA_DLSS_RR`
-    /// overrides it for a run). Like `dlss`, this computer's.
-    pub dlss_rr: bool,
-    /// With DLSS, its frame generation shows a frame made between each two
-    /// drawn (experimental, off by default; Linux, and Windows from the
-    /// next start; `AURORA_DLSS_FG` overrides it for a run). Like `dlss`,
-    /// this computer's.
-    pub dlss_fg: bool,
-    /// With DLSS, NVIDIA Reflex: 0 Off, 1 On, 2 On + Boost
-    /// (`aurora_render::DlssReflex`; off by default; frame generation runs
-    /// it at least On; `AURORA_DLSS_REFLEX` overrides it for a run). Like
-    /// `dlss`, this computer's.
-    pub dlss_reflex: u8,
-    /// The model Ray Reconstruction draws with: 0 NVIDIA's choice, 1 D,
-    /// 2 E, 3 F (`aurora_render::DlssRrModel`). Like `dlss`, this
-    /// computer's.
-    pub dlss_rr_model: u8,
     /// Frame generation (aurora-render frame_gen.rs, AMD FidelityFX Frame
     /// Interpolation): a frame made from each pair of drawn frames, shown
     /// between them. An Aurora addition (the Legacy Viewer has none),
@@ -3134,14 +3108,8 @@ impl Default for Settings {
             blend_order: crate::graphics_presets::BLEND_ORDER_FULL,
             fsr_quality: 1,
             fsr_sharpness: 80,
-            dlss: false,
             metalfx: false,
             metalfx_reactive: false,
-            dlss_model: 0,
-            dlss_rr: false,
-            dlss_fg: false,
-            dlss_reflex: 0,
-            dlss_rr_model: 0,
             fsr_fg: false,
             metalfx_fg: false,
             render_scale_percent: 100,
@@ -4298,15 +4266,6 @@ impl Settings {
         }
         self.fsr_quality = self.fsr_quality.min(4);
         self.fsr_sharpness = self.fsr_sharpness.min(100);
-        if self.dlss_model > 3 {
-            self.dlss_model = 0;
-        }
-        if self.dlss_rr_model > 3 {
-            self.dlss_rr_model = 0;
-        }
-        if self.dlss_reflex > 2 {
-            self.dlss_reflex = 0;
-        }
         self.render_scale_percent = self.render_scale_percent.clamp(50, 100);
         self.reflection_probes = self.reflection_probes.min(3);
         self.probe_count = self.probe_count.clamp(8, 256);
@@ -4810,24 +4769,8 @@ impl Settings {
                 _ => AntiAliasing::Smaa,
             },
             fsr_sharpness: (self.fsr_sharpness > 0).then(|| self.fsr_sharpness.min(100) as f32 / 100.0),
-            dlss: self.dlss,
             metalfx: self.metalfx,
             metalfx_reactive: self.metalfx_reactive,
-            dlss_rr: self.dlss_rr,
-            dlss_fg: self.dlss_fg,
-            dlss_reflex: aurora_render::DlssReflex::from_index(self.dlss_reflex),
-            dlss_model: match self.dlss_model {
-                1 => aurora_render::DlssModel::K,
-                2 => aurora_render::DlssModel::L,
-                3 => aurora_render::DlssModel::M,
-                _ => aurora_render::DlssModel::Default,
-            },
-            dlss_rr_model: match self.dlss_rr_model {
-                1 => aurora_render::DlssRrModel::D,
-                2 => aurora_render::DlssRrModel::E,
-                3 => aurora_render::DlssRrModel::F,
-                _ => aurora_render::DlssRrModel::Default,
-            },
             fsr_fg: self.fsr_fg,
             metalfx_fg: self.metalfx_fg,
             tonemapper: if self.tonemapper == 1 {

@@ -18,7 +18,7 @@
 //!   fade's progress and of the old ones elsewhere (object.wgsl
 //!   `lod_fade_clip`): each pixel shows one of the two, depth, G-buffer and
 //!   shadows included, with no sorting and no blending. Under a temporal
-//!   anti-aliasing (TAA, FSR, DLSS) the dither moves each frame and the
+//!   anti-aliasing (TAA, FSR) the dither moves each frame and the
 //!   history blends it into a fade; otherwise it stays still, a fine screen
 //!   door for a quarter of a second.
 //! - **A margin.** A level is kept until the object is [`MARGIN`] farther

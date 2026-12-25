@@ -790,7 +790,7 @@ impl Fsr {
     }
 
     /// Only the depth at the display size, for a frame another upscaler
-    /// draws (dlss.rs); FSR's history is left as it was, so the next
+    /// draws (metalfx.rs); FSR's history is left as it was, so the next
     /// [`Self::encode`] takes a reset.
     pub(crate) fn encode_depth(&mut self, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder) {
         let Some(depth) = &self.display_depth else { return };

@@ -68,9 +68,7 @@ struct Params {
     half: vec4<f32>,
     // x: 1 when last frame's glossy history is valid, y: the rays of a
     // glossy pixel this frame, z: 1 when a PBR face's occlusion counts
-    // (AURORA_PBR_OCCLUSION, as the frame's `sky_ll.z`), w: the most frames
-    // the history may average whatever else says, 0 for no such cap
-    // (AURORA_RT_RAW, rt_shadows.rs `history_cap`).
+    // (AURORA_PBR_OCCLUSION, as the frame's `sky_ll.z`)
     gloss: vec4<f32>,
     // (rt_history.wgsl `light_changed`, which the glossy history does not
     // ask: a reflection shows the light of what it meets, not the pixel's)
@@ -583,10 +581,6 @@ fn mirror_frames(turn: f32, v: vec3<f32>, world: vec3<f32>, moving: bool) -> f32
     most = min(most, GLOSS_DRIFT * turn / max(turned, 1e-6));
     if (moving) {
         most = min(most, GLOSS_HISTORY_MOVING);
-    }
-    // (AURORA_RT_RAW: each frame's rays alone)
-    if (params.gloss.w > 0.0) {
-        most = min(most, params.gloss.w);
     }
     return max(most, 1.0);
 }

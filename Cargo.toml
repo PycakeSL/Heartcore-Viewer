@@ -131,10 +131,8 @@ type_complexity = "allow"
 #   levels, built again at each pose, cost four to six times less
 #   (rt_shadows.rs `posed_update`); not upstream, to be offered there;
 # - a Vulkan surface that makes its swapchains through another instance's
-#   functions (`vulkan::Surface::set_swapchain_instance`): on Windows a
-#   window outside the viewer's makes them through the system's loader,
-#   past Streamline's interposer, whose frame generation supports one
-#   swapchain (dlss.rs `swapchains_past_streamline`, #5344); not upstream.
+#   functions (`vulkan::Surface::set_swapchain_instance`): Heartcore does
+#   not call it; not upstream;
 # - naga's MSL writer writes a function whose name ends in `_noinline` with
 #   `__attribute__((noinline))` (Aurora-Viewer/wgpu#4): inlined into the
 #   scene's fragments, the wind's waves (common.wgsl

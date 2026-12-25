@@ -26,7 +26,7 @@
 //! its pixel. Nothing is read back and nothing is copied: the labels the
 //! scene hides entirely cost their vertices, as before.
 //!
-//! Under temporal anti-aliasing (TAA, FSR, DLSS, MetalFX) the scene's depth
+//! Under temporal anti-aliasing (TAA, FSR, MetalFX) the scene's depth
 //! is jittered: each frame samples another place in each pixel. A wall,
 //! with one edge, barely notices; foliage, where most pixels hold the edge
 //! of a leaf, hid and showed a plate behind it from one frame to the next.
