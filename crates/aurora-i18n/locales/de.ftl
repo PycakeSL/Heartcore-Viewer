@@ -5812,7 +5812,6 @@ photo-aspect-window = Fenster
 photo-resolution-window = Fenster
 photo-resolution-custom = Benutzerdefiniert
 photo-size = { $width } × { $height } px
-photo-one-pass = in einem Durchgang gezeichnet
 photo-tiles = in { $count } Kacheln gezeichnet
 photo-keep-ratio = Proportionen beibehalten
 photo-destination-disk = Festplatte

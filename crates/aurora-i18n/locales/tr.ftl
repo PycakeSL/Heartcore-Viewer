@@ -5777,7 +5777,6 @@ photo-aspect-window = Pencere
 photo-resolution-window = Pencere
 photo-resolution-custom = Özel
 photo-size = { $width } × { $height } px
-photo-one-pass = tek geçişte çizildi
 photo-tiles = { $count } karoda çizildi
 photo-keep-ratio = Oranları koru
 photo-destination-disk = Disk

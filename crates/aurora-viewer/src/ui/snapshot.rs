@@ -17,12 +17,13 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! The photo window, anchored on the right of the world (Firestorm's
-//! snapshot floater, floater_snapshot.xml / panel_snapshot_local.xml, laid
-//! out for photographers: preview with its guide, proportions and sizes in
-//! one click, file, what the image holds, focal length, latest photos), and
-//! the full-frame view: the interface gone but a small command strip, the
-//! world outside the photo's proportions darkened, a composition guide.
+//! The photo window, laid out as Firestorm's snapshot floater
+//! (floater_snapshot.xml, panel_snapshot_local.xml): the settings in a
+//! column on the left, over the button that takes the photo, and on the
+//! right a large preview of the whole view, greyed where the photo's
+//! proportions leave it out, over its size and the latest photos. And the
+//! full-frame view: the interface gone but a small command strip, the world
+//! outside the photo's proportions darkened, a composition guide.
 
 use super::widgets::{self, ActionKind, Floater};
 use crate::snapshot::inventory::TextureSize;
@@ -32,12 +33,20 @@ use crate::theme::Palette;
 use egui::{Color32, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use std::path::{Path, PathBuf};
 
-pub const WINDOW: &str = "photo";
-const WIDTH: f32 = 340.0;
-/// The height an error may take under the shutter before it scrolls: four
+pub const WINDOW: &str = "snapshot";
+/// The window as it first opens, and the least it can be resized to.
+const SIZE: Vec2 = Vec2::new(1000.0, 560.0);
+const MIN_SIZE: Vec2 = Vec2::new(680.0, 420.0);
+/// The settings' column, its scroll bar included, and the room between it
+/// and the preview.
+const COLUMN: f32 = 316.0;
+const COLUMN_GAP: f32 = 12.0;
+/// The height an error may take under the preview before it scrolls: four
 /// lines, so that many unreadable files imported at once never push the
-/// gallery out of the window.
+/// preview out of the window.
 const ERROR_MAX_HEIGHT: f32 = 64.0;
+/// The line under the preview that says how the photo went.
+const OUTCOME_HEIGHT: f32 = 26.0;
 /// Focal lengths of the slider and its presets (mm, full frame).
 pub(crate) const FOCAL_RANGE: std::ops::RangeInclusive<f32> = 10.0..=135.0;
 const FOCAL_PRESETS: [f32; 5] = [24.0, 35.0, 50.0, 85.0, 135.0];
@@ -142,6 +151,9 @@ pub struct View<'a> {
     /// Parts the photo is drawn in (1: one pass).
     pub tiles: usize,
     pub preview: Option<&'a egui::TextureHandle>,
+    /// The preview is the photo itself, held until saved: nothing of it is
+    /// left out. Otherwise it is the whole view.
+    pub preview_is_photo: bool,
     /// Work in progress: (0..1, what).
     pub busy: Option<(f32, String)>,
     /// Last outcome: (text, is an error).
@@ -250,16 +262,16 @@ impl SnapshotUi {
         let screen = ctx.content_rect();
         let mut full = false;
         let full_tip = aurora_i18n::tr!("photo-full-frame");
-        Floater::new(
+        let mut floater = Floater::new(
             WINDOW,
             aurora_i18n::tr!("photo-title"),
-            Pos2::new(screen.right() - WIDTH - 24.0, screen.top() + 64.0),
-            Vec2::new(WIDTH, 640.0),
-        )
-        .fixed()
-        .auto_height()
-        .action("maximize", full_tip, &mut full)
-        .show(ctx, p, open, |ui| self.body(ui, p, s, fov, default_fov, view, &mut out));
+            Pos2::new(screen.right() - SIZE.x - 24.0, screen.top() + 64.0),
+            SIZE,
+        );
+        floater.min_size = MIN_SIZE;
+        floater
+            .action("maximize", full_tip, &mut full)
+            .show(ctx, p, open, |ui| self.body(ui, p, s, fov, default_fov, view, &mut out));
         if full {
             self.full_frame = true;
         }
@@ -284,147 +296,49 @@ impl SnapshotUi {
         view: &View,
         out: &mut Vec<Action>,
     ) {
-        ui.set_width(WIDTH - 24.0);
         ui.spacing_mut().item_spacing.y = 6.0;
-        if preview(ui, p, s, view) {
+        let before = s.clone();
+        let room = ui.available_rect_before_wrap();
+        ui.advance_cursor_after_rect(room);
+        let split = room.left() + COLUMN;
+        let half = |ui: &mut egui::Ui, salt: &str, rect: Rect| {
+            let layout = egui::Layout::top_down(egui::Align::Min);
+            ui.new_child(egui::UiBuilder::new().id_salt(salt).max_rect(rect).layout(layout))
+        };
+        let mut left = half(ui, "photo_column", Rect::from_min_max(room.min, Pos2::new(split, room.bottom())));
+        let mut right = half(
+            ui,
+            "photo_view",
+            Rect::from_min_max(Pos2::new(split + COLUMN_GAP, room.top()), room.max),
+        );
+
+        // the settings scroll between the refresh and the shutter, which
+        // stay in sight in a low window
+        let (mut column, shutter_row) = widgets::above_footer(&mut left);
+        let wide = Vec2::new(column.available_width(), 28.0);
+        if widgets::action_button(&mut column, p, "refresh", aurora_i18n::tr!("photo-refresh"), ActionKind::Flat, wide).clicked() {
             out.push(Action::Refresh);
         }
-
-        let before = s.clone();
-        // the settings scroll between the preview and the shutter, which
-        // stay in sight on a short screen
-        let room = (ui.ctx().content_rect().height() - 490.0).max(150.0);
         crate::ui::scroll_area::ScrollArea::vertical()
             .id_salt("photo_settings")
-            .max_height(room)
-            .show(ui, |ui| self.settings(ui, p, s, fov, default_fov, view, out));
+            .auto_shrink([false; 2])
+            .show(&mut column, |ui| self.settings(ui, p, s, fov, default_fov, view, out));
+        shutter_row.show(&mut left, |ui| take_row(ui, p, view, out));
 
-        self.actions(ui, p, view, out);
+        let (mut picture, under) = widgets::above_footer(&mut right);
+        preview(&mut picture, p, s, view);
+        under.show(&mut right, |ui| {
+            size_line(ui, p, s, view);
+            // (its room kept while there is nothing to say: the preview
+            // does not move when a photo is saved)
+            ui.vertical(|ui| {
+                ui.set_min_height(OUTCOME_HEIGHT);
+                outcome(ui, p, view, out);
+            });
+            gallery(ui, p, view, out);
+        });
 
         changed(s, &before, out);
-    }
-
-    /// The shutter (or the destination's button), the progress or the last
-    /// outcome, and the latest photos.
-    fn actions(&mut self, ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Vec<Action>) {
-        ui.add_space(4.0);
-        let busy = view.busy.is_some();
-        ui.horizontal(|ui| match (&view.email, &view.inventory, &view.profile) {
-            (Some(mail), _, _) => {
-                let ready = !busy && mail.available;
-                if widgets::action_button_if(
-                    ui,
-                    p,
-                    "mail-filled",
-                    aurora_i18n::tr!("photo-email-send"),
-                    ActionKind::Primary,
-                    Vec2::new(ui.available_width(), 32.0),
-                    ready,
-                )
-                .clicked()
-                {
-                    out.push(Action::Take);
-                }
-            }
-            (None, _, Some(prof)) => {
-                let ready = !busy && prof.connected && prof.ready;
-                if widgets::action_button_if(
-                    ui,
-                    p,
-                    "send-filled",
-                    aurora_i18n::tr!("photo-profile-post"),
-                    ActionKind::Primary,
-                    Vec2::new(ui.available_width(), 32.0),
-                    ready,
-                )
-                .clicked()
-                {
-                    out.push(Action::Take);
-                }
-            }
-            (None, Some(inv), None) => {
-                let ready = !busy && inv.connected && inv.cost.is_some();
-                if widgets::action_button_if(
-                    ui,
-                    p,
-                    "file-upload-filled",
-                    aurora_i18n::tr!("photo-save-inventory"),
-                    ActionKind::Primary,
-                    Vec2::new(ui.available_width(), 32.0),
-                    ready,
-                )
-                .clicked()
-                {
-                    out.push(Action::Take);
-                }
-            }
-            (None, None, None) => {
-                let take_w = ui.available_width() - 34.0;
-                ui.add_enabled_ui(!busy, |ui| {
-                    if widgets::action_button(
-                        ui,
-                        p,
-                        "camera-filled",
-                        aurora_i18n::tr!("photo-take"),
-                        ActionKind::Primary,
-                        Vec2::new(take_w, 32.0),
-                    )
-                    .clicked()
-                    {
-                        out.push(Action::Take);
-                    }
-                    if widgets::action_button(ui, p, "folder-filled", "", ActionKind::Flat, Vec2::new(30.0, 32.0))
-                        .on_hover_text(aurora_i18n::tr!("photo-save-as"))
-                        .clicked()
-                    {
-                        out.push(Action::SaveAs);
-                    }
-                });
-            }
-        });
-        if let Some((fraction, what)) = &view.busy {
-            widgets::progress(ui, p, "photo_progress", *fraction, ui.available_width(), what, None);
-        }
-        // under the progress too, a notice is said: a click refused meanwhile
-        // (a file dialog already open) is never silent. The
-        // outcome of an earlier photo waits for the end of the progress.
-        let message = view.message.filter(|_| !busy || view.notice);
-        if let Some((text, error)) = message.filter(|(_, error)| *error || view.refusal) {
-            // an error or a refusal has no button beside it: its reason
-            // wraps, never cut, and scrolls past a few lines (from its top:
-            // each message said, the same text again included, has its own
-            // place)
-            let color = if *error { p.danger } else { p.warn };
-            crate::ui::scroll_area::ScrollArea::vertical()
-                .id_salt(("photo_error", view.message_seq))
-                .max_height(ERROR_MAX_HEIGHT)
-                .show(ui, |ui| {
-                    ui.add(egui::Label::new(RichText::new(text).size(12.0).color(color)).wrap())
-                });
-        } else if let Some((text, _)) = message {
-            // the button on the right, the text cut before it (a long file
-            // name never widens the window)
-            let line = Vec2::new(ui.available_width(), 26.0);
-            ui.allocate_ui_with_layout(line, egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let button = match () {
-                    _ if view.notice => None,
-                    _ if view.item_saved => Some((aurora_i18n::tr!("photo-show-in-inventory"), Action::ShowItem)),
-                    _ if view.profile_posted => Some((aurora_i18n::tr!("photo-profile-show"), Action::ShowProfile)),
-                    _ => view
-                        .last_saved
-                        .map(|path| (aurora_i18n::tr!("photo-open"), Action::OpenPhoto(path.to_path_buf()))),
-                };
-                if let Some((label, action)) = button
-                    && widgets::flat_button(ui, p, label).clicked()
-                {
-                    out.push(action);
-                }
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    ui.add(egui::Label::new(RichText::new(text).size(12.0).color(p.success)).truncate());
-                });
-            });
-        }
-        gallery(ui, p, view, out);
     }
 
     /// The postcard's e-mail (panel_postcard_message.xml) and its JPEG
@@ -493,7 +407,7 @@ impl SnapshotUi {
         view: &View,
         out: &mut Vec<Action>,
     ) {
-        ui.set_width(WIDTH - 36.0);
+        ui.set_width(COLUMN - 12.0);
         section(ui, p, "aspect-ratio-filled", aurora_i18n::tr!("photo-section-format"));
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
@@ -506,8 +420,8 @@ impl SnapshotUi {
         });
         section(ui, p, "dimensions", aurora_i18n::tr!("photo-section-resolution"));
         match (&view.email, &view.inventory, &view.profile) {
-            (Some(mail), _, _) => long_sides(ui, p, &mut s.postcard_size, mail.size),
-            (None, _, Some(prof)) => long_sides(ui, p, &mut s.profile_size, prof.size),
+            (Some(_), _, _) => long_sides(ui, p, &mut s.postcard_size),
+            (None, _, Some(_)) => long_sides(ui, p, &mut s.profile_size),
             (None, Some(inv), None) => texture_sizes(ui, p, s, inv),
             (None, None, None) => resolutions(ui, p, s, view),
         }
@@ -541,7 +455,6 @@ impl SnapshotUi {
                 3 => Destination::Email,
                 _ => Destination::Disk,
             };
-            out.push(Action::Changed);
         }
         match (&view.email, &view.inventory, &view.profile) {
             (Some(mail), _, _) => self.postcard_form(ui, p, s, mail),
@@ -879,18 +792,138 @@ impl SnapshotUi {
             self.full_frame = false;
         }
         if *s != before {
-            out.push(if s.aspect != before.aspect || s.dof != before.dof {
-                Action::Changed
-            } else {
-                Action::Saved
-            });
+            out.push(if s.dof != before.dof { Action::Changed } else { Action::Saved });
         }
         out
     }
 }
 
-/// The disk's sizes: presets, the window's, or typed, with how the photo
-/// is drawn.
+/// The shutter, or the destination's button.
+fn take_row(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Vec<Action>) {
+    let busy = view.busy.is_some();
+    ui.horizontal(|ui| match (&view.email, &view.inventory, &view.profile) {
+        (Some(mail), _, _) => {
+            let ready = !busy && mail.available;
+            if widgets::action_button_if(
+                ui,
+                p,
+                "mail-filled",
+                aurora_i18n::tr!("photo-email-send"),
+                ActionKind::Primary,
+                Vec2::new(ui.available_width(), 32.0),
+                ready,
+            )
+            .clicked()
+            {
+                out.push(Action::Take);
+            }
+        }
+        (None, _, Some(prof)) => {
+            let ready = !busy && prof.connected && prof.ready;
+            if widgets::action_button_if(
+                ui,
+                p,
+                "send-filled",
+                aurora_i18n::tr!("photo-profile-post"),
+                ActionKind::Primary,
+                Vec2::new(ui.available_width(), 32.0),
+                ready,
+            )
+            .clicked()
+            {
+                out.push(Action::Take);
+            }
+        }
+        (None, Some(inv), None) => {
+            let ready = !busy && inv.connected && inv.cost.is_some();
+            if widgets::action_button_if(
+                ui,
+                p,
+                "file-upload-filled",
+                aurora_i18n::tr!("photo-save-inventory"),
+                ActionKind::Primary,
+                Vec2::new(ui.available_width(), 32.0),
+                ready,
+            )
+            .clicked()
+            {
+                out.push(Action::Take);
+            }
+        }
+        (None, None, None) => {
+            let take_w = ui.available_width() - 30.0 - ui.spacing().item_spacing.x;
+            ui.add_enabled_ui(!busy, |ui| {
+                if widgets::action_button(
+                    ui,
+                    p,
+                    "camera-filled",
+                    aurora_i18n::tr!("photo-take"),
+                    ActionKind::Primary,
+                    Vec2::new(take_w, 32.0),
+                )
+                .clicked()
+                {
+                    out.push(Action::Take);
+                }
+                if widgets::action_button(ui, p, "folder-filled", "", ActionKind::Flat, Vec2::new(30.0, 32.0))
+                    .on_hover_text(aurora_i18n::tr!("photo-save-as"))
+                    .clicked()
+                {
+                    out.push(Action::SaveAs);
+                }
+            });
+        }
+    });
+}
+
+/// The progress, or the last outcome with its button.
+fn outcome(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Vec<Action>) {
+    let busy = view.busy.is_some();
+    if let Some((fraction, what)) = &view.busy {
+        widgets::progress(ui, p, "photo_progress", *fraction, ui.available_width(), what, None);
+    }
+    // under the progress too, a notice is said: a click refused meanwhile
+    // (a file dialog already open) is never silent. The
+    // outcome of an earlier photo waits for the end of the progress.
+    let message = view.message.filter(|_| !busy || view.notice);
+    if let Some((text, error)) = message.filter(|(_, error)| *error || view.refusal) {
+        // an error or a refusal has no button beside it: its reason
+        // wraps, never cut, and scrolls past a few lines (from its top:
+        // each message said, the same text again included, has its own
+        // place)
+        let color = if *error { p.danger } else { p.warn };
+        crate::ui::scroll_area::ScrollArea::vertical()
+            .id_salt(("photo_error", view.message_seq))
+            .max_height(ERROR_MAX_HEIGHT)
+            .show(ui, |ui| {
+                ui.add(egui::Label::new(RichText::new(text).size(12.0).color(color)).wrap())
+            });
+    } else if let Some((text, _)) = message {
+        // the button on the right, the text cut before it (a long file
+        // name never widens the window)
+        let line = Vec2::new(ui.available_width(), 26.0);
+        ui.allocate_ui_with_layout(line, egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let button = match () {
+                _ if view.notice => None,
+                _ if view.item_saved => Some((aurora_i18n::tr!("photo-show-in-inventory"), Action::ShowItem)),
+                _ if view.profile_posted => Some((aurora_i18n::tr!("photo-profile-show"), Action::ShowProfile)),
+                _ => view
+                    .last_saved
+                    .map(|path| (aurora_i18n::tr!("photo-open"), Action::OpenPhoto(path.to_path_buf()))),
+            };
+            if let Some((label, action)) = button
+                && widgets::flat_button(ui, p, label).clicked()
+            {
+                out.push(action);
+            }
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.add(egui::Label::new(RichText::new(text).size(12.0).color(p.success)).truncate());
+            });
+        });
+    }
+}
+
+/// The disk's sizes: presets, the window's, or typed.
 fn resolutions(ui: &mut egui::Ui, p: &Palette, s: &mut Settings, view: &View) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
@@ -910,8 +943,8 @@ fn resolutions(ui: &mut egui::Ui, p: &Palette, s: &mut Settings, view: &View) {
             }
         }
     });
-    ui.horizontal(|ui| {
-        if s.resolution == Resolution::Custom {
+    if s.resolution == Resolution::Custom {
+        ui.horizontal(|ui| {
             let (mut w, mut h) = (s.custom[0], s.custom[1]);
             let range = crate::snapshot::MIN_SIDE..=crate::snapshot::MAX_SIDE;
             let wc = ui.add(egui::DragValue::new(&mut w).range(range.clone()).speed(4.0)).changed();
@@ -923,17 +956,8 @@ fn resolutions(ui: &mut egui::Ui, p: &Palette, s: &mut Settings, view: &View) {
             if wc || hc {
                 s.set_custom(wc.then_some(w), hc.then_some(h), view.window);
             }
-        } else {
-            let (w, h) = view.photo;
-            ui.label(RichText::new(aurora_i18n::tr!("photo-size", width = w, height = h)).color(p.ink));
-        }
-        let passes = if view.tiles <= 1 {
-            aurora_i18n::tr!("photo-one-pass").to_string()
-        } else {
-            aurora_i18n::tr!("photo-tiles", count = view.tiles).to_string()
-        };
-        ui.label(RichText::new(passes).size(11.5).color(p.muted));
-    });
+        });
+    }
 }
 
 /// The window's depth of field (the mockup's card): on, aperture, focus by
@@ -1325,7 +1349,7 @@ fn strip_aperture(ui: &mut egui::Ui, p: &Palette, d: &mut crate::dof::PhotoDof) 
 
 /// The profile feed's and the postcard's sizes (panel_snapshot_profile.xml's
 /// and panel_snapshot_postcard.xml's combos): long sides, or the window.
-fn long_sides(ui: &mut egui::Ui, p: &Palette, current: &mut ProfileSize, shown: (u32, u32)) {
+fn long_sides(ui: &mut egui::Ui, p: &Palette, current: &mut ProfileSize) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
         for size in ProfileSize::ALL {
@@ -1338,8 +1362,6 @@ fn long_sides(ui: &mut egui::Ui, p: &Palette, current: &mut ProfileSize, shown: 
             }
         }
     });
-    let (w, h) = shown;
-    ui.label(RichText::new(aurora_i18n::tr!("photo-size", width = w, height = h)).color(p.ink));
 }
 
 /// The inventory's sizes (panel_snapshot_inventory.xml's combo) and the
@@ -1357,26 +1379,18 @@ fn texture_sizes(ui: &mut egui::Ui, p: &Palette, s: &mut Settings, inv: &Invento
             }
         }
     });
-    let (w, h) = inv.texture;
-    ui.label(RichText::new(aurora_i18n::tr!("photo-texture-size", width = w, height = h)).color(p.ink));
-    if w != h {
+    if inv.texture.0 != inv.texture.1 {
         ui.label(RichText::new(aurora_i18n::tr!("photo-texture-hint")).size(11.5).color(p.muted));
     }
 }
 
-/// What a change of the settings asks: a new preview when the photo
-/// changes, a save otherwise.
+/// What a change of the settings asks: a new preview when it would look
+/// different, a save otherwise.
 fn changed(s: &Settings, before: &Settings, out: &mut Vec<Action>) {
     if s != before {
-        let photo_changed = s.aspect != before.aspect
-            || s.resolution != before.resolution
-            || s.custom != before.custom
-            || s.inventory_size != before.inventory_size
-            || s.profile_size != before.profile_size
-            || s.dof != before.dof
-            || s.interface != before.interface
-            || s.huds != before.huds;
-        out.push(if photo_changed { Action::Changed } else { Action::Saved });
+        // (the proportions and the size only move the frame on the view)
+        let preview_changed = s.dof != before.dof || s.interface != before.interface || s.huds != before.huds;
+        out.push(if preview_changed { Action::Changed } else { Action::Saved });
     }
 }
 
@@ -1449,28 +1463,41 @@ pub(crate) fn guide_lines(painter: &egui::Painter, frame: Rect, guide: Guide, co
     }
 }
 
-/// Preview with its guide, size badge and refresh button; true when the
-/// refresh was clicked.
-fn preview(ui: &mut egui::Ui, p: &Palette, s: &Settings, view: &View) -> bool {
-    let width = ui.available_width();
-    let ratio = view.photo.0 as f32 / view.photo.1.max(1) as f32;
-    let height = (width / ratio).min(300.0);
-    let (outer, _) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
-    let rect = fit(outer, ratio);
-    let radius = ui.visuals().window_corner_radius;
-    ui.painter().rect_filled(outer, radius, p.field);
+/// Where the picture of the view goes in `area`, and the part of it the
+/// photo keeps: `photo` is its size, none when the picture is the photo
+/// itself. A photo is the largest frame of its proportions centred in the
+/// view (`Camera::photo_proj`), as the full-frame view shows it.
+fn preview_frames(area: Rect, picture: Vec2, photo: Option<(u32, u32)>) -> (Rect, Rect) {
+    let image = fit(area, picture.x / picture.y.max(1.0));
+    let of_view = |size| crate::snapshot::same_proportions(size, (picture.x as u32, picture.y as u32));
+    let kept = match photo.filter(|size| !of_view(*size)) {
+        Some((w, h)) => fit(image, w as f32 / h.max(1) as f32),
+        None => image,
+    };
+    (image, kept)
+}
+
+/// The whole view, greyed where the photo leaves it out (as Firestorm's
+/// snapshot floater shows it), and the guide in the part it keeps.
+fn preview(ui: &mut egui::Ui, p: &Palette, s: &Settings, view: &View) {
+    let (area, _) = ui.allocate_exact_size(ui.available_size(), Sense::hover());
+    let painter = ui.painter_at(area);
+    painter.rect_filled(area, 0.0, p.field);
+    let window = Vec2::new(view.window.0 as f32, view.window.1 as f32);
+    let picture = view.preview.map_or(window, |t| t.size_vec2());
+    let (image, kept) = preview_frames(area, picture, (!view.preview_is_photo).then_some(view.photo));
     match view.preview {
         Some(t) => {
-            ui.painter().image(
+            painter.image(
                 t.id(),
-                rect,
+                image,
                 Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
                 widgets::PICTURE_TINT,
             );
         }
         None => {
-            ui.painter().text(
-                rect.center(),
+            painter.text(
+                image.center(),
                 egui::Align2::CENTER_CENTER,
                 aurora_i18n::tr!("photo-preview-pending"),
                 egui::FontId::proportional(12.0),
@@ -1478,35 +1505,47 @@ fn preview(ui: &mut egui::Ui, p: &Palette, s: &Settings, view: &View) -> bool {
             );
         }
     }
-    guide_lines(ui.painter(), rect, s.guide, p.ink.gamma_multiply(0.55));
-    // the size badge
-    let badge = match (&view.email, &view.inventory, &view.profile) {
-        (Some(mail), _, _) => format!("{} × {} · JPEG", mail.size.0, mail.size.1),
-        (None, _, Some(prof)) => format!("{} × {} · PNG", prof.size.0, prof.size.1),
-        (None, Some(inv), None) => aurora_i18n::tr!("photo-texture-size", width = inv.texture.0, height = inv.texture.1).to_string(),
-        (None, None, None) => format!("{} × {} · {}", view.photo.0, view.photo.1, s.format.label()),
-    };
-    let galley = ui.painter().layout_no_wrap(badge, egui::FontId::proportional(11.0), p.ink);
-    let badge_rect = Rect::from_min_size(
-        rect.right_bottom() - galley.size() - Vec2::new(14.0, 10.0),
-        galley.size() + Vec2::new(10.0, 4.0),
-    );
-    ui.painter().rect_filled(badge_rect, radius, p.navy.gamma_multiply(0.72));
-    ui.painter().galley(badge_rect.min + Vec2::new(5.0, 2.0), galley, p.ink);
-    // the refresh button
-    let button = Rect::from_min_size(rect.left_bottom() + Vec2::new(6.0, -28.0), Vec2::splat(22.0));
-    let resp = ui.interact(button, ui.scope_id().with("photo_refresh"), Sense::click());
-    let fill = if resp.hovered() { p.raised } else { p.navy.gamma_multiply(0.72) };
-    ui.painter().rect_filled(button, radius, fill);
-    if let Some(t) = super::icons::global("refresh") {
-        ui.painter().image(
-            t.id(),
-            Rect::from_center_size(button.center(), Vec2::splat(14.0)),
-            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-            p.ink,
-        );
+    // (a grey without the theme's tint, which would read as the picture's)
+    let mut grey = egui::ecolor::Hsva::from(p.muted);
+    grey.s = 0.0;
+    let grey = Color32::from(grey).gamma_multiply(0.7);
+    for band in outside(image, kept) {
+        painter.rect_filled(band, 0.0, grey);
     }
-    resp.on_hover_text(aurora_i18n::tr!("photo-refresh")).clicked()
+    guide_lines(&painter, kept, s.guide, p.ink.gamma_multiply(0.55));
+    if kept != image {
+        painter.rect_stroke(kept, 0.0, Stroke::new(2.0, p.navy), egui::StrokeKind::Inside);
+    }
+}
+
+/// The photo's size and file under the preview, with its proportions and
+/// how it is drawn.
+fn size_line(ui: &mut egui::Ui, p: &Palette, s: &Settings, view: &View) {
+    let px = |(width, height): (u32, u32)| aurora_i18n::tr!("photo-size", width = width, height = height).to_string();
+    let left = match (&view.email, &view.inventory, &view.profile) {
+        (Some(mail), _, _) => format!("{} · JPEG", px(mail.size)),
+        (None, _, Some(prof)) => format!("{} · PNG", px(prof.size)),
+        (None, Some(inv), None) => aurora_i18n::tr!("photo-texture-size", width = inv.texture.0, height = inv.texture.1).to_string(),
+        (None, None, None) => format!("{} · {}", px(view.photo), s.format.label()),
+    };
+    let proportions = s.aspect.short().unwrap_or(aurora_i18n::tr!("photo-aspect-window"));
+    let right = if view.tiles <= 1 {
+        proportions.to_owned()
+    } else {
+        format!("{proportions} · {}", aurora_i18n::tr!("photo-tiles", count = view.tiles))
+    };
+    egui::Frame::new()
+        .fill(p.field)
+        .corner_radius(ui.visuals().widgets.inactive.corner_radius)
+        .inner_margin(egui::Margin::symmetric(8, 4))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(left).size(12.0).color(p.ink));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.add(egui::Label::new(RichText::new(right).size(12.0).color(p.muted)).truncate());
+                });
+            });
+        });
 }
 
 /// The folder's latest photos and "Open the folder".
@@ -1763,6 +1802,7 @@ mod tests {
             photo: (1280, 720),
             tiles: 1,
             preview: None,
+            preview_is_photo: false,
             busy: None,
             message: None,
             message_seq: 0,
@@ -1799,7 +1839,7 @@ mod tests {
         }
     }
 
-    /// The texts painted by the photo window's shutter row and its line.
+    /// The texts painted by the photo window's shutter row and its outcome.
     fn actions_texts(view: &View) -> Vec<String> {
         let (galleys, _) = actions_galleys(view);
         galleys.iter().map(|galley| galley.text().to_owned()).collect()
@@ -1818,10 +1858,10 @@ mod tests {
         let theme = crate::theme::Theme::default();
         theme.apply(&ctx, 1.0);
         let p = theme.palette();
-        let mut panel = SnapshotUi::default();
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-            ui.set_max_width(WIDTH);
-            panel.actions(ui, &p, view, &mut Vec::new());
+            ui.set_max_width(MIN_SIZE.x - COLUMN - COLUMN_GAP - 24.0);
+            take_row(ui, &p, view, &mut Vec::new());
+            outcome(ui, &p, view, &mut Vec::new());
         });
         output.textures_delta.clear();
         let mut out = Vec::new();
@@ -1936,6 +1976,65 @@ mod tests {
         // wider than the screen: bands above and below
         let wide = fit(screen, 3.0);
         assert_eq!(outside(screen, wide).len(), 2);
+    }
+
+    /// The preview is the whole view, and the photo the middle of it: a
+    /// square one leaves out both sides, one of the view's proportions
+    /// nothing, and a photo held for saving is shown whole.
+    #[test]
+    fn the_preview_shows_the_view_and_the_part_the_photo_keeps() {
+        let area = Rect::from_min_size(Pos2::new(10.0, 20.0), Vec2::new(640.0, 400.0));
+        let view = Vec2::new(1024.0, 576.0);
+        let (image, kept) = preview_frames(area, view, Some((1024, 1024)));
+        assert_eq!(image.size(), Vec2::new(640.0, 360.0));
+        assert_eq!(image.center(), area.center());
+        assert!((kept.size() - Vec2::splat(360.0)).length() < 0.01 && kept.center() == image.center());
+        assert_eq!(outside(image, kept).len(), 2, "greyed left and right");
+        let (image, kept) = preview_frames(area, view, Some((3000, 1000)));
+        assert!((kept.width() - image.width()).abs() < 0.01);
+        assert_eq!(outside(image, kept).len(), 2, "greyed above and below");
+        // (sides rounded to even numbers are the same proportions)
+        let (image, kept) = preview_frames(area, view, Some((3840, 2162)));
+        assert_eq!(image, kept);
+        let (image, kept) = preview_frames(area, Vec2::splat(700.0), None);
+        assert_eq!(image, kept);
+        assert_eq!(image.size(), Vec2::splat(400.0));
+    }
+
+    /// The column and the preview keep to the window at its least and its
+    /// first size, at normal and double text size: nothing makes it wider.
+    #[test]
+    fn the_window_keeps_its_size() {
+        let catalog = crate::world::env_select::SettingsCatalog::default();
+        for scale in [1.0, 2.0] {
+            for size in [MIN_SIZE, SIZE] {
+                let ctx = egui::Context::default();
+                let theme = crate::theme::Theme::default();
+                theme.apply(&ctx, scale);
+                let p = theme.palette();
+                let mut panel = SnapshotUi::default();
+                let (mut settings, mut fov) = (Settings::default(), crate::camera::DEFAULT_FOV);
+                let room = Rect::from_min_size(Pos2::ZERO, size - Vec2::new(24.0, 60.0));
+                let mut used = Rect::NOTHING;
+                for _ in 0..3 {
+                    let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                        let mut body = ui.new_child(egui::UiBuilder::new().max_rect(room));
+                        panel.body(
+                            &mut body,
+                            &p,
+                            &mut settings,
+                            &mut fov,
+                            crate::camera::DEFAULT_FOV,
+                            &test_view(&catalog),
+                            &mut Vec::new(),
+                        );
+                        used = body.min_rect();
+                    });
+                    output.textures_delta.clear();
+                }
+                assert!(room.expand(0.5).contains_rect(used), "{used:?} in {room:?}, text x{scale}");
+            }
+        }
     }
 
     #[test]

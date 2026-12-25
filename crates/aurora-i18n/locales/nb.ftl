@@ -5765,7 +5765,6 @@ photo-aspect-window = Vindu
 photo-resolution-window = Vindu
 photo-resolution-custom = Egendefinert
 photo-size = { $width } × { $height } px
-photo-one-pass = tegnet i én omgang
 photo-tiles = tegnet i { $count } fliser
 photo-keep-ratio = Behold proporsjonene
 photo-destination-disk = Disk

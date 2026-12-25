@@ -5785,7 +5785,6 @@ photo-aspect-window = Janela
 photo-resolution-window = Janela
 photo-resolution-custom = Personalizado
 photo-size = { $width } × { $height } px
-photo-one-pass = desenhada numa passagem
 photo-tiles = desenhada em { $count } blocos
 photo-keep-ratio = Manter as proporções
 photo-destination-disk = Disco

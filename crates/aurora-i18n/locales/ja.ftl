@@ -6466,7 +6466,6 @@ photo-aspect-window = ウィンドウ
 photo-resolution-window = ウィンドウ
 photo-resolution-custom = カスタム
 photo-size = { $width }×{ $height }px
-photo-one-pass = 1回で描画
 photo-tiles = { $count }枚のタイルで描画
 photo-keep-ratio = 縦横比を固定
 photo-destination-disk = ディスク

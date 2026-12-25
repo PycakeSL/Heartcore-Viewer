@@ -5792,7 +5792,6 @@ photo-aspect-window = Ventana
 photo-resolution-window = Ventana
 photo-resolution-custom = Personalizada
 photo-size = { $width } × { $height } px
-photo-one-pass = dibujada en una sola pasada
 photo-tiles = dibujada en { $count } mosaicos
 photo-keep-ratio = Mantener las proporciones
 photo-destination-disk = Disco

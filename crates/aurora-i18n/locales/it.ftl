@@ -5764,7 +5764,6 @@ photo-aspect-window = Finestra
 photo-resolution-window = Finestra
 photo-resolution-custom = Personalizzata
 photo-size = { $width } × { $height } px
-photo-one-pass = disegnata in un solo passaggio
 photo-tiles = disegnata in { $count } riquadri
 photo-keep-ratio = Mantieni le proporzioni
 photo-destination-disk = Disco

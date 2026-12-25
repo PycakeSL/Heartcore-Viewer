@@ -53,8 +53,8 @@ use uuid::Uuid;
 
 /// The avatar raising its camera (ANIM_AGENT_SNAPSHOT, llanimationstates.cpp).
 const ANIM_AGENT_SNAPSHOT: Uuid = Uuid::from_u128(0xeae8905b_271a_99e2_4c0e_31106afd100c);
-/// Long side of the preview image.
-const PREVIEW_SIDE: u32 = 720;
+/// Long side of the preview image, never above the window's.
+const PREVIEW_SIDE: u32 = 1024;
 /// The preview follows the camera once it has been still this long.
 const SETTLE: Duration = Duration::from_millis(250);
 /// How long a part of a photo waits for a render thread still busy with
@@ -347,7 +347,7 @@ pub(super) struct Snapshots {
     /// The photo frame of the frame being drawn (its interface hidden).
     pub capturing: Option<SnapshotSpec>,
     preview: Option<egui::TextureHandle>,
-    /// What the preview was drawn for (photo size, interface, HUDs).
+    /// What the preview was drawn for (window size, interface, HUDs).
     preview_for: Option<((u32, u32), bool, bool)>,
     pub(super) preview_wanted: bool,
     /// The photo window was open last frame (its opening asks a preview).
@@ -1402,7 +1402,9 @@ impl App {
         };
         let s = &self.settings.snapshot;
         let size = if purpose.quiet() {
-            let (w, h) = full;
+            // the whole view, whatever the photo keeps of it: the window
+            // shows its frame over it (`ui::snapshot::preview`)
+            let (w, h) = window;
             let scale = (PREVIEW_SIDE as f32 / w.max(h) as f32).min(1.0);
             (
                 ((w as f32 * scale).round() as u32).max(16),
@@ -2091,11 +2093,8 @@ impl App {
             return;
         }
         let window = renderer.size();
-        let key = (
-            self.photo_size(window),
-            self.settings.snapshot.interface,
-            self.settings.snapshot.huds,
-        );
+        let interface = self.settings.snapshot.interface && snapshot::same_proportions(self.photo_size(window), window);
+        let key = (window, interface, self.settings.snapshot.huds);
         let s = &mut self.snapshots;
         if s.preview_for != Some(key) {
             s.preview_wanted = true;
@@ -2336,11 +2335,13 @@ impl App {
             self.photo_folder_text();
             let busy = self.photo_busy_line();
             let s = &self.snapshots;
+            let held = s.held.as_ref().and_then(|h| h.texture.as_ref());
             let view = crate::ui::snapshot::View {
                 window,
                 photo,
                 tiles,
-                preview: s.held.as_ref().and_then(|h| h.texture.as_ref()).or(s.preview.as_ref()),
+                preview: held.or(s.preview.as_ref()),
+                preview_is_photo: held.is_some(),
                 busy,
                 message: s.message.as_ref(),
                 message_seq: s.message_seq,
@@ -2911,7 +2912,7 @@ impl App {
         );
     }
 
-    /// AURORA_DEMO_SNAPSHOT=open | full[-<W>x<H> proportions, e.g. full-4x5] |
+    /// AURORA_DEMO_SNAPSHOT=open | full[-<W>x<H> proportions, e.g. full-4x5, open-1x1] |
     /// save:<W>x<H>[:png|jpg|bmp][:<folder>] | inventory… | profile[-fail] |
     /// dof | full-dof | prefs-dof | quality[-tight] | light |
     /// windlight[-keep] | open-frozen | open-qualitywarn
@@ -2957,12 +2958,10 @@ impl App {
                 let folder = (!rest.is_empty()).then(|| PathBuf::from(rest.join(":")));
                 (size, format, folder)
             });
-            // full-4x5: the full-frame view with those proportions
-            let aspect = kind.strip_prefix("full-").and_then(|a| {
-                snapshot::Aspect::ALL
-                    .into_iter()
-                    .find(|x| x.short().is_some_and(|s| s.replace(':', "x") == a))
-            });
+            // open-4x5, full-4x5: with those proportions
+            let aspect = snapshot::Aspect::ALL
+                .into_iter()
+                .find(|x| x.short().is_some_and(|s| kind.split('-').any(|word| s.replace(':', "x") == word)));
             // inventory[:<side>|window], inventory-ask (the price left on
             // screen), inventory-poor (a balance below it)
             let inventory = kind.starts_with("inventory").then(|| {

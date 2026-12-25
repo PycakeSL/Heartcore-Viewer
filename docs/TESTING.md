@@ -652,7 +652,9 @@ back`. Without `AURORA_CAPTURE`, or once the last frame is captured, the
 camera is free.
 
 `AURORA_DEMO_SNAPSHOT`: `open` shows the photo window at frame 600.
-Words joined by `-` add to it: `open-frozen` the world frozen (two captures
+Words joined by `-` add to it: `open-1x1` (or `open-4x5`, `open-9x16`…)
+chooses those proportions (the preview shows the whole view, greyed outside
+a black frame, which is what the photo keeps), `open-frozen` the world frozen (two captures
 some frames apart show the avatars, the particles, the water and the
 animated textures at the same instant, the log gives `world frozen: <n>
 moving objects held`; with `AURORA_DEMO_FREEZE_WORLD=1`, a violet box and a

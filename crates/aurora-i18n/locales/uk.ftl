@@ -5859,7 +5859,6 @@ photo-aspect-window = Вікно
 photo-resolution-window = Вікно
 photo-resolution-custom = Власна
 photo-size = { $width } × { $height } пкс
-photo-one-pass = відмальовано за один прохід
 photo-tiles = відмальовано частинами: { $count }
 photo-keep-ratio = Зберігати пропорції
 photo-destination-disk = Диск

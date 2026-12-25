@@ -5866,7 +5866,6 @@ photo-aspect-window = Okno
 photo-resolution-window = Okno
 photo-resolution-custom = Własna
 photo-size = { $width } × { $height } px
-photo-one-pass = rysowane w jednym przejściu
 photo-tiles = rysowane w kafelkach: { $count }
 photo-keep-ratio = Zachowaj proporcje
 photo-destination-disk = Dysk

@@ -6554,7 +6554,6 @@ photo-aspect-window = Fenêtre
 photo-resolution-window = Fenêtre
 photo-resolution-custom = Perso
 photo-size = { $width } × { $height } px
-photo-one-pass = rendu en une passe
 photo-tiles = rendu en { $count } tuiles
 photo-keep-ratio = Garder les proportions
 photo-destination-disk = Disque

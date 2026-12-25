@@ -5909,7 +5909,6 @@ photo-aspect-window = По окну
 photo-resolution-window = По окну
 photo-resolution-custom = Своё
 photo-size = { $width } × { $height } пикс.
-photo-one-pass = отрисовано за один проход
 photo-tiles = отрисовано по частям: { $count }
 photo-keep-ratio = Сохранять пропорции
 photo-destination-disk = Диск

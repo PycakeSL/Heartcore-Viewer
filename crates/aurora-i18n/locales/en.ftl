@@ -6546,7 +6546,6 @@ photo-aspect-window = Window
 photo-resolution-window = Window
 photo-resolution-custom = Custom
 photo-size = { $width } × { $height } px
-photo-one-pass = drawn in one pass
 photo-tiles = drawn in { $count } tiles
 photo-keep-ratio = Keep the proportions
 photo-destination-disk = Disk

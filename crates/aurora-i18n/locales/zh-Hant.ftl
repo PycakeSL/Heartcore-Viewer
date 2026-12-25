@@ -5756,7 +5756,6 @@ photo-aspect-window = 視窗
 photo-resolution-window = 視窗
 photo-resolution-custom = 自訂
 photo-size = { $width } × { $height } 畫素
-photo-one-pass = 一次性繪製
 photo-tiles = 分 { $count } 塊繪製
 photo-keep-ratio = 保持比例
 photo-destination-disk = 磁碟
