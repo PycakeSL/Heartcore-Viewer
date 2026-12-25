@@ -83,7 +83,6 @@ impl FolderCache {
 pub(in crate::ui::inventory) enum Command {
     CopyName(Uuid),
     ImAll(Vec<Uuid>),
-    CopyFolderId(Uuid),
     CopyOutfit(Uuid),
     EmptyLost(Uuid),
     CleanLinks(Uuid),
@@ -93,7 +92,7 @@ pub(in crate::ui::inventory) enum Command {
     RecoverFolder(Uuid),
 }
 
-pub(super) fn build(c: &mut Catalog, inv: &Inventory, id: Uuid, st: &InventoryUi, prefs: &InventoryPreferences, facts: &Facts, all: bool) {
+pub(super) fn build(c: &mut Catalog, inv: &Inventory, id: Uuid, st: &InventoryUi, prefs: &InventoryPreferences, facts: &Facts) {
     let single = st.selected_ids(id).len() == 1;
     let folder = inv.folders.contains_key(&id);
     let ids = st.selected_ids(id);
@@ -106,7 +105,7 @@ pub(super) fn build(c: &mut Catalog, inv: &Inventory, id: Uuid, st: &InventoryUi
     let trash = rules::in_type(inv, id, 14);
     let ready = st.pending.is_none();
     let listing_options = st.marketplace_commands.get(&id);
-    if listing_options.is_some() || all {
+    if listing_options.is_some() {
         let zone = c.group(
             "listing",
             TEXT,
@@ -117,7 +116,7 @@ pub(super) fn build(c: &mut Catalog, inv: &Inventory, id: Uuid, st: &InventoryUi
             false,
         );
         for command in crate::ui::marketplace_listings::Command::ALL {
-            if all || listing_options.is_some_and(|options| options.iter().any(|option| option.command == command)) {
+            if listing_options.is_some_and(|options| options.iter().any(|option| option.command == command)) {
                 c.invoke(
                     command.id(),
                     &zone,
@@ -132,23 +131,21 @@ pub(super) fn build(c: &mut Catalog, inv: &Inventory, id: Uuid, st: &InventoryUi
         }
     }
     let outfit_parent = folder && rules::in_type(inv, id, 48) && !rules::in_type(inv, id, 47) && rules::mutable(inv, id);
-    if outfit_parent || all {
+    if outfit_parent {
         c.add(
             "new-outfit",
             &children("new"),
             "folder-plus",
             aurora_i18n::tr!("inventory-new-outfit"),
-            single && ready && outfit_parent,
+            single && ready,
             super::Command::Extra(Command::NewOutfit(id)),
         );
-        if !all && outfit_parent {
-            replace(c, "new-folder", single && ready, super::Command::Folder(id));
-        }
+        replace(c, "new-folder", single && ready, super::Command::Folder(id));
         if let Some(group) = c.entries.iter_mut().find(|entry| entry.id == "new") {
             group.enabled |= single && ready && outfit_parent;
         }
     }
-    if (folder && id != inv.root && !rules::under(inv, id, inv.root) && !rules::library(inv, id)) || all {
+    if folder && id != inv.root && !rules::under(inv, id, inv.root) && !rules::library(inv, id) {
         c.add(
             "recover-folder",
             TEXT,
@@ -158,7 +155,7 @@ pub(super) fn build(c: &mut Catalog, inv: &Inventory, id: Uuid, st: &InventoryUi
             super::Command::Extra(Command::RecoverFolder(id)),
         );
     }
-    if !rules::in_type(inv, id, 14) || all {
+    if !rules::in_type(inv, id, 14) {
         c.add(
             "copy-name",
             &children("organize"),
@@ -168,21 +165,9 @@ pub(super) fn build(c: &mut Catalog, inv: &Inventory, id: Uuid, st: &InventoryUi
             super::Command::Extra(Command::CopyName(id)),
         );
     }
-    if folder || all {
-        // The maintainer requested the existing recoverable hidden area,
-        // rather than a separate advanced setting (InventoryExposeFolderID).
-        c.add(
-            "folder-uuid",
-            super::super::menu_layout::HIDDEN,
-            "copy-filled",
-            aurora_i18n::tr!("inventory-copy-folder-uuid"),
-            single && folder,
-            super::Command::Extra(Command::CopyFolderId(id)),
-        );
-    }
     let hosted = super::super::hosted_panel(st.ui_id);
     let folder_window = !hosted && !st.scope.is_nil() && st.scope != inv.root;
-    if (!trash && (st.result_view() || folder_window || hosted)) || all {
+    if !trash && (st.result_view() || folder_window || hosted) {
         c.add(
             "show-main",
             TEXT,
@@ -199,7 +184,7 @@ pub(super) fn build(c: &mut Catalog, inv: &Inventory, id: Uuid, st: &InventoryUi
     let explorer = st
         .aurora
         .is_some_and(|frame| frame.layout != super::super::aurora::Layout::Compact && !st.result_view());
-    if folder && (st.lists_flat() || explorer) || all {
+    if folder && (st.lists_flat() || explorer) {
         c.add(
             "open-current",
             TEXT,
@@ -209,7 +194,7 @@ pub(super) fn build(c: &mut Catalog, inv: &Inventory, id: Uuid, st: &InventoryUi
             super::Command::Extra(Command::OpenCurrent(id)),
         );
     }
-    if rules::in_type(inv, id, 46) && folder || all {
+    if rules::in_type(inv, id, 46) && folder {
         c.add(
             "copy-outfit-list",
             TEXT,
@@ -219,7 +204,7 @@ pub(super) fn build(c: &mut Catalog, inv: &Inventory, id: Uuid, st: &InventoryUi
             super::Command::Extra(Command::CopyOutfit(id)),
         );
     }
-    if inv.folders.get(&id).is_some_and(|folder| folder.info.type_default == 16) || all {
+    if inv.folders.get(&id).is_some_and(|folder| folder.info.type_default == 16) {
         c.add(
             "empty-lost-found",
             TEXT,
@@ -243,7 +228,6 @@ pub(super) fn build(c: &mut Catalog, inv: &Inventory, id: Uuid, st: &InventoryUi
         .folders
         .get(&id)
         .is_some_and(|folder| matches!(folder.info.name.as_str(), "Aurora AO" | "#AO"))
-        || all
     {
         c.add(
             "clean-broken-links",
@@ -254,7 +238,7 @@ pub(super) fn build(c: &mut Catalog, inv: &Inventory, id: Uuid, st: &InventoryUi
             super::Command::Extra(Command::CleanLinks(id)),
         );
     }
-    if selected.first().is_some_and(|item| item.asset_type == 56) || all {
+    if selected.first().is_some_and(|item| item.asset_type == 56) {
         c.invoke(
             "apply-parcel",
             TEXT,
@@ -264,7 +248,7 @@ pub(super) fn build(c: &mut Catalog, inv: &Inventory, id: Uuid, st: &InventoryUi
             InvAction::EnvironmentParcel(selected.first().map_or(id, |item| item.id)),
         );
     }
-    if complete_selection && selected.iter().all(|item| matches!(item.asset_type, 0 | 15)) || all {
+    if complete_selection && selected.iter().all(|item| matches!(item.asset_type, 0 | 15)) {
         let permitted = complete_selection
             && selected.iter().all(|item| {
                 !item.asset_id.is_nil()
@@ -304,7 +288,6 @@ pub(super) fn build(c: &mut Catalog, inv: &Inventory, id: Uuid, st: &InventoryUi
     if selected
         .first()
         .is_some_and(|item| item.asset_type == 6 && facts.worn.contains(&item.id))
-        || all
     {
         c.invoke(
             "refresh-attachment-textures",
@@ -323,7 +306,7 @@ pub(super) fn build(c: &mut Catalog, inv: &Inventory, id: Uuid, st: &InventoryUi
         {
             let mut cache = st.context_folders.borrow_mut();
             let contacts = cache.contacts(inv, id).to_vec();
-            if !all && single && !cache.complete {
+            if single && !cache.complete {
                 c.prepare_outfit = Some(id);
             }
             contacts
@@ -344,7 +327,7 @@ pub(super) fn build(c: &mut Catalog, inv: &Inventory, id: Uuid, st: &InventoryUi
         .into_iter()
         .collect();
     let cards_only = complete_selection && selected.iter().all(|item| item.asset_type == 2);
-    if selected.first().is_some_and(|item| item.asset_type == 2) || all {
+    if selected.first().is_some_and(|item| item.asset_type == 2) {
         let who = contacts.first().copied().unwrap_or_default();
         for (key, icon, label, action, enabled) in [
             (
@@ -378,8 +361,8 @@ pub(super) fn build(c: &mut Catalog, inv: &Inventory, id: Uuid, st: &InventoryUi
             super::Command::Extra(Command::ImAll(contacts.clone())),
         );
     }
-    if !contacts.is_empty() || all {
-        if folder || all {
+    if !contacts.is_empty() {
+        if folder {
             c.add(
                 "folder-im-all",
                 TEXT,
@@ -398,130 +381,127 @@ pub(super) fn build(c: &mut Catalog, inv: &Inventory, id: Uuid, st: &InventoryUi
             super::Command::Worn(crate::ui::context::CtxAction::Conference(contacts)),
         );
     }
-    if !all {
-        let wearable = ready
-            && !facts.appearance_busy
-            && complete_selection
-            && selected
-                .iter()
-                .all(|item| matches!(item.asset_type, 5 | 6 | 13) && !facts.worn.contains(&item.id) && !rules::in_type(inv, item.id, 14));
-        let objects = complete_selection && selected.iter().all(|item| item.asset_type == 6);
-        let keys: Vec<_> = c
-            .entries
+    let wearable = ready
+        && !facts.appearance_busy
+        && complete_selection
+        && selected
             .iter()
-            .filter(|entry| matches!(entry.id.as_str(), "wear" | "add") || entry.id.starts_with("attach:"))
-            .map(|entry| entry.id.clone())
+            .all(|item| matches!(item.asset_type, 5 | 6 | 13) && !facts.worn.contains(&item.id) && !rules::in_type(inv, item.id, 14));
+    let objects = complete_selection && selected.iter().all(|item| item.asset_type == 6);
+    let keys: Vec<_> = c
+        .entries
+        .iter()
+        .filter(|entry| matches!(entry.id.as_str(), "wear" | "add") || entry.id.starts_with("attach:"))
+        .map(|entry| entry.id.clone())
+        .collect();
+    let wear_entries: Vec<_> = ids
+        .iter()
+        .filter_map(|&id| {
+            let original = rules::original(inv, id)?;
+            Some((original, crate::world::appearance::wear_entry(inv, id, original)))
+        })
+        .collect();
+    for key in keys {
+        let point = key.strip_prefix("attach:").and_then(|point| point.parse().ok()).unwrap_or(0);
+        let replace_items = key == "wear";
+        let mut batch = Vec::new();
+        let ordinary: Vec<_> = wear_entries
+            .iter()
+            .copied()
+            .filter(|(original, _)| !rules::library(inv, *original))
+            .map(|(_, entry)| entry)
             .collect();
-        let wear_entries: Vec<_> = ids
+        if !ordinary.is_empty() {
+            batch.push(InvAction::Appearance(Wear::WearItems {
+                items: ordinary,
+                replace: replace_items,
+                point,
+            }));
+        }
+        for item in selected.iter().filter(|item| rules::library(inv, item.id)) {
+            batch.push(InvAction::WearLibrary {
+                item: item.id,
+                replace: replace_items,
+                point,
+            });
+        }
+        if selected.len() > 1 && selected.iter().any(|item| rules::library(inv, item.id)) {
+            batch = vec![InvAction::WearSelection {
+                items: wear_entries.iter().map(|&(_, entry)| entry).collect(),
+                replace: replace_items,
+                point,
+            }];
+        }
+        // RLVa greys what a lock forbids, as LLObjectBridge and
+        // LLWearableBridge::buildContextMenu do with ERlvWearMask.
+        let unlocked = wear_entries.iter().all(|&(_, entry)| {
+            let wear = facts.rlva.wear(inv, entry, point);
+            if replace_items { wear.replace } else { wear.add }
+        });
+        let enabled = wearable
+            && unlocked
+            && if key.starts_with("attach:") {
+                objects
+            } else if key == "add" {
+                selected.iter().all(|item| item.asset_type != 13 && item.flags & 0xff != 15)
+            } else {
+                true
+            };
+        replace(c, &key, enabled, super::Command::Batch(batch));
+    }
+    for group in c
+        .entries
+        .iter_mut()
+        .filter(|entry| matches!(entry.id.as_str(), "attach-body" | "attach-hud"))
+    {
+        group.enabled = wearable && objects;
+    }
+    // Preserve stable identities while allowing the native bulk actions.
+    for (key, local) in [("play-world", false), ("play-local", true)] {
+        let batch = selected
             .iter()
-            .filter_map(|&id| {
-                let original = rules::original(inv, id)?;
-                Some((original, crate::world::appearance::wear_entry(inv, id, original)))
+            .filter(|item| item.asset_type == 20 && !item.asset_id.is_nil())
+            .map(|item| InvAction::Animation {
+                asset: item.asset_id,
+                local,
+                start: true,
             })
             .collect();
-        for key in keys {
-            let point = key.strip_prefix("attach:").and_then(|point| point.parse().ok()).unwrap_or(0);
-            let replace_items = key == "wear";
-            let mut batch = Vec::new();
-            let ordinary: Vec<_> = wear_entries
-                .iter()
-                .copied()
-                .filter(|(original, _)| !rules::library(inv, *original))
-                .map(|(_, entry)| entry)
-                .collect();
-            if !ordinary.is_empty() {
-                batch.push(InvAction::Appearance(Wear::WearItems {
-                    items: ordinary,
-                    replace: replace_items,
-                    point,
-                }));
-            }
-            for item in selected.iter().filter(|item| rules::library(inv, item.id)) {
-                batch.push(InvAction::WearLibrary {
-                    item: item.id,
-                    replace: replace_items,
-                    point,
-                });
-            }
-            if selected.len() > 1 && selected.iter().any(|item| rules::library(inv, item.id)) {
-                batch = vec![InvAction::WearSelection {
-                    items: wear_entries.iter().map(|&(_, entry)| entry).collect(),
-                    replace: replace_items,
-                    point,
-                }];
-            }
-            // RLVa greys what a lock forbids, as LLObjectBridge and
-            // LLWearableBridge::buildContextMenu do with ERlvWearMask.
-            let unlocked = wear_entries.iter().all(|&(_, entry)| {
-                let wear = facts.rlva.wear(inv, entry, point);
-                if replace_items { wear.replace } else { wear.add }
-            });
-            let enabled = wearable
-                && unlocked
-                && if key.starts_with("attach:") {
-                    objects
-                } else if key == "add" {
-                    selected.iter().all(|item| item.asset_type != 13 && item.flags & 0xff != 15)
-                } else {
-                    true
-                };
-            replace(c, &key, enabled, super::Command::Batch(batch));
-        }
-        for group in c
-            .entries
-            .iter_mut()
-            .filter(|entry| matches!(entry.id.as_str(), "attach-body" | "attach-hud"))
-        {
-            group.enabled = wearable && objects;
-        }
-        // Preserve stable identities while allowing the native bulk actions.
-        for (key, local) in [("play-world", false), ("play-local", true)] {
-            let batch = selected
-                .iter()
-                .filter(|item| item.asset_type == 20 && !item.asset_id.is_nil())
-                .map(|item| InvAction::Animation {
-                    asset: item.asset_id,
-                    local,
-                    start: true,
-                })
-                .collect();
-            replace(
-                c,
-                key,
-                complete_selection && selected.iter().all(|item| item.asset_type == 20 && !item.asset_id.is_nil()),
-                super::Command::Batch(batch),
-            );
-        }
         replace(
             c,
-            "play-sound",
-            complete_selection && selected.iter().all(|item| item.asset_type == 1 && !item.asset_id.is_nil()),
-            super::Command::Batch(selected.iter().map(|item| InvAction::Sound(item.asset_id)).collect()),
-        );
-        replace(
-            c,
-            "play-sound-world",
-            complete_selection && selected.iter().all(|item| item.asset_type == 1 && !item.asset_id.is_nil()),
-            super::Command::Batch(selected.iter().map(|item| InvAction::TriggerSound(item.asset_id)).collect()),
-        );
-        replace(
-            c,
-            "rez-previous",
-            complete_selection
-                && selected.iter().all(|item| {
-                    item.asset_type == 6
-                        && !facts.worn.contains(&item.id)
-                        && rules::mutable(inv, item.id)
-                        && rules::restorable(item, facts.opensim)
-                }),
-            super::Command::Batch(selected.iter().map(|item| InvAction::Restore(item.id)).collect()),
+            key,
+            complete_selection && selected.iter().all(|item| item.asset_type == 20 && !item.asset_id.is_nil()),
+            super::Command::Batch(batch),
         );
     }
-    if all
-        || complete_selection
-            && selected.iter().all(|item| item.asset_type == 21)
-            && selected.iter().any(|item| facts.active_gestures.contains(&item.id))
-            && selected.iter().any(|item| !facts.active_gestures.contains(&item.id))
+    replace(
+        c,
+        "play-sound",
+        complete_selection && selected.iter().all(|item| item.asset_type == 1 && !item.asset_id.is_nil()),
+        super::Command::Batch(selected.iter().map(|item| InvAction::Sound(item.asset_id)).collect()),
+    );
+    replace(
+        c,
+        "play-sound-world",
+        complete_selection && selected.iter().all(|item| item.asset_type == 1 && !item.asset_id.is_nil()),
+        super::Command::Batch(selected.iter().map(|item| InvAction::TriggerSound(item.asset_id)).collect()),
+    );
+    replace(
+        c,
+        "rez-previous",
+        complete_selection
+            && selected.iter().all(|item| {
+                item.asset_type == 6
+                    && !facts.worn.contains(&item.id)
+                    && rules::mutable(inv, item.id)
+                    && rules::restorable(item, facts.opensim)
+            }),
+        super::Command::Batch(selected.iter().map(|item| InvAction::Restore(item.id)).collect()),
+    );
+    if complete_selection
+        && selected.iter().all(|item| item.asset_type == 21)
+        && selected.iter().any(|item| facts.active_gestures.contains(&item.id))
+        && selected.iter().any(|item| !facts.active_gestures.contains(&item.id))
     {
         c.invoke(
             "gesture-deactivate",
@@ -595,9 +575,6 @@ pub(super) fn build(c: &mut Catalog, inv: &Inventory, id: Uuid, st: &InventoryUi
 }
 
 fn replace(c: &mut Catalog, id: &str, enabled: bool, command: super::Command) {
-    if c.editing {
-        return;
-    }
     if let Some(entry) = c.entries.iter_mut().find(|entry| entry.id == id) {
         entry.enabled = enabled;
         if let Kind::Action(index) = entry.kind {
@@ -707,11 +684,6 @@ pub(super) fn execute(
             }
         }
         Command::CopyName(id) => ui.ctx().copy_text(rules::name(inv, id)),
-        Command::CopyFolderId(id) => {
-            if inv.folders.contains_key(&id) {
-                ui.ctx().copy_text(id.to_string());
-            }
-        }
         Command::CopyOutfit(id) => {
             if let Some(folder) = inv.folders.get(&id).filter(|folder| folder.state == FetchState::Fetched) {
                 ui.ctx().copy_text(
@@ -1061,73 +1033,5 @@ mod tests {
         assert!(state.pending_cleanup.is_none());
         assert!(matches!(&state.dialog,Some(EditDialog::Delete { ids, purge: false, from_places: false }) if ids.contains(&broken)));
         assert!(actions.is_empty());
-    }
-
-    #[test]
-    fn folder_uuid_copies_the_folder_key_without_modifying_the_inventory_clipboard() {
-        let inv = seed();
-        let ctx = egui::Context::default();
-        let mut state = InventoryUi::default();
-        state.clipboard.push(Uuid::from_u128(8103));
-        let before = state.clipboard.clone();
-        let mut prefs = InventoryPreferences::default();
-        let mut actions = Vec::new();
-        let mut output = ctx.run_ui(Default::default(), |ui| {
-            execute(
-                Command::CopyFolderId(Uuid::from_u128(8000)),
-                ui,
-                &inv,
-                &mut state,
-                &mut prefs,
-                &Facts::default(),
-                &mut actions,
-            )
-        });
-        assert!(
-            output
-                .platform_output
-                .commands
-                .iter()
-                .any(|command| matches!(command, egui::OutputCommand::CopyText(text) if text == &Uuid::from_u128(8000).to_string()))
-        );
-        output.textures_delta.clear();
-        assert_eq!(state.clipboard, before);
-        assert!(actions.is_empty());
-    }
-
-    #[test]
-    fn folder_uuid_starts_hidden_in_new_and_saved_layouts_and_can_be_recovered() {
-        let mut inv = Inventory::default();
-        crate::world::inventory::demo::seed(&mut inv, Uuid::from_u128(2));
-        let id = Uuid::from_u128(8000);
-        let catalog = super::super::build(
-            &inv,
-            id,
-            &InventoryUi::default(),
-            &InventoryPreferences::default(),
-            &Facts::default(),
-        );
-        let entry = catalog
-            .entries
-            .iter()
-            .find(|entry| entry.id == "folder-uuid")
-            .expect("folder command");
-        assert!(entry.enabled);
-        for mut layout in [
-            super::super::super::menu_layout::Layout::default(),
-            super::super::super::menu_layout::Profile::default().layout,
-        ] {
-            let resolved = layout.resolve(&catalog.entries);
-            assert!(
-                resolved[super::super::super::menu_layout::HIDDEN]
-                    .iter()
-                    .any(|entry| entry.id == "folder-uuid")
-            );
-            layout.placements.insert("folder-uuid".into(), TEXT.into());
-            let resolved = layout.resolve(&catalog.entries);
-            assert!(resolved[TEXT].iter().any(|entry| entry.id == "folder-uuid"));
-        }
-        let metadata = super::super::editing_entries(&[], &Facts::default());
-        assert_eq!(metadata.iter().filter(|entry| entry.id == "folder-uuid").count(), 1);
     }
 }

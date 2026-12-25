@@ -161,8 +161,6 @@ impl App {
                             own,
                             attachment: None,
                         },
-                        pie_path: Vec::new(),
-                        pie_input_frame: None,
                     });
                 }
             }

@@ -39,7 +39,7 @@ use super::*;
 pub(crate) const PICKER: Uuid = Uuid::from_u128(0x7e3c_51a0_4d92_4b6e_9f08_3a1d_c0de_4896);
 
 /// The preferences a picker's menu may change, written back when it did
-/// (the protected folders, the upload folders, the menus' layout, the
+/// (the protected folders, the upload folders, the menu's open groups, the
 /// explorer's pins).
 #[derive(Default)]
 struct Changed {
@@ -308,19 +308,12 @@ impl Rows {
     }
 
     /// The end of the list: a rename whose row is no longer shown ends, and
-    /// a menu no longer drawn (or whose window lost the focus) lets go of
-    /// its layout editing, as the inventory's windows do each pass.
+    /// a menu no longer drawn (or whose window lost the focus) closes, as
+    /// the inventory's windows do each pass.
     pub(crate) fn finish(mut self, ctx: &egui::Context, inv: &Inventory) {
         let host = &mut self.host;
         finish_hidden_rename(inv, &mut host.window.state, &mut host.actions);
-        if host.window.state.menu_editor.shown() {
-            let before = Before::of(&host.prefs);
-            host.window
-                .state
-                .menu_editor
-                .finish_inventory_frame(ctx, &mut host.prefs.context_menus);
-            before.compare(&host.prefs, &mut host.changed);
-        }
+        host.window.state.menu.finish_frame(ctx);
         put(ctx, self.host);
     }
 }
@@ -363,11 +356,11 @@ pub(crate) fn pending_actions(ctx: &egui::Context) -> Vec<InvAction> {
     actions
 }
 
-/// Where the picker's open menu drew `key` (`context_customize::State::rect`).
+/// Where the picker's open menu drew `key` (`menu_rows::State::rect`).
 #[cfg(test)]
 pub(crate) fn menu_rect(ctx: &egui::Context, key: &str) -> Option<egui::Rect> {
     let host = take(ctx)?;
-    let rect = host.window.state.menu_editor.rect(key);
+    let rect = host.window.state.menu.rect(key);
     put(ctx, host);
     rect
 }

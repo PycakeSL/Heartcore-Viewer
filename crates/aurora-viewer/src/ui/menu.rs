@@ -72,19 +72,6 @@ enum End<'a> {
     Tag(&'a str),
 }
 
-/// Rows of the menu opened with [`popup_at`], for the hover sounds of the
-/// world menu: (menu layer, rows drawn, hovered row).
-#[derive(Clone, Copy)]
-struct RowTrack {
-    layer: LayerId,
-    rows: usize,
-    hovered: Option<usize>,
-}
-
-fn rows_id() -> Id {
-    Id::unique("aurora_menu_rows")
-}
-
 /// The layers this module's menus drew on, in this pass of the window and
 /// the one before: whatever opened the menu (an egui `Popup` kept in
 /// memory, [`popup_at`]'s bool, a submenu), a press on it is a press in a
@@ -781,36 +768,17 @@ pub fn button(ui: &mut Ui, p: &Palette, button: egui::Button<'_>, body: impl FnO
 }
 
 /// Menu opened at a screen position, not attached to a widget (the world
-/// right click). `open` is cleared when it closes. Returns the hovered row
-/// (top level only) for the slice sounds.
-pub fn popup_at(ctx: &egui::Context, id: Id, pos: egui::Pos2, open: &mut bool, p: &Palette, body: impl FnOnce(&mut Ui)) -> Option<usize> {
-    popup_at_dyn(ctx, id, pos, open, p, &mut dyn_once(body))
+/// right click). `open` is cleared when it closes.
+pub fn popup_at(ctx: &egui::Context, id: Id, pos: egui::Pos2, open: &mut bool, p: &Palette, body: impl FnOnce(&mut Ui)) {
+    popup_at_dyn(ctx, id, pos, open, p, &mut dyn_once(body));
 }
 
 /// `popup_at`, one copy for every body (`widgets::dyn_body`).
-fn popup_at_dyn(
-    ctx: &egui::Context,
-    id: Id,
-    pos: egui::Pos2,
-    open: &mut bool,
-    p: &Palette,
-    body: &mut dyn FnMut(&mut Ui),
-) -> Option<usize> {
+fn popup_at_dyn(ctx: &egui::Context, id: Id, pos: egui::Pos2, open: &mut bool, p: &Palette, body: &mut dyn FnMut(&mut Ui)) {
     if dismiss_on_window_change(ctx) {
         *open = false;
-        return None;
+        return;
     }
-    let layer = LayerId::new(egui::Order::Foreground, id);
-    ctx.data_mut(|d| {
-        d.insert_temp(
-            rows_id(),
-            RowTrack {
-                layer,
-                rows: 0,
-                hovered: None,
-            },
-        )
-    });
     // top-left corner at the pointer, moved back into the window when it
     // does not fit (LLMenuGL::showPopup), with last frame's size; on the
     // screen, from the bars' own points (`bar_scale`)
@@ -829,9 +797,6 @@ fn popup_at_dyn(
         .style(style(p))
         .open_bool(open)
         .show(noted(&mut *body));
-    let hovered = ctx.data(|d| d.get_temp::<RowTrack>(rows_id())).and_then(|t| t.hovered);
-    ctx.data_mut(|d| d.remove::<RowTrack>(rows_id()));
-    hovered
 }
 
 /// What the left of a row shows.
@@ -990,7 +955,6 @@ fn row_presented(
         }
         None => enabled && (resp.hovered() || open),
     };
-    track(ui, hot && resp.hovered());
     if !ui.is_rect_visible(rect) {
         return resp;
     }
@@ -1073,37 +1037,6 @@ fn row_presented(
     resp
 }
 
-/// A menu row whose response belongs to a layout editor. Inactive commands
-/// stay grey but can still be rearranged; the caller guards command execution.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn editable_row(
-    ui: &mut Ui,
-    p: &Palette,
-    icon: &str,
-    label: &str,
-    enabled: bool,
-    checked: Option<bool>,
-    down: Option<bool>,
-    editable: bool,
-) -> egui::Response {
-    let end = match down {
-        Some(true) => End::Down,
-        Some(false) => End::Caret,
-        None => checked.map_or(End::None, End::Check),
-    };
-    let sense = if editable {
-        Sense::click_and_drag()
-    } else if enabled {
-        Sense::click()
-    } else {
-        Sense::hover()
-    };
-    // a sub-menu heading stays lit while its sub-menu is open, as in
-    // [`submenu`]
-    let open = matches!(end, End::Caret) && sub_menu_open(ui);
-    row_lead_sensed(ui, p, Lead::Icon(icon), label, enabled, end, open, sense)
-}
-
 /// A catalogue menu row: always its icon and its label, so it needs no
 /// tooltip repeating the label, and the keys of its shortcut (an empty
 /// `keys` shows none).
@@ -1134,10 +1067,11 @@ pub(crate) fn command_row(
     row_presented(ui, p, Lead::Icon(icon), label, label, enabled, end, false, sense)
 }
 
-/// [`editable_row`] with the keys of the entry's shortcut at its right end
-/// (an empty `keys` shows none).
+/// A row of the inventory's menu, whose command the caller runs: `down` for
+/// the heading of a group, which unfolds below it (true) or opens at its side
+/// (false); `keys` its shortcut (an empty one shows none).
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn editable_row_keys(
+pub(crate) fn entry_row(
     ui: &mut Ui,
     p: &Palette,
     icon: &str,
@@ -1145,42 +1079,28 @@ pub(crate) fn editable_row_keys(
     enabled: bool,
     checked: Option<bool>,
     down: Option<bool>,
-    editable: bool,
     keys: &str,
 ) -> egui::Response {
-    if keys.is_empty() || down.is_some() {
-        return editable_row(ui, p, icon, label, enabled, checked, down, editable);
-    }
-    let end = checked.map_or(End::Keys(keys), |on| End::CheckKeys(on, keys));
-    let sense = if editable {
-        Sense::click_and_drag()
-    } else if enabled {
-        Sense::click()
-    } else {
-        Sense::hover()
+    let end = match (down, checked) {
+        (Some(true), _) => End::Down,
+        (Some(false), _) => End::Caret,
+        (None, Some(on)) if keys.is_empty() => End::Check(on),
+        (None, Some(on)) => End::CheckKeys(on, keys),
+        (None, None) if keys.is_empty() => End::None,
+        (None, None) => End::Keys(keys),
     };
-    row_lead_sensed(ui, p, Lead::Icon(icon), label, enabled, end, false, sense)
+    let sense = if enabled { Sense::click() } else { Sense::hover() };
+    // a sub-menu heading stays lit while its sub-menu is open, as in
+    // [`submenu`]
+    let open = matches!(end, End::Caret) && sub_menu_open(ui);
+    row_lead_sensed(ui, p, Lead::Icon(icon), label, enabled, end, open, sense)
 }
 
-/// One absolute cell of an editable menu toolbar, including its empty cells.
-pub(crate) fn icon_cell(ui: &mut Ui, p: &Palette, icon: &str, label: &str, enabled: bool, editable: bool, size: Vec2) -> egui::Response {
-    let sense = if editable {
-        Sense::click_and_drag()
-    } else if enabled {
-        Sense::click()
-    } else {
-        Sense::hover()
-    };
+/// One cell of a menu's bar of icons, the empty ones included.
+pub(crate) fn icon_cell(ui: &mut Ui, p: &Palette, icon: &str, label: &str, enabled: bool, size: Vec2) -> egui::Response {
+    let sense = if enabled { Sense::click() } else { Sense::hover() };
     let (rect, resp) = ui.allocate_exact_size(size, sense);
-    if editable {
-        ui.painter().rect_stroke(
-            rect.shrink(1.0),
-            ui.visuals().widgets.inactive.corner_radius,
-            Stroke::new(1.0, p.raised),
-            egui::StrokeKind::Inside,
-        );
-    }
-    if resp.hovered() && (editable || enabled) {
+    if resp.hovered() && enabled {
         ui.painter()
             .rect_filled(rect, ui.visuals().window_corner_radius, p.violet.gamma_multiply(0.35));
     }
@@ -1195,135 +1115,40 @@ pub(crate) fn icon_cell(ui: &mut Ui, p: &Palette, icon: &str, label: &str, enabl
     if label.is_empty() { resp } else { resp.on_hover_text(label) }
 }
 
-/// Preserve the parent when a child editor handles its own dismissal.
-pub(crate) fn keep_parent_open_this_pass(ui: &Ui) {
-    let id = ui.layer_id().id.with("menu_child_close_guard");
-    egui::containers::menu::MenuState::from_ui(ui, |state, _| state.open_item = Some(id));
-    egui::containers::menu::MenuState::mark_shown(ui.ctx(), id);
-}
-
-/// Child choice panel using the same surface and popup hierarchy as menus.
-pub(crate) fn choice_panel(ui: &Ui, p: &Palette, id: Id, pos: egui::Pos2, open: &mut bool, body: impl FnOnce(&mut Ui)) {
-    // Register the child in egui's menu hierarchy so a click in its name
-    // field does not dismiss the menu being edited underneath it.
-    egui::containers::menu::MenuState::from_ui(ui, |state, _| state.open_item = Some(id));
-    let pos = crate::ui::bar_scale::layer_rect_on_screen(ui.ctx(), ui.layer_id(), egui::Rect::from_pos(pos)).min;
-    Popup::new(id, ui.ctx().clone(), PopupAnchor::Position(pos), ui.layer_id())
-        .kind(PopupKind::Menu)
-        .align(egui::RectAlign::BOTTOM_START)
-        .align_alternatives(&[])
-        .layout(egui::Layout::top_down_justified(egui::Align::Min))
-        .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
-        .style(style(p))
-        .open_bool(open)
-        .show(noted(body));
-}
-
-/// A menu's editing companion, kept beside its owner until it is locked again.
-pub(crate) fn settings_panel(ui: &Ui, p: &Palette, id: Id, body: impl FnOnce(&mut Ui)) {
-    ui.ctx().data_mut(|d| d.insert_temp(ui.layer_id().id.with("editing_companion"), id));
-    let deepest = egui::containers::menu::MenuState::is_deepest_open_sub_menu(ui.ctx(), ui.layer_id().id);
-    egui::containers::menu::MenuState::from_ui(ui, |state, _| {
-        if deepest {
-            state.open_item = Some(id);
+/// The sub-menu of `response`, a row or an icon of a menu. Under the pointer
+/// a row opens it at once; an icon opens and closes it with a click
+/// (`click_only`), as the pointer crosses the bar of icons on its way to the
+/// rows.
+pub(crate) fn entry_submenu(ui: &mut Ui, response: &egui::Response, click_only: bool, body: impl FnOnce(&mut Ui)) {
+    use egui::containers::menu::{MenuState, SubMenu};
+    if !click_only {
+        show_submenu(ui, response, SubMenu::new(), &mut dyn_once(body));
+        return;
+    }
+    if response.clicked() {
+        response.request_focus();
+    }
+    let id = SubMenu::id_from_widget_id(response.id);
+    let open = MenuState::from_ui(ui, |state, _| state.open_item == Some(id));
+    if open && response.clicked_by(egui::PointerButton::Primary) {
+        MenuState::from_ui(ui, |state, _| state.open_item = None);
+        return;
+    }
+    // A temporary sibling suppresses egui's opening under the pointer, while
+    // the sub-menu still handles a click, the focus and the arrow keys.
+    let hover_guard = response.id.with("click_only_hover_guard");
+    MenuState::mark_shown(ui.ctx(), hover_guard);
+    MenuState::from_ui(ui, |state, _| {
+        if state.open_item.is_none() {
+            state.open_item = Some(hover_guard);
         }
     });
-    let anchor = crate::ui::bar_scale::layer_rect_on_screen(ui.ctx(), ui.layer_id(), ui.min_rect().expand(4.0));
-    let work = ui.ctx().content_rect();
-    let left = anchor.left() - work.left() - 8.0;
-    let right = work.right() - anchor.right() - 8.0;
-    let width = left.max(right).clamp(160.0, 340.0).min(work.width());
-    let (align, other) = if right >= left {
-        (egui::RectAlign::RIGHT_END, egui::RectAlign::LEFT_END)
-    } else {
-        (egui::RectAlign::LEFT_END, egui::RectAlign::RIGHT_END)
-    };
-    Popup::new(id, ui.ctx().clone(), PopupAnchor::ParentRect(anchor), ui.layer_id())
-        .kind(PopupKind::Menu)
-        .align(align)
-        .align_alternatives(&[other])
-        .gap(8.0)
-        .layout(egui::Layout::top_down_justified(egui::Align::Min))
-        .close_behavior(PopupCloseBehavior::IgnoreClicks)
-        .style(style(p))
-        .frame(egui::Frame::NONE)
-        .open(true)
-        .show(noted(|ui| {
-            let spacing = ui.ctx().global_style().spacing.item_spacing;
-            ui.spacing_mut().item_spacing = spacing;
-            super::widgets::overlay(ui, p, egui::Margin::same(12), |ui| {
-                ui.set_width((width - 24.0).max(1.0));
-                super::widgets::organization_typography(ui);
-                body(ui);
-            });
-        }));
-}
-
-/// Editing can cross between the menu, its submenus and the settings shelf.
-/// The owner handles clicks outside that complete region in editing mode.
-pub(crate) fn editable_submenu(
-    ui: &mut Ui,
-    p: &Palette,
-    response: &egui::Response,
-    editing: bool,
-    click_only: bool,
-    persistent: bool,
-    body: impl FnOnce(&mut Ui),
-) {
-    if click_only {
-        if response.clicked() {
-            response.request_focus();
+    show_submenu(ui, response, SubMenu::new(), &mut dyn_once(body));
+    MenuState::from_ui(ui, |state, _| {
+        if state.open_item == Some(hover_guard) {
+            state.open_item = None;
         }
-        let id = egui::containers::menu::SubMenu::id_from_widget_id(response.id);
-        let open = egui::containers::menu::MenuState::from_ui(ui, |state, _| state.open_item == Some(id));
-        if open && response.clicked_by(egui::PointerButton::Primary) {
-            egui::containers::menu::MenuState::from_ui(ui, |state, _| state.open_item = None);
-            return;
-        }
-    }
-    let mut submenu = egui::containers::menu::SubMenu::new();
-    if editing {
-        // The companion only guards the parent's outside clicks. It must not
-        // count as an already open submenu, which would suppress hover opening.
-        let companion = ui.ctx().data(|d| d.get_temp::<Id>(ui.layer_id().id.with("editing_companion")));
-        egui::containers::menu::MenuState::from_ui(ui, |state, _| {
-            if state.open_item == companion {
-                state.open_item = None;
-            }
-        });
-        submenu = submenu.config(
-            egui::containers::menu::MenuConfig::new()
-                .close_behavior(PopupCloseBehavior::IgnoreClicks)
-                .style(style(p)),
-        );
-    } else if persistent {
-        // Scene checkable choices stay open until an action explicitly closes
-        // them. Preserve the hierarchy's normal outside-click dismissal.
-        submenu = submenu.config(
-            egui::containers::menu::MenuConfig::new()
-                .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
-                .style(style(p)),
-        );
-    }
-    let hover_guard = response.id.with("click_only_hover_guard");
-    if click_only {
-        // A temporary sibling suppresses native hover opening, while the
-        // submenu still handles pointer activation, focus and arrow keys.
-        egui::containers::menu::MenuState::mark_shown(ui.ctx(), hover_guard);
-        egui::containers::menu::MenuState::from_ui(ui, |state, _| {
-            if state.open_item.is_none() {
-                state.open_item = Some(hover_guard);
-            }
-        });
-    }
-    show_submenu(ui, response, submenu, &mut dyn_once(body));
-    if click_only {
-        egui::containers::menu::MenuState::from_ui(ui, |state, _| {
-            if state.open_item == Some(hover_guard) {
-                state.open_item = None;
-            }
-        });
-    }
+    });
 }
 
 /// Horizontal room inside a tag.
@@ -1384,22 +1209,6 @@ fn paint_icon(painter: &egui::Painter, icon: &str, rect: egui::Rect, tint: Color
             painter.circle_filled(rect.center(), 2.0, tint);
         }
     }
-}
-
-/// Count the top-level rows of the [`popup_at`] menu (hover sounds).
-fn track(ui: &Ui, hovered: bool) {
-    let layer = ui.layer_id();
-    ui.ctx().data_mut(|d| {
-        if let Some(mut t) = d.get_temp::<RowTrack>(rows_id())
-            && t.layer == layer
-        {
-            if hovered {
-                t.hovered = Some(t.rows);
-            }
-            t.rows += 1;
-            d.insert_temp(rows_id(), t);
-        }
-    });
 }
 
 /// Enabled entry; true when clicked (the menu closes).
@@ -2527,8 +2336,6 @@ mod tests {
                                 pos: target.center(),
                                 point: glam::Vec3::ZERO,
                                 target: crate::ui::context::Target::Ground,
-                                pie_path: Vec::new(),
-                                pie_input_frame: None,
                             });
                         }
                         match *kind {
@@ -2545,15 +2352,7 @@ mod tests {
                                 });
                             }
                             _ => {
-                                crate::ui::context::show(
-                                    ui.ctx(),
-                                    &p,
-                                    world,
-                                    &Default::default(),
-                                    *kind == 4,
-                                    &mut Default::default(),
-                                    &mut Default::default(),
-                                );
+                                crate::ui::context::show(ui.ctx(), &p, world, &Default::default());
                                 *shown = world.is_some();
                             }
                         }
@@ -2569,8 +2368,7 @@ mod tests {
     }
 
     /// Menus close while a different window is resized, regardless of drawing
-    /// order (#589). The pie's modal surface prevents grabbing other windows;
-    /// native resizing below exercises its dismissal without bypassing capture.
+    /// order (#589).
     #[test]
     fn resizing_any_window_dismisses_context_menus() {
         dragging_any_window_dismisses_context_menus(false);
@@ -2655,7 +2453,7 @@ mod tests {
 
     #[test]
     fn native_window_changes_dismiss_menus_without_blocking_reopening() {
-        for kind in 0..5 {
+        for kind in 0..4 {
             let mut h = Menus {
                 frames: Frames::new(),
                 kind,

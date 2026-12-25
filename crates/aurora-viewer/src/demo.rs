@@ -10961,10 +10961,7 @@ pub fn voice_levels(
     let mut m = std::collections::HashMap::new();
     // Menu fixtures use the ordinary per-frame participant list. A one-shot
     // calls.voice_peers insertion would be replaced before the menu is drawn.
-    if matches!(
-        object_menu::mode(),
-        Some("avatar-menu" | "attachment-menu" | "customize-avatar" | "customize-other-attachment")
-    ) {
+    if matches!(object_menu::mode(), Some("avatar-menu" | "attachment-menu")) {
         m.insert(DEMO_NOVA, (0.0, false));
     }
     let t = t as f32;

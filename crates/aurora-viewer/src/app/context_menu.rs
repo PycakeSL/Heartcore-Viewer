@@ -301,8 +301,6 @@ impl App {
             pos: egui::pos2(self.cursor_pos.0 / ppp, self.cursor_pos.1 / ppp),
             point,
             target,
-            pie_path: Vec::new(),
-            pie_input_frame: None,
         });
     }
 
@@ -779,13 +777,6 @@ impl App {
                     .map(|(id, _)| id)
                     .collect();
                 self.apply_appearance_action(crate::world::appearance::Action::RemoveItems(items));
-            }
-            CtxAction::CustomizeMenu(menu) => {
-                self.context_menu = Some(*menu.clone());
-                let facts = self.context_facts();
-                self.context_customization
-                    .edit(&self.egui_ctx, &menu, &facts, &mut self.settings.world_context_menus);
-                self.context_menu = Some(*menu);
             }
             CtxAction::ResetHudScale(key) => self.reset_hud_scale(key, false),
             CtxAction::ForgetHudScale(key) => self.reset_hud_scale(key, true),

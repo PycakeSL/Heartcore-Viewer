@@ -648,13 +648,7 @@ mod tests {
             };
             let mut open = true;
             let mut preferences = InventoryPreferences::default();
-            preferences
-                .context_menus
-                .profiles
-                .entry(super::super::context_catalog::scope(&inv, source))
-                .or_default()
-                .open
-                .insert("organize".into(), true);
+            preferences.context_menus.open.insert("organize".into(), true);
             let mut position = None;
             for pass in 0..5 {
                 let events = if pass >= 3 {

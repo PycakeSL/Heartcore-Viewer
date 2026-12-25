@@ -22,7 +22,7 @@
 //! Native inventory commands and their current availability, before presentation.
 mod explorer;
 mod extra;
-use super::menu_layout::{Direction, Entry, Kind, LOCK, TEXT, children};
+use super::menu_layout::{BOTTOM, Direction, Entry, Kind, TEXT, TOP, children};
 use super::*;
 use crate::world::appearance::Action as Wear;
 pub(super) use extra::FolderCache;
@@ -75,40 +75,29 @@ pub(super) struct Catalog {
     pub entries: Vec<Entry>,
     pub commands: Vec<Option<Command>>,
     pub prepare_outfit: Option<Uuid>,
-    /// Complete presentation metadata; never retains executable commands.
-    editing: bool,
 }
 impl Catalog {
     fn add(&mut self, id: impl Into<String>, zone: &str, icon: &str, label: &str, enabled: bool, command: Command) {
-        let id = id.into();
-        if self.editing && self.entries.iter().any(|e| e.id == id) {
-            return;
-        }
-        let index = if self.editing { usize::MAX } else { self.commands.len() };
-        if !self.editing {
-            self.commands.push(Some(command));
-        }
+        let index = self.commands.len();
+        self.commands.push(Some(command));
         self.entries.push(Entry {
-            id,
+            id: id.into(),
             zone: zone.into(),
             label: label.into(),
             icon: icon.into(),
-            enabled: enabled && !self.editing,
+            enabled,
             checked: None,
             kind: Kind::Action(index),
             slot: None,
         });
     }
     fn group(&mut self, id: &str, zone: &str, icon: &str, label: &str, enabled: bool, direction: Direction, open: bool) -> String {
-        if self.editing && self.entries.iter().any(|e| e.id == id) {
-            return children(id);
-        }
         self.entries.push(Entry {
             id: id.into(),
             zone: zone.into(),
             label: label.into(),
             icon: icon.into(),
-            enabled: enabled && !self.editing,
+            enabled,
             checked: None,
             kind: Kind::Group { direction, open },
             slot: None,
@@ -116,9 +105,6 @@ impl Catalog {
         children(id)
     }
     fn divider(&mut self, id: &str, zone: &str) {
-        if self.editing && self.entries.iter().any(|e| e.id == format!("separator:{id}")) {
-            return;
-        }
         self.entries.push(Entry {
             id: format!("separator:{id}"),
             zone: zone.into(),
@@ -138,10 +124,6 @@ impl Catalog {
             e.slot = Some(slot);
         }
     }
-}
-
-pub(super) fn scope(_inv: &Inventory, _id: Uuid) -> String {
-    super::menu_layout::SHARED.into()
 }
 
 fn creation(c: &mut Catalog, zone: &str, parent: Uuid, enabled: bool) {
@@ -289,21 +271,8 @@ fn creation(c: &mut Catalog, zone: &str, parent: Uuid, enabled: bool) {
     );
 }
 
-pub(super) fn lock_entry() -> Entry {
-    Entry {
-        id: LOCK.into(),
-        zone: "bottom".into(),
-        label: aurora_i18n::tr!("inventory-menu-lock-label").into(),
-        icon: "lock-filled".into(),
-        enabled: true,
-        checked: None,
-        kind: Kind::Lock,
-        slot: Some(0),
-    }
-}
-
 pub(super) fn build(inv: &Inventory, id: Uuid, st: &InventoryUi, prefs: &InventoryPreferences, facts: &Facts) -> Catalog {
-    let mut c = build_mode(inv, id, st, prefs, facts, false, false);
+    let mut c = build_mode(inv, id, st, prefs, facts, false);
     // Aurora's window: New labelled at the head of every menu, into the
     // row's folder (a folder's own, an item's parent); the Legacy-style
     // window keeps the Legacy Viewer's place for it
@@ -317,7 +286,7 @@ pub(super) fn build(inv: &Inventory, id: Uuid, st: &InventoryUi, prefs: &Invento
 /// the folder shown rather than on the folder itself
 /// (`explorer::kept_in_background`).
 pub(super) fn build_background(inv: &Inventory, folder: Uuid, st: &InventoryUi, prefs: &InventoryPreferences, facts: &Facts) -> Catalog {
-    let mut c = build_mode(inv, folder, st, prefs, facts, false, true);
+    let mut c = build_mode(inv, folder, st, prefs, facts, true);
     c.entries.retain(explorer::kept_in_background);
     // Recent, Worn and Favorites show no folder of their own: what acts on
     // one goes
@@ -329,68 +298,9 @@ pub(super) fn build_background(inv: &Inventory, folder: Uuid, st: &InventoryUi, 
     c
 }
 
-/// Reuse the native definitions, independent of inventory contents and selection.
-/// The cached metadata has no command bindings; attachment names stay live.
-pub(super) fn editing_entries(live: &[Entry], facts: &Facts) -> Vec<Entry> {
-    static ALL: aurora_i18n::Localized<Vec<Entry>> = aurora_i18n::Localized::new();
-    let mut entries = ALL
-        .get(|| {
-            build_mode(
-                &Inventory::default(),
-                Uuid::nil(),
-                &InventoryUi::default(),
-                &InventoryPreferences::default(),
-                &Facts::default(),
-                true,
-                false,
-            )
-            .entries
-        })
-        .clone();
-    for (point, hud, name) in &facts.points {
-        entries.push(Entry {
-            id: format!("attach:{point}"),
-            zone: children(if *hud { "attach-hud" } else { "attach-body" }),
-            label: if *hud { name.clone() } else { format!("{name} ({point})") },
-            icon: "man-filled".into(),
-            enabled: false,
-            checked: None,
-            kind: Kind::Action(usize::MAX),
-            slot: None,
-        });
-    }
-    for entry in &mut entries {
-        if let Some(current) = live.iter().find(|current| current.id == entry.id) {
-            entry.enabled = current.enabled;
-            entry.checked = current.checked;
-            if matches!(entry.kind, Kind::Action(_)) && matches!(current.kind, Kind::Action(_)) {
-                entry.kind = current.kind.clone();
-            }
-        }
-    }
-    for entry in live {
-        if !entries.iter().any(|known| known.id == entry.id) {
-            entries.push(entry.clone());
-        }
-    }
-    entries
-}
-
 #[allow(clippy::too_many_arguments)]
-fn build_mode(
-    inv: &Inventory,
-    id: Uuid,
-    st: &InventoryUi,
-    prefs: &InventoryPreferences,
-    facts: &Facts,
-    all: bool,
-    background: bool,
-) -> Catalog {
-    let mut c = Catalog {
-        editing: all,
-        ..Default::default()
-    };
-    c.entries.push(lock_entry());
+fn build_mode(inv: &Inventory, id: Uuid, st: &InventoryUi, prefs: &InventoryPreferences, facts: &Facts, background: bool) -> Catalog {
+    let mut c = Catalog::default();
     let folder = inv.folders.get(&id);
     let item = inv.items.get(&id);
     let target = rules::original(inv, id);
@@ -422,7 +332,7 @@ fn build_mode(
                 && to.is_some_and(|to| rules::destination(inv, to) && inv.folders.get(&to).is_some_and(|f| f.info.type_default != 16)));
     let new = c.group(
         "new",
-        "top",
+        TOP,
         "plus",
         aurora_i18n::tr!("inventory-menu-new"),
         can_create,
@@ -431,7 +341,7 @@ fn build_mode(
     );
     c.slot("new", 0);
     creation(&mut c, &new, to.unwrap_or_default(), can_create);
-    if trash_root && !all {
+    if trash_root {
         c.add(
             "empty-trash",
             TEXT,
@@ -450,13 +360,13 @@ fn build_mode(
         );
         c.divider("folder-navigation", TEXT);
         navigation(&mut c, inv, id, single);
-        extra::build(&mut c, inv, id, st, prefs, facts, all);
+        extra::build(&mut c, inv, id, st, prefs, facts);
         return c;
     }
     let copyable = clipboard::copy_allowed(inv, &ids);
     c.add(
         "copy",
-        "top",
+        TOP,
         "copy-filled",
         aurora_i18n::tr!("common-copy-2"),
         ready && copyable,
@@ -464,7 +374,7 @@ fn build_mode(
     );
     c.add(
         "cut",
-        "top",
+        TOP,
         "cut",
         aurora_i18n::tr!("common-cut"),
         // LLInvFVBridge::canMenuCut: removable too, RLVa's folder locks included
@@ -474,25 +384,25 @@ fn build_mode(
     let paste = ready && single && to.is_some_and(|to| clipboard::paste_allowed(inv, st, to, prefs, facts));
     c.add(
         "paste",
-        "top",
+        TOP,
         "clipboard-text-filled",
         aurora_i18n::tr!("common-paste"),
         paste,
         Command::Paste(to.unwrap_or_default(), false),
     );
-    if !trash || all {
+    if !trash {
         let favorites_ready = ready
             && ids
                 .iter()
                 .all(|id| rules::original(inv, *id).is_some_and(|target| !rules::library(inv, target) && target != inv.root));
         let changes: Vec<_> = [true, false]
             .into_iter()
-            .filter(|favorite| all || ids.iter().any(|id| rules::is_favorite(inv, *id) != *favorite))
+            .filter(|favorite| ids.iter().any(|id| rules::is_favorite(inv, *id) != *favorite))
             .collect();
         let favorite_zone = if changes.len() > 1 {
             c.group(
                 "favorite",
-                "top",
+                TOP,
                 "star-filled",
                 aurora_i18n::tr!("inventory-menu-favorites"),
                 favorites_ready,
@@ -500,10 +410,10 @@ fn build_mode(
                 false,
             )
         } else {
-            "top".into()
+            TOP.into()
         };
         for favorite in changes {
-            let key = if favorite_zone == "top" {
+            let key = if favorite_zone == TOP {
                 "favorite"
             } else if favorite {
                 "favorite-add"
@@ -528,10 +438,10 @@ fn build_mode(
             }
         }
     }
-    if trash && !all {
+    if trash {
         c.add(
             "favorite",
-            "top",
+            TOP,
             "star-filled",
             aurora_i18n::tr!("inventory-menu-favorites"),
             false,
@@ -541,18 +451,18 @@ fn build_mode(
     for (key, slot) in [("copy", 4), ("cut", 5), ("paste", 6), ("favorite", 7)] {
         c.slot(key, slot);
     }
-    if trash || all {
+    if trash {
         c.add(
             "restore",
             TEXT,
             "restore",
-            &restore_label(inv, &ids, c.editing),
+            &restore_label(inv, &ids),
             ready && movable,
             Command::Restore(ids.clone()),
         );
     }
-    if !trash || all {
-        if linked || all {
+    if !trash {
+        if linked {
             c.add(
                 "original",
                 TEXT,
@@ -562,21 +472,19 @@ fn build_mode(
                 Command::Original(target.unwrap_or(id)),
             );
         }
-        if folder.is_none() || all {
+        if folder.is_none() {
             let opens = !ids.is_empty()
                 && ids.iter().all(|id| {
                     rules::original(inv, *id)
                         .and_then(|id| inv.items.get(&id))
                         .is_some_and(|item| matches!(item.asset_type, 0 | 1 | 2 | 3 | 7 | 10 | 20 | 21 | 56 | 57))
                 });
-            if opens || !matches!(kind, 5 | 6 | 13) || all {
+            if opens || !matches!(kind, 5 | 6 | 13) {
                 c.add(
                     "open",
                     TEXT,
                     if kind == 3 { "location-filled" } else { "folder-open-filled" },
-                    if all {
-                        aurora_i18n::tr!("inventory-menu-editor-open")
-                    } else if kind == 3 {
+                    if kind == 3 {
                         aurora_i18n::tr!("common-teleport")
                     } else {
                         aurora_i18n::tr!("common-open")
@@ -589,8 +497,7 @@ fn build_mode(
                     },
                 );
             }
-            let placeholder = aurora_net::inventory::InvItem::default();
-            if let Some(landmark) = original.filter(|it| it.asset_type == 3).or_else(|| all.then_some(&placeholder)) {
+            if let Some(landmark) = original.filter(|it| it.asset_type == 3) {
                 c.invoke(
                     "about-landmark",
                     TEXT,
@@ -616,7 +523,7 @@ fn build_mode(
                     InvAction::ShowLandmarkOnMap(landmark.asset_id),
                 );
             }
-            if (kind == 6 && !worn) || all {
+            if kind == 6 && !worn {
                 c.invoke(
                     "rez-previous",
                     TEXT,
@@ -631,8 +538,8 @@ fn build_mode(
                     InvAction::Restore(target.unwrap_or(id)),
                 );
             }
-            if let Some(it) = original.or_else(|| all.then_some(&placeholder)) {
-                if kind == 20 || all {
+            if let Some(it) = original {
+                if kind == 20 {
                     c.invoke(
                         "play-world",
                         TEXT,
@@ -658,7 +565,7 @@ fn build_mode(
                         },
                     );
                 }
-                if kind == 1 || all {
+                if kind == 1 {
                     c.invoke(
                         "play-sound",
                         TEXT,
@@ -676,7 +583,7 @@ fn build_mode(
                         InvAction::TriggerSound(it.asset_id),
                     );
                 }
-                if kind == 56 || all {
+                if kind == 56 {
                     c.invoke(
                         "apply-environment",
                         TEXT,
@@ -696,15 +603,13 @@ fn build_mode(
                 }
             }
             let selected: Vec<_> = ids.iter().filter_map(|id| rules::original(inv, *id)).collect();
-            if kind == 21 || all {
+            if kind == 21 {
                 let active = selected.iter().all(|id| facts.active_gestures.contains(id));
                 c.invoke(
                     "gesture-active",
                     TEXT,
                     "check",
-                    if all {
-                        aurora_i18n::tr!("inventory-menu-editor-gesture")
-                    } else if active {
+                    if active {
                         aurora_i18n::tr!("gesture-deactivate")
                     } else {
                         aurora_i18n::tr!("gesture-activate")
@@ -721,7 +626,7 @@ fn build_mode(
                     InvAction::Gesture(crate::ui::gestures::Action::Play(target.unwrap_or(id))),
                 );
             }
-            if all || (single && original.is_some_and(|it| (matches!(it.asset_type, 5 | 13)) && facts.worn.contains(&it.id))) {
+            if single && original.is_some_and(|it| matches!(it.asset_type, 5 | 13) && facts.worn.contains(&it.id)) {
                 c.add(
                     "edit-worn",
                     TEXT,
@@ -732,13 +637,13 @@ fn build_mode(
                 );
             }
             // Resource types and unresolved links have no attachment controls.
-            if (target.is_some() && matches!(kind, 5 | 6 | 13)) || all {
+            if target.is_some() && matches!(kind, 5 | 6 | 13) {
                 item_attachments(&mut c, inv, target.unwrap_or(id), &selected, &ids, kind, ready, single, facts);
             }
         }
-        if folder.is_some() || all {
+        if folder.is_some() {
             let content = crate::world::appearance::wearable_contents(inv, id);
-            if !all && single && content.is_err() && !rules::library(inv, id) {
+            if single && content.is_err() && !rules::library(inv, id) {
                 c.prepare_outfit = Some(id);
             }
             let content = content.unwrap_or_default();
@@ -746,7 +651,7 @@ fn build_mode(
             // off each one, as LLFolderBridge::performAction runs
             // "removefromoutfit" (takeOffOutfit) on every selected folder.
             let several = several_folders(inv, &ids, st, facts);
-            if !content.is_empty() || c.prepare_outfit.is_some() || several.is_some() || all {
+            if !content.is_empty() || c.prepare_outfit.is_some() || several.is_some() {
                 let zone = c.group(
                     "attachments",
                     TEXT,
@@ -810,7 +715,7 @@ fn build_mode(
             }
         }
         c.divider("metadata", TEXT);
-        if folder.is_none() || all {
+        if folder.is_none() {
             c.add(
                 "properties",
                 TEXT,
@@ -824,7 +729,7 @@ fn build_mode(
                 },
             );
         }
-        if all || !single || folder.is_some() {
+        if !single || folder.is_some() {
             c.add(
                 "bulk-permissions",
                 TEXT,
@@ -851,27 +756,22 @@ fn build_mode(
             share,
             Command::Share(ids.clone()),
         );
-        let lockable: Vec<Uuid> = if all {
-            vec![id]
-        } else {
-            ids.iter()
-                .copied()
-                .filter(|fid| {
-                    inv.folders
-                        .get(fid)
-                        .is_some_and(|f| matches!(f.info.type_default, -1 | 47 | 54) && !f.library)
-                })
-                .collect()
-        };
-        if all || !lockable.is_empty() {
-            let all_locked = !lockable.is_empty() && lockable.iter().all(|fid| prefs.protected.contains(fid));
+        let lockable: Vec<Uuid> = ids
+            .iter()
+            .copied()
+            .filter(|fid| {
+                inv.folders
+                    .get(fid)
+                    .is_some_and(|f| matches!(f.info.type_default, -1 | 47 | 54) && !f.library)
+            })
+            .collect();
+        if !lockable.is_empty() {
+            let all_locked = lockable.iter().all(|fid| prefs.protected.contains(fid));
             c.add(
                 "protect-folder",
                 TEXT,
                 "lock-filled",
-                if all {
-                    aurora_i18n::tr!("inventory-menu-editor-protect")
-                } else if all_locked {
+                if all_locked {
                     aurora_i18n::tr!("ui-inventory-context-unlock")
                 } else {
                     aurora_i18n::tr!("ui-inventory-context-lock")
@@ -880,7 +780,7 @@ fn build_mode(
                 Command::Protect(lockable),
             );
         }
-        if prefs.folder_colors_enabled && (all || folder.is_some()) {
+        if prefs.folder_colors_enabled && folder.is_some() {
             let folders = super::folder_colors::folders(inv, &ids);
             c.add(
                 "folder-color",
@@ -909,8 +809,8 @@ fn build_mode(
         ready && movable,
         Command::Move(id),
     );
-    if !trash || all {
-        if folder.is_none() || all {
+    if !trash {
+        if folder.is_none() {
             c.add(
                 "default-folder",
                 &organize,
@@ -928,7 +828,7 @@ fn build_mode(
             ready && movable,
             Command::Group(ids.clone()),
         );
-        if folder.is_some() || all {
+        if folder.is_some() {
             c.add(
                 "ungroup",
                 &organize,
@@ -957,7 +857,7 @@ fn build_mode(
         paste_links,
         Command::Paste(to.unwrap_or_default(), true),
     );
-    if !linked || all {
+    if !linked {
         c.add(
             "find-links",
             &organize,
@@ -967,7 +867,7 @@ fn build_mode(
             Command::Links(id),
         );
     }
-    if item.is_some() || all {
+    if item.is_some() {
         c.add(
             "replace-links",
             &organize,
@@ -977,22 +877,18 @@ fn build_mode(
             Command::Replace(target.unwrap_or(id)),
         );
     }
-    let placeholder = aurora_net::inventory::InvItem::default();
-    if let Some(it) = item
-        .filter(|it| !trash && super::context::exposes_asset_uuid(it.asset_type))
-        .or_else(|| all.then_some(&placeholder))
-    {
+    if let Some(it) = item.filter(|it| !trash && super::context::exposes_asset_uuid(it.asset_type)) {
         let asset = super::context::copyable_asset_uuid(inv, it, facts.god);
         c.add(
             "asset-uuid",
-            &organize,
+            TEXT,
             "copy-filled",
             aurora_i18n::tr!("ui-inventory-context-copy-object-uuid"),
             single && asset.is_some(),
             Command::Asset(asset.unwrap_or_default()),
         );
     }
-    if !trash || all {
+    if !trash {
         c.divider("marketplace", &organize);
         for (copy, key, label) in [
             (
@@ -1015,7 +911,7 @@ fn build_mode(
                 Command::Marketplace(ids.clone(), copy),
             );
         }
-        if folder.is_some() || all {
+        if folder.is_some() {
             c.divider("uploads", &organize);
             let upload = c.group(
                 "upload-folder",
@@ -1049,21 +945,20 @@ fn build_mode(
                 }
             }
         }
-        c.divider("image", TEXT);
         c.add(
             "image",
-            TEXT,
+            &organize,
             "photo-filled",
             aurora_i18n::tr!("common-image-2"),
             ready && single && writable && !linked,
             Command::Image(id),
         );
     }
-    if folder.is_some() || all {
+    if folder.is_some() {
         c.divider("folder-navigation", TEXT);
         navigation(&mut c, inv, id, single);
     }
-    if trash || all {
+    if trash {
         c.divider("purge", TEXT);
         c.add(
             "purge",
@@ -1074,17 +969,7 @@ fn build_mode(
             Command::Delete(ids.clone(), true),
         );
     }
-    if all {
-        c.add(
-            "empty-trash",
-            TEXT,
-            "trash-filled",
-            aurora_i18n::tr!("common-empty-trash"),
-            false,
-            Command::Empty(id),
-        );
-    }
-    if !trash || all {
+    if !trash {
         // LLInvFVBridge::canMenuDelete (isItemRemovable(false)): Delete
         // stays enabled on a worn selection, and asks to take it off first
         // ("DeleteWornItems", `confirm_or_run`). No row of its own, as in
@@ -1092,7 +977,7 @@ fn build_mode(
         let detach = ready && super::delete::detach_allowed(inv, &ids, prefs, facts);
         c.add(
             "delete",
-            "bottom",
+            BOTTOM,
             "trash-filled",
             aurora_i18n::tr!("common-delete"),
             ready && (super::delete::allowed(inv, &ids, prefs, facts) || detach),
@@ -1100,11 +985,9 @@ fn build_mode(
         );
         c.slot("delete", 7);
     }
-    extra::build(&mut c, inv, id, st, prefs, facts, all);
-    explorer::build(&mut c, inv, id, st, prefs, all, background);
-    if !all {
-        super::listings::restrict(&mut c, inv, id);
-    }
+    extra::build(&mut c, inv, id, st, prefs, facts);
+    explorer::build(&mut c, inv, id, st, prefs, background);
+    super::listings::restrict(&mut c, inv, id);
     c
 }
 
@@ -1230,7 +1113,7 @@ fn item_attachments(
 ) {
     let objects = !selected.is_empty() && selected.iter().all(|id| inv.items.get(id).is_some_and(|it| it.asset_type == 6));
     let worn_objects = objects && selected.iter().all(|id| facts.worn.contains(id));
-    if worn_objects || c.editing {
+    if worn_objects {
         c.add(
             "touch-worn",
             TEXT,
@@ -1278,7 +1161,7 @@ fn item_attachments(
             if replace { wear.replace } else { wear.add }
         })
     };
-    if !worn_objects || c.editing {
+    if !worn_objects {
         c.invoke(
             "wear",
             &zone,
@@ -1303,7 +1186,7 @@ fn item_attachments(
                 point: 0,
             }),
         );
-        if kind == 6 || c.editing {
+        if kind == 6 {
             for hud in [false, true] {
                 let attach = c.group(
                     if hud { "attach-hud" } else { "attach-body" },
@@ -1336,7 +1219,7 @@ fn item_attachments(
             }
         }
     }
-    if selected.iter().any(|id| facts.worn.contains(id)) || c.editing {
+    if selected.iter().any(|id| facts.worn.contains(id)) {
         let worn: Vec<(Uuid, i32)> = selected
             .iter()
             .filter(|id| facts.worn.contains(id))
@@ -1350,11 +1233,7 @@ fn item_attachments(
             "detach",
             &zone,
             "circle-x-filled",
-            if c.editing {
-                aurora_i18n::tr!("inventory-menu-editor-detach")
-            } else {
-                take_off_label(&worn)
-            },
+            take_off_label(&worn),
             ready && !facts.appearance_busy && items.is_some(),
             InvAction::Appearance(Wear::RemoveItems(items.unwrap_or_default())),
         );
@@ -1372,13 +1251,13 @@ fn restore_folder(inv: &Inventory, id: Uuid) -> Option<Uuid> {
 /// "Restore to “Clothes”" when every entry came from one folder still
 /// there, "Restore to their folders" when some came from others, the Legacy
 /// Viewer's "Restore" when none is known.
-fn restore_label(inv: &Inventory, ids: &[Uuid], editing: bool) -> String {
+fn restore_label(inv: &Inventory, ids: &[Uuid]) -> String {
     let origins: Vec<Option<Uuid>> = ids.iter().map(|id| inv.trash_origins.origin(inv, *id)).collect();
     match origins.first() {
-        Some(Some(first)) if !editing && origins.iter().all(|o| *o == Some(*first)) => {
+        Some(Some(first)) if origins.iter().all(|o| *o == Some(*first)) => {
             aurora_i18n::tr!("inventory-restore-to", folder = rules::name(inv, *first))
         }
-        _ if !editing && origins.iter().any(Option::is_some) => aurora_i18n::tr!("inventory-restore-to-origins").to_owned(),
+        _ if origins.iter().any(Option::is_some) => aurora_i18n::tr!("inventory-restore-to-origins").to_owned(),
         _ => aurora_i18n::tr!("ui-inventory-context-restore-object").to_owned(),
     }
 }
@@ -1868,7 +1747,7 @@ mod tests {
         );
     }
     #[test]
-    fn incomplete_folder_menus_keep_native_descendant_preparation_out_of_the_inert_catalogue() {
+    fn incomplete_folder_menus_prepare_their_descendants() {
         let mut inv = inventory();
         let folder = Uuid::from_u128(8000);
         let child = Uuid::from_u128(8001);
@@ -1876,11 +1755,6 @@ mod tests {
         let prefs = InventoryPreferences::default();
         let state = InventoryUi::default();
         assert_eq!(build(&inv, folder, &state, &prefs, &facts()).prepare_outfit, Some(folder));
-        assert!(
-            build_mode(&inv, folder, &state, &prefs, &facts(), true, false)
-                .prepare_outfit
-                .is_none()
-        );
         let mut multi = InventoryUi::default();
         multi.selection.extend([folder, Uuid::from_u128(8100)]);
         assert!(build(&inv, folder, &multi, &prefs, &facts()).prepare_outfit.is_none());
@@ -1893,121 +1767,6 @@ mod tests {
         assert!(build(&inv, folder, &state, &prefs, &facts()).prepare_outfit.is_none());
     }
 
-    #[test]
-    fn complete_editor_metadata_is_inert_unique_and_covers_native_types_and_selection_states() {
-        let mut inv = inventory();
-        for (number, kind, flags) in [(8300, 3, 0), (8301, 2, 0), (8302, 13, 15)] {
-            let mut item = inv.items[&Uuid::from_u128(8103)].clone();
-            item.id = Uuid::from_u128(number);
-            item.asset_type = kind;
-            item.flags = flags;
-            inv.add_items(vec![item]);
-        }
-        let prefs = InventoryPreferences::default();
-        let metadata = build_mode(
-            &Inventory::default(),
-            Uuid::nil(),
-            &InventoryUi::default(),
-            &prefs,
-            &Facts::default(),
-            true,
-            false,
-        );
-        assert!(metadata.commands.is_empty());
-        assert!(
-            metadata
-                .entries
-                .iter()
-                .all(|e| !matches!(e.kind, Kind::Action(i) if i != usize::MAX))
-        );
-        let all = editing_entries(&[], &facts());
-        let ids: BTreeSet<_> = all.iter().map(|e| e.id.as_str()).collect();
-        assert_eq!(ids.len(), all.len());
-        for id in [
-            "play-local",
-            "play-sound",
-            "apply-environment",
-            "apply-save-parcel",
-            "gesture-active",
-            "about-landmark",
-            "copy-landmark-slurl",
-            "show-landmark-on-map",
-            "detach",
-            "attach:1",
-            "attach:31",
-            "replace-outfit",
-            "upload:4",
-            "restore",
-            "purge",
-            "empty-trash",
-            "favorite-add",
-            "favorite-remove",
-        ] {
-            assert!(ids.contains(id), "missing editor option {id}");
-        }
-        let targets: Vec<_> = inv.items.keys().chain(inv.folders.keys()).copied().collect();
-        for worn in [false, true] {
-            let mut live_facts = facts();
-            if worn {
-                live_facts.worn.extend(inv.items.keys().copied());
-                live_facts.active_gestures.extend(inv.items.keys().copied());
-            }
-            for &target in &targets {
-                for multi in [false, true] {
-                    let mut st = InventoryUi::default();
-                    if multi {
-                        st.selection.extend([target, Uuid::from_u128(8100)]);
-                    }
-                    let live = build(&inv, target, &st, &prefs, &live_facts);
-                    for entry in &live.entries {
-                        assert!(
-                            ids.contains(entry.id.as_str()),
-                            "missing {} for {target}, worn={worn}, multi={multi}",
-                            entry.id
-                        );
-                    }
-                }
-            }
-        }
-    }
-    #[test]
-    fn unavailable_editor_options_keep_shared_placements_and_only_live_commands_get_bindings() {
-        use super::super::menu_layout::{HIDDEN, Layout};
-        let inv = inventory();
-        let st = InventoryUi::default();
-        let facts = facts();
-        let prefs = InventoryPreferences::default();
-        let texture = build(&inv, Uuid::from_u128(8104), &st, &prefs, &facts);
-        let editing = editing_entries(&texture.entries, &facts);
-        let disabled = editing.iter().find(|e| e.id == "play-local").unwrap();
-        assert!(!disabled.enabled && matches!(disabled.kind, Kind::Action(usize::MAX)));
-        for current in texture.entries.iter().filter(|e| matches!(e.kind, Kind::Action(_))) {
-            let editor = editing.iter().find(|e| e.id == current.id).unwrap();
-            // Favorite has both Add and Remove children in the complete editor.
-            if current.id != "favorite" {
-                assert!(matches!((&current.kind, &editor.kind), (Kind::Action(a), Kind::Action(b)) if a == b));
-            }
-        }
-        let mut layout = Layout::default();
-        assert!(layout.move_entry(&editing, "play-local", "top", None, Some(2)));
-        assert!(layout.move_entry(&editing, "detach", HIDDEN, None, None));
-        let saved = serde_json::to_string(&layout).unwrap();
-        let layout: Layout = serde_json::from_str(&saved).unwrap();
-        assert!(
-            !layout
-                .resolve(&texture.entries)
-                .values()
-                .flatten()
-                .any(|e| e.id == "play-local" || e.id == "detach")
-        );
-        let animation = build(&inv, Uuid::from_u128(8101), &st, &prefs, &facts);
-        let resolved = layout.resolve(&animation.entries);
-        assert_eq!(layout.icon_slots("top", &resolved["top"])[2].as_deref(), Some("play-local"));
-        let mut worn = facts;
-        worn.worn.insert(Uuid::from_u128(8100));
-        let object = build(&inv, Uuid::from_u128(8100), &st, &prefs, &worn);
-        assert!(layout.resolve(&object.entries)[HIDDEN].iter().any(|e| e.id == "detach"));
-    }
     #[test]
     fn every_type_has_consistent_icon_cells_but_only_wearables_have_attachment_controls() {
         let inv = inventory();
@@ -2032,19 +1791,10 @@ mod tests {
             let c = build(&inv, Uuid::from_u128(number), &st, &prefs, &facts);
             assert_eq!(c.entries.iter().any(|e| e.id == "attachments"), attaches, "{number}");
             assert_eq!(c.entries.iter().any(|e| e.id == "attach-hud"), points, "{number}");
-            for (id, slot) in [
-                ("new", 0),
-                ("copy", 4),
-                ("cut", 5),
-                ("paste", 6),
-                ("favorite", 7),
-                (LOCK, 0),
-                ("delete", 7),
-            ] {
+            for (id, slot) in [("new", 0), ("copy", 4), ("cut", 5), ("paste", 6), ("favorite", 7), ("delete", 7)] {
                 assert_eq!(c.entries.iter().find(|e| e.id == id).unwrap().slot, Some(slot), "{number}: {id}");
             }
-            assert_eq!(c.entries.iter().find(|e| e.id == LOCK).unwrap().zone, "bottom");
-            assert_eq!(c.entries.iter().find(|e| e.id == "delete").unwrap().zone, "bottom");
+            assert_eq!(c.entries.iter().find(|e| e.id == "delete").unwrap().zone, BOTTOM);
             let cids: BTreeSet<_> = c.entries.iter().map(|e| e.id.as_str()).collect();
             assert_eq!(cids.len(), c.entries.len(), "duplicate identity {number}");
         }
@@ -2092,7 +1842,7 @@ mod tests {
         }
     }
     #[test]
-    fn creation_on_an_item_uses_its_actual_parent_and_library_commands_remain_disabled_after_moving() {
+    fn creation_on_an_item_uses_its_actual_parent_and_is_disabled_in_the_library() {
         let mut inv = inventory();
         let id = Uuid::from_u128(8104);
         let parent = inv.items[&id].parent;
@@ -2107,15 +1857,6 @@ mod tests {
         let c = build(&inv, id, &InventoryUi::default(), &InventoryPreferences::default(), &facts());
         let new = c.entries.iter().find(|e| e.id == "new-folder").unwrap();
         assert!(!new.enabled);
-        let mut layout = super::super::menu_layout::Layout::default();
-        layout.move_entry(&c.entries, "new-folder", TEXT, None, None);
-        assert!(
-            !layout.resolve(&c.entries)[TEXT]
-                .iter()
-                .find(|e| e.id == "new-folder")
-                .unwrap()
-                .enabled
-        );
     }
     /// #4735: LLFolderBridge::addOpenFolderMenuOptions offers "Open" in a
     /// single folder list only (the Legacy-style window of "Open in a new
@@ -2195,51 +1936,8 @@ mod tests {
                 "open-window"
             ]
         );
-        assert!(c.entries.iter().filter(|e| e.zone == "top").all(|e| e.id == "new" && !e.enabled));
-        assert_eq!(
-            c.entries
-                .iter()
-                .filter(|e| e.zone == "bottom")
-                .map(|e| e.id.as_str())
-                .collect::<Vec<_>>(),
-            [LOCK]
-        );
-    }
-    #[test]
-    fn all_item_types_share_one_layout_while_live_commands_stay_specific_and_settings_survive_reload() {
-        let mut inv = inventory();
-        let texture = Uuid::from_u128(8104);
-        let mut photo = inv.items[&texture].clone();
-        photo.id = Uuid::new_v4();
-        photo.inv_type = 15;
-        let photo_id = photo.id;
-        inv.add_items(vec![photo]);
-        assert_eq!(scope(&inv, texture), "shared");
-        assert_eq!(scope(&inv, photo_id), "shared");
-        assert_eq!(scope(&inv, Uuid::from_u128(8000)), "shared");
-        assert_eq!(scope(&inv, inv.lib_root), "shared");
-        let mut link = inv.items[&texture].clone();
-        link.id = Uuid::new_v4();
-        link.asset_type = 24;
-        link.asset_id = Uuid::nil();
-        let link_id = link.id;
-        inv.add_items(vec![link]);
-        assert_eq!(scope(&inv, link_id), "shared");
-        assert!(
-            !build(&inv, link_id, &InventoryUi::default(), &InventoryPreferences::default(), &facts())
-                .entries
-                .iter()
-                .any(|e| e.id == "attachments")
-        );
-        let mut settings = crate::settings::Settings::default();
-        let profile = settings.inventory.context_menus.profiles.entry("shared".into()).or_default();
-        profile.locked = true;
-        profile.open.insert("organize".into(), true);
-        profile.layout.create_group(&[], "Shared tools", Direction::Horizontal, None);
-        let saved = serde_json::to_string(&settings).unwrap();
-        let reopened: crate::settings::Settings = serde_json::from_str(&saved).unwrap();
-        assert_eq!(reopened.inventory.context_menus, settings.inventory.context_menus);
-        assert!(!reopened.inventory.context_menus.profiles.contains_key("type:photo"));
+        assert!(c.entries.iter().filter(|e| e.zone == TOP).all(|e| e.id == "new" && !e.enabled));
+        assert!(!c.entries.iter().any(|e| e.zone == BOTTOM));
     }
 
     fn lockable_folder(id: Uuid, parent: Uuid) -> crate::world::inventory::Folder {

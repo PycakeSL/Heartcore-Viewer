@@ -186,6 +186,6 @@ pub(super) fn notecards(inv: &Inventory, folder: Uuid) -> impl Iterator<Item = &
 // llpreview.cpp, llpreviewnotecard.cpp). Reuse COPY/MODIFY and Library checks;
 // no elevated god permissions, and only a live item in the dedicated folder.
 pub(super) fn replaceable(inv: &Inventory, item: Uuid, parent: Uuid, asset: Uuid) -> bool {
-    super::context_notecards::available(inv, item).is_some_and(|item| item.parent == parent && item.asset_id == asset)
+    super::notecard_picker::available(inv, item).is_some_and(|item| item.parent == parent && item.asset_id == asset)
         && crate::world::inventory::preview::can_edit(inv, item, 0)
 }

@@ -1012,10 +1012,6 @@ pub struct Settings {
     /// zoom (`ui::bar_scale`). Aurora's own: Firestorm scales its toolbars
     /// with the rest. Version 49 gives it the scale a file had.
     pub bar_scale: f32,
-    /// Firestorm UsePieMenu. Keep Aurora's existing list menu by default.
-    pub use_pie_menu: bool,
-    /// Independent arrangements for land, objects, avatars, attachments and HUDs.
-    pub world_context_menus: crate::ui::context::Preferences,
     pub particle_filters: crate::world::particle_filters::ParticleFilters,
     /// Windows snap to each other and to the edges while they are moved or
     /// resized (Firestorm SnapEnabled, on).
@@ -1386,10 +1382,6 @@ pub struct Settings {
     pub console_opacity: f32,
     /// Opacity of the mini-map's background (FSMiniMapOpacity, 0.66).
     pub minimap_opacity: f32,
-    /// The pie menu takes `pie_opacity` (OverridePieColors, off).
-    pub pie_opacity_override: bool,
-    /// Opacity of the pie menu when overridden (PieMenuOpacity, 0.85).
-    pub pie_opacity: f32,
     /// The entry of a conversation that receives a message while another
     /// is shown flashes in violet, then stays tinted until read
     /// (FSFloaterIMContainer::startFlashingTab, FlashCount / FlashPeriod;
@@ -2890,8 +2882,6 @@ impl Default for Settings {
             pbr_enabled: true,
             ui_scale: 1.0,
             bar_scale: 1.0,
-            use_pie_menu: false,
-            world_context_menus: Default::default(),
             particle_filters: Default::default(),
             snap_windows: true,
             windows_stop_left: false,
@@ -3028,8 +3018,6 @@ impl Default for Settings {
             menu_opacity: 1.0,
             console_opacity: crate::ui::surface_opacity::CONSOLE,
             minimap_opacity: crate::ui::surface_opacity::MINIMAP,
-            pie_opacity_override: false,
-            pie_opacity: crate::ui::surface_opacity::PIE,
             flash_unread_conversations: true,
             conversation_unread_mark: UnreadMark::Tick,
             chat_latest_button: true,
@@ -3790,9 +3778,6 @@ impl Settings {
         {
             self.graphics_saved_active = None;
         }
-        for profile in self.world_context_menus.profiles.values_mut() {
-            profile.locked = true;
-        }
         self.grids.retain_mut(|grid| grid.validate().is_ok());
         if let Some(on) = self.former_chat_timestamps.take() {
             self.chat_timestamps_nearby = on;
@@ -4445,7 +4430,6 @@ impl Settings {
         for (opacity, default) in [
             (&mut self.console_opacity, crate::ui::surface_opacity::CONSOLE),
             (&mut self.minimap_opacity, crate::ui::surface_opacity::MINIMAP),
-            (&mut self.pie_opacity, crate::ui::surface_opacity::PIE),
         ] {
             *opacity = if opacity.is_finite() { opacity.clamp(0.0, 1.0) } else { default };
         }
@@ -7210,21 +7194,6 @@ mod tests {
             let saved = serde_json::to_vec(&original).expect("serialize synthetic contacts preference");
             let loaded: Settings = serde_json::from_slice(&saved).expect("reload synthetic contacts preference");
             assert_eq!(loaded.sanitized().show_contacts_tab, show_contacts_tab);
-        }
-    }
-
-    #[test]
-    fn context_menu_style_defaults_to_list_and_survives_reload() {
-        let old: Settings = serde_json::from_str("{}").expect("synthetic old settings");
-        assert!(!old.use_pie_menu);
-        for use_pie_menu in [false, true] {
-            let original = Settings {
-                use_pie_menu,
-                ..Settings::default()
-            };
-            let saved = serde_json::to_vec(&original).expect("serialize synthetic menu settings");
-            let loaded: Settings = serde_json::from_slice(&saved).expect("reload synthetic menu settings");
-            assert_eq!(loaded.sanitized().use_pie_menu, use_pie_menu);
         }
     }
 

@@ -291,8 +291,6 @@ impl App {
                             own: false,
                             attachment: (mode == "hat").then_some(hat),
                         },
-                        pie_path: Vec::new(),
-                        pie_input_frame: None,
                     });
                 }
             }

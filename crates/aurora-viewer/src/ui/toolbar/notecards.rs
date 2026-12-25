@@ -24,7 +24,7 @@ use super::{
 use crate::{
     theme::Palette,
     ui::{
-        inventory::context_notecards::{self, picker::Picker},
+        inventory::notecard_picker::{self, Picker},
         skin::Layout,
         widgets,
     },
@@ -265,12 +265,7 @@ impl State {
         self.name = aurora_i18n::tr!("toolbar-notecard-name").into();
         self.filter.clear();
         self.selected = None;
-        self.picker = Picker::with_id("toolbar_interface_notecard_picker").labelled(|| {
-            (
-                aurora_i18n::tr!("toolbar-import-notecard"),
-                aurora_i18n::tr!("toolbar-import-notecard-confirm"),
-            )
-        });
+        self.picker = Picker::default();
         self.message = None;
         self.dismissed = false;
         log::debug!("toolbar interface dialog opened: {dialog:?}");
@@ -479,7 +474,7 @@ impl State {
         if self.busy() || !inv.can_preview(7) {
             return None;
         }
-        let Some(item) = context_notecards::available(inv, item).cloned() else {
+        let Some(item) = notecard_picker::available(inv, item).cloned() else {
             self.notify(aurora_i18n::tr!("toolbar-notecard-unavailable").into());
             return None;
         };
@@ -505,7 +500,7 @@ impl State {
             return false;
         }
         let Some(pending) = self.importing.take() else { return false };
-        let available = context_notecards::available(inv, item).filter(|item| item.asset_id == pending.asset);
+        let available = notecard_picker::available(inv, item).filter(|item| item.asset_id == pending.asset);
         let added = match available {
             Some(card) if inv.can_preview(7) && asset == pending.asset => result.as_ref().map_err(Clone::clone).and_then(|bytes| {
                 if bytes.len() > MAX_TEXT_BYTES + 4096 {
@@ -1409,7 +1404,7 @@ mod tests {
         let row = rect(&ctx, ("menu_note_row", item.id));
         assert_eq!(
             ctx.layer_id_at(row).map(|layer| layer.id),
-            Some(egui::Id::unique("toolbar_interface_notecard_picker")),
+            Some(egui::Id::unique(notecard_picker::ID)),
             "the inventory chooser opens above the interface editor"
         );
         for pressed in [true, false] {

@@ -9,10 +9,6 @@
 //     originally LGPL 2.1 only
 //     with changes by Hecklezz (FS:TJ, Conversations opacity) and Ansariel
 //     Hiller (FS:Ansariel, mini-map opacity)
-//   newview/piemenu.cpp, newview/piemenu.h
-//     Copyright (C) 2010, Linden Research, Inc.
-//     Copyright (C) 2011, Zi Ree @ Second Life
-//     originally LGPL 2.1 only
 // Firestorm's changes to these sources: Copyright (C) The Phoenix Firestorm
 // Project, Inc. Translated to Rust and modified by the Aurora Viewer
 // contributors from October 2026 on (dates in the Git history). LGPL 2.1 code
@@ -36,9 +32,8 @@
 //! The other surfaces over the world have their own: FSMenuBackgroundAlpha
 //! (LLMenuGL::draw), ConsoleBackgroundOpacity (LLConsole::draw, 0.5 there;
 //! here 0.75, what Aurora's chat cards always had), ChatBubbleOpacity
-//! (LLHUDNameTag: the name tags too), FSMiniMapOpacity
-//! (LLFloaterMap::getCurrentTransparency), OverridePieColors and
-//! PieMenuOpacity (PieMenu::draw).
+//! (LLHUDNameTag: the name tags too) and FSMiniMapOpacity
+//! (LLFloaterMap::getCurrentTransparency).
 //!
 //! The surfaces are told by their colour (`fade_after`) rather than one by
 //! one: every window and bar draws its panes, fields and buttons in the
@@ -62,8 +57,6 @@ const FOCUS_FADE: f32 = 0.15;
 pub const CONSOLE: f32 = 0.75;
 pub const NAME_TAGS: f32 = 0.5;
 pub const MINIMAP: f32 = 0.66;
-/// PieMenuOpacity's default.
-pub const PIE: f32 = 0.85;
 
 /// The sliders, each 0 (only the text and pictures) to 1 (the skin's).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -78,8 +71,6 @@ pub struct Opacity {
     pub console: f32,
     pub name_tags: f32,
     pub minimap: f32,
-    /// The pie menu's own opacity (None: the skin's).
-    pub pie: Option<f32>,
 }
 
 impl Opacity {
@@ -93,7 +84,6 @@ impl Opacity {
         console: CONSOLE,
         name_tags: NAME_TAGS,
         minimap: MINIMAP,
-        pie: None,
     };
 }
 
@@ -159,10 +149,6 @@ pub fn name_tags() -> f32 {
 
 pub fn minimap() -> f32 {
     current().minimap
-}
-
-pub fn pie() -> Option<f32> {
-    current().pie
 }
 
 /// A surface whose slider has `base` for its usual look, at `opacity`: what

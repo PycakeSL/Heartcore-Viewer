@@ -243,7 +243,6 @@ impl App {
                 self.set_owner_sound_block(owner, 1, true);
                 self.set_owner_sound_block(owner, 4, true);
             }
-            self.settings.use_pie_menu = mode.ends_with("-pie");
             self.context_menu = Some(ui::context::ContextMenu {
                 pos: egui::pos2(40.0, 60.0),
                 point: self.world.agent.position,
@@ -252,8 +251,6 @@ impl App {
                     own: false,
                     attachment: None,
                 },
-                pie_path: Vec::new(),
-                pie_input_frame: None,
             });
         }
     }

@@ -647,8 +647,6 @@ impl App {
                     own: false,
                     attachment: None,
                 },
-                pie_path: Vec::new(),
-                pie_input_frame: None,
             });
         }
         if frame == 1500

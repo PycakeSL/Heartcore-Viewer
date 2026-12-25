@@ -80,8 +80,6 @@ pub(crate) use clipboard::{
 };
 mod context;
 mod context_catalog;
-pub(crate) mod context_customize;
-pub(crate) mod context_notecards;
 mod controls;
 pub(crate) use controls::recent_period;
 pub(crate) mod default_permissions;
@@ -90,7 +88,9 @@ pub use delete::DeleteRequest;
 pub(crate) use delete::DeleteSelection;
 pub(crate) use delete::request_from_window as delete_from_window;
 pub(crate) use delete::{allowed as delete_allowed, confirm_or_run_from_places as delete_confirm_or_run_from_places};
-pub(crate) mod menu_layout;
+mod menu_layout;
+mod menu_rows;
+pub(crate) mod notecard_picker;
 pub use delete::demo_events as delete_demo_events;
 mod dialogs;
 mod document;
@@ -249,11 +249,6 @@ pub fn show_document(
 
 pub enum InvAction {
     DefaultPermissions,
-    ExportMenuNotecard {
-        name: String,
-        text: String,
-    },
-    LoadMenuNotecard(Uuid),
     TakeTask(Box<crate::build::task_inventory::TransferRequest>),
     TeleportLandmark(Uuid),
     /// "About Landmark" (LLLandmarkBridge "about"): its profile, as
@@ -996,8 +991,7 @@ pub struct InventoryUi {
     /// for every pane (`Facts::pane_texts`).
     pub pane_texts: std::sync::Arc<std::collections::HashMap<PaneKey, PaneText>>,
     bulk_permissions: bulk_permissions::State,
-    menu_editor: context_customize::State,
-    menu_notecards: context_notecards::State,
+    menu: menu_rows::State,
     /// Library wearables being copied to be worn: copy request → replace.
     pub wear_copies: std::collections::HashMap<Uuid, (Uuid, usize)>,
     pub wear_copy_groups: std::collections::HashMap<Uuid, WearCopyGroup>,
@@ -4316,7 +4310,7 @@ pub fn show(
             w.open = false;
             // what it was deleting went with its folder
             w.state.detach_delete = None;
-            w.state.menu_editor.finish_inventory_frame(ctx, &mut prefs.context_menus);
+            w.state.menu.finish_frame(ctx);
             continue;
         }
         w.state.ui_id = w.id;
@@ -4506,7 +4500,7 @@ pub fn show(
         st.consume_clipboard |= w.state.consume_clipboard;
         w.state.consume_clipboard = false;
         if !w.hosted() {
-            w.state.menu_editor.finish_inventory_frame(ctx, &mut prefs.context_menus);
+            w.state.menu.finish_frame(ctx);
         }
         remember_recent_filters(&mut w.state, prefs);
         if actions.len() > first_action {
@@ -4546,9 +4540,8 @@ pub fn show(
             st.demo_menu = None;
         }
     }
-    st.menu_editor.finish_inventory_frame(ctx, &mut prefs.context_menus);
+    st.menu.finish_frame(ctx);
     remember_recent_filters(st, prefs);
-    context_notecards::show(ctx, p, &mut world.inventory, st, prefs, &mut actions);
     picker_menu::lend(ctx, st, prefs, appearance_busy);
     actions
 }

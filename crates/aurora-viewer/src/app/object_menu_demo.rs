@@ -78,39 +78,23 @@ impl App {
                     && let Some(cursor) = self.build.cam.project_px(pos + Vec3::Z * lift)
                 {
                     self.cursor_pos = cursor;
-                    if !mode.starts_with("customize-") {
-                        self.open_context_menu();
-                    }
+                    self.open_context_menu();
                 }
             }
             740 => {
-                if mode.starts_with("customize-") || matches!(mode, "avatar-menu" | "attachment-menu") {
+                if matches!(mode, "avatar-menu" | "attachment-menu") {
                     let resident = crate::demo::DEMO_NOVA;
                     let target = match mode {
-                        "customize-land" => Some(ui::context::Target::Ground),
-                        "customize-self" => Some(ui::context::Target::Avatar {
-                            id: self.world.agent_id,
-                            own: true,
-                            attachment: None,
-                        }),
-                        "customize-avatar" | "avatar-menu" => Some(ui::context::Target::Avatar {
+                        "avatar-menu" => Some(ui::context::Target::Avatar {
                             id: resident,
                             own: false,
                             attachment: None,
                         }),
-                        "customize-other-attachment" | "attachment-menu" => id_of(self, BELL).map(|object| ui::context::Target::Avatar {
+                        "attachment-menu" => id_of(self, BELL).map(|object| ui::context::Target::Avatar {
                             id: resident,
                             own: false,
                             attachment: Some(object),
                         }),
-                        "customize-hud" => {
-                            self.world
-                                .objects
-                                .index_of(&key(crate::demo::hud::FIRST))
-                                .map(|_| ui::context::Target::Attachment {
-                                    key: key(crate::demo::hud::FIRST),
-                                })
-                        }
                         _ => None,
                     };
                     if let Some(target) = target {
@@ -118,14 +102,11 @@ impl App {
                             pos: egui::pos2(400.0, 140.0),
                             point: self.world.agent.position,
                             target,
-                            pie_path: Vec::new(),
-                            pie_input_frame: None,
                         });
                     }
                 }
                 let bell = id_of(self, BELL);
                 let action = match mode {
-                    mode if mode.starts_with("customize") => self.context_menu.clone().map(|m| CtxAction::CustomizeMenu(Box::new(m))),
                     "pbr" => bell.map(CtxAction::EditPbr),
                     "profile-hud" => id_of(self, crate::demo::hud::FIRST).map(CtxAction::ObjectProfile),
                     mode if mode.starts_with("profile") => bell.map(CtxAction::ObjectProfile),
@@ -163,11 +144,6 @@ impl App {
                         sale_type: 2,
                         price: 25,
                     }));
-                }
-                if matches!(mode, "menu-export" | "menu-load") {
-                    self.context_menu = None;
-                    crate::world::inventory::demo::seed(&mut self.world.inventory, self.world.agent_id);
-                    self.context_customization.demo_notecard(mode == "menu-load");
                 }
                 // the question answered yes, without touching the saved
                 // "ignore" choices

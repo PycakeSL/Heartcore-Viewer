@@ -45,14 +45,6 @@ pub(super) struct Entry {
     pub kind: Kind,
 }
 
-impl Entry {
-    /// Checkable settings are applied live; keep their menu and submenu open
-    /// for another change (human preference over the Legacy default).
-    pub(super) fn keeps_open(&self) -> bool {
-        self.checked.is_some() || matches!(self.kind, Kind::Action(CtxAction::CustomizeMenu(_)))
-    }
-}
-
 #[derive(Clone)]
 pub(super) enum Kind {
     Action(CtxAction),
@@ -165,7 +157,9 @@ pub(super) fn world_menu(target: &Target, f: &Facts, point: Vec3) -> Vec<Entry> 
     entries.0
 }
 
-#[cfg(test)]
+/// The rows of a list menu. Checkable settings are applied live and keep the
+/// menu and its submenus open for another change (human preference over the
+/// Legacy default).
 pub(super) fn draw_list(ui: &mut egui::Ui, p: &crate::theme::Palette, entries: &[Entry]) {
     use super::menu;
     for entry in entries {

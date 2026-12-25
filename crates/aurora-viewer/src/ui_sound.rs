@@ -79,8 +79,6 @@ pub enum UiSound {
     ObjectRezIn,
     PieMenuAppear,
     PieMenuHide,
-    /// UISndPieMenuSliceHighlight0..7.
-    PieMenuSlice(u8),
     /// An experience asks for permissions (UISndQuestionExperience,
     /// process_script_experience_details).
     QuestionExperience,
@@ -140,7 +138,7 @@ const NEW_SESSION: Uuid = u(0x67cc2844_00f3_2b3c_b991_6418d01e1bb7);
 const START_IM: Uuid = u(0xc825dfbc_9827_7e02_6507_3713d18916c1);
 const WINDOW_OPEN: Uuid = u(0xc80260ba_41fd_8a46_768a_6bf236360e3a);
 const WINDOW_CLOSE: Uuid = u(0x2c346eda_b60c_ab33_1119_b8941916a499);
-const PIE_SLICE_0: Uuid = u(0xd9f73cf8_17b4_6f7a_1565_7951226c305d);
+const MIC_TOGGLE: Uuid = u(0xd9f73cf8_17b4_6f7a_1565_7951226c305d);
 const NEARBY_CHAT: Uuid = u(0xa3f48b85_c29f_1f97_ebb6_644b7c053512);
 /// UISndInvalidOp and UISndMovelockToggle share UISndRestartOpenSim's asset.
 const INVALID_OP: Uuid = u(0x4174f859_0d3d_c517_c424_72923dc21f65);
@@ -161,7 +159,7 @@ use UiSound as S;
 
 /// Every interface sound, in the order of the preferences list.
 #[rustfmt::skip]
-pub const CATALOG: [Entry; 57] = [
+pub const CATALOG: [Entry; 49] = [
     e!(S::Click, "Click", aurora_i18n::tr!("ui-sound-click-button-pressed"), CLICK, true),
     e!(S::ClickRelease, "ClickRelease", aurora_i18n::tr!("ui-sound-click-button-released"), CLICK, true),
     e!(S::BadKeystroke, "BadKeystroke", aurora_i18n::tr!("ui-sound-key-rejected"), u(0x2ca849ba_2885_4bc3_90ef_d4987a5b983a), true),
@@ -173,14 +171,6 @@ pub const CATALOG: [Entry; 57] = [
     e!(S::ScriptFloaterClose, "ScriptFloaterClose", aurora_i18n::tr!("ui-sound-script-dialog-closed"), WINDOW_CLOSE, true),
     e!(S::PieMenuAppear, "PieMenuAppear", aurora_i18n::tr!("ui-sound-context-menu-opened"), u(0x8eaed61f_92ff_6485_de83_4dcc938a478e), true),
     e!(S::PieMenuHide, "PieMenuHide", aurora_i18n::tr!("ui-sound-context-menu-closed"), Uuid::nil(), true),
-    e!(S::PieMenuSlice(0), "PieMenuSliceHighlight0", aurora_i18n::tr!("ui-sound-menu-option-1-hovered"), PIE_SLICE_0, true),
-    e!(S::PieMenuSlice(1), "PieMenuSliceHighlight1", aurora_i18n::tr!("ui-sound-menu-option-2-hovered"), u(0xf6ba9816_dcaf_f755_7b67_51b31b6233e5), true),
-    e!(S::PieMenuSlice(2), "PieMenuSliceHighlight2", aurora_i18n::tr!("ui-sound-menu-option-3-hovered"), u(0x7aff2265_d05b_8b72_63c7_dbf96dc2f21f), true),
-    e!(S::PieMenuSlice(3), "PieMenuSliceHighlight3", aurora_i18n::tr!("ui-sound-menu-option-4-hovered"), u(0x09b2184e_8601_44e2_afbb_ce37434b8ba1), true),
-    e!(S::PieMenuSlice(4), "PieMenuSliceHighlight4", aurora_i18n::tr!("ui-sound-menu-option-5-hovered"), u(0xbbe4c7fc_7044_b05e_7b89_36924a67593c), true),
-    e!(S::PieMenuSlice(5), "PieMenuSliceHighlight5", aurora_i18n::tr!("ui-sound-menu-option-6-hovered"), u(0xd166039b_b4f5_c2ec_4911_c85c727b016c), true),
-    e!(S::PieMenuSlice(6), "PieMenuSliceHighlight6", aurora_i18n::tr!("ui-sound-menu-option-7-hovered"), u(0x242af82b_43c2_9a3b_e108_3b0c7e384981), true),
-    e!(S::PieMenuSlice(7), "PieMenuSliceHighlight7", aurora_i18n::tr!("ui-sound-menu-option-8-hovered"), u(0xc1f334fb_a5be_8fe7_22b3_29631c21cf0b), true),
     e!(S::Alert, "Alert", aurora_i18n::tr!("ui-sound-alert"), ALERT, true),
     e!(S::Restart, "Restart", aurora_i18n::tr!("ui-sound-region-restart"), u(0xb92a0f64_7709_8811_40c5_16afd624a45f), true),
     e!(S::RestartOpenSim, "RestartOpenSim", aurora_i18n::tr!("ui-sound-region-restart-opensim"), u(0x4174f859_0d3d_c517_c424_72923dc21f65), true),
@@ -209,7 +199,7 @@ pub const CATALOG: [Entry; 57] = [
     e!(S::ObjectDelete, "ObjectDelete", aurora_i18n::tr!("ui-sound-object-deletion"), u(0x0cb7b00a_4c10_6948_84de_a93c09af2ba9), false),
     e!(S::ObjectRezOut, "ObjectRezOut", aurora_i18n::tr!("ui-sound-object-taken"), Uuid::nil(), true),
     e!(S::ObjectRezIn, "ObjectRezIn", aurora_i18n::tr!("ui-sound-object-rezzed"), u(0x3c8fc726_1fd6_862d_fa01_16c5b2568db6), true),
-    e!(S::MicToggle, "MicToggle", aurora_i18n::tr!("ui-sound-microphone-on-off"), PIE_SLICE_0, false),
+    e!(S::MicToggle, "MicToggle", aurora_i18n::tr!("ui-sound-microphone-on-off"), MIC_TOGGLE, false),
     e!(S::TrackerBeacon, "TrackerBeacon", aurora_i18n::tr!("ui-sound-destination-beacon"), ALERT, false),
     e!(S::Snapshot, "Snapshot", aurora_i18n::tr!("ui-sound-photo-taken"), u(0x3d09f582_3851_c0e0_f5ba_277ac5c73fb4), true),
     e!(S::RadarChatEnter, "RadarChatEnter", aurora_i18n::tr!("ui-sound-radar-chat-enter"), NEARBY_CHAT, false),
@@ -467,9 +457,6 @@ mod tests {
         assert_eq!(names.len(), CATALOG.len());
         for e in &CATALOG {
             assert_eq!(e.sound.entry().name, e.name);
-        }
-        for i in 0..8 {
-            assert_eq!(UiSound::PieMenuSlice(i).entry().name, format!("PieMenuSliceHighlight{i}"));
         }
     }
 

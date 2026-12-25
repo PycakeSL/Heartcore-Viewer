@@ -1,4 +1,4 @@
-//! Real scene popups, including nested/customized groups: checkable actions
+//! Real scene popups and their submenus: checkable actions
 //! update live without dismissing any level; ordinary commands still close.
 use super::*;
 use crate::ui::widgets::elide_tests::{Frames, Text};
@@ -8,8 +8,6 @@ struct Harness {
     p: Palette,
     menu: Option<ContextMenu>,
     facts: Facts,
-    prefs: Preferences,
-    editor: Customization,
     texts: Vec<Text>,
 }
 
@@ -29,27 +27,15 @@ impl Harness {
                 },
                 pos: egui::pos2(40.0, 40.0),
                 point: Vec3::ZERO,
-                pie_path: Vec::new(),
-                pie_input_frame: None,
             }),
             facts: Facts::default(),
-            prefs: Preferences::default(),
-            editor: Customization::default(),
             texts: Vec::new(),
         }
     }
 
     fn frame(&mut self, events: Vec<egui::Event>) -> Vec<CtxAction> {
         self.texts = self.frames.run(events, |ui| {
-            show(
-                ui.ctx(),
-                &self.p,
-                &mut self.menu,
-                &self.facts,
-                false,
-                &mut self.prefs,
-                &mut self.editor,
-            );
+            show(ui.ctx(), &self.p, &mut self.menu, &self.facts);
         });
         take_requests(&self.frames.ctx)
     }
@@ -189,62 +175,11 @@ fn scene_disturbance_toggles_keep_submenus_open_and_labels_stable() {
 }
 
 #[test]
-fn scene_toggles_in_nested_custom_groups_keep_every_level_open() {
+fn escape_closes_the_scene_menu_and_its_open_submenu() {
     let mut h = Harness::new();
-    // Nest the ordinary Disturbance group inside another scene group using
-    // the actual inventory arrangement resolver rather than a fake popup.
-    let m = h.menu.as_ref().expect("menu");
-    let available = entries::world_menu(&m.target, &h.facts, m.point);
-    let catalog = customize::Catalog::new(&available);
-    let profile = h
-        .prefs
-        .profiles
-        .entry("scene:avatar".into())
-        .or_insert_with(|| crate::ui::inventory::menu_layout::Profile {
-            layout: Default::default(),
-            open: Default::default(),
-            locked: true,
-        });
-    assert!(profile.layout.create_group(
-        &catalog.entries,
-        "Nested options",
-        crate::ui::inventory::menu_layout::Direction::Horizontal,
-        None
-    ));
-    let group = profile.layout.groups.keys().next().expect("custom group").clone();
-    let disturbance = catalog
-        .entries
-        .iter()
-        .find(|e| e.label == aurora_i18n::tr!("ui-context-disturbance"))
-        .expect("disturbance");
-    profile
-        .layout
-        .placements
-        .insert(disturbance.id.clone(), crate::ui::inventory::menu_layout::children(&group));
-    profile.locked = true;
     h.warm();
-    let at = h
-        .texts
-        .iter()
-        .find(|t| t.source == "Nested options")
-        .expect("custom group")
-        .rect
-        .center();
-    h.frame(vec![egui::Event::PointerMoved(at)]);
-    for _ in 0..35 {
-        h.frame(Vec::new());
-    }
     h.hover("ui-context-disturbance");
-    for _ in 0..2 {
-        assert!(matches!(
-            &h.click("common-block-particles")[..],
-            [CtxAction::ToggleOwnerParticleFilter(_)]
-        ));
-        h.facts.particles_blocked = !h.facts.particles_blocked;
-        h.warm();
-        h.at("common-block-particles");
-    }
-    // Escape still closes the parent and all its children.
+    h.at("common-block-particles");
     h.frame(vec![egui::Event::Key {
         key: egui::Key::Escape,
         physical_key: None,

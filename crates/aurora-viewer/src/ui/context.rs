@@ -56,10 +56,6 @@
 //   [Firestorm] newview/lggcontactsets.cpp, newview/lggcontactsets.h
 //     Copyright (C) 2011 Greg Hendrickson (LordGregGreg Back)
 //     originally LGPL 2.1 or later
-//   [Firestorm] newview/piemenu.cpp, newview/piemenu.h
-//     Copyright (C) 2010, Linden Research, Inc.
-//     Copyright (C) 2011, Zi Ree @ Second Life
-//     originally LGPL 2.1 only
 //   [Firestorm] newview/rlvactions.cpp, newview/rlvactions.h, newview/rlvcommon.cpp,
 //   newview/rlvcommon.h
 //     Copyright (c) 2009-2020, Kitty Barnett
@@ -85,8 +81,7 @@
 //! menu_object.xml, menu_attachment_self.xml, menu_avatar_other.xml,
 //! menu_attachment_other.xml, menu_avatar_self.xml) and the avatar and
 //! group names of lists (menu_people_nearby.xml, menu_fs_contacts_friends.xml,
-//! menu_url_agent.xml, menu_people_groups.xml). ui/menu.rs draws the list;
-//! context/pie.rs draws the radial world menu from their shared entries.
+//! menu_url_agent.xml, menu_people_groups.xml). ui/menu.rs draws the list.
 //! Entries Aurora cannot do yet stay in place, greyed out with a tooltip,
 //! the way Firestorm greys the ones that do not apply.
 //!
@@ -101,18 +96,14 @@ use crate::world::objects::ObjKey;
 use glam::Vec3;
 use uuid::Uuid;
 
-mod customize;
-mod entries;
-pub use customize::{Customization, Preferences};
 mod avatar_textures;
+mod entries;
 pub use avatar_textures::AvatarTexturesUi;
 mod object_profile;
 pub use object_profile::ObjectProfileUi;
 mod multi;
-mod notecards;
 mod pathfinding;
 pub use pathfinding::PathfindingUi;
-mod pie;
 
 #[cfg(test)]
 mod group_link_tests;
@@ -172,17 +163,13 @@ pub struct ContextMenu {
     /// World point that was clicked.
     pub point: Vec3,
     pub target: Target,
-    /// Navigation in the radial menu, reset when opening a new menu.
-    pub pie_path: Vec<usize>,
-    /// Ignore the opening release and repeated egui passes in the same frame.
-    pub pie_input_frame: Option<u64>,
 }
 
 impl ContextMenu {
     /// The object or attachment the menu was opened on has left the world
     /// (deleted, taken, returned, died, detached): the menu has nothing left
     /// to act on. An Aurora difference: the Second Life viewer, Firestorm and
-    /// Alchemy keep the pie up, its entries greyed out by their enable
+    /// Alchemy keep the menu up, its entries greyed out by their enable
     /// callbacks (indra/newview/llviewermenu.cpp); closing it is clearer. The ground and avatar menus
     /// are never closed by this.
     pub fn object_gone(&self, world: &World) -> bool {
@@ -323,9 +310,6 @@ pub struct Facts {
     /// RLVa is on for the session: Derender is greyed on our own
     /// attachments (enable_derender_object, indra/newview/llviewermenu.cpp).
     pub rlva_enabled: bool,
-    /// The Delete key runs the menu's Delete entry (#5168). Off where the
-    /// build tools' own Delete shortcut already takes the key (`app.rs`).
-    pub delete_key: bool,
     /// RLVa greys "Pay" on the avatar: @pay, or a name @shownames hides
     /// (enable_pay_avatar, indra/newview/llviewermenu.cpp).
     pub pay_blocked: bool,
@@ -416,8 +400,6 @@ pub struct AttachChoice {
 
 #[derive(Debug, Clone)]
 pub enum CtxAction {
-    /// Reopen this menu in the shared arrangement editor.
-    CustomizeMenu(Box<ContextMenu>),
     SitAt(Vec3),
     SitStand,
     LookAtAvatar(Uuid),
@@ -880,92 +862,34 @@ pub fn avatar_position(world: &World, id: &Uuid) -> Option<Vec3> {
     world.avatar_map_position(*id)
 }
 
-/// egui temp data: row hovered last frame in the world menu.
-const HOVERED: &str = "world_context_menu_hovered";
-
 /// Draw the world menu; `menu` becomes `None` once it closed.
-#[allow(clippy::too_many_arguments)]
-pub fn show(
-    ctx: &egui::Context,
-    p: &Palette,
-    menu: &mut Option<ContextMenu>,
-    f: &Facts,
-    use_pie: bool,
-    prefs: &mut Preferences,
-    customization: &mut Customization,
-) -> bool {
-    if menu.is_none() && !customization.active() {
-        return false;
-    }
-    let saved_before = prefs.clone();
+pub fn show(ctx: &egui::Context, p: &Palette, menu: &mut Option<ContextMenu>, f: &Facts) {
+    let Some(m) = menu.as_ref() else { return };
     if menu::dismiss_on_window_change(ctx) {
         *menu = None;
-        ctx.data_mut(|d| d.remove::<Option<usize>>(egui::Id::unique(HOVERED)));
-        customization.close(ctx, prefs);
-        return *prefs != saved_before;
+        return;
     }
-    let Some(m) = menu.clone() else {
-        customization.close(ctx, prefs);
-        return *prefs != saved_before;
-    };
-    let mut open = true;
     let entries = entries::world_menu(&m.target, f, m.point);
-    // Not while the arrangement is edited: Delete removes a separator there.
-    if f.delete_key
-        && !customization.editing(prefs)
-        && let Some(action) = delete_key_action(ctx, &entries)
-    {
+    if let Some(action) = delete_key_action(ctx, &entries) {
         request(ctx, action);
         *menu = None;
-        ctx.data_mut(|d| d.remove::<Option<usize>>(egui::Id::unique(HOVERED)));
-        customization.close(ctx, prefs);
-        return *prefs != saved_before;
+        return;
     }
-    let hovered = if use_pie && !customization.force_list() {
-        let voice = match m.target {
-            Target::Avatar { id, own: false, .. } => f.voice_volume.map(|v| (id, v)),
-            _ => None,
-        };
-        let (entries, customized) = customize::radial_entries(&m, f, &entries, prefs);
-        let mut radial = m;
-        let hovered = pie::show(ctx, p, &mut radial, &entries, voice, &mut open, customized);
-        *menu = Some(radial);
-        hovered
-    } else {
-        if let Some(m) = menu.as_mut() {
-            m.pie_path.clear();
-            m.pie_input_frame = None;
+    let mut open = true;
+    menu::popup_at(ctx, egui::Id::unique("world_context_menu"), m.pos, &mut open, p, |ui| {
+        // Moderation is grouped with the other scene actions instead of
+        // extending this header.
+        if let Target::Avatar { id, own: false, .. } = m.target
+            && let Some(voice) = f.voice_volume
+        {
+            voice_control(ui, p, id, voice);
+            menu::separator(ui, p);
         }
-        menu::popup_at(ctx, egui::Id::unique("world_context_menu"), m.pos, &mut open, p, |ui| {
-            // This header is outside the arrangement catalogue: it cannot be
-            // dragged, hidden or moved into an icon bar. Moderation is grouped
-            // with the other scene actions instead of extending this header.
-            if let Target::Avatar { id, own: false, .. } = m.target
-                && let Some(voice) = f.voice_volume
-            {
-                voice_control(ui, p, id, voice);
-                menu::separator(ui, p);
-            }
-            // The editor resets its UI's height. A child UI starts below the
-            // fixed header, so that reset cannot rewind onto the voice row.
-            ui.scope(|ui| customization.show(ui, p, &m, f, &entries, prefs));
-        })
-    };
-    // UISndPieMenuSliceHighlight0..7 when an enabled row gets hovered (the
-    // eight slices of Firestorm's default pie menu, PieMenu::draw)
-    let before = ctx.data_mut(|d| d.get_temp::<Option<usize>>(egui::Id::unique(HOVERED)).flatten());
-    if hovered != before {
-        if let Some(i) = pie_hover_sound(hovered, use_pie, customization.force_list()) {
-            super::sound_cues::request(ctx, crate::ui_sound::UiSound::PieMenuSlice(i));
-        }
-        ctx.data_mut(|d| d.insert_temp(egui::Id::unique(HOVERED), hovered));
-    }
+        entries::draw_list(ui, p, &entries);
+    });
     if !open {
         *menu = None;
-        customization.close(ctx, prefs);
-        ctx.data_mut(|d| d.remove::<Option<usize>>(egui::Id::unique(HOVERED)));
     }
-    *prefs != saved_before
 }
 
 /// The Delete key while the world menu is open: the Legacy Viewer's hidden
@@ -2358,14 +2282,6 @@ pub fn grid_link_confirm(ctx: &egui::Context, p: &Palette, address: &str, name: 
     answer
 }
 
-fn pie_hover_sound(hovered: Option<usize>, use_pie: bool, force_list: bool) -> Option<u8> {
-    if use_pie && !force_list {
-        hovered.filter(|i| *i < 8).map(|i| i as u8)
-    } else {
-        None
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2453,23 +2369,6 @@ mod tests {
             Vec3::ZERO,
         );
         assert!(delete_key_frame(&entries, Focus::Nothing).is_none());
-    }
-
-    #[test]
-    fn dropdown_menus_do_not_play_pie_slice_sounds() {
-        for i in 0..12 {
-            assert_eq!(pie_hover_sound(Some(i), false, false), None);
-            assert_eq!(pie_hover_sound(Some(i), true, true), None);
-        }
-    }
-
-    #[test]
-    fn radial_menus_retain_their_slice_sounds() {
-        for i in 0..8 {
-            assert_eq!(pie_hover_sound(Some(i), true, false), Some(i as u8));
-        }
-        assert_eq!(pie_hover_sound(Some(8), true, false), None);
-        assert_eq!(pie_hover_sound(None, true, false), None);
     }
 
     #[test]
@@ -2970,8 +2869,6 @@ mod tests {
                 pos: egui::pos2(200.0, 80.0),
                 point: Vec3::ZERO,
                 target: Target::Attachment { key },
-                pie_path: Vec::new(),
-                pie_input_frame: None,
             });
             let mut frame = |events: Vec<egui::Event>| {
                 let mut output = ctx.run_ui(
@@ -2981,15 +2878,7 @@ mod tests {
                         ..Default::default()
                     },
                     |ui| {
-                        show(
-                            ui.ctx(),
-                            &theme.palette(),
-                            &mut current,
-                            &facts,
-                            false,
-                            &mut Default::default(),
-                            &mut Default::default(),
-                        );
+                        show(ui.ctx(), &theme.palette(), &mut current, &facts);
                     },
                 );
                 output.textures_delta.clear();
@@ -3156,7 +3045,7 @@ mod tests {
     }
 
     #[test]
-    fn scene_voice_header_stays_above_customizable_rows() {
+    fn scene_voice_header_stays_above_the_rows() {
         let ctx = egui::Context::default();
         let theme = crate::theme::Theme::default();
         theme.apply(&ctx, 1.0);
@@ -3171,86 +3060,71 @@ mod tests {
             }),
             ..Default::default()
         };
-        let mut prefs = Preferences::default();
-        let mut customization = Customization::default();
-        for editing in [false, true] {
-            let mut current = Some(ContextMenu {
-                target: Target::Avatar {
-                    id,
-                    own: false,
-                    attachment: Some(Uuid::from_u128(456)),
+        let mut current = Some(ContextMenu {
+            target: Target::Avatar {
+                id,
+                own: false,
+                attachment: Some(Uuid::from_u128(456)),
+            },
+            pos: egui::pos2(80.0, 80.0),
+            point: Vec3::ZERO,
+        });
+        let mut output = egui::FullOutput::default();
+        for _ in 0..4 {
+            // This layout/input test has no renderer to apply texture deltas.
+            output = crate::ui::login::test_output(ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 900.0))),
+                    ..Default::default()
                 },
-                pos: egui::pos2(80.0, 80.0),
-                point: Vec3::ZERO,
-                pie_path: Vec::new(),
-                pie_input_frame: None,
-            });
-            if editing {
-                customization.edit(&ctx, current.as_ref().expect("menu"), &facts, &mut prefs);
-            }
-            let mut output = egui::FullOutput::default();
-            for _ in 0..4 {
-                // This layout/input test has no renderer to apply texture deltas.
-                output = crate::ui::login::test_output(ctx.run_ui(
+                |ui| {
+                    show(ui.ctx(), &p, &mut current, &facts);
+                },
+            ));
+        }
+        let volume = text_rect(&output.shapes, "100 %").expect("volume");
+        let profile = text_rect(&output.shapes, aurora_i18n::tr!("common-view-profile")).expect("profile");
+        assert!(volume.bottom() < profile.top(), "{volume:?} overlaps {profile:?}");
+        let slider = egui::pos2(profile.left() + 12.0, volume.center().y);
+        let mute = egui::pos2(volume.right() + 16.0, volume.center().y);
+        for (at, is_mute) in [(slider, false), (mute, true)] {
+            take_requests(&ctx);
+            for pressed in [true, false] {
+                let _ = crate::ui::login::test_output(ctx.run_ui(
                     egui::RawInput {
                         screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 900.0))),
+                        events: vec![
+                            egui::Event::PointerMoved(at),
+                            egui::Event::PointerButton {
+                                pos: at,
+                                button: egui::PointerButton::Primary,
+                                pressed,
+                                modifiers: Default::default(),
+                            },
+                        ],
                         ..Default::default()
                     },
                     |ui| {
-                        show(ui.ctx(), &p, &mut current, &facts, false, &mut prefs, &mut customization);
+                        show(ui.ctx(), &p, &mut current, &facts);
                     },
                 ));
             }
-            let volume = text_rect(&output.shapes, "100 %").expect("volume");
-            let profile = text_rect(&output.shapes, aurora_i18n::tr!("common-view-profile")).expect("profile");
-            assert!(
-                volume.bottom() < profile.top(),
-                "editing={editing}: {volume:?} overlaps {profile:?}"
-            );
-            let saved = prefs.clone();
-            let slider = egui::pos2(profile.left() + 12.0, volume.center().y);
-            let mute = egui::pos2(volume.right() + 16.0, volume.center().y);
-            for (at, is_mute) in [(slider, false), (mute, true)] {
-                take_requests(&ctx);
-                for pressed in [true, false] {
-                    let _ = crate::ui::login::test_output(ctx.run_ui(
-                        egui::RawInput {
-                            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 900.0))),
-                            events: vec![
-                                egui::Event::PointerMoved(at),
-                                egui::Event::PointerButton {
-                                    pos: at,
-                                    button: egui::PointerButton::Primary,
-                                    pressed,
-                                    modifiers: Default::default(),
-                                },
-                            ],
-                            ..Default::default()
-                        },
-                        |ui| {
-                            show(ui.ctx(), &p, &mut current, &facts, false, &mut prefs, &mut customization);
-                        },
-                    ));
-                }
-                let actions = take_requests(&ctx);
-                if is_mute {
-                    assert!(
-                        matches!(&actions[..], [CtxAction::ToggleVoiceMute(who)] if *who == id),
-                        "{actions:?}"
-                    );
-                } else {
-                    assert!(
-                        !actions.is_empty()
-                            && actions
-                                .iter()
-                                .all(|a| matches!(a, CtxAction::SetVoiceVolume(who, v) if *who == id && *v < 0.5)),
-                        "{actions:?}"
-                    );
-                }
-                assert!(current.is_some(), "voice controls leave the scene menu open");
-                assert_eq!(prefs, saved, "fixed voice controls never customize the menu");
+            let actions = take_requests(&ctx);
+            if is_mute {
+                assert!(
+                    matches!(&actions[..], [CtxAction::ToggleVoiceMute(who)] if *who == id),
+                    "{actions:?}"
+                );
+            } else {
+                assert!(
+                    !actions.is_empty()
+                        && actions
+                            .iter()
+                            .all(|a| matches!(a, CtxAction::SetVoiceVolume(who, v) if *who == id && *v < 0.5)),
+                    "{actions:?}"
+                );
             }
-            customization.close(&ctx, &mut prefs);
+            assert!(current.is_some(), "voice controls leave the scene menu open");
         }
     }
 
@@ -3335,8 +3209,6 @@ mod tests {
             pos: egui::Pos2::ZERO,
             point: Vec3::ZERO,
             target,
-            pie_path: Vec::new(),
-            pie_input_frame: None,
         };
         let object = menu(Target::Object {
             key,
@@ -3358,48 +3230,42 @@ mod tests {
     }
 
     /// `menu::hide_menus` run earlier in the frame (the build tools' Delete
-    /// key) closes the world menu, pie or list, in that frame only: a menu
+    /// key) closes the world menu in that frame only: a menu
     /// opened in a later frame stays.
     #[test]
     fn hidden_menus_close_the_world_menu_in_that_frame_only() {
         use crate::ui::widgets::elide_tests::Frames;
-        for use_pie in [true, false] {
-            let mut frames = Frames::new();
-            let theme = crate::theme::Theme::default();
-            theme.apply(&frames.ctx, 1.0);
-            let p = theme.palette();
-            let opened = || {
-                Some(ContextMenu {
-                    target: Target::Ground,
-                    pos: egui::pos2(300.0, 300.0),
-                    point: Vec3::ZERO,
-                    pie_path: Vec::new(),
-                    pie_input_frame: None,
-                })
-            };
-            let facts = Facts::default();
-            let mut prefs = Preferences::default();
-            let mut editor = Customization::default();
-            let mut menu = opened();
-            let mut frame = |menu: &mut Option<ContextMenu>, hide: bool| {
-                frames.run(Vec::new(), |ui| {
-                    if hide {
-                        menu::hide_menus(ui.ctx());
-                    }
-                    show(ui.ctx(), &p, menu, &facts, use_pie, &mut prefs, &mut editor);
-                });
-            };
-            for _ in 0..3 {
-                frame(&mut menu, false);
-            }
-            assert!(menu.is_some(), "pie={use_pie}: the menu is up");
-            frame(&mut menu, true);
-            assert!(menu.is_none(), "pie={use_pie}: hidden in the frame it is drawn");
-            menu = opened();
-            for _ in 0..3 {
-                frame(&mut menu, false);
-            }
-            assert!(menu.is_some(), "pie={use_pie}: a menu opened later stays");
+        let mut frames = Frames::new();
+        let theme = crate::theme::Theme::default();
+        theme.apply(&frames.ctx, 1.0);
+        let p = theme.palette();
+        let opened = || {
+            Some(ContextMenu {
+                target: Target::Ground,
+                pos: egui::pos2(300.0, 300.0),
+                point: Vec3::ZERO,
+            })
+        };
+        let facts = Facts::default();
+        let mut menu = opened();
+        let mut frame = |menu: &mut Option<ContextMenu>, hide: bool| {
+            frames.run(Vec::new(), |ui| {
+                if hide {
+                    menu::hide_menus(ui.ctx());
+                }
+                show(ui.ctx(), &p, menu, &facts);
+            });
+        };
+        for _ in 0..3 {
+            frame(&mut menu, false);
         }
+        assert!(menu.is_some(), "the menu is up");
+        frame(&mut menu, true);
+        assert!(menu.is_none(), "hidden in the frame it is drawn");
+        menu = opened();
+        for _ in 0..3 {
+            frame(&mut menu, false);
+        }
+        assert!(menu.is_some(), "a menu opened later stays");
     }
 }

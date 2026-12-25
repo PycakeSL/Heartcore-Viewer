@@ -25,7 +25,7 @@
 //! A notecard that could not be downloaded leaves the account to be read
 //! again at its next login; what was added stays, and is not added again.
 use super::{library, saved};
-use crate::{ui::inventory::context_notecards, world::inventory::Inventory};
+use crate::{ui::inventory::notecard_picker, world::inventory::Inventory};
 use aurora_net::{
     NetCommand,
     inventory::notecard::{MAX_TEXT_BYTES, Notecard},
@@ -149,7 +149,7 @@ impl State {
         while let Some(id) = queue.pop_front() {
             // a notecard that may not be copied is not read, as in the
             // notecard picker; one deleted or moved meanwhile is skipped
-            let Some(item) = context_notecards::available(inv, id).cloned() else {
+            let Some(item) = notecard_picker::available(inv, id).cloned() else {
                 continue;
             };
             *current = Some(Download {
@@ -185,7 +185,7 @@ impl State {
         // import: they may have changed meanwhile
         if !inv.can_preview(7)
             || asset != download.asset
-            || !context_notecards::available(inv, item).is_some_and(|item| item.asset_id == download.asset)
+            || !notecard_picker::available(inv, item).is_some_and(|item| item.asset_id == download.asset)
         {
             return true;
         }

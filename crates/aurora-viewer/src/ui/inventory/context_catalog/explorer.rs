@@ -1,4 +1,4 @@
-//! The menu entries of a desktop file manager, as customizable as the rest:
+//! The menu entries of a desktop file manager:
 //! "Copy path" and "Show in folder" on an entry, and the menu of the
 //! explorer's empty space (Windows Explorer's and Dolphin's background
 //! menu): View, Sort by, Select all, Invert selection, Undo and Redo
@@ -35,7 +35,6 @@ const BACKGROUND_KEEPS: &[&str] = &["new", "paste", "paste-link", "reload", "pro
 /// Whether the empty space's menu keeps `entry`.
 pub(super) fn kept_in_background(entry: &Entry) -> bool {
     entry.is_separator()
-        || entry.kind == Kind::Lock
         || entry.zone == children("new")
         || entry.zone == children("explorer-view")
         || entry.zone == children("explorer-sort")
@@ -47,9 +46,9 @@ pub(super) fn kept_in_background(entry: &Entry) -> bool {
 /// as View and Sort do, as Explorer's and Dolphin's "New" (the "+" of the
 /// icon bar was easy to miss): the empty space's menu and, in Aurora's
 /// window, every entry's. It goes first among the entries the menu layout
-/// has not ranked, so after the ranked ones; the menu editor moves it.
+/// has not ranked, so after the ranked ones.
 pub(super) fn new_first(entries: &mut Vec<Entry>) {
-    let Some(at) = entries.iter().position(|e| e.id == "new" && e.zone == "top") else {
+    let Some(at) = entries.iter().position(|e| e.id == "new" && e.zone == TOP) else {
         return;
     };
     let mut new = entries.remove(at);
@@ -59,28 +58,18 @@ pub(super) fn new_first(entries: &mut Vec<Entry>) {
     entries.insert(first_text, new);
 }
 
-/// The entries only the empty space's menu shows (and the editor).
+/// The entries only the empty space's menu shows.
 const BACKGROUND_ADDS: &[&str] = &["explorer-view", "explorer-sort", "select-all", "invert-selection", "undo", "redo"];
 
 fn check(c: &mut Catalog, id: &str, on: bool) {
-    if !c.editing
-        && let Some(entry) = c.entries.iter_mut().rev().find(|e| e.id == id)
-    {
+    if let Some(entry) = c.entries.iter_mut().rev().find(|e| e.id == id) {
         entry.checked = Some(on);
     }
 }
 
-pub(super) fn build(
-    c: &mut Catalog,
-    inv: &Inventory,
-    id: Uuid,
-    st: &InventoryUi,
-    prefs: &InventoryPreferences,
-    all: bool,
-    background: bool,
-) {
+pub(super) fn build(c: &mut Catalog, inv: &Inventory, id: Uuid, st: &InventoryUi, prefs: &InventoryPreferences, background: bool) {
     let single = st.selected_ids(id).len() == 1;
-    if all || !background {
+    if !background {
         c.add(
             "copy-path",
             TEXT,
@@ -91,7 +80,7 @@ pub(super) fn build(
         );
         // from a search, a filter or a shortcut such as Recent: its folder
         let elsewhere = st.result_view() || st.tab != 0;
-        if all || (elsewhere && single && id != inv.root) {
+        if elsewhere && single && id != inv.root {
             c.add(
                 "show-in-folder",
                 TEXT,
@@ -103,7 +92,7 @@ pub(super) fn build(
         }
         // pinning: a folder in the column's Quick access
         // only where the column shows Quick access (Aurora's window)
-        if all || (single && inv.folders.contains_key(&id) && st.aurora.is_some()) {
+        if single && inv.folders.contains_key(&id) && st.aurora.is_some() {
             let pinned = prefs.pinned.contains(&id);
             c.add(
                 "pin",
@@ -119,8 +108,7 @@ pub(super) fn build(
             );
         }
         // the explorer's tabs, where it shows them
-        if all || (single && inv.folders.contains_key(&id) && st.aurora.is_some_and(|f| f.layout != super::super::aurora::Layout::Compact))
-        {
+        if single && inv.folders.contains_key(&id) && st.aurora.is_some_and(|f| f.layout != super::super::aurora::Layout::Compact) {
             c.add(
                 "open-tab",
                 TEXT,
@@ -131,7 +119,7 @@ pub(super) fn build(
             );
         }
     }
-    if !(all || background) {
+    if !background {
         return;
     }
     c.divider("explorer-view", TEXT);
@@ -250,9 +238,9 @@ pub(super) fn build(
         ("undo", "arrow-back-up", true, inv.undo.shown(inv, true)),
         ("redo", "arrow-forward-up", false, inv.undo.shown(inv, false)),
     ] {
-        let label = match (step, c.editing) {
-            (Some(step), false) if undo => aurora_i18n::tr!("inventory-undo-step", what = step.what()),
-            (Some(step), false) => aurora_i18n::tr!("inventory-redo-step", what = step.what()),
+        let label = match step {
+            Some(step) if undo => aurora_i18n::tr!("inventory-undo-step", what = step.what()),
+            Some(step) => aurora_i18n::tr!("inventory-redo-step", what = step.what()),
             _ if undo => aurora_i18n::tr!("inventory-undo").to_owned(),
             _ => aurora_i18n::tr!("inventory-redo").to_owned(),
         };

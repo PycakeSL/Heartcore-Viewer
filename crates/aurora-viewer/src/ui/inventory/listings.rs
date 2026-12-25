@@ -37,8 +37,7 @@ pub(super) fn restrict(c: &mut context_catalog::Catalog, inv: &Inventory, id: Uu
             || entry.id.starts_with("separator:")
             || matches!(
                 entry.id.as_str(),
-                "lock"
-                    | "new"
+                "new"
                     | "new-folder"
                     | "properties"
                     | "rename"
@@ -61,7 +60,6 @@ pub(super) fn restrict(c: &mut context_catalog::Catalog, inv: &Inventory, id: Uu
                     | "show-window"
                     | "delete"
                     | "copy-name"
-                    | "folder-uuid"
                     | "show-main"
             )
     });
@@ -222,7 +220,7 @@ impl Panel<'_> {
 
     pub fn finish(&mut self, ctx: &egui::Context, inv: &Inventory) {
         finish_hidden_rename(inv, self.state, &mut self.actions);
-        self.state.menu_editor.finish_inventory_frame(ctx, &mut self.prefs.context_menus);
+        self.state.menu.finish_frame(ctx);
     }
 
     pub fn shortcuts(&mut self, ui: &mut egui::Ui, inv: &Inventory, root: Uuid) {

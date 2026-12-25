@@ -87,9 +87,8 @@ dragging a handle switch to `violet_light`, like any selection.
   `// theme-guard: content — the reason`.
 - **Discreet glass.** A shared GPU blur appears in the windows, the
   dialogs, the top and bottom bars and everything laid over the world
-  (notifications, volume, emoji, media controls, local chat bubbles, pie
-  menu), under a dark tint. A soft shadow and a thin border separate the
-  surface from the world; the fields stay calm and readable. A skin with
+  (notifications, volume, emoji, media controls), under a dark tint. A soft
+  shadow and a thin border separate the surface from the world; the fields stay calm and readable. A skin with
   `panel_alpha = 255` keeps opaque surfaces without this blur. The high
   contrast palette of Preferences › Accessibility (`high_contrast.rs`) is
   opaque too, and gives buttons, fields, windows, islands and dividers a

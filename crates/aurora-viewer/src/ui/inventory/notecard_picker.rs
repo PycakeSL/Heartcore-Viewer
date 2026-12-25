@@ -12,7 +12,7 @@
 //! LLFloaterTexturePicker's searchable, non-empty folder presentation
 //! (indra/newview/lltexturectrl.cpp), restricted to native notecards.
 //! Uses the inventory's cached sort, ancestor filtering and virtual rows.
-use super::{Inventory, available};
+use super::Inventory;
 use crate::{
     theme::Palette,
     ui::{
@@ -21,15 +21,27 @@ use crate::{
     },
     world::inventory::actions,
 };
+use aurora_net::inventory::InvItem;
 use std::{
     collections::HashSet,
     time::{Duration, Instant},
 };
 use uuid::Uuid;
 
+/// The window's id.
+pub(crate) const ID: &str = "toolbar_interface_notecard_picker";
+
+/// The notecard `id` when its text may be read and reused: one the resident
+/// may copy, out of the Trash.
+pub(crate) fn available(inv: &Inventory, id: Uuid) -> Option<&InvItem> {
+    inv.items
+        .get(&id)
+        .filter(|item| item.asset_type == 7 && actions::held(inv, item) & actions::COPY != 0 && !inv.in_folder_type(id, 14))
+}
+
+/// The window that imports an interface from a notecard.
 #[derive(Default)]
 pub(crate) struct Picker {
-    owner: Option<&'static str>,
     view: view::ViewCache,
     tree: view::TreeState,
     known: HashSet<Uuid>,
@@ -39,29 +51,9 @@ pub(crate) struct Picker {
     loaded: bool,
     focus: bool,
     reveal: Option<Uuid>,
-    /// The window's title and its action button, for an owner whose choice
-    /// does something else than reload a layout; read at each frame, as the
-    /// language may change.
-    labels: Option<fn() -> (&'static str, &'static str)>,
 }
 
 impl Picker {
-    pub(crate) fn with_id(owner: &'static str) -> Self {
-        Self {
-            owner: Some(owner),
-            ..Default::default()
-        }
-    }
-
-    /// The picker with a title and an action button of its owner's.
-    pub(crate) fn labelled(mut self, labels: fn() -> (&'static str, &'static str)) -> Self {
-        self.labels = Some(labels);
-        self
-    }
-
-    pub(super) fn reveal(&mut self, item: Uuid) {
-        self.reveal = Some(item);
-    }
     fn prepare(&mut self, ctx: &egui::Context, inv: &mut Inventory, query: &str) {
         if self.generation != Some(inv.generation) {
             self.loaded = false;
@@ -106,29 +98,18 @@ impl Picker {
         selected: &mut Option<Uuid>,
         enabled: bool,
     ) -> (bool, Option<Uuid>) {
-        // Inventory menus use the foreground layer; resource floaters use
-        // the normal window layer. Retire the owner popup before opening.
+        // Menus use the foreground layer, windows the normal one: the menu it
+        // was opened from closes first.
         if !self.focus {
             egui::Popup::close_all(ctx);
-            if let Some(owner) = self.owner {
-                widgets::bring_floater_front(ctx, owner);
-            }
+            widgets::bring_floater_front(ctx, ID);
         }
         let mut open = true;
         let mut cancel = false;
         let mut chosen = None;
-        let (title, action) = self.labels.map_or_else(
-            || {
-                (
-                    aurora_i18n::tr!("inventory-menu-load-notecard"),
-                    aurora_i18n::tr!("build-layout-reload"),
-                )
-            },
-            |labels| labels(),
-        );
         widgets::Floater::new(
-            self.owner.unwrap_or("inventory_menu_notecard_picker"),
-            title,
+            ID,
+            aurora_i18n::tr!("toolbar-import-notecard"),
             ctx.content_rect().center() - egui::vec2(220.0, 240.0),
             egui::vec2(440.0, 480.0),
         )
@@ -252,7 +233,11 @@ impl Picker {
             footer.show(ui, |ui| {
                 ui.horizontal(|ui| {
                     let can_load = enabled && selected.is_some_and(|id| available(inv, id).is_some());
-                    let reload = ui.add_enabled_ui(can_load, |ui| widgets::flat_button(ui, p, action)).inner;
+                    let reload = ui
+                        .add_enabled_ui(can_load, |ui| {
+                            widgets::flat_button(ui, p, aurora_i18n::tr!("toolbar-import-notecard-confirm"))
+                        })
+                        .inner;
                     #[cfg(test)]
                     ctx.data_mut(|d| d.insert_temp(egui::Id::unique("menu_note_reload"), reload.rect));
                     if reload.clicked() {
@@ -269,10 +254,6 @@ impl Picker {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::inventory::{
-        InvAction, InventoryUi,
-        context_notecards::{self, Mode},
-    };
 
     fn id(n: u128) -> Uuid {
         Uuid::from_u128(n)
@@ -281,9 +262,11 @@ mod tests {
     struct Harness {
         ctx: egui::Context,
         inv: Inventory,
-        state: InventoryUi,
-        prefs: InventoryPreferences,
-        commands: Vec<InvAction>,
+        picker: Picker,
+        query: String,
+        selected: Option<Uuid>,
+        open: bool,
+        chosen: Option<Uuid>,
     }
     impl Harness {
         fn new() -> Self {
@@ -313,14 +296,14 @@ mod tests {
             nested.parent = id(8001);
             nested.name = "Nested preset".into();
             inv.add_items(vec![nested]);
-            let mut state = InventoryUi::default();
-            state.menu_editor.notecard = Some(Mode::Load);
             let mut h = Self {
                 ctx,
                 inv,
-                state,
-                prefs: InventoryPreferences::default(),
-                commands: Vec::new(),
+                picker: Picker::default(),
+                query: String::new(),
+                selected: None,
+                open: true,
+                chosen: None,
             };
             for _ in 0..4 {
                 h.frame(Vec::new());
@@ -336,7 +319,13 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    context_notecards::show(ui.ctx(), &p, &mut self.inv, &mut self.state, &self.prefs, &mut self.commands);
+                    if self.open {
+                        let (close, chosen) = self
+                            .picker
+                            .show(ui.ctx(), &p, &mut self.inv, &mut self.query, &mut self.selected, true);
+                        self.open = !close;
+                        self.chosen = self.chosen.or(chosen);
+                    }
                 },
             ));
         }
@@ -365,13 +354,11 @@ mod tests {
     fn opening_the_notecard_picker_dismisses_its_owner_but_allows_later_popups() {
         let mut h = Harness::new();
         let owner = egui::Id::unique("notecard_picker_owner");
-        h.state.demo_menu = Some(id(8100));
-        h.state.menu_editor.notecard = Some(Mode::Load);
+        h.picker = Picker::default();
         egui::Popup::open_id(&h.ctx, owner);
         assert!(egui::Popup::is_id_open(&h.ctx, owner));
         h.frame(Vec::new());
         assert!(!egui::Popup::is_id_open(&h.ctx, owner));
-        assert!(h.state.demo_menu.is_none());
         let other = egui::Id::unique("notecard_picker_text_menu");
         egui::Popup::open_id(&h.ctx, other);
         h.frame(Vec::new());
@@ -384,16 +371,16 @@ mod tests {
     #[test]
     fn native_notecard_picker_browses_nested_folders_and_loads_only_after_confirmation() {
         let mut h = Harness::new();
-        assert!(!h.state.menu_notecards.picker.tree.rows.iter().any(|r| r.id == id(8301)));
+        assert!(!h.picker.tree.rows.iter().any(|r| r.id == id(8301)));
         h.click(("menu_note_row", id(8000)));
-        assert!(h.state.menu_notecards.selected.is_none(), "folders cannot be submitted");
+        assert!(h.selected.is_none(), "folders cannot be submitted");
         h.click(("menu_note_row", id(8001)));
         h.click(("menu_note_row", id(8301)));
-        assert_eq!(h.state.menu_notecards.selected, Some(id(8301)));
-        assert!(h.commands.is_empty(), "selecting must not fetch an asset");
+        assert_eq!(h.selected, Some(id(8301)));
+        assert!(h.chosen.is_none(), "selecting must not fetch an asset");
         h.click("menu_note_reload");
-        assert!(matches!(h.commands.as_slice(), [InvAction::LoadMenuNotecard(item)] if *item == id(8301)));
-        assert!(h.state.menu_notecards.open.is_none());
+        assert_eq!(h.chosen, Some(id(8301)));
+        assert!(!h.open);
     }
 
     #[test]
@@ -402,7 +389,7 @@ mod tests {
         h.click("menu_note_search");
         h.frame(vec![egui::Event::Text("nested".into())]);
         h.frame(Vec::new());
-        let rows = &h.state.menu_notecards.picker.tree.rows;
+        let rows = &h.picker.tree.rows;
         assert_eq!(
             rows.iter().map(|r| r.id).collect::<Vec<_>>(),
             [h.inv.root, id(8000), id(8001), id(8301)]
@@ -413,13 +400,13 @@ mod tests {
         h.inv.items.get_mut(&id(8301)).unwrap().owner_mask &= !actions::COPY;
         h.inv.generation += 1;
         h.frame(Vec::new());
-        assert!(h.state.menu_notecards.selected.is_none());
+        assert!(h.selected.is_none());
         h.click("menu_note_reload");
-        assert!(h.commands.is_empty() && h.state.menu_notecards.open.is_some());
-        h.state.menu_notecards.filter.clear();
+        assert!(h.chosen.is_none() && h.open);
+        h.query.clear();
         h.frame(Vec::new());
         assert!(
-            !h.state.menu_notecards.picker.tree.rows.iter().any(|r| r.id == id(8301)),
+            !h.picker.tree.rows.iter().any(|r| r.id == id(8301)),
             "search preserves collapsed browsing branches"
         );
     }

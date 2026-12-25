@@ -555,10 +555,6 @@ inventory-menu-favorites = Favourites
 
 inventory-menu-organize = Organise
 
-inventory-menu-finish = Finish organising
-
-scene-menu-customize = Customise this menu
-
 parcel-visibility-same-owner = Include neighbouring parcels with the same owner
 
 demo-parcel-visibility-neighbour = Same owner’s neighbouring parcel

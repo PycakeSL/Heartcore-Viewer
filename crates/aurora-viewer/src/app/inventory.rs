@@ -641,20 +641,6 @@ impl App {
         match action {
             InvAction::Panel { editor, action } => self.apply_inventory_action_from(editor, *action),
             InvAction::DefaultPermissions => self.inventory_ui.default_permissions_open = true,
-            InvAction::ExportMenuNotecard { name, text } => {
-                let inv = &self.world.inventory;
-                let pane = pane_of(&mut self.inventory_ui, editor);
-                if let Some(command) = ui::inventory::context_notecards::export(pane, inv, name, text) {
-                    self.send(command);
-                }
-            }
-            InvAction::LoadMenuNotecard(item) => {
-                let inv = &self.world.inventory;
-                let pane = pane_of(&mut self.inventory_ui, editor);
-                if let Some(command) = ui::inventory::context_notecards::load(pane, inv, item) {
-                    self.send(command);
-                }
-            }
             InvAction::TakeTask(request) => self.take_task_inventory(*request),
             InvAction::StopConfirmingDelete => self.settings.inventory.confirm_delete = false,
             InvAction::Notice(text) => self.world.system_message(text),

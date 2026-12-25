@@ -60,6 +60,8 @@ drops its changes to them.
 | Commands typed in the chat bar | teleport, draw distance, dice… : menus and shortcuts do them |
 | Chat bubbles over the heads and above objects | the chat stays in its window and above the chat bar |
 | Contact set markers | the shapes over the heads of a set's members; the set's colours and badges on the name plates stay |
+| Pie menu | the list menu stays |
+| Menu editor | the padlock of the right-click menus, their hidden shelf, groups and notecards; the menus keep their order |
 | Film recording | the Director's recorder, its sound and the ffmpeg download |
 | Badge of the Aurora team | the list of its avatars; Linden Lab's mark stays, it tells real employees from the others |
 | Toolbar buttons that did nothing yet | Flickr, Primfeed, Discord, Phototools' camera |

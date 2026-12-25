@@ -1110,7 +1110,6 @@ when unfocused") is ignored during a screenshot.
 | `AURORA_DEMO_AVATAR_TRAVEL=<mode>` | Avatar navigation menu, approach, persistent follow and automatic flight |
 | `AURORA_DEMO_NO_DIRECT_TELEPORT=1` | The region forbids direct teleport (the follow's teleport recovery is held unless we manage its estate) |
 | `AURORA_DEMO_RCLICK="x,y"` or `tag` | Right click (context menu) |
-| `AURORA_DEMO_PIE=1` | Right-click pie menu |
 | `AURORA_DEMO_TEXT_MENU=1` | Right-click menu of a text field (Cut, Copy, Paste…) |
 | `AURORA_DEMO_MENU_SEARCH=<query>` | Main menu filtered by its search field |
 | `AURORA_DEMO_POINTER=<points>` | Moves, clicks or holds the pointer over the interface |
@@ -1449,8 +1448,7 @@ when unfocused") is ignored during a screenshot.
   and `right-slow,x,y` move continuously with the button held (6 pixels and
   1 pixel per frame respectively): orbit starts after the 10-point displacement
   threshold and no menu opens on release. Capture at frames 590 and 700;
-  `demo camera` logs the orbit and menu states. Combine with
-  `AURORA_DEMO_PIE=1` to check the pie menu.
+  `demo camera` logs the orbit and menu states.
   `scripted`: activate a following script camera at frame 300, walk at
   380–460, activate a second source with locked eye and focus at 500 and
   walk at 580–660. Clear that source at 700 (the first resumes), then clear
@@ -1723,12 +1721,6 @@ when unfocused") is ignored during a screenshot.
   the link question for an unknown address, with that URL.
 - **`AURORA_DEMO_RCLICK`**: right click at (x, y) at frame 225, or with
   `tag` on the name plate of the nearest other avatar at frame 600.
-- **`AURORA_DEMO_PIE`**: `1` forces the pie menu, `0` forces the list, only
-  in demo and without changing the saved choice. Combine with
-  `AURORA_DEMO_RCLICK="x,y"`, `tag` or `AURORA_DEMO_HUDS=menu` to compare
-  the same targets. For the human test of the selector, remove this
-  variable: Preferences › Interface › Layout › Right-click menu; switch
-  between List menu and Pie menu (radial), then restart to check the choice.
 - **`AURORA_DEMO_TEXT_MENU=1`**: the chat bar takes the focus at frame 700,
   gets a line typed and selected at frame 703, and the text fields'
   right-click menu opens over it at frame 706 (capture at frame 780 with
@@ -1741,8 +1733,7 @@ when unfocused") is ignored during a screenshot.
 - **`AURORA_DEMO_POINTER="x,y[,l|r|s|h][;x,y…]"`**: moves the interface
   pointer to these pixels of the window from frame 300, one point every
   60 frames (hover states, submenus); `,l` makes a left click, `,r` a right
-  click on the interface at that spot. In the pie menu, the left click
-  enters a submenu and the right click goes up one level. `,s` leaves the
+  click on the interface at that spot. `,s` leaves the
   pointer still at that spot (it is only brought back there if it has moved
     away): this is what is needed to capture a tooltip, which egui only shows
     under a pointer at rest. `,h` holds the left button for 57 frames; use
@@ -1976,7 +1967,7 @@ when unfocused") is ignored during a screenshot.
 | `AURORA_DEMO_TEXTURE_MISSING=1` | Boxes whose texture is missing: the Legacy Viewer's grey, never the rez grid for ever |
 | `AURORA_DEMO_SLIDESHOW=1[,<s>][,net=<ms>][,mbps=<m>][,crowd=<n>][,preload]` | A panel whose texture a script changes every few seconds, its pictures downloaded from a local server |
 | `AURORA_DEMO_BOM_REZZED=1\|pbr` | Ground BOM placeholders, or PBR BOM maps on a ground box and an attachment |
-| `AURORA_DEMO_OBJECT_MENU=<mode>` | Object actions, scene menu customization/notecards, object profile and pathfinding readers |
+| `AURORA_DEMO_OBJECT_MENU=<mode>` | Object actions, scene menus, object profile and pathfinding readers |
 | `AURORA_DEMO_OBJECT_EXPORT=collada\|obj\|gltf` | Object › Save as › Collada / OBJ / glTF on a linked lamp, its rights and texture files |
 | `AURORA_DEMO_OBJECT_EXPORT_FILE=<path>` | With the above: Save as writes that file without the file dialog |
 
@@ -3716,29 +3707,21 @@ copied / scripts observed. Name conflicts and non-copyable contents stop the
 operation before any unlinking. Copying a script does not keep its runtime
 memory; replacing the root does not automatically copy the Linkset Data.
 
-Scene menu customization: `customize` unlocks the object menu at frame 740;
-`customize-land`, `customize-self`, `customize-avatar` and
-`customize-other-attachment` open the respective editor at the same frame.
-`avatar-menu` and `attachment-menu` open the locked menus. These four avatar
-scenarios simulate nearby voice membership without starting an audio session:
-verify the volume stays above all movable rows, including while editing, and
-does not overlap Profile. Technical actions are grouped under Display,
-Avatar information, Reset, Moderation (with rights) and Disturbance.
+Scene menus: `avatar-menu` and `attachment-menu` open the menus of another
+resident and of what they wear at frame 740. They simulate nearby voice
+membership without starting an audio session: verify the volume stays above
+all rows and does not overlap Profile. Technical actions are grouped under
+Display, Avatar information, Reset, Moderation (with rights) and Disturbance.
 Avatar information offers Inspect avatar; Clicked object offers
 Inspect for that object. Both use Script information for their own target. A clicked
 attachment's object actions are separate from its wearer's actions.
-`customize-hud` additionally needs
-`AURORA_DEMO_HUDS=1`. Capture at frame 820 or later. `pbr` opens the object's
-native Materials section with PBR selected. The lock button enters editing;
-drag rows into groups, icon bars or the hidden shelf, right-click a row for
-organization choices, and use Finish to resume normal commands. Verify that
-closing/reopening relocks, each target kind retains its own layout, a different
-object receives commands, and list/radial menus share visibility and ordering.
+Capture at frame 820 or later. `pbr` opens the object's
+native Materials section with PBR selected.
 `textures` opens the read-only baked-texture grid directly at frame 740.
 Show Textures on an avatar or attachment opens the same grid;
 changing avatars replaces the inspected bakes without exposing full asset UUIDs.
 
-**`AURORA_DEMO_OBJECT_MENU=list|particle|scripts|scripts-run|return|return-yes|take-locked|take-locked-yes|take-other|take-separate|take-separate-yes|wear|particle-block|link|drop|customize|customize-land|customize-self|customize-avatar|customize-other-attachment|avatar-menu|attachment-menu|customize-hud|pbr|textures|profile|profile-no-mod|profile-other|profile-sale|profile-hud|reset-lod|menu-export|menu-load|region-objects|characters`**
+**`AURORA_DEMO_OBJECT_MENU=list|particle|scripts|scripts-run|return|return-yes|take-locked|take-locked-yes|take-other|take-separate|take-separate-yes|wear|particle-block|link|drop|avatar-menu|attachment-menu|pbr|textures|profile|profile-no-mod|profile-other|profile-sale|profile-hud|reset-lod|region-objects|characters`**
 `take-locked` locks the bell and opens Take's mandatory OK/Cancel warning at
 frame 740. `take-other` makes the bell another resident's modifiable and
 transferable object and warns about next-owner permissions. `take-separate`
@@ -3749,8 +3732,8 @@ should show the bell gone, and for separate items the crate gone as well.
 Without confirmation both objects stay; Cancel or Escape must leave them in
 the world. On the grid, also verify an unlocked owned object takes immediately,
 locked owned no-copy objects still ask, Take Copy does not ask, and the original
-combined/separate mode and destination are retained. Check both list and pie
-menus. Select an owned object and a non-transferable object owned by another
+combined/separate mode and destination are retained.
+Select an owned object and a non-transferable object owned by another
 resident. Both Take and Take as separate items must ask before sending DeRez;
 OK takes only the owned object and leaves the non-transferable one in the world.
 A changed or missing initially eligible root, newly forbidden Take or newly
@@ -3781,13 +3764,10 @@ the explicit native object interactions; Details opens Inspect Objects.
 `region-objects` and `characters` pass synthetic LLSD through the same
 parser and reply correlation as the live capabilities, reveal the bell and show
 its selected details. Search, select, refresh, Profile, Inspect, Zoom and Copy UUID
-are available; these lists are read-only. `menu-export` opens the seven-profile
-notecard naming dialog; `menu-load` opens the shared searchable COPY-aware picker.
+are available; these lists are read-only.
 `reset-lod` invokes our avatar's transient worn-mesh LOD reset. Capture these
-windows at frame 860. On the grid, the human should save menus of several types,
-alter their arrangements, import the notecard and confirm all seven restore,
-locked; an inventory-menu notecard must be rejected without changing scene menus.
-Verify object properties on own/other objects and attachments/HUDs, and the two
+windows at frame 860. On the grid, the human should
+verify object properties on own/other objects and attachments/HUDs, and the two
 pathfinding lists in supported/unsupported regions, including a non-character
 absent from the character list. Navmesh editing and terrain rows are not covered
 by this read-only implementation.
@@ -7379,7 +7359,7 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | `AURORA_DEMO_IM_ANNOUNCE=1\|prefs` | Residents start typing IMs to us, then send them: the conversation announced before the message, and the unread count in the window title |
 | `AURORA_DEMO_MENTION=list\|names` | The chat bar's `@` list of residents to mention, or the prediction of a nearby resident's name |
 | `AURORA_DEMO_KEYWORDS=1\|sets\|prefs` | Keyword alerts on for the run: nearby chat, IM, group chat and object lines holding a keyword, coloured and with their sound, or the preferences' settings, the lines sent again and again |
-| `AURORA_DEMO_NOTIFS=1\|dnd\|list\|history\|legacy\|legacy-history\|object\|object-own\|object-group\|object-history\|legacy-object\|group-notice\|legacy-group-notice\|group-notice-saved\|group-notice-chat\|purchase\|purchase-open\|fees\|fees-answered\|fees-short\|pie-toasts\|legacy-pie-toasts` | Notification center: cards, burst, paused bell, history, Legacy toasts, object inventory offers, group notices, a delivered purchase, a group fee and a question to take L$, toasts a wider gap apart under a more transparent pie |
+| `AURORA_DEMO_NOTIFS=1\|dnd\|list\|history\|legacy\|legacy-history\|object\|object-own\|object-group\|object-history\|legacy-object\|group-notice\|legacy-group-notice\|group-notice-saved\|group-notice-chat\|purchase\|purchase-open\|fees\|fees-answered\|fees-short` | Notification center: cards, burst, paused bell, history, Legacy toasts, object inventory offers, group notices, a delivered purchase and a group fee and a question to take L$ |
 | `AURORA_DEMO_NOTIF_WIDTH=<px>` | Aurora's notification center widened to that width for the run, nothing saved |
 | `AURORA_DEMO_DELIVERY=1\|several\|open\|history` | A Marketplace delivery arriving in Received items: its card under the bell, several at once, "Show in inventory", its history entry |
 | `AURORA_DEMO_PRESENCE=<place>` | Friends' online / offline toasts at one of their six places, waiting under the bell's cards and list |
@@ -8810,7 +8790,6 @@ Viewer's upload window.
 - **`AURORA_DEMO_NOTIFS=object|object-own|object-group|object-history|legacy-object`**: one object inventory offer at frame 700, with the source name, owner and item. `object` shows Accept, Discard and Block owner; `object-own` omits owner blocking for our own object; `object-group` uses a group owner; `object-history` refuses the gift and opens History at frame 850, retaining the clickable owner; `legacy-object` exercises the same gift in Legacy toasts. Capture at frame 900 in English and French. Identity names are underlined links to their native profiles; clicking a name keeps the offer pending.
 - **`AURORA_DEMO_NOTIFS=group-notice|legacy-group-notice|group-notice-saved|group-notice-chat`**: two group notices at frame 700. Aurora Builders (no insignia: the group glyph) from Tess Touch without an attachment, then Northern Wolves (its insignia beside the title) from Orion with a "Texture kit" object attached. Each card is titled "group : subject", its text starts with "Sent by" and the sender, both names are links; the attachment row shows its icon, name and kind with "Save to inventory" beside it, or under it when a long translation leaves the name no room. `legacy-group-notice` shows them in the Legacy toasts; `group-notice-saved` saves the attachment at frame 850: the card stays out with a greyed "Saved". `group-notice-chat` closes both cards at frame 760 and shows the Aurora Builders chat (opened by Nova's invitation): its notice left a system line, "Group Notice Sent by: Tess Touch", the subject and the text, not counted as unread (Preferences › Chat › Groups and blocking, "Group notices in group chat" and "With their subjects and authors", both on); Northern Wolves has no chat open, so its line went to the group's transcript only. Capture at frame 760 (900 for `group-notice-saved` and `group-notice-chat`) in English and French.
 - **`AURORA_DEMO_NOTIFS=fees|fees-answered|fees-short`**: at frame 700, an invitation to Lagoon Sailing Club with a L$ 50 membership fee ("Membership fee" under its text, "Join for L$50" on its button) and a tip jar of Tess Touch asking to take L$ and animate the avatar: titled "Warning: access to your account", the warning then the other permission, Deny as the main button and Allow access beside it. `fees-answered` answers at frame 850: the invitation is replaced by "Join the group" naming the cost (Join / Cancel), the question is denied and the nearby chat tells it ("… has been denied permission to: Take L$ from your account."). `fees-short` asks L$ 5000: Accept at frame 850 leaves the invitation and adds "You do not have enough L$ to join this group". Capture at frame 760 (`fees`) or 900.
-- **`AURORA_DEMO_NOTIFS=pie-toasts|legacy-pie-toasts`**: ToastGap and PieMenuOpacity (Preferences › Chat › Toasts › "Gap between toasts"; Preferences › Appearance › Opacity › "Override the pie menu’s opacity" and "Pie menu"). At frame 600 the gap goes to 20 px (7 by default), the pie's opacity override on at 50 %, and four toasts arrive: two notices, an inventory offer from Orion and Orion coming online. At frame 630 the pie menu opens in the middle of the window. `pie-toasts` shows them in Aurora's style: the cards under the bell and the friend's toast, each 20 px apart (and 20 px above the nearby chat lines); `legacy-pie-toasts` in the Legacy toasts, top right, 20 px apart. The pie shows the scene through it in both. Capture at frame 700. For the human test, move the gap slider from 0 to 30 and the pie slider with the toasts or the pie out: the stack and the pie follow at once.
 - **`AURORA_DEMO_NOTIFS=purchase|purchase-open`**: a Marketplace purchase delivered at frame 700, in the grid's words, from no sender (#1604), with the demo inventory loaded just before. The nearby chat shows it as a notice (the box of items in compact rows, no "System" sender with its letter); "Received Items" in its text is a link to that folder. `purchase-open` clicks the link at frame 760: the inventory opens on its Received tab. Capture at frame 740 (`purchase`) or 820 (`purchase-open`).
 - **`AURORA_DEMO_NOTIF_WIDTH=<px>`**: the width of Aurora's notification center for this run, as if dragged by its grip (the left edge of its list and cards): wider than the default, it grows to the left, within the window; 0 or a narrower value gives the default width. The setting (`notification_width`) is neither read nor saved in that run, so the grip does not move it. With `AURORA_DEMO_NOTIFS=list`, capture at frame 760 at 360 (the default) and 560: the list, its cards and their buttons fill the wider panel, its right edge still under the bell.
 - **`AURORA_DEMO_NOTIFS=1|dnd|list|history|legacy|legacy-history`**: the notification
@@ -10847,7 +10826,7 @@ Human grid validation: remember MFA for account A and B, restart the viewer, the
   Escape, a click outside or choosing an action closes it normally. Moving or
   resizing any window must dismiss open context menus immediately (#589), even when
   the menu belongs to another window. Check all edges/corners, the mini-map,
-  and the world's list and pie menus; hovering a grip must keep the menu open.
+  and the world's menus; hovering a grip must keep the menu open.
   Moving the title bar or background must close the menu during the drag,
   before release; small click jitter must leave both the window and menu still.
   Moving or resizing the main viewer window must dismiss menus too. The
@@ -12614,9 +12593,7 @@ and rebakes when finer source levels arrive. Unrelated worn assets do not block
 an edited region. It uses 2048-pixel bakes (512 for eyes), or 1024 on a low-memory staging pool;
 saving still requests the server's normal bake. Capture `skin:preview`,
 `shirt:preview`, `tattoo:preview` and `alpha:preview` after frame 900; cancellation
-restores the pinned server textures. `AURORA_DEMO_INVENTORY=aurora-menu-folder-uuid`
-shows the UUID command in the unlocked menu's hidden shelf;
-`aurora-menu-folder-uuid-restored` shows it after the user exposes it.
+restores the pinned server textures.
 `AURORA_DEMO_INVENTORY=aurora-menu-textures-export` selects a texture and a
 snapshot and opens the context menu's export format group. Check both PNG and
 TGA choices; each keeps the whole selection and uses one destination folder.
@@ -13151,7 +13128,7 @@ gestures, permissions, outfit switching, teleport and restoration after
 relogging. A rejected save must keep the draft, and deactivation must stop
 only the gesture's requested motions.
 
-**Inventory menu customization:** saving/restoring a menu notecard reports success in theme green, clears older warning text and disappears after five seconds in both inventory window presentations. Failed callbacks remain warnings and do not inherit an older green notice. Restoration wording omits Shared/common. `aurora-menu-restored` simulates a native notecard callback: capture before five seconds after the loading overlay fades (for example 240 frames at 60 FPS) for the green confirmation, and after five seconds (420 frames) for its disappearance. Locked menus hide empty vertical, horizontal and icon groups after live commands and saved placements are resolved, including parents containing only empty groups, bars or separators. Disabled commands and the movable Lock remain valid content. This is presentation only: stored groups, placements and absolute cells survive and reappear in customization or when applicable commands return. Filter queries still show their no-results state on nonempty groups so users can clear them. Use `aurora-menu-empty|aurora-menu-empty-custom` for the same emptied Attachments group and unused custom group in locked/editor modes. While unlocked, every inventory command is available for arrangement regardless of the original right-click target. Inapplicable options are greyed but draggable; their native command bindings remain absent. This includes Trash commands, folder commands, animation/sound/environment actions, worn actions and body/HUD points. Locked menus still resolve only the applicable native commands. Use `aurora-menu-all-texture|aurora-menu-all-folder|aurora-menu-all-trash` to inspect the same complete editor from three different sources, and `aurora-menu-texture|aurora-menu-trash` for the corresponding locked menus. Move an animation action from the texture editor into an icon bar or hidden storage, save/reload, then verify its placement on an animation without adding it to the locked texture menu. Existing hidden options remain in the customization companion. Use `AURORA_DEMO_INVENTORY=aurora-menu-object|aurora-menu-folder|aurora-menu-animation|aurora-menu-script|aurora-menu-link` for the common locked arrangement resolved against the native commands of each type, `aurora-menu-organize` for the expanded Organize group, and `aurora-menu-custom|aurora-menu-locked` for a saved arrangement with empty icon cells, text Copy, a custom group and horizontal Organize. `aurora-menu-hidden` opens the editing companion with hidden Image and Organize entries. The movable Lock option opens/closes the adjacent settings panel (Hidden options, Create a group, Reset menu); the default bottom icon bar places Lock in cell 1 and native Delete in cell 8. Drag Lock into another icon bar or into text to display the localized Lock label (Verrouiller in French); it still toggles customization while ordinary commands stay blocked during editing. Lock and any containing group/bar cannot be placed in Hidden options, including by moving an ancestor or by right-click. Saved layouts that hide Lock recover it as a visible text option; old fixed Delete-footer placements migrate into the bottom bar. Unlocked menus use a grab cursor and suppress command execution, including deletion: only layout editing and group navigation work. Drag text, icons, groups and dividers into Hidden options and back; hidden descendants retain their permissions and are absent when locked. Right-click also offers Hide/Restore. Compare the customizer with Construction `general+organize`: shared typography, violet Hidden options heading with close action, inset storage, full-width actions and the pointer-following drag preview. Its width resets for each command so a short previous title cannot force the next title into a narrow column. Losing window focus, clicking outside the menu and its editing panels, or dismissing the owner automatically relocks, cancels an unfinished drag/name editor and preserves placements; another right click must open a usable locked menu. Moving between the menu, settings and child panels keeps editing active. Close or Finish organizing relocks without losing placements; the companion follows the menu on the free side with aligned bottoms. Every icon bar reserves eight absolute cells. While editing, its drag grip sits to the left and its removal trash to the right on the same row; no title row is shown. Add an icon bar in settings; its organizing-only left grip drags the whole bar and its right trash action (also offered on right click) removes it, restoring its members as text in visible icon order, including temporarily unavailable commands. The two default bars can also move, hide or be removed; reset restores them. Newly added unused bars remain available. Once populated, a bar disappears automatically when its last option is moved out (including into Hidden options or a new group); undo restores it. Temporarily unavailable commands retain their saved bar and cell across restart. This also applies to the default bars and bars inside groups; empty parent groups follow their usual cleanup rules. Use `aurora-menu-bars` for a filled added bar with gaps, an extra empty bar and the default bottom bar removed. `aurora-menu-drop` holds a synthetic layout drag, starting with Image and switching to Attach to HUD after 60 pointer frames. Set AURORA_DEMO_POINTER to the top edge, center or lower edge of a group header to capture the before/inside/after indicators: an upper line inserts before, an outline puts the option inside, and a lower line inserts after the entire expanded group. Edge insertion keeps closed groups closed; only the center expands them during dragging. This capture fixture keeps synthetic window focus while recording so the real focus-loss behavior does not dismiss its menus in the background. Icon groups (New, clothing categories or a group moved into a bar) open on click, never on hover; a second click closes them. Text submenus retain hover navigation, and editing still blocks native commands. Repeating a stationary right click dismisses the latest editing panel, then the root menu. Layout, hidden placements, enabled group filters, expansion and lock state live in global settings as one arrangement across all inventory types and accounts. Legacy per-type layouts migrate once, preferring an edited object layout, then edited folders or another edited type. Consecutive dividers render once; leading/trailing dividers disappear in every group after applicable commands and search results are resolved, without moving their stored identities. Right-click a group while organizing to add/remove its filter. The field works in locked vertical, horizontal and icon groups; matching descendants retain their parent path, clear restores the list, and Lock remains reachable. Queries are temporary and clear on dismissal. `aurora-menu-filter` shows a vertical Attach to group with synthetic French input `main`. The settings companion offers Save to a notecard and Reload from a notecard. Save captures the common arrangement, groups, dividers, absolute icon cells and enabled filters; load validates the entire bounded/versioned inventory-menu document before applying it and relocks the result. Construction profiles and malformed/incompatible files are rejected without changing the current menu. Native upload request IDs and downloaded item IDs correlate callbacks; live notecard type/copy permission, Trash ancestry and preview restrictions are rechecked. `aurora-menu-export` and `aurora-menu-load` show the native save/picker dialogs; `aurora-menu-load-search` shows a matching notecard with its parent folders. Reload closes its owner context menu and opens a texture-style picker with a search field and non-empty inventory folders. Later text-field menus remain usable. Browse nested folders or type a notecard name: results keep their real parent path, and clearing search restores normal browsing expansion. Other asset types and Trash contents are excluded; non-copyable notecards cannot be selected. Selection alone issues no download; Reload rechecks the live item and preview permissions. Reset restores the supplied default arrangement: Image and Move to lead Organize, asset UUID is at the root before Organize, and Attachments/Organize start expanded. Existing saved layouts are retained until explicitly reset. Human grid validation: save a named notecard, alter the common menu, reload that notecard, and confirm all item types recover the arrangement and group filters while native permissions still apply. Native offline input tests cover drops, visibility, editing isolation and the lock; the human validates real inventory operations and persistence across accounts online.
+**Inventory menu:** `AURORA_DEMO_INVENTORY=aurora-menu-object|aurora-menu-texture|aurora-menu-folder|aurora-menu-animation|aurora-menu-script|aurora-menu-link|aurora-menu-trash` opens the menu of each type. The order is the same everywhere; each type resolves its own commands. Icon groups (New, clothing categories) open on click, never on hover, and a second click closes them; text submenus open under the pointer. Attachments and Organize start open and remember being closed, across types and accounts. A group or an icon bar with no command that applies is not drawn; dividers never double, lead or trail. The last bar holds native Delete in its eighth cell. Losing the window's focus closes the menu, and a second right click on the same spot closes it too. On the grid, the human checks the real inventory operations.
 
 **Inventory icons:** `aurora-system-folders` adds one folder of every system folder type with a symbol (Textures, Sounds… Settings, Materials, Marketplace stock and version) to the root and shows the root in Aurora's explorer: each folder shows its category's symbol cut out of the folder, in the sidebar's tree and the list (expand one for its open icon); Trash and plain folders keep theirs. `aurora-gallery-system-folders` shows the same root as a gallery: the symbols must stay sharp at the largest tile size and at 200% UI scale (`AURORA_UI_SCALE=2`). `aurora-filtered` keeps only Animations, Objects and Textures: the filter list shows each type's symbol before its name, and the type chip the three symbols before their names. Settings items show sky, water or day cycle by their kind (Demo sky). The icons are generated by `scripts/generate-inventory-icons.py`.
 
@@ -13763,7 +13740,7 @@ What the inventory must show with these scenarios:
 | `AURORA_SOUND_REVERB=0` or `1` | "Reverb from the surroundings" forced off or on for this launch, without saving it |
 | `AURORA_DEMO_MINIMIZED_MUTE=1\|off` | Force mute when minimized on or off for an offline run |
 | `AURORA_SCREEN_STATE=0` | Wayland: the screens' power state not read for the mute when minimized, the focus alone telling a hidden window from screens asleep |
-| `AURORA_DEMO_SOUND_EXPLORER=1\|all\|blacklist\|blacklist-ignored\|avatar-menu\|avatar-menu-mixed\|avatar-menu-pie` | Sound Explorer, separate blacklist categories, ignored objects or avatar sound-category switches |
+| `AURORA_DEMO_SOUND_EXPLORER=1\|all\|blacklist\|blacklist-ignored\|avatar-menu\|avatar-menu-mixed` | Sound Explorer, separate blacklist categories, ignored objects or avatar sound-category switches |
 | `AURORA_DEMO_ANIMATION_EXPLORER=1\|blacklist` | Animation explorer with a stand-in preview, or a blacklisted animation |
 | `AURORA_DEMO_WIND=<x>,<y>[,fly]` | Uniform region wind for the wind sound; `fly`: arrive flying |
 | `AURORA_DEMO_VOLUME=open` or `muted` | Volume panel of the top bar pinned open |
@@ -14041,8 +14018,7 @@ What the inventory must show with these scenarios:
   (100 % = as they send it, 200 % at the end) and the voice mute button.
   `louder` sets their volume to 160 % first, `muted` blocks their voice
   first (the slider greyed at 0 %, the button lit). Capture at frame 620 or
-  later with `AURORA_FPS_LIMIT=60`; `AURORA_DEMO_PIE=1` shows the same row
-  in a panel under the pie menu. The list menus of the same residents get
+  later with `AURORA_FPS_LIMIT=60`. The list menus of the same residents get
   the row too, opened with `AURORA_DEMO_POINTER` (right click `,r` at
   frame 302, capture at frame 345): with `AURORA_DEMO_PEOPLE=rows`,
   `150,439,r` is Nova in People › Near you (in voice) and `150,304,r` Lune
@@ -14195,7 +14171,7 @@ What the inventory must show with these scenarios:
   question either, worn items are trusted whoever made them; `worn-ask` / `hud-ask` turn the option off for the run,
   and the question comes; `worn-blocked` / `hud-blocked` put the site in
   the list as blocked: refused without a question, told in the local chat.
-- **`AURORA_DEMO_SOUND_EXPLORER=1|all|blacklist|blacklist-ignored|avatar-menu|avatar-menu-mixed|avatar-menu-pie`** exercises Sound Explorer
+- **`AURORA_DEMO_SOUND_EXPLORER=1|all|blacklist|blacklist-ignored|avatar-menu|avatar-menu-mixed`** exercises Sound Explorer
   with a looping object, triggered avatar and default collision sound. `1`
   keeps the default filters; `all` shows avatars, collisions and repeated
   assets. The fixtures use the normal sound manager. Check pause/resume,
@@ -14222,8 +14198,7 @@ What the inventory must show with these scenarios:
   list and verify account persistence after relog.
   `avatar-menu` opens the other avatar's world menu with all three sound
   categories OFF. `avatar-menu-mixed` starts with worn/gesture sounds ON and
-  rezzed-object sounds OFF; `avatar-menu-pie` exercises the same actions in
-  the radial menu. Open Disturbance and toggle each category in both directions:
+  rezzed-object sounds OFF. Open Disturbance and toggle each category in both directions:
   ON blocks it, OFF removes only that category, and the list menu stays open.
   The fixture blacklist stays in memory. Use AURORA_DEMO_POINTER to hover the
   submenu or activate its controls. On the grid, check the real sounds, the

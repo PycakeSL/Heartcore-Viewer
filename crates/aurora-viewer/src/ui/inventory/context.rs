@@ -414,19 +414,10 @@ fn show_catalog(
     facts: &Facts,
     actions: &mut Vec<InvAction>,
 ) {
-    let scope = super::context_catalog::scope(inv, id);
-    prefs.context_menus.unify();
-    st.menu_editor
-        .prepare(ui.ctx(), id, ui.layer_id().id, &scope, &mut prefs.context_menus);
-    let profile = prefs.context_menus.profiles.entry(scope.clone()).or_default();
-    if profile.locked
-        && let Some(folder) = catalog.prepare_outfit
-    {
+    if let Some(folder) = catalog.prepare_outfit {
         actions.push(InvAction::PrepareOutfit(folder));
     }
-    let editing = (!profile.locked).then(|| super::context_catalog::editing_entries(&catalog.entries, facts));
-    let entries = editing.as_deref().unwrap_or(&catalog.entries);
-    if let Some(index) = super::context_customize::show(ui, p, id, &scope, entries, profile, &mut st.menu_editor)
+    if let Some(index) = super::menu_rows::show(ui, p, id, &catalog.entries, &mut prefs.context_menus, &mut st.menu)
         && let Some(command) = catalog.commands.get_mut(index).and_then(Option::take)
     {
         super::context_catalog::execute(command, ui, inv, st, prefs, facts, actions);
@@ -1118,12 +1109,7 @@ mod tests {
                 names: Default::default(),
                 ..Default::default()
             };
-            // These commands were dragged out of the icon submenu into text.
             let mut preferences = InventoryPreferences::default();
-            let profile = preferences.context_menus.profiles.entry("shared".into()).or_default();
-            for key in ["favorite", "favorite-add", "favorite-remove"] {
-                profile.layout.placements.insert(key.into(), "text".into());
-            }
             let mut actions = Vec::new();
             let mut open = true;
             let mut frame = |events| {

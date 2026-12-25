@@ -318,8 +318,6 @@ impl App {
                 own: id == self.world.agent_id,
                 attachment: None,
             },
-            pie_path: Vec::new(),
-            pie_input_frame: None,
         });
     }
 }

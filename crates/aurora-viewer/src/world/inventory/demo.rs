@@ -578,16 +578,15 @@ pub fn target(view: &str, inv: &Inventory) -> Option<Uuid> {
     if let Some(mode) = view.strip_prefix("aurora-menu-") {
         return target(
             match mode {
-                "folder" | "all-folder" | "folder-uuid" | "folder-uuid-restored" => "folder",
-                "texture" | "all-texture" | "textures-export" => return Some(Uuid::from_u128(8104)),
-                "trash" | "all-trash" => {
+                "folder" => "folder",
+                "texture" | "textures-export" => return Some(Uuid::from_u128(8104)),
+                "trash" => {
                     return inv.folders.values().find(|f| f.info.type_default == 14).map(|f| f.info.id);
                 }
                 "animation" => "animation",
                 "script" => "script",
                 "link" => "link",
-                "object" | "organize" | "custom" | "locked" | "hidden" | "bars" | "drop" | "filter" | "export" | "load" | "empty"
-                | "load-search" | "empty-custom" | "restored" => "object",
+                "object" => "object",
                 _ => return None,
             },
             inv,

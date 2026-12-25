@@ -117,7 +117,6 @@ fn opacity(cx: &mut Cx) {
             0.0..=1.0,
             "",
         );
-        // the menus and the pie menu side by side: both are right-click menus
         cx.slider(
             tr!("ui-options-opacity-menus"),
             tr!("ui-options-opacity-menus-hint"),
@@ -125,11 +124,6 @@ fn opacity(cx: &mut Cx) {
             0.0..=1.0,
             "",
         );
-        cx.toggle(tr!("ui-options-opacity-pie-override"), "", &field!(pie_opacity_override));
-        let off = !cx.s.pie_opacity_override;
-        cx.subs(off, |cx| {
-            cx.slider(tr!("ui-options-opacity-pie"), "", &field!(pie_opacity), 0.0..=1.0, "");
-        });
         // ChatBubbleOpacity: Firestorm's setting for its tags too
         cx.slider(
             tr!("ui-options-chat-bubble-opacity"),

@@ -775,7 +775,6 @@ pub struct App {
     right_gesture: RightGesture,
     /// Open right-click menu.
     context_menu: Option<ui::context::ContextMenu>,
-    context_customization: ui::context::Customization,
     avatar_textures: ui::context::AvatarTexturesUi,
     object_profile: ui::context::ObjectProfileUi,
     pathfinding_ui: ui::context::PathfindingUi,
@@ -1864,7 +1863,6 @@ fn wanted_opacity(settings: &Settings) -> ui::surface_opacity::Opacity {
         console: settings.console_opacity,
         name_tags: settings.chat_bubble_opacity,
         minimap: settings.minimap_opacity,
-        pie: settings.pie_opacity_override.then_some(settings.pie_opacity),
     };
     if std::env::var_os("AURORA_DEMO").is_some() {
         return ui::surface_opacity::demo_override(opacity);
@@ -2377,7 +2375,6 @@ impl App {
             script_clicks: Default::default(),
             right_gesture: RightGesture::default(),
             context_menu: None,
-            context_customization: Default::default(),
             avatar_textures: Default::default(),
             object_profile: Default::default(),
             pathfinding_ui: Default::default(),
@@ -4485,20 +4482,8 @@ impl App {
             if self.script_recovery_saved(request, item, &result) {
                 return;
             }
-            if ui::inventory::context_notecards::saved(&mut self.inventory_ui, request, &result) {
-                if let Ok(item) = result {
-                    self.world.inventory.add_items(vec![item]);
-                }
-                return;
-            }
             // an interface exported to a notecard
             if self.toolbar_ui.notecards.saved(request, &result) {
-                if let Ok(item) = result {
-                    self.world.inventory.add_items(vec![item]);
-                }
-                return;
-            }
-            if self.context_customization.notecards.saved(request, &result) {
                 if let Ok(item) = result {
                     self.world.inventory.add_items(vec![item]);
                 }
@@ -4657,19 +4642,6 @@ impl App {
         }
         if let NetEvent::InventoryPreview { item, asset, result } = ev {
             self.toolbar_notecard_preview(item, asset, &result);
-            if ui::inventory::context_notecards::loaded(&mut self.inventory_ui, &mut self.settings.inventory, item, &result) {
-                self.settings.save();
-            }
-            if let Some(menus) = self.context_customization.notecards.loaded(item, &result) {
-                self.context_customization
-                    .close(&self.egui_ctx, &mut self.settings.world_context_menus);
-                if self.context_menu.take().is_some() {
-                    self.build.release_menu_selection(&self.world);
-                    self.flush_build();
-                }
-                self.settings.world_context_menus = menus;
-                self.settings.save();
-            }
             if crate::build::ui::layout_notecard_loaded(&mut self.build, &mut self.world, &mut self.settings.build, item, &result) {
                 self.settings.save();
             }
@@ -14026,7 +13998,6 @@ impl App {
                 || std::env::var_os("AURORA_DEMO_EMOJI_CODES").is_some()
                 || std::env::var_os("AURORA_DEMO_CHAT_INPUT").is_some()
                 || std::env::var("AURORA_DEMO_TOOLBAR").is_ok_and(|mode| mode.starts_with("notecard-"))
-                || std::env::var("AURORA_DEMO_OBJECT_MENU").is_ok_and(|mode| mode.starts_with("customize"))
                 || std::env::var("AURORA_DEMO_MARKETPLACE_LISTINGS").is_ok_and(|mode| mode.starts_with("menu-"))
                 || ui::texture_picker::demo_menu_input()
                 || ui::texture_picker::demo_keys_input()
@@ -15139,25 +15110,6 @@ impl App {
             let agent = self.world.agent_id;
             if self.frame_count == crate::demo::notifs::DND_AT && mode == "dnd" {
                 self.world.set_dnd(true);
-            }
-            // `pie-toasts`: ToastGap and PieMenuOpacity away from their
-            // defaults, then the pie in the middle of the window over the
-            // stacked toasts' scene
-            if crate::demo::notifs::pie_toasts() {
-                use crate::demo::notifs::{PIE_TOASTS_AT, PIE_TOASTS_GAP, PIE_TOASTS_OPACITY};
-                if self.frame_count == PIE_TOASTS_AT {
-                    self.settings.toast_gap = PIE_TOASTS_GAP;
-                    self.settings.pie_opacity_override = true;
-                    self.settings.pie_opacity = PIE_TOASTS_OPACITY;
-                    self.settings.use_pie_menu = true;
-                    ui::surface_opacity::set(wanted_opacity(&self.settings));
-                }
-                if self.frame_count == PIE_TOASTS_AT + 30 {
-                    let screen = self.egui_ctx.content_rect();
-                    let ppp = self.egui_ctx.pixels_per_point();
-                    self.cursor_pos = (screen.center().x * ppp, screen.center().y * ppp);
-                    self.open_context_menu();
-                }
             }
             // the demo inventory, for the purchase to link its Received
             // Items (#1604)
@@ -21915,43 +21867,12 @@ impl App {
                     self.context_menu = None;
                     ui::menu::hide_menus(&ctx);
                 }
-                let mut facts = self.context_facts();
-                // Capture-only style override; leave the saved preference intact.
-                let use_pie = if self.demo {
-                    match std::env::var("AURORA_DEMO_PIE").as_deref() {
-                        Ok("1") => true,
-                        Ok("0") => false,
-                        _ => self.settings.use_pie_menu,
-                    }
-                } else {
-                    self.settings.use_pie_menu
-                };
-                // The list menu is a popup, which turns the build tools'
-                // shortcuts off; over the pie menu their own Delete already
-                // deletes the selection the right-click made.
-                facts.delete_key = !(self.build.open && use_pie);
-                if ui::context::show(
-                    &ctx,
-                    &p,
-                    &mut self.context_menu,
-                    &facts,
-                    use_pie,
-                    &mut self.settings.world_context_menus,
-                    &mut self.context_customization,
-                ) {
-                    self.settings.save();
-                }
+                let facts = self.context_facts();
+                ui::context::show(&ctx, &p, &mut self.context_menu, &facts);
                 if had_menu && self.context_menu.is_none() {
                     // LLViewerMenuHolderGL::hideMenus drops the menu's selection
                     self.build.release_menu_selection(&self.world);
                     self.flush_build();
-                }
-                if let Some(command) =
-                    self.context_customization
-                        .notecards
-                        .show(&ctx, &p, &mut self.world.inventory, &self.settings.world_context_menus)
-                {
-                    self.send(command);
                 }
                 self.toolbar_notecard_ui(&ctx, &p);
                 self.object_menu_ui(&ctx, &p);
@@ -26020,10 +25941,8 @@ impl ApplicationHandler for App {
                     }
                     if view == "aurora-menu-textures-export" {
                         self.inventory_ui.selection.insert(uuid::Uuid::from_u128(8180));
-                    }
-                    if view.starts_with("aurora-menu-") {
-                        self.inventory_ui
-                            .configure_menu_demo(&self.world.inventory, &mut self.settings.inventory, id, &view);
+                        let groups = &mut self.settings.inventory.context_menus.open;
+                        groups.insert("save-textures".into(), true);
                     }
                     if view.contains("rename-focus") || view.contains("rename-window") {
                         self.settings.inventory = ui::inventory::InventoryPreferences::default();

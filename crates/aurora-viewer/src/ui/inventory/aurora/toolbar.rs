@@ -969,15 +969,13 @@ mod tests {
     }
 
     #[test]
-    fn restored_menu_feedback_uses_the_success_color_and_disappears_after_expiry() {
+    fn a_success_notice_uses_its_colour_and_disappears_after_expiry() {
         let palette = crate::theme::Theme::default().palette();
-        let mut st = InventoryUi::default();
-        let mut prefs = InventoryPreferences::default();
-        crate::ui::inventory::context_notecards::demo_restore(&mut st, &mut prefs);
-        assert_eq!(
-            message(&palette, &st),
-            Some((aurora_i18n::tr!("inventory-menu-loaded").into(), palette.success))
-        );
+        let mut st = InventoryUi {
+            notice: Some(("Done".into(), std::time::Instant::now())),
+            ..Default::default()
+        };
+        assert_eq!(message(&palette, &st), Some(("Done".into(), palette.success)));
         st.notice.as_mut().unwrap().1 -= std::time::Duration::from_secs(5);
         assert!(message(&palette, &st).is_none());
     }

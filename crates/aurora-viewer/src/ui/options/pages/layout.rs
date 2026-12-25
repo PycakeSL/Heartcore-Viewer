@@ -179,12 +179,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                         false
                     },
                 );
-                cx.combo(
-                    tr!("ui-options-context-menu"),
-                    tr!("ui-options-context-menu-help"),
-                    &field!(use_pie_menu),
-                    &[(false, tr!("ui-options-list-menu")), (true, tr!("ui-options-pie-menu"))],
-                );
                 cx.toggle(
                     tr!("ui-options-loading-backdrop"),
                     tr!("ui-options-loading-and-teleport-screens-show-your-last-view-blurred"),
