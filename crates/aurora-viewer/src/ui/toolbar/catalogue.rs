@@ -122,7 +122,6 @@ pub const COMMANDS: &[Command] = commands![
     "hide_interface", "eye-off", "ui-bars-hide-interface", true;
     "huds", "device-desktop-filled", "ui-bars-immersive-hide-huds", true;
     // Aurora's own: the photo reel's quick view, the session's photos
-    "photo_roll", "carousel-horizontal-filled", "toolbar-command-photo-roll", true;
     // Build and Me menu commands that can be added directly to a toolbar.
     // the build window's five tools, "Build - " and its tool's name, with
     // the window's icons (build/ui/layout.rs)
@@ -204,6 +203,7 @@ const RETIRED: &[&str] = &[
     "location_bar",
     "movement",
     "movement_enhancer",
+    "photo_roll",
     "phototools_view",
     "poser",
     "primfeed",
@@ -221,6 +221,7 @@ const RETIRED: &[&str] = &[
     "menu:common-help/ui-bars-wiki",
     "menu:common-help/update-check",
     "menu:common-world/common-environment/ui-bars-aurora-weather",
+    "menu:common-world/photo_roll",
 ];
 
 /// Whether `id` names a command that no longer exists.

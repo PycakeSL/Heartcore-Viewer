@@ -188,8 +188,7 @@ pub struct FocusMarkInput {
     /// The effect is on, outside the conditions that turn it off (edit
     /// mode, not in the world).
     pub lens_on: bool,
-    /// The picture is a 360° one, or the viewfinder
-    /// focuses by itself: no point of this lens to mark.
+    /// The picture is a 360° one: no point of this lens to mark.
     pub blocked: bool,
     /// Manual focus: a distance, no point.
     pub manual: bool,
@@ -350,7 +349,7 @@ impl View {
     /// A photo of `aspect`, `height` pixels high, taken from a `window`
     /// (pixels): narrower than the window it keeps the window's height of
     /// view, wider its width, so it covers fewer of its rows
-    /// (`Camera::photo_proj`, `snapshot::viewfinder_scale`). Its rows span
+    /// (`Camera::photo_proj`, `snapshot::view_scale`). Its rows span
     /// the window's angle per row: each of its pixels is the share of a
     /// window pixel it covers, the blur the same in both.
     pub fn photo(camera_fov_y: f32, window: (u32, u32), aspect: f32, height: u32) -> View {
@@ -383,7 +382,6 @@ pub fn lens(s: &Settings, focus: f32, view: View, debug: bool) -> aurora_render:
         max_coc: s.max_coc * view.height as f32 / view.window_rows.max(1.0),
         samples: s.samples(),
         debug,
-        peaking: None,
     }
 }
 
@@ -630,7 +628,7 @@ mod tests {
             off(&|m| m.lens_on = false).is_none(),
             "no effect: off, edit mode, posing, not in the world"
         );
-        assert!(off(&|m| m.blocked = true).is_none(), "a 360 picture, the viewfinder's AF");
+        assert!(off(&|m| m.blocked = true).is_none(), "a 360 picture");
         assert!(off(&|m| m.manual = true).is_none(), "a distance has no point");
         assert!(off(&|m| m.point = None).is_none(), "the pointer is over nothing yet");
     }

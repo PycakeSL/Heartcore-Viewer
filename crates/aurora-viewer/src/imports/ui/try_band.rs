@@ -11,7 +11,7 @@
 use super::*;
 use crate::imports::try_on::Way;
 use crate::ui::object_stage::tool_lit;
-use crate::ui::widgets::{TrackFace, TrackLit, icon_track_inline};
+use crate::ui::widgets::{TrackFace, icon_track_inline};
 
 /// The dock and the room around it at the column's foot, over the settings
 /// cards, which go on under it (human request, 2026-12-22).
@@ -213,15 +213,7 @@ pub(super) fn show(ui: &mut egui::Ui, p: &Palette, imports: &mut Imports, id: Uu
         ];
         let cell = if worded { LOOK_CELL } else { LOOK_ICON };
         let chosen = usize::from(entry.full_look);
-        if let Some(picked) = icon_track_inline(
-            &mut right,
-            p,
-            &format!("import_try_look_{id}"),
-            cell,
-            chosen,
-            TrackLit::Quiet,
-            &cells,
-        ) {
+        if let Some(picked) = icon_track_inline(&mut right, p, &format!("import_try_look_{id}"), cell, chosen, &cells) {
             entry.full_look = picked == 1;
         }
     }

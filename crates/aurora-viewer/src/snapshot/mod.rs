@@ -21,26 +21,18 @@
 //! sizes and proportions a photo can have, how it is split when the card
 //! cannot draw it in one pass, its file name, and the settings kept between
 //! sessions. Saving runs on a worker (`save`), the recent photos are listed
-//! by `gallery` and the session's kept by `reel`, a photo for the inventory
-//! is prepared by `inventory`, one for the profile feed posted by
-//! `profile`; what the photo shows is chosen by `isolate`; the window is
-//! `ui::snapshot`, the frames `app::snapshot`.
+//! by `gallery`, a photo for the inventory is prepared by `inventory`, one
+//! for the profile feed posted by `profile`; the window is `ui::snapshot`,
+//! the frames `app::snapshot`.
 
 pub mod capture_360;
 pub mod gallery;
+pub mod hidden;
 pub mod inventory;
-pub mod isolate;
-pub mod knobs;
 pub mod light;
-pub mod look_thumbs;
-pub mod looks;
-pub mod lut_packs;
-pub mod luts;
 pub mod profile;
 pub mod quality;
-pub mod reel;
 pub mod save;
-pub mod viewfinder;
 
 use glam::{Mat4, Vec4};
 use serde::{Deserialize, Serialize};
@@ -241,13 +233,6 @@ pub struct Settings {
     /// The interface drawn on the photo (only with the window's proportions).
     pub interface: bool,
     pub huds: bool,
-    /// "Look at camera": while the photo window is open, our avatar's head
-    /// and eyes follow the camera (`app::photo_gaze`). Aurora's own, off.
-    pub look_at_camera: bool,
-    /// "Look intensity" (%): how far the head turns to the camera under
-    /// "Look at camera"; the eyes do the rest. 100 faces it, about 50 a
-    /// three-quarter turn, 0 a side glance of the eyes alone.
-    pub look_intensity: u8,
     /// The preview follows the camera.
     pub auto_refresh: bool,
     /// Date and time in the file name.
@@ -283,33 +268,8 @@ pub struct Settings {
     /// "Photo quality" turned off at the next start when the viewer crashed
     /// or was stopped while it was on (`crash::take_photo_quality_crash`).
     pub quality_off_after_crash: bool,
-    /// The viewfinder's display, AF area, peaking and beep.
-    pub viewfinder: viewfinder::Prefs,
-    /// The photo's looks, the first one drawn first (`looks`); none: the
-    /// Legacy Viewer's "No Filter".
-    pub looks: Vec<looks::Layer>,
-    /// The settings of Aurora's looks by id (`knobs`), kept when a look is
-    /// taken out.
-    pub look_settings: std::collections::BTreeMap<String, Vec<f32>>,
-    /// The looks starred in the filters catalogue, by id, in the order they
-    /// were starred (`looks::favorites_first`, the ★ list).
-    pub look_favorites: Vec<String>,
     /// The 360° snapshot window's (`capture_360`).
     pub capture_360: capture_360::Settings,
-}
-
-/// The "Look intensity" steps of the viewfinder's quick menu, from full to
-/// a glance (%); a click takes the next one.
-pub const LOOK_INTENSITY_STEPS: [u8; 5] = [100, 75, 50, 25, 0];
-
-/// The step after `percent`: a value between steps goes to the next lower
-/// one, and after 0 back to 100.
-pub fn next_look_intensity(percent: u8) -> u8 {
-    LOOK_INTENSITY_STEPS
-        .iter()
-        .copied()
-        .find(|&s| s < percent)
-        .unwrap_or(LOOK_INTENSITY_STEPS[0])
 }
 
 impl Default for Settings {
@@ -324,8 +284,6 @@ impl Default for Settings {
             jpeg_quality: 75,
             interface: false,
             huds: false,
-            look_at_camera: false,
-            look_intensity: 100,
             auto_refresh: false,
             timestamp_names: true,
             folder: None,
@@ -341,10 +299,6 @@ impl Default for Settings {
             quality: false,
             quality_warned: false,
             quality_off_after_crash: true,
-            viewfinder: Default::default(),
-            looks: Vec::new(),
-            look_settings: Default::default(),
-            look_favorites: Vec::new(),
             capture_360: Default::default(),
         }
     }
@@ -355,9 +309,6 @@ impl Settings {
     pub fn sanitize(&mut self) {
         self.custom = [clamp_side(self.custom[0]), clamp_side(self.custom[1])];
         self.jpeg_quality = self.jpeg_quality.min(100);
-        self.look_intensity = self.look_intensity.min(100);
-        // a file from another build, or edited by hand: the stack's rules
-        looks::sanitize(&mut self.looks);
         if self.base_name.trim().is_empty() {
             self.base_name = "Snapshot".into();
         }
@@ -484,21 +435,21 @@ pub struct TilePass {
 /// its samples past the band read the whole photo's depth ([`ContextPass`]).
 /// The band costs 128 pixels of a side of 4,096 or more in the photos that
 /// need tiles. The bloom, the depth of
-/// field and the contact shadows of a photo larger than the viewfinder
-/// (their rays as much longer, [`viewfinder_scale`]) reach farther and
+/// field and the contact shadows of a photo larger than the window
+/// (their rays as much longer, [`view_scale`]) reach farther and
 /// widen it while they are on (`aurora_render::bloom_tile_reach`,
 /// `dof_tile_reach`, `contact_tile_reach`).
 pub const TILE_GUARD: u32 = 128;
 
 /// How many times taller, in pixels, a photo of `photo` pixels is than the
-/// viewfinder's view of it, in a window of `window` pixels whose 3D is drawn
+/// window's view of it, in a window of `window` pixels whose 3D is drawn
 /// at `render_percent` of it (50 to 100, as the setting is kept): the
 /// photo's projection keeps the window's
 /// height of view when it is narrower than the window, its width when it is
-/// wider (`Camera::photo_proj`), so the viewfinder shows it `window height`
+/// wider (`Camera::photo_proj`), so the window shows it `window height`
 /// or `window width / its aspect` pixels high. The contact shadows march
 /// that many times further in the photo (issue #1662). At least 1.
-pub fn viewfinder_scale(photo: (u32, u32), window: (u32, u32), render_percent: u32) -> f32 {
+pub fn view_scale(photo: (u32, u32), window: (u32, u32), render_percent: u32) -> f32 {
     let (pw, ph) = (photo.0.max(1) as f32, photo.1.max(1) as f32);
     let (ww, wh) = (window.0.max(1) as f32, window.1.max(1) as f32);
     let shown = wh.min(ww * ph / pw) * render_percent.clamp(50, 100) as f32 / 100.0;
@@ -560,13 +511,12 @@ pub fn blank(rgba: &[u8]) -> bool {
 }
 
 /// Whether a pass is drawn again in smaller parts: it read back black
-/// ([`blank`]), or no frame came back for it. A cut-out photo is black where
-/// nothing is drawn: its black is not checked. A single pass with the
+/// ([`blank`]), or no frame came back for it. A single pass with the
 /// interface or the HUDs (`overlaid`) that has no frame is not split: parts
 /// leave them out.
-pub fn draw_again(frame: Option<&[u8]>, cutout: bool, overlaid: bool) -> bool {
+pub fn draw_again(frame: Option<&[u8]>, overlaid: bool) -> bool {
     match frame {
-        Some(rgba) => !cutout && blank(rgba),
+        Some(rgba) => blank(rgba),
         None => !overlaid,
     }
 }
@@ -633,8 +583,8 @@ impl GpuCost {
     }
 
     /// A new photo: the passes of the one before that came back blank
-    /// bound it no more (a dark scene, a look's black bars, read back as
-    /// black as a pass the driver ended).
+    /// bound it no more (a dark scene reads back as black as a pass the
+    /// driver ended).
     pub fn new_photo(&mut self) {
         self.ceiling = None;
         self.refused = None;

@@ -433,8 +433,7 @@ fn fs_smaa_blend(in: Out) -> @location(0) vec4<f32> {
         here.z,
         here.x,
     );
-    // the alpha follows the color: 1 on the live view, the coverage of a
-    // cut-out photo (post.wgsl, PostParams::cutout)
+    // (the alpha follows the color)
     var col: vec3<f32>;
     var alpha = textureSampleLevel(color_tex, lin, tc, 0.0).a;
     if (dot(a, vec4<f32>(1.0)) < 1e-5) {

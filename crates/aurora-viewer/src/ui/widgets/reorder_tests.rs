@@ -1,6 +1,6 @@
 use super::*;
 use crate::ui::widgets::elide_tests::Frames;
-use egui::{Pos2, Rect, Sense};
+use egui::{Pos2, Sense};
 
 #[test]
 fn a_carried_row_takes_the_place_under_it_and_the_others_make_way() {
@@ -36,18 +36,6 @@ fn rows_of_their_own_heights_make_way_by_the_carried_rows_height() {
     // A carried under B: B steps up by A's height, not by its own
     let tops = tops_in(&moved_order(3, 0, 1), &h, 6.0);
     assert_eq!(tops, [206.0, 0.0, 252.0]);
-    // a drop goes before the first row whose middle is below the pointer
-    let rows = [
-        Rect::from_min_size(Pos2::new(0.0, 100.0), Vec2::new(200.0, 40.0)),
-        Rect::from_min_size(Pos2::new(0.0, 146.0), Vec2::new(200.0, 200.0)),
-        Rect::from_min_size(Pos2::new(0.0, 352.0), Vec2::new(200.0, 40.0)),
-    ];
-    assert_eq!(insert_place(105.0, &rows), 0);
-    assert_eq!(insert_place(125.0, &rows), 1);
-    assert_eq!(insert_place(240.0, &rows), 1, "upper half of the open card");
-    assert_eq!(insert_place(250.0, &rows), 2);
-    assert_eq!(insert_place(900.0, &rows), 3);
-    assert_eq!(insert_place(0.0, &[]), 0);
 }
 
 /// The real list with an open card: C carried up over it takes the place

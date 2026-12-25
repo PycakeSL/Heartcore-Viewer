@@ -572,18 +572,12 @@ pub struct ObjGpu {
     pub built_faces: usize,
     pub is_avatar: bool,
     pub parcel_hidden: bool,
-    /// Left out by a hidden rendering type (`render_types`), the avatar
-    /// studio or, for an avatar and what it wears, the photo's isolation
-    /// (`snapshot::isolate::View::Gone`): kept, only flagged for the GPU
+    /// Left out by a hidden rendering type (`render_types`) or, for an
+    /// avatar and what it wears, by the 360° photo's "Hide all avatars"
+    /// (`snapshot::hidden`): kept, only flagged for the GPU
     /// lists (`object_flags::HIDDEN`) and left out of the CPU ones and of
     /// the picking, so that it comes back at once.
     pub hidden: bool,
-    /// A linkset the photo's isolation leaves out of the picture only
-    /// (`snapshot::isolate::View::Unseen`, `object_flags::UNSEEN`): out of
-    /// the main view and of the picking, still casting its shadow and in
-    /// the reflections and probes, so that the subject keeps the scene's
-    /// light (#2316).
-    pub unseen: bool,
     /// What our avatar wears and RLVa's @showself or @showselfhead hide: not
     /// drawn, and not picked either, the ray going on to what is behind
     /// (LLViewerJointAttachment::setAttachmentVisibility clears the bridge's
@@ -753,7 +747,6 @@ impl ObjGpu {
             (posed.is_some(), object_flags::POSED),
             (self.first_person_hidden, object_flags::FIRST_PERSON_HIDDEN),
             (self.hidden, object_flags::HIDDEN),
-            (self.unseen, object_flags::UNSEEN),
             (self.physical, object_flags::PHYSICAL),
         ] {
             if on {
@@ -868,9 +861,7 @@ fn object_visibility(
     if d - sr > ctx.draw_distance && !g.is_avatar {
         return None;
     }
-    // (left out of the photo's picture only: out of the view, the rest
-    // as the entire scene, #2316)
-    let in_view = !g.unseen && ctx.view.sphere_visible(sc, sr);
+    let in_view = ctx.view.sphere_visible(sc, sr);
     let casts = ctx.shadows && d - sr < ctx.shadow_distance;
     let reflects = ctx.reflections && d - sr < ctx.reflection_distance;
     let probes = ctx.reflections;
@@ -1124,7 +1115,7 @@ pub struct Scene {
     /// Avatars over RenderAvatarMaxComplexity: grey silhouettes, no attachments.
     pub too_complex: std::collections::HashSet<usize>,
     parcel_visibility_version: u64,
-    photo_isolation_version: u64,
+    hidden_avatars_applied: bool,
     /// The frame's water clock (FrameParams::time), for the camera's
     /// waterline the blended faces are split at (`build_lists`).
     pub water_clock: f32,
@@ -1142,11 +1133,8 @@ pub struct Scene {
     /// (`snapshot::Hold`): the sync places and moves what it visits at it,
     /// not at the clock's.
     pub held_at: Option<Instant>,
-    /// The avatars and linksets chosen for the photo, every prim and
-    /// attachment, outlined while choosing (`snapshot::isolate`).
-    pub photo_marks: std::collections::HashSet<usize>,
     /// The avatar an inventory drag would give to, and what it wears,
-    /// outlined like the photo's (`mark_give_target`, #991).
+    /// outlined (`mark_give_target`, #991).
     give_marks: (Option<usize>, std::collections::HashSet<usize>),
     rlva_silhouettes: std::collections::HashSet<usize>,
     /// Objects the sync visits: moving, changed, pending (sync_sets.rs).
@@ -2345,14 +2333,13 @@ impl Scene {
             avatar_complexity: HashMap::new(),
             too_complex: Default::default(),
             parcel_visibility_version: 0,
-            photo_isolation_version: 0,
+            hidden_avatars_applied: false,
             water_clock: 0.0,
             hidden_types: Default::default(),
             planet_radius: None,
             hidden_types_applied: Default::default(),
             objects_unloaded: false,
             held_at: None,
-            photo_marks: Default::default(),
             give_marks: Default::default(),
             rlva_silhouettes: Default::default(),
             sets: SyncSets::default(),
@@ -3852,62 +3839,40 @@ impl Scene {
         ))
     }
 
-    /// The photo's isolation (`snapshot::isolate`) and the hidden rendering
-    /// types (`render_types`): what they leave out is flagged, every object
-    /// again when one of them changes, else those synced this frame (an
-    /// object arriving, one attached or linked); and while choosing in the
-    /// scene, what is chosen is outlined, every prim and attachment of it.
-    fn sync_photo_isolation(&mut self, renderer: &mut Renderer, world: &World, synced: &[usize]) {
-        use crate::snapshot::isolate;
-        let iso = &world.photo_isolation;
+    /// What the hidden rendering types (`render_types`) and the 360° photo's
+    /// "Hide all avatars" (`snapshot::hidden`) leave out is flagged, every
+    /// object again when one of them changes, else those synced this frame
+    /// (an object arriving, one attached or linked).
+    fn sync_left_out(&mut self, renderer: &mut Renderer, world: &World, synced: &[usize]) {
         let types = self.hidden_types;
-        // (hidden, unseen); a HUD is no rendering type: it stays
+        // (a HUD is no rendering type: it stays)
         let preview = world.has_preview_copy();
         let left_out = |idx: usize, hud: bool| {
             // the AO and import previews' skeletons (world/ao_preview.rs):
             // posed for their stages, drawn nowhere
-            if (!hud && types.hides_object(world, idx)) || (preview && world.on_ao_preview(idx)) {
-                return (true, false);
-            }
-            match isolate::object_view(world, idx) {
-                isolate::View::Drawn => (false, false),
-                isolate::View::Unseen => (false, true),
-                isolate::View::Gone => (true, false),
-            }
+            (!hud && types.hides_object(world, idx)) || (preview && world.on_ao_preview(idx)) || crate::snapshot::hidden::object(world, idx)
         };
-        if self.photo_isolation_version != iso.version || self.hidden_types_applied != types {
-            self.photo_isolation_version = iso.version;
+        if self.hidden_avatars_applied != world.hide_avatars || self.hidden_types_applied != types {
+            self.hidden_avatars_applied = world.hide_avatars;
             self.hidden_types_applied = types;
             for (idx, g) in self.gpu.iter_mut().enumerate() {
                 let out = left_out(idx, g.hud);
-                if (g.hidden, g.unseen) != out {
-                    (g.hidden, g.unseen) = out;
+                if g.hidden != out {
+                    g.hidden = out;
                     renderer.cull.objects.set(idx, g.cull_object(idx, self.anchors.of(idx)));
                 }
             }
-        } else if iso.hides() || types.any_object() || preview {
+        } else if world.hide_avatars || types.any_object() || preview {
             for &idx in synced {
                 if let Some(g) = self.gpu.get_mut(idx) {
-                    (g.hidden, g.unseen) = left_out(idx, g.hud);
-                }
-            }
-        }
-        self.photo_marks.clear();
-        if iso.picking {
-            let mut stack: Vec<usize> = iso.chosen().iter().filter_map(|id| world.objects.index_of_uuid(id)).collect();
-            while let Some(idx) = stack.pop() {
-                if self.photo_marks.insert(idx)
-                    && let Some(o) = world.objects.get(idx)
-                {
-                    stack.extend(world.objects.children_of(&o.key).iter().copied());
+                    g.hidden = left_out(idx, g.hud);
                 }
             }
         }
     }
 
     /// Outline the avatar `avatar` (an object index) and everything it
-    /// wears while an inventory drag would give to it, as the photo's
-    /// chosen subjects are (#991); `None` once the drag leaves it. Read again
+    /// wears while an inventory drag would give to it (#991); `None` once the drag leaves it. Read again
     /// at each call: what it wears may arrive meanwhile.
     pub fn mark_give_target(&mut self, world: &World, avatar: Option<usize>) {
         let (target, marks) = &mut self.give_marks;
@@ -4380,7 +4345,7 @@ impl Scene {
         self.sync_grass_ground(renderer, world, now, &mut synced);
         let t_part = self.parts.lap(Part::SyncFlexibles, t_part);
         step(&mut slow, "flexibles");
-        self.sync_photo_isolation(renderer, world, &synced);
+        self.sync_left_out(renderer, world, &synced);
         // GPU object table: bounds and flags of what was synced (unchanged
         // entries are not uploaded); the same bounds for the hover search,
         // the same flags for the lists
@@ -6326,7 +6291,7 @@ impl Scene {
         survey.range[1] = highest;
         for g in &self.gpu {
             let part = g.is_avatar || g.hud || g.rigged || g.owner_avatar.is_some() || g.skeleton_owner.is_some();
-            let unseen = g.hidden || g.unseen || g.parcel_hidden || g.rlva_hidden || g.physical;
+            let unseen = g.hidden || g.parcel_hidden || g.rlva_hidden || g.physical;
             if part || unseen || g.center.z - g.radius > highest || !over(g.center, g.radius) {
                 continue;
             }
@@ -6394,7 +6359,7 @@ impl Scene {
             let Some(o) = slot else { continue };
             let Some(g) = self.gpu.get(idx) else { continue };
             let part = g.is_avatar || g.hud || g.rigged || g.owner_avatar.is_some() || g.skeleton_owner.is_some();
-            let unseen = g.hidden || g.unseen || g.parcel_hidden || g.rlva_hidden || g.physical;
+            let unseen = g.hidden || g.parcel_hidden || g.rlva_hidden || g.physical;
             let passing = o.update_flags & far_objects::TEMPORARY != 0 || o.is_client_preview();
             if part || unseen || passing || g.radius < far_objects::SMALLEST && g.radius > 0.0 {
                 continue;
@@ -6766,7 +6731,6 @@ impl Scene {
                     .chain(self.selection_contours.keys())
                     .chain(self.selection_faces.keys())
                     .chain(self.pattern_faces.keys())
-                    .chain(&self.photo_marks)
                     .chain(&self.give_marks.1)
                     .chain(&self.beacon_highlights)
                     .copied();
@@ -6791,7 +6755,6 @@ impl Scene {
                         || selection.contains_key(&i)
                         || self.selection_contours.contains_key(&i)
                         || self.has_picks(i)
-                        || self.photo_marks.contains(&i)
                         || self.give_marks.1.contains(&i)
                         || self.beacon_highlights.contains(&i)
                         || captured(g, i)
@@ -6835,7 +6798,6 @@ impl Scene {
         let selection_faces = &self.selection_faces;
         let pattern_faces = &self.pattern_faces;
         let selection_contours = &self.selection_contours;
-        let photo_marks = &self.photo_marks;
         let give_marks = &self.give_marks.1;
         // the water's plane while the camera is above it: the blended
         // faces under it are drawn before the water (blend_order::water_sides)
@@ -7108,7 +7070,7 @@ impl Scene {
                     g.faces.iter().filter(|f| face_in_view(f)).map(|f| f.cmd.with_bounds(sc, sr)),
                 );
             }
-            let visible_contour = photo_marks.contains(&idx) || give_marks.contains(&idx);
+            let visible_contour = give_marks.contains(&idx);
             let wire = selection_wire.get(&idx);
             // the old level of a change of level of detail glows too, as
             // its faces below: each level over the pixels its fade keeps
@@ -7358,7 +7320,7 @@ impl Scene {
                 return None;
             }
             let g = &self.gpu[idx];
-            (!g.hidden && !g.unseen && !g.parcel_hidden && !g.rlva_hidden && !g.first_person_hidden).then_some(g.center)
+            (!g.hidden && !g.parcel_hidden && !g.rlva_hidden && !g.first_person_hidden).then_some(g.center)
         });
         self.lists.water_exclusion = result.water_exclusion;
         self.lists.opaque_two_sided = result.opaque2;
@@ -7769,7 +7731,6 @@ impl Scene {
             }
             // where it looks (LLHUDEffectLookAt::update / calcTargetPosition)
             let (target, ahead) = world.look_at.gaze_of(owner, world.agent_id);
-            let photo_look = world.look_at.photo.at(owner, world.agent_id).is_some();
             use crate::world::lookat::Gaze;
             // (mode, target): 0 follows the target (None: straight ahead),
             // 1 cleared: the head motion stops, the eyes keep their point,
@@ -7831,8 +7792,6 @@ impl Scene {
             // clocks keep running so Stop restores the current animation phase.
             motions.set_paused(paused, now);
             motions.ground = self.grounding_frame(world, idx, now);
-            motions.look_over_animations = photo_look;
-            motions.look_glance = if photo_look { world.look_at.photo.glance } else { 0.0 };
             match look {
                 Some((1, _)) => motions.look_cleared = true,
                 Some((2, _)) => {
@@ -8037,16 +7996,6 @@ impl Scene {
     }
 }
 
-/// An avatar's head as a lens sees it, in the world: mHead, the way the
-/// face looks (the head's X axis) and the joints of its two eyes, left
-/// then right (None on a skeleton without them).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Face {
-    pub head: Vec3,
-    pub forward: Vec3,
-    pub eyes: Option<(Vec3, Vec3)>,
-}
-
 impl Scene {
     /// World position of an avatar's head as posed last frame.
     pub fn head_world(&self, world: &World, id: &Uuid, now: Instant) -> Option<Vec3> {
@@ -8056,20 +8005,6 @@ impl Scene {
             Some(h) => p + r * (h - world.avatar_lib.pelvis),
             None => p + r * Vec3::new(0.0, 0.0, 0.65),
         })
-    }
-
-    /// An avatar's head as a lens sees it (`Face`), as posed last frame.
-    pub fn face_world(&self, world: &World, id: &Uuid, now: Instant) -> Option<Face> {
-        let head = self.head_world(world, id, now)?;
-        let idx = world.objects.index_of_uuid(id)?;
-        let (p, r, _) = Self::object_transform(world, idx, now, 0)?;
-        let motion = self.motions.get(id);
-        let eyes = motion.and_then(|c| c.eyes_each()).map(|(left, right)| {
-            let place = |e: Vec3| p + r * (e - world.avatar_lib.pelvis);
-            (place(left), place(right))
-        });
-        let forward = r * motion.and_then(|c| c.head_rot()).unwrap_or(Quat::IDENTITY) * Vec3::X;
-        Some(Face { head, forward, eyes })
     }
 
     /// The point between an avatar's eyes, animated (`anim::Controller::eyes_pos`),

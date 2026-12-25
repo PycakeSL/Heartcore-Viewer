@@ -327,14 +327,11 @@ impl App {
         self.forget_gpu_requests();
     }
 
-    /// Answers the lost renderer will never give: a click's picks, the
-    /// viewfinder's and the photo isolation's, a grab's hover, a photo under
-    /// way. The new renderer numbers its tickets from the start again, so an
+    /// Answers the lost renderer will never give: a click's picks, a
+    /// grab's hover, a photo under way. The new renderer numbers its tickets from the start again, so an
     /// old ticket could be answered with another request's result.
     fn forget_gpu_requests(&mut self) {
         self.clicks.forget_pending();
-        self.snapshots.vf.pick = None;
-        self.snapshots.isolate_picks.clear();
         if let Some(held) = self.interactions.held.as_mut() {
             held.drawn = None;
         }

@@ -269,8 +269,8 @@ pub fn begin(ctx: &egui::Context) {
     active.retain(|id, _| shown.iter().any(|(other, _)| other == id) || prompts.iter().any(|(other, _, _)| other == id));
     prompt_rects.retain(|id, _| prompts.iter().any(|(other, _, _)| other == id));
     note_presses(ctx, &mut state);
-    // back to front: a window's own layer, Middle, or Foreground over the
-    // photo viewfinder
+    // back to front: a window's own layer, Middle, or
+    // Foreground
     let windows: Vec<Id> = ctx.memory(|m| {
         m.layer_ids()
             .filter_map(|layer| {

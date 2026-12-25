@@ -1213,17 +1213,6 @@ impl EnvSelector {
         self.local.as_ref().and_then(saved_of)
     }
 
-    /// What a camera preset keeps of the light shown: the photo's, as "Keep
-    /// this light" would make it (`saved_local` form, time of day preset);
-    /// None without a photo light.
-    pub fn saved_photo(&self) -> Option<(Option<Llsd>, u8)> {
-        if self.photo.choice.is_empty() {
-            return None;
-        }
-        let (local, preset) = self.kept_photo();
-        Some((local.as_ref().and_then(saved_of), preset))
-    }
-
     /// The photo's choice, as the selector last left it.
     pub fn photo_choice(&self) -> PhotoChoice {
         self.photo.choice
@@ -1249,14 +1238,6 @@ impl EnvSelector {
         if !self.photo.choice.is_empty() {
             self.photo.set(PhotoChoice::default());
             self.photo_closing = true;
-        }
-    }
-
-    /// A camera preset's light replaces the photo's too.
-    pub fn drop_photo(&mut self) {
-        if !self.photo.choice.is_empty() {
-            self.photo.set(PhotoChoice::default());
-            self.photo_changed = true;
         }
     }
 
@@ -1374,19 +1355,6 @@ impl EnvSelector {
         self.photo.set(PhotoChoice::default());
         self.photo_changed = true;
         true
-    }
-
-    /// A local environment kept by a camera preset (`saved_local`), chosen
-    /// as one from the lists: it replaces the local one and is kept for the
-    /// next session like any choice.
-    pub fn apply_saved(&mut self, data: &Llsd) {
-        if self.rlva_locked {
-            return;
-        }
-        self.drop_photo();
-        self.clear_local();
-        self.restore_local(data);
-        self.note_local_choice();
     }
 
     /// Restore the last session's local environment (loadFromSettings): the
@@ -2657,27 +2625,6 @@ pub(super) mod tests {
         assert!(next.saved_local().is_none());
     }
 
-    #[test]
-    fn a_camera_preset_light_replaces_the_local_environment_and_is_kept() {
-        let mut sel = region_selector();
-        sel.capture_personal();
-        sel.edit_personal(|s| {
-            s.gamma = 2.5;
-            true
-        });
-        let preset = sel.saved_local().expect("personal sky");
-        // later, a water was chosen: the preset's light comes back whole
-        let mut now = region_selector();
-        now.request_local(WATER, SettingsKind::Water);
-        now.on_settings(WATER, Some(water_asset(8.0)));
-        now.take_local_dirty();
-        now.apply_saved(&preset);
-        assert!(now.take_local_dirty(), "a choice: kept for the next session");
-        assert!((now.frame(&input(1.0)).0.gamma - 2.5).abs() < 1e-6);
-        assert_eq!(now.local_view().sky, ListShown::Personal);
-        assert_ne!(now.local_view().water, ListShown::Item(WATER));
-    }
-
     fn photo(sky: Option<Uuid>, water: Option<Uuid>) -> PhotoChoice {
         PhotoChoice {
             sky,
@@ -2778,12 +2725,6 @@ pub(super) mod tests {
         sel.on_settings(SKY, Some(sky_asset(1.9)));
         sel.on_settings(WATER, Some(water_asset(9.0)));
         let shown = sel.frame(&input(1.0));
-        // a camera preset saved now keeps that light
-        let (data, preset) = sel.saved_photo().expect("a photo light");
-        assert_eq!(preset, 0);
-        let data = data.expect("a local environment");
-        assert!(data.has("sky_llsd"), "the turned sun makes the sky a personal one");
-        assert_eq!(data["water_id"].as_uuid(), WATER);
         assert!(sel.keep_photo());
         assert!(sel.take_photo_changed());
         assert!(sel.photo_choice().is_empty());
@@ -2808,7 +2749,6 @@ pub(super) mod tests {
         let asset = super::super::env::time_of_day_sky(3).expect("a preset");
         sel.on_settings(asset, Some(sky_asset(1.4)));
         sel.frame(&input(1.0));
-        assert_eq!(sel.saved_photo().map(|s| s.1), Some(3));
         assert!(sel.keep_photo());
         let mut time = 0;
         let mut world_sel = std::mem::take(&mut sel);
@@ -2821,7 +2761,7 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn a_pick_made_elsewhere_takes_over_the_photos_and_a_preset_replaces_it() {
+    fn a_pick_made_elsewhere_takes_over_the_photos() {
         let mut sel = region_selector();
         sel.set_photo(PhotoChoice {
             time: Some(1),
@@ -2833,10 +2773,6 @@ pub(super) mod tests {
         assert!(sel.take_photo_changed());
         assert_eq!(sel.photo_choice(), photo(None, Some(WATER)));
         assert!(!sel.take_photo_changed());
-        // a camera preset's light replaces all of it
-        sel.drop_photo();
-        assert!(sel.take_photo_changed());
-        assert!(sel.photo_choice().is_empty());
         // RLVa holds the environment: no photo light either
         sel.rlva_locked = true;
         sel.set_photo(photo(Some(SKY), None));

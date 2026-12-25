@@ -34,11 +34,8 @@ struct Dof {
     lens: vec4<f32>,
     // full width, height, half width, height
     sizes: vec4<f32>,
-    // tile width, height, debug view, a cut-out photo (cutout.rs: the
-    // alpha holds what shows through)
+    // tile width, height, debug view
     tiles: vec4<f32>,
-    // focus peaking: colour, w 1 when on
-    peak: vec4<f32>,
     // x: the far end of the sharp zone (m), lens.y its near end
     band: vec4<f32>,
 };
@@ -230,27 +227,6 @@ fn fs_blur(in: Out) -> Fields {
     return o;
 }
 
-// Focus peaking (the photo viewfinder's manual focus): where the image is
-// sharp, its edges painted in the peaking colour, by the contrast of the
-// sharp image around the pixel.
-fn luma(c: vec3<f32>) -> f32 {
-    return dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
-}
-
-fn peaking(col: vec3<f32>, sharp: vec3<f32>, px: vec2<i32>, c: f32) -> vec3<f32> {
-    if (dof.peak.w < 0.5 || abs(c) >= 1.0) {
-        return col;
-    }
-    let last = vec2<i32>(textureDimensions(t_a)) - vec2<i32>(1);
-    let l = luma(textureLoad(t_a, clamp(px - vec2<i32>(1, 0), vec2<i32>(0), last), 0).rgb);
-    let r = luma(textureLoad(t_a, clamp(px + vec2<i32>(1, 0), vec2<i32>(0), last), 0).rgb);
-    let u = luma(textureLoad(t_a, clamp(px - vec2<i32>(0, 1), vec2<i32>(0), last), 0).rgb);
-    let d = luma(textureLoad(t_a, clamp(px + vec2<i32>(0, 1), vec2<i32>(0), last), 0).rgb);
-    let g = length(vec2<f32>(r - l, d - u)) / (luma(sharp) + 0.05);
-    let edge = smoothstep(0.3, 0.7, g) * (1.0 - smoothstep(0.5, 1.0, abs(c)));
-    return mix(col, dof.peak.rgb * max(1.5, luma(col) * 1.5), edge);
-}
-
 // Full resolution: the sharp image, the far field where the pixel is
 // behind the focus, then the near field over both.
 @fragment
@@ -287,15 +263,11 @@ fn fs_composite(in: Out) -> @location(0) vec4<f32> {
     // the near field over both, spread over its surroundings
     let near_rgb = near.rgb / max(near.a, 1e-4);
     col = mix(col, near_rgb, near.a);
-    col = peaking(col, sharp.rgb, px, c);
     if (dof.tiles.z > 0.5) {
         // debug: near in red, far in blue, sharp in grey
         let k = clamp(abs(c) / max(dof.lens.z, 1.0), 0.0, 1.0);
         let g = dot(sharp.rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
         col = select(vec3<f32>(g * (1.0 - k), g * (1.0 - k), g * (1.0 - k) + k), vec3<f32>(g * (1.0 - k) + k, g * (1.0 - k), g * (1.0 - k)), c > 0.0);
     }
-    // a cut-out photo: a blurred foreground covers the empty pixels around
-    // it as much as it hides what would be behind them
-    let alpha = select(sharp.a, sharp.a * (1.0 - near.a), dof.tiles.w > 0.5);
-    return vec4<f32>(col, alpha);
+    return vec4<f32>(col, sharp.a);
 }

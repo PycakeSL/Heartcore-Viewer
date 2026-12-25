@@ -16,21 +16,21 @@ use super::*;
 use std::sync::atomic::AtomicU32;
 
 #[test]
-fn the_viewfinder_scale_is_the_photos_height_over_the_viewfinders() {
+fn the_view_scale_is_the_photos_height_over_the_views() {
     // an 8K photo of the window's proportions: 4 times its height
-    assert_eq!(viewfinder_scale((7680, 4320), (1920, 1080), 100), 4.0);
+    assert_eq!(view_scale((7680, 4320), (1920, 1080), 100), 4.0);
     // a square photo in a wide window: the window's height of view
-    assert_eq!(viewfinder_scale((7680, 7680), (1920, 1080), 100), 7680.0 / 1080.0);
+    assert_eq!(view_scale((7680, 7680), (1920, 1080), 100), 7680.0 / 1080.0);
     // a wide photo in a tall window: shown 1600 / (16 / 9) = 900 high
-    assert_eq!(viewfinder_scale((3840, 2160), (1600, 2000), 100), 2.4);
-    // the 3D drawn at half the window: the viewfinder's pixels are half
-    assert_eq!(viewfinder_scale((3840, 2160), (1920, 1080), 50), 4.0);
-    // a photo smaller than the viewfinder (the preview) keeps the window's
-    assert_eq!(viewfinder_scale((720, 405), (1920, 1080), 100), 1.0);
-    assert_eq!(viewfinder_scale((0, 0), (0, 0), 100), 1.0);
+    assert_eq!(view_scale((3840, 2160), (1600, 2000), 100), 2.4);
+    // the 3D drawn at half the window: the view's pixels are half
+    assert_eq!(view_scale((3840, 2160), (1920, 1080), 50), 4.0);
+    // a photo smaller than the view (the preview) keeps the window's
+    assert_eq!(view_scale((720, 405), (1920, 1080), 100), 1.0);
+    assert_eq!(view_scale((0, 0), (0, 0), 100), 1.0);
     // a render scale out of the setting's range counts as its nearest end
-    assert_eq!(viewfinder_scale((3840, 2160), (1920, 1080), 0), 4.0);
-    assert_eq!(viewfinder_scale((3840, 2160), (1920, 1080), 200), 2.0);
+    assert_eq!(view_scale((3840, 2160), (1920, 1080), 0), 4.0);
+    assert_eq!(view_scale((3840, 2160), (1920, 1080), 200), 2.0);
 }
 
 #[test]
@@ -501,7 +501,6 @@ fn saved_photos_read_back_in_every_format() {
                 format,
                 jpeg_quality: 95,
                 path: path.clone(),
-                alpha: false,
             },
             &progress,
         )
@@ -538,45 +537,11 @@ fn a_wrong_buffer_is_refused_without_a_file() {
             format: FileFormat::Png,
             jpeg_quality: 75,
             path: path.clone(),
-            alpha: false,
         },
         &AtomicU32::new(0),
     );
     assert!(r.is_err());
     assert!(!path.exists());
-}
-
-#[test]
-fn a_cut_out_photo_keeps_its_alpha_in_the_png_and_its_colour_when_reduced() {
-    let dir = std::env::temp_dir().join(format!("aurora-photo-cutout-{}", std::process::id()));
-    let path = dir.join("cutout.png");
-    // left half a red subject, a half covered column, the rest empty
-    let (w, h) = (4u32, 2u32);
-    let mut rgba = Vec::new();
-    for _ in 0..h {
-        rgba.extend_from_slice(&[255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 128, 0, 0, 0, 0]);
-    }
-    save::save(
-        save::Job {
-            width: w,
-            height: h,
-            rgba: rgba.clone(),
-            format: FileFormat::Png,
-            jpeg_quality: 75,
-            path: path.clone(),
-            alpha: true,
-        },
-        &AtomicU32::new(0),
-    )
-    .unwrap();
-    let back = image::open(&path).unwrap().to_rgba8();
-    assert_eq!(back.get_pixel(2, 1).0, [255, 0, 0, 128]);
-    assert_eq!(back.get_pixel(3, 0).0, [0, 0, 0, 0]);
-    // halved: the empty pixels take nothing from the subject's colour
-    let (_, _, half) = save::downscale(w, h, &rgba, 2);
-    assert_eq!(&half[..4], &[255, 0, 0, 255]);
-    assert_eq!(&half[4..8], &[255, 0, 0, 64]);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -620,20 +585,6 @@ fn inventory_photos_become_power_of_two_textures_like_firestorm() {
     assert_eq!(capture_size(Aspect::Window, TextureSize::Window, win), (1600, 900));
     assert_eq!(capture_size(Aspect::Window, TextureSize::Window, (3840, 2160)), (2048, 1152));
     assert_eq!(texture_size((2048, 1152)), (2048, 1024));
-}
-
-#[test]
-fn reel_photos_reach_the_inventory_at_their_own_size() {
-    use inventory::{reel_side, texture_size};
-    let texture = |photo: (u32, u32)| {
-        let (w, h, _) = save::downscale(photo.0, photo.1, &vec![0; (photo.0 * photo.1 * 4) as usize], reel_side(photo));
-        texture_size((w, h))
-    };
-    assert_eq!(texture((1920, 1080)), (2048, 1024));
-    assert_eq!(texture((3840, 2160)), (2048, 1024));
-    assert_eq!(texture((1080, 1920)), (1024, 2048));
-    // a small photo is not made larger than its power of two
-    assert_eq!(texture((512, 288)), (512, 256));
 }
 
 #[test]
@@ -985,10 +936,8 @@ fn a_blank_pass_still_stops_at_the_window() {
 fn a_pass_without_a_frame_is_drawn_again_unless_it_holds_overlays() {
     let black = [0, 0, 0, 255, 0, 0, 0, 255];
     let drawn = [0, 0, 0, 255, 9, 0, 0, 255];
-    assert!(draw_again(None, false, false));
-    assert!(draw_again(None, true, false));
-    assert!(!draw_again(None, false, true));
-    assert!(draw_again(Some(&black), false, false));
-    assert!(!draw_again(Some(&black), true, false));
-    assert!(!draw_again(Some(&drawn), false, false));
+    assert!(draw_again(None, false));
+    assert!(!draw_again(None, true));
+    assert!(draw_again(Some(&black), false));
+    assert!(!draw_again(Some(&drawn), false));
 }

@@ -157,11 +157,6 @@
         "tooltip": ""
       },
       {
-        "icon": "carousel-horizontal-filled",
-        "command": "photo_roll",
-        "tooltip": ""
-      },
-      {
         "icon": "panorama-horizontal-filled",
         "command": "360capture",
         "tooltip": ""

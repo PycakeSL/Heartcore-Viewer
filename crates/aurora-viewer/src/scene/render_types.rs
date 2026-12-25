@@ -26,7 +26,7 @@
 //! trees and grass their own kind (LLVOTree, LLVOGrass), the rest Objects
 //! (LLVolumeBridge). A HUD is none of them: it stays. What is hidden is
 //! left out of the view, the shadows, the reflections and the picking, the
-//! way the photo's isolation leaves an object out (`ObjGpu::hidden`); name
+//! way the 360° photo leaves the avatars out (`ObjGpu::hidden`); name
 //! tags stay over hidden avatars, as in the Legacy Viewer
 //! (LLVOAvatar::idleUpdate still updates them).
 //!

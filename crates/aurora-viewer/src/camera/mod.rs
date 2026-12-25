@@ -425,13 +425,6 @@ struct Tool {
     steering: bool,
 }
 
-/// Lens ownership while restored photographic framing is active.
-#[derive(Clone, Copy)]
-enum PhotoFramingLens {
-    Displaced(Option<(f32, f32)>),
-    NewFlight,
-}
-
 #[derive(Clone)]
 pub struct Camera {
     pub mode: CameraMode,
@@ -517,15 +510,12 @@ pub struct Camera {
     pub flycam: Option<crate::joystick::flycam::Flycam>,
     /// Lens retained when flycam stops, until a reset or avatar movement.
     flycam_lens: Option<(f32, f32)>,
-    /// Restored photo framing may displace a lens or be followed by a new
-    /// flight. Only the current owner may retain its lens on close.
-    photo_framing_lens: Option<PhotoFramingLens>,
     /// A passing pan of the view only (the region restart's shake,
     /// `world::region_restart::view_shake`): the eye and what it looks at
     /// move together, the camera itself does not.
     pub shake: Vec3,
     /// Roll of the view around its direction (radians, positive turns the
-    /// picture clockwise): the photo viewfinder's tilt, 0 elsewhere.
+    /// picture clockwise): the Roll camera keys' tilt.
     pub roll: f32,
     /// A view imposed for one frame (a face of the 360° snapshot,
     /// `app/capture_360.rs`): the eye where the camera is, the view along
@@ -643,7 +633,6 @@ impl Default for Camera {
             free: None,
             flycam: None,
             flycam_lens: None,
-            photo_framing_lens: None,
             fixed_view: None,
             fixed_real_position: None,
             shake: Vec3::ZERO,
@@ -1535,9 +1524,6 @@ impl Camera {
     }
 
     pub fn start_flycam(&mut self, s: &CameraSettings, from_mouselook: bool) {
-        if self.photo_framing_lens.is_some() {
-            self.photo_framing_lens = Some(PhotoFramingLens::NewFlight);
-        }
         self.clear_avatar_pan();
         // A mode switch precedes the next camera update: fov_y still holds
         // the previous frame's first-person zoom, even after its lens resets.
@@ -1573,11 +1559,7 @@ impl Camera {
     pub fn clear_flycam(&mut self) {
         let pose = self.flycam.take().is_some();
         let lens = self.flycam_lens.take().is_some();
-        let photo_lens = matches!(self.photo_framing_lens, Some(PhotoFramingLens::Displaced(Some(_))));
-        if self.photo_framing_lens.is_some() {
-            self.photo_framing_lens = Some(PhotoFramingLens::Displaced(None));
-        }
-        if pose || lens || photo_lens {
+        if pose || lens {
             self.roll = 0.0;
         }
     }
@@ -1717,102 +1699,12 @@ impl Camera {
         self.sit_camera.is_some()
     }
 
-    /// A vehicle's sit camera or a scripted follow camera holds the view
-    /// (#5098). The photo mode must not replace it with the last shot, which
-    /// unlocks the vehicle's camera, unless that shot was composed on the
-    /// same seat (#6937, `KeptView::restore`).
-    pub fn photo_camera_locked(&self, scripted: bool) -> bool {
-        scripted || self.sit_camera.is_some() || self.mode == CameraMode::Follow
-    }
-
-    /// A lens shortcut can change the setting before the next camera update.
-    /// Only skip restoration if both the displayed and pending angles match.
-    pub(crate) fn photo_framing_lens_matches(&self, saved: f32, settings: &CameraSettings, aspect: f32, world: &World) -> bool {
-        let retained = self.retained_fov(settings.fov, world, aspect);
-        let pending = if world.rlva.enabled() {
-            let settings = world.rlva.camera_settings(settings, aspect);
-            let fov = self.zoomed_fov(&settings, aspect, retained);
-            world.rlva.camera_fov_limits(aspect).map_or(fov, |(min, max)| fov.clamp(min, max))
-        } else {
-            self.zoomed_fov(settings, aspect, retained)
-        };
-        (self.fov_y - saved).abs() < 1e-6 && (pending - saved).abs() < 1e-6
-    }
-
-    /// A saved view replaces a drag's pending zoom, even at the same focus.
-    pub(crate) fn cancel_photo_framing_zoom(&mut self) -> bool {
-        self.drag_zoom.take().is_some()
-    }
-
-    /// An object-focused shot may recalculate its lens correction after a lens change.
-    pub(crate) fn photo_framing_has_object_zoom(&self) -> bool {
-        self.fov_zoom != 0.0 || self.current_fov_zoom != 0.0 || self.focus_geom.is_some_and(|g| !g.avatar && !self.focus_on_avatar)
-    }
-
-    /// The retained ordinary lens, if its original preference is still current.
-    pub(crate) fn photo_framing_return_lens(&self, fov: f32) -> Option<(f32, f32)> {
-        self.flycam_lens
-            .filter(|&(original, lens)| original == fov && lens != original && self.flycam.is_none())
-    }
-
-    /// Saved photographic framing replaces previous object and flycam zoom.
-    /// Keep the displaced ordinary lens only for the duration of this photo.
-    pub(crate) fn reset_photo_framing_lens(&mut self, return_lens: Option<(f32, f32)>) {
-        self.fov_zoom = 0.0;
-        self.current_fov_zoom = 0.0;
-        self.flycam_lens = None;
-        self.photo_framing_lens = Some(PhotoFramingLens::Displaced(return_lens));
-    }
-
-    /// An effective RLVa force supersedes the live lens and any displaced
-    /// lens. Range limits only bound rendering. Active joystick flights
+    /// An effective RLVa force supersedes the live lens. Range limits only bound rendering. Active joystick flights
     /// remain outside RLVa camera control.
     pub(crate) fn discard_flycam_lens_for_rlva_force(&mut self, rlva: &crate::world::rlva::Rlva) {
         if self.flycam.is_none() && rlva.camera_value("setcam_fov").is_some() {
             self.flycam_lens = None;
-            if self.photo_framing_lens.is_some() {
-                self.photo_framing_lens = Some(PhotoFramingLens::Displaced(None));
-            }
         }
-    }
-
-    /// Return the displaced lens, or preserve its successor across the
-    /// photo preference rollback. A reset invalidates both kinds of lens.
-    pub(crate) fn close_photo_framing_lens(&mut self, photo_fov: f32, fov: f32) {
-        match self.photo_framing_lens.take() {
-            Some(PhotoFramingLens::Displaced(Some(lens))) if lens.0 == fov && self.flycam.is_none() && self.flycam_lens.is_none() => {
-                self.flycam_lens = Some(lens);
-            }
-            Some(PhotoFramingLens::NewFlight) => {
-                // Honour a lens edit not yet processed by update, then
-                // rebase the reference without changing the flight's angle
-                // or its zoom-reset reference.
-                self.sync_flycam_lens_preference(photo_fov);
-                if let Some((original, lens)) = &mut self.flycam_lens {
-                    *original = fov;
-                    if let Some(flycam) = &self.flycam {
-                        *lens = flycam.fov;
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-
-    /// A fixed capture view holds the displayed camera separately from the ordinary framing.
-    pub(crate) fn photo_framing_external_view(&self) -> bool {
-        self.fixed_view.is_some()
-    }
-
-    /// The object our avatar sits on (the root of its linkset), as of the
-    /// last update.
-    pub fn seat(&self) -> Option<Uuid> {
-        self.avatar.seat_id
-    }
-
-    /// Whether a joystick flycam currently owns the photo mode's view.
-    pub fn photo_camera_flycam(&self) -> bool {
-        self.flycam.is_some()
     }
 
     /// CameraConstraint: the plane the simulator keeps the camera in front of.
@@ -4422,217 +4314,7 @@ mod tests {
     }
 
     #[test]
-    fn kept_photo_framing_checks_lens_edits_before_the_camera_updates() {
-        let mut world = world_at(Vec3::new(128.0, 128.0, 25.0));
-        let mut cam = Camera::default();
-        let mut settings = CameraSettings::default();
-        let aspect = frame(1.0 / 60.0).aspect;
-        settle(&mut cam, &mut world, &settings);
-        let saved = cam.fov_y;
-        assert!(cam.photo_framing_lens_matches(saved, &settings, aspect, &world));
-
-        settings.fov /= 1.2;
-        assert_eq!(cam.fov_y, saved);
-        assert!(!cam.photo_framing_lens_matches(saved, &settings, aspect, &world));
-    }
-
-    #[test]
-    fn kept_photo_framing_cancels_a_glide_at_the_same_focus() {
-        let settings = CameraSettings::default();
-        let (mut cam, mut world) = alt_focused(10.0, &settings);
-        settle(&mut cam, &mut world, &settings);
-        let (eye, focus) = (cam.position, cam.target);
-        cam.drag_zoom(0.5);
-
-        assert!(cam.cancel_photo_framing_zoom());
-        cam.set_view(eye, focus, &mut world.agent, &settings);
-        settle(&mut cam, &mut world, &settings);
-        assert!(cam.position.distance(eye) < 0.01);
-        assert!(!cam.cancel_photo_framing_zoom());
-    }
-
-    #[test]
-    fn restored_photo_framing_discards_previous_lens_corrections() {
-        let s = CameraSettings {
-            smoothing: 0.0,
-            ..Default::default()
-        };
-        for free in [false, true] {
-            let mut w = world_at(Vec3::new(128.0, 128.0, 25.0));
-            let mut cam = Camera::default();
-            settle(&mut cam, &mut w, &s);
-            let eye = Vec3::new(140.0, 135.0, 35.0);
-            let at = Vec3::new(128.0, 128.0, 26.0);
-
-            if free {
-                cam.start_free(&mut w.agent, &s);
-            }
-            cam.fov_zoom = 0.7;
-            cam.current_fov_zoom = 0.7;
-            let saved_fov = cam.zoomed_fov(&s, frame(1.0 / 60.0).aspect, None);
-            assert!(saved_fov < s.fov);
-            let restored = CameraSettings {
-                fov: saved_fov,
-                ..s.clone()
-            };
-            cam.flycam_lens = Some((saved_fov, saved_fov * 0.5));
-            assert!(cam.photo_framing_has_object_zoom());
-
-            match cam.free_mut() {
-                Some(camera) => *camera = FreeCamera::from_view(eye, at),
-                None => cam.set_view(eye, at, &mut w.agent, &restored),
-            }
-            cam.reset_photo_framing_lens(None);
-            settle(&mut cam, &mut w, &restored);
-
-            assert_eq!(cam.fov_zoom, 0.0);
-            assert_eq!(cam.current_fov_zoom, 0.0);
-            assert!(cam.flycam_lens.is_none());
-            assert!(!cam.photo_framing_has_object_zoom());
-            assert!((cam.fov_y - saved_fov).abs() < 1e-6);
-            assert!(cam.position.distance(eye) < 0.01);
-        }
-    }
-
-    #[test]
-    fn restored_photo_framing_returns_the_handed_back_flycam_lens() {
-        let s = CameraSettings::default();
-        let mut world = world_at(Vec3::new(128.0, 128.0, 25.0));
-        for free in [false, true] {
-            let mut cam = Camera::default();
-            settle(&mut cam, &mut world, &s);
-            cam.start_flycam(&s, false);
-            let handed_back = 0.6 * s.fov;
-            cam.flycam.as_mut().expect("flycam").set_fov(handed_back);
-            cam.retain_flycam_view(&mut world.agent, &s);
-            let photo = CameraSettings {
-                fov: s.fov * 0.8,
-                ..s.clone()
-            };
-            let saved = cam.photo_framing_return_lens(s.fov);
-            assert_eq!(saved, Some((s.fov, handed_back)));
-            assert!(
-                cam.photo_framing_return_lens(photo.fov).is_none(),
-                "an already changed preference invalidates the old lens"
-            );
-            if free {
-                cam.start_free(&mut world.agent, &photo);
-            }
-            cam.reset_photo_framing_lens(saved);
-            settle(&mut cam, &mut world, &photo);
-            assert!((cam.fov_y - photo.fov).abs() < 1e-6);
-            cam.close_photo_framing_lens(photo.fov, s.fov);
-            settle(&mut cam, &mut world, &s);
-            assert!((cam.fov_y - handed_back).abs() < 1e-6);
-            assert!(cam.photo_framing_lens.is_none());
-
-            // A deliberate reset must invalidate the displaced lens too.
-            let saved = cam.photo_framing_return_lens(s.fov);
-            cam.reset_photo_framing_lens(saved);
-            cam.clear_flycam();
-            cam.close_photo_framing_lens(photo.fov, s.fov);
-            settle(&mut cam, &mut world, &s);
-            assert!((cam.fov_y - s.fov).abs() < 1e-6);
-            assert!(cam.flycam_lens.is_none());
-
-            // Returning to a different preference cannot revive the old lens.
-            cam.flycam_lens = Some((s.fov, handed_back));
-            let saved = cam.photo_framing_return_lens(s.fov);
-            cam.reset_photo_framing_lens(saved);
-            cam.close_photo_framing_lens(photo.fov, photo.fov);
-            assert!(cam.flycam_lens.is_none());
-            assert!(cam.photo_framing_lens.is_none());
-        }
-    }
-
-    #[test]
-    fn restored_photo_framing_preserves_a_successor_flycam_lens_after_update() {
-        let ordinary = CameraSettings::default();
-        let photo = CameraSettings {
-            fov: ordinary.fov * 0.8,
-            ..ordinary.clone()
-        };
-        let edited = CameraSettings {
-            fov: ordinary.fov * 0.7,
-            ..ordinary.clone()
-        };
-        for handed_back in [false, true] {
-            for displaced in [None, Some((ordinary.fov, ordinary.fov * 0.6))] {
-                for pending_edit in [false, true] {
-                    let mut world = world_at(Vec3::new(128.0, 128.0, 25.0));
-                    let mut cam = Camera::default();
-                    settle(&mut cam, &mut world, &ordinary);
-                    cam.flycam_lens = displaced;
-                    cam.reset_photo_framing_lens(displaced);
-                    settle(&mut cam, &mut world, &photo);
-                    cam.start_flycam(&photo, false);
-                    let new_lens = ordinary.fov * 0.5;
-                    cam.flycam.as_mut().expect("new flight").set_fov(new_lens);
-                    if handed_back {
-                        cam.retain_flycam_view(&mut world.agent, &photo);
-                    }
-                    let current = if pending_edit { edited.fov } else { photo.fov };
-                    let expected = if pending_edit { edited.fov } else { new_lens };
-                    cam.close_photo_framing_lens(current, ordinary.fov);
-                    settle(&mut cam, &mut world, &ordinary);
-                    assert!((cam.fov_y - expected).abs() < 1e-6);
-                    assert_eq!(cam.flycam_lens, Some((ordinary.fov, expected)));
-                    assert_eq!(cam.flycam.is_none(), handed_back);
-                    assert!(cam.photo_framing_lens.is_none());
-                    // A subsequent deliberate preference edit still owns the lens.
-                    let next = CameraSettings {
-                        fov: ordinary.fov * 0.9,
-                        ..ordinary.clone()
-                    };
-                    settle(&mut cam, &mut world, &next);
-                    assert!((cam.fov_y - next.fov).abs() < 1e-6);
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn restored_photo_framing_retains_flycam_lens_through_rlva_handback() {
-        let ordinary = CameraSettings {
-            fov: 1.0,
-            ..Default::default()
-        };
-        let photo = CameraSettings {
-            fov: 0.6,
-            ..ordinary.clone()
-        };
-        let input = frame(1.0 / 60.0);
-        for (chosen, expected) in [(0.85, 0.85), (0.5, 0.8), (1.4, 1.2)] {
-            let mut world = world_at(Vec3::new(128.0, 128.0, 25.0));
-            let mut cam = Camera::default();
-            settle(&mut cam, &mut world, &ordinary);
-            cam.reset_photo_framing_lens(None);
-            settle(&mut cam, &mut world, &photo);
-            rlva_command(&mut world, "@setcam=n,setcam_fovmin:0.8=n,setcam_fovmax:1.2=n");
-            assert_ne!(world.rlva.camera_settings(&photo, input.aspect).fov, photo.fov);
-            cam.start_flycam(&photo, false);
-            cam.flycam.as_mut().expect("flight").set_fov(chosen);
-            cam.retain_flycam_view(&mut world.agent, &photo);
-            cam.update(&mut world, &photo, &input);
-            assert!((cam.fov_y - expected).abs() < 1e-6);
-            assert_eq!(cam.flycam_lens, Some((photo.fov, chosen)));
-            cam.close_photo_framing_lens(photo.fov, ordinary.fov);
-            cam.update(&mut world, &ordinary, &input);
-            assert!((cam.fov_y - expected).abs() < 1e-6);
-            assert_eq!(cam.flycam_lens, Some((ordinary.fov, chosen)));
-            // A real preference edit still supersedes the retained lens.
-            let edited = CameraSettings {
-                fov: 0.9,
-                ..ordinary.clone()
-            };
-            cam.update(&mut world, &edited, &input);
-            assert!((cam.fov_y - edited.fov).abs() < 1e-6);
-            assert_eq!(cam.flycam_lens, Some((edited.fov, edited.fov)));
-        }
-    }
-
-    #[test]
-    fn restored_photo_framing_respects_a_forced_rlva_lens() {
+    fn a_forced_rlva_lens_drops_the_flycams() {
         let ordinary = CameraSettings {
             fov: 1.0,
             ..Default::default()
@@ -4655,59 +4337,6 @@ mod tests {
         assert!((cam.fov_y - ordinary.fov).abs() < 1e-6);
     }
 
-    #[test]
-    fn restored_photo_framing_does_not_revive_a_lens_superseded_by_rlva() {
-        let ordinary = CameraSettings {
-            fov: 1.0,
-            ..Default::default()
-        };
-        let photo = CameraSettings {
-            fov: 0.6,
-            ..ordinary.clone()
-        };
-        let mut world = world_at(Vec3::new(128.0, 128.0, 25.0));
-        let mut cam = Camera::default();
-        settle(&mut cam, &mut world, &ordinary);
-        cam.start_flycam(&ordinary, false);
-        cam.flycam.as_mut().expect("flight").set_fov(0.9);
-        cam.retain_flycam_view(&mut world.agent, &ordinary);
-        let displaced = cam.photo_framing_return_lens(ordinary.fov);
-        assert_eq!(displaced, Some((ordinary.fov, 0.9)));
-        cam.reset_photo_framing_lens(displaced);
-        settle(&mut cam, &mut world, &photo);
-
-        world.rlva.configure(true);
-        let command = crate::world::rlva::Command::parse("setcam_fov:0.8=force").expect("force command");
-        assert!(world.rlva.camera_force(Uuid::from_u128(1), &command));
-        cam.update(&mut world, &photo, &frame(1.0 / 60.0));
-        assert!((cam.fov_y - 0.8).abs() < 1e-6);
-        world.rlva.user_chose_fov();
-        cam.close_photo_framing_lens(photo.fov, ordinary.fov);
-        settle(&mut cam, &mut world, &ordinary);
-        assert!(cam.flycam_lens.is_none());
-        assert!((cam.fov_y - ordinary.fov).abs() < 1e-6);
-    }
-
-    #[test]
-    fn restored_photo_framing_does_not_revive_a_reset_successor_lens() {
-        let ordinary = CameraSettings::default();
-        let photo = CameraSettings {
-            fov: ordinary.fov * 0.8,
-            ..ordinary.clone()
-        };
-        let mut world = world_at(Vec3::new(128.0, 128.0, 25.0));
-        let mut cam = Camera::default();
-        settle(&mut cam, &mut world, &ordinary);
-        cam.reset_photo_framing_lens(Some((ordinary.fov, ordinary.fov * 0.6)));
-        settle(&mut cam, &mut world, &photo);
-        cam.start_flycam(&photo, false);
-        cam.clear_flycam();
-        cam.close_photo_framing_lens(photo.fov, ordinary.fov);
-        settle(&mut cam, &mut world, &ordinary);
-        assert!(cam.flycam_lens.is_none());
-        assert!((cam.fov_y - ordinary.fov).abs() < 1e-6);
-    }
-
     /// #5098: Escape after a photo left the free camera on the last shot.
     /// The reset has to drop it and come back behind the avatar.
     #[test]
@@ -4718,20 +4347,9 @@ mod tests {
         };
         let mut w = world_at(Vec3::new(128.0, 128.0, 25.0));
         let mut cam = Camera::default();
-        assert!(cam.photo_camera_locked(true), "a scripted camera is locked");
-        assert!(!cam.photo_camera_locked(false));
-        cam.mode = CameraMode::Follow;
-        assert!(cam.photo_camera_locked(false), "a follow camera is locked");
-        cam.on_sit_response(Uuid::nil(), Vec3::new(1.0, 0.0, 2.0), Vec3::new(6.0, 0.0, 2.0), false);
-        assert!(cam.sit_camera_active());
-        assert!(cam.photo_camera_locked(false), "a vehicle sit camera is locked");
-
-        let mut cam = Camera::default();
         settle(&mut cam, &mut w, &s);
         let home = cam.position;
-        assert!(!cam.photo_camera_flycam(), "the ordinary camera is not a flycam");
         cam.set_view(Vec3::new(150.0, 140.0, 40.0), Vec3::new(128.0, 128.0, 26.0), &mut w.agent, &s);
-        assert!(!cam.photo_camera_flycam(), "manual camera movement does not activate flycam");
         cam.start_free(&mut w.agent, &s);
         let shot = Vec3::new(160.0, 150.0, 45.0);
         *cam.free_mut().expect("free") = FreeCamera::from_view(shot, Vec3::new(128.0, 128.0, 26.0));
@@ -4950,17 +4568,17 @@ mod tests {
     }
 
     /// #6937: on a seat with a camera of its own (a sit camera, then a
-    /// scripted follow camera), the photo mode's shot is shown when it is put
-    /// back, and Escape still returns the seat's camera.
+    /// scripted follow camera), a view set by hand is shown, and Escape still
+    /// returns the seat's camera.
     #[test]
-    fn issue_6937_a_shot_put_back_on_a_seat_shows_and_escape_returns_its_camera() {
+    fn issue_6937_a_view_set_on_a_seat_shows_and_escape_returns_its_camera() {
         for scripted in [false, true] {
             let s = CameraSettings::default();
             let mut w = world_at(Vec3::new(132.0, 126.0, 32.9));
             w.agent_id = crate::demo::DEMO_AGENT;
             let mut cam = Camera::default();
             settle(&mut cam, &mut w, &s);
-            assert_eq!(cam.seat(), None, "standing");
+            assert_eq!(cam.avatar.seat_id, None, "standing");
             for at in [250, 300] {
                 for event in crate::demo::sit_events(at) {
                     if let aurora_net::NetEvent::ObjectUpdates { handle, .. } = &event {
@@ -4984,10 +4602,9 @@ mod tests {
                 }
             }
             settle(&mut cam, &mut w, &s);
-            let seat = cam.seat();
+            let seat = cam.avatar.seat_id;
             assert!(seat.is_some(), "seated");
             assert_eq!(cam.mode == CameraMode::Follow, scripted);
-            assert!(cam.photo_camera_locked(w.scripted_camera.has_active()));
             let own = (cam.position, cam.target);
             let (eye, at) = (own.1 + Vec3::new(1.5, -2.0, 0.5), own.1 + Vec3::Z * 0.2);
             for _ in 0..2 {
@@ -4999,7 +4616,7 @@ mod tests {
                     cam.position
                 );
                 assert!(cam.target.distance(at) < 0.01);
-                assert_eq!(cam.seat(), seat, "still on the seat");
+                assert_eq!(cam.avatar.seat_id, seat, "still on the seat");
                 cam.handle_reset_view(&mut w.agent, &s);
                 settle(&mut cam, &mut w, &s);
                 assert!(

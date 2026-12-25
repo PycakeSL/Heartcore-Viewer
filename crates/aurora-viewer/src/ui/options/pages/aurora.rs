@@ -6,7 +6,7 @@
 
 use super::super::cx::{Cx, F, field};
 use crate::build::MoveHologram;
-use crate::settings::{ChatStyle, DestinationsStyle, NotificationsStyle, PhotoWindowStyle, Settings, WorldMapStyle};
+use crate::settings::{ChatStyle, DestinationsStyle, NotificationsStyle, Settings, WorldMapStyle};
 use crate::theme::Palette;
 use crate::world::beams::Style as BeamStyle;
 use crate::world::lookat::{Aim, Style};
@@ -49,11 +49,6 @@ fn write_all(s: &mut Settings, look: Look) {
     s.classic_bars = !aurora;
     s.classic_people = !aurora;
     s.classic_profiles = !aurora;
-    s.photo_window = if aurora {
-        PhotoWindowStyle::Aurora
-    } else {
-        PhotoWindowStyle::Legacy
-    };
     s.classic_about_land = !aurora;
     s.classic_search = !aurora;
     s.classic_region_estate = !aurora;
@@ -224,32 +219,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     tr!("ui-options-aurora-profiles-rights"),
                     tr!("ui-options-aurora-profiles-rights-help"),
                     &field!(profile_rights),
-                );
-            });
-            cx.wide().choice(
-                tr!("ui-options-aurora-photo-window"),
-                tr!("ui-options-aurora-photo-window-help"),
-                &field!(photo_window),
-                &[
-                    (PhotoWindowStyle::Aurora, tr!("ui-options-aurora-photo-viewfinder"), true),
-                    (PhotoWindowStyle::Panel, tr!("ui-options-aurora-photo-panel"), true),
-                    (PhotoWindowStyle::Legacy, tr!("ui-options-aurora-photo-classic"), false),
-                ],
-            );
-            let viewfinder = cx.s.photo_window == PhotoWindowStyle::Aurora;
-            cx.subs(!viewfinder, |cx| {
-                use crate::snapshot::viewfinder::OnScreen;
-                let labels = [
-                    (tr!("ui-options-aurora-vf-controls-always"), true),
-                    (tr!("ui-options-aurora-vf-controls-hover"), true),
-                    (tr!("ui-options-aurora-vf-controls-hidden"), false),
-                ];
-                let choices: Vec<(OnScreen, &str, bool)> = OnScreen::ALL.iter().zip(labels).map(|(o, (l, a))| (*o, l, a)).collect();
-                cx.wide().choice(
-                    tr!("ui-options-aurora-vf-controls"),
-                    tr!("ui-options-aurora-vf-controls-help"),
-                    &field!(snapshot.viewfinder.controls),
-                    &choices,
                 );
             });
             look(
@@ -566,7 +535,6 @@ mod tests {
         assert!(s.classic_bars, "the full-width bars come back");
         assert!(s.classic_people, "People › Near you shows the radar table");
         assert!(s.classic_profiles);
-        assert_eq!(s.photo_window, PhotoWindowStyle::Legacy);
         assert!(s.classic_about_land, "About Land opens the Legacy Viewer's nine tabs");
         assert!(s.classic_search, "Search opens the Legacy Viewer's tabs");
         assert!(s.classic_region_estate);
@@ -600,8 +568,6 @@ mod tests {
             "the rows grouped by range are the default"
         );
         assert_eq!(s.classic_profiles, fresh.classic_profiles);
-        assert_eq!(s.photo_window, PhotoWindowStyle::Aurora);
-        assert_eq!(fresh.photo_window, PhotoWindowStyle::Aurora);
         assert_eq!(s.classic_about_land, fresh.classic_about_land);
         assert!(!fresh.classic_about_land, "the Aurora About Land is the default");
         assert!(!s.classic_search && !fresh.classic_search, "the Aurora Search is the default");

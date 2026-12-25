@@ -396,9 +396,8 @@ struct PostU {
     tonemap_mix: f32,
     /// Written on the GPU by `Exposure::encode`; 1 until then.
     auto_exposure: f32,
-    /// A cut-out photo (cutout.rs): 1 the snapshot, 2 the live view over
-    /// its checkerboard.
-    cutout: f32,
+    /// Keeps `dither` and `photo_part` where the shader reads them.
+    _pad: f32,
     /// One step of a color channel of the target ([`dither_step`]).
     dither: f32,
     /// The part of the photo the frame draws ([`photo_part`]).
@@ -3213,8 +3212,6 @@ pub(crate) struct Backend {
     hud_transparent_prim_outlines: Option<crate::selection::PrimOutlines>,
     transparent_prim_outlines_idle: u32,
     hud_transparent_prim_outlines_idle: u32,
-    /// The coverage pass of cut-out photos (cutout.rs), made on first use.
-    cutout: Option<crate::cutout::Cutout>,
     /// The 360° snapshot's panorama pass (equirect.rs), made on first use.
     equirect: Option<crate::equirect::Equirect>,
     /// The faces of the 360° capture in progress, on the GPU (equirect.rs).
@@ -3318,8 +3315,6 @@ pub(crate) struct Backend {
     bloom: crate::bloom::Bloom,
     /// The automatic exposure of skies that are not classic (exposure.rs).
     exposure: crate::exposure::Exposure,
-    /// The photo viewfinder's luminance histogram (histogram.rs).
-    histogram: crate::histogram::Histogram,
     /// The sea grid's shore maps asked for (water_shore.rs).
     water_shore: crate::water_shore::ShoreMaps,
     /// The glow was drawn last frame: its image is there for the exposure.
@@ -3398,11 +3393,6 @@ pub(crate) struct Backend {
     blur_now: bool,
     /// The sun's and the moon's shafts, made the first time they are on.
     sun_shafts: Option<crate::sun_shafts::SunShafts>,
-    /// The photo's look, made the first time one is on.
-    looks: Option<crate::looks::Looks>,
-    /// The photo filters' catalogue pictures, while the catalogue asks for
-    /// them (look_thumbs.rs).
-    look_thumbs: Option<crate::look_thumbs::LookThumbs>,
     rlva_spheres: Option<crate::rlva::Spheres>,
     /// The motion vectors' view (AURORA_DEBUG_MOTION).
     motion_debug: Option<crate::motion_debug::MotionDebug>,
@@ -4160,21 +4150,18 @@ struct PipeDesc<'a> {
 
 /// The main view's draws, in the order of their indirect arguments, each list
 /// with what the occlusion does to it. `shaders/occlusion.wgsl` reads its table
-/// by index against those arguments, so both are made from this one array. A
-/// cut-out photo leaves the ground and the water out of the view (cutout.rs);
-/// the reflections and the probes keep them, for the light they give.
-fn main_view_lists<'a>(lists: &'a DrawLists, cutout: bool) -> [(&'a [DrawCmd], u32); 13] {
+/// by index against those arguments, so both are made from this one array.
+fn main_view_lists(lists: &DrawLists) -> [(&[DrawCmd], u32); 13] {
     use crate::occlusion::{KIND_NONE, KIND_PREPASS, KIND_TESTED};
-    let background = |list: &'a [DrawCmd]| -> &'a [DrawCmd] { if cutout { &[] } else { list } };
     [
-        (background(&lists.terrain), KIND_NONE),
-        (background(&lists.terrain_pbr), KIND_NONE),
-        (background(&lists.terrain_mask), KIND_NONE),
+        (&lists.terrain, KIND_NONE),
+        (&lists.terrain_pbr, KIND_NONE),
+        (&lists.terrain_mask, KIND_NONE),
         (&lists.opaque, KIND_PREPASS),
         (&lists.opaque_two_sided, KIND_PREPASS),
         (&lists.mask, KIND_PREPASS),
         (&lists.mask_two_sided, KIND_PREPASS),
-        (background(&lists.water), KIND_NONE),
+        (&lists.water, KIND_NONE),
         (&lists.water_exclusion, KIND_NONE),
         (&lists.blend, KIND_TESTED),
         (&lists.glow, KIND_TESTED),
@@ -5173,9 +5160,7 @@ impl Backend {
     /// alone in the atlas (low settings keep the rain out of the houses).
     /// Nothing of it while the 3D drawing is paused (`scene_paused`).
     fn rain_shelter(&self, f: &FrameParams) -> bool {
-        !f.scene_paused
-            && (rain_drops(f.rain, f.rain_look.quality) > 0
-                || !f.cutout && (self.rain_wet.active() || self.fog_shelter || f.debris.is_some()))
+        !f.scene_paused && (rain_drops(f.rain, f.rain_look.quality) > 0 || self.rain_wet.active() || self.fog_shelter || f.debris.is_some())
     }
 
     /// How many of the frame's first lights have their projector shadows
@@ -5247,9 +5232,9 @@ impl Backend {
     /// Aurora Weather's debris this frame (debris.rs): made while it is on
     /// (again at another quality, the pool's size), gone when off, and its
     /// step; it moves (in the frame, after the shadows) while the shelter
-    /// map it reads is drawn. Not in a cut-out photo.
+    /// map it reads is drawn.
     fn prepare_debris(&mut self, f: &FrameParams) {
-        let Some(look) = f.debris.filter(|_| !f.cutout) else {
+        let Some(look) = f.debris else {
             self.debris = None;
             self.debris_last = None;
             return;
@@ -5275,7 +5260,7 @@ impl Backend {
     /// photo, none is drawn: the water's fog alone.
     fn prepare_fog(&mut self, f: &FrameParams, ground: &FogGround, camera_water_level: f32) {
         self.fog_shelter = f.fog.is_some();
-        let Some(look) = f.fog.filter(|_| !f.cutout && f.camera_pos.z >= camera_water_level) else {
+        let Some(look) = f.fog.filter(|_| f.camera_pos.z >= camera_water_level) else {
             self.fog_terms = None;
             self.fog_volume_now = false;
             self.fog_shelter = false;
@@ -5323,7 +5308,7 @@ impl Backend {
         };
         self.fog_volume_now = fog.volume().is_some();
         // (before the uniforms: the scene reads the flow grid where it is now)
-        if self.fog_volume_now && !f.cutout {
+        if self.fog_volume_now {
             fog.place_flow(f.camera_pos);
         }
         // the shelter map for the fog drawn, the height fog's too (it keeps
@@ -5716,11 +5701,10 @@ fn extra<T>(
 }
 
 /// Whether the volumetric clouds are asked for this frame: over the sky of
-/// the main view when it is drawn (not hidden by the debug filter), not
-/// under the water (the sky is seen through its fog), nor in a cut-out
-/// photo (no sky).
-fn clouds_wanted(cutout: bool, hide_sky: bool, camera_z: f32, water_level: Option<f32>) -> bool {
-    !cutout && !hide_sky && water_level.is_none_or(|height| camera_z >= height)
+/// the main view when it is drawn (not hidden by the debug filter), and
+/// not under the water (the sky is seen through its fog).
+fn clouds_wanted(hide_sky: bool, camera_z: f32, water_level: Option<f32>) -> bool {
+    !hide_sky && water_level.is_none_or(|height| camera_z >= height)
 }
 
 /// The clouds' size-bound targets for `size` (and a still's) are made,
@@ -5750,10 +5734,9 @@ fn cloud_targets(
 
 /// Whether the frame draws its motion blur: asked for, and not on a photo
 /// nor an offline film's frame (drawn at their own size, a frame apart
-/// from the last one the window drew), nor on a cut-out frame, whose empty
-/// background keeps its coverage.
+/// from the last one the window drew).
 fn motion_blur_wanted(f: &FrameParams, snapshot: bool) -> bool {
-    f.motion_blur.is_some_and(|m| m.scale > 0.0) && !snapshot && !f.cutout
+    f.motion_blur.is_some_and(|m| m.scale > 0.0) && !snapshot
 }
 
 /// The motion blur's targets for `size` are made, checked: false while
@@ -7701,8 +7684,6 @@ impl Backend {
         }
         let mut exposure = crate::exposure::Exposure::new(&device);
         exposure.bind(&device, &targets.color, &targets.depth_ss, &glow.views[1]);
-        let mut histogram = crate::histogram::Histogram::new(&device);
-        histogram.bind(&device, &targets.color);
         lost_at_start(&lost, &surface)?;
         let stars = crate::gpu_alloc::buffer_init(
             &device,
@@ -7819,7 +7800,6 @@ impl Backend {
             ui_glass: None,
             previews: crate::preview::Cache::new(settings.aa),
             selection: None,
-            cutout: None,
             equirect: None,
             cube: None,
             equirect_reads: Default::default(),
@@ -7880,7 +7860,6 @@ impl Backend {
             blend_ao_depth: true,
             bloom,
             exposure,
-            histogram,
             water_shore,
             glow_drawn: false,
             frame_buffer,
@@ -7923,8 +7902,6 @@ impl Backend {
             fg_depth: None,
             blur_now: false,
             sun_shafts: None,
-            looks: None,
-            look_thumbs: None,
             rlva_spheres: None,
             motion_debug,
             lights_debug,
@@ -10308,7 +10285,6 @@ impl Backend {
                 h,
                 DEPTH_FORMAT,
                 samples,
-                // (read by the coverage of a cut-out photo, cutout.rs)
                 sampled | wgpu::TextureUsages::COPY_SRC,
             )
         }) {
@@ -11661,9 +11637,6 @@ impl Backend {
         }
         self.prepass_motion = None;
         self.fg_depth = None;
-        if let Some(looks) = &mut self.looks {
-            looks.release();
-        }
     }
 
     /// Whether a scope's refusal is the memory: a lost device leaves every
@@ -11769,7 +11742,6 @@ impl Backend {
         self.smaa_targets = smaa;
         self.exposure
             .bind(&self.device, &self.targets.color, &self.targets.depth_ss, &self.glow.views[1]);
-        self.histogram.bind(&self.device, &self.targets.color);
         self.targets_shrunk = forced;
         self.rebuild_bind_groups();
         rr_refused
@@ -13862,7 +13834,7 @@ impl Backend {
         // w: the distant rain is drawn this frame (`fs_rain_far`, the same
         // test as its draw), so the blended faces take its veil
         // (env.wgsl `rain_far_drawn`)
-        let rain_far = !f.cutout && !f.scene_paused && f.rain_look.fall_seen > 0.0 && rain_drops(f.rain, f.rain_look.quality) > 0;
+        let rain_far = !f.scene_paused && f.rain_look.fall_seen > 0.0 && rain_drops(f.rain, f.rain_look.quality) > 0;
         u.cam_right = right.extend(f32::from(u8::from(rain_far))).to_array();
         u.cam_up = up.extend(f.water_height).to_array();
         // water
@@ -14003,7 +13975,6 @@ impl Backend {
                 &mut ui.primitives,
                 ui.pixels_per_point,
             );
-            crate::look_thumbs::resolve(self.look_thumbs.as_ref(), &mut ui.primitives);
             crate::ui_kept::flatten(&mut ui.primitives);
             self.ui_textures.skip_missing(&self.egui, &mut ui.primitives);
             let sd = egui_wgpu::ScreenDescriptor {
@@ -14066,7 +14037,6 @@ impl Backend {
             captured,
             snapshot,
             equirect: None,
-            histogram: self.histogram.take(),
             shore_maps: self.water_shore.take(),
             // (`render` fills it once the windows outside are drawn)
             outside: Vec::new(),
@@ -14264,7 +14234,6 @@ impl Backend {
             &self.ui_textures,
             &mut self.previews,
             &mut self.ui_kept,
-            self.look_thumbs.as_ref(),
             index,
         );
         result.stats.outside_windows = drawn.windows;
@@ -14438,7 +14407,6 @@ impl Backend {
             memory_free,
             // (taken by `render` before the frame)
             equirect: _,
-            histogram,
             // (taken by `render` before the frame)
             present_gate: _,
             motion_cut,
@@ -15053,7 +15021,7 @@ impl Backend {
             if window_frame && stats.presented {
                 self.vsync_first_shown();
             }
-            let captured = capture.and_then(|capture| self.read_capture(capture, false));
+            let captured = capture.and_then(|capture| self.read_capture(capture));
             let spent = Spent { writes, lists: draw_lists };
             let mut result = self.skip(index, stats, None, frame_uploads, spent);
             result.captured = captured;
@@ -15403,7 +15371,7 @@ impl Backend {
         // on its first use, and again after the targets are (the frame
         // groups bind it). Refused by the video memory, deep snow is drawn
         // after scene pass A alone, as with AURORA_SNOW_DEPTH=0
-        if f.rain_look.deep_snow && !f.cutout && self.targets.snow_mask.is_none() && SnowDepth::from_env() != SnowDepth::Off {
+        if f.rain_look.deep_snow && self.targets.snow_mask.is_none() && SnowDepth::from_env() != SnowDepth::Off {
             let size = self.targets.depth_ss_tex.size();
             let lost = self.lost.get();
             let made = extra(&mut self.oom, &self.device, lost, "deep snow mask", |d| {
@@ -15425,7 +15393,7 @@ impl Backend {
         }
         // footprints while snow lies and they are wanted
         let snow_about = snow > 0.0 || self.rain_wet.snow > RAIN_WET_DRY;
-        let mut trail_on = f.rain_look.footprints && snow_about && !f.cutout;
+        let mut trail_on = f.rain_look.footprints && snow_about;
         // the footprints' map and deep snow's base map their size only while
         // they are drawn (32 MB each, and deep snow's grid textures about
         // 55 MB more with its base map), one texel a side otherwise; a size
@@ -15890,7 +15858,7 @@ impl Backend {
         let cloud_params = f
             .clouds
             .as_ref()
-            .filter(|_| clouds_wanted(f.cutout, f.hide_sky, f.camera_pos.z, (!f.hide_water).then_some(camera_water_level)))
+            .filter(|_| clouds_wanted(f.hide_sky, f.camera_pos.z, (!f.hide_water).then_some(camera_water_level)))
             .and_then(|c| {
                 let rotation = Mat4::from_mat3(glam::Mat3::from_mat4(f.view));
                 crate::clouds::Params::new(f, c, f.proj * rotation, inv_view_proj_rot(f.proj, f.view))
@@ -16305,8 +16273,7 @@ impl Backend {
             self.queue.write_buffer(&self.shadow_buffers[i], 0, bytemuck::bytes_of(&u));
         }
         // glow passes only when some visible face glows (RenderGlow)
-        // (a cut-out photo's alpha holds its coverage instead, cutout.rs)
-        let glow_on = f.glow && !f.cutout && (!lists.glow.is_empty() || !lists.glow_alpha.is_empty() || lists.blend_glow.contains(&true));
+        let glow_on = f.glow && (!lists.glow.is_empty() || !lists.glow_alpha.is_empty() || lists.blend_glow.contains(&true));
         // diagnostic: AURORA_GLOW_SKIP bits leave out a family of glowing faces
         // (2 opaque, 4 alpha pool, 8 blended)
         static GLOW_SKIP: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
@@ -16384,11 +16351,7 @@ impl Backend {
                 f.tonemap_mix.clamp(0.0, 1.0)
             },
             auto_exposure: 1.0,
-            cutout: match (f.cutout, snapshot.is_some()) {
-                (false, _) => 0.0,
-                (true, true) => 1.0,
-                (true, false) => 2.0,
-            },
+            _pad: 0.0,
             dither: {
                 // AURORA_DITHER=0: the image as the target rounds it, to
                 // compare the bands
@@ -16614,7 +16577,7 @@ impl Backend {
             (start, l.len() as u32)
         };
         let cpu = &mut self.indirect_cpu;
-        let main_lists = main_view_lists(lists, f.cutout);
+        let main_lists = main_view_lists(lists);
         let mut rg = {
             let [
                 terrain,
@@ -17448,7 +17411,7 @@ impl Backend {
         // the passes below.
         // rain prototype: the wetness memory, from the last one and the
         // shelter map, then copied where it is read
-        let rain_wet = !f.cutout && !f.scene_paused && self.rain_wet.active();
+        let rain_wet = !f.scene_paused && self.rain_wet.active();
         mark(&mut encoder, MARK_WEATHER_MEMORY_BEGIN);
         if rain_wet {
             {
@@ -17609,11 +17572,8 @@ impl Backend {
             );
         }
         // deep snow's grid points, for its draw below (`fs_snow_points`)
-        let points_on = (f.rain_look.snow > 0.0 || self.rain_wet.snow > RAIN_WET_DRY)
-            && f.rain_look.deep_snow
-            && !f.cutout
-            && base_made
-            && self.rain_shelter(f);
+        let points_on =
+            (f.rain_look.snow > 0.0 || self.rain_wet.snow > RAIN_WET_DRY) && f.rain_look.deep_snow && base_made && self.rain_shelter(f);
         if points_on {
             // (only the texels of the levels drawn: the textures are made for
             // 8 levels of 192 cells, and deep snow draws 3 at the default
@@ -19165,10 +19125,7 @@ impl Backend {
         // shelter map it lands on), before the scene that draws it
         // (not between a photo's tiles: the particles would move across
         // their seams)
-        if let (Some(look), Some(debris)) = (
-            f.debris.filter(|_| !f.cutout && debris_shelter && still.is_none()),
-            &mut self.debris,
-        ) {
+        if let (Some(look), Some(debris)) = (f.debris.filter(|_| debris_shelter && still.is_none()), &mut self.debris) {
             debris.encode(
                 &self.device,
                 &self.queue,
@@ -19258,8 +19215,7 @@ impl Backend {
         }
         mark(&mut encoder, MARK_FOG_END);
         // ---- the far terrain's patches (before the pass that draws them)
-        // (nor on a cut-out photo, whose background is empty)
-        match f.far_terrain.as_ref().filter(|_| !f.cutout) {
+        match f.far_terrain.as_ref() {
             Some(wanted) => {
                 // (the anti-aliasing over time averages a dither that moves)
                 let jitter = if self.taa_jitter == glam::Vec2::ZERO {
@@ -19331,9 +19287,7 @@ impl Backend {
                 Some(msaa) => (msaa, Some(&self.targets.color)),
                 None => (&self.targets.color, None),
             };
-            // (a cut-out photo starts from black: what is drawn over it is
-            // then premultiplied by its coverage)
-            let cc = if f.cutout { glam::Vec4::ZERO } else { f.clear_color };
+            let cc = f.clear_color;
             let mut atts = vec![Some(wgpu::RenderPassColorAttachment {
                 view,
                 depth_slice: None,
@@ -19415,7 +19369,7 @@ impl Backend {
                 multiview_mask: None,
             });
             bind_mesh(&mut pass, &self.groups.a);
-            if !f.cutout && !f.hide_sky {
+            if !f.hide_sky {
                 pass.set_pipeline(folded.map_or(&self.pipelines.sky, |s| &s.sky));
                 pass.draw(0..3, 0..1);
                 // the clouds over the sky: dst * T + L
@@ -19569,30 +19523,14 @@ impl Backend {
                 draw_under(&mut pass, rr_blend, rg.blend_under);
             }
         }
-        // a cut-out photo: what shows through, from the depth the scene
-        // pass ended with (cutout.rs)
-        if f.cutout {
-            let t = &self.targets;
-            let (color, depth, samples) = match (&t.color_msaa, &t.depth_msaa, &t.depth_msaa_tex) {
-                (Some(c), Some(d), Some(tex)) => (c, d, tex.sample_count()),
-                _ => (&t.color, &t.depth_ss, 1),
-            };
-            self.cutout
-                .get_or_insert_with(|| crate::cutout::Cutout::new(&self.device, HDR_FORMAT))
-                .encode(&self.device, &mut encoder, color, depth, HDR_FORMAT, samples);
-        }
-        let water_particles = if f.cutout { 0 } else { self.water_effects.particles };
+        let water_particles = self.water_effects.particles;
         // (none while the 3D drawing is paused, as the rain's drops)
-        let crest_mist = if f.cutout || f.scene_paused {
-            0
-        } else {
-            self.water_effects.crest_mist
-        };
+        let crest_mist = if f.scene_paused { 0 } else { self.water_effects.crest_mist };
         // (none once the camera is too far from my avatar to see them,
         // `RainLook::fall_seen`: the drops' box goes with the camera, and
         // kilometres up it drew a snowfall in the sky, its far layers and
         // veil a grey band over the horizon, at a full downpour's cost)
-        let rain_drops = if f.cutout || f.scene_paused || f.rain_look.fall_seen <= 0.0 {
+        let rain_drops = if f.scene_paused || f.rain_look.fall_seen <= 0.0 {
             0
         } else {
             rain_drops(f.rain, f.rain_look.quality)
@@ -19601,7 +19539,7 @@ impl Backend {
         let debris_draw = self
             .debris
             .as_ref()
-            .filter(|_| f.debris.is_some() && !f.cutout && self.rain_shelter_map(f).is_some());
+            .filter(|_| f.debris.is_some() && self.rain_shelter_map(f).is_some());
         if water_particles > 0 && above_water_possible {
             let mut pass = begin_scene_b(&mut encoder, &self.targets, "submerged water particles", false, false);
             bind_mesh(&mut pass, &self.groups.a);
@@ -20061,7 +19999,7 @@ impl Backend {
         // (the scene dry again).
         let water_moves = self.settings.water_effects.flags() & (1 | 16) != 0;
         let mut water_over_wet =
-            water_moves && !f.cutout && self.rain_wet.active() && self.rain_wet.on_ground(f.rain_look.snow_settles) && rg.water.1 > 0;
+            water_moves && self.rain_wet.active() && self.rain_wet.on_ground(f.rain_look.snow_settles) && rg.water.1 > 0;
         let now = Instant::now();
         // (the frame's closures hold `self`: its groups made by field; only
         // `b_water` is taken from them, the others stay as they are)
@@ -20883,7 +20821,6 @@ impl Backend {
                         buffer: &self.post_buffer,
                         glow: &self.glow.views[1],
                     },
-                    f.cutout,
                 );
             }
             // (refused by a full video memory: the frame goes without it)
@@ -20973,22 +20910,14 @@ impl Backend {
                 tone_mapped: !f.sky.no_post && self.settings.hdr,
                 hdr: self.settings.hdr,
                 hdr_scale: f.sky.hdr_scale,
-                // (a cut-out photo's empty background would raise it: the
-                // subject keeps the exposure the whole scene gave it;
-                // without HDR there is none to keep)
-                hold: (snapshot.is_some() || f.exposure_lock || f.cutout) && self.settings.hdr,
+                // (without HDR there is none to keep)
+                hold: snapshot.is_some() && self.settings.hdr,
                 glow: self.glow_drawn,
                 scale: post.exposure,
             },
             &self.post_buffer,
             POST_AUTO_EXPOSURE_OFFSET,
         );
-        // the viewfinder's histogram, of the live view only
-        if let Some(exposure) = histogram
-            && snapshot.is_none()
-        {
-            self.histogram.encode(&self.queue, &mut encoder, exposure);
-        }
         self.glow_drawn = glow_on;
         if glow_on {
             self.glow.encode(&mut encoder, post_bg);
@@ -20998,13 +20927,12 @@ impl Backend {
         // image the bloom and the tone mapping read (after the exposure,
         // which their mask is measured with, and the glow of faces, which
         // they leave as it is; timed with the bloom). None under a debug
-        // view (it replaces the image), on a cut-out photo (its empty
-        // background is no sky) or a photo drawn in tiles (each tile's
+        // view (it replaces the image) or on a photo drawn in tiles (each tile's
         // streaks would end at its seams); kept ready while the light is
         // merely out of view.
         let shafts = crate::sun_shafts::strength(f.sun_rays);
         let debug_view = f.debug_glow || f.debug.shadows || f.debug.ambient_occlusion;
-        if shafts > 0.0 && !debug_view && !f.cutout && f.photo_tile == Mat4::IDENTITY {
+        if shafts > 0.0 && !debug_view && f.photo_tile == Mat4::IDENTITY {
             let post = crate::dof::PostInputs {
                 layout: &self.post_layout,
                 sampler: &self.post_sampler,
@@ -21072,86 +21000,6 @@ impl Backend {
             self.rlva_spheres = None;
             composed_view
         };
-        // the catalogue's pictures: made on their first request, let go
-        // after a while without one
-        match &f.look_thumbs {
-            Some(_) => {
-                let format = self.config.format;
-                if self.look_thumbs.as_ref().is_none_or(|t| t.format != format) {
-                    if let Some(old) = self.look_thumbs.take() {
-                        old.free(&mut self.egui);
-                    }
-                    if self.oom.extras_ready(Instant::now()) {
-                        let device = &self.device;
-                        let egui = &mut self.egui;
-                        let (thumbs, refused) =
-                            crate::gpu_alloc::scoped(device, || crate::look_thumbs::LookThumbs::new(device, egui, format));
-                        if first_use(&mut self.oom, "photo filter pictures", false, refused && !self.lost.get()) {
-                            thumbs.free(&mut self.egui);
-                        } else {
-                            self.look_thumbs = Some(thumbs);
-                        }
-                    }
-                }
-                if let Some(thumbs) = &mut self.look_thumbs {
-                    thumbs.idle = 0;
-                }
-            }
-            None => {
-                if let Some(thumbs) = &mut self.look_thumbs {
-                    thumbs.idle += 1;
-                    if thumbs.idle > crate::look_thumbs::KEEP_FRAMES
-                        && let Some(old) = self.look_thumbs.take()
-                    {
-                        old.free(&mut self.egui);
-                    }
-                }
-            }
-        }
-        // a still for them is taken from the look's input: without a look,
-        // one that changes nothing routes the frame through it
-        let capture = f
-            .look_thumbs
-            .as_ref()
-            .and_then(|t| t.capture)
-            .filter(|_| self.look_thumbs.is_some());
-        let pass_through;
-        // the photo's look: the post pass and SMAA draw into its input,
-        // and its passes into the frame
-        let look = match f.look.as_ref().filter(|look| look.layers.iter().any(|l| !l.ops.is_empty())) {
-            Some(look) => Some(look),
-            None if capture.is_some() => {
-                pass_through = crate::looks::PhotoLook::pass_through(post_size);
-                Some(&pass_through)
-            }
-            None => None,
-        };
-        if look.is_some() {
-            let format = self.config.format;
-            let looks = self.looks.get_or_insert_with(|| crate::looks::Looks::new(&self.device));
-            if !looks.needs_targets(format, post_size) {
-                looks.prepare(&self.device, format, post_size);
-            } else if self.oom.extras_ready(Instant::now()) {
-                let device = &self.device;
-                let (_, refused) = crate::gpu_alloc::scoped(device, || looks.prepare(device, format, post_size));
-                if first_use(&mut self.oom, "photo look", false, refused && !self.lost.get()) {
-                    // (no input: the frame is drawn without the look)
-                    looks.release();
-                }
-            } else {
-                // waiting: images of another size or format are not drawn
-                // through (no input: the frame goes without the look)
-                looks.release();
-            }
-        } else if let Some(looks) = &mut self.looks
-            && f.look_thumbs.is_none()
-        {
-            // (kept while the filters catalogue shows: its stills go
-            // through them every few seconds, see `pass_through` above)
-            looks.idle();
-        }
-        let looks = look.and(self.looks.as_ref()).and_then(|looks| Some((looks, looks.input()?)));
-        let post_target = looks.map_or(scene_target, |(_, input)| input);
         // the selection outline is drawn only when its images exist (an
         // outline refused by a full video memory is not): the frame's last
         // timestamp goes to whichever pass really ends it
@@ -21172,7 +21020,7 @@ impl Backend {
             // with SMAA the post pass fills its gamma-encoded input image
             let (post_view, post_pipe, post_ts, smaa_ts) = match &self.smaa_targets {
                 Some(st) => (&st.ldr, &self.smaa.post_ldr, None, ts),
-                None => (post_target, &self.pipelines.post, ts, None),
+                None => (scene_target, &self.pipelines.post, ts, None),
             };
             {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -21197,23 +21045,7 @@ impl Backend {
                 pass.draw(0..3, 0..1);
             }
             if let Some(st) = &self.smaa_targets {
-                self.smaa.encode(&mut encoder, st, post_target, smaa_ts);
-            }
-            if let Some(thumbs) = &mut self.look_thumbs {
-                if let (Some(rect), Some((_, input))) = (capture, looks) {
-                    thumbs.capture(&self.device, &self.queue, &mut encoder, input, post_depth, rect, f.proj);
-                }
-                if let Some((slot, look)) = f.look_thumbs.as_ref().and_then(|t| t.draw.as_ref()) {
-                    calls.set(calls.get() + thumbs.draw(&self.device, &self.queue, &mut encoder, *slot, look));
-                }
-            }
-            if let (Some((looks, _)), Some(look)) = (looks, look) {
-                let depth = crate::looks::LookDepth {
-                    view: post_depth,
-                    proj: f.proj,
-                };
-                let passes = looks.encode(&self.device, &self.queue, &mut encoder, look, scene_target, Some(depth));
-                calls.set(calls.get() + passes);
+                self.smaa.encode(&mut encoder, st, scene_target, smaa_ts);
             }
         }
 
@@ -21608,7 +21440,6 @@ impl Backend {
                 &mut ui.primitives,
                 scale,
             );
-            crate::look_thumbs::resolve(self.look_thumbs.as_ref(), &mut ui.primitives);
             // the meshes kept from frame to frame: drawn from buffers of
             // their own, uploaded when they change and not every frame
             self.ui_kept.resolve(&self.device, &self.queue, &mut ui.primitives, size, scale);
@@ -22224,7 +22055,7 @@ impl Backend {
         stats.video_memory_full |= photo && self.oom.targets;
         let captured = capture
             .filter(|_| !(photo && (self.oom.targets || rejected)))
-            .and_then(|capture| self.read_capture(capture, f.cutout));
+            .and_then(|capture| self.read_capture(capture));
 
         // Metal: this frame's slot waits for the GPU to finish it; on
         // Vulkan its copy is in this submission
@@ -22266,7 +22097,6 @@ impl Backend {
             st.after_submit();
         }
         self.exposure.after_submit();
-        self.histogram.after_submit();
         self.water_shore.after_submit();
         if let Some(surveyor) = &mut self.far_survey {
             surveyor.after_submit();
@@ -22494,7 +22324,7 @@ impl Backend {
     }
 
     /// The image of a capture encoded in a frame just submitted.
-    fn read_capture(&self, (buf, w, h, row): (wgpu::Buffer, u32, u32, u32), cutout: bool) -> Option<(u32, u32, Vec<u8>)> {
+    fn read_capture(&self, (buf, w, h, row): (wgpu::Buffer, u32, u32, u32)) -> Option<(u32, u32, Vec<u8>)> {
         buf.map_async(wgpu::MapMode::Read, .., |_| {});
         // (a device lost before: no image, the photo fails)
         if !self.lost.wait(&self.device) {
@@ -22505,17 +22335,14 @@ impl Backend {
             self.config.format,
             wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb
         );
-        // (a cut-out photo keeps its coverage, cutout.rs)
-        let opaque = if cutout { 0 } else { 255 };
         let mut out = Vec::with_capacity((w * h * 4) as usize);
         for y in 0..h {
             let r = &view[(y * row) as usize..(y * row + w * 4) as usize];
             for px in r.as_chunks::<4>().0 {
-                let a = px[3] | opaque;
                 if bgra {
-                    out.extend_from_slice(&[px[2], px[1], px[0], a]);
+                    out.extend_from_slice(&[px[2], px[1], px[0], 255]);
                 } else {
-                    out.extend_from_slice(&[px[0], px[1], px[2], a]);
+                    out.extend_from_slice(&[px[0], px[1], px[2], 255]);
                 }
             }
         }
@@ -23875,59 +23702,14 @@ mod tests {
 
     #[test]
     fn the_clouds_are_asked_for_only_over_a_drawn_sky() {
-        assert!(clouds_wanted(false, false, 30.0, Some(20.0)));
-        assert!(clouds_wanted(false, false, 20.0, Some(20.0)));
-        assert!(!clouds_wanted(true, false, 30.0, Some(20.0)), "cut-out photo");
-        assert!(!clouds_wanted(false, true, 30.0, Some(20.0)), "sky hidden: no trace for nothing");
-        assert!(!clouds_wanted(false, false, 19.0, Some(20.0)), "under the water");
+        assert!(clouds_wanted(false, 30.0, Some(20.0)));
+        assert!(clouds_wanted(false, 20.0, Some(20.0)));
+        assert!(!clouds_wanted(true, 30.0, Some(20.0)), "sky hidden: no trace for nothing");
+        assert!(!clouds_wanted(false, 19.0, Some(20.0)), "under the water");
         assert!(
-            clouds_wanted(false, false, 19.0, None),
+            clouds_wanted(false, 19.0, None),
             "hidden water leaves the sky visible below sea level"
         );
-    }
-
-    /// The occlusion's table is read by index against the main view's
-    /// arguments: a cut-out photo leaves the ground and the water out of both,
-    /// and every other list keeps its place and its kind. Otherwise the table
-    /// is longer and shifted: draws tested with the bounds of others, a black
-    /// ground around the isolated avatar, and a panic where assertions are on.
-    #[test]
-    fn a_cut_out_leaves_the_ground_and_the_water_out_of_the_main_lists() {
-        use crate::occlusion::{KIND_NONE, KIND_PREPASS, KIND_TESTED};
-        let draws = |n| {
-            vec![
-                DrawCmd {
-                    index_count: 3,
-                    first_index: 0,
-                    base_vertex: 0,
-                    record: 0,
-                    bounds: [0.0; 4],
-                };
-                n
-            ]
-        };
-        let lists = DrawLists {
-            terrain: draws(1),
-            terrain_pbr: draws(2),
-            terrain_mask: draws(3),
-            opaque: draws(4),
-            water: draws(5),
-            water_exclusion: draws(6),
-            blend: draws(7),
-            ..Default::default()
-        };
-        let sizes = |cutout| main_view_lists(&lists, cutout).map(|(list, kind)| (list.len(), kind));
-        let (whole, cut) = (sizes(false), sizes(true));
-        assert_eq!(whole.iter().map(|(n, _)| n).sum::<usize>(), 28);
-        assert_eq!(cut.iter().map(|(n, _)| n).sum::<usize>(), 17);
-        for (i, (kept, left)) in whole.iter().zip(&cut).enumerate() {
-            let background = matches!(i, 0 | 1 | 2 | 7);
-            assert_eq!(left.0, if background { 0 } else { kept.0 }, "list {i}");
-            assert_eq!(left.1, kept.1, "list {i}");
-        }
-        assert_eq!(cut[3], (4, KIND_PREPASS));
-        assert_eq!(cut[8], (6, KIND_NONE));
-        assert_eq!(cut[9], (7, KIND_TESTED));
     }
 
     /// Every anti-aliasing mode as `BlendMotionReader::this_frame` takes

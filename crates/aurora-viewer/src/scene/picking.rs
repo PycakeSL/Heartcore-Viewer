@@ -310,7 +310,7 @@ impl Scene {
                 let g = self.gpu.get(idx)?;
                 let o = world.objects.get(idx)?;
                 if g.hud
-                    || (!meets_hidden && (g.hidden || g.unseen || g.rlva_hidden))
+                    || (!meets_hidden && (g.hidden || g.rlva_hidden))
                     || g.is_avatar
                     || g.rigged
                     || (g.owner_avatar.is_some() && o.visual_volume().is_mesh() && !worn_unrigged_mesh(o, g))
@@ -670,7 +670,7 @@ impl Scene {
             // (what is not drawn is not picked: a hidden rendering type, as
             // LLPipeline::lineSegmentIntersectInWorld skips its partitions,
             // or what the photo leaves out)
-            .filter(|(idx, gpu)| !gpu.hidden && !gpu.unseen && !gpu.rlva_hidden && self.first_person_object_visible(*idx, gpu))
+            .filter(|(idx, gpu)| !gpu.hidden && !gpu.rlva_hidden && self.first_person_object_visible(*idx, gpu))
     }
 
     pub fn click_bounds(&self, world: &World, idx: usize) -> Option<(Vec3, Vec3)> {
@@ -3154,7 +3154,7 @@ pub(crate) mod tests {
         // not drawn: the click goes to what is drawn behind it, within the
         // draw distance or beyond it.
         assert_eq!(pick(&scene, 256.0), (Some(front), Some(front)));
-        let hides: [fn(&mut ObjGpu, bool); 3] = [|g, on| g.hidden = on, |g, on| g.unseen = on, |g, on| g.rlva_hidden = on];
+        let hides: [fn(&mut ObjGpu, bool); 2] = [|g, on| g.hidden = on, |g, on| g.rlva_hidden = on];
         for (n, hide) in hides.iter().enumerate() {
             hide(&mut scene.gpu[front], true);
             for far in [2.4, 256.0] {

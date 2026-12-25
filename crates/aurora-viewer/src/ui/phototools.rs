@@ -155,7 +155,7 @@ pub struct PhototoolsUi {
     unsaved: bool,
     /// The window shows over the full-frame photo view, whose controls
     /// (guide, day, hints) sit above the windows: it goes up with them.
-    pub over_viewfinder: bool,
+    pub over_photo: bool,
 }
 
 impl PhototoolsUi {
@@ -185,7 +185,7 @@ impl PhototoolsUi {
             Vec2::new(WIDTH, (screen.height() - 120.0).clamp(260.0, 680.0)),
         );
         floater.min_size = Vec2::new(400.0, 260.0);
-        if self.over_viewfinder {
+        if self.over_photo {
             floater.order = egui::Order::Foreground;
         }
         floater.show(ctx, p, open, |ui| {
@@ -406,9 +406,6 @@ impl PhototoolsUi {
             true,
             |ui| {
                 self.rows_of(ui, p, settings, env, out, PhotoSection::DepthOfField);
-                if env.photo.is_some_and(|state| state.viewfinder) {
-                    note(ui, p, tr!("phototools-view-angle-viewfinder"));
-                }
                 self.rows_of(ui, p, settings, env, out, PhotoSection::Lens);
             },
         );

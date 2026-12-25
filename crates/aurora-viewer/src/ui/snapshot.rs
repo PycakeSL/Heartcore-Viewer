@@ -37,12 +37,6 @@ use egui::{Color32, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use std::path::{Path, PathBuf};
 
 pub const WINDOW: &str = "photo";
-/// Firestorm's floater (Preferences › Aurora › Photo window): its own
-/// place and size, kept apart from the panel's.
-pub const CLASSIC_WINDOW: &str = "photo_classic";
-/// Side of the classic window's preview (floater_snapshot.xml's
-/// thumbnail_placeholder, 420 x 420).
-const CLASSIC_PREVIEW: f32 = 420.0;
 const WIDTH: f32 = 340.0;
 /// The height an error may take under the shutter before it scrolls: four
 /// lines, so that many unreadable files imported at once never push the
@@ -69,19 +63,12 @@ pub struct SnapshotUi {
     /// The e-mail of a postcard (not kept either).
     pub postcard: PostcardForm,
     /// The quick light, for the photo only (never saved), set in the
-    /// viewfinder's light panel (`light_only`).
+    /// Light section.
     pub light: crate::snapshot::light::PhotoLight,
     /// The free camera's switch and flight (never saved).
     pub free: crate::camera::free::FreeSettings,
-    /// The looks editor's state (`ui::looks_editor`).
-    pub looks: super::looks_editor::LooksUi,
-    /// The user's 3D tables, by file name (`snapshot::luts`).
-    pub lut_names: Vec<String>,
-    /// The slot of each look's catalogue picture (`snapshot::look_thumbs`).
-    pub thumbs: std::collections::HashMap<String, usize>,
     /// The 360° format: the shutter takes a panorama. Not kept between
-    /// sessions, like the destination: Ctrl+` and the reel keep taking
-    /// ordinary photos.
+    /// sessions, like the destination: Ctrl+` keeps taking ordinary photos.
     pub pano: bool,
     /// The destination before the 360° format took the disk (the profile and
     /// the postcard have no panorama).
@@ -92,15 +79,6 @@ pub struct SnapshotUi {
 }
 
 impl SnapshotUi {
-    /// The size of the panorama the shutter will take: the quality's for the
-    /// disk, the texture's for the inventory.
-    pub fn pano_output(&self, s: &Settings) -> (u32, u32) {
-        match self.destination {
-            Destination::Inventory => crate::snapshot::capture_360::INVENTORY_OUTPUT,
-            _ => s.capture_360.quality.output(),
-        }
-    }
-
     /// The 360° format on or off. Turning it on leaves the profile and the
     /// postcard (they take no panorama) for the disk, and lets the frozen
     /// photo go (it has no panorama): true when it was held, for the caller
@@ -210,16 +188,13 @@ pub struct View<'a> {
     pub message_seq: u64,
     pub last_saved: Option<&'a Path>,
     pub gallery: &'a [(PathBuf, Option<egui::TextureHandle>)],
-    /// The session's photos, shown instead of the folder's once there is
-    /// one (None in the Legacy style).
-    pub reel: Option<crate::ui::photo_reel::ReelView<'a>>,
     /// The photos' folder, as shown.
     pub folder: &'a str,
     /// The destination is the inventory.
     pub inventory: Option<InventoryView>,
     /// The message tells of a photo saved to the inventory ("Show").
     pub item_saved: bool,
-    /// The message is a notice (a refused dialog, an import), not a result:
+    /// The message is a notice (a refused dialog), not a result:
     /// no button of an earlier result beside it.
     pub notice: bool,
     /// That notice is a refused click: what to do is said in it.
@@ -284,8 +259,6 @@ pub enum Action {
     OpenPhoto(PathBuf),
     /// Freeze frame switched (on: take it now).
     Freeze(bool),
-    /// "Turn to camera": the body turns once to face the camera.
-    TurnToCamera,
     /// A setting that changes the photo changed: the preview follows.
     Changed,
     /// The settings changed (saved, the preview unchanged).
@@ -306,14 +279,6 @@ pub enum Action {
     CloseAfford,
     /// The first "Photo quality" warning was answered: go on (true) or not.
     QualityWarning(bool),
-    /// Choose a .cube file to add to the tables of the photo's look.
-    ImportLut,
-    /// Delete one of the tables (its file name).
-    RemoveLut(String),
-    /// Show the folder of the tables.
-    OpenLutFolder,
-    /// The session's photos (`ui::photo_reel`).
-    Reel(crate::ui::photo_reel::ReelAction),
 }
 
 impl SnapshotUi {
@@ -329,32 +294,21 @@ impl SnapshotUi {
         fov: &mut f32,
         default_fov: f32,
         view: &View,
-        classic: bool,
     ) -> Vec<Action> {
         let mut out = Vec::new();
-        self.looks.hover = None;
         let screen = ctx.content_rect();
         let mut full = false;
         let full_tip = aurora_i18n::tr!("photo-full-frame");
-        if classic {
-            // a window of its own, placed and moved like Firestorm's floater
-            let size = Vec2::new(WIDTH + CLASSIC_PREVIEW + 8.0, CLASSIC_PREVIEW + 160.0);
-            Floater::new(CLASSIC_WINDOW, aurora_i18n::tr!("photo-title"), screen.center() - size * 0.5, size)
-                .auto_height()
-                .action("maximize", full_tip, &mut full)
-                .show(ctx, p, open, |ui| self.body_classic(ui, p, s, fov, default_fov, view, &mut out));
-        } else {
-            Floater::new(
-                WINDOW,
-                aurora_i18n::tr!("photo-title"),
-                Pos2::new(screen.right() - WIDTH - 24.0, screen.top() + 64.0),
-                Vec2::new(WIDTH, 640.0),
-            )
-            .fixed()
-            .auto_height()
-            .action("maximize", full_tip, &mut full)
-            .show(ctx, p, open, |ui| self.body(ui, p, s, fov, default_fov, view, &mut out));
-        }
+        Floater::new(
+            WINDOW,
+            aurora_i18n::tr!("photo-title"),
+            Pos2::new(screen.right() - WIDTH - 24.0, screen.top() + 64.0),
+            Vec2::new(WIDTH, 640.0),
+        )
+        .fixed()
+        .auto_height()
+        .action("maximize", full_tip, &mut full)
+        .show(ctx, p, open, |ui| self.body(ui, p, s, fov, default_fov, view, &mut out));
         if full {
             self.full_frame = true;
         }
@@ -406,58 +360,6 @@ impl SnapshotUi {
         self.actions(ui, p, view, out);
 
         changed(s, &before, out);
-    }
-
-    /// The viewfinder's drawer: every setting of the panel, its shutter,
-    /// progress, last outcome and latest photos, without the preview (the
-    /// viewfinder is one); the settings scroll in `room` points.
-    #[allow(clippy::too_many_arguments)]
-    pub fn drawer(
-        &mut self,
-        ui: &mut egui::Ui,
-        p: &Palette,
-        s: &mut Settings,
-        fov: &mut f32,
-        default_fov: f32,
-        view: &View,
-        room: f32,
-        out: &mut Vec<Action>,
-    ) {
-        ui.spacing_mut().item_spacing.y = 6.0;
-        let before = s.clone();
-        let freeze = self.freeze;
-        // (the viewfinder is the preview of a photo; a panorama is shown here)
-        if self.pano {
-            self.pano_preview(ui, p, view);
-        }
-        crate::ui::scroll_area::ScrollArea::vertical()
-            .id_salt("photo_drawer")
-            .max_height(room)
-            .show(ui, |ui| self.settings(ui, p, s, fov, default_fov, view, out));
-        self.actions(ui, p, view, out);
-        changed(s, &before, out);
-        if self.freeze != freeze && !out.contains(&Action::Changed) {
-            out.push(Action::Changed);
-        }
-    }
-
-    /// The viewfinder's light panel, opened by the dock's sun button: the
-    /// only place of the photo's light.
-    pub fn light_only(&mut self, ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Vec<Action>) {
-        ui.spacing_mut().item_spacing.y = 6.0;
-        let before = self.light;
-        light_rows(
-            ui,
-            p,
-            &mut self.light,
-            (view.exposure, view.hdr, view.shadows),
-            &view.env,
-            Some(view),
-            out,
-        );
-        if self.light != before && !out.contains(&Action::Changed) {
-            out.push(Action::Changed);
-        }
     }
 
     /// The 360° format's preview: the last panorama in the panorama viewer
@@ -571,7 +473,7 @@ impl SnapshotUi {
             widgets::progress(ui, p, "photo_progress", *fraction, ui.available_width(), what, None);
         }
         // under the progress too, a notice is said: a click refused meanwhile
-        // (a LUT import, its file dialog already open) is never silent. The
+        // (a file dialog already open) is never silent. The
         // outcome of an earlier photo waits for the end of the progress.
         let message = view.message.filter(|_| !busy || view.notice);
         if let Some((text, error)) = message.filter(|(_, error)| *error || view.refusal) {
@@ -665,59 +567,6 @@ impl SnapshotUi {
             ui.spacing_mut().slider_width = 130.0;
             ui.add(egui::Slider::new(&mut s.jpeg_quality, 1..=100));
         });
-    }
-
-    /// Firestorm's snapshot floater (floater_snapshot.xml, Preferences ›
-    /// Aurora › Photo window › Classic window): a floating window, the
-    /// controls in a column on the left (Refresh first, then the options and
-    /// the destination), the preview on the right; the same controls.
-    #[allow(clippy::too_many_arguments)]
-    fn body_classic(
-        &mut self,
-        ui: &mut egui::Ui,
-        p: &Palette,
-        s: &mut Settings,
-        fov: &mut f32,
-        default_fov: f32,
-        view: &View,
-        out: &mut Vec<Action>,
-    ) {
-        let before = s.clone();
-        ui.horizontal_top(|ui| {
-            ui.vertical(|ui| {
-                ui.set_width(WIDTH - 24.0);
-                ui.spacing_mut().item_spacing.y = 6.0;
-                // new_snapshot_btn
-                if widgets::action_button(
-                    ui,
-                    p,
-                    "refresh",
-                    aurora_i18n::tr!("photo-refresh"),
-                    ActionKind::Flat,
-                    Vec2::new(ui.available_width(), 28.0),
-                )
-                .clicked()
-                {
-                    out.push(Action::Refresh);
-                }
-                crate::ui::scroll_area::ScrollArea::vertical()
-                    .id_salt("photo_settings_classic")
-                    .max_height(CLASSIC_PREVIEW + 40.0)
-                    .show(ui, |ui| self.settings(ui, p, s, fov, default_fov, view, out));
-                self.actions(ui, p, view, out);
-            });
-            ui.add_space(8.0);
-            ui.vertical(|ui| {
-                ui.set_width(CLASSIC_PREVIEW);
-                ui.spacing_mut().item_spacing.y = 6.0;
-                if self.pano {
-                    self.pano_preview(ui, p, view);
-                } else if preview(ui, p, s, view) {
-                    out.push(Action::Refresh);
-                }
-            });
-        });
-        changed(s, &before, out);
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -954,62 +803,26 @@ impl SnapshotUi {
         {
             out.push(Action::Controls);
         }
-        row(
-            ui,
-            p,
-            aurora_i18n::tr!("photo-look-at-camera"),
-            Some(aurora_i18n::tr!("photo-look-at-camera-hint")),
-            |ui| {
-                widgets::switch(ui, p, &mut s.look_at_camera);
-            },
-        );
-        ui.add_enabled_ui(s.look_at_camera, |ui| {
-            row(
-                ui,
-                p,
-                aurora_i18n::tr!("photo-look-intensity"),
-                Some(aurora_i18n::tr!("photo-look-intensity-hint")),
-                |ui| {
-                    ui.spacing_mut().slider_width = 130.0;
-                    ui.add(egui::Slider::new(&mut s.look_intensity, 0..=100).suffix(" %"));
-                },
-            );
-        });
-        if widgets::action_button(
-            ui,
-            p,
-            "camera-selfie",
-            aurora_i18n::tr!("photo-turn-to-camera"),
-            ActionKind::Flat,
-            Vec2::new(0.0, 26.0),
-        )
-        .on_hover_text(aurora_i18n::tr!("photo-turn-to-camera-tip"))
-        .clicked()
-        {
-            out.push(Action::TurnToCamera);
-        }
         row(ui, p, aurora_i18n::tr!("photo-sound"), None, |ui| {
             widgets::switch(ui, p, &mut s.sound);
         });
 
         section(ui, p, "focus-centered", aurora_i18n::tr!("photo-section-dof"));
         ui.add_enabled_ui(!self.pano, |ui| dof_rows(ui, p, &mut s.dof));
-        // (the photo's light: the viewfinder dock's sun button, `light_only`)
 
-        let filter = ui.cursor();
-        section(ui, p, "color-filter", aurora_i18n::tr!("photo-looks"));
-        let thumb = |id: &str| self.thumbs.get(id).copied();
-        let opts = super::looks_editor::Options {
-            list_height: 220.0,
-            height: None,
-            compare: false,
-            luts: &self.lut_names,
-            pano: self.pano,
-            thumb: &thumb,
-        };
-        self.looks.show(ui, p, super::looks_editor::Stack::photo(s), opts, out);
-        if std::mem::take(&mut self.looks.reveal) {
-            ui.scroll_to_rect(filter.with_max_y(ui.cursor().top()), Some(egui::Align::Center));
+        section(ui, p, "sun-filled", aurora_i18n::tr!("photo-section-light"));
+        let before = self.light;
+        light_rows(
+            ui,
+            p,
+            &mut self.light,
+            (view.exposure, view.hdr, view.shadows),
+            &view.env,
+            Some(view),
+            out,
+        );
+        if self.light != before {
+            out.push(Action::Changed);
         }
     }
 
@@ -1071,9 +884,6 @@ impl SnapshotUi {
                     }
                 });
             });
-            // (above the reel's quick view, which raises its layers every frame)
-            ctx.move_to_top(response.backdrop_response.layer_id);
-            ctx.move_to_top(response.response.layer_id);
             if answer.is_none() && response.should_close() {
                 answer = Some(false);
             }
@@ -1089,8 +899,6 @@ impl SnapshotUi {
                     close = true;
                 }
             });
-            ctx.move_to_top(response.backdrop_response.layer_id);
-            ctx.move_to_top(response.response.layer_id);
             if close || response.should_close() {
                 out.push(Action::CloseAfford);
             }
@@ -1722,9 +1530,7 @@ fn changed(s: &Settings, before: &Settings, out: &mut Vec<Action>) {
             || s.profile_size != before.profile_size
             || s.dof != before.dof
             || s.interface != before.interface
-            || s.huds != before.huds
-            || s.looks != before.looks
-            || s.look_settings != before.look_settings;
+            || s.huds != before.huds;
         out.push(if photo_changed { Action::Changed } else { Action::Saved });
     }
 }
@@ -1858,41 +1664,16 @@ fn preview(ui: &mut egui::Ui, p: &Palette, s: &Settings, view: &View) -> bool {
     resp.on_hover_text(aurora_i18n::tr!("photo-refresh")).clicked()
 }
 
-/// The latest photos and "Open the folder": the session's reel once it
-/// has a photo (its stack, the older ones after it; a click opens the
-/// quick view), the folder's latest before that and in the Legacy style.
+/// The folder's latest photos and "Open the folder".
 fn gallery(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Vec<Action>) {
     ui.add_space(2.0);
-    if let Some(reel) = view.reel.filter(|r| !r.photos.is_empty()) {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            let mut asked = Vec::new();
-            let stack = crate::ui::photo_reel::stack(ui, p, &reel, 34.0, reel.photos.len());
-            if stack.clicked() {
-                asked.push(crate::ui::photo_reel::ReelAction::Show(reel.photos[0].id));
-            }
-            // the room left of the folder's button
-            let width = ui.available_width() - 30.0 - ui.spacing().item_spacing.x;
-            crate::ui::photo_reel::strip(ui, p, &reel, 1, width, &mut asked);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if widgets::action_button(ui, p, "folder-open-filled", "", ActionKind::Flat, Vec2::new(30.0, 26.0))
-                    .on_hover_text(aurora_i18n::tr!("photo-open-folder"))
-                    .clicked()
-                {
-                    out.push(Action::OpenFolder);
-                }
-            });
-            out.extend(asked.into_iter().map(Action::Reel));
-        });
-        return;
-    }
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         let radius = ui.visuals().window_corner_radius;
         for (path, tex) in view.gallery {
             let (rect, resp) = ui.allocate_exact_size(Vec2::new(54.0, 34.0), Sense::click());
             // the middle of the photo, filling the thumbnail
-            crate::ui::photo_reel::picture(ui.painter(), p, rect, radius, tex.as_ref());
+            picture(ui.painter(), p, rect, radius, tex.as_ref());
             let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             if resp.on_hover_text(name).clicked() {
                 out.push(Action::OpenPhoto(path.clone()));
@@ -1913,6 +1694,30 @@ fn gallery(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Vec<Action>) {
             }
         });
     });
+}
+
+/// The part of a picture of `size` that fills a frame of proportions
+/// `want`, its middle kept.
+fn cover_uv(size: Vec2, want: f32) -> Rect {
+    let r = size.x / size.y.max(1.0);
+    if r > want {
+        let w = want / r;
+        Rect::from_min_max(Pos2::new(0.5 - w / 2.0, 0.0), Pos2::new(0.5 + w / 2.0, 1.0))
+    } else {
+        let h = r / want.max(f32::EPSILON);
+        Rect::from_min_max(Pos2::new(0.0, 0.5 - h / 2.0), Pos2::new(1.0, 0.5 + h / 2.0))
+    }
+}
+
+/// A thumbnail filling `rect` (the field's colour while it is made).
+fn picture(painter: &egui::Painter, p: &Palette, rect: Rect, radius: egui::CornerRadius, tex: Option<&egui::TextureHandle>) {
+    painter.rect_filled(rect, radius, p.field);
+    if let Some(t) = tex {
+        let uv = cover_uv(t.size_vec2(), rect.width() / rect.height().max(1.0));
+        // the corners of the frame kept: the picture drawn as a textured
+        // rounded rectangle
+        painter.add(egui::epaint::RectShape::filled(rect, radius, widgets::PICTURE_TINT).with_texture(t.id(), uv));
+    }
 }
 
 /// The focal length slider and presets (mm, full frame) on the camera's
@@ -2151,7 +1956,6 @@ mod tests {
             message_seq: 0,
             last_saved: None,
             gallery: &[],
-            reel: None,
             folder: "",
             inventory: None,
             item_saved: false,
@@ -2184,65 +1988,25 @@ mod tests {
         }
     }
 
-    /// The viewfinder's drawer in the 360° format (its settings, the
-    /// panorama above them, the shutter's row under them) keeps its size at
-    /// every scale; hosted in a window here, which measures it.
+    /// The photo window in its 360° format keeps its size at every scale,
+    /// with its shutter inside it.
     #[test]
-    fn the_viewfinder_drawer_in_360_keeps_its_size() {
+    fn the_360_photo_window_keeps_its_size() {
         widgets::steady_tests::assert_window_steady(
-            "drawer-360-test",
-            &[Vec2::new(340.0, 640.0)],
+            WINDOW,
+            &[Vec2::new(WIDTH, 640.0)],
             aurora_i18n::tr!("photo-take"),
             || {
                 let mut ui = SnapshotUi::default();
                 ui.set_pano(true);
                 (ui, Settings::default(), crate::camera::DEFAULT_FOV)
             },
-            |(panel, settings, fov), ctx, p| {
+            |(ui, settings, fov), ctx, p| {
                 let catalog = crate::world::env_select::SettingsCatalog::default();
                 let view = test_view(&catalog);
-                let mut open = true;
-                Floater::new("drawer-360-test", "Drawer", Pos2::new(40.0, 40.0), Vec2::new(340.0, 640.0))
-                    .fixed()
-                    .auto_height()
-                    .show(ctx, p, &mut open, |ui| {
-                        // (the viewfinder's drawer is 316 points wide)
-                        ui.set_width(316.0);
-                        let mut out = Vec::new();
-                        panel.drawer(ui, p, settings, fov, crate::camera::DEFAULT_FOV, &view, 300.0, &mut out);
-                    });
+                ui.show(ctx, p, &mut true, settings, fov, crate::camera::DEFAULT_FOV, &view);
             },
         );
-    }
-
-    /// The photo window in its 360° format keeps its size at every scale, in
-    /// both styles, with its shutter inside it.
-    #[test]
-    fn the_360_photo_window_keeps_its_size_in_both_styles() {
-        for (id, classic, size) in [
-            (WINDOW, false, Vec2::new(WIDTH, 640.0)),
-            (
-                CLASSIC_WINDOW,
-                true,
-                Vec2::new(WIDTH + CLASSIC_PREVIEW + 8.0, CLASSIC_PREVIEW + 160.0),
-            ),
-        ] {
-            widgets::steady_tests::assert_window_steady(
-                id,
-                &[size],
-                aurora_i18n::tr!("photo-take"),
-                || {
-                    let mut ui = SnapshotUi::default();
-                    ui.set_pano(true);
-                    (ui, Settings::default(), crate::camera::DEFAULT_FOV)
-                },
-                |(ui, settings, fov), ctx, p| {
-                    let catalog = crate::world::env_select::SettingsCatalog::default();
-                    let view = test_view(&catalog);
-                    ui.show(ctx, p, &mut true, settings, fov, crate::camera::DEFAULT_FOV, &view, classic);
-                },
-            );
-        }
     }
 
     /// The texts painted by the photo window's shutter row and its line.
@@ -2301,9 +2065,8 @@ mod tests {
         assert_eq!(color, p.success);
     }
 
-    /// A click refused while a photo is sent says so under the progress
-    /// (both window styles draw this row); the outcome of an earlier photo
-    /// is not said there.
+    /// A click refused while a photo is sent says so under the progress;
+    /// the outcome of an earlier photo is not said there.
     #[test]
     fn a_refusal_shows_under_the_progress_and_an_earlier_outcome_does_not() {
         let catalog = crate::world::env_select::SettingsCatalog::default();

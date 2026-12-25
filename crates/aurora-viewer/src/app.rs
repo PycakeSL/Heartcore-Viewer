@@ -289,7 +289,6 @@ mod give_demo;
 mod gpu_recovery;
 mod gpu_stall;
 mod parcel_music;
-mod photo_gaze;
 pub(crate) use gpu_stall::withdraw_all as withdraw_gpu_notices;
 mod autotune;
 mod debug_settings;
@@ -328,8 +327,6 @@ mod object_menu_demo;
 mod outside;
 mod own_motion;
 mod pay;
-mod photo_isolate;
-mod photo_reel;
 mod phototools;
 mod physics_editor;
 mod plate_click;
@@ -374,11 +371,9 @@ mod ui_image_cache;
 mod ui_refine;
 mod uninstall;
 mod viewer_stats;
-mod viewfinder;
 mod wearable_editor;
 mod wearable_favorites;
 mod world_click_demo;
-mod world_look;
 mod worn_complete;
 mod worn_demo;
 mod worn_trace;
@@ -834,9 +829,6 @@ pub struct App {
     /// The yaw the avatar turns to, facing what it selected
     /// (FSTurnAvatarToSelectedObject, app/selection_turn.rs).
     selection_turn: Option<f32>,
-    /// The photo window's "Look at camera" held our look-at last frame
-    /// (`photo_gaze`).
-    photo_gaze: bool,
     /// The stock stand variants of a standing avatar without an AO
     /// (LLAgent::fidget, app/stand_fidget.rs).
     stand_fidget: stand_fidget::Fidget,
@@ -2194,13 +2186,6 @@ impl App {
             crate::cache::remove_unsealed(crate::settings::cache_dir());
             crate::cache::rename_to_keyed_names(crate::settings::asset_cache_dir());
         }
-        // the photos of the sessions that ended without deleting them
-        let spawned = std::thread::Builder::new()
-            .name("aurora-photo-reel-sweep".into())
-            .spawn(|| crate::snapshot::reel::sweep_leftovers(&crate::settings::cache_dir()));
-        if let Err(e) = spawned {
-            log::warn!("photo reel: cannot start its sweep: {e}");
-        }
         let cache = crate::settings::asset_cache_dir();
         let disk_cache = crate::cache::DiskCache::new(cache.clone(), settings.cache_size_mb);
         net.set_object_cache_dir(Some(cache.join("objects")));
@@ -2428,7 +2413,6 @@ impl App {
             double_press: false,
             autopilot: None,
             selection_turn: None,
-            photo_gaze: false,
             stand_fidget: Default::default(),
             autopilot_flags: 0,
             autopilot_stop_pending: false,
@@ -4081,7 +4065,6 @@ impl App {
     }
 
     fn back_to_login(&mut self, error: Option<String>) {
-        self.vf_end_session();
         self.attention.title.set_account(None);
         // FSFloaterPoseStand::onClose for the departing account: its AO back on
         // before the settings are saved and the account state replaced
@@ -4143,12 +4126,6 @@ impl App {
         }
         self.scene.jobs.discard(imports);
         self.record_inventory_logout();
-        // the session's photo reel and its copies
-        self.photo_reel_end();
-        // the photo mode's kept framing belongs to this session (#5098):
-        // a relog used to open on that shot, or on the avatar once the
-        // shot no longer matched the new region
-        self.snapshots.view_kept = None;
         if !self.demo {
             self.settings.release_hover_account();
             self.settings.release_autoresponse_account();
@@ -6926,7 +6903,6 @@ impl App {
             lookat::cursor_look(prefs.aim, self.look_hover_target(now), me, dir)
         };
         self.set_look_at(kind, object, offset);
-        self.update_photo_gaze();
         let own = &mut self.world.look_at.own;
         own.update(now);
         if own.needs_send {
@@ -10347,11 +10323,7 @@ impl App {
     fn update_move_input(&mut self, typing: bool, dt: f32) {
         self.poll_joystick(dt);
         self.game_control_frame(dt);
-        // (the photo reel's quick view holds the keys like a popup)
-        let web_or_popup = self.media.focus.is_some()
-            || self.web_has_focus()
-            || egui::Popup::is_any_open(&self.egui_ctx)
-            || self.snapshots.reel.quick.is_open();
+        let web_or_popup = self.media.focus.is_some() || self.web_has_focus() || egui::Popup::is_any_open(&self.egui_ctx);
         let typing = typing || web_or_popup;
         let (kb, m) = (&self.settings.keybinds, self.mods());
         // typing in the chat bar, only the keys it hands to the avatar move
@@ -10577,7 +10549,6 @@ impl App {
             // A stick held to look up/down keeps its aim while walking,
             // like held mouse steering, instead of fighting the pitch fade.
             let steering = self.mouse_mode == MouseMode::Steer || i.joystick_pitch != 0.0 || gamepad_movement;
-            let roll = self.camera.roll;
             self.camera.reset_view(
                 &mut self.world.agent,
                 &self.settings.camera,
@@ -10586,12 +10557,6 @@ impl App {
                 !gamepad_movement,
                 steering,
             );
-            // walking with the photo viewfinder open keeps its tilt: the shot
-            // being framed is the viewfinder's, levelled when it closes or by
-            // a teleport's arrival (Camera::on_teleport_arrival)
-            if self.viewfinder_on() {
-                self.camera.roll = roll;
-            }
         }
         self.input = i;
         self.joystick_avatar_camera(moving, player_movement_input, dt);
@@ -10633,15 +10598,6 @@ impl App {
                 rate[n] = if held < NUDGE_TIME { 0.05 + held * 0.95 / NUDGE_TIME } else { 1.0 };
             } else {
                 self.cam_key_since[n] = None;
-            }
-        }
-        // the photo viewfinder's camera pad, held like the keys
-        if let Some(pad) = self.viewfinder_pad(dt) {
-            for (r, p) in rate.iter_mut().zip(pad) {
-                if p > 0.0 {
-                    unlock = true;
-                }
-                *r = r.max(p);
             }
         }
         let keys = crate::camera::CameraKeys {
@@ -12371,11 +12327,6 @@ impl App {
         self.worn_trace_frame();
         self.capture_360_frame(&mut gfx.renderer);
         self.photo_update(&mut gfx.renderer);
-        // Keep an already-open viewfinder's rendered framing after the
-        // final camera update. Skip the opening frame as before.
-        let keep_photo_view = self.viewfinder_on() && self.settings.photo_fov_before.is_some();
-        self.viewfinder_frame(&mut gfx.renderer);
-        self.photo_isolate_frame(&mut gfx.renderer);
         let photo = self.photo_frame(&mut gfx.renderer);
         let window_aspect = w as f32 / h.max(1) as f32;
         let aspect = photo.as_ref().map_or(window_aspect, |f| f.aspect);
@@ -13031,9 +12982,6 @@ impl App {
                         ..current
                     });
                 }
-            }
-            if keep_photo_view {
-                self.vf_keep_view();
             }
             // every change of the viewing angle goes to the simulator, as
             // LLViewerCamera::setView (the end of a zoom's easing excepted)
@@ -13946,7 +13894,6 @@ impl App {
             fog_color: env.fog_color,
             fog_density: env.fog_density,
             exposure: self.photo_exposure(),
-            exposure_lock: self.viewfinder_on() && self.snapshots.vf.ae_lock,
             tonemap_mix: self.settings.tonemap_mix,
             sharpen: self.settings.sharpen,
             glow: self.settings.glow,
@@ -13998,8 +13945,6 @@ impl App {
                 self.dof_frame(&mut gfx.renderer, dt, view)
             },
             motion_blur: crate::motion_blur::frame(crate::motion_blur::strength(&self.settings.motion_blur), dt),
-            // the photo's isolation, "show only" on an empty background
-            cutout: self.world.photo_isolation.empty_background(),
             rain: 0.0,
             scene_paused,
             snow_prints: None,
@@ -14020,8 +13965,6 @@ impl App {
             hide_water: self.settings.debug.hidden_types.water,
             curvature: self.settings.planet_radius(),
             far_terrain,
-            look: None,
-            look_thumbs: None,
             debris: None,
             fog: None,
             clouds: crate::world::env::clouds_frame(
@@ -14043,18 +13986,6 @@ impl App {
             fp.shadows = false;
             fp.clouds = None;
         }
-        // a photo's look, or the live view's in the photo mode
-        let focus = fp.dof.as_ref().map(|d| d.focus);
-        self.snapshots.look_focus = focus;
-        fp.look = match &photo {
-            Some(f) => f.look.clone(),
-            None => self.live_look((w, h), focus).or_else(|| self.world_look((w, h), focus)),
-        };
-        // the filters catalogue's pictures, from the live view only
-        fp.look_thumbs = match &photo {
-            Some(_) => None,
-            None => self.look_thumbs_request((w, h), focus),
-        };
         self.scene.parts.lap(Part::ParamsProbes, t_part);
 
         self.frame_profile.lap(Lap::Params);
@@ -16399,9 +16330,6 @@ impl App {
             self.demo_money_tracker();
             self.demo_payment();
         }
-        if self.demo {
-            self.demo_photo_gaze();
-        }
         // AURORA_DEMO_LOOKAT=1: our eye tracking on (cursor on the left of
         // the window, moving), Violet Wolf looks at a point north of him;
         // =own: the crosshairs shown, ours too, the real cursor; =own,x,y:
@@ -17923,7 +17851,6 @@ impl App {
             BarAction::PhotoToDisk => self.photo_to_disk(),
             BarAction::PhotoWindow => self.photo_window_shortcut(),
             BarAction::PhotoToggle => self.photo_window_toggle(),
-            BarAction::PhotoRoll => self.photo_reel_show_newest(),
             BarAction::Photo360 => {
                 if self.pano_open() {
                     self.photo_window_toggled_off();
@@ -19500,9 +19427,6 @@ impl App {
         if !open {
             self.options_ui.cancel_capture();
         }
-        if res.open_world_look {
-            ui::widgets::open_floater(&self.egui_ctx, ui::world_look::WINDOW, &mut self.panels.world_look);
-        }
         if res.open_far_regions {
             self.far_regions_ui.listing.refresh();
             ui::widgets::open_floater(&self.egui_ctx, ui::far_regions::WINDOW, &mut self.panels.far_regions);
@@ -19928,13 +19852,6 @@ impl App {
                 );
             }
             Screen::World => {
-                // the look pointed at in a looks editor lasts one frame: the
-                // editor drawn below points at it again. Here and not only in
-                // the Photo window and the viewfinder, so that a frame that
-                // draws no editor (the reel's quick view) never keeps a look
-                // that was only pointed at on the live view.
-                self.snapshots.ui.looks.hover = None;
-                self.snapshots.world_ui.looks.hover = None;
                 // the voice levels are the world's, not the interface's: the
                 // lips of the avatars follow them (lip sync is the avatars'
                 // update in the Legacy Viewer, whatever render_ui says) and
@@ -20012,7 +19929,7 @@ impl App {
                         self.build.release_menu_selection(&self.world);
                         self.flush_build();
                     }
-                    self.photo_ui(&ctx, &p, projector, renderer);
+                    self.photo_ui(&ctx, &p, renderer);
                     // Phototools stays over it, as Personal Lighting does
                     self.phototools_over_photo(&ctx, &p);
                     // Personal Lighting, opened from the light panel, stays
@@ -20376,7 +20293,6 @@ impl App {
                         picks: self.toolbar_ui.picks_active,
                         chat_bar: self.chat_ui.bar_shown(),
                         gaming_mode: self.gaming_mode.on,
-                        photo_roll_empty: self.snapshots.reel.reel.is_empty(),
                     },
                     double_click: self.double_click_action(),
                     quickjump: self.settings.quickjump,
@@ -22631,7 +22547,7 @@ impl App {
                     ui::widgets::place_floater(&ctx, "remote_object", egui::pos2(320.0, 100.0), egui::vec2(640.0, 190.0));
                 }
                 ui::remote_object::show(&ctx, &p, &self.world, &mut self.remote_object);
-                self.photo_ui(&ctx, &p, projector, renderer);
+                self.photo_ui(&ctx, &p, renderer);
                 self.controls_window(&ctx, &p);
                 self.camera_position_window(&ctx, &p);
                 self.movelock_window(&ctx, &p);
@@ -22665,7 +22581,6 @@ impl App {
                 self.inspect_window(&ctx, &p);
                 self.blacklist_window(&ctx, &p);
                 self.group_titles_window(&ctx, &p);
-                self.world_look_window(&ctx, &p);
                 self.far_regions_window(&ctx, &p);
                 self.area_search_window(&ctx, &p);
                 self.sound_explorer_window(&ctx, &p);
@@ -22837,8 +22752,6 @@ impl App {
                     .open_residents(&ctx, &self.world, self.settings.classic_profiles, &mut shown);
                 self.world.rlva.open_profiles = shown;
                 self.toolbar_ui.picks_active = self.profile_ui.picks_shown(self.world.agent_id);
-                self.toolbar_ui.photo_roll_empty = self.snapshots.reel.reel.is_empty();
-                self.toolbar_ui.photo_roll_active = self.snapshots.reel.quick.is_open();
                 self.toolbar_ui.gaming_mode_active = self.gaming_mode.on;
                 self.toolbar_ui.shown = ui::toolbar::Shown {
                     profile: self.profile_ui.mine_shown(self.world.agent_id),
@@ -27598,33 +27511,6 @@ impl ApplicationHandler for App {
                         self.check_temp_run();
                         return;
                     }
-                    // the photo reel's quick view reads its keys through egui
-                    // (arrows, Delete, Escape): none moves the avatar, the
-                    // camera or the viewfinder meanwhile
-                    if self.snapshots.reel.quick.is_open() {
-                        self.down.remove(&Input::key(code));
-                        return;
-                    }
-                    // a dialog over the photo mode reads its keys through
-                    // egui: Enter is its own, the other keys go on to their
-                    // usual handling without the viewfinder's
-                    // (`viewfinder::behind_dialog`)
-                    let behind = self.viewfinder_behind_dialog(code, pressed);
-                    if matches!(
-                        behind,
-                        Some(viewfinder::BehindDialog::Answer | viewfinder::BehindDialog::ReleaseShutter)
-                    ) {
-                        self.down.remove(&Input::key(code));
-                        return;
-                    }
-                    // the photo viewfinder's keys (the shutter, its menu…)
-                    if behind.is_none()
-                        && !self.egui_ctx.egui_wants_keyboard_input()
-                        && self.viewfinder_key(code, &ke.logical_key, pressed, ke.repeat)
-                    {
-                        self.down.remove(&Input::key(code));
-                        return;
-                    }
                     // The command table is shared with egui's dispatcher:
                     // an editing accelerator must never become a held move.
                     let input = Input::key(code);
@@ -27860,7 +27746,7 @@ impl ApplicationHandler for App {
                     MouseScrollDelta::LineDelta(_, y) => *y,
                     MouseScrollDelta::PixelDelta(p) => p.y as f32 / 60.0,
                 };
-                if self.on_build_scroll(steps) || self.on_hud_scroll(steps) || self.viewfinder_wheel(steps) {
+                if self.on_build_scroll(steps) || self.on_hud_scroll(steps) {
                     return;
                 }
                 let mods = aurora_media::Modifiers {

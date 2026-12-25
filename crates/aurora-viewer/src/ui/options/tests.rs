@@ -477,8 +477,6 @@ const BEFORE: &[&str] = &[
     "world_map_style",
     "classic_people",
     "classic_profiles",
-    "photo_window",
-    "snapshot.viewfinder.controls",
     "classic_about_land",
     "classic_search",
     "classic_region_estate",

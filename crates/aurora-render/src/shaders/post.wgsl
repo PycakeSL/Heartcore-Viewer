@@ -77,11 +77,7 @@ struct PostParams {
     // the automatic exposure (exposure.wgsl), copied here on the GPU before
     // the glow, the bloom and this pass
     auto_exposure: f32,
-    // a cut-out photo (FrameParams::cutout): the scene's alpha holds what
-    // shows through each pixel; 1: the photo, straight color and coverage,
-    // 2: the live view, over a checkerboard, 3: the live view, over the
-    // key color
-    cutout: f32,
+    pad: f32,
     // one step of a color channel of the target (1 / 255 for 8 bits), 0
     // where it has none to hide (`dithered`)
     dither: f32,
@@ -226,18 +222,7 @@ fn scene(uv: vec2<f32>) -> vec3<f32> {
         let spread = textureSampleLevel(bloom_tex, hdr_sampler, uv, 0.0).rgb * post.bloom_norm;
         lit = c + post.bloom * (spread - bloom_extract(c));
     }
-    if (post.cutout > 0.5) {
-        // drawn over black: premultiplied by the coverage, tone mapped as
-        // the surface's own color
-        let cover = 1.0 - px.a;
-        return select(vec3<f32>(0.0), lit / max(cover, 1e-4), cover > 1.0 / 1024.0);
-    }
     return lit;
-}
-
-// What a cut-out photo covers at `uv` (0 where nothing is drawn).
-fn cutout_cover(uv: vec2<f32>) -> f32 {
-    return clamp(1.0 - textureSampleLevel(hdr, hdr_sampler, uv, 0.0).a, 0.0, 1.0);
 }
 
 // Tone mapped color, before legacyGamma (CAS input).
@@ -434,15 +419,6 @@ fn fs_post(in: Out) -> @location(0) vec4<f32> {
         m = vec3<f32>(clamp(a * 10.0, 0.0, 1.0), clamp(a * 2.0, 0.0, 1.0), l * 0.5);
     }
     var alpha = 1.0;
-    if (post.cutout > 1.5) {
-        // the live view: what the photo leaves empty shows as a checkerboard
-        let cell = vec2<u32>(in.clip.xy / 12.0);
-        let light = ((cell.x + cell.y) & 1u) == 0u;
-        let checker = select(vec3<f32>(0.16), vec3<f32>(0.32), light);
-        m = mix(checker, m, cutout_cover(in.uv));
-    } else if (post.cutout > 0.5) {
-        alpha = cutout_cover(in.uv);
-    }
     // (the debug view is read by its numbers: no noise on it)
     let steps = select(post.dither, 0.0, post.debug_glow > 0.5);
     if (post.output_srgb < 0.5) {

@@ -140,14 +140,12 @@ pub(super) struct Shown {
     pub serial: u64,
 }
 
-/// `AURORA_DEMO_SNAPSHOT_360=<folder>[:preview|medium|high|maximum][:hide][:inventory][:panel|:classic]`.
+/// `AURORA_DEMO_SNAPSHOT_360=<folder>[:preview|medium|high|maximum][:hide][:inventory]`.
 struct Demo {
     folder: PathBuf,
     quality: Option<Quality>,
     hide: bool,
     inventory: bool,
-    /// The photo window's style for the demo (the viewfinder otherwise).
-    style: Option<crate::settings::PhotoWindowStyle>,
     opened: bool,
     pressed: bool,
 }
@@ -164,8 +162,6 @@ pub(super) struct Capture360 {
     face_frame: Option<u32>,
     /// What the capture in progress (or the last) was started with.
     plan: Option<Plan>,
-    /// The colour looks of the photo window, applied to each face.
-    look: Option<aurora_render::looks::PhotoLook>,
     /// The number of the capture in hand, carried by its panorama job and
     /// its answer: an answer of another number (a capture given up, whenever
     /// it comes, or never) is thrown away, and nothing is ever owed.
@@ -268,8 +264,7 @@ impl Capture360 {
             aspect: 1.0,
             tile: glam::Mat4::IDENTITY,
             height: size,
-            scale: crate::snapshot::viewfinder_scale((size, size), window, render_scale_percent),
-            look: self.look.clone(),
+            scale: crate::snapshot::view_scale((size, size), window, render_scale_percent),
             context: aurora_render::PhotoContext::None,
             cube_face: true,
         })
@@ -334,9 +329,8 @@ impl App {
             renderer.max_texture_dimension(),
             dest,
         );
-        self.world.photo_isolation.set_hide_avatars(settings.hide_avatars);
+        self.world.hide_avatars = settings.hide_avatars;
         self.capture_360.epoch += 1;
-        self.capture_360.look = self.capture_360_look(plan.face_size);
         self.capture_360.plan = Some(plan.clone());
         let face = (plan.face_size, plan.face_size);
         let mut noted = self.photo_noted(crash_photo::Kind::Pano, face, renderer);
@@ -372,28 +366,6 @@ impl App {
                 Shutter::Inventory(_) => "to the inventory",
             }
         );
-    }
-
-    /// The photo window's looks that a face can take alone (the colour
-    /// ones: a vignette, a blur or a grain would differ from face to face),
-    /// placed over a face.
-    fn capture_360_look(&mut self, face: u32) -> Option<aurora_render::looks::PhotoLook> {
-        use crate::snapshot::looks;
-        let stack = self.settings.snapshot.looks.clone();
-        let settings = self.settings.snapshot.look_settings.clone();
-        let mut layers = looks::resolve_stack(&stack, &settings, self.photo_luts());
-        layers.retain(|(look, _)| look.ops.iter().all(aurora_render::looks::LookOp::is_pointwise));
-        looks::frame_look(
-            &layers,
-            looks::Placement {
-                origin: [0.0, 0.0],
-                photo: (face, face),
-                scale: 1.0,
-            },
-            None,
-            false,
-            None,
-        )
     }
 
     /// The face to draw this frame: the camera swapped for the capture
@@ -497,7 +469,7 @@ impl App {
         log::info!("360 capture: 6 faces of {} px sent in {faces_ms} ms", plan.face_size);
         // the faces are in the frames sent: the avatars come back (the world
         // stays frozen until the panorama is read back)
-        self.world.photo_isolation.set_hide_avatars(false);
+        self.world.hide_avatars = false;
         if let Some(noted) = &mut self.capture_360.noted {
             // (a projection of the faces: no targets, nor time to plan)
             noted.step = crash_photo::Step::Panorama;
@@ -551,7 +523,6 @@ impl App {
             started.elapsed().as_millis()
         );
         crash_photo::ended(false, crash_photo::End::Drawn);
-        self.capture_360.look = None;
         self.capture_360_arrived(width, height, rgba);
     }
 
@@ -678,8 +649,7 @@ impl App {
         self.camera.release_fixed_view();
         self.capture_360.face_view = false;
         self.capture_360.wanted = None;
-        self.capture_360.look = None;
-        self.world.photo_isolation.set_hide_avatars(false);
+        self.world.hide_avatars = false;
     }
 
     fn capture_360_fail(&mut self, renderer: &mut Renderer, why: &str) {
@@ -785,7 +755,7 @@ impl App {
     /// "Save as…" in 360°: the save dialog with the proposed name for the
     /// quality chosen, in the photos' folder; the capture follows its answer.
     pub(super) fn capture_360_ask_path(&mut self, renderer: &Renderer) {
-        if self.photo_dialog_busy(super::snapshot::Asker::Photo) || self.capture_360.busy() || self.photo_busy() {
+        if self.photo_dialog_busy() || self.capture_360.busy() || self.photo_busy() {
             return;
         }
         let name = self.capture_360_disk_name(renderer);
@@ -854,10 +824,7 @@ impl App {
         }
         if !demo.opened && self.frame_count >= DEMO_OPEN_FRAME {
             demo.opened = true;
-            let (quality, hide, inventory, style) = (demo.quality, demo.hide, demo.inventory, demo.style);
-            if let Some(style) = style {
-                self.settings.photo_window = style;
-            }
+            let (quality, hide, inventory) = (demo.quality, demo.hide, demo.inventory);
             let s = &mut self.settings.snapshot.capture_360;
             // (the demo's quality is its own: Preview unless a word says)
             s.quality = quality.unwrap_or(Quality::Preview);
@@ -918,17 +885,12 @@ fn parse_demo(value: &str) -> Option<Demo> {
     let mut quality = None;
     let mut hide = false;
     let mut inventory = false;
-    let mut style = None;
     while parts.len() > 1 {
         let word = parts[parts.len() - 1].trim();
         if word == "hide" {
             hide = true;
         } else if word == "inventory" {
             inventory = true;
-        } else if word == "panel" {
-            style = Some(crate::settings::PhotoWindowStyle::Panel);
-        } else if word == "classic" {
-            style = Some(crate::settings::PhotoWindowStyle::Legacy);
         } else if let Some(q) = Quality::from_word(word) {
             quality = Some(q);
         } else {
@@ -945,7 +907,6 @@ fn parse_demo(value: &str) -> Option<Demo> {
         quality,
         hide,
         inventory,
-        style,
         opened: false,
         pressed: false,
     })

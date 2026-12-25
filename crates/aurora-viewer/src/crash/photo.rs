@@ -129,7 +129,7 @@ pub struct Photo {
     /// Drawn at this many times that size.
     pub supersample: u32,
     /// How many times taller it is than the view's image of it
-    /// (`snapshot::viewfinder_scale`), in hundredths: the contact shadows
+    /// (`snapshot::view_scale`), in hundredths: the contact shadows
     /// take as many times more samples a pixel.
     pub scale: u32,
     pub parts: u32,

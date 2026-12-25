@@ -493,7 +493,6 @@ impl Surfaces {
 
     /// Draws and presents every window a frame waits for. The viewer's own
     /// frame is submitted: egui's buffers are free to be written again.
-    /// `look_thumbs`: the photo filters' catalogue pictures.
     #[allow(clippy::too_many_arguments)]
     pub fn draw(
         &mut self,
@@ -504,7 +503,6 @@ impl Surfaces {
         textures: &crate::ui_textures::UiTextures,
         previews: &mut crate::preview::Cache,
         kept: &mut crate::ui_kept::UiKept,
-        look_thumbs: Option<&crate::look_thumbs::LookThumbs>,
         index: u64,
     ) -> Drawn {
         let mut drawn = Drawn::default();
@@ -522,7 +520,7 @@ impl Surfaces {
                 continue;
             }
             entry.rest_until = None;
-            if entry.draw(*key, device, queue, lost, egui, textures, previews, kept, look_thumbs, index) {
+            if entry.draw(*key, device, queue, lost, egui, textures, previews, kept, index) {
                 drawn.windows += 1;
             }
             let took = now.elapsed();
@@ -570,7 +568,6 @@ impl Entry {
         textures: &crate::ui_textures::UiTextures,
         previews: &mut crate::preview::Cache,
         kept: &mut crate::ui_kept::UiKept,
-        look_thumbs: Option<&crate::look_thumbs::LookThumbs>,
         index: u64,
     ) -> bool {
         let Some((width, height)) = self.pending.as_ref().map(|f| (f.width.max(1), f.height.max(1))) else {
@@ -617,7 +614,6 @@ impl Entry {
             &mut encoder,
             egui,
             previews,
-            look_thumbs,
         );
         // a mini-map on a second screen: its objects from buffers of their
         // own, as in the viewer's frame
@@ -681,7 +677,6 @@ fn drawable(
     encoder: &mut wgpu::CommandEncoder,
     egui: &mut egui_wgpu::Renderer,
     previews: &mut crate::preview::Cache,
-    look_thumbs: Option<&crate::look_thumbs::LookThumbs>,
 ) {
     previews.render(
         crate::preview::Shower::Outside(key),
@@ -692,7 +687,6 @@ fn drawable(
         primitives,
         pixels_per_point,
     );
-    crate::look_thumbs::resolve(look_thumbs, primitives);
     primitives.retain(|p| matches!(p.primitive, Primitive::Mesh(_)) || crate::ui_kept::is_kept(&p.primitive));
 }
 
@@ -718,11 +712,6 @@ fn same_shape(a: &egui::Shape, b: &egui::Shape) -> bool {
 }
 
 fn same_callback(a: &egui::PaintCallback, b: &egui::PaintCallback) -> bool {
-    // (the catalogue's pictures are drawn again on a new still every few
-    // seconds, one a frame: a picture that moves)
-    if crate::look_thumbs::is(a) || crate::look_thumbs::is(b) {
-        return false;
-    }
     crate::preview_mesh::same(a, b)
         .or_else(|| crate::preview::same(a, b))
         .or_else(|| crate::panorama::same(a, b))
@@ -967,18 +956,6 @@ mod tests {
         assert!(!same_picture(&group(&first), &group(&tile(&triangle()))));
     }
 
-    #[test]
-    fn the_filters_pictures_are_never_the_same_picture() {
-        let ctx = egui::Context::default();
-        let tiles = || {
-            pass(&ctx, |ui| {
-                crate::look_thumbs::paint(ui.painter(), TILE, 0, egui::Color32::WHITE, 2.0);
-            })
-            .shapes
-        };
-        assert!(!same_picture(&tiles(), &tiles()));
-    }
-
     /// The Build tools' shapes outside (#925): a preview is drawn in a
     /// window outside, kept while that window shows it whatever the viewer's
     /// own frames show, and let go with the window.
@@ -1012,7 +989,6 @@ mod tests {
                 &mut encoder,
                 egui,
                 previews,
-                None,
             );
             queue.submit([encoder.finish()]);
             // meshes only, and the preview is one of a texture of its own

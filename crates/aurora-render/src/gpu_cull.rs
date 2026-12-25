@@ -89,11 +89,6 @@ pub mod object_flags {
     pub const HIDDEN: u32 = 128;
     /// Physical (moves on its own): not in the rain's shelter map.
     pub const PHYSICAL: u32 = 256;
-    /// A linkset the photo's isolation leaves out of the picture only
-    /// (`snapshot::isolate::View::Unseen`): not in the main view, but still
-    /// casting its shadow and in the reflections and probe captures, so
-    /// that the subject keeps the scene's light (#2316).
-    pub const UNSEEN: u32 = 512;
 }
 
 /// `CullObject::state` of an avatar entry, set every frame by the scene.
@@ -768,8 +763,7 @@ pub fn face_bins_from(
         return (0, false);
     }
     let fl = frame.sizes[3];
-    let viewed = o.flags & object_flags::UNSEEN == 0
-        && sphere_in(&frame.planes, c, r)
+    let viewed = sphere_in(&frame.planes, c, r)
         && !(own_first_person && (o.flags & object_flags::FIRST_PERSON_HIDDEN != 0 || f.bits & FACE_FIRST_PERSON_HIDDEN != 0));
     // what has faded out, or not come in yet, is in no other view either
     let hidden = past || gone == EDGE_GONE;
@@ -2082,7 +2076,7 @@ mod tests {
                 .trim_end_matches('u');
             v.parse().unwrap_or_else(|_| panic!("{name}: {v}"))
         };
-        let pairs: [(&str, u32); 54] = [
+        let pairs: [(&str, u32); 53] = [
             ("F_PROBE_SHADOW", frame_flags::PROBE_SHADOW),
             ("F_SHADOW_SIDES", frame_flags::SHADOW_SIDES),
             ("F_FIRST_PERSON", frame_flags::FIRST_PERSON),
@@ -2129,7 +2123,6 @@ mod tests {
             ("OBJ_POSED", object_flags::POSED),
             ("OBJ_HIDDEN", object_flags::HIDDEN),
             ("OBJ_PHYSICAL", object_flags::PHYSICAL),
-            ("OBJ_UNSEEN", object_flags::UNSEEN),
             ("F_SPOT_SHELTER", frame_flags::SPOT_SHELTER),
             ("SKELETON_ANCHOR", SKELETON_ANCHOR),
             ("AV_FULL", avatar_state::FULL),

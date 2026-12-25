@@ -123,7 +123,6 @@ loaded_fields!(
     classic_bars,
     classic_people,
     classic_profiles,
-    photo_window,
     classic_about_land,
     classic_search,
     classic_region_estate,

@@ -170,9 +170,7 @@ impl App {
             ControlAction::Fly => self.toggle_fly(),
             ControlAction::StandUp => self.send(NetCommand::OneShotControl(control::STAND_UP)),
             ControlAction::UseShot(i) => {
-                if let Err(text) = self.apply_camera_preset(i) {
-                    self.camera_preset_message(text);
-                }
+                self.apply_camera_preset(i);
             }
             ControlAction::SaveShot(name) => {
                 // a view's name replaces the view, as in the Legacy Viewer
@@ -180,19 +178,7 @@ impl App {
                     self.save_camera_view(view);
                     return;
                 }
-                // LLFloaterSaveCameraPreset::onBtnSave: where the camera is,
-                // in the avatar's frame, which becomes the view (the
-                // viewfinder's presets keep more)
-                let include = crate::camera::presets::Include {
-                    anchor: Some(crate::camera::presets::AnchorKind::Avatar),
-                    lens: false,
-                    looks: false,
-                    light: false,
-                };
-                match self.save_camera_preset(name, include, None) {
-                    Ok(()) => self.camera.reset_to_defaults(&mut self.world.agent, &self.settings.camera),
-                    Err(text) => self.camera_preset_message(text),
-                }
+                self.save_camera_preset(name);
             }
             ControlAction::DeleteShot(i) => self.delete_camera_preset(i),
             ControlAction::SaveView(view) => self.save_camera_view(view),

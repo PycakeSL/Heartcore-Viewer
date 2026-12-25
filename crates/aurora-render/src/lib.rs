@@ -46,7 +46,6 @@ pub mod clouds_noise;
 mod compute_modules;
 mod contact_shadows;
 pub mod curvature;
-mod cutout;
 #[cfg(test)]
 mod shadow_plane_tests;
 // (Vulkan only: Metal textures stay with wgpu's allocator)
@@ -155,14 +154,11 @@ pub mod gpu_outside;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod gtao;
 mod helpers;
-mod histogram;
 pub mod hud;
 mod label_depth;
 #[cfg(test)]
 mod light_skip_tests;
 pub mod light_tiles;
-pub mod look_thumbs;
-pub mod looks;
 pub mod main_thread;
 mod metalfx;
 mod metalfx_fg;
@@ -263,7 +259,6 @@ pub use dof::tile_reach as dof_tile_reach;
 pub use drawn_pick::{Drawn, DrawnFace, DrawnMode};
 pub use equirect::{Answer as EquirectAnswer, CAPTURE_CAMERAS, CaptureCamera, EquirectJob, pixel_direction};
 pub use gpu_cull::set_whole_chunk_uploads;
-pub use histogram::HISTOGRAM_BINS;
 pub use hud::HudView;
 pub use label_depth::{WORLD_OVERLAY_NEAR_W, clip_world_line, world_label_at, world_label_of, world_line_at};
 pub use main_thread::{GpuInfo, Renderer, VulkanLimits};
@@ -1714,11 +1709,6 @@ fn probe(@builtin(global_invocation_id) id:vec3<u32>) {{
     #[test]
     fn post_shader_is_valid() {
         validate(include_str!("shaders/post.wgsl"));
-    }
-
-    #[test]
-    fn cutout_shader_is_valid() {
-        validate(include_str!("shaders/cutout.wgsl"));
     }
 
     #[test]

@@ -45,8 +45,6 @@ struct DofU {
     lens: [f32; 4],
     sizes: [f32; 4],
     tiles: [f32; 4],
-    /// Focus peaking: colour, 1 when on.
-    peak: [f32; 4],
     /// The far end of the sharp zone (m), then padding.
     band: [f32; 4],
 }
@@ -263,7 +261,6 @@ impl Dof {
         params: &DepthOfField,
         hdr: wgpu::TextureFormat,
         post: &PostInputs,
-        cutout: bool,
     ) -> (&wgpu::BindGroup, &wgpu::TextureView) {
         let (hw, hh) = (size.0.div_ceil(2), size.1.div_ceil(2));
         let u = DofU {
@@ -279,12 +276,8 @@ impl Dof {
                 hw.div_ceil(TILE) as f32,
                 hh.div_ceil(TILE) as f32,
                 if params.debug { 1.0 } else { 0.0 },
-                if cutout { 1.0 } else { 0.0 },
+                0.0,
             ],
-            peak: match params.peaking {
-                Some([r, g, b]) => [r, g, b, 1.0],
-                None => [0.0; 4],
-            },
             band: [params.focus_far.max(params.focus), 0.0, 0.0, 0.0],
         };
         queue.write_buffer(&self.buffer, 0, bytemuck::bytes_of(&u));

@@ -176,13 +176,6 @@ pub fn target_place(card_top: f32, heights: &[f32], spacing: f32, from: usize) -
     best
 }
 
-/// Where something dropped at `y` (screen) goes among rows drawn at
-/// `rows`: before the first row whose middle is below it (0..=n). For rows
-/// of one height it is `insert_slot`.
-pub fn insert_place(y: f32, rows: &[Rect]) -> usize {
-    rows.iter().position(|r| y < r.center().y).unwrap_or(rows.len())
-}
-
 /// One frame of the list `keys`, whose rows were allocated as `rows` (same
 /// order, one height, evenly spaced). `enabled` false lets no row be picked
 /// up (and drops one carried); `gap` opens room of one row before that row,
@@ -203,7 +196,7 @@ where
 /// under the other, the space between the first two kept between all);
 /// `gap` opens that much room (points, its spacing included) before that
 /// row. `free`: a card carried out of the visible list follows the pointer
-/// there (to be dropped somewhere else: the photo filters' take-out zone),
+/// there (to be dropped somewhere else),
 /// the other rows back in their places, instead of staying in the list
 /// while it scrolls under it.
 pub fn update_sized<K>(

@@ -21,6 +21,18 @@ use aurora_render::HudView;
 use uuid::Uuid;
 
 impl App {
+    /// HUDs show (and take clicks): every one of them while they are wanted
+    /// (`huds_wanted`), else those RLVa locks, alone (`World::kept_huds`).
+    pub(super) fn huds_shown(&self) -> bool {
+        self.huds_wanted() || self.world.rlva_has_locked_hud()
+    }
+
+    /// The user's choice: Show HUDs and, in immersive mode, its button
+    /// (#1190).
+    pub(super) fn huds_wanted(&self) -> bool {
+        self.settings.show_huds && (!self.interface.immersive || self.settings.immersive_huds)
+    }
+
     pub(super) fn refresh_local_huds(&mut self) {
         self.world.refresh_hud_scales();
         let selected = self.build.roots(&self.world);

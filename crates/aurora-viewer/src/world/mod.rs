@@ -1018,9 +1018,9 @@ pub struct World {
     pub parcel_visibility: parcel_visibility::Visibility,
     /// Environments saved for parcels.
     pub parcel_env: parcel_env::ParcelEnv,
-    /// The photo's isolation (`snapshot::isolate`): read with the parcel
-    /// filter by `parcel_object_visibility`.
-    pub photo_isolation: crate::snapshot::isolate::Isolation,
+    /// The 360° photo's "Hide all avatars" (`snapshot::hidden`), while it
+    /// is taken.
+    pub hide_avatars: bool,
     /// Inventory item of the Aurora bridge while its factory sets it up
     /// (`bridge::Bridge::update`), nil otherwise: its worn object is the
     /// Library container until the simulator applies its new look, and the
@@ -1453,7 +1453,7 @@ impl World {
             parcel_name: String::new(),
             parcel_visibility: Default::default(),
             parcel_env: Default::default(),
-            photo_isolation: Default::default(),
+            hide_avatars: false,
             concealed_attachment: Uuid::nil(),
             kept_huds: None,
             parcel: None,

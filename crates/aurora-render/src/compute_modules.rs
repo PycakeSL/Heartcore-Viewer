@@ -860,18 +860,6 @@ mod tests {
              coordinate two texels at each pass towards an end a fixed number of steps away",
         ),
         (
-            "shaders/looks.wgsl",
-            "while (min_v < 255u && cumulated[min_v] < min_c)",
-            1,
-            "`min_v` goes up by one at each pass, to 255 at most",
-        ),
-        (
-            "shaders/looks.wgsl",
-            "while (max_v > 0u && cumulated[max_v] > max_c)",
-            1,
-            "`max_v` goes down by one at each pass, to 0 at most",
-        ),
-        (
             "shaders/gtao.wgsl",
             "for (var shift = 5u; shift < 6u; shift--)",
             1,
@@ -888,18 +876,6 @@ mod tests {
             "for (var k = i32(index); k < TILE * TILE; k += 64)",
             1,
             "TILE is a constant, 12: by 64 from under 64 to 144",
-        ),
-        (
-            "shaders/histogram.wgsl",
-            "for (var j = lid.y; j < ROWS; j += 16u)",
-            1,
-            "ROWS is a constant, 72: by 16 from under 16",
-        ),
-        (
-            "shaders/histogram.wgsl",
-            "for (var i = lid.x; i < COLS; i += 16u)",
-            1,
-            "COLS is a constant, 128: by 16 from under 16",
         ),
         (
             "shaders/cull.wgsl",

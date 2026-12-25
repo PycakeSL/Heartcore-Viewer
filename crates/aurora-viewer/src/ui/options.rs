@@ -987,8 +987,6 @@ pub struct OptionsResult {
     pub show_contacts_tab_on: bool,
     /// Show the folder of the conversation transcripts.
     pub open_chat_logs: bool,
-    /// Open the World filters window (Graphics › Image).
-    pub open_world_look: bool,
     /// Open the far terrain's Saved regions window (Graphics).
     pub open_far_regions: bool,
     /// Choose another folder for the cache or the transcripts, or go back

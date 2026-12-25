@@ -2629,9 +2629,6 @@ pub struct FrameParams {
     pub fog_color: Vec3,
     pub fog_density: f32,
     pub exposure: f32,
-    /// The automatic exposure held where it is (the photo viewfinder's
-    /// AE-L), as for a photo.
-    pub exposure_lock: bool,
     /// Share of the tone mapped color over the exposed linear one on skies
     /// that are not classic (RenderTonemapMix, 0.7 in the Legacy Viewer).
     pub tonemap_mix: f32,
@@ -2689,10 +2686,6 @@ pub struct FrameParams {
     pub dof: Option<DepthOfField>,
     /// Motion blur (motion_blur.rs, Aurora's own); None: off, at no cost.
     pub motion_blur: Option<MotionBlur>,
-    /// A cut-out photo (cutout.rs): no sky, terrain or water, no glow, and
-    /// what is drawn keeps its coverage, in the snapshot's alpha or over a
-    /// checkerboard on the live view.
-    pub cutout: bool,
     /// Rain prototype: how hard it rains, 0 (none) to 1 (a downpour).
     pub rain: f32,
     /// The 3D drawing is paused (gaming mode, a window behind on a busy
@@ -2727,13 +2720,6 @@ pub struct FrameParams {
     pub hide_sky: bool,
     /// Hide the water's optical effects with its surface (Advanced › Rendering types).
     pub hide_water: bool,
-    /// The photo's look (looks.rs), over the image once tone mapped; None:
-    /// none, at no cost.
-    pub look: Option<crate::looks::PhotoLook>,
-    /// The photo filters' catalogue pictures (look_thumbs.rs): a new still
-    /// and one look drawn on it; None: none, at no cost (their images are
-    /// let go after a while).
-    pub look_thumbs: Option<crate::look_thumbs::ThumbRequest>,
     /// Volumetric clouds in the place of the Legacy Viewer's flat layer
     /// (clouds.rs); None: the Legacy layer, with nothing else running.
     pub clouds: Option<CloudsFrame>,
@@ -2794,9 +2780,6 @@ pub struct DepthOfField {
     pub samples: u32,
     /// Debug: near field red, far field blue, sharp grey.
     pub debug: bool,
-    /// Focus peaking (the photo viewfinder's manual focus): the sharp
-    /// edges painted this linear colour.
-    pub peaking: Option<[f32; 3]>,
 }
 
 /// The motion blur of a frame, worked out by the viewer (motion_blur.rs).

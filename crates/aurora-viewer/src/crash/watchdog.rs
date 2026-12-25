@@ -349,7 +349,6 @@ pub const OPTION_WORDS: &[&str] = &[
     // Motion blur, world look, depth of field
     "motion-blur",
     "motion-blur-strength",
-    "world-look",
     "dof",
     "dof-edit",
     "dof-focus",

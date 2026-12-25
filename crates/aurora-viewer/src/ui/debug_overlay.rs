@@ -332,7 +332,7 @@ pub fn draw_hitboxes(ctx: &egui::Context, world: &World, scene: &Scene, proj: &P
         if !scene
             .gpu
             .get(idx)
-            .is_some_and(|gpu| gpu.is_avatar && !gpu.hidden && !gpu.unseen && !gpu.parcel_hidden && !gpu.rlva_hidden)
+            .is_some_and(|gpu| gpu.is_avatar && !gpu.hidden && !gpu.parcel_hidden && !gpu.rlva_hidden)
         {
             continue;
         }

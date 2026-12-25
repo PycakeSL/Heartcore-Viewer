@@ -774,9 +774,6 @@ pub struct ToolbarUi {
     pub movelock_active: bool,
     /// Our profile is shown on its Picks tab (Avatar.IsPicksTabOpen).
     pub picks_active: bool,
-    /// The photo reel holds no photo (given by the app): its button is
-    /// dimmed. And its quick view is open: the button is lit.
-    pub photo_roll_empty: bool,
     /// An object we own is selected (given by the app before any bar is
     /// drawn): the Edit particles button runs (LLEnableEditParticleSource),
     /// otherwise it is dimmed.
@@ -791,7 +788,6 @@ pub struct ToolbarUi {
     /// The grid has a Destination Guide (given by the app): without one,
     /// its button is dimmed (GridFeatureCheck destination_guide).
     pub destinations: bool,
-    pub photo_roll_active: bool,
     /// Gaming mode is on (app/gaming_mode.rs).
     pub gaming_mode_active: bool,
     /// The nearby chat bar is shown (MainChatbarVisible).

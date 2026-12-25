@@ -152,9 +152,6 @@ pub(crate) struct FramePacket {
     /// The panorama to project from the cube of the six faces, before the
     /// frame is drawn (equirect.rs); answered by a later result.
     pub equirect: Option<Box<crate::EquirectJob>>,
-    /// Count the luminance histogram of this frame shown at that exposure
-    /// (the photo viewfinder; answered a few frames later).
-    pub histogram: Option<f32>,
     /// The window's present gate, sent once (present_gate.rs).
     pub present_gate: Option<Box<dyn crate::present_gate::PresentGate>>,
     /// Start the motion history again (`Renderer::cut_motion_history`).
@@ -192,8 +189,6 @@ pub(crate) struct FrameResult {
     /// The oldest panorama asked whose readback is over (width, height,
     /// RGBA8); Some(None) when it could not be made.
     pub equirect: Option<crate::equirect::Answer>,
-    /// The luminance histogram counted lately (`FramePacket::histogram`).
-    pub histogram: Option<Box<[u32; crate::HISTOGRAM_BINS]>>,
     /// The sea grid's shore maps made since the last result
     /// (`DrawLists::water_shore`).
     pub shore_maps: Vec<crate::water_shore::ShoreMap>,

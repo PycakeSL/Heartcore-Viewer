@@ -98,7 +98,7 @@ pub use pills::{
     search_scroll_to_row, search_text_edit, search_text_edit_with_margin, select_on_focus,
 };
 pub use text_field::text_field;
-pub use tracks::{TRACK_INSET, TrackFace, TrackLit, icon_track, icon_track_inline};
+pub use tracks::{TrackFace, icon_track, icon_track_inline};
 pub use unread::{CountSize, UnreadCount, unread_count};
 pub use volume::{VolumeScale, perceptual_override, set_perceptual_volume, volume_slider, volume_slider_with};
 pub(crate) use workspace::{
@@ -107,7 +107,7 @@ pub(crate) use workspace::{
     organization_typography, overlay, overlay_frame, paint_world_label,
 };
 pub use workspace::{
-    Modal, ModalGround, NoticeKind, caret_room, collapsing, collapsing_forced, disclosure_caret, experimental_mark, glyph, navigation,
+    Modal, NoticeKind, caret_room, collapsing, collapsing_forced, disclosure_caret, experimental_mark, glyph, navigation,
     navigation_beside, navigation_wrapped, notice, paint_glyph, section_header, sort_caret, stat, surface,
 };
 

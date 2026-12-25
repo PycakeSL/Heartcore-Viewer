@@ -417,19 +417,6 @@ pub enum DestinationsStyle {
     Legacy,
 }
 
-/// The photo mode: Aurora's viewfinder (the world full screen under a
-/// camera's overlay, `ui::viewfinder`), Aurora's panel anchored on the
-/// right, or the Legacy Viewer's floater (floater_snapshot.xml: a floating
-/// window, the controls on the left, the preview on the right).
-/// Preferences › Aurora.
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub enum PhotoWindowStyle {
-    #[default]
-    Aurora,
-    Panel,
-    Legacy,
-}
-
 /// The order of the landmarks in Aurora's "Places" (`ui/places/aurora.rs`):
 /// last visit first (the default), by name, or newest landmark first.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -822,9 +809,6 @@ pub struct Settings {
     pub parcel_music_accounts: std::collections::HashSet<uuid::Uuid>,
     /// Photo window (Firestorm's snapshot floater settings).
     pub snapshot: crate::snapshot::Settings,
-    /// The world look (Preferences › Graphics › Image): a stack of looks of
-    /// its own on the 3D view, apart from the photos' (`snapshot::looks`).
-    pub world_look: crate::snapshot::looks::WorldLook,
     /// Depth of field (Preferences › Graphics).
     pub dof: crate::dof::Settings,
     /// Motion blur (Preferences › Graphics), Aurora's own.
@@ -1820,7 +1804,7 @@ pub struct Settings {
     /// buttons and walk / run / fly (its title button, kept: #3904).
     pub compact_movement_controls: bool,
     /// Camera presets, saved from the Controls window (Firestorm's camera
-    /// presets) or the viewfinder (`camera::presets`); kept apart from
+    /// presets, `camera::presets`); kept apart from
     /// `camera`, which "Reset" sets back.
     pub camera_shots: Vec<crate::camera::CameraShot>,
     /// The user's own Rear, Front, Side and Shoulder views (`camera::SavedViews`,
@@ -1846,17 +1830,11 @@ pub struct Settings {
     pub notifications_style: NotificationsStyle,
     /// The world map's layout (`ui/worldmap/overlay.rs` or the side panel).
     pub world_map_style: WorldMapStyle,
-    /// The photo window's layout (Preferences › Aurora).
-    pub photo_window: PhotoWindowStyle,
     /// The user's graphics values while the photo window's "Photo quality"
     /// raises them (`snapshot::quality`): never saved, they are what is
     /// written in their place.
     #[serde(skip)]
     pub photo_held: Option<crate::snapshot::quality::Held>,
-    /// The ordinary camera preference while the viewfinder uses a temporary
-    /// lens. All settings saves must write this preference, not the photo lens.
-    #[serde(skip)]
-    pub photo_fov_before: Option<f32>,
     /// About Land as Firestorm's nine tabs (`ui/land`) instead of the
     /// overview and the settings grouped by intent (`ui/land/aurora`).
     pub classic_about_land: bool,
@@ -3020,7 +2998,6 @@ impl Default for Settings {
             friends_only: Default::default(),
             parcel_music_accounts: Default::default(),
             snapshot: Default::default(),
-            world_look: Default::default(),
             dof: Default::default(),
             motion_blur: Default::default(),
             loading_backdrop: true,
@@ -3231,9 +3208,7 @@ impl Default for Settings {
             conversation_options: Default::default(),
             notifications_style: NotificationsStyle::Aurora,
             world_map_style: WorldMapStyle::Aurora,
-            photo_window: PhotoWindowStyle::Aurora,
             photo_held: None,
-            photo_fov_before: None,
             classic_about_land: false,
             classic_search: false,
             classic_region_estate: false,
@@ -4347,7 +4322,6 @@ impl Settings {
         // strengths up to 100): a longer or edited file would otherwise
         // show "10 of 8", and a card opened would clamp its strength and
         // switch the world filters on with no edit
-        crate::snapshot::looks::sanitize(&mut self.world_look.looks);
         self.dof.sanitize();
         self.motion_blur.sanitize();
         self.game_control.sanitize();
@@ -4714,9 +4688,6 @@ impl Settings {
             // a setting changed since the last frame is the user's too
             held.sync(self);
             held.restore(self);
-        }
-        if let Some(fov) = self.photo_fov_before.take() {
-            self.camera.fov = fov;
         }
         // the draw distance being stepped: the user's
         if let Some(steps) = self.draw_stepping.take() {
@@ -5356,31 +5327,6 @@ impl WaterEffectsSettings {
 
 #[cfg(test)]
 mod tests {
-    /// A settings file whose world filters break the stack's rules (more
-    /// than 8 looks, a strength past 100) is brought back to them on load,
-    /// as the photo stack is, and stays off.
-    #[test]
-    fn loaded_world_filters_keep_to_the_stacks_rules() {
-        use crate::snapshot::looks::{Layer, MAX_LAYERS, WorldLook};
-        let settings = super::Settings {
-            world_look: WorldLook {
-                on: false,
-                looks: (0..12)
-                    .map(|_| Layer {
-                        id: "Sepia".into(),
-                        strength: 250,
-                        on: true,
-                    })
-                    .collect(),
-                ..Default::default()
-            },
-            ..Default::default()
-        }
-        .sanitized();
-        assert_eq!(settings.world_look.looks.len(), MAX_LAYERS);
-        assert!(settings.world_look.looks.iter().all(|l| l.strength == 100));
-        assert!(!settings.world_look.on);
-    }
 
     #[test]
     fn voice_output_device_defaults_to_audio_output_and_survives_settings_round_trip() {

@@ -405,71 +405,7 @@ build-ui-floaters-unit-meters = Unit (metres)
 
 demo-teleport-access-neighbour = Adult neighbour (demo)
 
-photo-look-colors-1970 = 1970s colours
-
-photo-look-focus = Centre Focus
-
-photo-look-linearize = Linearise
-
-photo-look-posterize = Posterise
-
-photo-look-color-shift = Colour Shift
-
 photo-looks-catalogue = Filter catalogue
-
-photo-looks-catalogue-fold = Show or hide the catalogue
-
-photo-looks-replace-tip = Replace: a click in the catalogue swaps the chosen card instead of adding a new one
-
-photo-looks-favorites = Favourites: every filter you starred
-
-photo-looks-favorites-empty = No favourite yet. Point at a filter and click its star: it shows first in its list, and here.
-
-photo-looks-favorite = Add to favourites
-
-photo-looks-unfavorite = Remove from favourites
-
-photo-knob-border-color = Border colour
-
-photo-knob-tint = Glow colour
-
-photo-knob-hue = Colour kept
-
-photo-knob-color = Colour
-
-photo-knob-bar-color = Bar colour
-
-photo-looks-color = Colour
-
-world-look-help = Filters and LUTs on the 3D view all the time, apart from the photos’ ones. The interface is never coloured.
-
-photo-look-a-bleach-bypass-tip = Washed-out colours and hard contrast, as a film that skipped its bleach
-
-photo-look-a-instant-tip = Soft warm colours, raised blacks, darker corners and a white border
-
-photo-look-a-chrome-tip = Rich saturated colours with a little contrast, like a slide film
-
-photo-look-a-vivid-tip = More saturated colours and a little contrast
-
-photo-look-a-faded-tip = Raised blacks and softened colours
-
-photo-look-a-keep-tip = One colour kept, everything else in black and white
-
-photo-look-a-old-lens-tip = A little distortion, colour fringes, a soft glow and darker corners
-
-photo-look-a-vhs-tip = A videotape: torn lines, colour fringes, noise and scan lines
-
-photo-look-a-glitch-tip = Bands torn sideways and the colours split apart
-
-photo-look-a-oil-paint-tip = Flat strokes of colour that keep the edges
-
-photo-look-a-miniature-3d-tip = A blur by distance around the focus and vivid colours: the scene looks like a model
-
-photo-look-a-subject-tip = The surroundings of the focus distance greyed and darkened
-
-photo-vf-timer-cancelled = Self-timer cancelled
-
-photo-vf-help-guide-text = Guide: thirds, golden ratio, diagonals, centre
 
 photo-guide-center = Centre
 
@@ -740,8 +676,6 @@ ui-options-build-size-hint = Width, depth and height in metres (0.01 to 10).
 ui-options-build-beam-color = Beam colour
 
 ui-options-build-beam-color-hint = The colour of your beams, as the others see them too.
-
-photo-looks-not-in-360 = Not drawn in a 360° photo: only the colour filters are.
 
 app-mac-minimize = Minimise
 

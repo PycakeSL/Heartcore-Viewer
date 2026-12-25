@@ -13,7 +13,7 @@
 //! wears (`copy_own_avatar`; its worn copies give its skeleton our rigged
 //! meshes' joint positions, without their lights) that plays the animation the window previews. It is drawn
 //! nowhere (the scene leaves it out of every view,
-//! `Scene::sync_photo_isolation`); its joints pose our outfit on the
+//! `Scene::sync_left_out`); its joints pose our outfit on the
 //! preview's stage, the 3D view of Inspect (`object_stage`,
 //! app/ao_preview.rs).
 //!

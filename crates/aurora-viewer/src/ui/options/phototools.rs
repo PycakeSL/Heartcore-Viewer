@@ -81,9 +81,6 @@ pub struct PhotoState {
     pub sun: (f32, f32),
     /// An item the photo picked is still loading.
     pub loading: bool,
-    /// The viewfinder is on: it owns the view angle (and restores it when
-    /// it closes), so the row is greyed.
-    pub viewfinder: bool,
     /// A photo is being made: its shadows and occlusion are held.
     pub busy: bool,
     /// The photo quality's boost is on: the rows show the raised values.
@@ -232,9 +229,7 @@ enum PhotoRow {
 }
 
 /// The photo's control that stands for the Preferences row of `path`, while
-/// the photo window is open. The view angle is no row of this list: the
-/// viewfinder writes its focal length into `camera.fov` itself, so the
-/// Preferences row already is the photo's while it is on. Everything else
+/// the photo window is open. Everything else
 /// (the DoF's focal length, blur, quality; the projector shadows; the
 /// tone mapping...) keeps its saved setting, which the photo uses too.
 fn photo_row(path: &str) -> Option<PhotoRow> {
@@ -376,15 +371,7 @@ pub(super) fn draw(cx: &mut Cx, section: Section, mut photo: Option<&mut PhotoLa
                         cx.s.ssao = photo_level(true, photo.light.ambient_occlusion, saved.2, boost);
                         saved
                     });
-                    // The viewfinder owns the view angle: it writes its focal
-                    // length into `camera.fov` and puts the user's back when
-                    // it closes. The row is greyed the way the camera lock
-                    // greys it (Phototools' own `OptionsUi`).
-                    let viewfinder = photo.as_deref().is_some_and(|photo| photo.state.viewfinder) && run.paths.contains(&"camera.fov");
-                    let was = cx.st.rlva_camera_fov_locked;
-                    cx.st.rlva_camera_fov_locked |= viewfinder;
                     cx.borrow(run.page, run.tab, &run.paths);
-                    cx.st.rlva_camera_fov_locked = was;
                     if let Some((enabled, shadow_quality, ssao)) = saved {
                         cx.s.dof.enabled = enabled;
                         cx.s.shadow_quality = shadow_quality;

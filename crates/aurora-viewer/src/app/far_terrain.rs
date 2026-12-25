@@ -124,7 +124,7 @@ impl App {
         // (nothing left to build around, and all of the world drawn)
         let stats = &self.scene.stats;
         let quiet = stats.geom_pending == 0 && stats.sync_backlog == 0 && stats.jobs < 8;
-        let whole = self.settings.debug.hidden_types == Default::default() && !self.world.photo_isolation.applied();
+        let whole = self.settings.debug.hidden_types == Default::default();
         // (on OpenSim, once the region has said which grid it is on)
         let said = (!self.demo && self.settings.grid == crate::settings::GridChoice::Custom).then(|| far_terrain::GridSaid {
             features: self.world.main().is_some_and(|r| r.features_known),

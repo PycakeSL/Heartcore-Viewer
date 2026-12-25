@@ -1,7 +1,7 @@
 //! Five independent rights per import type, then the options common to
 //! every type.
 use super::*;
-use crate::ui::widgets::{TrackFace, TrackLit};
+use crate::ui::widgets::TrackFace;
 
 pub(crate) fn defaults(ui: &mut egui::Ui, p: &Palette, prefs: &mut Preferences) {
     rights(ui, p, prefs, true);
@@ -173,15 +173,9 @@ pub(super) fn page(ui: &mut egui::Ui, p: &Palette, imports: &mut Imports, prefs:
                             (TrackFace::Letter(words[1].as_str()), "", tip),
                         ];
                         let chosen = usize::from(!prefs.limit_texture_size);
-                        if let Some(picked) = widgets::icon_track(
-                            ui,
-                            p,
-                            "import_settings_image_size",
-                            Vec2::new(68.0, 24.0),
-                            chosen,
-                            TrackLit::Quiet,
-                            &cells,
-                        ) {
+                        if let Some(picked) =
+                            widgets::icon_track(ui, p, "import_settings_image_size", Vec2::new(68.0, 24.0), chosen, &cells)
+                        {
                             prefs.limit_texture_size = picked == 0;
                         }
                     },

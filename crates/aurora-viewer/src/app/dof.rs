@@ -100,19 +100,6 @@ impl App {
         if !s.enabled || (self.build.open && !s.in_edit) || !self.in_world() {
             return None;
         }
-        // the viewfinder's AF-S: the lens where its hunt has it (the image
-        // pumps through the focus like a camera's), no transition of its own;
-        // a group focus keeps its zone sharp, from its nearest face to its
-        // farthest (`snapshot::viewfinder::Zone`)
-        let viewfinder = self.viewfinder_on() && photo.enabled;
-        if viewfinder && photo.focus == crate::dof::PhotoFocus::Click {
-            let d = self.snapshots.vf.af.distance();
-            self.dof_focus.set(d);
-            let (near, far) = self.snapshots.vf.zone.map_or((d, d), |z| z.at(d));
-            let mut lens = dof::lens(&s, near, view, false);
-            lens.focus_far = far;
-            return Some(lens);
-        }
         let eye = self.camera.position;
         let at = self.camera.target - self.camera.position;
         let (w, h) = renderer.size();
@@ -144,15 +131,7 @@ impl App {
         let target = manual.unwrap_or_else(|| point.map_or(f32::NAN, |p| dof::distance_along(eye, at, p)));
         let transition = s.transition;
         let focus = self.dof_focus.update(target, dt, transition);
-        let mut lens = dof::lens(&s, focus, view, false);
-        // focus peaking in manual focus, on the view only (never a photo)
-        if viewfinder && photo.focus == crate::dof::PhotoFocus::Manual && self.snapshots.capturing.is_none() {
-            lens.peaking = crate::ui::viewfinder::peaking_color(&self.palette, self.settings.snapshot.viewfinder.peaking).map(|c| {
-                let l = egui::Rgba::from(c);
-                [l.r(), l.g(), l.b()]
-            });
-        }
-        Some(lens)
+        Some(dof::lens(&s, focus, view, false))
     }
 
     /// "Show focus point" (FSFocusPointRender, LLPipeline::renderFocusPoint,
@@ -173,11 +152,8 @@ impl App {
             (self.settings.dof.clone(), None)
         };
         let lens_on = s.enabled && !(self.build.open && !s.in_edit) && self.in_world();
-        // a 360° picture (no depth of field), and the
-        // viewfinder's AF-S (its own mark, no point of ours)
-        let blocked = self.pano_open()
-            || self.capture_360.drawing_face()
-            || (self.viewfinder_on() && photo.enabled && photo.focus == crate::dof::PhotoFocus::Click);
+        // a 360° picture (no depth of field)
+        let blocked = self.pano_open() || self.capture_360.drawing_face();
         let input = dof::FocusMarkInput {
             show: true,
             lens_on,

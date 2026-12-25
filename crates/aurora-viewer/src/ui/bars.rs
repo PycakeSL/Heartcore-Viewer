@@ -145,7 +145,6 @@ pub enum BarAction {
     /// the photo window of the chosen style opened or closed.
     PhotoToggle,
     /// The toolbar's Photo roll: the reel's quick view on its newest photo.
-    PhotoRoll,
     /// The toolbar's 360° snapshot (Floater.ToggleOrBringToFront
     /// 360capture): the photo window in its 360° format, or closed when it
     /// is already open in it.
@@ -487,7 +486,6 @@ pub struct MenuToggles {
     pub picks: bool,
     pub chat_bar: bool,
     pub gaming_mode: bool,
-    pub photo_roll_empty: bool,
 }
 
 /// Help › Knowledge base, the Legacy Viewer's "[CURRENT_GRID] Help": the
@@ -1764,12 +1762,6 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
         }
         command_entry(ui, p, panels, action, "snapshot_to_disk", None);
         window_entry(ui, p, panels, action, "360capture");
-        // dimmed while the session has no photo, as its button
-        let empty = st.toggles.photo_roll_empty;
-        let tip = if empty { aurora_i18n::tr!("photo-reel-none") } else { "" };
-        if menu::command(ui, p, "photo_roll").toolbar_command_tip("photo_roll", !empty, tip) {
-            *action = BarAction::PhotoRoll;
-        }
         // Phototools (menu_viewer.xml `phototools_item_call`, alt|P)
         let phototools = crate::keybinds::chord_label("KeyP", false, true, false);
         if menu::command(ui, p, "toolbar-command-phototools").item_keys(
@@ -3029,7 +3021,6 @@ pub fn run_command(ctx: &egui::Context, cmd: &str, panels: &mut Panels) -> BarAc
         // File.TakeSnapshotToDisk: a photo saved with the last settings,
         // without the window (the keyboard's Save to disk)
         "snapshot_to_disk" => return BarAction::PhotoToDisk,
-        "photo_roll" => return BarAction::PhotoRoll,
         "beacons" => toggle(super::beacons::WINDOW, &mut panels.beacons),
         // Floater.Toggle phototools
         "phototools" => toggle(super::phototools::WINDOW, &mut panels.phototools),
@@ -4065,8 +4056,6 @@ fn toolbar_row_dyn(
             toolbar.movelock_active
         } else if b.command == "picks" {
             toolbar.picks_active
-        } else if b.command == "photo_roll" {
-            toolbar.photo_roll_active
         } else if b.command == "gaming_mode" {
             toolbar.gaming_mode_active
         } else if b.command == "defaultchatbar" {
@@ -4099,8 +4088,7 @@ fn toolbar_row_dyn(
         // (enable_standup_self)
         let no_pack = b.command == "avatar" && !toolbar.avatar_welcome;
         let no_guide = b.command == "destinations" && !toolbar.destinations;
-        let usable = !(b.command == "photo_roll" && toolbar.photo_roll_empty)
-            && !no_pack
+        let usable = !no_pack
             && !no_guide
             && !(b.command == "pose_stand" && row.seated)
             && !(b.command == "edit_particles" && !toolbar.edit_particles)
@@ -4153,7 +4141,6 @@ fn toolbar_row_dyn(
         } else if !usable {
             match b.command.as_str() {
                 "edit_particles" => format!("{}\n{}", super::toolbar::label(b), aurora_i18n::tr!("particle-editor-menu-tip")),
-                "photo_roll" => format!("{}\n{}", super::toolbar::label(b), aurora_i18n::tr!("photo-reel-none")),
                 _ => super::toolbar::label(b).to_owned(),
             }
         } else {
@@ -5233,7 +5220,7 @@ mod tests {
     }
 
     /// The toolbar's Photo button is left to the app, which toggles the
-    /// window of the chosen style (#4625).
+    /// window (#4625).
     #[test]
     fn snapshot_button_asks_the_app_to_toggle_the_photo_window() {
         let ctx = egui::Context::default();
@@ -5269,16 +5256,6 @@ mod tests {
         assert!(command_active("360capture", &panels, false, false, false));
         panels.snapshot = false;
         assert!(!command_active("360capture", &panels, false, false, false));
-    }
-
-    #[test]
-    fn photo_roll_opens_the_quick_view_without_photo_mode() {
-        let ctx = egui::Context::default();
-        let mut panels = Panels::from_settings(&crate::settings::Settings::default());
-        panels.snapshot = false;
-        assert!(super::super::toolbar::ready("photo_roll"));
-        assert!(matches!(run_command(&ctx, "photo_roll", &mut panels), BarAction::PhotoRoll));
-        assert!(!panels.snapshot);
     }
 
     #[test]

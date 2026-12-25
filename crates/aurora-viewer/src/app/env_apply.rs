@@ -193,8 +193,7 @@ impl App {
     }
 
     /// The Personal Lighting window (`open` its state this frame): with the
-    /// interface, and over the photo viewfinder, which hides the rest. Its
-    /// Reset, if pressed, for [`Self::env_actions`].
+    /// interface. Its Reset, if pressed, for [`Self::env_actions`].
     pub(super) fn personal_lighting(
         &mut self,
         ctx: &egui::Context,

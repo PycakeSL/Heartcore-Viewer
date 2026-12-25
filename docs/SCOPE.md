@@ -49,6 +49,10 @@ drops its changes to them.
 | Focus, Move and Create entries of the Build menu | they are modes of the build window |
 | The "Just for fun" page | the hidden cat, jelly name tags, click counter, contactless payment card |
 | Automatic outfit pictures | the portrait taken by itself, the batch and the paid HD picture; a picture can still be given to an outfit |
+| Photo viewfinder | the photo window stays, with its Light section, full-frame view and 360° format; the camera presets are Firestorm's again |
+| Photo filters, world filters and LUTs | |
+| Photo reel | the photos are in their folder, and the window lists the latest |
+| "Look at camera", "Turn to camera" and the photo's isolation | |
 | Film recording | the Director's recorder, its sound and the ffmpeg download |
 | Badge of the Aurora team | the list of its avatars; Linden Lab's mark stays, it tells real employees from the others |
 | Toolbar buttons that did nothing yet | Flickr, Primfeed, Discord, Phototools' camera |
@@ -76,7 +80,7 @@ Present today, and not needed by everyone. The human decides.
 | Feature | Why it could go |
 |---|---|
 | Gaming mode | pauses the picture while a game runs |
-| 360° photos, photo filters | the plain snapshot is enough for many |
+| 360° photos | the plain snapshot is enough for many |
 | GIF picker, link previews | contact outside services |
 | Money tracker | |
 | Immersive mode, immersive sound | |

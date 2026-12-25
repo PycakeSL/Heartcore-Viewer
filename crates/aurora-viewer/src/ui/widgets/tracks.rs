@@ -1,6 +1,5 @@
 //! Tracks: a few choices or buttons in one sunken bar, the chosen cell lit
-//! and sliding between cells (the poser's compact window: its groups,
-//! transforms, sides and button clusters), with Apple-style help tags.
+//! and sliding between cells, with Apple-style help tags.
 //! `segmented` is the plain-text form of `icon_track`.
 
 use crate::theme::Palette;
@@ -15,14 +14,12 @@ pub enum TrackFace<'a> {
     Letter(&'a str),
 }
 
-/// How a track shows its chosen cell: `Accent` fills it in the accent (the
-/// groups, the window's one strong choice), `Quiet` raises it and lights
-/// its glyph in the accent (the modes and sides), so that one violet block
-/// leads the eye rather than four.
-#[derive(Clone, Copy, PartialEq)]
-pub enum TrackLit {
-    Accent,
-    Quiet,
+/// The Tabler icon `name` in `rect`, tinted; nothing for an unknown name.
+fn icon(painter: &egui::Painter, name: &str, rect: egui::Rect, tint: egui::Color32) {
+    if let Some(texture) = crate::ui::icons::global(name) {
+        let uv = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
+        painter.image(texture.id(), rect, uv, tint);
+    }
 }
 
 /// A choice among cells in one track, painted as the theme's `segmented`;
@@ -36,10 +33,9 @@ pub fn icon_track(
     id: &str,
     cell: egui::Vec2,
     chosen: usize,
-    lit: TrackLit,
     cells: &[(TrackFace, &str, &str)],
 ) -> Option<usize> {
-    track_cells(ui, p, id, cell, chosen, lit, cells, false)
+    track_cells(ui, p, id, cell, chosen, cells, false)
 }
 
 /// `icon_track` with each word beside its icon instead of under it, for a
@@ -50,10 +46,9 @@ pub fn icon_track_inline(
     id: &str,
     cell: egui::Vec2,
     chosen: usize,
-    lit: TrackLit,
     cells: &[(TrackFace, &str, &str)],
 ) -> Option<usize> {
-    track_cells(ui, p, id, cell, chosen, lit, cells, true)
+    track_cells(ui, p, id, cell, chosen, cells, true)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -63,7 +58,6 @@ fn track_cells(
     id: &str,
     cell: egui::Vec2,
     chosen: usize,
-    lit: TrackLit,
     cells: &[(TrackFace, &str, &str)],
     inline: bool,
 ) -> Option<usize> {
@@ -76,11 +70,9 @@ fn track_cells(
     // the highlight, sliding from the cell chosen before
     let time = ui.style().animation_time;
     let slide = ui.ctx().animate_value_with_time(id, chosen as f32, time);
-    let (face, chosen_ink) = match lit {
-        TrackLit::Accent => (p.violet, p.on_accent),
-        TrackLit::Quiet => (p.raised, p.violet_light),
-    };
-    ui.painter().rect_filled(cell_at(slide), super::inner_radius(ui.visuals()), face);
+    // quiet: raised, its glyph alone in the accent
+    ui.painter()
+        .rect_filled(cell_at(slide), super::inner_radius(ui.visuals()), p.raised);
     let mut picked = None;
     for (i, (glyph_face, label, tip)) in cells.iter().enumerate() {
         let rect = cell_at(i as f32);
@@ -91,7 +83,7 @@ fn track_cells(
             ui.painter()
                 .rect_filled(rect, super::inner_radius(ui.visuals()), p.raised.gamma_multiply(0.5 * hover));
         }
-        let ink = if on { chosen_ink } else { p.muted.lerp_to_gamma(p.ink, hover) };
+        let ink = if on { p.violet_light } else { p.muted.lerp_to_gamma(p.ink, hover) };
         // beside: the icon and its word centred together on one line
         let word = (!label.is_empty()).then(|| {
             ui.painter().layout_no_wrap(
@@ -109,7 +101,7 @@ fn track_cells(
             Some(_) => egui::pos2(rect.center().x, rect.top() + 14.0),
         };
         match glyph_face {
-            TrackFace::Icon(name) => crate::ui::viewfinder::icon(
+            TrackFace::Icon(name) => icon(
                 ui.painter(),
                 name,
                 egui::Rect::from_center_size(glyph, egui::Vec2::splat(16.0)),

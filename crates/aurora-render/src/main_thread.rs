@@ -553,11 +553,6 @@ pub struct Renderer {
     snapshot_sent: bool,
     /// That photo was given up (`drop_snapshot`): its answer is not kept.
     snapshot_dropped: bool,
-    /// Count the luminance histogram of the next frame shown at that
-    /// exposure (asked each frame the photo viewfinder shows it).
-    pub histogram_request: Option<f32>,
-    /// The last histogram counted, from black to white.
-    pub histogram: Option<Box<[u32; crate::HISTOGRAM_BINS]>>,
     /// The sea grid's shore maps made (`DrawLists::water_shore`), until the
     /// caller takes them.
     pub shore_maps: Vec<crate::water_shore::ShoreMap>,
@@ -1120,8 +1115,6 @@ impl Renderer {
             equirect: None,
             snapshot_sent: false,
             snapshot_dropped: false,
-            histogram_request: None,
-            histogram: None,
             shore_maps: Vec::new(),
             lost_textures: Vec::new(),
             present_gate: None,
@@ -1812,9 +1805,6 @@ impl Renderer {
     /// Take in what a frame gave back.
     fn apply(&mut self, mut r: FrameResult) {
         self.hover_latest = r.hover;
-        if let Some(h) = r.histogram.take() {
-            self.histogram = Some(h);
-        }
         self.pick_answers.append(&mut r.picks);
         self.drawn_answers.append(&mut r.drawn);
         self.outside_events.append(&mut r.outside);
@@ -2238,7 +2228,6 @@ impl Renderer {
             capture,
             memory_free,
             equirect: self.equirect_request.take(),
-            histogram: self.histogram_request.take(),
             present_gate: self.present_gate.take(),
             motion_cut: std::mem::take(&mut self.motion_cut),
             world_shift: std::mem::take(&mut self.world_shift),

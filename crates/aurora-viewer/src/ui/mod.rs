@@ -99,7 +99,6 @@ pub mod link_health;
 pub mod loading;
 pub mod login;
 pub mod lookat_targets;
-pub mod looks_editor;
 pub mod map_tiles;
 pub mod marketplace;
 pub mod marketplace_listings;
@@ -128,7 +127,6 @@ pub mod password_ime;
 pub mod pay;
 pub mod people;
 pub mod perf;
-pub mod photo_reel;
 pub mod phototools;
 pub mod physics;
 pub mod place_card;
@@ -173,7 +171,6 @@ pub mod texture_picker;
 mod theme_guard;
 pub mod toolbar;
 pub mod uninstall;
-pub mod viewfinder;
 pub mod voice_controls;
 pub mod voice_tag;
 pub mod wearable;
@@ -183,7 +180,6 @@ pub mod widgets;
 
 #[cfg(test)]
 mod uri_restore_tests;
-pub mod world_look;
 pub mod worldmap;
 
 /// Which floating panels are open.
@@ -206,8 +202,6 @@ pub struct Panels {
     /// The photo window is in its 360° format (`SnapshotUi::pano`, which the
     /// app copies here for the toolbar's button).
     pub snapshot_pano: bool,
-    /// The World filters window (`ui/world_look.rs`).
-    pub world_look: bool,
     /// The far terrain's Saved regions window (`ui/far_regions.rs`).
     pub far_regions: bool,
     pub people: bool,
@@ -319,7 +313,6 @@ impl Panels {
             wearable_favorites: false,
             snapshot: false,
             snapshot_pano: false,
-            world_look: false,
             far_regions: false,
             people: settings.show_people,
             minimap: settings.show_minimap,

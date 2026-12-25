@@ -213,7 +213,6 @@ impl Scene {
         let g = &self.gpu[idx];
         !g.faces.is_empty()
             && !g.hidden
-            && !g.unseen
             && !g.parcel_hidden
             && !g.rlva_hidden
             && !self.loading.indices.contains(&idx)

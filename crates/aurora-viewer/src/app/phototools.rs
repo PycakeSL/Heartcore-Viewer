@@ -34,7 +34,6 @@ impl App {
         let photo = (open && self.panels.snapshot).then(|| ui::options::PhotoState {
             sun: super::snapshot::env_view(&self.env_ui, &self.world.eep).sun,
             loading: self.world.eep.photo_loading(),
-            viewfinder: self.viewfinder_on(),
             busy: self.photo_busy(),
             boost: self.settings.photo_held.is_some(),
         });
@@ -79,8 +78,7 @@ impl App {
         out.env
     }
 
-    /// Phototools over the full-frame photo view (the viewfinder, or the
-    /// photo window's full frame), whose branch of the frame draws no other
+    /// Phototools over the photo window's full-frame view, whose branch of the frame draws no other
     /// window: what the normal frame gives it (the environment lists, the
     /// room to move in, "Personal lighting", the environment actions).
     pub(super) fn phototools_over_photo(&mut self, ctx: &egui::Context, p: &crate::theme::Palette) {
@@ -96,9 +94,9 @@ impl App {
         }
         self.env_ui.rlva_locked = self.world.rlva.has("setenv") || self.world.rlva.has("setsphere");
         let mut lighting = self.panels.personal_lighting;
-        self.phototools_ui.over_viewfinder = true;
+        self.phototools_ui.over_photo = true;
         let actions = self.phototools_window(ctx, p, &mut lighting);
-        self.phototools_ui.over_viewfinder = false;
+        self.phototools_ui.over_photo = false;
         self.panels.personal_lighting = lighting;
         self.env_actions(actions);
     }

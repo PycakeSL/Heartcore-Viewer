@@ -617,19 +617,13 @@ rate.
 | `AURORA_CAPTURE_EXIT=1` | Quits after the screenshot |
 | `AURORA_DEMO_RENDER_TEXTURE=1` | Captures the demo world through a caller-owned render target |
 | `AURORA_CAPTURE_LAYOUT=1` | The screenshot reloads the saved layout (`ui_layout.ron`) |
-| `AURORA_DEMO_SNAPSHOT=<scenario>` | Photo viewfinder, photo window, full-frame view, a photo saved at its size, sent to the inventory, posted to the profile or sent by e-mail, the photo quality on a card short of video memory |
+| `AURORA_DEMO_SNAPSHOT=<scenario>` | Photo window, full-frame view, a photo saved at its size, sent to the inventory, posted to the profile or sent by e-mail, the photo quality on a card short of video memory |
 | `AURORA_DEMO_SNAPSHOT_FRAME=<n>` | Frame the scenario's photo is taken (700 by default) |
 | `AURORA_DEMO_SNAPSHOT_EVERY=<frames>` | The saved photo taken again every so many frames |
 | `AURORA_DEMO_SNAPSHOT_TILE=<px>` | Largest side drawn in one pass: forces the tiles |
-| `AURORA_DEMO_SNAPSHOT_360=<folder>[:preview\|medium\|high\|maximum][:hide][:inventory][:panel\|:classic]` | The photo window opened in 360° at frame 600 and its shutter pressed, the panorama written to the folder |
-| `AURORA_DEMO_FREEZE_WORLD=1\|teleport` | With `AURORA_DEMO_SNAPSHOT=viewfinder-frozen`: a prop derezzed and particles started while the world is frozen; `teleport`: then a teleport, which thaws it |
-| `AURORA_DEMO_PHOTO_GAZE=look[:<percent>]\|turn\|orbit\|others` | With the photo window open: "Look at camera" on (at a "Look intensity"), "Turn to camera" pressed, the camera going round the avatar while it looks at it, or the nearby avatars allowing posing and looking at the camera |
-| `AURORA_DEMO_PHOTO_ROLL=<n>[:quick][:delete][:send][:upload][:item][:mail][:apply][:applied][:moved][:toolbar][:apart]` | The photo reel filled with `n` photos, then its quick view, a deletion asked, a photo sent again (inventory, e-mail), applied to the profile, the tray moved or the toolbar's Photo roll |
-| `AURORA_DEMO_ISOLATE=own\|pick[-panel][-opaque][-keep][-back]` | The photo's isolation: our avatar alone on an empty background, or chosen with a click |
-| `AURORA_DEMO_PHOTO_LOOK=<look>[+<look>…][:<percent>][:compare][:panel][:open][:menu][:replace][:folded][:favorites][:tab=…][:search=…][:set=…]` | The photo's looks stacked (Legacy, Aurora, a LUT or a creator's LUT), the last one's strength and settings, the before / after line, the filter panel and its cards' states |
-| `AURORA_DEMO_WORLD_LOOK=<look>[+<look>…][:window]` | The world filters switched on with those looks, on the whole 3D view outside the photo mode, and their window (see Details) |
+| `AURORA_DEMO_SNAPSHOT_360=<folder>[:preview\|medium\|high\|maximum][:hide][:inventory]` | The photo window opened in 360° at frame 600 and its shutter pressed, the panorama written to the folder |
+| `AURORA_DEMO_FREEZE_WORLD=1\|teleport` | With `AURORA_DEMO_SNAPSHOT=open-frozen`: a prop derezzed and particles started while the world is frozen; `teleport`: then a teleport, which thaws it |
 | `AURORA_DEMO_CONTROLS=camera\|roll\|movement\|compact\|compact-move\|compact-close\|compact-move-back\|movement-compact\|classic\|classic-compact\|views\|classic-views\|position\|classic-position\|free\|free-compact` | The Controls window open on a tab, the Legacy Viewer's two windows, a view saved and given back, the camera position window, or driving the photo window's free camera |
-| `AURORA_DEMO_CAMERA_PRESETS=save\|apply\|object\|pick[-…]` | The viewfinder's camera presets: saved on the avatar, a place and an object, applied, or the object chosen in the scene |
 
 `AURORA_DEMO_RENDER_TEXTURE`: with demo mode and `AURORA_CAPTURE`, the capture
 frame draws the full world into a caller-owned GPU texture instead of acquiring
@@ -876,124 +870,21 @@ log then says `demo sky view: the camera was moved before the capture; put
 back`. Without `AURORA_CAPTURE`, or once the last frame is captured, the
 camera is free.
 
-For #6239, #6185 and #7051, open the viewfinder with Keep the framing enabled,
-compose a shot, close the window, move the ordinary camera without moving
-the avatar, and reopen the viewfinder. The saved composition must return.
-Repeat with Keep the framing disabled: the current camera must remain.
-Check that walking more than four meters still discards the old framing
-(#4604), and that sitting down on a seat with a camera of its own does not
-bring back a shot composed standing (#5098).
-With Keep the framing enabled, repeat using a tilted shot with a changed
-lens and, separately, a free-camera shot. Close the viewfinder and open
-Appearance › an outfit › Photo mode. The square viewfinder must frame the
-outfit from the front, rather than restoring the previous lens, tilt or free
-camera. Change the square viewfinder's framing and tilt, then close it
-without saving a photo. Open the ordinary viewfinder again: the original
-shot, its lens, free-camera choice and tilt must return, not the outfit's
-framing. Also open and close an outfit's square viewfinder before composing
-any ordinary shot; it must not create a kept ordinary framing.
-Change the ordinary viewfinder's tilt with Ctrl + Shift + wheel or the
-tilt pad and immediately close it. Reopen it with Keep the framing on:
-the last tilt must return, including a change to zero. Repeat a tilt
-change and immediate close in the outfit's square viewfinder; the
-ordinary shot must still have its own tilt. With a saved ordinary shot,
-repeat while Director owns a sampled scrub or playback, and while the
-joystick flycam is active. Neither opening nor closing Photo Mode may
-replace the owner's view or save that temporary pose as the ordinary shot.
-After handback, the ordinary shot must still be available. Stop a joystick
-flycam with a lens different from the camera preference, reopen Photo Mode
-on a different saved shot and close it: the handed-back lens must return.
-Repeat with the Controls window's rear-view reset button during Photo Mode:
-the old handed-back lens must not be revived. Escape does not reset the
-camera inside the Aurora viewfinder: it first dismisses an open menu,
-ends the free camera or exits mouselook as applicable, then closes the
-viewfinder. Repeat with a new joystick flycam flight during the restored
-photo, choose a different lens, and close Photo Mode both while flying and
-after handing back the new view. The new lens must survive the next camera
-update; a subsequent deliberate lens edit must take effect normally.
-Repeat handback under RLVa FOV limits that bound the temporary photo
-preference: an allowed flycam lens must survive handback and closure, and
-an out-of-range lens must be bounded by the active limits. In ordinary
-Photo Mode, change the lens, let the new angle appear on screen, and
-immediately close the viewfinder. Reopening with Keep the framing on must
-restore the last displayed lens, not the preceding frame's lens. Finally,
-with a photo lens different from the ordinary preference, quit the viewer
-normally without closing Photo Mode first and restart it. The ordinary
-camera preference must be unchanged. Repeat with logout instead of quit:
-the photo panel must close and must not reopen on the login screen.
-Open Photo Mode in Avatar Studio with a different ordinary saved shot:
-Studio must retain its own framing. Adjust Studio's lens and tilt, close
-Photo Mode, then close Avatar Studio and reopen ordinary Photo Mode;
-the ordinary shot and tilt must return.
-With a saved ordinary shot, apply a standalone RLVa FOV force, open and
-close Photo Mode, clear the force through a manual viewing-angle change,
-and reopen. The forced angle must not
-become the kept ordinary composition. Repeat after restoring a shot that
-temporarily displaces a handed-back flycam lens. Apply a force during the
-photo, clear it through a manual viewing-angle change, then close Photo
-Mode: the superseded lens must not return. Repeat with the force arriving
-immediately before closure, clearing it through a manual viewing-angle
-change after closing Photo Mode.
-
-On a seat with a camera of its own (#6937), add
-`AURORA_DEMO_CAMERA=sit-stay` (a sit camera) or `scripted-sit-stay` (a
-scripted follow camera): the avatar sits down at frame 300 and stays there.
-Compose a shot in the viewfinder, close it, press Escape (the seat's camera
-comes back) and open the viewfinder again: the shot comes back, with its
-lens and tilt, and Escape once the viewfinder is closed gives the seat's
-camera back.
-
-`AURORA_DEMO_SNAPSHOT`: `viewfinder` opens the photo mode in its
-viewfinder at frame 600 (whatever Preferences › Aurora › Photo window
-says), with the depth of field on at f/1.8 in AF-S on the Avatar area;
-words joined by `-` add to it: `essential` or `hidden` the display level,
-`menu`, `help`, `drawer` or `light` (the dock's light panel) a panel open, `mf` or `afc` the focus mode
-(`mf` focused by hand at 3.3 m, the sharp edges outlined by the focus
-peaking), `point` the Point area, `sharp` the aperture ring on All sharp (the
-window's depth of field off), `prefsdof` Preferences › Graphics › Depth of
-field on at f/1 and 100 mm (with `sharp`, the view stays sharp: the
-Preferences' blur never comes back under the photo mode), `pad` the camera pad shown, `timer` the
-2 s self-timer, `ael` AE-L on, `frozen` the world frozen (the dock's
-snowflake: two captures some frames apart show the avatars, the
-particles, the water and the animated textures at the same instant, the
-log gives `world frozen: <n> moving objects held`; with
-`AURORA_DEMO_FREEZE_WORLD=1`, a violet box and a teal disc of another
-resident rez beside our avatar at frame 400, and at 650 the box is
-derezzed and a script starts a fountain on the disc: with
+`AURORA_DEMO_SNAPSHOT`: `open` shows the photo window at frame 600.
+Words joined by `-` add to it: `open-frozen` the world frozen (two captures
+some frames apart show the avatars, the particles, the water and the
+animated textures at the same instant, the log gives `world frozen: <n>
+moving objects held`; with `AURORA_DEMO_FREEZE_WORLD=1`, a violet box and a
+teal disc of another resident rez beside our avatar at frame 400, and at 650
+the box is derezzed and a script starts a fountain on the disc: with
 `AURORA_CAPTURE_FRAMES=700,900` both captures show the box and a disc with
 no particle, and differ by no pixel; without `frozen` the box goes and the
 disc sprays; `AURORA_DEMO_FREEZE_WORLD=teleport` adds a local teleport at
 frame 700, about 12 m away, still frozen: the teleport switches the freeze
 off, the log gives `world freeze ended by a teleport` and `world thawed`,
-and the "World frozen" badge goes), `hover` or `nocontrols` the on-screen controls
-on hover or hidden (the lens ring and the AF choices show otherwise), `tilt`
-the camera rolled 20° clockwise (the level turns the other way, along the
-horizon), `tilt90` a quarter turn (the AF frame over a head keeps its size,
-lying on its side), `qualitywarn` the warning a first "Photo quality"
-shows (Cancel leaves it off, "Enable anyway" turns it on and is
-remembered: the log gives `photo quality: warning accepted`), `poser` the poser opened over it (the dock's wand
-button: its window, the joints and the gizmo drawn over the viewfinder; a
-click on a joint selects it without moving the AF point), `focus`
-the own avatar's face aimed at
-and the shutter half-pressed at `AURORA_DEMO_SNAPSHOT_FRAME`, `shoot` the
-same then released two frames later (the photo saved to disk; with `timer`
-the log gives `viewfinder: self-timer, 2 s`, then `viewfinder: shutter` two
-seconds after the lock, and the countdown shows at the top), `group` the
-same focus then, 40 frames later, the other avatars in view within 25 m
-added to it as Shift + clicks would (the log gives `viewfinder demo: <n>
-avatar(s) added to the focus` and `viewfinder: group focus, <n> subject(s),
-lens at <m>`; capture at frame 800 with `AURORA_FPS_LIMIT=60`: a green box
-on every head, the zone from the nearest face to the farthest under the
-first one and on the scale, every face sharp and the background blurred at
-f/1.8). With
-`viewfinder-focus` the log gives `viewfinder: focus asked at <m>` then,
-about 0.36 s later, `viewfinder: locked at <m>`: capture at frame 760 with
-`AURORA_FPS_LIMIT=60` to see the green box on the head, the avatar's name
-over it and the distance under it,
-the zone kept sharp on the scale and the beep's moment; the hunt is
-between frames 702 and 722. The other scenarios below keep the photo
-panel for the run.
-`open` shows the photo window at frame 600;
+and the "World frozen" badge goes), `open-qualitywarn` the warning a first
+"Photo quality" shows (Cancel leaves it off, "Enable anyway" turns it on and
+is remembered: the log gives `photo quality: warning accepted`).
 `full` the full-frame view, `full-4x5` (or `full-16x9`, `full-9x16`…) with
 those proportions, to see the mask and the guide; `save:<W>x<H>[:png|jpg|bmp][:<folder>]`
 also takes a photo of that size at `AURORA_DEMO_SNAPSHOT_FRAME` and saves
@@ -1018,7 +909,7 @@ more tiles than the photo divided by it: 15 tiles of 640 x 600 for
 3200 x 1800 with `AURORA_DEMO_SNAPSHOT_TILE=1024`. The bloom widens the band
 to 346 pixels, the depth of field to its largest blur and 66 pixels, and the
 contact shadows to their rays and 3 pixels (60 pixels times the photo's
-height over the viewfinder's, at most 480), at
+height over the view's, at most 480), at
 most a quarter of the forced side: with `AURORA_BLOOM=1`, compare a
 7680 x 4320 photo in one pass with the same in 6 tiles
 (`AURORA_DEMO_SNAPSHOT_TILE=4096`). The glow keeps its halo in every tile
@@ -1095,8 +986,7 @@ for the video memory, about <x> MB beyond the user's settings (…)`, a
 with the figures it stopped on: the default climbs from the user's own
 settings (step 7 of 7) to 6, `quality-tight:2000` from 3 to 1 (MSAA 2x,
 then 4x). Only then does the panel show "Photo quality capped to keep
-video memory headroom" under the Resolution section (the viewfinder says it once at
-the top). A photo taken while it climbs waits for it (`photo quality:
+video memory headroom" under the Resolution section. A photo taken while it climbs waits for it (`photo quality:
 waiting for <n> textures, the boost climbing`, at most 20 s): with
 `save-quality:1920x1080`, `AURORA_VRAM_BUDGET_MB=3400` and
 `AURORA_DEMO_SNAPSHOT_FRAME=640`, the photo is taken at MSAA 4x after
@@ -1110,50 +1000,12 @@ the whole boost comes on at once, as with `quality`.
 the clouds still and the worn lights off (the log gives `photo light:
 PhotoChoice { … time: Some(3) … }`); the saved `time_of_day` and
 `exposure` stay the user's.
-`windlight` opens the viewfinder with its light panel (the dock's sun
-button, the only place of the photo's light) and the library's
+`windlight` opens the window with, in its Light section, the library's
 "Coastal Sunset" sky, "Murky Water" and the sun turned low in the east
 (azimuth 80°, elevation 12°), for the photo only: the lists show them, the
 environment window keeps the user's own. `windlight-keep` then presses
 "Keep this light" (frame 900, the log gives `photo light kept as the local
 environment`) and leaves the photo mode (960): the scene keeps that light.
-`classic` shows Firestorm's floater instead of the panel for this run
-(Preferences › Aurora › Photo window, not saved): a floating window in the
-middle, Refresh and the controls on the left, the preview on the right.
-
-`AURORA_DEMO_PHOTO_ROLL=<n>[:quick][:delete][:send][:upload][:item][:mail][:apply][:applied][:moved][:toolbar][:apart]`: from
-`AURORA_DEMO_SNAPSHOT_FRAME` (700 by default) the photo mode takes `n` real
-photos (12 at most), 20 frames apart, saved to `demo-photo-reel` in the
-cache folder (never the Pictures folder), the focal length going through
-35, 50, 24 and 85 mm so that they differ; the photo mode's look follows
-`AURORA_DEMO_SNAPSHOT` (`viewfinder`, or `open` for the panel). In the
-viewfinder each photo shows its card (its picture alone, on a tile of the
-dock like the tray's photos) centred over the lens and aperture controls for
-2 s, then flies in an arc to the reel's tray, bottom left: the stack of
-the photos shuffled as loose prints, the newest on top, a badge counting
-them. The pile gives a small bounce and a soft glow when a photo lands, or
-when a new photo cuts the last one's card or flight short, as these photos in
-quick succession do. `apart` takes them 600 frames apart instead: each pile
-pulses only when its photo lands. `moved` puts the
-tray at the middle of the screen (as if dragged there): the photos fly to
-it there. In the panel the row under the shutter shows the stack and the
-older photos. `quick` then opens the quick view on the newest (the world
-darkened in its own colours, the full photo in a frame, each button on its
-own under it, the filmstrip with the newest on the right); `delete` adds the
-deletion's confirmation ("reel-<n>.png goes to the Recycle Bin."); `send`
-sends the newest again to the inventory at once: the price's confirmation
-shows over the quick view (its price from the photo's own size), and Upload
-sends it, the view neither frozen nor left; `upload` confirms that price at once: the photo is uploaded, its
-thumbnail in the strip gets a green check and Apply to profile takes the
-Upload button's place (Apply only shows for an uploaded photo); `item` then
-presses Show in inventory: the quick view and photo mode close and the
-inventory shows the photo; `mail` opens the e-mail's form
-over the quick view (Send waits for a valid recipient); `apply` uploads it, then
-asks to make it our profile picture over the quick view; `applied` accepts:
-photo mode closes and our profile opens on its main tab with the picture. `toolbar` puts the Photo roll button on
-the right toolbar (dimmed, "No photos this session yet", until the first
-photo), then closes photo mode and opens the quick view with it (the button
-lit). The log gives `photo reel demo: <n> photos in the reel`.
 
 `AURORA_DEMO_SNAPSHOT_360`: the photo window (the toolbar's `360capture`
 opens it too) is opened in its 360° format at frame 600 and its shutter is
@@ -1169,119 +1021,13 @@ picks the quality level (`preview` 128 px faces by default, `medium` 512,
 takes the inventory's panorama instead (2048 x 1024, the price accepted as
 `AURORA_DEMO_SNAPSHOT` does; there is no grid, so the log tells of the
 upload and `inventory_360.jpg` in the folder is the picture that was encoded,
-rolled to the heading); `panel` or `classic` picks the photo window's style
-(the viewfinder otherwise, whose drawer shows the panorama). Look at the
+rolled to the heading). Look at the
 JPEG: the six faces must join without a seam (the horizon is a straight line
 at mid height), the zenith and the nadir are stretched across the top and
 bottom rows without a hole, north (+Y) is at the centre column and east at
 three quarters. The log also gives the interest list mode asked of the
 regions (`interest list mode 360`, then `default` when the format is left),
 which the demo has no simulator to send to.
-
-`AURORA_DEMO_ISOLATE` (with `AURORA_DEMO_SNAPSHOT`, which opens the photo
-mode): at frame 640 `own` shows our avatar alone (My avatar), the sky,
-terrain and water left out: the window shows a checkerboard around it, and
-a photo saved then (`save:<W>x<H>:png:<folder>`) is an RGBA PNG, empty
-around the avatar, its edges and the blended faces partly transparent
-(`AURORA_DEMO_CLASSIC=1` with `AURORA_DEMO_HAIR_CARDS=24,layered` gives
-strands to look at). `-opaque` keeps the sky and the ground. `pick`
-chooses in the scene instead (My choice): the pointer at the middle of the
-window, 70 % down (our avatar in the viewfinder), from frame 640, its name
-beside it, a click there at 650 (outlined from then on), and the choosing
-stopped at 680, unless `-keep`: the log gives `photo isolation: <id>
-chosen` and `isolation demo: choosing stopped, 1 chosen`. `-panel` opens
-the viewfinder's isolation panel. Use `AURORA_FPS_LIMIT=60`
-and capture from frame 700 (`AURORA_AA=3` and `6` for the two edge paths,
-MSAA and SMAA). `-back` returns to the entire scene at frame 1500: with
-`AURORA_DEMO_STREAM=3000,3000`, `AURORA_VRAM_BUDGET_MB=2048` and
-`AURORA_PROFILE=1`, the `memory summary` lines show that the textures of
-what the isolation leaves out are only lowered as out of view under memory
-pressure (`texture_mb` about 110 while isolated, not down to a few MB), so
-the entire scene does not reload all at once on its return (#1374). With
-`AURORA_CPU_CULL=1`, `own` and `pick` show the checkerboard all around the
-avatar, without a black ground; built with `--profile debugging`, a table of
-the occlusion that does not match the draws stops the viewer at the first
-frame without a background.
-
-`AURORA_DEMO_PHOTO_GAZE` (with `AURORA_DEMO_SNAPSHOT=open` or
-`viewfinder`, which opens the photo window at frame 600): at frame 610 the
-camera stands 3 m from our avatar, 70° to its left, at the height of its
-head. `look` turns "Look at camera" on: the head and eyes turn to the lens
-(capture at frame 700); `look:50` sets "Look intensity" to 50 % (the head
-turns halfway, the eyes do the rest: a three-quarter turn), `look:0` to a
-side glance (the head stays, the eyes look at the lens). `others`: at
-frame 400 the poser's crowd of five residents stands in front of our avatar;
-at 600 every avatar nearby that is not muted is asked to allow posing and
-accepts (the poser's consent fixture); at 610 "Others look at camera" turns on, "Look at
-camera" stays off, and the camera stands 3 m from the nearest of them, 70°
-to its left: its head and eyes turn to the lens (capture at frame 700), and
-the log gives `photo gaze demo: others, <n> allowed of <m> nearby`. `turn` presses "Turn to camera" at frame 660: the
-body turns to face the camera, which stays where it was; the log gives
-`photo: turn to the camera, to <n>°` (capture at frames 650 and 760).
-`orbit` turns "Look at camera" on and the camera goes round the avatar, a
-turn every 12 s: the head follows it as far as it can turn, then gives up
-behind the avatar.
-
-`AURORA_DEMO_PHOTO_LOOK` (with `AURORA_DEMO_SNAPSHOT`, which opens the photo
-mode): at frame 600 the photo takes those looks, stacked in the order
-given with `+` (`Sepia+aurora:fine-grain`), the last one chosen: each a
-Legacy Viewer filter by
-its file's name (`Sepia`, `Toycamera`, `Lightleak`, `Miniature`,
-`Posterize`…, see `crates/aurora-render/src/looks/legacy/`), one of Aurora's
-looks as `aurora:<id>` (`aurora:instant`, `aurora:vhs`, `aurora:haze`…, see
-`crates/aurora-render/src/looks/aurora/`), a table of the library as
-`lut:<file>`, `lut:demo` (a warm table, "Demo warm", written into the
-demo's library), or a creator's table built into the viewer as
-`pack:<pack>/<name>` (`pack:czar-fenris/Film look`, see
-`assets/photo-luts/README.md`); the chosen one at 100 % or the percentage given, its
-settings set with `set=<v>,<v>,…` (an Aurora look's values in the order of
-its sliders, `aurora:glitch:set=0.03,0.02,42`); the log gives `photo look
-demo: <look> at <n> %` for each. `compare` puts the before / after line in
-the middle of the viewfinder's frame (the scene as it is on its left,
-"Before" and "After" over it); `panel` opens the viewfinder's filter panel
-on the filter's tab (`tab=legacy|aurora|luts` for another), or scrolls the
-photo window to its Filter section; `search=<text>` types a search in the
-panel (`search=grain` lists Fine grain, Silver black and white and Night
-vision). The depth looks (`aurora:haze`, `aurora:miniature-3d`,
-`aurora:subject`) take the viewfinder's focus: with `viewfinder-mf` the
-focus is at 3.3 m. Without the variable, the photo scenarios start with no
-filter. With `viewfinder`, the whole frame shows the filter live; with
-`open` or `classic`, the view and the preview do; with `save:…`, the file
-is drawn with it (`Posterize` with `AURORA_DEMO_SNAPSHOT_TILE=1024`: the 15
-tiles share the histogram curves, no seam along their borders). Capture
-from frame 700. The panel's states: `open` opens every card to its
-settings, `menu` shows the last card's ⋯ actions, `replace` turns Replace
-on (the last card chosen, outlined), `folded` folds the effects catalogue,
-`favorites` stars the stack's looks and shows the ★ list.
-The catalogue's tiles show their pictures from about frame 640 (a still of
-the photo's frame, then one look a frame); dragging, the place numbers and
-the drop on the catalogue are tested by hand. The stack holds 8 looks at
-most: a longer list keeps its first 8.
-
-`AURORA_DEMO_WORLD_LOOK` (no photo window needed): at frame 600 the world
-filters (Preferences › Graphics › Image) are switched on with those looks
-stacked in the order given with `+`, the ids of `AURORA_DEMO_PHOTO_LOOK`
-(`pack:czar-fenris/Noir`, `aurora:vhs`, `Sepia`…), the last one
-chosen; `window` opens the World filters window on that look's tab. The whole 3D
-view takes them, the interface does not; with `AURORA_DEMO_SNAPSHOT` too,
-the photo window's own looks replace them while it is open. Not saved to
-the settings. The log gives `world look demo: <looks> (window <bool>)`.
-Capture from frame 620.
-
-`AURORA_DEMO_CAMERA_PRESETS` (with `AURORA_DEMO_SNAPSHOT=viewfinder`, steps
-joined by `-`): the presets panel opens at frame 600. `save` saves three
-presets at 610: "Close up" (on the avatar, the position only), "Plaza" (the
-place, the lens and the light) and "Bench" (the object nearest the avatar,
-every part); the log gives `camera preset saved: …` with the parts kept and
-the camera's position. `apply` turns the camera away at 620 and applies
-"Plaza" at 660: the log gives the camera at 700 at the position it was saved
-at, and a capture from frame 720 shows the first view again (capture at 640
-for the view turned away). `object` applies "Bench" instead. `pick` chooses
-the anchor object in the scene: the panel on Object, the pointer at the
-middle of the window, 70 % down, from 630 and a click there at 640 (the log
-gives `camera preset: anchor object <id>`); capture at 636 for the choosing
-button lit. The presets are saved in the demo profile's settings, like the
-Controls window's.
 
 `AURORA_DEMO_CONTROLS` opens the Controls window at frame 600: `camera` on
 its Camera tab (joysticks, zoom, the four views, object view, mouselook,
@@ -1584,8 +1330,8 @@ when unfocused") is ignored during a screenshot.
   shortcut's key label or moving the camera. AltGr + mouse drag keeps its
   orbit and pan; AltGr alone in mouselook must not free the cursor.
   AltGr + F9 still runs its shortcut with a text field focused. In the
-  build tools and photo viewfinder, a shortcut on AltGr + G must not also
-  trigger plain G (snap / guide). Releasing a key first pressed without
+  build tools, a shortcut on AltGr + G must not also trigger plain G
+  (snap). Releasing a key first pressed without
   AltGr must always release it, even if AltGr was held in the meantime.
 
 - **`AURORA_DEMO_CAMERA=alt,x,y|altgr,x,y|pan,x,y|zoom,x,y|crouch-alt,x,y|crouch-pan,x,y|crouch-zoom,x,y|close,x,y[,n]|swing,x,y[,n[,dx,dy]]|drift,x,y[,n[,speed[,last]]]|zoom-resident|zoom-unloaded|tag|ml|ml-floor|ml-alt|ml-zoom|ml-zoom-alt|wheel|wheel-chat|fly|sit|sit-side|sit-ml|sit-ml-reclined|sit-stay|scripted|scripted-sit|scripted-sit-stay|head-follow|pelvis-follow|hand-follow`**:
@@ -2718,12 +2464,7 @@ texture instead of alpha 0, as a slapper's mesh does: the press must touch
 it too. Add `-held` to a `worn-*` mode to hold the touch and slide the
 cursor over the attachment from 710 to 760, released at 761 (capture at 840): every `demo touch / grab update` line must give a new
 `st` (none repeats the `touch_start` one), which a script reading the touch
-position sees. `photo-touch[-ctrl]` and `photo-hud[-ctrl]` open the photo viewfinder:
-Ctrl + left click touches the scripted cube or the HUD without moving the AF
-point, then releases the touch even if Ctrl is released before the GPU pick
-returns. The plain cube click moves the AF point instead; a visible HUD also
-keeps its plain click. `demo photo press` logs restored keyboard modifiers;
-`demo photo interaction` logs the AF point, dialog and released button.
+position sees.
 `avatar-keep-camera` starts from an off-centre side view and enables
 Preferences › Camera › Behavior › “Click my avatar: keep camera” for the run:
 a plain body click must preserve position and lens (no snap behind) and aim
@@ -4841,7 +4582,7 @@ both open states and the selection count. Capture at frame 620.
   (or `0`) none. A post process (`sun_shafts.rs`): the sky around the sun
   (the moon at night) streaked from it across the image, cut by what
   stands in front; nothing behind the camera, fading as the light leaves
-  the view's axis and as it sets; none in debug views, cut-out photos and
+  the view's axis and as it sets; none in debug views and
   photos drawn in tiles. Compare `AURORA_DEMO_FOG=sunset AURORA_FOG=off
   AURORA_SUN_RAYS=0.7` (dark streaks behind the posts and the torus in the
   low sun's light, the ground beside them as without) against
@@ -5341,12 +5082,6 @@ both open states and the selection count. Capture at frame 620.
   no hole in a wall, far houses thinning out with the distance, and the
   demo's own objects giving way to their light copies past the draw distance
   after about 15 s, with nothing missing and nothing twice.
-  With `cliff`, what is near can still be pointed at although the sphere
-  around the rock holds it (#7170): `30:flat:350w:4:cliff` with
-  `AURORA_DEMO_CAM=1` (the camera stays behind the avatar),
-  `AURORA_DEMO_SNAPSHOT=viewfinder-focus` and
-  `AURORA_DEMO_SNAPSHOT_FRAME=1100`, the log gives `viewfinder: focus asked
-  at 3.0 m` or so, not `1000.00 m`.
   Capture from `AURORA_CAPTURE_FRAMES=1000` (the map answers one block
   a second; `AURORA_DEMO_UI_FEATURE=off` hides the interface).
 - **`AURORA_DEMO_CLOUDS=fair|broken|stratocumulus|overcast`**: turns on
@@ -5489,7 +5224,7 @@ both open states and the selection count. Capture at frame 620.
   line cut to the list's width.
   `search-back`: "zzz" typed (2510) then erased (2520): the whole list is
   back at its full height, without a scroll bar.
-  `photo-list`, with `AURORA_DEMO_SNAPSHOT=viewfinder-light`: adds forty
+  `photo-list`, with `AURORA_DEMO_SNAPSHOT=windlight`: adds forty
   sky inventory copies and opens the photo's sky list at frame 900. Keep
   it open, scroll, search and clear the search: its width must stay stable,
   also with `AURORA_TEXT_SIZE=1.5` or `2` (#3421).
@@ -8101,8 +7836,7 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 - **`AURORA_DEMO_PHOTOTOOLS=env|light|dof|general[:photo]`**: opens Phototools
   at the first frame, as the toolbar's button does, on the Environment tab
   (`env`, also the default), Light, Depth of field & glow (`dof`) or General;
-  with `:photo` the photo window opens too (the viewfinder, Aurora's default
-  style, with Phototools over it). Environment, as sections that fold:
+  with `:photo` the photo window opens too. Environment, as sections that fold:
   Environment settings (the Sky, Water and Day/Night lists, Personal
   lighting, Pause clouds, the same switch as the photo window's), Quick
   environments (four times of day, the shared environment), Environment
@@ -8122,8 +7856,7 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
   the sky, water, day and time of day, Pause clouds) change the photo: try the aperture and
   the shadow quality, then close the photo window and look at Preferences,
   which kept its own values. The shadow and occlusion rows are greyed while a
-  photo is being made. In the viewfinder the View angle row is greyed (the
-  viewfinder owns it and puts yours back when it closes). With the depth of
+  photo is being made. With the depth of
   field on and Preferences › Graphics › Depth of field › "Show focus point"
   on, a small yellow triad (red when the focus is locked) marks the focus
   point, over everything and never in a photo.

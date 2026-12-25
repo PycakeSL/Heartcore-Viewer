@@ -343,7 +343,7 @@ impl Scene {
             // (with both on, every light is kept: no walk up its links)
             // (the 360° snapshot's "Hide all avatars" also turns the worn
             // lights off, LLFloater360Capture's sRenderAttachedLights)
-            let photo_attached = self.attached_lights && !world.photo_isolation.hide_avatars;
+            let photo_attached = self.attached_lights && !world.hide_avatars;
             let filtered = !photo_attached || !view.others_attached_lights;
             if filtered && !light_visible(worn(world, o), world.agent_id, photo_attached, view.others_attached_lights) {
                 continue;
