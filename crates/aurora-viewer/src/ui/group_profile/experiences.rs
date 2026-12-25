@@ -90,19 +90,19 @@ fn muted(ui: &mut egui::Ui, p: &Palette, text: &str) {
     ui.label(egui::RichText::new(text).size(12.5).color(p.muted));
 }
 
-/// The experience's picture: the accent from teal to indigo, a flask.
+/// The experience's picture: the brand gradient, a flask.
 fn picture(ui: &egui::Ui, p: &Palette, rect: Rect) {
     let painter = ui.painter();
     // a rounded square of the theme's radius, then the gradient inside it
-    painter.rect_filled(rect, ui.visuals().window_corner_radius, p.teal);
+    painter.rect_filled(rect, ui.visuals().window_corner_radius, p.brand);
     let inner = rect.shrink(1.0);
     let v = |pos: Pos2, color| Vertex { pos, uv: WHITE_UV, color };
-    let mid = p.teal.lerp_to_gamma(p.indigo, 0.5);
+    let mid = p.brand_at(0.5);
     let mut m = Mesh::default();
     m.vertices.extend([
-        v(inner.left_top(), p.teal),
+        v(inner.left_top(), p.brand),
         v(inner.right_top(), mid),
-        v(inner.right_bottom(), p.indigo),
+        v(inner.right_bottom(), p.brand_dark),
         v(inner.left_bottom(), mid),
     ]);
     m.add_triangle(0, 1, 2);

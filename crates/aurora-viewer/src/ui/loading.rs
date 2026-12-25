@@ -247,14 +247,14 @@ fn progress_fill(r: Rect, fraction: Option<f32>, t: f32) -> Rect {
     }
 }
 
-/// The lit part of the banner's progress line: the brand gradient, a small
-/// aurora rising from it (waving, taller toward the head), a sheen that
+/// The lit part of the banner's progress line: the brand gradient, black
+/// where it starts and red at its head, a small curtain of light rising from it (waving, taller toward the head), a sheen that
 /// travels along it and a bright core at its head.
 fn progress_light(painter: &egui::Painter, p: &Palette, fill: Rect, k: f32, t: f32, alpha: f32) {
     let a = alpha.clamp(0.0, 1.0);
-    gradient_rect(painter, fill, p.violet.gamma_multiply(a), p.teal.gamma_multiply(a), true);
+    gradient_rect(painter, fill, p.brand_dark.gamma_multiply(a), p.brand.gamma_multiply(a), true);
 
-    // aurora curtain: a strip of quads above the line, opaque-ish at its
+    // the curtain: a strip of quads above the line, opaque-ish at its
     // foot and transparent at its waving top
     const SEGMENTS: usize = 64;
     let mut curtain = Mesh::default();
@@ -266,7 +266,7 @@ fn progress_light(painter: &egui::Painter, p: &Palette, fill: Rect, k: f32, t: f
         // rises toward the head, then falls into its halo instead of ending on an edge
         let toward_head = u.powf(1.6) * (1.0 - ((u - 0.9) / 0.1).clamp(0.0, 1.0).powi(2));
         let height = k * (8.0 + 44.0 * toward_head) * wave;
-        let color = p.violet.lerp_to_gamma(p.teal, u);
+        let color = p.brand_at(1.0 - u);
         let foot = color.gamma_multiply(a * (0.10 + 0.34 * toward_head));
         let v = |pos: Pos2, color: Color32| Vertex { pos, uv: WHITE_UV, color };
         curtain.vertices.push(v(Pos2::new(x, fill.top()), foot));
@@ -294,7 +294,7 @@ fn progress_light(painter: &egui::Painter, p: &Palette, fill: Rect, k: f32, t: f
     // head: a soft halo breathing around a bright core
     let head = Pos2::new(fill.right(), fill.center().y);
     let breathe = 0.8 + 0.2 * (t * 3.1).sin();
-    super::aurora_bg::radial_glow(painter, head, 30.0 * k, p.teal, 0.5 * breathe * a);
+    super::aurora_bg::radial_glow(painter, head, 30.0 * k, p.brand, 0.5 * breathe * a);
     super::aurora_bg::radial_glow(painter, head, 9.0 * k, p.ink, 0.95 * a);
 }
 
@@ -367,13 +367,16 @@ fn banner(
     let k = (screen.height() / 900.0).clamp(0.7, 1.5);
     let margin = 48.0 * k;
     let radius = ctx.global_style().visuals.window_corner_radius;
-    let navy = |opacity: f32| Color32::from_rgba_unmultiplied(p.navy.r(), p.navy.g(), p.navy.b(), (255.0 * opacity * a) as u8);
+    let veil = |opacity: f32| {
+        let c = p.brand_dark;
+        Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), (255.0 * opacity * a) as u8)
+    };
 
     // veils: the bottom one carries the text, a light one keeps the brand readable
     let low = Rect::from_min_max(Pos2::new(screen.left(), screen.top() + screen.height() * 0.42), screen.max);
-    gradient_rect(painter, low, navy(0.0), navy(0.9), false);
+    gradient_rect(painter, low, veil(0.0), veil(0.9), false);
     let high = Rect::from_min_max(screen.min, Pos2::new(screen.right(), screen.top() + screen.height() * 0.2));
-    gradient_rect(painter, high, navy(0.45), navy(0.0), false);
+    gradient_rect(painter, high, veil(0.45), veil(0.0), false);
 
     // brand, top left
     let brand = Pos2::new(screen.left() + margin, screen.top() + margin * 0.85);
@@ -382,7 +385,7 @@ fn banner(
         let size = 40.0 * k;
         let rect = Rect::from_min_size(Pos2::new(brand.x, brand.y - size / 2.0), Vec2::splat(size));
         let breathe = 0.85 + 0.15 * (t * 1.4).sin();
-        super::aurora_bg::radial_glow(painter, rect.center(), size * 1.1, p.violet, 0.4 * breathe * a);
+        super::aurora_bg::radial_glow(painter, rect.center(), size * 1.1, p.brand, 0.4 * breathe * a);
         painter.image(
             l.id(),
             rect,
@@ -402,7 +405,7 @@ fn banner(
     // progress: a line of light along the bottom edge
     let line_height = (3.0 * k).max(2.0);
     let track = Rect::from_min_max(Pos2::new(screen.left(), screen.bottom() - line_height), screen.max);
-    painter.rect_filled(track, 0.0, navy(0.55));
+    painter.rect_filled(track, 0.0, veil(0.55));
     let fill = progress_fill(track, fraction, t);
     if fill.width() >= 1.0 {
         progress_light(&painter.with_clip_rect(screen), p, fill, k, t, a);

@@ -235,7 +235,7 @@ fn open(mtm: MainThreadMarker, screen: Option<Retained<NSScreen>>) -> Option<(Re
     let layer = CALayer::new();
     layer.setFrame(CGRect::new(CGPoint::new(0.0, 0.0), frame.size));
     layer.setContentsScale(scale);
-    layer.setBackgroundColor(Some(&color(theme.palette().navy)));
+    layer.setBackgroundColor(Some(&color(theme.palette().brand_dark)));
     layer.setCornerRadius(CGFloat::from(theme.window_radius));
     layer.setMasksToBounds(true);
     let host = CALayer::new();
@@ -385,7 +385,7 @@ mod tests {
             card.draw(input(Duration::ZERO, scale), size);
             let pixels = card.pixels();
             assert_eq!(pixels.len(), size[0] * size[1]);
-            // the brand line along the top, from violet to teal, and the
+            // the brand line along the top, from red to black, and the
             // title's ink as far down at every scale
             let p = crate::theme::Theme::default().palette();
             let near = |pixel: u32, c: egui::Color32| {
@@ -396,8 +396,8 @@ mod tests {
             };
             // the middle of the second point down, under the border's
             let line = (1.5 * scale) as usize * size[0];
-            assert!(near(pixels[line + 8], p.violet), "{:06x}", pixels[line + 8]);
-            assert!(near(pixels[line + size[0] - 8], p.teal), "{:06x}", pixels[line + size[0] - 8]);
+            assert!(near(pixels[line + 8], p.brand), "{:06x}", pixels[line + 8]);
+            assert!(near(pixels[line + size[0] - 8], p.brand_dark), "{:06x}", pixels[line + size[0] - 8]);
             let title = |row: usize| pixels[row * size[0]..(row + 1) * size[0]].iter().any(|&pixel| near(pixel, p.ink));
             let rows: Vec<usize> = (0..size[1]).filter(|&row| title(row)).collect();
             let (first, last) = (rows[0] as f64 / scale, rows[rows.len() - 1] as f64 / scale);

@@ -84,26 +84,17 @@ fn write_all(s: &mut Settings, look: Look) {
     s.synchronize_animations = aurora;
 }
 
-/// The aurora gradient at `t` (0 at its start, 1 at its end): the brand's
-/// green, turquoise, indigo, violet and rose, taken from the palette.
-pub(crate) fn aurora_color(p: &Palette, t: f32) -> Color32 {
-    let stops = [p.success, p.teal, p.indigo_light, p.violet_light, p.rose];
-    let x = t.clamp(0.0, 1.0) * (stops.len() - 1) as f32;
-    let i = (x.floor() as usize).min(stops.len() - 2);
-    stops[i].lerp_to_gamma(stops[i + 1], x - i as f32)
-}
-
 fn vertex(pos: Pos2, color: Color32) -> Vertex {
     Vertex { pos, uv: WHITE_UV, color }
 }
 
-/// A strip of the aurora gradient, from its top to its bottom.
-fn aurora_strip(p: &Palette, r: Rect) -> Shape {
+/// A strip of the brand gradient, from its red at the top to its black.
+fn brand_strip(p: &Palette, r: Rect) -> Shape {
     const STEPS: usize = 16;
     let mut m = Mesh::default();
     for i in 0..=STEPS {
         let t = i as f32 / STEPS as f32;
-        let c = aurora_color(p, t);
+        let c = p.brand_at(t);
         let y = r.top() + r.height() * t;
         m.vertices.push(vertex(Pos2::new(r.left(), y), c));
         m.vertices.push(vertex(Pos2::new(r.right(), y), c));
@@ -116,20 +107,8 @@ fn aurora_strip(p: &Palette, r: Rect) -> Shape {
     Shape::mesh(m)
 }
 
-/// `text` in the aurora gradient, one letter after the other: the mark of
-/// what is Aurora's own (this page's entry).
-pub(crate) fn aurora_text(p: &Palette, text: &str, font: FontId) -> egui::text::LayoutJob {
-    let count = text.chars().count().max(2) as f32 - 1.0;
-    let mut job = egui::text::LayoutJob::default();
-    for (i, ch) in text.chars().enumerate() {
-        let color = aurora_color(p, i as f32 / count);
-        job.append(&ch.to_string(), 0.0, egui::TextFormat::simple(font.clone(), color));
-    }
-    job
-}
-
 /// The entry of the page in the sidebar: the neighbours' entry, with the
-/// aurora gradient in its edge mark and its name.
+/// brand gradient in its edge mark.
 pub fn nav_entry(ui: &mut egui::Ui, p: &Palette, label: &str, icon: &str, selected: bool) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), Sense::click());
     let radius = ui.visuals().widgets.inactive.corner_radius;
@@ -141,7 +120,7 @@ pub fn nav_entry(ui: &mut egui::Ui, p: &Palette, label: &str, icon: &str, select
         p.raised.gamma_multiply(0.3)
     };
     ui.painter().rect_filled(rect, radius, face);
-    ui.painter().add(aurora_strip(
+    ui.painter().add(brand_strip(
         p,
         Rect::from_min_max(rect.left_top(), Pos2::new(rect.left() + 3.0, rect.bottom())),
     ));
@@ -153,9 +132,8 @@ pub fn nav_entry(ui: &mut egui::Ui, p: &Palette, label: &str, icon: &str, select
             p.teal,
         );
     }
-    // the name in the gradient, one letter after the other
     let font = FontId::new(12.0, crate::ui::fonts::semibold(ui.ctx()));
-    let galley = ui.painter().layout_job(aurora_text(p, label, font));
+    let galley = ui.painter().layout_no_wrap(label.to_owned(), font, p.ink);
     ui.painter()
         .galley(rect.left_center() + Vec2::new(34.0, -galley.size().y / 2.0), galley, p.ink);
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, label));
@@ -671,13 +649,5 @@ mod tests {
         assert_eq!(back.notifications_style, NotificationsStyle::Legacy);
         let old: Settings = serde_json::from_str("{}").expect("empty settings");
         assert_eq!(old.notifications_style, NotificationsStyle::Aurora);
-    }
-
-    #[test]
-    fn the_aurora_gradient_runs_from_green_to_rose() {
-        let p = crate::theme::Theme::default().palette();
-        assert_eq!(aurora_color(&p, 0.0), p.success);
-        assert_eq!(aurora_color(&p, 1.0), p.rose);
-        assert_eq!(aurora_color(&p, 0.5), p.indigo_light);
     }
 }

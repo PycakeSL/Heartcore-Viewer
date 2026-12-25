@@ -1241,7 +1241,7 @@ pub(crate) fn strip(r: egui::Rect, stops: &[(f32, Color32)]) -> egui::Shape {
 
 /// Card of the login screen: a pane of frosted glass. Under the tint of the
 /// in-world windows it shows the sky behind it out of focus
-/// (`aurora_bg::frosted`) and two lights of the aurora, which also spill
+/// (`aurora_bg::frosted`) and two lights of its red, which also spill
 /// around the card; its top edge catches the light, and the card the screen
 /// is for (`accent`) wears the brand line. An opaque skin (panel_alpha =
 /// 255) keeps its plain surface.
@@ -1293,13 +1293,13 @@ fn glass_card<R>(
             super::aurora_bg::radial_glow_shape(
                 outer.left_top() + Vec2::new(outer.width() * 0.18, outer.height() * 0.12),
                 outer.width() * 0.95,
-                p.violet,
+                p.brand,
                 0.24 * strength,
             ),
             super::aurora_bg::radial_glow_shape(
                 outer.right_bottom() - Vec2::new(outer.width() * 0.12, outer.height() * 0.14),
                 outer.width() * 0.8,
-                p.teal,
+                p.brand,
                 0.13 * strength,
             ),
         ];
@@ -1319,7 +1319,7 @@ fn glass_card<R>(
         );
         let top = |height: f32| egui::Rect::from_min_size(rect.min, Vec2::new(rect.width(), height));
         if accent {
-            shapes.push(strip(top(2.0), &[(0.0, p.violet), (1.0, p.teal)]));
+            shapes.push(strip(top(2.0), &[(0.0, p.brand), (1.0, p.brand_dark)]));
         } else {
             let lit = p.ink.gamma_multiply(0.30);
             shapes.push(strip(
@@ -1385,7 +1385,7 @@ pub fn show(
                     let r = ui.add(egui::Image::new(l).fit_to_exact_size(Vec2::splat(logo_size))).rect;
                     // soft light behind the logo (additive)
                     let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::unique("halo")));
-                    super::aurora_bg::radial_glow(&painter, r.center(), 150.0, p.violet, 0.42);
+                    super::aurora_bg::radial_glow(&painter, r.center(), 150.0, p.brand, 0.42);
                 }
                 ui.add_space(2.0);
                 ui.label(RichText::new("Heartcore Viewer").size(34.0).strong().color(p.ink));

@@ -5107,7 +5107,7 @@ fn progress_track(ui: &mut egui::Ui, p: &Palette, shown: f32, width: f32, tint: 
             Some(color) => {
                 ui.painter().rect_filled(fill, TRACK_RADIUS, color);
             }
-            None => super::loading::gradient_rect(ui.painter(), fill, p.violet, p.teal, true),
+            None => super::loading::gradient_rect(ui.painter(), fill, p.brand_dark, p.brand, true),
         }
     }
 }

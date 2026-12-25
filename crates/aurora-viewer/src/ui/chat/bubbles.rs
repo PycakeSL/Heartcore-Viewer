@@ -17,7 +17,7 @@
 //! side, grouped by sender, the day between days and the notices of the
 //! viewer in a pill of their own.
 //!
-//! - Mine on the right, on the accent (violet to indigo), the others' on the
+//! - Mine on the right, on the brand gradient (red to black), the others' on the
 //!   left on `raised`; corners of the theme's buttons, the one under the
 //!   sender square on the last bubble of a group.
 //! - The sender's picture (and its status dot) and the time close a group,
@@ -35,6 +35,10 @@ use egui::{Color32, RichText};
 
 /// Side of the sender's picture, and the column it takes on the left.
 const PIC: f32 = 26.0;
+/// Where my bubbles start and end on the brand gradient: short of its black,
+/// so that the whole shape shows on the panel.
+const BUBBLE_FROM: f32 = 0.12;
+const BUBBLE_TO: f32 = 0.78;
 const PIC_GAP: f32 = 6.0;
 /// Share of the row a bubble may take.
 const MAX_SHARE: f32 = 0.78;
@@ -297,8 +301,8 @@ pub(super) fn draw(ui: &mut egui::Ui, env: &mut LineEnv, line: &crate::world::Ch
     let text = world.rlva_filter_text_in(line.wording(env.names), &text).into_owned();
     let visible = super::previews::text(env.previews.as_deref(), line, &text, max_bubble - 20.0);
     let text_color = match (own, tone) {
-        (true, None) => p.on_accent,
-        (true, Some(_)) => p.on_accent.gamma_multiply(0.75),
+        (true, None) => p.on_brand,
+        (true, Some(_)) => p.on_brand.gamma_multiply(0.75),
         (false, Some(t)) => t,
         // an object keeps the color of objects; a resident's text reads on
         // the bubble like any text of the interface
@@ -330,8 +334,7 @@ pub(super) fn draw(ui: &mut egui::Ui, env: &mut LineEnv, line: &crate::world::Ch
             // the width of the text, on the bubble's side of the row
             ui.set_max_width(width);
             if own {
-                // the theme's selection is the accent the bubble is on
-                super::select::colors(p.on_accent, p.violet);
+                super::select::colors(p.on_brand, p.brand);
             }
             ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
                 if !visible.is_empty() {
@@ -387,9 +390,12 @@ pub(super) fn draw(ui: &mut egui::Ui, env: &mut LineEnv, line: &crate::world::Ch
         }
         let shape = if own {
             let (from, to) = if logged {
-                (p.violet.gamma_multiply(0.55), p.indigo.gamma_multiply(0.55))
+                (
+                    p.brand_at(BUBBLE_FROM).gamma_multiply(0.55),
+                    p.brand_at(BUBBLE_TO).gamma_multiply(0.55),
+                )
             } else {
-                (p.violet, p.indigo)
+                (p.brand_at(BUBBLE_FROM), p.brand_at(BUBBLE_TO))
             };
             gradient_rect(ui.ctx(), rect, corners, from, to)
         } else {

@@ -160,7 +160,7 @@ fn vertical(r: Rect, top: Color32, bottom: Color32) -> Shape {
 
 /// The banner: the insignia blurred across it (a box blur of shifted
 /// copies, each drawn over the previous ones at 1/k so that the k copies
-/// average), or the aurora's glows while there is none, then darkening
+/// average), or two glows of the brand red while there is none, then darkening
 /// toward the identity below.
 pub(super) fn banner(ui: &egui::Ui, p: &Palette, rect: Rect, insignia: Option<&egui::TextureHandle>) {
     let radius = ui.visuals().window_corner_radius;
@@ -189,17 +189,17 @@ pub(super) fn banner(ui: &egui::Ui, p: &Palette, rect: Rect, insignia: Option<&e
             }
         }
         None => {
-            painter.rect_filled(rect, radius, p.navy.lerp_to_gamma(p.indigo, 0.25));
+            painter.rect_filled(rect, radius, p.brand_dark);
             let h = rect.height();
             painter.add(glow(
                 rect.left_top() + Vec2::new(rect.width() * 0.25, h * 0.6),
                 Vec2::new(rect.width() * 0.42, h * 1.8),
-                p.violet_light.gamma_multiply(0.95),
+                p.brand_at(0.25),
             ));
             painter.add(glow(
                 rect.left_top() + Vec2::new(rect.width() * 0.75, h * 0.3),
                 Vec2::new(rect.width() * 0.42, h * 1.8),
-                p.teal.gamma_multiply(0.85),
+                p.brand_at(0.55),
             ));
         }
     }
@@ -208,7 +208,7 @@ pub(super) fn banner(ui: &egui::Ui, p: &Palette, rect: Rect, insignia: Option<&e
 }
 
 /// The insignia over the banner's edge, framed in the window's color, or
-/// the group's initials on the accent while it has none.
+/// the group's initials on the brand gradient while it has none.
 pub(super) fn insignia(ui: &egui::Ui, p: &Palette, rect: Rect, picture: Option<&egui::TextureHandle>, name: &str) {
     let radius = ui.visuals().window_corner_radius;
     let painter = ui.painter();
@@ -222,9 +222,9 @@ pub(super) fn insignia(ui: &egui::Ui, p: &Palette, rect: Rect, picture: Option<&
                 .paint_at(ui, inner);
         }
         None => {
-            // the accent from the top left to the bottom right
+            // the gradient from the top left to the bottom right
             let mut m = Mesh::default();
-            let (a, b) = (p.violet_light, p.indigo);
+            let (a, b) = (p.brand, p.brand_dark);
             let mid = a.lerp_to_gamma(b, 0.5);
             m.vertices.extend([
                 vertex(inner.left_top(), a),
@@ -236,8 +236,8 @@ pub(super) fn insignia(ui: &egui::Ui, p: &Palette, rect: Rect, picture: Option<&
             m.add_triangle(0, 2, 3);
             painter.add(Shape::mesh(m));
             let font = FontId::new(34.0, crate::ui::fonts::semibold(ui.ctx()));
-            let galley = painter.layout_no_wrap(widgets::initials(name), font, p.on_accent);
-            widgets::paint_ink_centered(painter, galley, inner.center(), p.on_accent);
+            let galley = painter.layout_no_wrap(widgets::initials(name), font, p.on_brand);
+            widgets::paint_ink_centered(painter, galley, inner.center(), p.on_brand);
         }
     }
 }

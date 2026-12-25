@@ -589,15 +589,12 @@ pub fn show(
                                                 let corner = (f32::from(ui.visuals().window_corner_radius.nw) - border - line).max(0.0);
                                                 let shape = match account.last_place.as_ref().and_then(|place| form.places.get(place)) {
                                                     Some(texture) => cover::picture(area, corner, texture),
-                                                    None => {
-                                                        let accent = if index.is_multiple_of(2) { p.violet } else { p.teal };
-                                                        cover::gradient(
-                                                            area,
-                                                            corner,
-                                                            accent.gamma_multiply(0.40 + hover * 0.14),
-                                                            p.indigo.gamma_multiply(0.50),
-                                                        )
-                                                    }
+                                                    None => cover::gradient(
+                                                        area,
+                                                        corner,
+                                                        p.brand.gamma_multiply(0.62 + hover * 0.2),
+                                                        p.brand_dark.gamma_multiply(0.85),
+                                                    ),
                                                 };
                                                 painter.set(cover_slot, shape);
                                                 if ui.response().clicked()

@@ -78,6 +78,9 @@ pub fn palette() -> Palette {
             navy: hex("#000000"),
         },
         on_accent: hex("#000000"),
+        brand: hex("#FF7B8C"),
+        brand_dark: hex("#000000"),
+        on_brand: hex("#FFFFFF"),
         panel_alpha: 255,
         high_contrast: true,
     }

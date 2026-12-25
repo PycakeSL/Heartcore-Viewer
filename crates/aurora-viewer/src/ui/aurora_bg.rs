@@ -1,8 +1,8 @@
-//! Animated aurora background (login, loading screens without a last view):
-//! night sky gradient, twinkling stars, slowly moving aurora curtains in the
-//! brand colors (additive light) and mountain silhouettes on the horizon.
-//! Drawn with egui meshes: a few hundred vertices, no textures. In December
-//! it snows over it (`snow`).
+//! The background of the login and of the loading screens without a last
+//! view: the brand gradient over the whole sky, red at the top and black at
+//! the horizon, a few twinkling stars and mountain silhouettes. Drawn with
+//! egui meshes: a few hundred vertices, no textures. In December it snows
+//! over it (`snow`).
 
 pub mod snow;
 
@@ -53,8 +53,7 @@ pub fn paint(painter: &egui::Painter, p: &Palette, rect: Rect, t: f32, alpha: f3
 }
 
 /// The background as a frosted pane shows it: the same sky at the same
-/// moment, out of focus (no stars, the rays of the curtains melted together,
-/// their edges and the ridgelines feathered). The cards of the login screen
+/// moment, out of focus (no stars, the ridgelines feathered). The cards of the login screen
 /// draw it under their tint: the blur of the in-world windows only knows the
 /// 3D scene, and there is none behind them. The snow shows through too,
 /// blurred, where it falls outside; only the flakes that reach `visible` are
@@ -62,6 +61,12 @@ pub fn paint(painter: &egui::Painter, p: &Palette, rect: Rect, t: f32, alpha: f3
 pub fn frosted(p: &Palette, rect: Rect, visible: Rect, t: f32, snow: f32) -> Vec<Shape> {
     shapes(p, rect, visible, t, 1.0, true, snow)
 }
+
+/// Where the brand gradient starts at the top of the sky: under its full
+/// red, so that the logo and the texts read on it.
+const SKY_TOP: f32 = 0.42;
+/// How far down the sky it has reached black, a fraction of the height.
+const HORIZON: f32 = 0.78;
 
 /// Shared login glass: a softened sky under the skin's lighter panel tint.
 pub const LOGIN_TINT: f32 = 0.56;
@@ -91,17 +96,10 @@ fn shapes(p: &Palette, rect: Rect, visible: Rect, t: f32, alpha: f32, soft: bool
 
     // ---- sky
     let mut sky = Mesh::default();
-    let night = p.navy;
-    let deep = mix(p.navy, Color32::BLACK, 0.45);
-    let horizon = mix(p.navy, p.indigo, 0.22);
-    let mid = Rect::from_min_max(rect.min, Pos2::new(rect.right(), rect.top() + h * 0.55));
-    gradient(&mut sky, mid, fade(deep), fade(night));
-    gradient(
-        &mut sky,
-        Rect::from_min_max(mid.left_bottom(), rect.max),
-        fade(night),
-        fade(horizon),
-    );
+    let mid = Rect::from_min_max(rect.min, Pos2::new(rect.right(), rect.top() + h * HORIZON));
+    gradient(&mut sky, mid, fade(p.brand_at(SKY_TOP)), fade(p.brand_dark));
+    let ground = Rect::from_min_max(mid.left_bottom(), rect.max);
+    gradient(&mut sky, ground, fade(p.brand_dark), fade(p.brand_dark));
     out.push(Shape::mesh(sky));
 
     // ---- stars (upper sky), twinkling
@@ -111,79 +109,8 @@ fn shapes(p: &Palette, rect: Rect, visible: Rect, t: f32, alpha: f32, soft: bool
         let y = rect.top() + hash(i * 3 + 1).powf(1.6) * h * 0.72;
         let s = 0.5 + hash(i * 3 + 2) * 1.2;
         let tw = 0.55 + 0.45 * (t * (0.6 + hash(i + 977) * 1.8) + hash(i + 31) * std::f32::consts::TAU).sin();
-        let c = if i % 9 == 0 {
-            p.teal
-        } else if i % 7 == 0 {
-            p.violet_pale
-        } else {
-            Color32::WHITE
-        };
-        out.push(Shape::circle_filled(Pos2::new(x, y), s, glow(c, 0.55 * tw * a)));
+        out.push(Shape::circle_filled(Pos2::new(x, y), s, glow(p.on_brand, 0.45 * tw * a)));
     }
-
-    // ---- aurora curtains (additive)
-    let mut aur = Mesh::default();
-    let curtains: [(f32, f32, Color32, Color32, f32, f32); 4] = [
-        // base y, height, top color, bottom color, speed, phase
-        (0.30, 0.26, p.violet, p.teal, 0.050, 0.0),
-        (0.38, 0.20, p.indigo, p.violet, -0.035, 1.7),
-        (0.24, 0.16, p.teal, p.indigo, 0.028, 3.1),
-        (0.46, 0.14, p.violet_light, p.teal, -0.020, 4.6),
-    ];
-    const N: usize = 120;
-    for (k, (base, height, top_c, low_c, speed, phase)) in curtains.iter().enumerate() {
-        let start = aur.vertices.len() as u32;
-        for s in 0..=N {
-            let u = s as f32 / N as f32;
-            let x = rect.left() + u * w;
-            let wave = (u * 5.3 + t * speed * 6.0 + phase).sin() * 0.045
-                + (u * 11.7 - t * speed * 9.0 + phase * 2.0).sin() * 0.018
-                + (u * 2.1 + t * 0.03 + phase).sin() * 0.03;
-            let y = rect.top() + (base + wave) * h;
-            // vertical "rays": brightness varies along the curtain
-            let rays = if soft {
-                0.74
-            } else {
-                0.55 + 0.45 * ((u * 38.0 + t * 0.35 + phase * 3.0).sin() * 0.5 + 0.5).powf(1.5)
-            };
-            let ends = (u * std::f32::consts::PI).sin().powf(0.6); // dims at the edges
-            let breathe = 0.8 + 0.2 * (t * 0.25 + phase + u * 3.0).sin();
-            let strength = (0.34 - k as f32 * 0.05) * rays * ends * breathe * a;
-            let tint = mix(*top_c, *low_c, 0.5 + 0.5 * (u * 3.0 + phase + t * 0.05).sin());
-            let ht = height * h * (0.75 + 0.25 * (u * 7.0 + phase + t * 0.1).sin());
-            // out of focus, the lower edge spreads and loses its brightness
-            let (below, peak) = if soft { (0.11, 0.8) } else { (0.035, 1.0) };
-            // top (faint, tall), bright lower edge, quick fade below
-            aur.vertices.push(v(Pos2::new(x, y - ht), glow(tint, 0.0)));
-            aur.vertices.push(v(Pos2::new(x, y - ht * 0.35), glow(tint, strength * 0.55)));
-            aur.vertices.push(v(Pos2::new(x, y), glow(*low_c, strength * peak)));
-            aur.vertices.push(v(Pos2::new(x, y + h * below), glow(*low_c, 0.0)));
-        }
-        for s in 0..N as u32 {
-            let i = start + s * 4;
-            for r in 0..3 {
-                let (a0, a1, b0, b1) = (i + r, i + r + 1, i + 4 + r, i + 4 + r + 1);
-                aur.add_triangle(a0, b0, b1);
-                aur.add_triangle(a0, b1, a1);
-            }
-        }
-    }
-    out.push(Shape::mesh(aur));
-
-    // ---- horizon glow
-    let mut haze = Mesh::default();
-    let hz = Rect::from_min_max(
-        Pos2::new(rect.left(), rect.top() + h * 0.62),
-        Pos2::new(rect.right(), rect.top() + h * 0.86),
-    );
-    let i = haze.vertices.len() as u32;
-    haze.vertices.push(v(hz.left_top(), glow(p.violet, 0.0)));
-    haze.vertices.push(v(hz.right_top(), glow(p.violet, 0.0)));
-    haze.vertices.push(v(hz.right_bottom(), glow(p.violet, 0.10 * a)));
-    haze.vertices.push(v(hz.left_bottom(), glow(p.indigo, 0.10 * a)));
-    haze.add_triangle(i, i + 1, i + 2);
-    haze.add_triangle(i, i + 2, i + 3);
-    out.push(Shape::mesh(haze));
 
     // ---- mountains: two ridgelines (far lighter, near darker), the snow's
     // depths around them
@@ -239,9 +166,9 @@ fn shapes(p: &Palette, rect: Rect, visible: Rect, t: f32, alpha: f32, soft: bool
     };
     let flakes = |out: &mut Vec<Shape>, depth| out.extend(snow::flakes(p, rect, visible, t, snow, depth, soft));
     flakes(&mut out, snow::Depth::Far);
-    ridge(&mut out, 0.7, 0.86, 0.16, fade(mix(p.navy, p.indigo, 0.16)), 0.42);
+    ridge(&mut out, 0.7, 0.86, 0.16, fade(p.brand_at(0.88)), 0.42);
     flakes(&mut out, snow::Depth::Middle);
-    ridge(&mut out, 2.9, 0.93, 0.13, fade(mix(p.navy, Color32::BLACK, 0.35)), 0.30);
+    ridge(&mut out, 2.9, 0.93, 0.13, fade(p.brand_at(0.96)), 0.30);
     flakes(&mut out, snow::Depth::Near);
     out
 }

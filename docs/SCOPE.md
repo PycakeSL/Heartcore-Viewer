@@ -44,6 +44,7 @@ drops its changes to them.
 | Instant movement | the drawn avatar no longer runs ahead of the simulator; it moves as in Firestorm |
 | Aurora's foot placement and dynamic ground sit | feet stand as in Firestorm; "Automatic" for the on-ground height went with their solver, its slider stays |
 | Mesh optimization test bar | the optimizations and their settings stay |
+| Aurora's gradients | Heartcore's own goes from red to black, everywhere a brand gradient is drawn |
 | RLVa's switch, and its "restricted" lines in the chat | RLVa cannot be turned off; a refused action simply does not happen |
 | Focus, Move and Create entries of the Build menu | they are modes of the build window |
 | The "Just for fun" page | the hidden cat, jelly name tags, click counter, contactless payment card |

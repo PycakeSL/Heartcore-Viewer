@@ -78,7 +78,8 @@ impl Card {
             let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(size[0] as f32, size[1] as f32) / ppp);
             let clipped = context.tessellate(background(&self.palette, &context, rect), ppp);
             let mut pixels = vec![0; size[0] * size[1]];
-            self.painter.fill_and_draw(&mut pixels, size, &clipped, ppp, self.palette.navy);
+            self.painter
+                .fill_and_draw(&mut pixels, size, &clipped, ppp, self.palette.brand_dark);
             self.background = Some((size, pixels));
         }
         if let Some((_, background)) = &self.background {
@@ -180,7 +181,7 @@ pub fn hold() -> Option<Duration> {
 }
 
 /// The login screen's accent card over the whole window
-/// (`ui/login.rs`, `glass_card`): the aurora's sky out of focus with two of
+/// (`ui/login.rs`, `glass_card`): the login sky out of focus with two of
 /// its lights under the panel tint, the brand line along the top, the
 /// border of the overlays. Painted once: the sky stands still here.
 fn background(p: &Palette, ctx: &egui::Context, rect: egui::Rect) -> Vec<egui::epaint::ClippedShape> {
@@ -189,13 +190,13 @@ fn background(p: &Palette, ctx: &egui::Context, rect: egui::Rect) -> Vec<egui::e
         aurora_bg::radial_glow_shape(
             rect.left_top() + Vec2::new(rect.width() * 0.18, rect.height() * 0.12),
             rect.width() * 0.95,
-            p.violet,
+            p.brand,
             0.24,
         ),
         aurora_bg::radial_glow_shape(
             rect.right_bottom() - Vec2::new(rect.width() * 0.12, rect.height() * 0.14),
             rect.width() * 0.8,
-            p.teal,
+            p.brand,
             0.13,
         ),
     ];
@@ -203,7 +204,7 @@ fn background(p: &Palette, ctx: &egui::Context, rect: egui::Rect) -> Vec<egui::e
     let mut shapes = aurora_bg::frosted_pane(p, rect, 12.0, rect, lights, 0.0);
     shapes.push(crate::ui::login::strip(
         egui::Rect::from_min_size(rect.min, Vec2::new(rect.width(), 2.0)),
-        &[(0.0, p.violet), (1.0, p.teal)],
+        &[(0.0, p.brand), (1.0, p.brand_dark)],
     ));
     let stroke = widgets::overlay_frame(ctx, p).stroke;
     let corners = ctx.global_style().visuals.window_corner_radius;

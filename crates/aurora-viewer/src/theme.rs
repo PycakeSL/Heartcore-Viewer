@@ -42,6 +42,11 @@ pub struct Theme {
     pub danger_dim: String,
     pub indigo_light: String,
     pub on_accent: String,
+    /// The brand gradient (`Palette::brand_at`): its red, what it fades to,
+    /// and the text placed on it.
+    pub brand: String,
+    pub brand_dark: String,
+    pub on_brand: String,
     pub panel_alpha: u8,
     pub button_radius: u8,
     pub window_radius: u8,
@@ -74,6 +79,9 @@ impl Default for Theme {
             danger_dim: "#A85252".into(),
             indigo_light: "#818CF8".into(),
             on_accent: "#FFFFFF".into(),
+            brand: "#D81E3A".into(),
+            brand_dark: "#000000".into(),
+            on_brand: "#FFFFFF".into(),
             panel_alpha: 230,
             button_radius: 5,
             window_radius: 3,
@@ -126,6 +134,14 @@ pub struct Palette {
     /// selected tool, checked box): `ink` belongs to the panels, and a skin
     /// may give them a dark one.
     pub on_accent: Color32,
+    /// Heartcore's gradient, from this red to `brand_dark`: read it through
+    /// `brand_at`. It belongs to the brand elements (docs/BRANDING.md): the
+    /// interface accent and background of the preferences leave it alone,
+    /// and it never carries a meaning (that red is `danger`).
+    pub brand: Color32,
+    pub brand_dark: Color32,
+    /// Text and icons on the brand gradient.
+    pub on_brand: Color32,
     pub panel_alpha: u8,
     /// The high contrast palette of Preferences › Accessibility
     /// (`crate::high_contrast`): buttons, fields, windows, islands and
@@ -150,12 +166,16 @@ pub struct Marks {
 }
 
 impl Palette {
-    /// The brand gradient in the world (docs/BRANDING.md: gradients are for
-    /// brand elements), from its bright end to its deep one: teal, light
-    /// indigo, violet, the colors of the aurora of the login screen. The
-    /// rez effect runs along it (scene/rez.rs).
-    pub fn aurora_gradient(&self) -> [Color32; 3] {
-        [self.teal, self.indigo_light, self.violet]
+    /// The brand gradient at `t`: its red at 0, black at 1.
+    pub fn brand_at(&self, t: f32) -> Color32 {
+        self.brand.lerp_to_gamma(self.brand_dark, t.clamp(0.0, 1.0))
+    }
+
+    /// The brand gradient in the world, from its bright end to its deep one:
+    /// the rez effect runs along it (scene/rez.rs). It stops before black,
+    /// which would show nothing there.
+    pub fn brand_gradient(&self) -> [Color32; 3] {
+        [self.brand_at(0.0), self.brand_at(0.35), self.brand_at(0.7)]
     }
 }
 
@@ -215,6 +235,9 @@ impl Theme {
                 navy: hex(&self.navy),
             },
             on_accent: hex(&self.on_accent),
+            brand: hex(&self.brand),
+            brand_dark: hex(&self.brand_dark),
+            on_brand: hex(&self.on_brand),
             panel_alpha: self.panel_alpha,
             high_contrast: false,
         }

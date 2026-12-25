@@ -28,12 +28,24 @@ On a chosen background the states and `teal` move in lightness to read
 | Name | Hex | Use |
 |---|---|---|
 | violet | `#8B5CF6` | main accent: selection, active button, focus, links |
-| indigo | `#4F46E5` | secondary accent, brand gradients (login background) |
+| indigo | `#4F46E5` | secondary accent |
 | teal | `#5EEAD4` | small touch: "active / online" states, positive attention points; clickable links in texts (web, places, avatars, groups in the chat, the bubbles and the profiles) |
-| navy | `#070B1F` | deep background (login screen, auroras) |
+| navy | `#070B1F` | deep background |
 | violet_light | `#A78BFA` | violet on a dark background (accent text, hover) |
 | violet_pale | `#C4B5FD` | very light violet (discreet details) |
 | indigo_light | `#818CF8` | light variant of indigo |
+| brand | `#D81E3A` | the red of the brand gradient |
+| brand_dark | `#000000` | the black it fades to |
+| on_brand | `#FFFFFF` | text and icons on the brand gradient |
+
+**The brand gradient goes from red to black** (`Palette::brand_at`, red at 0,
+black at 1). It is Heartcore's own: Aurora's violet, turquoise and rose
+gradients are not used. It never carries a meaning, since the red of an error
+is `danger`, and the interface colours the user picks leave it alone. Text on
+it is `on_brand`. Its uses: the login and loading sky, the line on the login
+card, the glow behind the logo, the progress bars (black where they start, red
+at the head), the user's own chat bubbles, a group or an experience without a
+picture, the rez effect, and the mark of Preferences › Heartcore.
 
 ### Interface neutrals
 
@@ -95,14 +107,10 @@ dragging a handle switch to `violet_light`, like any selection.
   world): a new menu has nothing to do to get it. Only a menu over an opaque
   part of a window (the import preview's stage) calls `menu::over_window` in
   its rows, so that its glass blurs the window and not the world behind it.
-  Gradients are reserved for brand elements (login background, auroras,
-  fill of the progress bar).
+  Gradients are reserved for brand elements (the list above).
 - **Preferences › Heartcore.** The page of what the viewer does differently from
-  the Legacy Viewer carries the brand in two places only: its entry in the
-  category list (edge mark and name in the aurora gradient, from `success`
-  through `teal`, `indigo_light` and `violet_light` to `rose`) and the head
-  of the page (the aurora over the `navy` sky, a hairline of the same
-  gradient along its bottom edge). The settings below keep the cards and
+  the Legacy Viewer carries the brand in one place only: its entry in the
+  category list (edge mark in the brand gradient). The settings below keep the cards and
   controls of the other pages; the choices between its look and
   the Legacy Viewer's are a `widgets::segmented` track, its segment lit in the
   accent and the Legacy Viewer's in `raised`. It is not a precedent for the other
@@ -110,8 +118,8 @@ dragging a handle switch to `violet_light`, like any selection.
 - **Login screen.** It is the viewer's showcase. The window blur only
   knows the 3D scene, which is absent here: each card (`login::card`)
   therefore redraws under its tint the sky it covers, out of focus
-  (`aurora_bg::frosted`: no stars, aurora rays melted together, ridges
-  softened), with two glows of the aurora (violet, turquoise) that spill
+  (`aurora_bg::frosted`: no stars, ridges
+  softened), with two glows of the brand red that spill
   around it. Its top edge catches the light; the login card carries the
   hairline with the brand gradient. The news sits next to the login card,
   on its row and at its height (the list scrolls), the version above it.
@@ -168,9 +176,8 @@ dragging a handle switch to `violet_light`, like any selection.
   dot on the edge (`ui/presence.rs`). Only these pictures and the name
   plates are round; groups, places and objects keep square tiles. The
   bubbles of the conversations themselves keep the buttons' radius, and
-  the user's own bubbles carry the accent gradient (violet to indigo), the
-  one gradient outside the brand elements, chosen by the human
-  (2026-10-14).
+  the user's own bubbles carry the brand gradient, stopped before its
+  black so that their shape shows on the panel.
   - *Glass*: the tint of the plate (halfway between `navy` and `bar`, at
     52%) over the window blur, a light one-pixel border (`ink` at 14%), a
     soft shadow below. The blur goes to the 16 nearest plates; the others,
