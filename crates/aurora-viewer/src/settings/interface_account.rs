@@ -5,9 +5,9 @@
 //! changed them for every account.
 //!
 //! An account's part is a file of its own folder, written only by the viewer
-//! logged in to it: its bars as they are (a change it never saved included),
-//! the interface it selected and its "Previous interface". Two viewers open on two accounts never write
-//! each other's choice.
+//! logged in to it: its bars as they are (a change it never saved included)
+//! and the interface it selected. Two viewers open on two accounts never
+//! write each other's choice.
 //!
 //! settings.json keeps the bars last used on the PC, as before: they are
 //! what the login screen's demo and an account with no file yet start from,
@@ -15,7 +15,6 @@
 use super::Settings;
 use crate::ui::toolbar::{
     ToolbarSettings,
-    profile::Profile,
     selection::{self, Selection},
 };
 use serde::{Deserialize, Serialize};
@@ -35,8 +34,6 @@ pub(crate) struct Account {
     locked_once: bool,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "selection::or_none")]
     selection: Option<Selection>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    previous: Option<Profile>,
 }
 
 impl Account {
@@ -46,19 +43,17 @@ impl Account {
             toolbar: s.toolbar.clone()?,
             locked_once: true,
             selection: s.toolbar_selection.clone(),
-            previous: s.toolbar_previous.clone(),
         })
     }
 
     /// The settings hold these very values: nothing to copy nor to write.
     fn held(&self, s: &Settings) -> bool {
-        s.toolbar.as_ref() == Some(&self.toolbar) && self.selection == s.toolbar_selection && self.previous == s.toolbar_previous
+        s.toolbar.as_ref() == Some(&self.toolbar) && self.selection == s.toolbar_selection
     }
 
     fn apply(self, s: &mut Settings) {
         s.toolbar = Some(self.toolbar);
         s.toolbar_selection = self.selection;
-        s.toolbar_previous = self.previous;
     }
 }
 

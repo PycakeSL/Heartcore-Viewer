@@ -112,13 +112,6 @@ block, then adds graphics/environment controls at the top and camera tools
 not already placed at the left. Snapshot/camera controls therefore keep their
 Aurora bottom positions; photo roll and immersive mode stay on the left.
 Typed import commands open the import window on their type's category and stay in Advanced.
-`ui/toolbar/notice.rs` is the modular interface's one-time notice: whether a profile's
-bars come from before the interfaces (no interface chosen, not a built-in one; a new
-profile is settled by `Settings::migrate_toolbar`), its modal, and the bars its offer of
-the Aurora interface replaces, kept in `Settings::toolbar_previous` for the editor's
-"Previous interface". `app/interface_notice.rs` shows it once in the world, never in
-the demo outside `AURORA_DEMO_TOOLBAR=notice`.
-
 `ui/toolbar/saved.rs` is the PC's list of saved interfaces, one for all its accounts
 (`interfaces.json` beside settings.json). An entry holds the same versioned document a
 notecard does; a change is applied to the file as it is on the disk, never written from

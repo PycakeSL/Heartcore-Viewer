@@ -1189,14 +1189,6 @@ click. A `locked-` prefix (`contexts-locked-inventory`,
 menu ends with a ticked Lock interface and Customize interface, and the editor
 it opens says the interface locks again when the window closes.
 
-`AURORA_DEMO_TOOLBAR=notice` shows the modular interface's one-time notice over the
-saved bars, whatever the settings say; the demo never shows it otherwise. Its
-answer is real and saved to the shared settings: "Try the Aurora interface"
-replaces the saved bars and keeps them for "Previous interface" (Customize
-interface, after the built-in interfaces), which puts them back. A capture only
-draws it and changes nothing. `notice-previous` opens Customize interface at
-frame 300 with "Previous interface" shown, even with no bars kept.
-
 `AURORA_DEMO_TOOLBAR=defaults` shows the restored layout without an SLURL
 toggle, with one information block, a separate media/music/volume block, and
 the notification bell alone in the rightmost block. The chat block starts at

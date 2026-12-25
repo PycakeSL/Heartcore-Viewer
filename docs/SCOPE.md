@@ -86,6 +86,7 @@ drops its changes to them.
 | Film recording | the Director's recorder, its sound and the ffmpeg download |
 | Badge of the Aurora team | the list of its avatars; Linden Lab's mark stays, it tells real employees from the others |
 | Performance and Statistics toolbar buttons | both opened the Performance window, which stays: Advanced menu, a click on the frame rate, Ctrl+Shift+1 |
+| "The interface is now modular" | the one-time notice Aurora showed to the bars of its earlier versions, with "Previous interface"; the ready-made interfaces stay |
 | Toolbar buttons that did nothing yet | Flickr, Primfeed, Discord, Phototools' camera |
 | Aurora's update check, crash and bug reports, news feed | they belong to Aurora; the crash window stays, on this computer only |
 | NVIDIA DLSS | with its Ray Reconstruction, frame generation, Reflex, the installer in Preferences and the setup scripts; FSR and its frame generation stay for every card, MetalFX on a Mac |
