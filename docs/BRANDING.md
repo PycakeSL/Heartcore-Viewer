@@ -28,7 +28,7 @@ On a chosen background the states and `teal` move in lightness to read
 | Name | Hex | Use |
 |---|---|---|
 | violet | `#8B5CF6` | main accent: selection, active button, focus, links |
-| indigo | `#4F46E5` | secondary accent, brand gradients (logo, login background) |
+| indigo | `#4F46E5` | secondary accent, brand gradients (login background) |
 | teal | `#5EEAD4` | small touch: "active / online" states, positive attention points; clickable links in texts (web, places, avatars, groups in the chat, the bubbles and the profiles) |
 | navy | `#070B1F` | deep background (login screen, auroras) |
 | violet_light | `#A78BFA` | violet on a dark background (accent text, hover) |
@@ -313,14 +313,13 @@ Files in [`assets/branding/`](../assets/branding/):
 
 | File | Use |
 |---|---|
-| `heartcore-logo.svg` / `.png` (720 px) | the logo in colour, transparent background: window icon, login and loading screens, About, system notifications (`LOGO_PNG` of `app.rs`), the Linux desktop icon |
-| `heartcore-logo-white.svg` | white silhouette: the main menu button of the toolbars (tinted with the palette) |
+| `heartcore-logo.svg` / `.png` (720 px) | the logo, transparent background: window icon, login and loading screens, About, system notifications (`LOGO_PNG` of `app.rs`), the Linux desktop icon, the main menu button of the toolbars (tinted with the palette) |
 | `heartcore.ico` | the logo as a Windows icon (16 to 256 px): icon of the executable (embedded by its `build.rs`) |
-| `heartcore.icns` | the logo as the macOS application's icon |
+| `heartcore.icns` | the logo as the macOS application's icon, on the dark tile macOS icons have |
 
-The logo is a heart with a keyhole: the lock of RLVa. Its gradient goes from
-rose `#FF5C8A` to crimson `#8E1F63`. `scripts/generate-logo.py` draws every file; change
-it there. Aurora's wolf logo and name are never used as Heartcore's
+The logo is a heart with a keyhole: the lock of RLVa. It is flat white
+(`#FFFFFF`), with no gradient and no shading. `scripts/generate-logo.py` draws
+every file; change it there. Aurora's wolf logo and name are never used as Heartcore's
 ([TRADEMARKS.md](../TRADEMARKS.md)).
 
 ## Icons: Tabler

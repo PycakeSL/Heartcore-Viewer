@@ -1,12 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 720">
   <defs>
-    <linearGradient id="heart" gradientUnits="userSpaceOnUse" x1="0" y1="78" x2="0" y2="662"><stop stop-color="#ff5c8a"/><stop offset="1" stop-color="#8e1f63"/></linearGradient>
     <mask id="core" maskUnits="userSpaceOnUse" x="0" y="0" width="720" height="720">
       <rect width="720" height="720" fill="#fff"/>
       <circle cx="360" cy="300" r="66" fill="#000"/>
       <polygon points="334,330 386,330 414,482 306,482" fill="#000"/>
     </mask>
   </defs>
-  <path mask="url(#core)" fill="url(#heart)" d="M360 172C388 112 442 78 502 78C600 78 668 154 668 250C668 420 510 548 360 662C210 548 52 420 52 250C52 154 120 78 218 78C278 78 332 112 360 172Z"/>
+  <path mask="url(#core)" fill="#fff" d="M360 172C388 112 442 78 502 78C600 78 668 154 668 250C668 420 510 548 360 662C210 548 52 420 52 250C52 154 120 78 218 78C278 78 332 112 360 172Z"/>
 </svg>

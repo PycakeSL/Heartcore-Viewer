@@ -1,8 +1,7 @@
-"""Draws Heartcore's logo: a heart with a keyhole for a core.
+"""Draws Heartcore's logo: a flat white heart with a keyhole for a core.
 
 Writes, in assets/branding/:
-  heartcore-logo.svg / .png (720 px)  the logo in colour, transparent
-  heartcore-logo-white.svg            a white silhouette, tinted by the theme
+  heartcore-logo.svg / .png (720 px)  the logo, transparent
   heartcore.ico                       the Windows icon (16 to 256 px)
   heartcore.icns                      the macOS icon (128 to 1024 px)
 
@@ -25,7 +24,6 @@ HEART = [
 ]
 KEYHOLE = (360.0, 300.0, 66.0)  # centre and radius of its round part
 KEYHOLE_FOOT = ((334, 330), (386, 330), (414, 482), (306, 482))
-TOP, BOTTOM = (0xFF, 0x5C, 0x8A), (0x8E, 0x1F, 0x63)
 
 
 def heart_path():
@@ -42,20 +40,20 @@ def heart_path():
     return path + "Z"
 
 
-def svg(fill, defs=""):
+def svg():
     x, y, r = KEYHOLE
     foot = " ".join(f"{px},{py}" for px, py in KEYHOLE_FOOT)
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 720">\n'
-        f"  <defs>{defs}\n"
+        "  <defs>\n"
         '    <mask id="core" maskUnits="userSpaceOnUse" x="0" y="0" width="720" height="720">\n'
         '      <rect width="720" height="720" fill="#fff"/>\n'
         f'      <circle cx="{x:g}" cy="{y:g}" r="{r:g}" fill="#000"/>\n'
         f'      <polygon points="{foot}" fill="#000"/>\n'
         "    </mask>\n"
         "  </defs>\n"
-        f'  <path mask="url(#core)" fill="{fill}" d="{heart_path()}"/>\n'
+        f'  <path mask="url(#core)" fill="#fff" d="{heart_path()}"/>\n'
         "</svg>\n"
     )
 
@@ -100,19 +98,15 @@ def render(size, margin=0.0, background=None):
     shape = filled(outline(), side) & ~((xx - x) ** 2 + (yy - y) ** 2 < r * r)
     shape &= ~filled(np.array(KEYHOLE_FOOT, float), side)
     alpha = shape.reshape(inner, scale, inner, scale).mean(axis=(1, 3))
-    down = np.clip(((np.arange(inner) + 0.5) * SIZE / inner - 78) / (662 - 78), 0, 1)[:, None, None]
-    colour = np.broadcast_to(np.array(TOP) * (1 - down) + np.array(BOTTOM) * down, (inner, inner, 3))
-    out = np.zeros((size, size, 4))
+    # white under the transparent pixels too, for the smaller mips
+    out = np.full((size, size, 4), 255.0)
+    out[..., 3] = 0
     at = (size - inner) // 2
-    out[at : at + inner, at : at + inner, :3] = colour
     out[at : at + inner, at : at + inner, 3] = alpha * 255
     if background is not None:
         back = rounded(size, background)
         a = out[..., 3:] / 255
         out = np.dstack([out[..., :3] * a + back[..., :3] * (1 - a), np.maximum(out[..., 3], back[..., 3])])
-    else:
-        # a colour under the transparent pixels, for the smaller mips
-        out[out[..., 3] == 0, :3] = BOTTOM
     return np.round(out).astype(np.uint8)
 
 
@@ -165,12 +159,7 @@ def icns():
 
 
 def main():
-    gradient = (
-        '\n    <linearGradient id="heart" gradientUnits="userSpaceOnUse" x1="0" y1="78" x2="0" y2="662">'
-        f'<stop stop-color="#{bytes(TOP).hex()}"/><stop offset="1" stop-color="#{bytes(BOTTOM).hex()}"/></linearGradient>'
-    )
-    (OUT / "heartcore-logo.svg").write_text(svg("url(#heart)", gradient), encoding="utf-8", newline="\n")
-    (OUT / "heartcore-logo-white.svg").write_text(svg("#ffffff"), encoding="utf-8", newline="\n")
+    (OUT / "heartcore-logo.svg").write_text(svg(), encoding="utf-8", newline="\n")
     (OUT / "heartcore-logo.png").write_bytes(png(render(720)))
     (OUT / "heartcore.ico").write_bytes(ico((16, 20, 24, 32, 40, 48, 64, 128, 256)))
     (OUT / "heartcore.icns").write_bytes(icns())
