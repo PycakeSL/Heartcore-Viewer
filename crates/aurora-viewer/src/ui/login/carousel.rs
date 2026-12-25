@@ -12,7 +12,7 @@
 
 //! Account cards and separate Add button: user-selected Aurora design.
 //! Account selection follows LLPanelLogin::onUserListCommit (Firestorm).
-use super::{LoginAction, LoginForm, cover, derez, img};
+use super::{LoginAction, LoginForm, cover, img, transition};
 use crate::login_accounts::Account;
 use crate::settings::{GridChoice, Settings};
 use crate::theme::Palette;
@@ -49,14 +49,14 @@ pub(super) fn select(settings: &mut Settings, form: &mut LoginForm, index: usize
     form.forget_next_server();
 }
 
-fn snapshot(ctx: &Context, layer: LayerId, rect: Rect, action: Rect) -> derez::Snapshot {
+fn snapshot(ctx: &Context, layer: LayerId, rect: Rect, action: Rect) -> transition::Snapshot {
     let shapes = ctx.graphics(|graphics| {
         graphics
             .get(layer)
             .map(|list| list.all_entries().cloned().collect())
             .unwrap_or_default()
     });
-    derez::Snapshot { rect, action, shapes }
+    transition::Snapshot { rect, action, shapes }
 }
 
 /// The line under the account's name: a pin and the region of the last
@@ -589,7 +589,7 @@ pub fn show(
                                     let captured = if form.pending_connect.is_some() {
                                         snapshot(&ctx, ui.layer_id(), result.inner, action_rect)
                                     } else {
-                                        derez::Snapshot {
+                                        transition::Snapshot {
                                             rect: result.inner,
                                             action: action_rect,
                                             shapes: Vec::new(),
@@ -732,7 +732,7 @@ pub fn show(
             && !form.mfa_waiting(&(settings.login_uri(), settings.username.trim().to_lowercase()))
         {
             if let Some((_, chosen)) = cards.iter().find(|(i, _)| *i == index) {
-                form.transition = Some(derez::Transition::new(
+                form.transition = Some(transition::Transition::new(
                     &ctx,
                     chosen.clone(),
                     cards.iter().filter(|(i, _)| *i != index).map(|(_, s)| s.clone()).collect(),

@@ -31,6 +31,7 @@ drops its changes to them.
 | Director | the camera track, scenes and recording tools |
 | Aurora Weather | its rain, snow, fog, thunder, debris and northern lights; region environments (EEP) stay, and so do the waves and the wind on the sea (Sea window). Its shaders and passes are gone from `aurora-render` too |
 | Snow on the login screen | Aurora's, all December; the sky, its stars and its ridgelines stay |
+| Login cards breaking into fragments | the chosen card still moves to the middle with the progress in it, and the others fade out |
 | VR view | the headset renderer and its settings |
 | Stream title window | parcel music stays, with its title in the music controls |
 | Address bar | the place's name stays in the status bar, whose menu has a field to teleport by region name or link |

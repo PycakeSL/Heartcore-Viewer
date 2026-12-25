@@ -1,7 +1,7 @@
 //! Fade neighbour cards into the sky using ordinary GPU-interpolated mesh alpha.
-use egui::epaint::{Mesh, Primitive};
+use egui::epaint::{Mesh, Primitive, Vertex};
 use egui::layers::ShapeIdx;
-use egui::{Rect, Shape, Ui};
+use egui::{Color32, Rect, Shape, Ui};
 
 pub(super) fn opacity(card: Rect, center: Rect) -> f32 {
     let overlap = (card.right().min(center.right()) - card.left().max(center.left())).max(0.0);
@@ -12,6 +12,38 @@ fn edge_alpha(x: f32, bounds: Rect, center: Rect) -> f32 {
     let left = ((x - bounds.left()) / (center.left() - bounds.left()).max(1.0)).clamp(0.0, 1.0);
     let right = ((bounds.right() - x) / (bounds.right() - center.right()).max(1.0)).clamp(0.0, 1.0);
     left.min(right)
+}
+
+fn interpolate(a: Vertex, b: Vertex, t: f32) -> Vertex {
+    let ac = a.color.to_array();
+    let bc = b.color.to_array();
+    let color = std::array::from_fn::<_, 4, _>(|i| (ac[i] as f32 + (bc[i] as f32 - ac[i] as f32) * t).round() as u8);
+    Vertex {
+        pos: a.pos + (b.pos - a.pos) * t,
+        uv: a.uv + (b.uv - a.uv) * t,
+        color: Color32::from_rgba_premultiplied(color[0], color[1], color[2], color[3]),
+    }
+}
+
+fn clip(vertices: Vec<Vertex>, axis: usize, edge: f32, greater: bool) -> Vec<Vertex> {
+    let mut result = Vec::new();
+    for i in 0..vertices.len() {
+        let a = vertices[i];
+        let b = vertices[(i + 1) % vertices.len()];
+        let distance = |v: Vertex| {
+            let d = v.pos[axis] - edge;
+            if greater { d } else { -d }
+        };
+        let da = distance(a);
+        let db = distance(b);
+        if da >= 0.0 {
+            result.push(a);
+        }
+        if (da >= 0.0) != (db >= 0.0) {
+            result.push(interpolate(a, b, da / (da - db)));
+        }
+    }
+    result
 }
 
 fn faded_mesh(mesh: &Mesh, bounds: Rect, viewport: Rect, center: Rect) -> Mesh {
@@ -35,10 +67,10 @@ fn faded_mesh(mesh: &Mesh, bounds: Rect, viewport: Rect, center: Rect) -> Mesh {
             if span[1] <= span[0] || max_x <= span[0] || min_x >= span[1] {
                 continue;
             }
-            let mut polygon = super::derez::clip(triangle.to_vec(), 0, span[0], true);
-            polygon = super::derez::clip(polygon, 0, span[1], false);
-            polygon = super::derez::clip(polygon, 1, bounds.top(), true);
-            polygon = super::derez::clip(polygon, 1, bounds.bottom(), false);
+            let mut polygon = clip(triangle.to_vec(), 0, span[0], true);
+            polygon = clip(polygon, 0, span[1], false);
+            polygon = clip(polygon, 1, bounds.top(), true);
+            polygon = clip(polygon, 1, bounds.bottom(), false);
             if polygon.len() < 3 {
                 continue;
             }
@@ -92,6 +124,19 @@ pub(super) fn apply(ui: &Ui, marker: ShapeIdx, viewport: Rect, center: Rect) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use egui::Pos2;
+    #[test]
+    fn clipped_triangles_keep_uv_and_color() {
+        let vertex = |x, y| Vertex {
+            pos: Pos2::new(x, y),
+            uv: Pos2::new(x, y),
+            color: Color32::PLACEHOLDER,
+        };
+        let polygon = clip(vec![vertex(0.0, 0.0), vertex(2.0, 0.0), vertex(0.0, 2.0)], 0, 1.0, true);
+        assert_eq!(polygon.len(), 3);
+        assert!(polygon.iter().all(|v| v.pos.x >= 1.0 && v.pos == v.uv));
+    }
+
     #[test]
     fn edge_fade_preserves_the_center_image_and_texture_coordinates() {
         let viewport = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(400.0, 100.0));

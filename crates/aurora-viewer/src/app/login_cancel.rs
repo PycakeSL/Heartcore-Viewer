@@ -83,7 +83,7 @@ fn step(state: LoginCancel, event: &NetEvent) -> Step {
 impl App {
     /// The login screen's Cancel while a login is under way. True when it
     /// came before the login was sent (the transition's first tenth of a
-    /// second, `derez.rs`): the caller drops a `LoginAction::Login` of the
+    /// second, `ui/login/transition.rs`): the caller drops a `LoginAction::Login` of the
     /// same frame.
     pub(super) fn cancel_login(&mut self) -> bool {
         if self.relogin_waiting() {

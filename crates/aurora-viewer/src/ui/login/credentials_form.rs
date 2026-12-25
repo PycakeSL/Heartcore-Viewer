@@ -36,7 +36,7 @@ pub(super) fn connection_progress(ui: &mut egui::Ui, p: &Palette, progress: Opti
     let (message, fraction) = progress.unwrap_or((aurora_i18n::tr!("app-connecting"), 0.05));
     let width = ui.available_width();
     // a row no taller than its button: the progress keeps the height of the
-    // login button it replaces (derez.rs)
+    // login button it replaces (transition.rs)
     ui.scope(|ui| {
         ui.spacing_mut().interact_size.y = CANCEL_SIDE;
         ui.horizontal(|ui| {

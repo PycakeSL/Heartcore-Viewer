@@ -27,7 +27,6 @@ mod carousel;
 mod chrome;
 mod cover;
 mod credentials_form;
-mod derez;
 mod driver_notice;
 mod fade;
 mod layout;
@@ -37,6 +36,7 @@ pub(crate) mod motion;
 pub mod photo_quality_notice;
 pub mod safe_graphics_notice;
 pub(crate) mod software_notice;
+mod transition;
 
 const REMEMBERED_PASSWORD_MASK: &str = "••••••••••••••••";
 
@@ -96,7 +96,7 @@ pub struct LoginForm {
     pub wheel_time: Option<f64>,
     pub motion: motion::State,
     pub manager: manager::State,
-    pub transition: Option<derez::Transition>,
+    pub transition: Option<transition::Transition>,
     pub portraits: std::collections::HashMap<uuid::Uuid, egui::TextureHandle>,
     pub portrait_rx: Option<crossbeam_channel::Receiver<(uuid::Uuid, egui::ColorImage)>>,
     pub password: String,
@@ -1321,13 +1321,7 @@ fn glass_card<R>(
         let mut spill = behind.0;
         spill.set_clip_rect(ctx.content_rect());
         spill.set(behind.1, egui::Shape::Vec(lights.clone()));
-        let mut shapes = super::aurora_bg::frosted_pane(
-            p,
-            ctx.content_rect(),
-            ctx.input(|i| i.time) as f32,
-            rect,
-            lights,
-        );
+        let mut shapes = super::aurora_bg::frosted_pane(p, ctx.content_rect(), ctx.input(|i| i.time) as f32, rect, lights);
         let top = |height: f32| egui::Rect::from_min_size(rect.min, Vec2::new(rect.width(), height));
         if accent {
             shapes.push(strip(top(2.0), &[(0.0, p.brand), (1.0, p.brand_dark)]));

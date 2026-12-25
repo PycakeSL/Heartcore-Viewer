@@ -3719,7 +3719,7 @@ impl App {
                     favorite.start_location().to_login_string()
                 );
             }
-            if matches!(mode.as_str(), "derez" | "derez1" | "connecting") {
+            if mode == "connecting" {
                 self.login_form.busy = true;
                 self.login_progress = Some((aurora_i18n::tr!("session-connecting-to-login-server").into(), 0.35));
             } else if mode == "mfa-refused"
@@ -22058,7 +22058,6 @@ impl ApplicationHandler for App {
                         | "cards1"
                         | "cards2"
                         | "cards8"
-                        | "derez1"
                         | "add-mfa"
                         | "drag"
                         | "drag2"
@@ -22068,7 +22067,6 @@ impl ApplicationHandler for App {
                         | "wheel-gap"
                         | "arrows"
                         | "static-arrows"
-                        | "derez"
                         | "mfa"
                         | "manage"
                         | "manage8"
@@ -22092,7 +22090,7 @@ impl ApplicationHandler for App {
                         | "add-connecting" => 2,
                         "first" | "first-mfa" | "mfa-refused" | "terms" | "next-server" | "unencrypted" | "server-error"
                         | "first-connecting" => 0,
-                        "cards1" | "derez1" | "add-mfa" => 1,
+                        "cards1" | "add-mfa" => 1,
                         "cards8" | "drag" | "drag-card" | "manage8" | "manage-drag" | "wheel-gap" | "arrows" => 8,
                         _ => 3,
                     })
@@ -22185,7 +22183,7 @@ impl ApplicationHandler for App {
                         self.login_form.editing = true;
                         self.login_progress = Some((aurora_i18n::tr!("session-connecting-to-login-server").into(), 0.35));
                     }
-                    if matches!(mode.as_str(), "derez" | "derez1" | "connecting") {
+                    if mode == "connecting" {
                         self.login_form.pending_connect = Some(0);
                     } else if mode == "mfa" {
                         self.login_form.editing = true;
