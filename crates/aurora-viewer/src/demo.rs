@@ -407,19 +407,11 @@ pub mod soft_shadows;
 /// Doppler shift (AURORA_DEMO_SOUND_DOPPLER).
 #[path = "demo_sound_doppler.rs"]
 pub mod sound_doppler;
-/// Sounds circling the listener and rising above it, for the 3D sound for
-/// headphones (AURORA_DEMO_SOUND_HRTF).
-#[path = "demo_sound_hrtf.rs"]
-pub mod sound_hrtf;
 /// Sounds behind a wall and in a box (AURORA_DEMO_SOUND_OCCLUSION).
 #[path = "demo_sound_occlusion.rs"]
 pub mod sound_occlusion;
 #[path = "demo_sound_parcels.rs"]
 pub mod sound_parcels;
-/// A clapper above our avatar, a small room and a large hall, for the
-/// reverb of the surroundings (AURORA_DEMO_SOUND_REVERB).
-#[path = "demo_sound_reverb.rs"]
-pub mod sound_reverb;
 /// The files the scenarios take from a folder, and which ones a build reads.
 #[path = "demo_source.rs"]
 pub mod source;

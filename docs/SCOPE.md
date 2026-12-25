@@ -57,6 +57,7 @@ drops its changes to them.
 | Photo reel | the photos are in their folder, and the window lists the latest |
 | "Look at camera", "Turn to camera" and the photo's isolation | |
 | GIF picker | link previews stay |
+| 3D sound for headphones and reverb | world sounds are panned between the ears, as in Firestorm; the Doppler shift, and sounds muffled behind walls (off by default), stay |
 | Mini AO window | the AO's toolbar panel and its full window stay |
 | Far terrain | the land drawn past the draw distance, its light objects and its Saved regions window; past the draw distance there is fog, as in Firestorm. Planet curvature stays |
 | Commands typed in the chat bar | teleport, draw distance, dice… : menus and shortcuts do them |
@@ -101,7 +102,7 @@ Present today, and not needed by everyone. The human decides.
 
 | Feature | Why it could go |
 |---|---|
-| Immersive mode, immersive sound | |
+| Immersive mode, sounds muffled behind walls | |
 | Developer toolbox | useful to debug Heartcore itself |
 | Avatar cache tools | rarely opened |
 

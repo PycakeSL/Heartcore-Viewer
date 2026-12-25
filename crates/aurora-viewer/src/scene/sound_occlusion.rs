@@ -47,7 +47,6 @@
 //! drawn (leaves, fences: [`see_through`]), of objects that are neither
 //! avatars, nor worn, nor rigged, nor trees or grass, nor of the linkset
 //! playing the sound, nor a small object it plays inside ([`SHELL_RADIUS`]).
-//! The reverb's reflectors are the same faces.
 //!
 //! The main thread only gathers: one pass over the pick index's spheres for
 //! the objects near the rays (`PickIndex::segment_candidates`), and while a
@@ -204,7 +203,7 @@ pub fn forced() -> Option<bool> {
 }
 
 /// A drawn object that stops or reflects sound, in the space of its
-/// geometry (the occlusion's blockers, the reverb's reflectors).
+/// geometry (the occlusion's blockers).
 pub(super) struct Surface {
     pub(super) geom: Arc<GpuGeom>,
     /// Render space to the space of its geometry.

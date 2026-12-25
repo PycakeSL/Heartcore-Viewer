@@ -320,7 +320,7 @@ impl PickIndex {
     /// The objects of a radius of at least `min_radius` whose bounds come within
     /// `range` of `center`, each with how large it looks from there (its
     /// radius over the distance to its bounds, at least 0.5 m), for the
-    /// reverb of the surroundings. The exclusions of `segment_candidates`.
+    /// ways a sound may take round a wall. The exclusions of `segment_candidates`.
     pub fn sphere_candidates(&self, center: Vec3, range: f32, min_radius: f32, out: &mut Vec<(usize, f32)>) {
         out.clear();
         for (i, e) in self.entries.iter().enumerate() {

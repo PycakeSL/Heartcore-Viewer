@@ -25,8 +25,6 @@
 //! * One-shot sounds ([`SoundClip`]) for UI / sound effects.
 //! * The ambient wind noise ([`AudioEngine::set_wind`]), synthesised on the
 //!   Ambient channel.
-//! * The reverb of the surroundings ([`AudioEngine::set_reverb`]): one
-//!   shared bus the world sounds feed.
 //! * Device selection ([`output_devices`], [`input_devices`], listed off the
 //!   UI thread by [`DeviceLister`], [`AudioEngine::set_output_device`]) and
 //!   microphone capture
@@ -47,7 +45,6 @@ mod capture;
 mod decode;
 mod device_thread;
 mod devices;
-mod hrtf;
 mod http;
 mod icy;
 mod mixer;
@@ -55,7 +52,6 @@ mod output;
 mod playlist;
 mod processing;
 mod resample;
-mod reverb;
 mod stream;
 mod tls;
 mod trouble;
@@ -75,7 +71,6 @@ pub use devices::{DeviceLister, DeviceLists, input_devices, output_devices};
 pub use mixer::{Channel, ChannelSettings, ENGINE_SAMPLE_RATE, MAX_RATE, MIN_RATE};
 pub use output::OutputInfo;
 pub use processing::{EchoReference, MicProcessing};
-pub use reverb::ReverbParams;
 pub use stream::{StreamError, StreamStatus};
 pub use tls::CertificateIssue;
 pub use trouble::{AudioTrouble, simulate_trouble};
@@ -342,29 +337,11 @@ impl AudioEngine {
             .is_ok()
     }
 
-    /// Like [`AudioEngine::play_world`], rendered binaurally (3D sound for
-    /// headphones): `gain` is the distance gain, `direction` the source's
-    /// direction in the listener's frame (x to the right, y ahead, z up),
-    /// updated by [`AudioEngine::world_binaural`].
-    pub fn play_world_binaural(&self, id: u64, ch: Channel, clip: &SoundClip, looped: bool, gain: f32, direction: [f32; 3]) -> bool {
-        let voice = WorldVoice::new_binaural(id, ch, clip.samples.clone(), looped, gain, direction).starting_at(clip.start);
-        self.inner.cmd_tx.try_send(Command::PlayWorld(voice)).is_ok()
-    }
-
-    /// New (left, right) gains of a world sound (ramped over one buffer); a
-    /// sound rendered binaurally crossfades back to the panning.
+    /// New (left, right) gains of a world sound (ramped over one buffer).
     /// False when the command was dropped (the queue is full): the previous
     /// gain still stands in the mixer, so the caller resends later.
     pub fn world_gain(&self, id: u64, gain: (f32, f32)) -> bool {
         self.inner.cmd_tx.try_send(Command::WorldGain(id, gain)).is_ok()
-    }
-
-    /// New distance gain and direction of a world sound, rendered
-    /// binaurally through the head-related filters of that direction (3D
-    /// sound for headphones): the filters crossfade and the delays glide to
-    /// it; a panned sound crossfades to the binaural rendering.
-    pub fn world_binaural(&self, id: u64, gain: f32, direction: [f32; 3]) -> bool {
-        self.inner.cmd_tx.try_send(Command::WorldBinaural(id, gain, direction)).is_ok()
     }
 
     /// How much a world sound is muffled by what stands between it and the
@@ -375,27 +352,12 @@ impl AudioEngine {
         self.inner.cmd_tx.try_send(Command::WorldOcclusion(id, amount)).is_ok()
     }
 
-    /// How much more of a world sound goes to the reverb of the surroundings
-    /// than its distance gain (a farther sound sends relatively more; 0, the
-    /// value of a new sound, keeps it dry). Glides over a buffer; a sound
-    /// that has not played yet takes it at once.
-    pub fn world_reverb_send(&self, id: u64, factor: f32) -> bool {
-        self.inner.cmd_tx.try_send(Command::WorldReverbSend(id, factor)).is_ok()
-    }
-
     /// Playback rate of a world sound, its Doppler shift: above 1 higher
     /// (coming closer), below 1 lower (going away), within
     /// [`MIN_RATE`]..[`MAX_RATE`]. Glides over a buffer; a sound that has
     /// not played yet takes it at once.
     pub fn world_rate(&self, id: u64, rate: f32) -> bool {
         self.inner.cmd_tx.try_send(Command::WorldRate(id, rate)).is_ok()
-    }
-
-    /// The reverb of the surroundings on with these parameters (they glide
-    /// there), or off (`None`: its output fades out, then the mix is the dry
-    /// one, bit for bit).
-    pub fn set_reverb(&self, params: Option<ReverbParams>) {
-        let _ = self.inner.cmd_tx.try_send(Command::Reverb(params));
     }
 
     /// Fades a world sound out and removes it. False when the command was

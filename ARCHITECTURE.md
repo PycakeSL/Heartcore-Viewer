@@ -2067,7 +2067,6 @@ Heartcore-Viewer/               git repository; `upstream` is Aurora Viewer, rea
 ├─ TRADEMARKS.md                Aurora's name and logo, and Heartcore's
 ├─ assets/
 │  ├─ branding/                 Heartcore's logo (SVG, PNG, ico, icns), drawn by `scripts/generate-logo.py`
-│  ├─ hrtf/                     head-related filters of the 3D sound for headphones (MIT KEMAR; `scripts/generate-hrtf.py`, built into the exe)
 │  ├─ models/                   a GLB the import tests load
 │  ├─ stars/                    night sky stars and Milky Way map (Tycho-2, BSD-2-Clause; `scripts/generate-star-catalog.py`)
 │  ├─ tabler-icons/             full Tabler library (SVG: outline, filled)
@@ -2850,7 +2849,6 @@ Scripts use a shared editor (`ui/scripts.rs`, actions in `app/scripts.rs`) for i
 | `scene/hover.rs` | Cached object and surface point under the cursor: compact sphere index maintained by sync, candidates near the ray or displayed depth, reused while the question and nearby scene stay unchanged, refreshed at least every 100 ms; never a click cache. World Blend triangles share the left-click alpha > 32/255 rule, including automatic masks and hidden clickers; large-face hierarchies filter texels without pruning the surfaces behind holes. The cached point bounds media hover. Always-tested objects (avatars and rigged meshes in crowds) have classes computed after arrival / change to exclude irrelevant steps. AURORA_HOVER_CHECK compares the full reference search; AURORA_HOVER_LEGACY compares the index / hierarchy strategy; hover summary provides profiling. |
 | `scene/pick_accel.rs` | Triangle bounding-volume hierarchy for a picking face. Every pick mode (hover, clicks, build tools, placement and foot support) traces large faces through it once built and shares a limit on queued and running builds of half the background workers, rounded down with a minimum of one. A ray that cannot queue a build tests the triangles directly. A later ray can retry. Sound occlusion can initialise the same hierarchy inside its own job. The searches keep the same texture filter as exhaustive triangle tests. |
 | `scene/sound_occlusion.rs` | World sounds muffled by what stands between them and the listener (Aurora's own, Preferences › Sound, on): ten times a second, seven rays per playing world sound from the camera to the source (the straight one and a ring over the first Fresnel zone); the main thread gathers the objects near the rays from the pick index (`PickIndex::segment_candidates`), their transforms and shared geometry, and the terrain under the rays; a background job counts the drawn triangles crossed (large faces through their hierarchies, `Accel::crossings`) into layers, ignoring avatars, worn and rigged objects, plants, see-through faces, the emitting linkset and a small object the sound plays inside. For the nearest muffled sounds it also looks for ways around: through points along the free probes from the listener and the source, a bounce off a surface both see, over or round an edge, over a hill's crest (the terrain sampled on a grid round the listener, `Ground`); the amount goes to the mixer's per-voice low-pass and gain cut (`AudioEngine::world_occlusion`), and the first turn of the way to `scene/sounds/heard.rs`, which pans the sound from there. `AURORA_DEMO_SOUND_OCCLUSION` |
-| `scene/sound_reverb.rs` | The reverb of the surroundings (Aurora's own, Preferences › Sound, off): about three times a second, 48 rays from the camera in fixed Fibonacci-lattice directions up to 40 m; the main thread gathers the objects in range from the pick index (`PickIndex::sphere_candidates`, the 160 that look largest kept), their transforms and shared geometry (`Scene::sound_surface`, the occlusion's rule) and the terrain and water along the rays; a background job finds each ray's nearest hit (`Accel::nearest` for large faces). Enclosure, openness and mean distance, glided over ~1.2 s, become the decay (Sabine), pre-delay, damping, mean free path and level sent to the mixer (`AudioEngine::set_reverb`); each world sound's send factor grows with its distance (`AudioEngine::world_reverb_send`). `AURORA_DEMO_SOUND_REVERB` |
 | `media/` | Media of prims and parcels (objects with media kept up to date by the change stream of the `ObjectStore`, with no pass over all the objects), OpenID cookie of the grid's web pages (`openid.rs`), private browser profile deleted after use for the Web tab of "Search" (`private_profile.rs`: its own folder under `cache\web-private`, usage lock, deletion once the browser's process has ended, on exit too, and at the next startup), shared browser cache emptied at every start (`cef_cache.rs`: the plugin's `cache/cef/cef_cache/<pid>` profiles of the earlier runs renamed `_old` before the first browser, then deleted in the background), download of Aurora's media plugins pack when no plugins are found, once the user agreed (the answer kept in the settings), with retries (`pack.rs`), the media filter (`filter.rs`: the account's allow / deny list of sites, `medialist.xml`, and the questions; checked before a parcel media, a prim media or the parcel music reaches a site); the nearby media list (`nearby.rs`: its rows, in this parcel or not, on others' attachments, a row's tick and Start all / Stop all, LLViewerMedia::setAllMediaEnabled); the focused media's bar (`ui/media.rs` `chrome`, `LLPanelPrimMediaControls::updateShape`: no bar on a prim without control permission, no address or time under Mini controls, no address for a video or sound) |
 | `destination_guide.rs` | The Destination Guide's feed for Aurora's Destinations window: the categories and places the guide's page reads (guide.js, `worldaping` v2), bounded and checked as untrusted, the pictures downloaded and decoded off the frame (https, public hosts, size limits) and kept as textures while the window is open; nothing runs while it is closed |
 | `demo_destinations.rs` | `AURORA_DEMO_DESTINATIONS=compact\|wide\|legacy\|empty`: a made-up guide in the feed's shape, plain pictures drawn here, two visits in the demo's teleport history |
@@ -3160,21 +3158,6 @@ allocation nor lock in the audio callback. A muffled sound whose way around
 the first turn of that way, as far as it is clearer (`scene/sounds/heard.rs`,
 fed by the occlusion's answers, gliding over a quarter of a second); its
 distance gain and Doppler shift stay its own.
-With the 3D sound for headphones (Preferences › Sound, Aurora's own, off),
-`scene/sounds.rs` places a world sound by its distance gain and its direction
-in the camera's frame (`AudioEngine::play_world_binaural` / `world_binaural`)
-instead of the two panned gains; HUD sounds and sounds at the camera stay
-panned. `aurora-audio/src/hrtf.rs` renders those voices binaurally after the
-occlusion filter: the MIT KEMAR measurements of `assets/hrtf/kemar.bin`
-(368 directions mirrored to 710, 64-tap minimum-phase filters at 48 kHz and
-the interaural delay), the four nearest blended for a direction, a
-fractional delay line and a FIR per ear, by blocks of 64 frames; a new
-direction crossfades over 64 frames and the delays glide, and a voice moving
-between panned and binaural crossfades over 256 frames. The voices' states
-are preallocated by the mixer (one per voice it holds): the callback neither
-allocates nor locks. About 0.5 ms per 10 ms buffer for 30 moving sounds.
-`demo_sound_hrtf.rs` (`AURORA_DEMO_SOUND_HRTF`) moves two sources around the
-camera.
 The Doppler shift (Preferences › Sound, "Doppler effect", 1 as the Legacy
 Viewer's fixed FMOD level) is computed once a frame per playing world sound
 by `scene/sounds/doppler.rs` from the agent's velocity and the source's (its
@@ -3183,22 +3166,6 @@ within an octave); the mixer reads the clip at that rate with a fractional
 position and linear interpolation, the rate gliding over a buffer; at rate 1
 the read is the plain one, bit for bit. `demo_sound_doppler.rs`
 (`AURORA_DEMO_SOUND_DOPPLER`) passes a source in front of the listener.
-With the reverb of the surroundings (Preferences › Sound, Aurora's own, off),
-`scene/sound_reverb.rs` sends the mixer the parameters of the place
-(`AudioEngine::set_reverb`) and each world sound's send factor
-(`AudioEngine::world_reverb_send`, more for a farther sound; HUD sounds stay
-dry). `aurora-audio/src/reverb.rs` is one shared bus: the world voices of
-the Sounds and Ambient channels add their mono signal after the occlusion
-filter and before the panning or the HRTF (the late reverberation is
-diffuse); a pre-delay, four allpass diffusers and an 8-line feedback delay
-network (Householder matrix, per-line RT60 gain and one-pole damping, line
-lengths following the room's mean free path through allpass fractional
-delays) return a plain stereo tail at the master volume. Parameters glide,
-the lengths slew by 1.5 % at most, on / off fades over 50 ms; preallocated,
-no lock, idle (and cleared) once a tail dies out; off, the mix is the dry
-one bit for bit. Interface sounds, voice chat, music and media never feed
-it. `demo_sound_reverb.rs` (`AURORA_DEMO_SOUND_REVERB`) builds a small room
-and a hall and keeps a clapper above our avatar.
 
 `aurora-audio/src/processing.rs` owns Sonora/WebRTC AEC3, AGC2, noise suppression
 and high-pass processing. Device callbacks only queue microphone samples and
