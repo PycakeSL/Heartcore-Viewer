@@ -846,6 +846,8 @@ pub struct Floater<'a> {
     /// The places in `actions` of the buttons that widen or narrow the
     /// window (`size_action`).
     pub size_actions: Vec<usize>,
+    /// The actions of the right-click menu alone (`menu_action`).
+    menu_actions: Vec<usize>,
     /// No open / close sounds (sound_flags="0", e.g. floater_tools).
     pub silent: bool,
     /// An inset dark title bar and edge-to-edge body for inspector layouts.
@@ -921,6 +923,7 @@ impl<'a> Floater<'a> {
             help: None,
             actions: Vec::new(),
             size_actions: Vec::new(),
+            menu_actions: Vec::new(),
             silent: false,
             framed_header: None,
             auto_height: false,
@@ -1002,9 +1005,17 @@ impl<'a> Floater<'a> {
 
     /// A title bar button that widens or narrows the window (Compact view,
     /// Widen the window): the minimized bar leaves it out, as it leaves out
-    /// help and reset, since the window stays minimized after it.
+    /// help, since the window stays minimized after it.
     pub fn size_action(mut self, icon: &'a str, tip: &'a str, clicked: &'a mut bool) -> Self {
         self.size_actions.push(self.actions.len());
+        self.actions.push((icon, tip, clicked));
+        self
+    }
+
+    /// An action of the title bar's right-click menu alone, with no button on
+    /// the bar (the human's choice: Detach and Attach to Conversations).
+    pub fn menu_action(mut self, icon: &'a str, tip: &'a str, clicked: &'a mut bool) -> Self {
+        self.menu_actions.push(self.actions.len());
         self.actions.push((icon, tip, clicked));
         self
     }
@@ -1556,15 +1567,15 @@ impl<'a> Floater<'a> {
                                 toggle_min = true;
                             }
                         }
-                        // The minimized bar leaves help and reset out, so
+                        // The minimized bar leaves help out, so
                         // the name keeps room (#4756): LLFloater::
                         // updateTitleButtons (indra/llui/llfloater.cpp)
                         // hides help on a minimized floater. A compact
                         // view is no bar and keeps them.
                         let bar = minimized && !compact;
-                        let size_actions = &self.size_actions;
-                        for (_, (icon, tip, clicked)) in
-                            (self.actions.iter_mut().enumerate()).filter(|(i, _)| !(bar && size_actions.contains(i)))
+                        let (size_actions, menu_actions) = (&self.size_actions, &self.menu_actions);
+                        for (_, (icon, tip, clicked)) in (self.actions.iter_mut().enumerate())
+                            .filter(|(i, _)| !(bar && size_actions.contains(i) || menu_actions.contains(i)))
                         {
                             let response = title_button(ui, p, icon).on_hover_text(*tip);
                             #[cfg(test)]
@@ -1580,18 +1591,6 @@ impl<'a> Floater<'a> {
                             ui.ctx()
                                 .data_mut(|d| d.insert_temp(egui::Id::unique(("floater_help", self.id)), response.rect));
                             let _ = response;
-                        }
-                        // the window alone back to its default place and
-                        // size (#4756): the last button from close, out of
-                        // a quick click's way
-                        if !bar && shows(title_buttons::RESET) {
-                            let response = title_button(ui, p, RESET_ICON).on_hover_text(aurora_i18n::tr!("common-window-reset"));
-                            #[cfg(test)]
-                            ui.ctx()
-                                .data_mut(|d| d.insert_temp(egui::Id::unique(("floater_reset", self.id)), response.rect));
-                            if response.clicked() {
-                                reset_one = true;
-                            }
                         }
                         if let Some((label, on)) = &mut self.title_switch {
                             ui.add_space(4.0);
@@ -2338,13 +2337,13 @@ pub fn reset_windows(ctx: &egui::Context) {
     cascade::forget_saved(ctx);
 }
 
-/// The reset button of a floater's title bar (#4756): `reset_windows` for
+/// The reset of a floater's title bar menu (#4756): `reset_windows` for
 /// the window `id` alone (`layout::reset_window`).
 pub fn reset_window(ctx: &egui::Context, id: &str) {
     super::layout::reset_window(ctx, egui::Id::unique(id));
 }
 
-/// The title bar's reset button (`reset_window`): the icon of Preferences'
+/// The title bar menu's reset (`reset_window`): the icon of Preferences'
 /// "Reset windows…".
 const RESET_ICON: &str = "restore";
 
@@ -2930,9 +2929,9 @@ pub(crate) fn title_bar_sample(ui: &mut egui::Ui, p: &Palette, choices: &title_b
         );
         ui.add_space(24.0);
         ui.spacing_mut().item_spacing.x = 6.0;
-        // from the left: reset, help, collapse, then the cross
+        // from the left: help, collapse, then the cross
         // (an open window: no expand)
-        for key in [title_buttons::RESET, title_buttons::HELP, title_buttons::COLLAPSE] {
+        for key in [title_buttons::HELP, title_buttons::COLLAPSE] {
             let Some(known) = title_buttons::KNOWN.iter().find(|k| k.key == key) else {
                 continue;
             };

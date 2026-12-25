@@ -4571,16 +4571,14 @@ pub fn show(
         .attention_flash(st.button_flash.bar(ctx.input(|i| i.time)))
         .steady_size();
     if minimized {
-        // Not on the minimized bar: nothing shows to detach, and the
-        // window's name keeps room (the human's report of 2026-11-23 on
-        // #4756: "Convers…").
+        // Not on the minimized bar: nothing shows to detach.
     } else if st.contacts {
-        // the tear-off button of the multi-floater, for the Contacts tab
-        floater = floater.action("external-link", aurora_i18n::tr!("common-detach"), &mut tear_off);
+        // the tear-off of the multi-floater, for the Contacts tab
+        floater = floater.menu_action("external-link", aurora_i18n::tr!("common-detach"), &mut tear_off);
     } else {
         // Nearby chat can detach even before any IM opens (#995), as
         // can_tear_off in floater_fs_nearby_chat.xml does.
-        floater = floater.action("external-link", aurora_i18n::tr!("common-detach"), &mut detach);
+        floater = floater.menu_action("external-link", aurora_i18n::tr!("common-detach"), &mut detach);
     }
     popout::share(ctx, &st.popped);
     if style.workspace() {

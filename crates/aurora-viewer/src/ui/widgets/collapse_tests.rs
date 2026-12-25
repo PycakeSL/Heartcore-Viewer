@@ -261,7 +261,7 @@ fn toggling_a_minimized_floater_expands_it_and_a_shown_one_closes() {
 
 /// A button that widens or narrows the window does nothing visible on the
 /// minimized bar (the window stays minimized): the bar and its right-click
-/// menu leave it out, as they leave out help and reset; the window's other
+/// menu leave it out, as they leave out help; the window's other
 /// buttons stay, and so does the size button on a compact view.
 #[test]
 fn the_minimized_bar_leaves_the_size_buttons_out() {

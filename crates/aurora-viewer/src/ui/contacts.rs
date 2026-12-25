@@ -926,7 +926,7 @@ pub fn window(
         egui::pos2(screen.left() + 40.0, screen.bottom() - 460.0),
         Vec2::new(430.0, 390.0),
     )
-    .action("login-2", aurora_i18n::tr!("ui-contacts-attach-to-conversations"), &mut dock)
+    .menu_action("login-2", aurora_i18n::tr!("ui-contacts-attach-to-conversations"), &mut dock)
     .show(ctx, p, open, |ui| match friends {
         Some(friends) => {
             // the docked pane's spacing (`chat::workspace`)

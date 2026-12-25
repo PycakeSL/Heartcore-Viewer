@@ -47,9 +47,7 @@ impl Account {
 
     /// The settings hold these very values: nothing to copy nor to write.
     fn held(&self, s: &Settings) -> bool {
-        s.toolbar.as_ref() == Some(&self.toolbar)
-            && self.selection == s.toolbar_selection
-            && self.previous == s.toolbar_previous
+        s.toolbar.as_ref() == Some(&self.toolbar) && self.selection == s.toolbar_selection && self.previous == s.toolbar_previous
     }
 
     fn apply(self, s: &mut Settings) {

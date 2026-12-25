@@ -14,7 +14,7 @@
 //! title bars, and the title bar's right-click menu).
 //!
 //! Only the buttons most windows share can be hidden, each with a key
-//! ([`KNOWN`]): collapse, expand, help and reset. The close
+//! ([`KNOWN`]): collapse, expand and help. The close
 //! cross and a window's own buttons (`Floater::action`: a compact view,
 //! undo, export…) always stay: they are often why the window is open.
 //! Choices live in two layers, as [`TitleButtons`]: all windows, then one
@@ -46,8 +46,6 @@ pub const COLLAPSE: &str = "collapse";
 pub const EXPAND: &str = "expand";
 /// The "?" with the window's help in its tooltip.
 pub const HELP: &str = "help";
-/// The window alone back to its default place and size.
-pub const RESET: &str = "reset";
 
 /// A button that can be hidden, as the menu and Preferences name it.
 pub struct Known {
@@ -73,11 +71,6 @@ pub const KNOWN: &[Known] = &[
         key: HELP,
         icon: "help-circle-filled",
         label: || aurora_i18n::tr!("ui-title-buttons-help"),
-    },
-    Known {
-        key: RESET,
-        icon: super::RESET_ICON,
-        label: || aurora_i18n::tr!("common-window-reset"),
     },
 ];
 
@@ -390,7 +383,7 @@ pub fn seen() -> BTreeMap<String, Seen> {
     SEEN.lock().map(|s| s.clone()).unwrap_or_default()
 }
 
-/// `AURORA_TITLE_BUTTONS=help:0,reset:0,inventory/outside:0` (demo mode):
+/// `AURORA_TITLE_BUTTONS=help:0,expand:0,inventory/collapse:0` (demo mode):
 /// `key:0|1` for every window, `kind/key:0|1` for one kind of window,
 /// `sync:0|1` for the sync switch, over the saved choices for this run
 /// only, never saved.
@@ -473,7 +466,6 @@ impl MenuWindow<'_> {
         if self.help.is_some() {
             out.push(standard(HELP));
         }
-        out.push(standard(RESET));
         out
     }
 }
@@ -634,27 +626,27 @@ mod tests {
         let mut c = TitleButtons::default();
         c.apply(all(HELP, false));
         c.apply(win("profile", HELP, true));
-        c.apply(win("inventory", RESET, false));
+        c.apply(win("inventory", EXPAND, false));
         assert!(!c.shown("perf", HELP), "every window hides help");
         assert!(c.shown("profile_6a0b8c2e-1d2f-4a8b-9c3d-0e1f2a3b4c5d", HELP), "profiles show it");
-        assert!(!c.shown("inventory", RESET));
-        assert!(c.shown("perf", RESET), "only the inventory hides reset");
+        assert!(!c.shown("inventory", EXPAND));
+        assert!(c.shown("perf", EXPAND), "only the inventory hides expand");
     }
 
     #[test]
     fn the_layers_keep_only_real_choices() {
         let mut c = TitleButtons::default();
-        c.apply(win("inventory", RESET, true));
+        c.apply(win("inventory", EXPAND, true));
         assert_eq!(c, TitleButtons::default(), "shown as everywhere: no choice kept");
-        c.apply(win("inventory", RESET, false));
-        c.apply(all(RESET, false));
-        c.apply(all(RESET, true));
+        c.apply(win("inventory", EXPAND, false));
+        c.apply(all(EXPAND, false));
+        c.apply(all(EXPAND, true));
         assert!(
-            !c.shown("inventory", RESET),
+            !c.shown("inventory", EXPAND),
             "hidden everywhere then shown again: the inventory's own choice stays"
         );
-        assert!(c.shown("perf", RESET));
-        c.apply(win("inventory", RESET, true));
+        assert!(c.shown("perf", EXPAND));
+        c.apply(win("inventory", EXPAND, true));
         assert_eq!(c, TitleButtons::default(), "back to every window's: nothing kept");
     }
 
@@ -668,12 +660,11 @@ mod tests {
         c.apply(win("perf", HELP, true));
         c.apply(Edit::Sync {
             on: true,
-            from: Some(("inventory".into(), vec![HELP.into(), COLLAPSE.into(), RESET.into()])),
+            from: Some(("inventory".into(), vec![HELP.into(), COLLAPSE.into()])),
         });
         assert!(c.sync);
         assert!(!c.shown("destinations", COLLAPSE), "the inventory's choice is everyone's");
         assert!(!c.shown("destinations", EXPAND), "its choices for buttons it does not show now too");
-        assert!(c.shown("destinations", RESET));
         assert!(c.window_choice("inventory", HELP).is_none(), "its own layer is every window's now");
         assert!(!c.shown("perf", HELP), "synced: perf's own choice waits");
         assert_eq!(c.window_choice("perf", HELP), Some(true), "kept, not lost");
@@ -689,30 +680,30 @@ mod tests {
     #[test]
     fn synced_changes_reach_every_window_and_sync_off_brings_the_kinds_back() {
         let mut c = TitleButtons::default();
-        c.apply(win("perf", RESET, false));
+        c.apply(win("perf", EXPAND, false));
         c.apply(win("inventory", HELP, false));
         c.apply(Edit::Sync { on: true, from: None });
-        assert!(c.shown("perf", RESET) && c.shown("inventory", HELP), "the kinds' choices wait");
+        assert!(c.shown("perf", EXPAND) && c.shown("inventory", HELP), "the kinds' choices wait");
         // what the menu asks while synced
-        c.apply(all(RESET, false));
+        c.apply(all(EXPAND, false));
         for id in ["perf", "inventory", "profile_6a0b8c2e-1d2f-4a8b-9c3d-0e1f2a3b4c5d"] {
-            assert!(!c.shown(id, RESET), "{id}");
+            assert!(!c.shown(id, EXPAND), "{id}");
         }
-        c.apply(all(RESET, true));
-        assert!(c.shown("perf", RESET), "shown again everywhere, perf included");
+        c.apply(all(EXPAND, true));
+        assert!(c.shown("perf", EXPAND), "shown again everywhere, perf included");
         c.apply(Edit::Sync { on: false, from: None });
         assert!(!c.sync);
-        assert!(!c.shown("perf", RESET) && !c.shown("inventory", HELP), "their own choices again");
-        assert!(c.shown("destinations", RESET));
+        assert!(!c.shown("perf", EXPAND) && !c.shown("inventory", HELP), "their own choices again");
+        assert!(c.shown("destinations", EXPAND));
     }
 
     #[test]
     fn forgetting_keeps_the_sync_switch() {
         let mut c = TitleButtons::default();
         c.apply(all(HELP, false));
-        c.apply(win("perf", RESET, false));
+        c.apply(win("perf", EXPAND, false));
         c.apply(Edit::ForgetWindow { kind: "perf".into() });
-        assert!(c.shown("perf", RESET));
+        assert!(c.shown("perf", EXPAND));
         c.apply(Edit::Sync { on: true, from: None });
         assert!(!c.all_shown());
         c.apply(Edit::ForgetAll);
@@ -766,11 +757,11 @@ mod tests {
 
     #[test]
     fn the_demo_override_reads_both_layers() {
-        let c = parse_override("help:0, inventory/collapse:0,bad,reset:x", &TitleButtons::default());
+        let c = parse_override("help:0, inventory/collapse:0,bad,expand:x", &TitleButtons::default());
         assert!(!c.shown("perf", HELP));
         assert!(!c.shown("inventory", COLLAPSE));
         assert!(c.shown("perf", COLLAPSE));
-        assert!(c.shown("perf", RESET));
+        assert!(c.shown("perf", EXPAND));
         assert!(!c.sync);
         assert!(parse_override("sync:1", &TitleButtons::default()).sync);
     }

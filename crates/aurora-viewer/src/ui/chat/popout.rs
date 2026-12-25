@@ -535,7 +535,7 @@ pub(super) fn show(ctx: &egui::Context, env: Env, world: &mut World, st: &mut Ch
         let mut dock = super::docking::title_drop(ctx, p, &w.floater);
         let mut floater = crate::ui::widgets::Floater::new(&w.floater, title, default.min, default.size())
             .chat()
-            .action("login-2", aurora_i18n::tr!("ui-chat-attach-to-conversations"), &mut dock)
+            .menu_action("login-2", aurora_i18n::tr!("ui-chat-attach-to-conversations"), &mut dock)
             .attention(unread > 0)
             .steady_size();
         // Nearby chat keeps its own save_rect (floater_fs_nearby_chat.xml),
@@ -1241,29 +1241,45 @@ mod tests {
                 for _ in 0..4 {
                     frames.run(Vec::new(), |ui| kit.show(ui.ctx(), &p));
                 }
-                let click = |frames: &mut crate::ui::widgets::elide_tests::Frames, kit: &mut Kit, floater: &str, icon: &str| {
-                    let rect = frames
+                let press =
+                    |frames: &mut crate::ui::widgets::elide_tests::Frames, kit: &mut Kit, pos: egui::Pos2, button: egui::PointerButton| {
+                        frames.run(vec![egui::Event::PointerMoved(pos)], |ui| kit.show(ui.ctx(), &p));
+                        for pressed in [true, false] {
+                            frames.run(
+                                vec![egui::Event::PointerButton {
+                                    pos,
+                                    button,
+                                    pressed,
+                                    modifiers: Default::default(),
+                                }],
+                                |ui| kit.show(ui.ctx(), &p),
+                            );
+                        }
+                        for _ in 0..3 {
+                            frames.run(Vec::new(), |ui| kit.show(ui.ctx(), &p));
+                        }
+                        frames.run(Vec::new(), |ui| kit.show(ui.ctx(), &p))
+                    };
+                // the action is in the title bar's right-click menu
+                let click = |frames: &mut crate::ui::widgets::elide_tests::Frames, kit: &mut Kit, floater: &str, label: &str| {
+                    let title = frames
                         .ctx
-                        .data(|d| d.get_temp::<egui::Rect>(egui::Id::unique(("floater_action", floater, icon))))
-                        .unwrap_or_else(|| panic!("{style:?}, other detached {other_detached}: {icon} is shown in {floater}"));
-                    let pos = rect.center();
-                    frames.run(vec![egui::Event::PointerMoved(pos)], |ui| kit.show(ui.ctx(), &p));
-                    for pressed in [true, false] {
-                        frames.run(
-                            vec![egui::Event::PointerButton {
-                                pos,
-                                button: egui::PointerButton::Primary,
-                                pressed,
-                                modifiers: Default::default(),
-                            }],
-                            |ui| kit.show(ui.ctx(), &p),
-                        );
-                    }
-                    for _ in 0..4 {
-                        frames.run(Vec::new(), |ui| kit.show(ui.ctx(), &p));
-                    }
+                        .read_response(egui::Id::unique(floater).with("title_double_click"))
+                        .expect("the title bar")
+                        .rect;
+                    let texts = press(frames, kit, title.center(), egui::PointerButton::Secondary);
+                    let row = texts
+                        .iter()
+                        .find(|text| text.source == label)
+                        .unwrap_or_else(|| panic!("{style:?}, other detached {other_detached}: {label} is in {floater}'s menu"))
+                        .rect;
+                    press(frames, kit, row.center(), egui::PointerButton::Primary);
                 };
-                click(&mut frames, &mut kit, "conversations", "external-link");
+                let (detach, attach) = (
+                    aurora_i18n::tr!("common-detach"),
+                    aurora_i18n::tr!("ui-chat-attach-to-conversations"),
+                );
+                click(&mut frames, &mut kit, "conversations", detach);
                 assert!(kit.st.nearby_apart(), "{style:?}: the nearby chat stays detached");
                 assert_eq!(
                     kit.main_open, contacts_docked,
@@ -1272,7 +1288,7 @@ mod tests {
                 assert_eq!(kit.st.contacts, contacts_docked);
                 assert!(kit.st.nearby_window_shown(&frames.ctx), "{style:?}: its own window is visible");
                 assert_eq!(kit.st.popped.contains(Some(JANE)), other_detached);
-                click(&mut frames, &mut kit, &floater_id(None), "login-2");
+                click(&mut frames, &mut kit, &floater_id(None), attach);
                 assert!(!kit.st.nearby_apart(), "{style:?}: the nearby chat attaches back");
                 assert!(
                     kit.main_open && kit.st.selected.is_none(),
@@ -1281,7 +1297,7 @@ mod tests {
                 assert!(!kit.st.contacts);
                 assert_eq!(kit.st.popped.contains(Some(JANE)), other_detached);
                 if !other_detached {
-                    click(&mut frames, &mut kit, "conversations", "external-link");
+                    click(&mut frames, &mut kit, "conversations", detach);
                     kit.world.conversation_line(
                         JANE,
                         crate::world::ChatLine {
@@ -1304,7 +1320,7 @@ mod tests {
                     }
                     assert!(kit.st.nearby_apart(), "{style:?}: opening an IM leaves nearby chat detached");
                     assert_eq!(kit.st.selected, Some(JANE));
-                    click(&mut frames, &mut kit, "conversations", "external-link");
+                    click(&mut frames, &mut kit, "conversations", detach);
                     assert!(
                         kit.st.nearby_apart() && kit.st.popped.contains(Some(JANE)),
                         "{style:?}: the last IM detaches too"

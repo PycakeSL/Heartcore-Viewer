@@ -8785,14 +8785,13 @@ Viewer's upload window.
   world through the windows' backgrounds, panes, fields and buttons while
   their text, icons and pictures stay solid; click a window then the world
   to see it change between active and inactive.
-- **`AURORA_TITLE_BUTTONS=help:0,reset:0,inventory/outside:0`** (demo
+- **`AURORA_TITLE_BUTTONS=help:0,expand:0,inventory/collapse:0`** (demo
   mode only): the choice of the title bar buttons for this run, over the
   saved one, never saved. `<key>:0|1` hides or shows a button in every
   window, `<kind>/<key>:0|1` in one kind of window (the window's id without
   its number or uuid parts: `profile`, `script_editor`). The keys:
-  `collapse` (an open window's), `expand` (a collapsed bar's), `outside`,
-  `inside`, `help` and `reset`; a window's own buttons always stay. `sync:1` turns on "Sync to every
-  window", which draws every window with the every-window choices alone.
+  `collapse` (an open window's), `expand` (a collapsed bar's) and `help`; a
+  window's own buttons always stay. `sync:1` turns on "Sync to every window", which draws every window with the every-window choices alone.
   What to look for: the buttons gone from the bars, the close cross and
   each window's own buttons always there, and every action still in the
   title bar's right-click menu.
@@ -9212,7 +9211,7 @@ Viewer's upload window.
   Aurora Builders as a notification would, in its own window at the top left,
   the Conversations window keeping its conversation. Capture at frame 760 with
   `AURORA_FPS_LIMIT=60`. What to see: each window with its head, lines and
-  field, the "Attach to Conversations" button in its title bar; the column (or
+  field, "Attach to Conversations" in its title bar's right-click menu; the column (or
   the tabs) hides their entries until reattached. Drag a detached window's
   title onto the expanded Conversations window: its violet outline marks the
   target, and release reattaches and selects the conversation. Dragging
@@ -9222,7 +9221,7 @@ Viewer's upload window.
   button down; capture frame 730 for the target outline. Contacts uses the same
   title drop; closing Contacts or nearby chat restores its pinned entry without
   opening the container. The Conversations window shows another conversation
-  and its title bar a "Detach" button, including when nearby chat alone is left
+  and its title bar's right-click menu "Detach", including when nearby chat alone is left
   there. `nearby` clears the open IMs and shows nearby chat alone: Detach must
   already be available. `nearby-out` also detaches it: its own window stays
   open, the empty Conversations window closes, and "Attach to Conversations"

@@ -282,12 +282,7 @@ pub(super) fn demo_open(ctx: &egui::Context, resp: &egui::Response, which: super
 }
 
 /// Right-click menu of the menu island.
-pub(super) fn menu_options(
-    resp: &egui::Response,
-    p: &Palette,
-    toolbar: &mut crate::ui::toolbar::ToolbarUi,
-    locked: bool,
-) {
+pub(super) fn menu_options(resp: &egui::Response, p: &Palette, toolbar: &mut crate::ui::toolbar::ToolbarUi, locked: bool) {
     menu::context_menu_of_button(resp, p, |ui| {
         let button = super::top::button("aurora_menu", "heartcore");
         // its own island, no block of a bar: no block settings

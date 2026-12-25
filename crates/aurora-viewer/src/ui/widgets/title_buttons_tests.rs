@@ -32,6 +32,7 @@ struct Harness {
     p: Palette,
     time: f64,
     exported: bool,
+    detached: bool,
 }
 
 impl Harness {
@@ -46,6 +47,7 @@ impl Harness {
             p: theme.palette(),
             time: 0.0,
             exported: false,
+            detached: false,
         };
         for _ in 0..4 {
             h.frame(Vec::new());
@@ -55,7 +57,7 @@ impl Harness {
 
     fn frame(&mut self, events: Vec<egui::Event>) -> egui::FullOutput {
         self.time += 0.1;
-        let mut export = false;
+        let (mut export, mut detach) = (false, false);
         let output = self.ctx.run_ui(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(1280.0, 800.0))),
@@ -68,12 +70,14 @@ impl Harness {
                     .silent()
                     .help("Fixture help")
                     .action("file-export", "Export the fixture", &mut export)
+                    .menu_action("external-link", "Detach the fixture", &mut detach)
                     .show(&self.ctx, &self.p, &mut true, |ui| {
                         ui.label("body");
                     });
             },
         );
         self.exported |= export;
+        self.detached |= detach;
         crate::ui::login::test_output(output)
     }
 
@@ -81,7 +85,7 @@ impl Harness {
     fn drawn(&mut self) -> Vec<&'static str> {
         let marks: [(&str, egui::Id); 4] = [
             ("collapse", egui::Id::unique(("floater_minimize", ID))),
-            ("reset", egui::Id::unique(("floater_reset", ID))),
+            ("detach", egui::Id::unique(("floater_action", ID, "external-link"))),
             ("help", egui::Id::unique(("floater_help", ID))),
             ("export", egui::Id::unique(("floater_action", ID, "file-export"))),
         ];
@@ -163,11 +167,11 @@ fn hiding(keys: &[&str]) -> TitleButtons {
 fn the_bar_draws_only_the_buttons_its_kind_shows() {
     tb::publish(&TitleButtons::default());
     let mut h = Harness::new();
-    assert_eq!(h.drawn(), ["collapse", "reset", "help", "export"], "nothing chosen: every button");
+    assert_eq!(h.drawn(), ["collapse", "help", "export"], "nothing chosen: every button");
     tb::publish(&hiding(&["help"]));
-    assert_eq!(h.drawn(), ["collapse", "reset", "export"]);
+    assert_eq!(h.drawn(), ["collapse", "export"]);
     // (a key for its own button: an earlier test build's settings)
-    tb::publish(&hiding(&[tb::COLLAPSE, tb::RESET, tb::HELP, "export"]));
+    tb::publish(&hiding(&[tb::COLLAPSE, tb::HELP, "export"]));
     assert_eq!(h.drawn(), ["export"], "the window's own button always stays");
     // another kind of window's choice changes nothing here
     let mut other = TitleButtons::default();
@@ -177,7 +181,7 @@ fn the_bar_draws_only_the_buttons_its_kind_shows() {
         shown: false,
     });
     tb::publish(&other);
-    assert_eq!(h.drawn(), ["collapse", "reset", "help", "export"]);
+    assert_eq!(h.drawn(), ["collapse", "help", "export"]);
     // every window's choice reaches it
     let mut all = TitleButtons::default();
     all.apply(Edit::All {
@@ -185,7 +189,7 @@ fn the_bar_draws_only_the_buttons_its_kind_shows() {
         shown: false,
     });
     tb::publish(&all);
-    assert_eq!(h.drawn(), ["collapse", "reset", "export"]);
+    assert_eq!(h.drawn(), ["collapse", "export"]);
     tb::publish(&TitleButtons::default());
 }
 
@@ -232,7 +236,7 @@ fn expand_is_a_button_of_its_own() {
 
 #[test]
 fn a_hidden_buttons_action_stays_in_the_right_click_menu() {
-    tb::publish(&hiding(&[tb::COLLAPSE, tb::RESET, tb::HELP]));
+    tb::publish(&hiding(&[tb::COLLAPSE, tb::HELP]));
     let mut h = Harness::new();
     assert_eq!(h.drawn(), ["export"]);
     h.click("Fixture title", egui::PointerButton::Secondary);
@@ -247,6 +251,10 @@ fn a_hidden_buttons_action_stays_in_the_right_click_menu() {
     }
     h.click("Export the fixture", egui::PointerButton::Primary);
     assert!(h.exported, "the window's own action runs from the menu too");
+    // an action of the menu alone
+    h.click("Fixture title", egui::PointerButton::Secondary);
+    h.click("Detach the fixture", egui::PointerButton::Primary);
+    assert!(h.detached);
     tb::publish(&TitleButtons::default());
 }
 
