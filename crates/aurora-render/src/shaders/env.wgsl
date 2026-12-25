@@ -965,7 +965,6 @@ fn terrain_color(in: TerrainOut) -> vec3<f32> {
         albedo*=1.0-wet*0.32*(1.0-sheet);
         albedo=mix(albedo,vec3<f32>(0.86,0.88,0.9),clamp(rim,0.0,1.0));
     }
-    g_albedo = albedo;
     let n = normalize(in.normal);
     let v = normalize(frame.camera_pos.xyz - in.world_pos);
     let dist = distance(in.world_pos, frame.camera_pos.xyz);
@@ -1054,7 +1053,6 @@ fn terrain_pbr_shaded(in: TerrainPbrOut) -> Shaded {
             color = apply_fog_known(water_scene_lit(color, own, in.world_pos), in.world_pos, in_water);
         }
         color = debug_view(color, in.world_pos, n, dist, in.clip.xy);
-        g_albedo = material.color.rgb;
         out = Shaded(vec4<f32>(light_tiles_checked(color, in.world_pos, in.clip.xy), 1.0), n, rough, metal);
     } else {
         discard;

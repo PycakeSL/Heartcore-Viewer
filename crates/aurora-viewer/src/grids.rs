@@ -296,19 +296,6 @@ pub fn home(settings: &Settings) -> Option<String> {
         .or_else(|| authority(&settings.custom_login_uri))
 }
 
-/// The Second Life grid a Linden address typed by hand logs in to, "agni" or
-/// "aditi"; None for the built-in choices and for any other grid.
-pub fn typed_second_life(settings: &Settings) -> Option<&'static str> {
-    let typed = settings.grid == GridChoice::Custom && aurora_net::login::is_linden_login(&settings.custom_login_uri);
-    typed.then(|| {
-        // the host as the login reads it: `authority` refuses what a service
-        // address cannot have (a query, a fragment), and the login takes
-        let beta = aurora_net::login::login_authority(&settings.custom_login_uri)
-            .is_some_and(|host| host.split('.').any(|label| label == "aditi"));
-        if beta { "aditi" } else { "agni" }
-    })
-}
-
 /// The grid a region is on, from its GridURL, else the login grid (`home`).
 pub fn here(home: Option<&str>, extras: Option<&OpenSimExtras>) -> Option<String> {
     let home = home?;
@@ -757,31 +744,6 @@ mod tests {
         assert!(!same_grid(&settings, "other.example:8002", "gate.example:8003"));
         assert!(!same_grid(&settings, "unknown.example", "other.example:8002"));
         assert!(same_grid(&settings, "unknown.example:80", "unknown.example"));
-    }
-
-    /// A Linden Lab address typed by hand is Custom to the settings, and
-    /// Second Life all the same.
-    #[test]
-    fn a_typed_second_life_address_has_no_home_grid() {
-        let mut settings = Settings {
-            grid: GridChoice::Custom,
-            custom_login_uri: "https://LOGIN.AGNI.LINDENLAB.COM/cgi-bin/login.cgi".into(),
-            ..Default::default()
-        };
-        assert_eq!((home(&settings), typed_second_life(&settings)), (None, Some("agni")));
-        settings.custom_login_uri = "https://login.aditi.lindenlab.com/cgi-bin/login.cgi/".into();
-        assert_eq!((home(&settings), typed_second_life(&settings)), (None, Some("aditi")));
-        for typed in [
-            "https://LOGIN.ADITI.LINDENLAB.COM/cgi-bin/login.cgi#local",
-            "https://login.aditi.lindenlab.com:443/cgi-bin/login.cgi?x=1",
-            "https://aditi.lindenlab.com/cgi-bin/login.cgi",
-        ] {
-            settings.custom_login_uri = typed.into();
-            assert_eq!((home(&settings), typed_second_life(&settings)), (None, Some("aditi")), "{typed}");
-        }
-        settings.custom_login_uri = "http://grid.example:8002/".into();
-        assert_eq!(home(&settings).as_deref(), Some("grid.example:8002"));
-        assert_eq!(typed_second_life(&settings), None);
     }
 
     #[test]

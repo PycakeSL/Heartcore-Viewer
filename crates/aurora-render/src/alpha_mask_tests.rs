@@ -38,7 +38,6 @@ struct Material {{color:vec4<f32>}};
 struct Shaded {{color:vec4<f32>}};
 // (object.wgsl's third output, the base colour, has no target here: dropped)
 struct GOut {{@location(0) color:vec4<f32>,@location(1) gbuf:vec4<f32>}};
-var<private> g_albedo:vec3<f32>=vec3<f32>(0.0);
 fn eval_material(v:VsOut,front:bool)->Material {{
     let r=records[v.record];
     let a=mix(r.params.x,r.params.y,clamp(v.uv.x,0.0,1.0));

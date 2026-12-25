@@ -317,7 +317,6 @@ pub(super) fn effects_drawn(settings: &crate::settings::Settings, drawn: (u8, u8
     word(settings.blend_order > 0, format_args!("blend-exact{}", settings.blend_order));
     word(settings.bloom, format_args!("bloom"));
     word(settings.planet_curvature, format_args!("curvature"));
-    word(crate::far_terrain::wanted(settings).is_some(), format_args!("far-terrain"));
     word(settings.glow, format_args!("glow"));
     word(
         ao && settings.ao_method == 1 && settings.screen_indirect_light,
@@ -1223,7 +1222,6 @@ mod tests {
             bloom: true,
             screen_indirect_light: true,
             planet_curvature: true,
-            far_terrain: true,
             ..Default::default()
         };
         let list = effects(&settings, (settings.shadow_quality, settings.ssao));
@@ -1235,7 +1233,6 @@ mod tests {
             "aa-smaa",
             "bloom",
             "curvature",
-            "far-terrain",
             "indirect-light",
             "scale",
             "draw",

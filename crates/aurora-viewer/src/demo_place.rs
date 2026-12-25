@@ -741,7 +741,7 @@ fn parse_unmapped(v: &str) -> Option<usize> {
 }
 
 /// South-west corner of the square of cells the unmapped visits lie in,
-/// 32 cells a side: past the far terrain's coast, short of `MAPPED`.
+/// 32 cells a side: short of `MAPPED`.
 const UNMAPPED: (u16, u16) = (1100, 1100);
 /// South-west corner of the square of regions `mapped_regions` gives.
 const MAPPED: (u16, u16) = (1200, 1200);

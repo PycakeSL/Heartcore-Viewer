@@ -44,7 +44,6 @@ mod disable_glass;
 mod dof;
 mod editor_sync;
 mod external_url;
-mod far_terrain;
 mod fast_hash;
 mod file_watch;
 mod frame_par;

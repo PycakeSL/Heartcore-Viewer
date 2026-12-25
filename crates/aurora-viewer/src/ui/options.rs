@@ -898,8 +898,6 @@ pub struct OptionsResult {
     pub show_contacts_tab_on: bool,
     /// Show the folder of the conversation transcripts.
     pub open_chat_logs: bool,
-    /// Open the far terrain's Saved regions window (Graphics).
-    pub open_far_regions: bool,
     /// Choose another folder for the cache or the transcripts, or go back
     /// to the default one (the app asks for the folder and moves the files).
     pub folder: Option<(Folder, FolderChoice)>,

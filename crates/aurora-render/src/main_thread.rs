@@ -441,8 +441,6 @@ pub struct Renderer {
     /// Pixel to read the depth of in the next frame, and the last answer.
     hover_request: Option<(u32, u32)>,
     hover_latest: Option<Vec3>,
-    /// The camera and the far terrain last drawn (`past_real_terrain`).
-    far_pick: Option<(Vec3, crate::far_terrain::FarFrame)>,
     /// Clicks whose depth leaves with the next frame, the answers that
     /// came back, and the ticket of the next click.
     pick_requests: Vec<crate::pick::ClickRequest>,
@@ -1038,7 +1036,6 @@ impl Renderer {
             last_view: Mat4::IDENTITY,
             hover_request: None,
             hover_latest: None,
-            far_pick: None,
             pick_requests: Vec::new(),
             pick_answers: Vec::new(),
             pick_ticket: 0,
@@ -1844,7 +1841,6 @@ impl Renderer {
     ) -> RenderStats {
         let t0 = Instant::now();
         let mut ui = ui;
-        self.far_pick = params.far_terrain.clone().map(|far| (params.camera_pos, far));
         if self.demo_hang.as_ref().is_some_and(|(frame, _)| *frame == self.frames)
             && let Some((_, queue)) = self.demo_hang.take()
         {
@@ -2137,8 +2133,6 @@ impl Renderer {
                 gpu_contact: self.last_stats.gpu_contact,
                 gpu_traced: self.last_stats.gpu_traced,
                 gpu_clouds: self.last_stats.gpu_clouds,
-                gpu_far: self.last_stats.gpu_far,
-                far_terrain: self.last_stats.far_terrain,
                 gpu_soft: self.last_stats.gpu_soft,
                 gpu_bloom: self.last_stats.gpu_bloom,
                 gpu_effects: self.last_stats.gpu_effects,
@@ -2319,7 +2313,7 @@ impl Renderer {
         }
         let i = self.pick_answers.iter().position(|(t, _)| *t == ticket)?;
         let point = self.pick_answers.swap_remove(i).1;
-        Some(point.filter(|p| !self.past_real_terrain(*p)))
+        Some(point)
     }
 
     /// Take in the result of the frame handed over if the render thread is
@@ -2419,7 +2413,7 @@ impl Renderer {
         if gone {
             self.fail();
         }
-        hit.filter(|p| !self.past_real_terrain(*p))
+        hit
     }
 
     /// Like `pick_world` for the hover cursor, without waiting for the GPU:
@@ -2431,13 +2425,7 @@ impl Renderer {
             return None;
         }
         self.hover_request = Some((x as u32, y as u32));
-        self.hover_latest.filter(|p| !self.past_real_terrain(*p))
-    }
-
-    /// Whether a point read back from the depth is the far terrain's:
-    /// nothing there can be pointed at or clicked.
-    fn past_real_terrain(&self, p: Vec3) -> bool {
-        self.far_pick.as_ref().is_some_and(|(eye, far)| far.covers(*eye, p))
+        self.hover_latest
     }
 
     /// World ray under a pixel of the last frame: origin on the near plane,

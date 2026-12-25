@@ -441,7 +441,7 @@ pub(crate) fn disk_dir() -> PathBuf {
 }
 
 /// One tile (level, corner), from the disk while it is fresh, else from the
-/// map server; None when there is none. Shared with the far terrain.
+/// map server; None when there is none.
 pub(crate) async fn fetch(http: &reqwest::Client, base_url: &str, disk: &std::path::Path, key: Key) -> Option<image::RgbaImage> {
     let name = format!("map-{}-{}-{}-objects.jpg", key.0, key.1, key.2);
     let url = format!("{base_url}{name}");

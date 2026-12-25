@@ -291,7 +291,6 @@ pub(crate) use gpu_stall::withdraw_all as withdraw_gpu_notices;
 mod autotune;
 mod debug_settings;
 mod draw_stepping;
-mod far_terrain;
 mod graphics_start;
 mod grid_status;
 mod group_chat_moderation;
@@ -1129,12 +1128,6 @@ pub struct App {
     people_map_ui: ui::minimap::MiniMap,
     worldmap_ui: ui::worldmap::WorldMapUi,
     map_tiles: ui::map_tiles::MapTiles,
-    /// Far terrain while it is on (app/far_terrain.rs).
-    far_terrain: Option<Box<crate::far_terrain::FarTerrain>>,
-    /// How much of its light objects this machine is given.
-    far_limits: Option<crate::far_terrain::objects::Limits>,
-    /// The Saved regions window (ui/far_regions.rs).
-    far_regions_ui: ui::far_regions::FarRegionsUi,
     options_ui: ui::options::OptionsUi,
     /// Preferences saved once whenever they close, by any path (#3239, #5166).
     options_close_save: ui::options::SaveOnClose,
@@ -1883,7 +1876,6 @@ fn apply_test_overrides(settings: &mut Settings) {
         settings.volumetric_clouds,
     );
     crate::demo::horizon::apply(settings);
-    crate::demo::far_terrain::apply(settings);
     if std::env::var_os("AURORA_DEMO").is_some() && ui::bars::demo::get().graphics_profiles {
         crate::graphics_presets::saved::demo(settings);
     }
@@ -2519,9 +2511,6 @@ impl App {
             people_map_ui: Default::default(),
             worldmap_ui: Default::default(),
             map_tiles: ui::map_tiles::MapTiles::new(),
-            far_terrain: None,
-            far_limits: None,
-            far_regions_ui: Default::default(),
             options_ui: Default::default(),
             options_close_save: Default::default(),
             grids_ui: Default::default(),
@@ -13497,7 +13486,6 @@ impl App {
                 }
             }
         }
-        let far_terrain = self.far_terrain_frame(&gfx.renderer);
         let (sun_shadows, shadows_to_come) = sun_shadows(self.photo_shadow_quality(), &self.screen);
         let mut fp = FrameParams {
             // (a window behind past the driver's budget, or on a card another
@@ -13599,7 +13587,6 @@ impl App {
                 0.0
             },
             water_height: self.world.main_water_height(),
-            void_water: self.scene.void_water(),
             shadows: sun_shadows,
             shadows_to_come,
             shadow_distance: Settings::shadow_params_of(self.photo_shadow_quality()).1,
@@ -13648,7 +13635,6 @@ impl App {
             hide_sky: self.settings.debug.hidden_types.sky,
             hide_water: self.settings.debug.hidden_types.water,
             curvature: self.settings.planet_radius(),
-            far_terrain,
             clouds: crate::world::env::clouds_frame(
                 self.settings.volumetric_clouds,
                 self.world.main_region,
@@ -18933,10 +18919,6 @@ impl App {
         if !open {
             self.options_ui.cancel_capture();
         }
-        if res.open_far_regions {
-            self.far_regions_ui.listing.refresh();
-            ui::widgets::open_floater(&self.egui_ctx, ui::far_regions::WINDOW, &mut self.panels.far_regions);
-        }
         if res.clear_cache {
             self.disk_cache.clear();
             self.net.send(NetCommand::ClearObjectCache);
@@ -21808,7 +21790,6 @@ impl App {
                 self.inspect_window(&ctx, &p);
                 self.blacklist_window(&ctx, &p);
                 self.group_titles_window(&ctx, &p);
-                self.far_regions_window(&ctx, &p);
                 self.area_search_window(&ctx, &p);
                 self.sound_explorer_window(&ctx, &p);
                 self.animation_explorer_window(&ctx, &p);
@@ -26994,8 +26975,7 @@ impl App {
         // AURORA_DEMO_HORIZON: level over the void sea, from the free camera
         // (the avatar's camera stays within reach of the avatar, and the
         // horizon is seen from up to 3 km), held until the capture
-        // (AURORA_DEMO_FAR_TERRAIN: over its coast, in the same way)
-        if let Some((eye, target)) = crate::demo::far_terrain::view().or_else(crate::demo::horizon::view)
+        if let Some((eye, target)) = crate::demo::horizon::view()
             && self.camera.initialized()
             && std::env::var_os("AURORA_DEMO_CAM").is_none()
             && self.capture.as_ref().is_some_and(|(frames, _)| !frames.is_empty())

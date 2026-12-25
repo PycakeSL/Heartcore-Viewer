@@ -14,7 +14,7 @@ use std::time::{Duration, Instant, SystemTime};
 /// Sub-directories managed by the cache. Every folder written through
 /// [`write`] belongs here, or the walks never see it: never trimmed, never
 /// counted.
-pub const DIRS: [&str; 10] = [
+pub const DIRS: [&str; 9] = [
     "tex",
     "mesh",
     "mat",
@@ -23,7 +23,6 @@ pub const DIRS: [&str; 10] = [
     "inventory",
     "sound",
     "settings",
-    "terrain",
     CLIPBOARD_IMAGES,
 ];
 
@@ -269,20 +268,6 @@ pub fn size(path: impl AsRef<Path>) -> Option<u64> {
     len(path).or_else(|| RENAMES.now(path).then(|| len(path)).flatten())
 }
 
-/// The files of `folder` (one of [`DIRS`]) of the store `dir` that end in
-/// `.ext`, with their sizes, without reading them (the far terrain's saved
-/// regions window).
-pub fn files(dir: &Path, folder: &str, ext: &str) -> Vec<(PathBuf, u64)> {
-    let Ok(entries) = std::fs::read_dir(dir.join(folder)) else {
-        return Vec::new();
-    };
-    entries
-        .flatten()
-        .filter(|e| e.path().extension().is_some_and(|x| x == ext))
-        .filter_map(|e| Some((e.path(), e.metadata().ok().filter(|m| m.is_file())?.len())))
-        .collect()
-}
-
 /// Pending cache operations need a complete listing. A directory error
 /// must not look like a successful scan with nothing left to recover.
 pub fn pending_files(dir: &Path, folder: &str) -> std::io::Result<Vec<(PathBuf, u64)>> {
@@ -302,7 +287,7 @@ pub fn pending_files(dir: &Path, folder: &str) -> std::io::Result<Vec<(PathBuf, 
     Ok(files)
 }
 
-/// Delete one cache file (the far terrain's Forget): a missing one is not an
+/// Delete one cache file: a missing one is not an
 /// error. The size limit counts it out at its next walk.
 pub fn remove(path: impl AsRef<Path>) -> std::io::Result<()> {
     let path = path.as_ref();
@@ -555,60 +540,31 @@ fn walk(dir: &Path, out: &mut Vec<(PathBuf, u64, SystemTime)>) {
     }
 }
 
-/// Every file of the cache, and the bytes of each folder of [`DIRS`].
-fn scan(root: &Path) -> (Vec<(PathBuf, u64, SystemTime)>, [u64; DIRS.len()]) {
+/// Every file of the cache.
+fn scan(root: &Path) -> Vec<(PathBuf, u64, SystemTime)> {
     let mut files = Vec::new();
-    let mut by_dir = [0u64; DIRS.len()];
-    for (i, d) in DIRS.iter().enumerate() {
-        let start = files.len();
+    for d in DIRS {
         walk(&root.join(d), &mut files);
-        by_dir[i] = files[start..].iter().map(|f| f.1).sum();
     }
-    (files, by_dir)
+    files
 }
 
-/// Folders of [`DIRS`] kept out of the cache's limit, each with a limit of
-/// its own (bytes): the far terrain's regions (far_terrain/heights.rs),
-/// small (some KB each) and slow to gather (a visit each), which the
-/// textures of one flight over the mainland would otherwise push out.
-const APART: [(&str, u64); 1] = [("terrain", 1024 * 1024 * 1024)];
-
-/// The limit of the folder of [`DIRS`] `i`, if it is kept apart.
-fn apart(i: usize) -> Option<u64> {
-    APART.iter().find(|(d, _)| DIRS[i] == *d).map(|(_, limit)| *limit)
-}
-
-/// Which of `files` (sorted least recently used first) a trim removes: the
-/// shared folders' down to 85 % of `limit` once they are over it, and each
-/// folder kept apart down to 85 % of its own limit (to avoid churn).
-fn evictions(root: &Path, files: &[(PathBuf, u64, SystemTime)], limit: u64) -> Vec<usize> {
-    let group = |path: &Path| dir_index(root, path).filter(|&i| apart(i).is_some());
-    let mut totals: std::collections::HashMap<Option<usize>, u64> = Default::default();
-    for (path, len, _) in files {
-        *totals.entry(group(path)).or_default() += len;
+/// Which of `files` (sorted least recently used first) a trim removes: down
+/// to 85 % of `limit` once they are over it (to avoid churn).
+fn evictions(files: &[(PathBuf, u64, SystemTime)], limit: u64) -> usize {
+    let total: u64 = files.iter().map(|f| f.1).sum();
+    if total <= limit {
+        return 0;
     }
-    let max = |g: Option<usize>| g.and_then(apart).unwrap_or(limit);
-    let mut over: std::collections::HashMap<Option<usize>, u64> = totals
+    let mut left = total - limit / 100 * 85;
+    files
         .iter()
-        .filter(|(g, total)| **total > max(**g))
-        .map(|(g, total)| (*g, total - max(*g) / 100 * 85))
-        .collect();
-    let mut out = Vec::new();
-    for (i, (path, len, _)) in files.iter().enumerate() {
-        let Some(left) = over.get_mut(&group(path)) else { continue };
-        if *left == 0 {
-            continue;
-        }
-        *left = left.saturating_sub(*len);
-        out.push(i);
-    }
-    out
-}
-
-/// The folder of [`DIRS`] a cache file is in.
-fn dir_index(root: &Path, path: &Path) -> Option<usize> {
-    let first = path.strip_prefix(root).ok()?.components().next()?;
-    DIRS.iter().position(|d| first.as_os_str() == *d)
+        .take_while(|(_, len, _)| {
+            let more = left > 0;
+            left = left.saturating_sub(*len);
+            more
+        })
+        .count()
 }
 
 impl DiskCache {
@@ -622,8 +578,6 @@ impl DiskCache {
         let (tx, rx) = crossbeam_channel::unbounded::<Cmd>();
         {
             let (root, limit, usage, clearing) = (root.clone(), limit.clone(), usage.clone(), clearing.clone());
-            // the bytes of each folder of [`DIRS`] at the last walk
-            let mut by_dir = [0u64; DIRS.len()];
             let mut last_walk = Instant::now();
             let _ = std::thread::Builder::new().name("aurora-cache".into()).spawn(move || {
                 loop {
@@ -642,9 +596,7 @@ impl DiskCache {
                             // estimate from the bytes written; walk only when needed
                             let estimate = usage.load(Ordering::Relaxed) + WRITTEN.swap(0, Ordering::Relaxed);
                             usage.store(estimate, Ordering::Relaxed);
-                            // (the folders kept apart count apart)
-                            let apart_bytes: u64 = (0..DIRS.len()).filter(|&i| apart(i).is_some()).map(|i| by_dir[i]).sum();
-                            if estimate <= limit.load(Ordering::Relaxed) + apart_bytes && last_walk.elapsed() < Duration::from_secs(1800) {
+                            if estimate <= limit.load(Ordering::Relaxed) && last_walk.elapsed() < Duration::from_secs(1800) {
                                 continue;
                             }
                             Cmd::Trim
@@ -654,41 +606,34 @@ impl DiskCache {
                     match cmd {
                         Cmd::Clear => {
                             let mut freed = 0u64;
-                            for (path, len, _) in scan(&root).0 {
+                            for (path, len, _) in scan(&root) {
                                 if std::fs::remove_file(&path).is_ok() {
                                     freed += len;
                                 }
                             }
                             log::info!("cache cleared ({} MB)", freed / (1024 * 1024));
-                            let (files, sizes) = scan(&root);
-                            usage.store(files.iter().map(|f| f.1).sum(), Ordering::Relaxed);
-                            by_dir = sizes;
+                            usage.store(scan(&root).iter().map(|f| f.1).sum(), Ordering::Relaxed);
                             clearing.store(false, Ordering::Release);
                         }
                         Cmd::Trim => {
                             last_walk = Instant::now();
                             WRITTEN.store(0, Ordering::Relaxed);
-                            let (mut files, mut sizes) = scan(&root);
+                            let mut files = scan(&root);
                             let mut total: u64 = files.iter().map(|f| f.1).sum();
                             // least recently used first
                             files.sort_by_key(|f| f.2);
-                            let gone = evictions(&root, &files, limit.load(Ordering::Relaxed));
-                            if !gone.is_empty() {
+                            let gone = evictions(&files, limit.load(Ordering::Relaxed));
+                            if gone > 0 {
                                 let mut removed = 0usize;
-                                for i in gone {
-                                    let (path, len, _) = &files[i];
+                                for (path, len, _) in &files[..gone] {
                                     if std::fs::remove_file(path).is_ok() {
                                         total = total.saturating_sub(*len);
                                         removed += 1;
-                                        if let Some(i) = dir_index(&root, path) {
-                                            sizes[i] = sizes[i].saturating_sub(*len);
-                                        }
                                     }
                                 }
                                 log::info!("cache trimmed: {removed} files evicted, {} MB used", total / (1024 * 1024));
                             }
                             usage.store(total, Ordering::Relaxed);
-                            by_dir = sizes;
                         }
                     }
                 }
@@ -909,31 +854,6 @@ mod tests {
         assert!(!root.join("tex").join("b").exists(), "least recently used evicted");
         assert!(root.join("tex").join("a").exists(), "touched file kept");
         let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn the_far_terrain_s_regions_are_kept_apart_from_the_limit() {
-        let root = PathBuf::from("/cache");
-        let at = SystemTime::UNIX_EPOCH;
-        let file = |dir: &str, name: &str, len: u64| (root.join(dir).join(name), len, at);
-        let gb = 1024 * 1024 * 1024;
-        // least recently used first: two old regions, then textures over a 1 MB limit
-        let files = [
-            file("terrain", "a.far", 9 * 1024),
-            file("terrain", "b.far", 9 * 1024),
-            file("tex", "old", 600 * 1024),
-            file("tex", "new", 600 * 1024),
-        ];
-        assert_eq!(evictions(&root, &files, 1024 * 1024), vec![2], "the oldest texture, never a region");
-        // the regions over their own limit: the oldest of them, and no texture
-        let files = [
-            file("terrain", "a.far", gb / 2),
-            file("tex", "t", 10),
-            file("terrain", "b.far", gb / 2),
-            file("terrain", "c.far", gb / 4),
-        ];
-        assert_eq!(evictions(&root, &files, 1024 * 1024), vec![0]);
-        assert!(evictions(&root, &files[1..], 1024 * 1024).is_empty(), "within both limits");
     }
 
     #[test]

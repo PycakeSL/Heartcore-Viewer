@@ -110,7 +110,7 @@ pub(crate) const PASSES: [(&str, &str); PASS_COUNT] = [
     ("impostors", "the impostor pictures"),
     ("msaa-depth", "the multisampled depth prepass"),
     ("sky-maps", "the clouds"),
-    ("scene-a", "scene pass A (sky, terrain, objects, far terrain)"),
+    ("scene-a", "scene pass A (sky, terrain, objects)"),
     ("scene-copy", "the scene copy"),
     ("scene-b", "scene pass B (reflections, water, glow, blended faces, particles)"),
     ("upscaling", "the cursor's depth picks, then MetalFX upscaling"),
@@ -550,7 +550,7 @@ mod tests {
         assert_eq!(Report::decode_public(&encoded), Some(report.clone()));
         assert_eq!(
             report.pass_text().as_deref(),
-            Some("scene pass A (sky, terrain, objects, far terrain) [scene-a]")
+            Some("scene pass A (sky, terrain, objects) [scene-a]")
         );
         // markers alone, the fault report not offered
         let mut alone = Report::at_start(false, false);

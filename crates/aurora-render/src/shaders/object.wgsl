@@ -3061,7 +3061,7 @@ fn shade_material(in: VsOut, m_in: Material) -> Shaded {
         col = mix(col, vec3<f32>(0.55, 0.36, 0.96), 0.35);
         own *= 0.65;
     }
-    if(water_fx_on(256u) && in.world_pos.z<water_level_over(in.world_pos.xy) && (rec.flags.x & FLAG_FULLBRIGHT) == 0u) {
+    if(water_fx_on(256u) && in.world_pos.z<frame.params.y && (rec.flags.x & FLAG_FULLBRIGHT) == 0u) {
         col = water_scene_lit(col, own, in.world_pos);
     }
     col = rez_apply(rec, in, m.n, col);
@@ -3102,7 +3102,6 @@ fn shade_material(in: VsOut, m_in: Material) -> Shaded {
     if ((rec.flags.x & FLAG_FULLBRIGHT) != 0u) {
         s.roughness = 1.0;
     }
-    g_albedo = m.color.rgb;
     return s;
 }
 
@@ -3164,10 +3163,6 @@ struct GOut {
     @location(0) color: vec4<f32>,
     @location(1) gbuf: vec4<f32>,
 };
-
-// The base colour the shading took, for the far land's pictures
-// (far_survey.wgsl).
-var<private> g_albedo: vec3<f32> = vec3<f32>(0.0);
 
 // Variants writing normal / roughness / metallic for screen-space reflections.
 @fragment

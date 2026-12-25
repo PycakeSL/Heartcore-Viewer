@@ -444,12 +444,10 @@ fn the_settings_one_variable_writes_together_are_linked() {
     }
     assert!(units.len() > 15, "the statements were not found");
     let horizon = include_str!("../../demo_horizon.rs").replace("\r\n", "\n");
-    let far_terrain = include_str!("../../demo_far_terrain.rs").replace("\r\n", "\n");
     units.extend([
         body(&app, "fn shadow_overrides("),
         body(&app, "fn apply_test_fps_limit("),
         body(&horizon, "pub fn apply("),
-        body(&far_terrain, "pub fn apply("),
     ]);
     let mut pairs = 0;
     for unit in units {
@@ -470,7 +468,6 @@ fn the_settings_one_variable_writes_together_are_linked() {
     // of several settings (a level, the demo's profiles)
     let known = [
         "horizon::apply(settings",
-        "far_terrain::apply(settings",
         "saved::demo(settings",
         "level.apply(settings",
         "apply_test_fps_limit(settings",

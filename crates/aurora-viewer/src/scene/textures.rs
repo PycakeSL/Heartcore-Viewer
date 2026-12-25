@@ -10908,11 +10908,11 @@ mod tests {
         for _ in 0..4 {
             let record = CacheWrites::record_rejection(&b.dir, id, b"bad");
             b.s.cache_writes.reject(id, record, None).apply(&b.dir, &id);
-            assert_eq!(crate::cache::files(&b.dir, CacheWrites::REJECTED, "tmp").len(), 1);
+            assert_eq!(crate::cache::pending_files(&b.dir, CacheWrites::REJECTED).unwrap().len(), 1);
         }
         let _interrupted = CacheWrites::record_rejection(&b.dir, id, b"bad");
         b.restart(id);
-        assert_eq!(crate::cache::files(&b.dir, CacheWrites::REJECTED, "tmp").len(), 1);
+        assert_eq!(crate::cache::pending_files(&b.dir, CacheWrites::REJECTED).unwrap().len(), 1);
         assert!(b.s.preview_source(&id).cache_pending);
     }
 
