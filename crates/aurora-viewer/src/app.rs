@@ -19135,6 +19135,17 @@ impl App {
                     graphics_saved: crate::graphics_presets::saved::choices(&self.settings),
                     fps_cap: self.settings.fps_cap,
                     fps_limit: self.settings.fps_limit,
+                    // vsync as the window presents, like the frame limiter
+                    fps_target: ui::bars::fps_target(
+                        self.settings.fps_cap,
+                        self.settings.fps_limit,
+                        presents_in_vsync(renderer.present_mode(), renderer.vsync()),
+                        // a screen with no reported rate gives no vsync target
+                        self.screen_rate.reported_hz().unwrap_or(0.0),
+                        // Low Power Mode or the computer's heat, while it
+                        // lowers the rate (app/power_saving.rs)
+                        self.options_ui.power_limit.map(|held| held.fps),
+                    ),
                     camera_preset: self.settings.camera.preset,
                     interface_hidden: self.interface.hidden,
                     interface_keys: self.interface_keys(),
