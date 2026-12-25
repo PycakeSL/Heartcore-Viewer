@@ -248,6 +248,9 @@ pub(super) struct PhotoFrame {
     /// How many times taller it is than the window's view of it
     /// (`snapshot::view_scale`).
     pub scale: f32,
+    /// How many times its size it is drawn, to be reduced once complete
+    /// (`Job::supersample`).
+    pub reduced: u32,
     pub context: aurora_render::PhotoContext,
 }
 
@@ -914,6 +917,7 @@ impl App {
                 // (the tiles' levels of detail: the same depth)
                 height: job.size.1,
                 scale,
+                reduced: job.supersample,
                 context: aurora_render::PhotoContext::Record,
             });
         }
@@ -945,6 +949,7 @@ impl App {
             },
             height: job.size.1,
             scale,
+            reduced: job.supersample,
             context: if job.context == ContextPass::Drawn {
                 aurora_render::PhotoContext::Use
             } else {
