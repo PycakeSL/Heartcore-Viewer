@@ -473,7 +473,6 @@ const BEFORE: &[&str] = &[
     "destinations_style",
     "classic_inventory",
     "classic_pay_window",
-    "legacy_money_tracker",
     "classic_controls",
     "compact_controls",
     "compact_movement_controls",

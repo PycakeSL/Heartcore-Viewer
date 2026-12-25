@@ -1183,10 +1183,6 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
         if menu::command(ui, p, "currency-menu").toolbar_command("buy_currency") {
             *action = BarAction::BuyCurrency;
         }
-        // menu_viewer.xml: Avatar › Money Tracker
-        if menu::command(ui, p, "tracker").toolbar_command_check("money_tracker", panels.money_tracker) {
-            super::money_tracker::toggle(ui.ctx(), &mut panels.money_tracker);
-        }
         // menu_viewer.xml: Pose Stand... (Floater.Show fs_posestand, enabled
         // by fs_when_not_sitting): it opens the window, or brings it forward
         // when open; the toolbar button is the one that toggles it
@@ -3068,7 +3064,6 @@ pub fn run_command(ctx: &egui::Context, cmd: &str, panels: &mut Panels) -> BarAc
         "import_advanced" => return BarAction::ImportAdvanced,
         "import_settings" => return BarAction::ImportSettings,
         "buy_currency" => return BarAction::BuyCurrency,
-        "money_tracker" => super::money_tracker::toggle(ctx, &mut panels.money_tracker),
         "experiences" => toggle(super::experiences::WINDOW, &mut panels.experiences),
         "stand_up" => return BarAction::StandUp,
         "fly_override" => return BarAction::ToggleFlyOverride,
@@ -3101,7 +3096,6 @@ fn command_active(cmd: &str, panels: &Panels, flying: bool, seated: bool, mousel
         "inventory" => panels.inventory,
         "gestures" => panels.gestures,
         "appearance" => panels.appearance,
-        "money_tracker" => panels.money_tracker,
         "experiences" => panels.experiences,
         "ao_mini" => panels.ao_mini,
         "minimap" => panels.minimap,

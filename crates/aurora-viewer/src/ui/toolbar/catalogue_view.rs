@@ -77,7 +77,7 @@ pub(super) fn category(command: &str) -> Category {
     match command {
         "move" | "mouselook" | "fly" | "sit" | "ao" | "rlva" | "movelock" | "move_lock" | "resync_animations" | "stop_animations"
         | "appearance" | "profile" | "avatar" | "picks" | "pose_stand" | "wearable_favorites" | "ao_mini" | "stand_up" | "fly_override"
-        | "quickjump" | "movelock_options" | "buy_currency" | "money_tracker" | "experiences" | "gestures" => Avatar,
+        | "quickjump" | "movelock_options" | "buy_currency" | "experiences" | "gestures" => Avatar,
         "conversations" | "speak" | "people" | "friends" | "contact_sets" | "block_list" | "radar" | "group_titles" | "voice"
         | "defaultchatbar" | "bar_chat" | "conversation_log" => Communication,
         "home" | "places" | "favorites" | "worldmap" | "minimap" | "aboutland" | "regioninfo" | "teleport_history" | "landmark_here"
@@ -153,7 +153,6 @@ pub(super) fn alias(command: &str) -> Option<&'static str> {
         "menu:common-me/movelock-title" => "movelock",
         "menu:common-me/marketplace-listings-menu" => "marketplacelistings",
         "menu:common-me/currency-menu" => "buy_currency",
-        "menu:common-me/tracker" => "money_tracker",
         "menu:common-me/ui-experiences-title" => "experiences",
         "menu:common-me/common-stand-up" => "stand_up",
         "menu:common-me/fly_override" => "fly_override",

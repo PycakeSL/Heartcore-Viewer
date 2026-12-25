@@ -8810,7 +8810,6 @@ ui-options-aurora-pay-window = Betalingsvindu
 ui-options-aurora-pay-window-help = Betaling til beboere, grupper og objekter.
 ui-options-aurora-pay-aurora = Heartcore
 ui-options-aurora-pay-classic = Klassisk vindu (Legacy)
-ui-options-aurora-money-tracker-help = L$ mottatt og betalt i løpet av økten.
 ui-options-aurora-controls = Kamera- og bevegelseskontroller
 ui-options-aurora-controls-help = Vinduene Kamera og Bevegelse.
 ui-options-aurora-controls-aurora = Heartcore
@@ -10370,57 +10369,6 @@ currency-title = Kjøp L$
 currency-region-helper = Denne regionen bruker sin egen valutatjeneste, på { $host }. Et kjøp som gjøres her, er mellom deg og den tjenesten, som også mottar økten din (og passordet ditt hvis den ber om det): kjøp bare hvis du stoler på den.
 currency-service = Valutatjeneste: { $host }
 currency-menu = Kjøp L$…
-money-tracker-title = Pengesporing
-money-tracker-legacy-title = Pengesporing
-money-tracker-received = Mottatt
-money-tracker-paid = Betalt
-money-tracker-net = Netto
-money-tracker-since = Siden { $time } · { $count ->
-    [one] { $count } transaksjon
-   *[other] { $count } transaksjoner
-    }
-money-tracker-all = Alle
-money-tracker-tab-received = Mottatt
-money-tracker-tab-paid = Betalt
-money-tracker-empty = Ingen betalinger ennå.
-money-tracker-empty-help = L$ du mottar og betaler, vises her.
-money-tracker-profile = Vis profil
-money-tracker-group-profile = Gruppeprofil
-money-tracker-pay = Betal…
-money-tracker-copy-selection = Kopier utvalget (CSV)
-money-tracker-remove = Fjern fra listen
-money-tracker-removed = { $count ->
-    [one] { $count } rad fjernet
-   *[other] { $count } rader fjernet
-    }
-money-tracker-undo = Angre
-money-tracker-always = Spor også mens vinduet er lukket
-money-tracker-always-help = Spor alltid betalinger, selv om pengesporingen er lukket.
-money-tracker-copy-all = Kopier alle (CSV)
-money-tracker-copy-some = Kopier { $count } (CSV)
-money-tracker-clear = Tøm
-money-tracker-quoted = «{ $text }»
-money-tracker-kind-sale = Objektsalg
-money-tracker-kind-purchase = Objektkjøp
-money-tracker-kind-gift = Gave
-money-tracker-kind-pay-object = Betaling til objekt
-money-tracker-kind-object-pays = Betalt av et objekt
-money-tracker-kind-land = Land
-money-tracker-kind-land-pass = Adgangskort til land
-money-tracker-kind-land-deed = Overdragelse av land
-money-tracker-kind-group-create = Opprettelse av gruppe
-money-tracker-kind-group-join = Innmeldingsavgift for gruppe
-money-tracker-kind-upload = Opplastingsavgift
-money-tracker-kind-classified = Annonse
-money-tracker-kind-other = Transaksjon
-money-tracker-system = Betalt til systemet
-money-tracker-legacy-time = Tid
-money-tracker-legacy-name = Navn
-money-tracker-legacy-amount = Beløp
-money-tracker-legacy-summary = Betalt: L$ { $paid } - Mottatt: L$ { $received }
-money-tracker-legacy-always = Spor når lukket
-money-tracker-legacy-copy = Kopier som CSV
-money-tracker-legacy-delete = Slett
 ui-bars-balance-click-to-buy-l = Saldo: klikk for å kjøpe L$
 currency-you-have = Du har nå
 currency-you-want-to-buy = Velg beløp å kjøpe

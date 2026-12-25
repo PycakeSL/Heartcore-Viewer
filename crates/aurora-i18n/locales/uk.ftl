@@ -8988,7 +8988,6 @@ ui-options-aurora-pay-window = Вікно оплати
 ui-options-aurora-pay-window-help = Оплата мешканцям, групам і об'єктам.
 ui-options-aurora-pay-aurora = Heartcore
 ui-options-aurora-pay-classic = Вікно (класичний)
-ui-options-aurora-money-tracker-help = L$, отримані й сплачені протягом сеансу.
 ui-options-aurora-controls = Керування камерою й рухом
 ui-options-aurora-controls-help = Вікна «Камера» й «Рух».
 ui-options-aurora-controls-aurora = Heartcore
@@ -10624,61 +10623,6 @@ currency-title = Купити L$
 currency-region-helper = Цей регіон використовує власну службу валюти на { $host }. Покупка тут відбувається між вами й цією службою, яка також отримує вашу сесію (і ваш пароль, якщо попросить його): купуйте, лише якщо довіряєте їй.
 currency-service = Служба валюти: { $host }
 currency-menu = Купити L$…
-money-tracker-title = Облік коштів
-money-tracker-legacy-title = Облік коштів
-money-tracker-received = Отримано
-money-tracker-paid = Сплачено
-money-tracker-net = Підсумок
-money-tracker-since = Від { $time } · { $count ->
-    [one] { $count } операція
-    [few] { $count } операції
-    [many] { $count } операцій
-   *[other] { $count } операції
-    }
-money-tracker-all = Усі
-money-tracker-tab-received = Отримано
-money-tracker-tab-paid = Сплачено
-money-tracker-empty = Платежів ще немає.
-money-tracker-empty-help = Тут з'являтимуться L$, які ви отримуєте й сплачуєте.
-money-tracker-profile = Переглянути профіль
-money-tracker-group-profile = Профіль групи
-money-tracker-pay = Заплатити…
-money-tracker-copy-selection = Копіювати вибране (CSV)
-money-tracker-remove = Вилучити зі списку
-money-tracker-removed = { $count ->
-    [one] Вилучено { $count } рядок
-    [few] Вилучено { $count } рядки
-    [many] Вилучено { $count } рядків
-   *[other] Вилучено { $count } рядка
-    }
-money-tracker-undo = Скасувати
-money-tracker-always = Вести облік і тоді, коли вікно закрите
-money-tracker-always-help = Завжди відстежувати платежі, навіть коли облік коштів закритий.
-money-tracker-copy-all = Копіювати все (CSV)
-money-tracker-copy-some = Копіювати { $count } (CSV)
-money-tracker-clear = Очистити
-money-tracker-quoted = «{ $text }»
-money-tracker-kind-sale = Продаж об'єкта
-money-tracker-kind-purchase = Купівля об'єкта
-money-tracker-kind-gift = Подарунок
-money-tracker-kind-pay-object = Оплата об'єкту
-money-tracker-kind-object-pays = Сплачено об'єктом
-money-tracker-kind-land = Земля
-money-tracker-kind-land-pass = Перепустка на землю
-money-tracker-kind-land-deed = Передача землі
-money-tracker-kind-group-create = Створення групи
-money-tracker-kind-group-join = Вступний внесок групи
-money-tracker-kind-upload = Плата за вивантаження
-money-tracker-kind-classified = Оголошення
-money-tracker-kind-other = Операція
-money-tracker-system = Сплачено системі
-money-tracker-legacy-time = Час
-money-tracker-legacy-name = Ім'я
-money-tracker-legacy-amount = Сума
-money-tracker-legacy-summary = Сплачено: L$ { $paid } - Отримано: L$ { $received }
-money-tracker-legacy-always = Відстежувати закритим
-money-tracker-legacy-copy = Копіювати як CSV
-money-tracker-legacy-delete = Видалити
 ui-bars-balance-click-to-buy-l = Баланс: клацніть, щоб купити L$
 currency-you-have = Зараз у вас
 currency-you-want-to-buy = Виберіть суму для купівлі

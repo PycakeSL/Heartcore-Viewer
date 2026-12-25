@@ -131,7 +131,6 @@ pub const COMMANDS: &[Command] = commands![
     // the quick import bar (human request, 2026-11-25: "Import bar")
     "import", "file-upload-filled", "import-menu", true;
     "buy_currency", "coin-filled", "currency-menu", true;
-    "money_tracker", "receipt-filled", "money-tracker-title", true;
     "experiences", "flask-filled", "ui-experiences-title", true;
     "stand_up", "man-filled", "common-stand-up", true;
     "fly_override", "plane-departure-filled", "ui-bars-fly-override", true;
@@ -200,6 +199,7 @@ const RETIRED: &[&str] = &[
     "ik_edit",
     "inventory_dual",
     "location_bar",
+    "money_tracker",
     "movement",
     "movement_enhancer",
     "photo_roll",
@@ -220,6 +220,7 @@ const RETIRED: &[&str] = &[
     "menu:common-help/bug-title",
     "menu:common-help/ui-bars-wiki",
     "menu:common-help/update-check",
+    "menu:common-me/tracker",
     "menu:common-world/common-environment/ui-bars-aurora-weather",
     "menu:common-world/photo_roll",
     "menu:common-world/toolbar-command-region-tracker",

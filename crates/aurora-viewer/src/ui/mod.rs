@@ -104,7 +104,6 @@ pub mod media_filter;
 pub mod media_pack;
 pub mod menu;
 pub mod minimap;
-pub mod money_tracker;
 pub mod monitor;
 pub mod mouselook_combat;
 pub mod movelock;
@@ -241,8 +240,6 @@ pub struct Panels {
     pub avatar_render_settings: bool,
     /// "Asset blacklist" (World menu): the derendered objects and residents.
     pub asset_blacklist: bool,
-    /// "Money tracker" (Me menu): the L$ received and paid.
-    pub money_tracker: bool,
     /// "Experiences" (Me menu): the agent's experiences by tab.
     pub experiences: bool,
     /// "Grid status" (Help menu, toolbar): the grid's incidents.
@@ -339,7 +336,6 @@ impl Panels {
             animation_explorer: false,
             avatar_render_settings: false,
             asset_blacklist: false,
-            money_tracker: false,
             experiences: false,
             grid_status: false,
             web_browser: false,

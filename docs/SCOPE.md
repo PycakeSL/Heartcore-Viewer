@@ -65,6 +65,7 @@ drops its changes to them.
 | "Bumps, pushes & hits" | with its nearby chat lines and its report to scripts |
 | Group title by region | the Group titles window stays: every title in one list, one click to wear it |
 | Region tracker | with the world map's Track region button |
+| Money tracker | the payment cards, the notices and the L$ at the balance stay |
 | Film recording | the Director's recorder, its sound and the ffmpeg download |
 | Badge of the Aurora team | the list of its avatars; Linden Lab's mark stays, it tells real employees from the others |
 | Toolbar buttons that did nothing yet | Flickr, Primfeed, Discord, Phototools' camera |
@@ -94,7 +95,6 @@ Present today, and not needed by everyone. The human decides.
 | Gaming mode | pauses the picture while a game runs |
 | 360° photos | the plain snapshot is enough for many |
 | Link previews | contact outside services |
-| Money tracker | |
 | Immersive mode, immersive sound | |
 | Interface editor | the toolbar can be arranged without it |
 | Destination guide, avatar welcome pack | Second Life web pages |

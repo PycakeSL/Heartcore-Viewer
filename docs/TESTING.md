@@ -7312,7 +7312,6 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | `AURORA_DEMO_BUY_LAND=<mode>[:confirm]` | Plaza parcel for sale and "Buy land" window |
 | `AURORA_DEMO_BUY_PASS=sell\|none\|own` | The ground menu's "Buy access" on the plaza parcel |
 | `AURORA_DEMO_PAY=<mode>` | Demo balance and the Pay window of a resident or a group |
-| `AURORA_DEMO_MONEY_TRACKER=<mode>` | The money tracker on a session of payments, in either look |
 | `AURORA_DEMO_PAYMENT=card\|legacy\|sent\|sent-open\|sent-friend\|friend\|anyone\|off\|sale\|balance\|earning` | L$ received: a direct payment as a card in the conversation with the other resident, the toasts and the balance's rows |
 | `AURORA_DEMO_LOGIN=<mode>` | Offline login screen and account carousel |
 | `AURORA_DEMO_LOGIN_SUBMIT=<frame>[,<frame>…]` | Press Log in of the open login form at those frames |
@@ -7757,14 +7756,6 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
   off; `classic`: the Legacy look for this run (the shared settings are not
   changed by any of them). An object's payment is
   `AURORA_DEMO_ACTIONS=pay`.
-- **`AURORA_DEMO_MONEY_TRACKER=<mode>`**: opens Me › Money tracker on twelve
-  made-up transactions of the last 75 minutes (tips through an object,
-  gifts, a sale and a purchase, an upload fee, a group's joining fee).
-  `aurora`: the Aurora look (totals, filter, newest first). `legacy`: the
-  Legacy Viewer's Time / Name / Amount list. `select`: two rows selected,
-  "Copy 2 (CSV)". `undo`: two rows removed and the bar that puts them back.
-  `empty`: nothing recorded yet. A resident paid with the Pay window during
-  the demo is added as a paid gift while the tracker records.
 - **`AURORA_DEMO_PAYMENT=<mode>`**: a resident's direct payment as a card in
   their conversation (#1198), the Conversations window in sight. `card`:
   Tess's conversation open on her message, then two cards: "paid you

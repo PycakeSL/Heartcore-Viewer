@@ -3398,7 +3398,7 @@ fn undo_bar(ui: &mut egui::Ui, p: &Palette, s: &mut Settings, st: &mut OptionsUi
     );
     child.label(RichText::new(text).size(12.5).color(p.ink));
     child.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        let label = RichText::new(aurora_i18n::tr!("money-tracker-undo"))
+        let label = RichText::new(aurora_i18n::tr!("ui-land-m-undo"))
             .size(12.5)
             .strong()
             .color(p.violet_pale);

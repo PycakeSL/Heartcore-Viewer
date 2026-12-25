@@ -131,7 +131,6 @@ loaded_fields!(
     classic_places,
     destinations_style,
     classic_pay_window,
-    legacy_money_tracker,
     classic_controls,
     classic_restart_alert,
     classic_chat_lines,

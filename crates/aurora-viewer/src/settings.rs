@@ -1080,9 +1080,6 @@ pub struct Settings {
     pub confirm_payments: bool,
     /// FSPaymentConfirmationThreshold: 200 L$ by default.
     pub payment_confirm_threshold: i32,
-    /// The money tracker records the payments even while it is closed
-    /// (FSAlwaysTrackPayments, off by default).
-    pub always_track_payments: bool,
     /// Preferences › Chat › Conversations: whose direct payment to us opens
     /// their conversation on its card (#1198, #2638); otherwise it shows
     /// there only when it is open. Friends by default.
@@ -1602,9 +1599,6 @@ pub struct Settings {
     pub profile_rights: bool,
     /// Firestorm's Pay window (floater_pay.xml) instead of `ui/pay.rs`.
     pub classic_pay_window: bool,
-    /// The Legacy Viewer's money tracker (floater_fs_money_tracker.xml)
-    /// instead of the Aurora look of `ui/money_tracker/aurora.rs`.
-    pub legacy_money_tracker: bool,
     /// The full-width top and bottom bars of Firestorm instead of the glass
     /// islands of `ui/bars/islands.rs`.
     pub classic_bars: bool,
@@ -2885,7 +2879,6 @@ impl Default for Settings {
             region_check_texture_heights: true,
             confirm_payments: true,
             payment_confirm_threshold: 200,
-            always_track_payments: false,
             payment_received_opens: crate::world::payments::Opens::Friends,
             former_payment_opens_conversation: None,
             payment_sent_opens: crate::world::payments::Opens::Never,
@@ -3060,7 +3053,6 @@ impl Default for Settings {
             classic_profiles: false,
             profile_rights: true,
             classic_pay_window: false,
-            legacy_money_tracker: false,
             classic_bars: false,
             place_bar_stretch: true,
             place_bar_rights_text: false,

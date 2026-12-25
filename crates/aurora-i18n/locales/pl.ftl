@@ -8993,7 +8993,6 @@ ui-options-aurora-pay-window = Okno płatności
 ui-options-aurora-pay-window-help = Płacenie rezydentom, grupom i obiektom.
 ui-options-aurora-pay-aurora = Heartcore
 ui-options-aurora-pay-classic = Klasyczne okno (Legacy)
-ui-options-aurora-money-tracker-help = L$ otrzymane i wydane w trakcie sesji.
 ui-options-aurora-controls = Sterowanie kamerą i ruchem
 ui-options-aurora-controls-help = Okna Kamera i Ruch.
 ui-options-aurora-controls-aurora = Heartcore
@@ -10635,61 +10634,6 @@ currency-title = Kup L$
 currency-region-helper = Ten region korzysta z własnej usługi walutowej na { $host }. Zakup dokonany tutaj odbywa się bezpośrednio z tą usługą, która otrzymuje też sesję (i hasło, jeśli o nie poprosi): kupuj tylko wtedy, gdy jest godna zaufania.
 currency-service = Usługa walutowa: { $host }
 currency-menu = Kup L$…
-money-tracker-title = Śledzenie L$
-money-tracker-legacy-title = Śledzenie transakcji
-money-tracker-received = Otrzymane
-money-tracker-paid = Zapłacone
-money-tracker-net = Bilans
-money-tracker-since = Od { $time } · { $count ->
-    [one] { $count } transakcja
-    [few] { $count } transakcje
-    [many] { $count } transakcji
-   *[other] { $count } transakcji
-    }
-money-tracker-all = Wszystko
-money-tracker-tab-received = Otrzymane
-money-tracker-tab-paid = Zapłacone
-money-tracker-empty = Brak płatności.
-money-tracker-empty-help = Tutaj pojawią się otrzymane i zapłacone L$.
-money-tracker-profile = Zobacz profil
-money-tracker-group-profile = Profil grupy
-money-tracker-pay = Zapłać…
-money-tracker-copy-selection = Kopiuj zaznaczenie (CSV)
-money-tracker-remove = Usuń z listy
-money-tracker-removed = { $count ->
-    [one] Usunięto { $count } wiersz
-    [few] Usunięto { $count } wiersze
-    [many] Usunięto { $count } wierszy
-   *[other] Usunięto { $count } wiersza
-    }
-money-tracker-undo = Cofnij
-money-tracker-always = Śledź także przy zamkniętym oknie
-money-tracker-always-help = Zawsze śledzi płatności, nawet gdy okno śledzenia L$ jest zamknięte.
-money-tracker-copy-all = Kopiuj wszystko (CSV)
-money-tracker-copy-some = Kopiuj { $count } (CSV)
-money-tracker-clear = Wyczyść
-money-tracker-quoted = „{ $text }”
-money-tracker-kind-sale = Sprzedaż obiektu
-money-tracker-kind-purchase = Zakup obiektu
-money-tracker-kind-gift = Prezent
-money-tracker-kind-pay-object = Płatność dla obiektu
-money-tracker-kind-object-pays = Zapłacone przez obiekt
-money-tracker-kind-land = Ziemia
-money-tracker-kind-land-pass = Przepustka na działkę
-money-tracker-kind-land-deed = Przypisanie ziemi
-money-tracker-kind-group-create = Utworzenie grupy
-money-tracker-kind-group-join = Opłata za dołączenie do grupy
-money-tracker-kind-upload = Opłata za przesłanie
-money-tracker-kind-classified = Reklama
-money-tracker-kind-other = Transakcja
-money-tracker-system = Zapłacone systemowi
-money-tracker-legacy-time = Czas
-money-tracker-legacy-name = Nazwa
-money-tracker-legacy-amount = Kwota
-money-tracker-legacy-summary = Zapłacone: { $paid } L$ - Otrzymane: { $received } L$
-money-tracker-legacy-always = Śledź po zamknięciu
-money-tracker-legacy-copy = Kopiuj jako CSV
-money-tracker-legacy-delete = Usuń
 ui-bars-balance-click-to-buy-l = Saldo: kliknij, aby kupić L$
 currency-you-have = Obecne saldo
 currency-you-want-to-buy = Wybierz kwotę do kupienia

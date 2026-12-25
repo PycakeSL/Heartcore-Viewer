@@ -8797,7 +8797,6 @@ ui-options-aurora-pay-window = 支付視窗
 ui-options-aurora-pay-window-help = 向居民、群組與物件支付。
 ui-options-aurora-pay-aurora = Heartcore
 ui-options-aurora-pay-classic = 經典視窗（舊版）
-ui-options-aurora-money-tracker-help = 本次登入期間收到與支付的 L$。
 ui-options-aurora-controls = 相機與移動控制項
 ui-options-aurora-controls-help = 相機與移動視窗。
 ui-options-aurora-controls-aurora = Heartcore
@@ -10357,57 +10356,6 @@ currency-title = 購買 L$
 currency-region-helper = 該區域使用其獨立的貨幣服務（位於 { $host }）。在此處進行的交易是您與該服務之間的行為，它還會取得您的目前工作階段資訊（如果需要，還包括您的密碼）：請務必在完全信任它的情況下再進行購買。
 currency-service = 貨幣服務：{ $host }
 currency-menu = 購買 L$…
-money-tracker-title = 金額追蹤
-money-tracker-legacy-title = 金額追蹤（舊版）
-money-tracker-received = 已收
-money-tracker-paid = 已付
-money-tracker-net = 淨額
-money-tracker-since = 自 { $time } 起 · { $count ->
-    [one] { $count } 筆交易
-   *[other] { $count } 筆交易
-    }
-money-tracker-all = 全部
-money-tracker-tab-received = 已收
-money-tracker-tab-paid = 已付
-money-tracker-empty = 尚無支付記錄。
-money-tracker-empty-help = 您收到和支付的 L$ 將顯示在這裡。
-money-tracker-profile = 檢視個人檔案
-money-tracker-group-profile = 群組檔案
-money-tracker-pay = 支付…
-money-tracker-copy-selection = 複製所選內容（CSV）
-money-tracker-remove = 從清單中移除
-money-tracker-removed = { $count ->
-    [one] 已移除 { $count } 行
-   *[other] 已移除 { $count } 行
-    }
-money-tracker-undo = 復原
-money-tracker-always = 視窗關閉時也追蹤
-money-tracker-always-help = 即使金額追蹤已關閉，也始終追蹤支付。
-money-tracker-copy-all = 複製全部（CSV）
-money-tracker-copy-some = 複製 { $count } 條（CSV）
-money-tracker-clear = 清空
-money-tracker-quoted = 「{ $text }」
-money-tracker-kind-sale = 物件出售
-money-tracker-kind-purchase = 物件購買
-money-tracker-kind-gift = 禮物
-money-tracker-kind-pay-object = 物件付款
-money-tracker-kind-object-pays = 由物件支付
-money-tracker-kind-land = 土地
-money-tracker-kind-land-pass = 土地通行證
-money-tracker-kind-land-deed = 土地轉讓
-money-tracker-kind-group-create = 建立群組
-money-tracker-kind-group-join = 入群費
-money-tracker-kind-upload = 上傳費用
-money-tracker-kind-classified = 分類廣告
-money-tracker-kind-other = 交易
-money-tracker-system = 支付給系統
-money-tracker-legacy-time = 時間
-money-tracker-legacy-name = 名稱
-money-tracker-legacy-amount = 金額
-money-tracker-legacy-summary = 已付：L$ { $paid } - 已收：L$ { $received }
-money-tracker-legacy-always = 關閉時追蹤
-money-tracker-legacy-copy = 複製為 CSV
-money-tracker-legacy-delete = 刪除
 ui-bars-balance-click-to-buy-l = 餘額：點選購買 L$
 currency-you-have = 您現在擁有
 currency-you-want-to-buy = 選擇購買數量

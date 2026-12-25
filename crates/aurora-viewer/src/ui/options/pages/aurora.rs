@@ -61,7 +61,6 @@ fn write_all(s: &mut Settings, look: Look) {
         DestinationsStyle::Legacy
     };
     s.classic_pay_window = !aurora;
-    s.legacy_money_tracker = !aurora;
     s.classic_controls = !aurora;
     s.classic_restart_alert = !aurora;
     s.classic_chat_lines = !aurora;
@@ -267,14 +266,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                 tr!("ui-options-aurora-pay-aurora"),
                 tr!("ui-options-aurora-pay-classic"),
                 &field!(classic_pay_window),
-            );
-            look(
-                cx,
-                tr!("money-tracker-title"),
-                tr!("ui-options-aurora-money-tracker-help"),
-                aurora,
-                classic,
-                &field!(legacy_money_tracker),
             );
             look(
                 cx,
@@ -534,7 +525,6 @@ mod tests {
         assert!(s.classic_places, "Places opens the Legacy Viewer's three tabs");
         assert_eq!(s.destinations_style, DestinationsStyle::Legacy, "the guide's web page");
         assert!(s.classic_pay_window);
-        assert!(s.legacy_money_tracker, "the Legacy Viewer's Time / Name / Amount list");
         assert!(s.classic_controls, "the Legacy Viewer's two control windows");
         assert!(s.classic_restart_alert, "the Legacy Viewer's yellow restart box");
         assert!(s.classic_chat_lines, "the Legacy Viewer's one-line chat lines");
@@ -575,7 +565,6 @@ mod tests {
         );
         assert!(!s.build.legacy_window && !fresh.build.legacy_window);
         assert!(!s.classic_pay_window && !fresh.classic_pay_window);
-        assert!(!s.legacy_money_tracker && !fresh.legacy_money_tracker);
         assert!(!s.classic_controls && !fresh.classic_controls);
         assert!(!s.classic_restart_alert && !fresh.classic_restart_alert);
         assert!(!s.classic_chat_lines && !fresh.classic_chat_lines, "the cards are the default");

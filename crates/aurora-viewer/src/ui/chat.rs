@@ -1386,8 +1386,7 @@ pub(crate) fn hhmm(t: std::time::SystemTime) -> String {
 }
 
 /// `hhmm` in 24 hours whatever the clock, where the Legacy Viewer keeps 24
-/// hours: the money tracker's times (FSMoneyTracker::getTime) and the
-/// "(Saved at …)" of an offline group message (formatted_time).
+/// hours: the "(Saved at …)" of an offline group message (formatted_time).
 pub(crate) fn hhmm_24(t: std::time::SystemTime) -> String {
     hhmm_in(t, false)
 }

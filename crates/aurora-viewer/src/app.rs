@@ -317,7 +317,6 @@ mod login_start;
 mod lost_textures;
 mod marketplace_listings;
 mod media_pack;
-mod money_tracker;
 mod monitor;
 mod nearby_media;
 mod object_actions;
@@ -326,6 +325,7 @@ mod object_menu_demo;
 mod outside;
 mod own_motion;
 mod pay;
+mod payments_demo;
 mod phototools;
 mod physics_editor;
 mod plate_click;
@@ -1133,7 +1133,6 @@ pub struct App {
     /// The Pay window of a resident or a group (`ui/pay.rs`).
     pay_ui: ui::pay::PayUi,
     /// "Money tracker" (Me menu): the L$ received and paid.
-    money_tracker_ui: ui::money_tracker::MoneyTrackerUi,
     experiences_ui: ui::experiences::ExperiencesUi,
     /// Buy Land (LLFloaterBuyLand), and the selection it follows.
     buy_land_ui: ui::buy_land::BuyLandUi,
@@ -2567,7 +2566,6 @@ impl App {
             grid_helper_refresh: None,
             region_helper_seen: None,
             pay_ui: Default::default(),
-            money_tracker_ui: Default::default(),
             experiences_ui: Default::default(),
             buy_land_ui: Default::default(),
             buy_land_source: Default::default(),
@@ -3214,7 +3212,6 @@ impl App {
                     item: item.to_owned(),
                     description: String::new(),
                 };
-                self.record_money(&reply);
                 self.world.payment(&reply);
             }
             // a sit on any prim, and the stand up from it (app/own_motion.rs);
@@ -4151,7 +4148,6 @@ impl App {
         self.library_demo_seeded = false;
         self.gesture_state = Default::default();
         self.buy_currency_ui = Default::default();
-        self.money_tracker_ui = Default::default();
         // the next session's first balance is its starting point, not a
         // change from the last account's (a relog showed a false gain or loss)
         self.balance_gains = Default::default();
@@ -4338,7 +4334,6 @@ impl App {
             ..
         } = ev
         {
-            self.record_money(&ev);
             self.world.payment(&ev);
             self.pay_ui.on_transaction(success, kind, dest, description);
             return;
@@ -10778,7 +10773,6 @@ impl App {
         wanted.extend(self.notif_ui.wanted_pics.drain());
         wanted.extend(self.land_ui.wanted_pics.drain());
         wanted.extend(self.region_ui.wanted_pics.drain());
-        wanted.extend(self.money_tracker_ui.wanted_pics.drain());
         wanted.extend(self.pay_ui.wanted_pics.drain());
         wanted.extend(self.inventory_ui.wanted_pics.drain());
         wanted.extend(self.conversation_log_ui.wanted_pics.drain());
@@ -16209,7 +16203,6 @@ impl App {
             self.demo_buy_land();
             self.demo_buy_pass();
             self.demo_pay();
-            self.demo_money_tracker();
             self.demo_payment();
         }
         // AURORA_DEMO_LOOKAT=1: our eye tracking on (cursor on the left of
@@ -21975,7 +21968,6 @@ impl App {
                     ctx.set_cursor_icon(c);
                 }
                 self.show_pay(&ctx, &p, &mut a);
-                self.show_money_tracker(&ctx, &p, &mut a);
                 self.experiences_ui.show(&ctx, &p, &mut self.world, &mut self.panels.experiences);
                 for action in contents_actions {
                     self.apply_contents_action(action);

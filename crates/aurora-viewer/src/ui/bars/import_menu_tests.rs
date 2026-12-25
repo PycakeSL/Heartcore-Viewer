@@ -252,10 +252,7 @@ fn menu_toolbar_first_batch_dispatches_the_existing_actions_and_windows() {
         }
     }
     panels.experiences = false;
-    panels.money_tracker = false;
-    for id in ["money_tracker", "experiences"] {
-        assert!(crate::ui::toolbar::command(id).unwrap().ready);
-        assert!(matches!(run_command(&ctx, id, &mut panels), BarAction::None));
-    }
-    assert!(panels.money_tracker && panels.experiences);
+    assert!(crate::ui::toolbar::command("experiences").unwrap().ready);
+    assert!(matches!(run_command(&ctx, "experiences", &mut panels), BarAction::None));
+    assert!(panels.experiences);
 }

@@ -8819,7 +8819,6 @@ ui-options-aurora-pay-window = Ödeme penceresi
 ui-options-aurora-pay-window-help = Sakinlere, gruplara ve nesnelere ödeme.
 ui-options-aurora-pay-aurora = Heartcore
 ui-options-aurora-pay-classic = Klasik pencere (Legacy)
-ui-options-aurora-money-tracker-help = Oturum boyunca alınan ve ödenen L$.
 ui-options-aurora-controls = Kamera ve hareket kontrolleri
 ui-options-aurora-controls-help = Kamera ve Hareket pencereleri.
 ui-options-aurora-controls-aurora = Heartcore
@@ -10383,58 +10382,6 @@ currency-title = L$ Satın Al
 currency-region-helper = Bu bölge, { $host } üzerinde kendi para birimi hizmetini kullanıyor. Burada yapılan bir satın alma sizinle bu hizmet arasındadır; hizmet oturumunuzu da (ve isterse parolanızı) alır: yalnızca güveniyorsanız satın alın.
 currency-service = Para birimi hizmeti: { $host }
 currency-menu = L$ Satın Al…
-money-tracker-title = Para izleyici
-money-tracker-legacy-title = Para İzleyici
-money-tracker-received = Alındı
-money-tracker-paid = Ödenen
-money-tracker-net = Net
-money-tracker-since = { $time } tarihinden beri · { $count ->
-    [one] { $count } işlem
-   *[other] { $count } işlem
-    }
-money-tracker-all = Tümü
-money-tracker-tab-received = Alındı
-money-tracker-tab-paid = Ödenen
-money-tracker-empty = Henüz ödeme yok.
-money-tracker-empty-help = Aldığınız ve ödediğiniz L$ burada gösterilecek.
-money-tracker-profile = Profili Görüntüle
-money-tracker-group-profile = Grup profili
-money-tracker-pay = Öde…
-money-tracker-copy-selection = Seçimi kopyala (CSV)
-money-tracker-remove = Listeden kaldır
-money-tracker-removed =
-    { $count ->
-        [one] { $count } satır kaldırıldı
-       *[other] { $count } satır kaldırıldı
-    }
-money-tracker-undo = Geri Al
-money-tracker-always = Pencere kapalıyken de izle
-money-tracker-always-help = Para izleyici kapalı olsa bile ödemeleri her zaman izle.
-money-tracker-copy-all = Tümünü kopyala (CSV)
-money-tracker-copy-some = { $count } satırı kopyala (CSV)
-money-tracker-clear = Temizle
-money-tracker-quoted = “{ $text }”
-money-tracker-kind-sale = Nesne satışı
-money-tracker-kind-purchase = Nesne satın alma
-money-tracker-kind-gift = Hediye
-money-tracker-kind-pay-object = Nesneye ödeme
-money-tracker-kind-object-pays = Bir nesne tarafından ödendi
-money-tracker-kind-land = Arazi
-money-tracker-kind-land-pass = Arazi geçiş hakkı
-money-tracker-kind-land-deed = Arazi devri
-money-tracker-kind-group-create = Grup oluşturma
-money-tracker-kind-group-join = Grup katılım ücreti
-money-tracker-kind-upload = Karşıya yükleme ücreti
-money-tracker-kind-classified = İlan
-money-tracker-kind-other = İşlem
-money-tracker-system = Sisteme ödendi
-money-tracker-legacy-time = Zaman
-money-tracker-legacy-name = Ad
-money-tracker-legacy-amount = Miktar
-money-tracker-legacy-summary = Ödenen: L$ { $paid } - Alınan: L$ { $received }
-money-tracker-legacy-always = Kapalıyken izle
-money-tracker-legacy-copy = CSV olarak kopyala
-money-tracker-legacy-delete = Sil
 ui-bars-balance-click-to-buy-l = Bakiye: L$ satın almak için tıklayın
 currency-you-have = Şu anki bakiyeniz
 currency-you-want-to-buy = Satın alınacak miktarı seçin

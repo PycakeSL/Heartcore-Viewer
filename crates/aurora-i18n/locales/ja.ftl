@@ -9783,7 +9783,6 @@ ui-options-aurora-pay-window = 支払いウィンドウ
 ui-options-aurora-pay-window-help = 住人、グループ、オブジェクトへの支払い。
 ui-options-aurora-pay-aurora = Heartcore
 ui-options-aurora-pay-classic = クラシックなウィンドウ（レガシー）
-ui-options-aurora-money-tracker-help = セッション中に受け取った・支払ったL$。
 ui-options-aurora-controls = カメラと移動の操作
 ui-options-aurora-controls-help = カメラと移動のウィンドウ。
 ui-options-aurora-controls-aurora = Heartcore
@@ -11634,57 +11633,6 @@ currency-title = L$ の購入
 currency-region-helper = このリージョンは独自の通貨サービス（{ $host }）を使っています。ここでの購入はあなたとそのサービスとの取引で、そのサービスにはセッション（求められた場合はパスワードも）が送られます。信頼できる場合のみ購入してください。
 currency-service = 通貨サービス: { $host }
 currency-menu = L$ の購入…
-money-tracker-title = 取引ログ
-money-tracker-legacy-title = 取引ログ
-money-tracker-received = 受け取り
-money-tracker-paid = 支払い
-money-tracker-net = 差引
-money-tracker-since = { $time }以来・{ $count ->
-    [one] { $count }件の取引
-   *[other] { $count }件の取引
-    }
-money-tracker-all = すべて
-money-tracker-tab-received = 受け取り
-money-tracker-tab-paid = 支払い
-money-tracker-empty = まだ支払いはありません。
-money-tracker-empty-help = 受け取った・支払ったL$がここに表示されます。
-money-tracker-profile = プロフィールを表示
-money-tracker-group-profile = グループのプロフィール
-money-tracker-pay = 支払う…
-money-tracker-copy-selection = 選択したものをコピー（ＣＳＶ）
-money-tracker-remove = リストから削除
-money-tracker-removed = { $count ->
-    [one] { $count }行を削除しました
-   *[other] { $count }行を削除しました
-    }
-money-tracker-undo = 取り消し
-money-tracker-always = ウィンドウを閉じている間も記録
-money-tracker-always-help = 取引ログが閉じていても常に支払いを記録します。
-money-tracker-copy-all = すべてコピー（ＣＳＶ）
-money-tracker-copy-some = { $count }件をコピー（ＣＳＶ）
-money-tracker-clear = クリア
-money-tracker-quoted = 「{ $text }」
-money-tracker-kind-sale = オブジェクトの販売
-money-tracker-kind-purchase = オブジェクトの購入
-money-tracker-kind-gift = 贈り物
-money-tracker-kind-pay-object = オブジェクトへの支払い
-money-tracker-kind-object-pays = オブジェクトからの支払い
-money-tracker-kind-land = 土地
-money-tracker-kind-land-pass = 土地の入場許可
-money-tracker-kind-land-deed = 土地の譲渡
-money-tracker-kind-group-create = グループ作成
-money-tracker-kind-group-join = グループの入会費
-money-tracker-kind-upload = アップロード費用
-money-tracker-kind-classified = クラシファイド広告
-money-tracker-kind-other = 取引
-money-tracker-system = システムへの支払い
-money-tracker-legacy-time = 時間
-money-tracker-legacy-name = 名前
-money-tracker-legacy-amount = 金額
-money-tracker-legacy-summary = 支払い：L$ { $paid }‐受け取り：L$ { $received }
-money-tracker-legacy-always = 閉じている時も記録
-money-tracker-legacy-copy = ＣＳＶ形式でコピー
-money-tracker-legacy-delete = 削除
 ui-bars-balance-click-to-buy-l = 残高：クリックでL$を購入
 currency-you-have = 現在の所持金
 currency-you-want-to-buy = 購入金額を選択
