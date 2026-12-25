@@ -13,20 +13,19 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! One startup fallback from the Legacy Viewer AO to Aurora-owned inventory links.
-//! Existing Aurora folders, including an empty AO, are always authoritative.
-use super::inventory::{self, Catalog};
-use crate::world::{
-    World,
-    inventory::{Inventory, actions},
-};
-use aurora_llsd::llsd_map;
+//! One startup copy, as links of our own, of the AO another viewer left:
+//! Aurora's, else the Legacy Viewer's. An existing `Heartcore AO`, even an
+//! empty one, is always authoritative.
+use super::inventory::{self, Catalog, Source};
+use crate::world::{World, inventory::Inventory};
 use aurora_net::inventory::operations::Mutation;
 use uuid::Uuid;
 
 #[derive(Default)]
 pub struct Bootstrap {
     source: Catalog,
+    /// Aurora left no AO: the Legacy Viewer's is looked at.
+    no_aurora: bool,
     finished: bool,
 }
 
@@ -56,26 +55,13 @@ impl Bootstrap {
         if self.finished || native.loading || native.failed {
             return None;
         }
-        if let Some(root) = native.root {
+        if native.root.is_some() {
             self.source = Catalog::default();
-            if inv
-                .folders
-                .get(&root)
-                .is_some_and(|folder| folder.info.name == inventory::OLD_FOLDER)
-            {
-                if !writable {
-                    return None;
-                }
-                // Rename in place through the ordinary acknowledged edit path.
-                // The catalogue remains usable; set/link IDs and selection stay
-                // unchanged. A failed/ambiguous edit is not replayed this session.
-                self.finished = true;
-                return Some(actions::patch(inv, root, llsd_map! { "name" => inventory::FOLDER }).map(|change| (change, None)));
-            }
             self.finished = true;
             return None;
         }
-        self.source.refresh_firestorm(inv);
+        let source = if self.no_aurora { Source::Legacy } else { Source::Aurora };
+        self.source.refresh_source(inv, source);
         if self.source.failed {
             self.finished = true;
             return Some(Err(aurora_i18n::tr!("ao-fetch-failed").into()));
@@ -84,16 +70,17 @@ impl Bootstrap {
             return None;
         }
         if self.source.sets.is_empty() {
-            self.finished = true;
+            self.finished = self.no_aurora;
+            self.no_aurora = true;
             return None;
         }
         if !writable {
             return None;
         }
-        // The independent bridge factory owns startup creation of #Aurora.
+        // The independent bridge factory owns startup creation of #Heartcore.
         // Wait for its inventory acknowledgement instead of racing a second
         // parent creation. No bridge attachment or motor is required here.
-        inventory::child(inv, inv.root, "#Aurora")?;
+        inventory::child(inv, inv.root, crate::world::bridge::FOLDER)?;
         self.finished = true;
         Some(inventory::reconstruct(inv, &self.source, selected))
     }

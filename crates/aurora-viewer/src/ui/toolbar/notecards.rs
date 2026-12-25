@@ -81,11 +81,11 @@ struct Importing {
 /// an account that saved interfaces before the list was the PC's has.
 pub(crate) fn demo_folder(inv: &mut Inventory, agent: Uuid) -> Option<Uuid> {
     for _ in 0..2 {
-        match library::resolve(inv).ok()? {
+        match library::resolve_in(inv, library::AURORA).ok()? {
             library::Path::Ready(folder) => return Some(folder),
             library::Path::Loading => return None,
             library::Path::Missing { parent, brand } => {
-                crate::world::inventory::actions::demo_mutate(inv, agent, library::create(parent, brand)).ok()?;
+                crate::world::inventory::actions::demo_mutate(inv, agent, library::create_in(parent, brand, library::AURORA)).ok()?;
             }
         }
     }
@@ -320,7 +320,7 @@ impl State {
     }
 
     /// Writes the saved interface `item` to a notecard of
-    /// `#Aurora/Aurora Interfaces`, under its name.
+    /// `#Heartcore/Heartcore Interfaces`, under its name.
     pub(crate) fn export(&mut self, item: Uuid) {
         if !self.busy() {
             self.export_request = Some(item);
@@ -1161,7 +1161,7 @@ mod tests {
             let Some(NetCommand::EditInventory { request, change }) = state.start_export(&mut inv, id).expect("export") else {
                 panic!("create child only")
             };
-            assert_eq!(change.operations.len(), 1, "retain the existing #Aurora folder");
+            assert_eq!(change.operations.len(), 1, "retain the existing #Heartcore folder");
             if case == 0 {
                 assert!(state.folders_created(request, &Err("folder rejected".into())));
                 assert_eq!(state.message.as_deref(), Some("folder rejected"));

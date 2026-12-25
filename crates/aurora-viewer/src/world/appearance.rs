@@ -1714,7 +1714,7 @@ pub fn seed_demo(inv: &mut Inventory, agent: Uuid) {
 }
 
 /// Make `id` Aurora's own bridge (`bridge::own_bridge`) in a demo outfit
-/// inventory: an object named like it, owned by `agent`, in `#Aurora` under
+/// inventory: an object named like it, owned by `agent`, in `#Heartcore` under
 /// the root. A new `id` copies the demo's mesh hair. Linked nowhere.
 #[cfg(test)]
 pub(crate) fn seed_bridge(inv: &mut Inventory, agent: Uuid, id: Uuid) {
@@ -3048,7 +3048,7 @@ mod tests {
     /// #4865, review: a wear that replaces the outfit keeps the bridge
     /// linked in the COF, as updateCOF adds `FSLSLBridge::getBridge` to the
     /// objects of every wear that does not append; its sync never takes it
-    /// off. A look-alike outside `#Aurora`, or someone else's, is an
+    /// off. A look-alike outside `#Heartcore`, or someone else's, is an
     /// ordinary object.
     #[test]
     fn replacing_the_outfit_keeps_the_bridge_in_the_cof() {
@@ -3105,11 +3105,11 @@ mod tests {
         link_bridge(&mut inv, bridge, 0xB41E, cof_id);
         let (change, _) = plan(&inv, Action::Wear(outfit, true), &worn).expect("add");
         assert_eq!(change.links.iter().filter(|l| l.target == bridge).count(), 1);
-        // a look-alike: its name, outside `#Aurora`
+        // a look-alike: its name, outside `#Heartcore`
         inv.items.get_mut(&bridge).expect("bridge").parent = inv.root;
         let (change, _) = plan(&inv, Action::Wear(outfit, false), &worn).expect("wear");
         assert!(!change.links.iter().any(|l| l.target == bridge), "replaced like any object");
-        // someone else's copy in `#Aurora`
+        // someone else's copy in `#Heartcore`
         let item = inv.items.get_mut(&bridge).expect("bridge");
         (item.parent, item.owner) = (Uuid::from_u128(0xB410), Uuid::from_u128(2));
         let (change, _) = plan(&inv, Action::Wear(outfit, false), &worn).expect("wear");
@@ -3142,7 +3142,7 @@ mod tests {
         let (change, _) = plan(&inv, Action::RemoveOutfit(base_id), &HashMap::new()).expect("take off the outfit");
         assert!(change.links.iter().any(|l| l.target == bridge), "the outfit's bridge stays worn");
         assert!(!change.links.iter().any(|l| l.target == earrings));
-        // a look-alike outside `#Aurora` is taken off like any object
+        // a look-alike outside `#Heartcore` is taken off like any object
         inv.items.get_mut(&bridge).expect("bridge").parent = inv.root;
         let (change, _) = plan(&inv, Action::Remove(bridge), &HashMap::new()).expect("take off");
         assert!(!change.links.iter().any(|l| l.target == bridge));

@@ -107,7 +107,7 @@ impl State {
                 return None;
             }
             self.polled = Some(Instant::now());
-            match library::resolve(inv) {
+            match library::resolve_in(inv, library::AURORA) {
                 Ok(library::Path::Loading) => return None,
                 // an account that never saved an interface
                 Ok(library::Path::Missing { .. }) => {
@@ -116,7 +116,11 @@ impl State {
                 }
                 Ok(library::Path::Ready(folder)) => {
                     let queue: VecDeque<Uuid> = library::notecards(inv, folder).map(|item| item.id).collect();
-                    log::info!("saved interfaces: reading {} notecard(s) of {}", queue.len(), library::path());
+                    log::info!(
+                        "saved interfaces: reading {} notecard(s) of {}",
+                        queue.len(),
+                        library::AURORA.join("/")
+                    );
                     self.phase = Phase::Reading {
                         queue,
                         current: None,

@@ -229,7 +229,7 @@ impl App {
         stage.set_joints(joints.flatten());
     }
 
-    /// The Aurora AO's animation for each of the mesh preview's moves, the
+    /// The AO's animation for each of the mesh preview's moves, the
     /// one its list for that state is on now (as the AO window's mini strip
     /// shows it), whether the AO is on or off: only the preview plays it.
     pub(super) fn import_ao_moves(&self) -> crate::imports::AoMoves {

@@ -49,9 +49,18 @@ pub fn root(inv: &Inventory) -> Option<Uuid> {
     child(inv, child(inv, inv.root, super::bridge::FOLDER)?, FOLDER)
 }
 
+/// The one Aurora filed items in, before Heartcore: still shown, never filled.
+pub fn aurora_root(inv: &Inventory) -> Option<Uuid> {
+    child(inv, child(inv, inv.root, super::bridge::AURORA_FOLDER)?, FOLDER)
+}
+
 /// The independent server trees presented together by the Received tab.
 pub fn roots(inv: &Inventory) -> Vec<Uuid> {
-    actions::system(inv, 50).into_iter().chain(root(inv)).collect()
+    actions::system(inv, 50)
+        .into_iter()
+        .chain(root(inv))
+        .chain(aurora_root(inv))
+        .collect()
 }
 
 fn children(inv: &Inventory, id: Uuid) -> impl Iterator<Item = Uuid> + '_ {

@@ -71,77 +71,10 @@ fn folder(inv: &mut Inventory, parent: Uuid, name: &str) -> Uuid {
 }
 
 #[test]
-fn old_native_folder_is_renamed_once_without_reimporting_or_changing_selection_and_contents() {
-    let (mut inv, owner, _) = source();
-    let selected = demo::seed(&mut inv, owner);
-    let target = native(&mut inv);
-    let root = target.root.expect("native root");
-    let before = target.sets.clone();
-    inv.folders.get_mut(&root).expect("root").info.name = inventory::OLD_FOLDER.into();
-    inv.generation += 1;
-    let untouched = firestorm_snapshot(&inv);
-    let mut target = native(&mut inv);
-    let mut startup = Bootstrap::default();
-    assert!(
-        startup.poll(&mut inv, &target, selected, false).is_none(),
-        "wait for inventory services"
-    );
-    let (change, select) = startup.poll(&mut inv, &target, selected, true).expect("rename").expect("plan");
-    assert_eq!(select, None, "keep the saved set UUID");
-    assert!(matches!(change.operations.as_slice(), [Operation::Patch { id, folder: true, body }]
-        if *id == root && body["name"].as_str() == inventory::FOLDER));
-    assert!(inventory::editable(&inv, &change, &Default::default()));
-    assert!(
-        inventory::editable(&inv, &change, &std::collections::HashSet::from([root])),
-        "a locked folder keeps its rename"
-    );
-    assert!(startup.source.root.is_none(), "never read the legacy catalogue for a native rename");
-    assert!(
-        startup.poll(&mut inv, &target, selected, true).is_none(),
-        "no replay before acknowledgement"
-    );
-    actions::demo_mutate(&mut inv, owner, change).expect("acknowledgement");
-    target.refresh(&mut inv);
-    assert_eq!(target.root, Some(root));
-    assert_eq!(target.sets, before, "all animation links, options and swim slots survive");
-    assert!(
-        Bootstrap::default().poll(&mut inv, &target, selected, true).is_none(),
-        "relog is idempotent"
-    );
-    assert_eq!(firestorm_snapshot(&inv), untouched);
-}
-
-#[test]
-fn an_empty_old_native_folder_is_renamed_instead_of_importing_a_populated_legacy_ao() {
-    let (mut inv, owner, selected) = source();
-    let brand = inventory::child(&inv, inv.root, "#Aurora").expect("brand");
-    let root = folder(&mut inv, brand, inventory::OLD_FOLDER);
-    let target = native(&mut inv);
-    assert_eq!(target.root, Some(root));
-    let (change, _) = Bootstrap::default()
-        .poll(&mut inv, &target, selected, true)
-        .expect("rename")
-        .expect("plan");
-    actions::demo_mutate(&mut inv, owner, change).expect("acknowledgement");
-    let target = native(&mut inv);
-    assert_eq!(target.root, Some(root));
-    assert!(target.sets.is_empty());
-    assert_eq!(inv.folders[&root].info.name, inventory::FOLDER);
-}
-
-#[test]
-fn new_native_folder_wins_when_both_names_exist_and_old_interrupted_imports_still_block_recopying() {
+fn an_interrupted_import_blocks_a_second_copy() {
     let (mut inv, _, selected) = source();
-    let brand = inventory::child(&inv, inv.root, "#Aurora").expect("brand");
-    let old = folder(&mut inv, brand, inventory::OLD_FOLDER);
-    let current = folder(&mut inv, brand, inventory::FOLDER);
-    let target = native(&mut inv);
-    assert_eq!(target.root, Some(current));
-    assert!(Bootstrap::default().poll(&mut inv, &target, selected, true).is_none());
-    assert_eq!(inv.folders[&old].info.name, inventory::OLD_FOLDER);
-
-    inv.remove(&[old, current]);
-    folder(&mut inv, brand, "AO (Firestorm import)");
+    let brand = inventory::child(&inv, inv.root, crate::world::bridge::FOLDER).expect("brand");
+    folder(&mut inv, brand, "Heartcore AO (import)");
     let target = native(&mut inv);
     assert!(target.root.is_none());
     assert!(
@@ -149,6 +82,27 @@ fn new_native_folder_wins_when_both_names_exist_and_old_interrupted_imports_stil
             .poll(&mut inv, &target, selected, true)
             .is_some_and(|result| result.is_err())
     );
+}
+
+#[test]
+fn auroras_ao_is_copied_before_the_legacy_viewers_and_stays_as_it_is() {
+    for name in ["Aurora AO", "AO"] {
+        let (mut inv, owner, selected) = source();
+        let root = inv.root;
+        let brand = folder(&mut inv, root, crate::world::bridge::AURORA_FOLDER);
+        let ao = folder(&mut inv, brand, name);
+        let set = folder(&mut inv, ao, "From Aurora");
+        let before = [brand, ao, set].map(|id| format!("{:?}", inv.folders[&id]));
+        let target = native(&mut inv);
+        let (change, _) = Bootstrap::default()
+            .poll(&mut inv, &target, selected, true)
+            .expect("import")
+            .expect("plan");
+        actions::demo_mutate(&mut inv, owner, change).expect("acknowledgement");
+        let target = native(&mut inv);
+        assert_eq!(target.sets.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["From Aurora"]);
+        assert_eq!([brand, ao, set].map(|id| format!("{:?}", inv.folders[&id])), before);
+    }
 }
 
 #[test]
@@ -245,7 +199,7 @@ fn reconstructs_all_sets_groups_tracks_options_and_selection_without_changing_fi
         Bootstrap::default().poll(&mut inv, &target, selected, true).is_none(),
         "relogging cannot duplicate the import"
     );
-    let brand = inventory::child(&inv, inv.root, "#Aurora").expect("brand");
+    let brand = inventory::child(&inv, inv.root, crate::world::bridge::FOLDER).expect("brand");
     assert_eq!(
         inv.folders[&brand]
             .children
@@ -254,13 +208,13 @@ fn reconstructs_all_sets_groups_tracks_options_and_selection_without_changing_fi
             .count(),
         1
     );
-    assert!(inventory::child(&inv, brand, "Aurora AO (Legacy Viewer import)").is_none());
+    assert!(inventory::child(&inv, brand, "Heartcore AO (import)").is_none());
 }
 
 #[test]
 fn an_existing_aurora_ao_is_authoritative_even_when_empty_and_firestorm_is_populated() {
     let (mut inv, _, selected) = source();
-    let brand = inventory::child(&inv, inv.root, "#Aurora").expect("brand");
+    let brand = inventory::child(&inv, inv.root, crate::world::bridge::FOLDER).expect("brand");
     let root = folder(&mut inv, brand, inventory::FOLDER);
     let target = native(&mut inv);
     assert_eq!(target.root, Some(root));
@@ -322,11 +276,11 @@ fn interrupted_imports_are_not_published_or_blindly_replayed() {
         .expect("fallback")
         .expect("plan");
     change.operations.truncate(3);
-    change.refresh = vec![inventory::child(&inv, inv.root, "#Aurora").expect("brand")];
+    change.refresh = vec![inventory::child(&inv, inv.root, crate::world::bridge::FOLDER).expect("brand")];
     actions::demo_mutate(&mut inv, owner, change).expect("simulate acknowledged prefix before network failure");
-    let brand = inventory::child(&inv, inv.root, "#Aurora").expect("brand");
+    let brand = inventory::child(&inv, inv.root, crate::world::bridge::FOLDER).expect("brand");
     assert!(inventory::child(&inv, brand, inventory::FOLDER).is_none());
-    assert!(inventory::child(&inv, brand, "Aurora AO (Legacy Viewer import)").is_some());
+    assert!(inventory::child(&inv, brand, "Heartcore AO (import)").is_some());
     assert_eq!(
         firestorm_snapshot(&inv),
         untouched,
@@ -341,13 +295,13 @@ fn interrupted_imports_are_not_published_or_blindly_replayed() {
 #[test]
 fn waits_for_the_bridge_owned_shared_parent_instead_of_creating_a_duplicate() {
     let (mut inv, _, selected) = source();
-    let brand = inventory::child(&inv, inv.root, "#Aurora").expect("brand");
+    let brand = inventory::child(&inv, inv.root, crate::world::bridge::FOLDER).expect("brand");
     inv.folders.remove(&brand);
     let target = native(&mut inv);
     let mut startup = Bootstrap::default();
     assert!(startup.poll(&mut inv, &target, selected, true).is_none());
     let root = inv.root;
-    let brand = folder(&mut inv, root, "#Aurora");
+    let brand = folder(&mut inv, root, crate::world::bridge::FOLDER);
     let target = native(&mut inv);
     let (change, _) = startup
         .poll(&mut inv, &target, selected, true)
@@ -357,7 +311,7 @@ fn waits_for_the_bridge_owned_shared_parent_instead_of_creating_a_duplicate() {
         change
             .operations
             .iter()
-            .all(|op| !matches!(op,Operation::Folder{name,..} if name=="#Aurora"))
+            .all(|op| !matches!(op,Operation::Folder{name,..} if name==crate::world::bridge::FOLDER))
     );
     assert!(matches!(change.operations.first(),Some(Operation::Folder{parent,..}) if *parent==brand));
 }
@@ -369,7 +323,7 @@ fn ao_edits_reject_every_firestorm_write_but_can_link_its_original_animations() 
     use aurora_net::outfits::OutfitLink;
     let (mut inv, _, _) = source();
     let fs = inventory::child(&inv, inv.root, "#Firestorm").expect("source");
-    let brand = inventory::child(&inv, inv.root, "#Aurora").expect("target");
+    let brand = inventory::child(&inv, inv.root, crate::world::bridge::FOLDER).expect("target");
     let original = inv.items.values().find(|i| i.asset_type == 20).expect("animation").id;
     let item = inv.items.get_mut(&original).expect("original");
     item.parent = fs;
@@ -476,7 +430,7 @@ fn cached_firestorm_set_waits_for_inventory_services_and_reconstructs_once_when_
     for _ in 0..100 {
         assert!(startup.poll(&mut inv, &target, selected, true).is_none());
     }
-    let brand = inventory::child(&inv, inv.root, "#Aurora").expect("target parent");
+    let brand = inventory::child(&inv, inv.root, crate::world::bridge::FOLDER).expect("target parent");
     assert_eq!(
         inv.folders[&brand]
             .children
@@ -528,7 +482,7 @@ fn a_native_ao_arriving_while_services_are_delayed_cancels_fallback_without_touc
     let mut startup = Bootstrap::default();
     assert!(startup.poll(&mut inv, &target, selected, false).is_none());
     assert!(startup.loading());
-    let brand = inventory::child(&inv, inv.root, "#Aurora").expect("brand");
+    let brand = inventory::child(&inv, inv.root, crate::world::bridge::FOLDER).expect("brand");
     let native_root = folder(&mut inv, brand, inventory::FOLDER);
     target.refresh(&mut inv);
     assert!(startup.poll(&mut inv, &target, selected, true).is_none());

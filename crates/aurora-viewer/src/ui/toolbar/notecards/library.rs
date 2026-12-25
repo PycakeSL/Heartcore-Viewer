@@ -22,8 +22,11 @@ use crate::world::inventory::{FetchState, Inventory, actions};
 use aurora_net::inventory::operations::{Mutation, Operation};
 use uuid::Uuid;
 
-pub(super) const BRAND: &str = "#Aurora";
-pub(super) const FOLDER: &str = "Aurora Interfaces";
+const BRAND: &str = crate::world::bridge::FOLDER;
+const FOLDER: &str = "Heartcore Interfaces";
+/// Where Aurora kept its saved interfaces, before Heartcore: read once, never
+/// written.
+pub(super) const AURORA: [&str; 2] = [crate::world::bridge::AURORA_FOLDER, "Aurora Interfaces"];
 
 pub(super) enum Path {
     Ready(Uuid),
@@ -41,11 +44,15 @@ pub(super) fn unavailable() -> String {
 }
 
 pub(super) fn resolve(inv: &mut Inventory) -> Result<Path, String> {
+    resolve_in(inv, [BRAND, FOLDER])
+}
+
+pub(super) fn resolve_in(inv: &mut Inventory, names: [&str; 2]) -> Result<Path, String> {
     if inv.root.is_nil() {
         return Err(unavailable());
     }
     let mut parent = inv.root;
-    for (index, name) in [BRAND, FOLDER].into_iter().enumerate() {
+    for (index, name) in names.into_iter().enumerate() {
         if !ready(inv, parent)? {
             return Ok(Path::Loading);
         }
@@ -108,10 +115,14 @@ pub(super) fn retry(inv: &mut Inventory) {
 }
 
 pub(super) fn create(parent: Uuid, brand: bool) -> Mutation {
+    create_in(parent, brand, [BRAND, FOLDER])
+}
+
+pub(super) fn create_in(parent: Uuid, brand: bool, names: [&str; 2]) -> Mutation {
     let mut change = Mutation::default();
     change.refresh.push(parent);
     let mut parent = parent;
-    for name in [BRAND, FOLDER].into_iter().skip(usize::from(!brand)) {
+    for name in names.into_iter().skip(usize::from(!brand)) {
         let id = Uuid::new_v4();
         change.operations.push(Operation::Folder {
             id,

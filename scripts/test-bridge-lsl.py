@@ -9,7 +9,6 @@ This tests event ordering and emitted traffic, not simulator physics or Mono's
 compiled memory budget. No network connection is made by the test harness.
 """
 
-import base64
 import unittest
 from pathlib import Path
 
@@ -31,16 +30,11 @@ def private_channel(key):
 
 
 DISCOVERY = private_channel(ROOT)
-# query.lsl's consent dialog channel, and the stop channel residents type on
-# (aurora_net::bridge::query::POSE_STOP_CHANNEL).
-POSE_DIALOG = -0x40000000 - int(str(ROOT)[:7], 16)
-STOP_CHANNEL = 2525
-LEGACY_DISCOVERY = -184735219
 OBJECT_ROOT = 18
 REGION = 256
 REGION_START = 1024
 TELEPORT = 512
-PERMISSIONS = 4 | 32 | 1024
+PERMISSIONS = 4 | 32
 SCRIPTS = ("bridge.lsl", "query.lsl")
 
 
@@ -58,8 +52,6 @@ class Simulator:
         self.messages = []
         self.responses = []
         self.broadcasts = []
-        self.dialogs = []
-        self.ims = []
         self.regionwide = []
         self.detaches = 0
         self.timer = 0.0
@@ -92,8 +84,6 @@ class Simulator:
             "llHTTPResponse": lambda *args: self.responses.append(args),
             "llRegionSay": self.region_say,
             "llRegionSayTo": lambda *args: self.broadcasts.append(args),
-            "llDialog": lambda *args: self.dialogs.append(args),
-            "llInstantMessage": lambda *args: self.ims.append(args),
             "llGetPos": lambda: lummao.Vector((128.0, 128.0, 25.0)),
             "llGetVel": lambda: self.velocity,
             "llGetAgentInfo": lambda *args: self.agent_info,
@@ -183,15 +173,10 @@ class Simulator:
             await self.event("http_request", self.requests[-1], method, "https://sim.example.invalid/cap/test")
 
     async def probe(self, owner=OWNER, channel=DISCOVERY, message=None):
-        await self.event("listen", channel, "", owner, message or f"auroraHello|{ROOT}")
+        await self.event("listen", channel, "", owner, message or f"heartcoreHello|{ROOT}")
 
     def listening(self, channel):
         return any(arguments[0] == channel for arguments in self.listeners.values())
-
-    async def ask(self, nonce, target=OTHER, texts=None):
-        texts = texts or ("May I pose you?", "Yes", "No", "Type /2525 stop.", "Stop", "Stopped.")
-        encoded = ",".join(base64.b64encode(t.encode()).decode() for t in texts)
-        await self.event("http_request", OTHER, "POST", f"query|{self.script.gToken}|pose|ask,{nonce},{target},{encoded}")
 
 
 class BridgeScripts(unittest.IsolatedAsyncioTestCase):
@@ -221,7 +206,7 @@ class BridgeScripts(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(parameters[28], [""])
             await sim.event("attach", NULL)
 
-    async def test_cold_start_and_url_grants_are_silent_without_aurora(self):
+    async def test_cold_start_and_url_grants_are_silent_without_heartcore(self):
         for filename in SCRIPTS:
             with self.subTest(script=filename):
                 sim = Simulator(filename)
@@ -230,8 +215,8 @@ class BridgeScripts(unittest.IsolatedAsyncioTestCase):
                 await sim.event("timer")
                 self.assertEqual(sim.messages, [])
 
-    async def test_url_denials_and_retries_are_silent_without_aurora(self):
-        for filename in SCRIPTS[:2]:
+    async def test_url_denials_and_retries_are_silent_without_heartcore(self):
+        for filename in SCRIPTS:
             with self.subTest(script=filename):
                 sim = Simulator(filename)
                 await sim.start()
@@ -249,17 +234,16 @@ class BridgeScripts(unittest.IsolatedAsyncioTestCase):
                 await sim.grant()
                 await sim.probe(owner=OTHER)
                 await sim.probe(channel=DISCOVERY - 1)
-                await sim.probe(channel=LEGACY_DISCOVERY)
-                await sim.probe(message=f"auroraHello|{OTHER}")
+                await sim.probe(message=f"heartcoreHello|{OTHER}")
                 self.assertEqual(sim.messages, [])
                 await sim.probe()
                 self.assertEqual(len(sim.messages), 1)
-                self.assertIn("1.45|", sim.messages[0])
+                self.assertIn("2.0|", sim.messages[0])
                 await sim.probe()
                 self.assertEqual(len(sim.messages), 1, "duplicate probes must be throttled")
 
     async def test_a_probe_before_url_or_permissions_is_fulfilled_when_ready(self):
-        for filename in SCRIPTS[:2]:
+        for filename in SCRIPTS:
             with self.subTest(script=filename):
                 sim = Simulator(filename)
                 await sim.start()
@@ -269,10 +253,10 @@ class BridgeScripts(unittest.IsolatedAsyncioTestCase):
                 await sim.probe()
                 await sim.grant()
                 if filename == "bridge.lsl":
-                    self.assertFalse(any("<auroraBridge>" in text for text in sim.messages))
+                    self.assertFalse(any("<heartcoreBridge>" in text for text in sim.messages))
                     sim.permissions = PERMISSIONS
                     await sim.event("run_time_permissions", PERMISSIONS)
-                self.assertTrue(any("<auroraBridge>" in text or "<auroraBridgeQuery>" in text for text in sim.messages))
+                self.assertTrue(any("<heartcoreBridge>" in text or "<heartcoreBridgeQuery>" in text for text in sim.messages))
 
     async def test_region_changes_stay_silent_on_an_unsupported_viewer(self):
         for filename in SCRIPTS:
@@ -285,7 +269,7 @@ class BridgeScripts(unittest.IsolatedAsyncioTestCase):
                     await sim.grant()
                     self.assertEqual(sim.messages, [])
 
-    async def test_confirmed_aurora_survives_duplicate_region_events_without_a_probe(self):
+    async def test_confirmed_heartcore_survives_duplicate_region_events_without_a_probe(self):
         for filename in SCRIPTS:
             with self.subTest(script=filename):
                 sim = Simulator(filename)
@@ -296,7 +280,7 @@ class BridgeScripts(unittest.IsolatedAsyncioTestCase):
                     sim.messages.clear()
                     await sim.event("changed", change)
                     await sim.grant()
-                    self.assertEqual(len(sim.messages), 1, "the current Aurora login must be reconnected immediately")
+                    self.assertEqual(len(sim.messages), 1, "the current login must be reconnected immediately")
 
     async def test_discovery_still_works_after_unpaired_crossings(self):
         for filename in SCRIPTS:
@@ -394,7 +378,7 @@ class BridgeScripts(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sim.messages, [])
 
     async def test_old_http_credentials_cannot_operate_an_unpaired_script(self):
-        for filename in SCRIPTS[:2]:
+        for filename in SCRIPTS:
             with self.subTest(script=filename):
                 sim = Simulator(filename)
                 await sim.start()
@@ -403,13 +387,13 @@ class BridgeScripts(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(sim.messages, [])
                 self.assertEqual(sim.broadcasts, [])
 
-    async def test_current_aurora_commands_still_work_after_discovery(self):
+    async def test_current_heartcore_commands_still_work_after_discovery(self):
         sim = Simulator("bridge.lsl")
         await sim.start()
         await sim.grant()
         await sim.probe()
         sim.velocity = lummao.Vector((1.0, 0.0, 0.0))
-        await sim.event("http_request", OTHER, "POST", f"lock|{sim.script.gToken}|1|1|1|0|0|0|0|0")
+        await sim.event("http_request", OTHER, "POST", f"lock|{sim.script.gToken}|1|1")
         self.assertEqual(sim.responses[-1][1], 200)
         self.assertEqual(sim.script.gEnabled, 1)
         self.assertEqual(sim.script.gLocked, 1)
@@ -431,155 +415,67 @@ class BridgeScripts(unittest.IsolatedAsyncioTestCase):
             self.assertAlmostEqual(target[2], 24.9, places=4)
             self.assertEqual((target[0], target[1], tau), (128.0, 128.0, 0.05))
         self.assertEqual(sim.script.gReportedLock, 1)
-        self.assertTrue(sim.messages[-1].startswith("<auroraMoveLock>"))
+        self.assertTrue(sim.messages[-1].startswith("<heartcoreMoveLock>"))
         self.assertEqual(sim.timer, 0.0, "a held lock keeps no timer")
 
         sim = Simulator("query.lsl")
         await sim.start()
         await sim.grant()
         await sim.probe()
-        await sim.ask(SEAT)
+        await sim.event("http_request", OTHER, "POST", f"query|{sim.script.gToken}|altitudes|{OTHER}")
         self.assertEqual(sim.responses[-1][1], 200)
-        self.assertEqual(sim.dialogs[-1][0], OTHER)
+
+    async def test_the_scripts_ask_only_for_controls_and_detaching(self):
+        sim = Simulator("bridge.lsl")
+        await sim.start()
+        self.assertTrue(sim.permission_requests)
+        self.assertEqual(set(sim.permission_requests), {PERMISSIONS})
+        sim = Simulator("query.lsl")
+        await sim.start()
+        self.assertEqual(sim.permission_requests, [])
+
+    async def test_a_command_of_the_old_bridge_is_refused(self):
+        sim = Simulator("bridge.lsl")
+        await sim.start()
+        await sim.grant()
+        await sim.probe()
+        await sim.event("http_request", OTHER, "POST", f"lock|{sim.script.gToken}|1|1|1|5|2.00|1.70|0.00|0")
+        self.assertNotEqual(sim.responses[-1][1], 200)
+        self.assertEqual(sim.targets, [])
+
+    async def test_revoking_pairing_stops_the_lock_in_silence(self):
+        sim = Simulator("bridge.lsl")
+        await sim.start()
+        await sim.grant()
+        await sim.probe()
+        await sim.event("http_request", OTHER, "POST", f"lock|{sim.script.gToken}|1|1")
+        self.assertEqual(sim.script.gLocked, 1)
+        sim.messages.clear()
+        await sim.event("on_rez", 0)
+        await sim.event("attach", OWNER)
+        self.assertEqual(sim.messages, [])
+        self.assertEqual(sim.script.gEnabled, 0)
+        self.assertEqual(sim.script.gLocked, 0)
 
     async def test_a_sit_or_stand_is_read_from_the_simulator_without_an_idle_timer(self):
         sim = Simulator("bridge.lsl")
         await sim.start()
         await sim.grant()
         await sim.probe()
-        await sim.event("http_request", OTHER, "POST", f"lock|{sim.script.gToken}|1|1|1|0|0|0|0|0")
+        await sim.event("http_request", OTHER, "POST", f"lock|{sim.script.gToken}|1|1")
         self.assertEqual(sim.script.gLocked, 1)
         # AGENT_SITTING = 0x10. The viewer's command is what tells a
         # timer-free script that the avatar sat down or stood up.
         sim.agent_info = 16
-        await sim.event("http_request", OTHER, "POST", f"lock|{sim.script.gToken}|2|1|1|0|0|0|0|0")
+        await sim.event("http_request", OTHER, "POST", f"lock|{sim.script.gToken}|2|1")
         self.assertEqual(sim.script.gLocked, 0)
         self.assertEqual(sim.responses[-1][2].split("|")[4], "1")
         self.assertEqual(sim.timer, 0.0)
         sim.agent_info = 0
-        await sim.event("http_request", OTHER, "POST", f"lock|{sim.script.gToken}|3|1|1|0|0|0|0|0")
+        await sim.event("http_request", OTHER, "POST", f"lock|{sim.script.gToken}|3|1")
         self.assertEqual(sim.script.gLocked, 1, "standing re-anchors where the avatar stands")
         self.assertEqual(sim.responses[-1][2].split("|")[4], "0")
         self.assertEqual(sim.timer, 0.3)
-
-    async def test_the_fast_timer_stops_with_the_motion_mode_and_the_lock(self):
-        sim = Simulator("bridge.lsl")
-        await sim.start()
-        await sim.grant()
-        await sim.probe()
-        await sim.event("http_request", OTHER, "POST", f"lock|{sim.script.gToken}|1|1|1|0|0|0|0|0")
-        sim.now = 0.7
-        await sim.event("timer")
-        self.assertEqual(sim.timer, 0.0, "a held lock keeps no timer")
-        await sim.event("http_request", OTHER, "POST", f"lock|{sim.script.gToken}|2|1|1|1|2.00|1.70|0.00|0")
-        self.assertEqual(sim.timer, 0.05)
-        await sim.event("http_request", OTHER, "POST", f"lock|{sim.script.gToken}|3|1|1|0|0.00|0.00|0.00|0")
-        self.assertEqual(sim.timer, 0.0, "the mode's timer stops when it is released")
-
-    async def test_unpaired_region_services_never_forward_peer_traffic(self):
-        sim = Simulator("query.lsl")
-        await sim.start()
-        await sim.event("listen", POSE_DIALOG, "", OTHER, "Yes")
-        await sim.event("listen", STOP_CHANNEL, "", OTHER, "stop")
-        self.assertEqual(sim.messages, [])
-
-    async def test_the_query_script_relays_no_portal(self):
-        # 1.43: portals are the viewer's own; nothing listens on or speaks
-        # over the old portal channel.
-        sim = Simulator("query.lsl")
-        await sim.start()
-        await sim.grant()
-        await sim.probe()
-        sim.messages.clear()
-        self.assertNotIn(-184735221, [arguments[0] for arguments in sim.listeners.values()])
-        await sim.event("listen", -184735221, "", OTHER, "portal2|test")
-        self.assertEqual(sim.messages, [])
-        token = sim.script.gToken
-        await sim.event("http_request", OTHER, "POST", f"query|{token}|portal|{NULL},e30=")
-        self.assertEqual(sim.responses[-1][1], 400)
-        self.assertEqual(sim.broadcasts, [])
-
-    async def test_pose_consent_is_a_dialog_the_resident_answers(self):
-        sim = Simulator("query.lsl")
-        await sim.start()
-        await sim.grant()
-        await sim.probe()
-        first = lummao.Key("00000000-0000-0000-0000-0000000000a1")
-        await sim.ask(first, texts=("Puis-je ?", "Oui", "Non", "/2525 stop", "Arrêter", "Pose arrêtée."))
-        self.assertEqual(sim.responses[-1][1], 200)
-        # a standard dialog to the resident, in the poser's language, and
-        # nothing said to any other viewer
-        self.assertEqual(sim.dialogs, [(OTHER, "Puis-je ?", ["Oui", "Non"], POSE_DIALOG)])
-        self.assertEqual(sim.broadcasts, [])
-        self.assertTrue(sim.listening(POSE_DIALOG))
-        self.assertFalse(sim.listening(STOP_CHANNEL), "no stop listener before anyone accepts")
-        # someone else's answer, or another word, is not theirs
-        count = len(sim.messages)
-        await sim.event("listen", POSE_DIALOG, "", SEAT, "Oui")
-        await sim.event("listen", POSE_DIALOG, "", OTHER, "Peut-être")
-        self.assertEqual(len(sim.messages), count)
-        await sim.event("listen", POSE_DIALOG, "", OTHER, "Oui")
-        self.assertEqual(sim.messages[-1], f"<auroraPose>{first}|accept|{OTHER}</auroraPose>")
-        # how to stop, with a Stop button for when chat is out of range
-        self.assertEqual(sim.dialogs[-1], (OTHER, "/2525 stop", ["Arrêter"], POSE_DIALOG))
-        # and the same in an IM, which stays in their history
-        self.assertEqual(sim.ims, [(OTHER, "/2525 stop")])
-        self.assertTrue(sim.listening(STOP_CHANNEL))
-        await sim.event("listen", STOP_CHANNEL, "", SEAT, "stop")
-        self.assertNotIn("withdraw", sim.messages[-1])
-        await sim.event("listen", STOP_CHANNEL, "", OTHER, "  STOP ")
-        self.assertEqual(sim.messages[-1], f"<auroraPose>{first}|withdraw|{OTHER}</auroraPose>")
-        self.assertEqual(sim.broadcasts[-1], (OTHER, 0, "Pose arrêtée."))
-        self.assertFalse(sim.listening(STOP_CHANNEL) or sim.listening(POSE_DIALOG), "nobody left to hear")
-        # the Stop button ends it too
-        second = lummao.Key("00000000-0000-0000-0000-0000000000a2")
-        await sim.ask(second)
-        await sim.event("listen", POSE_DIALOG, "", OTHER, "Yes")
-        await sim.event("listen", POSE_DIALOG, "", OTHER, "Stop")
-        self.assertEqual(sim.messages[-1], f"<auroraPose>{second}|withdraw|{OTHER}</auroraPose>")
-        # No is a refusal
-        third = lummao.Key("00000000-0000-0000-0000-0000000000a3")
-        await sim.ask(third)
-        await sim.event("listen", POSE_DIALOG, "", OTHER, "No")
-        self.assertEqual(sim.messages[-1], f"<auroraPose>{third}|refuse|{OTHER}</auroraPose>")
-        self.assertEqual(len(sim.ims), 2, "an IM only for each Yes")
-        # forgotten by the viewer (timed out, cancelled): a late Yes is ignored
-        fourth = lummao.Key("00000000-0000-0000-0000-0000000000a4")
-        await sim.ask(fourth)
-        await sim.event("http_request", OTHER, "POST", f"query|{sim.script.gToken}|pose|forget,{fourth},{OTHER}")
-        self.assertEqual(sim.responses[-1][1], 200)
-        count = len(sim.messages)
-        await sim.event("listen", POSE_DIALOG, "", OTHER, "Yes")
-        self.assertEqual(len(sim.messages), count)
-        # a region change ends every consent
-        fifth = lummao.Key("00000000-0000-0000-0000-0000000000a5")
-        await sim.ask(fifth)
-        await sim.event("listen", POSE_DIALOG, "", OTHER, "Yes")
-        await sim.event("changed", REGION)
-        count = len(sim.messages)
-        await sim.event("listen", STOP_CHANNEL, "", OTHER, "stop")
-        self.assertEqual(len(sim.messages), count)
-        # malformed: a missing text, our own avatar
-        await sim.event("http_request", OTHER, "POST", f"query|{sim.script.gToken}|pose|ask,{fifth},{OTHER},YQ==")
-        self.assertEqual(sim.responses[-1][1], 400)
-        await sim.ask(fifth, target=OWNER)
-        self.assertEqual(sim.responses[-1][1], 400)
-
-    async def test_revoking_pairing_suppresses_the_final_motor_report(self):
-        sim = Simulator("bridge.lsl")
-        await sim.start()
-        await sim.grant()
-        await sim.probe()
-        sim.script.gEnabled = 1
-        sim.script.gMode = 5
-        sim.script.gPassFinished = 0
-        sim.script.gSequence = 1
-        sim.messages.clear()
-        await sim.event("on_rez", 0)
-        await sim.event("attach", OWNER)
-        self.assertEqual(sim.messages, [])
-        self.assertEqual(sim.script.gMode, 0)
-        self.assertEqual(sim.script.gEnabled, 0)
 
 
 if __name__ == "__main__":

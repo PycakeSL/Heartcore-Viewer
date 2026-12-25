@@ -25,7 +25,7 @@
 //! comparators of LLWearableItemsList (same file), originally LGPL 2.1.
 //!
 //! The Legacy Viewer keeps the folder in its own root folder
-//! (ROOT_FIRESTORM_FOLDER); Aurora's is `#Aurora`, like the bridge, the AO
+//! (ROOT_FIRESTORM_FOLDER); Heartcore's is `#Heartcore`, like the bridge, the AO
 //! and the particle scripts. Every change is an ordinary inventory
 //! mutation: folders by AIS CreateInventory / UpdateCategory /
 //! RemoveCategory, links by link_inventory_object, removals by
@@ -87,9 +87,12 @@ fn child(inv: &Inventory, parent: Uuid, name: &str) -> Option<Uuid> {
         .min()
 }
 
-/// getWearableFavoritesFolderID: `#Wearable Favorites` in `#Aurora`.
+/// getWearableFavoritesFolderID: `#Wearable Favorites` in `#Heartcore`, else
+/// the one Aurora made, used where it is.
 pub fn folder(inv: &Inventory) -> Option<Uuid> {
-    child(inv, child(inv, inv.root, ROOT)?, FOLDER)
+    [ROOT, super::bridge::AURORA_FOLDER]
+        .iter()
+        .find_map(|brand| child(inv, child(inv, inv.root, brand)?, FOLDER))
 }
 
 /// getWearableFavoritesFolderID as the Legacy Viewer reads it: the same
@@ -100,9 +103,9 @@ pub fn legacy_folder(inv: &Inventory) -> Option<Uuid> {
 
 /// initCategory: the folders to create when it does not exist yet, the
 /// viewer's root folder too when that one is missing and `make_root` (false
-/// while the bridge is about to make `#Aurora`: two requests in the same
+/// while the bridge is about to make `#Heartcore`: two requests in the same
 /// seconds would leave two, `Bridge::makes_brand_folder`). `None` when
-/// there is nothing to create, `#Aurora` is left to the bridge, or there is
+/// there is nothing to create, `#Heartcore` is left to the bridge, or there is
 /// no inventory yet.
 pub fn create_plan(inv: &Inventory, make_root: bool) -> Option<Mutation> {
     if inv.root.is_nil() || !inv.folders.contains_key(&inv.root) || folder(inv).is_some() {

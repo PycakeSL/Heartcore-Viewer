@@ -1009,7 +1009,7 @@ ao-migrate-help = Copiez un ensemble vers Heartcore avec ses animations de flott
 ao-migrate-legacy = Firestorm
 ao-migrate-alchemy = Alchemy
 ao-migrate-source = Ensemble dans { $folder }
-ao-migrate-destination = Nom du nouvel ensemble dans #Aurora/Aurora AO
+ao-migrate-destination = Nom du nouvel ensemble dans #Heartcore/Heartcore AO
 ao-migrate-missing = Aucun ensemble d’animations n’est disponible dans { $folder }. Rechargez la liste pour réessayer.
 ao-migrate-name-exists = Heartcore possède déjà un ensemble de ce nom. Choisissez un autre nom.
 ao-duplicate = Dupliquer
@@ -11274,16 +11274,16 @@ bridge-object-info-result =
     Votre position actuelle : { $observer }
 bridge-query-timeout = Le bridge n’a pas répondu à la demande d’informations à temps. Réessayez.
 bridge-query-interrupted = La demande d’informations a été interrompue par un changement de région ou de connexion du bridge. Réessayez.
-ao-import-unfinished-retry = Un import AO inachevé existe déjà dans #Aurora/{ $folder }. Utilisez l’avis de récupération dans la fenêtre AO avant de réessayer.
+ao-import-unfinished-retry = Un import AO inachevé existe déjà dans #Heartcore/{ $folder }. Utilisez l’avis de récupération dans la fenêtre AO avant de réessayer.
 ao-unfinished-import = { $count ->
-    [one] Import AO inachevé dans #Aurora/{ $folder } : { $count } ensemble.
-   *[other] Import AO inachevé dans #Aurora/{ $folder } : { $count } ensembles.
+    [one] Import AO inachevé dans #Heartcore/{ $folder } : { $count } ensemble.
+   *[other] Import AO inachevé dans #Heartcore/{ $folder } : { $count } ensembles.
     }
 ao-finish-import = Terminer l’import
 ao-show-in-inventory = Afficher dans l’inventaire
 ao-duplicate-native = { $count ->
-    [one] Un autre dossier #Aurora/{ $folder } contient { $count } ensemble. Le fusionner avec le dossier AO actif ?
-   *[other] Un autre dossier #Aurora/{ $folder } contient { $count } ensembles. Le fusionner avec le dossier AO actif ?
+    [one] Un autre dossier #Heartcore/{ $folder } contient { $count } ensemble. Le fusionner avec le dossier AO actif ?
+   *[other] Un autre dossier #Heartcore/{ $folder } contient { $count } ensembles. Le fusionner avec le dossier AO actif ?
     }
 ao-native-already-exists = Un dossier Heartcore AO natif existe déjà. Sélectionnez-le dans la fenêtre AO au lieu de le migrer à nouveau.
 
@@ -11374,7 +11374,7 @@ ao-category-water = Nage
 # Experimental received inventory filing.
 received-filing-title = Éléments reçus
 received-filing-enabled = Classer les nouveaux envois par expéditeur
-received-filing-help = Range les nouveaux éléments et dossiers dans #Aurora/Received items/<legacy name>, en remplaçant les destinations habituelles par type. Les envois par un objet utilisent le nom de son propriétaire. Les envois hors ligne sont rangés à la connexion. Les dossiers d’expéditeurs vides vont à la corbeille. Les éléments existants restent à leur place.
+received-filing-help = Range les nouveaux éléments et dossiers dans #Heartcore/Received items/<legacy name>, en remplaçant les destinations habituelles par type. Les envois par un objet utilisent le nom de son propriétaire. Les envois hors ligne sont rangés à la connexion. Les dossiers d’expéditeurs vides vont à la corbeille. Les éléments existants restent à leur place.
 received-delivery-notify = Signaler les livraisons Marketplace
 received-delivery-notify-help = Affiche une notification pour chaque achat ou cadeau Marketplace qui arrive dans Éléments reçus, et la garde dans l’historique des notifications.
 received-delivery-title = Livraison Marketplace
@@ -13060,7 +13060,6 @@ ui-options-proxy-direct-media-warning = Le média se connecte en direct, sans le
 ui-options-proxy-direct-media-confirm-title = Lire le média sans le proxy ?
 ui-options-proxy-direct-media-confirm-text = La vidéo, et les pages web que le proxy HTTP ne couvre pas, ne passent pas par le proxy. Elles se connectent directement depuis cet ordinateur : la personne qui a choisi le média d'une parcelle ou d'un objet peut voir votre vraie adresse IP. Tout le reste continue de passer par le proxy. Le changement s'applique au prochain démarrage du viewer.
 ui-options-proxy-direct-media-confirm = Lire le média en direct
-
 
 picker-local-newest = Plus récentes
 picker-local-name = Nom A–Z

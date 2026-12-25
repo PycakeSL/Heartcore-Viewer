@@ -544,7 +544,7 @@ fn notices(ui: &mut egui::Ui, p: &Palette, inv: &mut Inventory, catalog: &invent
         let name = inv
             .folders
             .get(&recovery.source)
-            .map_or("Aurora AO".to_owned(), |f| f.info.name.clone());
+            .map_or(crate::ao::inventory::FOLDER.to_owned(), |f| f.info.name.clone());
         widgets::surface(ui, p, |ui| {
             let notice = if recovery.duplicate {
                 aurora_i18n::tr!("ao-duplicate-native", folder = name.as_str(), count = recovery.sets)

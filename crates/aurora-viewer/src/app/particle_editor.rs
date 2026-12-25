@@ -25,7 +25,7 @@
 //! LGPL 2.1.
 //!
 //! Inject, as the Legacy Viewer: a "New Particle Script" item is created in
-//! the viewer's own folder (#Aurora, created when missing, else the Scripts
+//! the viewer's own folder (#Heartcore, created when missing, else the Scripts
 //! folder), its source uploaded (UpdateScriptAgent, Mono), then the item put
 //! into the prim, running (RezScript, LLViewerObject::saveScript). The copy
 //! stays in the inventory.
@@ -41,7 +41,7 @@ use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 /// The viewer's folder at the root (ROOT_FIRESTORM_FOLDER).
-const FOLDER: &str = "#Aurora";
+const FOLDER: &str = crate::world::bridge::FOLDER;
 /// FT_LSL_TEXT: the Scripts system folder, when ours cannot be made.
 const FT_LSL_TEXT: i32 = 10;
 /// AT_LSL_TEXT.
@@ -65,7 +65,7 @@ struct Pending {
 }
 
 enum Step {
-    /// #Aurora is being created (createNewCategory); `asked` is the id we
+    /// #Heartcore is being created (createNewCategory); `asked` is the id we
     /// gave it, the server may give another.
     Folder { request: Uuid, asked: Uuid },
     /// The item is being created in `folder` (create_inventory_item).

@@ -451,18 +451,20 @@ fn fetched_folder(inv: &mut Inventory, parent: Uuid, id: Uuid, name: &str) {
     }
 }
 
-/// `#Aurora/Aurora AO`, `#Firestorm/#AO`, or Alchemy's root, plus one Walking link.
+/// `#Heartcore/Heartcore AO`, `#Firestorm/#AO`, or Alchemy's root, plus one Walking link.
 fn ao_tree(inv: &mut Inventory, source: inventory::Source) -> (Uuid, Uuid) {
     let root = Uuid::from_u128(0xa0_0000_0000_0001);
     inv.root = root;
     fetched_folder(inv, Uuid::nil(), root, "Inventory");
     let (brand, ao_name) = match source {
         inventory::Source::Native => (Uuid::from_u128(0xa0_0000_0000_0002), inventory::FOLDER),
+        inventory::Source::Aurora => (Uuid::from_u128(0xa0_0000_0000_0005), "Aurora AO"),
         inventory::Source::Legacy => (Uuid::from_u128(0xa0_0000_0000_0003), "#AO"),
         inventory::Source::Alchemy => (Uuid::from_u128(0xa0_0000_0000_0004), inventory::ALCHEMY_FOLDER),
     };
     let brand_name = match source {
-        inventory::Source::Native => "#Aurora",
+        inventory::Source::Native => crate::world::bridge::FOLDER,
+        inventory::Source::Aurora => crate::world::bridge::AURORA_FOLDER,
         inventory::Source::Legacy => "#Firestorm",
         inventory::Source::Alchemy => inventory::ALCHEMY_FOLDER,
     };
@@ -551,7 +553,7 @@ fn a_renamed_brand_folder_keeps_the_ao_sets() {
 
 #[test]
 fn a_renamed_ao_root_keeps_the_set() {
-    for source in [inventory::Source::Native, inventory::Source::Legacy] {
+    for source in [inventory::Source::Native, inventory::Source::Aurora, inventory::Source::Legacy] {
         let mut inv = Inventory::default();
         let (_brand, set) = ao_tree(&mut inv, source);
         let mut catalog = inventory::Catalog::default();
@@ -585,13 +587,13 @@ fn creating_a_set_while_the_brand_is_renamed_queues_no_second_brand() {
     let mut catalog = inventory::Catalog::default();
     catalog.refresh(&mut inv);
     let ao = catalog.root.expect("ao root");
-    rename_server(&mut inv, brand, "#Aurora (Unavailable)");
+    rename_server(&mut inv, brand, "#Heartcore (Unavailable)");
     catalog.refresh(&mut inv);
     let mut night = catalog.selected(set).expect("set").clone();
     night.name = "Night".into();
     let (change, _) = inventory::create(&inv, &catalog, &night).expect("create");
     let queued = queued_folders(&change);
-    assert!(!queued.iter().any(|(_, name)| name == "#Aurora"), "{queued:?}");
+    assert!(!queued.iter().any(|(_, name)| name == crate::world::bridge::FOLDER), "{queued:?}");
     assert!(queued.contains(&(ao, "Night".into())), "{queued:?}");
 
     // With the brand alone: the AO root goes into the renamed brand.
@@ -600,39 +602,17 @@ fn creating_a_set_while_the_brand_is_renamed_queues_no_second_brand() {
     let brand = Uuid::from_u128(0xb0_0000_0000_0002);
     inv.root = root;
     fetched_folder(&mut inv, Uuid::nil(), root, "Inventory");
-    fetched_folder(&mut inv, root, brand, "#Aurora");
+    fetched_folder(&mut inv, root, brand, crate::world::bridge::FOLDER);
     let mut catalog = inventory::Catalog::default();
     catalog.refresh(&mut inv);
     assert_eq!(catalog.native_brand(), Some(brand));
-    rename_server(&mut inv, brand, "#Aurora (Unavailable)");
+    rename_server(&mut inv, brand, "#Heartcore (Unavailable)");
     catalog.refresh(&mut inv);
     assert_eq!(catalog.native_brand(), Some(brand));
     let (change, _) = inventory::create(&inv, &catalog, &night).expect("create");
     let queued = queued_folders(&change);
-    assert!(!queued.iter().any(|(_, name)| name == "#Aurora"), "{queued:?}");
+    assert!(!queued.iter().any(|(_, name)| name == crate::world::bridge::FOLDER), "{queued:?}");
     assert!(queued.contains(&(brand, inventory::FOLDER.into())), "{queued:?}");
-}
-
-#[test]
-fn the_requested_ao_root_name_wins_over_a_kept_old_root() {
-    let mut inv = Inventory::default();
-    let (brand, set) = ao_tree(&mut inv, inventory::Source::Native);
-    let mut catalog = inventory::Catalog::default();
-    catalog.refresh(&mut inv);
-    let old = catalog.root.expect("ao root");
-    // A stale cache showed only `#Aurora/AO`.
-    rename_server(&mut inv, old, inventory::OLD_FOLDER);
-    catalog.refresh(&mut inv);
-    assert_eq!(catalog.root, Some(old));
-    assert_eq!(catalog.selected(set).map(|s| s.id), Some(set));
-    // The brand's next snapshot also lists `Aurora AO`: it is authoritative,
-    // and bootstrap must not rename `AO` into a second one.
-    let native = Uuid::from_u128(0xa0_0000_0000_0030);
-    fetched_folder(&mut inv, brand, native, inventory::FOLDER);
-    inv.generation += 1;
-    catalog.refresh(&mut inv);
-    assert_eq!(catalog.root, Some(native));
-    assert!(catalog.sets.is_empty());
 }
 
 #[test]

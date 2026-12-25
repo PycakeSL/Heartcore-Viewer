@@ -20,11 +20,9 @@ joystick-zoom-hold-hint = Assign a button or trigger, then hold it while moving 
 
 joystick-axis-hint = Click to assign, then move an axis. The dominant movement is selected; release and try again if the gesture stays diagonal. None disables it; Esc cancels. Invert reverses direction for both Avatar and Camera. Each keeps its own gain (0 disables it) and dead zone around the centre (0 to 1).
 
-
 toolbar-align-center = Centre aligned
 
 toolbar-align-middle = Centre aligned
-
 
 toolbar-interface-edit = Customise interface
 
@@ -265,11 +263,9 @@ colorblind-mono-help = Everything in shades of grey, the meaningful colours at c
 
 ui-options-night-sky-brightness-help = How bright the real stars are, from half to four times the catalogue’s. Default is twice the catalogue’s brightness, so they show over a night sky that is not quite black.
 
-
 build-ui-floaters-intersections-up-to-meters = Intersections up to (metres)
 
 build-mesh-behavior = Object LOD behaviour
-
 
 ui-options-mute-when-minimized = Mute when minimised
 
@@ -294,7 +290,6 @@ ui-chat-blocked-show = Lines from residents you blocked: Show puts them here, gr
 common-customize = Customise
 
 build-ui-features-center-point = Centre point
-
 
 build-ui-tools-drag-the-colored-bands-to-rotate-the-object = Drag the coloured bands to rotate the object.
 
@@ -324,8 +319,6 @@ ui-options-no-neighbour-regions-help = Do not connect to the neighbouring region
 
 report-abuse-category-55 = Harassment > Targeted behaviour intended to disrupt
 
-
-
 common-remove-from-favorites = Remove from favourites
 
 ui-emoji-favorites = Favourites
@@ -339,7 +332,6 @@ ui-options-vertical-synchronization = Vertical synchronisation
 build-ui-texture-synchronize-materials = Synchronise materials
 
 ui-options-tone-mapping-mix-help = Mix between the linear and the tone mapped colours (0.7 as in the Legacy Viewer).
-
 
 ui-options-about-camera = Viewpoint, movements, behaviour and mouselook.
 

@@ -1003,7 +1003,7 @@ ao-migrate-help = Copy one set into Heartcore with its existing floating and swi
 ao-migrate-legacy = Firestorm
 ao-migrate-alchemy = Alchemy
 ao-migrate-source = Set in { $folder }
-ao-migrate-destination = New set name in #Aurora/Aurora AO
+ao-migrate-destination = New set name in #Heartcore/Heartcore AO
 ao-migrate-missing = No animation sets in { $folder }. Refresh the list to try again.
 ao-migrate-name-exists = Heartcore already has a set with this name. Choose another name.
 ao-duplicate = Duplicate
@@ -11259,16 +11259,16 @@ bridge-object-info-result =
     Your current position: { $observer }
 bridge-query-timeout = The bridge did not return the requested information in time. Try again.
 bridge-query-interrupted = The information request was interrupted by a region or bridge connection change. Try again.
-ao-import-unfinished-retry = An unfinished AO import already exists in #Aurora/{ $folder }. Use the recovery controls in the AO window before trying again.
+ao-import-unfinished-retry = An unfinished AO import already exists in #Heartcore/{ $folder }. Use the recovery controls in the AO window before trying again.
 ao-unfinished-import = { $count ->
-    [one] Unfinished AO import in #Aurora/{ $folder }: { $count } set.
-   *[other] Unfinished AO import in #Aurora/{ $folder }: { $count } sets.
+    [one] Unfinished AO import in #Heartcore/{ $folder }: { $count } set.
+   *[other] Unfinished AO import in #Heartcore/{ $folder }: { $count } sets.
     }
 ao-finish-import = Finish import
 ao-show-in-inventory = Show in inventory
 ao-duplicate-native = { $count ->
-    [one] Another #Aurora/{ $folder } folder contains { $count } set. Merge it into the active AO folder?
-   *[other] Another #Aurora/{ $folder } folder contains { $count } sets. Merge it into the active AO folder?
+    [one] Another #Heartcore/{ $folder } folder contains { $count } set. Merge it into the active AO folder?
+   *[other] Another #Heartcore/{ $folder } folder contains { $count } sets. Merge it into the active AO folder?
     }
 ao-native-already-exists = A native Heartcore AO folder already exists. Choose it in the AO window instead of migrating again.
 
@@ -11359,7 +11359,7 @@ ao-category-water = Swimming
 # Experimental received inventory filing.
 received-filing-title = Received items
 received-filing-enabled = Sort new deliveries by sender
-received-filing-help = File new items and folders in #Aurora/Received items/<legacy name>, overriding the usual destinations by type. Scripted deliveries use the object’s owner. Offline deliveries are filed after login. Empty sender folders move to Trash. Existing items stay where they are.
+received-filing-help = File new items and folders in #Heartcore/Received items/<legacy name>, overriding the usual destinations by type. Scripted deliveries use the object’s owner. Offline deliveries are filed after login. Empty sender folders move to Trash. Existing items stay where they are.
 received-delivery-notify = Notify Marketplace deliveries
 received-delivery-notify-help = Show a notification for each Marketplace purchase or gift that arrives in Received items, and keep it in the notification history.
 received-delivery-title = Marketplace delivery
@@ -13042,7 +13042,6 @@ ui-options-proxy-direct-media-warning = Media connects directly, around the prox
 ui-options-proxy-direct-media-confirm-title = Play media without the proxy?
 ui-options-proxy-direct-media-confirm-text = Video and any web pages outside the HTTP proxy connect directly from this computer. Whoever chose the media for a parcel or an object can see your real IP address. Everything else keeps going through the proxy. Restart the viewer to play media without the proxy.
 ui-options-proxy-direct-media-confirm = Play media directly
-
 
 picker-local-newest = Newest first
 picker-local-name = Name A–Z

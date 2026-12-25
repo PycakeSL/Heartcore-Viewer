@@ -13,11 +13,6 @@ struct Simulator {
     attaches: usize,
     detaches: usize,
     hello_versions: [Option<&'static str>; 2],
-    /// The worn scripts are from before 1.41: they listen on the old fixed
-    /// hello channel only, until the next upload.
-    old_channel: bool,
-    old_channel_hellos: usize,
-    first_upload: Option<Instant>,
     unready_edits: usize,
     script_rez_groups: Vec<(String, Uuid)>,
     /// What the factory sent to change the worn object's look, in order.
@@ -47,9 +42,6 @@ impl Simulator {
             attaches: 0,
             detaches: 0,
             hello_versions: [None; 2],
-            old_channel: false,
-            old_channel_hellos: 0,
-            first_upload: None,
             unready_edits: 0,
             script_rez_groups: Vec::new(),
             looks: Vec::new(),
@@ -57,7 +49,7 @@ impl Simulator {
     }
     fn event(&mut self, mut event: NetEvent) {
         if let NetEvent::Chat(chat) = &mut event {
-            for (index, tag) in ["<auroraBridge>", "<auroraBridgeQuery>"].iter().enumerate() {
+            for (index, tag) in ["<heartcoreBridge>", "<heartcoreBridgeQuery>"].iter().enumerate() {
                 if chat.message.starts_with(tag)
                     && let Some(version) = self.hello_versions[index]
                 {
@@ -148,23 +140,8 @@ impl Simulator {
                         if let NetCommand::DetachAttachments(items) = &command {
                             self.detaches += usize::from(items.contains(&self.bridge.item));
                         }
-                        let mut command = command.clone();
-                        if let NetCommand::ScriptDialogReply { channel, label, .. } = &mut command
-                            && label.starts_with("auroraHello|")
-                        {
-                            if *channel == LEGACY_DISCOVERY_CHANNEL {
-                                self.old_channel_hellos += 1;
-                                if self.old_channel {
-                                    // Old scripts hear it; the demo answers on the current channel.
-                                    *channel = private_channel(self.bridge.object);
-                                }
-                            } else if self.old_channel {
-                                continue;
-                            }
-                        }
+                        let command = command.clone();
                         if let NetCommand::SaveScript { target, .. } = &command {
-                            self.old_channel = false;
-                            self.first_upload.get_or_insert(self.now);
                             if target.item == self.bridge.query_script {
                                 self.query_uploads += 1;
                                 self.hello_versions[1] = None;
@@ -210,7 +187,7 @@ fn failed_http_command_preserves_its_reason_and_recovers_without_detaching_or_di
     let mut sim = Simulator::new();
     sim.ready();
     sim.bridge.commands.clear();
-    sim.bridge.queue_mode(true, false, Motion::default(), sim.now);
+    sim.bridge.queue_mode(true, false, sim.now);
     let (request, _, _) = sim.bridge.pending.expect("command");
     let reason = aurora_i18n::tr!("bridge-request-timeout").to_owned();
     sim.event(NetEvent::BridgeReply {
@@ -247,24 +224,24 @@ fn discovery_simulator_rejects_negative_chatfromviewer_and_misaddressed_dialog_r
     };
     for command in [
         NetCommand::Chat {
-            message: format!("auroraHello|{}", sim.bridge.object),
+            message: format!("heartcoreHello|{}", sim.bridge.object),
             channel,
             chat_type: ChatType::Whisper,
         },
-        // A current bridge no longer listens on the old fixed channel.
+        // Another channel is not listened on.
         NetCommand::ScriptDialogReply {
             sender: None,
             object_id: sim.world.agent_id,
-            channel: LEGACY_DISCOVERY_CHANNEL,
+            channel: channel - 1,
             index: 0,
-            label: format!("auroraHello|{}", sim.bridge.object),
+            label: format!("heartcoreHello|{}", sim.bridge.object),
         },
-        request(Uuid::new_v4(), format!("auroraHello|{}", sim.bridge.object)),
-        request(sim.world.agent_id, format!("auroraHello|{}", Uuid::new_v4())),
+        request(Uuid::new_v4(), format!("heartcoreHello|{}", sim.bridge.object)),
+        request(sim.world.agent_id, format!("heartcoreHello|{}", Uuid::new_v4())),
     ] {
         assert!(sim.demo.reply(&sim.bridge, &sim.world, &command, false, false, false).is_none());
     }
-    let valid = request(sim.world.agent_id, format!("auroraHello|{}", sim.bridge.object));
+    let valid = request(sim.world.agent_id, format!("heartcoreHello|{}", sim.bridge.object));
     assert_eq!(
         sim.demo
             .reply(&sim.bridge, &sim.world, &valid, false, false, false)
@@ -304,7 +281,7 @@ fn quiet_bridge_discovery_is_addressed_throttled_and_requires_the_current_worn_r
     assert!(
         matches!(&commands[0], NetCommand::ScriptDialogReply { sender: None, object_id, channel, index, label }
         if *object_id == sim.world.agent_id && *channel == private_channel(sim.bridge.object) && *channel < 0 && *index == 0
-        && *label == format!("auroraHello|{}", sim.bridge.object))
+        && *label == format!("heartcoreHello|{}", sim.bridge.object))
     );
     for _ in 0..19 {
         sim.now += Duration::from_millis(250);
@@ -356,7 +333,7 @@ fn an_old_version_in_any_bridge_service_is_updated_then_saved_once() {
         let uploads = (sim.uploads, sim.query_uploads);
         let detaches = sim.detaches;
         let attaches = sim.attaches;
-        sim.hello_versions[service] = Some("1.39");
+        sim.hello_versions[service] = Some("1.9");
         sim.bridge = Bridge::default();
         for _ in 0..200 {
             sim.step();
@@ -385,59 +362,12 @@ fn the_private_channel_matches_the_scripts_and_never_a_fixed_one() {
     for _ in 0..1000 {
         let channel = private_channel(Uuid::new_v4());
         assert!((-0x1fff_ffff..=-0x1000_0000).contains(&channel));
-        // Clear of the fixed hello, IK control/relay, pose and portal channels.
-        assert!(![LEGACY_DISCOVERY_CHANNEL, -184735220, -184735221, -190018106, -190018107, -190018108].contains(&channel));
+        // Clear of the fixed channels other bridges use.
+        assert!(![-184735219, -184735220, -184735221, -190018106, -190018107, -190018108].contains(&channel));
     }
     let a = Uuid::parse_str("00000001-0000-4000-8000-000000000000").unwrap();
     let b = Uuid::parse_str("00000010-0000-4000-8000-000000000000").unwrap();
     assert_ne!(private_channel(a), private_channel(b), "a new worn root gets a new channel");
-}
-
-#[test]
-fn a_current_bridge_is_never_asked_on_the_old_fixed_channel() {
-    let mut sim = Simulator::new();
-    sim.ready();
-    sim.bridge = Bridge::default();
-    sim.ready();
-    for _ in 0..200 {
-        sim.step();
-    }
-    assert_eq!(sim.old_channel_hellos, 0);
-}
-
-#[test]
-fn a_bridge_worn_from_before_the_session_channel_is_asked_on_the_old_one_and_updated() {
-    let mut sim = Simulator::new();
-    sim.ready();
-    let uploads = (sim.uploads, sim.query_uploads);
-    // Next login: the worn scripts are still 1.40 and only hear the old channel.
-    sim.hello_versions = [Some("1.40"); 2];
-    sim.old_channel = true;
-    sim.first_upload = None;
-    sim.bridge = Bridge::default();
-    let login = sim.now;
-    for _ in 0..400 {
-        sim.step();
-        if sim.bridge.locked() {
-            break;
-        }
-    }
-    assert!(sim.bridge.locked(), "the old bridge must be updated, then work");
-    assert_eq!((sim.uploads, sim.query_uploads), (uploads.0 + 1, uploads.1 + 1));
-    assert!(sim.old_channel_hellos >= 1);
-    let updated = sim.first_upload.expect("update").duration_since(login);
-    assert!(
-        updated >= LEGACY_DISCOVERY_AFTER && updated < Duration::from_secs(30),
-        "updated after {updated:?}, well before the old script detaches itself at 60 s"
-    );
-    // The updated bridge answers on its own channel from now on.
-    let hellos = sim.old_channel_hellos;
-    sim.bridge = Bridge::default();
-    sim.ready();
-    for _ in 0..200 {
-        sim.step();
-    }
-    assert_eq!(sim.old_channel_hellos, hellos);
 }
 
 #[test]
@@ -640,7 +570,7 @@ fn a_repeated_startup_hello_does_not_erase_the_lock_or_an_in_flight_command() {
     sim.ready();
     let (hello, _) = sim.bridge.accepted.clone().expect("accepted hello");
     let sequence = sim.bridge.sequence;
-    let pending = (Uuid::new_v4(), sequence, (true, false, Motion::default()));
+    let pending = (Uuid::new_v4(), sequence, (true, false));
     sim.bridge.pending = Some(pending);
     sim.event(NetEvent::Chat(hello));
     sim.bridge.update(&mut sim.world, &sim.prefs, true, sim.now);
@@ -656,7 +586,7 @@ fn failed_read_queries_rediscover_quietly_without_resetting_physics_or_pending_m
     sim.now += DISCOVERY_INTERVAL;
     sim.bridge.commands.clear();
     let sequence = sim.bridge.sequence;
-    let pending = (Uuid::new_v4(), sequence, (true, false, Motion::default()));
+    let pending = (Uuid::new_v4(), sequence, (true, false));
     sim.bridge.pending = Some(pending);
     let sent = sim.bridge.sent;
     let copies = sim.copies;
@@ -774,21 +704,6 @@ fn queries_use_their_own_script_endpoint_installed_beside_the_controller() {
     assert_eq!(sim.bridge.query_endpoint().map(|e| e.token), Some(query.token));
 }
 
-/// A 1.42 query script of Aurora relays portals, which this viewer does not
-/// have: the relay is kept out of chat until the script is replaced.
-#[test]
-fn an_old_portal_relay_stays_out_of_chat_and_is_never_read() {
-    let mut sim = Simulator::new();
-    sim.ready();
-    let NetEvent::Chat(mut chat) = sim.demo.query_handshake(&sim.bridge, &sim.world).expect("query hello") else {
-        panic!("chat");
-    };
-    chat.message = format!("<auroraPortal>{}|e30=</auroraPortal>", Uuid::from_u128(0xA770));
-    let before = sim.world.chat.len();
-    assert!(sim.bridge.event(&mut sim.world, &NetEvent::Chat(chat), sim.now));
-    assert_eq!(sim.world.chat.len(), before);
-}
-
 #[test]
 fn an_older_bridge_gets_only_the_missing_query_script() {
     let mut sim = Simulator::new();
@@ -801,47 +716,6 @@ fn an_older_bridge_gets_only_the_missing_query_script() {
     assert_eq!(sim.bridge.script, controller, "the controller item is reused");
     assert!(!sim.bridge.query_script.is_nil());
     assert_eq!((sim.uploads, sim.query_uploads), (2, 2));
-}
-
-#[test]
-fn an_older_bridge_loses_its_retired_ik_relay_and_keeps_both_services() {
-    let mut sim = Simulator::new();
-    sim.ready();
-    let (controller, query, attachment) = (sim.bridge.script, sim.bridge.query_script, sim.bridge.item);
-    let uploads = (sim.uploads, sim.query_uploads);
-    // A bridge made before the relay's removal still carries its script; the
-    // next login lists it.
-    sim.demo.keep_retired_ik();
-    sim.bridge = Bridge::default();
-    sim.ready();
-    sim.step();
-    let listed = sim
-        .demo
-        .reply(
-            &sim.bridge,
-            &sim.world,
-            &NetCommand::RequestTaskInventory {
-                handle: 0,
-                local_id: 0,
-                object: sim.bridge.object,
-            },
-            false,
-            false,
-            false,
-        )
-        .expect("task inventory");
-    let Some(NetEvent::TaskInventory { result: Ok(items), .. }) = listed.first() else {
-        panic!("a task inventory listing");
-    };
-    assert!(
-        items.iter().all(|item| item.name != RETIRED_IK_NAME),
-        "the listing deletes the retired relay"
-    );
-    assert_eq!(
-        (sim.bridge.script, sim.bridge.query_script, sim.bridge.item),
-        (controller, query, attachment)
-    );
-    assert_eq!((sim.uploads, sim.query_uploads), uploads, "the current scripts are not rewritten");
 }
 
 #[test]
@@ -1064,7 +938,7 @@ fn an_early_hello_survives_the_upload_reply_and_boot_status_requires_the_exact_w
     let NetEvent::Chat(mut status) = hello.clone() else {
         panic!("chat")
     };
-    status.message = format!("<auroraBridgeStatus>{VERSION}|{}|0|1</auroraBridgeStatus>", sim.bridge.folder);
+    status.message = format!("<heartcoreBridgeStatus>{VERSION}|{}|0|1</heartcoreBridgeStatus>", sim.bridge.folder);
     let source = status.source_id;
     status.source_id = Uuid::new_v4();
     sim.event(NetEvent::Chat(status.clone()));
@@ -1125,39 +999,6 @@ fn bridge_factory_waits_for_copy_script_save_and_reattachment_without_duplicates
     sim.step();
     assert!(!sim.bridge.locked());
     assert!(!sim.bridge.ack.enabled);
-}
-
-#[test]
-fn cached_old_bridge_waits_for_late_inventory_services_then_renames_its_original_folder() {
-    let mut sim = Simulator::new();
-    sim.ready();
-    let (folder, item, object) = (sim.bridge.folder, sim.bridge.item, sim.bridge.object);
-    let counts = (sim.copies, sim.uploads, sim.attaches);
-    let hello = sim.demo.handshake(&sim.bridge, &sim.world).expect("existing script handshake");
-    sim.world.inventory.folders.get_mut(&folder).expect("folder").info.name = OLD_SUBFOLDER.into();
-    sim.bridge = Bridge::default();
-    sim.event(hello);
-    crate::ao::demo::inventory_services(&mut sim.world, false);
-    for _ in 0..360 {
-        sim.step();
-    }
-    assert_eq!(
-        sim.bridge.phase,
-        Phase::Inventory,
-        "waiting longer than TIMEOUT must not fail an unsent rename"
-    );
-    assert_eq!(sim.unready_edits, 0, "Session would reject an edit before its services arrive");
-    assert!(sim.bridge.mutation.is_none());
-    assert_eq!(sim.world.inventory.folders[&folder].info.name, OLD_SUBFOLDER);
-    assert!(sim.world.worn_attachment(&item).is_some());
-    assert_eq!((sim.copies, sim.uploads, sim.attaches), counts);
-
-    crate::ao::demo::inventory_services(&mut sim.world, true);
-    sim.ready();
-    assert_eq!((sim.bridge.folder, sim.bridge.item, sim.bridge.object), (folder, item, object));
-    assert_eq!(sim.world.inventory.folders[&folder].info.name, SUBFOLDER);
-    assert_eq!((sim.copies, sim.uploads, sim.attaches), counts);
-    assert_eq!(sim.unready_edits, 0);
 }
 
 #[test]
@@ -1223,99 +1064,6 @@ fn inventory_services_disappearing_do_not_stop_a_ready_bridge_or_prevent_unlock(
     sim.step();
     assert!(sim.bridge.available());
     assert!(!sim.bridge.locked());
-    assert_eq!((sim.copies, sim.uploads, sim.attaches), counts);
-}
-
-#[test]
-fn old_bridge_folder_is_renamed_without_replacing_its_worn_controller_or_script() {
-    let mut sim = Simulator::new();
-    sim.ready();
-    let (folder, item, object) = (sim.bridge.folder, sim.bridge.item, sim.bridge.object);
-    let counts = (sim.copies, sim.uploads, sim.attaches);
-    let contents = sim.world.inventory.folders[&folder].items.clone();
-    let hello = sim.demo.handshake(&sim.bridge, &sim.world).expect("existing script handshake");
-    sim.world.inventory.folders.get_mut(&folder).expect("folder").info.name = OLD_SUBFOLDER.into();
-    sim.bridge = Bridge::default();
-    sim.event(hello);
-    sim.ready();
-    assert_eq!((sim.bridge.folder, sim.bridge.item, sim.bridge.object), (folder, item, object));
-    assert_eq!(
-        (sim.copies, sim.uploads, sim.attaches),
-        counts,
-        "no copy, upload, detach or reattach for a rename"
-    );
-    assert_eq!(sim.world.inventory.folders[&folder].items, contents);
-    assert_eq!(sim.world.inventory.folders[&folder].info.name, SUBFOLDER);
-    assert!(sim.world.worn_attachment(&item).is_some());
-    for _ in 0..40 {
-        sim.step();
-    }
-    assert_eq!((sim.copies, sim.uploads, sim.attaches), counts);
-}
-
-#[test]
-fn bridge_folder_rename_waits_for_acknowledgement_and_does_not_create_after_failure() {
-    let mut sim = Simulator::new();
-    sim.ready();
-    let folder = sim.bridge.folder;
-    let counts = (sim.copies, sim.uploads, sim.attaches);
-    sim.world.inventory.folders.get_mut(&folder).expect("folder").info.name = OLD_SUBFOLDER.into();
-    sim.bridge = Bridge::default();
-    sim.bridge.update(&mut sim.world, &sim.prefs, true, sim.now);
-    let request = sim.bridge.mutation.expect("rename pending");
-    let edits: Vec<_> = sim
-        .bridge
-        .commands
-        .iter()
-        .filter_map(|command| {
-            if let NetCommand::EditInventory { change, .. } = command {
-                Some(change)
-            } else {
-                None
-            }
-        })
-        .collect();
-    assert_eq!(edits.len(), 1);
-    assert!(
-        matches!(edits[0].operations.as_slice(), [Operation::Patch { id, folder: true, body }]
-        if *id == folder && body["name"].as_str() == SUBFOLDER)
-    );
-    sim.bridge.commands.clear();
-    sim.now += Duration::from_secs(1);
-    sim.bridge.update(&mut sim.world, &sim.prefs, true, sim.now);
-    assert!(sim.bridge.commands.is_empty(), "wait rather than replay or create another folder");
-    sim.event(NetEvent::InventoryEdited {
-        request,
-        result: Err("Synthetic failure".into()),
-    });
-    for _ in 0..40 {
-        sim.step();
-    }
-    assert_eq!(sim.bridge.phase, Phase::Failed);
-    assert_eq!(sim.world.inventory.folders[&folder].info.name, OLD_SUBFOLDER);
-    assert_eq!((sim.copies, sim.uploads, sim.attaches), counts);
-}
-
-#[test]
-fn existing_new_bridge_folder_wins_and_leaves_an_old_named_sibling_untouched() {
-    let mut sim = Simulator::new();
-    sim.ready();
-    let (folder, item) = (sim.bridge.folder, sim.bridge.item);
-    let counts = (sim.copies, sim.uploads, sim.attaches);
-    let old = Uuid::new_v4();
-    sim.world.inventory.created_folders(vec![aurora_net::inventory::InvFolder {
-        id: old,
-        parent: sim.bridge.container,
-        name: OLD_SUBFOLDER.into(),
-        type_default: -1,
-        ..Default::default()
-    }]);
-    let hello = sim.demo.handshake(&sim.bridge, &sim.world).expect("existing script handshake");
-    sim.bridge = Bridge::default();
-    sim.event(hello);
-    sim.ready();
-    assert_eq!((sim.bridge.folder, sim.bridge.item), (folder, item));
-    assert_eq!(sim.world.inventory.folders[&old].info.name, OLD_SUBFOLDER);
     assert_eq!((sim.copies, sim.uploads, sim.attaches), counts);
 }
 
@@ -1414,11 +1162,11 @@ fn connection_response_errors_distinguish_envelope_version_endpoint_folder_and_t
     let folder = Uuid::from_u128(10);
     let token = Uuid::from_u128(20);
     let valid = format!(
-        "<auroraBridge>{VERSION}|{folder}|https://simhost-example.aditi.secondlife.io:12043/cap/11111111-1111-4111-8111-111111111111/|{token}</auroraBridge>"
+        "<heartcoreBridge>{VERSION}|{folder}|https://simhost-example.aditi.secondlife.io:12043/cap/11111111-1111-4111-8111-111111111111/|{token}</heartcoreBridge>"
     );
     assert!(handshake(&valid).is_ok());
     for (message, error) in [
-        (valid.replace("</auroraBridge>", ""), HandshakeError::Format),
+        (valid.replace("</heartcoreBridge>", ""), HandshakeError::Format),
         (valid.replace(VERSION, "0.0"), HandshakeError::Version),
         (valid.replace("https://", "http://"), HandshakeError::Endpoint),
         (valid.replace(&folder.to_string(), "invalid"), HandshakeError::Folder),
@@ -1470,7 +1218,7 @@ fn repairing_an_uncertain_mutation_refetches_before_reusing_the_existing_attachm
 fn late_acknowledgements_cannot_restore_a_previous_connection_or_requested_mode() {
     let mut sim = Simulator::new();
     sim.ready();
-    sim.bridge.pending = Some((Uuid::from_u128(1), 7, (false, false, Motion::default())));
+    sim.bridge.pending = Some((Uuid::from_u128(1), 7, (false, false)));
     sim.event(NetEvent::BridgeReply {
         request: Uuid::from_u128(2),
         result: Ok(Ack {
@@ -1527,7 +1275,7 @@ fn selection_stays_enabled_during_motion_drift_background_requests_and_network_e
     for (moving, seated) in [(false, false), (true, false), (false, true)] {
         sim.demo.state(&mut sim.bridge, moving, seated, &sim.prefs);
         sim.bridge.ack.locked = false; // A push or small drift is a physical detail.
-        sim.bridge.pending = Some((Uuid::new_v4(), sim.bridge.sequence, (true, seated, Motion::default())));
+        sim.bridge.pending = Some((Uuid::new_v4(), sim.bridge.sequence, (true, seated)));
         assert_eq!(sim.prefs.state(), aurora_i18n::tr!("movelock-on"));
         assert!(
             sim.bridge.progress().is_none(),
@@ -1609,30 +1357,6 @@ fn provisioning_times_out_and_retry_keeps_existing_inventory_objects() {
     sim.ready();
     assert_eq!(sim.bridge.item, item);
     assert_eq!(sim.copies, 1);
-}
-
-#[test]
-fn existing_root_bridge_is_moved_into_the_subfolder_and_reused() {
-    let mut sim = Simulator::new();
-    sim.ready();
-    let item = sim.bridge.item;
-    let container = sim.bridge.container;
-    let folder = sim.bridge.folder;
-    sim.world.inventory.items.get_mut(&item).expect("bridge").parent = container;
-    sim.world
-        .inventory
-        .folders
-        .get_mut(&folder)
-        .expect("folder")
-        .items
-        .retain(|id| *id != item);
-    sim.world.inventory.folders.get_mut(&container).expect("container").items.push(item);
-    sim.world.inventory.generation += 1;
-    sim.bridge.retry(sim.now);
-    sim.ready();
-    assert_eq!(sim.bridge.item, item);
-    assert_eq!(sim.copies, 1, "moving a worn bridge never creates a second controller");
-    assert_eq!(sim.world.inventory.items[&item].parent, folder);
 }
 
 #[test]
@@ -1869,7 +1593,7 @@ fn a_dead_url_waits_for_the_new_hello_without_an_error_or_a_reinstall() {
     let mut sim = Simulator::new();
     sim.ready();
     let request = Uuid::new_v4();
-    sim.bridge.pending = Some((request, sim.bridge.sequence, (true, false, Motion::default())));
+    sim.bridge.pending = Some((request, sim.bridge.sequence, (true, false)));
     sim.event(NetEvent::BridgeReply {
         request,
         result: Err(aurora_i18n::tr!("bridge-request-gone").into()),
@@ -1983,7 +1707,7 @@ fn worn_firestorm_bridge_is_only_detached_once_without_any_inventory_or_script_e
     let command = sim.bridge.commands.pop().expect("detach");
     assert!(
         !sim.bridge.observe_command(&command, sim.now),
-        "legacy detach cannot disable Aurora Movelock"
+        "legacy detach cannot disable Movelock"
     );
     for _ in 0..20 {
         sim.now += Duration::from_secs(1);
@@ -2292,7 +2016,7 @@ fn an_outage_allows_one_explicit_unlock_even_with_a_pending_lock() {
         let mut sim = Simulator::new();
         sim.ready();
         if pending {
-            sim.bridge.queue_mode(true, true, Motion::default(), sim.now);
+            sim.bridge.queue_mode(true, true, sim.now);
             sim.bridge.commands.clear();
         }
         let sequence = sim.bridge.sequence;
@@ -2303,7 +2027,7 @@ fn an_outage_allows_one_explicit_unlock_even_with_a_pending_lock() {
         sim.bridge
             .update_in_world(&mut sim.world, &sim.prefs, true, sim.now + Duration::from_secs(30));
         assert!(matches!(sim.bridge.commands.as_slice(), [NetCommand::Bridge { command, .. }]
-            if !command.enabled && command.sequence > sequence && command.motion == Motion::default()));
+            if !command.enabled && command.sequence > sequence));
         assert!(sim.bridge.ready());
     }
 }
@@ -2328,7 +2052,7 @@ fn an_outage_retries_a_failed_unlock_until_the_matching_acknowledgement() {
     let (retry, next, _) = sim.bridge.pending.unwrap();
     assert!(next > sequence);
     assert!(matches!(sim.bridge.commands.as_slice(), [NetCommand::Bridge { command, .. }]
-        if !command.enabled && command.motion == Motion::default()));
+        if !command.enabled));
     sim.bridge.commands.clear();
     sim.event(NetEvent::BridgeReply {
         request: first,

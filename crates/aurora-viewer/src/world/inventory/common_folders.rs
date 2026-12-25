@@ -35,7 +35,7 @@
 //!   (`defer_folder_contents`), so the reply carries the new folder without
 //!   reading the root again, and the application files it in the model.
 //! - Aurora waits for the root's own listing too (the Aurora bridge does the
-//!   same before it makes `#Aurora`), and for the cache file to be read, so
+//!   same before it makes `#Heartcore`), and for the cache file to be read, so
 //!   that a folder the skeleton missed is never made twice. The application
 //!   also waits for the region's capabilities, which the cache can beat:
 //!   asked before them, the session refuses the change at once. The Legacy

@@ -24,11 +24,11 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! Aurora's private attachment factory and confirmed Movelock state.
+//! Heartcore's private attachment factory and confirmed Movelock state.
 //! The library-copy/attach/script-upload sequence follows FSLSLBridge
 //! (indra/newview/fslslbridge.cpp, originally LGPL 2.1).
 use super::{World, inventory::FetchState};
-use aurora_net::bridge::{Ack, Command, Endpoint, Motion};
+use aurora_net::bridge::{Ack, Command, Endpoint};
 use aurora_net::build::{BuildCmd, TaskItem};
 use aurora_net::inventory::operations::{CopyItem, Mutation, Operation};
 use aurora_net::{ChatMessage, ChatSourceType, ChatType, NetCommand, NetEvent};
@@ -40,53 +40,35 @@ use std::collections::HashSet;
 use std::time::{Duration, Instant};
 use uuid::Uuid;
 
-pub const FOLDER: &str = "#Aurora";
-pub const SUBFOLDER: &str = "Aurora Bridge";
-const OLD_SUBFOLDER: &str = "Bridge";
-pub const NAME: &str = "#Aurora Bridge v1.0";
+pub const FOLDER: &str = "#Heartcore";
+/// The folder of the viewer Heartcore is based on. What a resident has in it
+/// is read where it is, never moved, renamed or deleted: they may still use
+/// that viewer.
+pub const AURORA_FOLDER: &str = "#Aurora";
+pub const SUBFOLDER: &str = "Heartcore Bridge";
+pub const NAME: &str = "#Heartcore Bridge v1.0";
 /// Center 2, where both viewers wear their bridge (FS_BRIDGE_POINT,
 /// fslslbridge.h).
 pub(crate) const POINT: u8 = 31;
 // Stable inventory/script names let upgrades replace the existing controller
 // instead of wearing two bridges with competing physics.
-const VERSION: &str = "1.45";
+const VERSION: &str = "2.0";
 /// The controller's and query script's owner-say tags, never shown in chat.
-/// `<auroraPortal>` is a 1.42 query script's, kept hidden until it is
-/// replaced: portals are this viewer's own and no longer relayed.
-const PRIVATE_TAGS: [&str; 9] = [
-    // The retired IK relay's tags: a bridge made before its removal runs it
-    // until `RETIRED_IK_NAME` is deleted from the worn object.
-    "<auroraBridgeIK>",
-    "<auroraIKRelay>",
-    "<auroraBridge>",
-    "<auroraBridgeQuery>",
-    "<auroraPose>",
-    "<auroraPortal>",
-    "<auroraMoveLock>",
-    "<auroraBridgeError>",
-    "<auroraBridgeStatus>",
+const PRIVATE_TAGS: [&str; 5] = [
+    "<heartcoreBridge>",
+    "<heartcoreBridgeQuery>",
+    "<heartcoreMoveLock>",
+    "<heartcoreBridgeError>",
+    "<heartcoreBridgeStatus>",
 ];
-/// The hello channel of bridges up to 1.40. A worn bridge older than this
-/// session's scripts only listens there: see [`Bridge::discover`].
-const LEGACY_DISCOVERY_CHANNEL: i32 = -184735219;
-/// Silence on the bridge's own channel after which a worn bridge whose
-/// version is not known yet is also asked on the old one, so that it answers
-/// with its old version and gets updated well before its own 60 s detach.
-const LEGACY_DISCOVERY_AFTER: Duration = Duration::from_secs(10);
 const DISCOVERY_INTERVAL: Duration = Duration::from_secs(5);
 pub(crate) mod factory;
 const ROCK: &str = factory::ROCK;
 const SOURCE: &str = include_str!("bridge/bridge.lsl");
 // Read-only services (radar heights, script and object information) run in a
 // second script: Mono gives each script 64 KB, and the controller has little left.
-pub const QUERY_NAME: &str = "#Aurora Bridge Query";
+pub const QUERY_NAME: &str = "#Heartcore Bridge Query";
 const QUERY_SOURCE: &str = include_str!("bridge/query.lsl");
-/// The third script older bridges carried: a relay that listened on a fixed
-/// region channel for hand contacts that objects published to Aurora viewers.
-/// It was removed (Second Life's shared experience policy; AGENTS.md, "No
-/// data of our own in shared places"), and the listing deletes it from a
-/// bridge that still has it.
-const RETIRED_IK_NAME: &str = "#Aurora Bridge IK";
 
 pub mod services;
 const TIMEOUT: Duration = Duration::from_secs(60);
@@ -128,7 +110,16 @@ fn root_folder(inv: &super::inventory::Inventory, name: &str) -> Option<Uuid> {
 /// FS_BRIDGE_NAME (fslslbridge.h) with its exact version syntax: a chat tag
 /// or a similarly named ordinary HUD is not the Legacy Viewer's bridge.
 fn legacy_bridge_name(name: &str) -> bool {
-    name.strip_prefix("#Firestorm LSL Bridge v")
+    versioned(name, "#Firestorm LSL Bridge v")
+}
+
+/// The worn bridge of the viewer Heartcore is based on, by the same rule.
+fn aurora_bridge_name(name: &str) -> bool {
+    versioned(name, "#Aurora Bridge v")
+}
+
+fn versioned(name: &str, prefix: &str) -> bool {
+    name.strip_prefix(prefix)
         .and_then(|v| v.split_once('.'))
         .is_some_and(|(major, minor)| {
             [major, minor]
@@ -138,7 +129,7 @@ fn legacy_bridge_name(name: &str) -> bool {
 }
 
 /// Whether the inventory item is a viewer's scripting bridge: ours in
-/// `#Aurora`, or the one the Legacy Viewer left worn, in `#Firestorm`. The
+/// `#Heartcore`, or the one the Legacy Viewer left worn, in `#Firestorm`. The
 /// name alone is not enough: the agent owns it and it lies under the
 /// viewer's own folder. RLVa leaves such an object out of what the avatar
 /// wears on `point` (FSLSLBridge::isBridgeValid and getAttachedID, used by
@@ -147,7 +138,7 @@ pub(crate) fn viewer_bridge(world: &World, item: Uuid, point: u8) -> bool {
     point == POINT && bridge_item(&world.inventory, world.agent_id, item, true)
 }
 
-/// Aurora's own bridge item, by the rule of [`viewer_bridge`]: the outfit
+/// This viewer's own bridge item, by the rule of [`viewer_bridge`]: the outfit
 /// actions keep it worn and linked in the COF, as LLAppearanceMgr keeps
 /// `FSLSLBridge::getBridge` (updateCOF, removeItemsFromAvatar and
 /// updateIsDirty, indra/newview/llappearancemgr.cpp). A bridge the Legacy
@@ -162,6 +153,8 @@ fn bridge_item(inv: &super::inventory::Inventory, agent: Uuid, item: Uuid, legac
             FOLDER
         } else if legacy && legacy_bridge_name(&entry.name) {
             "#Firestorm"
+        } else if legacy && aurora_bridge_name(&entry.name) {
+            AURORA_FOLDER
         } else {
             return false;
         };
@@ -221,7 +214,6 @@ enum Phase {
     Inventory,
     Folder,
     Subfolder,
-    Move,
     Copy,
     Attach,
     Listing,
@@ -341,12 +333,12 @@ pub struct Bridge {
     relocated: bool,
     endpoint: Option<Endpoint>,
     sequence: u32,
-    pending: Option<(Uuid, u32, (bool, bool, Motion))>,
-    sent: Option<(bool, bool, Motion)>,
+    pending: Option<(Uuid, u32, (bool, bool))>,
+    sent: Option<(bool, bool)>,
     lock_delivery: LockDelivery,
     last_send: Option<Instant>,
-    firestorm_poll: Option<Instant>,
-    firestorm_detached: HashSet<Uuid>,
+    others_poll: Option<Instant>,
+    others_detached: HashSet<Uuid>,
     /// Preferences › Privacy "Use the Heartcore bridge" is off.
     disabled: bool,
     own_poll: Option<Instant>,
@@ -374,11 +366,11 @@ impl Bridge {
     pub fn item(&self) -> Uuid {
         self.item
     }
-    /// Whether the bridge makes `#Aurora` when it is missing: it runs for
+    /// Whether the bridge makes `#Heartcore` when it is missing: it runs for
     /// this account, on, worn, still looking for its folder, and the grid
     /// lets it write (`inventory_writable_with_ais`). What else keeps its
-    /// folders under `#Aurora` at login waits for it instead of asking for
-    /// a second `#Aurora` in the same seconds (the Favorite Wearables; the
+    /// folders under `#Heartcore` at login waits for it instead of asking for
+    /// a second `#Heartcore` in the same seconds (the Favorite Wearables; the
     /// AO's bootstrap waits the same way).
     pub fn makes_brand_folder(&self, world: &World) -> bool {
         !self.agent.is_nil()
@@ -403,7 +395,7 @@ impl Bridge {
         self.query_watch = Watch::default();
         // Simulator UDP silence need not affect the script's HTTP endpoint.
         // Supersede a lock immediately. Retry only after a failed reply,
-        // at the usual rate, without replaying motion or duplicating a POST.
+        // at the usual rate, without duplicating a POST.
         let release_due = match self.lock_delivery {
             LockDelivery::Idle => false,
             LockDelivery::LockSent => true,
@@ -412,7 +404,7 @@ impl Bridge {
             }
         };
         if self.ready() && release_due && !prefs.bridge_lock() {
-            self.queue_mode(false, world.agent.is_sitting(), Motion::default(), now);
+            self.queue_mode(false, world.agent.is_sitting(), now);
         }
     }
     pub fn ready(&self) -> bool {
@@ -442,7 +434,7 @@ impl Bridge {
         if let Some(since) = self.watch.silent_since
             && now.duration_since(since) >= SILENCE_LIMIT
         {
-            log::warn!("Aurora bridge: no reply for {} s", now.duration_since(since).as_secs());
+            log::warn!("Heartcore bridge: no reply for {} s", now.duration_since(since).as_secs());
             self.reinstall(world, true, now);
             return true;
         }
@@ -472,7 +464,7 @@ impl Bridge {
             }
             return;
         }
-        log::warn!("Aurora bridge: reinstalling a bridge that stopped responding");
+        log::warn!("Heartcore bridge: reinstalling a bridge that stopped responding");
         self.reinstalls.push(now);
         world.system_message(aurora_i18n::tr!("bridge-reinstalling"));
         self.retry(now);
@@ -487,7 +479,7 @@ impl Bridge {
         if let Some(free) = ack.free_memory
             && self.memory_low.is_none_or(|low| free + 1024 <= low)
         {
-            log::info!("Aurora bridge: script memory low mark {free} bytes free");
+            log::info!("Heartcore bridge: script memory low mark {free} bytes free");
             self.memory_low = Some(free);
         }
         if ack.sequence == self.sequence && !ack.enabled && matches!(self.lock_delivery, LockDelivery::Releasing) {
@@ -519,7 +511,7 @@ impl Bridge {
         })
     }
     fn enter(&mut self, phase: Phase, now: Instant) {
-        log::info!("Aurora bridge: {:?} -> {:?}", self.phase, phase);
+        log::info!("Heartcore bridge: {:?} -> {:?}", self.phase, phase);
         self.phase = phase;
         self.since = Some(now);
         self.poll = None;
@@ -544,7 +536,7 @@ impl Bridge {
     }
     fn fail(&mut self, reason: String) {
         // Never log protocol messages, endpoints, source or identities.
-        log::warn!("Aurora bridge: timeout or failure in {:?}", self.phase);
+        log::warn!("Heartcore bridge: timeout or failure in {:?}", self.phase);
         self.phase = Phase::Failed;
         self.error = Some(reason);
         self.ack.locked = false;
@@ -641,7 +633,7 @@ impl Bridge {
             self.error = Some(reason.into());
         }
     }
-    /// Detach our own worn bridge, found by its exact name in `#Aurora`,
+    /// Detach our own worn bridge, found by its exact name in `#Heartcore`,
     /// each worn object once: wearing it again while off detaches it again.
     fn detach_own(&mut self, world: &World, now: Instant) {
         if self.own_poll.is_some_and(|at| now.duration_since(at) < Duration::from_secs(1)) {
@@ -668,7 +660,7 @@ impl Bridge {
             }
         }
         if !detach.is_empty() {
-            log::info!("Aurora bridge: turned off in Preferences, detaching the worn bridge");
+            log::info!("Heartcore bridge: turned off in Preferences, detaching the worn bridge");
             self.commands.push(NetCommand::DetachAttachments(detach));
         }
     }
@@ -685,8 +677,6 @@ impl Bridge {
                 endpoint,
                 sequence: self.sequence,
                 enabled: false,
-                relock: true,
-                motion: Motion::default(),
             },
         })
     }
@@ -707,33 +697,25 @@ impl Bridge {
         )]));
         self.enter(phase, now);
     }
-    fn detach_firestorm(&mut self, world: &World, now: Instant) {
-        if self
-            .firestorm_poll
-            .is_some_and(|at| now.duration_since(at) < Duration::from_secs(1))
-        {
+    /// The bridge another viewer left worn: the Legacy Viewer's, or Aurora's.
+    fn detach_others(&mut self, world: &World, now: Instant) {
+        if self.others_poll.is_some_and(|at| now.duration_since(at) < Duration::from_secs(1)) {
             return;
         }
-        self.firestorm_poll = Some(now);
+        self.others_poll = Some(now);
         let inv = &world.inventory;
-        let Some(folder) = root_folder(inv, "#Firestorm") else {
-            return;
-        };
         let mut detach = Vec::new();
         for item in world.worn_attachment_items() {
-            let Some(entry) = inv.items.get(&item) else { continue };
             // FS_BRIDGE_NAME and FS_BRIDGE_POINT (fslslbridge.h). Exact
             // version syntax, inventory ancestry and a worn root are required.
-            if entry.owner != world.agent_id
-                || entry.asset_type != 6
-                || !legacy_bridge_name(&entry.name)
-                || !super::inventory::actions::under(inv, item, folder)
-            {
-                continue;
-            }
-            if let Some(root) = world.worn_attachment(&item).and_then(|i| world.objects.get(i))
+            let other = inv
+                .items
+                .get(&item)
+                .is_some_and(|entry| entry.name != NAME && bridge_item(inv, world.agent_id, item, true));
+            if other
+                && let Some(root) = world.worn_attachment(&item).and_then(|i| world.objects.get(i))
                 && root.attachment_point() == POINT
-                && self.firestorm_detached.insert(root.full_id)
+                && self.others_detached.insert(root.full_id)
             {
                 detach.push(item);
             }
@@ -772,26 +754,13 @@ impl Bridge {
         // No endpoint/token or public chat, and no physical command in this
         // request. A quiet attachment can be rediscovered after any login.
         self.probe = Some((self.object, now));
-        let hello = |channel| NetCommand::ScriptDialogReply {
+        self.commands.push(NetCommand::ScriptDialogReply {
             sender: None,
             object_id: self.agent,
-            channel,
+            channel: private_channel(self.object),
             index: 0,
-            label: format!("auroraHello|{}", self.object),
-        };
-        self.commands.push(hello(private_channel(self.object)));
-        // A bridge worn since before this version listens on the old fixed
-        // channel only. Ask there too, only while the worn scripts are not
-        // verified yet and nothing answered on the new channel: current
-        // scripts answer a hello at once, with their hello or their status.
-        if self.phase == Phase::Verify
-            && self.since.is_some_and(|since| now.duration_since(since) >= LEGACY_DISCOVERY_AFTER)
-            && self.boot.is_none()
-            && self.candidate.is_none()
-            && self.rejection.is_none()
-        {
-            self.commands.push(hello(LEGACY_DISCOVERY_CHANNEL));
-        }
+            label: format!("heartcoreHello|{}", self.object),
+        });
     }
     /// Accept the query service's hello only from the exact root we wear in
     /// the current region, with this bridge's folder and version.
@@ -808,7 +777,7 @@ impl Bridge {
             && folder == self.folder
         {
             if self.query.as_ref().is_none_or(|current| current.token != endpoint.token) {
-                log::info!("Aurora bridge: query service ready");
+                log::info!("Heartcore bridge: query service ready");
             }
             self.query = Some(endpoint);
             self.query_watch = Watch::default();
@@ -945,7 +914,7 @@ impl Bridge {
                 ..Default::default()
             };
         }
-        self.detach_firestorm(world, now);
+        self.detach_others(world, now);
         if self.disabled {
             self.hold_off(now);
             self.detach_own(world, now);
@@ -1054,10 +1023,8 @@ impl Bridge {
             self.request_contents(world);
             return;
         }
-        if matches!(
-            self.phase,
-            Phase::Inventory | Phase::Folder | Phase::Subfolder | Phase::Move | Phase::Copy
-        ) && self.mutation.is_none()
+        if matches!(self.phase, Phase::Inventory | Phase::Folder | Phase::Subfolder | Phase::Copy)
+            && self.mutation.is_none()
             && !world.inventory_writable_with_ais()
         {
             // A cache hit is not proof that AIS and its readback service are
@@ -1071,7 +1038,7 @@ impl Bridge {
             return;
         }
         if self.relocated && self.since.is_some_and(|since| now.duration_since(since) > RELOCATION_TIMEOUT) {
-            log::warn!("Aurora bridge: no hello since its URL changed");
+            log::warn!("Heartcore bridge: no hello since its URL changed");
             self.reinstall(world, true, now);
             return;
         }
@@ -1084,7 +1051,7 @@ impl Bridge {
         }
         self.poll = Some(now);
         match self.phase {
-            Phase::Inventory | Phase::Folder | Phase::Subfolder | Phase::Move | Phase::Copy => {
+            Phase::Inventory | Phase::Folder | Phase::Subfolder | Phase::Copy => {
                 if self.mutation.is_some() {
                     return;
                 }
@@ -1138,29 +1105,6 @@ impl Bridge {
                         .min()
                 };
                 let subfolder = named(SUBFOLDER);
-                if subfolder.is_none()
-                    && let Some(old) = named(OLD_SUBFOLDER)
-                {
-                    self.folder = old;
-                    if self.phase != Phase::Subfolder {
-                        // Keep the folder UUID used by the script handshake,
-                        // its contents and any currently worn controller intact.
-                        self.mutate(
-                            Mutation {
-                                operations: vec![Operation::Patch {
-                                    id: old,
-                                    folder: true,
-                                    body: aurora_llsd::llsd_map! { "name" => SUBFOLDER },
-                                }],
-                                refresh: vec![folder, old],
-                                ..Default::default()
-                            },
-                            Phase::Subfolder,
-                            now,
-                        );
-                    }
-                    return;
-                }
                 let Some(folder) = subfolder else {
                     if self.phase != Phase::Subfolder {
                         self.mutate(
@@ -1185,38 +1129,6 @@ impl Bridge {
                 let Some(contents) = inv.folders.get(&folder).filter(|f| f.state == FetchState::Fetched) else {
                     return;
                 };
-                // Move the first version's existing bridge and strokes. Never
-                // copy another worn physics controller during the migration.
-                let old: Vec<_> = inv
-                    .folders
-                    .get(&self.container)
-                    .into_iter()
-                    .flat_map(|f| f.items.iter())
-                    .filter_map(|id| inv.items.get(id))
-                    .filter(|item| item.owner == world.agent_id && item.asset_type == 6 && item.name == NAME)
-                    .map(|item| item.id)
-                    .collect();
-                if !old.is_empty() {
-                    if self.phase != Phase::Move {
-                        self.mutate(
-                            Mutation {
-                                operations: old
-                                    .into_iter()
-                                    .map(|id| Operation::Patch {
-                                        id,
-                                        folder: false,
-                                        body: aurora_llsd::llsd_map! { "parent_id" => folder },
-                                    })
-                                    .collect(),
-                                refresh: vec![self.container, folder],
-                                ..Default::default()
-                            },
-                            Phase::Move,
-                            now,
-                        );
-                    }
-                    return;
-                }
                 if let Some(item) = contents
                     .items
                     .iter()
@@ -1309,7 +1221,7 @@ impl Bridge {
             }
             Phase::Store if world.worn_attachment(&self.item).is_none() => {
                 let detached = *self.detached.get_or_insert_with(|| {
-                    log::info!("Aurora bridge: detachment observed; waiting for simulator save delay");
+                    log::info!("Heartcore bridge: detachment observed; waiting for simulator save delay");
                     now
                 });
                 if now.duration_since(detached) >= STORE_DELAY {
@@ -1332,7 +1244,7 @@ impl Bridge {
     }
     fn timeout_message(&self) -> String {
         let stage = self.rejection.map(HandshakeError::message).unwrap_or_else(|| match self.phase {
-            Phase::Inventory | Phase::Folder | Phase::Subfolder | Phase::Move | Phase::Copy => aurora_i18n::tr!("bridge-stage-inventory"),
+            Phase::Inventory | Phase::Folder | Phase::Subfolder | Phase::Copy => aurora_i18n::tr!("bridge-stage-inventory"),
             Phase::Attach | Phase::Restore => aurora_i18n::tr!("bridge-stage-attach"),
             Phase::Listing | Phase::Script => aurora_i18n::tr!("bridge-stage-contents"),
             Phase::Upload => aurora_i18n::tr!("bridge-stage-compile"),
@@ -1353,10 +1265,8 @@ impl Bridge {
         if self.error.is_some() && self.last_send.is_some_and(|last| now.duration_since(last) < MODE_RETRY_INTERVAL) {
             return;
         }
-        // Aurora's script has movement motors; Heartcore never runs one
-        let motion = Motion::default();
         let enabled = prefs.bridge_lock();
-        let mode = (enabled, seated, motion);
+        let mode = (enabled, seated);
         // Release / lock / seat transitions must not sit behind a slow HTTP
         // reply. A higher sequence supersedes the older command on the
         // simulator; its late acknowledgement is ignored by the receive path.
@@ -1365,10 +1275,10 @@ impl Bridge {
         } else if self.pending.is_some() || self.sent == Some(mode) {
             return;
         }
-        self.queue_mode(enabled, seated, motion, now);
+        self.queue_mode(enabled, seated, now);
     }
 
-    fn queue_mode(&mut self, enabled: bool, seated: bool, motion: Motion, now: Instant) {
+    fn queue_mode(&mut self, enabled: bool, seated: bool, now: Instant) {
         let Some(endpoint) = self.endpoint.clone() else { return };
         self.sequence = self.sequence.saturating_add(1);
         if enabled {
@@ -1377,7 +1287,7 @@ impl Bridge {
             self.lock_delivery = LockDelivery::Releasing;
         }
         let request = Uuid::new_v4();
-        self.pending = Some((request, self.sequence, (enabled, seated, motion)));
+        self.pending = Some((request, self.sequence, (enabled, seated)));
         self.last_send = Some(now);
         self.commands.push(NetCommand::Bridge {
             request,
@@ -1385,13 +1295,11 @@ impl Bridge {
                 endpoint,
                 sequence: self.sequence,
                 enabled,
-                relock: true,
-                motion,
             },
         });
     }
-    /// Return true only for events consumed by this bridge. Never show an
-    /// Aurora handshake, token, endpoint or script's raw protocol in chat.
+    /// Return true only for events consumed by this bridge. Never show its
+    /// handshake, token, endpoint or script's raw protocol in chat.
     pub fn event(&mut self, world: &mut World, event: &NetEvent, now: Instant) -> bool {
         if self.disabled {
             // Hide a still-worn bridge's messages until its detach lands, as
@@ -1413,18 +1321,18 @@ impl Bridge {
                     && PRIVATE_TAGS.iter().any(|tag| chat.message.starts_with(tag)) =>
             {
                 if chat.owner_id == world.agent_id && chat.message.len() <= 1200 {
-                    if chat.message.starts_with("<auroraBridgeQuery>") {
+                    if chat.message.starts_with("<heartcoreBridgeQuery>") {
                         // Validated against the exact worn root in update().
                         if query_handshake(&chat.message).is_ok() {
                             self.query_candidate = Some((chat.clone(), now));
                         }
-                    } else if chat.message.starts_with("<auroraBridge>") {
+                    } else if chat.message.starts_with("<heartcoreBridge>") {
                         match handshake(&chat.message) {
                             Ok(_) => self.candidate = Some(chat.clone()),
                             Err(rejection) if chat.source_id == self.object && self.rejection != Some(rejection) => {
                                 // A rejected URL is not a stopped script. Only
                                 // record the reason, never the private reply.
-                                log::warn!("Aurora bridge: rejected response ({rejection:?})");
+                                log::warn!("Heartcore bridge: rejected response ({rejection:?})");
                                 self.rejection = Some(rejection);
                             }
                             Err(_) => {}
@@ -1437,21 +1345,21 @@ impl Bridge {
                                 .is_some_and(|object| object.full_id == chat.source_id && Some(object.key.region) == world.main_region)
                         {
                             if self.boot != Some(boot) {
-                                log::info!("Aurora bridge: script status permissions={} url={}", boot.0, boot.1);
+                                log::info!("Heartcore bridge: script status permissions={} url={}", boot.0, boot.1);
                             }
                             self.boot = Some(boot);
                         }
                         if let Some(ack) = chat
                             .message
-                            .strip_prefix("<auroraMoveLock>")
-                            .and_then(|s| s.strip_suffix("</auroraMoveLock>"))
+                            .strip_prefix("<heartcoreMoveLock>")
+                            .and_then(|s| s.strip_suffix("</heartcoreMoveLock>"))
                             .and_then(Ack::parse)
                             && ack.sequence == self.sequence
                             && self.ready()
                         {
                             self.acknowledge(ack);
                         }
-                        if chat.message == "<auroraBridgeError>url</auroraBridgeError>" {
+                        if chat.message == "<heartcoreBridgeError>url</heartcoreBridgeError>" {
                             self.error = Some(aurora_i18n::tr!("bridge-url-unavailable").into());
                         }
                     }
@@ -1490,13 +1398,6 @@ impl Bridge {
                     return true;
                 };
                 let find = |name: &str| items.iter().find(|i| i.asset_type == 10 && i.name == name).map(|i| i.item_id);
-                if let Some(retired) = find(RETIRED_IK_NAME) {
-                    self.commands.push(NetCommand::Build(BuildCmd::RemoveTaskInventory {
-                        handle: root.key.region,
-                        local_id: root.key.local_id,
-                        item_id: retired,
-                    }));
-                }
                 if let (Some(script), Some(query)) = (find(NAME), find(QUERY_NAME)) {
                     self.script = script;
                     self.query_script = query;
@@ -1540,7 +1441,7 @@ impl Bridge {
                                 world.agent_id,
                                 world.groups.active,
                                 name,
-                                "Aurora's private bridge",
+                                "Heartcore's private bridge",
                             ));
                         }
                     }
@@ -1607,7 +1508,7 @@ impl Bridge {
                 // A run-time error halts the script; only a recompile resets it.
                 let controller = *item_id == self.script;
                 log::warn!(
-                    "Aurora bridge: the {} script is not running",
+                    "Heartcore bridge: the {} script is not running",
                     if controller { "controller" } else { "query" }
                 );
                 self.reinstall(world, controller, now);
@@ -1655,8 +1556,8 @@ impl Bridge {
 
 fn boot_status(text: &str, folder: Uuid) -> Option<(bool, bool)> {
     let fields: Vec<_> = text
-        .strip_prefix("<auroraBridgeStatus>")?
-        .strip_suffix("</auroraBridgeStatus>")?
+        .strip_prefix("<heartcoreBridgeStatus>")?
+        .strip_suffix("</heartcoreBridgeStatus>")?
         .split('|')
         .collect();
     if fields.len() != 4 || fields[0] != VERSION || fields[1].parse::<Uuid>().ok()? != folder || folder.is_nil() {
@@ -1671,11 +1572,11 @@ fn boot_status(text: &str, folder: Uuid) -> Option<(bool, bool)> {
 }
 
 fn handshake(text: &str) -> Result<(Uuid, Endpoint), HandshakeError> {
-    parse_hello(text, "<auroraBridge>", "</auroraBridge>")
+    parse_hello(text, "<heartcoreBridge>", "</heartcoreBridge>")
 }
 
 fn query_handshake(text: &str) -> Result<(Uuid, Endpoint), HandshakeError> {
-    parse_hello(text, "<auroraBridgeQuery>", "</auroraBridgeQuery>")
+    parse_hello(text, "<heartcoreBridgeQuery>", "</heartcoreBridgeQuery>")
 }
 
 fn parse_hello(text: &str, open: &str, close: &str) -> Result<(Uuid, Endpoint), HandshakeError> {

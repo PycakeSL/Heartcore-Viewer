@@ -1,67 +1,22 @@
-// Aurora LSL Bridge query and posing-consent services v1.44: the Legacy Viewer's getZOffsets
-// and getScriptInfo equivalents (fsradar.cpp, fs_resources/EBEDD1D2-*.lsltxt,
-// originally LGPL 2.1). A separate script beside the movement controller:
-// Mono gives each script its own 64 KB, and a query can never halt Movelock.
-// It has its own HTTP-in URL and token, and never touches physics.
+// Heartcore LSL Bridge query services v2.0, after the Aurora LSL Bridge's: the
+// Legacy Viewer's getZOffsets and getScriptInfo equivalents (fsradar.cpp,
+// fs_resources/EBEDD1D2-*.lsltxt, originally LGPL 2.1). A separate script
+// beside the Movelock controller: Mono gives each script its own 64 KB, and a
+// query can never halt Movelock. It has its own HTTP-in URL and token, and
+// never touches physics.
 string FOLDER = "__FOLDER__";
-string VERSION = "1.45";
+string VERSION = "2.0";
 string gURL;
 key gToken;
 key gURLRequest;
 key gOwner;
 integer DISCOVERY_CHANNEL;
 integer gListener;
-integer gPoseListener;
-// Posing consent is asked as any posing HUD asks it: a dialog to the resident,
-// answered with its buttons or with "stop" in local chat, whatever viewer they
-// use. Nothing goes to another viewer (Second Life's shared experience policy).
-integer POSE_DIALOG_CHANNEL;
-integer STOP_CHANNEL = 2525;
-integer gStopListener;
-list gAsked;
-list gGranted;
-string gYes;
-string gNo;
-string gStop;
-string gGrantedText;
-string gStopped;
 integer gPaired;
 float gNextHello;
 
-// Forget every consent: after a reset, a detach or a region change.
-forgetPoses() {
-    llListenRemove(gPoseListener);
-    llListenRemove(gStopListener);
-    gPoseListener = 0;
-    gStopListener = 0;
-    gAsked = [];
-    gGranted = [];
-}
-forgetPose(key resident) {
-    // [resident, nonce] pairs: a resident's key is never one of our nonces.
-    integer at = llListFindList(gAsked, [resident]);
-    if (at >= 0) gAsked = llDeleteSubList(gAsked, at, at + 1);
-    at = llListFindList(gGranted, [resident]);
-    if (at >= 0) gGranted = llDeleteSubList(gGranted, at, at + 1);
-}
-// Listen only while someone is asked or has accepted.
-poseListeners() {
-    integer granted = llGetListLength(gGranted);
-    integer any = llGetListLength(gAsked) + granted;
-    if (any && !gPoseListener) gPoseListener = llListen(POSE_DIALOG_CHANNEL, "", NULL_KEY, "");
-    if (!any && gPoseListener) { llListenRemove(gPoseListener); gPoseListener = 0; }
-    if (granted && !gStopListener) gStopListener = llListen(STOP_CHANNEL, "", NULL_KEY, "");
-    if (!granted && gStopListener) { llListenRemove(gStopListener); gStopListener = 0; }
-}
-
-// Keys have a validity test in conditions; LSL's ! operator requires an integer.
-integer validKey(key value) {
-    if (value) return TRUE;
-    return FALSE;
-}
-
 announce() {
-    if (gPaired && llGetAttached() && gURL != "") llOwnerSay("<auroraBridgeQuery>" + VERSION + "|" + FOLDER + "|" + gURL + "|" + (string)gToken + "</auroraBridgeQuery>");
+    if (gPaired && llGetAttached() && gURL != "") llOwnerSay("<heartcoreBridgeQuery>" + VERSION + "|" + FOLDER + "|" + gURL + "|" + (string)gToken + "</heartcoreBridgeQuery>");
 }
 requestURL() {
     llSetTimerEvent(0.0);
@@ -75,40 +30,13 @@ initialize() {
     gNextHello = 0.0;
     gOwner = llGetOwner();
     llListenRemove(gListener);
-    // Same owner-filtered, root-addressed probe and channel as the movement controller.
+    // Same owner-filtered, root-addressed probe and channel as the controller.
     DISCOVERY_CHANNEL = -0x10000000 - (integer)("0x" + llGetSubString((string)llGetKey(), 0, 6));
-    gListener = llListen(DISCOVERY_CHANNEL, "", gOwner, "auroraHello|" + (string)llGetKey());
-    POSE_DIALOG_CHANNEL = -0x40000000 - (integer)("0x" + llGetSubString((string)llGetKey(), 0, 6));
-    forgetPoses();
+    gListener = llListen(DISCOVERY_CHANNEL, "", gOwner, "heartcoreHello|" + (string)llGetKey());
     requestURL();
 }
 query(key request, string kind, string targets) {
-    if (kind == "pose") {
-        // ask: the consent dialog, its texts in base64 in the poser's language;
-        // forget: the request or the consent ended on the viewer's side.
-        list fields = llParseStringKeepNulls(targets, [","], []);
-        string action = llList2String(fields, 0);
-        key nonce = llList2Key(fields, 1);
-        key target = llList2Key(fields, 2);
-        integer count = llGetListLength(fields);
-        if (!validKey(nonce) || !validKey(target) || target == gOwner
-            || !((action == "ask" && count == 9) || (action == "forget" && count == 3))) {
-            llHTTPResponse(request, 400, "invalid"); return;
-        }
-        forgetPose(target);
-        if (action == "ask") {
-            gYes = llBase64ToString(llList2String(fields, 4));
-            gNo = llBase64ToString(llList2String(fields, 5));
-            gGrantedText = llBase64ToString(llList2String(fields, 6));
-            gStop = llBase64ToString(llList2String(fields, 7));
-            gStopped = llBase64ToString(llList2String(fields, 8));
-            if (llGetListLength(gAsked) >= 64) gAsked = llDeleteSubList(gAsked, 0, 1);
-            gAsked += [target, nonce];
-            llDialog(target, llBase64ToString(llList2String(fields, 3)), [gYes, gNo], POSE_DIALOG_CHANNEL);
-        }
-        poseListeners();
-        llHTTPResponse(request, 200, "[]");
-    } else if (kind == "altitudes") {
+    if (kind == "altitudes") {
         // Comma-separated 36-character keys, read at a fixed stride.
         integer length = llStringLength(targets);
         integer count = (length + 1) / 37;
@@ -163,7 +91,6 @@ default {
         else {
             gPaired = FALSE;
             llListenRemove(gListener);
-            forgetPoses();
             gListener = 0;
             llSetTimerEvent(0.0);
             llReleaseURL(gURL);
@@ -176,51 +103,12 @@ default {
         else if (llGetAttached() && (change & (CHANGED_REGION | CHANGED_REGION_START | CHANGED_TELEPORT))) {
             // Answer the viewer's first probe in the new region at once.
             gNextHello = 0.0;
-            // A consent holds within one region.
-            forgetPoses();
             requestURL();
         }
     }
     listen(integer channel, string name, key sender, string message) {
-        if (channel == POSE_DIALOG_CHANNEL || channel == STOP_CHANNEL) {
-            // The resident's own answer: dialog buttons and local chat come
-            // from their avatar's key, which no object can speak as.
-            if (!llGetAttached() || !gPaired) return;
-            integer at = llListFindList(gAsked, [sender]);
-            if (channel == POSE_DIALOG_CHANNEL && at >= 0 && (message == gYes || message == gNo)) {
-                key asked = llList2Key(gAsked, at + 1);
-                gAsked = llDeleteSubList(gAsked, at, at + 1);
-                string answer = "refuse";
-                if (message == gYes) {
-                    answer = "accept";
-                    if (llGetListLength(gGranted) >= 64) gGranted = llDeleteSubList(gGranted, 0, 1);
-                    gGranted += [sender, asked];
-                }
-                poseListeners();
-                llOwnerSay("<auroraPose>" + (string)asked + "|" + answer + "|" + (string)sender + "</auroraPose>");
-                if (answer == "accept") {
-                    // How to stop, with a Stop button for when chat is out of
-                    // range, and the same in an IM, kept in their history.
-                    // llInstantMessage sleeps the script 2 s: last, after the
-                    // viewer has its answer.
-                    llDialog(sender, gGrantedText, [gStop], POSE_DIALOG_CHANNEL);
-                    llInstantMessage(sender, gGrantedText);
-                }
-                return;
-            }
-            at = llListFindList(gGranted, [sender]);
-            if (at < 0) return;
-            if (channel == POSE_DIALOG_CHANNEL && message != gStop) return;
-            if (channel == STOP_CHANNEL && llToLower(llStringTrim(message, STRING_TRIM)) != "stop") return;
-            key granted = llList2Key(gGranted, at + 1);
-            gGranted = llDeleteSubList(gGranted, at, at + 1);
-            poseListeners();
-            if (gStopped != "") llRegionSayTo(sender, 0, gStopped);
-            llOwnerSay("<auroraPose>" + (string)granted + "|withdraw|" + (string)sender + "</auroraPose>");
-            return;
-        }
         if (!llGetAttached() || channel != DISCOVERY_CHANNEL || sender != gOwner
-            || message != "auroraHello|" + (string)llGetKey() || llGetTime() < gNextHello) return;
+            || message != "heartcoreHello|" + (string)llGetKey() || llGetTime() < gNextHello) return;
         gNextHello = llGetTime() + 5.0;
         // The grant may arrive after this probe, but never speak before it.
         gPaired = TRUE;

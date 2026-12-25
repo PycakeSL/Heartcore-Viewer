@@ -102,7 +102,6 @@ impl Demo {
                     Err(aurora_i18n::tr!("bridge-script-info-missing").into())
                 } else {
                     Ok(match query {
-                        Query::Pose { .. } => Reply::Pose,
                         Query::Altitudes(ids) => Reply::Altitudes(
                             ids.iter()
                                 .filter(|id| **id == SKY_VISITOR)
@@ -147,7 +146,7 @@ impl Demo {
             } if *object_id == world.agent_id
                 && *channel == private_channel(bridge.object)
                 && *index == 0
-                && *label == format!("auroraHello|{}", bridge.object) =>
+                && *label == format!("heartcoreHello|{}", bridge.object) =>
             {
                 // Both scripts hear the same probe and answer it.
                 Some(
@@ -339,35 +338,7 @@ impl Demo {
                     locked: command.enabled && !seated && !moving,
                     moving,
                     seated,
-                    passage: None,
                     free_memory: None,
-                    // Synthetic protocol state only; demo does not run Havok.
-                    motor: Some(aurora_net::bridge::MotorReport {
-                        mode: command.motion.mode,
-                        run_state: if seated {
-                            9
-                        } else if matches!(command.motion.mode, 11 | 12) {
-                            if world.agent.position.z - command.motion.parameters[1] * 0.35 <= world.main_water_height() {
-                                14
-                            } else if world.agent.velocity.z.abs() > 0.25 {
-                                13
-                            } else {
-                                12
-                            }
-                        } else if command.motion.mode == 1 && moving {
-                            5
-                        } else {
-                            1
-                        },
-                        speed_cm: (world.agent.velocity.with_z(0.0).length() * 100.0) as u32,
-                        target_cm: if command.motion.mode == 1 {
-                            (command.motion.parameters[0] * 513.0).round() as u32
-                        } else {
-                            0
-                        },
-                        pushes: u32::from(command.motion.mode == 1 && moving),
-                        regulation: Some(aurora_net::bridge::RunRegulation::default()),
-                    }),
                 };
                 Some(vec![NetEvent::BridgeReply {
                     request: *request,
@@ -419,24 +390,14 @@ impl Demo {
     pub fn forget_script(&mut self, name: &str) {
         self.scripts.retain(|s| s.name != name);
     }
-    /// A bridge object made before the IK relay's removal still holds it.
-    #[cfg(test)]
-    pub fn keep_retired_ik(&mut self) {
-        self.scripts.push(TaskItem {
-            item_id: Uuid::from_u128(0x1c_0001),
-            name: RETIRED_IK_NAME.into(),
-            asset_type: 10,
-            ..Default::default()
-        });
-    }
     pub fn query_handshake(&self, bridge: &Bridge, world: &World) -> Option<NetEvent> {
         let NetEvent::Chat(mut chat) = self.handshake(bridge, world)? else {
             return None;
         };
         chat.message = chat
             .message
-            .replace("<auroraBridge>", "<auroraBridgeQuery>")
-            .replace("</auroraBridge>", "</auroraBridgeQuery>")
+            .replace("<heartcoreBridge>", "<heartcoreBridgeQuery>")
+            .replace("</heartcoreBridge>", "</heartcoreBridgeQuery>")
             .replace("/cap/11111111-", "/cap/22222222-")
             .replace(&Uuid::from_u128(42).to_string(), &Uuid::from_u128(43).to_string());
         Some(NetEvent::Chat(chat))
@@ -462,7 +423,7 @@ impl Demo {
             region: world.main_region,
             position: glam::Vec3::ZERO,
             message: format!(
-                "<auroraBridge>{VERSION}|{}|https://{host}:12043/cap/11111111-1111-4111-8111-111111111111|{}</auroraBridge>",
+                "<heartcoreBridge>{VERSION}|{}|https://{host}:12043/cap/11111111-1111-4111-8111-111111111111|{}</heartcoreBridge>",
                 bridge.folder,
                 Uuid::from_u128(42)
             ),

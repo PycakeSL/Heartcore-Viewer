@@ -34,7 +34,7 @@ impl App {
             self.world.ao_pose = None;
         }
         if self.demo && self.ao_demo.is_some() {
-            let ready = !matches!(self.ao_demo.as_deref(), Some("firestorm-wait" | "folder-names-wait")) || self.frame_count >= 720;
+            let ready = !matches!(self.ao_demo.as_deref(), Some("firestorm-wait")) || self.frame_count >= 720;
             crate::ao::demo::inventory_services(&mut self.world, ready);
         }
         if self.demo && self.frame_count == 360 {
@@ -46,11 +46,11 @@ impl App {
                     self.toolbar_ui.ao_quick.open = true;
                 }
                 Some("unavailable") => {
-                    // The catalogue has already loaded #Aurora. OpenSim's
+                    // The catalogue has already loaded #Heartcore. OpenSim's
                     // Hypergrid rename keeps the id and the parent.
-                    let brand = inventory::child(&self.world.inventory, self.world.inventory.root, "#Aurora");
+                    let brand = inventory::child(&self.world.inventory, self.world.inventory.root, crate::world::bridge::FOLDER);
                     if let Some(mut info) = brand.and_then(|id| self.world.inventory.folders.get(&id)).map(|f| f.info.clone()) {
-                        info.name = "#Aurora (Unavailable)".into();
+                        info.name = "#Heartcore (Unavailable)".into();
                         info.version = -1;
                         self.world.inventory.server_updated(vec![info], Vec::new());
                     }
@@ -58,17 +58,6 @@ impl App {
                     self.inventory_ui
                         .open_folders([Some(self.world.inventory.root), brand].into_iter().flatten());
                     crate::ui::widgets::place_floater(&self.egui_ctx, "ao", egui::pos2(90.0, 80.0), egui::vec2(600.0, 710.0));
-                }
-                Some("folder-names" | "folder-names-wait") => {
-                    self.panels.inventory = true;
-                    let inv = &self.world.inventory;
-                    let brand = inventory::child(inv, inv.root, "#Aurora");
-                    let bridge = brand.and_then(|brand| {
-                        inventory::child(inv, brand, crate::world::bridge::SUBFOLDER).or_else(|| inventory::child(inv, brand, "Bridge"))
-                    });
-                    self.inventory_ui
-                        .open_folders([Some(inv.root), brand, bridge].into_iter().flatten());
-                    crate::ui::widgets::place_floater(&self.egui_ctx, "ao", egui::pos2(90.0, 80.0), egui::vec2(760.0, 710.0));
                 }
                 Some(mode @ ("migrate" | "migrate-done" | "migrate-alchemy" | "migrate-alchemy-done")) => {
                     self.panels.ao = true;

@@ -149,7 +149,7 @@ pub enum MeshBody {
 
 /// What the body of a rigged mesh's Weights view does (human request,
 /// 2026-12-21): a still T-pose or A-pose, made by this viewer, or a move,
-/// played from the Aurora AO's list for that state (the animation its list
+/// played from the AO's list for that state (the animation its list
 /// is on now) and offered only where it has one, the AO on or off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum MeshPose {
@@ -1031,7 +1031,7 @@ pub struct Imports {
     /// Our avatar is in the world: the own stage can be made (else the
     /// chosen model stands in). Set by the app each frame.
     pub own_stage_possible: bool,
-    /// The Aurora AO's animation for each of `MeshPose::MOVES`, the one its
+    /// The AO's animation for each of `MeshPose::MOVES`, the one its
     /// list is on now (set by the app each frame).
     pub ao_moves: AoMoves,
     /// The animation the own stage's copy put in the scene's store.

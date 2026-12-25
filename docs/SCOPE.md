@@ -78,15 +78,16 @@ drops its changes to them.
 | Aurora's update check, crash and bug reports, news feed | they belong to Aurora; the crash window stays, on this computer only |
 | NVIDIA DLSS | with its Ray Reconstruction, frame generation, Reflex, the installer in Preferences and the setup scripts; FSR and its frame generation stay for every card, MetalFX on a Mac |
 
+## Its own things on the grid
+
+- **The scripting bridge** (`world/bridge/*.lsl`) is Heartcore's: Movelock and
+  the read-only services, without Aurora's movement motors and posing consent.
+- **Its folder is `#Heartcore`.** What Aurora left in `#Aurora` is never moved,
+  renamed or deleted: the resident may still use that viewer. The AO there is
+  copied once, as links; the favorite wearables are used where they are.
+
 ## Left as Aurora has it
 
-- **The scripting bridge** (`world/bridge/*.lsl`) is Aurora's, unchanged: it
-  still answers the posing consent and the movement motors nothing here asks
-  for. A change of its script makes every resident's bridge be installed
-  again, for nothing they would see.
-- **The names of the grid folders** (`#Aurora`, `Aurora AO`, `Aurora Bridge`):
-  a resident who comes from Aurora finds their things, and nothing is made
-  twice.
 - **The web and media plugins** are downloaded, once and after a question,
   from Aurora's releases, at a pinned size and SHA-256. It is the only thing
   Heartcore fetches from Aurora; it needs its own copy before it is given to

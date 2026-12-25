@@ -258,7 +258,7 @@ fn baseline_ready(inv: &mut Inventory) -> bool {
     };
     check(inv, inv.root);
     // Each path component must be complete before a missing child means absent.
-    let aurora = inv
+    let brand = inv
         .folders
         .get(&inv.root)
         .into_iter()
@@ -269,8 +269,8 @@ fn baseline_ready(inv: &mut Inventory) -> bool {
                 .get(id)
                 .is_some_and(|f| !f.library && f.info.name == crate::world::bridge::FOLDER)
         });
-    if let Some(aurora) = aurora {
-        check(inv, aurora);
+    if let Some(brand) = brand {
+        check(inv, brand);
     }
     if let Some(root) = received_items::root(inv) {
         check(inv, root);
@@ -298,7 +298,7 @@ mod tests {
         for (id, parent, name, kind) in [
             (1, 0, "Inventory", 8),
             (2, 1, "Inbox", 50),
-            (3, 1, "#Aurora", -1),
+            (3, 1, "#Heartcore", -1),
             (4, 3, "Received items", -1),
             (5, 4, "Example Resident", -1),
             (6, 5, "Gift folder", -1),
