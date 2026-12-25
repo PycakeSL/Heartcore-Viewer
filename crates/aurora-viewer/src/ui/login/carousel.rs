@@ -289,7 +289,7 @@ pub fn show(
                         ui.label(
                             RichText::new(crate::ui::login::client_tagline())
                                 .size(13.0 * layout.text_scale)
-                                .color(p.violet_pale),
+                                .color(p.on_brand),
                         );
                         ui.add_space(8.0);
                         if first_account {
@@ -509,15 +509,15 @@ pub fn show(
                                                             icons,
                                                             "user-filled",
                                                             Rect::from_center_size(avatar.center(), Vec2::splat(avatar_side * 0.72)),
-                                                            p.violet_pale.gamma_multiply(0.75),
+                                                            p.on_brand.gamma_multiply(0.75),
                                                         );
                                                     }
-                                                    // the selected card's brand colour, else a ring of the
-                                                    // card's own colour that parts the picture from the cover
+                                                    // white around the selected card's picture, else a ring of
+                                                    // the card's own colour that parts it from the cover
                                                     let ring = if selected {
-                                                        p.violet
+                                                        p.on_brand
                                                     } else {
-                                                        p.panel.lerp_to_gamma(p.violet_pale, hover * 0.7)
+                                                        p.panel.lerp_to_gamma(p.on_brand, hover * 0.7)
                                                     };
                                                     ui.painter()
                                                         .rect_stroke(avatar, radius, Stroke::new(2.0, ring), StrokeKind::Outside);
@@ -557,7 +557,7 @@ pub fn show(
                                                         p,
                                                         "login-2",
                                                         aurora_i18n::tr!("ui-login-log-in"),
-                                                        if selected { ActionKind::Primary } else { ActionKind::Flat },
+                                                        ActionKind::Flat,
                                                         Vec2::new(inner_width, 36.0 * layout.text_scale),
                                                         true,
                                                     );
@@ -683,7 +683,7 @@ pub fn show(
                         p,
                         "plus",
                         aurora_i18n::tr!("login-accounts-add"),
-                        ActionKind::Primary,
+                        ActionKind::Flat,
                         Vec2::new(152.0, 36.0),
                     )
                     .clicked()

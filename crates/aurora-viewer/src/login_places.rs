@@ -219,14 +219,14 @@ impl Cache {
                 region: format!("Example landscape {}", index + 1),
                 image: uuid::Uuid::from_u128(index as u128 + 1),
             };
-            let mut image = ColorImage::filled([256, 128], p.navy);
+            let mut image = ColorImage::filled([256, 128], p.brand_dark);
             for y in 0..128 {
                 for x in 0..256 {
                     let ridge = 60.0 + (x as f32 / 28.0 + index as f32).sin() * 14.0;
                     image[(x, y)] = if (y as f32) < ridge {
-                        p.indigo.lerp_to_gamma(p.violet_pale, 1.0 - y as f32 / 128.0)
+                        p.brand.lerp_to_gamma(p.brand_dark, y as f32 / 128.0)
                     } else {
-                        p.navy.lerp_to_gamma(p.teal, (y as f32 - ridge) / 180.0)
+                        p.brand_dark.lerp_to_gamma(p.brand, (y as f32 - ridge) / 180.0)
                     };
                 }
             }

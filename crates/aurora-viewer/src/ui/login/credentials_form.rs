@@ -259,17 +259,18 @@ pub fn content(
     } else {
         aurora_i18n::tr!("ui-login-log-in")
     };
-    let pressed = widgets::action_button_if(
+    // grey like the screen's other buttons, and still the dialog's answer to
+    // Enter
+    let button = widgets::action_button_if(
         ui,
         p,
         "login-2",
         label,
-        ActionKind::Primary,
+        ActionKind::Flat,
         Vec2::new(ui.available_width(), 38.0),
         can,
-    )
-    .clicked()
-        || (can && enter && !egui::Popup::is_any_open(ui.ctx()));
+    );
+    let pressed = widgets::default_button(button).clicked() || (can && enter && !egui::Popup::is_any_open(ui.ctx()));
     // a new account: "Create an account" under the login button
     if new_account && !grids_open {
         ui.add_space(4.0);

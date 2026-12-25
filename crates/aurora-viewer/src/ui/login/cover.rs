@@ -1,5 +1,5 @@
 //! The cover of an account card on the login screen: the last place's
-//! picture (or the card's Aurora gradient, before a first visit) from edge to
+//! picture (or the brand gradient, before a first visit) from edge to
 //! edge at the top of the card, melting into its glass, with the profile
 //! picture, the name and the place standing on it (`carousel.rs`). One
 //! picture per card instead of a portrait block above a separate place

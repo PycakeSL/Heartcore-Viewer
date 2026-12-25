@@ -1278,7 +1278,7 @@ fn glass_card<R>(
     let behind = (ui.painter().clone(), ui.painter().add(egui::Shape::Noop));
     let mut pane = None;
     let mut frame = widgets::overlay_frame(ui.ctx(), p);
-    frame.stroke.color = edge.unwrap_or_else(|| frame.stroke.color.lerp_to_gamma(p.violet_pale, hover * 0.7));
+    frame.stroke.color = edge.unwrap_or_else(|| frame.stroke.color.lerp_to_gamma(p.on_brand, hover * 0.7));
     let response = frame.inner_margin(Margin::same(margin)).show(ui, |ui| {
         pane = Some((ui.painter().clone(), ui.painter().add(egui::Shape::Noop)));
         body(ui)
@@ -1389,7 +1389,7 @@ pub fn show(
                 }
                 ui.add_space(2.0);
                 ui.label(RichText::new("Heartcore Viewer").size(34.0).strong().color(p.ink));
-                ui.label(RichText::new(client_tagline()).size(13.0).color(p.violet_pale));
+                ui.label(RichText::new(client_tagline()).size(13.0).color(p.on_brand));
                 ui.add_space(18.0);
             });
             login_card = card(ui, p, 24, true, |ui| {
@@ -1543,15 +1543,16 @@ pub fn show(
                         }
                     }
                     let hot = can && resp.hovered();
+                    // the grey of the screen's other buttons (`ActionKind::Flat`)
                     let fill = if !can {
-                        p.violet.gamma_multiply(0.35)
+                        p.raised.gamma_multiply(0.45)
                     } else if hot {
-                        p.violet_light
+                        p.raised.lerp_to_gamma(p.ink, 0.16)
                     } else {
-                        p.violet
+                        p.raised
                     };
                     ui.painter().rect_filled(r, ui.visuals().widgets.inactive.corner_radius, fill);
-                    let txt_col = if can { p.on_accent } else { p.on_accent.gamma_multiply(0.5) };
+                    let txt_col = if can { p.ink } else { p.ink.gamma_multiply(0.45) };
                     let galley = ui.painter().layout_no_wrap(
                         aurora_i18n::tr!("ui-login-log-in").to_owned(),
                         egui::FontId::proportional(15.0),
