@@ -189,7 +189,6 @@ impl Sim {
                     result: Ok(aurora_net::scripts::ScriptSaved {
                         asset: Uuid::new_v4(),
                         compiled: true,
-                        checked: true,
                         errors: Vec::new(),
                     }),
                 }])

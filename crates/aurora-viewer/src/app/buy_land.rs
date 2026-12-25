@@ -52,8 +52,8 @@ impl App {
             );
             return;
         }
+        let Some(helper) = self.currency_helper() else { return };
         self.buy_land_source = source;
-        let helper = self.currency_helper();
         self.buy_land_ui.open(for_group, helper);
     }
 

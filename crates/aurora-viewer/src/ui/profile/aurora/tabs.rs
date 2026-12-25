@@ -1736,16 +1736,8 @@ fn photo_menu(ui: &mut egui::Ui, env: &mut Env, rect: Rect, image: Uuid) {
 /// load time.
 pub(in super::super) fn web(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
     let (p, world) = (env.p, env.world);
+    // (none in the demo, whose tab is greyed)
     let Some(base) = env.web.profile_base else {
-        empty(
-            ui,
-            p,
-            "world-filled",
-            aurora_i18n::tr!("ui-profile-aurora-no-web"),
-            aurora_i18n::tr!("ui-profile-aurora-no-web-text"),
-            None,
-            None,
-        );
         return;
     };
     let Some(username) = web_username(world, w.scope, &w.id) else {

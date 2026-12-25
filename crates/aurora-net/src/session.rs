@@ -3788,16 +3788,6 @@ impl Session<'_> {
                 }
             }
             NetCommand::SetInventoryFavorite { item, favorite } => {
-                if self.fetch_without_ais().is_some() {
-                    emit(
-                        self.sh,
-                        NetEvent::InventoryFavoriteUpdated {
-                            item,
-                            result: Err(aurora_i18n::tr!("session-inventory-change-not-supported-on-this-grid").into()),
-                        },
-                    );
-                    return;
-                }
                 let caps = self.main_cap("InventoryAPIv3").zip(self.main_cap("FetchInventory2"));
                 let Some((cap, fetch_cap)) = caps else {
                     emit(

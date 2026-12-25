@@ -145,9 +145,9 @@ fn the_feed_follows_the_grid() {
     let rt = tokio::runtime::Builder::new_current_thread().build().expect("runtime");
     let mut s = GridStatus::default();
     let now = Instant::now();
-    // a grid without a feed fetches nothing
+    // without a feed (the demo) nothing is fetched
     assert!(!s.poll(rt.handle(), None, None, true, now));
-    assert_eq!(s.load, Load::NoFeed);
+    assert_eq!(s.load, Load::Loaded);
     s.feed = Some("https://a.example/feed".into());
     s.apply(vec![entry("a", "1")]);
     // another feed: what was seen of the first one is forgotten

@@ -53,8 +53,9 @@ impl App {
 
     /// LLStatusBar::onClickBuyCurrency.
     pub(super) fn open_buy_currency(&mut self) {
-        let helper = self.currency_helper();
-        self.buy_currency_ui.open(&mut self.world, helper);
+        if let Some(helper) = self.currency_helper() {
+            self.buy_currency_ui.open(&mut self.world, helper);
+        }
     }
 
     /// LLFloaterBuyCurrencyUI::draw: BuyLindenDollarSuccess once bought.
@@ -76,8 +77,9 @@ impl App {
             return;
         };
         self.world.apply(NetEvent::Balance(479));
-        if mode != "click" {
-            let helper = self.currency_helper();
+        if mode != "click"
+            && let Some(helper) = self.currency_helper()
+        {
             self.buy_currency_ui.demo(&mut self.world, helper, &mode);
         }
     }

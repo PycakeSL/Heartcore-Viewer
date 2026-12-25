@@ -223,8 +223,8 @@ fn remap(op: &Operation, created: &HashMap<Uuid, Uuid>) -> Operation {
     op
 }
 
-fn not_on_this_grid() -> String {
-    aurora_i18n::tr!("session-inventory-change-not-supported-on-this-grid").into()
+fn no_message_for_it() -> String {
+    aurora_i18n::tr!("session-the-inventory-server-is-not-available-yet").into()
 }
 
 /// Whether an item field of an AIS patch fits in `UpdateInventoryItem`
@@ -269,13 +269,13 @@ pub(crate) fn udp_edits(op: &Operation, known: &Known) -> Result<Vec<UdpEdit>, S
         }],
         Operation::Patch { id, folder, body } => {
             let Some(fields) = body.as_map() else {
-                return Err(not_on_this_grid());
+                return Err(no_message_for_it());
             };
             if fields
                 .iter()
                 .any(|(key, value)| !matches!(key.as_str(), "parent_id" | "name" | "desc") && (*folder || !udp_item_field(key, value)))
             {
-                return Err(not_on_this_grid());
+                return Err(no_message_for_it());
             }
             if !fields.keys().any(|key| key != "parent_id") {
                 return Ok(Vec::new());
@@ -285,7 +285,7 @@ pub(crate) fn udp_edits(op: &Operation, known: &Known) -> Result<Vec<UdpEdit>, S
             let name = fields.contains_key("name").then(|| body["name"].to_string_value());
             if *folder {
                 let Some(known) = known.folders.get(id) else {
-                    return Err(not_on_this_grid());
+                    return Err(no_message_for_it());
                 };
                 vec![UdpEdit::UpdateFolder {
                     id: *id,
@@ -295,7 +295,7 @@ pub(crate) fn udp_edits(op: &Operation, known: &Known) -> Result<Vec<UdpEdit>, S
                 }]
             } else {
                 let Some(known) = known.items.get(id) else {
-                    return Err(not_on_this_grid());
+                    return Err(no_message_for_it());
                 };
                 let mut item = known.clone();
                 if let Some(parent) = parent {

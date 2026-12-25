@@ -153,7 +153,7 @@ where
         }
     } else if let Some(send_edit) = udp {
         let (Update::Rename(name), Some(type_default)) = (&change.update, change.type_default) else {
-            return Err(aurora_i18n::tr!("session-inventory-change-not-supported-on-this-grid").into());
+            return Err(aurora_i18n::tr!("session-the-inventory-server-is-not-available-yet").into());
         };
         send_edit(UdpEdit::UpdateFolder {
             id: change.folder,

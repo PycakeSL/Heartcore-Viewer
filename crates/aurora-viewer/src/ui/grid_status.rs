@@ -127,7 +127,7 @@ pub fn show(ctx: &egui::Context, p: &Palette, status: &GridStatus, open: &mut bo
                     }
                 }
                 let refresh = aurora_i18n::tr!("grid-status-refresh");
-                let idle = !matches!(status.load, Load::Loading | Load::NoFeed);
+                let idle = status.load != Load::Loading;
                 if widgets::action_button_if(ui, p, "refresh", refresh, ActionKind::Flat, Vec2::new(0.0, 26.0), idle).clicked() {
                     action = Some(Action::Refresh);
                 }
@@ -137,7 +137,6 @@ pub fn show(ctx: &egui::Context, p: &Palette, status: &GridStatus, open: &mut bo
         if status.entries.is_empty() {
             ui.add_space(8.0);
             let text = match &status.load {
-                Load::NoFeed => aurora_i18n::tr!("grid-status-no-feed").to_owned(),
                 Load::Loading => aurora_i18n::tr!("common-loading-2").to_owned(),
                 Load::Loaded => aurora_i18n::tr!("grid-status-empty").to_owned(),
                 Load::Failed(_) => aurora_i18n::tr!("grid-status-failed").to_owned(),

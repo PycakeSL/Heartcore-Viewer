@@ -179,7 +179,7 @@ fn wrapped(ui: &mut egui::Ui, text: RichText) {
 impl BuyLandUi {
     /// LLFloaterBuyLand::buyLand, once the app checked the group power.
     /// `helper` is the grid's helper page (`aurora_net::currency::helper_uri`).
-    pub fn open(&mut self, for_group: bool, helper: Option<String>) {
+    pub fn open(&mut self, for_group: bool, helper: String) {
         if self.site_txn == Some(SiteTxn::Buy) {
             // the purchase in flight keeps its window
             self.open = true;
@@ -188,7 +188,7 @@ impl BuyLandUi {
         *self = BuyLandUi {
             open: true,
             for_group,
-            helper,
+            helper: Some(helper),
             wanted_images: std::mem::take(&mut self.wanted_images),
             ..Default::default()
         };
@@ -339,13 +339,7 @@ impl BuyLandUi {
         if self.site_txn == Some(ask) {
             return None;
         }
-        let Some(helper) = self.helper.clone() else {
-            self.tell_user_error(CurrencyError {
-                message: aurora_i18n::tr!("buy-land-unavailable-on-this-grid").into(),
-                uri: String::new(),
-            });
-            return None;
-        };
+        let helper = self.helper.clone()?;
         self.site_txn = Some(ask);
         Some(NetCommand::LandToolPreflight {
             helper,
@@ -1361,14 +1355,6 @@ mod tests {
             ui.update_web_site_info(),
             Some(NetCommand::LandToolPreflight { billable_area: 0, .. })
         ));
-    }
-
-    #[test]
-    fn no_helper_is_an_error() {
-        let mut ui = ready(10, 0);
-        ui.helper = None;
-        assert!(ui.update_web_site_info().is_none());
-        assert!(ui.error.is_some() && !ui.can_buy());
     }
 
     #[test]

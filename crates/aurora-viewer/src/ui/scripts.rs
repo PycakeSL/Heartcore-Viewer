@@ -739,10 +739,8 @@ impl Editors {
                 };
                 e.status = if !saved.compiled {
                     aurora_i18n::tr!("script-compile-failed")
-                } else if saved.checked {
-                    aurora_i18n::tr!("script-saved")
                 } else {
-                    aurora_i18n::tr!("script-saved-not-compiled")
+                    aurora_i18n::tr!("script-saved")
                 }
                 .into();
                 if e.close_after_save && saved.compiled && !e.dirty() {
@@ -1996,7 +1994,6 @@ print(\"bye\")"
             &Ok(ScriptSaved {
                 asset: Uuid::from_u128(72),
                 compiled: true,
-                checked: true,
                 errors: vec![],
             }),
         );
@@ -2086,7 +2083,6 @@ print(\"bye\")"
                 &Ok(ScriptSaved {
                     asset: Uuid::from_u128(99),
                     compiled: true,
-                    checked: true,
                     errors: vec![],
                 }),
             );
@@ -2269,7 +2265,6 @@ print(\"bye\")"
             &Ok(ScriptSaved {
                 asset: Uuid::from_u128(3),
                 compiled: true,
-                checked: true,
                 errors: vec![]
             })
         ));
@@ -2296,7 +2291,6 @@ print(\"bye\")"
             &Ok(ScriptSaved {
                 asset: Uuid::from_u128(3),
                 compiled: false,
-                checked: true,
                 errors: vec!["(1, 1) Syntax error".into()],
             }),
         );
@@ -2328,7 +2322,6 @@ print(\"bye\")"
             &Ok(ScriptSaved {
                 asset: Uuid::from_u128(4),
                 compiled: true,
-                checked: true,
                 errors: vec![],
             }),
         );
@@ -2411,7 +2404,6 @@ print(\"bye\")"
             &Ok(ScriptSaved {
                 asset: Uuid::from_u128(4),
                 compiled: true,
-                checked: true,
                 errors: vec![],
             }),
         );
@@ -2440,7 +2432,6 @@ print(\"bye\")"
             &Ok(ScriptSaved {
                 asset: Uuid::from_u128(3),
                 compiled: true,
-                checked: true,
                 errors: vec![]
             })
         ));

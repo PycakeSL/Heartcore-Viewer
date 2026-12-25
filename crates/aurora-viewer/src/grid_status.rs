@@ -370,8 +370,6 @@ async fn fetch(url: &str) -> Result<Vec<Entry>, String> {
 /// What the window says while it has no entries to show.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Load {
-    /// The grid publishes no status feed.
-    NoFeed,
     Loading,
     Loaded,
     Failed(String),
@@ -403,7 +401,7 @@ impl Default for GridStatus {
         let (tx, rx) = crossbeam_channel::unbounded();
         Self {
             entries: Vec::new(),
-            load: Load::NoFeed,
+            load: Load::Loaded,
             fresh: HashSet::new(),
             flash: ButtonFlash::default(),
             feed: None,
@@ -439,7 +437,7 @@ impl GridStatus {
             let flash = self.flash;
             *self = Self {
                 feed: feed.map(str::to_owned),
-                load: if feed.is_some() { Load::Loading } else { Load::NoFeed },
+                load: if feed.is_some() { Load::Loading } else { Load::Loaded },
                 flash,
                 tx,
                 rx,

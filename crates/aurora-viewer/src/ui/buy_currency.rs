@@ -49,8 +49,6 @@ const BUTTON_HEIGHT: f32 = 26.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Stage {
-    /// The grid has no known currency helper.
-    Unavailable,
     /// Waiting for our own profile (LLFetchAvatarPaymentInfo).
     Checking,
     /// No payment method on file (LLFloaterAddPaymentMethod).
@@ -94,7 +92,7 @@ impl Default for BuyCurrencyUi {
         BuyCurrencyUi {
             open: false,
             helper: None,
-            stage: Stage::Unavailable,
+            stage: Stage::Checking,
             opened: None,
             text: String::new(),
             amount: 0,
@@ -140,27 +138,20 @@ impl BuyCurrencyUi {
     /// LLFloaterBuyCurrency::buyCurrency: an empty amount, once the profile
     /// has told whether the account can pay. `helper` is the grid's helper
     /// page (`App::currency_helper`).
-    pub fn open(&mut self, world: &mut World, helper: Option<String>) {
+    pub fn open(&mut self, world: &mut World, helper: String) {
         if self.buying() {
             // the purchase in flight keeps its window
             self.open = true;
             return;
         }
-        let stage = match helper {
-            None => Stage::Unavailable,
-            Some(_) => Stage::Checking,
-        };
         *self = BuyCurrencyUi {
             open: true,
-            helper,
-            stage,
+            helper: Some(helper),
             opened: Some(Instant::now()),
             focus: true,
             ..Default::default()
         };
-        if stage == Stage::Checking {
-            world.profiles.refresh(world.agent_id);
-        }
+        world.profiles.refresh(world.agent_id);
     }
 
     /// LLCurrencyUIManager::setAmount: an amount chosen by the viewer,
@@ -350,20 +341,6 @@ impl BuyCurrencyUi {
                         ui.label(RichText::new(aurora_i18n::tr!("currency-checking-account")).color(p.muted));
                     });
                     ui.add_space(4.0);
-                }
-                Stage::Unavailable => {
-                    wrapped(
-                        ui,
-                        RichText::new(aurora_i18n::tr!("currency-unavailable-on-this-grid")).color(p.ink),
-                    );
-                    ui.add_space(10.0);
-                    let size = Vec2::new((WIDTH - ui.spacing().item_spacing.x) / 2.0, BUTTON_HEIGHT);
-                    ui.horizontal(|ui| {
-                        ui.add_space(size.x + ui.spacing().item_spacing.x);
-                        if flat_button_sized(ui, p, aurora_i18n::tr!("common-close"), size).clicked() {
-                            close = true;
-                        }
-                    });
                 }
             }
         });
@@ -566,10 +543,9 @@ impl BuyCurrencyUi {
 
     /// AURORA_DEMO_BUY_CURRENCY: the window as its mode shows it, without
     /// waiting for a click (see docs/TESTING.md).
-    pub fn demo(&mut self, world: &mut World, helper: Option<String>, mode: &str) {
-        self.open(world, helper.filter(|_| mode != "grid"));
+    pub fn demo(&mut self, world: &mut World, helper: String, mode: &str) {
+        self.open(world, helper);
         match mode {
-            "grid" => {}
             "nopayment" => self.stage = Stage::NoPayment,
             "empty" => {}
             _ => {
