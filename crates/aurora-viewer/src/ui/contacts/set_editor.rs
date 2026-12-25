@@ -51,9 +51,9 @@
 //! configuration.xml, originally under the Boost Software License: its
 //! notice is above and in NOTICE.md), in Aurora's look: a live
 //! preview of the set's look on the left (its plate, a chat line, a list
-//! row, and its marker from afar while it has one); on the right
+//! row); on the right
 //! the set's tile, its name edited in place and its counts, then four tabs:
-//! Look (colour, where it shows, badge, marker, plate size), Behaviour
+//! Look (colour, where it shows, badge, plate size), Behaviour
 //! (sorting, notices, a chat section of its own, priority), Auto-replies
 //! (set_autoresponse_*) and Members. Every change applies at once, as in
 //! the Legacy Viewer's floater.
@@ -66,8 +66,8 @@
 //! leaving the field) rather than with a Rename button.
 
 use super::*;
-use crate::world::contact_sets::appearance::{Appearance, ICON_LABELS, ICONS, MARKER_FADE_DEFAULT, MARKER_FADE_RANGE};
-use crate::world::contact_sets::{ContactSet, MarkerScope, MarkerShape, PlateSize, ResponseMode, SetResponse, Visuals};
+use crate::world::contact_sets::appearance::{Appearance, ICON_LABELS, ICONS};
+use crate::world::contact_sets::{ContactSet, PlateSize, ResponseMode, SetResponse, Visuals};
 use aurora_i18n::UiUpper;
 use egui::{Pos2, Rect};
 
@@ -82,9 +82,7 @@ const PREVIEW_MAX: f32 = 300.0;
 const TILE: f32 = 52.0;
 const TABS_H: f32 = 40.0;
 const FOOTER_H: f32 = 52.0;
-/// The round shoulders of the preview's figures, far and near (a drawing,
-/// not chrome).
-const FAR_SHOULDERS: f32 = 8.0;
+/// The round shoulders of the preview's figure (a drawing, not chrome).
 const NEAR_SHOULDERS: f32 = 22.0;
 
 /// The editor's tabs.
@@ -103,10 +101,8 @@ pub(crate) struct EditorUi {
     pub tab: EditorTab,
     /// The badges' grid unfolded.
     pub badges_open: bool,
-    /// The badge's or the marker's part scrolled into view once (the
-    /// demo's captures).
+    /// The badge's part scrolled into view once (the demo's captures).
     pub reveal_badges: bool,
-    pub reveal_marker: bool,
     /// Just asked for: shown whole and in front, even if it was left
     /// minimized (LLFloater::openFloater).
     pub raise: bool,
@@ -520,7 +516,7 @@ fn shown_on(v: &mut Visuals, i: usize) -> &mut bool {
     }
 }
 
-/// Look: colour, where it shows, badge, marker, plate size.
+/// Look: colour, where it shows, badge, plate size.
 fn look(ui: &mut egui::Ui, p: &Palette, world: &mut World, st: &mut ContactsUi, set: &str, cfg: &ContactSet) {
     let mut v = cfg.visuals.clone();
     // colour
@@ -565,53 +561,6 @@ fn look(ui: &mut egui::Ui, p: &Palette, world: &mut World, st: &mut ContactsUi, 
     section(ui, p, aurora_i18n::tr!("set-editor-badge"));
     badge(ui, p, st, &mut v, cfg);
     ui.add_space(28.0);
-    // marker
-    section(ui, p, aurora_i18n::tr!("contact-visual-marker"));
-    if std::mem::take(&mut st.editor.reveal_marker) {
-        ui.scroll_to_cursor(Some(egui::Align::TOP));
-    }
-    // the marker's choices belong together: one darker group, edged
-    egui::Frame::new()
-        .fill(p.field.gamma_multiply(0.6))
-        .stroke(egui::Stroke::new(1.0, p.raised.gamma_multiply(0.7)))
-        .corner_radius(ui.visuals().window_corner_radius)
-        .inner_margin(egui::Margin::symmetric(14, 12))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = 0.0;
-            labelled(ui, p, aurora_i18n::tr!("set-editor-marker-show"), |ui| marker_scope(ui, p, &mut v));
-            if v.marker != MarkerScope::Off {
-                ui.add_space(12.0);
-                let color = crate::interface_colors::on_panel(crate::ui::colors::set_color(cfg.color));
-                labelled(ui, p, aurora_i18n::tr!("set-editor-marker-shape"), |ui| {
-                    marker_shapes(ui, p, &mut v, color)
-                });
-                ui.add_space(12.0);
-                labelled(ui, p, aurora_i18n::tr!("set-editor-marker-fade"), |ui| {
-                    let mut fades = v.marker_fade.is_some();
-                    if widgets::switch(ui, p, &mut fades)
-                        .on_hover_text(aurora_i18n::tr!("contact-visual-marker-fade"))
-                        .changed()
-                    {
-                        v.marker_fade = fades.then_some(MARKER_FADE_DEFAULT);
-                    }
-                    if let Some(fade) = &mut v.marker_fade {
-                        ui.add_space(8.0);
-                        ui.add(egui::Slider::new(fade, MARKER_FADE_RANGE).suffix(" m"));
-                    }
-                });
-                ui.add_space(6.0);
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(aurora_i18n::tr!("contact-visual-marker-hint"))
-                            .size(11.0)
-                            .color(p.muted),
-                    )
-                    .wrap(),
-                );
-            }
-        });
-    ui.add_space(28.0);
     // plate size
     section(ui, p, aurora_i18n::tr!("contact-visual-size"));
     let options = [
@@ -637,18 +586,6 @@ fn look(ui: &mut egui::Ui, p: &Palette, world: &mut World, st: &mut ContactsUi, 
         .wrap(),
     );
     world.contact_sets.set_visuals(set, v);
-}
-
-/// A label before its control, the labels of a part lined up.
-fn labelled(ui: &mut egui::Ui, p: &Palette, label: &str, control: impl FnOnce(&mut egui::Ui)) {
-    ui.horizontal(|ui| {
-        let (rect, _) = ui.allocate_exact_size(Vec2::new(130.0, 26.0), Sense::hover());
-        let g = ui
-            .painter()
-            .layout_no_wrap(label.to_owned(), egui::FontId::proportional(12.5), p.ink);
-        widgets::paint_row_text(ui.painter(), g, rect.left(), rect.center().y, p.ink);
-        control(ui);
-    });
 }
 
 /// A tile of "Show the set's colour on": its place, its hint, its switch;
@@ -815,129 +752,6 @@ fn custom_colour(ui: &mut egui::Ui, p: &Palette, world: &mut World, set: &str, c
         }
         ui.ctx().data_mut(|d| d.insert_temp(id, state));
     });
-}
-
-/// What a segment of `glyph_choice` shows before its word.
-enum Glyph<'a> {
-    Icon(&'a str),
-    /// The marker's own shape, in the set's colour.
-    Shape(MarkerShape, Color32),
-}
-
-/// A small choice in one track, each segment a glyph and its word, the lit
-/// face sliding to the one chosen (the theme's `segmented`, with glyphs).
-/// Returns the segment clicked, if it was not the chosen one.
-fn glyph_choice(ui: &mut egui::Ui, p: &Palette, id: &str, chosen: usize, cells: &[(Glyph, &str, &str)]) -> Option<usize> {
-    const H: f32 = 28.0;
-    const PAD: f32 = 2.0;
-    let font = egui::FontId::proportional(12.0);
-    let galleys: Vec<_> = cells
-        .iter()
-        .map(|(_, word, _)| ui.painter().layout_no_wrap((*word).to_owned(), font.clone(), p.ink))
-        .collect();
-    let widths: Vec<f32> = galleys.iter().map(|g| 10.0 + 14.0 + 6.0 + g.size().x + 12.0).collect();
-    let (track, _) = ui.allocate_exact_size(Vec2::new(widths.iter().sum::<f32>() + PAD * 2.0, H), Sense::hover());
-    let radius = ui.visuals().widgets.inactive.corner_radius;
-    ui.painter().rect_filled(track, radius, p.bar);
-    let mut rects = Vec::new();
-    let mut x = track.left() + PAD;
-    for w in &widths {
-        rects.push(Rect::from_min_size(Pos2::new(x, track.top() + PAD), Vec2::new(*w, H - PAD * 2.0)));
-        x += w;
-    }
-    let inner = widgets::inner_radius(ui.visuals());
-    if let Some(on) = rects.get(chosen) {
-        let key = ui.scope_id().with(("glyph-choice", id));
-        let time = ui.style().animation_time;
-        let left = ui.ctx().animate_value_with_time(key.with("left"), on.left() - track.left(), time);
-        let right = ui.ctx().animate_value_with_time(key.with("right"), on.right() - track.left(), time);
-        let lit = Rect::from_x_y_ranges(track.left() + left..=track.left() + right, on.y_range());
-        ui.painter().rect_filled(lit, inner, p.raised);
-    }
-    let mut picked = None;
-    for (i, ((glyph, word, tip), galley)) in cells.iter().zip(galleys).enumerate() {
-        let rect = rects[i];
-        let resp = ui.interact(rect, ui.scope_id().with(("glyph-choice", id, i)), Sense::click());
-        let on = i == chosen;
-        if !on && resp.hovered() {
-            ui.painter().rect_filled(rect, inner, p.raised.gamma_multiply(0.5));
-        }
-        let ink = if on || resp.hovered() { p.ink } else { p.muted };
-        let cell = Rect::from_center_size(Pos2::new(rect.left() + 10.0 + 7.0, rect.center().y), Vec2::splat(14.0));
-        match glyph {
-            Glyph::Icon(icon) => {
-                if let Some(t) = crate::ui::icons::global(icon) {
-                    let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
-                    let tint = if on { p.violet_light } else { ink };
-                    ui.painter().image(t.id(), cell.shrink(1.0), uv, tint);
-                }
-            }
-            Glyph::Shape(shape, color) => {
-                let c = cell.center();
-                let fill = if on { *color } else { color.gamma_multiply(0.6) };
-                match shape {
-                    MarkerShape::Circle => ui.painter().circle_filled(c, 5.5, fill),
-                    MarkerShape::Diamond => ui.painter().add(egui::Shape::convex_polygon(
-                        vec![
-                            c + Vec2::new(0.0, -6.5),
-                            c + Vec2::new(6.5, 0.0),
-                            c + Vec2::new(0.0, 6.5),
-                            c + Vec2::new(-6.5, 0.0),
-                        ],
-                        fill,
-                        egui::Stroke::NONE,
-                    )),
-                };
-            }
-        }
-        widgets::paint_row_text(ui.painter(), galley, cell.right() + 6.0, rect.center().y, ink);
-        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, *word));
-        if resp.on_hover_text(*tip).clicked() && !on {
-            picked = Some(i);
-        }
-    }
-    picked
-}
-
-/// Where the marker shows: off, on my parcel, in my region.
-fn marker_scope(ui: &mut egui::Ui, p: &Palette, v: &mut Visuals) {
-    let scopes = [MarkerScope::Off, MarkerScope::Parcel, MarkerScope::Region];
-    let cells = [
-        (
-            Glyph::Icon("eye-off"),
-            aurora_i18n::tr!("contact-visual-marker-off"),
-            aurora_i18n::tr!("set-editor-marker-off-hint"),
-        ),
-        (
-            Glyph::Icon("home-filled"),
-            aurora_i18n::tr!("set-editor-marker-parcel"),
-            aurora_i18n::tr!("set-editor-marker-parcel-hint"),
-        ),
-        (
-            Glyph::Icon("world-filled"),
-            aurora_i18n::tr!("set-editor-marker-region"),
-            aurora_i18n::tr!("set-editor-marker-region-hint"),
-        ),
-    ];
-    let chosen = scopes.iter().position(|s| *s == v.marker).unwrap_or(0);
-    if let Some(i) = glyph_choice(ui, p, "marker-scope", chosen, &cells) {
-        v.marker = scopes[i];
-    }
-}
-
-/// The marker's shape, each choice showing the shape in the set's colour.
-fn marker_shapes(ui: &mut egui::Ui, p: &Palette, v: &mut Visuals, color: Color32) {
-    let shapes = [MarkerShape::Circle, MarkerShape::Diamond];
-    let circle = aurora_i18n::tr!("contact-visual-marker-shape-circle");
-    let diamond = aurora_i18n::tr!("contact-visual-marker-shape-diamond");
-    let cells = [
-        (Glyph::Shape(MarkerShape::Circle, color), circle, circle),
-        (Glyph::Shape(MarkerShape::Diamond, color), diamond, diamond),
-    ];
-    let chosen = usize::from(v.marker_shape == MarkerShape::Diamond);
-    if let Some(i) = glyph_choice(ui, p, "marker-shape", chosen, &cells) {
-        v.marker_shape = shapes[i];
-    }
 }
 
 /// The badges, as they show on a plate: a disc each, in the set's colour,
@@ -1287,7 +1101,7 @@ fn footer(ui: &mut egui::Ui, p: &Palette, world: &mut World, st: &mut ContactsUi
 }
 
 /// The set alone, to show its look without the others' (in memory only,
-/// with the same cascade and painters as the live plates and markers).
+/// with the same cascade and painters as the live plates).
 fn sample(cfg: &ContactSet) -> std::sync::Arc<Appearance> {
     let mut sample = ContactSets::default();
     sample.add_set(&cfg.name);
@@ -1298,24 +1112,7 @@ fn sample(cfg: &ContactSet) -> std::sync::Arc<Appearance> {
     sample.appearance(&id).clone()
 }
 
-/// What the marker's preview says when the set has one: where it shows,
-/// and what it does up close.
-fn marker_caption(v: &Visuals) -> Option<[&'static str; 2]> {
-    let scope = match v.marker {
-        MarkerScope::Off => return None,
-        MarkerScope::Parcel => aurora_i18n::text("set-editor-preview-far-parcel"),
-        MarkerScope::Region => aurora_i18n::text("set-editor-preview-far-region"),
-    };
-    let near = match (v.icon.is_some(), v.marker_fade.is_some()) {
-        (true, _) => aurora_i18n::text("set-editor-preview-near-lands"),
-        (false, true) => aurora_i18n::text("set-editor-preview-near-fades"),
-        (false, false) => aurora_i18n::text("set-editor-preview-near-stays"),
-    };
-    Some([scope, near])
-}
-
-/// The live preview: the plate over a resident, a chat line, a list row,
-/// and the marker over a resident far away while the set has one.
+/// The live preview: the plate over a resident, a chat line, a list row.
 fn preview(ui: &mut egui::Ui, p: &Palette, cfg: &ContactSet) {
     ui.spacing_mut().item_spacing.y = 0.0;
     ui.label(
@@ -1392,34 +1189,6 @@ fn preview(ui: &mut egui::Ui, p: &Palette, cfg: &ContactSet) {
         row.center().y,
         p.ink,
     );
-    // the marker, over a resident far away, while the set has one
-    if let (Some(marker), Some([scope, near])) = (&appearance.marker, marker_caption(&cfg.visuals)) {
-        ui.add_space(10.0);
-        egui::Frame::new()
-            .fill(p.field)
-            .corner_radius(radius)
-            .inner_margin(egui::Margin::symmetric(12, 10))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 12.0;
-                    let (cell, _) = ui.allocate_exact_size(Vec2::new(54.0, 84.0), Sense::hover());
-                    let base = Pos2::new(cell.center().x, cell.bottom() - 2.0);
-                    ui.painter().circle_filled(base - Vec2::new(0.0, 26.0), 6.0, body);
-                    ui.painter().rect_filled(
-                        Rect::from_min_max(base - Vec2::new(15.0, 18.0), base + Vec2::new(15.0, 0.0)),
-                        FAR_SHOULDERS,
-                        body,
-                    );
-                    crate::ui::contact_markers::paint_preview_at(ui.painter(), p, base - Vec2::new(0.0, 60.0), marker);
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 4.0;
-                        ui.add(egui::Label::new(RichText::new(scope).size(11.5).color(p.ink)).wrap());
-                        ui.add(egui::Label::new(RichText::new(near).size(11.0).color(p.muted)).wrap());
-                    });
-                });
-            });
-    }
     ui.add_space(14.0);
     ui.label(
         RichText::new(aurora_i18n::tr!("set-editor-applies-to", count = cfg.friends.len()))
@@ -1428,8 +1197,8 @@ fn preview(ui: &mut egui::Ui, p: &Palette, cfg: &ContactSet) {
     );
 }
 
-/// The preview of a thin window, in one short strip: the plate (the marker
-/// at its corner while the set has one), then a chat line and a list row.
+/// The preview of a thin window, in one short strip: the plate, then a
+/// chat line and a list row.
 fn preview_strip(ui: &mut egui::Ui, p: &Palette, cfg: &ContactSet) {
     let appearance = sample(cfg);
     let radius = ui.visuals().widgets.inactive.corner_radius;
@@ -1444,9 +1213,6 @@ fn preview_strip(ui: &mut egui::Ui, p: &Palette, cfg: &ContactSet) {
             .layout(egui::Layout::top_down(egui::Align::Center)),
     );
     crate::ui::nameplate::preview(&mut child, p, appearance.clone());
-    if let Some(marker) = &appearance.marker {
-        crate::ui::contact_markers::paint_preview_at(ui.painter(), p, scene.right_top() + Vec2::new(-22.0, 22.0), marker);
-    }
     let shown =
         |c: Option<[f32; 4]>, fallback: Color32| c.map_or(fallback, |c| crate::interface_colors::on_panel(crate::ui::colors::set_color(c)));
     let sample_name = aurora_i18n::tr!("contact-visual-sample-name");
@@ -1530,34 +1296,6 @@ mod tests {
             assert!(is_preset(preset_color(rgb), rgb), "{rgb:?}");
         }
         assert!(!is_preset(preset_color(PRESETS[0].1), PRESETS[1].1));
-    }
-
-    #[test]
-    fn the_marker_preview_shows_only_with_a_marker_and_says_what_it_does() {
-        let mut v = Visuals::default();
-        assert_eq!(marker_caption(&v), None, "no marker: no preview");
-        v.marker = MarkerScope::Region;
-        let region = aurora_i18n::text("set-editor-preview-far-region");
-        assert_eq!(
-            marker_caption(&v),
-            Some([region, aurora_i18n::text("set-editor-preview-near-stays")])
-        );
-        v.marker_fade = Some(10);
-        assert_eq!(
-            marker_caption(&v),
-            Some([region, aurora_i18n::text("set-editor-preview-near-fades")])
-        );
-        // with a badge it lands on it, fading or not
-        v.icon = Some(0);
-        assert_eq!(
-            marker_caption(&v),
-            Some([region, aurora_i18n::text("set-editor-preview-near-lands")])
-        );
-        v.marker = MarkerScope::Parcel;
-        assert_eq!(
-            marker_caption(&v).map(|c| c[0]),
-            Some(aurora_i18n::text("set-editor-preview-far-parcel"))
-        );
     }
 
     /// Left minimized, the editor comes back whole when a set is opened

@@ -36,7 +36,6 @@ mod linden;
 pub(crate) mod mark;
 mod mesh;
 mod paint;
-pub(crate) use paint::{plain_border, readable_on, set_background};
 #[cfg(test)]
 mod tests;
 
@@ -939,7 +938,7 @@ impl Plates {
         icons: &super::icons::Icons,
         tags: &[Tag<'_>],
         now: f64,
-        mut placed: impl FnMut(Uuid, Rect, glam::Vec3, Option<Rect>),
+        mut placed: impl FnMut(Uuid, Rect, glam::Vec3),
     ) {
         let mut env = paint::Env::new(painter, p, icons, now);
         env.friend = self.friend_tint.then(|| crate::ui::colors::c(crate::ui::colors::get().tag_friend));
@@ -1039,8 +1038,8 @@ impl Plates {
             // (frame generation follows each avatar's plate from frame to
             // frame, its point pulled toward the eye and moving with it)
             aurora_render::world_label_of(painter.ctx(), tag.at, &("name tag", tag.id));
-            let (rect, slot) = paint::plate(&env, tag, &state, &mut entry.cache);
-            placed(tag.id, rect, tag.at, slot);
+            let rect = paint::plate(&env, tag, &state, &mut entry.cache);
+            placed(tag.id, rect, tag.at);
             if entry.level == Level::Full && matches!(tag.picture, Picture::Wanted) {
                 waiting.push(tag.id);
             }

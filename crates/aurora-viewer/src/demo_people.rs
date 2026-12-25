@@ -71,12 +71,10 @@ pub fn mode() -> Option<Mode> {
 /// What a `sets-…` scenario opens over People's contact sets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SetsScene {
-    /// The Family set's editor at a tab, its badges unfolded, scrolled to
-    /// its marker.
+    /// The Family set's editor at a tab, its badges unfolded.
     Editor {
         tab: crate::ui::contacts::EditorTab,
         badges: bool,
-        marker: bool,
     },
     /// The Family set's editor in a thin window: its preview on top.
     ThinEditor,
@@ -89,21 +87,10 @@ pub enum SetsScene {
 pub fn sets_scene() -> Option<SetsScene> {
     use crate::ui::contacts::EditorTab;
     let value = std::env::var("AURORA_DEMO_PEOPLE").ok()?;
-    let editor = |tab, badges| {
-        Some(SetsScene::Editor {
-            tab,
-            badges,
-            marker: false,
-        })
-    };
+    let editor = |tab, badges| Some(SetsScene::Editor { tab, badges });
     match value.split(':').next()?.trim() {
         "sets-editor" => editor(EditorTab::Look, false),
         "sets-editor-badges" => editor(EditorTab::Look, true),
-        "sets-editor-marker" => Some(SetsScene::Editor {
-            tab: EditorTab::Look,
-            badges: false,
-            marker: true,
-        }),
         "sets-editor-thin" => Some(SetsScene::ThinEditor),
         "sets-editor-behaviour" => editor(EditorTab::Behaviour, false),
         "sets-editor-replies" => editor(EditorTab::Replies, false),
@@ -265,13 +252,13 @@ pub fn seed(world: &mut crate::world::World) {
     // the contact sets tab: the wolf's display name is his nickname; each
     // set its badge and look, so that their tiles show the four cases
     if mode() == Some(Mode::Sets) {
-        use crate::world::contact_sets::{MarkerScope, Visuals};
+        use crate::world::contact_sets::Visuals;
         sets.set_pseudonym(&[DEMO_LOUP], aurora_i18n::tr!("demo-orion-the-great"), is_friend);
         if !visuals() {
-            for (name, icon, border, background, marker) in [
-                (aurora_i18n::tr!("demo-family"), 0, true, true, MarkerScope::Region),
-                ("Clubbing", 10, false, true, MarkerScope::Off),
-                (aurora_i18n::tr!("demo-shop"), 7, true, false, MarkerScope::Off),
+            for (name, icon, border, background) in [
+                (aurora_i18n::tr!("demo-family"), 0, true, true),
+                ("Clubbing", 10, false, true),
+                (aurora_i18n::tr!("demo-shop"), 7, true, false),
             ] {
                 sets.set_visuals(
                     name,
@@ -283,7 +270,6 @@ pub fn seed(world: &mut crate::world::World) {
                         ui_name: true,
                         chat_name: true,
                         minimap: true,
-                        marker,
                         ..Default::default()
                     },
                 );
@@ -311,8 +297,6 @@ pub fn seed(world: &mut crate::world::World) {
                 minimap: true,
                 icon: Some(0),
                 size: PlateSize::Reduced,
-                marker: crate::world::contact_sets::MarkerScope::Region,
-                marker_fade: Some(10),
                 ..Default::default()
             },
         );

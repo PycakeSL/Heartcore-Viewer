@@ -136,8 +136,6 @@ pub mod compact_wrap;
 #[path = "demo_conference.rs"]
 pub mod conference;
 /// Place details of place links (AURORA_DEMO_PLACE).
-#[path = "demo_contact_markers.rs"]
-pub mod contact_markers;
 /// The Conversations button flashing (AURORA_DEMO_CONV_BUTTON).
 #[path = "demo_conv_button.rs"]
 pub mod conv_button;

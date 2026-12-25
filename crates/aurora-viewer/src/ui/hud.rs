@@ -132,8 +132,6 @@ pub struct NameTag {
     /// rather than a sphere centred on its avatar's current position.
     pub at: Vec3,
     pub normal: Vec3,
-    /// Where the resident's contact-set marker lands on the plate.
-    pub marker_slot: Option<egui::Rect>,
 }
 
 impl NameTag {
@@ -143,7 +141,6 @@ impl NameTag {
             rect,
             at,
             normal: proj.view_proj.row(3).truncate().normalize_or_zero(),
-            marker_slot: None,
         }
     }
 
@@ -919,11 +916,8 @@ pub fn draw(
     ts = crate::frame_profile::step("tags_classic_paint", ts);
     if let Some(plates) = plates {
         plate_tags.sort_by(|a, b| b.distance.total_cmp(&a.distance));
-        plates.paint(&painter, p, icons, &plate_tags, now_s, |id, rect, at, marker_slot| {
-            name_tags.push(NameTag {
-                marker_slot,
-                ..NameTag::new(id, rect, at, proj)
-            })
+        plates.paint(&painter, p, icons, &plate_tags, now_s, |id, rect, at| {
+            name_tags.push(NameTag::new(id, rect, at, proj))
         });
     }
     crate::frame_profile::step("tags_plates_paint", ts);

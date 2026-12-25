@@ -32,10 +32,6 @@ const TINT_GLASS: (f32, f32) = (0.52, 0.42);
 const TINT_PLAIN: (f32, f32) = (0.74, 0.62);
 /// Opacity of the light border, and of the far pill's.
 const BORDER: (f32, f32) = (0.14, 0.10);
-/// The light border of a plate, shared with the contact-set markers.
-pub(crate) fn plain_border(p: &Palette) -> Color32 {
-    p.ink.gamma_multiply(BORDER.0)
-}
 
 /// Under the pointer (#473): how far the surface goes toward the ink, and
 /// the opacity the border gains. Faint: the plate answers, it does not flash.
@@ -373,15 +369,9 @@ fn tint_on(p: &Palette, color: Color32, toward: f32) -> Color32 {
     tint
 }
 
-/// The surface a contact set's background gives a plate, shared with the
-/// contact-set markers.
-pub(crate) fn set_background(p: &Palette, background: [f32; 4]) -> Color32 {
+/// The surface a contact set's background gives a plate.
+fn set_background(p: &Palette, background: [f32; 4]) -> Color32 {
     tint_on(p, crate::ui::colors::set_color(background), SET_TINT)
-}
-
-/// `color` moved toward the ink until it reads on `background`.
-pub(crate) fn readable_on(color: Color32, background: Color32, ink: Color32) -> Color32 {
-    readable_name(color, background, ink)
 }
 
 fn readable_name(mut name: Color32, background: Color32, ink: Color32) -> Color32 {
@@ -395,7 +385,7 @@ fn readable_name(mut name: Color32, background: Color32, ink: Color32) -> Color3
 }
 
 /// Draw the plate of `tag` and return its rectangle.
-pub(super) fn plate(env: &Env<'_>, tag: &Tag<'_>, st: &State, cache: &mut Cache) -> (Rect, Option<Rect>) {
+pub(super) fn plate(env: &Env<'_>, tag: &Tag<'_>, st: &State, cache: &mut Cache) -> Rect {
     let c = &tag.content;
     let t = aurora::time(env.now, st.still);
     let to = face(env, st.level, c, t);
@@ -442,19 +432,7 @@ pub(super) fn plate(env: &Env<'_>, tag: &Tag<'_>, st: &State, cache: &mut Cache)
             contents(env, &painter, rect, &to, tag, alpha * st.progress, &mut cache.marks);
         }
     }
-    (rect, marker_slot(st.level, c, &to, rect))
-}
-
-/// Where a contact-set marker lands on a plate (`ui/contact_markers.rs`):
-/// the badge of its set's symbol. Without one, it has nowhere to land.
-fn marker_slot(level: Level, c: &Content, face: &Face, rect: Rect) -> Option<Rect> {
-    let marker = c.appearance.marker.filter(|_| level != Level::Far)?;
-    // as `contents`: a plate changing size keeps its face centred
-    let origin = Vec2::new(rect.left(), rect.center().y - face.layout.size.y * 0.5);
-    face.badges.iter().zip(face.layout.badges).find_map(|(badge, r)| match badge {
-        Badge::Contact { icon, .. } if Some(icon) == marker.icon => Some(r.translate(origin)),
-        _ => None,
-    })
+    rect
 }
 
 /// The blur of the world, then the surface, its border, its shadow and

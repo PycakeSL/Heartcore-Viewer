@@ -36,7 +36,7 @@ use uuid::Uuid;
 pub mod appearance;
 pub mod importing;
 pub mod notices;
-pub use appearance::{Appearance, Marker, MarkerScope, MarkerShape, PlateSize, Visuals};
+pub use appearance::{Appearance, PlateSize, Visuals};
 pub use notices::{ResponseMode, SetResponse};
 #[cfg(test)]
 mod appearance_tests;
@@ -102,8 +102,6 @@ pub struct ContactSets {
     pub notices_toast: bool,
     pub notices_chat: bool,
     appearances: std::collections::HashMap<Uuid, std::sync::Arc<Appearance>>,
-    /// Some resident has a marker (`has_markers`), kept with `appearances`.
-    markers: bool,
     /// The sets with `separate_chats`, highest priority first, and the one
     /// of them each member's conversation goes to (an index in it).
     chat_sections: Vec<String>,
@@ -127,7 +125,6 @@ impl Default for ContactSets {
             notices_toast: false,
             notices_chat: true,
             appearances: Default::default(),
-            markers: false,
             chat_sections: Vec::new(),
             chat_section_of: Default::default(),
             default_color: [0.0; 4],

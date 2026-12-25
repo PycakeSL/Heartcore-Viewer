@@ -508,12 +508,10 @@ impl ContactsUi {
         self.editor.tab = tab;
     }
 
-    /// The set editor's badge grid unfolded, or its marker shown (the
-    /// demo's captures).
-    pub fn demo_editor(&mut self, badges: bool, marker: bool) {
+    /// The set editor's badge grid unfolded (the demo's captures).
+    pub fn demo_editor(&mut self, badges: bool) {
         self.editor.badges_open = badges;
         self.editor.reveal_badges = badges;
-        self.editor.reveal_marker = marker;
     }
 
     /// The nickname of `ids`, asked (SetAlias); the first one's nickname

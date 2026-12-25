@@ -878,7 +878,6 @@ pub struct App {
     hover_tips: hover_tips::HoverTipsState,
     /// Fade-in of the look-at targets (`ui::lookat_targets`).
     look_at_fades: ui::lookat_targets::Fades,
-    contact_markers: crate::world::contact_markers::Tracker,
     /// Offline demo: eye tracking on without touching the saved settings.
     demo_look_at: bool,
     /// AURORA_DEMO_LOOKAT=ahead: "no look-at target, even for me" turned
@@ -2427,7 +2426,6 @@ impl App {
             look_hover: None,
             hover_tips: Default::default(),
             look_at_fades: Default::default(),
-            contact_markers: Default::default(),
             demo_look_at: false,
             demo_look_ahead: false,
             demo_look_at_targets: false,
@@ -6309,10 +6307,6 @@ impl App {
             Action::ShowHuds => self.set_show_huds(!self.settings.show_huds),
             Action::Import => self.imports.toggle_import(&self.egui_ctx, self.settings.imports.use_import_bar),
             Action::Beacons => ui::widgets::toggle_floater(&self.egui_ctx, ui::beacons::WINDOW, &mut self.panels.beacons),
-            Action::ContactMarkers => {
-                self.settings.contact_markers = !self.settings.contact_markers;
-                self.settings.save();
-            }
             Action::PropertyLines => {
                 self.settings.world_overlays.property_lines = !self.settings.world_overlays.property_lines;
                 self.settings.save();
@@ -8654,10 +8648,6 @@ impl App {
         if self.demo_radar_walk {
             let walk = crate::demo::radar_walk(self.world.agent.position, now);
             self.world.apply(walk);
-        }
-        if self.demo && crate::demo::contact_markers::active() {
-            let coarse = crate::demo::contact_markers::coarse(self.world.agent.position, now);
-            self.world.apply(coarse);
         }
         let mut seen = if self.world.rlva.has("shownearby") {
             Vec::new()
@@ -15965,7 +15955,6 @@ impl App {
         // AURORA_DEMO_PEOPLE's tabs: the mock-up's sets, pins and recent people
         if self.demo && self.frame_count == 60 {
             crate::demo::people::seed(&mut self.world);
-            crate::demo::contact_markers::seed(&mut self.world);
             crate::demo::keywords::seed(&mut self.world);
             crate::demo::friend_location(&mut self.world);
         }
@@ -20011,18 +20000,6 @@ impl App {
                 };
                 let tg = crate::frame_profile::step("tags_names", tg);
                 crate::frame_profile::font_atlas(&ctx);
-                ui::contact_markers::draw(
-                    &ctx,
-                    &p,
-                    &self.world,
-                    &self.scene,
-                    projector,
-                    self.camera.position,
-                    &self.name_tags,
-                    &mut self.contact_markers,
-                    self.settings.contact_marker_anchor,
-                    self.settings.contact_markers && !bare && (!self.interface.immersive || self.settings.immersive_name_tags),
-                );
                 // RenderTrackerBeacon (LLTracker::render3D, renderBeacon): drawn
                 // in every camera mode, mouselook included. There the pointer
                 // is captured, so the beacon is neither hovered nor clicked.
@@ -24071,7 +24048,6 @@ impl ApplicationHandler for App {
                     self.camera.demo_orbit(p[0], p[1], p.get(2).copied(), &self.settings.camera);
                 }
             }
-            crate::demo::contact_markers::apply_preferences(&mut self.settings);
             audio_mute::apply_demo(&mut self.settings.audio);
             crate::demo::floating_text::apply_preferences(&mut self.settings);
             if crate::demo::tags::apply_name_tag_preferences(&mut self.settings) {
@@ -24164,9 +24140,9 @@ impl ApplicationHandler for App {
                     }
                     use crate::demo::people::SetsScene;
                     match crate::demo::people::sets_scene() {
-                        Some(SetsScene::Editor { tab, badges, marker }) => {
+                        Some(SetsScene::Editor { tab, badges }) => {
                             self.contacts_ui.configure_set_at(aurora_i18n::tr!("demo-family"), tab);
-                            self.contacts_ui.demo_editor(badges, marker);
+                            self.contacts_ui.demo_editor(badges);
                         }
                         Some(SetsScene::ThinEditor) => {
                             self.contacts_ui.configure_set(aurora_i18n::tr!("demo-family"));

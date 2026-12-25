@@ -139,7 +139,7 @@ impl World {
     }
 
     /// A client-only copy of our avatar, for a preview. Lists of residents
-    /// (radar, minimap, contact markers…) leave them out.
+    /// (radar, minimap…) leave them out.
     pub fn is_local_copy(&self, id: &Uuid) -> bool {
         self.is_ao_preview(id)
     }
