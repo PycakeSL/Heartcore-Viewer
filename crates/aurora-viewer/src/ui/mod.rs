@@ -43,7 +43,6 @@ pub mod board;
 pub mod buy_currency;
 pub mod buy_land;
 pub mod call_invite;
-pub mod camera_position;
 pub mod chat;
 pub mod click_away_focus;
 pub mod close_key;
@@ -249,10 +248,6 @@ pub struct Panels {
     /// The Controls window on its Camera tab, and on its Movement tab.
     pub camera_controls: bool,
     pub movement_controls: bool,
-    /// The camera position window, from the Controls window's Position
-    /// button (LLFloaterPreferenceViewAdvanced); not kept across sessions,
-    /// like the Legacy Viewer's.
-    pub camera_position: bool,
 }
 
 impl Panels {
@@ -274,7 +269,6 @@ impl Panels {
             chat: settings.show_chat,
             perf: settings.show_perf,
             debug_settings: false,
-            camera_position: false,
             sim_console: false,
             group_titles: false,
             wearable_favorites: false,

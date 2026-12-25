@@ -426,7 +426,8 @@ pub struct StatusInfo<'a> {
     /// The frame rate the frames are held to (`fps_target`): the frame rate's
     /// readout is teal once it reaches it.
     pub fps_target: Option<f32>,
-    pub camera_preset: crate::camera::CameraPreset,
+    /// The view the camera shows, none once moved by hand.
+    pub camera_preset: Option<crate::camera::CameraPreset>,
     /// The interface hidden (an edge brought the islands back), and the
     /// keys of its shortcut.
     pub interface_hidden: bool,

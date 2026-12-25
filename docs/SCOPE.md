@@ -87,6 +87,7 @@ drops its changes to them.
 | Guided object replacement | the build window's step-by-step swap of an object for another |
 | Build window layouts | taking a section or the transform block out into its own window, "Organize options…" and the layouts saved in notecards; every tool and option stays, in the default order, and Shift+click still shows two sections |
 | Three mouselook settings | mouselook is always available (RLVa can forbid it), our avatar always shows in it, and nothing on screen says how to leave |
+| Camera position, focus point, "Custom" and "Follow body part" | the exact offsets in Preferences and their window (the Position button of the Controls window); the four views stay, with the Ctrl and Shift wheel, a view saved from where the camera is, and positions saved by name |
 | Film recording | the Director's recorder, its sound and the ffmpeg download |
 | Badge of the Aurora team | the list of its avatars; Linden Lab's mark stays, it tells real employees from the others |
 | Performance and Statistics toolbar buttons | both opened the Performance window, which stays: Advanced menu, a click on the frame rate, Ctrl+Shift+1 |

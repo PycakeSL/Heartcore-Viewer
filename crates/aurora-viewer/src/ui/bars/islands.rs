@@ -933,8 +933,8 @@ fn graphics_menu(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &Statu
         }
     });
     menu::submenu(ui, p, "camera-filled", aurora_i18n::tr!("ui-bars-camera-presets"), true, |ui| {
-        for preset in CameraPreset::ALL.into_iter().filter(|c| *c != CameraPreset::Custom) {
-            if menu::check(ui, p, "camera-filled", preset.label(), st.camera_preset == preset, true) {
+        for preset in CameraPreset::ALL {
+            if menu::check(ui, p, "camera-filled", preset.label(), st.camera_preset == Some(preset), true) {
                 *action = BarAction::CameraPreset(preset);
             }
         }

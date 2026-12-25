@@ -7334,33 +7334,6 @@ impl Scene {
         Some(self.motions.get(id)?.head_pos()? - world.avatar_lib.pelvis)
     }
 
-    /// A posed skeleton joint's displacement from the avatar's own shaped
-    /// rest pose, in avatar-local space: only what animation moves. The
-    /// shape and the joint offsets of worn meshes are part of the rest pose,
-    /// so a still avatar of any shape gives zero.
-    pub fn joint_offset(&self, world: &World, id: &Uuid, name: &str) -> Option<Vec3> {
-        let rig = &world.avatar_lib.rig;
-        let joint = *rig.names.get(name)?;
-        let skeleton = self.skeletons.get(id)?;
-        let neutral = skeleton.neutral_joints.get_or_init(|| {
-            let base = &skeleton.base;
-            rig.world_with(&rig.local_rot, Vec3::ZERO, &base.local_pos, &base.scale)
-                .iter()
-                .map(|m| m.w_axis.truncate())
-                .collect()
-        });
-        // An animation that keys the pelvis drops a mesh pelvis override:
-        // the still reference follows the evaluation's rule.
-        let still = match self.motions.get(id) {
-            Some(controller) => controller.still_joint(rig, neutral, joint)?,
-            None => *neutral.get(joint)?,
-        };
-        // A palette matrix maps the default rig's rest to the posed joint.
-        let rest = rig.default_world_inv[joint].inverse().w_axis.truncate();
-        let posed = world.avatar_poses.get(id)?.get(joint)?.transform_point3(rest);
-        Some(posed - still)
-    }
-
     /// Stable name tag above the avatar root, also used for click depth.
     /// Its height includes shape, mesh offsets and translation deformers;
     /// neither body/head rotations nor animation bobbing move the anchor.
@@ -7582,7 +7555,6 @@ impl Scene {
                 neutral_body_height,
                 pelvis_to_foot,
                 neutral_shape_hover: hover,
-                neutral_joints: std::sync::OnceLock::new(),
                 worn_band,
                 members,
                 physics,
@@ -7830,10 +7802,6 @@ struct AvatarSkeleton {
     /// `LLAvatarAppearance::computeBodySize` reads for `@adjustheight`.
     pelvis_to_foot: f32,
     neutral_shape_hover: f32,
-    /// Joint positions of `base` with no animation, filled on first use by
-    /// the third-person body-part camera (`Scene::joint_offset`), so it is
-    /// computed once per shape or mesh-override change, not every frame.
-    neutral_joints: std::sync::OnceLock<Vec<Vec3>>,
     /// Last projected size band of the rigged outfit, shared by its parts.
     worn_band: Option<u8>,
     /// Objects whose shape or meshes went into it (see `skeleton_member_of`).
@@ -9176,46 +9144,6 @@ mod tests {
     }
 
     #[test]
-    fn a_still_shaped_avatar_has_no_follow_joint_offset() {
-        // The third-person body-part camera follows animation only: a tall
-        // shape (or mesh joint offsets) is part of the rest pose, not motion.
-        let lib = Arc::new(AvatarLibrary::load());
-        let rig = lib.rig.clone();
-        let mut world = World::new(lib.clone());
-        world.agent_id = crate::demo::DEMO_AGENT;
-        world.apply(NetEvent::MainRegionChanged { handle: 1 });
-        world.apply(NetEvent::ObjectUpdates {
-            handle: 1,
-            objects: vec![crate::demo::action_avatar(false)],
-        });
-        world.apply(NetEvent::Appearance(aurora_net::AvatarAppearance {
-            avatar_id: world.agent_id,
-            texture_entry: None,
-            visual_params: lib.shape_params.values_with(&[(33, 1.0)]),
-            cof_version: 1,
-            appearance_version: 1,
-            hover_height: 0.0,
-            attachments: Vec::new(),
-        }));
-        let mut scene = Scene::new(std::path::PathBuf::new(), lib);
-        scene.palette_base(world.agent_id);
-        scene.update_poses(&mut world, Vec3::ZERO, Instant::now());
-        for name in ["mHead", "mPelvis", "mWristLeft", "mFootRight"] {
-            let joint = rig.names[name];
-            let default_rest = rig.default_world_inv[joint].inverse().w_axis.truncate();
-            let shaped_rest = world.avatar_poses[&world.agent_id][joint].transform_point3(default_rest);
-            if name == "mHead" {
-                assert!(
-                    shaped_rest.distance(default_rest) > 0.01,
-                    "the test shape must move the head away from the default rig"
-                );
-            }
-            let offset = scene.joint_offset(&world, &world.agent_id, name).expect("posed joint");
-            assert!(offset.length() < 1e-4, "{name}: still avatar offset {offset}");
-        }
-    }
-
-    #[test]
     fn local_neutral_test_matches_auto_hover_rest_and_preserves_live_animations() {
         let lib = Arc::new(AvatarLibrary::load());
         let rig = lib.rig.clone();
@@ -9360,7 +9288,6 @@ mod tests {
                 edit_tracking: None,
                 eye_offset: scene.eyes_offset(&world, &owner),
                 eye_midpoint: scene.eyes_midpoint_offset(&world, &owner),
-                follow_joint_offset: scene.joint_offset(&world, &owner, "mHead"),
                 head_offset: scene.head_offset(&world, &owner),
                 draw_distance: 128.0,
                 region_width: 256.0,
@@ -9434,7 +9361,6 @@ mod tests {
             edit_tracking: None,
             eye_offset: Some(eyes),
             eye_midpoint: scene.eyes_midpoint_offset(&world, &owner),
-            follow_joint_offset: None,
             head_offset: Some(head),
             draw_distance: 128.0,
             region_width: 256.0,
@@ -9485,7 +9411,6 @@ mod tests {
             edit_tracking: None,
             eye_offset: scene.eyes_offset(&world, &owner),
             eye_midpoint: scene.eyes_midpoint_offset(&world, &owner),
-            follow_joint_offset: scene.joint_offset(&world, &owner, "mHead"),
             head_offset: scene.head_offset(&world, &owner),
             draw_distance: 128.0,
             region_width: 256.0,
@@ -9539,7 +9464,6 @@ mod tests {
             edit_tracking: None,
             eye_offset: scene.eyes_offset(&world, &owner),
             eye_midpoint: scene.eyes_midpoint_offset(&world, &owner),
-            follow_joint_offset: scene.joint_offset(&world, &owner, "mHead"),
             head_offset: scene.head_offset(&world, &owner),
             draw_distance: 128.0,
             region_width: 256.0,
@@ -9846,16 +9770,14 @@ mod tests {
     }
 
     #[test]
-    fn periodic_checks_keep_an_unchanged_base_and_the_cached_camera_joints() {
+    fn periodic_checks_keep_an_unchanged_base() {
         let (mut world, [idx, _, child]) = posed_attachment();
         let owner = world.objects.get(idx).unwrap().full_id;
         let mut scene = Scene::new(Default::default(), world.avatar_lib.clone());
         let start = Instant::now();
         let (original, dz) = scene.skeleton_of(&world, owner, idx, start);
-        scene.joint_offset(&world, &owner, "mHead").unwrap();
-        let neutral = scene.skeletons[&owner].neutral_joints.get().unwrap().as_ptr();
         // An appearance update that only changes textures must not
-        // discard the neutral joints or extend the verification deadline.
+        // discard the skeleton or extend the verification deadline.
         world.refresh_bakes(&owner);
         let (again, _) = scene.skeleton_of(&world, owner, idx, start + std::time::Duration::from_secs(1));
         assert!(Arc::ptr_eq(&original, &again));
@@ -9871,7 +9793,6 @@ mod tests {
             assert_eq!(s.at, at);
             assert!(Arc::ptr_eq(&original, &after));
             assert_eq!(offset.to_bits(), dz.to_bits());
-            assert_eq!(s.neutral_joints.get().unwrap().as_ptr(), neutral);
             assert!(!s.members.contains(&child));
             assert!(!scene.skeleton_member_of.contains_key(&child));
         }

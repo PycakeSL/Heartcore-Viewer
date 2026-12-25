@@ -92,11 +92,12 @@ impl App {
     /// `view` back to its template (LLPresetsManager::resetCameraPreset):
     /// shown again at once when it is the view in use.
     pub(super) fn restore_camera_view(&mut self, view: CameraPreset) {
+        let shown = self.settings.camera.shown_view(&self.settings.camera_views) == Some(view);
         if !self.settings.camera_views.restore(view) {
             return;
         }
         log::info!("camera view restored: {view:?}");
-        if self.settings.camera.preset == view {
+        if shown {
             self.switch_camera_view(view);
         } else {
             self.settings.save();

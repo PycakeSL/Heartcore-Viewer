@@ -45,34 +45,37 @@ use glam::Vec3;
 use serde::{Deserialize, Serialize};
 
 #[cfg(test)]
-mod first_person_tests {
+mod loading_tests {
     use super::*;
 
     #[test]
-    fn first_person_options_default_off_and_keep_a_saved_choice() {
-        let migrated: CameraSettings = serde_json::from_str("{}").unwrap();
-        assert!(!migrated.mouselook_follow_eyes);
-        assert_eq!(migrated.third_person_follow_joint, None);
-        assert_eq!(migrated.third_person_follow_intensity, 100);
-        let chosen = CameraSettings {
-            mouselook_follow_eyes: true,
-            third_person_follow_joint: Some(CameraFollowJoint::Head),
-            third_person_follow_intensity: 75,
-            ..migrated
-        };
-        let saved = serde_json::to_string(&chosen).unwrap();
-        let loaded: CameraSettings = serde_json::from_str(&saved).unwrap();
-        assert!(loaded.mouselook_follow_eyes);
-        assert_eq!(loaded.third_person_follow_joint, Some(CameraFollowJoint::Head));
-        assert_eq!(loaded.third_person_follow_intensity, 75);
+    fn eye_following_defaults_off_and_keeps_a_saved_choice() {
+        let mut settings: CameraSettings = serde_json::from_str("{}").unwrap();
+        assert!(!settings.mouselook_follow_eyes);
+        settings.mouselook_follow_eyes = true;
+        let saved = serde_json::to_string(&settings).unwrap();
+        assert!(serde_json::from_str::<CameraSettings>(&saved).unwrap().mouselook_follow_eyes);
+    }
+
+    #[test]
+    fn a_file_with_the_removed_choices_loads_and_keeps_its_offsets() {
+        let old = r#"{"preset":"Custom","camera_offset":[-4.0,0.5,1.0],"fov":1.2,"enable_mouselook":false,
+            "show_avatar_in_mouselook":false,"show_mouselook_instructions":true,
+            "third_person_follow_joint":"Head","third_person_follow_intensity":75}"#;
+        let loaded: CameraSettings = serde_json::from_str(old).unwrap();
+        assert_eq!(loaded.preset, CameraPreset::Rear);
+        assert_eq!((loaded.camera_offset, loaded.fov), ([-4.0, 0.5, 1.0], 1.2));
+        assert_eq!(loaded.shown_view(&SavedViews::default()), None, "moved away from the Rear view");
     }
 }
 
 /// Firestorm camera presets (app_settings/camera/*.xml).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum CameraPreset {
-    /// Rear.xml (SL default).
+    /// Rear.xml (SL default). Also what an older settings file calls
+    /// "Custom": its offsets stay as they were moved.
     #[default]
+    #[serde(alias = "Custom")]
     Rear,
     /// Front.xml: the camera faces the avatar.
     Front,
@@ -80,18 +83,10 @@ pub enum CameraPreset {
     Side,
     /// TPP.xml ("Shoulder View").
     Shoulder,
-    /// Offsets edited by hand.
-    Custom,
 }
 
 impl CameraPreset {
-    pub const ALL: [CameraPreset; 5] = [
-        CameraPreset::Rear,
-        CameraPreset::Front,
-        CameraPreset::Side,
-        CameraPreset::Shoulder,
-        CameraPreset::Custom,
-    ];
+    pub const ALL: [CameraPreset; 4] = [CameraPreset::Rear, CameraPreset::Front, CameraPreset::Side, CameraPreset::Shoulder];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -99,20 +94,18 @@ impl CameraPreset {
             CameraPreset::Front => aurora_i18n::tr!("camera-settings-front-view"),
             CameraPreset::Side => aurora_i18n::tr!("camera-settings-side-view"),
             CameraPreset::Shoulder => aurora_i18n::tr!("camera-settings-shoulder-view"),
-            CameraPreset::Custom => aurora_i18n::tr!("camera-settings-custom"),
         }
     }
 
     /// CameraOffsetRearView, FocusOffsetRearView and CameraOffsetScale of the
     /// preset's template (app_settings/camera/<Name>.xml).
-    pub fn values(self) -> Option<([f32; 3], [f32; 3], f32)> {
-        Some(match self {
+    pub fn values(self) -> ([f32; 3], [f32; 3], f32) {
+        match self {
             CameraPreset::Rear => ([-3.0, 0.0, 0.75], [1.0, 0.0, 1.0], 1.0),
             CameraPreset::Front => ([2.2, 0.0, 0.0], [0.0, 0.0, 0.0], 1.0),
             CameraPreset::Side => ([-1.0, 0.7, 0.5], [1.5, 0.7, 1.0], 1.0),
             CameraPreset::Shoulder => ([-3.0, -0.4, -0.2], [0.9, -0.7, 0.2], 1.1),
-            CameraPreset::Custom => return None,
-        })
+        }
     }
 
     /// The view as the user saved it, else its template: the Legacy Viewer
@@ -120,13 +113,14 @@ impl CameraPreset {
     /// the template until "Save as preset" replaced it
     /// (LLFloaterCamera::switchToPreset, LLPresetsManager::loadPreset and
     /// createDefaultCameraPreset).
-    pub fn view(self, saved: &SavedViews) -> Option<ViewValues> {
-        saved.get(self).or_else(|| {
-            self.values().map(|(camera_offset, focus_offset, offset_scale)| ViewValues {
+    pub fn view(self, saved: &SavedViews) -> ViewValues {
+        saved.get(self).unwrap_or_else(|| {
+            let (camera_offset, focus_offset, offset_scale) = self.values();
+            ViewValues {
                 camera_offset,
                 focus_offset,
                 offset_scale,
-            })
+            }
         })
     }
 
@@ -179,13 +173,12 @@ pub struct SavedViews {
 }
 
 impl SavedViews {
-    fn slot(&mut self, view: CameraPreset) -> Option<&mut Option<ViewValues>> {
+    fn slot(&mut self, view: CameraPreset) -> &mut Option<ViewValues> {
         match view {
-            CameraPreset::Rear => Some(&mut self.rear),
-            CameraPreset::Front => Some(&mut self.front),
-            CameraPreset::Side => Some(&mut self.side),
-            CameraPreset::Shoulder => Some(&mut self.shoulder),
-            CameraPreset::Custom => None,
+            CameraPreset::Rear => &mut self.rear,
+            CameraPreset::Front => &mut self.front,
+            CameraPreset::Side => &mut self.side,
+            CameraPreset::Shoulder => &mut self.shoulder,
         }
     }
 
@@ -195,27 +188,25 @@ impl SavedViews {
             CameraPreset::Front => self.front,
             CameraPreset::Side => self.side,
             CameraPreset::Shoulder => self.shoulder,
-            CameraPreset::Custom => None,
         }
     }
 
-    /// Replace `view` with `values`; false for Custom, which is no view.
-    pub fn set(&mut self, view: CameraPreset, values: ViewValues) -> bool {
-        self.slot(view).map(|slot| *slot = Some(values)).is_some()
+    /// Replace `view` with `values`.
+    pub fn set(&mut self, view: CameraPreset, values: ViewValues) {
+        *self.slot(view) = Some(values);
     }
 
     /// Back to the template (LLPresetsManager::resetCameraPreset); true if
     /// the view had been saved.
     pub fn restore(&mut self, view: CameraPreset) -> bool {
-        self.slot(view).and_then(Option::take).is_some()
+        self.slot(view).take().is_some()
     }
 
     /// Values from an edited file: a broken view goes back to its template.
     pub fn sanitize(&mut self) {
         for view in CameraPreset::ALL {
-            if let Some(slot) = self.slot(view)
-                && slot.is_some_and(|v| !v.is_sound())
-            {
+            let slot = self.slot(view);
+            if slot.is_some_and(|v| !v.is_sound()) {
                 *slot = None;
             }
         }
@@ -233,129 +224,11 @@ impl ViewValues {
     }
 }
 
-/// Skeleton joint available as the anchor for the third-person bone camera.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum CameraFollowJoint {
-    Head,
-    Neck,
-    Chest,
-    Torso,
-    Pelvis,
-    LeftCollar,
-    RightCollar,
-    LeftShoulder,
-    RightShoulder,
-    LeftElbow,
-    RightElbow,
-    LeftWrist,
-    RightWrist,
-    LeftHip,
-    RightHip,
-    LeftKnee,
-    RightKnee,
-    LeftAnkle,
-    RightAnkle,
-    LeftFoot,
-    RightFoot,
-    LeftToe,
-    RightToe,
-}
-
-impl CameraFollowJoint {
-    pub const ALL: [Self; 23] = [
-        Self::Head,
-        Self::Neck,
-        Self::Chest,
-        Self::Torso,
-        Self::Pelvis,
-        Self::LeftCollar,
-        Self::RightCollar,
-        Self::LeftShoulder,
-        Self::RightShoulder,
-        Self::LeftElbow,
-        Self::RightElbow,
-        Self::LeftWrist,
-        Self::RightWrist,
-        Self::LeftHip,
-        Self::RightHip,
-        Self::LeftKnee,
-        Self::RightKnee,
-        Self::LeftAnkle,
-        Self::RightAnkle,
-        Self::LeftFoot,
-        Self::RightFoot,
-        Self::LeftToe,
-        Self::RightToe,
-    ];
-
-    pub const fn rig_name(self) -> &'static str {
-        match self {
-            Self::Head => "mHead",
-            Self::Neck => "mNeck",
-            Self::Chest => "mChest",
-            Self::Torso => "mTorso",
-            Self::Pelvis => "mPelvis",
-            Self::LeftCollar => "mCollarLeft",
-            Self::RightCollar => "mCollarRight",
-            Self::LeftShoulder => "mShoulderLeft",
-            Self::RightShoulder => "mShoulderRight",
-            Self::LeftElbow => "mElbowLeft",
-            Self::RightElbow => "mElbowRight",
-            Self::LeftWrist => "mWristLeft",
-            Self::RightWrist => "mWristRight",
-            Self::LeftHip => "mHipLeft",
-            Self::RightHip => "mHipRight",
-            Self::LeftKnee => "mKneeLeft",
-            Self::RightKnee => "mKneeRight",
-            Self::LeftAnkle => "mAnkleLeft",
-            Self::RightAnkle => "mAnkleRight",
-            Self::LeftFoot => "mFootLeft",
-            Self::RightFoot => "mFootRight",
-            Self::LeftToe => "mToeLeft",
-            Self::RightToe => "mToeRight",
-        }
-    }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Head => aurora_i18n::tr!("ui-options-camera-joint-head"),
-            Self::Neck => aurora_i18n::tr!("ui-options-camera-joint-neck"),
-            Self::Chest => aurora_i18n::tr!("ui-options-camera-joint-chest"),
-            Self::Torso => aurora_i18n::tr!("ui-options-camera-joint-torso"),
-            Self::Pelvis => aurora_i18n::tr!("ui-options-camera-joint-pelvis"),
-            Self::LeftCollar => aurora_i18n::tr!("ui-options-camera-joint-left-collar"),
-            Self::RightCollar => aurora_i18n::tr!("ui-options-camera-joint-right-collar"),
-            Self::LeftShoulder => aurora_i18n::tr!("ui-options-camera-joint-left-shoulder"),
-            Self::RightShoulder => aurora_i18n::tr!("ui-options-camera-joint-right-shoulder"),
-            Self::LeftElbow => aurora_i18n::tr!("ui-options-camera-joint-left-elbow"),
-            Self::RightElbow => aurora_i18n::tr!("ui-options-camera-joint-right-elbow"),
-            Self::LeftWrist => aurora_i18n::tr!("ui-options-camera-joint-left-wrist"),
-            Self::RightWrist => aurora_i18n::tr!("ui-options-camera-joint-right-wrist"),
-            Self::LeftHip => aurora_i18n::tr!("ui-options-camera-joint-left-hip"),
-            Self::RightHip => aurora_i18n::tr!("ui-options-camera-joint-right-hip"),
-            Self::LeftKnee => aurora_i18n::tr!("ui-options-camera-joint-left-knee"),
-            Self::RightKnee => aurora_i18n::tr!("ui-options-camera-joint-right-knee"),
-            Self::LeftAnkle => aurora_i18n::tr!("ui-options-camera-joint-left-ankle"),
-            Self::RightAnkle => aurora_i18n::tr!("ui-options-camera-joint-right-ankle"),
-            Self::LeftFoot => aurora_i18n::tr!("ui-options-camera-joint-left-foot"),
-            Self::RightFoot => aurora_i18n::tr!("ui-options-camera-joint-right-foot"),
-            Self::LeftToe => aurora_i18n::tr!("ui-options-camera-joint-left-toe"),
-            Self::RightToe => aurora_i18n::tr!("ui-options-camera-joint-right-toe"),
-        }
-    }
-
-    pub fn choices() -> [(Option<Self>, &'static str); 24] {
-        let mut choices: [(Option<Self>, &'static str); 24] = [(None, aurora_i18n::tr!("common-disabled")); 24];
-        for (choice, joint) in choices[1..].iter_mut().zip(Self::ALL) {
-            *choice = (Some(joint), joint.label());
-        }
-        choices
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CameraSettings {
+    /// The view chosen last; the Ctrl and Shift wheel and a saved position
+    /// move the offsets away from it (`shown_view`).
     pub preset: CameraPreset,
     /// CameraOffsetRearView: camera offset from the avatar (x forward, y left, z up).
     pub camera_offset: [f32; 3],
@@ -392,10 +265,6 @@ pub struct CameraSettings {
     pub track_focus_object: bool,
     /// Optional animated eye position; mouse aim never follows head rotation.
     pub mouselook_follow_eyes: bool,
-    /// Move the third-person avatar camera and focus with this animated joint.
-    pub third_person_follow_joint: Option<CameraFollowJoint>,
-    /// Strength of the selected joint's translation, in percent (100 = full).
-    pub third_person_follow_intensity: u16,
     /// FSScrollWheelExitsMouselook.
     pub wheel_exits_mouselook: bool,
     /// The angle of the right-button zoom in mouselook, remembered from one
@@ -420,7 +289,7 @@ pub struct CameraSettings {
 
 impl Default for CameraSettings {
     fn default() -> Self {
-        let (camera_offset, focus_offset, offset_scale) = CameraPreset::Rear.values().unwrap_or_default();
+        let (camera_offset, focus_offset, offset_scale) = CameraPreset::Rear.values();
         CameraSettings {
             preset: CameraPreset::Rear,
             camera_offset,
@@ -448,8 +317,6 @@ impl Default for CameraSettings {
             hover_affects_camera: false,
             track_focus_object: true,
             mouselook_follow_eyes: false,
-            third_person_follow_joint: None,
-            third_person_follow_intensity: 100,
             wheel_exits_mouselook: true,
             // no zoom until the wheel is turned once while the button is held
             mouselook_zoom_fov: None,
@@ -463,8 +330,7 @@ impl Default for CameraSettings {
 }
 
 /// A camera preset saved by name (LLFloaterSaveCameraPreset): the camera
-/// and its focus where they are, in the avatar's frame, used again as a
-/// custom view.
+/// and its focus where they are, in the avatar's frame.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CameraShot {
     pub name: String,
@@ -488,7 +354,6 @@ pub fn zoom_lens(fov: f32, factor: Option<f32>, aspect: f32, limits: Option<(f32
 impl CameraSettings {
     /// The view of `shot` (Firestorm loads the preset's offsets).
     pub fn apply_shot(&mut self, shot: &CameraShot) {
-        self.preset = CameraPreset::Custom;
         self.camera_offset = shot.camera_offset;
         self.focus_offset = shot.focus_offset;
         // the saved offset is where the camera was: at its own distance
@@ -516,14 +381,21 @@ impl CameraSettings {
     }
 
     /// Switch to `preset`: its offsets as the user saved them, else its
-    /// template (`CameraPreset::view`); Custom keeps the offsets.
+    /// template (`CameraPreset::view`).
     pub fn apply_view(&mut self, preset: CameraPreset, saved: &SavedViews) {
+        let v = preset.view(saved);
         self.preset = preset;
-        if let Some(v) = preset.view(saved) {
-            self.camera_offset = v.camera_offset;
-            self.focus_offset = v.focus_offset;
-            self.offset_scale = v.offset_scale;
-        }
+        self.camera_offset = v.camera_offset;
+        self.focus_offset = v.focus_offset;
+        self.offset_scale = v.offset_scale;
+    }
+
+    /// The view the camera shows: the one chosen, unless the wheel or a
+    /// saved position moved its offsets since. The distance is apart: it is
+    /// a setting of its own in Preferences.
+    pub fn shown_view(&self, saved: &SavedViews) -> Option<CameraPreset> {
+        let v = self.preset.view(saved);
+        (self.camera_offset == v.camera_offset && self.focus_offset == v.focus_offset).then_some(self.preset)
     }
 
     /// The Controls window's reset (#4725, #5221): the Rear view, as the
@@ -543,17 +415,18 @@ impl CameraSettings {
 
     /// The camera where it is becomes `view` (LLFloaterSaveCameraPreset::
     /// onBtnSave over "Front View"): the offsets of the camera as it is,
-    /// at its own distance, which the view shows from now on. False for
-    /// Custom.
+    /// at its own distance, which the view shows from now on. False when
+    /// that place is none (`ViewValues::is_sound`).
     pub fn save_view(&mut self, view: CameraPreset, camera_offset: [f32; 3], focus_offset: [f32; 3], saved: &mut SavedViews) -> bool {
         let values = ViewValues {
             camera_offset,
             focus_offset,
             offset_scale: 1.0,
         };
-        if !values.is_sound() || !saved.set(view, values) {
+        if !values.is_sound() {
             return false;
         }
+        saved.set(view, values);
         self.apply_view(view, saved);
         true
     }
@@ -599,7 +472,7 @@ mod saved_view_tests {
 
         // elsewhere, then back to the Front view
         camera.apply_view(CameraPreset::Rear, &saved);
-        assert_eq!(camera.camera_offset, CameraPreset::Rear.values().unwrap().0);
+        assert_eq!(camera.camera_offset, CameraPreset::Rear.values().0);
         camera.apply_view(CameraPreset::Front, &saved);
         assert_eq!((camera.camera_offset, camera.focus_offset), (cam, focus));
 
@@ -616,7 +489,7 @@ mod saved_view_tests {
         assert!(loaded.restore(CameraPreset::Front));
         assert!(!loaded.restore(CameraPreset::Front));
         fresh.apply_view(CameraPreset::Front, &loaded);
-        let (t_cam, t_focus, t_scale) = CameraPreset::Front.values().unwrap();
+        let (t_cam, t_focus, t_scale) = CameraPreset::Front.values();
         assert_eq!(
             (fresh.camera_offset, fresh.focus_offset, fresh.offset_scale),
             (t_cam, t_focus, t_scale)
@@ -625,10 +498,9 @@ mod saved_view_tests {
     }
 
     #[test]
-    fn custom_and_broken_views_are_never_kept() {
+    fn broken_views_are_never_kept() {
         let mut camera = CameraSettings::default();
         let mut saved = SavedViews::default();
-        assert!(!camera.save_view(CameraPreset::Custom, [1.0, 0.0, 0.0], [0.0; 3], &mut saved));
         assert!(!camera.save_view(CameraPreset::Side, [f32::NAN, 0.0, 0.0], [0.0; 3], &mut saved));
         assert!(!camera.save_view(CameraPreset::Side, [0.0; 3], [0.0; 3], &mut saved));
         assert_eq!(saved, SavedViews::default());
@@ -650,10 +522,9 @@ mod saved_view_tests {
         assert_eq!(CameraPreset::from_preset_name(" rear view "), Some(CameraPreset::Rear));
         assert_eq!(CameraPreset::from_preset_name("TPP View"), Some(CameraPreset::Shoulder));
         assert_eq!(CameraPreset::from_preset_name(CameraPreset::Side.label()), Some(CameraPreset::Side));
-        // the templates' own names and the custom presets are not views
+        // the templates' own names and the saved positions are not views
         assert_eq!(CameraPreset::from_preset_name("Front"), None);
         assert_eq!(CameraPreset::from_preset_name("My front"), None);
-        assert_eq!(CameraPreset::from_preset_name(CameraPreset::Custom.label()), None);
     }
 }
 
@@ -681,8 +552,6 @@ mod reset_view_tests {
             reset_on_teleport: false,
             smoothing: 40.0,
             dynamic_strength: 0.0,
-            third_person_follow_joint: Some(CameraFollowJoint::Head),
-            third_person_follow_intensity: 60,
             ..Default::default()
         };
         let mut reset = chosen.clone();
@@ -707,7 +576,6 @@ mod reset_view_tests {
         };
         assert_eq!(reset, kept);
         assert!(reset.disable_constraints && reset.ignore_sim_constraints);
-        assert_eq!(reset.third_person_follow_joint, Some(CameraFollowJoint::Head));
         // the same settings as the Rear button
         let mut rear_button = chosen.clone();
         rear_button.apply_view(CameraPreset::Rear, &SavedViews::default());

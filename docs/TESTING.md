@@ -618,7 +618,7 @@ rate.
 | `AURORA_DEMO_SNAPSHOT_EVERY=<frames>` | The saved photo taken again every so many frames |
 | `AURORA_DEMO_SNAPSHOT_TILE=<px>` | Largest side drawn in one pass: forces the tiles |
 | `AURORA_DEMO_FREEZE_WORLD=1\|teleport` | With `AURORA_DEMO_SNAPSHOT=open-frozen`: a prop derezzed and particles started while the world is frozen; `teleport`: then a teleport, which thaws it |
-| `AURORA_DEMO_CONTROLS=camera\|roll\|movement\|compact\|compact-move\|compact-close\|compact-move-back\|movement-compact\|views\|position\|free\|free-compact` | The Controls window open on a tab, the Legacy Viewer's two windows, a view saved and given back, the camera position window, or driving the photo window's free camera |
+| `AURORA_DEMO_CONTROLS=camera\|roll\|movement\|compact\|compact-move\|compact-close\|compact-move-back\|movement-compact\|views\|free\|free-compact` | The Controls window open on a tab, the Legacy Viewer's two windows, a view saved and given back, or driving the photo window's free camera |
 
 `AURORA_DEMO_RENDER_TEXTURE`: with demo mode and `AURORA_CAPTURE`, the capture
 frame draws the full world into a caller-owned GPU texture instead of acquiring
@@ -811,11 +811,7 @@ capture at 700). `views` saves a view (#2755): the camera turned away at 610
 and saved as the Front view at 620, as the view's right click does, the Rear
 view at 640 and the Front view again at 660; the log gives the camera when
 saved and at 700, at the same place. The view is kept in the demo profile's
-settings: a second run starts with it. `position` also opens the camera
-position window of the Position button (#4587) at 600; at 640 the camera
-offset's Z rises by 0.5 m, as five Ctrl + wheel clicks do: the window's Z field
-follows at once and the preset becomes Custom. The log gives the offset at 600
-and 640. `free` opens the photo window with its "Free camera" switch on: the
+settings: a second run starts with it. `free` opens the photo window with its "Free camera" switch on: the
 Controls window opens by itself on its camera tab, which drives the free camera
 (the "Free camera / The avatar stays put" banner with Back and its key, the
 move and look joysticks with up / down and their keys between them, the speed
@@ -836,7 +832,7 @@ when unfocused") is ignored during a screenshot.
 | Variable | Effect |
 |---|---|
 | `AURORA_DEMO_CAM="yaw,pitch,dist"` | Places the camera around the avatar |
-| `AURORA_DEMO_CAMERA=<scenario>` | Camera scenario, including `head-follow`, `pelvis-follow` and `hand-follow` |
+| `AURORA_DEMO_CAMERA=<scenario>` | Camera scenario (listed at the top of `camera/demo.rs`) |
 | `AURORA_DEMO_CROSSHAIR=dot\|cross\|circle\|legacy\|off\|image:<file>` | The mouselook crosshair in that shape for the session |
 | `AURORA_DEMO_MOUSELOOK_COMBAT=1` | Mouselook combat aids and target markers on for the session |
 | `AURORA_DEMO_HOVER_HEIGHT=<scenario>` | Manual/automatic avatar grounding and camera toggle |

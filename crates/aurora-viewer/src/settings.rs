@@ -5886,26 +5886,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(path.parent().expect("settings directory"));
     }
 
-    #[test]
-    fn camera_follow_body_part_off_survives_saving_and_loading_settings() {
-        // #5166: Head chosen, saved, then Disabled again: the next start
-        // must read Disabled.
-        let path = scratch_settings_file();
-        let mut settings = Settings::default();
-        settings.camera.third_person_follow_joint = Some(crate::camera::CameraFollowJoint::Head);
-        settings.save_to(&path);
-        let mut loaded = Settings::load_from(&path);
-        assert_eq!(
-            loaded.camera.third_person_follow_joint,
-            Some(crate::camera::CameraFollowJoint::Head)
-        );
-        loaded.camera.third_person_follow_joint = None;
-        loaded.save_to(&path);
-        let reopened = Settings::load_from(&path);
-        assert_eq!(reopened.camera.third_person_follow_joint, None, "{}", read_back(&path)["camera"]);
-        let _ = std::fs::remove_dir_all(path.parent().expect("settings directory"));
-    }
-
     fn read_back(path: &Path) -> serde_json::Value {
         serde_json::from_slice(&std::fs::read(path).expect("saved settings")).expect("saved JSON")
     }

@@ -992,7 +992,6 @@ pub struct App {
     avatar_mark_last: Option<crate::world::avatar_marks::Rgb>,
     /// Debug Settings (Advanced.ShowDebugSettings).
     debug_settings_ui: ui::debug_settings::DebugSettingsUi,
-    camera_position_ui: ui::camera_position::CameraPositionUi,
     debug_settings_demo_done: bool,
     /// Phototools (the toolbar's `phototools`).
     phototools_ui: ui::phototools::PhototoolsUi,
@@ -2386,7 +2385,6 @@ impl App {
             avatar_mark_ui: None,
             avatar_mark_last: None,
             debug_settings_ui: Default::default(),
-            camera_position_ui: Default::default(),
             debug_settings_demo_done: false,
             phototools_ui: Default::default(),
             phototools_demo_done: false,
@@ -5370,51 +5368,6 @@ impl App {
     /// AURORA_DEMO_CAMERA: scripted camera input (camera/demo.rs).
     fn demo_camera_steps(&mut self, spec: &str) {
         use crate::camera::demo::Step;
-        let demo_joint = match spec {
-            "head-follow" => Some(crate::camera::CameraFollowJoint::Head),
-            "pelvis-follow" => Some(crate::camera::CameraFollowJoint::Pelvis),
-            "hand-follow" => Some(crate::camera::CameraFollowJoint::LeftWrist),
-            _ => None,
-        };
-        if let Some(joint) = demo_joint {
-            // Set the scenario's initial choice once. Reapplying it each
-            // frame made the Preferences picker impossible to change.
-            if self.frame_count == 1 {
-                self.settings.camera.third_person_follow_joint = Some(joint);
-            }
-            if self.frame_count == 540 {
-                if let Some(joint_rest) = self
-                    .world
-                    .avatar_lib
-                    .rig
-                    .names
-                    .get(joint.rig_name())
-                    .and_then(|&i| self.world.avatar_lib.rig.local_pos.get(i))
-                    .copied()
-                {
-                    let id = uuid::Uuid::from_u128(0x1015_eeef);
-                    let axis = if joint == crate::camera::CameraFollowJoint::LeftWrist {
-                        Vec3::X
-                    } else {
-                        Vec3::Z
-                    };
-                    self.scene.anims.insert(
-                        id,
-                        Arc::new(crate::scene::anim::BoundAnim::bind(
-                            crate::demo::third_person_joint_animation(joint.rig_name(), joint_rest, axis),
-                            &self.world.avatar_lib.rig,
-                        )),
-                    );
-                    self.world.apply(NetEvent::AvatarAnimations {
-                        avatar: self.world.agent_id,
-                        anims: vec![(id, 1)],
-                        sources: Vec::new(),
-                    });
-                } else {
-                    log::warn!("demo camera follow: rig has no {} rest position", joint.rig_name());
-                }
-            }
-        }
         if spec.ends_with("-body") {
             self.settings.camera.mouselook_follow_eyes = spec.contains("-eyes-on");
             if self.frame_count == 500 {
@@ -6383,9 +6336,7 @@ impl App {
                     None => self.scene.interaction_at(&self.world, p, now, self.build.open),
                 };
                 let object = idx.and_then(|i| crate::camera::pick_focus_object(&self.world, i, now));
-                let joint = self.own_follow_joint();
-                self.camera
-                    .alt_focus_posed(p, object, ray, joint, &mut self.world.agent, &self.settings.camera);
+                self.camera.alt_focus(p, object, ray, &mut self.world.agent, &self.settings.camera);
                 self.camera.begin_drag(false);
                 self.mouse_mode = MouseMode::FocusOrbit;
                 self.hold_focus_cursor();
@@ -6403,8 +6354,7 @@ impl App {
             let object = own_idx.and_then(|i| crate::camera::pick_focus_object(&self.world, i, now));
             if s.click_avatar_keeps_camera {
                 if self.world.rlva.camera_value("setcam_unlock").is_none() {
-                    let joint = self.own_follow_joint();
-                    self.camera.focus_own_surface(p, object, joint, s);
+                    self.camera.focus_own_surface(p, object, s);
                 }
             } else {
                 self.camera.alt_focus(p, object, ray, &mut self.world.agent, s);
@@ -8926,14 +8876,6 @@ impl App {
         used
     }
 
-    /// The movement from its rest of the body part the camera follows, as
-    /// last posed: a point picked on our drawn body already holds it, for the
-    /// camera to take back out.
-    fn own_follow_joint(&self) -> Option<Vec3> {
-        let joint = self.settings.camera.third_person_follow_joint?;
-        self.scene.joint_offset(&self.world, &self.world.agent_id, joint.rig_name())
-    }
-
     /// Focus tool press (LLToolCamera): focus on the clicked point, then
     /// the drag zooms, orbits or pans as the tool's radio or Ctrl / Shift say.
     fn focus_tool_down(&mut self) -> bool {
@@ -8950,9 +8892,7 @@ impl App {
                 None => self.scene.pick_at(&self.world, p, now),
             };
             let object = idx.and_then(|i| crate::camera::pick_focus_object(&self.world, i, now));
-            let joint = self.own_follow_joint();
-            self.camera
-                .alt_focus_posed(p, object, ray, joint, &mut self.world.agent, &self.settings.camera);
+            self.camera.alt_focus(p, object, ray, &mut self.world.agent, &self.settings.camera);
         }
         self.camera.begin_drag(false);
         self.mouse_mode = MouseMode::FocusOrbit;
@@ -11601,15 +11541,11 @@ impl App {
                     .map(|_| self.settings.build.follow_edit_object),
                 eye_offset: None,
                 eye_midpoint: None,
-                follow_joint_offset: None,
                 head_offset: self.scene.head_offset(&self.world, &self.world.agent_id),
                 draw_distance: self.settings.draw_distance,
                 region_width: self.world.main().map_or(256.0, |r| r.heightmap.size_x as f32),
             };
-            if frame.edit_tracking.is_some()
-                || self.camera.needs_animated_eyes(&self.world.agent, &camera_settings)
-                || self.camera.needs_animated_joint(&camera_settings)
-            {
+            if frame.edit_tracking.is_some() || self.camera.needs_animated_eyes(&self.world.agent, &camera_settings) {
                 // Evaluate the focused edit selection after the local drag,
                 // and first-person eyes after this frame's animation.
                 late_camera_frame = Some(frame);
@@ -12106,12 +12042,7 @@ impl App {
                 let camera_settings = late_camera_settings.unwrap_or_else(|| self.settings.camera.clone());
                 frame.eye_offset = self.scene.eyes_offset(&self.world, &self.world.agent_id);
                 frame.eye_midpoint = self.scene.eyes_midpoint_offset(&self.world, &self.world.agent_id);
-                frame.follow_joint_offset = camera_settings
-                    .third_person_follow_joint
-                    .and_then(|joint| self.scene.joint_offset(&self.world, &self.world.agent_id, joint.rig_name()));
-                if self.camera.needs_animated_eyes(&self.world.agent, &camera_settings)
-                    || self.camera.needs_animated_joint(&camera_settings)
-                {
+                if self.camera.needs_animated_eyes(&self.world.agent, &camera_settings) {
                     frame.now = now;
                 }
                 self.camera.update(&mut self.world, &camera_settings, &frame);
@@ -15386,7 +15317,7 @@ impl App {
                         crate::camera::pick_focus_object(&self.world, idx, now),
                     )
                 {
-                    self.camera.focus_own_surface(face, Some(object), None, &self.settings.camera);
+                    self.camera.focus_own_surface(face, Some(object), &self.settings.camera);
                 }
             }
             if value.ends_with(",side")
@@ -19066,7 +18997,7 @@ impl App {
                         // lowers the rate (app/power_saving.rs)
                         self.options_ui.power_limit.map(|held| held.fps),
                     ),
-                    camera_preset: self.settings.camera.preset,
+                    camera_preset: self.settings.camera.shown_view(&self.settings.camera_views),
                     interface_hidden: self.interface.hidden,
                     interface_keys: self.interface_keys(),
                     edit_particles: self.particle_editor_target().is_some(),
@@ -20979,7 +20910,6 @@ impl App {
                 ui::remote_object::show(&ctx, &p, &self.world, &mut self.remote_object);
                 self.photo_ui(&ctx, &p, renderer);
                 self.controls_window(&ctx, &p);
-                self.camera_position_window(&ctx, &p);
                 self.movelock_window(&ctx, &p);
                 self.follow_window(&ctx, &p);
                 self.report_abuse_ui(&ctx, &p);

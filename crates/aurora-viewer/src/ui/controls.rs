@@ -64,8 +64,6 @@ const BUTTON_H: f32 = 26.0;
 const ICON_BUTTON_W: f32 = 20.0;
 /// Room between the body's rows.
 const BODY_GAP: f32 = 8.0;
-/// The camera position window's button.
-const POSITION_ICON: &str = "adjustments-horizontal-filled";
 /// A key list's row (`caps_rows`).
 const KEY_ROW_H: f32 = 16.0;
 
@@ -143,19 +141,19 @@ pub struct ControlsUi {
 /// The name being typed for a new camera position (the Legacy Viewer's
 /// LLFloaterSaveCameraPreset, inline).
 #[derive(Default)]
-pub(crate) struct ShotNaming {
-    pub(crate) open: bool,
+struct ShotNaming {
+    open: bool,
     /// Give the field the keyboard once, on its next frame. A request on
     /// every frame interrupts the input method each time (egui's
     /// `Memory::request_focus`, which egui-winit turns into
     /// `set_ime_allowed` off then on): a Japanese name could not be
     /// composed and the IME stalled the viewer (#3889).
     focus: bool,
-    pub(crate) name: String,
+    name: String,
 }
 
 impl ShotNaming {
-    pub(crate) fn start(&mut self) {
+    fn start(&mut self) {
         self.open = true;
         self.focus = true;
     }
@@ -167,7 +165,8 @@ pub struct View<'a> {
     pub zoom: f32,
     /// Camera roll in radians.
     pub roll: f32,
-    pub preset: CameraPreset,
+    /// The view the camera shows (`CameraSettings::shown_view`).
+    pub preset: Option<CameraPreset>,
     pub shots: &'a [CameraShot],
     /// The views the user saved over their templates.
     pub views: &'a SavedViews,
@@ -228,8 +227,6 @@ pub enum ControlAction {
     SaveView(CameraPreset),
     /// The view back to its template.
     RestoreView(CameraPreset),
-    /// "Position...": the camera position window (`ui::camera_position`).
-    Position,
 }
 
 #[derive(Default)]
@@ -261,8 +258,9 @@ fn controls_width(ctx: &egui::Context, view: &View) -> f32 {
     .map(|label| regular(label, 12.5))
     .fold(0.0_f32, f32::max)
         + 46.0
-        // the Position and save squares
-        + 2.0 * (button_height + ROW_GAP);
+        // the save square
+        + button_height
+        + ROW_GAP;
     let tabs = 2.0 * tab_min_width(ctx, view.free.is_some()) + ROW_GAP;
     (WIDTH).max(tabs + 24.0).max(shot + 24.0)
 }
@@ -286,9 +284,8 @@ fn tab_min_width(ctx: &egui::Context, free: bool) -> f32 {
         .fold(0.0_f32, f32::max)
 }
 
-/// A button's height at the interface's text size (also the camera
-/// position window's).
-pub(crate) fn control_height(ui: &egui::Ui) -> f32 {
+/// A button's height at the interface's text size.
+fn control_height(ui: &egui::Ui) -> f32 {
     (ui.painter()
         .layout_no_wrap("Ag".into(), widgets::control_font(ui, 12.5), egui::Color32::PLACEHOLDER)
         .size()
@@ -483,7 +480,7 @@ impl ControlsUi {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = ROW_GAP;
                 for &(preset, icon) in row {
-                    let chip = view_chip(ui, p, icon, short_view(preset), view.preset == preset, chip_width);
+                    let chip = view_chip(ui, p, icon, short_view(preset), view.preset == Some(preset), chip_width);
                     view_menu(&chip, p, view, preset, out);
                     if chip.on_hover_text(view_tip(preset)).clicked() {
                         out.actions.push(ControlAction::Preset(preset));
@@ -542,8 +539,8 @@ impl ControlsUi {
         self.shots(ui, p, view, out, &grid);
     }
 
-    /// The saved camera positions (Firestorm's camera presets): a field,
-    /// the Position button, and the save button under the reset.
+    /// The saved camera positions (Firestorm's camera presets): a field
+    /// and the save button under the reset.
     fn shots(&mut self, ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output, grid: &ButtonGrid) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = ROW_GAP;
@@ -558,18 +555,16 @@ impl ControlsUi {
             } else {
                 aurora_i18n::tr!("controls-shots")
             };
-            let height = control_height(ui);
-            let field_width = grid.field - height - ROW_GAP;
             let field = widgets::action_button(
                 ui,
                 p,
                 "bookmark-filled",
                 text,
                 widgets::ActionKind::Flat,
-                Vec2::new(field_width, height),
+                Vec2::new(grid.field, control_height(ui)),
             );
             egui::Popup::menu(&field).show(|ui| {
-                ui.set_min_width(field_width);
+                ui.set_min_width(grid.field);
                 for (i, shot) in view.shots.iter().enumerate() {
                     ui.horizontal(|ui| {
                         // the row takes the menu's width less the delete
@@ -589,10 +584,6 @@ impl ControlsUi {
                     });
                 }
             });
-            // camera_position_btn of floater_camera.xml ("Position...")
-            if square_button(ui, p, POSITION_ICON, aurora_i18n::tr!("controls-position-tip")) {
-                out.actions.push(ControlAction::Position);
-            }
             if square_button(ui, p, "device-floppy-filled", aurora_i18n::tr!("controls-shot-save-tip")) {
                 self.naming.start();
             }
@@ -1381,9 +1372,8 @@ fn classic_movement(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Outpu
 /// keyboard once as it opens, like the dialog's line editor; a click
 /// elsewhere then keeps it.
 ///
-/// Gives the name typed when it is saved (also the camera position
-/// window's).
-pub(crate) fn name_row(ui: &mut egui::Ui, p: &Palette, naming: &mut ShotNaming, width: f32) -> Option<String> {
+/// Gives the name typed when it is saved.
+fn name_row(ui: &mut egui::Ui, p: &Palette, naming: &mut ShotNaming, width: f32) -> Option<String> {
     let edit = ui.add_sized(
         Vec2::new(width, control_height(ui)),
         egui::TextEdit::singleline(&mut naming.name).hint_text(aurora_i18n::tr!("controls-shot-name")),
@@ -2037,7 +2027,7 @@ mod tests {
         let view = View {
             zoom: 0.5,
             roll: 0.0,
-            preset: CameraPreset::Rear,
+            preset: Some(CameraPreset::Rear),
             shots: &[],
             views: &SavedViews::default(),
             flying: false,
@@ -2416,7 +2406,7 @@ mod tests {
             let view = View {
                 zoom: 0.5,
                 roll: 0.3,
-                preset: CameraPreset::Rear,
+                preset: Some(CameraPreset::Rear),
                 shots: &[],
                 views: &SavedViews::default(),
                 flying: false,
@@ -2535,7 +2525,7 @@ mod tests {
         let view = View {
             zoom: 0.5,
             roll: 0.0,
-            preset: CameraPreset::Rear,
+            preset: Some(CameraPreset::Rear),
             shots: &[],
             views: &views,
             flying: false,
@@ -2683,7 +2673,7 @@ mod tests {
             let view = View {
                 zoom: 0.5,
                 roll: 0.0,
-                preset: CameraPreset::Rear,
+                preset: Some(CameraPreset::Rear),
                 shots: &[],
                 views: &self.views,
                 flying: false,
@@ -2904,7 +2894,7 @@ mod tests {
             let view = View {
                 zoom: 0.5,
                 roll: 0.0,
-                preset: CameraPreset::Rear,
+                preset: Some(CameraPreset::Rear),
                 shots: &[],
                 views: &views,
                 flying: false,
@@ -3124,7 +3114,7 @@ mod tests {
             let view = View {
                 zoom: 0.5,
                 roll: 0.0,
-                preset: CameraPreset::Rear,
+                preset: Some(CameraPreset::Rear),
                 shots: &shots,
                 views: &SavedViews::default(),
                 flying: false,
@@ -3213,7 +3203,7 @@ mod tests {
         let view = |flying: bool, run_locked: bool, fly_locked: bool| View {
             zoom: 0.5,
             roll: 0.0,
-            preset: CameraPreset::Rear,
+            preset: Some(CameraPreset::Rear),
             shots: &[],
             views: &views,
             flying,

@@ -576,7 +576,6 @@ pub(super) fn window_icon(id: &str) -> &'static str {
         "photo" | "photo_classic" => "camera-filled",
         "controls" | "camera_controls" | "camera_controls_small" => "video-filled",
         "movement_controls" => "walk",
-        "camera_position" => "adjustments-horizontal-filled",
         "display_name" => "id-filled",
         "object_purchase" => "shopping-cart-filled",
         "object_payment" | "buy_currency" | "pay" | "pay_classic" => "coin-filled",

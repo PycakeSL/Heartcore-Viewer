@@ -264,19 +264,10 @@ fn double_click_teleport_toggled(current: DoubleClick) -> DoubleClick {
     }
 }
 
-/// The offsets back to the rear view's defaults. The preset becomes the
-/// rear view unless the distance was changed too.
+/// The offsets back to the rear view's defaults; the distance stays.
 fn reset_rear_offsets(s: &mut crate::camera::CameraSettings) {
-    let Some((camera, focus, scale)) = CameraPreset::Rear.values() else {
-        return;
-    };
-    s.camera_offset = camera;
-    s.focus_offset = focus;
-    s.preset = if (s.offset_scale - scale).abs() < 1e-4 {
-        CameraPreset::Rear
-    } else {
-        CameraPreset::Custom
-    };
+    (s.camera_offset, s.focus_offset, _) = CameraPreset::Rear.values();
+    s.preset = CameraPreset::Rear;
 }
 
 #[cfg(test)]
@@ -290,15 +281,14 @@ mod tests {
         let mut s = CameraSettings::default();
         s.camera_offset[2] += 0.5;
         s.focus_offset[2] -= 0.3;
-        s.preset = CameraPreset::Custom;
         reset_rear_offsets(&mut s);
-        let (camera, focus, _) = CameraPreset::Rear.values().expect("rear");
+        let (camera, focus, _) = CameraPreset::Rear.values();
         assert_eq!((s.camera_offset, s.focus_offset, s.preset), (camera, focus, CameraPreset::Rear));
-        // a distance changed by hand stays, and so the preset stays custom
+        // a distance changed by hand stays
         s.offset_scale = 1.4;
         s.preset = CameraPreset::Front;
         reset_rear_offsets(&mut s);
-        assert_eq!(s.preset, CameraPreset::Custom);
+        assert_eq!((s.preset, s.offset_scale), (CameraPreset::Rear, 1.4));
         assert_eq!(s.camera_offset, camera);
     }
 

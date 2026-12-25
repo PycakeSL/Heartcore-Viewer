@@ -63,9 +63,7 @@ mod settings;
 
 pub use focus::FocusObject;
 pub use free::FreeCamera;
-pub use settings::{
-    CameraFollowJoint, CameraPreset, CameraSettings, CameraShot, DEFAULT_FOV, FOV_RANGE, SMOOTHING_RANGE, SavedViews, zoom_lens,
-};
+pub use settings::{CameraPreset, CameraSettings, CameraShot, DEFAULT_FOV, FOV_RANGE, SMOOTHING_RANGE, SavedViews, zoom_lens};
 
 /// Reference for a rolled view, shared with AgentUpdate.
 /// At a vertical pole the world Z axis cannot define an up direction.
@@ -320,8 +318,6 @@ pub struct FrameInput {
     /// root: the standing mouselook eye with "Attach the camera between the
     /// eyes" on (Aurora's own option, which the Legacy Viewer does not have).
     pub eye_midpoint: Option<Vec3>,
-    /// Selected skeleton joint's displacement from rest, after pose evaluation.
-    pub follow_joint_offset: Option<Vec3>,
     /// The head joint as last posed, relative to the rendered avatar root:
     /// where RLVa measures the camera's distance to the avatar from.
     pub head_offset: Option<Vec3>,
@@ -445,11 +441,6 @@ pub struct Camera {
     focus_object: Option<Uuid>,
     focus_geom: Option<FocusObject>,
     focus_object_offset: Vec3,
-    /// The focus left the avatar by unlocking the avatar shot in place (a
-    /// pan, an orbit or a zoom by keys or the Controls window), not by
-    /// picking another point: the body-part camera keeps following there.
-    /// Cleared as soon as the focus is set anywhere else.
-    joint_follow_unlocked: bool,
     /// mCameraFocusOffsetTarget / mCameraFocusOffset: camera minus focus.
     focus_offset_target: Vec3,
     focus_offset: Vec3,
@@ -554,7 +545,6 @@ impl Default for Camera {
             focus_on_avatar: true,
             focus_target: Vec3::ZERO,
             focus_object: None,
-            joint_follow_unlocked: false,
             focus_geom: None,
             focus_object_offset: Vec3::ZERO,
             // CameraOffsetBuild
@@ -617,15 +607,6 @@ impl Default for Camera {
     }
 }
 
-/// The most an animated joint's movement may carry the body-part camera,
-/// before the intensity: animations move a joint well under this, so a
-/// larger offset is a reference mismatch, and the camera must not fly off.
-const FOLLOW_JOINT_MAX_OFFSET: f32 = 2.0;
-
-fn follow_joint_intensity_scale(percent: u16) -> f32 {
-    f32::from(percent.min(500)) / 100.0
-}
-
 impl Camera {
     /// The camera follows the avatar (LLAgentCamera::getFocusOnAvatar).
     pub fn focus_on_avatar(&self) -> bool {
@@ -653,16 +634,6 @@ impl Camera {
 
     pub fn needs_animated_eyes(&self, agent: &AgentState, s: &CameraSettings) -> bool {
         self.mouselook() && (agent.is_sitting() || s.mouselook_follow_eyes)
-    }
-
-    /// Body-part tracking needs the current skeleton pose before computing
-    /// the shot. It follows the avatar shot, the avatar itself picked as the
-    /// focus, and that shot reframed in place; a point picked on land, water
-    /// or another object stays still.
-    pub fn needs_animated_joint(&self, s: &CameraSettings) -> bool {
-        self.third_person()
-            && s.third_person_follow_joint.is_some()
-            && (self.focus_on_avatar || self.joint_follow_unlocked || (!self.own.is_nil() && self.focus_object == Some(self.own)))
     }
 
     pub fn forward(&self) -> Vec3 {
@@ -1031,14 +1002,12 @@ impl Camera {
             let own = (!self.own.is_nil()).then_some(self.own);
             self.focus_on_avatar = false;
             self.set_focus_global(Some(focus), own, None, s);
-            self.joint_follow_unlocked = true;
         }
         self.focus_on_avatar = on;
     }
 
     /// LLAgentCamera::setFocusGlobal. `None` = our head.
     fn set_focus_global(&mut self, focus: Option<Vec3>, object: Option<Uuid>, geom: Option<FocusObject>, s: &CameraSettings) {
-        self.joint_follow_unlocked = false;
         self.focus_object = object;
         self.focus_geom = geom;
         match focus {
@@ -1074,7 +1043,6 @@ impl Camera {
         if d2 > 0.0001 {
             self.start_animation(s);
         }
-        self.joint_follow_unlocked = false;
         self.focus_object = object.map(|o| o.0);
         self.focus_geom = object.map(|o| o.1);
         self.focus_target = focus;
@@ -1132,43 +1100,13 @@ impl Camera {
         self.set_focus_global(Some(focus), object.map(|o| o.0), object.map(|o| o.1), s);
     }
 
-    /// Alt+click or the Focus tool on the drawn world: `alt_focus`, then,
-    /// when the focus is our own avatar, the "Follow body part" joint's
-    /// movement taken back out of the point. A point picked on our posed
-    /// body or on what we wear already holds that movement, and the shot
-    /// adds it again every frame: a ground sit, which lowers the head and
-    /// pelvis far below their rest, aimed well under the click (#5780).
-    pub fn alt_focus_posed(
-        &mut self,
-        point: Vec3,
-        object: Option<(Uuid, FocusObject)>,
-        ray: (Vec3, Vec3),
-        joint: Option<Vec3>,
-        agent: &mut AgentState,
-        s: &CameraSettings,
-    ) {
-        self.alt_focus(point, object, ray, agent, s);
-        self.take_back_own_joint(s, joint);
-    }
-
-    /// A point picked on our posed body holds the followed joint's movement,
-    /// which the shot adds every frame: keep it there once, not twice.
-    fn take_back_own_joint(&mut self, s: &CameraSettings, joint: Option<Vec3>) {
-        if !self.own.is_nil() && self.focus_object == Some(self.own) {
-            self.focus_target -= self.third_person_joint_delta(s, joint);
-            self.update_focus_offset();
-        }
-    }
-
     /// Aim the displayed shot at the posed body surface the user clicked.
-    /// Express the eye relative to that point before applying optical zoom,
-    /// and account for the joint motion already present in the surface pick.
-    pub fn focus_own_surface(&mut self, point: Vec3, object: Option<(Uuid, FocusObject)>, joint: Option<Vec3>, s: &CameraSettings) {
+    /// Express the eye relative to that point before applying optical zoom.
+    pub fn focus_own_surface(&mut self, point: Vec3, object: Option<(Uuid, FocusObject)>, s: &CameraSettings) {
         self.focus_on_avatar = false;
         self.fov_zoom = self.current_fov_zoom;
         let virtual_eye = point + (self.position - point) / (1.0 + self.fov_zoom);
         self.set_camera_pos_and_focus(virtual_eye, point, object, s);
-        self.take_back_own_joint(s, joint);
     }
 
     /// unlockView, then setCameraPosAndFocusGlobal, as cmdline_apply_camera
@@ -1812,12 +1750,10 @@ impl Camera {
             }
             if shift {
                 s.focus_offset[2] += 0.1 * clicks;
-                s.preset = CameraPreset::Custom;
                 return true;
             }
             if ctrl {
                 s.camera_offset[2] += 0.1 * clicks;
-                s.preset = CameraPreset::Custom;
                 return true;
             }
             let initial = self.initial_distance(s);
@@ -2151,7 +2087,7 @@ impl Camera {
         let avatar = world.rlva.camera_distance_limits("setcam_avdistmin", "setcam_avdistmax");
         let origin = world.rlva.camera_distance_limits("setcam_origindistmin", "setcam_origindistmax");
         let avatar_locked = avatar.is_some_and(|(min, max)| min == max);
-        let (head, view) = (self.posed_head(f), self.view_base(s, f) + self.view_offset(&world.agent, s));
+        let (head, view) = (self.posed_head(f), self.view_base() + self.view_offset(&world.agent, s));
         self.rlva_references = (head, view);
         if let Some((min, max)) = origin.filter(|_| !avatar_locked) {
             self.clamp_rlva_distance(view, min, max, false);
@@ -2211,9 +2147,9 @@ impl Camera {
 
     /// What the avatar's own view is measured from: the avatar's root and
     /// mThirdPersonHeadOffset (none when seated).
-    fn view_base(&self, s: &CameraSettings, f: &FrameInput) -> Vec3 {
+    fn view_base(&self) -> Vec3 {
         let head_offset = if self.avatar.seat.is_some() { Vec3::ZERO } else { Vec3::Z };
-        self.avatar.root + head_offset + self.third_person_joint_delta(s, f.follow_joint_offset)
+        self.avatar.root + head_offset
     }
 
     /// From there to the camera of the avatar's own view, before the
@@ -2539,9 +2475,7 @@ impl Camera {
                 }
                 None => self.third_person_camera(agent, s, f),
             },
-            CameraMode::ThirdPerson | CameraMode::Follow => {
-                self.focus_target + self.focus_offset + self.third_person_joint_delta(s, f.follow_joint_offset)
-            }
+            CameraMode::ThirdPerson | CameraMode::Follow => self.focus_target + self.focus_offset,
         };
         // The sphere around the avatar keeps a following camera (and
         // mouselook) inside the draw distance, as
@@ -2581,7 +2515,7 @@ impl Camera {
     fn third_person_camera(&mut self, agent: &AgentState, s: &CameraSettings, f: &FrameInput) -> Vec3 {
         let dt = self.dt;
         let frame = self.frame_rotation(agent);
-        let base = self.view_base(s, f);
+        let base = self.view_base();
         let offset = self.view_offset(agent, s);
         let dir = offset.normalize_or_zero();
         let mut distance = offset.length();
@@ -2638,22 +2572,6 @@ impl Camera {
         camera - self.lag
     }
 
-    /// Keep camera and focus offsets unchanged while translating the shot with
-    /// the selected joint's movement from its neutral position.
-    fn third_person_joint_delta(&self, s: &CameraSettings, joint: Option<Vec3>) -> Vec3 {
-        if !self.needs_animated_joint(s) {
-            return Vec3::ZERO;
-        }
-        joint
-            .filter(|offset| offset.is_finite())
-            .map(|offset| {
-                self.avatar.render_rotation
-                    * offset.clamp_length_max(FOLLOW_JOINT_MAX_OFFSET)
-                    * follow_joint_intensity_scale(s.third_person_follow_intensity)
-            })
-            .unwrap_or(Vec3::ZERO)
-    }
-
     /// The mouselook view direction. LLAgentCamera::calcFocusPositionTargetGlobal
     /// (indra/newview/llagentcamera.cpp, originally LGPL 2.1): seated, the
     /// agent frame is the seat's, turned by the seat's render rotation unless
@@ -2681,16 +2599,10 @@ impl Camera {
             // Keep the mouse's aim even if terrain or range constraints
             // move the eye away from its requested position.
             CameraMode::Mouselook => camera_target + self.mouselook_aim(agent),
-            CameraMode::ThirdPerson | CameraMode::Follow if !self.focus_on_avatar => {
-                self.focus_target + self.third_person_joint_delta(s, f.follow_joint_offset)
-            }
+            CameraMode::ThirdPerson | CameraMode::Follow if !self.focus_on_avatar => self.focus_target,
             CameraMode::ThirdPerson | CameraMode::Follow => match self.sit_camera_point(world, f.now, false) {
                 Some(p) => p,
-                None => {
-                    self.avatar.position
-                        + self.frame_rotation(agent) * self.focus_initial(s)
-                        + self.third_person_joint_delta(s, f.follow_joint_offset)
-                }
+                None => self.avatar.position + self.frame_rotation(agent) * self.focus_initial(s),
             },
         }
     }
@@ -3047,24 +2959,6 @@ mod tests {
     }
 
     #[test]
-    fn third_person_joint_intensity_scales_and_caps_translation() {
-        assert_eq!(follow_joint_intensity_scale(0), 0.0);
-        assert_eq!(follow_joint_intensity_scale(50), 0.5);
-        assert_eq!(follow_joint_intensity_scale(100), 1.0);
-        assert_eq!(follow_joint_intensity_scale(200), 2.0);
-        assert_eq!(follow_joint_intensity_scale(500), 5.0);
-        assert_eq!(follow_joint_intensity_scale(u16::MAX), 5.0);
-    }
-
-    #[test]
-    fn follow_joint_choices_exist_in_the_avatar_rig() {
-        let rig = crate::scene::avatar::AvatarLibrary::load().rig;
-        for joint in CameraFollowJoint::ALL {
-            assert!(rig.names.contains_key(joint.rig_name()), "missing {}", joint.rig_name());
-        }
-    }
-
-    #[test]
     fn a_photo_frames_exactly_the_clear_part_of_the_window() {
         let cam = Camera::default();
         let window = 16.0 / 9.0;
@@ -3198,143 +3092,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn third_person_joint_tracking_moves_the_camera_and_focus_together() {
-        let mut world = world_at(Vec3::new(128.0, 128.0, 25.0));
-        let mut camera = Camera::default();
-        let mut settings = CameraSettings {
-            third_person_follow_joint: Some(CameraFollowJoint::Head),
-            smoothing: 0.0,
-            ..Default::default()
-        };
-        let mut input = frame(1.0 / 60.0);
-        input.follow_joint_offset = Some(Vec3::ZERO);
-        camera.update(&mut world, &settings, &input);
-        let before_position = camera.position;
-        let before_target = camera.target;
-        let before_forward = camera.forward();
-
-        input.follow_joint_offset = Some(Vec3::new(0.0, 0.0, 0.25));
-        camera.update(&mut world, &settings, &input);
-        assert!(camera.position.abs_diff_eq(before_position + Vec3::Z * 0.25, 1e-4));
-        assert!(camera.target.abs_diff_eq(before_target + Vec3::Z * 0.25, 1e-4));
-        assert!(camera.forward().abs_diff_eq(before_forward, 1e-5));
-
-        settings.third_person_follow_joint = None;
-        let tracked_position = camera.position;
-        camera.update(&mut world, &settings, &input);
-        assert!(
-            camera.position.z < tracked_position.z,
-            "disabling tracking returns to the standard anchor"
-        );
-    }
-
-    #[test]
-    fn third_person_joint_tracking_survives_controls_reframing() {
-        let mut world = world_at(Vec3::new(128.0, 128.0, 25.0));
-        world.agent_id = uuid::Uuid::from_u128(0x1015);
-        let mut camera = Camera::default();
-        let settings = CameraSettings {
-            third_person_follow_joint: Some(CameraFollowJoint::Head),
-            smoothing: 0.0,
-            ..Default::default()
-        };
-        let mut input = frame(1.0 / 60.0);
-        input.follow_joint_offset = Some(Vec3::ZERO);
-        camera.update(&mut world, &settings, &input);
-
-        // The Controls window uses these same keys. They unlock the view from
-        // the avatar so a hand-placed shot can be panned and kept.
-        camera.apply_keys(
-            CameraKeys {
-                pan_right: 1.0,
-                ..Default::default()
-            },
-            true,
-            &mut world.agent,
-            &settings,
-            input.dt,
-        );
-        assert!(camera.needs_animated_joint(&settings));
-
-        let camera_before = camera.calc_camera_target(&world, &settings, &input);
-        let focus_before = camera.calc_focus_target(&world, &settings, &input, camera_before);
-        input.follow_joint_offset = Some(Vec3::new(0.0, 0.0, 0.25));
-        let camera_after = camera.calc_camera_target(&world, &settings, &input);
-        let focus_after = camera.calc_focus_target(&world, &settings, &input, camera_after);
-        assert!(camera_after.abs_diff_eq(camera_before + Vec3::Z * 0.25, 1e-4));
-        assert!(focus_after.abs_diff_eq(focus_before + Vec3::Z * 0.25, 1e-4));
-        assert!((camera_after.distance(focus_after) - camera_before.distance(focus_before)).abs() < 1e-4);
-    }
-
-    #[test]
-    fn third_person_joint_tracking_stops_on_a_point_picked_on_land() {
-        let mut world = world_at(Vec3::new(128.0, 128.0, 25.0));
-        world.agent_id = uuid::Uuid::from_u128(0x1015);
-        let mut camera = Camera::default();
-        let settings = CameraSettings {
-            third_person_follow_joint: Some(CameraFollowJoint::Head),
-            smoothing: 0.0,
-            ..Default::default()
-        };
-        let mut input = frame(1.0 / 60.0);
-        input.follow_joint_offset = Some(Vec3::ZERO);
-        camera.update(&mut world, &settings, &input);
-        assert!(camera.needs_animated_joint(&settings));
-
-        // Alt+click on the ground 30 m away: the orbit centre is land.
-        let ground = Vec3::new(158.0, 128.0, 20.0);
-        let ray = (camera.position, (ground - camera.position).normalize());
-        camera.alt_focus(ground, None, ray, &mut world.agent, &settings);
-        assert!(
-            !camera.needs_animated_joint(&settings),
-            "a land focus must not shake with the avatar"
-        );
-        let camera_before = camera.calc_camera_target(&world, &settings, &input);
-        let focus_before = camera.calc_focus_target(&world, &settings, &input, camera_before);
-        input.follow_joint_offset = Some(Vec3::new(0.0, 0.0, 0.25));
-        let camera_after = camera.calc_camera_target(&world, &settings, &input);
-        let focus_after = camera.calc_focus_target(&world, &settings, &input, camera_after);
-        assert!(camera_after.abs_diff_eq(camera_before, 1e-5));
-        assert!(focus_after.abs_diff_eq(focus_before, 1e-5));
-
-        // A pan from there is still a land shot.
-        camera.apply_keys(
-            CameraKeys {
-                pan_right: 1.0,
-                ..Default::default()
-            },
-            true,
-            &mut world.agent,
-            &settings,
-            input.dt,
-        );
-        assert!(!camera.needs_animated_joint(&settings));
-    }
-
-    #[test]
-    fn a_far_joint_offset_cannot_throw_the_camera_away() {
-        // The grid report on #2307: a reference mismatch of -10.7 m at 285%
-        // dropped the camera about 30 m. The applied movement is capped.
-        let settings = CameraSettings {
-            third_person_follow_joint: Some(CameraFollowJoint::Head),
-            third_person_follow_intensity: 285,
-            smoothing: 0.0,
-            ..Default::default()
-        };
-        let mut world = world_at(Vec3::new(128.0, 128.0, 25.0));
-        let mut camera = Camera::default();
-        let mut input = frame(1.0 / 60.0);
-        input.follow_joint_offset = Some(Vec3::ZERO);
-        camera.update(&mut world, &settings, &input);
-        input.follow_joint_offset = Some(Vec3::new(0.1, 0.4, -10.68));
-        let delta = camera.third_person_joint_delta(&settings, input.follow_joint_offset);
-        assert!(delta.length() <= FOLLOW_JOINT_MAX_OFFSET * 2.85 + 1e-4, "{delta}");
-        input.follow_joint_offset = Some(Vec3::Z * 0.2);
-        let small = camera.third_person_joint_delta(&settings, input.follow_joint_offset);
-        assert!(small.abs_diff_eq(Vec3::Z * 0.2 * 2.85, 1e-4), "a real movement is not capped");
-    }
-
     fn world_at(pos: Vec3) -> World {
         let mut w = World::new(std::sync::Arc::new(AvatarLibrary::load()));
         w.agent.position = pos;
@@ -3350,7 +3107,6 @@ mod tests {
             edit_tracking: None,
             eye_offset: None,
             eye_midpoint: None,
-            follow_joint_offset: None,
             head_offset: None,
             draw_distance: 128.0,
             region_width: REGION_WIDTH,
@@ -3781,7 +3537,6 @@ mod tests {
     /// A preset from the side of the avatar.
     fn side_preset() -> CameraSettings {
         CameraSettings {
-            preset: CameraPreset::Custom,
             camera_offset: [1.0, 3.0, 0.5],
             focus_offset: [0.0, 0.0, 0.4],
             offset_scale: 1.0,
@@ -4123,7 +3878,7 @@ mod tests {
         assert!((origin - cam.position.distance(rlva_view_origin(&cam, &w, &s))).abs() < 1e-4);
     }
     fn rlva_view_origin(cam: &Camera, w: &World, s: &CameraSettings) -> Vec3 {
-        cam.view_base(s, &frame(0.0)) + cam.view_offset(&w.agent, s)
+        cam.view_base() + cam.view_offset(&w.agent, s)
     }
 
     /// Alt camera on a point `distance` m ahead, then the RLVa `command`.
@@ -5583,7 +5338,8 @@ mod tests {
         assert!((s.camera_offset[2] - 0.95).abs() < 1e-5);
         assert!(cam.scroll(-1.0, false, true, &mut agent, &mut s));
         assert!((s.focus_offset[2] - 0.9).abs() < 1e-5);
-        assert_eq!(s.preset, CameraPreset::Custom);
+        assert_eq!(s.shown_view(&SavedViews::default()), None);
+        assert_eq!(s.preset, CameraPreset::Rear, "the view it started from");
     }
 
     #[test]
@@ -6448,70 +6204,15 @@ mod tests {
     }
 
     #[test]
-    fn alt_click_on_a_ground_sitting_body_followed_by_a_joint_aims_at_the_click() {
-        // #5780: a ground sit lowers the followed joint far below its rest.
-        // The picked surface already holds that drop: it must not be added
-        // a second time, neither on the click nor on the frames after it.
-        for joint in [CameraFollowJoint::Head, CameraFollowJoint::Pelvis] {
-            let mut world = hover_world(false);
-            world.agent.ground_sit = true;
-            let settings = CameraSettings {
-                third_person_follow_joint: Some(joint),
-                smoothing: 0.0,
-                ..Default::default()
-            };
-            let mut camera = Camera::default();
-            let mut input = frame(1.0 / 60.0);
-            input.follow_joint_offset = Some(Vec3::new(0.15, 0.0, -0.6));
-            camera.update(&mut world, &settings, &input);
-            let idx = world.objects.index_of_uuid(&world.agent_id).unwrap();
-            let object = pick_focus_object(&world, idx, input.now).unwrap();
-            assert!(object.1.avatar);
-            let hit = camera.avatar.render_root + camera.avatar.render_rotation * Vec3::new(0.1, 0.05, 0.2);
-            let ray = (camera.position, (hit - camera.position).normalize_or(Vec3::X));
-            camera.alt_focus_posed(hit, Some(object), ray, input.follow_joint_offset, &mut world.agent, &settings);
-            assert_eq!(camera.focus_object_id(), Some(world.agent_id));
-            for _ in 0..240 {
-                camera.update(&mut world, &settings, &input);
-            }
-            assert!(
-                camera.target.abs_diff_eq(hit, 1e-3),
-                "{joint:?}: aimed at {} instead of the click {hit}",
-                camera.target
-            );
-        }
-        // A click on the land keeps its point whatever the joint does.
-        let mut world = hover_world(false);
-        let settings = CameraSettings {
-            third_person_follow_joint: Some(CameraFollowJoint::Head),
-            smoothing: 0.0,
-            ..Default::default()
-        };
-        let mut camera = Camera::default();
-        let mut input = frame(1.0 / 60.0);
-        input.follow_joint_offset = Some(Vec3::new(0.15, 0.0, -0.6));
-        camera.update(&mut world, &settings, &input);
-        let ground = camera.avatar.position + Vec3::new(3.0, 1.0, -1.0);
-        let ray = (camera.position, (ground - camera.position).normalize_or(Vec3::X));
-        camera.alt_focus_posed(ground, None, ray, input.follow_joint_offset, &mut world.agent, &settings);
-        for _ in 0..240 {
-            camera.update(&mut world, &settings, &input);
-        }
-        assert!(camera.target.abs_diff_eq(ground, 1e-3), "land focus moved to {}", camera.target);
-    }
-
-    #[test]
     fn keep_camera_click_preserves_the_rendered_eye_and_posed_hit() {
         for seated in [false, true] {
             let mut world = hover_world(seated);
             let settings = CameraSettings {
-                third_person_follow_joint: Some(CameraFollowJoint::Head),
                 smoothing: 0.0,
                 ..Default::default()
             };
             let mut camera = Camera::default();
-            let mut input = frame(1.0 / 60.0);
-            input.follow_joint_offset = Some(Vec3::new(0.12, -0.2, 0.35));
+            let input = frame(1.0 / 60.0);
             camera.update(&mut world, &settings, &input);
             let idx = world.objects.index_of_uuid(&world.agent_id).unwrap();
             let object = pick_focus_object(&world, idx, input.now).unwrap();
@@ -6523,7 +6224,7 @@ mod tests {
             camera.virtual_position = camera.target + (eye - camera.target) / 1.5;
             let lens = camera.zoomed_fov(&settings, input.aspect);
             let hit = camera.target + camera.avatar.render_rotation * Vec3::new(0.03, 0.18, 0.22);
-            camera.focus_own_surface(hit, Some(object), input.follow_joint_offset, &settings);
+            camera.focus_own_surface(hit, Some(object), &settings);
             for _ in 0..120 {
                 camera.update(&mut world, &settings, &input);
                 assert!(
@@ -6532,10 +6233,7 @@ mod tests {
                 );
                 assert!((camera.fov_y - lens).abs() < 1e-5);
             }
-            assert!(
-                camera.target.abs_diff_eq(hit, 1e-3),
-                "the posed surface received the joint offset twice"
-            );
+            assert!(camera.target.abs_diff_eq(hit, 1e-3), "the camera does not aim at the touched spot");
             let heading = world.agent.yaw;
             camera.begin_drag(false);
             camera.avatar_keep_orbit_drag(150.0, 0.0, 1280.0, 1.0, &mut world.agent);

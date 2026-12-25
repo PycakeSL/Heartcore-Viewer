@@ -14,16 +14,12 @@
 
 //! Preferences › Camera: the Legacy Viewer's "Move & View › View" and
 //! "Mouselook" camera settings (panel_preferences_move.xml), the camera
-//! presets and the phototools offsets. The page's reset also brings the
+//! presets. The page's reset also brings the
 //! live view back behind the avatar (`OptionsResult::reset_camera`).
 
 use super::super::COMBO_W;
 use super::super::cx::{Custom, Cx, Nothing, field, fields};
 use crate::camera::{CameraPreset, DEFAULT_FOV, FOV_RANGE, SMOOTHING_RANGE};
-
-// The offsets' fields are the camera position window's
-// (`ui::camera_position`), which keeps a value set past their range.
-use crate::ui::camera_position::{mark_custom as custom, offset_fields as offset};
 
 pub fn page(cx: &mut Cx, tab: usize) {
     use aurora_i18n::tr;
@@ -37,40 +33,23 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     tr!("ui-options-camera-firestorm-views-camera-presets"),
                     &fields!(camera.preset, camera.camera_offset, camera.focus_offset),
                     |ui, s| {
-                        let c = &mut s.camera;
-                        let mut ch = false;
-                        let mut preset = c.preset;
+                        let mut chosen = None;
                         egui::ComboBox::from_id_salt(ui.scope_id().with("camera_preset"))
                             .width(COMBO_W)
-                            .selected_text(preset.label())
+                            .selected_text(s.camera.preset.label())
                             .show_ui(ui, |ui| {
                                 for v in CameraPreset::ALL {
-                                    ch |= ui.selectable_value(&mut preset, v, v.label()).changed();
+                                    // the one shown too: its offsets again
+                                    if ui.selectable_label(s.camera.preset == v, v.label()).clicked() {
+                                        chosen = Some(v);
+                                    }
                                 }
                             });
-                        if ch {
+                        if let Some(preset) = chosen {
                             // the view as the user saved it (Controls window)
                             s.camera.apply_view(preset, &s.camera_views);
                         }
-                        ch
-                    },
-                );
-                cx.wide().row(
-                    tr!("ui-options-camera-camera-position"),
-                    tr!("ui-options-camera-offset-from-the-avatar-in-meters-x-forward-y"),
-                    &field!(camera.camera_offset),
-                    |ui, s| {
-                        let ch = offset(ui, &mut s.camera.camera_offset);
-                        custom(ch, &mut s.camera)
-                    },
-                );
-                cx.wide().row(
-                    tr!("ui-options-camera-focus-point"),
-                    tr!("ui-options-camera-focus-point-relative-to-the-avatar-shift-wheel-moves"),
-                    &field!(camera.focus_offset),
-                    |ui, s| {
-                        let ch = offset(ui, &mut s.camera.focus_offset);
-                        custom(ch, &mut s.camera)
+                        chosen.is_some()
                     },
                 );
                 let p = cx.p;
@@ -89,7 +68,7 @@ pub fn page(cx: &mut Cx, tab: usize) {
                         )
                         .clicked();
                         if reset {
-                            crate::ui::camera_position::reset_angles(s);
+                            s.camera.apply_view(s.camera.preset, &s.camera_views);
                         }
                         reset
                     },
@@ -203,24 +182,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     tr!("ui-options-camera-avatar-hover-height-also-moves-the-camera"),
                     &field!(camera.hover_affects_camera),
                 );
-                cx.combo(
-                    tr!("ui-options-camera-follow-joint"),
-                    tr!("ui-options-camera-follow-joint-tip"),
-                    &field!(camera.third_person_follow_joint),
-                    &crate::camera::CameraFollowJoint::choices(),
-                );
-                // The intensity sits behind the body part's cog, greyed while
-                // following is Disabled, like the other fine-tuning rows.
-                let off = cx.s.camera.third_person_follow_joint.is_none();
-                cx.subs(off, |cx| {
-                    cx.slider(
-                        tr!("ui-options-camera-follow-intensity"),
-                        tr!("ui-options-camera-follow-intensity-tip"),
-                        &field!(camera.third_person_follow_intensity),
-                        0..=500,
-                        "%",
-                    );
-                });
                 cx.toggle(
                     tr!("ui-options-camera-no-mouse-wheel-zoom"),
                     tr!("ui-options-camera-the-mouse-wheel-does-not-move-the-camera-closer"),

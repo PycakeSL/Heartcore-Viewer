@@ -201,7 +201,6 @@ ui-options-keywords-on-hint = Colours the messages that hold one of your words a
 
 ui-options-keywords-color = Change the message colour
 
-ui-options-camera-offset-from-the-avatar-in-meters-x-forward-y = Set the offset from the avatar, in metres: X forward, Y left, Z up (Ctrl+wheel raises the camera).
 
 common-favorites = Favourites
 
@@ -289,7 +288,6 @@ ui-appearance-gallery-remove-from-favorites = Remove from favourites
 
 controls-orbit-tip = Orbit around the focus: press and pull. Click the centre to return.
 
-camera-position-hint = In metres from the avatar: X forward, Y left, Z up. Ctrl+wheel raises the camera, Shift+wheel the focus point.
 
 build-ui-texture-repeats-meter = Repeats / metre
 
