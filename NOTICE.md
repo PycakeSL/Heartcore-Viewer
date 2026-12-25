@@ -67,9 +67,6 @@ the Second Life viewer sources (originally LGPL 2.1).
 The `character/bake/` subdirectory contains the same sources' TGA skin,
 clothing and visibility masks, used by the local wearable preview (see
 "Second Life viewer artwork" below for these images and the avatar meshes).
-The Maya plug-in's ZIP bundles the same `avatar_skeleton.xml`, as does the
-Blender extension, which retains its
-provenance in `blender/aurora_live/SKELETON-NOTICE.txt`.
 
 The settings table `docs/legacy-settings.csv` lists the settings of
 Firestorm's `indra/newview/app_settings/settings.xml` and quotes, in its

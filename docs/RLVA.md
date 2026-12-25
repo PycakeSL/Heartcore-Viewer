@@ -464,7 +464,7 @@ logs in.
 
 What a run does:
 
-- **Inventory**: it creates the folder `#RLV/~AuroraSelfTest` (and `#RLV`
+- **Inventory**: it creates the folder `#RLV/~HeartcoreSelfTest` (and `#RLV`
   when the avatar has none) with six copies of a Library object and one
   link. It never renames, moves, trashes or deletes anything, its own items
   included: a later run finds them again by name, place and owner.
@@ -486,7 +486,7 @@ What a run does:
   mini-map, the world map and the build window close while their rule is
   set. A refused attempt says nothing in the chat; the log names it.
 - **Phase 2** (the box): it rezzes up to two 0.5 m prims named
-  `~AuroraSelfTest seat` within 3 m in front of the avatar, sits the avatar
+  `~HeartcoreSelfTest seat` within 3 m in front of the avatar, sits the avatar
   on one, takes off and lands once, then deletes its own prims (to the
   Trash). The avatar ends where the simulator stands it up, beside the
   seat: `@standtp` is held over the sit and released before the avatar

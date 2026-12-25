@@ -270,7 +270,7 @@ mod tests {
 
     fn log() -> &'static Log {
         static LOG: std::sync::OnceLock<Log> = std::sync::OnceLock::new();
-        LOG.get_or_init(|| Log::Own(PathBuf::from("C:/logs/aurora.log")))
+        LOG.get_or_init(|| Log::Own(PathBuf::from("C:/logs/heartcore.log")))
     }
 
     fn rtx() -> &'static [Present] {
@@ -293,7 +293,7 @@ mod tests {
             "{one}"
         );
         assert!(!one.contains("amd.com") && !one.contains("intel.com"), "only its maker's: {one}");
-        assert!(one.contains(error) && one.contains("aurora.log"), "{one}");
+        assert!(one.contains(error) && one.contains("heartcore.log"), "{one}");
         // a laptop with two: both, each site once
         let mut two = rtx().to_vec();
         two.push(Present {
@@ -364,7 +364,7 @@ mod tests {
 
     #[test]
     fn the_log_named_is_the_one_opened() {
-        let own = || PathBuf::from("C:/logs/aurora.log");
+        let own = || PathBuf::from("C:/logs/heartcore.log");
         let copy = || PathBuf::from("C:/logs/crashes/sessions/1/session.log");
         assert_eq!(Log::of(Some(own()), Some(copy())), Log::Own(own()));
         assert_eq!(Log::of(Some(own()), None), Log::Own(own()));
@@ -376,20 +376,20 @@ mod tests {
 
     #[test]
     fn a_box_without_a_log_names_no_file() {
-        let own = Log::Own(PathBuf::from("C:/logs/aurora.log"));
+        let own = Log::Own(PathBuf::from("C:/logs/heartcore.log"));
         let copy = Log::Session(PathBuf::from("C:/logs/crashes/sessions/1/session.log"));
         let unwritten = aurora_i18n::tr!("app-graphics-start-no-log").to_string();
         for windows in [true, false] {
             for failure in every_failure() {
                 let with_own = text(&failure, windows, &own).1;
-                assert!(with_own.ends_with("aurora.log"), "{with_own}");
+                assert!(with_own.ends_with("heartcore.log"), "{with_own}");
                 // the copy, said to be one, in place of the log
                 let with_copy = text(&failure, windows, &copy).1;
                 assert!(with_copy.ends_with("session.log"), "{with_copy}");
-                assert!(!with_copy.contains("aurora.log"), "{with_copy}");
+                assert!(!with_copy.contains("heartcore.log"), "{with_copy}");
                 assert_ne!(
                     with_copy.replace("session.log", ""),
-                    with_own.replace("aurora.log", ""),
+                    with_own.replace("heartcore.log", ""),
                     "not worded as the log: {with_copy}"
                 );
                 // neither: no file named, the box says so
@@ -430,7 +430,7 @@ mod tests {
         let (title, body) = text(&Failure::Other("Vulkan lists no graphics card"), true, log());
         assert!(!title.is_empty());
         assert!(body.contains("Vulkan lists no graphics card"));
-        assert!(body.contains("aurora.log"));
+        assert!(body.contains("heartcore.log"));
         assert!(body.contains("AMD"));
         assert!(body.contains("NVIDIA"));
         // one paragraph per advice, not a single line
@@ -445,7 +445,7 @@ mod tests {
         // hold for one
         assert_ne!(body, text(&Failure::Other(error), true, log()).1);
         assert!(!body.contains(error), "its own text, not the error's: {body}");
-        assert!(body.contains("aurora.log"));
+        assert!(body.contains("heartcore.log"));
         assert!(!body.contains("NVIDIA"), "no driver advice: {body}");
         // one paragraph per advice, not a single line
         assert!(body.lines().count() >= 5);
@@ -465,7 +465,7 @@ mod tests {
         assert!(windows.contains("Intel(R) HD Graphics 5500"), "{windows}");
         assert!(windows.contains(&aurora_i18n::tr!("app-gpu-software-lacks-descriptor-indexing").to_string()));
         assert!(windows.contains("intel.com"), "the maker's driver: {windows}");
-        assert!(windows.contains("aurora.log"));
+        assert!(windows.contains("heartcore.log"));
         // not the generic advice, nor the raw English error
         assert_ne!(windows, text(&Failure::Other("x"), true, log()).1);
         assert!(!windows.contains("device request failed"), "{windows}");
@@ -486,7 +486,7 @@ mod tests {
         assert_ne!(beside, windows);
         assert_eq!(beside, lacks(Driver::Dozen, false));
         assert!(beside.contains("Intel(R) HD Graphics 5500") && beside.contains("Dozen"), "{beside}");
-        assert!(beside.contains("intel.com") && beside.contains("aurora.log"), "{beside}");
+        assert!(beside.contains("intel.com") && beside.contains("heartcore.log"), "{beside}");
     }
 
     #[test]

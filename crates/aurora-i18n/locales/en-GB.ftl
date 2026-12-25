@@ -494,7 +494,7 @@ wearable-param-715 = Nail polish colour
 about-tab-licences = Licences
 
 about-licence-title = Heartcore Viewer’s licence
-about-credits-authors-intro = Aurora Viewer ports the code of the Second Life viewer, Firestorm and Alchemy. Those who wrote or changed the code it follows, as its licences credit them:
+about-credits-authors-intro = Heartcore Viewer holds code ported from the Second Life viewer, Firestorm and Alchemy. Those who wrote or changed that code, as its licences credit them (the Licences tab has the details):
 
 particle-editor-start-color = Start colour
 

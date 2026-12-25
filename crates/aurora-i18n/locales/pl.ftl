@@ -752,7 +752,7 @@ notecard-markdown-demo =
 
     > Osadzone przedmioty pozostają częścią notki.
 
-    { "[" }Aurora Viewer](https://aurora-viewer.org)
+    { "[" }Second Life](https://secondlife.com)
 
     ```text
     Zwykły blok kodu
@@ -2635,7 +2635,7 @@ dev-toolbox-copied = Skopiowano
 rlva-selftest-title = Autotest RLVa
 rlva-selftest-confirm-title = Uruchomić autotest RLVa?
 rlva-selftest-confirm-intro = To narzędzie deweloperskie sprawdza RLVa na własnym awatarze, w świecie, do którego zalogowano. Zalecany jest awatar testowy.
-rlva-selftest-confirm-inventory = Tworzy folder #RLV/~AuroraSelfTest (oraz #RLV, jeśli go nie ma), a w nim sześć kopii obiektu z Biblioteki i jeden link. Niczego w szafie nie przemianowuje, nie przenosi ani nie usuwa.
+rlva-selftest-confirm-inventory = Tworzy folder #RLV/~HeartcoreSelfTest (oraz #RLV, jeśli go nie ma), a w nim sześć kopii obiektu z Biblioteki i jeden link. Niczego w szafie nie przemianowuje, nie przenosi ani nie usuwa.
 rlva-selftest-confirm-wear = Zakłada swoje obiekty na punkty Tylna prawa stopa, Tylna lewa stopa i Koniec ogona, a w dwóch z nich zapisuje mały skrypt przekaźnika. To, co jest noszone na tych trzech punktach, może zostać zdjęte.
 rlva-selftest-confirm-rules = Wydaje polecenia RLVa tylko przez te obiekty, na prywatnym kanale, i próbuje wykonać ograniczone akcje. Bez zaznaczenia pola poniżej nie porusza awatarem, nie siada, nie teleportuje, nie rezzuje ani nie edytuje niczego w świecie. Nigdy nie pisze na czacie, nie wysyła wiadomości ani nie płaci.
 rlva-selftest-confirm-end = Na koniec, także po błędzie lub po Zatrzymaj, znosi wszystkie ograniczenia i zdejmuje swoje obiekty. Folder zostaje na następne uruchomienie.
@@ -3251,7 +3251,7 @@ build-ui-floaters-intersections-up-to-meters = Przecięcia do (metrów)
 media-plugins-missing = Niezainstalowane
 media-plugins-not-downloaded = Nie pobrano (ok. { $size } MB z GitHub)
 media-plugins-download = Pobierz
-media-plugins-downloading = Pobieranie wtyczek multimedialnych przeglądarki Aurora: { $received } / { $total } MB
+media-plugins-downloading = Pobieranie wtyczek multimedialnych przeglądarki Heartcore: { $received } / { $total } MB
 media-plugins-installing = Instalowanie wtyczek multimedialnych…
 media-plugins-error-network = Pobieranie nie powiodło się: sprawdź połączenie. Heartcore spróbuje ponownie sama.
 media-plugins-error-integrity = Pobrany plik nie zgadza się z oczekiwanym i nie został zainstalowany. Heartcore spróbuje ponownie sama.
@@ -3260,7 +3260,7 @@ media-plugins-error-unsupported = Ta wersja przeglądarki Heartcore nie ma wtycz
 media-plugins-retry = Ponów
 media-plugins-page-waiting = Pobieranie wtyczek multimedialnych: { $percent }%
 media-plugins-page-failed = Nie udało się jeszcze pobrać wtyczek multimedialnych (Ustawienia › Dźwięk i głos › Media)
-media-plugins-page-offer = Strony WWW i media wymagają obsługi WWW i mediów przeglądarki Aurora (ok. { $size } MB).
+media-plugins-page-offer = Strony WWW i media wymagają obsługi WWW i mediów przeglądarki Heartcore (ok. { $size } MB).
 media-plugins-consent-title = Pobrać obsługę WWW i mediów?
 media-plugins-consent-later = Nie teraz
 media-plugins-consent-later-hint = Można ją pobrać później w Ustawienia › Dźwięk i głos › Media albo tam, gdzie miałaby się pojawić strona WWW lub media.
@@ -6200,7 +6200,7 @@ ui-worldmap-event-count = { $count ->
 world-mod-accepted = przyjmuje
 ui-land-mod-aug = sie
 ui-options-no-sound = brak dźwięku
-ui-options-aurora-log-previous-session-aurora-previous-log = aurora.log (poprzednia sesja: aurora.previous.log)
+ui-options-aurora-log-previous-session-aurora-previous-log = heartcore.log (poprzednia sesja: heartcore.previous.log)
 ui-profile-allowed = dozwolone
 build-ui-texture-concrete = beton
 build-ui-texture-stone-tiles = kamienne płytki

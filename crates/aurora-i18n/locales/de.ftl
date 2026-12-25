@@ -746,7 +746,7 @@ notecard-markdown-demo =
 
     > Eingebettete Objekte bleiben Teil der Notizkarte.
 
-    { "[" }Aurora Viewer](https://aurora-viewer.org)
+    { "[" }Second Life](https://secondlife.com)
 
     ```text
     Ein einfacher Codeblock
@@ -2609,7 +2609,7 @@ dev-toolbox-copied = Kopiert
 rlva-selftest-title = RLVa-Selbsttest
 rlva-selftest-confirm-title = RLVa-Selbsttest ausführen?
 rlva-selftest-confirm-intro = Dieses Entwicklungswerkzeug prüft RLVa mit Ihrem Avatar auf dem Grid, auf dem Sie angemeldet sind. Ein Testavatar wird empfohlen.
-rlva-selftest-confirm-inventory = Erstellt den Ordner #RLV/~AuroraSelfTest sowie bei Bedarf #RLV. Darin legt der Test sechs Kopien eines Bibliotheksobjekts und einen Link an. Vorhandenes Inventar wird weder umbenannt noch verschoben oder gelöscht.
+rlva-selftest-confirm-inventory = Erstellt den Ordner #RLV/~HeartcoreSelfTest sowie bei Bedarf #RLV. Darin legt der Test sechs Kopien eines Bibliotheksobjekts und einen Link an. Vorhandenes Inventar wird weder umbenannt noch verschoben oder gelöscht.
 rlva-selftest-confirm-wear = Befestigt eigene Objekte an „Hinterfuß rechts“, „Hinterfuß links“ und „Schwanzspitze“ und schreibt in zwei davon ein kleines Relay-Skript. Getragene Objekte an diesen drei Punkten können dabei abgelegt werden.
 rlva-selftest-confirm-rules = Sendet RLVa-Befehle nur über diese Objekte auf einem privaten Kanal und prüft die eingeschränkten Aktionen. Wenn das Kästchen unten frei bleibt, bewegt sich der Avatar nicht, setzt sich nicht und teleportiert nicht. Es werden auch keine Objekte in der Welt erzeugt oder bearbeitet. Der Test chattet nicht, verschickt keine Nachrichten und zahlt nichts.
 rlva-selftest-confirm-end = Gibt am Ende alle Einschränkungen frei und legt seine Objekte ab, auch nach einem Fehler oder einem Stopp. Der Ordner bleibt für den nächsten Durchlauf erhalten.
@@ -3223,7 +3223,7 @@ build-ui-floaters-intersections-up-to-meters = Schnittpunkte bis zu (Meter)
 media-plugins-missing = Nicht installiert
 media-plugins-not-downloaded = Nicht heruntergeladen (ca. { $size } MB von GitHub)
 media-plugins-download = Herunterladen
-media-plugins-downloading = Herunterladen der Medien-Plugins von Aurora: { $received } / { $total } MB
+media-plugins-downloading = Herunterladen der Medien-Plugins von Heartcore: { $received } / { $total } MB
 media-plugins-installing = Installation der Medien-Plugins…
 media-plugins-error-network = Download fehlgeschlagen: Überprüfen Sie Ihre Verbindung. Heartcore versucht es erneut.
 media-plugins-error-integrity = Der Download stimmt nicht mit der erwarteten Datei überein und wurde nicht installiert. Heartcore versucht es erneut.
@@ -3232,7 +3232,7 @@ media-plugins-error-unsupported = Für diese Version von Heartcore stehen keine 
 media-plugins-retry = Wiederholen
 media-plugins-page-waiting = Herunterladen der Medien-Plugins: { $percent } %
 media-plugins-page-failed = Die Medien-Plugins konnten noch nicht heruntergeladen werden (Einstellungen › Sound und Voice › Medien)
-media-plugins-page-offer = Webseiten und Medien benötigen Auroras Web- und Medienunterstützung (ca. { $size } MB).
+media-plugins-page-offer = Webseiten und Medien benötigen Heartcores Web- und Medienunterstützung (ca. { $size } MB).
 media-plugins-consent-title = Web- und Medienunterstützung herunterladen?
 media-plugins-consent-later = Nicht jetzt
 media-plugins-consent-later-hint = Sie können sie später unter Einstellungen › Sound und Voice › Medien herunterladen oder dort, wo eine Webseite oder ein Medium angezeigt würde.
@@ -6145,7 +6145,7 @@ ui-worldmap-event-count =
 world-mod-accepted = akzeptiert
 ui-land-mod-aug = Aug
 ui-options-no-sound = kein Ton
-ui-options-aurora-log-previous-session-aurora-previous-log = aurora.log (vorherige Sitzung: aurora.previous.log)
+ui-options-aurora-log-previous-session-aurora-previous-log = heartcore.log (vorherige Sitzung: heartcore.previous.log)
 ui-profile-allowed = erlaubt
 build-ui-texture-concrete = Beton
 build-ui-texture-stone-tiles = Steinfliesen

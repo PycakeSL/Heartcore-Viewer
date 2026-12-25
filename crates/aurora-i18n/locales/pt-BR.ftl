@@ -746,7 +746,7 @@ notecard-markdown-demo =
 
     > Os itens incorporados continuam fazendo parte do notecard.
 
-    { "[" }Aurora Viewer](https://aurora-viewer.org)
+    { "[" }Second Life](https://secondlife.com)
 
     ```text
     Um bloco de código simples
@@ -2609,7 +2609,7 @@ dev-toolbox-copied = Copiado
 rlva-selftest-title = Autoteste do RLVa
 rlva-selftest-confirm-title = Executar o autoteste do RLVa?
 rlva-selftest-confirm-intro = Esta ferramenta de desenvolvimento verifica o RLVa com seu avatar no grid atual. Recomenda-se usar um avatar de teste.
-rlva-selftest-confirm-inventory = Cria a pasta #RLV/~AuroraSelfTest (e #RLV, caso ainda não exista) com seis cópias de um objeto da Biblioteca e um link. O teste não renomeia, move nem exclui itens do seu inventário.
+rlva-selftest-confirm-inventory = Cria a pasta #RLV/~HeartcoreSelfTest (e #RLV, caso ainda não exista) com seis cópias de um objeto da Biblioteca e um link. O teste não renomeia, move nem exclui itens do seu inventário.
 rlva-selftest-confirm-wear = Anexa os objetos à Pata traseira direita, Pata traseira esquerda e Ponta da cauda e grava um pequeno script de retransmissão em dois deles. Itens que você já usa nesses pontos podem ser retirados.
 rlva-selftest-confirm-rules = Envia comandos RLVa por esses objetos em um canal privado e tenta as ações restritas. Sem marcar a caixa abaixo, o teste não move, senta nem teleporta o avatar, nem cria ou edita objetos no mundo. Nunca conversa, envia mensagens ou faz pagamentos.
 rlva-selftest-confirm-end = Ao terminar, inclusive em caso de falha ou ao parar, libera as restrições e retira os objetos de teste. A pasta fica para a próxima execução.
@@ -3223,7 +3223,7 @@ build-ui-floaters-intersections-up-to-meters = Interseções até (metros)
 media-plugins-missing = Não instalado
 media-plugins-not-downloaded = Download pendente (cerca de { $size } MB do GitHub)
 media-plugins-download = Baixar
-media-plugins-downloading = Baixando os plug-ins de mídia do Aurora: { $received } / { $total } MB
+media-plugins-downloading = Baixando os plug-ins de mídia do Heartcore: { $received } / { $total } MB
 media-plugins-installing = Instalando os plug-ins de mídia…
 media-plugins-error-network = Falha no download: verifique sua conexão. Heartcore tenta novamente sozinho.
 media-plugins-error-integrity = O download não corresponde ao arquivo esperado e não foi instalado. Heartcore tenta novamente sozinho.
@@ -3232,7 +3232,7 @@ media-plugins-error-unsupported = Esta versão do Heartcore não possui plug-ins
 media-plugins-retry = Tentar novamente
 media-plugins-page-waiting = Baixando os plugins de mídia: { $percent } %
 media-plugins-page-failed = Os plug-ins de mídia ainda não puderam ser baixados (Preferências › Som e voz › Mídia)
-media-plugins-page-offer = Páginas da web e mídia precisam dos componentes de web e mídia do Aurora (cerca de { $size } MB).
+media-plugins-page-offer = Páginas da web e mídia precisam dos componentes de web e mídia do Heartcore (cerca de { $size } MB).
 media-plugins-consent-title = Baixar os componentes de web e mídia?
 media-plugins-consent-later = Agora não
 media-plugins-consent-later-hint = Você pode baixar mais tarde em Preferências › Som e voz › Mídia ou no local onde a página ou mídia apareceria.
@@ -6145,7 +6145,7 @@ ui-worldmap-event-count =
 world-mod-accepted = aceito
 ui-land-mod-aug = ago
 ui-options-no-sound = sem som
-ui-options-aurora-log-previous-session-aurora-previous-log = aurora.log (sessão anterior: aurora.previous.log)
+ui-options-aurora-log-previous-session-aurora-previous-log = heartcore.log (sessão anterior: heartcore.previous.log)
 ui-profile-allowed = permitido
 build-ui-texture-concrete = concreto
 build-ui-texture-stone-tiles = ladrilhos de pedra

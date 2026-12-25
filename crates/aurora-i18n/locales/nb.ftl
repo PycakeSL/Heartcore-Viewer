@@ -739,7 +739,7 @@ notecard-markdown-demo =
 
     > Innebygde gjenstander forblir en del av notatkortet.
 
-    { "[" }Aurora Viewer](https://aurora-viewer.org)
+    { "[" }Second Life](https://secondlife.com)
 
     ```text
     En enkel kodeblokk
@@ -2585,7 +2585,7 @@ dev-toolbox-copied = Kopiert
 rlva-selftest-title = RLVa-selvtest
 rlva-selftest-confirm-title = Vil du kjøre RLVa-selvtesten?
 rlva-selftest-confirm-intro = Dette utviklingsverktøyet sjekker RLVa med avataren din, på gridet du er logget inn på. En testavatar anbefales.
-rlva-selftest-confirm-inventory = Det oppretter mappen #RLV/~AuroraSelfTest (og #RLV hvis du ikke har den), med seks kopier av et objekt fra Biblioteket og én lenke i den. Det gir ikke nytt navn til, flytter eller sletter noe i beholdningen din.
+rlva-selftest-confirm-inventory = Det oppretter mappen #RLV/~HeartcoreSelfTest (og #RLV hvis du ikke har den), med seks kopier av et objekt fra Biblioteket og én lenke i den. Det gir ikke nytt navn til, flytter eller sletter noe i beholdningen din.
 rlva-selftest-confirm-wear = Det fester objektene sine på Høyre bakfot, Venstre bakfot og Halespiss, og skriver et lite reléskript i to av dem. Det du har på deg på disse tre punktene, kan bli tatt av.
 rlva-selftest-confirm-rules = Det sender RLVa-kommandoer bare gjennom disse objektene, på en privat kanal, og prøver de begrensede handlingene. Med mindre du krysser av i boksen nedenfor, flytter det ikke avataren, setter seg ikke, teleporterer ikke, rezzer ikke og redigerer ingenting i verden. Det chatter aldri, sender aldri meldinger og betaler aldri.
 rlva-selftest-confirm-end = Til slutt, også etter en feil eller Stopp, opphever det alle begrensninger og tar av objektene sine. Mappen blir værende til neste kjøring.
@@ -3197,7 +3197,7 @@ build-ui-floaters-intersections-up-to-meters = Skjæringer opptil (meter)
 media-plugins-missing = Ikke installert
 media-plugins-not-downloaded = Ikke lastet ned (omtrent { $size } MB fra GitHub)
 media-plugins-download = Last ned
-media-plugins-downloading = Laster ned medietilleggene til Aurora: { $received } / { $total } MB
+media-plugins-downloading = Laster ned medietilleggene til Heartcore: { $received } / { $total } MB
 media-plugins-installing = Installerer medietilleggene…
 media-plugins-error-network = Nedlastingen mislyktes: sjekk tilkoblingen. Heartcore prøver igjen av seg selv.
 media-plugins-error-integrity = Nedlastingen samsvarer ikke med den forventede filen og ble ikke installert. Heartcore prøver igjen av seg selv.
@@ -3206,7 +3206,7 @@ media-plugins-error-unsupported = Denne versjonen av Heartcore har ingen medieti
 media-plugins-retry = Prøv igjen
 media-plugins-page-waiting = Laster ned medietilleggene: { $percent } %
 media-plugins-page-failed = Medietilleggene kunne ikke lastes ned ennå (Innstillinger › Lyd og tale › Medier)
-media-plugins-page-offer = Nettsider og medier krever nett- og mediestøtten til Aurora (omtrent { $size } MB).
+media-plugins-page-offer = Nettsider og medier krever nett- og mediestøtten til Heartcore (omtrent { $size } MB).
 media-plugins-consent-title = Vil du laste ned nett- og mediestøtte?
 media-plugins-consent-later = Ikke nå
 media-plugins-consent-later-hint = Du kan laste den ned senere under Innstillinger › Lyd og tale › Medier, eller der en nettside eller et medium skal vises.
@@ -6097,7 +6097,7 @@ ui-worldmap-event-count = { $count ->
 world-mod-accepted = godtatt
 ui-land-mod-aug = aug.
 ui-options-no-sound = ingen lyd
-ui-options-aurora-log-previous-session-aurora-previous-log = aurora.log (forrige økt: aurora.previous.log)
+ui-options-aurora-log-previous-session-aurora-previous-log = heartcore.log (forrige økt: heartcore.previous.log)
 ui-profile-allowed = tillatt
 build-ui-texture-concrete = betong
 build-ui-texture-stone-tiles = steinfliser

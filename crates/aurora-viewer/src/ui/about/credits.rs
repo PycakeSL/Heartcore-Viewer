@@ -24,23 +24,25 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! The Credits tab of Help › About Aurora Viewer: who makes Aurora, who wrote
-//! the code it follows, and the Second Life viewer's open source contributors.
+//! The Credits tab of Help › About Heartcore Viewer: who makes Heartcore, who
+//! makes the Aurora Viewer it is based on, who wrote the code they follow, and
+//! the Second Life viewer's open source contributors.
 //!
 //! The Second Life viewer's Credits tab (`LLFloaterAbout::postBuild`) shows
 //! the names that `viewer_manifest.py`'s `extract_names` takes from
 //! `doc/contributions.txt` at build time, shuffled because "it's not fair to
 //! always put the same people at the head of the list". Alchemy puts its own
 //! team above that list; Firestorm adds its team, its contributors, its
-//! support team and its translators in a tab of their own. Aurora follows
-//! Alchemy's order, in three cards:
-//! - its team by role ([`TEAM`], written by hand, each person once, under
+//! support team and its translators in a tab of their own. Heartcore follows
+//! Alchemy's order, in four cards:
+//! - its own authors ([`HEARTCORE`]);
+//! - the team of Aurora Viewer by role ([`TEAM`], written by hand, each person once, under
 //!   their main role and the name they chose; never a real name), with a
 //!   link to every contributor on GitHub;
 //! - the authors of the code it follows ([`AUTHORS`]: every person and body
 //!   that NOTICE.md's "Authors of the ported code" credits, in alphabetical
-//!   order; the tests keep the two in step), with a link to the website's
-//!   Attributions page, which says who wrote what;
+//!   order; the tests keep the two in step); the Licences tab, which reads
+//!   NOTICE.md, says who wrote what;
 //! - the Second Life viewer's contributors, read from a copy of its
 //!   `doc/contributions.txt` (`assets/credits/`), shuffled once a launch.
 
@@ -48,6 +50,9 @@ use crate::theme::Palette;
 use crate::ui::sheet;
 use egui::RichText;
 use std::sync::OnceLock;
+
+/// Who makes Heartcore, under the names they chose to be shown.
+pub const HEARTCORE: &[&str] = &["PycakeSL"];
 
 /// The Aurora Viewer team by role (its message key), shown in the order
 /// written here: the founders in the order they chose, the others in
@@ -70,7 +75,7 @@ pub const TEAM: &[(&str, &[&str])] = &[
     ("about-credits-community-mediation", &["Kaynaah"]),
 ];
 
-/// The people and bodies who wrote or changed the code Aurora follows, as
+/// The people and bodies who wrote or changed the code Heartcore follows, as
 /// NOTICE.md's "Authors of the ported code" names them. The Second Life
 /// viewer, Firestorm and Alchemy themselves are named by the card's intro,
 /// and a second name of someone listed ([`OTHER_NAMES`]) is left out.
@@ -188,10 +193,8 @@ const OTHER_NAMES: &[&str] = &[
 /// The Second Life viewer's `doc/contributions.txt`, as it ships it.
 const SECONDLIFE_CONTRIBUTIONS: &str = include_str!("../../../assets/credits/secondlife-contributions.txt");
 
-/// The every-contributor page of the repository.
+/// The every-contributor page of Aurora Viewer.
 const GITHUB_CONTRIBUTORS: &str = "https://github.com/Aurora-Viewer/Aurora-Viewer/graphs/contributors";
-/// The website's Attributions page: who wrote what, and under which licence.
-const ATTRIBUTIONS: &str = "https://aurora-viewer.org/attributions/";
 
 /// The names of a `doc/contributions.txt`, as `extract_names` reads them: its
 /// header runs to the first blank line; after it, a line that starts with a
@@ -259,6 +262,14 @@ pub fn show(ui: &mut egui::Ui, p: &Palette, to_end: bool) {
             card(
                 ui,
                 p,
+                ("lock-filled", aurora_i18n::tr!("about-credits-heartcore")),
+                aurora_i18n::tr!("about-credits-heartcore-intro"),
+                None,
+                |c| names_label(c, p, &HEARTCORE.join(", ")),
+            );
+            card(
+                ui,
+                p,
                 ("users-group", aurora_i18n::tr!("about-credits-team")),
                 aurora_i18n::tr!("about-credits-team-intro"),
                 Some((aurora_i18n::tr!("about-credits-every-contributor"), GITHUB_CONTRIBUTORS)),
@@ -278,7 +289,7 @@ pub fn show(ui: &mut egui::Ui, p: &Palette, to_end: bool) {
                 p,
                 ("code", aurora_i18n::tr!("about-credits-authors")),
                 aurora_i18n::tr!("about-credits-authors-intro"),
-                Some((aurora_i18n::tr!("about-credits-who-wrote-what"), ATTRIBUTIONS)),
+                None,
                 |c| names_label(c, p, &lists.authors),
             );
             card(
@@ -384,7 +395,7 @@ mod tests {
     #[test]
     fn no_name_twice() {
         let team: Vec<&str> = TEAM.iter().flat_map(|(_, names)| names.iter().copied()).collect();
-        for list in [&team[..], AUTHORS] {
+        for list in [HEARTCORE, &team[..], AUTHORS] {
             assert!(!list.is_empty());
             let mut seen = std::collections::HashSet::new();
             assert!(list.iter().all(|name| seen.insert(name.to_lowercase())), "{list:?}");

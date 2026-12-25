@@ -1,4 +1,4 @@
-//! Logging to the console and to `aurora.log` in the logs directory (the
+//! Logging to the console and to `heartcore.log` in the logs directory (the
 //! previous run is kept as `aurora.previous.log`), so a session can be
 //! shared after a test even when the viewer was started without a console.
 //! Capability URLs are secrets for the session: their id is masked.
@@ -88,9 +88,9 @@ fn log_stem() -> String {
         return name.to_string_lossy().into_owned();
     }
     let base = if std::env::var_os("AURORA_DEMO").is_some() {
-        "aurora-demo"
+        "heartcore-demo"
     } else {
-        "aurora"
+        "heartcore"
     };
     match crate::cli::title_slug() {
         Some(slug) => format!("{base}-{slug}"),
@@ -441,12 +441,12 @@ const KEEP_NEWEST: usize = 20;
 /// running (each viewer writes a file of its own, [`log_stem`]).
 const KEEP_FOR: Duration = Duration::from_secs(14 * 24 * 60 * 60);
 
-/// A log file of the viewer in the logs folder: `aurora-<pid>.log`,
-/// `aurora-<title>.log`, `aurora-demo-….log`, their `.previous.log`, and
-/// the older `aurora.log`. A name picked with AURORA_LOG_NAME, the crash
+/// A log file of the viewer in the logs folder: `heartcore-<pid>.log`,
+/// `heartcore-<title>.log`, `heartcore-demo-….log`, their `.previous.log`,
+/// and those of the first builds, named `aurora…`. A name picked with AURORA_LOG_NAME, the crash
 /// sessions' folder and the other files of the folder are not.
 fn is_viewer_log(name: &str) -> bool {
-    name.starts_with("aurora") && name.ends_with(".log")
+    (name.starts_with("heartcore") || name.starts_with("aurora")) && name.ends_with(".log")
 }
 
 /// The log files to delete among `files` (path, last write): past the
@@ -897,14 +897,14 @@ mod tests {
     #[test]
     fn only_the_viewer_logs_are_pruned() {
         for name in [
+            "heartcore-1234.log",
+            "heartcore-1234.previous.log",
+            "heartcore-demo-test-x.log",
             "aurora-1234.log",
-            "aurora-1234.previous.log",
-            "aurora-demo-test-x.log",
-            "aurora.log",
         ] {
             assert!(is_viewer_log(name), "{name}");
         }
-        for name in ["resource-monitor_2026.csv", "crashes", "mine.log", "aurora-1234.log.txt"] {
+        for name in ["resource-monitor_2026.csv", "crashes", "mine.log", "heartcore-1234.log.txt"] {
             assert!(!is_viewer_log(name), "{name}");
         }
     }

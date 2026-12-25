@@ -147,13 +147,13 @@ pub(super) fn phase1() -> Vec<Case> {
                 Step::Say(Who::Controller, "@detachallthis:{f}/free=n"),
                 Step::Expect(
                     "the lock on an existing folder is kept",
-                    holds(|w, _| has_rule(w, "detachallthis:~auroraselftest/free"), "not kept"),
+                    holds(|w, _| has_rule(w, "detachallthis:~heartcoreselftest/free"), "not kept"),
                 ),
                 Step::Now(
                     "the others are refused",
                     test(|w, c| {
                         let other = format!("detachallthis:{}", c.other);
-                        let refused = [other.as_str(), "detachallthis:~auroraselftest/~nowhere"];
+                        let refused = [other.as_str(), "detachallthis:~heartcoreselftest/~nowhere"];
                         let kept: Vec<String> = rules(w)
                             .into_iter()
                             .filter(|r| refused.iter().any(|x| r.eq_ignore_ascii_case(x)) || r.starts_with("detachallthis_except"))

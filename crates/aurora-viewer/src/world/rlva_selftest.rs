@@ -6,7 +6,7 @@
 //! What it may touch is narrow, and enforced here rather than left to the
 //! cases:
 //! - it starts from `request` (the tool) then `confirm` (the dialog) only;
-//! - in the inventory: one folder, `#RLV/~AuroraSelfTest`, and what it
+//! - in the inventory: one folder, `#RLV/~HeartcoreSelfTest`, and what it
 //!   creates inside; nothing is ever renamed, moved, trashed or deleted, and
 //!   a later run reuses what it finds there (exact name, place and owner);
 //! - every command of a case goes through `guard`, which only lets through
@@ -46,14 +46,14 @@ mod tests;
 use report::{Line, Report, Verdict};
 
 /// The test's folder, under the avatar's `#RLV`.
-pub const FOLDER: &str = "~AuroraSelfTest";
+pub const FOLDER: &str = "~HeartcoreSelfTest";
 /// The name of the prims phase 2 rezzes.
-pub const SEAT_NAME: &str = "~AuroraSelfTest seat";
-pub const RELAY_NAME: &str = "~AuroraSelfTest relay";
+pub const SEAT_NAME: &str = "~HeartcoreSelfTest seat";
+pub const RELAY_NAME: &str = "~HeartcoreSelfTest relay";
 pub const RELAY_SOURCE: &str = include_str!("bridge/selftest_relay.lsl");
 /// The handshake of a relay; anything a test object says that starts with
 /// it is kept out of the chat.
-const HELLO: &str = "<aurora-selftest>";
+const HELLO: &str = "<heartcore-selftest>";
 /// The attachment points the test wears its objects on: rarely used ones.
 /// Right Hind Foot (controller), Left Hind Foot (object A), Tail Tip
 /// (object B and the forced-wear cases).
@@ -110,12 +110,12 @@ impl It {
 
     pub(crate) fn name(self) -> &'static str {
         match self {
-            It::Controller => "~AuroraSelfTest controller",
-            It::A => "~AuroraSelfTest a",
-            It::B => "~AuroraSelfTest b",
-            It::Tagged => "~AuroraSelfTest tagged (tail tip)",
-            It::Probe => "~AuroraSelfTest probe",
-            It::Plain => "~AuroraSelfTest plain",
+            It::Controller => "~HeartcoreSelfTest controller",
+            It::A => "~HeartcoreSelfTest a",
+            It::B => "~HeartcoreSelfTest b",
+            It::Tagged => "~HeartcoreSelfTest tagged (tail tip)",
+            It::Probe => "~HeartcoreSelfTest probe",
+            It::Plain => "~HeartcoreSelfTest plain",
         }
     }
 

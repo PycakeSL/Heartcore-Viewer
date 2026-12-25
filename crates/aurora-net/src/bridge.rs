@@ -103,7 +103,7 @@ impl Failures {
     fn record(&mut self, timeout: bool) {
         if self.first.is_none() {
             self.first = Some(std::time::Instant::now());
-            log::warn!("Aurora bridge: HTTP {} failure", if timeout { "timeout" } else { "connection" });
+            log::warn!("Heartcore bridge: HTTP {} failure", if timeout { "timeout" } else { "connection" });
         }
         if timeout {
             self.timeouts += 1;
@@ -117,7 +117,7 @@ impl Failures {
     fn report(&self, reason: &str) {
         if let Some(first) = self.first {
             log::info!(
-                "Aurora bridge: {reason}, {} timeouts and {} connection failures over {} ms",
+                "Heartcore bridge: {reason}, {} timeouts and {} connection failures over {} ms",
                 self.timeouts,
                 self.other,
                 first.elapsed().as_millis()
@@ -156,7 +156,7 @@ pub fn unreachable(error: &str) -> bool {
 /// "unavailable": any other 404 is the simulator's, for an HTTP-in URL that
 /// no longer exists (the worn bridge left the region, or the region restarted).
 fn gone_failure() -> String {
-    log::info!("Aurora bridge: HTTP-in URL gone (HTTP 404)");
+    log::info!("Heartcore bridge: HTTP-in URL gone (HTTP 404)");
     aurora_i18n::tr!("bridge-request-gone").into()
 }
 
@@ -223,7 +223,7 @@ pub async fn send(command: Command) -> Result<Ack, String> {
         if status == 404 {
             return Err(gone_failure());
         }
-        log::warn!("Aurora bridge: HTTP status {status}");
+        log::warn!("Heartcore bridge: HTTP status {status}");
         return Err(aurora_i18n::tr!("bridge-request-http", status = status.to_string()));
     }
     let mut bytes = Vec::new();

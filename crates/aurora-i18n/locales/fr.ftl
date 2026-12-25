@@ -950,7 +950,7 @@ notecard-markdown-demo =
 
     > Les pièces jointes font toujours partie de la note.
 
-    { "[" }Aurora Viewer](https://aurora-viewer.org)
+    { "[" }Second Life](https://secondlife.com)
 
     ```text
     Un bloc de code brut
@@ -3009,7 +3009,7 @@ dev-toolbox-copied = Copié
 rlva-selftest-title = Autotest RLVa
 rlva-selftest-confirm-title = Lancer l'autotest RLVa ?
 rlva-selftest-confirm-intro = Cet outil de développement vérifie RLVa avec votre avatar, sur la grille où vous êtes connecté. Un avatar de test est recommandé.
-rlva-selftest-confirm-inventory = Il crée le dossier #RLV/~AuroraSelfTest (et #RLV si vous n'en avez pas), avec six copies d'un objet de la Bibliothèque et un lien. Il ne renomme, ne déplace et ne supprime rien dans votre inventaire.
+rlva-selftest-confirm-inventory = Il crée le dossier #RLV/~HeartcoreSelfTest (et #RLV si vous n'en avez pas), avec six copies d'un objet de la Bibliothèque et un lien. Il ne renomme, ne déplace et ne supprime rien dans votre inventaire.
 rlva-selftest-confirm-wear = Il porte ses objets sur Pied arrière droit (Right Hind Foot), Pied arrière gauche (Left Hind Foot) et Extrémité de la queue (Tail Tip), et écrit un petit script relais dans deux d'entre eux. Ce que vous portez sur ces trois points peut être enlevé.
 rlva-selftest-confirm-rules = Il émet des commandes RLVa uniquement par ces objets, sur un canal privé, et tente les actions restreintes. Sauf si vous cochez la case ci-dessous, il ne déplace pas l'avatar, ne s'assoit pas, ne se téléporte pas, ne rezze et ne modifie rien dans le monde. Il n'écrit jamais dans le chat, n'envoie aucun message et ne paie rien.
 rlva-selftest-confirm-end = À la fin, y compris après un échec ou Arrêter, il lève toutes les restrictions et enlève ses objets. Le dossier reste pour la prochaine exécution.
@@ -3805,7 +3805,7 @@ build-ui-floaters-intersections-up-to-meters = Intersections jusqu'à (mètres)
 media-plugins-missing = Non installés
 media-plugins-not-downloaded = Non téléchargés (environ { $size } Mo depuis GitHub)
 media-plugins-download = Télécharger
-media-plugins-downloading = Téléchargement des plugins média d'Aurora : { $received } / { $total } Mo
+media-plugins-downloading = Téléchargement des plugins média de Heartcore : { $received } / { $total } Mo
 media-plugins-installing = Installation des plugins média…
 media-plugins-error-network = Téléchargement impossible : vérifiez votre connexion. Heartcore réessaie tout seul.
 media-plugins-error-integrity = Le fichier téléchargé ne correspond pas au fichier attendu et n'a pas été installé. Heartcore réessaie tout seul.
@@ -3814,9 +3814,9 @@ media-plugins-error-unsupported = Cette version de Heartcore n'a pas de plugins 
 media-plugins-retry = Réessayer
 media-plugins-page-waiting = Téléchargement des plugins média : { $percent } %
 media-plugins-page-failed = Les plugins média n'ont pas encore pu être téléchargés (Préférences › Son et voix › Média)
-media-plugins-page-offer = Les pages web et les médias ont besoin du module web et média d'Aurora (environ { $size } Mo).
+media-plugins-page-offer = Les pages web et les médias ont besoin du module web et média de Heartcore (environ { $size } Mo).
 media-plugins-consent-title = Télécharger le module web et média ?
-media-plugins-consent-updates = Les pages web (profils, recherche, navigateur web) et les médias des objets ont besoin du module web et média d'Aurora : environ { $size } Mo, téléchargés depuis GitHub, gardés sur cet ordinateur et mis à jour avec le viewer.
+media-plugins-consent-updates = Les pages web (profils, recherche, navigateur web) et les médias des objets ont besoin du module web et média de Heartcore : environ { $size } Mo, téléchargés depuis GitHub, gardés sur cet ordinateur et mis à jour avec le viewer.
 media-plugins-consent-later = Plus tard
 media-plugins-consent-later-hint = Vous pourrez le télécharger plus tard dans Préférences › Son et voix › Média, ou là où une page web ou un média s'afficherait.
 common-inventory = Inventaire
@@ -6908,7 +6908,7 @@ ui-worldmap-event-count = { $count ->
 world-mod-accepted = accepté
 ui-land-mod-aug = août
 ui-options-no-sound = aucun son
-ui-options-aurora-log-previous-session-aurora-previous-log = aurora.log (la session précédente : aurora.previous.log)
+ui-options-aurora-log-previous-session-aurora-previous-log = heartcore.log (la session précédente : heartcore.previous.log)
 ui-profile-allowed = autorisé
 build-ui-texture-concrete = béton
 build-ui-texture-stone-tiles = carrelage en pierre
@@ -7495,7 +7495,7 @@ hud-move-locked = Verrouiller le déplacement rapide
 hud-local-scale-reset = Revenir à 100 %
 hud-local-scale-forget = Oublier le réglage mémorisé
 hud-local-scale-help = Maintenez la touche des HUDs : clic gauche pour déplacer, molette pour changer la taille, Maj pour affiner. La taille est mémorisée sur ce PC par nom et créateur, pour ce compte. En édition d’un HUD, la molette sans cette touche zoome la vue de tous les HUDs.
-cli-usage-text = { "Heartcore Viewer\u000A\u000AUsage : heartcore-viewer [--title <texte>] [--fps-limit <fps>] [--language <code>] [--grid <nom>]\u000A                      [--login <prénom> <nom>] [--safe] [--version] [--uninstall] [<slurl>]\u000A\u000A  --title <texte>  Nomme cette fenêtre et son journal (aurora-<texte>.log,\u000A                  aurora-demo-<texte>.log en démo)\u000A  --fps-limit <fps>  Limite cette instance à 1..500 FPS sans enregistrer le réglage\u000A  --language <code>  Force la langue de cette instance (" }{ $languages }{ ")\u000A  --grid <nom>    Démarre sur agni, aditi, une grille enregistrée ou une adresse de connexion (aussi --loginuri <uri>)\u000A  --login <prénom> <nom>  Se connecte tout de suite avec le mot de passe mémorisé de ce compte\u000A  <slurl>, --url <slurl>  Démarre à ce lieu ; rien n'est lu après. Un viewer déjà\u000A                  ouvert le reçoit à la place\u000A  --safe          Démarre avec les graphismes de secours (le niveau Patate), vos\u000A                  réglages mis de côté, que l'écran de connexion remet\u000A  -V, --version   Affiche la version compilée puis quitte\u000A  --uninstall     Retire ce que Heartcore a enregistré hors de ses dossiers (liens,\u000A                  coffre d'identifiants, module Blender), l'affiche avec les dossiers restants, puis quitte\u000A  -h, --help      Affiche cette aide\u000A\u000ALes scénarios de test utilisent des variables (AURORA_DEMO=1, AURORA_CAPTURE=...) :\u000Avoir README.md." }
+cli-usage-text = { "Heartcore Viewer\u000A\u000AUsage : heartcore-viewer [--title <texte>] [--fps-limit <fps>] [--language <code>] [--grid <nom>]\u000A                      [--login <prénom> <nom>] [--safe] [--version] [--uninstall] [<slurl>]\u000A\u000A  --title <texte>  Nomme cette fenêtre et son journal (heartcore-<texte>.log,\u000A                  heartcore-demo-<texte>.log en démo)\u000A  --fps-limit <fps>  Limite cette instance à 1..500 FPS sans enregistrer le réglage\u000A  --language <code>  Force la langue de cette instance (" }{ $languages }{ ")\u000A  --grid <nom>    Démarre sur agni, aditi, une grille enregistrée ou une adresse de connexion (aussi --loginuri <uri>)\u000A  --login <prénom> <nom>  Se connecte tout de suite avec le mot de passe mémorisé de ce compte\u000A  <slurl>, --url <slurl>  Démarre à ce lieu ; rien n'est lu après. Un viewer déjà\u000A                  ouvert le reçoit à la place\u000A  --safe          Démarre avec les graphismes de secours (le niveau Patate), vos\u000A                  réglages mis de côté, que l'écran de connexion remet\u000A  -V, --version   Affiche la version compilée puis quitte\u000A  --uninstall     Retire ce que Heartcore a enregistré hors de ses dossiers (liens,\u000A                  coffre d'identifiants, module Blender), l'affiche avec les dossiers restants, puis quitte\u000A  -h, --help      Affiche cette aide\u000A\u000ALes scénarios de test utilisent des variables (AURORA_DEMO=1, AURORA_CAPTURE=...) :\u000Avoir README.md." }
 demo-media-page = { "data:text/html;charset=utf-8,<html><body style='margin:0;height:100vh;background:linear-gradient(135deg,%232a1f4a,%230f6d6d);color:white;font:56px sans-serif;text-align:center'><h1 style='margin:40px 0 10px'>Aurora media</h1><p id='t' style='font-size:90px;margin:10px'>--</p><button onclick=\"document.body.style.background='%237a3b9c';this.textContent='Cliqu%C3%A9 !'\" style='font-size:48px;padding:10px 40px'>Cliquer</button><br><input placeholder='Taper ici' style='font-size:44px;margin-top:30px;width:70%'><script>setInterval(function(){document.getElementById('t').textContent=new Date().toLocaleTimeString()},250)</script></body></html>" }
 demo-nearby-media-page-cinema = { "data:text/html;charset=utf-8,<html><head><title>Cinéma de la place</title></head><body style='margin:0;height:100vh;background:%23402060;color:white;font:64px sans-serif;text-align:center'><h1 style='margin-top:180px'>Cinéma</h1></body></html>" }
 demo-nearby-media-page-next-door = { "data:text/html;charset=utf-8,<html><head><title>Parcelle voisine</title></head><body style='margin:0;height:100vh;background:%23205040;color:white;font:64px sans-serif;text-align:center'><h1 style='margin-top:180px'>Chez le voisin</h1></body></html>" }
@@ -11586,8 +11586,10 @@ about-tab-info = Infos
 about-tab-licences = Licences
 about-tab-libraries = Bibliothèques
 about-tab-credits = Crédits
+about-credits-heartcore = Heartcore Viewer
+about-credits-heartcore-intro = Heartcore Viewer, le viewer construit autour de RLVa, est fait par :
 about-credits-team = L'équipe d'Aurora Viewer
-about-credits-team-intro = Aurora Viewer est fait par son équipe et ses contributeurs :
+about-credits-team-intro = Heartcore Viewer est basé sur Aurora Viewer, que font sa propre équipe et ses contributeurs :
 about-credits-founders = Fondatrices et fondateurs
 about-credits-project-management = Gestion de projet
 about-credits-development = Développement
@@ -11596,9 +11598,8 @@ about-credits-quality-assurance = Assurance qualité
 about-credits-community-management = Gestion de la communauté
 about-credits-community-mediation = Médiation de la communauté
 about-credits-every-contributor = Tous les contributeurs
-about-credits-authors = Auteurs du code que suit Aurora
-about-credits-authors-intro = Aurora Viewer porte le code du viewer Second Life, de Firestorm et d'Alchemy. Celles et ceux qui ont écrit ou modifié le code qu'il suit, comme ses licences les créditent :
-about-credits-who-wrote-what = Qui a écrit quoi
+about-credits-authors = Auteurs du code que suit Heartcore
+about-credits-authors-intro = Heartcore Viewer contient du code porté du viewer Second Life, de Firestorm et d'Alchemy. Celles et ceux qui ont écrit ou modifié ce code, comme ses licences les créditent (l'onglet Licences donne le détail) :
 about-credits-secondlife = Contributeurs du viewer Second Life
 about-credits-secondlife-intro = Second Life vous est proposé par les Linden, avec les contributions Open Source de :
 about-copy = Copier dans le presse-papiers

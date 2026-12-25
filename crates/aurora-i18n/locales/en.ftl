@@ -944,7 +944,7 @@ notecard-markdown-demo =
 
     > Embedded items remain part of the notecard.
 
-    { "[" }Aurora Viewer](https://aurora-viewer.org)
+    { "[" }Second Life](https://secondlife.com)
 
     ```text
     A plain code block
@@ -3003,7 +3003,7 @@ dev-toolbox-copied = Copied
 rlva-selftest-title = RLVa self-test
 rlva-selftest-confirm-title = Run the RLVa self-test?
 rlva-selftest-confirm-intro = This development tool checks RLVa with your avatar, on the grid you are logged in to. A test avatar is recommended.
-rlva-selftest-confirm-inventory = It creates the folder #RLV/~AuroraSelfTest (and #RLV if you have none), with six copies of a Library object and one link in it. It renames, moves and deletes nothing in your inventory.
+rlva-selftest-confirm-inventory = It creates the folder #RLV/~HeartcoreSelfTest (and #RLV if you have none), with six copies of a Library object and one link in it. It renames, moves and deletes nothing in your inventory.
 rlva-selftest-confirm-wear = It wears its objects on Right Hind Foot, Left Hind Foot and Tail Tip, and writes a small relay script in two of them. What you wear on these three points may be taken off.
 rlva-selftest-confirm-rules = It issues RLVa commands through these objects only, on a private channel, and tries the restricted actions. Unless you tick the box below, it does not move the avatar, sit, teleport, rez or edit anything in-world. It never chats, sends a message or pays.
 rlva-selftest-confirm-end = At the end, also after a failure or Stop, it releases every restriction and takes its objects off. The folder stays for the next run.
@@ -3799,7 +3799,7 @@ build-ui-floaters-intersections-up-to-meters = Intersections up to (meters)
 media-plugins-missing = Not installed
 media-plugins-not-downloaded = Not downloaded (about { $size } MB from GitHub)
 media-plugins-download = Download
-media-plugins-downloading = Downloading Aurora’s media plugins: { $received } / { $total } MB
+media-plugins-downloading = Downloading Heartcore’s media plugins: { $received } / { $total } MB
 media-plugins-installing = Installing the media plugins…
 media-plugins-error-network = Could not download the media plugins: check your connection. Heartcore tries again by itself.
 media-plugins-error-integrity = Could not install the download: it does not match the expected file. Heartcore tries again by itself.
@@ -3808,9 +3808,9 @@ media-plugins-error-unsupported = This version of Heartcore has no media plugins
 media-plugins-retry = Try again
 media-plugins-page-waiting = Downloading the media plugins: { $percent }%…
 media-plugins-page-failed = Could not download the media plugins yet (Preferences › Sound and voice › Media)
-media-plugins-page-offer = Web pages and media need Aurora’s web and media support (about { $size } MB).
+media-plugins-page-offer = Web pages and media need Heartcore’s web and media support (about { $size } MB).
 media-plugins-consent-title = Download web and media support?
-media-plugins-consent-updates = Web pages (profiles, search, the web browser) and media on objects need Aurora's web and media support: about { $size } MB, downloaded from GitHub, kept on this computer and updated with the viewer.
+media-plugins-consent-updates = Web pages (profiles, search, the web browser) and media on objects need Heartcore's web and media support: about { $size } MB, downloaded from GitHub, kept on this computer and updated with the viewer.
 media-plugins-consent-later = Not now
 media-plugins-consent-later-hint = You can download it later in Preferences › Sound and voice › Media, or where a web page or media would show.
 common-inventory = Inventory
@@ -6900,7 +6900,7 @@ ui-worldmap-event-count = { $count ->
 world-mod-accepted = accepted
 ui-land-mod-aug = Aug
 ui-options-no-sound = no sound
-ui-options-aurora-log-previous-session-aurora-previous-log = aurora.log (previous session: aurora.previous.log)
+ui-options-aurora-log-previous-session-aurora-previous-log = heartcore.log (previous session: heartcore.previous.log)
 ui-profile-allowed = allowed
 build-ui-texture-concrete = concrete
 build-ui-texture-stone-tiles = stone tiles
@@ -7490,7 +7490,7 @@ hud-move-locked = Lock quick movement
 hud-local-scale-reset = Reset to 100%
 hud-local-scale-forget = Forget saved size
 hud-local-scale-help = Hold the HUD key: left drag to move, wheel to resize, Shift for finer steps. Size is saved on this computer by name and creator, for this account. While editing a HUD, the wheel without this key zooms the view of all HUDs.
-cli-usage-text = { "Heartcore Viewer\u000A\u000AUsage: heartcore-viewer [--title <text>] [--fps-limit <fps>] [--language <code>] [--grid <name>]\u000A                     [--login <first> <last>] [--safe] [--version] [--uninstall] [<slurl>]\u000A\u000A  --title <text>   Name this window (\"Heartcore Viewer <version> - <text>\") and its log\u000A                   file (aurora-<text>.log, aurora-demo-<text>.log in demo mode)\u000A  --fps-limit <fps>  Cap this process at 1..500 FPS without saving preferences\u000A  --language <code>  Override this process's UI language (" }{ $languages }{ ")\u000A  --grid <name>    Start on agni, aditi, a saved grid name or a login URI (also --loginuri <uri>)\u000A  --login <first> <last>  Log in at once with this account's remembered password\u000A  <slurl>, --url <slurl>  Start at this place; nothing after it is read. A viewer\u000A                   already running receives it instead\u000A  --safe           Start on the safe graphics (the Potato level), your settings kept\u000A                   aside for the login screen to restore\u000A  -V, --version   Show the compiled viewer version without starting it\u000A  --uninstall      Remove what Heartcore registered outside its folders (link handler,\u000A                   credential store, Blender add-on), print it and the folders left, then exit\u000A  -h, --help       Show this help\u000A\u000ATest switches are environment variables (AURORA_DEMO=1, AURORA_CAPTURE=...):\u000Asee README.md." }
+cli-usage-text = { "Heartcore Viewer\u000A\u000AUsage: heartcore-viewer [--title <text>] [--fps-limit <fps>] [--language <code>] [--grid <name>]\u000A                     [--login <first> <last>] [--safe] [--version] [--uninstall] [<slurl>]\u000A\u000A  --title <text>   Name this window (\"Heartcore Viewer <version> - <text>\") and its log\u000A                   file (heartcore-<text>.log, heartcore-demo-<text>.log in demo mode)\u000A  --fps-limit <fps>  Cap this process at 1..500 FPS without saving preferences\u000A  --language <code>  Override this process's UI language (" }{ $languages }{ ")\u000A  --grid <name>    Start on agni, aditi, a saved grid name or a login URI (also --loginuri <uri>)\u000A  --login <first> <last>  Log in at once with this account's remembered password\u000A  <slurl>, --url <slurl>  Start at this place; nothing after it is read. A viewer\u000A                   already running receives it instead\u000A  --safe           Start on the safe graphics (the Potato level), your settings kept\u000A                   aside for the login screen to restore\u000A  -V, --version   Show the compiled viewer version without starting it\u000A  --uninstall      Remove what Heartcore registered outside its folders (link handler,\u000A                   credential store, Blender add-on), print it and the folders left, then exit\u000A  -h, --help       Show this help\u000A\u000ATest switches are environment variables (AURORA_DEMO=1, AURORA_CAPTURE=...):\u000Asee README.md." }
 demo-media-page = { "data:text/html;charset=utf-8,<html><body style='margin:0;height:100vh;background:linear-gradient(135deg,%232a1f4a,%230f6d6d);color:white;font:56px sans-serif;text-align:center'><h1 style='margin:40px 0 10px'>Aurora media</h1><p id='t' style='font-size:90px;margin:10px'>--</p><button onclick=\"document.body.style.background='%237a3b9c';this.textContent='Clicked!'\" style='font-size:48px;padding:10px 40px'>Click</button><br><input placeholder='Type here' style='font-size:44px;margin-top:30px;width:70%'><script>setInterval(function(){document.getElementById('t').textContent=new Date().toLocaleTimeString()},250)</script></body></html>" }
 demo-nearby-media-page-cinema = { "data:text/html;charset=utf-8,<html><head><title>Plaza cinema</title></head><body style='margin:0;height:100vh;background:%23402060;color:white;font:64px sans-serif;text-align:center'><h1 style='margin-top:180px'>Cinema</h1></body></html>" }
 demo-nearby-media-page-next-door = { "data:text/html;charset=utf-8,<html><head><title>Parcel next door</title></head><body style='margin:0;height:100vh;background:%23205040;color:white;font:64px sans-serif;text-align:center'><h1 style='margin-top:180px'>Next door</h1></body></html>" }
@@ -11571,8 +11571,10 @@ about-tab-info = Info
 about-tab-licences = Licenses
 about-tab-libraries = Libraries
 about-tab-credits = Credits
+about-credits-heartcore = Heartcore Viewer
+about-credits-heartcore-intro = Heartcore Viewer, the viewer built around RLVa, is made by:
 about-credits-team = Aurora Viewer team
-about-credits-team-intro = Aurora Viewer is made by its team and contributors:
+about-credits-team-intro = Heartcore Viewer is based on Aurora Viewer, which is made by its own team and contributors:
 about-credits-founders = Founders
 about-credits-project-management = Project management
 about-credits-development = Development
@@ -11581,9 +11583,8 @@ about-credits-quality-assurance = Quality assurance
 about-credits-community-management = Community management
 about-credits-community-mediation = Community mediation
 about-credits-every-contributor = Every contributor
-about-credits-authors = Authors of the code Aurora follows
-about-credits-authors-intro = Aurora Viewer ports the code of the Second Life viewer, Firestorm and Alchemy. Those who wrote or changed the code it follows, as its licenses credit them:
-about-credits-who-wrote-what = Who wrote what
+about-credits-authors = Authors of the code Heartcore follows
+about-credits-authors-intro = Heartcore Viewer holds code ported from the Second Life viewer, Firestorm and Alchemy. Those who wrote or changed that code, as its licenses credit them (the Licenses tab has the details):
 about-credits-secondlife = Second Life viewer contributors
 about-credits-secondlife-intro = Second Life is brought to you by the Lindens, with open source contributions from:
 about-copy = Copy

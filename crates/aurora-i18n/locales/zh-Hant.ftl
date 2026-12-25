@@ -739,7 +739,7 @@ notecard-markdown-demo =
 
     > 嵌入的項目仍是記事卡的一部分。
 
-    { "[" }Aurora Viewer](https://aurora-viewer.org)
+    { "[" }Second Life](https://secondlife.com)
 
     ```text
     一個純文字程式碼區塊
@@ -2576,7 +2576,7 @@ dev-toolbox-copied = 已複製
 rlva-selftest-title = RLVa 自檢
 rlva-selftest-confirm-title = 執行 RLVa 自檢？
 rlva-selftest-confirm-intro = 此開發工具會在您登入的伺服器上，用您的化身檢查 RLVa。建議使用測試化身。
-rlva-selftest-confirm-inventory = 它會建立資料夾 #RLV/~AuroraSelfTest（若您沒有 #RLV 也會建立），其中包含一個素材庫物件的六份副本與一個連結。不會重新命名、移動或刪除庫存中的任何內容。
+rlva-selftest-confirm-inventory = 它會建立資料夾 #RLV/~HeartcoreSelfTest（若您沒有 #RLV 也會建立），其中包含一個素材庫物件的六份副本與一個連結。不會重新命名、移動或刪除庫存中的任何內容。
 rlva-selftest-confirm-wear = 它會把物件穿戴在後右腳、後左腳與尾尖，並在其中兩個寫入一個小型中繼指令碼。您在這些部位穿戴的東西可能被取下。
 rlva-selftest-confirm-rules = 它只透過這些物件、在私有頻道上傳送 RLVa 命令，並嘗試受限操作。除非您勾選下面的選項，否則不會在世界中移動化身、坐下、瞬間傳送、生成或編輯任何東西。它從不聊天、發訊息或付款。
 rlva-selftest-confirm-end = 結束時（失敗或按“停止”後也一樣），它會解除所有限制並卸下其物件。資料夾會保留以便下次執行。
@@ -3188,7 +3188,7 @@ build-ui-floaters-intersections-up-to-meters = 相交範圍上限（米）
 media-plugins-missing = 未安裝
 media-plugins-not-downloaded = 未下載（約 { $size } MB，來自 GitHub）
 media-plugins-download = 下載
-media-plugins-downloading = 正在下載 Aurora 的媒體外掛：{ $received } / { $total } MB
+media-plugins-downloading = 正在下載 Heartcore 的媒體外掛：{ $received } / { $total } MB
 media-plugins-installing = 正在安裝媒體外掛…
 media-plugins-error-network = 下載失敗：請檢查連線。Heartcore 會自動重試。
 media-plugins-error-integrity = 下載內容與預期檔案不符，未安裝。Heartcore 會自動重試。
@@ -3197,7 +3197,7 @@ media-plugins-error-unsupported = 此版本 Heartcore 沒有可下載的媒體�
 media-plugins-retry = 重試
 media-plugins-page-waiting = 正在下載媒體外掛：{ $percent } %
 media-plugins-page-failed = 媒體外掛尚未下載完成（偏好設定 › 聲音與語音 › 媒體）
-media-plugins-page-offer = 網頁與媒體需要 Aurora 的網頁與媒體支援（約 { $size } MB）。
+media-plugins-page-offer = 網頁與媒體需要 Heartcore 的網頁與媒體支援（約 { $size } MB）。
 media-plugins-consent-title = 下載網頁與媒體支援？
 media-plugins-consent-later = 以後再說
 media-plugins-consent-later-hint = 您可以稍後在“偏好設定 › 聲音與語音 › 媒體”中下載，或在網頁/媒體要顯示的位置下載。
@@ -6088,7 +6088,7 @@ ui-worldmap-event-count = { $count ->
 world-mod-accepted = 已接受
 ui-land-mod-aug = 8月
 ui-options-no-sound = 無聲音
-ui-options-aurora-log-previous-session-aurora-previous-log = aurora.log（上次工作階段：aurora.previous.log）
+ui-options-aurora-log-previous-session-aurora-previous-log = heartcore.log（上次工作階段：heartcore.previous.log）
 ui-profile-allowed = 允許
 build-ui-texture-concrete = 混凝土
 build-ui-texture-stone-tiles = 石板

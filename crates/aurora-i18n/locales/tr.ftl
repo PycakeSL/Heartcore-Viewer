@@ -739,7 +739,7 @@ notecard-markdown-demo =
     
     > Gömülü öğeler not kartında kalır.
     
-    { "[" }Aurora Viewer](https://aurora-viewer.org)
+    { "[" }Second Life](https://secondlife.com)
     
     ```text
     Düz metin kod bloğu
@@ -2585,7 +2585,7 @@ dev-toolbox-copied = Kopyalandı
 rlva-selftest-title = RLVa öz sınaması
 rlva-selftest-confirm-title = RLVa öz sınaması çalıştırılsın mı?
 rlva-selftest-confirm-intro = Bu geliştirme aracı RLVa'yı, oturum açtığınız grid'de avatarınızla denetler. Bir test avatarı önerilir.
-rlva-selftest-confirm-inventory = #RLV/~AuroraSelfTest klasörünü (hiç yoksa #RLV klasörünü de) oluşturur; içine bir Kütüphane nesnesinin altı kopyasını ve bir bağlantı koyar. Envanterinizde hiçbir şeyi yeniden adlandırmaz, taşımaz veya silmez.
+rlva-selftest-confirm-inventory = #RLV/~HeartcoreSelfTest klasörünü (hiç yoksa #RLV klasörünü de) oluşturur; içine bir Kütüphane nesnesinin altı kopyasını ve bir bağlantı koyar. Envanterinizde hiçbir şeyi yeniden adlandırmaz, taşımaz veya silmez.
 rlva-selftest-confirm-wear = Nesnelerini Arka Sağ Ayak, Arka Sol Ayak ve Kuyruk Ucu noktalarına takar ve bunlardan ikisine küçük bir aktarıcı (relay) komut dosyası yazar. Bu üç noktada giydikleriniz çıkarılabilir.
 rlva-selftest-confirm-rules = RLVa komutlarını yalnızca bu nesneler aracılığıyla, özel bir kanalda verir ve kısıtlanan işlemleri dener. Aşağıdaki kutuyu işaretlemediğiniz sürece avatarı hareket ettirmez, oturtmaz, ışınlamaz, dünyada hiçbir şey oluşturmaz veya düzenlemez. Asla sohbet etmez, ileti göndermez veya ödeme yapmaz.
 rlva-selftest-confirm-end = Sonunda, bir hatadan veya Durdur'dan sonra da, her kısıtlamayı kaldırır ve nesnelerini çıkarır. Klasör bir sonraki çalıştırma için kalır.
@@ -3197,7 +3197,7 @@ build-ui-floaters-intersections-up-to-meters = Kesişimler (en fazla, metre)
 media-plugins-missing = Yüklü değil
 media-plugins-not-downloaded = İndirilmedi (GitHub'dan yaklaşık { $size } MB)
 media-plugins-download = İndir
-media-plugins-downloading = Aurora'nın medya eklentileri indiriliyor: { $received } / { $total } MB
+media-plugins-downloading = Heartcore'un medya eklentileri indiriliyor: { $received } / { $total } MB
 media-plugins-installing = Medya eklentileri yükleniyor…
 media-plugins-error-network = İndirme başarısız: bağlantınızı denetleyin. Heartcore kendiliğinden yeniden dener.
 media-plugins-error-integrity = İndirilen dosya beklenen dosyayla eşleşmiyor ve yüklenmedi. Heartcore kendiliğinden yeniden dener.
@@ -3206,7 +3206,7 @@ media-plugins-error-unsupported = Heartcore'un bu sürümünde indirilecek medya
 media-plugins-retry = Yeniden Dene
 media-plugins-page-waiting = Medya eklentileri indiriliyor: %{ $percent }
 media-plugins-page-failed = Medya eklentileri henüz indirilemedi (Tercihler › Ses ve sesli sohbet › Medya)
-media-plugins-page-offer = Web sayfaları ve medya için Aurora'nın web ve medya desteği gerekir (yaklaşık { $size } MB).
+media-plugins-page-offer = Web sayfaları ve medya için Heartcore'un web ve medya desteği gerekir (yaklaşık { $size } MB).
 media-plugins-consent-title = Web ve medya desteği indirilsin mi?
 media-plugins-consent-later = Şimdi Değil
 media-plugins-consent-later-hint = Daha sonra Tercihler › Ses ve sesli sohbet › Medya bölümünden veya bir web sayfasının ya da medyanın görüneceği yerden indirebilirsiniz.
@@ -6109,7 +6109,7 @@ ui-worldmap-event-count = { $count ->
 world-mod-accepted = kabul edildi
 ui-land-mod-aug = Ağu
 ui-options-no-sound = ses yok
-ui-options-aurora-log-previous-session-aurora-previous-log = aurora.log (önceki oturum: aurora.previous.log)
+ui-options-aurora-log-previous-session-aurora-previous-log = heartcore.log (önceki oturum: heartcore.previous.log)
 ui-profile-allowed = izin verildi
 build-ui-texture-concrete = beton
 build-ui-texture-stone-tiles = taş karolar

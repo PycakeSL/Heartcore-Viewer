@@ -3342,7 +3342,7 @@ impl Settings {
             // No migration runs backwards: `sanitized` only migrates older
             // versions, and the newer number is written back.
             log::info!(
-                "settings.json comes from a newer Aurora (version {version}, this build {SETTINGS_VERSION}): \
+                "settings.json comes from a newer Heartcore (version {version}, this build {SETTINGS_VERSION}): \
                  read without migration, its unknown values kept on save"
             );
             let mut kept: Vec<String> = read.dropped.iter().map(|p| crate::tolerant::top_key(p).to_owned()).collect();

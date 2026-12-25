@@ -167,7 +167,7 @@ pub(super) fn phase1() -> Vec<Case> {
                             w.rlva_allows_command(
                                 &NetCommand::TeleportToRegion {
                                     request: Uuid::nil(),
-                                    name: "Aurora Selftest Nowhere".to_owned(),
+                                    name: "Heartcore Selftest Nowhere".to_owned(),
                                     position: Vec3::new(128.0, 128.0, 30.0),
                                     look_at: Vec3::X,
                                 },

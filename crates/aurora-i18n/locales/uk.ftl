@@ -753,7 +753,7 @@ notecard-markdown-demo =
 
     > Вбудовані предмети лишаються частиною нотатки.
 
-    { "[" }Aurora Viewer](https://aurora-viewer.org)
+    { "[" }Second Life](https://secondlife.com)
 
     ```text
     Звичайний блок коду
@@ -2635,7 +2635,7 @@ dev-toolbox-copied = Скопійовано
 rlva-selftest-title = Самоперевірка RLVa
 rlva-selftest-confirm-title = Запустити самоперевірку RLVa?
 rlva-selftest-confirm-intro = Цей інструмент розробки перевіряє RLVa з вашим аватаром на гріді, до якого ви ввійшли. Радимо тестовий аватар.
-rlva-selftest-confirm-inventory = Він створює папку #RLV/~AuroraSelfTest (і #RLV, якщо її немає) із шістьма копіями об'єкта з Бібліотеки та одним посиланням. Він нічого не перейменовує, не переміщує й не видаляє у вашому інвентарі.
+rlva-selftest-confirm-inventory = Він створює папку #RLV/~HeartcoreSelfTest (і #RLV, якщо її немає) із шістьма копіями об'єкта з Бібліотеки та одним посиланням. Він нічого не перейменовує, не переміщує й не видаляє у вашому інвентарі.
 rlva-selftest-confirm-wear = Він вдягає свої об'єкти на «Права задня ступня», «Ліва задня ступня» та «Кінчик хвоста» і записує невеликий скрипт-ретранслятор у два з них. Те, що ви носите на цих трьох точках, може бути знято.
 rlva-selftest-confirm-rules = Він подає команди RLVa лише через ці об'єкти, на приватному каналі, і пробує обмежені дії. Якщо ви не позначите поле нижче, він не рухає аватар, не сідає, не телепортується, нічого не розміщує й не редагує у світі. Він ніколи не пише в чат, не надсилає повідомлень і не платить.
 rlva-selftest-confirm-end = Наприкінці, також після збою чи «Зупинити», він знімає всі обмеження й знімає свої об'єкти. Папка лишається для наступного запуску.
@@ -3251,7 +3251,7 @@ build-ui-floaters-intersections-up-to-meters = Перетини до (метрі
 media-plugins-missing = Не встановлено
 media-plugins-not-downloaded = Не завантажено (близько { $size } МБ з GitHub)
 media-plugins-download = Завантажити
-media-plugins-downloading = Завантаження медіаплагінів Aurora: { $received } / { $total } МБ
+media-plugins-downloading = Завантаження медіаплагінів Heartcore: { $received } / { $total } МБ
 media-plugins-installing = Встановлення медіаплагінів…
 media-plugins-error-network = Не вдалося завантажити: перевірте з'єднання. Heartcore сама повторить спробу.
 media-plugins-error-integrity = Завантажений файл не збігається з очікуваним, тому його не встановлено. Heartcore сама повторить спробу.
@@ -3260,7 +3260,7 @@ media-plugins-error-unsupported = Ця версія Heartcore не має мед
 media-plugins-retry = Повторити
 media-plugins-page-waiting = Завантаження медіаплагінів: { $percent } %
 media-plugins-page-failed = Медіаплагіни ще не вдалося завантажити («Налаштування › Звук і голос › Медіа»)
-media-plugins-page-offer = Вебсторінкам і медіа потрібна підтримка вебу й медіа Aurora (близько { $size } МБ).
+media-plugins-page-offer = Вебсторінкам і медіа потрібна підтримка вебу й медіа Heartcore (близько { $size } МБ).
 media-plugins-consent-title = Завантажити підтримку вебу й медіа?
 media-plugins-consent-later = Не зараз
 media-plugins-consent-later-hint = Ви можете завантажити її пізніше в «Налаштування › Звук і голос › Медіа» або там, де мала б з'явитися вебсторінка чи медіа.
@@ -6193,7 +6193,7 @@ ui-worldmap-event-count = { $count ->
 world-mod-accepted = прийнято
 ui-land-mod-aug = серп.
 ui-options-no-sound = без звуку
-ui-options-aurora-log-previous-session-aurora-previous-log = aurora.log (попередній сеанс: aurora.previous.log)
+ui-options-aurora-log-previous-session-aurora-previous-log = heartcore.log (попередній сеанс: heartcore.previous.log)
 ui-profile-allowed = дозволено
 build-ui-texture-concrete = бетон
 build-ui-texture-stone-tiles = кам'яна плитка

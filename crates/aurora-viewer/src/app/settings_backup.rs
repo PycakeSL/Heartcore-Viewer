@@ -34,7 +34,7 @@ impl App {
         self.options_ui.backup_status.clear();
         let mut backup = Backup::new(&self.settings, ui::layout::text(ctx));
         let date = crate::snapshot::local_stamp();
-        let name = format!("aurora-settings-{}.json", date.get(..10).unwrap_or(&date));
+        let name = format!("heartcore-settings-{}.json", date.get(..10).unwrap_or(&date));
         self.settings_backup.0 = Some(spawn(move || {
             let Some(path) = file_dialog().set_file_name(name).save_file() else {
                 return Outcome::Cancelled;
