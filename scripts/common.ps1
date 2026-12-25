@@ -124,6 +124,11 @@ function Set-LastBuildMarker([string]$Target, [datetime]$When) {
 #   worktree takes them. The gate hands the compiler over to it.
 #
 # With neither, the file is deleted: Cargo builds as before.
+#
+# When a folder above <root> already has such a file (Heartcore inside the
+# project folder of an Aurora checkout), nothing is written: Cargo reads that
+# one, and both viewers share its build slots and its cache. A second gate
+# would let twice as many heavy compiles run at once.
 
 # The marker names the generation of the gate. A script of an older worktree
 # does not know a newer file as its own and leaves it alone, instead of
@@ -215,6 +220,12 @@ function Get-BuildGate([string]$Root) {
 # default).
 function Sync-BuildCache([string]$Root) {
     if (-not $Root) { $Root = (Get-AuroraPaths).Root }
+    $markers = @($BuildCacheMarker) + $BuildCacheOlderMarkers
+    for ($up = Split-Path $Root -Parent; $up; $up = Split-Path $up -Parent) {
+        $shared = Join-Path $up '.cargo\config.toml'
+        if ((Test-Path -LiteralPath $shared) -and
+            (Select-String -LiteralPath $shared -Pattern $markers -SimpleMatch -Quiet)) { return }
+    }
     $file = Join-Path $Root '.cargo\config.toml'
     if ((Test-Path -LiteralPath $file) -and
         -not (Select-String -LiteralPath $file -Pattern (@($BuildCacheMarker) + $BuildCacheOlderMarkers) -SimpleMatch -Quiet)) { return }

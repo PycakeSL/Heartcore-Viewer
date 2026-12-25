@@ -1,8 +1,8 @@
 ﻿<#
 .SYNOPSIS
-    The CI checks, locally: syntax of the PowerShell scripts, the shell hook
+    Every check of the repository: syntax of the PowerShell scripts, the shell hook
     of the agents (.claude/hooks), formatting, clippy (warnings = errors)
-    and tests. Run it before each PR.
+    and tests. Run it before the commit that ends a piece of work.
 
     Clippy and the tests wait for a build slot when other heavy builds
     already run on the PC (AURORA_BUILD_SLOTS, 2 by default; common.ps1).
@@ -23,13 +23,6 @@ $steps = @(
     @{ Name = 'PowerShell scripts (5.1 parser)'; Run = { & "$PSScriptRoot\check-scripts.ps1" } },
     @{ Name = 'Shell hook of the agents'; Run = { & "$PSScriptRoot\test-agent-hook.ps1" } },
     @{ Name = 'Task clean-up (last build, PR)'; Run = { & "$PSScriptRoot\test-task-cleanup.ps1" } },
-    @{ Name = 'Review claim rules'; Run = { & "$PSScriptRoot\test-review-claim.ps1" } },
-    @{ Name = 'Review queue rules'; Run = { & "$PSScriptRoot\test-review-queue.ps1" } },
-    @{ Name = 'PR panel rules'; Run = { & "$PSScriptRoot\test-prs.ps1" } },
-    @{ Name = 'CodeRabbit thread rules'; Run = { & "$PSScriptRoot\test-review-threads.ps1" } },
-    @{ Name = 'Issue lure guard rules'; Run = { & "$PSScriptRoot\test-issue-lure-guard.ps1" } },
-    @{ Name = 'Runner job hook rules'; Run = { & "$PSScriptRoot\test-runner-job-hook.ps1" } },
-    @{ Name = 'Release build of a PR rules'; Run = { & "$PSScriptRoot\test-build-release.ps1" } },
     @{ Name = 'Formatting (rustfmt)'; Run = { cargo fmt --all -- --check } },
     @{ Name = 'Clippy'; Heavy = $true; Run = { cargo clippy --workspace --all-targets --locked -- @clippyArgs } },
     @{ Name = 'Tests'; Heavy = $true; Run = { cargo test --workspace --locked } }

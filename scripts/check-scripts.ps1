@@ -1,9 +1,8 @@
 ﻿<#
 .SYNOPSIS
     Parses every PowerShell script of scripts/ with the parser of Windows
-    PowerShell 5.1, the one aurora-tools.cmd and the humans run. A syntax
-    error there stops every action of the Aurora tools, and PowerShell 7
-    does not always see it (an unescaped apostrophe in a string, for example).
+    PowerShell 5.1, the one the humans run. PowerShell 7 does not always see
+    a syntax error there (an unescaped apostrophe in a string, for example).
     A batch file whose first line opens with "<# :" is a PowerShell script
     under a batch header (aurora-dlss-updater.bat): it is parsed too.
 #>
