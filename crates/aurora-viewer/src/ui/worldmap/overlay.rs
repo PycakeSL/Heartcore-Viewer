@@ -12,8 +12,7 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! The full-frame world map (Preferences › Aurora › World map, the
-//! default): the map fills the window and everything else floats over it,
+//! The full-frame world map: the map fills the window and everything else floats over it,
 //! in the panels of the theme (`widgets::overlay_frame`: the map is behind
 //! them, not the world, so no glass). Top left, one search for the regions,
 //! the landmarks, the online friends and the teleport history, with its

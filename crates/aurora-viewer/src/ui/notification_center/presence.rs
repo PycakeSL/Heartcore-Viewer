@@ -4,7 +4,7 @@
 //! `Settings::presence_position`), top right by default.
 //!
 //! They stand in the room the bars leave (`ui::layout::work_area`, which
-//! the bars report each frame from their own rectangles, in both looks),
+//! the bars report each frame from their own rectangles),
 //! never over a bar. At the bottom they start from the bottom of that room
 //! and stack upwards, at the top from its top and stack downwards; in the
 //! middle they are centred. What else stands across their column (the
@@ -21,9 +21,6 @@ use super::{PRESENCE, PRESENCE_FADE};
 use crate::settings::PresencePosition;
 use egui::{Rect, Vec2};
 
-/// From Firestorm's full-width bars and from the window's sides (the
-/// islands' room already keeps their 8 px).
-pub const EDGE: f32 = 8.0;
 /// The size a toast is laid out with before its first frame measured it
 /// (it is drawn invisible that frame).
 const GUESS: Vec2 = Vec2::new(220.0, 44.0);
@@ -55,8 +52,8 @@ pub fn advance(toasts: &mut Vec<Toast>, now: f64, busy: bool) {
 
 /// The room the toasts take: the bars' work area, `EDGE` inside it with
 /// Firestorm's bars (they leave the whole width up to their edges).
-pub fn room(work_area: Rect, classic_bars: bool) -> Rect {
-    if classic_bars { work_area.shrink(EDGE) } else { work_area }
+pub fn room(work_area: Rect) -> Rect {
+    work_area
 }
 
 /// Where each toast of `sizes` (oldest first) stands at `at` in `room`,

@@ -23,8 +23,8 @@
 //! the mouse (panel_preferences_firestorm.xml), the feet kept on the ground
 //! and the animations of typing and speaking.
 
+use super::super::Page;
 use super::super::cx::{Cx, field};
-use super::super::{Page, swatch};
 use crate::settings::PlateClick;
 
 /// The name of a plate click action in its drop-down list: the names of
@@ -114,10 +114,7 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     &field!(tag_distance_colors),
                 );
             });
-            // the plates' settings mean nothing to the classic name tags
             cx.group(tr!("ui-options-aurora-avatar-plates"), |cx| {
-                let classic = cx.s.classic_name_tags;
-                cx.greyed(classic);
                 cx.toggle(
                     tr!("ui-options-plates-hover-expand"),
                     tr!("ui-options-plates-hover-expand-help"),
@@ -154,33 +151,19 @@ pub fn page(cx: &mut Cx, tab: usize) {
                 );
             });
             // by relation (me, friends, blocked, Linden Lab) behind a switch,
-            // off by default, for the plates and the classic tags alike;
-            // then the classic tags' own pair
+            // off by default
             cx.group(tr!("ui-options-name-tag-color"), |cx| {
                 cx.note(tr!("ui-options-names-by-relation-note"));
                 cx.toggle(tr!("ui-options-names-by-relation"), "", &field!(colors.relation_names));
                 let off = !cx.s.colors.relation_names;
-                let classic = cx.s.classic_name_tags;
                 // the friends' color also tints their plates
-                let tint = cx.s.plates_friend_tint && !classic;
+                let tint = cx.s.plates_friend_tint;
                 cx.subs(off, |cx| {
                     cx.color(tr!("ui-options-my-name"), "", &field!(colors.tag_me));
                     cx.live(tint).color(tr!("common-friends"), "", &field!(colors.tag_friend));
                     cx.color(tr!("ui-options-ignored"), "", &field!(colors.tag_muted));
                     cx.color("Linden Lab", "", &field!(colors.tag_linden));
                 });
-                let p = cx.p;
-                let only = if classic { "" } else { tr!("ui-options-tag-colors-classic-only") };
-                for (label, f) in [
-                    (tr!("ui-options-matches"), field!(colors.tag_match)),
-                    (tr!("ui-options-non-matches"), field!(colors.tag_mismatch)),
-                ] {
-                    let get = f.get_mut;
-                    cx.row(label, only, &f, |ui, s| {
-                        ui.add_enabled_ui(classic, |ui| swatch(ui, &p, ui.scope_id().with("swatch"), get(s)))
-                            .inner
-                    });
-                }
             });
         }
         1 => {
@@ -320,6 +303,22 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     &field!(play_chat_anim),
                 );
                 cx.toggle(tr!("voice-lip-sync"), "", &field!(audio.lip_sync));
+            });
+            cx.group(tr!("ui-options-aurora-animations"), |cx| {
+                let help = format!(
+                    "{}\n{}",
+                    tr!("ui-options-aurora-animation-clock-help"),
+                    tr!("ui-options-aurora-animation-clock-experimental")
+                );
+                cx.wide().experimental().choice(
+                    tr!("ui-options-aurora-animation-clock"),
+                    &help,
+                    &field!(synchronize_animations),
+                    &[
+                        (true, tr!("ui-options-aurora-animation-clock-synchronized"), true),
+                        (false, tr!("ui-options-aurora-animation-clock-legacy"), false),
+                    ],
+                );
             });
             // ANIM_AGENT_CUSTOMIZE, always played by the Legacy Viewer
             cx.group(tr!("ui-options-appearance-editing"), |cx| {

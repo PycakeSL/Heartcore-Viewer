@@ -20,8 +20,7 @@
 //! The Home tab: the charter and the latest notices on the left; the
 //! members online and, for a member, "Me in this group" (the settings of
 //! LLPanelGroupGeneral: active group, title, notices, chat, listing in our
-//! profile) on the right. The same card, as "My group settings", is the
-//! classic window's General pane block (`me` with `classic`).
+//! profile) on the right.
 
 use super::members::{self, Show};
 use super::notices;
@@ -63,7 +62,7 @@ pub fn show(st: &mut GroupWindow, ui: &mut egui::Ui, c: &mut Ctx, env: &Env, v: 
                     ui.spacing_mut().item_spacing.y = 10.0;
                     online(st, ui, c, env, v);
                     if v.member.is_some() {
-                        me(ui, c, v, actions, false);
+                        me(ui, c, v, actions);
                     }
                 });
             });
@@ -273,25 +272,12 @@ fn profile_title_choices(titles: &[aurora_net::groups::GroupTitle]) -> impl Iter
 }
 
 /// Our settings in the group (LLPanelGroupGeneral's "My group settings"
-/// and LLGroupActions::activate, exoGroupMuteList for the chat). `classic`
-/// is the classic window's General pane: Firestorm's block as it stands in
-/// panel_group_general.xml (in its order, without the active group, which
-/// the Legacy contact list sets). Firestorm followed over Alchemy, whose
-/// "Me" block (its panel_group_general.xml) has the same four settings in
-/// another order (title, group IMs, notices, profile) with an Activate
-/// button, like the Second Life viewer: Firestorm's heading and order put
-/// the listing and the notices first, and the Legacy lists already set the
-/// active group. Visible difference: Firestorm keeps the
-/// boxes until "Apply"; here, as in the Aurora window, each one applies at
-/// once. Its notices row takes Firestorm's "Receive group notices" there.
-pub(super) fn me(ui: &mut egui::Ui, c: &mut Ctx, v: &View, actions: &mut Vec<GroupAction>, classic: bool) {
+/// and LLGroupActions::activate, exoGroupMuteList for the chat). Firestorm
+/// keeps the boxes until "Apply"; here each one applies at once.
+pub(super) fn me(ui: &mut egui::Ui, c: &mut Ctx, v: &View, actions: &mut Vec<GroupAction>) {
     let p = c.p;
     let Some(m) = v.member else { return };
-    let heading = if classic {
-        aurora_i18n::tr!("ui-group-profile-my-settings")
-    } else {
-        aurora_i18n::tr!("ui-group-profile-me")
-    };
+    let heading = aurora_i18n::tr!("ui-group-profile-me");
     view::card(ui, p, "user-cog", p.muted_dim, heading, None, |ui| {
         ui.spacing_mut().item_spacing.y = 2.0;
         let flags = |accept_notices, list_in_profile| GroupAction::SetFlags {
@@ -328,11 +314,7 @@ pub(super) fn me(ui: &mut egui::Ui, c: &mut Ctx, v: &View, actions: &mut Vec<Gro
             });
         };
         let notices = |ui: &mut egui::Ui, actions: &mut Vec<GroupAction>| {
-            let label = if classic {
-                aurora_i18n::tr!("people-groups-receive-notices")
-            } else {
-                aurora_i18n::tr!("ui-group-profile-receive-notices")
-            };
+            let label = aurora_i18n::tr!("ui-group-profile-receive-notices");
             setting_row(ui, p, "bell-filled", label, |ui| {
                 let mut on = m.accept_notices;
                 if widgets::switch(ui, p, &mut on).changed() {
@@ -357,18 +339,11 @@ pub(super) fn me(ui: &mut egui::Ui, c: &mut Ctx, v: &View, actions: &mut Vec<Gro
                 }
             });
         };
-        if classic {
-            profile(ui, actions);
-            notices(ui, actions);
-            chat(ui);
-            title(ui, actions);
-        } else {
-            active(ui, actions);
-            title(ui, actions);
-            notices(ui, actions);
-            chat(ui);
-            profile(ui, actions);
-        }
+        active(ui, actions);
+        title(ui, actions);
+        notices(ui, actions);
+        chat(ui);
+        profile(ui, actions);
     });
 }
 

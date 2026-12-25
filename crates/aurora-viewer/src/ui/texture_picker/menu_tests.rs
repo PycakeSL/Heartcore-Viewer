@@ -141,7 +141,6 @@ impl Bench {
             &HashMap::new(),
             &HashMap::new(),
             &Default::default(),
-            false,
         ));
     }
 }

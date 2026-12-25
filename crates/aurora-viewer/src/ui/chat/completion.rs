@@ -67,7 +67,7 @@ pub(super) fn complete(ui: &egui::Ui, output: &mut egui::text_edit::TextEditOutp
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::chat::{ChatUi, OutgoingChat, bar};
+    use crate::ui::chat::{ChatUi, OutgoingChat, bar_input};
     use aurora_assets::gesture::Gesture;
     use uuid::Uuid;
 
@@ -122,7 +122,15 @@ mod tests {
                 },
                 |ui| {
                     ui.horizontal(|ui| {
-                        outgoing = bar(ui, &crate::theme::Theme::default().palette(), &mut self.chat, &self.gestures, 400.0);
+                        outgoing = bar_input(
+                            ui,
+                            &crate::theme::Theme::default().palette(),
+                            &mut self.chat,
+                            &self.gestures,
+                            None,
+                            400.0,
+                            |edit| edit.desired_width(400.0),
+                        );
                     });
                 },
             );

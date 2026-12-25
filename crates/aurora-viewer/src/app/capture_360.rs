@@ -800,7 +800,7 @@ impl App {
     }
 
     /// `AURORA_DEMO_SNAPSHOT_360=<folder>[:preview|medium|high|maximum]
-    /// [:hide][:inventory][:panel|:classic]`: the photo window opened in 360° at frame 600
+    /// [:hide][:inventory][:panel]`: the photo window opened in 360° at frame 600
     /// and its shutter pressed a few frames later; the panorama is written
     /// to the folder under its proposed name (with `:inventory`, the
     /// inventory's picture is kept there instead and the upload is only

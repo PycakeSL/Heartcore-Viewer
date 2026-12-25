@@ -186,16 +186,12 @@ fn part_selectors_keep_visible_values_in_the_shared_reference_row() {
         i.settings.edit_linked = true;
         settle(&mut i);
         let (_, texts) = i.show(vec![]);
-        for (item, value) in [
-            (Item::Face, i.tool.selected_face_numbers(&i.world)),
-            (Item::Linked, i.tool.selected_link_number(&i.world).unwrap().to_string()),
-        ] {
-            let rect = part_rect(&i, item);
-            assert!(
-                part_shown(item, &value, &texts, rect),
-                "Active {item:?} must show its value, organizing={organizing}"
-            );
-        }
+        let rect = part_rect(&i, Item::Linked);
+        let value = i.tool.selected_link_number(&i.world).unwrap().to_string();
+        assert!(
+            part_shown(Item::Linked, &value, &texts, rect),
+            "Active link part must show its value, organizing={organizing}"
+        );
     }
     i.tool.deselect_all(&i.world);
     for organizing in [false, true] {

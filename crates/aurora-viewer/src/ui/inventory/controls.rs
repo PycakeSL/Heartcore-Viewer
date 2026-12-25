@@ -10,9 +10,9 @@
 // See NOTICE.md.
 
 //! Firestorm inventory view menu and finder options, presented with Aurora widgets.
-use super::view::{Age, Creator, Filters, InventoryPreferences, Links, SearchField, types};
+use super::view::{Age, Creator, Filters, InventoryPreferences, Links, types};
 use super::{Inventory, InventoryUi, Palette};
-use crate::ui::widgets::{self, Floater, flat_button, switch, underlined_button};
+use crate::ui::widgets::{self, Floater, flat_button, switch};
 use egui::{RichText, Vec2};
 
 fn check(ui: &mut egui::Ui, p: &Palette, label: &str, value: &mut bool) -> bool {
@@ -192,13 +192,6 @@ pub fn recent_period(ui: &mut egui::Ui, hours: &mut u32) -> bool {
     changed
 }
 
-pub fn toolbar(ui: &mut egui::Ui, p: &Palette, st: &mut InventoryUi, prefs: &mut InventoryPreferences) {
-    init_filters(st, prefs);
-    ui.horizontal_wrapped(|ui| {
-        filter_actions(ui, p, st);
-    });
-}
-
 /// Each tab starts with its own saved finder defaults.
 pub fn init_filters(st: &mut InventoryUi, prefs: &InventoryPreferences) {
     if !st.filters_initialized {
@@ -210,79 +203,6 @@ pub fn init_filters(st: &mut InventoryUi, prefs: &InventoryPreferences) {
 /// The Filters button shows or hides their window.
 pub(super) fn flip_filters(st: &mut InventoryUi) {
     st.filters_open = !st.filters_open;
-}
-
-fn filter_actions(ui: &mut egui::Ui, p: &Palette, st: &mut InventoryUi) {
-    if underlined_button(
-        ui,
-        p,
-        aurora_i18n::tr!("ui-inventory-controls-filters"),
-        st.filters_open || st.filters.active_in(st.tab),
-    )
-    .clicked()
-    {
-        flip_filters(st);
-    }
-    if underlined_button(ui, p, aurora_i18n::tr!("common-preferences"), st.preferences_open).clicked() {
-        st.preferences_open = !st.preferences_open;
-    }
-    // LLPanelMainInventory::toggleViewMode hides `collapse_expand_buttons`
-    // in single folder mode: its list opens no folder in place.
-    if st.single_folder.is_none() {
-        tree_actions(ui, p, st);
-    }
-}
-
-fn tree_actions(ui: &mut egui::Ui, p: &Palette, st: &mut InventoryUi) {
-    if underlined_button(ui, p, aurora_i18n::tr!("common-collapse"), false)
-        .on_hover_text(aurora_i18n::tr!("ui-inventory-controls-collapse-displayed-folders"))
-        .clicked()
-    {
-        st.expand_all = Some(false);
-    }
-    if underlined_button(ui, p, aurora_i18n::tr!("common-expand"), false)
-        .on_hover_text(aurora_i18n::tr!("ui-inventory-controls-expand-displayed-folders"))
-        .clicked()
-    {
-        st.expand_all = Some(true);
-    }
-}
-
-pub fn search(ui: &mut egui::Ui, p: &Palette, inv: &Inventory, st: &mut InventoryUi, prefs: &mut InventoryPreferences, hint: &str) {
-    let searching = !st.search.trim().is_empty();
-    ui.horizontal(|ui| {
-        let selector_width = 112.0_f32.min(ui.available_width() * 0.4);
-        let field_width = (ui.available_width() - selector_width - ui.spacing().item_spacing.x).max(40.0);
-        search_input(ui, p, st, hint, field_width);
-        egui::ComboBox::from_id_salt("inventory_search_field")
-            .width(selector_width)
-            .truncate()
-            .selected_text(match prefs.search_field {
-                SearchField::Name => aurora_i18n::tr!("common-name"),
-                SearchField::Description => aurora_i18n::tr!("ui-inventory-controls-description"),
-                SearchField::Creator => aurora_i18n::tr!("common-creator"),
-                SearchField::Uuid => "UUID",
-                SearchField::All => aurora_i18n::tr!("ui-inventory-controls-all-fields"),
-            })
-            .show_ui(ui, |ui| {
-                for (field, label) in [
-                    (SearchField::Name, aurora_i18n::tr!("common-name")),
-                    (SearchField::Description, aurora_i18n::tr!("ui-inventory-controls-description")),
-                    (SearchField::Creator, aurora_i18n::tr!("common-creator")),
-                    (SearchField::Uuid, "UUID"),
-                    (SearchField::All, aurora_i18n::tr!("ui-inventory-controls-all-fields")),
-                ] {
-                    if ui.selectable_value(&mut prefs.search_field, field, label).changed() {
-                        st.view_changed();
-                    }
-                }
-            })
-            .response
-            .on_hover_text(aurora_i18n::tr!(
-                "ui-inventory-controls-case-insensitive-search-combines-terms-quotes-search-for-an"
-            ));
-    });
-    after_search(inv, st, searching);
 }
 
 /// The filter field and its clear action: the text typed, the mode listing

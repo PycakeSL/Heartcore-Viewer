@@ -886,8 +886,8 @@ impl Editor<'_> {
         }
     }
 
-    /// The rows of a list, dragged to reorder them as the photo filters'
-    /// cards are (`widgets::reorder`): the row held lifts as a card as wide
+    /// The rows of a list, dragged to reorder them (`widgets::reorder`):
+    /// the row held lifts as a card as wide
     /// as its name, under the pointer, the others glide out of its way and
     /// show the places they take; let go, the inventory takes the new order.
     /// Returns each row's response and whether its remove button was clicked.

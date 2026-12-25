@@ -322,9 +322,6 @@ fn vec_block(
     inline: bool,
     vertical: bool,
 ) -> (Edit, Option<Vec3>, bool) {
-    if super::legacy::active(ui) {
-        return legacy_vec_block(ui, p, tool, which, title, v, increment, range, decimals, enabled, mixed);
-    }
     let mut e = Edit::default();
     let mut paste = None;
     let mut copy = false;
@@ -530,92 +527,6 @@ fn vec_block(
     (e, paste, copy)
 }
 
-#[allow(clippy::too_many_arguments)]
-fn legacy_vec_block(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    tool: &mut BuildTool,
-    which: usize,
-    title: &str,
-    values: &mut [f32; 3],
-    increment: f32,
-    ranges: [std::ops::RangeInclusive<f32>; 3],
-    decimals: usize,
-    enabled: bool,
-    mixed: [bool; 3],
-) -> (Edit, Option<Vec3>, bool) {
-    let mut edit = Edit::default();
-    let mut paste = None;
-    let mut copy = false;
-    let caption = match which {
-        0 => aurora_i18n::tr!("build-ui-object-position-meters"),
-        1 => aurora_i18n::tr!("build-ui-object-size-meters"),
-        _ => aurora_i18n::tr!("build-ui-object-rotation-degrees"),
-    };
-    super::common::label(ui, p, caption);
-    ui.add_enabled_ui(enabled, |ui| {
-        for (axis, (value, range)) in values.iter_mut().zip(ranges).enumerate() {
-            let row = ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 2.0;
-                ui.add_sized(
-                    [11.0, 20.0],
-                    egui::Label::new(
-                        RichText::new(["X", "Y", "Z"][axis])
-                            .size(11.0)
-                            .color(crate::build::draw::axis_color(p, axis)),
-                    ),
-                );
-                let width = (ui.available_width() - 23.0).max(45.0);
-                edit = edit.or(super::common::transform_spin(
-                    ui,
-                    value,
-                    increment,
-                    range,
-                    decimals,
-                    width,
-                    mixed[axis],
-                    if which == 2 { 1 } else { 3 },
-                ));
-                let (label, hint, active) = match axis {
-                    0 => (
-                        aurora_i18n::tr!("build-legacy-vector-copy"),
-                        aurora_i18n::tr!("build-ui-object-copy", n = title),
-                        true,
-                    ),
-                    1 => (
-                        aurora_i18n::tr!("build-legacy-vector-paste"),
-                        aurora_i18n::tr!("build-ui-object-paste", n = title),
-                        tool.ui.vec_clipboard[which].is_some(),
-                    ),
-                    _ => (
-                        aurora_i18n::tr!("build-legacy-vector-system"),
-                        aurora_i18n::tr!("build-compact-paste-system").to_owned(),
-                        true,
-                    ),
-                };
-                if ui
-                    .add_enabled(active, egui::Button::new(label).min_size(egui::vec2(20.0, 20.0)))
-                    .on_hover_text(hint)
-                    .clicked()
-                {
-                    match axis {
-                        0 => copy = true,
-                        1 => paste = tool.ui.vec_clipboard[which],
-                        _ => tool.ui.requests.push(Request::PasteVector(which)),
-                    }
-                }
-            });
-            #[cfg(test)]
-            ui.ctx()
-                .data_mut(|d| d.insert_temp(egui::Id::unique(("legacy-vector-row", which, axis)), row.response.rect));
-            #[cfg(not(test))]
-            let _ = row;
-        }
-    });
-    ui.add_space(5.0);
-    (edit, paste, copy)
-}
-
 /// How the Position / Size / Rotation block is laid out: each vector's
 /// title over its values, one value under the other below its title (a
 /// narrow window), one line per vector (title, values, buttons), or the
@@ -744,7 +655,7 @@ pub fn show_transform_arranged(
         decimals,
         can_move,
         mixed[0],
-        (!s.legacy_window && foldable && !inline).then_some(&mut s.transform_expanded),
+        (foldable && !inline).then_some(&mut s.transform_expanded),
         inline,
         vertical,
     );
@@ -864,14 +775,11 @@ pub fn show_flags(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &
             changes[index] = check(ui, p, value, mixed, caption, enabled);
         }
     };
-    if super::legacy::active(ui) {
-        column(ui, &[0, 1, 2, 3]);
-    } else {
-        ui.columns(2, |columns| {
-            column(&mut columns[0], &[0, 1]);
-            column(&mut columns[1], &[2, 3]);
-        });
-    }
+    ui.columns(2, |columns| {
+        column(&mut columns[0], &[0, 1]);
+        column(&mut columns[1], &[2, 3]);
+    });
+
     if let Some(value) = changes[0] {
         tool.set_perm(world, perm_field::OWNER, !value, perm::MOVE | perm::MODIFY);
     }
@@ -905,20 +813,12 @@ pub fn show_shape(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &
         return;
     }
     let mut chosen_type = None;
-    let legacy = super::legacy::active(ui);
     ui.horizontal(|ui| {
         let items: Vec<(&str, usize)> = types().iter().enumerate().map(|(i, t)| (t.0, i)).collect();
         if volume.is_mesh() {
             label(ui, p, aurora_i18n::tr!("build-ui-object-mesh"));
         } else {
-            chosen_type = combo(
-                ui,
-                "prim_type",
-                Some(ui_from_volume(&volume).ty),
-                &items,
-                if legacy { (ui.available_width() - 42.0).max(70.0) } else { 128.0 },
-                editable && single,
-            );
+            chosen_type = combo(ui, "prim_type", Some(ui_from_volume(&volume).ty), &items, 128.0, editable && single);
         }
         super::compact::actions(ui, |ui| {
             let mesh = volume.is_mesh();
@@ -1071,22 +971,7 @@ fn shape_pair(
     decimals: usize,
 ) -> Edit {
     let mut edit = Edit::default();
-    if super::legacy::active(ui) {
-        super::common::label(ui, p, title);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            let width = ((ui.available_width() - 32.0) * 0.5).max(40.0);
-            for ((value, axis), range) in values.into_iter().zip(axes).zip(ranges) {
-                ui.add_sized(
-                    [12.0, 20.0],
-                    egui::Label::new(RichText::new(axis.chars().next().unwrap_or(' ').to_string()).size(11.0)),
-                )
-                .on_hover_text(axis);
-                edit = edit.or(spin(ui, value, increment, range, decimals, width, false));
-            }
-        });
-        return edit;
-    }
+
     ui.horizontal(|ui| {
         // Prefer the field strip next to the label (Heeks: no empty middle).
         // Grow with text size when there is room; never wider than the floater
@@ -1128,10 +1013,6 @@ fn shape_scalar(
     range: std::ops::RangeInclusive<f32>,
     decimals: usize,
 ) -> Edit {
-    if super::legacy::active(ui) {
-        super::common::label(ui, p, title);
-        return spin(ui, value, increment, range, decimals, ui.available_width().max(50.0), false);
-    }
     let scale = super::common::font_scale(ui);
     let available = ui.available_width();
     let spin_w = (58.0 * scale).min((available - 48.0).max(50.0));
@@ -1157,7 +1038,6 @@ fn shape_column(
         return;
     }
     let ui_now = ui_from_volume(volume);
-    let legacy = super::legacy::active(ui);
     let mut u = ui_now;
     let mut e = Edit {
         changed: chosen_type.is_some(),
@@ -1193,8 +1073,8 @@ fn shape_column(
                 0.0..=95.0,
                 1,
             ));
-            let mut hollow_shape = |ui: &mut egui::Ui| {
-                let scale = if legacy { 1.0 } else { super::common::font_scale(ui) };
+            let hollow_shape = |ui: &mut egui::Ui| {
+                let scale = super::common::font_scale(ui);
                 let combo_w = (120.0 * scale).min(ui.available_width().max(80.0));
                 if let Some(h) = combo(ui, "hole_type", Some(u.hole), &holes(), combo_w, u.hollow > 0.0) {
                     u.hole = h;
@@ -1205,16 +1085,12 @@ fn shape_column(
                     });
                 }
             };
-            if legacy {
-                super::common::label(ui, p, aurora_i18n::tr!("build-ui-object-hollow-shape"));
-                hollow_shape(ui);
-            } else {
-                let scale = super::common::font_scale(ui);
-                let available = ui.available_width();
-                let combo_w = (120.0 * scale).min((available - 48.0).max(80.0));
-                let width = (available - combo_w - 5.0).max(48.0);
-                row(ui, p, aurora_i18n::tr!("build-ui-object-hollow-shape"), width, hollow_shape);
-            }
+            let scale = super::common::font_scale(ui);
+            let available = ui.available_width();
+            let combo_w = (120.0 * scale).min((available - 48.0).max(80.0));
+            let width = (available - combo_w - 5.0).max(48.0);
+            row(ui, p, aurora_i18n::tr!("build-ui-object-hollow-shape"), width, hollow_shape);
+
             // LLPanelObject::getState exposes all transforms for parametric prims,
             // including the extended path types, in both presentations.
             e = e.or(shape_scalar(

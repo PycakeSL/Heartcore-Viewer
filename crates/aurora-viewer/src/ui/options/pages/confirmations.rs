@@ -260,11 +260,6 @@ pub fn page(cx: &mut Cx) {
     });
     let p = cx.p;
     cx.group(tr!("ui-options-warnings-and-notices"), |cx| {
-        cx.toggle(
-            tr!("ui-options-confirm-hide-interface"),
-            tr!("ui-options-confirm-hide-interface-help"),
-            &field!(confirm_hide_interface),
-        );
         cx.row(
             tr!("ui-options-debug-settings-warning"),
             tr!("ui-options-debug-settings-warning-help"),

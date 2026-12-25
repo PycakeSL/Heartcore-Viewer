@@ -128,8 +128,7 @@ pub fn grab_panel(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, mods: Mo
 }
 
 /// Create tool: the 15 shapes, then the options and tree / grass species,
-/// which the caret at the bottom shows or hides as the Legacy style's
-/// window does its lower part (kept in the build settings; the window
+/// which the caret at the bottom shows or hides (kept in the build settings; the window
 /// follows, tool_floaters.rs).
 /// What a click in the Create panel's grid asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -149,13 +148,10 @@ pub enum CreateClick {
 pub fn create_panel(ui: &mut egui::Ui, p: &Palette, s: &mut BuildSettings, active: bool, capturing: bool) -> Option<CreateClick> {
     ui.vertical(|ui| {
         let cell = Vec2::splat((ui.available_width() - 24.0) / 5.0);
-        // no "Copy selection" in this window (human request, 2026-11-25):
-        // the Legacy style's window keeps it
-        s.copy_selection = false;
         let mut picked = create_shapes(ui, p, s, cell, active, Some(capturing));
         if s.create_options_shown {
             ui.add_space(12.0);
-            if create_options(ui, p, s, false) && picked.is_none() {
+            if create_options(ui, p, s) && picked.is_none() {
                 picked = Some(CreateClick::KeepCreating);
             }
         }
@@ -183,25 +179,6 @@ pub fn create_panel(ui: &mut egui::Ui, p: &Palette, s: &mut BuildSettings, activ
         picked
     })
     .inner
-}
-
-/// floater_tools.xml: the 5 × 3 shape grid to the left of the rez options.
-pub(super) fn create_legacy_panel(ui: &mut egui::Ui, p: &Palette, s: &mut BuildSettings) {
-    let rect = ui.max_rect();
-    let middle = rect.left() + rect.width() * 0.5;
-    let mut shapes = super::legacy::pane(
-        ui,
-        egui::Rect::from_min_max(rect.min, egui::pos2(middle - 5.0, rect.bottom())),
-        "legacy-create-shapes",
-    );
-    let cell = Vec2::splat((shapes.available_width() - 24.0) / 5.0);
-    create_shapes(&mut shapes, p, s, cell, true, None);
-    let mut options = super::legacy::pane(
-        ui,
-        egui::Rect::from_min_max(egui::pos2(middle + 5.0, rect.top()), rect.max),
-        "legacy-create-options",
-    );
-    create_options(&mut options, p, s, true);
 }
 
 /// The shape grid. The chosen shape is lit in the accent while Create is
@@ -246,7 +223,7 @@ fn create_shapes(
             }
             continue;
         }
-        let sel = s.create_shape == i && !s.copy_selection;
+        let sel = s.create_shape == i;
         let resp = ui.interact(rect, ui.make_persistent_id(("create_shape", i)), egui::Sense::click());
         let fill = if sel && active {
             p.violet
@@ -292,9 +269,7 @@ fn create_shapes(
             }
         };
         if resp.on_hover_text(name).clicked() {
-            // LLFloaterTools::setObjectType also unticks "Copy selection"
             s.create_shape = i;
-            s.copy_selection = false;
             picked = Some(CreateClick::Shape { again: sel });
         }
     }
@@ -344,98 +319,65 @@ fn capture_button(ui: &mut egui::Ui, p: &Palette, s: &BuildSettings, rect: egui:
     resp.on_hover_text(tip).clicked()
 }
 
-/// The Create options. The Legacy style's (`legacy`) are floater_tools.xml's:
-/// "Copy selection" with its Center and Rotate. The Aurora window's
-/// (human requests, 2026-11-25) have no "Copy selection", and its own
+/// The Create options (human requests, 2026-11-25): the window's own
 /// placement options for every shape it makes (`BuildSettings::
 /// create_centers`); "Copy prim rotation" and "Align to surface" are one
 /// or the other. Then whether it opens and closes with the main window
 /// (human request, 2026-12-01).
 /// True when "Keep creating" was just turned on.
-fn create_options(ui: &mut egui::Ui, p: &Palette, s: &mut BuildSettings, legacy: bool) -> bool {
+fn create_options(ui: &mut egui::Ui, p: &Palette, s: &mut BuildSettings) -> bool {
     let mut kept = false;
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 2.0;
         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-        let keep = if legacy {
-            aurora_i18n::tr!("build-ui-tools-keep-selection-tool")
-        } else {
-            aurora_i18n::tr!("build-create-keep-creating")
-        };
+        let keep = aurora_i18n::tr!("build-create-keep-creating");
         if let Some(v) = check(ui, p, s.keep_tool, false, keep, true) {
             s.keep_tool = v;
             kept = v;
         }
-        if legacy {
-            if let Some(v) = check(
-                ui,
-                p,
-                s.copy_selection,
-                false,
-                aurora_i18n::tr!("build-ui-tools-copy-selection"),
-                true,
-            ) {
-                s.copy_selection = v;
-            }
-            ui.indent("copy_opts", |ui| {
-                if let Some(v) = check(
-                    ui,
-                    p,
-                    s.copy_centers,
-                    false,
-                    aurora_i18n::tr!("build-ui-tools-center"),
-                    s.copy_selection,
-                ) {
-                    s.copy_centers = v;
-                }
-                if let Some(v) = check(ui, p, s.copy_rotates, false, aurora_i18n::tr!("common-rotate"), s.copy_selection) {
-                    s.copy_rotates = v;
-                }
-            });
-        } else {
-            let prim = s.create_volume().is_some();
-            if let Some(v) = check(
-                ui,
-                p,
-                s.create_centers,
-                false,
-                aurora_i18n::tr!("build-create-center-on-prim"),
-                prim,
-            ) {
-                s.create_centers = v;
-            }
-            if let Some(v) = check(
-                ui,
-                p,
-                s.create_rotates,
-                false,
-                aurora_i18n::tr!("build-create-copy-prim-rotation"),
-                prim,
-            ) {
-                s.create_rotates = v;
-                s.create_aligns &= !v;
-            }
-            if let Some(v) = check(
-                ui,
-                p,
-                s.create_aligns,
-                false,
-                aurora_i18n::tr!("build-create-align-to-surface"),
-                prim,
-            ) {
-                s.create_aligns = v;
-                s.create_rotates &= !v;
-            }
-            // the window and the main one (tool_windows.rs), whatever the shape
-            let opens = aurora_i18n::tr!("build-create-open-build-too");
-            if let Some(v) = check(ui, p, s.create_opens_main, false, opens, true) {
-                s.create_opens_main = v;
-            }
-            let closes = aurora_i18n::tr!("build-create-close-with-build");
-            if let Some(v) = check(ui, p, s.create_closes_with_main, false, closes, true) {
-                s.create_closes_with_main = v;
-            }
+        let prim = s.create_volume().is_some();
+        if let Some(v) = check(
+            ui,
+            p,
+            s.create_centers,
+            false,
+            aurora_i18n::tr!("build-create-center-on-prim"),
+            prim,
+        ) {
+            s.create_centers = v;
         }
+        if let Some(v) = check(
+            ui,
+            p,
+            s.create_rotates,
+            false,
+            aurora_i18n::tr!("build-create-copy-prim-rotation"),
+            prim,
+        ) {
+            s.create_rotates = v;
+            s.create_aligns &= !v;
+        }
+        if let Some(v) = check(
+            ui,
+            p,
+            s.create_aligns,
+            false,
+            aurora_i18n::tr!("build-create-align-to-surface"),
+            prim,
+        ) {
+            s.create_aligns = v;
+            s.create_rotates &= !v;
+        }
+        // the window and the main one (tool_windows.rs), whatever the shape
+        let opens = aurora_i18n::tr!("build-create-open-build-too");
+        if let Some(v) = check(ui, p, s.create_opens_main, false, opens, true) {
+            s.create_opens_main = v;
+        }
+        let closes = aurora_i18n::tr!("build-create-close-with-build");
+        if let Some(v) = check(ui, p, s.create_closes_with_main, false, closes, true) {
+            s.create_closes_with_main = v;
+        }
+
         // tree_grass_combo (FIRE-7802)
         let tree = s.create_shape == shapes().len();
         let grass = s.create_shape == shapes().len() + 1;
@@ -726,45 +668,6 @@ impl BuildTool {
                 .map(|i| i + 1)
                 .unwrap_or(0)
         })
-    }
-
-    pub fn selected_face_numbers(&self, world: &World) -> String {
-        let Some(idx) = self.selection.first().and_then(|key| world.objects.index_of(key)) else {
-            return "—".into();
-        };
-        let mut faces: Vec<usize> = self.sel_faces(world, idx).into_iter().map(usize::from).collect();
-        if faces.is_empty() {
-            return "—".into();
-        }
-        faces.sort_unstable();
-        faces.dedup();
-        faces.into_iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", ")
-    }
-
-    /// The line above the Legacy window's counts: the faces of the one selected
-    /// prim under the face tool, else its link number under Edit linked parts.
-    /// Port of the link_num_obj_count text of LLFloaterTools::refresh
-    /// (indra/newview/llfloatertools.cpp, originally LGPL 2.1).
-    pub fn legacy_part_line(&self, world: &World, s: &BuildSettings, mods: Mods) -> Option<String> {
-        if self.sel_prims(world).len() != 1 {
-            return None;
-        }
-        if self.tool == Tool::Edit && self.effective_mode(mods) == EditMode::Face {
-            let idx = self.selection.first().and_then(|key| world.objects.index_of(key))?;
-            let picked = self.faces.get(&world.objects.get(idx)?.key).map(Vec::len);
-            let list = if picked.is_none_or(|picked| picked >= self.num_faces(world, idx)) {
-                // The LSL constant, untranslated in the Legacy Viewer too.
-                "ALL_SIDES".to_string()
-            } else {
-                self.selected_face_numbers(world)
-            };
-            return Some(aurora_i18n::tr!("build-ui-tools-faces", list = list));
-        }
-        if !s.edit_linked {
-            return None;
-        }
-        let n = self.selected_link_number(world)?;
-        Some(aurora_i18n::tr!("build-ui-tools-link-number", n = n))
     }
 }
 

@@ -398,8 +398,8 @@ fn rlva_leaves_no_tip_on_what_the_user_may_not_interact_with() {
     for subject in [object, avatar, land] {
         assert!(!rlva_allows(&world, subject, world.agent.position));
     }
-    // the preference off: every tip is back
-    world.rlva.configure(false);
+    // released: every tip is back
+    rlva_restrict(&mut world, "@interact=y");
     for subject in [object, avatar, land] {
         assert!(rlva_allows(&world, subject, at));
     }
@@ -417,7 +417,6 @@ fn rlva_hides_the_tip_of_an_avatar_whose_name_is_hidden() {
     assert!(rlva_allows(&world, avatar, at));
     let tip = rlva_tip(&mut world, avatar, &props, at);
     assert_eq!(tip.kicker, None);
-    assert!(!tip.legacy.contains("Boss"));
 }
 
 #[test]
@@ -462,12 +461,11 @@ fn rlva_hides_the_owner_and_the_position_of_an_objects_tip() {
     let has_position = |tip: &Tip| tip.rows.iter().any(|(label, _)| *label == position);
     let free = rlva_tip(&mut world, object, &props, at);
     assert!(has_position(&free));
-    // @showloc: no position, in the card as in the Legacy text; the distance stays
+    // @showloc: no position; the distance stays
     rlva_restrict(&mut world, "@showloc=n");
     let tip = rlva_tip(&mut world, object, &props, at);
     assert!(!has_position(&tip));
     assert!(tip.rows.iter().any(|(label, _)| *label == aurora_i18n::tr!("common-distance")));
-    assert!(tip.legacy.lines().count() < free.legacy.lines().count());
     // @shownames: the owner is a stand-in, an exception changes nothing
     let anonym = world.rlva_anonymous(OWNER).display_name.clone();
     rlva_restrict(&mut world, "@shownames=n");

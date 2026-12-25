@@ -408,8 +408,8 @@ mod tests {
     }
 
     #[test]
-    fn inventory_hover_picture_uses_both_inventory_presentations_without_selecting() {
-        for width in [0.0, 440.0, 800.0, 1180.0] {
+    fn inventory_hover_picture_shows_at_each_width_without_selecting() {
+        for width in [440.0, 800.0, 1180.0] {
             let mut frames = Frames::new();
             let ctx = frames.ctx.clone();
             let mut inv = super::super::tests::view_inventory(false);
@@ -429,22 +429,18 @@ mod tests {
             let mut actions = Vec::new();
             let mut draw = |ui: &mut egui::Ui| {
                 st.visible.clear();
-                ui.set_width(if width == 0.0 { 440.0 } else { width });
-                if width == 0.0 {
-                    inventory_contents(ui, &p, &Icons::default(), &mut inv, &mut st, &mut prefs, &facts, &mut actions);
-                } else {
-                    aurora::contents(
-                        ui,
-                        &p,
-                        &Icons::default(),
-                        &mut inv,
-                        &mut st,
-                        &mut prefs,
-                        &facts,
-                        &Default::default(),
-                        &mut actions,
-                    );
-                }
+                ui.set_width(width);
+                aurora::contents(
+                    ui,
+                    &p,
+                    &Icons::default(),
+                    &mut inv,
+                    &mut st,
+                    &mut prefs,
+                    &facts,
+                    &Default::default(),
+                    &mut actions,
+                );
                 st.hover.show(
                     &p,
                     &inv,

@@ -10,8 +10,8 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! Application bridge for the Pay windows (`ui/pay.rs`): the look chosen in
-//! Preferences › Aurora, what they ask for, and the demo's scenario.
+//! Application bridge for the Pay windows (`ui/pay.rs`): what they
+//! ask for, and the demo's scenario.
 
 use super::*;
 use crate::interaction::Action;
@@ -22,21 +22,15 @@ impl App {
         self.pay_ui.open_if_allowed(id, group, &self.world);
     }
 
-    /// The Pay window of a resident or a group, and the payment to an object
-    /// in the look chosen (`Settings::classic_pay_window`).
+    /// The Pay window of a resident or a group, and the payment to an object.
     pub(super) fn show_pay(&mut self, ctx: &egui::Context, p: &Palette, a: &mut UiActions) {
         if !self.world.rlva_can_pay() {
             self.pay_ui.close_resident();
         }
-        let classic = self.settings.classic_pay_window || self.pay_ui.demo_classic;
         let (confirm, threshold) = (self.settings.confirm_payments, self.settings.payment_confirm_threshold);
-        let rules = ui::pay::Rules {
-            classic,
-            confirm,
-            threshold,
-        };
+        let rules = ui::pay::Rules { confirm, threshold };
         let paying_object = self.interactions.dialog.as_ref().is_some_and(|d| d.target.action == Action::Pay);
-        if paying_object && !classic {
+        if paying_object {
             a.object_confirm = self
                 .pay_ui
                 .show_object(ctx, p, &mut self.interactions, &self.world, rules)
@@ -74,7 +68,7 @@ impl App {
         }
     }
 
-    /// AURORA_DEMO_PAY=resident|short|confirm|sent|group|classic
+    /// AURORA_DEMO_PAY=resident|short|confirm|sent|group
     /// (docs/TESTING.md): the Pay window in that state, Nova as the payee.
     /// An object's payment is AURORA_DEMO_ACTIONS=pay.
     pub(super) fn demo_pay(&mut self) {

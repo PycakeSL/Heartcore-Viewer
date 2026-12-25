@@ -164,29 +164,10 @@ pub fn events(ctx: &egui::Context, frame: u64) -> Vec<egui::Event> {
     Vec::new()
 }
 
-/// The middle of the widest gap between the bars' islands of the top row
-/// (`top`) or of the bottom one, at the height of the row.
-fn island_gap(ctx: &egui::Context, top: bool) -> Option<egui::Pos2> {
-    let screen = ctx.content_rect();
-    let names = ["menu", "rlva", "place", "system", "account", "bell", "chat", "dock"];
-    let mut row: Vec<egui::Rect> = names
-        .iter()
-        .filter_map(|name| ctx.memory(|m| m.area_rect(egui::Id::unique(("bars_island", *name)))))
-        .filter(|r| (r.center().y < screen.center().y) == top)
-        .collect();
-    row.sort_by(|a, b| a.left().total_cmp(&b.left()));
-    let y = row.first()?.center().y;
-    row.windows(2)
-        .map(|w| (w[1].left() - w[0].right(), (w[0].right() + w[1].left()) / 2.0))
-        .max_by(|a, b| a.0.total_cmp(&b.0))
-        .map(|(_, x)| egui::pos2(x, y))
-}
-
-/// `AURORA_DEMO_WINDOWS=reach-top|reach-bottom|reach-right|reach-left|reach-down|reach-chat`:
-/// the real title bar of the inventory is dragged at frames 700–709 into
-/// the widest gap between the top islands, between the bottom ones, far
-/// past the right, left or bottom edge of the screen, or far past the
-/// bottom over the chat bar, at the left of the screen, and released there.
+/// `AURORA_DEMO_WINDOWS=reach-right|reach-left|reach-down|reach-chat`: the
+/// real title bar of the inventory is dragged at frames 700–709 far past the
+/// right, left or bottom edge of the screen, or far past the bottom over the
+/// chat bar, at the left of the screen, and released there.
 fn reach_events(ctx: &egui::Context, frame: u64, id: egui::Id, pos: egui::Pos2, spot: &str) -> Vec<egui::Event> {
     let button = |pos, pressed| egui::Event::PointerButton {
         pos,
@@ -196,15 +177,10 @@ fn reach_events(ctx: &egui::Context, frame: u64, id: egui::Id, pos: egui::Pos2, 
     };
     if frame == 700 {
         let target = match spot {
-            "top" => island_gap(ctx, true),
-            "bottom" => island_gap(ctx, false),
-            "left" => Some(egui::pos2(ctx.content_rect().left() - 2000.0, pos.y)),
-            "down" => Some(egui::pos2(pos.x, ctx.content_rect().bottom() + 2000.0)),
-            "chat" => Some(egui::pos2(ctx.content_rect().left() + 200.0, ctx.content_rect().bottom() + 2000.0)),
-            _ => Some(egui::pos2(ctx.content_rect().right() + 2000.0, pos.y)),
-        };
-        let Some(target) = target else {
-            return Vec::new();
+            "left" => egui::pos2(ctx.content_rect().left() - 2000.0, pos.y),
+            "down" => egui::pos2(pos.x, ctx.content_rect().bottom() + 2000.0),
+            "chat" => egui::pos2(ctx.content_rect().left() + 200.0, ctx.content_rect().bottom() + 2000.0),
+            _ => egui::pos2(ctx.content_rect().right() + 2000.0, pos.y),
         };
         ctx.data_mut(|d| d.insert_temp(id, (pos, target)));
         return vec![egui::Event::PointerMoved(pos), button(pos, true)];

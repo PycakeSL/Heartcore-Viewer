@@ -159,7 +159,7 @@ fn place_drags_start_from_every_favorites_and_places_view_and_leave_reordering_t
                             sort: Default::default(),
                             favorites: &[favorite],
                         };
-                        let actions = places.show(&ctx, &mut c, &mut true, false, false, (mode >= 5).then_some(&env), None);
+                        let actions = places.show(&ctx, &mut c, &mut true, false, &env);
                         if reorder_expected.get() {
                             reordered.set(actions.iter().any(|a| matches!(a, PlacesAction::MoveFavorite(..))));
                         } else {

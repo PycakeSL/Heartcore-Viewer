@@ -1119,9 +1119,9 @@ mod tests {
         assert!(!has(&variants[2], "cull-cpu"), "{}", variants[2]);
         assert!(has(&longest, "direct-present") && !has(&longest, "vsync"), "{longest}");
         assert!(
-            has(&variants[2], "vsync") && !has(&variants[2], "direct-present"),
+            has(&variants[1], "vsync") && !has(&variants[1], "direct-present"),
             "{}",
-            variants[2]
+            variants[1]
         );
         // a switch off hides what sits under it
         let water_off = options(
@@ -1174,9 +1174,18 @@ mod tests {
             },
             true,
         );
-        for word in ["exposure", "tonemapper", "tonemap-mix", "sharpen"] {
+        for word in ["exposure", "tonemapper", "tonemap-mix"] {
             assert!(named(&longest, word) && !named(&no_hdr, word), "{word}: {no_hdr}");
         }
+        let smaa_no_hdr = options(
+            &Settings {
+                antialiasing: 6,
+                hdr_emissive: false,
+                ..every_option_on()
+            },
+            true,
+        );
+        assert!(named(&variants[2], "sharpen") && !named(&smaa_no_hdr, "sharpen"), "{smaa_no_hdr}");
         // FSR's sharpening in the place of the other, not under MetalFX
         let metalfx = &variants[4];
         assert!(has(metalfx, "metalfx") && !has(&longest, "metalfx"), "{metalfx}");

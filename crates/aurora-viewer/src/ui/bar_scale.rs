@@ -16,8 +16,8 @@
 //!
 //! What a scope scales:
 //! - its *local* layers, laid out in the bars' own points (the screen
-//!   divided by `ratio`): the one [`show`] lays the panels of the classic
-//!   bars out in, and the areas the bars place themselves (the islands, the
+//!   divided by `ratio`): the one [`show`] lays the panels of the bars
+//!   out in, and the areas the bars place themselves (the islands, the
 //!   floating blocks; [`mark_local`] for those over the windows). egui
 //!   scales them from the screen's origin.
 //! - the popups, menus and tooltips egui opens from them: egui places those
@@ -242,8 +242,8 @@ pub fn scope<R>(ctx: &Context, draw: impl FnOnce() -> R) -> R {
     out
 }
 
-/// The bars of `add` that are panels of the root interface (the classic top
-/// and bottom bars, the side toolbars): `add` lays them out in the layer the
+/// The bars of `add` that are panels of the root interface (the side
+/// toolbars, the chat): `add` lays them out in the layer the
 /// bars share ([`share_layer`]), in the bars' points, and the room they take
 /// is kept in `ui` at the windows' points, so the windows and the world are
 /// laid out around them as before. At a ratio of 1, `add` lays them out in
@@ -268,7 +268,7 @@ pub fn show<R>(ui: &mut Ui, id: Id, add: impl FnOnce(&mut Ui) -> R) -> R {
     out
 }
 
-/// The layer the classic bars share, this frame: one for them all, as the
+/// The layer those bars share, this frame: one for them all, as the
 /// root's is at the windows' scale, so that no bar's group covers another
 /// (#7004: a group each, in an area of its own, and egui raises an area
 /// shown again after being hidden; the bottom bar's, as large as the room

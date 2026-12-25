@@ -114,10 +114,7 @@ impl BuildTool {
     }
 
     pub(super) fn update_material_preview(&mut self, world: &mut World, settings: &BuildSettings) {
-        let active = self.open
-            && (self.tool == Tool::Edit || (settings.legacy_window && self.tool != Tool::Land))
-            && settings.expanded
-            && self.section_visible(3);
+        let active = self.open && (self.tool == Tool::Edit) && settings.expanded && self.section_visible(3);
         if !active {
             self.material_preview_faces.clear();
             self.material_preview_mode = None;
@@ -202,16 +199,12 @@ mod tests {
     }
 
     #[test]
-    fn legacy_material_tabs_keep_previewing_when_another_tool_shares_the_tabs() {
-        let (mut world, mut tool, mut settings, [root, _, _]) = fixture();
-        settings.legacy_window = true;
-        for mode in [Tool::Edit, Tool::Focus, Tool::Grab, Tool::Create] {
-            tool.set_tool(mode);
-            for tab in [0, 1] {
-                tool.ui.tex_tab = tab;
-                tool.update_material_preview(&mut world, &settings);
-                assert_eq!(world.objects.get(root).unwrap().visual_material(0).is_none(), tab == 0);
-            }
+    fn each_material_tab_previews_its_own_material() {
+        let (mut world, mut tool, settings, [root, _, _]) = fixture();
+        for tab in [0, 1] {
+            tool.ui.tex_tab = tab;
+            tool.update_material_preview(&mut world, &settings);
+            assert_eq!(world.objects.get(root).unwrap().visual_material(0).is_none(), tab == 0);
         }
         assert!(tool.out.is_empty(), "Changing preview mode never edits simulator materials");
     }

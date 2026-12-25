@@ -74,10 +74,6 @@ pub use bulk_permissions::demo_menu as bulk_permissions_demo;
 mod clipboard;
 pub use clipboard::demo_events as clipboard_demo_events;
 pub(crate) use clipboard::return_focus_to;
-pub(crate) use clipboard::{
-    copy_allowed as clipboard_copy_allowed, holds_marker as clipboard_holds_marker, offer as clipboard_offer, paste as clipboard_paste,
-    paste_allowed as clipboard_paste_allowed,
-};
 mod context;
 mod context_catalog;
 mod controls;
@@ -87,7 +83,6 @@ mod delete;
 pub use delete::DeleteRequest;
 pub(crate) use delete::DeleteSelection;
 pub(crate) use delete::request_from_window as delete_from_window;
-pub(crate) use delete::{allowed as delete_allowed, confirm_or_run_from_places as delete_confirm_or_run_from_places};
 mod menu_layout;
 mod menu_rows;
 pub(crate) mod notecard_picker;
@@ -120,7 +115,6 @@ mod replace_links;
 mod rows;
 mod select_keys;
 mod shortcuts;
-mod single_folder;
 pub(crate) mod task_drop;
 pub(crate) mod task_selection;
 pub mod thumbnail;
@@ -128,17 +122,6 @@ pub(crate) mod tree;
 pub(crate) mod view;
 pub use aurora::{DEMO_FOLDER_WINDOW as AURORA_DEMO_FOLDER_WINDOW, demo_place as aurora_demo};
 
-/// A demo scenario written for the Legacy Viewer's window (its tabs, its
-/// footer): every `AURORA_DEMO_INVENTORY` mode but Aurora's own.
-pub fn legacy_demo() -> bool {
-    (delete::demo_enabled() && !aurora::demo_active())
-        || std::env::var("AURORA_DEMO_INVENTORY").is_ok_and(|mode| !mode.starts_with("aurora"))
-}
-
-/// Aurora's own demo scenarios show its window whatever the preference.
-pub fn aurora_demo_active() -> bool {
-    aurora::demo_active()
-}
 pub use clipboard::appearance_request as appearance_clipboard;
 pub use view::InventoryPreferences;
 
@@ -509,10 +492,6 @@ impl Facts {
         if add { wear.add } else { wear.replace }
     }
 
-    fn worn_label(&self, inv: &Inventory, id: Uuid) -> Option<&str> {
-        self.original_worn_label(rules::original(inv, id)?)
-    }
-
     /// [`Self::worn_label`] of an original item (a link's target).
     fn original_worn_label(&self, original: Uuid) -> Option<&str> {
         if self.active_gestures.contains(&original) {
@@ -535,7 +514,6 @@ pub enum EditDialog {
     Delete {
         ids: Vec<Uuid>,
         purge: bool,
-        from_places: bool,
     },
     /// Delete of a selection holding worn clothing or attachments: take them
     /// off first, then move the selection to the Trash.
@@ -743,7 +721,7 @@ struct CopiedRow {
 fn shown_folder(w: &InventoryWindow) -> Option<(bool, Uuid)> {
     if w.hosted() || w.additional {
         None
-    } else if w.state.single_folder.is_some() {
+    } else if w.state.single_folder {
         Some((true, w.state.browse))
     } else {
         (!w.root.is_nil()).then_some((false, w.root))
@@ -782,7 +760,7 @@ impl InventoryWindow {
     /// window, a hosted panel) lets the main window answer. A new kind of
     /// list window is added here.
     fn lists_inventory(&self) -> bool {
-        !self.hosted() && (!self.root.is_nil() || self.additional || self.state.torn_off || self.state.single_folder.is_some())
+        !self.hosted() && (!self.root.is_nil() || self.additional || self.state.torn_off || self.state.single_folder)
     }
 
     /// The state of a list another window draws (`hosted_panel`): never a
@@ -1008,7 +986,6 @@ pub struct InventoryUi {
     view: view::ViewCache,
     plain: rows::PlainTree,
     result_tree: view::TreeState,
-    result_width: f32,
     creator_generation: Option<u64>,
     creators: HashSet<Uuid>,
     /// The creators and owners of the items, for the creator column
@@ -1209,8 +1186,8 @@ pub struct InventoryUi {
     pub animation_description: Option<(Uuid, String)>,
     pub animation_details: bool,
     /// Aurora's window this frame (`aurora`): its width and how its rows
-    /// draw; `None` for the Legacy Viewer's window and the folder windows.
-    aurora: Option<aurora::Frame>,
+    /// draw.
+    aurora: aurora::Frame,
     /// The folder the explorer lists (Aurora's medium and wide widths),
     /// nil for the root.
     browse: Uuid,
@@ -1246,8 +1223,8 @@ pub struct InventoryUi {
     /// lists, searches, column and breadcrumb stay under it.
     scope: Uuid,
     /// "Open in a new window": the window's single folder mode, its folder
-    /// being `browse` (`single_folder`).
-    single_folder: Option<single_folder::Nav>,
+    /// being `browse`.
+    single_folder: bool,
     /// Opened this frame by "Show in a new window" or "Open in a new
     /// window": a window already showing its folder comes forward instead
     /// (`bring_forward_shown`).
@@ -1342,7 +1319,7 @@ impl InventoryUi {
             additional: false,
             state: Box::new(InventoryUi {
                 browse: folder,
-                single_folder: Some(single_folder::Nav::at(folder)),
+                single_folder: true,
                 fresh: true,
                 ..InventoryUi::default()
             }),
@@ -1354,12 +1331,6 @@ impl InventoryUi {
     /// additional window) carry the id of their own window.
     pub(crate) fn is_main(&self) -> bool {
         self.ui_id.is_nil()
-    }
-
-    /// A request from another window must not replace an inventory confirmation
-    /// or race an inventory mutation already in flight.
-    pub(crate) fn external_edit_ready(&self) -> bool {
-        self.pending.is_none() && self.pending_delete.is_none() && self.detach_delete.is_none() && self.dialog.is_none()
     }
 
     pub(crate) fn additional_open(&self) -> bool {
@@ -1414,7 +1385,7 @@ impl InventoryUi {
         for w in self
             .windows
             .iter_mut()
-            .filter(|w| w.additional || w.state.torn_off || w.state.single_folder.is_some())
+            .filter(|w| w.additional || w.state.torn_off || w.state.single_folder)
         {
             w.open = false;
         }
@@ -1890,8 +1861,8 @@ impl InventoryUi {
     /// Toolbar and keyboard use the same destination and reveal policy.
     /// In single-folder mode the displayed folder owns the new one even
     /// when the window is narrow or another row is selected.
-    fn new_folder_target(&self, inv: &Inventory, root: Uuid, layout: Option<aurora::Layout>) -> (Uuid, bool) {
-        if self.single_folder.is_some() || self.tab == 0 && layout.is_some_and(|layout| layout != aurora::Layout::Compact) {
+    fn new_folder_target(&self, inv: &Inventory, root: Uuid, layout: aurora::Layout) -> (Uuid, bool) {
+        if self.single_folder || self.tab == 0 && layout != aurora::Layout::Compact {
             return (self.browse, false);
         }
         let parent = self.selected.and_then(|id| {
@@ -2187,15 +2158,11 @@ impl InventoryUi {
     }
 
     /// The list shows one folder flat, the Legacy Viewer's single folder
-    /// mode: Aurora's explorer, or the Legacy-style window of "Open in a new
-    /// window" outside a search. Its folders are gone into, never opened in
+    /// mode: the explorer. Its folders are gone into, never opened in
     /// place, and its menu has "Open" (LLFolderBridge::
     /// addOpenFolderMenuOptions, with `comb_single_folder_inv` active).
     pub(super) fn lists_flat(&self) -> bool {
-        match self.aurora {
-            Some(frame) => frame.explorer,
-            None => self.single_folder.is_some() && !self.result_view(),
-        }
+        self.aurora.explorer
     }
 
     fn select(&mut self, ui: &egui::Ui, id: Uuid, secondary: bool) {
@@ -2550,66 +2517,7 @@ fn item_row(
     facts: &Facts,
     actions: &mut Vec<InvAction>,
 ) {
-    if st.aurora.is_some() {
-        aurora::rows::item(ui, p, icons, inv, *id, st, prefs, facts, actions);
-        return;
-    }
-    tree_spacing(ui);
-    let Some(it) = inv.items.get(id) else {
-        return;
-    };
-    st.visible.push(*id);
-    ui.horizontal(|ui| {
-        let opacity = ui.opacity();
-        ui.multiply_opacity(clipboard::opacity(inv, st, *id));
-        ui.spacing_mut().item_spacing.x = 4.0;
-        resolved_item_type_icon(ui, icons, inv, it, p);
-        if rename_row(ui, p, inv, *id, st, actions) {
-            return;
-        }
-        let worn = facts.worn_label(inv, *id);
-        let font_id = egui::FontId::proportional(13.0);
-        let shown = it.name.as_str();
-        let mut label = super::widgets::name_with_suffix(shown, "", font_id, p.ink);
-        // A link's target type: a link to a gesture is never italic.
-        let target_type = rules::original(inv, *id)
-            .and_then(|target| inv.items.get(&target))
-            .map(|target| target.asset_type);
-        let style = rows::label_style(worn.is_some(), it.asset_type, target_type);
-        if let Some(section) = label.sections.first_mut() {
-            if style.bold {
-                super::widgets::embolden(ui, &mut section.format);
-            }
-            section.format.italics = style.italics;
-        }
-        // Firestorm's " (link)" and " (worn)" suffixes, in its order, as the
-        // tags of Aurora's rows, before the rights.
-        let link = style.link.then(|| rows::link_tag(inv, *id));
-        let tags: Vec<_> = rows::row_tags(worn, link)
-            .into_iter()
-            .map(|(text, active)| (p, text, super::widgets::reserve_row_tag(ui, &mut label, text, p), active))
-            .collect();
-        let permissions = permissions::Permissions::inventory(inv, *id).map(|permissions| permissions.with_next_owner(st.show_next_owner));
-        if let Some(permissions) = permissions {
-            // Keep each item's rights next to its name: a very long sibling
-            // must not push every row's badges outside the horizontal viewport.
-            permissions.append_suffix(ui, &mut label, p);
-        }
-        let r = ui
-            .push_id(("inv_item", it.id), |ui| {
-                super::widgets::inventory_item_label_tagged(
-                    ui,
-                    label,
-                    st.selection.contains(id),
-                    egui::Sense::click_and_drag(),
-                    style.bold,
-                    &tags,
-                )
-            })
-            .inner;
-        ui.set_opacity(opacity);
-        item_response(ui, p, inv, it, r, permissions, st, prefs, facts, actions);
-    });
+    aurora::rows::item(ui, p, icons, inv, *id, st, prefs, facts, actions);
 }
 
 /// What an item's row does, whichever window draws it: drag and drop, its
@@ -2671,60 +2579,7 @@ fn folder_row(
     facts: &Facts,
     actions: &mut Vec<InvAction>,
 ) {
-    if state.aurora.is_some() {
-        aurora::rows::folder(ui, p, icons, inv, id, open, branches, state, prefs, facts, actions);
-        return;
-    }
-    let Some(folder) = inv.folders.get(&id) else { return };
-    let name = folder_name(inv, id);
-    let fetch_state = folder.state;
-    ui.horizontal(|ui| {
-        let opacity = ui.opacity();
-        ui.multiply_opacity(clipboard::opacity(inv, state, id));
-        ui.spacing_mut().item_spacing.x = 4.0;
-        // A single folder list has no carets: its folders are gone into. A
-        // folder known to be empty has none either (`rows::branches`). The
-        // caret's place stays, so the icons line up.
-        let flat = state.lists_flat();
-        let lead = if flat || !branches {
-            ui.allocate_exact_size(tree::CARET, egui::Sense::hover()).0
-        } else {
-            let resp = tree::caret(ui, p, *open);
-            clipboard::demo_caret(&resp, state, id);
-            if resp.clicked() {
-                *open = !*open;
-            }
-            resp.rect
-        };
-        let tint = folder_colors::tint(prefs, id);
-        tree::icon(ui, icons, folder_icon(folder.info.type_default, *open && !flat), p, tint);
-        let label = match fetch_state {
-            FetchState::Fetching => aurora_i18n::tr!("status-name-loading", name = name.to_string()),
-            FetchState::Failed => aurora_i18n::tr!("ui-inventory-failed-2", name = name.to_string()),
-            _ => name.clone(),
-        };
-        state.visible.push(id);
-        if rename_row(ui, p, inv, id, state, actions) {
-            return;
-        }
-        let sense = if folder_draggable(inv, id, prefs) {
-            egui::Sense::click_and_drag()
-        } else {
-            egui::Sense::click()
-        };
-        let mut job = tree::name(&label, p);
-        // the " (Protected) " suffix of LLFolderViewItem::drawLabel
-        // (indra/llui/llfolderviewitem.cpp), as the rows' tag
-        let tag = prefs.protected.contains(&id).then(|| {
-            let text = aurora_i18n::tr!("inventory-pill-protected");
-            (p, text, super::widgets::reserve_row_tag(ui, &mut job, text, p), false)
-        });
-        let r = super::widgets::inventory_item_label_tagged(ui, job, state.selection.contains(&id), sense, false, tag.as_slice());
-        ui.set_opacity(opacity);
-        if folder_response(ui, p, inv, id, r, Some(lead), open, state, prefs, facts, actions).double_clicked() && (branches || flat) {
-            *open = !*open;
-        }
-    });
+    aurora::rows::folder(ui, p, icons, inv, id, open, branches, state, prefs, facts, actions);
 }
 
 /// Personal folders and saved outfits use the shared move validation on drop.
@@ -2804,59 +2659,6 @@ pub(crate) fn inventory_path(inv: &Inventory, mut id: Uuid) -> String {
     parts.join(" / ")
 }
 
-fn folder_window_contents(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    icons: &Icons,
-    inv: &mut Inventory,
-    root: Uuid,
-    st: &mut InventoryUi,
-    prefs: &mut InventoryPreferences,
-    facts: &Facts,
-    actions: &mut Vec<InvAction>,
-) {
-    controls::toolbar(ui, p, st, prefs);
-    controls::search(ui, p, inv, st, prefs, aurora_i18n::tr!("ui-inventory-filter-inventory-folder"));
-    next_owner_control(ui, p, st);
-    ui.add_space(3.0);
-    let q = st.search.trim().to_lowercase();
-    let filtered = !q.is_empty() || st.links_filter.is_some() || st.filters.active_in(st.tab);
-    if filtered {
-        request_search(inv, root, st, prefs);
-    } else if st.fetch_all {
-        load_tree(inv, root, st);
-    }
-    if filtered {
-        st.view.search(
-            inv,
-            root,
-            &q,
-            prefs,
-            &st.filters,
-            0,
-            st.links_filter,
-            facts,
-            facts.agent,
-            view::now(),
-        );
-    }
-    let list_h = list_height(ui);
-    let zone = egui::Frame::new().fill(p.field).show(ui, |ui| {
-        clipboard::list_focus(ui, st, list_h);
-        if filtered {
-            prepare_result_tree(st, inv, root);
-            search_scroll(ui, p, icons, inv, st, prefs, facts, actions, list_h);
-            return;
-        }
-        rows::scroll(ui, p, icons, inv, st, prefs, facts, actions, list_h, root, false);
-    });
-    task_drop::target(ui, p, &zone.response, inv, root, actions);
-    drag::target(ui, p, &zone.response, inv, root, st, prefs, facts, actions);
-    status(ui, p, inv, root, st, prefs, facts, actions, filtered);
-    clipboard::shortcuts(ui, inv, root, st, prefs, facts, actions);
-    drag::drop_menu(ui, p, inv, st, prefs, facts, actions);
-}
-
 use tree::spacing as tree_spacing;
 
 fn prepare_result_tree(st: &mut InventoryUi, inv: &Inventory, root: Uuid) {
@@ -2876,19 +2678,17 @@ fn prepare_result_tree(st: &mut InventoryUi, inv: &Inventory, root: Uuid) {
     {
         st.result_tree.reveal(inv, id, st.tab);
     }
-    if st.result_tree.prepare(
+    st.result_tree.prepare(
         &st.view,
         root,
         st.tab,
         st.tab != RECEIVED_TAB && root == inv.root && inv.folders.contains_key(&root),
-    ) {
-        st.result_width = 0.0;
-    }
+    );
 }
 
 // LLFolderView::arrange/reshape (indra/llui/llfolderview.cpp): long labels
 // enlarge the scrollable document, rather than the surrounding floater.
-use tree::{height as list_height, scroll as list_scroll};
+use tree::scroll as list_scroll;
 
 /// The client ID of the first folder `change` creates: the one selected
 /// once it exists (`InventoryUi::expect_created`).
@@ -2968,90 +2768,6 @@ fn count_tooltip(inv: &Inventory) -> String {
         items = aurora_i18n::integer(inv.item_count() as i64),
         folders = aurora_i18n::integer(inv.folders.len() as i64)
     )
-}
-
-fn status(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    inv: &Inventory,
-    root: Uuid,
-    st: &mut InventoryUi,
-    prefs: &mut InventoryPreferences,
-    facts: &Facts,
-    actions: &mut Vec<InvAction>,
-    filtered: bool,
-) {
-    let (message, color) = st
-        .status_message(p, std::time::Instant::now())
-        .unwrap_or_else(|| (String::new(), p.muted));
-    let count = if filtered {
-        aurora_i18n::tr!(
-            "ui-inventory-results-objects-loaded",
-            value0 = format!("{}", st.view.results.len()),
-            value1 = aurora_i18n::integer(inv.total_count() as i64)
-        )
-    } else {
-        aurora_i18n::tr!(
-            "ui-inventory-objects-loaded",
-            value0 = aurora_i18n::integer(inv.total_count() as i64)
-        )
-    };
-    ui.horizontal(|ui| {
-        let (to, in_all) = st.new_folder_target(inv, root, None);
-        super::widgets::icon_menu(ui, p, "plus", aurora_i18n::tr!("common-new-folder"), |ui| {
-            context::new_menu(
-                ui,
-                p,
-                to,
-                st.pending.is_none() && rules::destination(inv, to),
-                in_all,
-                st,
-                prefs,
-                actions,
-            );
-        });
-        additional_button(ui, p, st);
-        ui.label(
-            RichText::new(aurora_i18n::tr!("workspace-inventory-selected", count = st.selection.len()))
-                .size(11.0)
-                .color(p.muted),
-        );
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            delete::button(ui, p, inv, st, prefs, facts, actions);
-            if st.busy() {
-                ui.add(egui::Spinner::new().size(14.0).color(p.violet));
-            }
-            let label = if message.is_empty() { &count } else { &message };
-            ui.add(egui::Label::new(RichText::new(label).size(11.0).color(color)).truncate())
-                .on_hover_text(if message.is_empty() {
-                    format!("{count}\n{}", count_tooltip(inv))
-                } else {
-                    format!("{message}\n{count}\n{}", count_tooltip(inv))
-                });
-        });
-    });
-}
-
-/// The main window's "Additional inventory window" button, beside "+" as
-/// the Legacy Viewer's `new_inv_btn`, lit while that window is open; the
-/// other windows have none.
-fn additional_button(ui: &mut egui::Ui, p: &Palette, st: &mut InventoryUi) {
-    if !st.is_main() {
-        return;
-    }
-    let button = ui.scope(|ui| {
-        super::widgets::icon_toggle(
-            ui,
-            p,
-            ADDITIONAL_ICON,
-            aurora_i18n::tr!("inventory-additional-window"),
-            st.additional_open(),
-        )
-    });
-    additional_button_drawn(ui, button.response.rect);
-    if button.inner {
-        st.toggle_additional_window(ui.ctx());
-    }
 }
 
 /// Where the additional window's button was drawn, for the tests to click.
@@ -3155,7 +2871,7 @@ fn search_scroll(
     if let Some(offset) = restore {
         scroll = scroll.vertical_scroll_offset(offset);
     }
-    let row_height = rows::row_height(ui, p, st);
+    let row_height = aurora::rows::HEIGHT;
     if navigated {
         st.scroll_hold = None;
     }
@@ -3192,9 +2908,7 @@ fn search_scroll(
         })
     } else {
         scroll.show_rows(ui, row_height, total, |ui, range| {
-            ui.set_min_width(st.result_width);
             search_rows(ui, p, icons, inv, st, prefs, facts, actions, range);
-            ui.set_min_width(st.result_width);
         })
     };
     st.list_viewport = Some((out.state.unclamped_offset().y, out.inner_rect.height()));
@@ -3216,32 +2930,11 @@ fn search_rows(
     range: std::ops::Range<usize>,
 ) {
     tree_spacing(ui);
-    let row_height = rows::row_height(ui, p, st);
+    let row_height = aurora::rows::HEIGHT;
     // Keep the complete order for Shift selection, while drawing only rows
     // intersecting the viewport. No arbitrary 500-item result limit.
     let rows = st.result_tree.rows[range].to_vec();
     for row in rows {
-        // Measure only viewport rows. Retain their natural width while scrolling
-        // vertically, so the horizontal range doesn't vanish with a long label.
-        // A rebuilt tree clears it; the viewport width itself is never retained.
-        if st.aurora.is_none() {
-            let width = row_width(
-                ui,
-                p,
-                inv,
-                facts,
-                row.id,
-                row.folder,
-                prefs.protected.contains(&row.id),
-                row.depth,
-                st.show_next_owner,
-            );
-            st.result_width = st.result_width.max(width);
-        }
-        // A Legacy row's own row centres its contents; this one places it at
-        // the top, so the row is as tall as it. Centred here, a row that starts
-        // at the theme's interact height sits lower and grows past `row_height`.
-        let legacy = st.aurora.is_none();
         let draw = |ui: &mut egui::Ui| {
             ui.set_min_height(row_height);
             ui.spacing_mut().item_spacing.x = 0.0;
@@ -3256,56 +2949,8 @@ fn search_rows(
                 item_row(ui, p, icons, inv, &row.id, st, prefs, facts, actions);
             }
         };
-        if legacy {
-            ui.horizontal_top(draw);
-        } else {
-            ui.horizontal(draw);
-        }
+        ui.horizontal(draw);
     }
-}
-
-/// The natural width of a row of the virtual lists: its indentation, its
-/// label with the worn or loading suffix and the permissions, the caret and
-/// the icon.
-fn row_width(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    inv: &Inventory,
-    facts: &Facts,
-    id: Uuid,
-    folder: bool,
-    locked: bool,
-    depth: usize,
-    show_next_owner: bool,
-) -> f32 {
-    let mut label = rules::name(inv, id);
-    if folder {
-        label = folder_name(inv, id);
-        match inv.folders.get(&id).map(|folder| folder.state) {
-            Some(FetchState::Fetching) => label.push_str(aurora_i18n::tr!("status-loading-3")),
-            Some(FetchState::Failed) => label.push_str(aurora_i18n::tr!("ui-inventory-failed")),
-            _ => {}
-        }
-    }
-    let mut label = super::widgets::name_with_suffix(&label, "", egui::FontId::proportional(13.0), p.ink);
-    if !folder {
-        let link = inv
-            .items
-            .get(&id)
-            .is_some_and(|it| matches!(it.asset_type, 24 | 25))
-            .then(|| rows::link_tag(inv, id));
-        for (text, _) in rows::row_tags(facts.worn_label(inv, id), link) {
-            super::widgets::reserve_row_tag(ui, &mut label, text, p);
-        }
-    }
-    if folder && locked {
-        super::widgets::reserve_row_tag(ui, &mut label, aurora_i18n::tr!("inventory-pill-protected"), p);
-    }
-    if !folder && let Some(permissions) = permissions::Permissions::inventory(inv, id) {
-        permissions.with_next_owner(show_next_owner).append_suffix(ui, &mut label, p);
-    }
-    let label_width = ui.fonts_mut(|fonts| fonts.layout_job(label).size().x);
-    depth.min(24) as f32 * ui.spacing().indent + label_width + 40.0
 }
 
 fn rename_row(ui: &mut egui::Ui, p: &Palette, inv: &Inventory, id: Uuid, st: &mut InventoryUi, actions: &mut Vec<InvAction>) -> bool {
@@ -3445,14 +3090,6 @@ fn finish_hidden_rename(inv: &Inventory, st: &mut InventoryUi, actions: &mut Vec
     if st.rename.as_ref().is_some_and(|edit| !st.visible.contains(&edit.id)) {
         finish_rename(inv, st, actions);
         st.rename = None;
-    }
-}
-
-fn next_owner_control(ui: &mut egui::Ui, p: &Palette, st: &mut InventoryUi) {
-    if permissions::next_owner_toggle(ui, p, &mut st.show_next_owner) {
-        // Re-measure the virtual lists when changing the suffix length.
-        st.plain.width = 0.0;
-        st.result_width = 0.0;
     }
 }
 
@@ -3853,61 +3490,6 @@ fn hold_list_scroll(st: &mut InventoryUi, generation: u64, key: ListKey, user: b
     }
 }
 
-fn inventory_contents(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    icons: &Icons,
-    inv: &mut Inventory,
-    st: &mut InventoryUi,
-    prefs: &mut InventoryPreferences,
-    facts: &Facts,
-    actions: &mut Vec<InvAction>,
-) {
-    controls::toolbar(ui, p, st, prefs);
-    controls::search(ui, p, inv, st, prefs, aurora_i18n::tr!("ui-inventory-filter-inventory"));
-    ui.add_space(3.0);
-    let mut tab_ids = vec![0];
-    let mut labels = vec![(aurora_i18n::tr!("common-inventory"), true)];
-    for (id, label, show) in [
-        (2, aurora_i18n::tr!("common-recent"), prefs.show_recent),
-        (3, aurora_i18n::tr!("common-worn"), prefs.show_worn),
-        (4, aurora_i18n::tr!("common-favorites"), prefs.show_favorites),
-        // LLSidepanelInventory::postBuild: the Received Items in the main window only
-        (RECEIVED_TAB, aurora_i18n::tr!("ui-inventory-received-purchases"), st.is_main()),
-    ] {
-        if show {
-            tab_ids.push(id);
-            labels.push((label, true));
-        }
-    }
-    let mut visible_tab = tab_ids.iter().position(|id| *id == st.tab).unwrap_or(0);
-    let (_, rects) = super::widgets::tabs_at(ui, p, &mut visible_tab, &labels);
-    // inventory held over a tab opens it (panel_main_inventory.xml's
-    // open_tabs_on_drag_and_drop, LLTabContainer::handleDragAndDrop)
-    for (index, rect) in rects.iter().enumerate() {
-        if drag::navigation::tab_held_over(ui, *rect, egui::Id::unique(("legacy-inventory-drag-open", st.ui_id, index))) {
-            visible_tab = index;
-        }
-    }
-    set_tab(st, prefs, tab_ids[visible_tab]);
-    let (root, filtered) = list_scope(inv, st, prefs, facts);
-    ui.add_space(6.0);
-    // a drag above the next owner row, toward the tabs, no longer scrolls
-    // the list up (the human's choice, 2026-11-21)
-    drag::navigation::search_top(ui.ctx(), st.ui_id, ui.cursor().top());
-    next_owner_control(ui, p, st);
-    let list_h = list_height(ui);
-    let zone = tree::frame(ui, p, |ui| {
-        list(ui, p, icons, inv, st, prefs, facts, actions, list_h, root, filtered, true);
-    });
-    let target = list_destination(st, root);
-    task_drop::target(ui, p, &zone.response, inv, target, actions);
-    drag::target(ui, p, &zone.response, inv, target, st, prefs, facts, actions);
-    status(ui, p, inv, root, st, prefs, facts, actions, filtered);
-    clipboard::shortcuts(ui, inv, target, st, prefs, facts, actions);
-    drag::drop_menu(ui, p, inv, st, prefs, facts, actions);
-}
-
 /// This pass carries input that acts on the selection drawn last frame: a
 /// key pressed or a text typed (Delete, F2, Enter, the arrows, letters), a
 /// clipboard command, or a mouse button pressed, held or released (a click
@@ -4006,7 +3588,6 @@ pub fn show(
     hover_images: &std::collections::HashMap<Uuid, egui::TextureHandle>,
     pics: &std::collections::HashMap<Uuid, egui::TextureHandle>,
     script_settings: &super::scripts::settings::ScriptSettings,
-    classic: bool,
 ) -> Vec<InvAction> {
     // the parts of the window's frame, named while profiling (`inv_*`)
     let timed = std::time::Instant::now();
@@ -4084,7 +3665,7 @@ pub fn show(
     }
     st.wanted_pics.extend(wanted);
     // Aurora's details of the selection name its creator and owner.
-    if !classic && *open {
+    if *open {
         let original = st
             .selected
             .and_then(|id| rules::original(&world.inventory, id))
@@ -4127,7 +3708,7 @@ pub fn show(
     // (resident_scopes), and the worn items.
     let sorts_by = |column| (0..=4).any(|tab| prefs.sort_for(tab).column == Some(column));
     let by_creator = prefs.explorer.group_by == groups::GroupBy::Creator;
-    if shown && !classic && (prefs.explorer.columns.shown(view::ColumnId::Creator) || sorts_by(view::SortColumn::Creator) || by_creator) {
+    if shown && (prefs.explorer.columns.shown(view::ColumnId::Creator) || sorts_by(view::SortColumn::Creator) || by_creator) {
         st.creator_keys.update(&world.inventory.items);
         let version = st.creator_keys.version;
         let now = std::time::Instant::now();
@@ -4218,38 +3799,28 @@ pub fn show(
         .compact_header()
         .help(aurora_i18n::tr!("ui-inventory-right-click-item-actions-ctrl-shift-multi-select"));
     let (mut widen, mut narrow) = (false, false);
-    if !classic {
-        // The title bar follows the width the window had last frame.
-        let layout = aurora::Layout::of_window(ctx, "inventory");
-        floater = floater
-            .title_note(aurora::item_count(inv, layout))
-            .title_note_tooltip(count_tooltip(inv));
-        if layout != aurora::Layout::Compact {
-            let (dot, text) = aurora::sync_state(p, inv, st);
-            floater = floater.title_state(dot, text);
-        }
-        floater = title_width_action(floater, layout, &mut widen, &mut narrow);
+    // The title bar follows the width the window had last frame.
+    let layout = aurora::Layout::of_window(ctx, "inventory");
+    floater = floater
+        .title_note(aurora::item_count(inv, layout))
+        .title_note_tooltip(count_tooltip(inv));
+    if layout != aurora::Layout::Compact {
+        let (dot, text) = aurora::sync_state(p, inv, st);
+        floater = floater.title_state(dot, text);
     }
+    floater = title_width_action(floater, layout, &mut widen, &mut narrow);
+
     // Ctrl+W closes the shown tab while there are others, the window
     // with its last (Explorer's; `close_key` gives the key to the frontmost
     // window before the lists read their keys)
-    if !classic
-        && !super::close_key::closes_every_window(ctx)
-        && st.tabs.len() > 1
-        && super::close_key::take(ctx, egui::Id::unique("inventory"))
-    {
+    if !super::close_key::closes_every_window(ctx) && st.tabs.len() > 1 && super::close_key::take(ctx, egui::Id::unique("inventory")) {
         aurora::tabs::close_shown(st, prefs);
     }
     floater.show(ctx, p, open, |ui| {
         // in the window's own pass, which holds its input when it is
         // outside the viewer (`selection_input`)
         st.select_copied(selection_input(ui.ctx()));
-        if classic {
-            st.aurora = None;
-            inventory_contents(ui, p, icons, inv, st, prefs, &facts, &mut actions);
-        } else {
-            aurora::contents(ui, p, icons, inv, st, prefs, &facts, images, &mut actions);
-        }
+        aurora::contents(ui, p, icons, inv, st, prefs, &facts, images, &mut actions);
     });
     crate::frame_profile::step("inv_window", timed);
     if widen {
@@ -4351,14 +3922,10 @@ pub fn show(
             fetch_whole_inventory(&mut world.inventory, &mut w.state);
             let at = w.state.spawn_at.unwrap_or(screen.center() - TORN_SIZE * 0.5);
             super::widgets::Floater::new(&window_id, aurora_i18n::tr!("common-inventory"), at, TORN_SIZE)
-        } else if w.state.single_folder.is_some() {
+        } else if w.state.single_folder {
             // updateTitle: a single folder window is named after its folder.
             // The Aurora style opens on its explorer, the single folder mode.
-            let size = if classic {
-                Vec2::new(420.0, 440.0)
-            } else {
-                Vec2::new(aurora::Layout::MEDIUM + 60.0, 480.0)
-            };
+            let size = Vec2::new(aurora::Layout::MEDIUM + 60.0, 480.0);
             super::widgets::Floater::new(
                 &window_id,
                 folder_name(&world.inventory, w.state.browse),
@@ -4374,78 +3941,53 @@ pub fn show(
             )
         }
         .compact_header();
-        if classic {
-            w.state.aurora = None;
-            floater.show(ctx, p, &mut w.open, |ui| {
-                if takes_visible {
-                    w.state.select_copied(selection_input(ui.ctx()));
-                }
-                if w.additional || w.state.torn_off {
-                    inventory_contents(ui, p, icons, &mut world.inventory, &mut w.state, prefs, &facts, &mut actions);
-                } else if w.state.single_folder.is_some() {
-                    single_folder::contents(ui, p, icons, &mut world.inventory, &mut w.state, prefs, &facts, &mut actions);
-                } else {
-                    folder_window_contents(
-                        ui,
-                        p,
-                        icons,
-                        &mut world.inventory,
-                        w.root,
-                        &mut w.state,
-                        prefs,
-                        &facts,
-                        &mut actions,
-                    );
-                }
-            });
-        } else {
-            // Aurora's window, kept under its folder (the whole inventory
-            // for the additional window).
-            w.state.scope = w.root;
-            let (mut widen, mut narrow) = (false, false);
-            let layout = aurora::Layout::of_window(ctx, &window_id);
-            let mut floater = floater;
-            if w.additional || w.state.torn_off {
-                floater = floater
-                    .title_note(aurora::item_count(&world.inventory, layout))
-                    .title_note_tooltip(count_tooltip(&world.inventory));
-                if layout != aurora::Layout::Compact {
-                    let (dot, text) = aurora::sync_state(p, &world.inventory, &w.state);
-                    floater = floater.title_state(dot, text);
-                }
-            }
-            // Ctrl+W closes the tab shown while there are others, the
-            // window with its last (Explorer's)
-            if w.state.tabs.len() > 1
-                && !super::close_key::closes_every_window(ctx)
-                && super::close_key::take(ctx, egui::Id::unique(window_id.as_str()))
-            {
-                aurora::tabs::close_shown(&mut w.state, prefs);
-            }
-            let floater = title_width_action(floater, layout, &mut widen, &mut narrow);
-            floater.show(ctx, p, &mut w.open, |ui| {
-                if takes_visible {
-                    w.state.select_copied(selection_input(ui.ctx()));
-                }
-                aurora::contents(
-                    ui,
-                    p,
-                    icons,
-                    &mut world.inventory,
-                    &mut w.state,
-                    prefs,
-                    &facts,
-                    images,
-                    &mut actions,
-                )
-            });
-            if widen {
-                aurora::widen(ctx, &window_id);
-            }
-            if narrow {
-                aurora::narrow(ctx, &window_id);
+        // Aurora's window, kept under its folder (the whole inventory
+        // for the additional window).
+        w.state.scope = w.root;
+        let (mut widen, mut narrow) = (false, false);
+        let layout = aurora::Layout::of_window(ctx, &window_id);
+        let mut floater = floater;
+        if w.additional || w.state.torn_off {
+            floater = floater
+                .title_note(aurora::item_count(&world.inventory, layout))
+                .title_note_tooltip(count_tooltip(&world.inventory));
+            if layout != aurora::Layout::Compact {
+                let (dot, text) = aurora::sync_state(p, &world.inventory, &w.state);
+                floater = floater.title_state(dot, text);
             }
         }
+        // Ctrl+W closes the tab shown while there are others, the
+        // window with its last (Explorer's)
+        if w.state.tabs.len() > 1
+            && !super::close_key::closes_every_window(ctx)
+            && super::close_key::take(ctx, egui::Id::unique(window_id.as_str()))
+        {
+            aurora::tabs::close_shown(&mut w.state, prefs);
+        }
+        let floater = title_width_action(floater, layout, &mut widen, &mut narrow);
+        floater.show(ctx, p, &mut w.open, |ui| {
+            if takes_visible {
+                w.state.select_copied(selection_input(ui.ctx()));
+            }
+            aurora::contents(
+                ui,
+                p,
+                icons,
+                &mut world.inventory,
+                &mut w.state,
+                prefs,
+                &facts,
+                images,
+                &mut actions,
+            )
+        });
+        if widen {
+            aurora::widen(ctx, &window_id);
+        }
+        if narrow {
+            aurora::narrow(ctx, &window_id);
+        }
+
         w.state
             .hover
             .show(p, &world.inventory, prefs, images, hover_images, &mut w.state.wanted_hover_images);
@@ -4513,13 +4055,12 @@ pub fn show(
     // A tab let go this frame: along its strip, to another window, or out
     // to a window of its own (`aurora::tabs::settle`); a window whose last
     // tab left closes.
-    if !classic {
-        let mut panes: Vec<&mut InventoryUi> = std::iter::once(&mut *st)
-            .chain(windows.iter_mut().filter(|w| w.open).map(|w| &mut *w.state))
-            .collect();
-        aurora::tabs::settle(ctx, &mut panes, prefs, &mut spawned);
-        close_emptied(&mut windows);
-    }
+    let mut panes: Vec<&mut InventoryUi> = std::iter::once(&mut *st)
+        .chain(windows.iter_mut().filter(|w| w.open).map(|w| &mut *w.state))
+        .collect();
+    aurora::tabs::settle(ctx, &mut panes, prefs, &mut spawned);
+    close_emptied(&mut windows);
+
     // Documents and confirmations outlive the inventory window which opened
     // them, just like the main inventory's auxiliary floaters.
     keep_windows(st, &mut windows);
@@ -5467,167 +5008,6 @@ mod tests {
         assert_eq!(st.reveal, None, "the reveal done");
     }
 
-    /// #5646 in the Legacy style, its rows 20 points high, with a name wide
-    /// enough for a horizontal scroll bar: "Copy to inventory"'s folder,
-    /// listed last, is revealed fully in sight above that bar (the list's end
-    /// counts the rows' real height), and stays fully in sight as its
-    /// batches, landing frame after frame, move it up the date order.
-    #[test]
-    fn a_copied_folder_listed_last_stays_fully_in_sight_above_the_scroll_bar() {
-        use aurora_net::inventory::{InvFolder, InvItem};
-        let ctx = egui::Context::default();
-        // the viewer's solid scroll bars, which take their strip from the list
-        crate::theme::Theme::default().apply(&ctx, 1.0);
-        let mut inv = view_inventory(false);
-        let root = inv.root;
-        let agent = Uuid::from_u128(2);
-        let now = view::now();
-        let sample = |n: u128| Uuid::from_u128(20_000_000 + n);
-        inv.created_folders(
-            (0..120)
-                .map(|n| InvFolder {
-                    id: sample(n),
-                    parent: root,
-                    // every row wider than the list: its horizontal bar shows throughout
-                    name: format!("Sample folder {n:03} {}", "W".repeat(100)),
-                    type_default: -1,
-                    ..Default::default()
-                })
-                .collect(),
-        );
-        inv.add_items(
-            (0..120)
-                .map(|n| InvItem {
-                    id: Uuid::from_u128(30_000_000 + n),
-                    parent: sample(n),
-                    name: format!("Sample notecard {n:03}"),
-                    asset_type: 7,
-                    inv_type: 7,
-                    owner: agent,
-                    created_at: now - if n < 60 { 1_800 } else { 5_400 },
-                    ..Default::default()
-                })
-                .collect(),
-        );
-        let folder = Uuid::from_u128(10_000_000);
-        inv.created_folders(vec![InvFolder {
-            id: folder,
-            parent: root,
-            name: format!("ZZ Copied object {}", "W".repeat(100)),
-            type_default: -1,
-            ..Default::default()
-        }]);
-        let facts = Facts {
-            agent,
-            ..Default::default()
-        };
-        let mut prefs = InventoryPreferences::default();
-        prefs.sort.folders_by_name = false;
-        // the Library would list below it
-        prefs.show_library = false;
-        // the window's own, read by the copy as it starts waiting
-        let shared = prefs.clone();
-        let mut st = InventoryUi::default();
-        let palette = crate::theme::Theme::default().palette();
-        let icons = Icons::default();
-        let mut frame_time = 0.0;
-        // the window's frame: last frame's rows, then the list; gives the
-        // rows' pitch and height
-        let mut frame = |inv: &mut Inventory, st: &mut InventoryUi| {
-            frame_time += 1.0 / 60.0;
-            st.take_visible();
-            let mut rows = (0.0, 0.0);
-            headless_output(ctx.run_ui(
-                egui::RawInput {
-                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(500.0, 400.0))),
-                    time: Some(frame_time),
-                    ..Default::default()
-                },
-                |ui| {
-                    ui.scope(|ui| {
-                        tree_spacing(ui);
-                        let height = rows::row_height(ui, &palette, st);
-                        rows = (height + ui.spacing().item_spacing.y, height);
-                    });
-                    // the list's place, as `list_and_foot` gives it: no room below
-                    let place = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(500.0, 360.0));
-                    ui.scope_builder(egui::UiBuilder::new().max_rect(place), |ui| {
-                        list(
-                            ui,
-                            &palette,
-                            &icons,
-                            inv,
-                            st,
-                            &mut prefs,
-                            &facts,
-                            &mut vec![],
-                            360.0,
-                            root,
-                            false,
-                            true,
-                        );
-                    });
-                },
-            ));
-            rows
-        };
-        let fully_shown = |st: &InventoryUi, (pitch, row): (f32, f32)| {
-            let index = st.plain.position(folder).expect("listed");
-            let shown = st.list_shown.expect("the list");
-            let (offset, height) = (shown.offset.clamp(0.0, shown.max), st.list_viewport.expect("the list").1);
-            let top = index as f32 * pitch;
-            (index, top >= offset - 0.01 && top + row <= offset + height + 0.01)
-        };
-        for _ in 0..20 {
-            frame(&mut inv, &mut st);
-        }
-        st.show_copied_folder(&inv, &shared, folder);
-        let mut rows = (0.0, 0.0);
-        for n in 0.. {
-            assert!(n < 40, "the folder's row is drawn");
-            rows = frame(&mut inv, &mut st);
-            if st.visible.contains(&folder) {
-                break;
-            }
-        }
-        assert_eq!(rows.1, rows::ROW_HEIGHT, "the Legacy style's rows");
-        assert_eq!(st.plain.position(folder), Some(st.plain.rows.len() - 1), "listed last");
-        assert!(
-            st.list_viewport.expect("the list").1 < 359.0,
-            "a horizontal scroll bar takes its strip"
-        );
-        let (index, shown) = fully_shown(&st, rows);
-        assert!(shown, "revealed fully in sight at row {index}");
-        let mut last = index;
-        for (batch, date) in [(0u128, now - 2_700), (1, now)] {
-            inv.server_updated(
-                vec![],
-                (0..20)
-                    .map(|n| InvItem {
-                        id: Uuid::from_u128(40_000_000 + batch * 100 + n),
-                        parent: folder,
-                        name: format!("Copied notecard {n}"),
-                        asset_type: 7,
-                        inv_type: 7,
-                        owner: agent,
-                        created_at: date,
-                        ..Default::default()
-                    })
-                    .collect(),
-            );
-            let rows = frame(&mut inv, &mut st);
-            assert_eq!(st.selected, Some(folder), "batch {batch}");
-            let (index, shown) = fully_shown(&st, rows);
-            assert!(last >= index + 40, "batch {batch}: moved up {last} -> {index}");
-            assert!(shown, "batch {batch}: fully in sight at row {index}");
-            last = index;
-        }
-        for _ in 0..5 {
-            let rows = frame(&mut inv, &mut st);
-            assert!(fully_shown(&st, rows).1, "still fully in sight");
-        }
-    }
-
     /// Review of PR #5711: the keys pressed on Recent Items while the copied
     /// folder comes in act on the selection drawn. In the frame the folder
     /// is selected in, ArrowDown goes to the row after the user's row, not
@@ -6059,7 +5439,6 @@ mod tests {
                     st.dialog = Some(EditDialog::Delete {
                         ids: vec![row],
                         purge: false,
-                        from_places: false,
                     })
                 }
             }
@@ -6092,7 +5471,6 @@ mod tests {
                 st.dialog = Some(EditDialog::Delete {
                     ids: vec![row],
                     purge: false,
-                    from_places: false,
                 });
             }
             st.visible.push(folder);
@@ -7129,91 +6507,64 @@ mod tests {
     fn clicking_inventory_tabs_switches_filters_in_both_layouts() {
         use crate::ui::widgets::elide_tests::Frames;
 
-        for classic in [false, true] {
-            let mut frames = Frames::new();
-            crate::theme::Theme::default().apply(&frames.ctx, 1.0);
-            let p = crate::theme::Theme::default().palette();
-            let mut inv = view_inventory(false);
-            let mut prefs = InventoryPreferences {
-                last_logout: 1,
-                ..Default::default()
-            };
-            prefs.filter_defaults.types = 1 << 1;
-            prefs.filters_for_mut(2).types = 1 << 6;
-            let mut st = InventoryUi::default();
-            let mut run = |st: &mut InventoryUi, events| {
-                st.visible.clear();
-                frames.run(events, |ui| {
-                    ui.set_max_size(Vec2::new(380.0, 700.0));
-                    if classic {
-                        inventory_contents(ui, &p, &Icons::default(), &mut inv, st, &mut prefs, &Facts::default(), &mut vec![]);
-                    } else {
-                        aurora::contents(
-                            ui,
-                            &p,
-                            &Icons::default(),
-                            &mut inv,
-                            st,
-                            &mut prefs,
-                            &Facts::default(),
-                            &std::collections::HashMap::new(),
-                            &mut vec![],
-                        );
-                    }
-                })
-            };
-            for _ in 0..3 {
-                run(&mut st, vec![]);
+        let mut frames = Frames::new();
+        crate::theme::Theme::default().apply(&frames.ctx, 1.0);
+        let p = crate::theme::Theme::default().palette();
+        let mut inv = view_inventory(false);
+        let mut prefs = InventoryPreferences {
+            last_logout: 1,
+            ..Default::default()
+        };
+        prefs.filter_defaults.types = 1 << 1;
+        prefs.filters_for_mut(2).types = 1 << 6;
+        let mut st = InventoryUi::default();
+        let mut run = |st: &mut InventoryUi, events| {
+            st.visible.clear();
+            frames.run(events, |ui| {
+                ui.set_max_size(Vec2::new(380.0, 700.0));
+                aurora::contents(
+                    ui,
+                    &p,
+                    &Icons::default(),
+                    &mut inv,
+                    st,
+                    &mut prefs,
+                    &Facts::default(),
+                    &std::collections::HashMap::new(),
+                    &mut vec![],
+                );
+            })
+        };
+        for _ in 0..3 {
+            run(&mut st, vec![]);
+        }
+        assert_eq!(st.filters.types, 1 << 1);
+        st.filters.permissions = rules::COPY;
+        for (tab, label) in [
+            (2, aurora_i18n::tr!("inventory-tab-recent")),
+            (0, aurora_i18n::tr!("inventory-tab-all")),
+            (2, aurora_i18n::tr!("inventory-tab-recent")),
+        ] {
+            let texts = run(&mut st, vec![]);
+            let pos = texts.iter().find(|text| text.source == label).expect("tab label").rect.center();
+            for pressed in [true, false] {
+                run(
+                    &mut st,
+                    vec![
+                        egui::Event::PointerMoved(pos),
+                        egui::Event::PointerButton {
+                            pos,
+                            button: egui::PointerButton::Primary,
+                            pressed,
+                            modifiers: Default::default(),
+                        },
+                    ],
+                );
             }
-            assert_eq!(st.filters.types, 1 << 1);
-            st.filters.permissions = rules::COPY;
-            for (tab, label) in [
-                (
-                    2,
-                    if classic {
-                        aurora_i18n::tr!("common-recent")
-                    } else {
-                        aurora_i18n::tr!("inventory-tab-recent")
-                    },
-                ),
-                (
-                    0,
-                    if classic {
-                        aurora_i18n::tr!("common-inventory")
-                    } else {
-                        aurora_i18n::tr!("inventory-tab-all")
-                    },
-                ),
-                (
-                    2,
-                    if classic {
-                        aurora_i18n::tr!("common-recent")
-                    } else {
-                        aurora_i18n::tr!("inventory-tab-recent")
-                    },
-                ),
-            ] {
-                let texts = run(&mut st, vec![]);
-                let pos = texts.iter().find(|text| text.source == label).expect("tab label").rect.center();
-                for pressed in [true, false] {
-                    run(
-                        &mut st,
-                        vec![
-                            egui::Event::PointerMoved(pos),
-                            egui::Event::PointerButton {
-                                pos,
-                                button: egui::PointerButton::Primary,
-                                pressed,
-                                modifiers: Default::default(),
-                            },
-                        ],
-                    );
-                }
-                run(&mut st, vec![]);
-                assert_eq!(st.tab, tab, "classic={classic}");
-                assert_eq!(st.filters.types, if tab == 0 { 1 << 1 } else { 1 << 6 });
-                assert_eq!(st.filters.permissions, if tab == 0 { rules::COPY } else { 0 });
-            }
+            run(&mut st, vec![]);
+            assert_eq!(st.tab, tab);
+            assert_eq!(st.filters.types, if tab == 0 { 1 << 1 } else { 1 << 6 });
+            assert_eq!(st.filters.permissions, if tab == 0 { rules::COPY } else { 0 });
         }
     }
 
@@ -7719,7 +7070,6 @@ mod tests {
                 &Default::default(),
                 &Default::default(),
                 &scripts,
-                false,
             );
         });
         assert!(st.windows.iter().all(|w| w.id != window), "the closed window is gone");
@@ -7729,149 +7079,140 @@ mod tests {
     #[test]
     fn opening_inventory_focuses_search_without_taking_it_back() {
         use crate::ui::widgets::elide_tests::Frames;
-        for classic in [false, true] {
-            let mut frames = Frames::new();
-            let ctx = frames.ctx.clone();
-            let theme = crate::theme::Theme::default();
-            theme.apply(&ctx, 1.0);
-            let p = theme.palette();
-            let icons = Icons::load(&ctx, None);
-            let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
-            crate::world::appearance::seed_demo(&mut world.inventory, crate::demo::DEMO_AGENT);
-            let mut st = InventoryUi::default();
-            let mut prefs = InventoryPreferences::default();
-            let images = Default::default();
-            let scripts = Default::default();
-            let other_id = egui::Id::unique("other_inventory_field");
-            let mut other = String::new();
-            let mut frame = |st: &mut InventoryUi, mut open, events| {
-                frames.run(events, |ui| {
-                    ui.add(egui::TextEdit::singleline(&mut other).id(other_id));
-                    show(
-                        ui.ctx(),
-                        &p,
-                        &icons,
-                        &mut world,
-                        st,
-                        &mut prefs,
-                        &mut open,
-                        false,
-                        &images,
-                        &Default::default(),
-                        &Default::default(),
-                        &scripts,
-                        classic,
-                    );
-                });
-            };
-            for _ in 0..3 {
-                frame(&mut st, true, Vec::new());
-            }
-            frame(&mut st, true, vec![egui::Event::Text("instructions".into())]);
-            assert_eq!(st.search, "instructions", "classic={classic}");
-            let search = ctx.memory(|m| m.focused()).expect("search focused");
-            assert_ne!(search, other_id);
-            ctx.memory_mut(|m| m.request_focus(other_id));
+        let mut frames = Frames::new();
+        let ctx = frames.ctx.clone();
+        let theme = crate::theme::Theme::default();
+        theme.apply(&ctx, 1.0);
+        let p = theme.palette();
+        let icons = Icons::load(&ctx, None);
+        let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
+        crate::world::appearance::seed_demo(&mut world.inventory, crate::demo::DEMO_AGENT);
+        let mut st = InventoryUi::default();
+        let mut prefs = InventoryPreferences::default();
+        let images = Default::default();
+        let scripts = Default::default();
+        let other_id = egui::Id::unique("other_inventory_field");
+        let mut other = String::new();
+        let mut frame = |st: &mut InventoryUi, mut open, events| {
+            frames.run(events, |ui| {
+                ui.add(egui::TextEdit::singleline(&mut other).id(other_id));
+                show(
+                    ui.ctx(),
+                    &p,
+                    &icons,
+                    &mut world,
+                    st,
+                    &mut prefs,
+                    &mut open,
+                    false,
+                    &images,
+                    &Default::default(),
+                    &Default::default(),
+                    &scripts,
+                );
+            });
+        };
+        for _ in 0..3 {
             frame(&mut st, true, Vec::new());
-            frame(&mut st, true, vec![egui::Event::Text("elsewhere".into())]);
-            assert!(ctx.memory(|m| m.has_focus(other_id)));
-            assert_eq!(st.search, "instructions");
-            frame(&mut st, false, Vec::new());
-            frame(&mut st, true, Vec::new());
-            assert!(ctx.memory(|m| m.has_focus(search)), "reopening restores search focus");
-            frame(&mut st, true, vec![egui::Event::Text("!".into())]);
-            assert_eq!(st.search, "instructions!");
-            super::super::widgets::minimize_floater(&ctx, "inventory");
-            frame(&mut st, true, Vec::new());
-            ctx.memory_mut(|m| m.request_focus(other_id));
-            frame(&mut st, true, Vec::new());
-            super::super::widgets::expand_floater(&ctx, "inventory");
-            for _ in 0..3 {
-                frame(&mut st, true, Vec::new());
-            }
-            assert!(ctx.memory(|m| m.has_focus(search)), "expanding restores search focus");
-            assert_eq!(other, "elsewhere");
         }
+        frame(&mut st, true, vec![egui::Event::Text("instructions".into())]);
+        assert_eq!(st.search, "instructions");
+        let search = ctx.memory(|m| m.focused()).expect("search focused");
+        assert_ne!(search, other_id);
+        ctx.memory_mut(|m| m.request_focus(other_id));
+        frame(&mut st, true, Vec::new());
+        frame(&mut st, true, vec![egui::Event::Text("elsewhere".into())]);
+        assert!(ctx.memory(|m| m.has_focus(other_id)));
+        assert_eq!(st.search, "instructions");
+        frame(&mut st, false, Vec::new());
+        frame(&mut st, true, Vec::new());
+        assert!(ctx.memory(|m| m.has_focus(search)), "reopening restores search focus");
+        frame(&mut st, true, vec![egui::Event::Text("!".into())]);
+        assert_eq!(st.search, "instructions!");
+        super::super::widgets::minimize_floater(&ctx, "inventory");
+        frame(&mut st, true, Vec::new());
+        ctx.memory_mut(|m| m.request_focus(other_id));
+        frame(&mut st, true, Vec::new());
+        super::super::widgets::expand_floater(&ctx, "inventory");
+        for _ in 0..3 {
+            frame(&mut st, true, Vec::new());
+        }
+        assert!(ctx.memory(|m| m.has_focus(search)), "expanding restores search focus");
+        assert_eq!(other, "elsewhere");
     }
 
     #[test]
     fn reopened_on_a_kept_search_inventory_selects_it_and_shown_again_leaves_the_keyboard() {
         use crate::ui::widgets::elide_tests::Frames;
-        for classic in [false, true] {
-            let mut frames = Frames::new();
-            let ctx = frames.ctx.clone();
-            let theme = crate::theme::Theme::default();
-            theme.apply(&ctx, 1.0);
-            let p = theme.palette();
-            let icons = Icons::load(&ctx, None);
-            let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
-            crate::world::appearance::seed_demo(&mut world.inventory, crate::demo::DEMO_AGENT);
-            let mut st = InventoryUi::default();
-            let mut prefs = InventoryPreferences::default();
-            let images = Default::default();
-            let scripts = Default::default();
-            let other_id = egui::Id::unique("other_inventory_field");
-            let mut other = String::new();
-            let mut frame = |st: &mut InventoryUi, mut open, events| {
-                frames.run(events, |ui| {
-                    ui.add(egui::TextEdit::singleline(&mut other).id(other_id));
-                    show(
-                        ui.ctx(),
-                        &p,
-                        &icons,
-                        &mut world,
-                        st,
-                        &mut prefs,
-                        &mut open,
-                        false,
-                        &images,
-                        &Default::default(),
-                        &Default::default(),
-                        &scripts,
-                        classic,
-                    );
-                });
-            };
-            let typed = |text: &str| vec![egui::Event::Text(text.into())];
-            for _ in 0..3 {
-                frame(&mut st, true, Vec::new());
-            }
-            frame(&mut st, true, typed("shirt"));
-            assert_eq!(st.search, "shirt", "classic={classic}");
-            let search = ctx.memory(|m| m.focused()).expect("search focused");
-            // closed, then opened again on the search it kept
-            frame(&mut st, false, Vec::new());
-            for _ in 0..3 {
-                frame(&mut st, true, Vec::new());
-            }
-            assert!(ctx.memory(|m| m.has_focus(search)), "classic={classic}");
-            frame(&mut st, true, typed("n"));
-            assert_eq!(
-                st.search, "n",
-                "the kept search was selected: the first character replaces it (classic={classic})"
-            );
-            // the keyboard goes elsewhere, then nowhere (a click on the world)
-            ctx.memory_mut(|m| m.request_focus(other_id));
+        let mut frames = Frames::new();
+        let ctx = frames.ctx.clone();
+        let theme = crate::theme::Theme::default();
+        theme.apply(&ctx, 1.0);
+        let p = theme.palette();
+        let icons = Icons::load(&ctx, None);
+        let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
+        crate::world::appearance::seed_demo(&mut world.inventory, crate::demo::DEMO_AGENT);
+        let mut st = InventoryUi::default();
+        let mut prefs = InventoryPreferences::default();
+        let images = Default::default();
+        let scripts = Default::default();
+        let other_id = egui::Id::unique("other_inventory_field");
+        let mut other = String::new();
+        let mut frame = |st: &mut InventoryUi, mut open, events| {
+            frames.run(events, |ui| {
+                ui.add(egui::TextEdit::singleline(&mut other).id(other_id));
+                show(
+                    ui.ctx(),
+                    &p,
+                    &icons,
+                    &mut world,
+                    st,
+                    &mut prefs,
+                    &mut open,
+                    false,
+                    &images,
+                    &Default::default(),
+                    &Default::default(),
+                    &scripts,
+                );
+            });
+        };
+        let typed = |text: &str| vec![egui::Event::Text(text.into())];
+        for _ in 0..3 {
             frame(&mut st, true, Vec::new());
-            ctx.memory_mut(|m| m.surrender_focus(other_id));
-            frame(&mut st, true, Vec::new());
-            // mouselook, or Alt+Shift+U twice: the window was open all along
-            super::super::widgets::hide_windows(&ctx, true, super::super::widgets::HideKeep::None);
-            for _ in 0..3 {
-                frame(&mut st, true, Vec::new());
-            }
-            super::super::widgets::hide_windows(&ctx, false, super::super::widgets::HideKeep::None);
-            for _ in 0..3 {
-                frame(&mut st, true, Vec::new());
-            }
-            assert!(
-                !ctx.memory(|m| m.has_focus(search)),
-                "shown again, the search does not take the keyboard (classic={classic})"
-            );
-            frame(&mut st, true, typed("w"));
-            assert_eq!(st.search, "n", "a movement key does not type into the search (classic={classic})");
-            assert!(other.is_empty());
         }
+        frame(&mut st, true, typed("shirt"));
+        assert_eq!(st.search, "shirt");
+        let search = ctx.memory(|m| m.focused()).expect("search focused");
+        // closed, then opened again on the search it kept
+        frame(&mut st, false, Vec::new());
+        for _ in 0..3 {
+            frame(&mut st, true, Vec::new());
+        }
+        assert!(ctx.memory(|m| m.has_focus(search)));
+        frame(&mut st, true, typed("n"));
+        assert_eq!(st.search, "n", "the kept search was selected: the first character replaces it");
+        // the keyboard goes elsewhere, then nowhere (a click on the world)
+        ctx.memory_mut(|m| m.request_focus(other_id));
+        frame(&mut st, true, Vec::new());
+        ctx.memory_mut(|m| m.surrender_focus(other_id));
+        frame(&mut st, true, Vec::new());
+        // mouselook, or Alt+Shift+U twice: the window was open all along
+        super::super::widgets::hide_windows(&ctx, true, super::super::widgets::HideKeep::None);
+        for _ in 0..3 {
+            frame(&mut st, true, Vec::new());
+        }
+        super::super::widgets::hide_windows(&ctx, false, super::super::widgets::HideKeep::None);
+        for _ in 0..3 {
+            frame(&mut st, true, Vec::new());
+        }
+        assert!(
+            !ctx.memory(|m| m.has_focus(search)),
+            "shown again, the search does not take the keyboard"
+        );
+        frame(&mut st, true, typed("w"));
+        assert_eq!(st.search, "n", "a movement key does not type into the search");
+        assert!(other.is_empty());
     }
 
     /// #4735: "Show in a new window" and "Open in a new window" open their
@@ -7882,74 +7223,67 @@ mod tests {
     fn show_and_open_in_a_new_window_open_their_own_window_once_per_folder() {
         use crate::ui::widgets::elide_tests::Frames;
         let (outfits, sub) = (Uuid::from_u128(8000), Uuid::from_u128(8001));
-        for classic in [false, true] {
-            let mut frames = Frames::new();
-            let ctx = frames.ctx.clone();
-            let theme = crate::theme::Theme::default();
-            theme.apply(&ctx, 1.0);
-            let p = theme.palette();
-            let icons = Icons::load(&ctx, None);
-            let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
-            crate::world::inventory::demo::seed(&mut world.inventory, crate::demo::DEMO_AGENT);
-            assert!(world.inventory.folders.contains_key(&outfits) && world.inventory.folders.contains_key(&sub));
-            let mut st = InventoryUi::default();
-            let mut prefs = InventoryPreferences::default();
-            let images = Default::default();
-            let scripts = Default::default();
-            let mut frame = |st: &mut InventoryUi| {
-                frames.run(Vec::new(), |ui| {
-                    show(
-                        ui.ctx(),
-                        &p,
-                        &icons,
-                        &mut world,
-                        st,
-                        &mut prefs,
-                        &mut true,
-                        false,
-                        &images,
-                        &Default::default(),
-                        &Default::default(),
-                        &scripts,
-                        classic,
-                    );
-                })
-            };
-            st.open_folder_window(outfits);
-            st.open_single_folder_window(outfits);
-            frame(&mut st);
-            st.open_folder_window(outfits);
-            st.open_single_folder_window(outfits);
-            frame(&mut st);
-            frame(&mut st);
-            let kinds: Vec<_> = st.windows.iter().map(shown_folder).collect();
-            assert_eq!(kinds, [Some((false, outfits)), Some((true, outfits))], "classic={classic}");
-            assert!(st.windows.iter().all(|w| w.open && !w.state.fresh));
-            let (tree, single) = (&st.windows[0].state, &st.windows[1].state);
-            if classic {
-                // the Legacy style lists the single folder flat, the tree not
-                assert!(single.lists_flat() && !tree.lists_flat());
-            } else {
-                // Aurora's windows keep to their scope: the second is the
-                // whole inventory
-                assert!(tree.scope == outfits && single.scope.is_nil());
-            }
-            // Elsewhere in the single folder window the same folder opens a
-            // new window: the first one moved on.
-            st.windows[1].state.browse = sub;
-            st.open_single_folder_window(outfits);
-            frame(&mut st);
-            frame(&mut st);
-            assert_eq!(st.windows.len(), 3, "classic={classic}");
-            // RLVa off: nothing closes them; @showinv closes the single
-            // folder windows (inventory floaters), not the tree.
-            frame(&mut st);
-            assert!(st.windows.iter().all(|w| w.open));
-            st.close_showinv_windows();
-            frame(&mut st);
-            let kinds: Vec<_> = st.windows.iter().map(shown_folder).collect();
-            assert_eq!(kinds, [Some((false, outfits))], "classic={classic}: @showinv");
-        }
+        let mut frames = Frames::new();
+        let ctx = frames.ctx.clone();
+        let theme = crate::theme::Theme::default();
+        theme.apply(&ctx, 1.0);
+        let p = theme.palette();
+        let icons = Icons::load(&ctx, None);
+        let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
+        crate::world::inventory::demo::seed(&mut world.inventory, crate::demo::DEMO_AGENT);
+        assert!(world.inventory.folders.contains_key(&outfits) && world.inventory.folders.contains_key(&sub));
+        let mut st = InventoryUi::default();
+        let mut prefs = InventoryPreferences::default();
+        let images = Default::default();
+        let scripts = Default::default();
+        let mut frame = |st: &mut InventoryUi| {
+            frames.run(Vec::new(), |ui| {
+                show(
+                    ui.ctx(),
+                    &p,
+                    &icons,
+                    &mut world,
+                    st,
+                    &mut prefs,
+                    &mut true,
+                    false,
+                    &images,
+                    &Default::default(),
+                    &Default::default(),
+                    &scripts,
+                );
+            })
+        };
+        st.open_folder_window(outfits);
+        st.open_single_folder_window(outfits);
+        frame(&mut st);
+        st.open_folder_window(outfits);
+        st.open_single_folder_window(outfits);
+        frame(&mut st);
+        frame(&mut st);
+        let kinds: Vec<_> = st.windows.iter().map(shown_folder).collect();
+        assert_eq!(kinds, [Some((false, outfits)), Some((true, outfits))]);
+        assert!(st.windows.iter().all(|w| w.open && !w.state.fresh));
+        let (tree, single) = (&st.windows[0].state, &st.windows[1].state);
+        // Aurora's windows keep to their scope: the second is the
+        // whole inventory
+        assert!(tree.scope == outfits && single.scope.is_nil());
+
+        // Elsewhere in the single folder window the same folder opens a
+        // new window: the first one moved on.
+        st.windows[1].state.browse = sub;
+        st.open_single_folder_window(outfits);
+        frame(&mut st);
+        frame(&mut st);
+        assert_eq!(st.windows.len(), 3);
+        // RLVa off: nothing closes them; @showinv closes the single
+        // folder windows (inventory floaters), not the tree.
+        frame(&mut st);
+        assert!(st.windows.iter().all(|w| w.open));
+        st.close_showinv_windows();
+        frame(&mut st);
+        let kinds: Vec<_> = st.windows.iter().map(shown_folder).collect();
+        assert_eq!(kinds, [Some((false, outfits))], ": @showinv");
     }
 
     /// #1090: the main window's button opens the additional window on the
@@ -7960,114 +7294,98 @@ mod tests {
     fn the_main_window_toggles_one_additional_inventory_window() {
         use crate::ui::widgets::elide_tests::Frames;
         let button_id = egui::Id::unique("inventory_additional_button");
-        for classic in [false, true] {
-            let mut frames = Frames::new();
-            let ctx = frames.ctx.clone();
-            let theme = crate::theme::Theme::default();
-            theme.apply(&ctx, 1.0);
-            let p = theme.palette();
-            let icons = Icons::load(&ctx, None);
-            let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
-            crate::world::appearance::seed_demo(&mut world.inventory, crate::demo::DEMO_AGENT);
-            let mut st = InventoryUi::default();
-            let mut prefs = InventoryPreferences::default();
-            let images = Default::default();
-            let scripts = Default::default();
-            let mut frame = |st: &mut InventoryUi, mut open: bool, events: Vec<egui::Event>| {
-                frames.run(events, |ui| {
-                    show(
-                        ui.ctx(),
-                        &p,
-                        &icons,
-                        &mut world,
-                        st,
-                        &mut prefs,
-                        &mut open,
-                        false,
-                        &images,
-                        &Default::default(),
-                        &Default::default(),
-                        &scripts,
-                        classic,
-                    );
-                })
-            };
-            let click = |ctx: &egui::Context| {
-                let pos = ctx
-                    .data(|d| d.get_temp::<egui::Rect>(button_id))
-                    .expect("the main window draws the button")
-                    .center();
-                [true, false].map(|pressed| {
-                    vec![
-                        egui::Event::PointerMoved(pos),
-                        egui::Event::PointerButton {
-                            pos,
-                            button: egui::PointerButton::Primary,
-                            pressed,
-                            modifiers: Default::default(),
-                        },
-                    ]
-                })
-            };
-            for _ in 0..3 {
-                frame(&mut st, true, Vec::new());
-            }
-            assert!(!st.additional_open(), "classic={classic}");
-            for events in click(&ctx) {
-                frame(&mut st, true, events);
-            }
-            for _ in 0..2 {
-                frame(&mut st, true, Vec::new());
-            }
-            assert!(st.additional_open(), "classic={classic}: the click opens it");
-            let [w] = st.windows.as_slice() else {
-                panic!("classic={classic}: one window")
-            };
-            assert!(w.additional && w.root.is_nil() && w.state.ui_id == ADDITIONAL_WINDOW);
-            assert!(w.state.scope.is_nil(), "classic={classic}: the whole inventory");
-
-            // Alone on screen, the additional window shows its tabs but no
-            // Received tab, and has no button of its own.
-            ctx.data_mut(|d| d.remove::<egui::Rect>(button_id));
-            let texts = frame(&mut st, false, Vec::new());
-            let received = if classic {
-                aurora_i18n::tr!("ui-inventory-received-purchases")
-            } else {
-                aurora_i18n::tr!("inventory-tab-received")
-            };
-            let all = if classic {
-                aurora_i18n::tr!("common-inventory")
-            } else {
-                aurora_i18n::tr!("inventory-tab-all")
-            };
-            assert!(texts.iter().any(|t| t.source == all), "classic={classic}: its tabs");
-            assert!(!texts.iter().any(|t| t.source == received), "classic={classic}: no Received tab");
-            assert!(
-                ctx.data(|d| d.get_temp::<egui::Rect>(button_id)).is_none(),
-                "classic={classic}: no button"
-            );
-
-            // The lit button closes it; once reopened it starts afresh.
-            st.windows[0].state.search = "shirt".into();
-            for _ in 0..2 {
-                frame(&mut st, true, Vec::new());
-            }
-            for events in click(&ctx) {
-                frame(&mut st, true, events);
-            }
+        let mut frames = Frames::new();
+        let ctx = frames.ctx.clone();
+        let theme = crate::theme::Theme::default();
+        theme.apply(&ctx, 1.0);
+        let p = theme.palette();
+        let icons = Icons::load(&ctx, None);
+        let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
+        crate::world::appearance::seed_demo(&mut world.inventory, crate::demo::DEMO_AGENT);
+        let mut st = InventoryUi::default();
+        let mut prefs = InventoryPreferences::default();
+        let images = Default::default();
+        let scripts = Default::default();
+        let mut frame = |st: &mut InventoryUi, mut open: bool, events: Vec<egui::Event>| {
+            frames.run(events, |ui| {
+                show(
+                    ui.ctx(),
+                    &p,
+                    &icons,
+                    &mut world,
+                    st,
+                    &mut prefs,
+                    &mut open,
+                    false,
+                    &images,
+                    &Default::default(),
+                    &Default::default(),
+                    &scripts,
+                );
+            })
+        };
+        let click = |ctx: &egui::Context| {
+            let pos = ctx
+                .data(|d| d.get_temp::<egui::Rect>(button_id))
+                .expect("the main window draws the button")
+                .center();
+            [true, false].map(|pressed| {
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ]
+            })
+        };
+        for _ in 0..3 {
             frame(&mut st, true, Vec::new());
-            assert!(!st.additional_open(), "classic={classic}: the second click closes it");
-            assert!(st.windows.is_empty(), "classic={classic}: dropped once closed");
-            for events in click(&ctx) {
-                frame(&mut st, true, events);
-            }
-            frame(&mut st, true, Vec::new());
-            assert!(st.additional_open());
-            assert!(st.windows[0].state.search.is_empty(), "classic={classic}: a fresh window");
-            st.close_showinv_windows();
-            frame(&mut st, true, Vec::new());
-            assert!(!st.additional_open(), "classic={classic}: @showinv closes it");
         }
+        assert!(!st.additional_open());
+        for events in click(&ctx) {
+            frame(&mut st, true, events);
+        }
+        for _ in 0..2 {
+            frame(&mut st, true, Vec::new());
+        }
+        assert!(st.additional_open(), ": the click opens it");
+        let [w] = st.windows.as_slice() else { panic!(": one window") };
+        assert!(w.additional && w.root.is_nil() && w.state.ui_id == ADDITIONAL_WINDOW);
+        assert!(w.state.scope.is_nil(), ": the whole inventory");
+
+        // Alone on screen, the additional window shows its tabs but no
+        // Received tab, and has no button of its own.
+        ctx.data_mut(|d| d.remove::<egui::Rect>(button_id));
+        let texts = frame(&mut st, false, Vec::new());
+        let received = aurora_i18n::tr!("inventory-tab-received");
+        let all = aurora_i18n::tr!("inventory-tab-all");
+        assert!(texts.iter().any(|t| t.source == all), ": its tabs");
+        assert!(!texts.iter().any(|t| t.source == received), ": no Received tab");
+        assert!(ctx.data(|d| d.get_temp::<egui::Rect>(button_id)).is_none(), ": no button");
+
+        // The lit button closes it; once reopened it starts afresh.
+        st.windows[0].state.search = "shirt".into();
+        for _ in 0..2 {
+            frame(&mut st, true, Vec::new());
+        }
+        for events in click(&ctx) {
+            frame(&mut st, true, events);
+        }
+        frame(&mut st, true, Vec::new());
+        assert!(!st.additional_open(), ": the second click closes it");
+        assert!(st.windows.is_empty(), ": dropped once closed");
+        for events in click(&ctx) {
+            frame(&mut st, true, events);
+        }
+        frame(&mut st, true, Vec::new());
+        assert!(st.additional_open());
+        assert!(st.windows[0].state.search.is_empty(), ": a fresh window");
+        st.close_showinv_windows();
+        frame(&mut st, true, Vec::new());
+        assert!(!st.additional_open(), ": @showinv closes it");
     }
 
     #[test]
@@ -8402,7 +7720,7 @@ mod tests {
     }
 
     #[test]
-    fn worn_labels_follow_actual_points_and_inventory_links() {
+    fn worn_labels_follow_the_actual_attachment_points() {
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         world.agent_id = crate::demo::DEMO_AGENT;
         crate::world::inventory::demo::seed(&mut world.inventory, world.agent_id);
@@ -8414,7 +7732,6 @@ mod tests {
             object
         };
         let object = Uuid::from_u128(8100);
-        let link = Uuid::from_u128(8113);
         let hud = Uuid::from_u128(8110);
         let unknown = Uuid::from_u128(8109);
         world.objects.upsert(1, attach(8100, 6));
@@ -8422,12 +7739,15 @@ mod tests {
         world.objects.upsert(1, attach(8109, 250));
         let facts = Facts::from_world(&world, false);
         let light = Facts::permissions_only(&world, false);
+        fn label(facts: &Facts, item: Uuid) -> Option<&str> {
+            facts.worn_labels.get(&item).map(String::as_str)
+        }
         assert_eq!(light.worn, facts.worn);
         assert_eq!(light.worn, facts.worn_labels.keys().copied().collect::<HashSet<_>>());
         assert!(light.worn.contains(&Uuid::from_u128(714)), "COF clothing remains worn");
         assert!(!light.worn.contains(&Uuid::from_u128(717)), "COF alone does not attach an object");
         assert_eq!(
-            facts.worn_label(&world.inventory, object),
+            label(&facts, object),
             Some(
                 aurora_i18n::tr!(
                     "ui-appearance-items-worn-on",
@@ -8438,18 +7758,7 @@ mod tests {
             )
         );
         assert_eq!(
-            facts.worn_label(&world.inventory, link),
-            Some(
-                aurora_i18n::tr!(
-                    "ui-appearance-items-worn-on",
-                    value0 = "",
-                    name = aurora_i18n::tr!("ui-appearance-items-right-hand")
-                )
-                .as_str()
-            )
-        );
-        assert_eq!(
-            facts.worn_label(&world.inventory, hud),
+            label(&facts, hud),
             Some(
                 aurora_i18n::tr!(
                     "ui-appearance-items-worn-on",
@@ -8460,7 +7769,7 @@ mod tests {
             )
         );
         assert_eq!(
-            facts.worn_label(&world.inventory, unknown),
+            label(&facts, unknown),
             Some(
                 aurora_i18n::tr!(
                     "ui-appearance-items-worn-on",
@@ -8470,20 +7779,13 @@ mod tests {
                 .as_str()
             )
         );
-        assert_eq!(
-            facts.worn_label(&world.inventory, Uuid::from_u128(714)),
-            Some(aurora_i18n::tr!("common-worn"))
-        );
-        assert_eq!(
-            facts.worn_label(&world.inventory, Uuid::from_u128(717)),
-            None,
-            "COF alone does not attach an object"
-        );
+        assert_eq!(label(&facts, Uuid::from_u128(714)), Some(aurora_i18n::tr!("common-worn")));
+        assert_eq!(label(&facts, Uuid::from_u128(717)), None, "COF alone does not attach an object");
         let idx = world.objects.index_of_uuid(&object).expect("attached object");
         world.objects.get_mut(idx).expect("attached object").state = 5_u8.rotate_left(4);
         let facts = Facts::from_world(&world, false);
         assert_eq!(
-            facts.worn_label(&world.inventory, link),
+            label(&facts, object),
             Some(
                 aurora_i18n::tr!(
                     "ui-appearance-items-worn-on",
@@ -8495,8 +7797,7 @@ mod tests {
         );
         world.objects.remove_idx(idx);
         let facts = Facts::from_world(&world, false);
-        assert_eq!(facts.worn_label(&world.inventory, object), None);
-        assert_eq!(facts.worn_label(&world.inventory, link), None);
+        assert_eq!(label(&facts, object), None);
     }
 
     pub(super) fn view_inventory(large: bool) -> Inventory {
@@ -8526,124 +7827,12 @@ mod tests {
     }
 
     #[test]
-    fn long_names_allow_narrowing_the_inventory_and_folder_windows() {
-        for (folder_window, tab, filtered) in [
-            (false, 0, false),
-            (false, 0, true),
-            (false, 2, false),
-            (false, 3, false),
-            (true, 0, false),
-            (true, 0, true),
-        ] {
-            let ctx = egui::Context::default();
-            let mut inv = view_inventory(false);
-            let agent = Uuid::from_u128(2);
-            crate::world::inventory::demo::seed_long_names(&mut inv);
-            let facts = Facts {
-                agent,
-                worn: inv.items.keys().copied().collect(),
-                worn_labels: Default::default(),
-                worn_at: Default::default(),
-                points: vec![],
-                appearance_busy: false,
-                active_gestures: Default::default(),
-                touchable: Default::default(),
-                names: Default::default(),
-                ..Default::default()
-            };
-            let palette = crate::theme::Theme::default().palette();
-            let mut prefs = InventoryPreferences::default();
-            let mut st = InventoryUi {
-                tab,
-                expand_all: Some(true),
-                search: if filtered { "JEANS_SUBSTANCE".into() } else { String::new() },
-                ..Default::default()
-            };
-            let mut frame = 0;
-            let mut run = |events| {
-                frame += 1;
-                st.visible.clear();
-                headless_output(ctx.run_ui(
-                    egui::RawInput {
-                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 900.0))),
-                        time: Some(frame as f64 / 60.0),
-                        events,
-                        ..Default::default()
-                    },
-                    |ui| {
-                        super::super::widgets::Floater::new(
-                            "narrow_inventory",
-                            aurora_i18n::tr!("common-inventory"),
-                            egui::pos2(100.0, 56.0),
-                            Vec2::new(600.0, 550.0),
-                        )
-                        .silent()
-                        .show(ui.ctx(), &palette, &mut true, |ui| {
-                            if folder_window {
-                                folder_window_contents(
-                                    ui,
-                                    &palette,
-                                    &Icons::default(),
-                                    &mut inv,
-                                    Uuid::from_u128(8000),
-                                    &mut st,
-                                    &mut prefs,
-                                    &facts,
-                                    &mut vec![],
-                                );
-                            } else {
-                                inventory_contents(ui, &palette, &Icons::default(), &mut inv, &mut st, &mut prefs, &facts, &mut vec![]);
-                            }
-                        });
-                    },
-                ));
-                ctx.memory(|memory| memory.area_rect(egui::Id::unique("narrow_inventory")).unwrap())
-            };
-            let mut rect = run(vec![]);
-            for _ in 0..8 {
-                rect = run(vec![]);
-            }
-            let original_height = rect.height();
-            let start = rect.right_center();
-            let target = egui::pos2(rect.left() + 234.0, start.y);
-            run(vec![egui::Event::PointerMoved(start)]);
-            run(vec![egui::Event::PointerButton {
-                pos: start,
-                button: egui::PointerButton::Primary,
-                pressed: true,
-                modifiers: Default::default(),
-            }]);
-            run(vec![egui::Event::PointerMoved(target)]);
-            for _ in 0..5 {
-                run(vec![]);
-            }
-            run(vec![egui::Event::PointerButton {
-                pos: target,
-                button: egui::PointerButton::Primary,
-                pressed: false,
-                modifiers: Default::default(),
-            }]);
-            for _ in 0..30 {
-                rect = run(vec![]);
-            }
-            assert!(
-                rect.width() <= 250.0,
-                "folder={folder_window}, tab={tab}, filtered={filtered}: {rect:?}"
-            );
-            assert!(
-                rect.height() <= original_height + 1.0,
-                "narrowing must not make the window grow vertically"
-            );
-        }
-    }
-
-    #[test]
-    fn filtered_horizontal_scroll_reaches_long_names_and_keeps_its_range_offscreen() {
+    fn filtered_results_keep_long_names_in_the_list_and_reach_the_last_row() {
         let ctx = egui::Context::default();
         let mut inv = view_inventory(true);
         let agent = Uuid::from_u128(2);
         inv.items.get_mut(&Uuid::from_u128(10000)).unwrap().name = format!(
-            "{}with a very long name to check horizontal scrolling. ",
+            "{}with a very long name wider than the list. ",
             aurora_i18n::tr!("world-inventory-demo-item", n = "")
         )
         .repeat(4);
@@ -8690,84 +7879,21 @@ mod tests {
                     ));
                 },
             ));
-            assert!(st.visible.len() < 20, "horizontal scrolling preserves virtual drawing");
+            assert!(st.visible.len() < 20, "only the rows in sight are drawn");
             scroll.unwrap()
         };
         let first = run();
-        assert!(first.content_size.x > first.inner_rect.width() * 2.0);
+        assert!(
+            first.content_size.x <= first.inner_rect.width() + 1.0,
+            "a long name is cut, not scrolled to"
+        );
         crate::ui::widgets::scroll_offset::set(&ctx, first.id, egui::vec2(100_000.0, 100_000.0));
         let _ = run();
         let last = run();
-        assert!(last.state.unclamped_offset().x > 200.0, "the end of the long label is reachable");
-        assert!(
-            (last.content_size.x - first.content_size.x).abs() < 1.0,
-            "the horizontal range survives virtual scrolling"
-        );
         assert!(
             last.state.unclamped_offset().y > 10_000.0,
             "the last results are reachable vertically"
         );
-    }
-
-    #[test]
-    fn revealing_a_long_name_keeps_the_folder_carets_in_view() {
-        let ctx = egui::Context::default();
-        let mut inv = view_inventory(false);
-        let agent = Uuid::from_u128(2);
-        crate::world::inventory::demo::seed_long_names(&mut inv);
-        let facts = Facts {
-            agent,
-            worn: HashSet::new(),
-            worn_labels: Default::default(),
-            worn_at: Default::default(),
-            points: vec![],
-            appearance_busy: false,
-            active_gestures: Default::default(),
-            touchable: Default::default(),
-            names: Default::default(),
-            ..Default::default()
-        };
-        let mut prefs = InventoryPreferences::default();
-        let mut st = InventoryUi::default();
-        st.show_original(&inv, Uuid::from_u128(8100));
-        for frame in 0..30 {
-            let mut horizontal_offset = 0.0;
-            headless_output(ctx.run_ui(
-                egui::RawInput {
-                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(260.0, 200.0))),
-                    time: Some(frame as f64 / 60.0),
-                    ..Default::default()
-                },
-                |ui| {
-                    let root = inv.root;
-                    let scroll = rows::scroll(
-                        ui,
-                        &crate::theme::Theme::default().palette(),
-                        &Icons::default(),
-                        &mut inv,
-                        &mut st,
-                        &mut prefs,
-                        &facts,
-                        &mut vec![],
-                        180.0,
-                        root,
-                        true,
-                    );
-                    assert!(
-                        scroll.content_size.x > scroll.inner_rect.width(),
-                        "frame {frame}: {:?}, {:?}",
-                        scroll.content_size,
-                        scroll.inner_rect
-                    );
-                    horizontal_offset = scroll.state.unclamped_offset().x;
-                },
-            ));
-            assert!(
-                horizontal_offset.abs() < 0.5,
-                "revealing an item must not pan away from the folder controls"
-            );
-        }
-        assert!(st.reveal.is_none(), "the selected item was revealed");
     }
 
     #[test]
@@ -8831,14 +7957,24 @@ mod tests {
                         .compact_header()
                         .silent()
                         .show(ctx, &palette, &mut true, |ui| {
-                            inventory_contents(ui, &palette, &Icons::default(), &mut inv, &mut st, &mut prefs, &facts, &mut vec![]);
+                            aurora::contents(
+                                ui,
+                                &palette,
+                                &Icons::default(),
+                                &mut inv,
+                                &mut st,
+                                &mut prefs,
+                                &facts,
+                                &Default::default(),
+                                &mut vec![],
+                            );
                         });
                     },
                 ));
-                if st.tab == 0 && !st.filters.active() {
+                if st.tab == 0 && !st.filters.active() && st.aurora.layout == aurora::Layout::Compact {
                     assert!(
-                        st.visible.contains(&inv.root),
-                        "the complete tree stays available at every window width"
+                        inv.folders[&inv.root].children.iter().any(|id| st.visible.contains(id)),
+                        "the complete tree stays available"
                     );
                 }
                 let size = ctx.memory(|memory| memory.area_rect(egui::Id::unique("inventory")).unwrap().size());
@@ -8858,48 +7994,6 @@ mod tests {
                 }
             }
         }
-    }
-
-    #[test]
-    fn search_selector_is_right_of_the_field_and_filters_share_the_toolbar() {
-        let ctx = egui::Context::default();
-        let palette = crate::theme::Theme::default().palette();
-        let mut st = InventoryUi::default();
-        let mut prefs = InventoryPreferences::default();
-        let output = headless_output(ctx.run_ui(
-            egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(440.0, 220.0))),
-                ..Default::default()
-            },
-            |ui| {
-                controls::toolbar(ui, &palette, &mut st, &mut prefs);
-                controls::search(ui, &palette, &Inventory::default(), &mut st, &mut prefs, "Rechercher ici");
-            },
-        ));
-        let position = |label| {
-            output
-                .shapes
-                .iter()
-                .find_map(|shape| match &shape.shape {
-                    egui::Shape::Text(text) if text.galley.text() == label => Some(text.pos),
-                    _ => None,
-                })
-                .expect(label)
-        };
-        let field = position("Rechercher ici");
-        let selector = position(aurora_i18n::tr!("common-name"));
-        assert!(selector.x > field.x);
-        assert!((selector.y - field.y).abs() < 4.0);
-        let filters = position(aurora_i18n::tr!("ui-inventory-controls-filters"));
-        let preferences = position(aurora_i18n::tr!("common-preferences"));
-        assert!((preferences.y - filters.y).abs() < 1.0);
-        assert!(preferences.x > filters.x);
-        let collapse = position(aurora_i18n::tr!("common-collapse"));
-        let expand = position(aurora_i18n::tr!("common-expand"));
-        assert!((collapse.y - filters.y).abs() < 1.0);
-        assert!((expand.y - filters.y).abs() < 1.0);
-        assert!(collapse.x > preferences.x && expand.x > collapse.x);
-        assert!(field.y > filters.y);
     }
 
     #[test]
@@ -8970,19 +8064,22 @@ mod tests {
                             },
                             |ui| {
                                 if folder_window {
-                                    folder_window_contents(
-                                        ui,
-                                        &palette,
-                                        &Icons::default(),
-                                        &mut inv,
-                                        id(1),
-                                        st,
-                                        &mut prefs,
-                                        &Facts::default(),
-                                        &mut vec![],
-                                    );
+                                    {
+                                        st.scope = id(1);
+                                        aurora::contents(
+                                            ui,
+                                            &palette,
+                                            &Icons::default(),
+                                            &mut inv,
+                                            st,
+                                            &mut prefs,
+                                            &Facts::default(),
+                                            &Default::default(),
+                                            &mut vec![],
+                                        )
+                                    }
                                 } else {
-                                    inventory_contents(
+                                    aurora::contents(
                                         ui,
                                         &palette,
                                         &Icons::default(),
@@ -8990,6 +8087,7 @@ mod tests {
                                         st,
                                         &mut prefs,
                                         &Facts::default(),
+                                        &Default::default(),
                                         &mut vec![],
                                     );
                                 }
@@ -9127,7 +8225,7 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    inventory_contents(
+                    aurora::contents(
                         ui,
                         &palette,
                         &Icons::default(),
@@ -9135,6 +8233,7 @@ mod tests {
                         st,
                         &mut prefs,
                         &Facts::default(),
+                        &Default::default(),
                         &mut vec![],
                     );
                 },
@@ -9155,7 +8254,10 @@ mod tests {
         frame(&mut st, vec![]);
         frame(&mut st, vec![]);
         // Scroll the plain list well down, then search.
-        let list = egui::pos2(220.0, 300.0);
+        let list = ctx
+            .data(|data| data.get_temp::<egui::Rect>(egui::Id::unique(("inventory_drag_row", st.ui_id, id(1002)))))
+            .expect("a drawn row")
+            .center();
         for _ in 0..4 {
             frame(
                 &mut st,
@@ -9206,114 +8308,6 @@ mod tests {
         assert_eq!(after, before, "the plain list is back where it was before the search");
     }
 
-    #[test]
-    fn typing_and_clearing_keep_inventory_search_layout_stable() {
-        for width in [234.0, 350.0, 440.0] {
-            let ctx = egui::Context::default();
-            crate::theme::Theme::default().apply(&ctx, 1.0);
-            let palette = crate::theme::Theme::default().palette();
-            let mut st = InventoryUi::default();
-            let mut prefs = InventoryPreferences::default();
-            let frame = |st: &mut InventoryUi, prefs: &mut InventoryPreferences, events| {
-                headless_output(ctx.run_ui(
-                    egui::RawInput {
-                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 240.0))),
-                        events,
-                        ..Default::default()
-                    },
-                    |ui| {
-                        controls::toolbar(ui, &palette, st, prefs);
-                        controls::search(ui, &palette, &Inventory::default(), st, prefs, "Chercher");
-                        ui.label("below_controls");
-                    },
-                ))
-            };
-            let field_rect = |output: &egui::FullOutput| {
-                output
-                    .shapes
-                    .iter()
-                    .filter_map(|shape| match &shape.shape {
-                        egui::Shape::Rect(rect) if rect.fill == palette.field => Some(rect.rect),
-                        _ => None,
-                    })
-                    .max_by(|a, b| a.width().total_cmp(&b.width()))
-                    .expect("search field")
-            };
-            let text_rect = |output: &egui::FullOutput, label: &str| {
-                output
-                    .shapes
-                    .iter()
-                    .find_map(|shape| match &shape.shape {
-                        egui::Shape::Text(text) if text.galley.text() == label => {
-                            Some(egui::Rect::from_min_size(text.pos, text.galley.size()))
-                        }
-                        _ => None,
-                    })
-                    .expect(label)
-            };
-            let pointer = |pos, pressed| {
-                vec![
-                    egui::Event::PointerMoved(pos),
-                    egui::Event::PointerButton {
-                        pos,
-                        button: egui::PointerButton::Primary,
-                        pressed,
-                        modifiers: Default::default(),
-                    },
-                ]
-            };
-            let output = frame(&mut st, &mut prefs, vec![]);
-            let field = field_rect(&output);
-            let below = text_rect(&output, "below_controls");
-            assert!((text_rect(&output, "Chercher").center().y - field.center().y).abs() < 1.0);
-            let input_pos = field.left_center() + egui::vec2(12.0, 0.0);
-            frame(&mut st, &mut prefs, pointer(input_pos, true));
-            frame(&mut st, &mut prefs, pointer(input_pos, false));
-            frame(&mut st, &mut prefs, vec![egui::Event::Text("fe".into())]);
-            assert_eq!(st.search, "fe");
-            let output = frame(&mut st, &mut prefs, vec![]);
-            assert_eq!(field_rect(&output), field, "typing must not resize the field");
-            assert_eq!(text_rect(&output, "below_controls"), below, "typing must not move following rows");
-            assert!((text_rect(&output, "fe").center().y - field.center().y).abs() < 1.0);
-            let focus = ctx.memory(|memory| memory.focused());
-            st.filters.types = 1 << 6;
-            frame(&mut st, &mut prefs, vec![]);
-            let clear_pos = field.right_center() - egui::vec2(14.0, 0.0);
-            frame(&mut st, &mut prefs, pointer(clear_pos, true));
-            frame(&mut st, &mut prefs, pointer(clear_pos, false));
-            // the text goes, the filter stays (#5494); a second press, the
-            // field empty, clears the filter
-            assert!(st.search.is_empty() && st.filters.active());
-            frame(&mut st, &mut prefs, pointer(clear_pos, true));
-            let output = frame(&mut st, &mut prefs, pointer(clear_pos, false));
-            assert!(st.search.is_empty() && !st.filters.active());
-            assert_eq!(
-                ctx.memory(|memory| memory.focused()),
-                focus,
-                "clearing keeps the search ready for typing"
-            );
-            assert_eq!(field_rect(&output), field);
-            assert_eq!(text_rect(&output, "below_controls"), below);
-
-            st.search = "link-query".into();
-            st.links_filter = Some(Uuid::from_u128(8100));
-            st.saved_filters = Some(view::Filters {
-                permissions: rules::COPY,
-                ..Default::default()
-            });
-            frame(&mut st, &mut prefs, vec![]);
-            frame(&mut st, &mut prefs, pointer(clear_pos, true));
-            frame(&mut st, &mut prefs, pointer(clear_pos, false));
-            assert!(st.links_filter.is_none());
-            assert_eq!(
-                st.filters.permissions,
-                rules::COPY,
-                "leaving linked mode restores the previous filters"
-            );
-            assert_eq!(st.search, "link-query");
-        }
-    }
-
     /// A long-time buyer's Received Items: the purchases arrive closed, one
     /// opened stays open, and only the rows in sight are drawn, even with
     /// everything expanded (the tab used to lay out its thousands of rows
@@ -9350,7 +8344,7 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    inventory_contents(
+                    aurora::contents(
                         ui,
                         &crate::theme::Theme::default().palette(),
                         &Icons::default(),
@@ -9358,6 +8352,7 @@ mod tests {
                         st,
                         &mut prefs,
                         &facts,
+                        &Default::default(),
                         &mut actions,
                     )
                 },
@@ -9449,7 +8444,7 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    inventory_contents(
+                    aurora::contents(
                         ui,
                         &crate::theme::Theme::default().palette(),
                         &Icons::default(),
@@ -9457,6 +8452,7 @@ mod tests {
                         st,
                         &mut prefs,
                         &facts,
+                        &Default::default(),
                         &mut actions,
                     )
                 },
@@ -9558,7 +8554,7 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    inventory_contents(
+                    aurora::contents(
                         ui,
                         &crate::theme::Theme::default().palette(),
                         &Icons::default(),
@@ -9566,6 +8562,7 @@ mod tests {
                         &mut st,
                         &mut prefs,
                         &facts,
+                        &Default::default(),
                         &mut actions,
                     )
                 },
@@ -9583,7 +8580,7 @@ mod tests {
         inv.generation = inv.generation.wrapping_add(1);
         st.visible.clear();
         headless_output(ctx.run_ui(Default::default(), |ui| {
-            inventory_contents(
+            aurora::contents(
                 ui,
                 &crate::theme::Theme::default().palette(),
                 &Icons::default(),
@@ -9591,6 +8588,7 @@ mod tests {
                 &mut st,
                 &mut prefs,
                 &facts,
+                &Default::default(),
                 &mut actions,
             );
         }));
@@ -9843,12 +8841,12 @@ mod tests {
                 ..Default::default()
             },
             |ui| {
-                folder_window_contents(
+                st.scope = root;
+                aurora::contents(
                     ui,
                     &crate::theme::Theme::default().palette(),
                     &Icons::default(),
                     inv,
-                    root,
                     st,
                     &mut InventoryPreferences::default(),
                     &Facts {
@@ -9863,8 +8861,9 @@ mod tests {
                         names: Default::default(),
                         ..Default::default()
                     },
+                    &Default::default(),
                     &mut Vec::new(),
-                );
+                )
             },
         ))
     }
@@ -10219,7 +9218,7 @@ mod tests {
     }
 
     impl ClickScroll {
-        fn new(filtered: bool, aurora: bool, scale: f32) -> Self {
+        fn new(filtered: bool, scale: f32) -> Self {
             let ctx = egui::Context::default();
             crate::theme::Theme::default().apply(&ctx, 1.0);
             crate::ui::fonts::set_scale(&ctx, scale);
@@ -10267,14 +9266,7 @@ mod tests {
             if filtered {
                 st.search = "wide".into();
             }
-            if aurora {
-                st.aurora = Some(aurora::Frame {
-                    layout: aurora::Layout::Compact,
-                    rights: permissions::Rights::default(),
-                    columns: view::ExplorerPreferences::default(),
-                    explorer: false,
-                });
-            }
+
             let mut fixture = Self {
                 ctx,
                 inv,
@@ -10365,8 +9357,7 @@ mod tests {
                 Some(false) => clip.bottom() - row.height() / 2.0,
                 None => clip.center().y - row.height() / 2.0,
             };
-            let x = if self.st.aurora.is_none() { 30.0 } else { 0.0 };
-            crate::ui::widgets::scroll_offset::set(&self.ctx, area, egui::vec2(x, offset.y + row.top() - top));
+            crate::ui::widgets::scroll_offset::set(&self.ctx, area, egui::vec2(0.0, offset.y + row.top() - top));
             self.settle();
             let (_, clip, _) = self.area.expect("list");
             let row = self.row(id);
@@ -10395,26 +9386,24 @@ mod tests {
     #[test]
     fn inventory_click_demo_places_its_target_half_outside_each_edge() {
         for filtered in [false, true] {
-            for aurora in [false, true] {
-                for top in [false, true] {
-                    let mut f = ClickScroll::new(filtered, aurora, 1.46);
-                    let id = Uuid::from_u128(220);
-                    f.place(id, None);
-                    let viewport = f.area.expect("list");
-                    let row = f.row(id);
-                    f.st.selection = HashSet::from([id]);
-                    clipboard::position_click_demo(&f.ctx, &mut f.st, row, viewport, top);
-                    f.settle();
-                    let (_, clip, after) = f.area.expect("list");
-                    let row = f.row(id);
-                    let edge = if top { clip.top() } else { clip.bottom() };
-                    assert!(
-                        (row.center().y - edge).abs() < 1.0,
-                        "target must straddle the requested edge: {row:?}, {clip:?}"
-                    );
-                    assert_eq!(after.x, viewport.2.x, "demo preserves horizontal position");
-                    assert!(f.st.selection.is_empty() && f.st.selected.is_none());
-                }
+            for top in [false, true] {
+                let mut f = ClickScroll::new(filtered, 1.46);
+                let id = Uuid::from_u128(220);
+                f.place(id, None);
+                let viewport = f.area.expect("list");
+                let row = f.row(id);
+                f.st.selection = HashSet::from([id]);
+                clipboard::position_click_demo(&f.ctx, &mut f.st, row, viewport, top);
+                f.settle();
+                let (_, clip, after) = f.area.expect("list");
+                let row = f.row(id);
+                let edge = if top { clip.top() } else { clip.bottom() };
+                assert!(
+                    (row.center().y - edge).abs() < 1.0,
+                    "target must straddle the requested edge: {row:?}, {clip:?}"
+                );
+                assert_eq!(after.x, viewport.2.x, "demo preserves horizontal position");
+                assert!(f.st.selection.is_empty() && f.st.selected.is_none());
             }
         }
     }
@@ -10422,39 +9411,37 @@ mod tests {
     #[test]
     fn inventory_click_reveals_both_clipped_edges_in_each_list_and_style() {
         for filtered in [false, true] {
-            for aurora in [false, true] {
-                for scale in [1.0, 1.46, 2.0] {
-                    let mut f = ClickScroll::new(filtered, aurora, scale);
-                    for id in [Uuid::from_u128(120), Uuid::from_u128(220)] {
-                        for edge in [Some(true), Some(false), None] {
-                            let pos = f.place(id, edge);
-                            let before = f.area.expect("list").2;
-                            f.pointer(pos, true, egui::Modifiers::NONE);
-                            assert_eq!(f.area.expect("list").2, before, "press must not move the row under the pointer");
-                            f.pointer(pos, false, egui::Modifiers::NONE);
-                            f.settle();
-                            assert_eq!(f.st.selection, HashSet::from([id]));
-                            let (_, clip, after) = f.area.expect("list");
-                            let row = f.row(id);
-                            assert!(
-                                row.top() >= clip.top() - 0.5 && row.bottom() <= clip.bottom() + 0.5,
-                                "whole row after click: {row:?}, {clip:?}"
-                            );
-                            assert_eq!(after.x, before.x, "click must not scroll horizontally");
-                            match edge {
-                                Some(true) => assert!(after.y < before.y),
-                                Some(false) => assert!(after.y > before.y),
-                                None => assert_eq!(after.y, before.y, "whole rows must stay put"),
-                            }
-                            let settled = after;
-                            f.settle();
-                            assert_eq!(f.area.expect("list").2, settled, "reveal only once");
-                            let (area, _, _) = f.area.expect("list");
-                            let manual = settled + egui::vec2(0.0, 12.0);
-                            crate::ui::widgets::scroll_offset::set(&f.ctx, area, manual);
-                            f.settle();
-                            assert_eq!(f.area.expect("list").2, manual, "later manual scrolling must not snap back");
+            for scale in [1.0, 1.46, 2.0] {
+                let mut f = ClickScroll::new(filtered, scale);
+                for id in [Uuid::from_u128(120), Uuid::from_u128(220)] {
+                    for edge in [Some(true), Some(false), None] {
+                        let pos = f.place(id, edge);
+                        let before = f.area.expect("list").2;
+                        f.pointer(pos, true, egui::Modifiers::NONE);
+                        assert_eq!(f.area.expect("list").2, before, "press must not move the row under the pointer");
+                        f.pointer(pos, false, egui::Modifiers::NONE);
+                        f.settle();
+                        assert_eq!(f.st.selection, HashSet::from([id]));
+                        let (_, clip, after) = f.area.expect("list");
+                        let row = f.row(id);
+                        assert!(
+                            row.top() >= clip.top() - 0.5 && row.bottom() <= clip.bottom() + 0.5,
+                            "whole row after click: {row:?}, {clip:?}"
+                        );
+                        assert_eq!(after.x, before.x, "click must not scroll horizontally");
+                        match edge {
+                            Some(true) => assert!(after.y < before.y),
+                            Some(false) => assert!(after.y > before.y),
+                            None => assert_eq!(after.y, before.y, "whole rows must stay put"),
                         }
+                        let settled = after;
+                        f.settle();
+                        assert_eq!(f.area.expect("list").2, settled, "reveal only once");
+                        let (area, _, _) = f.area.expect("list");
+                        let manual = settled + egui::vec2(0.0, 12.0);
+                        crate::ui::widgets::scroll_offset::set(&f.ctx, area, manual);
+                        f.settle();
+                        assert_eq!(f.area.expect("list").2, manual, "later manual scrolling must not snap back");
                     }
                 }
             }
@@ -10464,63 +9451,59 @@ mod tests {
     #[test]
     fn inventory_click_reveal_keeps_multiselection_deselection_and_drag() {
         for filtered in [false, true] {
-            for aurora in [false, true] {
-                let mut f = ClickScroll::new(filtered, aurora, 1.46);
-                let (first, target) = (Uuid::from_u128(219), Uuid::from_u128(220));
-                let ctrl = egui::Modifiers {
-                    ctrl: true,
-                    command: true,
-                    ..Default::default()
-                };
-                for modifiers in [ctrl, egui::Modifiers::SHIFT] {
-                    let pos = f.place(target, Some(false));
-                    f.st.selected = Some(first);
-                    f.st.anchor = Some(first);
-                    f.st.selection = HashSet::from([first]);
-                    f.pointer(pos, true, modifiers);
-                    f.pointer(pos, false, modifiers);
-                    f.settle();
-                    assert_eq!(f.st.selection, HashSet::from([first, target]));
-                }
-                let pos = f.place(target, Some(true));
-                let before = f.area.expect("list").2;
-                f.pointer(pos, true, ctrl);
-                f.pointer(pos, false, ctrl);
+            let mut f = ClickScroll::new(filtered, 1.46);
+            let (first, target) = (Uuid::from_u128(219), Uuid::from_u128(220));
+            let ctrl = egui::Modifiers {
+                ctrl: true,
+                command: true,
+                ..Default::default()
+            };
+            for modifiers in [ctrl, egui::Modifiers::SHIFT] {
+                let pos = f.place(target, Some(false));
+                f.st.selected = Some(first);
+                f.st.anchor = Some(first);
+                f.st.selection = HashSet::from([first]);
+                f.pointer(pos, true, modifiers);
+                f.pointer(pos, false, modifiers);
                 f.settle();
-                assert_eq!(f.st.selection, HashSet::from([first]));
-                assert_eq!(f.area.expect("list").2, before, "deselection must not reveal the row");
-                // A sideways drag of a fully visible row keeps the viewport;
-                // the existing edge-auto-scroll tests cover actual edge drags.
-                let pos = f.place(target, None);
-                let before = f.area.expect("list").2;
-                f.pointer(pos, true, egui::Modifiers::NONE);
-                f.frame(vec![egui::Event::PointerMoved(pos + egui::vec2(45.0, 0.0))]);
-                f.pointer(pos + egui::vec2(45.0, 0.0), false, egui::Modifiers::NONE);
-                f.settle();
-                assert_eq!(f.area.expect("list").2, before, "drag is not a click-to-reveal");
+                assert_eq!(f.st.selection, HashSet::from([first, target]));
             }
+            let pos = f.place(target, Some(true));
+            let before = f.area.expect("list").2;
+            f.pointer(pos, true, ctrl);
+            f.pointer(pos, false, ctrl);
+            f.settle();
+            assert_eq!(f.st.selection, HashSet::from([first]));
+            assert_eq!(f.area.expect("list").2, before, "deselection must not reveal the row");
+            // A sideways drag of a fully visible row keeps the viewport;
+            // the existing edge-auto-scroll tests cover actual edge drags.
+            let pos = f.place(target, None);
+            let before = f.area.expect("list").2;
+            f.pointer(pos, true, egui::Modifiers::NONE);
+            f.frame(vec![egui::Event::PointerMoved(pos + egui::vec2(45.0, 0.0))]);
+            f.pointer(pos + egui::vec2(45.0, 0.0), false, egui::Modifiers::NONE);
+            f.settle();
+            assert_eq!(f.area.expect("list").2, before, "drag is not a click-to-reveal");
         }
     }
 
     #[test]
     fn inventory_click_reveal_keeps_double_click_on_the_same_item() {
         for filtered in [false, true] {
-            for aurora in [false, true] {
-                for top in [false, true] {
-                    let mut f = ClickScroll::new(filtered, aurora, 1.46);
-                    let id = Uuid::from_u128(220);
-                    let pos = f.place(id, Some(top));
-                    f.pointer(pos, true, egui::Modifiers::NONE);
-                    f.pointer(pos, false, egui::Modifiers::NONE);
-                    f.frame(vec![]);
-                    assert!(f.row(id).contains(pos), "reveal keeps the next click over the same row");
-                    f.pointer(pos, true, egui::Modifiers::NONE);
-                    f.pointer(pos, false, egui::Modifiers::NONE);
-                    assert_eq!(f.st.selected, Some(id));
-                    assert!(
-                        matches!(f.actions.as_slice(), [InvAction::Appearance(crate::world::appearance::Action::WearItem { item, .. })] if *item == id)
-                    );
-                }
+            for top in [false, true] {
+                let mut f = ClickScroll::new(filtered, 1.46);
+                let id = Uuid::from_u128(220);
+                let pos = f.place(id, Some(top));
+                f.pointer(pos, true, egui::Modifiers::NONE);
+                f.pointer(pos, false, egui::Modifiers::NONE);
+                f.frame(vec![]);
+                assert!(f.row(id).contains(pos), "reveal keeps the next click over the same row");
+                f.pointer(pos, true, egui::Modifiers::NONE);
+                f.pointer(pos, false, egui::Modifiers::NONE);
+                assert_eq!(f.st.selected, Some(id));
+                assert!(
+                    matches!(f.actions.as_slice(), [InvAction::Appearance(crate::world::appearance::Action::WearItem { item, .. })] if *item == id)
+                );
             }
         }
     }
@@ -10560,7 +9543,7 @@ mod tests {
             output
                 .shapes
                 .iter()
-                .any(|s| matches!(&s.shape, egui::epaint::Shape::Rect(r) if r.fill == p.violet)),
+                .any(|s| matches!(&s.shape, egui::epaint::Shape::Rect(r) if r.fill == p.violet.gamma_multiply(0.28))),
             "selection must be visible"
         );
     }

@@ -94,21 +94,20 @@ pub(crate) use drag_autoscroll::{drag_autoscroll, text_drag_autoscroll, text_edi
 pub(crate) use modal_keys::{default_button, enter_pressed};
 pub use pills::{
     chip_row, clearable_search_box, clearable_search_box_with_id, dot_pill, dot_pill_width, filter_field, filter_pill, filter_pill_at,
-    filter_pill_width, pill_tab, pill_tab_wide, reveal_search_selection, search_box, search_cleared, search_list_item,
-    search_scroll_to_row, search_text_edit, search_text_edit_with_margin, select_on_focus,
+    filter_pill_width, pill_tab, pill_tab_wide, reveal_search_selection, search_cleared, search_list_item, search_scroll_to_row,
+    search_text_edit, search_text_edit_with_margin, select_on_focus,
 };
 pub use text_field::text_field;
 pub use tracks::{TrackFace, icon_track, icon_track_inline};
 pub use unread::{CountSize, UnreadCount, unread_count};
 pub use volume::{VolumeScale, perceptual_override, set_perceptual_volume, volume_slider, volume_slider_with};
-pub(crate) use workspace::{
-    INVENTORY_LABEL_PADDING, finish_bar_glass, inventory_item_label, inventory_item_label_tagged, inventory_spacing, island, island_shape,
-    organization_drag_preview, organization_drop_target, organization_header, organization_section, organization_source,
-    organization_typography, overlay, overlay_frame, paint_world_label,
-};
 pub use workspace::{
-    Modal, NoticeKind, caret_room, collapsing, collapsing_forced, disclosure_caret, experimental_mark, glyph, navigation,
-    navigation_beside, navigation_wrapped, notice, paint_glyph, section_header, sort_caret, stat, surface,
+    Modal, NoticeKind, caret_room, collapsing, collapsing_forced, disclosure_caret, experimental_mark, glyph, navigation_beside,
+    navigation_wrapped, notice, paint_glyph, section_header, sort_caret, surface,
+};
+pub(crate) use workspace::{
+    inventory_item_label, inventory_spacing, island, island_shape, organization_drag_preview, organization_drop_target,
+    organization_header, organization_section, organization_source, organization_typography, overlay, overlay_frame, paint_world_label,
 };
 
 /// Whether UI owns a world-pointer event at `pos` (logical points), decided
@@ -881,7 +880,7 @@ pub struct Floater<'a> {
     /// window adding the second value around it (see `keep_aspect`).
     pub aspect: Option<(f32, Vec2)>,
     /// Its layer: the windows' own (`Middle`), or `Foreground` over an
-    /// overlay whose controls sit there (the photo viewfinder's poser).
+    /// overlay whose controls sit there.
     pub order: egui::Order,
     /// No title bar: its close cross in a small box against its right edge
     /// (see `headless`).
@@ -1128,19 +1127,6 @@ impl<'a> Floater<'a> {
     /// camera window).
     pub fn margin(mut self, margin: egui::Margin) -> Self {
         self.margin = Some(margin);
-        self
-    }
-
-    /// Without a title bar, and without the close cross beside it either:
-    /// the window closes by what opened it (its toolbar button, its menu
-    /// entry), as the Legacy Viewer's small camera window
-    /// (floater_fs_camera_small.xml, `can_close="false"`). Ctrl+W passes
-    /// over it to the window behind, and Ctrl+Shift+W still closes it
-    /// (LLFloaterView::getFrontmostClosableFloater skips a floater that is
-    /// not closeable; closeAllChildren does not).
-    pub fn without_close(mut self) -> Self {
-        self.headless = true;
-        self.closable = false;
         self
     }
 
@@ -2509,8 +2495,7 @@ pub fn attention_mark(painter: &egui::Painter, p: &Palette, rect: egui::Rect, ra
 }
 
 /// Is the floater `id` shown in front of the floater `other`? A window not
-/// shown is behind every other, whatever its layer (the poser's goes up
-/// over the photo viewfinder).
+/// shown is behind every other, whatever its layer.
 pub fn floater_above(ctx: &egui::Context, id: &str, other: &str) -> bool {
     let (id, other) = (egui::Id::unique(id), egui::Id::unique(other));
     ctx.memory(|m| {
@@ -3452,16 +3437,6 @@ pub fn tabs_at(ui: &mut egui::Ui, p: &Palette, selected: &mut usize, labels: &[(
     tabs_row(ui, p, selected, labels, false, false)
 }
 
-/// The same tab strip at the density of fixed inspector controls.
-pub fn compact_tabs(ui: &mut egui::Ui, p: &Palette, selected: &mut usize, labels: &[(&str, bool)]) -> bool {
-    tabs_row(ui, p, selected, labels, false, true).0
-}
-
-/// The compact tab strip, with the rect of each tab.
-pub fn compact_tabs_at(ui: &mut egui::Ui, p: &Palette, selected: &mut usize, labels: &[(&str, bool)]) -> (bool, Vec<egui::Rect>) {
-    tabs_row(ui, p, selected, labels, false, true)
-}
-
 /// Equal-width tabs spanning a data inspector, with the usual theme and input handling.
 pub fn stretched_tabs(ui: &mut egui::Ui, p: &Palette, selected: &mut usize, labels: &[(&str, bool)]) -> bool {
     tabs_row(ui, p, selected, labels, true, false).0
@@ -3586,8 +3561,7 @@ pub fn segmented_size(ui: &egui::Ui, options: &[(&str, bool)]) -> Vec2 {
 /// Choice between a few options side by side, in one track: the chosen
 /// segment is lit, in the accent when its option is `accent` (Aurora's own
 /// look), in `raised` otherwise (a legacy look). The lit face slides from
-/// the segment chosen before, as the poser's tracks do (`tracks::icon_track`;
-/// none under Reduce animations). Returns true when the selection changed.
+/// the segment chosen before, as `tracks::icon_track`'s does (none under Reduce animations). Returns true when the selection changed.
 pub fn segmented(ui: &mut egui::Ui, p: &Palette, selected: &mut usize, options: &[(&str, bool)]) -> bool {
     segmented_track(ui, p, selected, options, &[], SEGMENT_H)
 }
@@ -4744,11 +4718,6 @@ pub fn primary_button_sized(ui: &mut egui::Ui, p: &Palette, label: &str, size: V
     response.on_hover_text(label)
 }
 
-/// Green online / grey offline.
-pub fn online_color(p: &Palette, online: bool) -> Color32 {
-    if online { p.success } else { p.muted_dim }
-}
-
 /// Region maturity badge (G / M / A), flat vector square in the Aurora style.
 /// Letter, background and letter color of a classification label.
 /// Fixed-meaning colors (kept from the official viewer): G violet, M white,
@@ -4937,15 +4906,15 @@ pub fn ink_rect(galley: &egui::Galley) -> egui::Rect {
 }
 
 /// A dashed outline in `rect`: a place to drop something or a card that
-/// adds one (the profile's Give zone, the photo filters' drop zones).
+/// adds one (the profile's Give zone).
 pub fn dashed_outline(painter: &egui::Painter, rect: egui::Rect, color: Color32) {
     let r = rect.shrink(0.75);
     let path = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
     painter.extend(egui::Shape::dashed_line(&path, egui::Stroke::new(1.5, color), 5.0, 4.0));
 }
 
-/// A place number that turns over in `rect` (the contact sets' tiles and
-/// the photo filters' cards while one is held): `before` slides up and
+/// A place number that turns over in `rect` (the contact sets'
+/// tiles while one is held): `before` slides up and
 /// fades as `now` rises in, `turn` going from 0 to 1, eased out with a
 /// touch of overshoot as it lands.
 pub fn turning_number(ui: &egui::Ui, rect: egui::Rect, now: usize, before: Option<usize>, turn: f32, color: Color32) {
@@ -5235,18 +5204,6 @@ pub fn field_text_margin(ctx: &egui::Context, font: &egui::FontId) -> egui::Marg
 }
 
 const ROW_TAG_PAD: f32 = 6.0;
-/// The room on each side of a tag laid in a text (`reserve_row_tag`).
-const ROW_TAG_GAP: f32 = 6.0;
-
-/// Leave room in `job` for a row tag reading `text`, before what is
-/// appended next; returns where the room ends, for
-/// `inventory_item_label_tagged`.
-pub fn reserve_row_tag(ui: &egui::Ui, job: &mut egui::text::LayoutJob, text: &str, p: &Palette) -> usize {
-    let at = job.text.chars().count();
-    let room = ROW_TAG_GAP + row_tag_width(ui, text);
-    job.append(" ", room, egui::TextFormat::simple(egui::FontId::proportional(12.0), p.muted));
-    at
-}
 
 /// The width of a row's tag (`paint_row_tag`).
 pub fn row_tag_width(ui: &egui::Ui, text: &str) -> f32 {

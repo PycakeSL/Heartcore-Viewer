@@ -41,71 +41,58 @@ fn click(bench: &mut Bench, pos: egui::Pos2) {
 
 #[test]
 fn a_click_on_an_items_button_asks_for_what_it_does_unless_rlva_locks_it() {
-    for islands in [false, true] {
-        let mut bench = Bench {
-            islands,
-            ..Default::default()
-        };
-        let key = items::command(kind());
-        bench.settings.buttons = Some(vec![button("inventory"), item_button()]);
-        bench.settings.sanitize();
-        assert_eq!(bench.settings.item_names.get(&key).map(String::as_str), Some("Home"));
-        bench.frame(vec![]);
-        bench.frame(vec![]);
-        let pos = bench.pos(&key);
-        // it stands on its own: no inventory is asked
-        click(&mut bench, pos);
-        assert!(
-            matches!(&bench.action, bars::BarAction::InventoryItem(command) if *command == key),
-            "islands {islands}"
-        );
-        // RLVa refuses the landmark's teleport
-        publish(&bench, true);
-        click(&mut bench, pos);
-        assert!(matches!(bench.action, bars::BarAction::None), "islands {islands}");
-        assert_eq!(bench.saves, 0, "a click edits nothing");
-    }
+    let mut bench = Bench { ..Default::default() };
+    let key = items::command(kind());
+    bench.settings.buttons = Some(vec![button("inventory"), item_button()]);
+    bench.settings.sanitize();
+    assert_eq!(bench.settings.item_names.get(&key).map(String::as_str), Some("Home"));
+    bench.frame(vec![]);
+    bench.frame(vec![]);
+    let pos = bench.pos(&key);
+    // it stands on its own: no inventory is asked
+    click(&mut bench, pos);
+    assert!(matches!(&bench.action, bars::BarAction::InventoryItem(command) if *command == key));
+    // RLVa refuses the landmark's teleport
+    publish(&bench, true);
+    click(&mut bench, pos);
+    assert!(matches!(bench.action, bars::BarAction::None));
+    assert_eq!(bench.saves, 0, "a click edits nothing");
 }
 
 #[test]
 fn an_item_dragged_from_the_inventory_lands_on_a_bar_as_a_button() {
-    for islands in [false, true] {
-        let mut bench = Bench {
-            islands,
-            ..Default::default()
-        };
-        let key = items::command(kind());
-        bench.settings.buttons = Some(vec![button("inventory"), button("people")]);
-        bench.frame(vec![]);
-        bench.frame(vec![]);
-        let carry = |bench: &mut Bench| {
-            bench
-                .state
-                .carry_item(&bench.ctx, Some((item(), item_button())), bench.settings.locked);
-        };
-        // taken before the pointer is over anything of the viewer
-        crate::ui::inventory::drag::demo_carry(&bench.ctx, vec![item()]);
+    let mut bench = Bench { ..Default::default() };
+    let key = items::command(kind());
+    bench.settings.buttons = Some(vec![button("inventory"), button("people")]);
+    bench.frame(vec![]);
+    bench.frame(vec![]);
+    let carry = |bench: &mut Bench| {
+        bench
+            .state
+            .carry_item(&bench.ctx, Some((item(), item_button())), bench.settings.locked);
+    };
+    // taken before the pointer is over anything of the viewer
+    crate::ui::inventory::drag::demo_carry(&bench.ctx, vec![item()]);
+    carry(&mut bench);
+    assert!(!ToolbarUi::dragging(&bench.ctx));
+    assert!(!items::claims(&bench.ctx));
+    let target = bench.pos("people") + Vec2::new(12.0, 0.0);
+    for _ in 0..4 {
+        bench.frame(vec![egui::Event::PointerMoved(target)]);
         carry(&mut bench);
-        assert!(!ToolbarUi::dragging(&bench.ctx), "islands {islands}");
-        assert!(!items::claims(&bench.ctx));
-        let target = bench.pos("people") + Vec2::new(12.0, 0.0);
-        for _ in 0..4 {
-            bench.frame(vec![egui::Event::PointerMoved(target)]);
-            carry(&mut bench);
-        }
-        assert!(ToolbarUi::dragging(&bench.ctx), "islands {islands}");
-        assert!(items::claims(&bench.ctx), "the bar takes it: the world behind does not");
-        assert_eq!(bench.saves, 0, "nothing lands before the button is let go");
-        bench.pointer(target, false, false);
-        assert_eq!(bench.saves, 1, "islands {islands}");
-        let placed = items::placed(&bench.settings, &key).expect("the item's button");
-        assert_eq!(placed, &item_button());
-        assert_eq!(bench.settings.item_names.get(&key).map(String::as_str), Some("Home"));
-        assert!(
-            egui::DragAndDrop::payload::<crate::ui::inventory::InvDrag>(&bench.ctx).is_none(),
-            "the drop is taken: nothing behind the bar gets the item"
-        );
     }
+    assert!(ToolbarUi::dragging(&bench.ctx));
+    assert!(items::claims(&bench.ctx), "the bar takes it: the world behind does not");
+    assert_eq!(bench.saves, 0, "nothing lands before the button is let go");
+    bench.pointer(target, false, false);
+    assert_eq!(bench.saves, 1);
+    let placed = items::placed(&bench.settings, &key).expect("the item's button");
+    assert_eq!(placed, &item_button());
+    assert_eq!(bench.settings.item_names.get(&key).map(String::as_str), Some("Home"));
+    assert!(
+        egui::DragAndDrop::payload::<crate::ui::inventory::InvDrag>(&bench.ctx).is_none(),
+        "the drop is taken: nothing behind the bar gets the item"
+    );
 }
 
 #[test]
@@ -213,50 +200,42 @@ fn a_button_that_names_a_place_is_clicked_only_while_its_item_is_there() {
     let items::Offer { button: made, place } = items::offer(&inv, item()).expect("its button");
     let key = made.command.clone();
     assert!(items::target(&key).is_none(), "{key}");
-    for islands in [false, true] {
-        let mut bench = Bench {
-            islands,
+    let mut bench = Bench { ..Default::default() };
+    bench.settings.buttons = Some(vec![button("inventory"), made.clone()]);
+    bench.settings.item_places.insert(key.clone(), place.clone().expect("its place"));
+    bench.settings.sanitize();
+    assert!(bench.settings.item_places.contains_key(&key));
+    bench.state.seek_items(&bench.ctx, &bench.settings, &inv);
+    bench.frame(vec![]);
+    bench.frame(vec![]);
+    let pos = bench.pos(&key);
+    click(&mut bench, pos);
+    assert!(matches!(&bench.action, bars::BarAction::InventoryItem(command) if *command == key));
+    assert_eq!(
+        items::resolve(&bench.settings, &inv, &key),
+        Some(items::place::Found::Item(kind())),
+        "the account's own item"
+    );
+    // another account's inventory, without the landmark
+    let mut other = Inventory {
+        owner: uuid::Uuid::from_u128(0xb0b),
+        root,
+        ..Default::default()
+    };
+    other.add_folders(
+        vec![InvFolder {
+            id: root,
+            type_default: 8,
             ..Default::default()
-        };
-        bench.settings.buttons = Some(vec![button("inventory"), made.clone()]);
-        bench.settings.item_places.insert(key.clone(), place.clone().expect("its place"));
-        bench.settings.sanitize();
-        assert!(bench.settings.item_places.contains_key(&key));
-        bench.state.seek_items(&bench.ctx, &bench.settings, &inv);
-        bench.frame(vec![]);
-        bench.frame(vec![]);
-        let pos = bench.pos(&key);
-        click(&mut bench, pos);
-        assert!(
-            matches!(&bench.action, bars::BarAction::InventoryItem(command) if *command == key),
-            "islands {islands}"
-        );
-        assert_eq!(
-            items::resolve(&bench.settings, &inv, &key),
-            Some(items::place::Found::Item(kind())),
-            "the account's own item"
-        );
-        // another account's inventory, without the landmark
-        let mut other = Inventory {
-            owner: uuid::Uuid::from_u128(0xb0b),
-            root,
-            ..Default::default()
-        };
-        other.add_folders(
-            vec![InvFolder {
-                id: root,
-                type_default: 8,
-                ..Default::default()
-            }],
-            false,
-        );
-        read(&mut other);
-        bench.state.seek_items(&bench.ctx, &bench.settings, &other);
-        bench.frame(vec![]);
-        click(&mut bench, pos);
-        assert!(matches!(bench.action, bars::BarAction::None), "islands {islands}: dimmed");
-        assert_eq!(items::unavailable(&bench.ctx, &key), Some(items::place::Found::Missing));
-        // its shortcut is handed to the app, which says why
-        assert_eq!(items::resolve(&bench.settings, &other, &key), Some(items::place::Found::Missing));
-    }
+        }],
+        false,
+    );
+    read(&mut other);
+    bench.state.seek_items(&bench.ctx, &bench.settings, &other);
+    bench.frame(vec![]);
+    click(&mut bench, pos);
+    assert!(matches!(bench.action, bars::BarAction::None), "dimmed");
+    assert_eq!(items::unavailable(&bench.ctx, &key), Some(items::place::Found::Missing));
+    // its shortcut is handed to the app, which says why
+    assert_eq!(items::resolve(&bench.settings, &other, &key), Some(items::place::Found::Missing));
 }

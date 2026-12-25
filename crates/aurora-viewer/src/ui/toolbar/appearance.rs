@@ -282,8 +282,6 @@ impl ToolbarUi {
             super::drawers::set_open(ctx, super::drawers::INTERFACES, false);
         }
         ctx.data_mut(|data| data.insert_temp(Id::unique("toolbar_interface_editing"), editing));
-        let islands = self.islands;
-        ctx.data_mut(|data| data.insert_temp(super::islands_id(), islands));
         ctx.data_mut(|data| data.insert_temp(Id::unique("toolbar_drop_handled"), false));
     }
 
@@ -380,17 +378,6 @@ impl ToolbarUi {
 
     pub fn edit_button(&mut self, button: &ToolButton) {
         self.appearance_editor.select(button);
-    }
-
-    pub fn source(&mut self, response: &egui::Response, p: &Palette, button: &ToolButton, locked: bool) {
-        let _ = p;
-        if !locked && response.drag_started_by(egui::PointerButton::Primary) {
-            response.dnd_set_drag_payload(super::Drag {
-                button: button.clone(),
-                from: None,
-                members: Vec::new(),
-            });
-        }
     }
 
     /// "Edit button" (human request, 2026-11-26), as "Edit block": its name,

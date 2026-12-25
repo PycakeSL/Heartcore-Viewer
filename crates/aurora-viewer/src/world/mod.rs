@@ -6815,7 +6815,7 @@ impl World {
         };
         // Aurora's paused bell still keeps them in "To do", silently; a
         // toast alone has nothing to show then
-        if !wanted || in_sight || (self.status.dnd && !(self.notifications.aurora && prefs.im_in_bell)) {
+        if !wanted || in_sight || (self.status.dnd && !(prefs.im_in_bell)) {
             return;
         }
         let Some(line) = self.resident_line(m) else {

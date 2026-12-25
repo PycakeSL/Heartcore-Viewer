@@ -38,13 +38,13 @@ fn say(world: &mut World, who: u128, text: &str, age: u64) {
 }
 
 /// What one frame of the toasts painted: the bottom of their shapes.
-fn frame(ctx: &egui::Context, world: &World, seconds: f32, cards: bool, frame: u32) -> Option<f32> {
-    drawn_at(ctx, world, seconds, cards, frame, super::LinesPlace::above(BAR)).map(|r| r.bottom())
+fn frame(ctx: &egui::Context, world: &World, seconds: f32, frame: u32) -> Option<f32> {
+    drawn_at(ctx, world, seconds, frame, super::LinesPlace::above(BAR)).map(|r| r.bottom())
 }
 
 /// What one frame of the toasts at `place` painted: the bounds of their
 /// shapes, each within its clip.
-fn drawn_at(ctx: &egui::Context, world: &World, seconds: f32, cards: bool, frame: u32, place: super::LinesPlace) -> Option<Rect> {
+fn drawn_at(ctx: &egui::Context, world: &World, seconds: f32, frame: u32, place: super::LinesPlace) -> Option<Rect> {
     let p = crate::theme::Theme::default().palette();
     let pics = std::collections::HashMap::new();
     let layer = LayerId::new(egui::Order::Background, egui::Id::unique("chat_toasts"));
@@ -70,8 +70,6 @@ fn drawn_at(ctx: &egui::Context, world: &World, seconds: f32, cards: bool, frame
             // ConsoleMaxLines default (`settings::chat_console_max_lines`).
             40,
             true,
-            false,
-            cards,
             false,
         );
         bottom = ui.ctx().graphics(|g| {
@@ -181,90 +179,85 @@ fn the_lines_stand_by_the_chat_block_above_it_or_under_it() {
 /// edge, cut there.
 #[test]
 fn lines_hung_under_the_chat_bar_start_there_and_stop_over_the_bottom_bar() {
-    for cards in [true, false] {
-        let ctx = egui::Context::default();
-        let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
-        say(&mut world, 1, "y'all still alive?", 0);
-        say(&mut world, 2, "nope", 0);
-        let place = |limit: f32| super::LinesPlace {
-            left: Some(300.0),
-            right: None,
-            edge: 58.0,
-            down: true,
-            limit,
-            ceiling: 0.0,
-        };
-        let draw = |world: &World, limit: f32| {
-            let mut drawn = None;
-            for n in 0..4 {
-                drawn = drawn_at(&ctx, world, 200.0, cards, n, place(limit));
-            }
-            drawn.expect("lines")
-        };
-        let few = draw(&world, 734.0);
-        assert!(
-            (57.5..70.0).contains(&few.top()) && (299.0..310.0).contains(&few.left()),
-            "cards {cards}: the lines start under the bar, at its left: {few:?}"
-        );
-        assert!(few.bottom() < 200.0, "cards {cards}: two lines: {few:?}");
-        // by a bar of the right side: every line ends on the edge given
-        let ended = super::LinesPlace {
-            left: None,
-            right: Some(900.0),
-            ..place(734.0)
-        };
+    let ctx = egui::Context::default();
+    let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
+    say(&mut world, 1, "y'all still alive?", 0);
+    say(&mut world, 2, "nope", 0);
+    let place = |limit: f32| super::LinesPlace {
+        left: Some(300.0),
+        right: None,
+        edge: 58.0,
+        down: true,
+        limit,
+        ceiling: 0.0,
+    };
+    let draw = |world: &World, limit: f32| {
         let mut drawn = None;
         for n in 0..4 {
-            drawn = drawn_at(&ctx, &world, 200.0, cards, n, ended);
+            drawn = drawn_at(&ctx, world, 200.0, n, place(limit));
         }
-        let drawn = drawn.expect("lines");
-        assert!(
-            (895.0..=900.5).contains(&drawn.right()) && drawn.left() > 430.0,
-            "cards {cards}: the lines end on the bar's side: {drawn:?}"
-        );
-        assert!(
-            (few.height() - drawn.height()).abs() < 0.5 && (few.width() - drawn.width()).abs() < 1.5,
-            "cards {cards}: aligned, the lines keep their size: {few:?}, {drawn:?}"
-        );
-        for who in 10..35 {
-            say(&mut world, who, "one more line of the nearby chat", 0);
-        }
-        // going up from a bar, the same lines stop under the top bar: the
-        // newest stay on the chat bar, the oldest are cut
-        let up = super::LinesPlace {
-            edge: 700.0,
-            down: false,
-            ceiling: 420.0,
-            ..place(734.0)
-        };
-        let mut drawn = None;
-        for n in 0..4 {
-            drawn = drawn_at(&ctx, &world, 200.0, cards, n, up);
-        }
-        let drawn = drawn.expect("lines");
-        assert!(
-            drawn.top() >= 419.5 && drawn.top() < 440.0,
-            "cards {cards}: the oldest lines are cut under the top bar: {drawn:?}"
-        );
-        assert!(
-            (680.0..=700.5).contains(&drawn.bottom()),
-            "cards {cards}: the newest line stays on the chat bar: {drawn:?}"
-        );
-        let many = draw(&world, 400.0);
-        assert!(
-            many.top() >= 57.5,
-            "cards {cards}: the oldest lines are cut under the bar: {many:?}"
-        );
-        assert!(
-            (380.0..=400.5).contains(&many.bottom()),
-            "cards {cards}: the newest line stays over the bottom bar: {many:?}"
-        );
+        drawn.expect("lines")
+    };
+    let few = draw(&world, 734.0);
+    assert!(
+        (57.5..70.0).contains(&few.top()) && (299.0..310.0).contains(&few.left()),
+        "the lines start under the bar, at its left: {few:?}"
+    );
+    assert!(few.bottom() < 200.0, "two lines: {few:?}");
+    // by a bar of the right side: every line ends on the edge given
+    let ended = super::LinesPlace {
+        left: None,
+        right: Some(900.0),
+        ..place(734.0)
+    };
+    let mut drawn = None;
+    for n in 0..4 {
+        drawn = drawn_at(&ctx, &world, 200.0, n, ended);
     }
+    let drawn = drawn.expect("lines");
+    assert!(
+        (895.0..=900.5).contains(&drawn.right()) && drawn.left() > 430.0,
+        "the lines end on the bar's side: {drawn:?}"
+    );
+    assert!(
+        (few.height() - drawn.height()).abs() < 0.5 && (few.width() - drawn.width()).abs() < 1.5,
+        "aligned, the lines keep their size: {few:?}, {drawn:?}"
+    );
+    for who in 10..35 {
+        say(&mut world, who, "one more line of the nearby chat", 0);
+    }
+    // going up from a bar, the same lines stop under the top bar: the
+    // newest stay on the chat bar, the oldest are cut
+    let up = super::LinesPlace {
+        edge: 700.0,
+        down: false,
+        ceiling: 420.0,
+        ..place(734.0)
+    };
+    let mut drawn = None;
+    for n in 0..4 {
+        drawn = drawn_at(&ctx, &world, 200.0, n, up);
+    }
+    let drawn = drawn.expect("lines");
+    assert!(
+        drawn.top() >= 419.5 && drawn.top() < 440.0,
+        "the oldest lines are cut under the top bar: {drawn:?}"
+    );
+    assert!(
+        (680.0..=700.5).contains(&drawn.bottom()),
+        "the newest line stays on the chat bar: {drawn:?}"
+    );
+    let many = draw(&world, 400.0);
+    assert!(many.top() >= 57.5, "the oldest lines are cut under the bar: {many:?}");
+    assert!(
+        (380.0..=400.5).contains(&many.bottom()),
+        "the newest line stays over the bottom bar: {many:?}"
+    );
 }
 
 /// The bottom of the lines frame by frame while `change` happens between
 /// the fourth and fifth frame, and once they have settled.
-fn bottoms(cards: bool, change: impl FnOnce(&mut World, &mut f32)) -> (f32, f32, f32) {
+fn bottoms(change: impl FnOnce(&mut World, &mut f32)) -> (f32, f32, f32) {
     let ctx = egui::Context::default();
     let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
     // the oldest line is 100 s old: shown with a lifetime of 200 s, gone
@@ -280,13 +273,13 @@ fn bottoms(cards: bool, change: impl FnOnce(&mut World, &mut f32)) -> (f32, f32,
     let mut seconds = 200.0;
     let mut before = None;
     for n in 0..4 {
-        before = frame(&ctx, &world, seconds, cards, n);
+        before = frame(&ctx, &world, seconds, n);
     }
     change(&mut world, &mut seconds);
-    let during = frame(&ctx, &world, seconds, cards, 4);
+    let during = frame(&ctx, &world, seconds, 4);
     let mut after = None;
     for n in 5..8 {
-        after = frame(&ctx, &world, seconds, cards, n);
+        after = frame(&ctx, &world, seconds, n);
     }
     (
         before.expect("lines before"),
@@ -308,22 +301,18 @@ fn assert_held(case: &str, (before, during, after): (f32, f32, f32)) {
 
 #[test]
 fn a_line_that_leaves_does_not_move_the_others_for_a_frame() {
-    for cards in [true, false] {
-        let held = bottoms(cards, |_, seconds| *seconds = 60.0);
-        assert_held(&format!("cards {cards}, a line leaves"), held);
-    }
+    let held = bottoms(|_, seconds| *seconds = 60.0);
+    assert_held("a line leaves", held);
 }
 
 #[test]
 fn a_line_that_arrives_does_not_hang_below_the_bar_for_a_frame() {
-    for cards in [true, false] {
-        let held = bottoms(cards, |world, _| say(world, 4, "a new line, from someone else", 0));
-        assert_held(&format!("cards {cards}, a line arrives"), held);
-    }
+    let held = bottoms(|world, _| say(world, 4, "a new line, from someone else", 0));
+    assert_held("a line arrives", held);
 }
 
 /// How many shapes one frame of the toasts painted.
-fn painted(ctx: &egui::Context, world: &World, cards: bool, frame: u32) -> usize {
+fn painted(ctx: &egui::Context, world: &World, frame: u32) -> usize {
     let p = crate::theme::Theme::default().palette();
     let pics = std::collections::HashMap::new();
     let layer = LayerId::new(egui::Order::Background, egui::Id::unique("chat_toasts"));
@@ -349,8 +338,6 @@ fn painted(ctx: &egui::Context, world: &World, cards: bool, frame: u32) -> usize
             40,
             true,
             false,
-            cards,
-            false,
         );
         count = ui.ctx().graphics(|g| g.get(layer).map_or(0, |l| l.all_entries().count()));
     });
@@ -360,29 +347,27 @@ fn painted(ctx: &egui::Context, world: &World, cards: bool, frame: u32) -> usize
 
 #[test]
 fn lines_that_arrive_together_are_drawn_whole_in_their_first_frame() {
-    for cards in [true, false] {
-        let ctx = egui::Context::default();
-        let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
-        say(&mut world, 1, "y'all still alive?", 10);
-        for n in 0..4 {
-            painted(&ctx, &world, cards, n);
-        }
-        // more than the room under the bar: laid out below the screen
-        // before they are moved up onto the bar
-        for who in 2..8 {
-            say(&mut world, who, "a burst of lines from everyone at once", 0);
-        }
-        let first = painted(&ctx, &world, cards, 4);
-        let settled = painted(&ctx, &world, cards, 5);
-        assert_eq!(first, settled, "cards {cards}: the first frame of the burst lost shapes");
+    let ctx = egui::Context::default();
+    let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
+    say(&mut world, 1, "y'all still alive?", 10);
+    for n in 0..4 {
+        painted(&ctx, &world, n);
     }
+    // more than the room under the bar: laid out below the screen
+    // before they are moved up onto the bar
+    for who in 2..8 {
+        say(&mut world, who, "a burst of lines from everyone at once", 0);
+    }
+    let first = painted(&ctx, &world, 4);
+    let settled = painted(&ctx, &world, 5);
+    assert_eq!(first, settled, "the first frame of the burst lost shapes");
 }
 
 /// One frame of the toasts at `ppp` points per pixel: the bounds of what
 /// they painted, and the rect the area keeps for the others to avoid (what
 /// `notification_center::chat_lines` reads for the friends' toasts, later
 /// in the same frame).
-fn bounds(ctx: &egui::Context, world: &World, seconds: f32, cards: bool, frame: u32) -> (Rect, Rect) {
+fn bounds(ctx: &egui::Context, world: &World, seconds: f32, frame: u32) -> (Rect, Rect) {
     let p = crate::theme::Theme::default().palette();
     let pics = std::collections::HashMap::new();
     let layer = LayerId::new(egui::Order::Background, egui::Id::unique("chat_toasts"));
@@ -409,8 +394,6 @@ fn bounds(ctx: &egui::Context, world: &World, seconds: f32, cards: bool, frame: 
             40,
             true,
             false,
-            cards,
-            false,
         );
         let painted = ui.ctx().graphics(|g| {
             g.get(layer).map_or(Rect::NOTHING, |l| {
@@ -427,7 +410,7 @@ fn bounds(ctx: &egui::Context, world: &World, seconds: f32, cards: bool, frame: 
 }
 
 /// The lines before a change, in the frame of the change, and settled.
-fn around(ppp: f32, cards: bool, change: impl FnOnce(&mut World, &mut f32)) -> [(Rect, Rect); 3] {
+fn around(ppp: f32, change: impl FnOnce(&mut World, &mut f32)) -> [(Rect, Rect); 3] {
     let ctx = egui::Context::default();
     ctx.set_pixels_per_point(ppp);
     let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
@@ -442,13 +425,13 @@ fn around(ppp: f32, cards: bool, change: impl FnOnce(&mut World, &mut f32)) -> [
     let mut seconds = 200.0;
     let mut before = (Rect::NOTHING, Rect::NOTHING);
     for n in 0..4 {
-        before = bounds(&ctx, &world, seconds, cards, n);
+        before = bounds(&ctx, &world, seconds, n);
     }
     change(&mut world, &mut seconds);
-    let during = bounds(&ctx, &world, seconds, cards, 4);
+    let during = bounds(&ctx, &world, seconds, 4);
     let mut after = during;
     for n in 5..8 {
-        after = bounds(&ctx, &world, seconds, cards, n);
+        after = bounds(&ctx, &world, seconds, n);
     }
     [before, during, after]
 }
@@ -456,33 +439,8 @@ fn around(ppp: f32, cards: bool, change: impl FnOnce(&mut World, &mut f32)) -> [
 #[test]
 fn the_frame_of_a_change_matches_the_settled_frame_to_the_pixel() {
     for ppp in [1.0, 1.25, 1.5, 1.75, 2.0] {
-        for cards in [true, false] {
-            for leave in [true, false] {
-                let [_, (during, _), (after, _)] = around(ppp, cards, |world, seconds| {
-                    if leave {
-                        *seconds = 60.0;
-                    } else {
-                        say(world, 4, "a new line, from someone else", 0);
-                    }
-                });
-                assert!(
-                    (during.top() - after.top()).abs() < 0.01 && (during.bottom() - after.bottom()).abs() < 0.01,
-                    "ppp {ppp}, cards {cards}, leave {leave}: top and bottom {:.3}, {:.3} in the frame of the change, {:.3}, {:.3} settled",
-                    during.top(),
-                    during.bottom(),
-                    after.top(),
-                    after.bottom()
-                );
-            }
-        }
-    }
-}
-
-#[test]
-fn the_rect_kept_for_the_friends_toasts_is_where_the_lines_are_drawn() {
-    for cards in [true, false] {
         for leave in [true, false] {
-            let [_, (_, during), (_, after)] = around(1.0, cards, |world, seconds| {
+            let [_, (during, _), (after, _)] = around(ppp, |world, seconds| {
                 if leave {
                     *seconds = 60.0;
                 } else {
@@ -491,15 +449,36 @@ fn the_rect_kept_for_the_friends_toasts_is_where_the_lines_are_drawn() {
             });
             assert!(
                 (during.top() - after.top()).abs() < 0.01 && (during.bottom() - after.bottom()).abs() < 0.01,
-                "cards {cards}, leave {leave}: kept {during:?} in the frame of the change, {after:?} settled"
+                "ppp {ppp}, leave {leave}: top and bottom {:.3}, {:.3} in the frame of the change, {:.3}, {:.3} settled",
+                during.top(),
+                during.bottom(),
+                after.top(),
+                after.bottom()
             );
         }
     }
 }
 
+#[test]
+fn the_rect_kept_for_the_friends_toasts_is_where_the_lines_are_drawn() {
+    for leave in [true, false] {
+        let [_, (_, during), (_, after)] = around(1.0, |world, seconds| {
+            if leave {
+                *seconds = 60.0;
+            } else {
+                say(world, 4, "a new line, from someone else", 0);
+            }
+        });
+        assert!(
+            (during.top() - after.top()).abs() < 0.01 && (during.bottom() - after.bottom()).abs() < 0.01,
+            "leave {leave}: kept {during:?} in the frame of the change, {after:?} settled"
+        );
+    }
+}
+
 /// One frame of the toasts, with a line holding `🫶`: the pictures it
 /// painted for the emoji.
-fn toast_emoji_pictures(cards: bool) -> usize {
+fn toast_emoji_pictures() -> usize {
     let mut frames = Frames::new();
     let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
     say(&mut world, 1, "Emoji 🫶 here", 0);
@@ -522,8 +501,6 @@ fn toast_emoji_pictures(cards: bool) -> usize {
                 40,
                 true,
                 false,
-                cards,
-                false,
             );
         })
     };
@@ -541,8 +518,6 @@ fn toast_emoji_pictures(cards: bool) -> usize {
 }
 
 #[test]
-fn a_toast_draws_its_emoji_as_pictures_in_both_styles() {
-    for cards in [true, false] {
-        assert_eq!(toast_emoji_pictures(cards), 1, "cards {cards}: one picture for the heart hands");
-    }
+fn a_line_draws_its_emoji_as_a_picture() {
+    assert_eq!(toast_emoji_pictures(), 1, "one picture for the heart hands");
 }

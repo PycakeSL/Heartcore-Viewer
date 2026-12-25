@@ -100,7 +100,7 @@ fn received_deliveries_can_be_deleted_without_unlocking_other_edits() {
     }
     let mut actions = Vec::new();
     delete::request(&inv, &mut st, &prefs, &facts, &mut actions);
-    assert!(matches!(&st.dialog, Some(EditDialog::Delete { ids, purge: false, from_places: false }) if ids.len() == 3));
+    assert!(matches!(&st.dialog, Some(EditDialog::Delete { ids, purge: false }) if ids.len() == 3));
     assert!(actions.is_empty());
     let change = rules::move_selection(&inv, &selected, id(TRASH), &prefs.protected, &facts.worn).expect("trash received deliveries");
     assert!(change.move_only());
@@ -298,7 +298,7 @@ fn measure() {
         let mut actions = Vec::new();
         delete::request(&inv, &mut st, &prefs, &facts, &mut actions);
         let request = ms(t);
-        assert!(matches!(&st.dialog, Some(EditDialog::Delete { ids: d, purge: false, from_places: false }) if d.len() == ids.len()));
+        assert!(matches!(&st.dialog, Some(EditDialog::Delete { ids: d, purge: false }) if d.len() == ids.len()));
         assert!(actions.is_empty());
         let t = Instant::now();
         let change = rules::move_selection(&inv, &ids, id(TRASH), &prefs.protected, &facts.worn).expect("plan");
@@ -400,7 +400,7 @@ fn a_delete_from_another_window_follows_do_not_show_again() {
         &mut actions,
         ids.clone()
     ));
-    assert!(matches!(&st.dialog, Some(EditDialog::Delete { ids: d, purge: false, from_places: false }) if *d == ids));
+    assert!(matches!(&st.dialog, Some(EditDialog::Delete { ids: d, purge: false }) if *d == ids));
     assert!(actions.is_empty());
     // "Do not show again": straight to the Trash, the inventory stays closed
     let (mut st, mut actions) = (InventoryUi::default(), Vec::new());
@@ -428,6 +428,6 @@ fn a_delete_from_another_window_follows_do_not_show_again() {
         &mut actions,
         ids.clone()
     ));
-    assert!(matches!(&st.dialog, Some(EditDialog::Delete { ids: d, purge: false, from_places: false }) if *d == ids));
+    assert!(matches!(&st.dialog, Some(EditDialog::Delete { ids: d, purge: false }) if *d == ids));
     assert!(actions.is_empty());
 }

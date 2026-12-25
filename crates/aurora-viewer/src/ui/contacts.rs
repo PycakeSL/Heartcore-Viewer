@@ -105,9 +105,6 @@ pub struct ContactsSettings {
     /// ContactsTornOff: in its own window instead of the first tab of
     /// Conversations.
     pub torn_off: bool,
-    /// Former FSContactListShowSearch; retained for saved settings. Search
-    /// is always available in both looks (#964).
-    pub show_search: bool,
     /// Legacy table only: FSFriendListColumnShowUserName / DisplayName /
     /// FullName / Permissions.
     pub column_username: bool,
@@ -132,7 +129,6 @@ impl Default for ContactsSettings {
     fn default() -> Self {
         ContactsSettings {
             torn_off: false,
-            show_search: true,
             column_username: false,
             column_display_name: false,
             column_full_name: true,
@@ -906,7 +902,7 @@ pub fn panel(
 
 /// The torn-off Contacts window (floater_fs_contacts.xml, 396 × 390); its
 /// title bar button docks it back into Conversations. It shows what the
-/// docked tab shows (#961): People's friends tab in Aurora's look
+/// docked tab shows (#961): People's friends tab
 /// (`friends`, the same pane state as the docked tab, so the filter,
 /// selection and sheet carry over), the contact list otherwise.
 #[allow(clippy::too_many_arguments)]

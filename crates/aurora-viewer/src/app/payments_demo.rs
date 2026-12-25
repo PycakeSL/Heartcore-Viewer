@@ -199,9 +199,6 @@ impl App {
                 .payment(&gift(5, agent, DEMO_NOVA, 300, aurora_i18n::tr!("demo-payment-rent")));
         }
         self.chat_ui.open(DEMO_NOVA);
-        if mode == "legacy" {
-            self.chat_ui.demo_style = Some(crate::settings::ChatStyle::Legacy);
-        }
     }
 }
 

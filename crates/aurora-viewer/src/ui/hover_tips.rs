@@ -11,8 +11,7 @@
 
 //! The world's hover tips on the screen (`hover_tips.rs` says what they
 //! show and when): Aurora's bubble next to the pointer, its card with the
-//! details and the actions, its readout in the corner of the work area, or
-//! the Legacy Viewer's text with its "i" button (Preferences › Aurora).
+//! details and the actions, or its readout in the corner of the work area.
 
 use crate::hover_tips::{Tip, TipAction, TipKind};
 use crate::settings::HoverTipForm;
@@ -60,22 +59,13 @@ pub fn place(anchor: Pos2, size: Vec2, screen: Rect) -> Pos2 {
 
 /// One tip near the pointer (bubble, card or Legacy text), or the readout.
 /// `land` is the parcel under the subject, for the readout's second line.
-pub fn show(
-    ctx: &egui::Context,
-    p: &Palette,
-    tip: Option<&Tip>,
-    land: Option<&Tip>,
-    form: HoverTipForm,
-    legacy: bool,
-    anchor: Pos2,
-) -> Option<Drawn> {
-    if !legacy && form == HoverTipForm::Readout {
+pub fn show(ctx: &egui::Context, p: &Palette, tip: Option<&Tip>, land: Option<&Tip>, form: HoverTipForm, anchor: Pos2) -> Option<Drawn> {
+    if form == HoverTipForm::Readout {
         return readout(ctx, p, tip, land);
     }
     let tip = tip?;
-    let (key, interactive): (&'static str, bool) = match (legacy, form) {
-        (true, _) => ("legacy", tip.kind != TipKind::Land),
-        (false, HoverTipForm::Card) => ("card", true),
+    let (key, interactive): (&'static str, bool) = match form {
+        HoverTipForm::Card => ("card", true),
         _ => ("bubble", false),
     };
     let id = area_id(key);
@@ -89,7 +79,6 @@ pub fn show(
         .interactable(interactive)
         .fade_in(false)
         .show(ctx, |ui| match key {
-            "legacy" => action = legacy_text(ui, p, tip),
             "card" => action = card(ui, p, tip),
             _ => bubble(ui, p, tip),
         });
@@ -228,21 +217,6 @@ fn card(ui: &mut egui::Ui, p: &Palette, tip: &Tip) -> Option<TipAction> {
                 }
             });
         }
-    });
-    action
-}
-
-/// The Legacy Viewer's tooltip: its text, and the "i" of its inspector
-/// tooltips for objects and avatars (LLInspector "Inspector_I").
-fn legacy_text(ui: &mut egui::Ui, p: &Palette, tip: &Tip) -> Option<TipAction> {
-    let mut action = None;
-    egui::Frame::popup(ui.style()).show(ui, |ui| {
-        ui.horizontal(|ui| {
-            ui.add(egui::Label::new(RichText::new(&tip.legacy).size(12.5).color(p.ink)).extend());
-            if tip.kind != TipKind::Land && widgets::icon_button(ui, p, "info-circle-filled", tip.inspect.label(), true) {
-                action = Some(tip.inspect);
-            }
-        });
     });
     action
 }

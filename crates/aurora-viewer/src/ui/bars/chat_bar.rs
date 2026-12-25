@@ -567,7 +567,6 @@ mod tests {
         let mut chat = crate::ui::chat::ChatUi::default();
         let gestures = crate::gestures::Manager::default();
         let mut toolbar = ToolbarUi::default();
-        toolbar.islands = true;
         let skin = crate::ui::skin::Layout::default();
         let mut settings = ToolbarSettings {
             composed: true,
@@ -609,7 +608,7 @@ mod tests {
                         locked: false,
                         favorites: &favorites,
                         bar: Bar::Bottom,
-                        style: settings.style(Bar::Bottom).resolve(Bar::Bottom, true),
+                        style: settings.style(Bar::Bottom).resolve(Bar::Bottom),
                         editing: false,
                         floating: false,
                     };
@@ -630,7 +629,7 @@ mod tests {
                         &mut mic,
                     )
                     .2;
-                    let area = crate::ui::layout::bars_room(ui.available_rect_before_wrap(), top, false);
+                    let area = crate::ui::layout::bars_room(ui.available_rect_before_wrap(), top);
                     let side = Row {
                         bar: Bar::Left,
                         style: Default::default(),
@@ -647,7 +646,6 @@ mod tests {
                         &mut mic,
                         &side,
                         area,
-                        true,
                         [true, true],
                     )
                     .0;
@@ -722,8 +720,6 @@ mod tests {
         chat.recent_emojis.control = crate::settings::RecentEmojisToggle::Arrow;
         let gestures = crate::gestures::Manager::default();
         let mut toolbar = ToolbarUi::default();
-        toolbar.islands = true;
-        let skin = crate::ui::skin::Layout::default();
         let settings = ToolbarSettings {
             composed: true,
             chat_composed: true,
@@ -763,7 +759,7 @@ mod tests {
                         locked: false,
                         favorites: &favorites,
                         bar: Bar::Top,
-                        style: settings.style(Bar::Top).resolve(Bar::Top, true),
+                        style: settings.style(Bar::Top).resolve(Bar::Top),
                         editing: false,
                         floating: false,
                     };
@@ -771,13 +767,11 @@ mod tests {
                         ui,
                         &p,
                         &icons,
-                        &skin,
                         &mut toolbar,
                         &settings,
                         &mut panels,
                         &mut crate::ui::bars::MicButton::default(),
                         &row,
-                        false,
                     );
                     chrome::show(
                         ui,
@@ -960,7 +954,6 @@ mod tests {
         let mut chat = crate::ui::chat::ChatUi::default();
         let gestures = crate::gestures::Manager::default();
         let mut toolbar = ToolbarUi::default();
-        toolbar.islands = true;
         let skin = crate::ui::skin::Layout::default();
         let mut settings = ToolbarSettings {
             composed: true,
@@ -1002,7 +995,7 @@ mod tests {
                         locked: false,
                         favorites: &favorites,
                         bar: Bar::Bottom,
-                        style: settings.style(Bar::Bottom).resolve(Bar::Bottom, true),
+                        style: settings.style(Bar::Bottom).resolve(Bar::Bottom),
                         editing: false,
                         floating: false,
                     };

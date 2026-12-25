@@ -39,11 +39,8 @@ pub(crate) enum Group {
     /// Properties of an object's contents item: the Legacy Viewer's
     /// per-item "properties" instances stack in one group.
     TaskProperties,
-    /// A group's profile (FSFloaterGroup, one instance per group), in the
-    /// classic or the Aurora look: their sizes differ.
-    Profile {
-        classic: bool,
-    },
+    /// A group's profile (FSFloaterGroup, one instance per group).
+    Profile,
     Inventory(i32),
     /// Detached nearby chat (floater_fs_nearby_chat.xml, save_rect). Its own
     /// rect, apart from Conversation: an IM must not overwrite it. Last, so
@@ -78,7 +75,7 @@ impl Group {
                 | Self::Gesture
                 | Self::Conversation
                 | Self::Nearby
-                | Self::Profile { .. }
+                | Self::Profile
         )
     }
 
@@ -88,7 +85,7 @@ impl Group {
     /// #4788: the group profiles, taller than most screens' room). Visible
     /// difference: the Legacy Viewer's adjustToFitScreen moves it back.
     fn keeps_step(self) -> bool {
-        matches!(self, Self::Profile { .. })
+        matches!(self, Self::Profile)
     }
 
     fn saved_id(self) -> Id {
@@ -335,11 +332,7 @@ pub(super) fn forget_reset(ctx: &Context, id: Id, group: Group) {
 pub(super) fn forget_saved(ctx: &Context) {
     use Group::*;
     ctx.data_mut(|data| {
-        let profiles = [Profile { classic: false }, Profile { classic: true }];
-        for group in [Notecard, Script, Animation, Sound, Gesture, Conversation, Nearby]
-            .into_iter()
-            .chain(profiles)
-        {
+        for group in [Notecard, Script, Animation, Sound, Gesture, Conversation, Nearby, Profile] {
             debug_assert!(group.saves_rect());
             data.remove::<Rect>(group.saved_id());
         }

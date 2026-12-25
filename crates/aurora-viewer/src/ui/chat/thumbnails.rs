@@ -60,8 +60,6 @@ use uuid::Uuid;
 /// Room between two thumbnails: the counter of one overhangs its right
 /// edge by 2 points.
 const GAP: f32 = 4.0;
-/// A thumbnail in the Legacy Viewer's bottom bar: the height of its buttons.
-pub const BAR_SIZE: f32 = 22.0;
 
 /// The thumbnails' state, kept in `ChatUi`.
 #[derive(Default)]
@@ -109,8 +107,7 @@ impl Slot {
     /// slot (`reserve_toolbar`, the one with a `clip`) is as high as its
     /// row, which a chat block beside it raises (a paragraph, the recent
     /// emojis' row): its ends keep the island's padding, or a higher row
-    /// would hold fewer squares. (The Legacy bars' slots have a layer too,
-    /// for their scale, and keep their own height.)
+    /// would hold fewer squares.
     fn padding(self) -> f32 {
         let height = if self.vertical || self.clip.is_some() {
             islands::HEIGHT
@@ -258,30 +255,6 @@ pub fn top_room(scroll: bool, n: usize, size: f32, pad: f32, room: f32) -> f32 {
 
 fn top_id() -> egui::Id {
     egui::Id::unique("conversation_thumbnails_top")
-}
-
-/// The top bars left the thumbnails `rect` this frame: an island of the
-/// top row, or room in the Legacy Viewer's navigation bar, on `layer` (the
-/// bar's, at its own scale: `bar_scale`).
-pub fn reserve_top(ctx: &egui::Context, rect: Rect, size: f32, island: bool, layer: Option<egui::LayerId>) {
-    // (the frame read outside: the context is locked within `data_mut`)
-    let frame = ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT);
-    ctx.data_mut(|d| {
-        d.insert_temp(
-            top_id(),
-            (
-                frame,
-                Slot {
-                    rect,
-                    size,
-                    island,
-                    layer,
-                    clip: None,
-                    vertical: false,
-                },
-            ),
-        )
-    });
 }
 
 pub fn reserve_toolbar(ctx: &egui::Context, rect: Rect, size: f32, layer: egui::LayerId, clip: Rect, vertical: bool) {
@@ -977,18 +950,6 @@ mod tests {
             assert!(raised.rect.contains_rect(now));
         }
         assert_eq!(usual.square(0).top(), usual.rect.top() + islands::PAD, "the usual row is unchanged");
-        // a Legacy bar's slot (`reserve`, `reserve_top`): its layer, for the
-        // bars' scale, leaves it its own height, as high as the squares
-        let legacy = Slot {
-            rect: Rect::from_min_size(Pos2::new(10.0, 40.0), Vec2::new(width, BAR_SIZE)),
-            size: BAR_SIZE,
-            island: false,
-            layer: Some(egui::LayerId::background()),
-            clip: None,
-            vertical: false,
-        };
-        assert_eq!(legacy.padding(), 0.0);
-        assert_eq!(legacy.square(0).top(), legacy.rect.top());
     }
 
     fn items(unread: &[usize]) -> Vec<(Uuid, usize)> {

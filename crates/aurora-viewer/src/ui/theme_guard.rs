@@ -209,11 +209,6 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         COLOR,
         "brand: the white of the snow falling over the aurora sky in December",
     ),
-    (
-        "ui/voice_tag.rs",
-        RADIUS,
-        "voice ring around a name tag: a visual of the world, kept with the tag",
-    ),
 ];
 
 /// The comment that allows one line of content, followed by its reason.

@@ -2,8 +2,7 @@
 //! message get a picture under them, the download of that picture and its
 //! decoding, off the frame. The cards are drawn by `ui/chat/previews.rs`.
 //!
-//! An Aurora feature: the Legacy Viewer shows links as text only, and the
-//! Legacy style of the Conversations window keeps it that way.
+//! An Aurora feature: the Legacy Viewer shows links as text only.
 //!
 //! What keeps it safe, in order:
 //! * nothing is fetched before the rules allow it (`decide`): by default

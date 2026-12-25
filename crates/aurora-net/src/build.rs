@@ -351,19 +351,6 @@ pub enum BuildCmd {
         handle: RegionHandle,
         object_id: Uuid,
     },
-    /// ObjectDuplicateOnRay: copies of the selection where the ray hits
-    /// (LLSelectMgr::selectDuplicateOnRay).
-    DuplicateOnRay {
-        handle: RegionHandle,
-        local_ids: Vec<u32>,
-        group_id: Uuid,
-        ray_start: Vec3,
-        ray_end: Vec3,
-        ray_target: Uuid,
-        bypass_raycast: bool,
-        copy_centers: bool,
-        copy_rotates: bool,
-    },
     /// ParcelPropertiesRequest for a region-local rectangle (the simulator
     /// answers with ParcelProperties: prim counts, owner...).
     ParcelRequest {

@@ -439,7 +439,6 @@ mod tests {
         assert_eq!(kind("conversations", true), Kind::Conversations);
         assert_eq!(kind("contacts", false), Kind::Detached);
         assert_eq!(kind("a_popped_out_chat", true), Kind::Detached);
-        assert_eq!(kind(crate::ui::controls::CLASSIC_CAMERA, false), Kind::Plain);
         assert_eq!(kind("inventory", false), Kind::Plain);
     }
 

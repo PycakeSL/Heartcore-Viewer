@@ -13,8 +13,7 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! Aurora's "Search" (the default; Preferences › Aurora gives back the
-//! Legacy Viewer's tabs, `ui/search.rs`): one field for every directory,
+//! Aurora's "Search": one field for every directory,
 //! chips for the type with the number of results, the filters of the type
 //! chosen on one line, rich rows (the place card of `ui/place_card.rs`) and
 //! the details of the selected row beside them (`aurora_details.rs`).
@@ -368,8 +367,8 @@ impl SearchUi {
 
     /// The text the web page of the grid is asked with (none in the Legacy
     /// look, as its web tab).
-    pub fn web_query(&self, classic: bool) -> &str {
-        if classic { "" } else { &self.aurora.web_query }
+    pub fn web_query(&self) -> &str {
+        &self.aurora.web_query
     }
 
     /// A classified or an event opened from a link (`Search::show_one`):

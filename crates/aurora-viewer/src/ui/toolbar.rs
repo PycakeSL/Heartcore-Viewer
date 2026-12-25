@@ -164,7 +164,7 @@ pub struct BarStyle {
     pub sizing: Option<Sizing>,
 }
 
-/// A toolbar's settings, resolved for the look in use.
+/// A toolbar's settings, resolved.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Style {
     pub mode: ButtonMode,
@@ -173,21 +173,15 @@ pub struct Style {
 }
 
 impl BarStyle {
-    /// The dock: icons, centred, fixed buttons (the mockup); Firestorm's
-    /// bottom bar: icons filling the bar, as Aurora drew it before; the side
-    /// bars: icons, centred (skins/default/toolbars.xml).
-    pub fn resolve(&self, bar: Bar, islands: bool) -> Style {
-        let default = match (bar, islands) {
+    /// The dock: icons, centred, fixed buttons (the mockup); the side bars:
+    /// icons, centred (skins/default/toolbars.xml).
+    pub fn resolve(&self, bar: Bar) -> Style {
+        let default = match bar {
             // Keep Aurora at the left when the address block folds. An
             // explicitly selected alignment still applies to the whole row.
-            (Bar::Top, _) => Style {
+            Bar::Top => Style {
                 align: Align::Start,
                 ..Default::default()
-            },
-            (Bar::Bottom, false) => Style {
-                mode: ButtonMode::IconsOnly,
-                align: Align::Start,
-                sizing: Sizing::Fill,
             },
             _ => Style::default(),
         };
@@ -655,12 +649,6 @@ impl ToolbarSettings {
     }
 }
 
-/// Whether the bars are drawn as islands (given by the app), for the
-/// native controls' right click.
-fn islands_id() -> egui::Id {
-    egui::Id::unique("toolbar_islands")
-}
-
 /// A titled part of a right click, under a line when something is above it.
 pub(crate) fn section(ui: &mut egui::Ui, p: &Palette, title: &str) {
     native_context::start_group(ui, p);
@@ -817,9 +805,6 @@ pub struct ToolbarUi {
     pub flash_nearby: bool,
     pub conversations_menu: Option<crate::ui::chat::ButtonMenu>,
     pub has_open_ims: bool,
-    /// The look the bars are drawn in (given by the app): the islands' dock
-    /// or Firestorm's bars.
-    pub islands: bool,
     pending: Option<Edit>,
     /// true restores defaults, false clears all (Firestorm's confirmations).
     confirm: Option<bool>,
@@ -1333,7 +1318,7 @@ impl ToolbarUi {
     pub(crate) fn interface_context(&mut self, response: &Response, p: &Palette, button: &ToolButton) {
         let settings = appearance::settings(&response.ctx);
         let bar = settings.location(drawers::INTERFACES, &Layout::default()).unwrap_or(Bar::Top);
-        let style = settings.style(bar).resolve(bar, self.islands);
+        let style = settings.style(bar).resolve(bar);
         self.context(response, p, bar, style, Some(button), settings.locked);
     }
 

@@ -226,7 +226,7 @@ pub fn filter_glyph(filter_type: i32, p: &crate::theme::Palette) -> Option<(&'st
 /// again (Tabler's folder fills 20 of its 24 units, so a 16-point slot
 /// shows a 20-point folder, its symbol legible), Trash and My Suitcase a
 /// quarter (their glyphs are taller), items at the slot's size. The rows
-/// are tall enough (24 points, 20 in the classic tree) for the folder's
+/// are tall enough (24 points) for the folder's
 /// own margins to keep it inside.
 pub fn row_icon_size(name: &str, slot: f32) -> f32 {
     let base = name.strip_suffix("_Link").unwrap_or(name);

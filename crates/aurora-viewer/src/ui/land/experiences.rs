@@ -12,150 +12,17 @@
 
 //! "Experiences" (LLPanelLandExperiences with two LLPanelExperienceListEditor:
 //! allowed and blocked experiences, sent as access lists
-//! AL_ALLOW_EXPERIENCE / AL_BLOCK_EXPERIENCE).
+//! AL_ALLOW_EXPERIENCE / aurora_net::land::AL_BLOCK_EXPERIENCE).
 
-use super::{Dialog, LandUi, View};
-use crate::theme::Palette;
+use super::{Dialog, LandUi};
 use crate::world::World;
-use crate::world::land::powers;
-use aurora_net::land::{AL_ALLOW_EXPERIENCE, AL_BLOCK_EXPERIENCE, PARCEL_MAX_EXPERIENCE_LIST};
-use egui::{RichText, Vec2};
+use aurora_net::land::PARCEL_MAX_EXPERIENCE_LIST;
 use uuid::Uuid;
-
-pub(super) fn show(ui: &mut egui::Ui, p: &Palette, s: &mut LandUi, v: &View, world: &mut World) {
-    if v.parcel.is_none() {
-        super::no_selection(ui, p);
-        return;
-    }
-    let editable = v.can(powers::LAND_OPTIONS);
-    let sel = world.land.sel.clone();
-    let (allowed, blocked) = sel.as_ref().map_or((Vec::new(), Vec::new()), |s| {
-        (s.allowed_experiences.clone(), s.blocked_experiences.clone())
-    });
-    let half_h = (ui.available_height() - 10.0) / 2.0;
-    for (kind, list, title, help) in [
-        (
-            AL_ALLOW_EXPERIENCE,
-            &allowed,
-            aurora_i18n::tr!("ui-land-experiences-allowed-experiences"),
-            aurora_i18n::tr!("ui-land-experiences-only-experiences-defined-for-the-parcel-are-allowed-allowed"),
-        ),
-        (
-            AL_BLOCK_EXPERIENCE,
-            &blocked,
-            aurora_i18n::tr!("ui-land-experiences-blocked-experiences"),
-            aurora_i18n::tr!("ui-land-experiences-any-resident-experience-can-be-blocked-blocked-experiences-cannot"),
-        ),
-    ] {
-        let selected = if kind == AL_ALLOW_EXPERIENCE {
-            &mut s.allowed_exp_sel
-        } else {
-            &mut s.blocked_exp_sel
-        };
-        if selected.is_some_and(|id| !list.contains(&id)) {
-            *selected = None;
-        }
-        let mut remove = None;
-        let mut add = false;
-        ui.allocate_ui_with_layout(
-            Vec2::new(ui.available_width(), half_h),
-            egui::Layout::left_to_right(egui::Align::Min),
-            |ui| {
-                let list_w = 300.0;
-                ui.allocate_ui_with_layout(Vec2::new(list_w + 90.0, half_h), egui::Layout::top_down(egui::Align::Min), |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(title).size(12.0).color(p.ink));
-                        // ExperiencesCounter
-                        ui.label(
-                            RichText::new(aurora_i18n::tr!(
-                                "status-parcel-max-experience-list-max",
-                                value0 = format!("{}", list.len()),
-                                PARCEL_MAX_EXPERIENCE_LIST = format!("{}", PARCEL_MAX_EXPERIENCE_LIST)
-                            ))
-                            .size(12.0)
-                            .color(p.muted),
-                        );
-                    });
-                    ui.horizontal_top(|ui| {
-                        let list_h = half_h - 30.0;
-                        egui::Frame::new().fill(p.field).show(ui, |ui| {
-                            ui.set_width(list_w);
-                            ui.set_max_width(list_w);
-                            ui.set_min_height(list_h);
-                            crate::ui::scroll_area::ScrollArea::vertical()
-                                .id_salt(("land_xp", kind))
-                                .max_height(list_h)
-                                .auto_shrink([false, false])
-                                .show(ui, |ui| {
-                                    ui.vertical(|ui| {
-                                        ui.set_width(list_w - 12.0);
-                                        if list.is_empty() {
-                                            ui.label(RichText::new(aurora_i18n::tr!("status-empty")).size(12.0).color(p.muted));
-                                        }
-                                        for id in list {
-                                            let name = world
-                                                .land
-                                                .experience_name(id)
-                                                .unwrap_or_else(|| aurora_i18n::tr!("common-loading").into());
-                                            let (rect, r) = ui.allocate_exact_size(Vec2::new(list_w - 12.0, 20.0), egui::Sense::click());
-                                            let fill = if *selected == Some(*id) {
-                                                p.violet.gamma_multiply(0.6)
-                                            } else if r.hovered() {
-                                                p.raised
-                                            } else {
-                                                p.field
-                                            };
-                                            ui.painter().rect_filled(rect, 0.0, fill);
-                                            ui.painter().text(
-                                                rect.left_center() + Vec2::new(6.0, 0.0),
-                                                egui::Align2::LEFT_CENTER,
-                                                name,
-                                                egui::FontId::proportional(12.0),
-                                                p.ink,
-                                            );
-                                            if r.clicked() {
-                                                *selected = Some(*id);
-                                            }
-                                        }
-                                    });
-                                });
-                        });
-                        ui.vertical(|ui| {
-                            ui.set_min_width(90.0);
-                            if super::button(ui, p, aurora_i18n::tr!("common-add-2"), can_add(editable, list.len())).clicked() {
-                                add = true;
-                            }
-                            if super::button(ui, p, aurora_i18n::tr!("common-delete"), editable && selected.is_some()).clicked() {
-                                remove = *selected;
-                            }
-                            // checkButtonsEnabled: Profile with one experience
-                            // selected, even read only
-                            if super::button(ui, p, aurora_i18n::tr!("common-profile-2"), selected.is_some()).clicked()
-                                && let Some(id) = *selected
-                            {
-                                world.experiences.open_profile(id);
-                            }
-                        });
-                    });
-                });
-                ui.add_space(8.0);
-                ui.add(egui::Label::new(RichText::new(help).size(12.0).color(p.muted)).wrap());
-            },
-        );
-        if let Some(id) = remove {
-            remove_experience(world, kind, id);
-            *selected = None;
-        }
-        if add {
-            open_picker(s, world, kind);
-        }
-    }
-}
 
 /// LLPanelExperienceListEditor::checkButtonsEnabled: Add needs the right to
 /// change the parcel's options (setReadonly from LLPanelLandExperiences::
 /// refresh, GP_LAND_OPTIONS). Firestorm leaves Add on with a full list and
-/// lets the server refuse the extra entry; both styles grey it at
+/// lets the server refuse the extra entry; the window greys it at
 /// PARCEL_MAX_EXPERIENCE_LIST instead, as the counter already shows the limit.
 pub(super) fn can_add(editable: bool, count: usize) -> bool {
     editable && count < PARCEL_MAX_EXPERIENCE_LIST
@@ -198,11 +65,11 @@ mod tests {
         let mut world = World::new(Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         world.maturity.preferred = Some(13);
         let mut s = LandUi::default();
-        open_picker(&mut s, &mut world, AL_BLOCK_EXPERIENCE);
+        open_picker(&mut s, &mut world, aurora_net::land::AL_BLOCK_EXPERIENCE);
         let Some(Dialog::ExperiencePicker(picker)) = &s.dialog else {
             panic!("no experience picker");
         };
-        assert_eq!(picker.kind, AL_BLOCK_EXPERIENCE);
+        assert_eq!(picker.kind, aurora_net::land::AL_BLOCK_EXPERIENCE);
         assert_eq!(picker.maturity, 13);
         assert!(picker.query.is_empty());
         assert!(world.land.experience_search.is_none());

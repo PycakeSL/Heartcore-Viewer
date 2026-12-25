@@ -1,5 +1,5 @@
 //! The world's hover tips in the offline demo
-//! (`AURORA_DEMO_HOVER_TIPS=<bubble|card|readout|legacy>[:all][:noland][:avatars]`):
+//! (`AURORA_DEMO_HOVER_TIPS=<bubble|card|readout>[:all][:noland][:avatars]`):
 //! the tips on in that form for the session, without touching the saved
 //! settings, on land too unless `noland`, on every object with `all`; with
 //! `avatars`, the main switch off and avatar tips alone (#2475). The
@@ -16,9 +16,9 @@ use glam::Vec3;
 use std::sync::{Arc, OnceLock};
 use uuid::Uuid;
 
-/// The tips of the scenario, and whether they take the Legacy text.
-pub fn scenario() -> Option<(HoverTips, bool)> {
-    static ON: OnceLock<Option<(HoverTips, bool)>> = OnceLock::new();
+/// The tips of the scenario.
+pub fn scenario() -> Option<HoverTips> {
+    static ON: OnceLock<Option<HoverTips>> = OnceLock::new();
     ON.get_or_init(|| {
         let v = std::env::var("AURORA_DEMO_HOVER_TIPS").ok()?;
         let mut parts = v.split(':').map(|s| s.trim().to_lowercase());
@@ -37,7 +37,7 @@ pub fn scenario() -> Option<(HoverTips, bool)> {
             land: !rest.iter().any(|p| p == "noland"),
             ..HoverTips::default()
         };
-        Some((tips, form == "legacy"))
+        Some(tips)
     })
     .clone()
 }

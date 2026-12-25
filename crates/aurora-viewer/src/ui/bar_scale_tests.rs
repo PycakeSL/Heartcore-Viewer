@@ -482,27 +482,20 @@ impl Buttons {
 }
 
 /// A frame of the bars in the order the viewer draws them (`app.rs`): the
-/// bottom bar in its group, or an island drawn from it (`islands`), then the
+/// island of the bottom bar in its group, then the
 /// side toolbars in theirs. A bar's group is given the whole room left.
-fn bars_frame(ctx: &Context, ratio: f32, islands: bool, bars: Shown, events: Vec<Event>) -> Buttons {
+fn bars_frame(ctx: &Context, ratio: f32, bars: Shown, events: Vec<Event>) -> Buttons {
     let mut buttons = Buttons::default();
     set_ratio(ctx, ratio);
     let _ = test_output(ctx.run_ui(input(events), |ui| {
         buttons = Buttons::default();
         if bars.bottom {
             show(ui, Id::unique("bars_scaled_bottom"), |ui| {
-                if islands {
-                    egui::Area::new(Id::unique("test_dock"))
-                        .order(Order::Middle)
-                        .fixed_pos(pos2(300.0, 300.0))
-                        .constrain(false)
-                        .show(ui.ctx(), |ui| buttons.add(ui, "bottom"));
-                    return;
-                }
-                egui::Panel::bottom("test_bottom")
-                    .exact_size(30.0)
-                    .resizable(false)
-                    .show(ui, |ui| ui.horizontal(|ui| buttons.add(ui, "bottom")));
+                egui::Area::new(Id::unique("test_dock"))
+                    .order(Order::Middle)
+                    .fixed_pos(pos2(300.0, 300.0))
+                    .constrain(false)
+                    .show(ui.ctx(), |ui| buttons.add(ui, "bottom"));
             });
         }
         // the viewer runs this group whether or not a side bar shows
@@ -536,22 +529,18 @@ fn press(at: Pos2, pressed: bool) -> Vec<Event> {
 }
 
 /// Every button of the bars answers the pointer where it is shown.
-fn every_button_answers(ctx: &Context, ratio: f32, islands: bool, when: &str) {
+fn every_button_answers(ctx: &Context, ratio: f32, when: &str) {
     for name in ["left", "right", "bottom"] {
         for _ in 0..3 {
-            bars_frame(ctx, ratio, islands, ALL, Vec::new());
+            bars_frame(ctx, ratio, ALL, Vec::new());
         }
-        let at = bars_frame(ctx, ratio, islands, ALL, Vec::new()).placed[name].center();
-        bars_frame(ctx, ratio, islands, ALL, vec![Event::PointerMoved(at)]);
-        let over = bars_frame(ctx, ratio, islands, ALL, Vec::new());
-        assert_eq!(
-            over.hovered,
-            [name],
-            "{when}, at {ratio}, islands {islands}: the pointer over {name}"
-        );
-        let mut clicked = bars_frame(ctx, ratio, islands, ALL, press(at, true)).clicked;
-        clicked.extend(bars_frame(ctx, ratio, islands, ALL, press(at, false)).clicked);
-        assert_eq!(clicked, [name], "{when}, at {ratio}, islands {islands}: a click on {name}");
+        let at = bars_frame(ctx, ratio, ALL, Vec::new()).placed[name].center();
+        bars_frame(ctx, ratio, ALL, vec![Event::PointerMoved(at)]);
+        let over = bars_frame(ctx, ratio, ALL, Vec::new());
+        assert_eq!(over.hovered, [name], "{when}, at {ratio}: the pointer over {name}");
+        let mut clicked = bars_frame(ctx, ratio, ALL, press(at, true)).clicked;
+        clicked.extend(bars_frame(ctx, ratio, ALL, press(at, false)).clicked);
+        assert_eq!(clicked, [name], "{when}, at {ratio}: a click on {name}");
     }
 }
 
@@ -568,21 +557,19 @@ fn restarted(ctx: &Context) -> Context {
 /// session (#7004).
 #[test]
 fn the_side_bars_answer_after_the_bars_were_hidden() {
-    for islands in [false, true] {
-        for ratio in RATIOS {
-            for (hidden, when) in [
-                (NONE, "all the bars hidden, then shown"),
-                (Shown { bottom: false, ..ALL }, "the bottom bar hidden, then shown"),
-                (Shown { sides: false, ..ALL }, "the side bars hidden, then shown"),
-            ] {
-                let ctx = Context::default();
-                every_button_answers(&ctx, ratio, islands, "fresh");
-                for _ in 0..3 {
-                    bars_frame(&ctx, ratio, islands, hidden, Vec::new());
-                }
-                every_button_answers(&ctx, ratio, islands, when);
-                every_button_answers(&restarted(&ctx), ratio, islands, &format!("{when}, after a restart"));
+    for ratio in RATIOS {
+        for (hidden, when) in [
+            (NONE, "all the bars hidden, then shown"),
+            (Shown { bottom: false, ..ALL }, "the bottom bar hidden, then shown"),
+            (Shown { sides: false, ..ALL }, "the side bars hidden, then shown"),
+        ] {
+            let ctx = Context::default();
+            every_button_answers(&ctx, ratio, "fresh");
+            for _ in 0..3 {
+                bars_frame(&ctx, ratio, hidden, Vec::new());
             }
+            every_button_answers(&ctx, ratio, when);
+            every_button_answers(&restarted(&ctx), ratio, &format!("{when}, after a restart"));
         }
     }
 }
@@ -680,11 +667,11 @@ fn the_layer_of_the_bars_is_found_under_the_pointer() {
         for name in ["left", "right", "bottom"] {
             let ctx = Context::default();
             for _ in 0..3 {
-                bars_frame(&ctx, ratio, false, ALL, Vec::new());
+                bars_frame(&ctx, ratio, ALL, Vec::new());
             }
-            let at = bars_frame(&ctx, ratio, false, ALL, Vec::new()).placed[name].center();
-            bars_frame(&ctx, ratio, false, ALL, vec![Event::PointerMoved(at)]);
-            assert_eq!(bars_frame(&ctx, ratio, false, ALL, Vec::new()).under, [name], "at {ratio}");
+            let at = bars_frame(&ctx, ratio, ALL, Vec::new()).placed[name].center();
+            bars_frame(&ctx, ratio, ALL, vec![Event::PointerMoved(at)]);
+            assert_eq!(bars_frame(&ctx, ratio, ALL, Vec::new()).under, [name], "at {ratio}");
         }
     }
 }

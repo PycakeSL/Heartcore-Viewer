@@ -602,7 +602,6 @@ pub fn show(
                 super::ButtonLook {
                     size: slot.rect.size(),
                     icon: islands::ICON,
-                    dock: true,
                     mode: slot.style.mode,
                     left: slot.bar.vertical(),
                     opens: egui::RectAlign::BOTTOM_START,
@@ -706,11 +705,8 @@ pub fn show(
             "bar_notifications" => {
                 let rect = Rect::from_center_size(slot.rect.center(), Vec2::splat(islands::SLOT));
                 let mut bell_ui = child.new_child(egui::UiBuilder::new().max_rect(rect));
-                let response = if bell.aurora {
-                    crate::ui::notification_center::bell(&mut bell_ui, p, icons, &notif.center, bell.unread, notif.open, bell.dnd, true)
-                } else {
-                    crate::ui::notifications::bell(&mut bell_ui, p, icons, bell.unread, notif.open, bell.dnd, true)
-                };
+                let response =
+                    crate::ui::notification_center::bell(&mut bell_ui, p, icons, &notif.center, bell.unread, notif.open, bell.dnd, true);
                 // (on the screen: the notification centre is at the windows' scale)
                 notif.anchor = Some(crate::ui::bar_scale::to_screen_pos(
                     child.ctx(),

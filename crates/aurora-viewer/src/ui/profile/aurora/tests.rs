@@ -418,12 +418,11 @@ struct PhotoFixture {
     pics: HashMap<Uuid, egui::TextureHandle>,
     emoji: Emoji,
     id: Uuid,
-    classic: bool,
     time: f64,
 }
 
 impl PhotoFixture {
-    fn new(classic: bool, compact: bool) -> Self {
+    fn new(compact: bool) -> Self {
         let (mut world, id) = friend_world();
         let ctx = egui::Context::default();
         let main = Uuid::from_u128(7001);
@@ -452,7 +451,6 @@ impl PhotoFixture {
             pics: HashMap::from([(id, main_texture)]),
             emoji: Emoji::load(),
             id,
-            classic,
             time: 0.0,
         }
     }
@@ -490,7 +488,6 @@ impl PhotoFixture {
                     &mut self.world,
                     &mut HashSet::new(),
                     &web,
-                    self.classic,
                     true,
                 );
             },
@@ -542,7 +539,7 @@ fn photo_shape(output: &egui::FullOutput, find: impl Fn(&egui::Shape) -> Option<
 }
 
 #[test]
-fn both_profile_styles_keep_the_draft_through_retry_and_only_save_on_another_click() {
+fn the_profile_keeps_the_draft_through_retry_and_only_save_on_another_click() {
     use aurora_net::{NetCommand, PickInfo};
     use std::time::{Duration, Instant};
     let label = |output: &egui::FullOutput, target: &str| {
@@ -570,51 +567,49 @@ fn both_profile_styles_keep_the_draft_through_retry_and_only_save_on_another_cli
         }
         actions
     };
-    for classic in [false, true] {
-        let mut f = PhotoFixture::new(classic, false);
-        f.world.agent_id = f.id;
-        let id = Uuid::from_u128(351);
-        let pick = PickInfo {
-            id,
-            creator: f.id,
-            pos_global: glam::DVec3::new(100.0, 120.0, 25.0),
-            ..Default::default()
-        };
-        f.world.profiles.pick_saved(f.id, pick.clone());
-        let w = &mut f.profiles.windows[0];
-        w.tab = TAB_PICKS;
-        w.editing = true;
-        w.pick_sel = Some(id);
-        w.asked.insert(id);
-        w.follow_pick(&pick);
-        w.pick_edit.as_mut().unwrap().0.desc = "My newer description".into();
-        w.confirm_close = true;
-        f.world.profiles.pick_read(f.id, id, Instant::now() - Duration::from_secs(5));
-        let out = f.settle();
-        label(&out, aurora_i18n::tr!("ui-profile-pick-location-pending"));
-        let save = label(&out, aurora_i18n::tr!("common-save"));
-        assert!(click(&mut f, save).is_empty());
-        assert!(f.profiles.windows[0].confirm_close);
-        let retry = label(&out, aurora_i18n::tr!("script-retry"));
-        assert!(
-            matches!(&click(&mut f, retry)[..], [ProfileAction::Net(NetCommand::PickInfoRequest { creator, pick })] if *creator == f.id && *pick == id)
-        );
-        let parcel = Uuid::from_u128(352);
-        f.profiles.windows[0].asked.insert(parcel);
-        f.world.profiles.pick_received(f.id, PickInfo { parcel, ..pick }, Instant::now());
-        let out = f.settle(); // a reply draws the confirmed location but sends nothing
-        assert!(f.profiles.windows[0].confirm_close);
-        let save = label(&out, aurora_i18n::tr!("common-save"));
-        assert!(
-            matches!(&click(&mut f, save)[..], [ProfileAction::Net(NetCommand::PickUpdate(p))] if p.parcel == parcel && p.desc == "My newer description")
-        );
-        assert!(f.profiles.windows.is_empty());
-    }
+    let mut f = PhotoFixture::new(false);
+    f.world.agent_id = f.id;
+    let id = Uuid::from_u128(351);
+    let pick = PickInfo {
+        id,
+        creator: f.id,
+        pos_global: glam::DVec3::new(100.0, 120.0, 25.0),
+        ..Default::default()
+    };
+    f.world.profiles.pick_saved(f.id, pick.clone());
+    let w = &mut f.profiles.windows[0];
+    w.tab = TAB_PICKS;
+    w.editing = true;
+    w.pick_sel = Some(id);
+    w.asked.insert(id);
+    w.follow_pick(&pick);
+    w.pick_edit.as_mut().unwrap().0.desc = "My newer description".into();
+    w.confirm_close = true;
+    f.world.profiles.pick_read(f.id, id, Instant::now() - Duration::from_secs(5));
+    let out = f.settle();
+    label(&out, aurora_i18n::tr!("ui-profile-pick-location-pending"));
+    let save = label(&out, aurora_i18n::tr!("common-save"));
+    assert!(click(&mut f, save).is_empty());
+    assert!(f.profiles.windows[0].confirm_close);
+    let retry = label(&out, aurora_i18n::tr!("script-retry"));
+    assert!(
+        matches!(&click(&mut f, retry)[..], [ProfileAction::Net(NetCommand::PickInfoRequest { creator, pick })] if *creator == f.id && *pick == id)
+    );
+    let parcel = Uuid::from_u128(352);
+    f.profiles.windows[0].asked.insert(parcel);
+    f.world.profiles.pick_received(f.id, PickInfo { parcel, ..pick }, Instant::now());
+    let out = f.settle(); // a reply draws the confirmed location but sends nothing
+    assert!(f.profiles.windows[0].confirm_close);
+    let save = label(&out, aurora_i18n::tr!("common-save"));
+    assert!(
+        matches!(&click(&mut f, save)[..], [ProfileAction::Net(NetCommand::PickUpdate(p))] if p.parcel == parcel && p.desc == "My newer description")
+    );
+    assert!(f.profiles.windows.is_empty());
 }
 
 #[test]
 fn an_inventory_texture_dropped_on_our_profile_picture_changes_it_at_once() {
-    let mut f = PhotoFixture::new(false, false);
+    let mut f = PhotoFixture::new(false);
     f.world.agent_id = f.id;
     f.settle();
     let rect: Rect = f
@@ -709,7 +704,7 @@ fn our_profile_picture_still_takes_the_drop_when_the_payload_is_cleared_before_t
     // The inventory defers a release to a later pass and clears the payload
     // itself. The picture remembers the press it saw, so the drop lands when
     // the button comes up even if the payload is already gone.
-    let mut f = PhotoFixture::new(false, false);
+    let mut f = PhotoFixture::new(false);
     f.world.agent_id = f.id;
     f.settle();
     let rect: Rect = f
@@ -759,9 +754,9 @@ fn our_profile_picture_still_takes_the_drop_when_the_payload_is_cleared_before_t
 
 #[test]
 fn profile_photo_click_opens_the_right_asset_in_both_profile_styles_and_compact_layout() {
-    for (classic, compact) in [(false, false), (false, true), (true, false)] {
+    for compact in [false, true] {
         for first_life in [false, true] {
-            let mut f = PhotoFixture::new(classic, compact);
+            let mut f = PhotoFixture::new(compact);
             f.profiles.windows[0].tab = if first_life { TAB_RL } else { TAB_SL };
             let output = f.settle();
             let asset = Uuid::from_u128(if first_life { 7002 } else { 7001 });
@@ -783,7 +778,7 @@ fn profile_photo_click_opens_the_right_asset_in_both_profile_styles_and_compact_
 
 #[test]
 fn changing_or_removing_a_profile_photo_drops_old_pixels_and_retains_display_options() {
-    let mut f = PhotoFixture::new(false, false);
+    let mut f = PhotoFixture::new(false);
     f.profiles.windows[0].open_photo(PictureSlot::FirstLife, Uuid::from_u128(7002));
     let view = &mut f.profiles.windows[0].photo.as_mut().expect("preview").view;
     view.display.ratio = 6;
@@ -813,7 +808,7 @@ fn changing_or_removing_a_profile_photo_drops_old_pixels_and_retains_display_opt
 
 #[test]
 fn profile_photo_controls_change_ratio_and_use_full_dimensions_for_native_pixels() {
-    let mut f = PhotoFixture::new(false, false);
+    let mut f = PhotoFixture::new(false);
     f.profiles.windows[0].open_photo(PictureSlot::FirstLife, Uuid::from_u128(7002));
     let full = f.ctx.load_texture(
         "full photo",
@@ -893,29 +888,18 @@ fn invite_to_group_works_in_both_profile_styles_and_is_hidden_on_own_profile() {
         }
         actions
     };
-    for (classic, compact) in [(false, false), (false, true), (true, false)] {
-        let mut f = PhotoFixture::new(classic, compact);
+    for compact in [false, true] {
+        let mut f = PhotoFixture::new(compact);
         f.profiles.windows[0].tab = TAB_SL;
         let out = f.settle();
-        let target = if classic {
-            if let Some(t) = crate::ui::icons::global("users-plus") {
-                let tex = t.id();
-                find_shape(&out, &|shape| match shape {
-                    egui::Shape::Mesh(m) if m.texture_id == tex => Some(m.calc_bounds()),
-                    _ => None,
-                })
-                .expect("classic invite button")
-            } else {
-                text_rect(&out, "users-plus").expect("classic invite fallback icon")
-            }
-        } else {
+        let target = {
             let label = text_rect(&out, aurora_i18n::tr!("ui-profile-aurora-invite")).expect("aurora invite link");
             // its leading users-plus icon is clickable too
             let icon_point = Pos2::new(label.left() - 9.0, label.center().y);
             let icon_actions = click(&mut f, icon_point);
             assert!(
                 matches!(&icon_actions[..], [ProfileAction::InviteToGroup(id)] if *id == f.id),
-                "classic {classic}, compact {compact}: icon click ({})",
+                "compact {compact}: icon click ({})",
                 icon_actions.len()
             );
             f.time += 1.0;
@@ -924,28 +908,14 @@ fn invite_to_group_works_in_both_profile_styles_and_is_hidden_on_own_profile() {
         let actions = click(&mut f, target.center());
         assert!(
             matches!(&actions[..], [ProfileAction::InviteToGroup(id)] if *id == f.id),
-            "classic {classic}, compact {compact}"
+            "compact {compact}"
         );
 
         // own profile: no Invite link or button
         f.world.agent_id = f.id;
         f.world.social.friends.clear();
         let out = f.settle();
-        if classic {
-            assert!(text_rect(&out, "users-plus").is_none());
-            if let Some(t) = crate::ui::icons::global("users-plus") {
-                let tex = t.id();
-                assert!(
-                    find_shape(&out, &|shape| match shape {
-                        egui::Shape::Mesh(m) if m.texture_id == tex => Some(m.calc_bounds()),
-                        _ => None,
-                    })
-                    .is_none()
-                );
-            }
-        } else {
-            assert!(text_rect(&out, aurora_i18n::tr!("ui-profile-aurora-invite")).is_none());
-        }
+        assert!(text_rect(&out, aurora_i18n::tr!("ui-profile-aurora-invite")).is_none());
     }
 }
 
@@ -1008,32 +978,23 @@ fn click_at(point: Pos2) -> [Vec<egui::Event>; 2] {
 }
 
 /// The button that opens the profile's menu: "…" (named for a screen
-/// reader) in the Aurora window, the ☰ just right of Block in the classic one.
-fn menu_button(output: &egui::FullOutput, classic: bool) -> Option<Rect> {
+/// reader).
+fn menu_button(output: &egui::FullOutput) -> Option<Rect> {
     let buttons = frame_buttons(output);
-    if !classic {
-        let more = aurora_i18n::tr!("ui-profile-more");
-        return buttons.iter().find(|(l, _)| l.as_deref() == Some(more)).map(|(_, r)| *r);
-    }
-    let block = aurora_i18n::tr!("common-block");
-    let (_, b) = buttons.iter().find(|(l, _)| l.as_deref() == Some(block))?;
-    buttons
-        .iter()
-        .map(|(_, r)| *r)
-        .filter(|r| r.left() >= b.right() && (r.center().y - b.center().y).abs() < 6.0)
-        .min_by(|x, y| x.left().total_cmp(&y.left()))
+    let more = aurora_i18n::tr!("ui-profile-more");
+    buttons.iter().find(|(l, _)| l.as_deref() == Some(more)).map(|(_, r)| *r)
 }
 
 #[test]
 fn invite_to_group_is_in_both_profile_menus_and_not_on_our_own_profile() {
     let invite = aurora_i18n::tr!("ui-context-invite-to-group");
-    for (classic, compact) in [(false, false), (false, true), (true, false)] {
-        let case = format!("classic {classic}, compact {compact}");
-        let mut f = PhotoFixture::new(classic, compact);
+    for compact in [false, true] {
+        let case = format!(", compact {compact}");
+        let mut f = PhotoFixture::new(compact);
         f.ctx.enable_accesskit();
         f.profiles.windows[0].tab = TAB_SL;
         let out = f.settle();
-        let button = menu_button(&out, classic).unwrap_or_else(|| panic!("{case}: the menu button"));
+        let button = menu_button(&out).unwrap_or_else(|| panic!("{case}: the menu button"));
         assert!(text_at(&out, invite).is_none(), "{case}: only in the menu");
         f.click(button.center());
         let out = f.settle();
@@ -1052,7 +1013,7 @@ fn invite_to_group_is_in_both_profile_menus_and_not_on_our_own_profile() {
         f.world.agent_id = f.id;
         f.world.social.friends.clear();
         let out = f.settle();
-        assert!(menu_button(&out, classic).is_none(), "{case}: a menu on our own profile");
+        assert!(menu_button(&out).is_none(), "{case}: a menu on our own profile");
         assert!(text_at(&out, invite).is_none(), "{case}");
     }
 }
@@ -1120,14 +1081,8 @@ fn the_profile_menus_never_invite_ourselves() {
         if own {
             world.agent_id = id;
         }
-        // the classic window's ☰
-        let (texts, actions) = menu_alone(
-            &mut |ui, actions| super::super::overflow_menu(ui, &p, &world, w.scope, id, false, actions),
-            invite,
-        );
-        // the Aurora window's "…"
         let f = super::facts(&world, &id, own, None);
-        let (aurora_texts, aurora_actions) = menu_alone(
+        let (texts, actions) = menu_alone(
             &mut |ui, actions| {
                 let resp = ui.add(egui::Button::new("…"));
                 let (mut want_names, mut wanted_pics, mut wanted_images) = (HashSet::new(), HashSet::new(), HashSet::new());
@@ -1151,18 +1106,69 @@ fn the_profile_menus_never_invite_ourselves() {
             },
             invite,
         );
-        for (style, texts, actions) in [("classic", texts, actions), ("aurora", aurora_texts, aurora_actions)] {
-            assert!(texts.iter().any(|t| t == copy), "{style}, own {own}: the menu is open: {texts:?}");
+        {
+            assert!(texts.iter().any(|t| t == copy), "own {own}: the menu is open: {texts:?}");
             if own {
-                assert!(!texts.iter().any(|t| t == invite), "{style}: {texts:?}");
-                assert!(actions.is_empty(), "{style}: {} actions", actions.len());
+                assert!(!texts.iter().any(|t| t == invite), "{texts:?}");
+                assert!(actions.is_empty(), "{} actions", actions.len());
             } else {
                 assert!(
                     matches!(&actions[..], [ProfileAction::InviteToGroup(i)] if *i == id),
-                    "{style}: {} actions",
+                    "{} actions",
                     actions.len()
                 );
             }
         }
+    }
+}
+
+/// LLPanelProfileSecondLife::updateButtons (indra/newview/llpanelprofile.cpp)
+/// leaves Pay enabled under @pay: the click reaches the pay window's
+/// opening, which is what refuses (`App::open_pay`).
+#[test]
+fn the_pay_button_stays_enabled_under_rlva_pay() {
+    use crate::ui::context::{CtxAction, take_requests};
+    for restricted in [false, true] {
+        let mut f = PhotoFixture::new(false);
+        f.world.rlva.configure(true);
+        if restricted {
+            assert!(f.world.rlva.receive(&aurora_net::ChatMessage {
+                from_name: String::new(),
+                source_id: Uuid::from_u128(9000),
+                owner_id: f.world.agent_id,
+                source_type: aurora_net::ChatSourceType::Object,
+                chat_type: aurora_net::ChatType::OwnerSay,
+                region: None,
+                position: glam::Vec3::ZERO,
+                message: "@pay=n".into(),
+            }));
+        }
+        assert_eq!(f.world.rlva_can_pay(), !restricted);
+        let output = f.settle();
+        // (an icon alone: the header's buttons pressed in turn, up to it)
+        let icons: Vec<egui::Pos2> = output
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if text.galley.text().is_empty() => Some(text.pos),
+                _ => None,
+            })
+            .collect();
+        let requests = icons
+            .into_iter()
+            .map(|at| {
+                take_requests(&f.ctx);
+                for events in click_at(at) {
+                    f.frame_actions(events);
+                }
+                take_requests(&f.ctx)
+            })
+            .find(|requests| requests.iter().any(|request| matches!(request, CtxAction::PayResident(_))))
+            .unwrap_or_default();
+        assert!(
+            matches!(requests.as_slice(), [CtxAction::PayResident(target)] if *target == f.id),
+            "restricted {restricted}: {} request(s)",
+            requests.len()
+        );
     }
 }

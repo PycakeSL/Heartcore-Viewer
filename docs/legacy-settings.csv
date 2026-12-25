@@ -400,7 +400,7 @@ FSAllowEEPWaterDerender,Boolean,to-add,low,,Allow EEP assets to disable water re
 FSAlwaysFly,Boolean,in-aurora,,"a session toggle (fly override), not saved, as in the Legacy Viewer","Fly Override, for no-fly zones. Must be activated each time."
 FSAlwaysShowInboxButton,Boolean,to-add,low,,"If enabled, the Received Items folder aka Inbox is always shown at the bottom of the inventory, even if it is shown as folder in the invento"
 FSAlwaysShowTPCancel,Boolean,to-add,low,,Always show the TP cancel button even if the sim says it cant be canceled. The sim will always know if it can and will ignore cancel request
-FSAlwaysTrackPayments,Boolean,in-aurora,,always_track_payments,Always track payments even if the money tracker is closed
+FSAlwaysTrackPayments,Boolean,not-applicable,,removed from Heartcore,Always track payments even if the money tracker is closed
 FSAnimatedScriptDialogs,Boolean,to-add,low,,Animates script dialogs V1 style. Only effective when dialogs in top right are activated.
 FSAnimationPreviewExpanded,Boolean,not-applicable,,a window's last state; Aurora keeps its own window state,Expand or collapse the advanced animation information in the animation preview floater by default
 FSAnnounceIncomingIM,Boolean,in-aurora,,announce_incoming_im,Opens the IM floater and announces an incoming IM as soon as somebody is starting to write an IM to you.
@@ -446,7 +446,7 @@ FSBetterGroupNoticesToIMLog,Boolean,to-add,low,,Improved logging of group notice
 FSBeyondNearbyChatColorDiminishFactor,F32,to-add,low,,The factor the color for nearby chat diminishes if the sender is beyond chat range
 FSBlockClickSit,Boolean,in-aurora,,block_click_sit,Prevents sitting on left-click.
 FSBrowserHomePage,String,in-aurora,,browser_home_page,Home page for the built in web browser
-FSBubblesHideConsoleAndToasts,Boolean,in-aurora,,chat_bubbles_hide_console,"If enabled, using bubble chat will hide the chat output in the Nearby Chat console and toasts"
+FSBubblesHideConsoleAndToasts,Boolean,not-applicable,,removed from Heartcore,"If enabled, using bubble chat will hide the chat output in the Nearby Chat console and toasts"
 FSBuildPrefs_ActualRoot,Boolean,in-aurora,,build.actual_root,Show the axis on the actual root of a linkset instead of mass center
 FSBuildPrefs_Alpha,F32,in-aurora,,build.new_prim_transparency,New object created default alpha
 FSBuildPrefs_Color,Color4,in-aurora,,build.new_prim_color,New object created default color
@@ -476,32 +476,32 @@ FSCloseChatOnReturnInMouselook,Boolean,check,,chat_keep_focus may cover it,"When
 FSCloseChatOnReturnOnlyForNearbyChatControl,Boolean,check,,chat_keep_focus may cover it,"When CloseChatOnReturn is enabled, only deselect nearby chat bar"
 FSCloudColorEnd,Color4,to-add,low,,"End color (and alpha) of the avatar loading/bakefail ""cloud"" particle effect."
 FSCloudColorStart,Color4,to-add,low,,"Start color (and alpha) of the avatar loading/bakefail ""cloud"" particle effect."
-FSCmdLine,Boolean,in-aurora,,chat_commands.enabled,Enable usage of chat bar as a command line
-FSCmdLineAO,String,in-aurora,,chat_commands.ao,Turn AO on/off
-FSCmdLineAnnounceChannel,S32,in-aurora,,chat_commands.announce_channel,Chat channel where chat command output is announced.
-FSCmdLineAnnounceToChannel,Boolean,in-aurora,,chat_commands.announce_to_channel,Echo chat command output to a script channel.
-FSCmdLineBandWidth,String,in-aurora,,chat_commands.bandwidth,Change max. bandwidth quickly
-FSCmdLineCalc,String,in-aurora,,chat_commands.calc,Calculates an expression
-FSCmdLineClearChat,String,in-aurora,,chat_commands.clear_chat,Clear chat transcript to stop lag from chat spam
-FSCmdLineCopyCam,String,in-aurora,,chat_commands.copy_cam,Copies the current camera location to the clipboard as pos|focus|roll
-FSCmdLineDrawDistance,String,in-aurora,,chat_commands.draw_distance,Change draw distance quickly
-FSCmdLineGround,String,in-aurora,,chat_commands.ground,Teleport to ground function command
-FSCmdLineHeight,String,in-aurora,,chat_commands.height,Teleport to height function command
-FSCmdLineKeyToName,String,in-aurora,,chat_commands.key_to_name,Use a fast key to name query
-FSCmdLineMapTo,String,in-aurora,,chat_commands.map_to,Teleport to a region by name rapidly
-FSCmdLineMapToKeepPos,Boolean,in-aurora,,chat_commands.map_to_keep_pos,Whether to use current local position on teleport to the new region
-FSCmdLineMedia,String,in-aurora,,chat_commands.media,Chat command for setting a media url
-FSCmdLineMusic,String,in-aurora,,chat_commands.music,Chat command for setting a music url
-FSCmdLineOfferTp,String,in-aurora,,chat_commands.offer_tp,Offer a teleport to target avatar
-FSCmdLinePasteCam,String,in-aurora,,chat_commands.paste_cam,Restores the camera from a pos|focus|roll
-FSCmdLinePlatformSize,F32,in-aurora,,chat_commands.platform_size,How wide the rezzed platform will appear to be.
-FSCmdLinePos,String,in-aurora,,chat_commands.pos,Teleport to position function command
-FSCmdLineRezPlatform,String,in-aurora,,chat_commands.rez_platform,Rez a platform underneath you
-FSCmdLineRollDice,String,in-aurora,,chat_commands.roll_dice,Rolls dice - cmd [number of dice] [number of faces]. Example: cmd 1 20. Lack of parameters is equal to cmd 1 6 (standard die).
-FSCmdLineTP2,String,in-aurora,,chat_commands.tp2,"Teleport to a person by name, partials work."
-FSCmdLineTeleportHome,String,in-aurora,,chat_commands.teleport_home,Teleport to home function command
-FSCmdLineTrackPos,String,in-aurora,,chat_commands.track_pos,Track a position or avatar on the world map.
-FSCmdTeleportToCam,String,in-aurora,,chat_commands.teleport_to_cam,Teleport to your camera
+FSCmdLine,Boolean,not-applicable,,removed from Heartcore,Enable usage of chat bar as a command line
+FSCmdLineAO,String,not-applicable,,removed from Heartcore,Turn AO on/off
+FSCmdLineAnnounceChannel,S32,not-applicable,,removed from Heartcore,Chat channel where chat command output is announced.
+FSCmdLineAnnounceToChannel,Boolean,not-applicable,,removed from Heartcore,Echo chat command output to a script channel.
+FSCmdLineBandWidth,String,not-applicable,,removed from Heartcore,Change max. bandwidth quickly
+FSCmdLineCalc,String,not-applicable,,removed from Heartcore,Calculates an expression
+FSCmdLineClearChat,String,not-applicable,,removed from Heartcore,Clear chat transcript to stop lag from chat spam
+FSCmdLineCopyCam,String,not-applicable,,removed from Heartcore,Copies the current camera location to the clipboard as pos|focus|roll
+FSCmdLineDrawDistance,String,not-applicable,,removed from Heartcore,Change draw distance quickly
+FSCmdLineGround,String,not-applicable,,removed from Heartcore,Teleport to ground function command
+FSCmdLineHeight,String,not-applicable,,removed from Heartcore,Teleport to height function command
+FSCmdLineKeyToName,String,not-applicable,,removed from Heartcore,Use a fast key to name query
+FSCmdLineMapTo,String,not-applicable,,removed from Heartcore,Teleport to a region by name rapidly
+FSCmdLineMapToKeepPos,Boolean,not-applicable,,removed from Heartcore,Whether to use current local position on teleport to the new region
+FSCmdLineMedia,String,not-applicable,,removed from Heartcore,Chat command for setting a media url
+FSCmdLineMusic,String,not-applicable,,removed from Heartcore,Chat command for setting a music url
+FSCmdLineOfferTp,String,not-applicable,,removed from Heartcore,Offer a teleport to target avatar
+FSCmdLinePasteCam,String,not-applicable,,removed from Heartcore,Restores the camera from a pos|focus|roll
+FSCmdLinePlatformSize,F32,not-applicable,,removed from Heartcore,How wide the rezzed platform will appear to be.
+FSCmdLinePos,String,not-applicable,,removed from Heartcore,Teleport to position function command
+FSCmdLineRezPlatform,String,not-applicable,,removed from Heartcore,Rez a platform underneath you
+FSCmdLineRollDice,String,not-applicable,,removed from Heartcore,Rolls dice - cmd [number of dice] [number of faces]. Example: cmd 1 20. Lack of parameters is equal to cmd 1 6 (standard die).
+FSCmdLineTP2,String,not-applicable,,removed from Heartcore,"Teleport to a person by name, partials work."
+FSCmdLineTeleportHome,String,not-applicable,,removed from Heartcore,Teleport to home function command
+FSCmdLineTrackPos,String,not-applicable,,removed from Heartcore,Track a position or avatar on the world map.
+FSCmdTeleportToCam,String,not-applicable,,removed from Heartcore,Teleport to your camera
 FSCollisionMessagesInChat,Boolean,in-aurora,,collisions.in_chat,Shows collision messages in nearby chat.
 FSColorClienttags,U32,check,,client tags: needs a product decision,"Color Client tags by: 0=Off, 1=Single color per Viewer, 2=User defined color (one color per UUID), 3=New Tagsystem Color"
 FSColorIMsDistinctly,Boolean,to-add,low,,Color IM/Group messages distinctly in the console.
@@ -509,8 +509,8 @@ FSColorUsername,Boolean,to-add,low,,Color username distinctly from the rest of t
 FSComboboxSubstringSearch,Boolean,not-applicable,,"a look of the Legacy interface (opacity, spacing, cursors); Aurora's interface has its own design (docs/BRANDING.md)",Allows fulltext search on comboboxes
 FSCommitForSaleOnChange,Boolean,to-add,low,,Enables old SL default behavior. Objects set for sale will take effect on change instead of requiring a confirm first.
 FSConfirmPayments,Boolean,in-aurora,,confirm_payments,Enables confirmation dialogs for payments.
-FSConsoleClassicDrawMode,Boolean,check,,classic_chat_lines may cover it,Enables classic console draw mode (single background block over all lines with width of the longest line)
-FSContactListShowSearch,Boolean,in-aurora,,contacts.show_search,Shows the search filter in the legacy contact list.
+FSConsoleClassicDrawMode,Boolean,not-applicable,,removed from Heartcore,Enables classic console draw mode (single background block over all lines with width of the longest line)
+FSContactListShowSearch,Boolean,not-applicable,,removed from Heartcore,Shows the search filter in the legacy contact list.
 FSContactSetsColorizeChat,Boolean,to-add,low,,Whether to color a friends chat based on their friends groups
 FSContactSetsColorizeFriends,Boolean,in-aurora,,contacts.colorize_friends,Whether to color a friends list entry based on their friends groups
 FSContactSetsColorizeMiniMap,Boolean,to-add,low,,Whether to color a friends mini map icon based on their friends groups
@@ -662,8 +662,8 @@ FSLegacyEdgeSnap,Boolean,not-applicable,,"a look of the Legacy interface (opacit
 FSLegacyMinimize,Boolean,not-applicable,,"a look of the Legacy interface (opacity, spacing, cursors); Aurora's interface has its own design (docs/BRANDING.md)",Minimize floaters to bottom left instead of top left.
 FSLegacyNameCacheExpiration,Boolean,not-applicable,,the Legacy name cache's internals,Use the legacy avatar name cache expiration (expiration at least 60 mins.)
 FSLegacyNametagPosition,Boolean,to-add,low,,Enables the legacy nametag behavior of staying fixed at the avatar's position instead of following animation movements.
-FSLegacyNotificationWell,Boolean,check,,notifications_style may cover it,Enables the legacy notifications and system messages well
-FSLegacyNotificationWellAutoResize,Boolean,check,,notifications_style may cover it,Enables the automatic resizing of the legacy notifications and system messages well
+FSLegacyNotificationWell,Boolean,not-applicable,,removed from Heartcore,Enables the legacy notifications and system messages well
+FSLegacyNotificationWellAutoResize,Boolean,not-applicable,,removed from Heartcore,Enables the automatic resizing of the legacy notifications and system messages well
 FSLegacyRadarFriendColoring,Boolean,to-add,low,,Use old style for friends on the radar. Uses same color as minimap.
 FSLegacyRadarLindenColoring,Boolean,to-add,low,,Color Lindens on the radar the same as the minimap.
 FSLegacySearchActionOnTeleport,U32,in-aurora,,search.teleport_action,"Controls what action Legacy Search should take when teleporting: 0 = No effect, 1 = Close floater, 2 Minimise floater"
@@ -750,11 +750,11 @@ FSPhysicsPresetUser1,String,to-add,low,,full system path to a user provided phys
 FSPlayDefaultBentoAnimation,Boolean,in-aurora,,field `bento_idle`,"If enabled, the viewer will run a default, priority 0 bento animation that poses hands, wings, mouth and tail in a natural position when no "
 FSPoseStandLastSelectedPose,String,not-applicable,,a window's last state; Aurora keeps its own window state,Last selected pose in the pose stand
 FSPoseStandLock,Boolean,to-add,low,,"When enabled, posestand will lock the avatar to the ground."
-FSPoserOnSaveConfirmOverwrite,Boolean,in-aurora,,poser.confirm_overwrite,Whether to confirm overwriting a save file.
-FSPoserPelvisUnlockedForBvhSave,Boolean,in-aurora,,poser.unlock_pelvis,Whether the mPelvis joint should be position/rotationally locked when a BVH is created.
-FSPoserSaveExternalFileAlso,Boolean,in-aurora,,poser.also_bvh,Whether to save to an external format (like BVH or ANIM) file as well when saving a pose.
+FSPoserOnSaveConfirmOverwrite,Boolean,not-applicable,,removed from Heartcore,Whether to confirm overwriting a save file.
+FSPoserPelvisUnlockedForBvhSave,Boolean,not-applicable,,removed from Heartcore,Whether the mPelvis joint should be position/rotationally locked when a BVH is created.
+FSPoserSaveExternalFileAlso,Boolean,not-applicable,,removed from Heartcore,Whether to save to an external format (like BVH or ANIM) file as well when saving a pose.
 FSPoserShowBoneHighlights,Boolean,not-applicable,,read nowhere in the Legacy sources,Whether to highlight a bone with the debug beacon on selection from the UI.
-FSPoserStopPosingWhenClosed,Boolean,in-aurora,,poser.stop_on_close,Whether to stop animating with the poser when the poser window is closed.
+FSPoserStopPosingWhenClosed,Boolean,not-applicable,,removed from Heartcore,Whether to stop animating with the poser when the poser window is closed.
 FSPoserTrackpadSensitivity,F32,in-aurora,,poser.sensitivity,The relative sensitivity of the poser trackpad.
 FSPrettyEmojiButtonCode,U32,not-applicable,,"a look of the Legacy interface (opacity, spacing, cursors); Aurora's interface has its own design (docs/BRANDING.md)",Decimal code for the emoji button. Try 128569 or 128571 for example
 FSPrimfeedViewerApiKey,String,not-applicable,,window state of a feature Aurora does not have: posting to Primfeed (a service key),Viewer key for API login.
@@ -880,7 +880,7 @@ FSStatusBarShowFPSColors,Boolean,to-add,low,,"If enabled, display FPS number in 
 FSStatusBarTimeFormat,String,in-aurora,,system_island.clock_format,"Which time format to use for the status bar clock, e.g. 12 Hours, 24 Hours, etc. The default ""Language"" restores the original behavior of ch"
 FSStatusbarShowSimulatorVersion,Boolean,to-add,low,,"If enabled, the simulator version is included in the V1-like statusbar."
 FSStreamList,LLSD,in-aurora,,"audio.saved_streams (a list, not listed in Debug Settings)",Saved list of media streams
-FSStreamtitleHistoryLength,U32,in-aurora,,audio.stream_title_history,The maximum number of stream titles shown in the history
+FSStreamtitleHistoryLength,U32,not-applicable,,removed from Heartcore,The maximum number of stream titles shown in the history
 FSSupportGroupChatPrefix3,Boolean,not-applicable,,the Legacy Viewer's support groups,Adds (FS 1.2.3) to support group chat
 FSSupportGroupChatPrefixTesting,Boolean,not-applicable,,the Legacy Viewer's support groups,Adds (W 56789f* os) to testing group chat
 FSTPHistoryTZ,String,check,,named in world/tphistory: may be built in,"Select the timezone to be used with Teleport History. ('utc' = Coordinated Universal Time, 'slt' = Second Life Time (default), 'local' = the"
@@ -913,7 +913,7 @@ FSUseBuiltInHistory,Boolean,to-add,low,,Open the conversation transcript in the 
 FSUseChatMentionAutoComplete,Boolean,in-aurora,,chat_mention_autocomplete,Enable auto-completion when typing @ mentions in chat.
 FSUseCompactEnvironmentFloaters,Boolean,check,,may be covered by the Aurora or Legacy style of a window,"If enabled, use custom compact floaters to edit environment settings."
 FSUseCtrlShout,Boolean,to-add,low,,Set to TRUE to use the keyboard shortcut Ctrl+Enter to Shout in Nearby Chat.
-FSUseFSLegacySearch,Boolean,check,,classic_search may cover it,Uses the Legacy Viewer's legacy search if enabled - the Linden Lab version instead if disabled
+FSUseFSLegacySearch,Boolean,not-applicable,,removed from Heartcore,Uses the Legacy Viewer's legacy search if enabled - the Linden Lab version instead if disabled
 FSUseLegacyClienttags,U32,check,,client tags: needs a product decision,"0=Off, 1=Local Client tags, 2=Download Client tags (needs relog)"
 FSUseLegacyCursors,Boolean,not-applicable,,"a look of the Legacy interface (opacity, spacing, cursors); Aurora's interface has its own design (docs/BRANDING.md)",Use 1.x style cursors instead
 FSUseLegacyInventoryAcceptMessages,Boolean,to-add,low,,"If enabled, the viewer will send accept/decline response for inventory offers after the according button has been pressed and not if the ite"

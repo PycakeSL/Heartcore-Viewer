@@ -516,9 +516,10 @@ pub(in super::super) fn item(
     facts: &Facts,
     actions: &mut Vec<InvAction>,
 ) {
-    let (Some(it), Some(frame)) = (inv.items.get(&id), st.aurora) else {
+    let Some(it) = inv.items.get(&id) else {
         return;
     };
+    let frame = st.aurora;
     let opacity = ui.opacity();
     ui.multiply_opacity(clipboard::opacity(inv, st, id));
     st.visible.push(id);
@@ -663,9 +664,10 @@ pub(in super::super) fn folder(
     facts: &Facts,
     actions: &mut Vec<InvAction>,
 ) {
-    let (Some(folder), Some(frame)) = (inv.folders.get(&id), st.aurora) else {
+    let Some(folder) = inv.folders.get(&id) else {
         return;
     };
+    let frame = st.aurora;
     let opacity = ui.opacity();
     ui.multiply_opacity(clipboard::opacity(inv, st, id));
     st.visible.push(id);

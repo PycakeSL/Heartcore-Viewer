@@ -121,7 +121,7 @@ pub(super) fn commands(
     for command in shortcuts::take(ui, wanted) {
         match command {
             shortcuts::Command::NewFolder => {
-                let (to, in_all) = st.new_folder_target(inv, root, st.aurora.map(|frame| frame.layout));
+                let (to, in_all) = st.new_folder_target(inv, root, st.aurora.layout);
                 if st.pending.is_some() || !rules::destination(inv, to) {
                     continue;
                 }
@@ -136,8 +136,8 @@ pub(super) fn commands(
             }
             // Shift+F10: the selection's menu at its row, else the menu of
             // the explorer's empty space (Windows' keyboard menu)
-            shortcuts::Command::ContextMenu if st.aurora.is_some() => {
-                let explorer = st.aurora.is_some_and(|frame| frame.layout != aurora::Layout::Compact);
+            shortcuts::Command::ContextMenu => {
+                let explorer = st.aurora.layout != aurora::Layout::Compact;
                 match st.selected.filter(|id| st.selection.contains(id)) {
                     Some(id) => {
                         let at = st.selected_rect.map_or_else(|| ui.max_rect().center(), |rect| rect.left_bottom());
@@ -185,11 +185,7 @@ pub(super) fn purge(inv: &Inventory, st: &mut InventoryUi, prefs: &InventoryPref
     }
     let in_trash = ids.iter().all(|id| rules::in_type(inv, *id, 14));
     if in_trash && delete::allowed(inv, &ids, prefs, facts) {
-        st.dialog = Some(EditDialog::Delete {
-            ids,
-            purge: true,
-            from_places: false,
-        });
+        st.dialog = Some(EditDialog::Delete { ids, purge: true });
     } else {
         delete::request(inv, st, prefs, facts, actions);
     }
@@ -206,13 +202,11 @@ pub(super) enum ShownOrder {
 }
 
 /// Which list holds the rows shown. Only Aurora's explorer keeps its rows in
-/// `flat` (swapped in while it draws); the Legacy-style single folder window
-/// lists its folder in `plain`, like the tree, so that a delete there finds
-/// the next row (LLFolderView::getNextUnselectedItem).
+/// `flat` (swapped in while it draws).
 pub(super) fn order_kind(st: &InventoryUi, filtered: bool) -> ShownOrder {
     if filtered {
         ShownOrder::Results
-    } else if st.aurora.is_some_and(|frame| frame.explorer) {
+    } else if st.aurora.explorer {
         ShownOrder::Flat
     } else {
         ShownOrder::Plain
@@ -224,7 +218,7 @@ pub(super) fn order_kind(st: &InventoryUi, filtered: bool) -> ShownOrder {
 pub(super) fn shown_order(st: &InventoryUi) -> &[Uuid] {
     match st.shown_order {
         ShownOrder::Plain => &st.plain.order,
-        ShownOrder::Flat if st.aurora.is_some_and(|frame| frame.explorer) => &st.plain.order,
+        ShownOrder::Flat if st.aurora.explorer => &st.plain.order,
         ShownOrder::Flat => &st.flat.order,
         ShownOrder::Results => &st.result_tree.order,
     }

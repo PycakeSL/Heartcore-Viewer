@@ -61,10 +61,9 @@ fn default_pos(ctx: &egui::Context) -> egui::Pos2 {
 }
 
 /// What the tooltip of a placed command says (Toolbar_*_Tooltip).
-fn placed_tip(bar: Bar, islands: bool) -> &'static str {
+fn placed_tip(bar: Bar) -> &'static str {
     match bar {
-        Bar::Bottom if islands => aurora_i18n::tr!("toolbar-in-dock"),
-        Bar::Bottom => aurora_i18n::tr!("toolbar-in-bottom"),
+        Bar::Bottom => aurora_i18n::tr!("toolbar-in-dock"),
         Bar::Left => aurora_i18n::tr!("toolbar-in-left"),
         Bar::Right => aurora_i18n::tr!("toolbar-in-right"),
         Bar::Top => aurora_i18n::tr!("toolbar-in-top"),
@@ -160,7 +159,7 @@ impl ToolbarUi {
             self.selected = request.command.filter(|command| settings.placed(command, layout));
         }
         self.take_native(ctx, settings, layout);
-        self.preset_view.refresh(settings, layout, self.islands);
+        self.preset_view.refresh(settings, layout);
         let source = self.preset_view.source(selected_preset);
         if selected_preset.is_none()
             && let Some(super::selection::Source::Builtin(preset)) = source.as_ref()
@@ -170,7 +169,6 @@ impl ToolbarUi {
         let dirty = self.preset_view.dirty(selected_preset);
         let screen = ctx.content_rect();
         let w = width(screen);
-        let islands = self.islands;
         // what is drawn over the bars, at their scale (`bar_scale`)
         crate::ui::bar_scale::scope(ctx, || super::blocks::show(ctx, p, settings));
         let dragged = Self::carried(ctx);
@@ -178,7 +176,7 @@ impl ToolbarUi {
         // where it lands, and the inventory's own drag follows the pointer
         let from_inventory = dragged.is_some() && !egui::DragAndDrop::has_payload_of_type::<Drag>(ctx);
         let mut open = self.open;
-        // undo and redo as the poser's title arrows (`history`)
+        // undo and redo, arrows in the title (`history`)
         let (mut undo, mut redo) = (false, false);
         let mut window = widgets::Floater::new(
             WINDOW,
@@ -510,14 +508,7 @@ impl ToolbarUi {
                             // bar, its block's settings included (human
                             // request, 2026-11-26)
                             if let Some(bar) = placed {
-                                self.context(
-                                    &response,
-                                    p,
-                                    bar,
-                                    settings.style(bar).resolve(bar, islands),
-                                    Some(button),
-                                    settings.locked,
-                                );
+                                self.context(&response, p, bar, settings.style(bar).resolve(bar), Some(button), settings.locked);
                             } else {
                                 self.appearance_context(&response, p, button, settings.locked);
                             }
@@ -538,7 +529,7 @@ impl ToolbarUi {
                                 }
                                 Tile::Placed => {
                                     if let Some(bar) = placed {
-                                        response.on_hover_text(placed_tip(bar, islands));
+                                        response.on_hover_text(placed_tip(bar));
                                     }
                                 }
                                 Tile::Missing => {
@@ -654,19 +645,19 @@ impl ToolbarUi {
         if let Some(drag) = dragged.filter(|_| !from_inventory)
             && let Some(pointer) = ctx.pointer_interact_pos()
         {
-            ghost(ctx, p, &drag, pointer, self.islands);
+            ghost(ctx, p, &drag, pointer);
         }
     }
 }
 
 /// The detached drag item is a small glass group; near a destination the real
 /// provisional toolbar renders it instead, using its eventual size and mode.
-fn ghost(ctx: &egui::Context, p: &Palette, drag: &Drag, pointer: egui::Pos2, islands: bool) {
+fn ghost(ctx: &egui::Context, p: &Palette, drag: &Drag, pointer: egui::Pos2) {
     if super::drop_preview::snapped(ctx, &drag.button.command) {
         return;
     }
     if !drag.members.is_empty() {
-        ghost_block(ctx, p, drag, pointer, islands);
+        ghost_block(ctx, p, drag, pointer);
         return;
     }
     let removing = ctx
@@ -682,7 +673,7 @@ fn ghost(ctx: &egui::Context, p: &Palette, drag: &Drag, pointer: egui::Pos2, isl
             .map(|drawer| drawer.mode)
             .unwrap_or_else(|| {
                 drag.from
-                    .map_or(ButtonMode::IconsWithText, |bar| settings.style(bar).resolve(bar, islands).mode)
+                    .map_or(ButtonMode::IconsWithText, |bar| settings.style(bar).resolve(bar).mode)
             })
     });
     let icon_name = appearance.icon.as_deref().unwrap_or(&button.icon);
@@ -768,12 +759,12 @@ fn removal_outline(ctx: &egui::Context, p: &Palette, response: &egui::Response) 
     );
 }
 
-fn ghost_block(ctx: &egui::Context, p: &Palette, drag: &Drag, pointer: egui::Pos2, islands: bool) {
+fn ghost_block(ctx: &egui::Context, p: &Palette, drag: &Drag, pointer: egui::Pos2) {
     let settings = super::appearance::settings(ctx);
     let vertical = drag.from.is_some_and(Bar::vertical);
     let inherited = drag
         .from
-        .map_or(ButtonMode::IconsWithText, |bar| settings.style(bar).resolve(bar, islands).mode);
+        .map_or(ButtonMode::IconsWithText, |bar| settings.style(bar).resolve(bar).mode);
     let removing = ctx
         .data(|data| data.get_temp::<bool>(egui::Id::unique("toolbar_drag_remove")))
         .unwrap_or(false);

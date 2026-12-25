@@ -14,7 +14,7 @@
 // See NOTICE.md.
 
 //! The AO window's left column: the set card, the "Your sets" panel it opens,
-//! the All slots / Essentials switch, the five groups and Movement.
+//! the All slots / Essentials switch and the groups of slots.
 //!
 //! The set actions are FloaterAO's (indra/newview/ao.cpp): the set list
 //! (`onSelectSet`), Add (`onClickAdd`), Remove (`onClickRemove`, which asks

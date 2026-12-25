@@ -31,15 +31,13 @@
 //! `ask-covenant` asks before clearing the covenant. The simulator keeps
 //! the region's day, timing and sky altitudes, the experience lists and
 //! the covenant it is sent, and two notecards wait in the inventory.
-//! `classic` opens the classic window on the tab of the section asked
-//! (People: Access).
 //! `telehub` opens the region rules' Advanced fold (the demo region has a
 //! telehub with two spawn points, and keeps what Connect, Disconnect, Add
 //! and the x send), `raw` the terrain's (a download answers a flat RAW
 //! file, an upload is taken), `pbr` turns the terrain to PBR materials with
 //! that fold open (the simulator keeps the transforms it is sent).
 //! `pick-material` opens the first terrain picker with the demo's tiled PBR
-//! material, also with `classic`.
+//! material.
 
 use super::{DEMO_AGENT, DEMO_LOUP, DEMO_NOVA, DEMO_TESS};
 use crate::ui::region::{Ask, EstateWideDialog, Home, InterventionDialog, ManageDemo, Page, PeopleAsk, PeopleDemo, PeopleList, XpList};
@@ -79,8 +77,6 @@ pub struct Scenario {
     pub top: Option<u32>,
     /// The picker or question of Environment, Experiences or Covenant.
     pub estate_wide: Option<EstateWideDialog>,
-    /// The classic window (the Legacy Viewer's tabs).
-    pub classic: bool,
     /// The region is an Aurora-Sim one: DispatchOpenRegionSettings and
     /// OpenRegionInfo ("Region settings").
     pub open_settings: bool,
@@ -97,7 +93,6 @@ fn parse(v: &str) -> Scenario {
         intervention: None,
         top: None,
         estate_wide: None,
-        classic: false,
         open_settings: false,
     };
     for part in v.split(':').map(str::trim) {
@@ -109,7 +104,6 @@ fn parse(v: &str) -> Scenario {
             "owner" => s.role = Role::Owner,
             "preview" => s.preview = true,
             "compact" => s.compact = true,
-            "classic" => s.classic = true,
             "access" => s.manage.section = Some(0),
             "rules" => s.manage.section = Some(1),
             "terrain" => s.manage.section = Some(2),
@@ -1134,7 +1128,6 @@ mod tests {
                 intervention: None,
                 top: None,
                 estate_wide: None,
-                classic: false,
                 open_settings: false,
             }
         );
@@ -1183,8 +1176,8 @@ mod tests {
         assert!(t.object.is_nil() && t.spawns.is_empty());
         assert_eq!(raw_file().len(), 851_968);
         assert!(parse("manage:pbr").manage.pbr);
-        let picker = parse("manage:pick-material:classic");
-        assert!(picker.manage.pbr && picker.manage.pick_material && picker.classic);
+        let picker = parse("manage:pick-material");
+        assert!(picker.manage.pbr && picker.manage.pick_material);
         assert_eq!(picker.manage.section, Some(2));
     }
 

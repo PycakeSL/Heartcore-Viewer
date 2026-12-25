@@ -1,8 +1,7 @@
 //! AURORA_DEMO_NOTIFS: the scenario of the notification center's mockup —
 //! a message, a friend coming online (a toast outside the center), a
 //! teleport offer and an inventory offer close together, then a burst of
-//! five. `dnd` plays it with do not disturb on (the paused bell), `legacy`
-//! with Firestorm's toasts (Preferences › Aurora › Notifications); `list`
+//! five. `dnd` plays it with do not disturb on (the paused bell); `list`
 //! opens the list once the burst has folded in, `history` shows its
 //! History tab after answering a few cards. `group-notice` (and
 //! `legacy-group-notice`) sends two group notices, one with its group's
@@ -202,12 +201,7 @@ pub fn events(frame: u64, agent: Uuid) -> Vec<NetEvent> {
             Vec::new()
         };
     }
-    if let Some(mode) = mode().filter(|m| {
-        matches!(
-            m.as_str(),
-            "object" | "object-own" | "legacy-object" | "object-group" | "object-history"
-        )
-    }) {
+    if let Some(mode) = mode().filter(|m| matches!(m.as_str(), "object" | "object-own" | "object-group" | "object-history")) {
         return if frame == 700 {
             let mut event = im(
                 agent,

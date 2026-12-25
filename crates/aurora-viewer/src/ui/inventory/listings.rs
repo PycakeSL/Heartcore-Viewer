@@ -358,7 +358,7 @@ mod tests {
             [InvAction::Edit(_)]
         ));
         execute("delete", item, &inv, &mut state, &mut prefs);
-        assert!(matches!(&state.dialog, Some(EditDialog::Delete { ids, purge: false, from_places: false }) if ids == &[item]));
+        assert!(matches!(&state.dialog, Some(EditDialog::Delete { ids, purge: false }) if ids == &[item]));
         state.dialog = None;
         execute("protect-folder", demo::HOODIE, &inv, &mut state, &mut prefs);
         assert!(prefs.protected.contains(&demo::HOODIE));
@@ -434,7 +434,6 @@ mod tests {
                     &Default::default(),
                     &Default::default(),
                     &Default::default(),
-                    false,
                 );
             },
         );
@@ -497,7 +496,6 @@ mod tests {
                         &Default::default(),
                         &Default::default(),
                         &Default::default(),
-                        false,
                     );
                     let mut window = main.take_listings_panel();
                     let mut panel = Panel {

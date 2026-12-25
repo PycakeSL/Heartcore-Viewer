@@ -13,7 +13,7 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! Aurora's "Places" (Preferences › Aurora › Places), the mockup chosen by
+//! Aurora's "Places", the mockup chosen by
 //! the human on 2026-10-19 (variant A, "list and preview"). Narrow, as it
 //! opens: a search, the Favorites / Landmarks / History tabs, the landmark
 //! folders in chips and rows that open in place. Widened: a rail of sources
@@ -464,7 +464,7 @@ impl PlacesUi {
         // its background fetch
         for kind in [model::FOLDER_LANDMARKS, model::FOLDER_FAVORITES] {
             if let Some(root) = system_folder(&world.inventory, kind) {
-                self.want_fetch(&world.inventory, root, true, 0);
+                self.want_fetch(&world.inventory, root, 0);
             }
         }
         // a profile opened from elsewhere (a place or parcel link): the
@@ -531,7 +531,7 @@ impl PlacesUi {
                 .layout(egui::Layout::top_down(egui::Align::Min)),
         );
         let asked = actions.len();
-        self.profile_view(&mut inner, c, place, true, actions);
+        self.profile_view(&mut inner, c, place, actions);
         // back to the list: the preview has lost its profile, so it asks
         // again for the line it shows
         if actions[asked..].iter().any(|a| matches!(a, PlacesAction::CloseProfile)) {

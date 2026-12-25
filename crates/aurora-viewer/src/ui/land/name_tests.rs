@@ -1,4 +1,4 @@
-//! Parcel-name commits through the actual Aurora and classic windows, and
+//! Parcel-name commits through the actual window, and
 //! what drawing a pane must never send.
 
 use super::*;
@@ -14,13 +14,12 @@ struct Harness {
     land: LandUi,
     world: World,
     time: f64,
-    classic: bool,
     open: bool,
     /// The saved music streams.
     streams: Vec<String>,
 }
 impl Harness {
-    fn new(classic: bool) -> Self {
+    fn new() -> Self {
         let ctx = egui::Context::default();
         // the icon-only buttons ("View as") are found by their names
         ctx.enable_accesskit();
@@ -51,7 +50,6 @@ impl Harness {
             land: LandUi::default(),
             world,
             time: 0.0,
-            classic,
             open: true,
             streams: Vec::new(),
         };
@@ -77,10 +75,8 @@ impl Harness {
                     &mut self.world,
                     &HashMap::new(),
                     &HashMap::new(),
-                    None,
                     &mut self.streams,
                     true,
-                    self.classic,
                     &mut self.open,
                 );
             },
@@ -201,7 +197,7 @@ impl Harness {
 
 #[test]
 fn parcel_rename_rechecks_ownership_when_leaving_the_header() {
-    let mut harness = Harness::new(false);
+    let mut harness = Harness::new();
     harness.type_name();
     harness.parcel().owner_id = Uuid::from_u128(99);
     harness.click(aurora_i18n::tr!("ui-land-overview-manage-tab"));
@@ -229,58 +225,52 @@ impl PermissionLoss {
 
 #[test]
 fn parcel_rename_discards_a_pending_close_after_identity_rights_are_lost() {
-    for classic in [false, true] {
-        for loss in [PermissionLoss::Ownership, PermissionLoss::GroupPower, PermissionLoss::Lease] {
-            let mut harness = Harness::new(classic);
-            if matches!(loss, PermissionLoss::GroupPower) {
-                harness.group_owned();
-            }
-            harness.type_name();
-            loss.apply(&mut harness);
-            harness.close();
-            harness.assert_discarded();
+    for loss in [PermissionLoss::Ownership, PermissionLoss::GroupPower, PermissionLoss::Lease] {
+        let mut harness = Harness::new();
+        if matches!(loss, PermissionLoss::GroupPower) {
+            harness.group_owned();
         }
+        harness.type_name();
+        loss.apply(&mut harness);
+        harness.close();
+        harness.assert_discarded();
     }
 }
 
 #[test]
 fn parcel_rename_rechecks_identity_rights_after_a_field_commits() {
-    for classic in [false, true] {
-        for loss in [PermissionLoss::Ownership, PermissionLoss::GroupPower, PermissionLoss::Lease] {
-            let mut harness = Harness::new(classic);
-            if matches!(loss, PermissionLoss::GroupPower) {
-                harness.group_owned();
-            }
-            harness.type_name();
-            let pending = harness.land.name.take_pending();
-            loss.apply(&mut harness);
-            harness.land.apply_name(&mut harness.world, pending);
-            assert_eq!(harness.parcel().name, ORIGINAL);
-            harness.assert_discarded();
+    for loss in [PermissionLoss::Ownership, PermissionLoss::GroupPower, PermissionLoss::Lease] {
+        let mut harness = Harness::new();
+        if matches!(loss, PermissionLoss::GroupPower) {
+            harness.group_owned();
         }
+        harness.type_name();
+        let pending = harness.land.name.take_pending();
+        loss.apply(&mut harness);
+        harness.land.apply_name(&mut harness.world, pending);
+        assert_eq!(harness.parcel().name, ORIGINAL);
+        harness.assert_discarded();
     }
 }
 
 #[test]
 fn parcel_rename_with_enter_keeps_current_identity_rights_in_both_layouts() {
-    for classic in [false, true] {
-        let mut harness = Harness::new(classic);
-        harness.type_name();
-        harness.frame(vec![egui::Event::Key {
-            key: egui::Key::Enter,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: egui::Modifiers::NONE,
-        }]);
-        assert_eq!(harness.parcel().name, RENAMED);
-    }
+    let mut harness = Harness::new();
+    harness.type_name();
+    harness.frame(vec![egui::Event::Key {
+        key: egui::Key::Enter,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }]);
+    assert_eq!(harness.parcel().name, RENAMED);
 }
 
 #[test]
 fn parcel_rename_page_and_visitor_transitions_keep_valid_edits() {
     for visitor in [false, true] {
-        let mut harness = Harness::new(false);
+        let mut harness = Harness::new();
         harness.type_name();
         harness.click(if visitor {
             aurora_i18n::tr!("ui-land-overview-visitor")
@@ -293,54 +283,47 @@ fn parcel_rename_page_and_visitor_transitions_keep_valid_edits() {
 
 #[test]
 fn parcel_rename_closing_keeps_valid_edits_in_both_layouts() {
-    for classic in [false, true] {
-        let mut harness = Harness::new(classic);
-        harness.type_name();
-        harness.close();
-        assert!(harness.world.land.take_commands().iter().any(|command| matches!(
-            command,
-            aurora_net::NetCommand::Land(LandCommand::Update { update, .. }) if update.name == RENAMED
-        )));
-    }
+    let mut harness = Harness::new();
+    harness.type_name();
+    harness.close();
+    assert!(harness.world.land.take_commands().iter().any(|command| matches!(
+        command,
+        aurora_net::NetCommand::Land(LandCommand::Update { update, .. }) if update.name == RENAMED
+    )));
 }
 
 /// #5700: a media size set by script above the fields' 1024 (the server
 /// takes 2048) is neither sent nor staged by drawing the media fields.
 #[test]
 fn a_scripted_media_size_is_kept_by_both_layouts() {
-    for classic in [false, true] {
-        let mut harness = Harness::new(classic);
-        let p = harness.parcel();
-        p.media.mime = "text/html".into();
-        p.media.width = 2048;
-        p.media.height = 2048;
-        if classic {
-            harness.land.tab = Tab::Media;
-        } else {
-            harness.land.page = Page::Manage;
-            harness.land.manage_sec = manage::Section::Media;
-        }
-        for _ in 0..4 {
-            harness.frame(vec![]);
-        }
-        assert!(harness.land.stage.is_empty(), "nothing staged");
-        assert!(
-            !harness
-                .world
-                .land
-                .take_commands()
-                .iter()
-                .any(|c| matches!(c, aurora_net::NetCommand::Land(LandCommand::Update { .. }))),
-            "nothing sent"
-        );
+    let mut harness = Harness::new();
+    let p = harness.parcel();
+    p.media.mime = "text/html".into();
+    p.media.width = 2048;
+    p.media.height = 2048;
+    harness.land.page = Page::Manage;
+    harness.land.manage_sec = manage::Section::Media;
+
+    for _ in 0..4 {
+        harness.frame(vec![]);
     }
+    assert!(harness.land.stage.is_empty(), "nothing staged");
+    assert!(
+        !harness
+            .world
+            .land
+            .take_commands()
+            .iter()
+            .any(|c| matches!(c, aurora_net::NetCommand::Land(LandCommand::Update { .. }))),
+        "nothing sent"
+    );
 }
 
 /// "View as" shows the page as someone else; a purchase would still be
 /// ours: no Buy pass on our own land selling passes, previewed as a visitor.
 #[test]
 fn a_preview_offers_no_purchase() {
-    let mut harness = Harness::new(false);
+    let mut harness = Harness::new();
     harness.parcel().flags |= aurora_net::parcel_flags::USE_PASS_LIST | aurora_net::parcel_flags::FOR_SALE;
     harness.parcel().sale_price = 10;
     harness.land.view_as = Some(aurora::Preview::Visitor);
@@ -357,7 +340,7 @@ fn a_preview_offers_no_purchase() {
 /// a new page closes it.
 #[test]
 fn a_new_page_closes_the_dialogs() {
-    let mut harness = Harness::new(false);
+    let mut harness = Harness::new();
     harness.land.page = Page::Manage;
     harness.frame(vec![]);
     harness.land.dialog = Some(Dialog::MediaUrl("https://example.org".into()));
@@ -393,7 +376,7 @@ impl Harness {
 /// (RLVa) does not ask, and the changes wait.
 #[test]
 fn closing_with_changes_asks_first_whatever_closes_it() {
-    let mut harness = Harness::new(false);
+    let mut harness = Harness::new();
     harness.stage_description();
     harness.close();
     assert!(harness.open, "kept open for the review");
@@ -401,7 +384,7 @@ fn closing_with_changes_asks_first_whatever_closes_it() {
     assert_eq!(harness.updates(), 0);
     harness.land.review = false;
     harness.land.closing = false;
-    harness.land.force_close(&mut harness.world, false);
+    harness.land.force_close(&mut harness.world);
     harness.close();
     assert!(!harness.open);
     assert!(!harness.land.review);
@@ -418,9 +401,9 @@ fn closed_by_its_button_with_changes_it_asks_first() {
         (aurora_i18n::tr!("ui-land-m-discard-close"), false),
         (aurora_i18n::tr!("common-save"), false),
     ] {
-        let mut harness = Harness::new(false);
+        let mut harness = Harness::new();
         harness.stage_description();
-        widgets::toggle_floater(&harness.ctx, window_id(false), &mut harness.open);
+        widgets::toggle_floater(&harness.ctx, WINDOW, &mut harness.open);
         assert!(!harness.open, "the button closes it");
         harness.frame(vec![]);
         assert!(harness.open && harness.land.closing, "it asks first");
@@ -435,7 +418,7 @@ fn closed_by_its_button_with_changes_it_asks_first() {
 /// not sent.
 #[test]
 fn a_refused_day_change_stays_to_save() {
-    let mut harness = Harness::new(false);
+    let mut harness = Harness::new();
     harness.land.page = Page::Manage;
     harness.frame(vec![]);
     harness.land.stage.follow(Some((10, 7)));
@@ -460,7 +443,7 @@ fn a_refused_day_change_stays_to_save() {
 /// the day change staged for the old one.
 #[test]
 fn a_new_environment_source_drops_the_staged_day() {
-    let mut harness = Harness::new(false);
+    let mut harness = Harness::new();
     harness.land.page = Page::Manage;
     harness.frame(vec![]);
     harness.land.stage.follow(Some((10, 7)));
@@ -478,7 +461,7 @@ fn a_new_environment_source_drops_the_staged_day() {
 /// leaves the saved streams) watches a music URL only once Save sent it.
 #[test]
 fn a_staged_stream_is_watched_only_once_saved() {
-    let mut harness = Harness::new(false);
+    let mut harness = Harness::new();
     harness.land.page = Page::Manage;
     harness.frame(vec![]);
     let real = harness.world.land.sel.as_ref().and_then(|s| s.parcel.clone()).expect("parcel");
@@ -498,11 +481,11 @@ fn a_staged_stream_is_watched_only_once_saved() {
 /// staged with the other changes, not sent nor lost.
 #[test]
 fn a_forced_close_stages_the_name_typed() {
-    let mut harness = Harness::new(false);
+    let mut harness = Harness::new();
     harness.land.page = Page::Manage;
     harness.frame(vec![]);
     harness.land.name.text = RENAMED.into();
-    harness.land.force_close(&mut harness.world, false);
+    harness.land.force_close(&mut harness.world);
     harness.close();
     assert_eq!(harness.updates(), 0);
     assert!(harness.land.stage.has(crate::world::land_stage::field::NAME, 0));
@@ -511,7 +494,7 @@ fn a_forced_close_stages_the_name_typed() {
 /// An undo the region check refuses stays, with the reason.
 #[test]
 fn a_refused_undo_stays() {
-    let mut harness = Harness::new(false);
+    let mut harness = Harness::new();
     harness.land.page = Page::Manage;
     harness.frame(vec![]);
     harness.land.stage.follow(Some((10, 7)));
@@ -551,7 +534,7 @@ fn a_refused_undo_stays() {
 /// not put the staged name back over it.
 #[test]
 fn a_name_sent_from_the_header_leaves_the_stage() {
-    let mut harness = Harness::new(false);
+    let mut harness = Harness::new();
     harness.land.page = Page::Manage;
     harness.frame(vec![]);
     let real = harness.world.land.sel.as_ref().and_then(|s| s.parcel.clone()).expect("parcel");
@@ -569,7 +552,7 @@ fn a_name_sent_from_the_header_leaves_the_stage() {
 /// answer: no "Saved" and no Undo before it.
 #[test]
 fn a_day_change_is_saved_only_once_the_region_answers() {
-    let mut harness = Harness::new(false);
+    let mut harness = Harness::new();
     harness.land.page = Page::Manage;
     harness.frame(vec![]);
     harness.land.stage.follow(Some((10, 7)));
@@ -589,7 +572,7 @@ fn a_day_change_is_saved_only_once_the_region_answers() {
 /// unrelated reply (dwell, lists) does not end it.
 #[test]
 fn the_stream_watch_waits_for_the_parcel_answer() {
-    let mut harness = Harness::new(false);
+    let mut harness = Harness::new();
     harness.land.page = Page::Manage;
     harness.frame(vec![]);
     let real = harness.world.land.sel.as_ref().and_then(|s| s.parcel.clone()).expect("parcel");
@@ -612,7 +595,7 @@ fn the_stream_watch_waits_for_the_parcel_answer() {
 #[test]
 fn a_stream_staged_after_save_does_not_reject_the_saved_one() {
     let a = "http://radio.example/a";
-    let mut harness = Harness::new(false);
+    let mut harness = Harness::new();
     harness.streams = vec![a.into()];
     harness.land.page = Page::Manage;
     harness.land.manage_sec = manage::Section::Media;
@@ -641,7 +624,7 @@ const ORION: NamedFriend = (6, "Orion", "Basalt");
 impl Harness {
     /// People with these friends, in a wide or a compact window.
     fn on_people(compact: bool, friends: &[NamedFriend]) -> Self {
-        let mut harness = Self::new(false);
+        let mut harness = Self::new();
         for &(id, name, account) in friends {
             let id = Uuid::from_u128(id);
             harness.world.social.friends.push(crate::world::social::Friend {
@@ -661,7 +644,7 @@ impl Harness {
             harness.world.social.avatar_names.on_display_names(&[name], &[], None);
         }
         if compact {
-            widgets::place_floater(&harness.ctx, window_id(false), egui::pos2(100.0, 80.0), aurora::MIN_SIZE);
+            widgets::place_floater(&harness.ctx, WINDOW, egui::pos2(100.0, 80.0), aurora::MIN_SIZE);
         }
         harness.land.page = Page::People;
         for _ in 0..3 {

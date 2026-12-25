@@ -1036,34 +1036,31 @@ mod link_error_tests {
 
     #[test]
     fn linking_refusal_is_visible_and_escape_dismisses_only_the_notice() {
-        for legacy in [false, true] {
-            let context = egui::Context::default();
-            let mut tool = BuildTool {
-                open: true,
-                ..Default::default()
-            };
-            tool.ui.legacy_window = legacy;
-            tool.ui.link_error = Some(aurora_i18n::tr!("build-link-modify").into());
-            let palette = crate::theme::Theme::default().palette();
-            let mut output = context.run_ui(Default::default(), |ui| link_error(ui.ctx(), &palette, &mut tool));
-            // Headless frames have no renderer to consume their texture updates.
-            output.textures_delta.clear();
-            assert!(tool.ui.link_error.is_some());
-            let input = egui::RawInput {
-                events: vec![egui::Event::Key {
-                    key: egui::Key::Escape,
-                    physical_key: None,
-                    pressed: true,
-                    repeat: false,
-                    modifiers: egui::Modifiers::NONE,
-                }],
-                ..Default::default()
-            };
-            let mut output = context.run_ui(input, |ui| link_error(ui.ctx(), &palette, &mut tool));
-            output.textures_delta.clear();
-            assert!(tool.ui.link_error.is_none());
-            assert!(tool.open, "Escape dismissed the notice, preserving the editor");
-        }
+        let context = egui::Context::default();
+        let mut tool = BuildTool {
+            open: true,
+            ..Default::default()
+        };
+        tool.ui.link_error = Some(aurora_i18n::tr!("build-link-modify").into());
+        let palette = crate::theme::Theme::default().palette();
+        let mut output = context.run_ui(Default::default(), |ui| link_error(ui.ctx(), &palette, &mut tool));
+        // Headless frames have no renderer to consume their texture updates.
+        output.textures_delta.clear();
+        assert!(tool.ui.link_error.is_some());
+        let input = egui::RawInput {
+            events: vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            ..Default::default()
+        };
+        let mut output = context.run_ui(input, |ui| link_error(ui.ctx(), &palette, &mut tool));
+        output.textures_delta.clear();
+        assert!(tool.ui.link_error.is_none());
+        assert!(tool.open, "Escape dismissed the notice, preserving the editor");
     }
 }
 

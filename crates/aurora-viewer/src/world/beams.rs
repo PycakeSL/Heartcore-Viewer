@@ -48,17 +48,6 @@ const MAX_DURATION: f32 = 30.0;
 /// How long a beam takes to fade out once its time is up (s).
 pub const FADE_OUT: f32 = 0.3;
 
-/// The look of the beams (Preferences › Aurora).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
-pub enum Style {
-    /// A glowing thread from the hand, the halo of the look-at targets on
-    /// the point aimed at and the avatar's name in a pill.
-    #[default]
-    Aurora,
-    /// LLViewerPartSourceBeam: a stream of particles from the hand.
-    Legacy,
-}
-
 /// Beam preferences, the Legacy Viewer's with its defaults.
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -69,7 +58,6 @@ pub struct Settings {
     /// EffectColor (Preferences › Colors): the colour of our beams, as the
     /// others see them too. White by default (the skin's EffectColor).
     pub color: [u8; 4],
-    pub style: Style,
 }
 
 impl Default for Settings {
@@ -77,7 +65,6 @@ impl Default for Settings {
         Self {
             show: true,
             color: [255; 4],
-            style: Style::Aurora,
         }
     }
 }
@@ -200,7 +187,7 @@ impl Beams {
     /// bundle of threads and pills. The main beam is the one sent again
     /// under its id; until it is, the first to come (the main beam comes
     /// first in the Legacy Viewer's packet, its effect made before the
-    /// dots'). The Legacy look keeps them all, as its particles do there.
+    /// dots').
     pub fn leading(&self) -> impl Iterator<Item = (&Uuid, &Beam)> {
         let mut best: HashMap<Uuid, (&Uuid, &Beam)> = HashMap::new();
         for (effect, b) in &self.shown {

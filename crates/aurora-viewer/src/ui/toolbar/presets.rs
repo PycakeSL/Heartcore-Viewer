@@ -9,7 +9,7 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! User-requested layouts over the shared toolbar and interface-look settings.
+//! User-requested layouts over the shared toolbar settings.
 //! The traditional command order follows skins/default/toolbars.xml and the
 //! native upload types follow indra/newview/llviewermenufile.cpp.
 
@@ -26,7 +26,6 @@ static AURORA: LazyLock<ToolbarSettings> = LazyLock::new(|| bundled(include_str!
 static OLD_SCHOOL: LazyLock<ToolbarSettings> = LazyLock::new(|| bundled(include_str!("../../../assets/toolbar/aurora-old-school.json")));
 static PHOTOGRAPHER: LazyLock<ToolbarSettings> =
     LazyLock::new(|| bundled(include_str!("../../../assets/toolbar/aurora-photographer.json")));
-static LEGACY: LazyLock<ToolbarSettings> = LazyLock::new(|| bundled(include_str!("../../../assets/toolbar/legacy.json")));
 
 fn bundled(text: &str) -> ToolbarSettings {
     let mut toolbar = super::profile::read(text)
@@ -42,18 +41,16 @@ pub enum Preset {
     Light,
     OldSchool,
     Photographer,
-    Legacy,
 }
 
 impl Preset {
-    pub const ALL: [Self; 4] = [Self::Light, Self::OldSchool, Self::Photographer, Self::Legacy];
+    pub const ALL: [Self; 3] = [Self::Light, Self::OldSchool, Self::Photographer];
 
     pub fn label(self) -> &'static str {
         aurora_i18n::text(match self {
             Self::Light => "toolbar-preset-light",
             Self::OldSchool => "toolbar-preset-old-school",
             Self::Photographer => "toolbar-preset-photographer",
-            Self::Legacy => "toolbar-preset-legacy",
         })
     }
 
@@ -64,7 +61,6 @@ impl Preset {
             Self::Light => "light",
             Self::OldSchool => "old_school",
             Self::Photographer => "photographer",
-            Self::Legacy => "legacy",
         }
     }
 
@@ -77,7 +73,6 @@ impl Preset {
             Self::Light => "sparkles-filled",
             Self::OldSchool => "layout-align-bottom-filled",
             Self::Photographer => "camera-filled",
-            Self::Legacy => "layout-grid-filled",
         }
     }
 
@@ -87,21 +82,12 @@ impl Preset {
             Self::Light => AURORA.clone(),
             Self::OldSchool => OLD_SCHOOL.clone(),
             Self::Photographer => PHOTOGRAPHER.clone(),
-            Self::Legacy => LEGACY.clone(),
         }
     }
 
     /// The interface lock never stops a change of interface (human request,
     /// 2026-11-26): the new one keeps it (`keep_interface_choices`).
     pub fn apply(self, settings: &mut Settings, skin: &Layout) -> bool {
-        crate::ui::options::set_look(
-            settings,
-            if self == Self::Legacy {
-                crate::ui::options::Look::Legacy
-            } else {
-                crate::ui::options::Look::Aurora
-            },
-        );
         let mut toolbar = self.layout(skin);
         toolbar.keep_interface_choices(settings.toolbar.as_ref());
         settings.toolbar = Some(toolbar);
@@ -130,7 +116,6 @@ pub fn demo_mode(mode: &str) -> Option<Preset> {
         "preset-light" => Some(Preset::Light),
         "preset-old-school" => Some(Preset::OldSchool),
         "preset-photographer" => Some(Preset::Photographer),
-        "preset-legacy" => Some(Preset::Legacy),
         _ => None,
     }
 }
@@ -139,7 +124,7 @@ pub fn demo_mode(mode: &str) -> Option<Preset> {
 mod tests {
     use super::*;
     use crate::{
-        settings::{ChatStyle, ChatThumbnails},
+        settings::ChatThumbnails,
         ui::{
             Panels, bars,
             toolbar::{Bar, catalogue, catalogue_view, drawers, profile},
@@ -156,16 +141,6 @@ mod tests {
                 ..Default::default()
             };
             assert!(preset.apply(&mut settings, &Layout::default()));
-            assert_eq!(settings.classic_bars, preset == Preset::Legacy);
-            assert_eq!(settings.classic_inventory, preset == Preset::Legacy);
-            assert_eq!(
-                settings.chat_style,
-                if preset == Preset::Legacy {
-                    ChatStyle::Legacy
-                } else {
-                    ChatStyle::Aurora
-                }
-            );
             assert_eq!(settings.draw_distance, 222.0);
             assert_eq!(settings.language, "ja");
             assert_eq!(settings.chat_thumbnails, ChatThumbnails::TopRight);
@@ -173,14 +148,6 @@ mod tests {
             // every interface reaches the others through its Interfaces block
             assert!(toolbar.drawers.contains_key(drawers::INTERFACES), "{preset:?}");
             assert!(toolbar.placed(drawers::INTERFACES, &Layout::default()), "{preset:?}");
-            if preset == Preset::Legacy {
-                let top: Vec<_> = toolbar.top.iter().map(|button| button.command.as_str()).collect();
-                assert_eq!(
-                    top[..3],
-                    ["aurora_menu", "rlva", drawers::INTERFACES],
-                    "the Interfaces block right of RLVa"
-                );
-            }
             let all = Bar::ALL
                 .into_iter()
                 .flat_map(|bar| toolbar.bar(bar, &Layout::default()).to_vec())
@@ -199,11 +166,10 @@ mod tests {
         };
         // the lock never stops a change of interface, which keeps it (human
         // request, 2026-11-26)
-        assert!(Preset::Legacy.apply(&mut settings, &Layout::default()));
-        assert!(settings.classic_bars);
-        let toolbar = settings.toolbar.as_ref().expect("the Legacy layout");
+        assert!(Preset::OldSchool.apply(&mut settings, &Layout::default()));
+        let toolbar = settings.toolbar.as_ref().expect("the layout");
         assert!(toolbar.locked, "still locked");
-        assert_eq!(toolbar.left, Preset::Legacy.layout(&Layout::default()).left);
+        assert_eq!(toolbar.left, Preset::OldSchool.layout(&Layout::default()).left);
     }
 
     /// An interface changes the interface only, never the colors, opacities
@@ -240,7 +206,7 @@ mod tests {
     }
 
     /// The built-in interfaces are the human's saved layouts (2026-11-26),
-    /// each on its own base, the personal interfaces of whoever saved them
+    /// the personal interfaces of whoever saved them
     /// left out; the Aurora Builder interface is gone.
     #[test]
     fn the_built_in_interfaces_are_the_bundled_saved_layouts() {
@@ -251,12 +217,10 @@ mod tests {
                 Preset::Photographer,
                 include_str!("../../../assets/toolbar/aurora-photographer.json"),
             ),
-            (Preset::Legacy, include_str!("../../../assets/toolbar/legacy.json")),
         ];
         assert_eq!(files.map(|(preset, _)| preset), Preset::ALL);
         for (preset, text) in files {
             let saved = profile::read(text).expect("a valid interface");
-            assert_eq!(saved.base, profile::Base::from_islands(preset != Preset::Legacy), "{preset:?}");
             assert!(saved.toolbar.hidden_interfaces.is_empty(), "{preset:?}");
             assert!(!saved.toolbar.locked, "{preset:?}");
             assert_eq!(preset.layout(&Layout::default()), bundled(text), "{preset:?}");

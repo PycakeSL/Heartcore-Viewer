@@ -235,8 +235,6 @@ impl CtrlRightClick {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct BuildSettings {
-    /// Legacy Viewer tool strip and tabs instead of the Aurora workspace.
-    pub legacy_window: bool,
     /// Personal compact inspector arrangement, independent of edited objects.
     pub layout: layout::Layout,
     pub transform_expanded: bool,
@@ -393,11 +391,6 @@ pub struct BuildSettings {
     pub select_surrounding: bool,
     /// FSBuildToolDecimalPrecision: decimals of the Object tab numbers.
     pub decimal_precision: u8,
-    /// CreateToolCopySelection / CopyCenters / CopyRotates (the Legacy
-    /// style's Create options).
-    pub copy_selection: bool,
-    pub copy_centers: bool,
-    pub copy_rotates: bool,
     /// The Aurora Create window's placement options, for every shape it
     /// makes (human requests, 2026-11-25; `creation_pose`). On a prim
     /// clicked, `create_centers` ("Center on prim") and `create_rotates`
@@ -525,10 +518,8 @@ impl BuildSettings {
     /// Where the Create tool's prim of `scale`, turned by its shape's own
     /// `rotation`, goes for the click `hit`: its centre and its rotation. It
     /// rests on the point, upright, as the region places LLToolPlacer's
-    /// prim. On a prim, "Center on prim" and "Copy prim rotation" do what
-    /// "Copy selection"'s Center and Rotate do for a copy
-    /// (ObjectDuplicateOnRay's CopyCenters and CopyRotates, which the
-    /// region applies): on the middle of the face clicked, beside the prim
+    /// prim. On a prim, "Center on prim" and "Copy prim rotation" are
+    /// ObjectDuplicateOnRay's CopyCenters and CopyRotates: on the middle of the face clicked, beside the prim
     /// and centred on it, and the prim's rotation; on the ground they do
     /// nothing, as for a copy. "Align to surface" turns it to stand on the
     /// surface clicked, the ground's too.
@@ -1088,7 +1079,6 @@ mod hud_tests {
 impl Default for BuildSettings {
     fn default() -> Self {
         BuildSettings {
-            legacy_window: false,
             layout: layout::Layout::default(),
             transform_expanded: true,
             detached: Default::default(),
@@ -1150,9 +1140,6 @@ impl Default for BuildSettings {
             select_group_owned: true,
             select_surrounding: true,
             decimal_precision: 5,
-            copy_selection: false,
-            copy_centers: true,
-            copy_rotates: false,
             create_centers: false,
             create_rotates: false,
             create_aligns: false,
@@ -1322,10 +1309,9 @@ pub struct BuildTool {
     /// The build floater is open (build mode).
     pub open: bool,
     pub tool: Tool,
-    /// The Aurora style's main window is shown (the Edit tool's: its
-    /// sections); the Legacy style's single window, whenever `open`.
+    /// The main window is shown (the Edit tool's: its sections).
     pub main_open: bool,
-    /// The Aurora style's tool windows shown (Camera, Move, Create,
+    /// The tool windows shown (Camera, Move, Create,
     /// Land), in the order they opened (tool_windows.rs).
     tool_windows: Vec<Tool>,
     pub edit_mode: EditMode,
@@ -1932,15 +1918,15 @@ impl BuildTool {
         }
     }
 
-    /// Opens the build tools on `tool`, which becomes the one in use: in
-    /// the Aurora style the main window for Edit, the tool's own window
-    /// for the others (tool_windows.rs); the Legacy style's single window.
+    /// Opens the build tools on `tool`, which becomes the one in use:
+    /// the main window for Edit, the tool's own window for the others
+    /// (tool_windows.rs).
     pub fn open_build(&mut self, tool: Tool) {
         self.open = true;
         // a right-click selection becomes the build selection
         self.menu_selection = false;
         self.set_tool(tool);
-        if self.ui.legacy() || tool == Tool::Edit {
+        if tool == Tool::Edit {
             self.main_open = true;
         } else {
             self.tool_windows.retain(|t| *t != tool);
@@ -2937,7 +2923,7 @@ impl BuildTool {
         }
         let flags = if select_copy { FLAGS_CREATE_SELECTED } else { 0 };
         for (handle, ids) in self.group_by_region(world, &roots) {
-            world.objects.expect_local_duplicates(handle, &ids, offset, select_copy, None);
+            world.objects.expect_local_duplicates(handle, &ids, offset, select_copy);
             self.send(BuildCmd::Duplicate {
                 handle,
                 local_ids: ids,
@@ -3452,11 +3438,7 @@ impl BuildTool {
                 if !world.rlva_can_rez(None) {
                     return true;
                 }
-                if s.copy_selection {
-                    self.place_copy(world, s, hit, target, cursor);
-                } else {
-                    self.place(world, s, hit, target, cursor);
-                }
+                self.place(world, s, hit, target, cursor);
                 true
             }
             Tool::Land => {
@@ -3659,14 +3641,12 @@ impl BuildTool {
     }
 
     /// The settings of an import preview's anchor: the new prims' material
-    /// and look, but always the plain cube, the tool kept, never a copy of
-    /// the selection, and the mesh's own size when it is known (a local mesh
+    /// and look, but always the plain cube, the tool kept, and the mesh's own size when it is known (a local mesh
     /// fills its prim: a cube of another shape would stretch it).
     pub fn anchor_settings(s: &BuildSettings, size: Option<Vec3>) -> BuildSettings {
         let mut out = BuildSettings {
             create_shape: 0,
             keep_tool: true,
-            copy_selection: false,
             ..s.clone()
         };
         if let Some(size) = size.filter(|v| v.is_finite() && v.min_element() > 0.0) {
@@ -3845,59 +3825,7 @@ impl BuildTool {
             }
         };
         s.create_shape = shapes::shapes().len() + 2 + k;
-        s.copy_selection = false;
         true
-    }
-
-    /// "Copy selection": ObjectDuplicateOnRay of the selected roots
-    /// where the ray hits (LLToolPlacer::addDuplicate).
-    fn place_copy(&mut self, world: &mut World, s: &BuildSettings, hit: Option<Vec3>, target: Option<usize>, cursor: (f32, f32)) {
-        let Some(point) = hit else { return };
-        if self.roots(world).is_empty() {
-            self.status = aurora_i18n::tr!("build-mod-select-the-objects-to-copy-first").into();
-            return;
-        }
-        let roots = self.copyable_roots(world);
-        if roots.is_empty() {
-            self.status = aurora_i18n::tr!("build-mod-no-copyable-object").into();
-            return;
-        }
-        // raycastForNewObjPos refuses the duplicate's surface too
-        if s.select_limit().is_some_and(|max| point.distance(world.agent.position) > max) || !world.rlva_can_place_at(point) {
-            self.status = aurora_i18n::tr!("build-mod-too-far-away-to-create-an-object-here").into();
-            return;
-        }
-        let Some((_, off)) = Self::region_at(world, point) else { return };
-        let (ray_start, ray_end, ray_target, bypass) = self.placement_ray(world, s, point, target, cursor, off);
-        // The simulator chooses the surface offset and, optionally, rotation.
-        let radius = bounds_of(world, &self.selection, false, Instant::now()).map_or(1.0, |bounds| bounds.half.length() * 2.0 + 1.0);
-        let mut by_region: HashMap<RegionHandle, Vec<u32>> = HashMap::new();
-        for r in roots {
-            if let Some(o) = world.objects.get(r) {
-                by_region.entry(o.key.region).or_default().push(o.key.local_id);
-            }
-        }
-        for (handle, local_ids) in by_region {
-            world
-                .objects
-                .expect_local_duplicates(handle, &local_ids, Vec3::ZERO, false, Some((point - off, radius, s.copy_rotates)));
-            self.send(BuildCmd::DuplicateOnRay {
-                handle,
-                local_ids,
-                group_id: world.group_for_rez(s.rez_under_land_group),
-                ray_start,
-                ray_end,
-                ray_target,
-                bypass_raycast: bypass,
-                copy_centers: s.copy_centers,
-                copy_rotates: s.copy_rotates,
-            });
-        }
-        world.ui_sounds.push(crate::ui_sound::UiSound::ObjectCreate);
-        if !s.keep_tool {
-            self.set_tool(Tool::Edit);
-            self.edit_mode = EditMode::Move;
-        }
     }
 
     /// Gather the selected geometry in its chosen style, preserving the root
@@ -3941,7 +3869,6 @@ impl BuildTool {
         self.open
             && self.tool == Tool::Create
             && !self.ui.color_picker.pipette
-            && !s.copy_selection
             && !self.shape_capture
             && s.create_volume().is_some()
             && !over_ui

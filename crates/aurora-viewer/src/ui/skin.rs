@@ -28,12 +28,9 @@ pub struct ToolButton {
 #[serde(default)]
 pub struct Layout {
     pub toolbar: Vec<ToolButton>,
-    /// Fraction of the bottom bar used by the chat input.
-    pub chat_bar_fraction: f32,
     pub chat_toasts: bool,
     pub chat_toast_seconds: f32,
     pub name_tag_distance: f32,
-    pub top_bar_height: f32,
     pub nav_bar_height: f32,
     pub bottom_bar_height: f32,
     pub button_width: f32,
@@ -74,11 +71,9 @@ impl Default for Layout {
                 tb("AO", "ao", aurora_i18n::tr!("ao-title")),
                 tb("Command_Preferences_Icon", "preferences", aurora_i18n::tr!("common-preferences")),
             ],
-            chat_bar_fraction: 0.22,
             chat_toasts: true,
             chat_toast_seconds: 20.0,
             name_tag_distance: 64.0,
-            top_bar_height: 22.0,
             nav_bar_height: 24.0,
             bottom_bar_height: 30.0,
             button_width: 40.0,

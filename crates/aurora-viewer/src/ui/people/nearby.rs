@@ -24,8 +24,7 @@
 //! above the rows; and the sheet of the person held, at the right
 //! (`sheet.rs`). The data, rules, options and menus
 //! are those of Firestorm's radar table (`radar.rs`: FSRadar,
-//! fspanelradar.cpp, menu_fs_radar_options.xml), which Preferences › Aurora
-//! › People brings back.
+//! fspanelradar.cpp, menu_fs_radar_options.xml).
 
 use super::radar::{self, Age, Column, Payment, RadarData, RadarSettings, Row};
 use super::{PeopleAction, PeopleUi};

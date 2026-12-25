@@ -12,7 +12,7 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! Aurora's inventory window (`Settings::classic_inventory` off): one
+//! The inventory window: one
 //! window that widens. At its default size, the Legacy Viewer's tree under
 //! icon tabs, with the selection's card at the bottom. From ~720 px the
 //! tabs become shortcuts in a column at the left above the folders, and the
@@ -51,9 +51,10 @@ use crate::ui::{menu, widgets};
 use egui::{Rect, Sense};
 
 /// The three widths of the window.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Layout {
     /// The tree under its tabs (the default size).
+    #[default]
     Compact,
     /// The column of shortcuts and folders, the explorer.
     Medium,
@@ -84,8 +85,8 @@ impl Layout {
     }
 }
 
-/// How the rows of Aurora's window draw this frame.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// How the rows of the window draw this frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Frame {
     pub layout: Layout,
     pub rights: Rights,
@@ -126,11 +127,6 @@ fn demo_mode() -> Option<&'static str> {
             .filter(|mode| mode.starts_with("aurora"))
     })
     .as_deref()
-}
-
-/// Whether one of Aurora's inventory scenarios runs.
-pub fn demo_active() -> bool {
-    demo_mode().is_some()
 }
 
 /// The folder window of `aurora-folder-window` (its id names its layout).
@@ -401,12 +397,12 @@ pub(super) fn contents(
     actions: &mut Vec<InvAction>,
 ) {
     let layout = Layout::for_width(ui.available_width());
-    st.aurora = Some(Frame {
+    st.aurora = Frame {
         layout,
         rights: prefs.rights,
         columns: prefs.explorer,
         explorer: false,
-    });
+    };
     controls::init_filters(st, prefs);
     // the counts are the sidebar's, which the narrow window has not
     if st.scope.is_nil() && layout != Layout::Compact {
@@ -687,7 +683,7 @@ fn explorer_list(
     st.sees_shared_view(prefs);
     st.drop_stale_pending();
     let list_id = ui.scope_id().with("aurora_inventory_list");
-    let Some(mut frame) = st.aurora else { return };
+    let mut frame = st.aurora;
     frame.rights = prefs.rights;
     frame.columns = prefs.explorer;
     if let Some(key) = st.view_key.take() {
@@ -723,7 +719,7 @@ fn explorer_list(
         st.sees_shared_view(prefs);
         st.drop_stale_pending();
     }
-    st.aurora = Some(frame);
+    st.aurora = frame;
     ui.add_space(2.0);
     let message = toolbar::message(p, st);
     let foot_h = match layout {
@@ -776,9 +772,7 @@ fn explorer_list(
             groups::GroupBy::None
         };
         st.plain.set_group(group, st.view.context_fingerprint());
-        if let Some(frame) = &mut st.aurora {
-            frame.explorer = true;
-        }
+        st.aurora.explorer = true;
         // a band drawn from the empty space selects rows or tiles
         let banded = shown != view::ExplorerView::Combination;
         if banded {
@@ -805,9 +799,7 @@ fn explorer_list(
         // do: Enter goes into a folder (`keyboard::open_selected`) instead of
         // folding it in the tree hidden behind the explorer (#5376).
         clipboard::shortcuts(ui, inv, target, st, prefs, facts, actions);
-        if let Some(frame) = &mut st.aurora {
-            frame.explorer = false;
-        }
+        st.aurora.explorer = false;
         std::mem::swap(&mut st.plain, &mut st.flat);
         out
     } else {
@@ -2001,8 +1993,8 @@ mod tests {
         for width in [DEFAULT_SIZE.x, 800.0, WIDE_SIZE] {
             let mut h = Harness::new(width);
             h.frames(3);
-            let layout = h.st.aurora.map(|frame| frame.layout);
-            assert_eq!(layout, Some(Layout::for_width(width - 20.0)), "{width} px");
+            let layout = h.st.aurora.layout;
+            assert_eq!(layout, Layout::for_width(width - 20.0), "{width} px");
             let (object, other, folder) = (Uuid::from_u128(8100), Uuid::from_u128(8101), Uuid::from_u128(8000));
             for selection in [vec![], vec![object], vec![folder], vec![object, other]] {
                 h.st.selection = selection.iter().copied().collect();

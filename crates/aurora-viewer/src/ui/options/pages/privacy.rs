@@ -24,7 +24,7 @@
 use super::super::cx::{Cx, Nothing, field};
 use super::super::{maturity_choice, toggle};
 use crate::ui::widgets;
-use crate::world::lookat::MAX_DISTANCE;
+use crate::world::lookat::{Aim, MAX_DISTANCE};
 use crate::world::object_im_filter::Scope;
 use crate::world::user_info::Change;
 use aurora_net::user_info::UserInfo;
@@ -198,6 +198,15 @@ pub(super) fn page(cx: &mut Cx) {
         });
     });
     cx.group(tr!("ui-options-my-look-at"), |cx| {
+        cx.wide().choice(
+            tr!("ui-options-aurora-aim"),
+            tr!("ui-options-aurora-aim-help"),
+            &field!(lookat.aim),
+            &[
+                (Aim::Point, tr!("ui-options-aurora-aim-point"), true),
+                (Aim::Direction, tr!("ui-options-aurora-aim-direction"), false),
+            ],
+        );
         cx.toggle(
             tr!("ui-options-private-look-at"),
             tr!("ui-options-private-look-at-help"),
@@ -250,8 +259,21 @@ pub(super) fn page(cx: &mut Cx) {
             },
         );
     });
+    cx.group(tr!("common-profile"), |cx| {
+        cx.toggle(
+            tr!("ui-options-aurora-profiles-rights"),
+            tr!("ui-options-aurora-profiles-rights-help"),
+            &field!(profile_rights),
+        );
+    });
     cx.group(tr!("ui-options-scripts-and-content"), |cx| {
         cx.toggle(tr!("language-share"), tr!("language-share-help"), &field!(language_is_public));
+        // the Legacy Viewer's UseLSLBridge
+        cx.toggle(
+            tr!("ui-options-aurora-use-bridge"),
+            tr!("ui-options-aurora-use-bridge-help"),
+            &field!(use_bridge),
+        );
         // the account's ceiling, while logged in
         if let Some(access) = cx.st.maturity {
             let p = cx.p;

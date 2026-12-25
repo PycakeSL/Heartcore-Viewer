@@ -1,18 +1,16 @@
 //! Demo of the Destinations window without a grid or a network:
-//! `AURORA_DEMO_DESTINATIONS=compact|wide|legacy|empty` opens the window at
+//! `AURORA_DEMO_DESTINATIONS=compact|wide|empty` opens the window at
 //! start on a guide made up here, in the feed's own shape (read by the same
 //! parser as the real one): invented places, plain pictures drawn here, two
 //! of them visited in the demo's teleport history.
 //!
 //! - `compact`: Aurora's window as it opens, its first place opened.
 //! - `wide`: the same window widened, the first place previewed.
-//! - `legacy`: the Legacy style for this run (the guide's web page; it needs
-//!   the network, the browser's error page shows without it).
 //! - `empty`: a guide with categories but no place.
 //!
 //! Any other value is a web page of the tester's choice and `sl` the
-//! Second Life guide's page: a grid that has only a web guide, which both
-//! styles show in the web window.
+//! Second Life guide's page: a grid that has only a web guide, shown
+//! in the web window.
 
 use crate::world::tphistory::HistoryItem;
 use serde_json::{Value, json};
@@ -23,7 +21,6 @@ use std::sync::OnceLock;
 pub enum Mode {
     Compact,
     Wide,
-    Legacy,
     Empty,
 }
 
@@ -39,18 +36,16 @@ pub fn mode() -> Option<Mode> {
     *MODE.get_or_init(|| match std::env::var("AURORA_DEMO_DESTINATIONS").ok()?.trim() {
         "compact" => Some(Mode::Compact),
         "wide" => Some(Mode::Wide),
-        "legacy" => Some(Mode::Legacy),
         "empty" => Some(Mode::Empty),
         _ => None,
     })
 }
 
-/// The made-up guide of a mode (none for `legacy`, a web page).
+/// The made-up guide of a mode.
 pub fn fixture(mode: Mode) -> Option<Fixture> {
     match mode {
         Mode::Compact | Mode::Wide => Some(Fixture::Full),
         Mode::Empty => Some(Fixture::Empty),
-        Mode::Legacy => None,
     }
 }
 

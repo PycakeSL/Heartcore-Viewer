@@ -1,14 +1,13 @@
 //! Offline selection and give beams (`AURORA_DEMO_BEAMS`): another avatar
 //! edits a cube, its beam sent again every 0.25 s like the Legacy Viewer's
 //! idleUpdateTractorBeam, and gives to a second one now and then; `self`:
-//! we edit a cube of our own, `legacy`: the first with the Legacy look;
-//! `shape` (and `shape-legacy`): the first with a beam shape, one short
+//! we edit a cube of our own; `shape`: the first with a beam shape, one short
 //! beam per dot under a new id with each send (lggBeamMaps::fireCurrentBeams).
 
 use super::*;
 use crate::build::{BuildSettings, BuildTool, Tool};
 use crate::world::World;
-use crate::world::beams::{GIVE_DURATION, SELECTION_DURATION, Style};
+use crate::world::beams::{GIVE_DURATION, SELECTION_DURATION};
 
 /// The demo's beam colour: a light blue chosen by the "sender".
 const COLOR: [u8; 4] = [127, 209, 255, 255];
@@ -63,11 +62,6 @@ pub fn view(world: &World, mode: &str) -> Option<(Vec3, Vec3)> {
 /// The edited cube's id (`prim`'s ids).
 fn edited_id() -> Uuid {
     Uuid::from_u128(0xA0E0_0000_0000_0000_0000_0000_0000_0000 | u128::from(EDITED))
-}
-
-/// The style the scenario shows, if it asks for one.
-pub fn style(mode: &str) -> Option<Style> {
-    matches!(mode, "legacy" | "shape-legacy").then_some(Style::Legacy)
 }
 
 pub fn tick(world: &mut World, build: &mut BuildTool, settings: &mut BuildSettings, frame: u64, mode: &str) {

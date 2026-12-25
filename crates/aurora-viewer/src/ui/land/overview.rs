@@ -375,10 +375,6 @@ pub(super) fn pass_refusal_words(refusal: Option<NoPass>) -> &'static str {
     }
 }
 
-pub(super) fn can_buy_pass(parcel: &ParcelInfo, agent: Uuid, banned: bool) -> bool {
-    pass_refusal(parcel, agent, banned).is_none()
-}
-
 /// LLViewerParcelMgr::isCollisionBanned: only BA_BANNED, not "not in the
 /// group" nor "not on the list" (which a pass is for).
 pub(super) fn collision_banned(world: &World) -> bool {
@@ -1846,7 +1842,7 @@ mod tests {
         assert!(!can_change_picture(&view(leased(group), me, vec![member(0)])));
         let v = view(leased(other), me, Vec::new());
         assert!(!can_change_picture(&v));
-        assert!(can_buy_pass(v.parcel.as_deref().unwrap(), me, false));
+        assert_eq!(pass_refusal(v.parcel.as_deref().unwrap(), me, false), None);
         // isCollisionBanned refuses it; a parcel without passes says so
         assert_eq!(pass_refusal(v.parcel.as_deref().unwrap(), me, true), Some(NoPass::Banned));
         let mut closed = leased(other);

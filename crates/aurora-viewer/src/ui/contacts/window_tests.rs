@@ -148,24 +148,18 @@ fn the_torn_off_window_keeps_the_legacy_look() {
     assert!(!drawn(&texts, aurora_i18n::tr!("people-friends-filter")), "not the friends pane");
 }
 
-/// An old hidden-search preference cannot hide the field or disable its
-/// filter, either before or after switching the detached window's look.
+/// The field filters the detached window's friends in both of its lists.
 #[test]
-fn contacts_search_ignores_the_saved_hidden_setting_in_both_looks() {
+fn contacts_search_filters_both_lists() {
     let mut frames = Frames::new();
     let mut state = State::new(true);
-    state.settings.show_search = false;
     state.people.filter = "Friend 03".into();
     state.contacts.friend_filter = "Friend 03".into();
     for aurora in [true, false, true] {
         state.aurora = aurora;
         let texts = settle(&mut frames, &mut state);
         assert!(drawn(&texts, "Friend 03"), "the filtered friend in either look");
-        assert!(
-            !drawn(&texts, "Friend 05"),
-            "the field still filters when saved show_search is false"
-        );
-        assert!(!state.settings.show_search, "rendering preserves the old settings");
+        assert!(!drawn(&texts, "Friend 05"), "the field filters");
     }
 }
 
@@ -234,7 +228,6 @@ fn contacts_legacy_options_keep_columns_and_list_choices() {
     ] {
         assert!(drawn(&texts, aurora_i18n::text(key)), "Legacy option {key}");
     }
-    assert!(!drawn(&texts, aurora_i18n::tr!("ui-contacts-show-search")));
 }
 
 /// The look follows the setting while the window is torn off, and the

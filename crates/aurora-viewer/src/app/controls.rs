@@ -81,7 +81,6 @@ impl App {
             &mut self.panels.camera_controls,
             &mut self.panels.movement_controls,
             &mut compact,
-            self.settings.classic_controls,
             &view,
         );
         if compact != before {
@@ -106,18 +105,12 @@ impl App {
     }
 
     /// The toolbar's Move and View, the World menu, the shortcut
-    /// (`ui::controls::request`; the free camera keeps Aurora's window).
+    /// (`ui::controls::request`).
     pub(super) fn request_controls(&mut self, movement: bool, toggle: bool) {
-        let classic = self.settings.classic_controls && self.camera.free().is_none();
-        // the camera's form shown: the saved choice, or a demo run's
-        let saved = self.settings.compact_controls;
-        let small = self.demo_compact.map_or(saved, |run| run.camera(saved));
         crate::ui::controls::request(
             &self.egui_ctx,
             &mut self.panels.camera_controls,
             &mut self.panels.movement_controls,
-            classic,
-            small,
             movement,
             toggle,
         );
@@ -212,23 +205,17 @@ impl App {
         }
     }
 
-    /// AURORA_DEMO_CONTROLS=position | classic-position (#4587): the
-    /// Controls window (Aurora's or the Legacy Viewer's) and the camera
+    /// AURORA_DEMO_CONTROLS=position (#4587): the
+    /// Controls window and the camera
     /// position window open at 600; at 640 the camera is raised 0.5 m as
     /// five Ctrl + wheel clicks do, which the window's Z shows at once. The
     /// log gives the offsets before and after.
     fn camera_position_demo(&mut self) {
-        if !self.demo
-            || !matches!(
-                std::env::var("AURORA_DEMO_CONTROLS").as_deref(),
-                Ok("position" | "classic-position")
-            )
-        {
+        if !self.demo || !matches!(std::env::var("AURORA_DEMO_CONTROLS").as_deref(), Ok("position")) {
             return;
         }
         match self.frame_count {
             600 => {
-                self.settings.classic_controls = std::env::var("AURORA_DEMO_CONTROLS").as_deref() == Ok("classic-position");
                 self.panels.camera_controls = true;
                 crate::ui::widgets::place_floater(
                     &self.egui_ctx,
@@ -251,7 +238,7 @@ impl App {
 
     /// AURORA_DEMO_CONTROLS=camera | roll | movement | compact |
     /// compact-move | compact-close | compact-move-back | movement-compact |
-    /// classic | classic-compact | free | free-compact: the window open (minimized for
+    /// free | free-compact: the window open (minimized for
     /// `compact`; `compact-move` also, then Move pressed 40 frames later as
     /// the toolbar does, #1815; `compact-close` the camera's toolbar button
     /// pressed at 640, which closes it, and again at 680, which opens it
@@ -259,18 +246,17 @@ impl App {
     /// window's Camera tab at 660: compact again, logged at 680, #3904;
     /// `movement-compact` the Movement tab shown compact at 640, the run's
     /// form, its saved choice left as it is: the movement pad and walk / run
-    /// / fly; `classic-compact` the Legacy Viewer's two windows, the camera
-    /// in its small window, compact for the run); `free` the
+    /// / fly); `free` the
     /// photo window's free camera on, which opens it, `free-compact` the
     /// same minimized; 40 frames later the free camera has flown 2 m to the
     /// left and 1 m up and turned toward the avatar, which stayed.
-    /// AURORA_DEMO_CONTROLS=views | classic-views (issue #2755): the
-    /// window open at 600 (Aurora's or the Legacy Viewer's); the camera
+    /// AURORA_DEMO_CONTROLS=views (issue #2755): the
+    /// window open at 600; the camera
     /// turned away at 610 and saved as the Front view at 620, as its right
     /// click does; the Rear view at 640, the Front view again at 660. The log
     /// gives the camera when saved and at 700: the same place.
     fn controls_views_demo(&mut self) {
-        if !matches!(std::env::var("AURORA_DEMO_CONTROLS").as_deref(), Ok("views" | "classic-views")) {
+        if !matches!(std::env::var("AURORA_DEMO_CONTROLS").as_deref(), Ok("views")) {
             return;
         }
         let preset = crate::camera::CameraPreset::Front;
@@ -368,16 +354,7 @@ impl App {
             Ok("movement" | "movement-compact") => self.panels.movement_controls = true,
             // compact for this run only (`DemoCompact`, AGENTS.md section 4)
             Ok("compact" | "compact-move" | "compact-move-back" | "compact-close") => self.panels.camera_controls = true,
-            Ok("classic" | "classic-compact") => {
-                self.settings.classic_controls = true;
-                self.panels.camera_controls = true;
-                self.panels.movement_controls = true;
-            }
             Ok("views") => self.panels.camera_controls = true,
-            Ok("classic-views") => {
-                self.settings.classic_controls = true;
-                self.panels.camera_controls = true;
-            }
             _ => {}
         }
     }
@@ -408,14 +385,14 @@ fn object_view_ends(last: BuildState, now: BuildState) -> bool {
 }
 
 /// AURORA_DEMO_CONTROLS=compact | compact-move | compact-move-back |
-/// compact-close | classic-compact | movement-compact: the run keeps its own compact forms
+/// compact-close | movement-compact: the run keeps its own compact forms
 /// (`DemoCompact`), whatever the saved choices; `Some(true)` when the camera
 /// starts compact, `Some(false)` for `movement-compact` (its Movement tab
 /// made compact at 640).
 fn demo_compact() -> Option<bool> {
     static ON: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
     *ON.get_or_init(|| match std::env::var("AURORA_DEMO_CONTROLS").as_deref() {
-        Ok("compact" | "compact-move" | "compact-move-back" | "compact-close" | "classic-compact") => Some(true),
+        Ok("compact" | "compact-move" | "compact-move-back" | "compact-close") => Some(true),
         Ok("movement-compact") => Some(false),
         _ => None,
     })
@@ -453,12 +430,6 @@ impl DemoCompact {
         }
         self.saved = saved;
         self.run
-    }
-
-    /// The camera's form `shown` would give for the saved choice `saved`,
-    /// without taking it in (the toolbar's request between two frames).
-    pub fn camera(&self, saved: bool) -> bool {
-        if saved != self.saved.camera { saved } else { self.run.camera }
     }
 }
 

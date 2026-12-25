@@ -375,9 +375,9 @@ fn plan_items(target: &Target, commands: &[&str], pos: Pos2, size: Vec2, screen:
     ))
 }
 
-fn projected_size(ctx: &egui::Context, target: &Target, button: &ToolButton, settings: &ToolbarSettings, islands: bool) -> Vec2 {
+fn projected_size(ctx: &egui::Context, target: &Target, button: &ToolButton, settings: &ToolbarSettings) -> Vec2 {
     let square = if target.bar.vertical() { 34.0 } else { 28.0 };
-    let style = settings.style(target.bar).resolve(target.bar, islands);
+    let style = settings.style(target.bar).resolve(target.bar);
     let width = bars::natural_width(ctx, button, style.mode, square, 16.0, 38.0);
     let height = if structure::is_block(&button.command) {
         bars::chrome::height(ctx, &button.command)
@@ -416,7 +416,7 @@ pub(super) fn show(ctx: &egui::Context, p: &Palette, toolbar: &mut ToolbarUi, se
         .iter()
         .filter(|target| layer.is_none_or(|layer| layer == target.layer || layer.order == egui::Order::Background))
         .filter_map(|target| {
-            let size = projected_size(ctx, target, &drag.button, settings, toolbar.islands);
+            let size = projected_size(ctx, target, &drag.button, settings);
             let planned = plan_items(
                 target,
                 &if drag.members.is_empty() {

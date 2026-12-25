@@ -110,9 +110,6 @@ fn draw_widgets(ui: &mut egui::Ui, p: &crate::theme::Palette, nudge: f32) -> Dra
     row(ui, "filter_pill", "Friends", false, &mut |ui| {
         filter_pill(ui, p, "user-filled", "Friends", true).rect
     });
-    row(ui, "navigation", "Landmarks", false, &mut |ui| {
-        navigation(ui, p, "map-pin-filled", "Landmarks", true).rect
-    });
     row(ui, "paint_elided", "Lunaria", false, &mut |ui| {
         let (rect, _) = ui.allocate_exact_size(Vec2::new(200.0, 24.0), egui::Sense::hover());
         paint_elided(ui, "Lunaria", rect.left_center(), 200.0, egui::FontId::proportional(12.0), p.ink);

@@ -154,7 +154,7 @@ pub(super) struct Env<'a> {
     pub contacts: &'a mut crate::ui::contacts::ContactsUi,
     pub contacts_settings: &'a mut crate::ui::contacts::ContactsSettings,
     pub show_contacts_tab: bool,
-    /// People's friends tab, the Contacts tab in Aurora's look of People;
+    /// People's friends tab, the Contacts tab;
     /// None: the contact list.
     pub friends: Option<crate::ui::people::FriendsPane<'a, 'a>>,
     pub docked: bool,

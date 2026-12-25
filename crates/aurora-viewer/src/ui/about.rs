@@ -9,7 +9,7 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! Help › About Aurora Viewer. Port of LLFloaterAbout
+//! Help › About Heartcore Viewer. Port of LLFloaterAbout
 //! (indra/newview/llfloaterabout.cpp, floater_about.xml, the About* strings
 //! of strings.xml, originally LGPL 2.1): the version, then the system
 //! information with "Copy", and the licences. Redrawn in the

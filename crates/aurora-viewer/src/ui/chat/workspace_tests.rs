@@ -366,61 +366,60 @@ fn a_double_click_selects_one_word_of_a_line() {
 
 #[test]
 fn clearing_the_message_filter_keeps_the_selected_text_and_its_message_in_view() {
-    for style in [ChatStyle::Aurora, ChatStyle::Legacy] {
-        for method in 0..3 {
-            let mut h = Harness::new(style);
-            for i in 0..150 {
-                let text = if i == 75 {
-                    "Needle".into()
-                } else {
-                    format!("Other message {i:03}")
-                };
-                h.world.conversation_line(JANE, line("Jane", JANE, ChatKind::Im, &text));
-            }
-            h.st.selected = Some(JANE);
-            h.st.searches.entry(Some(JANE)).or_default().filter = Some("Needle".into());
-            let texts = h.settle();
-            let at = last(&texts, "Needle").center();
-            for _ in 0..2 {
-                h.click(at);
-            }
-            let bounds = h.st.selection.1.bounds().expect("the message's word is selected");
-            let field = super::super::find::filter_id(Some(JANE));
-            let at = h.rect(if method == 0 { field.with("clear") } else { field }).center();
-            h.click(at);
-            if method != 0 {
-                let modifiers = egui::Modifiers {
-                    ctrl: true,
-                    command: true,
-                    ..Default::default()
-                };
-                h.frame(vec![
-                    egui::Event::Key {
-                        key: egui::Key::A,
-                        physical_key: None,
-                        pressed: true,
-                        repeat: false,
-                        modifiers,
-                    },
-                    egui::Event::Key {
-                        key: if method == 1 { egui::Key::Delete } else { egui::Key::Backspace },
-                        physical_key: None,
-                        pressed: true,
-                        repeat: false,
-                        modifiers: egui::Modifiers::NONE,
-                    },
-                ]);
-            }
-            assert_eq!(h.st.searches[&Some(JANE)].filter.as_deref(), Some(""));
-            for _ in 0..3 {
-                h.settle();
-            }
-            assert_eq!(h.st.selection.1.bounds(), Some(bounds), "{style:?}, method={method}");
-            let texts = h.settle();
-            let rect = last(&texts, "Needle");
-            assert!(rect.top() > 0.0 && rect.bottom() < 900.0, "{style:?}, method={method}: {rect:?}");
-            assert!(h.frames.ctx.memory(|m| m.has_focus(field)));
+    let style = ChatStyle::Aurora;
+    for method in 0..3 {
+        let mut h = Harness::new(style);
+        for i in 0..150 {
+            let text = if i == 75 {
+                "Needle".into()
+            } else {
+                format!("Other message {i:03}")
+            };
+            h.world.conversation_line(JANE, line("Jane", JANE, ChatKind::Im, &text));
         }
+        h.st.selected = Some(JANE);
+        h.st.searches.entry(Some(JANE)).or_default().filter = Some("Needle".into());
+        let texts = h.settle();
+        let at = last(&texts, "Needle").center();
+        for _ in 0..2 {
+            h.click(at);
+        }
+        let bounds = h.st.selection.1.bounds().expect("the message's word is selected");
+        let field = super::super::find::filter_id(Some(JANE));
+        let at = h.rect(if method == 0 { field.with("clear") } else { field }).center();
+        h.click(at);
+        if method != 0 {
+            let modifiers = egui::Modifiers {
+                ctrl: true,
+                command: true,
+                ..Default::default()
+            };
+            h.frame(vec![
+                egui::Event::Key {
+                    key: egui::Key::A,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers,
+                },
+                egui::Event::Key {
+                    key: if method == 1 { egui::Key::Delete } else { egui::Key::Backspace },
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ]);
+        }
+        assert_eq!(h.st.searches[&Some(JANE)].filter.as_deref(), Some(""));
+        for _ in 0..3 {
+            h.settle();
+        }
+        assert_eq!(h.st.selection.1.bounds(), Some(bounds), "{style:?}, method={method}");
+        let texts = h.settle();
+        let rect = last(&texts, "Needle");
+        assert!(rect.top() > 0.0 && rect.bottom() < 900.0, "{style:?}, method={method}: {rect:?}");
+        assert!(h.frames.ctx.memory(|m| m.has_focus(field)));
     }
 }
 
@@ -460,7 +459,7 @@ fn option_left_right_stay_in_the_composer_on_mac() {
     if !cfg!(target_os = "macos") {
         return;
     }
-    let mut h = Harness::new(ChatStyle::Legacy);
+    let mut h = Harness::new(ChatStyle::Bubbles);
     h.st.conv_focus_request = true;
     h.st.draft_mut(None).push_str("Aurora Viewer");
     h.settle();
@@ -562,10 +561,10 @@ fn key(key: egui::Key, modifiers: egui::Modifiers) -> Vec<egui::Event> {
 /// Ctrl+Tab and Ctrl+Shift+Tab go round the conversations with the keyboard
 /// in the window, the field of the one shown taking it; Ctrl+W closes the
 /// one shown and shows the next, then on the nearby chat closes the window
-/// (#651), in both styles of the list.
+/// (#651).
 #[test]
 fn the_keyboard_goes_round_the_conversations_and_closes_them() {
-    for style in [ChatStyle::Legacy, ChatStyle::Aurora] {
+    for style in [ChatStyle::Bubbles, ChatStyle::Aurora] {
         let mut h = Harness::new(style);
         h.st.conv_focus_request = true;
         h.st.draft_mut(None).push_str("draft");
@@ -621,10 +620,10 @@ fn the_keyboard_goes_round_the_conversations_and_closes_them() {
 
 /// Ctrl+W with the emoji picker open: the next conversation shows with the
 /// picker closed from the pass of the key on, not one pass with the other
-/// conversation's picker (#4867), in both styles of the list.
+/// conversation's picker (#4867).
 #[test]
 fn closing_a_conversation_with_ctrl_w_closes_its_picker() {
-    for style in [ChatStyle::Legacy, ChatStyle::Aurora] {
+    for style in [ChatStyle::Bubbles, ChatStyle::Aurora] {
         let mut h = Harness::new(style);
         h.settle();
         let order = if style.workspace() {
@@ -648,10 +647,10 @@ fn closing_a_conversation_with_ctrl_w_closes_its_picker() {
 /// Ctrl+W on the last conversation of the window, with the nearby chat torn
 /// off into its own window and put away: that window stays put away, and
 /// its unread lines stay unread (the window never shows the nearby chat for
-/// a pass, #6327), in both styles of the list.
+/// a pass, #6327).
 #[test]
 fn closing_the_last_conversation_keeps_a_hidden_nearby_chat_unread() {
-    for style in [ChatStyle::Legacy, ChatStyle::Aurora] {
+    for style in [ChatStyle::Bubbles, ChatStyle::Aurora] {
         let mut h = Harness::new(style);
         h.st.close_im(&mut h.world, BOB);
         h.st.popped.pop_out(None, false, false, false);
@@ -747,7 +746,7 @@ impl Harness {
 
 #[test]
 fn conversation_drag_reorders_every_style_without_switching_or_changing_sessions() {
-    for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles, ChatStyle::Legacy] {
+    for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles] {
         let mut h = Harness::new(style);
         // The older tabs have automatic widget ids: locate their painted
         // names, which must be distinct rather than two unresolved "…".
@@ -766,7 +765,7 @@ fn conversation_drag_reorders_every_style_without_switching_or_changing_sessions
         assert_eq!(h.world.social.ims.iter().map(|s| s.other).collect::<Vec<_>>(), [JANE, BOB]);
         assert!(h.actions.is_empty(), "ordering sends no network action");
         // Switching presentation keeps the same order.
-        h.st.style = if style.workspace() { ChatStyle::Legacy } else { ChatStyle::Aurora };
+        h.st.style = if style.workspace() { ChatStyle::Bubbles } else { ChatStyle::Aurora };
         let bob = h.conversation_rect(BOB);
         let jane = h.conversation_rect(JANE);
         assert!(
@@ -948,47 +947,46 @@ fn conversation_drag_scrolls_to_conversations_below_the_viewport() {
 /// the ghost's was (#910), in the workspace and the tabs.
 #[test]
 fn an_entry_dropped_outside_opens_its_window_where_it_was_let_go() {
-    for style in [ChatStyle::Aurora, ChatStyle::Legacy] {
-        let mut h = Harness::new(style);
-        h.world.social.names.insert(JANE, "Jane".into());
-        h.world.social.names.insert(BOB, "Bob".into());
-        crate::ui::widgets::place_floater(&h.frames.ctx, "conversations", egui::pos2(500.0, 40.0), egui::vec2(700.0, 500.0));
-        h.settle();
-        let jane = h.conversation_rect(JANE);
-        let from = jane.center();
-        let to = egui::pos2(160.0, 300.0);
-        h.drag_conversation(from, to, Vec::new());
-        let ghost = h
-            .frames
-            .ctx
-            .memory(|m| m.area_rect(egui::Id::unique("conversation_drag_ghost")))
-            .expect("the ghost is drawn while held");
-        assert!(ghost.contains(to), "{style:?}: under the pointer");
-        // where the entry was taken
-        if style.workspace() {
-            assert!((ghost.min - (to - (from - jane.min))).length() < 1.0, "{style:?}: {ghost:?}");
-        }
-        h.frame(Harness::drop_at(to));
-        h.settle();
-        assert!(h.st.popped.contains(Some(JANE)), "{style:?}");
-        assert_eq!(
-            h.st.reorder.sessions(&h.world).iter().map(|(id, _)| *id).collect::<Vec<_>>(),
-            [JANE, BOB],
-            "{style:?}: the order is kept"
-        );
-        let window = h
-            .frames
-            .ctx
-            .memory(|m| m.area_rect(egui::Id::unique(super::super::popout::floater_id(Some(JANE)).as_str())))
-            .expect("its window is drawn");
-        assert!(
-            (window.min - ghost.min).length() < 2.0,
-            "{style:?}: the window at {:?}, the ghost was at {:?}",
-            window.min,
-            ghost.min
-        );
-        assert!(h.actions.is_empty(), "{style:?}: no network action");
+    let style = ChatStyle::Aurora;
+    let mut h = Harness::new(style);
+    h.world.social.names.insert(JANE, "Jane".into());
+    h.world.social.names.insert(BOB, "Bob".into());
+    crate::ui::widgets::place_floater(&h.frames.ctx, "conversations", egui::pos2(500.0, 40.0), egui::vec2(700.0, 500.0));
+    h.settle();
+    let jane = h.conversation_rect(JANE);
+    let from = jane.center();
+    let to = egui::pos2(160.0, 300.0);
+    h.drag_conversation(from, to, Vec::new());
+    let ghost = h
+        .frames
+        .ctx
+        .memory(|m| m.area_rect(egui::Id::unique("conversation_drag_ghost")))
+        .expect("the ghost is drawn while held");
+    assert!(ghost.contains(to), "{style:?}: under the pointer");
+    // where the entry was taken
+    if style.workspace() {
+        assert!((ghost.min - (to - (from - jane.min))).length() < 1.0, "{style:?}: {ghost:?}");
     }
+    h.frame(Harness::drop_at(to));
+    h.settle();
+    assert!(h.st.popped.contains(Some(JANE)), "{style:?}");
+    assert_eq!(
+        h.st.reorder.sessions(&h.world).iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+        [JANE, BOB],
+        "{style:?}: the order is kept"
+    );
+    let window = h
+        .frames
+        .ctx
+        .memory(|m| m.area_rect(egui::Id::unique(super::super::popout::floater_id(Some(JANE)).as_str())))
+        .expect("its window is drawn");
+    assert!(
+        (window.min - ghost.min).length() < 2.0,
+        "{style:?}: the window at {:?}, the ghost was at {:?}",
+        window.min,
+        ghost.min
+    );
+    assert!(h.actions.is_empty(), "{style:?}: no network action");
 }
 
 /// A drop in the window but off the list (the messages) changes nothing.
@@ -1009,42 +1007,41 @@ fn a_drop_in_the_window_off_the_list_does_nothing() {
 }
 
 /// A long name in the field's placeholder stays on one line and ends with
-/// "…", in the workspace's field and the Legacy style's (human report of
+/// "…", in the workspace's field and the window of tabs' (human report of
 /// 2026-11-15: "Write to Ødesså Drækåvik (OdessaDraekavik)" took two lines).
 #[test]
 fn a_long_name_in_the_placeholder_stays_on_one_line() {
     let name = "Ødesså Drækåvik Ødesså Drækåvik (OdessaDraekavik.Resident)";
-    for style in [ChatStyle::Aurora, ChatStyle::Legacy] {
-        let mut h = Harness::new(style);
-        crate::ui::widgets::place_floater(&h.frames.ctx, "conversations", egui::pos2(20.0, 20.0), egui::vec2(520.0, 420.0));
-        h.world.social.names.insert(JANE, name.into());
-        h.st.select_tab(Some(JANE));
-        let texts = h.settle();
-        let hint = if style.workspace() {
-            aurora_i18n::tr!("ui-chat-write-to", name = h.world.session_title(&JANE))
-        } else {
-            aurora_i18n::tr!("ui-chat-at", value0 = h.world.session_title(&JANE))
-        };
-        let long = painted(&texts, &hint);
-        assert!(long.cut && long.shown.ends_with('…'), "{style:?}: shown as {:?}", long.shown);
-        let long = long.rect;
-        // a short one is left whole, and the long one is as tall: one line
-        h.world.social.names.insert(JANE, "Jane".into());
-        let texts = h.settle();
-        let hint = if style.workspace() {
-            aurora_i18n::tr!("ui-chat-write-to", name = h.world.session_title(&JANE))
-        } else {
-            aurora_i18n::tr!("ui-chat-at", value0 = h.world.session_title(&JANE))
-        };
-        let short = painted(&texts, &hint);
-        assert!(!short.cut, "{style:?}");
-        assert!(
-            (long.height() - short.rect.height()).abs() < 0.5,
-            "{style:?}: {:?} vs {:?}",
-            long,
-            short.rect
-        );
-    }
+    let style = ChatStyle::Aurora;
+    let mut h = Harness::new(style);
+    crate::ui::widgets::place_floater(&h.frames.ctx, "conversations", egui::pos2(20.0, 20.0), egui::vec2(520.0, 420.0));
+    h.world.social.names.insert(JANE, name.into());
+    h.st.select_tab(Some(JANE));
+    let texts = h.settle();
+    let hint = if style.workspace() {
+        aurora_i18n::tr!("ui-chat-write-to", name = h.world.session_title(&JANE))
+    } else {
+        aurora_i18n::tr!("ui-chat-at", value0 = h.world.session_title(&JANE))
+    };
+    let long = painted(&texts, &hint);
+    assert!(long.cut && long.shown.ends_with('…'), "{style:?}: shown as {:?}", long.shown);
+    let long = long.rect;
+    // a short one is left whole, and the long one is as tall: one line
+    h.world.social.names.insert(JANE, "Jane".into());
+    let texts = h.settle();
+    let hint = if style.workspace() {
+        aurora_i18n::tr!("ui-chat-write-to", name = h.world.session_title(&JANE))
+    } else {
+        aurora_i18n::tr!("ui-chat-at", value0 = h.world.session_title(&JANE))
+    };
+    let short = painted(&texts, &hint);
+    assert!(!short.cut, "{style:?}");
+    assert!(
+        (long.height() - short.rect.height()).abs() < 0.5,
+        "{style:?}: {:?} vs {:?}",
+        long,
+        short.rect
+    );
 }
 
 /// While an entry is carried over its new place, the entries between slide
@@ -1120,47 +1117,46 @@ fn the_entries_make_way_and_the_dropped_one_glides_into_place() {
 /// island's button then shows and hides that window alone.
 #[test]
 fn the_nearby_chat_drags_out_and_its_button_shows_and_hides_it() {
-    for style in [ChatStyle::Aurora, ChatStyle::Legacy] {
-        let mut h = Harness::new(style);
-        crate::ui::widgets::place_floater(&h.frames.ctx, "conversations", egui::pos2(500.0, 40.0), egui::vec2(700.0, 500.0));
-        h.settle();
-        let local = if style.workspace() {
-            h.rect(entry_id(Pinned::Local))
-        } else {
-            let texts = h.settle();
-            painted(&texts, aurora_i18n::tr!("common-nearby-chat")).rect
-        };
-        let to = egui::pos2(160.0, 300.0);
-        h.drag_conversation(local.center(), to, Harness::drop_at(to));
-        h.settle();
-        assert!(h.st.nearby_apart(), "{style:?}");
-        assert!(h.st.nearby_window_shown(&h.frames.ctx), "{style:?}");
-        let ctx = h.frames.ctx.clone();
-        let in_sight = |h: &Harness| super::super::conversations_in_sight(&ctx, &h.st, false).contains(&None);
-        assert!(in_sight(&h), "{style:?}");
-        // put away: the window is not drawn, the nearby chat out of sight
-        h.st.toggle_nearby_window(&ctx);
-        h.settle();
-        assert!(!h.st.nearby_window_shown(&ctx) && h.st.nearby_apart(), "{style:?}");
-        assert!(!in_sight(&h), "{style:?}");
-        let window = egui::Id::unique(super::super::popout::floater_id(None).as_str());
-        let drawn = |h: &Harness| {
-            h.frames
-                .ctx
-                .memory(|m| m.areas().visible_last_frame(&egui::LayerId::new(egui::Order::Middle, window)))
-        };
-        assert!(!drawn(&h), "{style:?}");
-        // shown back
-        h.st.toggle_nearby_window(&ctx);
-        h.settle();
-        assert!(h.st.nearby_window_shown(&ctx) && drawn(&h), "{style:?}");
-        // the nearby chat cannot move among the conversations
-        assert_eq!(
-            h.st.reorder.sessions(&h.world).iter().map(|(id, _)| *id).collect::<Vec<_>>(),
-            [JANE, BOB],
-            "{style:?}"
-        );
-    }
+    let style = ChatStyle::Aurora;
+    let mut h = Harness::new(style);
+    crate::ui::widgets::place_floater(&h.frames.ctx, "conversations", egui::pos2(500.0, 40.0), egui::vec2(700.0, 500.0));
+    h.settle();
+    let local = if style.workspace() {
+        h.rect(entry_id(Pinned::Local))
+    } else {
+        let texts = h.settle();
+        painted(&texts, aurora_i18n::tr!("common-nearby-chat")).rect
+    };
+    let to = egui::pos2(160.0, 300.0);
+    h.drag_conversation(local.center(), to, Harness::drop_at(to));
+    h.settle();
+    assert!(h.st.nearby_apart(), "{style:?}");
+    assert!(h.st.nearby_window_shown(&h.frames.ctx), "{style:?}");
+    let ctx = h.frames.ctx.clone();
+    let in_sight = |h: &Harness| super::super::conversations_in_sight(&ctx, &h.st, false).contains(&None);
+    assert!(in_sight(&h), "{style:?}");
+    // put away: the window is not drawn, the nearby chat out of sight
+    h.st.toggle_nearby_window(&ctx);
+    h.settle();
+    assert!(!h.st.nearby_window_shown(&ctx) && h.st.nearby_apart(), "{style:?}");
+    assert!(!in_sight(&h), "{style:?}");
+    let window = egui::Id::unique(super::super::popout::floater_id(None).as_str());
+    let drawn = |h: &Harness| {
+        h.frames
+            .ctx
+            .memory(|m| m.areas().visible_last_frame(&egui::LayerId::new(egui::Order::Middle, window)))
+    };
+    assert!(!drawn(&h), "{style:?}");
+    // shown back
+    h.st.toggle_nearby_window(&ctx);
+    h.settle();
+    assert!(h.st.nearby_window_shown(&ctx) && drawn(&h), "{style:?}");
+    // the nearby chat cannot move among the conversations
+    assert_eq!(
+        h.st.reorder.sessions(&h.world).iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+        [JANE, BOB],
+        "{style:?}"
+    );
 }
 
 #[test]
@@ -1216,18 +1212,17 @@ fn an_entry_says_who_types() {
 /// says their name again once they stop.
 #[test]
 fn a_tab_says_who_types() {
-    for style in [ChatStyle::Bubbles, ChatStyle::Legacy] {
-        let mut h = Harness::new(style);
-        let name = h.world.session_title(&BOB);
-        let typing = super::super::typing::text(&[h.world.social.display_name_of(&BOB)]).expect("one name");
-        h.world.social.set_typing(BOB, true);
-        let texts = h.settle();
-        assert!(texts.iter().any(|t| t.source == typing), "{style:?}: Bob's tab says he types");
-        h.world.social.set_typing(BOB, false);
-        let texts = h.settle();
-        assert!(texts.iter().all(|t| t.source != typing), "{style:?}");
-        assert!(texts.iter().any(|t| t.source == name), "{style:?}: Bob's tab names him again");
-    }
+    let style = ChatStyle::Bubbles;
+    let mut h = Harness::new(style);
+    let name = h.world.session_title(&BOB);
+    let typing = super::super::typing::text(&[h.world.social.display_name_of(&BOB)]).expect("one name");
+    h.world.social.set_typing(BOB, true);
+    let texts = h.settle();
+    assert!(texts.iter().any(|t| t.source == typing), "{style:?}: Bob's tab says he types");
+    h.world.social.set_typing(BOB, false);
+    let texts = h.settle();
+    assert!(texts.iter().all(|t| t.source != typing), "{style:?}");
+    assert!(texts.iter().any(|t| t.source == name), "{style:?}: Bob's tab names him again");
 }
 
 /// The head of a resident's conversation offers them a teleport, and its ×
@@ -1235,7 +1230,7 @@ fn a_tab_says_who_types() {
 /// The nearby chat has no ×.
 #[test]
 fn the_head_offers_a_teleport_and_closes_the_conversation() {
-    for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles, ChatStyle::Legacy] {
+    for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles] {
         let mut h = Harness::new(style);
         crate::ui::widgets::place_floater(&h.frames.ctx, "conversations", egui::pos2(100.0, 60.0), egui::vec2(800.0, 560.0));
         h.settle();
@@ -1277,7 +1272,7 @@ fn the_head_offers_a_teleport_and_closes_the_conversation() {
 #[test]
 fn the_window_keeps_its_size_through_tabs_and_long_messages() {
     const NEW: Uuid = Uuid::from_u128(0xD);
-    let styles = [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles, ChatStyle::Legacy];
+    let styles = [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles];
     let cases = styles.into_iter().flat_map(|s| {
         [1.0f32, 1.25, 1.5].into_iter().flat_map(move |z| {
             [egui::vec2(700.0, 440.0), egui::vec2(523.3, 301.7)]
@@ -1366,7 +1361,7 @@ fn the_members_panel_lists_a_conference() {
     assert!(texts.iter().all(|t| !t.source.starts_with(&moderators)), "closed");
 }
 
-/// The style chosen in Preferences › Aurora switches the window at once,
+/// The style chosen in Preferences › Chat switches the window at once,
 /// over a demo scenario's style too (the human's report of 2026-10-15:
 /// the choice did nothing while `AURORA_DEMO_CONV=aurora` held its own).
 #[test]
@@ -1377,13 +1372,7 @@ fn the_style_of_the_preferences_switches_the_window_live() {
     h.st.set_style(ChatStyle::Aurora);
     h.settle();
     assert!(workspace_shown(&h));
-    for style in [
-        ChatStyle::Bubbles,
-        ChatStyle::Legacy,
-        ChatStyle::Compact,
-        ChatStyle::Aurora,
-        ChatStyle::Legacy,
-    ] {
+    for style in [ChatStyle::Bubbles, ChatStyle::Compact, ChatStyle::Aurora] {
         h.st.set_style(style);
         h.settle();
         assert_eq!(workspace_shown(&h), style.workspace(), "{style:?}");
@@ -1405,13 +1394,7 @@ fn link_previews_survive_style_switches_and_detached_conversations() {
             h.st.popped.pop_out(Some(JANE), false, false, false);
             h.open = false;
         }
-        for style in [
-            ChatStyle::Aurora,
-            ChatStyle::Compact,
-            ChatStyle::Bubbles,
-            ChatStyle::Legacy,
-            ChatStyle::Aurora,
-        ] {
+        for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles, ChatStyle::Aurora] {
             h.st.set_style(style);
             let texts = h.settle();
             assert!(
@@ -1425,7 +1408,7 @@ fn link_previews_survive_style_switches_and_detached_conversations() {
                 "{style:?}, popped={popped}: the ready GIF replaces its raw link in the thread (#933); the sidebar keeps its message summary"
             );
         }
-        h.st.set_style(ChatStyle::Legacy);
+        h.st.set_style(ChatStyle::Bubbles);
         h.world
             .conversation_line(JANE, line("Jane", JANE, ChatKind::Im, "https://example.com/picture.png"));
         let texts = h.settle();
@@ -1441,7 +1424,7 @@ fn link_previews_survive_style_switches_and_detached_conversations() {
 #[test]
 fn legacy_link_previews_respect_privacy_and_transcript_history() {
     for (origin, enabled) in [(Origin::Live, false), (Origin::Log, true), (Origin::ServerLog, true)] {
-        let mut h = Harness::new(ChatStyle::Legacy);
+        let mut h = Harness::new(ChatStyle::Bubbles);
         h.st.selected = Some(JANE);
         h.st.previews.demo = true;
         h.st.previews.settings.ims = enabled;
@@ -1742,7 +1725,7 @@ fn the_least_height_grows_only_during_a_call() {
 }
 
 /// The column's least height is taken by the window each frame: once the
-/// column is no longer drawn (the Legacy style here), nothing it measured
+/// column is no longer drawn (the Bubbles style here), nothing it measured
 /// keeps the window tall.
 #[test]
 fn a_column_not_drawn_leaves_no_least_height() {
@@ -1752,7 +1735,7 @@ fn a_column_not_drawn_leaves_no_least_height() {
     h.st.open(BOB);
     resize(&mut h, 700.0);
     assert!(h.st.column_short.is_some(), "measured during the call");
-    h.st.style = ChatStyle::Legacy;
+    h.st.style = ChatStyle::Bubbles;
     h.settle();
     assert!(h.st.column_short.is_none(), "taken, and not measured again");
 }
@@ -2015,10 +1998,9 @@ fn contacts_navigation(style: ChatStyle, width: f32) -> Harness {
 }
 
 #[test]
-fn contacts_workspace_search_stays_available_with_old_settings() {
+fn contacts_workspace_search_filters_the_friends() {
     for style in [ChatStyle::Aurora, ChatStyle::Compact] {
         let mut h = contacts_navigation(style, 700.0);
-        h.contacts_settings.show_search = false;
         h.people.filter = "Friend 03".into();
         let texts = h.settle();
         assert!(texts.iter().any(|t| t.source == "Friend 03"));
@@ -2486,9 +2468,9 @@ fn pane_pill(texts: &[crate::ui::widgets::elide_tests::Text], label: &str) -> eg
         .center()
 }
 
-/// The Contacts tab's Groups pill in Aurora's look of People: our groups'
+/// The Contacts tab's Groups pill: our groups'
 /// rows instead of the friends', and back to the friends with the other
-/// pill (the Legacy look's Contacts › Groups tab).
+/// pill.
 #[test]
 fn the_contacts_tab_shows_our_groups_under_its_pill() {
     let mut h = Harness::new(ChatStyle::Aurora);
@@ -2851,43 +2833,42 @@ fn the_fixed_edges_stay_while_one_is_dragged_fast() {
         ),
     ];
     for (name, grab_of, dir, moves) in cases {
-        for style in [ChatStyle::Aurora, ChatStyle::Legacy] {
-            let mut h = Harness::new(style);
-            h.st.selected = Some(JANE);
-            crate::ui::widgets::place_floater(&h.frames.ctx, "conversations", egui::pos2(200.0, 150.0), egui::vec2(800.0, 560.0));
-            h.settle();
-            let window = |h: &Harness| {
-                h.frames
-                    .ctx
-                    .memory(|m| m.area_rect(egui::Id::unique("conversations")))
-                    .expect("the window")
-            };
-            let start = window(&h);
-            let grab = grab_of(start);
-            let button = |pos, pressed| egui::Event::PointerButton {
-                pos,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: Default::default(),
-            };
-            h.frame(vec![egui::Event::PointerMoved(grab)]);
-            h.frame(vec![button(grab, true)]);
-            let mut rects = Vec::new();
-            // quick flicks: 150 points a frame, in past the minimum and out
-            for d in [150.0, 300.0, 450.0, 600.0, 450.0, 150.0, -100.0, 200.0, 500.0, 0.0, 600.0, 0.0] {
-                h.frame(vec![egui::Event::PointerMoved(grab + dir * d)]);
-                rects.push(window(&h));
-            }
-            h.frame(vec![button(grab, false)]);
-            let sides = |r: egui::Rect| [r.left(), r.right(), r.top(), r.bottom()];
-            let fixed = sides(start);
-            for (k, r) in rects.iter().enumerate() {
-                for (s, (&now, &was)) in sides(*r).iter().zip(fixed.iter()).enumerate() {
-                    assert!(
-                        moves[s] || (now - was).abs() < 0.5,
-                        "{name} {style:?}, frame {k}: side {s} moved from {was} to {now} ({rects:?})"
-                    );
-                }
+        let style = ChatStyle::Aurora;
+        let mut h = Harness::new(style);
+        h.st.selected = Some(JANE);
+        crate::ui::widgets::place_floater(&h.frames.ctx, "conversations", egui::pos2(200.0, 150.0), egui::vec2(800.0, 560.0));
+        h.settle();
+        let window = |h: &Harness| {
+            h.frames
+                .ctx
+                .memory(|m| m.area_rect(egui::Id::unique("conversations")))
+                .expect("the window")
+        };
+        let start = window(&h);
+        let grab = grab_of(start);
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        h.frame(vec![egui::Event::PointerMoved(grab)]);
+        h.frame(vec![button(grab, true)]);
+        let mut rects = Vec::new();
+        // quick flicks: 150 points a frame, in past the minimum and out
+        for d in [150.0, 300.0, 450.0, 600.0, 450.0, 150.0, -100.0, 200.0, 500.0, 0.0, 600.0, 0.0] {
+            h.frame(vec![egui::Event::PointerMoved(grab + dir * d)]);
+            rects.push(window(&h));
+        }
+        h.frame(vec![button(grab, false)]);
+        let sides = |r: egui::Rect| [r.left(), r.right(), r.top(), r.bottom()];
+        let fixed = sides(start);
+        for (k, r) in rects.iter().enumerate() {
+            for (s, (&now, &was)) in sides(*r).iter().zip(fixed.iter()).enumerate() {
+                assert!(
+                    moves[s] || (now - was).abs() < 0.5,
+                    "{name} {style:?}, frame {k}: side {s} moved from {was} to {now} ({rects:?})"
+                );
             }
         }
     }
@@ -2896,13 +2877,11 @@ fn the_fixed_edges_stay_while_one_is_dragged_fast() {
 /// The window's height dragged, slowly and quickly, by its bottom edge
 /// then by its top edge, in a short conversation and in one longer than the
 /// window: the messages keep their place against the field (bottom edge:
-/// they slide with it) and on the screen (top edge), on every frame; the
-/// Legacy style's short conversation, standing at the top, against the
-/// window's top (the human's report of 2026-10-16: the lines "hop" while
+/// they slide with it) and on the screen (top edge), on every frame (the human's report of 2026-10-16: the lines "hop" while
 /// the window moves).
 #[test]
 fn the_messages_stay_put_while_the_height_is_dragged() {
-    for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Legacy] {
+    for style in [ChatStyle::Aurora, ChatStyle::Compact] {
         for long in [false, true] {
             let mut h = Harness::new(style);
             if long {
@@ -2950,16 +2929,8 @@ fn the_messages_stay_put_while_the_height_is_dragged() {
                     let texts = h.frame(vec![egui::Event::PointerMoved(at)]);
                     let row = last_text(&texts, last);
                     let w = window(&h);
-                    // against the window's bottom (the field), or on the screen;
-                    // a short conversation of the Legacy style stands at the
-                    // top: against the window's top
-                    seen.push(if !long && style == ChatStyle::Legacy {
-                        row.top() - w.top()
-                    } else if top {
-                        row.top()
-                    } else {
-                        row.top() - w.bottom()
-                    });
+                    // against the window's bottom (the field), or on the screen
+                    seen.push(if top { row.top() } else { row.top() - w.bottom() });
                 }
                 h.frame(vec![button(at, false)]);
                 h.settle();
@@ -3157,28 +3128,27 @@ fn the_nearby_chat_menu_holds_its_transcript() {
 /// The tabs of the Bubbles and Lines styles open the same menu.
 #[test]
 fn the_tabs_of_the_other_styles_open_the_menu() {
-    for style in [ChatStyle::Bubbles, ChatStyle::Legacy] {
-        let mut h = Harness::new(style);
-        let texts = h.settle();
-        let name = h.world.session_title(&JANE);
-        // the tab: the leftmost text with the conversation's name
-        let tab = texts
-            .iter()
-            .filter(|t| t.source == name)
-            .min_by(|a, b| a.rect.left().total_cmp(&b.rect.left()))
-            .expect("the tab is drawn")
-            .rect;
-        let texts = h.right_click(tab.center());
-        let close = aurora_i18n::tr!("ui-chat-close-conversation");
-        assert!(shown(&texts, close), "{style:?}");
-        assert!(shown(&texts, aurora_i18n::tr!("ui-chat-close-all-ims")), "{style:?}");
-        assert!(shown(&texts, aurora_i18n::tr!("common-view-profile")), "{style:?}");
-        h.click(last(&texts, close).center());
-        assert!(
-            h.actions.iter().any(|a| matches!(a, ConvAction::Close(id) if *id == JANE)),
-            "{style:?}"
-        );
-    }
+    let style = ChatStyle::Bubbles;
+    let mut h = Harness::new(style);
+    let texts = h.settle();
+    let name = h.world.session_title(&JANE);
+    // the tab: the leftmost text with the conversation's name
+    let tab = texts
+        .iter()
+        .filter(|t| t.source == name)
+        .min_by(|a, b| a.rect.left().total_cmp(&b.rect.left()))
+        .expect("the tab is drawn")
+        .rect;
+    let texts = h.right_click(tab.center());
+    let close = aurora_i18n::tr!("ui-chat-close-conversation");
+    assert!(shown(&texts, close), "{style:?}");
+    assert!(shown(&texts, aurora_i18n::tr!("ui-chat-close-all-ims")), "{style:?}");
+    assert!(shown(&texts, aurora_i18n::tr!("common-view-profile")), "{style:?}");
+    h.click(last(&texts, close).center());
+    assert!(
+        h.actions.iter().any(|a| matches!(a, ConvAction::Close(id) if *id == JANE)),
+        "{style:?}"
+    );
 }
 
 /// Compare the whole painted text with the button disabled: any unwanted
@@ -3220,7 +3190,7 @@ fn the_latest_button_brings_the_end_back() {
     crate::ui::chat::view::measure_rows_per_frame(Some(usize::MAX));
     let two = aurora_i18n::tr!("ui-chat-latest-new", count = 2usize);
     let count = |texts: &[crate::ui::widgets::elide_tests::Text], s: &str| texts.iter().filter(|t| t.source == s).count();
-    for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles, ChatStyle::Legacy] {
+    for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles] {
         for detached in [false, true] {
             let mut h = Harness::new(style);
             for k in 0..60 {
@@ -3281,41 +3251,40 @@ fn sending_our_own_line_returns_to_the_end() {
     crate::ui::chat::view::measure_rows_per_frame(Some(usize::MAX));
     let one = aurora_i18n::tr!("ui-chat-latest-new", count = 1usize);
     let has = |texts: &[crate::ui::widgets::elide_tests::Text], s: &str| texts.iter().any(|t| t.source == s);
-    for style in [ChatStyle::Aurora, ChatStyle::Legacy] {
-        let mut h = Harness::new(style);
-        for k in 0..60 {
-            h.world
-                .conversation_line(JANE, line("Jane", JANE, ChatKind::Im, &format!("old {k}")));
-        }
-        h.st.selected = Some(JANE);
-        h.settle();
-        h.st.views.get_mut(&Some(JANE)).expect("the conversation was drawn").scroll_to(0);
-        h.settle();
-        assert!(h.st.views[&Some(JANE)].below() > 300.0, "{style:?}: scrolled up");
-
-        h.world.conversation_line(JANE, line("Jane", JANE, ChatKind::Im, "from Jane"));
-        let texts = h.settle();
-        assert!(h.st.views[&Some(JANE)].below() > 300.0, "{style:?}: someone else's line stays up");
-        assert!(texts.iter().any(|t| t.source == one), "{style:?}: the new button");
-
-        let mut logged = line("You", h.world.agent_id, ChatKind::OWN, "from the log");
-        logged.origin = Origin::Log;
-        h.world.conversation_line(JANE, logged);
-        h.settle();
-        assert!(h.st.views[&Some(JANE)].below() > 300.0, "{style:?}: a logged line stays up");
-
+    let style = ChatStyle::Aurora;
+    let mut h = Harness::new(style);
+    for k in 0..60 {
         h.world
-            .conversation_line(JANE, line("You", h.world.agent_id, ChatKind::OWN, "our line"));
-        let texts = h.settle();
-        assert!(
-            h.st.views[&Some(JANE)].below() < 1.0,
-            "{style:?}: our line follows the end, below {}",
-            h.st.views[&Some(JANE)].below()
-        );
-        assert!(has(&texts, "our line"), "{style:?}: our line is in sight");
-        // The count fades out. Once it is gone, nothing of the button remains.
-        assert_no_latest_button(&mut h);
+            .conversation_line(JANE, line("Jane", JANE, ChatKind::Im, &format!("old {k}")));
     }
+    h.st.selected = Some(JANE);
+    h.settle();
+    h.st.views.get_mut(&Some(JANE)).expect("the conversation was drawn").scroll_to(0);
+    h.settle();
+    assert!(h.st.views[&Some(JANE)].below() > 300.0, "{style:?}: scrolled up");
+
+    h.world.conversation_line(JANE, line("Jane", JANE, ChatKind::Im, "from Jane"));
+    let texts = h.settle();
+    assert!(h.st.views[&Some(JANE)].below() > 300.0, "{style:?}: someone else's line stays up");
+    assert!(texts.iter().any(|t| t.source == one), "{style:?}: the new button");
+
+    let mut logged = line("You", h.world.agent_id, ChatKind::OWN, "from the log");
+    logged.origin = Origin::Log;
+    h.world.conversation_line(JANE, logged);
+    h.settle();
+    assert!(h.st.views[&Some(JANE)].below() > 300.0, "{style:?}: a logged line stays up");
+
+    h.world
+        .conversation_line(JANE, line("You", h.world.agent_id, ChatKind::OWN, "our line"));
+    let texts = h.settle();
+    assert!(
+        h.st.views[&Some(JANE)].below() < 1.0,
+        "{style:?}: our line follows the end, below {}",
+        h.st.views[&Some(JANE)].below()
+    );
+    assert!(has(&texts, "our line"), "{style:?}: our line is in sight");
+    // The count fades out. Once it is gone, nothing of the button remains.
+    assert_no_latest_button(&mut h);
     crate::ui::chat::view::measure_rows_per_frame(None);
 }
 
@@ -3388,27 +3357,26 @@ fn the_box_grows_to_thirty_rows_and_the_messages_keep_their_end() {
 fn the_latest_button_can_be_turned_off() {
     let two = aurora_i18n::tr!("ui-chat-latest-new", count = 2usize);
     let has = |texts: &[crate::ui::widgets::elide_tests::Text], s: &str| texts.iter().any(|t| t.source == s);
-    for style in [ChatStyle::Aurora, ChatStyle::Legacy] {
-        let mut h = Harness::new(style);
-        h.st.hide_latest = true;
-        for k in 0..60 {
-            h.world
-                .conversation_line(JANE, line("Jane", JANE, ChatKind::Im, &format!("old {k}")));
-        }
-        h.st.selected = Some(JANE);
-        h.settle();
-        h.st.demo_scroll = Some(JANE);
-        h.settle();
-        h.settle();
-        assert!(h.st.demo_scrolled, "{style:?}");
-        let texts = (0..12).map(|_| h.frame(Vec::new())).last().unwrap_or_default();
-        assert!(has(&texts, "old 0"), "{style:?}: at the top");
-        h.world.conversation_line(JANE, line("Jane", JANE, ChatKind::Im, "new 1"));
-        h.world.conversation_line(JANE, line("Jane", JANE, ChatKind::Im, "new 2"));
-        let texts = (0..12).map(|_| h.frame(Vec::new())).last().unwrap_or_default();
-        assert!(!has(&texts, &two), "{style:?}: no count either");
-        assert!(has(&texts, "old 0"), "{style:?}: the reader stays at the top");
+    let style = ChatStyle::Aurora;
+    let mut h = Harness::new(style);
+    h.st.hide_latest = true;
+    for k in 0..60 {
+        h.world
+            .conversation_line(JANE, line("Jane", JANE, ChatKind::Im, &format!("old {k}")));
     }
+    h.st.selected = Some(JANE);
+    h.settle();
+    h.st.demo_scroll = Some(JANE);
+    h.settle();
+    h.settle();
+    assert!(h.st.demo_scrolled, "{style:?}");
+    let texts = (0..12).map(|_| h.frame(Vec::new())).last().unwrap_or_default();
+    assert!(has(&texts, "old 0"), "{style:?}: at the top");
+    h.world.conversation_line(JANE, line("Jane", JANE, ChatKind::Im, "new 1"));
+    h.world.conversation_line(JANE, line("Jane", JANE, ChatKind::Im, "new 2"));
+    let texts = (0..12).map(|_| h.frame(Vec::new())).last().unwrap_or_default();
+    assert!(!has(&texts, &two), "{style:?}: no count either");
+    assert!(has(&texts, "old 0"), "{style:?}: the reader stays at the top");
 }
 
 /// The column's entries say the last line with its links by their labels,
@@ -3455,7 +3423,7 @@ fn the_column_previews_show_link_labels() {
 /// keyboard follows the conference to the server's session id.
 #[test]
 fn a_conference_made_from_a_p2p_chat_takes_the_keyboard() {
-    for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles, ChatStyle::Legacy] {
+    for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles] {
         let mut h = Harness::new(style);
         h.st.selected = Some(JANE);
         h.st.conv_focus_request = true;
@@ -3627,7 +3595,7 @@ fn enter_returns_to_the_last_editor_after_a_conference_ack_with_the_keyboard_in_
 /// → setFocus).
 #[test]
 fn a_conversation_the_user_starts_takes_the_keyboard() {
-    for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles, ChatStyle::Legacy] {
+    for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles] {
         let mut h = Harness::new(style);
         h.world.start_text_conference(vec![BOB]);
         h.settle();
@@ -3644,7 +3612,7 @@ fn a_conversation_the_user_starts_takes_the_keyboard() {
 /// leaves the caret where it was.
 #[test]
 fn an_outgoing_call_does_not_take_the_keyboard_when_it_opens_the_window() {
-    for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles, ChatStyle::Legacy] {
+    for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles] {
         let mut h = Harness::new(style);
         h.open = false;
         // the call starts while the Conversations window is closed
@@ -3669,48 +3637,47 @@ fn an_outgoing_call_does_not_take_the_keyboard_when_it_opens_the_window() {
 }
 
 /// An emoji chosen in the picker takes the caret after it: what is typed
-/// next follows the emoji, in Aurora's box as in the Legacy style's field.
+/// next follows the emoji.
 /// It went to the end of the draft with the caret left where it was, so the
 /// next characters came before it.
 #[test]
 fn an_emoji_of_the_picker_takes_the_caret_after_it() {
-    for style in [ChatStyle::Aurora, ChatStyle::Legacy] {
-        let mut h = Harness::new(style);
-        h.st.selected = Some(JANE);
-        h.st.conv_focus_request = true;
-        h.settle();
-        h.frame(vec![egui::Event::Text("hello".into())]);
-        h.settle();
-        assert_eq!(h.st.draft_mut(Some(JANE)).as_str(), "hello", "{style:?}: typed in the field");
-        h.st.emoji_open = true;
-        h.settle();
-        let picker = h
-            .frames
-            .ctx
-            .memory(|m| m.area_rect(egui::Id::unique(("emoji_picker", Some(JANE)))))
-            .unwrap_or_else(|| panic!("{style:?}: the picker is shown"));
-        // down the picker's first column, to the first emoji met (the
-        // search and the categories write nothing)
-        let mut y = picker.top() + 10.0;
-        while h.st.draft_mut(Some(JANE)).as_str() == "hello" && y < picker.bottom() {
-            h.click(egui::pos2(picker.left() + 21.0, y));
-            y += 12.0;
-        }
-        let picked = h.st.draft_mut(Some(JANE)).clone();
-        assert!(
-            picked.starts_with("hello") && picked.len() > "hello".len(),
-            "{style:?}: an emoji of the picker is written: {picked:?} in {picker:?}"
-        );
-        assert!(!h.st.emoji_open, "{style:?}: the pick closes the picker");
-        h.settle();
-        h.frame(vec![egui::Event::Text("!".into())]);
-        h.settle();
-        assert_eq!(
-            h.st.draft_mut(Some(JANE)).as_str(),
-            format!("{picked}!"),
-            "{style:?}: what is typed next follows the emoji"
-        );
+    let style = ChatStyle::Aurora;
+    let mut h = Harness::new(style);
+    h.st.selected = Some(JANE);
+    h.st.conv_focus_request = true;
+    h.settle();
+    h.frame(vec![egui::Event::Text("hello".into())]);
+    h.settle();
+    assert_eq!(h.st.draft_mut(Some(JANE)).as_str(), "hello", "{style:?}: typed in the field");
+    h.st.emoji_open = true;
+    h.settle();
+    let picker = h
+        .frames
+        .ctx
+        .memory(|m| m.area_rect(egui::Id::unique(("emoji_picker", Some(JANE)))))
+        .unwrap_or_else(|| panic!("{style:?}: the picker is shown"));
+    // down the picker's first column, to the first emoji met (the
+    // search and the categories write nothing)
+    let mut y = picker.top() + 10.0;
+    while h.st.draft_mut(Some(JANE)).as_str() == "hello" && y < picker.bottom() {
+        h.click(egui::pos2(picker.left() + 21.0, y));
+        y += 12.0;
     }
+    let picked = h.st.draft_mut(Some(JANE)).clone();
+    assert!(
+        picked.starts_with("hello") && picked.len() > "hello".len(),
+        "{style:?}: an emoji of the picker is written: {picked:?} in {picker:?}"
+    );
+    assert!(!h.st.emoji_open, "{style:?}: the pick closes the picker");
+    h.settle();
+    h.frame(vec![egui::Event::Text("!".into())]);
+    h.settle();
+    assert_eq!(
+        h.st.draft_mut(Some(JANE)).as_str(),
+        format!("{picked}!"),
+        "{style:?}: what is typed next follows the emoji"
+    );
 }
 
 /// A teleport as the network tells it: the region left, then its arrival,
@@ -3784,7 +3751,7 @@ fn at_the_end(style: ChatStyle, who: Option<Uuid>, detached: bool) -> Harness {
 /// end through it, docked or in its own window, in every style (#4197).
 #[test]
 fn the_nearby_chat_follows_its_end_through_a_teleport() {
-    for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles, ChatStyle::Legacy] {
+    for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles] {
         for detached in [false, true] {
             let mut h = at_the_end(style, None, detached);
             teleport(&mut h.world, 2 << 40);
@@ -3815,7 +3782,7 @@ fn the_nearby_chat_follows_its_end_through_a_teleport() {
 /// stays there; one scrolled up keeps what it shows where it is (#4197).
 #[test]
 fn a_conversation_that_loses_room_as_a_line_comes_keeps_its_place() {
-    for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles, ChatStyle::Legacy] {
+    for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles] {
         for detached in [false, true] {
             for typing in [false, true] {
                 for up in [false, true] {

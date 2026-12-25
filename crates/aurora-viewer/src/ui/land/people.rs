@@ -21,8 +21,7 @@
 //! nearby as chips), rows with
 //! a round picture, the name and user name, how long the entry lasts and ×. The lists go out at once
 //! as the panels send them (`Land::send_lists`), with an Undo of a few
-//! seconds; the CSV export / import of FS:PP and LLFloaterBanDuration are
-//! the classic window's. The object owners of LLPanelLandObjects
+//! seconds. The object owners of LLPanelLandObjects
 //! (`owners_card`) are drawn in Manage › Objects.
 
 use super::aurora::{Pictures, Size, semibold};

@@ -1,6 +1,4 @@
-//! Drag to reorder a list of rows (of one height, or each its own: the
-//! photo filters' cards open to their settings): the row pressed and
-//! dragged is carried under the pointer as a lifted card, the others slide
+//! Drag to reorder a list of rows: the row pressed and dragged is carried under the pointer as a lifted card, the others slide
 //! out of its way, and once released it waits where it was let go until
 //! the caller's new order shows, then glides into place. Shared by the
 //! lists the user arranges by hand (Favorite wearables; the contact sets'
@@ -82,11 +80,6 @@ pub struct Layout {
     /// The row held (carried, or dropped and waiting) and the place it
     /// takes: (from, to).
     pub held: Option<(usize, usize)>,
-    /// The row carried is out of its list, under the pointer (`free`
-    /// only): it touches what lies past the list's end (the list scrolled
-    /// to that end), or the pointer is past the band that scrolls it. A
-    /// drop then does not move it, but may take it out.
-    pub out: bool,
 }
 
 impl Layout {
@@ -110,12 +103,6 @@ pub fn insert_slot(y: f32, top0: f32, pitch: f32, n: usize) -> usize {
         return n;
     }
     (((y - top0) / pitch).round().max(0.0) as usize).min(n)
-}
-
-/// Whether the pointer `at` has left the visible list `clip` (above or
-/// below it, past the band that scrolls it).
-fn out_of(clip: Rect, at: egui::Pos2) -> bool {
-    at.y < clip.top() - SCROLL_EDGE || at.y > clip.bottom() + SCROLL_EDGE
 }
 
 /// The place row `i` takes while the row at `from` is held over place `to`:
@@ -177,37 +164,10 @@ pub fn target_place(card_top: f32, heights: &[f32], spacing: f32, from: usize) -
 }
 
 /// One frame of the list `keys`, whose rows were allocated as `rows` (same
-/// order, one height, evenly spaced). `enabled` false lets no row be picked
-/// up (and drops one carried); `gap` opens room of one row before that row,
-/// for something carried from elsewhere.
+/// order, evenly spaced). `enabled` false lets no row be picked up (and drops
+/// one carried); `gap` opens room of one row before that row, for something
+/// carried from elsewhere.
 pub fn update<K>(ui: &egui::Ui, id: egui::Id, keys: &[K], rows: &[egui::Response], enabled: bool, gap: Option<usize>) -> Layout
-where
-    K: Clone + Eq + Hash + Send + Sync + 'static,
-{
-    let pitch = match rows {
-        [a, b, ..] => b.rect.top() - a.rect.top(),
-        [a] => a.rect.height(),
-        [] => 0.0,
-    };
-    update_sized(ui, id, keys, rows, enabled, gap.map(|g| (g, pitch)), false)
-}
-
-/// `update` for rows that may each have their own height (laid out one
-/// under the other, the space between the first two kept between all);
-/// `gap` opens that much room (points, its spacing included) before that
-/// row. `free`: a card carried out of the visible list follows the pointer
-/// there (to be dropped somewhere else),
-/// the other rows back in their places, instead of staying in the list
-/// while it scrolls under it.
-pub fn update_sized<K>(
-    ui: &egui::Ui,
-    id: egui::Id,
-    keys: &[K],
-    rows: &[egui::Response],
-    enabled: bool,
-    gap: Option<(usize, f32)>,
-    free: bool,
-) -> Layout
 where
     K: Clone + Eq + Hash + Send + Sync + 'static,
 {
@@ -267,31 +227,10 @@ where
         }
     }
     let clip = ui.clip_rect();
-    // a free card leaves its list as soon as it touches what lies past
-    // the list's end, once the list is scrolled as far as it goes that way
-    // (until then, the band at its edge scrolls the list under the card);
-    // or when the pointer goes past that band
-    let out = free
-        && match (&st.carry, pointer) {
-            (Some(carry), Some(at)) => {
-                let top = at.y - carry.grab;
-                let bottom = top + heights[carry.from];
-                // (the list's own ends: its room may reach past its rows)
-                let (start, end) = (rows[0].rect.top(), rows[n - 1].rect.bottom());
-                let at_top = start >= clip.top() - 0.5;
-                let at_end = end <= clip.bottom() + 0.5;
-                out_of(clip, at) || (at_end && bottom > end + 1.0) || (at_top && top < start - 1.0)
-            }
-            _ => false,
-        };
     // the row held (carried, or dropped and waiting): where it stood, the
     // top of its card, the place it takes
     let held: Option<(usize, f32, usize)> = match (&st.carry, &st.dropped) {
         (Some(carry), _) => pointer.map(|at| {
-            if out {
-                // out of the list: under the pointer, its place kept
-                return (carry.from, at.y - carry.grab - top0, carry.from);
-            }
             // kept inside the visible list, which scrolls under it instead
             let height = heights[carry.from];
             let top = (at.y - carry.grab).clamp(clip.top(), (clip.bottom() - height).max(clip.top())) - top0;
@@ -301,7 +240,6 @@ where
         _ => None,
     };
     layout.held = held.map(|(from, _, to)| (from, to));
-    layout.out = out;
     let ease = 1.0 - (-dt * EASE).exp();
     let mut moving = false;
     // where the rows stand: making way for the one held, or for a gap
@@ -309,7 +247,8 @@ where
         Some((from, _, to)) => tops_in(&moved_order(n, from, to), &heights, spacing),
         None => {
             let mut tops = tops_in(&(0..n).collect::<Vec<_>>(), &heights, spacing);
-            if let Some((g, room)) = gap {
+            if let Some(g) = gap {
+                let room = heights[0] + spacing;
                 tops.iter_mut().skip(g).for_each(|t| *t += room);
             }
             tops
@@ -353,7 +292,6 @@ where
     // near the top or bottom of the visible list, it scrolls under the card
     if st.carry.is_some()
         && let Some(at) = pointer
-        && !out
     {
         let push = if at.y < clip.top() + SCROLL_EDGE {
             (clip.top() + SCROLL_EDGE - at.y) / SCROLL_EDGE

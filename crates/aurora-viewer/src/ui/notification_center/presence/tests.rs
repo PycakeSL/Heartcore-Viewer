@@ -150,7 +150,7 @@ fn the_place_is_saved_and_defaults_to_the_top_right() {
 }
 
 /// The top bar's state the geometry test draws the bars with.
-fn status(classic: bool) -> StatusInfo<'static> {
+fn status() -> StatusInfo<'static> {
     StatusInfo {
         location_hidden: false,
         show_rlva_button: true,
@@ -169,14 +169,12 @@ fn status(classic: bool) -> StatusInfo<'static> {
         fg_rates: None,
         flying: false,
         seated: false,
-        clouds_paused: false,
         ping_ms: 38,
         balance: Some(1000),
         show_balance: true,
         balance_gains: Vec::new(),
         balance_ink: crate::theme::Theme::default().palette().ink,
         balance_rows: crate::ui::balance_gains::Shown::BOTH,
-        voice: (crate::voice::VoiceLight::Off, String::new()),
         slurl: String::new(),
         status: Default::default(),
         ban_lines: 0,
@@ -208,7 +206,6 @@ fn status(classic: bool) -> StatusInfo<'static> {
         admin_requests: true,
         motd: false,
         grid_help: None,
-        classic_bars: classic,
         islands: IslandsLook {
             stretch: true,
             rights_text: false,
@@ -245,14 +242,11 @@ fn status(classic: bool) -> StatusInfo<'static> {
 
 /// What a frame of the viewer drew where the friends' toasts must not go.
 struct Frame {
-    /// The bars' own rectangles: Firestorm's panels or the islands' areas.
+    /// The top bar's rectangle, then the bottom bar's.
     bars: Vec<Rect>,
     chat: Option<Rect>,
     toasts: Option<Rect>,
-    /// The system and bell islands, and the center's panel (its list or
-    /// its cards).
-    system: Option<Rect>,
-    bell: Option<Rect>,
+    /// The center's panel (its list or its cards).
     panel: Option<Rect>,
 }
 
@@ -269,11 +263,11 @@ enum Center {
 /// A few frames of the viewer's chrome as `App` draws it (the bars, the
 /// room they leave, the nearby chat lines, the center) with three friends'
 /// toasts, in a window `size` large.
-fn frames(size: Vec2, classic: bool, at: PresencePosition) -> Frame {
-    frames_with(size, classic, at, Center::Nothing)
+fn frames(size: Vec2, at: PresencePosition) -> Frame {
+    frames_with(size, at, Center::Nothing)
 }
 
-fn frames_with(size: Vec2, classic: bool, at: PresencePosition, center: Center) -> Frame {
+fn frames_with(size: Vec2, at: PresencePosition, center: Center) -> Frame {
     let ctx = egui::Context::default();
     let p = crate::theme::Theme::default().palette();
     let icons = Icons::default();
@@ -284,6 +278,7 @@ fn frames_with(size: Vec2, classic: bool, at: PresencePosition, center: Center) 
     let mut audio_ui = crate::ui::audio::AudioUi::default();
     let mut toolbar = crate::ui::toolbar::ToolbarUi::default();
     let mut toolbar_settings = crate::ui::toolbar::ToolbarSettings::default();
+    toolbar_settings.compose_top();
     let mut chat_ui = crate::ui::chat::ChatUi::default();
     let gestures = crate::gestures::Manager::default();
     let mut notif = NotifUi::default();
@@ -298,7 +293,7 @@ fn frames_with(size: Vec2, classic: bool, at: PresencePosition, center: Center) 
             "Line {i} of the nearby chat, long enough to fill the width of the chat lines and wrap onto a second row of text"
         ));
     }
-    let st = status(classic);
+    let st = status();
     if center == Center::Card {
         list.push(
             crate::world::notifications::Kind::Info,
@@ -311,8 +306,6 @@ fn frames_with(size: Vec2, classic: bool, at: PresencePosition, center: Center) 
     for i in 0..3u128 {
         list.push_presence(Uuid::from_u128(100 + i), format!("Friend {i} is online."), true);
     }
-    // the bars' panels: their ids salt the id of the ui they are shown in
-    let mut root = Id::NULL;
     for frame in 0..8 {
         let input = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
@@ -320,24 +313,32 @@ fn frames_with(size: Vec2, classic: bool, at: PresencePosition, center: Center) 
             ..Default::default()
         };
         let mut out = ctx.run_ui(input, |ui| {
-            root = ui.scope_id();
-            bars::top_bars(
+            toolbar.prepare(ui.ctx(), &toolbar_settings);
+            bars::chrome::prepare(ui, &p, &st, &toolbar_settings, false);
+            let row = bars::Row {
+                unread: 0,
+                latest_unread: None,
+                flash: 0.0,
+                flying: false,
+                seated: false,
+                mouselook: false,
+                ao_active: false,
+                locked: false,
+                favorites: &bars::favorites::View::default(),
+                bar: crate::ui::toolbar::Bar::Top,
+                style: Default::default(),
+                editing: false,
+                floating: false,
+            };
+            bars::top::show(
                 ui,
                 &p,
                 &icons,
-                &skin,
-                &mut panels,
-                &st,
-                &mut audio,
-                &mut audio_ui,
-                Default::default(),
-                &mut notif,
-                BellState {
-                    aurora: true,
-                    ..Default::default()
-                },
                 &mut toolbar,
                 &toolbar_settings,
+                &mut panels,
+                &mut bars::MicButton::default(),
+                &row,
             );
             let (_, _, bottom_top, _) = bars::bottom_bar(
                 ui,
@@ -357,12 +358,25 @@ fn frames_with(size: Vec2, classic: bool, at: PresencePosition, center: Center) 
                 &mut 0.0,
                 &mut bars::MicButton::default(),
                 false,
-                !classic,
                 Some(&mut emoji),
                 &bars::favorites::View::default(),
             );
+            bars::chrome::show(
+                ui,
+                &p,
+                &icons,
+                &mut panels,
+                &st,
+                &mut audio,
+                &mut audio_ui,
+                Default::default(),
+                &mut notif,
+                BellState::default(),
+                &mut toolbar,
+                &toolbar_settings,
+            );
             // the room the bars leave, as App reports it
-            let area = crate::ui::layout::bars_room(ui.available_rect_before_wrap(), bottom_top, classic);
+            let area = crate::ui::layout::bars_room(ui.available_rect_before_wrap(), bottom_top);
             crate::ui::layout::set_work_area(ui.ctx(), area);
             let (mut names, mut wanted) = Default::default();
             crate::ui::chat::toasts(
@@ -377,8 +391,6 @@ fn frames_with(size: Vec2, classic: bool, at: PresencePosition, center: Center) 
                 20.0,
                 40,
                 true,
-                !classic,
-                !classic,
                 false,
             );
             let mut env = ToastEnv {
@@ -388,37 +400,28 @@ fn frames_with(size: Vec2, classic: bool, at: PresencePosition, center: Center) 
                 hidden: false,
                 scripts_in_view: false,
                 message_seconds: 30.0,
-                tip_seconds: 10.0,
-                restart: None,
                 presence_at: at,
-                classic_bars: classic,
                 toast_gap: crate::settings::TOAST_GAP,
+                restart: None,
             };
             crate::ui::notification_center::show(ui.ctx(), &p, &icons, &world, &mut list, &mut history, &mut notif, &mut env, false);
         });
         out.textures_delta.clear();
     }
     let visible = |layer: LayerId| ctx.memory(|m| m.areas().visible_last_frame(&layer).then(|| m.area_rect(layer.id)).flatten());
-    let mut bars: Vec<Rect> = ["nav_bar", "bottom_bar"]
+    let bars = ["composed_top_toolbar", "dock"]
         .into_iter()
-        .filter_map(|id| egui::containers::panel::PanelState::load(&ctx, root.with(id)))
-        .map(|s| s.outer_rect)
+        .filter_map(|name| visible(LayerId::new(egui::Order::Middle, Id::unique(("bars_island", name)))))
         .collect();
-    for name in ["menu", "rlva", "place", "account", "system", "bell", "chat", "dock"] {
-        bars.extend(visible(LayerId::new(egui::Order::Middle, Id::unique(("bars_island", name)))));
-    }
     Frame {
         bars,
         chat: visible(LayerId::new(egui::Order::Background, Id::unique("chat_toasts"))),
         toasts: visible(LayerId::new(egui::Order::Foreground, Id::unique("notification_presence"))),
-        system: visible(LayerId::new(egui::Order::Middle, Id::unique(("bars_island", "system")))),
-        bell: visible(LayerId::new(egui::Order::Middle, Id::unique(("bars_island", "bell")))),
         panel: visible(LayerId::new(egui::Order::Foreground, Id::unique("notification_center"))),
     }
 }
 
-/// At each of the six places, with both looks of the bars and at the
-/// three widths of the mockup (and in a very low window), the friends'
+/// At each of the six places and at the three widths of the mockup (and in a very low window), the friends'
 /// toasts stay on the screen and cross neither a bar nor the nearby chat
 /// lines.
 #[test]
@@ -432,27 +435,24 @@ fn the_toasts_never_cross_a_bar_nor_the_chat_lines() {
         Vec2::new(1280.0, 300.0),
     ];
     for size in windows {
-        for classic in [true, false] {
-            for at in PresencePosition::ALL {
-                let case = format!("{size:?} classic {classic} {at:?}");
-                let f = frames(size, classic, at);
-                // the bars were drawn, in the look asked
-                let expected = if classic { 2 } else { 8 };
-                assert!(f.bars.len() >= expected, "{case}: bars {:?}", f.bars);
-                let chat = f.chat.unwrap_or_else(|| panic!("{case}: no chat lines"));
-                let low = size.y < 400.0;
-                let Some(toasts) = f.toasts else {
-                    assert!(low, "{case}: no toast shown");
-                    continue;
-                };
-                // three toasts of ~44 px and their gaps
-                assert!(size.y < 700.0 || toasts.height() > 3.0 * 40.0, "{case}: {toasts:?}");
-                assert!(Rect::from_min_size(Pos2::ZERO, size).contains_rect(toasts), "{case}: {toasts:?}");
-                for bar in &f.bars {
-                    assert!(!overlaps(toasts, *bar), "{case}: {toasts:?} over the bar {bar:?}");
-                }
-                assert!(!overlaps(toasts, chat), "{case}: {toasts:?} over the chat lines {chat:?}");
+        for at in PresencePosition::ALL {
+            let case = format!("{size:?} {at:?}");
+            let f = frames(size, at);
+            // the bars were drawn
+            assert_eq!(f.bars.len(), 2, "{case}: bars {:?}", f.bars);
+            let chat = f.chat.unwrap_or_else(|| panic!("{case}: no chat lines"));
+            let low = size.y < 400.0;
+            let Some(toasts) = f.toasts else {
+                assert!(low, "{case}: no toast shown");
+                continue;
+            };
+            // three toasts of ~44 px and their gaps
+            assert!(size.y < 700.0 || toasts.height() > 3.0 * 40.0, "{case}: {toasts:?}");
+            assert!(Rect::from_min_size(Pos2::ZERO, size).contains_rect(toasts), "{case}: {toasts:?}");
+            for bar in &f.bars {
+                assert!(!overlaps(toasts, *bar), "{case}: {toasts:?} over the bar {bar:?}");
             }
+            assert!(!overlaps(toasts, chat), "{case}: {toasts:?} over the chat lines {chat:?}");
         }
     }
 }
@@ -512,11 +512,9 @@ impl Clicks {
                 hidden: self.mouselook,
                 scripts_in_view: self.mouselook,
                 message_seconds: 30.0,
-                tip_seconds: 10.0,
-                restart: None,
                 presence_at: at,
-                classic_bars: false,
                 toast_gap: crate::settings::TOAST_GAP,
+                restart: None,
             };
             answers = crate::ui::notification_center::show(
                 ui.ctx(),
@@ -592,33 +590,31 @@ fn a_click_on_an_online_toast_opens_an_im() {
     assert!(opens_im(&c.click(at, rect.center()), id));
 }
 
-/// With the islands, the center's open list, its cards and the friends'
-/// toasts at the top right stand exactly under the system and bell islands:
-/// from the system island's left edge to the bell island's right edge,
-/// within half a pixel, at the three widths of the mockup.
+/// The center's open list, its cards and the friends' toasts at the top
+/// right are as wide as the center and end under the bell, inside the end
+/// of the top bar, at the three widths of the mockup.
 #[test]
-fn the_center_lines_up_with_the_system_and_bell_islands() {
+fn the_center_ends_with_the_top_bar() {
     let close = |a: f32, b: f32| (a - b).abs() <= 0.5;
+    let width = crate::ui::notification_center::WIDTH;
     for size in [Vec2::new(1280.0, 720.0), Vec2::new(1536.0, 864.0), Vec2::new(1920.0, 1080.0)] {
+        let checked = |f: &Frame, shown: Option<Rect>| {
+            let shown = shown.unwrap_or_else(|| panic!("{size:?}: nothing shown"));
+            let bar = f.bars[0];
+            assert!(close(shown.width(), width), "{size:?}: {shown:?}");
+            let inside = bar.right() - shown.right();
+            assert!((-0.5..=8.0).contains(&inside), "{size:?}: {shown:?}, bar {bar:?}");
+        };
         for center in [Center::List, Center::Card] {
-            let f = frames_with(size, false, PresencePosition::TopRight, center);
-            let (system, bell) = (f.system.expect("system island"), f.bell.expect("bell island"));
-            let panel = f.panel.unwrap_or_else(|| panic!("{size:?}: no panel"));
-            assert!(close(panel.left(), system.left()), "{size:?}: panel {panel:?}, system {system:?}");
-            assert!(close(panel.right(), bell.right()), "{size:?}: panel {panel:?}, bell {bell:?}");
+            let f = frames_with(size, PresencePosition::TopRight, center);
+            checked(&f, f.panel);
         }
-        let f = frames(size, false, PresencePosition::TopRight);
-        let (system, bell) = (f.system.expect("system island"), f.bell.expect("bell island"));
-        let toasts = f.toasts.unwrap_or_else(|| panic!("{size:?}: no toast"));
-        assert!(
-            close(toasts.left(), system.left()),
-            "{size:?}: toasts {toasts:?}, system {system:?}"
-        );
-        assert!(close(toasts.right(), bell.right()), "{size:?}: toasts {toasts:?}, bell {bell:?}");
+        let f = frames(size, PresencePosition::TopRight);
+        checked(&f, f.toasts);
         // elsewhere they keep their own width
-        let f = frames(size, false, PresencePosition::TopLeft);
+        let f = frames(size, PresencePosition::TopLeft);
         let toasts = f.toasts.expect("toasts at the top left");
-        assert!(toasts.width() < system.width() + bell.width(), "{size:?}: {toasts:?}");
+        assert!(toasts.width() < width, "{size:?}: {toasts:?}");
     }
 }
 

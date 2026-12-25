@@ -185,8 +185,7 @@ impl App {
     }
 
     /// Where the pointer stands for the plates, in points: nowhere over a
-    /// window, while the camera or a drag holds the mouse, in mouselook or
-    /// with the classic name tags.
+    /// window, while the camera or a drag holds the mouse, or in mouselook.
     fn plate_pointer(&self, ctx: &egui::Context) -> Option<egui::Pos2> {
         if self.demo
             && let Some((pointer, _)) = demo_pointer()
@@ -226,10 +225,9 @@ impl App {
 
     /// The hand of a clickable object over a plate that acts.
     pub(super) fn plate_cursor(&self) -> bool {
-        !self.classic_name_tags()
-            && plate_click_acts(self.plate_click_action(), self.plate_hover, self.world.agent_id, |id| {
-                self.world.rlva_can_name(id)
-            })
+        plate_click_acts(self.plate_click_action(), self.plate_hover, self.world.agent_id, |id| {
+            self.world.rlva_can_name(id)
+        })
     }
 
     /// A left press on the world: on someone else's plate with an action
@@ -237,9 +235,6 @@ impl App {
     /// our own plate the press goes on to our avatar (`plate_takes_press`).
     /// Alt and combined Ctrl+Shift retain their camera/grab meaning.
     pub(super) fn plate_press(&mut self, tag: Option<(Uuid, Vec3)>) -> bool {
-        if self.classic_name_tags() {
-            return false;
-        }
         let action = self.plate_click_action();
         let Some((id, _)) = tag else {
             return false;
@@ -260,10 +255,8 @@ impl App {
     pub(super) fn own_plate_press(&mut self, tag: Option<(Uuid, Vec3)>) {
         let action = self.plate_click_action();
         let me = self.world.agent_id;
-        self.own_plate_click = (!self.classic_name_tags()
-            && tag.is_some_and(|(id, _)| id == me)
-            && plate_click_acts(action, tag.map(|(id, _)| id), me, |_| true))
-        .then(|| OwnPlateClick::new(action, self.right_drag));
+        self.own_plate_click = (tag.is_some_and(|(id, _)| id == me) && plate_click_acts(action, tag.map(|(id, _)| id), me, |_| true))
+            .then(|| OwnPlateClick::new(action, self.right_drag));
     }
 
     /// The left button is released: the action of a click on our own plate

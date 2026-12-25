@@ -65,7 +65,7 @@ pub(crate) fn due(settings: &Settings, layout: &Layout) -> bool {
     let Some(toolbar) = settings.toolbar.as_ref() else {
         return false;
     };
-    let current = profile::snapshot(toolbar, layout, !settings.classic_bars);
+    let current = profile::snapshot(toolbar, layout);
     !Preset::ALL
         .into_iter()
         .any(|preset| Selection::builtin(preset, layout).baseline == current)
@@ -73,18 +73,13 @@ pub(crate) fn due(settings: &Settings, layout: &Layout) -> bool {
 
 /// The answer, applied: `Try` keeps the bars as they are saved, then
 /// chooses the Aurora interface as its button of the Interfaces block does
-/// (`Preset::apply`, the look included). The kept bars are those of a
-/// personal interface, bars and their base: the look's other choices are
-/// not put back by "Previous interface".
+/// (`Preset::apply`). The kept bars are those of a personal interface.
 pub(crate) fn answer(settings: &mut Settings, layout: &Layout, answer: Answer) {
     settings.interface_notice_seen = true;
     if answer == Answer::Keep {
         return;
     }
-    settings.toolbar_previous = settings.toolbar.clone().map(|toolbar| profile::Profile {
-        base: profile::Base::from_islands(!settings.classic_bars),
-        toolbar,
-    });
+    settings.toolbar_previous = settings.toolbar.clone().map(|toolbar| profile::Profile { toolbar });
     OFFERED.apply(settings, layout);
 }
 
@@ -236,31 +231,26 @@ mod tests {
         assert!(kept.toolbar_selection.is_none() && kept.toolbar_previous.is_none());
         assert!(!restore(&mut kept), "nothing was replaced");
 
-        for legacy_bars in [false, true] {
-            let mut settings = earlier();
-            settings.classic_bars = legacy_bars;
-            settings.toolbar.as_mut().expect("bars").locked = true;
-            let before = settings.toolbar.clone();
-            answer(&mut settings, &layout, Answer::Try);
-            assert!(settings.interface_notice_seen);
-            assert_eq!(
-                settings.toolbar_selection.as_ref().map(|selection| selection.source.clone()),
-                Some(crate::ui::toolbar::selection::Source::Builtin(OFFERED)),
-            );
-            assert!(!settings.classic_bars, "the Aurora interface, as its button applies it");
-            let mut expected = OFFERED.layout(&layout);
-            expected.keep_interface_choices(before.as_ref());
-            assert_eq!(settings.toolbar, Some(expected));
-            // the way back survives a restart
-            let mut restarted: Settings = serde_json::from_str(&serde_json::to_string(&settings).expect("save")).expect("load");
-            assert!(restarted.toolbar_previous.is_some());
-            assert!(restore(&mut restarted));
-            assert_eq!(restarted.toolbar, before, "the bars as they were, the lock included");
-            assert_eq!(restarted.classic_bars, legacy_bars, "and their base");
-            assert!(restarted.toolbar_selection.is_none() && restarted.toolbar_previous.is_none());
-            assert!(!restore(&mut restarted), "once");
-            assert!(!due(&restarted, &layout), "the notice stays answered");
-        }
+        let mut settings = earlier();
+        settings.toolbar.as_mut().expect("bars").locked = true;
+        let before = settings.toolbar.clone();
+        answer(&mut settings, &layout, Answer::Try);
+        assert!(settings.interface_notice_seen);
+        assert_eq!(
+            settings.toolbar_selection.as_ref().map(|selection| selection.source.clone()),
+            Some(crate::ui::toolbar::selection::Source::Builtin(OFFERED)),
+        );
+        let mut expected = OFFERED.layout(&layout);
+        expected.keep_interface_choices(before.as_ref());
+        assert_eq!(settings.toolbar, Some(expected));
+        // the way back survives a restart
+        let mut restarted: Settings = serde_json::from_str(&serde_json::to_string(&settings).expect("save")).expect("load");
+        assert!(restarted.toolbar_previous.is_some());
+        assert!(restore(&mut restarted));
+        assert_eq!(restarted.toolbar, before, "the bars as they were, the lock included");
+        assert!(restarted.toolbar_selection.is_none() && restarted.toolbar_previous.is_none());
+        assert!(!restore(&mut restarted), "once");
+        assert!(!due(&restarted, &layout), "the notice stays answered");
     }
 
     #[test]

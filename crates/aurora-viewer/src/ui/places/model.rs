@@ -42,7 +42,7 @@ pub const VISIT_RADIUS: f64 = 64.0;
 /// its own place (#759).
 pub const VISIT_HEIGHT: f64 = 5.0;
 
-/// How the landmarks are ordered (Preferences › Aurora keeps the choice).
+/// How the landmarks are ordered (the settings keep the choice).
 pub use crate::settings::PlacesSort;
 
 /// One line of the lists.

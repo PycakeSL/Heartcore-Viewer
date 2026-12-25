@@ -9,15 +9,13 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! Aurora's notification center (Preferences › Aurora › Notifications,
-//! "Animated bell"): a new notification unrolls from the bell at the right
+//! Aurora's notification center, the animated bell: a new notification unrolls from the bell at the right
 //! end of the navigation bar, stays a few seconds (a fine bar shows the time
 //! left, hovering pauses it), then folds back into the bell, whose count
 //! bounces. Clicking the bell opens the full list at the same place, with a
 //! "To do" tab and the persistent "History" (world/notification_history.rs).
 //! In do not disturb the bell is paused: nothing unrolls nor rings but the
-//! script menus (`dnd_shows`), everything still arrives in "To do". The Firestorm behaviour (toasts stacked apart from
-//! the bell) stays in `ui::notifications` as the Legacy style.
+//! script menus (`dnd_shows`), everything still arrives in "To do".
 
 use super::icons::Icons;
 use super::notifications::{self as cards, NotifUi, ToastEnv};
@@ -30,8 +28,7 @@ use crate::world::notifications::{Data, Kind, Notification, Notifications, Respo
 use aurora_i18n::UiUpper;
 use egui::{Rangef, Rect, RichText, Vec2};
 
-/// Width of the panel under the bell (the mockup's 360 px), with
-/// Firestorm's bars; the islands give it theirs (`NotifUi::column`).
+/// Width of the panel under the bell (the mockup's 360 px).
 pub const WIDTH: f32 = 360.0;
 /// What the panel's overlay adds around its content: 6 px of margin and the
 /// 1 px border on each side.
@@ -817,8 +814,7 @@ pub(super) fn tabs(ui: &mut egui::Ui, p: &Palette, tab: &mut Tab) -> bool {
     *tab == Tab::History
 }
 
-/// The history with its search, by day, and the action left on each entry
-/// (shared by both styles).
+/// The history with its search, by day, and the action left on each entry.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn history_list(
     ui: &mut egui::Ui,
@@ -941,9 +937,9 @@ fn center_card(
     let read = n.read;
     let inner = ui.scope(|ui| {
         if matches!(n.data, Data::Message { .. }) {
-            cards::person_card(ui, p, icons, world, env, wanted, n, false)
+            cards::person_card(ui, p, icons, world, env, wanted, n)
         } else {
-            cards::card(ui, p, icons, world, env.images, env.emoji, wanted_images, n, false, true)
+            cards::card(ui, p, icons, world, env.images, env.emoji, wanted_images, n)
         }
     });
     if window {
@@ -986,7 +982,7 @@ fn presence_toasts(
     if shown.is_empty() || env.hidden {
         return;
     }
-    let mut room = presence::room(super::layout::work_area(ctx), env.classic_bars);
+    let mut room = presence::room(super::layout::work_area(ctx));
     let fixed = column.filter(|_| env.presence_at == PresencePosition::TopRight);
     if let Some(c) = fixed {
         room.max.x = c.right();

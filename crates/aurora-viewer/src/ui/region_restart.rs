@@ -1014,95 +1014,6 @@ pub fn bell_card(ui: &mut egui::Ui, p: &Palette, info: &BellInfo) -> Option<crat
     out
 }
 
-/// Firestorm's box, the legacy look (floater_region_restarting.xml, 290 ×
-/// 200): the yellow panel, the caution icon, the region's sentence, the
-/// seconds left in large type, "My Landmarks" and the button that teleports
-/// there. A window like any other, centered when it opens.
-pub fn legacy_box(
-    ctx: &egui::Context,
-    p: &Palette,
-    a: &Restart,
-    landmarks: &[Landmark],
-    pick: &mut Option<Uuid>,
-    open: &mut bool,
-) -> Vec<Action> {
-    let mut out = Vec::new();
-    let size = Vec2::new(290.0, 200.0);
-    let pos = ctx.content_rect().center() - size / 2.0;
-    widgets::Floater::new("region_restarting", aurora_i18n::tr!("region-restart-title"), pos, size)
-        .fixed()
-        .show(ctx, p, open, |ui| {
-            // the panel under the title: 181 px high in Firestorm
-            let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 181.0), Sense::hover());
-            // theme-guard: content — Firestorm's "Orange" panel (colors.xml, 1 .82 .46) and its black text
-            let (orange, black) = (Color32::from_rgb(255, 209, 117), Color32::from_rgb(0, 0, 0));
-            ui.painter().rect_filled(rect, 0.0, orange);
-            // notify_caution_icon.tga: a yellow triangle, its outline and its
-            // mark dark (the dark triangle shows through the yellow one's mark)
-            // theme-guard: content — the yellow and the dark brown of Firestorm's caution icon
-            let (caution, edge) = (Color32::from_rgb(255, 225, 77), Color32::from_rgb(58, 46, 0));
-            let icon = Rect::from_min_size(rect.min + Vec2::new(4.0, 4.0), Vec2::splat(32.0));
-            paint_icon(ui.painter(), "alert-triangle-filled", icon, edge);
-            paint_icon(
-                ui.painter(),
-                "alert-triangle-filled",
-                icon.shrink(2.5).translate(Vec2::new(0.0, 0.8)),
-                caution,
-            );
-            let text = aurora_i18n::tr!("region-restart-legacy-text", region = a.region.as_str());
-            let g = ui.painter().layout(
-                text,
-                FontId::new(11.5, crate::ui::fonts::semibold(ui.ctx())),
-                black,
-                (rect.width() - 44.0).min(236.0),
-            );
-            ui.painter().galley(rect.min + Vec2::new(40.0, 5.0), g, black);
-            // "Seconds until restart" and the count, centered in large type
-            for (i, line) in [
-                aurora_i18n::tr!("region-restart-legacy-seconds").to_owned(),
-                a.seconds().to_string(),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                let g = ui
-                    .painter()
-                    .layout_no_wrap(line, FontId::new(14.0, crate::ui::fonts::semibold(ui.ctx())), black);
-                let x = rect.center().x - g.size().x / 2.0;
-                ui.painter().galley(Pos2::new(x, rect.top() + 86.0 + 17.5 * i as f32), g, black);
-            }
-            let row = Rect::from_min_size(rect.min + Vec2::new(30.0, 136.0), Vec2::new(214.0, 23.0));
-            let mut child = ui.new_child(
-                egui::UiBuilder::new()
-                    .max_rect(row)
-                    .layout(egui::Layout::left_to_right(egui::Align::Center)),
-            );
-            child.spacing_mut().item_spacing.x = 1.0;
-            let selected = pick.and_then(|id| landmarks.iter().find(|l| l.asset == id)).map_or_else(
-                || aurora_i18n::tr!("region-restart-legacy-landmarks").to_owned(),
-                |l| l.name.clone(),
-            );
-            egui::ComboBox::from_id_salt("region_restarting_landmarks")
-                .width(182.0)
-                .selected_text(selected)
-                .show_ui(&mut child, |ui| {
-                    let mut sorted: Vec<&Landmark> = landmarks.iter().collect();
-                    sorted.sort_by_key(|l| crate::natural_order::key(&l.name));
-                    for l in sorted {
-                        ui.selectable_value(pick, Some(l.asset), &l.name);
-                    }
-                });
-            if widgets::action_button(&mut child, p, "arrow-right", "", widgets::ActionKind::Flat, Vec2::new(28.0, 23.0))
-                .on_hover_text(aurora_i18n::tr!("region-restart-legacy-teleport"))
-                .clicked()
-                && let Some(asset) = *pick
-            {
-                out.push(Action::Landmark(asset));
-            }
-        });
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1119,7 +1030,6 @@ mod tests {
             },
             "",
             Some(1),
-            false,
         );
         t.alert.expect("alert")
     }

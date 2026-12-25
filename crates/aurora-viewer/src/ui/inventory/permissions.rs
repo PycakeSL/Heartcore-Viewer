@@ -200,37 +200,6 @@ impl Permissions {
     }
 }
 
-/// Shared presentation control; each owning window supplies its own flag.
-pub fn next_owner_toggle(ui: &mut egui::Ui, p: &Palette, show: &mut bool) -> bool {
-    use crate::ui::widgets;
-    ui.push_id("next_owner_permissions", |ui| {
-        ui.horizontal(|ui| {
-            let tip = if *show {
-                aurora_i18n::tr!("inventory-permissions-hide-next")
-            } else {
-                aurora_i18n::tr!("inventory-permissions-show-next")
-            };
-            let width = (ui.available_width() - widgets::SWITCH_SIZE.x - ui.spacing().item_spacing.x).max(40.0);
-            let clicked = widgets::action_button(
-                ui,
-                p,
-                if *show { "eye-filled" } else { "eye-off" },
-                aurora_i18n::tr!("inventory-permissions-next-label"),
-                widgets::ActionKind::Flat,
-                egui::vec2(width, 26.0),
-            )
-            .on_hover_text(tip)
-            .clicked();
-            if clicked {
-                *show = !*show;
-            }
-            widgets::switch(ui, p, show).on_hover_text(tip).changed() || clicked
-        })
-        .inner
-    })
-    .inner
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

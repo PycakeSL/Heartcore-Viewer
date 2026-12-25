@@ -46,16 +46,14 @@ pub fn apply_name_tag_preferences(settings: &mut crate::settings::Settings) -> b
     settings.show_own_name_tag = mode != "self-off" && mode != "off";
     settings.show_friend_name_tags = mode != "friends-off" && mode != "off";
     settings.show_other_name_tags = mode != "others-off" && mode != "off";
-    settings.temporary_name_tags = matches!(mode.as_str(), "temporary" | "classic-temporary");
+    settings.temporary_name_tags = mode == "temporary";
     settings.name_tag_show_seconds = 10.0;
     settings.name_tag_distance = 64.0;
-    settings.classic_name_tags = mode == "classic-temporary";
     true
 }
 
 /// AURORA_DEMO_TAG_DISTANCE=1: the distance in the name tags and the names
-/// colored by it (FSTagShowDistance, FSTagShowDistanceColors) for this run;
-/// with AURORA_NAME_TAGS=classic, on the classic tags.
+/// colored by it (FSTagShowDistance, FSTagShowDistanceColors) for this run.
 pub fn apply_distance_preferences(settings: &mut crate::settings::Settings) {
     if std::env::var_os("AURORA_DEMO_TAG_DISTANCE").is_some() {
         settings.tag_distance = true;

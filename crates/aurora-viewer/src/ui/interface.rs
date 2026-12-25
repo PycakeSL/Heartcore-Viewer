@@ -75,8 +75,6 @@ pub struct Interface {
     peek_sides: [bool; 2],
     /// ConfirmHideUI is asked (Firestorm's bars).
     pub confirm: bool,
-    /// "Ask before hiding the interface", as ticked in the question.
-    pub confirm_again: bool,
     /// The room the bars left the last time they were shown, and the top of
     /// the bottom bar: the windows keep it while they are hidden.
     pub last_room: Option<(Rect, f32)>,
@@ -92,8 +90,6 @@ pub struct Interface {
 
 /// What a frame knows of the bars.
 pub struct Frame {
-    /// Firestorm's bars instead of the islands.
-    pub classic: bool,
     pub mouselook: bool,
     /// FSShowInterfaceInMouselook.
     pub show_in_mouselook: bool,
@@ -209,7 +205,7 @@ impl Interface {
         if !self.hidden {
             return Shown { top: true, bottom: true };
         }
-        if f.classic || self.immersive {
+        if self.immersive {
             return Shown {
                 top: false,
                 bottom: f.chat_active,
@@ -241,7 +237,7 @@ impl Interface {
         if !self.hidden {
             return [true, true];
         }
-        if f.classic || self.immersive {
+        if self.immersive {
             return [false, false];
         }
         let near = |test: &dyn Fn(Pos2) -> bool| f.pointer.is_some_and(test);
@@ -421,72 +417,12 @@ pub fn immersive_buttons(ctx: &egui::Context, p: &Palette, name_tags: bool, huds
     action
 }
 
-/// Firestorm's ConfirmHideUI, with Firestorm's bars: "This action will hide
-/// all menu items and buttons…", OK / Cancel and its "Confirm before hiding"
-/// box. Some(true) to hide, Some(false) to keep the interface.
-pub fn confirm(ctx: &egui::Context, p: &Palette, keys: &str, again: &mut bool) -> Option<bool> {
-    let mut answer = None;
-    let width = (ctx.content_rect().width() - 80.0).clamp(240.0, 400.0);
-    let response = super::widgets::Modal::new(Id::unique("confirm_hide_interface")).show(ctx, |ui| {
-        ui.set_width(width);
-        ui.spacing_mut().item_spacing = Vec2::new(8.0, 10.0);
-        ui.horizontal(|ui| {
-            super::widgets::glyph(ui, "eye-off", p.violet_light, 20.0);
-            ui.label(
-                egui::RichText::new(aurora_i18n::tr!("ui-bars-hide-interface"))
-                    .size(17.0)
-                    .strong()
-                    .color(p.ink),
-            );
-        });
-        ui.label(
-            egui::RichText::new(aurora_i18n::tr!("ui-bars-interface-confirm", shortcut = keys.to_string()))
-                .size(13.0)
-                .color(p.muted),
-        );
-        super::widgets::checkbox(ui, p, again, aurora_i18n::tr!("ui-bars-interface-confirm-again"));
-        ui.add_space(4.0);
-        ui.horizontal(|ui| {
-            let size = Vec2::new((width - 8.0) / 2.0, 32.0);
-            if super::widgets::action_button(
-                ui,
-                p,
-                "x",
-                aurora_i18n::tr!("common-cancel"),
-                super::widgets::ActionKind::Flat,
-                size,
-            )
-            .clicked()
-            {
-                answer = Some(false);
-            }
-            if super::widgets::action_button(
-                ui,
-                p,
-                "eye-off",
-                aurora_i18n::tr!("common-ok"),
-                super::widgets::ActionKind::Primary,
-                size,
-            )
-            .clicked()
-            {
-                answer = Some(true);
-            }
-        });
-    });
-    if answer.is_none() && response.is_top_modal && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
-        answer = Some(false);
-    }
-    answer
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn frame(pointer: Option<Pos2>) -> Frame {
         Frame {
-            classic: false,
             mouselook: false,
             show_in_mouselook: false,
             chat_active: false,
@@ -550,11 +486,10 @@ mod tests {
         assert_eq!(ui.bars(&chat), bottom);
     }
 
-    /// Shown, both bars; Firestorm's bars hidden come back with the shortcut
-    /// only (the chat while it is used); in mouselook, Firestorm's: only the
-    /// chat in use, unless the interface stays in mouselook.
+    /// Shown, both bars; in mouselook, Firestorm's: only the chat in use,
+    /// unless the interface stays in mouselook.
     #[test]
-    fn mouselook_and_firestorms_bars_follow_firestorm() {
+    fn the_bars_in_mouselook_follow_firestorm() {
         let mut ui = Interface::default();
         assert_eq!(ui.bars(&frame(Some(Pos2::new(700.0, 2.0)))), BOTH);
         let mut ml = frame(None);
@@ -564,16 +499,11 @@ mod tests {
         assert_eq!(ui.bars(&ml), Shown { top: false, bottom: true });
         ml.show_in_mouselook = true;
         assert_eq!(ui.bars(&ml), BOTH);
-        ui.hidden = true;
-        let mut classic = frame(Some(Pos2::new(700.0, 2.0)));
-        classic.classic = true;
-        assert_eq!(ui.bars(&classic), NONE, "no edge with Firestorm's bars");
     }
 
-    /// The left and right toolbars go with the interface; with the islands,
-    /// a side edge brings its toolbar back while the pointer stays on it
-    /// (its inner side last frame, 8 px past it) or a menu is open; with
-    /// Firestorm's bars, the shortcut only; in mouselook, as the other bars.
+    /// The left and right toolbars go with the interface; a side edge brings its toolbar back while the pointer stays on it
+    /// (its inner side last frame, 8 px past it) or a menu is open; in
+    /// mouselook, as the other bars.
     #[test]
     fn a_side_edge_brings_its_toolbar_back() {
         let edges = [50.0, 1486.0];
@@ -597,9 +527,6 @@ mod tests {
         assert_eq!(ui.sides(&menu, edges), [true, false], "a menu of its own keeps it");
         assert_eq!(ui.sides(&frame(Some(Pos2::new(700.0, 400.0))), edges), [false, false]);
         assert_eq!(ui.sides(&frame(Some(Pos2::new(1535.0, 400.0))), edges), [false, true]);
-        let mut classic = frame(Some(Pos2::new(1.0, 400.0)));
-        classic.classic = true;
-        assert_eq!(ui.sides(&classic, edges), [false, false], "no edge with Firestorm's bars");
         let mut ml = frame(None);
         ml.mouselook = true;
         ui.hidden = false;

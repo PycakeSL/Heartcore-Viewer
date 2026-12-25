@@ -21,7 +21,7 @@
 
 use super::dock::{BUTTON_ICON, MIN_BUTTON, narrow};
 use super::islands::{GAP, MARGIN, PAD};
-use super::{BarAction, ButtonLook, DOCK_MIC_W, MicButton, Row, bar_frame, natural_width, sizing, toolbar_row};
+use super::{BarAction, ButtonLook, DOCK_MIC_W, MicButton, Row, natural_width, sizing, toolbar_row};
 use crate::theme::Palette;
 use crate::ui::Panels;
 use crate::ui::icons::Icons;
@@ -31,10 +31,6 @@ use egui::{Id, Pos2, Rect, Sense, Vec2};
 
 /// Room between the island's edge and its buttons, above and below.
 const V_PAD: f32 = 4.0;
-/// Firestorm's side toolbar: its buttons' height and icon width.
-const CLASSIC_H: f32 = 24.0;
-const CLASSIC_SQUARE: f32 = 28.0;
-const CLASSIC_PAD: f32 = 3.0;
 
 /// The island of a side toolbar with the islands: `widths` are its
 /// buttons' own widths for a button height (`natural`); they all take the
@@ -130,7 +126,6 @@ pub(crate) fn bars(
     mic: &mut MicButton,
     base: &Row,
     room: Rect,
-    islands: bool,
     shown: [bool; 2],
 ) -> (Rect, BarAction) {
     let mut room = room;
@@ -144,40 +139,32 @@ pub(crate) fn bars(
         if (!shown && !ToolbarUi::editing(ui.ctx())) || (buttons.is_empty() && !dragging && !ToolbarUi::editing(ui.ctx())) {
             continue;
         }
-        let style = settings.style(bar).resolve(bar, islands);
+        let style = settings.style(bar).resolve(bar);
         let row = Row { bar, style, ..*base };
         // Keep a destination's layout backend stable while its provisional
         // contents change. An empty Legacy bar must already use its panel;
         // switching from an Area during hover invalidates the snapped target.
-        if islands {
-            // the chat island raised over the dock's row takes its room
-            // from the windows, not from a bar that does not reach it
-            let (own, raised) = super::chrome::side_room(ui.ctx(), room);
-            let raised = raised.map(|raised| (raised, room));
-            let island = column(
-                ui,
-                p,
-                icons,
-                buttons,
-                toolbar,
-                panels,
-                mic,
-                &row,
-                own,
-                raised,
-                &mut action,
-                &display,
-            );
-            if !buttons.is_empty() {
-                room = room_beside(room, bar, island);
-                edges[usize::from(bar == Bar::Right)] = if bar == Bar::Left { island.right() } else { island.left() };
-            }
-        } else {
-            let width = classic(ui, p, icons, buttons, toolbar, panels, mic, &row, &mut action, &display);
-            match bar {
-                Bar::Left => room.min.x += width,
-                _ => room.max.x -= width,
-            }
+        // the chat island raised over the dock's row takes its room
+        // from the windows, not from a bar that does not reach it
+        let (own, raised) = super::chrome::side_room(ui.ctx(), room);
+        let raised = raised.map(|raised| (raised, room));
+        let island = column(
+            ui,
+            p,
+            icons,
+            buttons,
+            toolbar,
+            panels,
+            mic,
+            &row,
+            own,
+            raised,
+            &mut action,
+            &display,
+        );
+        if !buttons.is_empty() {
+            room = room_beside(room, bar, island);
+            edges[usize::from(bar == Bar::Right)] = if bar == Bar::Left { island.right() } else { island.left() };
         }
     }
     // on the screen, for the hidden interface's edges
@@ -204,7 +191,7 @@ fn opens(bar: Bar) -> egui::RectAlign {
 }
 
 /// A side toolbar in a glass island (the islands' look, and the drop zone
-/// of an empty one in both looks). Returns the island. `raised` is the
+/// of an empty one). Returns the island. `raised` is the
 /// place the bottom dock's raised chat island takes in `room`, and the room
 /// that keeps clear of it: the bar takes that one only when it would stand
 /// over the island, so that a bar that does not reach it stays where it is
@@ -309,7 +296,6 @@ fn column(
                     .unwrap_or(button),
             ),
             icon: BUTTON_ICON.min(button - 6.0),
-            dock: true,
             mode: style.mode,
             left: true,
             opens: opens(row.bar),
@@ -329,171 +315,6 @@ fn column(
         toolbar.drop_bar(&drop, row.bar, display.original(), &display.full_rects(&rects), row.locked);
     });
     island
-}
-
-/// A side toolbar in the Legacy Viewer's look: a panel the height of the
-/// screen between the top and bottom bars, its background behind its
-/// buttons only, as the Legacy Viewer's `button_panel` (its
-/// `bg_opaque_image`, sized to the buttons and placed by the alignment in
-/// LLToolBar::updateLayoutAsNeeded, indra/llui/lltoolbar.cpp): the world
-/// shows above and below them, all along when they fill the bar (human
-/// request, 2026-11-26). Returns its width.
-#[allow(clippy::too_many_arguments)]
-fn classic(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    icons: &Icons,
-    buttons: &[ToolButton],
-    toolbar: &mut ToolbarUi,
-    panels: &mut Panels,
-    mic: &mut MicButton,
-    row: &Row,
-    action: &mut BarAction,
-    display: &crate::ui::toolbar::structure::Display,
-) -> f32 {
-    let style = row.style;
-    let labelled = style.mode != ButtonMode::IconsOnly;
-    let width = buttons
-        .iter()
-        .map(|b| {
-            if crate::ui::toolbar::structure::is_separator(&b.command) || crate::ui::toolbar::structure::is_divider(&b.command) {
-                0.0
-            } else {
-                natural_width(ui.ctx(), b, style.mode, CLASSIC_SQUARE, 16.0, CLASSIC_SQUARE)
-            }
-        })
-        .fold(CLASSIC_SQUARE, f32::max);
-    let panel_w = width + CLASSIC_PAD * 2.0;
-    let scopes = sizing::block_styles(ui.ctx(), buttons, style.sizing, labelled);
-    let widths = sizing::block_widths(
-        buttons,
-        &buttons
-            .iter()
-            .map(|button| {
-                if crate::ui::toolbar::structure::is_separator(&button.command)
-                    || crate::ui::toolbar::structure::is_divider(&button.command)
-                {
-                    0.0
-                } else {
-                    natural_width(ui.ctx(), button, style.mode, CLASSIC_SQUARE, 16.0, CLASSIC_SQUARE)
-                }
-            })
-            .collect::<Vec<_>>(),
-        CLASSIC_SQUARE,
-        &scopes,
-    );
-    let id = if row.bar == Bar::Left { "toolbar_left" } else { "toolbar_right" };
-    let panel = if row.bar == Bar::Left {
-        egui::Panel::left(id)
-    } else {
-        egui::Panel::right(id)
-    };
-    let mut glass = None;
-    // the background is painted behind the buttons only, below
-    let fill = bar_frame(p).fill;
-    let mut backing = None;
-    let resp = panel
-        .frame(
-            bar_frame(p)
-                .fill(p.bar.gamma_multiply(0.0))
-                .inner_margin(egui::Margin::same(CLASSIC_PAD as i8)),
-        )
-        .exact_size(panel_w)
-        .resizable(false)
-        // no line along the world: the background stops at the buttons
-        .show_separator_line(false)
-        .show(ui, |ui| {
-            glass = Some((ui.painter().clone(), ui.painter().add(egui::Shape::Noop)));
-            let zone = ui.available_rect_before_wrap();
-            crate::ui::toolbar::edit_mode::region(ui, p, row.bar, zone, buttons.is_empty());
-            let target = ui.interact(zone, Id::unique(("toolbar_background", id)), Sense::click());
-            toolbar.context(&target, p, row.bar, style, None, row.locked);
-            let n = buttons.len().max(1) as f32;
-            let mut heights: Vec<_> = buttons
-                .iter()
-                .map(|button| {
-                    if crate::ui::toolbar::structure::is_divider(&button.command) {
-                        crate::ui::toolbar::structure::DIVIDER_SIZE
-                    } else if crate::ui::toolbar::structure::is_separator(&button.command) {
-                        crate::ui::toolbar::structure::style(ui.ctx(), &button.command).size
-                    } else if crate::ui::toolbar::structure::is_block(&button.command) {
-                        super::chrome::height(ui.ctx(), &button.command)
-                    } else {
-                        CLASSIC_H
-                    }
-                })
-                .collect();
-            heights = sizing::fit_blocks(
-                &heights,
-                &buttons
-                    .iter()
-                    .map(|button| crate::ui::toolbar::structure::fixed_width(&button.command))
-                    .collect::<Vec<_>>(),
-                &scopes,
-                &crate::ui::toolbar::structure::stretch(ui.ctx(), buttons),
-                zone.height(),
-                GAP,
-                CLASSIC_H,
-            );
-            crate::ui::toolbar::structure::distribute(
-                &mut heights,
-                &crate::ui::toolbar::structure::stretch(ui.ctx(), buttons),
-                zone.height(),
-                GAP,
-            );
-            let aligned = sizing::align_blocks(&mut heights, &scopes, zone.height(), GAP, style.align);
-            let height = heights.iter().sum::<f32>() + (n - 1.0) * GAP;
-            let top = aligned.map_or_else(
-                || sizing::place(style.align, zone.top(), zone.bottom(), height),
-                |lead| zone.top() + lead,
-            );
-            if !buttons.is_empty() {
-                backing = Some(Rect::from_min_max(
-                    Pos2::new(zone.left() - CLASSIC_PAD, top - CLASSIC_PAD),
-                    Pos2::new(zone.right() + CLASSIC_PAD, top + height + CLASSIC_PAD),
-                ));
-            }
-            let mut child = ui.new_child(
-                egui::UiBuilder::new()
-                    .max_rect(Rect::from_min_max(Pos2::new(zone.left(), top), zone.max))
-                    .layout(egui::Layout::top_down(if row.bar == Bar::Right {
-                        egui::Align::Max
-                    } else {
-                        egui::Align::Min
-                    })),
-            );
-            child.spacing_mut().item_spacing.y = GAP;
-            let look = |b: &ToolButton| ButtonLook {
-                size: Vec2::new(
-                    buttons
-                        .iter()
-                        .position(|candidate| candidate.command == b.command)
-                        .and_then(|index| widths.get(index))
-                        .copied()
-                        .unwrap_or(width),
-                    buttons
-                        .iter()
-                        .position(|candidate| candidate.command == b.command)
-                        .and_then(|index| heights.get(index))
-                        .copied()
-                        .unwrap_or(CLASSIC_H),
-                ),
-                icon: 16.0,
-                dock: false,
-                mode: style.mode,
-                left: labelled,
-                opens: opens(row.bar),
-                editing: row.editing,
-            };
-            let rects = toolbar_row(&mut child, p, icons, buttons, look, toolbar, panels, mic, row, action);
-            toolbar.drop_bar(&target, row.bar, display.original(), &display.full_rects(&rects), row.locked);
-        });
-    if let Some(((painter, slot), backing)) = glass.zip(backing).filter(|_| !row.editing) {
-        let backing = backing.intersect(resp.response.rect);
-        painter.set(slot, egui::Shape::rect_filled(backing, 0.0, fill));
-        crate::ui::widgets::finish_bar_glass(&painter, slot, backing, p);
-    }
-    resp.response.rect.width()
 }
 
 #[cfg(test)]

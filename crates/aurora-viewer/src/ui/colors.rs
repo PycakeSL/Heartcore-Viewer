@@ -300,18 +300,6 @@ pub fn range_color_in(p: &crate::theme::Palette, range: Option<f32>, r: crate::w
     }
 }
 
-/// Whether `tag_color` gives a resident a color of its relation (Linden,
-/// friend, blocked) rather than the match / mismatch one: the Legacy
-/// Viewer's tags colored by distance keep such a color
-/// (`special_color_override` in LLVOAvatar::idleUpdateNameTagText).
-/// A marked resident keeps their mark's color too, their name hidden by
-/// RLVa or not: `LLNetMap::hasAvatarMarkColor` is the one term of
-/// `special_color_override` that tests no name.
-pub fn relation_tag(world: &World, id: &Uuid, name: &str) -> bool {
-    let r = relation(world, id, is_linden(name), false);
-    world.avatar_marks.contains(id) || (get().relation_names && (r.linden || r.friend || r.blocked))
-}
-
 /// The colour of a resident's mark (`world::avatar_marks`) as the maps draw
 /// it, daltonised like the other configured colours. None for a resident
 /// whose name RLVa hides (`World::rlva_shown_mark`); the name tag keeps it
@@ -329,36 +317,6 @@ pub fn arrow_color(world: &World, id: &Uuid, name: &str) -> Color32 {
         Some([r, g, b]) => c([r, g, b, 255]),
         None => map_color(world, id, name),
     }
-}
-
-/// Name tag color of an avatar (own, Linden, friend while the names are
-/// colored by relation, else match / mismatch); a mark's color over all of
-/// them, for a resident whose name RLVa hides as for any other
-/// (LLVOAvatar::getNameTagColor, indra/newview/llvoavatar.cpp, ends with
-/// LLNetMap::getAvatarMarkColor and tests no name: the relation and the
-/// contact set are dropped before it, the mark is not).
-pub fn tag_color(world: &World, id: &Uuid, name: &str, custom_display_name: bool) -> Color32 {
-    if let Some([r, g, b]) = world.avatar_marks.get(id) {
-        return text([r, g, b, 255]);
-    }
-    let k = get();
-    let r = relation(world, id, is_linden(name), false);
-    let by_relation = k.relation_names;
-    let v = if by_relation && r.own {
-        k.tag_me
-    } else if by_relation && r.linden {
-        k.tag_linden
-    } else if by_relation && r.friend {
-        k.tag_friend
-    } else if by_relation && r.blocked {
-        k.tag_muted
-    } else if custom_display_name {
-        k.tag_mismatch
-    } else {
-        k.tag_match
-    };
-    // on plates drawn in the windows' colours
-    text(v)
 }
 
 /// Minimap marker color of an avatar: its mark first, then its contact
@@ -628,34 +586,22 @@ pub(crate) mod tests {
         assert_eq!(keyword_or_contact_color_toned(&line, &world, true), Some(set));
     }
 
-    /// LLVOAvatar::getNameTagColor ends with the mark whatever RLVa hides,
-    /// and LLNetMap::draw gives a hidden resident the others' dot.
+    /// The Linden test without a lowercase copy says what the copy said.
+    /// LLNetMap::draw gives a hidden resident the others' dot, marked or not.
     #[test]
-    fn rlva_hidden_names_keep_their_mark_on_the_name_tag_and_lose_it_on_the_map() {
+    fn rlva_hidden_names_lose_their_mark_on_the_map() {
         let mut world = world();
         let stranger = Uuid::from_u128(99);
-        let unmarked = tag_color(&world, &stranger, "Somebody Else", false);
         world.avatar_marks.set(&[FRIEND], [186, 0, 31]);
-        let mark = text([186, 0, 31, 255]);
-        assert_eq!(tag_color(&world, &FRIEND, "Teagan Linden", false), mark);
         assert_eq!(mark_color(&world, &FRIEND), Some(c([186, 0, 31, 255])));
         rlva(&mut world, "@shownames=n");
-        // the tag: the mark still, and no distance colour over it
-        assert_eq!(tag_color(&world, &FRIEND, "Teagan Linden", false), mark);
-        assert!(relation_tag(&world, &FRIEND, "Teagan Linden"));
-        // the map: the dot of anyone else
         assert_eq!(mark_color(&world, &FRIEND), None);
         assert_eq!(
             map_color(&world, &FRIEND, "Teagan Linden"),
             map_color(&world, &stranger, "Somebody Else")
         );
-        // no mark: a hidden friend's tag tells nothing, as before
-        world.avatar_marks.clear(&[FRIEND]);
-        assert_eq!(tag_color(&world, &FRIEND, "Teagan Linden", false), unmarked);
-        assert!(!relation_tag(&world, &FRIEND, "Teagan Linden"));
     }
 
-    /// The Linden test without a lowercase copy says what the copy said.
     #[test]
     fn a_linden_is_told_as_with_a_lowercase_copy() {
         let before = |name: &str| {

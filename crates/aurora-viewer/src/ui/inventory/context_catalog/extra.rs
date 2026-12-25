@@ -181,9 +181,7 @@ pub(super) fn build(c: &mut Catalog, inv: &Inventory, id: Uuid, st: &InventoryUi
     // is a single folder (`comb_single_folder_inv`), not in the folder's tree
     // of "Show in a new window". Aurora's explorer (its medium and wide
     // widths) is that mode, the menus of its rows' buttons included.
-    let explorer = st
-        .aurora
-        .is_some_and(|frame| frame.layout != super::super::aurora::Layout::Compact && !st.result_view());
+    let explorer = st.aurora.layout != super::super::aurora::Layout::Compact && !st.result_view();
     if folder && (st.lists_flat() || explorer) {
         c.add(
             "open-current",
@@ -1031,7 +1029,7 @@ mod tests {
         inv.generation += 1;
         process_deferred(&mut inv, &mut state, &prefs, &Facts::default(), &mut actions);
         assert!(state.pending_cleanup.is_none());
-        assert!(matches!(&state.dialog,Some(EditDialog::Delete { ids, purge: false, from_places: false }) if ids.contains(&broken)));
+        assert!(matches!(&state.dialog,Some(EditDialog::Delete { ids, purge: false }) if ids.contains(&broken)));
         assert!(actions.is_empty());
     }
 }

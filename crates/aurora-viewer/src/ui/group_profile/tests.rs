@@ -63,18 +63,18 @@ fn world(member: bool, powers: u64) -> World {
 
 /// The texts of the window's second frame, top to bottom, and the actions
 /// of both frames.
-fn texts(st: &mut GroupProfileUi, world: &World, classic: bool) -> (Vec<String>, Vec<GroupAction>) {
-    let (texts, actions, _) = frames(st, world, classic);
+fn texts(st: &mut GroupProfileUi, world: &World) -> (Vec<String>, Vec<GroupAction>) {
+    let (texts, actions, _) = frames(st, world);
     (texts, actions)
 }
 
 /// The names of the second frame's buttons, an icon alone's included (its
 /// name for a screen reader).
 fn buttons(st: &mut GroupProfileUi, world: &World) -> Vec<String> {
-    frames(st, world, false).2
+    frames(st, world).2
 }
 
-fn frames(st: &mut GroupProfileUi, world: &World, classic: bool) -> (Vec<String>, Vec<GroupAction>, Vec<String>) {
+fn frames(st: &mut GroupProfileUi, world: &World) -> (Vec<String>, Vec<GroupAction>, Vec<String>) {
     let ctx = egui::Context::default();
     ctx.enable_accesskit();
     crate::theme::Theme::default().apply(&ctx, 1.0);
@@ -85,7 +85,6 @@ fn frames(st: &mut GroupProfileUi, world: &World, classic: bool) -> (Vec<String>
     let (mut names, mut wanted, mut groups) = (HashSet::new(), HashSet::new(), HashSet::new());
     let env = Env {
         avatar_pics: &pics,
-        classic,
         now: 0.0,
         group_calls: false,
     };
@@ -161,7 +160,7 @@ const MEMBER: u64 = powers::NOTICES_RECEIVE | powers::SESSION_JOIN;
 fn a_member_gets_chat_leave_and_their_settings() {
     let mut world = world(true, MEMBER);
     let mut st = opened(&mut world);
-    let (texts, actions) = texts(&mut st, &world, false);
+    let (texts, actions) = texts(&mut st, &world);
     assert!(texts.iter().any(|t| t == "Aurora Builders"));
     for key in [
         "common-chat",
@@ -194,7 +193,7 @@ fn a_member_gets_chat_leave_and_their_settings() {
 fn a_guest_can_join_an_open_group_and_has_no_settings() {
     let mut world = world(false, 0);
     let mut st = opened(&mut world);
-    let (texts, actions) = texts(&mut st, &world, false);
+    let (texts, actions) = texts(&mut st, &world);
     let join = aurora_i18n::tr!("ui-group-profile-join-fee", fee = aurora_i18n::integer(250));
     assert!(texts.contains(&join), "{join} in {texts:?}");
     for key in [
@@ -212,7 +211,7 @@ fn a_guest_can_join_an_open_group_and_has_no_settings() {
     if let Some(g) = closed.search.groups.get_mut(&DEMO_GROUP1) {
         g.open_enrollment = false;
     }
-    let (texts, _) = self::texts(&mut st, &closed, false);
+    let (texts, _) = self::texts(&mut st, &closed);
     assert!(!texts.contains(&join));
     assert!(has(&texts, "ui-group-profile-invitation-only"));
 }
@@ -224,7 +223,7 @@ fn managing_members_shows_invite_roles_and_donations() {
         let mut world = world(true, abilities);
         let mut st = opened(&mut world);
         win(&mut st).tab = Tab::Members;
-        let (texts, _) = texts(&mut st, &world, false);
+        let (texts, _) = texts(&mut st, &world);
         let column = |key: &'static str| {
             texts
                 .iter()
@@ -245,253 +244,6 @@ fn managing_members_shows_invite_roles_and_donations() {
         assert_eq!(column("ui-group-profile-col-roles") > 1, manages, "{texts:?}");
         assert_eq!(column("ui-group-profile-col-donation") > 0, manages);
         assert_eq!(has(&texts, "ui-group-profile-invite"), manages);
-    }
-}
-
-#[test]
-fn the_classic_window_keeps_the_general_pane_and_adds_the_members() {
-    let mut world = world(true, MEMBER);
-    let mut st = opened(&mut world);
-    let (texts, _) = texts(&mut st, &world, true);
-    for key in [
-        "search-group-founder",
-        "search-group-charter",
-        "search-group-enrollment",
-        "ui-group-profile-members-and-roles",
-    ] {
-        assert!(has(&texts, key), "{key} in {texts:?}");
-    }
-    assert!(!has(&texts, "ui-group-profile-me"), "the cards are the Aurora look's");
-}
-
-/// LLPanelGroupGeneral's "My Group Settings" in the classic window: a
-/// member's four settings in Firestorm's order, none for a guest; the title
-/// worn is no longer repeated read only above them.
-#[test]
-fn the_classic_window_has_firestorm_s_group_settings_for_a_member() {
-    let mut world = world(true, MEMBER);
-    world.search.groups.get_mut(&DEMO_GROUP1).unwrap().member_title = "Group builder".into();
-    let mut st = opened(&mut world);
-    let (texts, _) = texts(&mut st, &world, true);
-    let at = |key: &'static str| {
-        let want = aurora_i18n::text(key);
-        texts
-            .iter()
-            .position(|t| *t == want || *t == want.to_uppercase())
-            .unwrap_or_else(|| panic!("{key} in {texts:?}"))
-    };
-    let order = [
-        "ui-group-profile-my-settings",
-        "ui-group-profile-show-in-profile",
-        "people-groups-receive-notices",
-        "ui-group-profile-receive-chat",
-        "ui-group-profile-title-shown",
-    ]
-    .map(at);
-    assert!(order.is_sorted(), "{order:?} in {texts:?}");
-    assert!(!has(&texts, "ui-group-profile-active"), "Firestorm's General has no active switch");
-    assert!(!has(&texts, "search-group-my-title"));
-
-    let mut guest = self::world(false, 0);
-    let mut st = opened(&mut guest);
-    let (texts, _) = self::texts(&mut st, &guest, true);
-    assert!(!has(&texts, "ui-group-profile-my-settings"));
-    assert!(!has(&texts, "ui-group-profile-show-in-profile"));
-}
-
-#[test]
-fn classic_general_flows_past_its_old_height_without_clipping_fields() {
-    let mut world = world(true, MEMBER);
-    world.social.names.insert(crate::demo::DEMO_LOUP, "Orion Resident".into());
-    world.search.groups.get_mut(&DEMO_GROUP1).unwrap().member_title = "Group builder".into();
-    let theme = crate::theme::Theme::default();
-    let p = theme.palette();
-    for width in [320.0, 430.0] {
-        for scale in [1.0, 2.0] {
-            let ctx = egui::Context::default();
-            theme.apply(&ctx, scale);
-            let mut st = opened(&mut world);
-            let images = HashMap::new();
-            let mut emoji = crate::ui::emoji::Emoji::load();
-            let (mut names, mut wanted, mut groups) = (HashSet::new(), HashSet::new(), HashSet::new());
-            let env = Env {
-                avatar_pics: &images,
-                classic: true,
-                now: 0.0,
-                group_calls: false,
-            };
-            let mut shapes = Vec::new();
-            for _ in 0..3 {
-                let mut output = ctx.run_ui(
-                    egui::RawInput {
-                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1400.0, 1300.0))),
-                        ..Default::default()
-                    },
-                    |ui| {
-                        ui.set_width(width);
-                        ui.set_height(1200.0);
-                        let mut c = Ctx {
-                            p: &p,
-                            world: &world,
-                            images: &images,
-                            emoji: &mut emoji,
-                            want_names: &mut names,
-                            wanted_images: &mut wanted,
-                            want_groups: &mut groups,
-                        };
-                        let view = view::View::of(&world, DEMO_GROUP1);
-                        win(&mut st).classic(ui, &mut c, &env, &view, &mut Vec::new());
-                    },
-                );
-                output.textures_delta.clear();
-                shapes = output.shapes;
-            }
-            let rect = |label: &str| {
-                shapes
-                    .iter()
-                    .find_map(|shape| match &shape.shape {
-                        Shape::Text(text) if text.galley.text() == label => {
-                            let ink = widgets::ink_rect(&text.galley).translate(text.pos.to_vec2());
-                            assert!(
-                                !text.galley.elided && shape.clip_rect.contains_rect(ink),
-                                "clipped {label} at {width}/{scale}"
-                            );
-                            assert!(ink.right() <= width, "too wide: {label} at {width}/{scale}");
-                            Some(ink)
-                        }
-                        _ => None,
-                    })
-                    .unwrap_or_else(|| panic!("missing {label} at {width}/{scale}"))
-            };
-            assert!(!rect(aurora_i18n::tr!("search-group-founder")).intersects(rect("Orion Resident")));
-            let fee = rect(aurora_i18n::tr!("search-group-fee"));
-            let refresh = rect(aurora_i18n::tr!("search-refresh"));
-            // "My Group Settings" between General's buttons and the sections
-            let listed = rect(aurora_i18n::tr!("ui-group-profile-show-in-profile"));
-            let title = rect(aurora_i18n::tr!("ui-group-profile-title-shown"));
-            let members = rect(aurora_i18n::tr!("ui-group-profile-members-and-roles"));
-            assert!(fee.bottom() < refresh.top() && refresh.bottom() < listed.top());
-            assert!(listed.bottom() < title.top() && title.bottom() < members.top());
-        }
-    }
-}
-
-#[test]
-fn classic_requested_section_waits_for_a_late_group_profile() {
-    let mut world = world(true, u64::MAX);
-    let mut profile = world.search.groups.remove(&DEMO_GROUP1).unwrap();
-    profile.charter = "A long group charter.\n".repeat(40);
-    let mut st = opened(&mut world);
-    st.show_member(crate::demo::DEMO_LOUP);
-    let ctx = egui::Context::default();
-    let theme = crate::theme::Theme::default();
-    theme.apply(&ctx, 1.0);
-    let p = theme.palette();
-    let images = HashMap::new();
-    let mut emoji = crate::ui::emoji::Emoji::load();
-    let (mut names, mut wanted, mut groups) = (HashSet::new(), HashSet::new(), HashSet::new());
-    let env = Env {
-        avatar_pics: &images,
-        classic: true,
-        now: 0.0,
-        group_calls: false,
-    };
-    let mut frame = 0;
-    let mut draw = |st: &mut GroupProfileUi, world: &World| {
-        frame += 1;
-        let mut output = ctx.run_ui(
-            egui::RawInput {
-                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(800.0, 700.0))),
-                time: Some(f64::from(frame) / 60.0),
-                ..Default::default()
-            },
-            |ui| {
-                ui.set_width(430.0);
-                ui.set_height(600.0);
-                let mut c = Ctx {
-                    p: &p,
-                    world,
-                    images: &images,
-                    emoji: &mut emoji,
-                    want_names: &mut names,
-                    wanted_images: &mut wanted,
-                    want_groups: &mut groups,
-                };
-                let view = view::View::of(world, DEMO_GROUP1);
-                win(st).classic(ui, &mut c, &env, &view, &mut Vec::new());
-            },
-        );
-        output.textures_delta.clear();
-        output.shapes
-    };
-    for _ in 0..REVEAL_FRAMES + 5 {
-        draw(&mut st, &world);
-    }
-    assert_eq!(
-        win(&mut st).reveal,
-        REVEAL_FRAMES,
-        "waiting for the profile must not consume the request"
-    );
-    world.search.groups.insert(DEMO_GROUP1, profile);
-    for _ in 0..REVEAL_FRAMES + 30 {
-        draw(&mut st, &world);
-    }
-    assert_eq!(win(&mut st).reveal, 0);
-    let shapes = draw(&mut st, &world);
-    let title = aurora_i18n::tr!("ui-group-profile-members-and-roles");
-    let (rect, clip) = shapes
-        .iter()
-        .find_map(|shape| match &shape.shape {
-            Shape::Text(text) if text.galley.text() == title => {
-                Some((widgets::ink_rect(&text.galley).translate(text.pos.to_vec2()), shape.clip_rect))
-            }
-            _ => None,
-        })
-        .expect("the requested Members header is visible after the late reply");
-    assert!(
-        clip.contains_rect(rect),
-        "the requested header must not be clipped: {rect:?} in {clip:?}"
-    );
-    assert!(
-        rect.top() - clip.top() < 30.0,
-        "the requested section stays at the top: {rect:?} in {clip:?}"
-    );
-}
-
-#[test]
-fn the_classic_window_manages_members_and_administers_with_the_abilities() {
-    // #3522: the classic window had no way to edit roles or settings; eject
-    // and assign manage the members but are no administration abilities
-    let manager = MEMBER | powers::MEMBER_EJECT | powers::ROLE_ASSIGN_MEMBER;
-    for (abilities, manages, administers) in [(MEMBER, false, false), (manager, true, false), (u64::MAX, true, true)] {
-        let mut world = world(true, abilities);
-        // the sections folded: Administration with its abilities
-        let mut st = opened(&mut world);
-        let (shown, _) = texts(&mut st, &world, true);
-        assert_eq!(has(&shown, "ui-group-admin-tab"), administers, "{abilities:x}: {shown:?}");
-        // the members opened: managed with the abilities
-        let mut st = opened(&mut world);
-        st.show_member(crate::demo::DEMO_LOUP);
-        let (shown, _) = texts(&mut st, &world, true);
-        assert_eq!(has(&shown, "ui-group-admin-eject"), manages, "{abilities:x}: {shown:?}");
-        // the Legacy panel's columns in the narrow window
-        assert!(!manages || !has(&shown, "ui-group-profile-col-title"), "{shown:?}");
-        if !administers {
-            continue;
-        }
-        let mut st = opened(&mut world);
-        st.show_admin(false);
-        let (shown, _) = texts(&mut st, &world, true);
-        {
-            for key in [
-                "ui-group-admin-roles",
-                "ui-group-admin-identity",
-                "ui-group-admin-bans",
-                "ui-group-admin-new-role",
-            ] {
-                assert!(has(&shown, key), "{key} in {shown:?}");
-            }
-        }
     }
 }
 
@@ -547,7 +299,7 @@ fn search_groups_join_confirms_without_opening_a_profile() {
         })
     ));
     assert!(!st.is_shown(DEMO_GROUP1));
-    let (drawn, actions) = texts(&mut st, &world, false);
+    let (drawn, actions) = texts(&mut st, &world);
     assert!(
         has(&drawn, "ui-group-profile-join-title"),
         "the confirmation remains visible without a profile"
@@ -778,7 +530,7 @@ fn a_notice_just_sent_is_not_asked_for_and_reads_as_sent() {
         .expect("listed first");
     assert_ne!(sent, real);
     window_of(&mut st, DEMO_GROUP1).show_tab(Tab::Notices);
-    let (_, actions) = texts(&mut st, &world, false);
+    let (_, actions) = texts(&mut st, &world);
     let asked: Vec<Uuid> = actions
         .iter()
         .filter_map(|a| match a {
@@ -789,13 +541,13 @@ fn a_notice_just_sent_is_not_asked_for_and_reads_as_sent() {
     assert_eq!(asked, vec![real], "the grid's newest notice is read first");
     assert_eq!(window_of(&mut st, DEMO_GROUP1).notices.selected, Some(real));
     window_of(&mut st, DEMO_GROUP1).notices.selected = Some(sent);
-    let (texts, _) = texts(&mut st, &world, false);
+    let (texts, _) = texts(&mut st, &world);
     assert!(texts.iter().any(|t| t == "Tonight at the plaza"), "{texts:?}");
     assert!(!has(&texts, "common-loading-2"), "{texts:?}");
     // Refresh: the grid's list, the row gone, its newest notice read
     world.group_data.request_notices(DEMO_GROUP1);
     pump(&mut world);
-    let (_, actions) = self::texts(&mut st, &world, false);
+    let (_, actions) = self::texts(&mut st, &world);
     assert_eq!(window_of(&mut st, DEMO_GROUP1).notices.selected, Some(real));
     assert!(
         actions
@@ -823,7 +575,7 @@ fn a_chosen_notice_survives_a_list_arriving_in_packets() {
         group: DEMO_GROUP1,
         notices: vec![newest],
     });
-    let (_, actions) = texts(&mut st, &world, false);
+    let (_, actions) = texts(&mut st, &world);
     assert_eq!(window_of(&mut st, DEMO_GROUP1).notices.selected, Some(older));
     assert!(
         !actions.iter().any(|a| matches!(a, GroupAction::OpenNotice { .. })),
@@ -1053,7 +805,7 @@ fn the_ban_list_shows_its_headings_its_order_and_the_filtered_rows() {
     });
     let mut st = opened(&mut world);
     st.show_bans();
-    let (shown, _) = texts(&mut st, &world, false);
+    let (shown, _) = texts(&mut st, &world);
     for key in ["ui-group-admin-bans-col-resident", "ui-group-admin-bans-col-date"] {
         assert!(has(&shown, key), "{key} in {shown:?}");
     }
@@ -1068,17 +820,17 @@ fn the_ban_list_shows_its_headings_its_order_and_the_filtered_rows() {
     assert_eq!(rows(&shown), ["Aria Nordwind", "Juno Starlight", "Wren Moonwalker"]);
     // by date banned, the latest first
     win(&mut st).admin.bans_sort = administration::BanSort::Date;
-    let (shown, _) = texts(&mut st, &world, false);
+    let (shown, _) = texts(&mut st, &world);
     assert_eq!(rows(&shown), ["Wren Moonwalker", "Juno Starlight", "Aria Nordwind"]);
     // a filter keeps its rows, and drops the ticks it hides so that Unban
     // acts only on what is shown
     win(&mut st).admin.bans_checked = ids.to_vec();
     win(&mut st).admin.bans_filter = "star".into();
-    let (shown, _) = texts(&mut st, &world, false);
+    let (shown, _) = texts(&mut st, &world);
     assert_eq!(rows(&shown), ["Juno Starlight"]);
     assert_eq!(win(&mut st).admin.bans_checked, vec![ids[2]]);
     win(&mut st).admin.bans_filter = "nobody".into();
-    let (shown, _) = texts(&mut st, &world, false);
+    let (shown, _) = texts(&mut st, &world);
     assert!(rows(&shown).is_empty(), "{shown:?}");
     assert!(has(&shown, "ui-group-admin-bans-none-found"), "{shown:?}");
 }
@@ -1109,12 +861,12 @@ fn the_land_tab_shows_the_totals_the_parcels_and_this_week() {
     });
     let mut st = opened(&mut world);
     st.show_land(Ledger::Planning);
-    let (texts, actions) = texts(&mut st, &world, false);
+    let (texts, actions) = texts(&mut st, &world);
     assert!(has(&texts, "common-loading-2"), "{texts:?}");
     let loads = actions.iter().filter(|a| matches!(a, GroupAction::LoadLand { .. })).count();
     assert_eq!(loads, 1, "asked once when the tab shows");
     answer_land(&mut world, &actions);
-    let (texts, actions) = self::texts(&mut st, &world, false);
+    let (texts, actions) = self::texts(&mut st, &world);
     assert!(
         !actions.iter().any(|a| matches!(a, GroupAction::LoadLand { .. })),
         "not again while it shows"
@@ -1144,7 +896,7 @@ fn the_land_tab_shows_the_totals_the_parcels_and_this_week() {
             ledger: Ledger::Sales,
         }],
     );
-    let (texts, _) = self::texts(&mut st, &world, false);
+    let (texts, _) = self::texts(&mut st, &world);
     let lune = format!("Lune {}", aurora_i18n::tr!("demo-example"));
     assert!(texts.iter().any(|t| t.contains(&lune)), "the second packet in {texts:?}");
     assert!(texts.iter().any(|t| t.contains(aurora_i18n::tr!("demo-group-notice-workshop-kit"))));
@@ -1155,7 +907,7 @@ fn a_guest_has_no_land_tab() {
     let mut world = world(false, 0);
     let mut st = opened(&mut world);
     st.show_land(aurora_net::group_money::Ledger::Planning);
-    let (texts, actions) = texts(&mut st, &world, false);
+    let (texts, actions) = texts(&mut st, &world);
     assert!(!actions.iter().any(|a| matches!(a, GroupAction::LoadLand { .. })));
     assert!(!has(&texts, "ui-group-land-money"));
 }
@@ -1165,7 +917,7 @@ fn the_experiences_tab_lists_what_the_group_owns() {
     let mut world = world(true, MEMBER);
     let mut st = opened(&mut world);
     st.show_experiences();
-    let (texts, actions) = texts(&mut st, &world, false);
+    let (texts, actions) = texts(&mut st, &world);
     assert!(has(&texts, "ui-group-experiences-loading"), "{texts:?}");
     assert!(
         actions
@@ -1181,7 +933,7 @@ fn the_experiences_tab_lists_what_the_group_owns() {
             }
         }
     }
-    let (texts, actions) = self::texts(&mut st, &world, false);
+    let (texts, actions) = self::texts(&mut st, &world);
     assert!(
         !actions.iter().any(|a| matches!(a, GroupAction::LoadExperiences(_))),
         "not again while it shows"
@@ -1203,7 +955,7 @@ fn a_guest_has_no_experiences_tab() {
     let mut world = world(false, 0);
     let mut st = opened(&mut world);
     st.show_experiences();
-    let (texts, actions) = texts(&mut st, &world, false);
+    let (texts, actions) = texts(&mut st, &world);
     assert!(!actions.iter().any(|a| matches!(a, GroupAction::LoadExperiences(_))));
     assert!(!has(&texts, "ui-group-experiences-loading"));
 }
@@ -1213,7 +965,7 @@ fn the_creation_window_shows_the_identity_cards_and_the_fees() {
     let world = world(true, MEMBER);
     let mut st = GroupProfileUi::default();
     st.create.open(&world);
-    let (texts, actions) = texts(&mut st, &world, false);
+    let (texts, actions) = texts(&mut st, &world);
     assert!(actions.is_empty());
     for key in [
         "ui-group-create-title",
@@ -1232,24 +984,6 @@ fn the_creation_window_shows_the_identity_cards_and_the_fees() {
 }
 
 #[test]
-fn the_classic_creation_window_is_firestorm_s_panel() {
-    let world = world(true, MEMBER);
-    let mut st = GroupProfileUi::default();
-    st.create.open(&world);
-    let (texts, _) = texts(&mut st, &world, true);
-    for key in [
-        "ui-group-create-classic-title",
-        "ui-group-create-classic-name",
-        "ui-group-create-anyone-can-join",
-        "ui-group-create-cost-to-join",
-        "ui-group-create-select-rating",
-        "ui-group-create-classic-note",
-    ] {
-        assert!(has(&texts, key), "{key} in {texts:?}");
-    }
-}
-
-#[test]
 fn create_asks_the_rating_then_sends_the_trimmed_name() {
     use create::{DemoStart, DemoThen, Draft};
     let world = world(true, MEMBER);
@@ -1262,7 +996,7 @@ fn create_asks_the_rating_then_sends_the_trimmed_name() {
         draft: Some(draft.clone()),
         then: DemoThen::Press,
     });
-    let (texts, actions) = texts(&mut st, &world, false);
+    let (texts, actions) = texts(&mut st, &world);
     assert!(has(&texts, "ui-group-create-moderate-question"), "{texts:?}");
     assert!(actions.is_empty(), "nothing leaves before the rating");
 
@@ -1274,7 +1008,7 @@ fn create_asks_the_rating_then_sends_the_trimmed_name() {
         }),
         then: DemoThen::Send,
     });
-    let (texts, actions) = self::texts(&mut st, &world, false);
+    let (texts, actions) = self::texts(&mut st, &world);
     let sent: Vec<_> = actions
         .iter()
         .filter_map(|a| match a {
@@ -1294,7 +1028,6 @@ fn show_group(st: &mut GroupProfileUi, world: &World, ctx: &egui::Context, p: &c
     let (mut names, mut wanted, mut groups) = (HashSet::new(), HashSet::new(), HashSet::new());
     let env = Env {
         avatar_pics: &pics,
-        classic: false,
         now: 0.0,
         group_calls: false,
     };
@@ -1451,11 +1184,11 @@ fn the_group_data_keeps_the_groups_shown() {
             })
             .collect::<Vec<_>>()
     };
-    let (_, actions) = texts(&mut st, &world, false);
+    let (_, actions) = texts(&mut st, &world);
     assert!(observed(&actions).is_empty(), "not told again");
     // a closed window goes, its group no longer kept
     window_of(&mut st, DEMO_GROUP2).open = false;
-    let (_, actions) = texts(&mut st, &world, false);
+    let (_, actions) = texts(&mut st, &world);
     assert_eq!(observed(&actions), [HashSet::from([DEMO_GROUP1])]);
     assert!(!st.is_shown(DEMO_GROUP2));
     assert_eq!(st.windows.len(), 1);
@@ -1478,15 +1211,6 @@ fn a_batch_of_windows_never_evicts_its_own_groups() {
     for g in &groups {
         assert!(world.group_data.get(g).is_some(), "{g} kept while its window is open");
     }
-}
-
-#[test]
-fn the_classic_title_names_the_group() {
-    let mut world = world(true, MEMBER);
-    let mut st = opened(&mut world);
-    let _ = texts(&mut st, &world, true);
-    let want = aurora_i18n::tr!("ui-group-profile-title-named", name = "Aurora Builders".to_owned());
-    assert_eq!(win(&mut st).title.1, want);
 }
 
 /// Our groups: (id, name, powers).

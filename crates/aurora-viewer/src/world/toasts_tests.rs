@@ -142,7 +142,7 @@ fn a_friend_online_is_a_toast_that_never_enters_the_bell() {
         .expect("a presence toast");
     assert!(n.transient && n.opens());
     // but nothing is listed nor counted under the bell
-    assert_eq!(w.notifications.unread(), 0);
+    assert_eq!(w.notifications.listed().filter(|n| !n.read).count(), 0);
     assert_eq!(w.notifications.listed().count(), 0);
     w.notifications.mark_all_read();
     assert_eq!(w.notifications.listed().count(), 0);
@@ -154,7 +154,7 @@ fn a_friend_online_is_a_toast_that_never_enters_the_bell() {
     w.flush_online_notices();
     let off = w.notifications.list.iter().rev().find(|n| n.kind == Kind::Presence).unwrap();
     assert!(matches!(off.data, Data::Presence { online: false, .. }) && !off.opens());
-    assert_eq!(w.notifications.unread(), 0);
+    assert_eq!(w.notifications.listed().filter(|n| !n.read).count(), 0);
 }
 
 #[test]
@@ -261,7 +261,7 @@ fn messages_of_one_conversation_fill_one_entry_until_read() {
     assert!(m.contains(&(JANE, 2, "are you there?".into())), "{m:?}");
     assert!(m.contains(&(TOM, 1, "hi".into())), "{m:?}");
     // listed and counted under the bell, unlike a friend's notice
-    assert_eq!(w.notifications.unread(), 2);
+    assert_eq!(w.notifications.listed().filter(|n| !n.read).count(), 2);
     // Jane's conversation read in the Conversations window
     w.social.ims.iter_mut().find(|s| s.other == JANE).unwrap().unread = 0;
     w.acknowledge_read_messages();
@@ -278,7 +278,13 @@ fn by_default_a_message_toasts_without_staying_under_the_bell() {
     receive(&mut w, JANE, JANE, "are you there?", ImKind::Private, false);
     assert_eq!(messages(&w), vec![(JANE, 2, "are you there?".into())]);
     assert!(w.notifications.list.iter().all(|n| n.transient));
-    assert_eq!((w.notifications.listed().count(), w.notifications.unread()), (0, 0));
+    assert_eq!(
+        (
+            w.notifications.listed().count(),
+            w.notifications.listed().filter(|n| !n.read).count()
+        ),
+        (0, 0)
+    );
     // kept under the bell, then read: the history does not keep it either
     let mut w = world();
     w.notifications.toasts.im_in_bell = true;
@@ -316,7 +322,6 @@ fn no_message_entry_in_sight_in_dnd_from_a_blocked_resident_or_when_turned_off()
     // Aurora's paused bell keeps it in "To do", silently, when messages
     // stay under it; a toast alone has nothing to show
     let mut w = world();
-    w.notifications.aurora = true;
     w.notifications.toasts.im_in_bell = true;
     w.status.dnd = true;
     receive(&mut w, JANE, JANE, "hello", ImKind::Private, false);
@@ -377,7 +382,7 @@ fn clicking_a_message_card_reads_its_conversation_and_focuses_its_tab() {
         assert!(w.social.focus_im_to_type, "the click leaves it ready to type in");
         assert_eq!(w.social.focus_im.take(), Some(session));
     }
-    assert_eq!(w.notifications.unread(), 0);
+    assert_eq!(w.notifications.listed().filter(|n| !n.read).count(), 0);
 }
 
 #[test]

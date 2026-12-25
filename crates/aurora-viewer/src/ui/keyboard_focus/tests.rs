@@ -100,7 +100,7 @@ impl Bench {
             assert_eq!(observed, events, "the plugin must not consume or rewrite input");
             ui.set_width(200.0);
             ui.add(TextEdit::singleline(text).id(*field));
-            let row = crate::ui::widgets::navigation(ui, palette, "search", "Preferences", false);
+            let row = crate::ui::widgets::filter_pill(ui, palette, "search", "Preferences", false);
             *navigation = row.id;
             *chosen |= row.clicked();
             *switch = crate::ui::widgets::switch(ui, palette, on).id;
@@ -374,7 +374,7 @@ fn capture_controls_offscreen() {
                     ui.heading("Navigation au clavier");
                     ui.add_space(12.0);
                     ui.add(TextEdit::singleline(&mut text).id(field).desired_width(380.0));
-                    crate::ui::widgets::navigation(ui, &palette, "search", "Réglages modifiés", false);
+                    crate::ui::widgets::filter_pill(ui, &palette, "search", "Réglages modifiés", false);
                     crate::ui::widgets::flat_button(ui, &palette, "Enregistrer");
                     crate::ui::widgets::switch_labeled(ui, &palette, &mut on, "Afficher les lignes");
                     ui.hyperlink_to("Documentation", "https://example.com");

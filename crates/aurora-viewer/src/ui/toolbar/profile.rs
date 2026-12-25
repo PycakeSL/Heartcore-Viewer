@@ -72,20 +72,14 @@ struct Document {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub(crate) enum Base {
+enum Base {
     Aurora,
+    /// Firestorm's bars, which are gone: read, and drawn as the others.
     Legacy,
-}
-
-impl Base {
-    pub(crate) fn from_islands(islands: bool) -> Self {
-        if islands { Self::Aurora } else { Self::Legacy }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Profile {
-    pub base: Base,
     pub toolbar: ToolbarSettings,
 }
 
@@ -320,8 +314,8 @@ fn valid(toolbar: &ToolbarSettings) -> bool {
     true
 }
 
-/// Materialize the source skin and bar defaults, retaining the bars' base.
-pub(crate) fn snapshot(settings: &ToolbarSettings, layout: &Layout, islands: bool) -> Profile {
+/// Materialize the source skin and bar defaults.
+pub(crate) fn snapshot(settings: &ToolbarSettings, layout: &Layout) -> Profile {
     let mut toolbar = settings.clone();
     toolbar.compose_top();
     toolbar.compose_chat(layout);
@@ -336,25 +330,22 @@ pub(crate) fn snapshot(settings: &ToolbarSettings, layout: &Layout, islands: boo
         (Bar::Right, &mut toolbar.right_style),
         (Bar::Top, &mut toolbar.top_style),
     ] {
-        let resolved = style.resolve(bar, islands);
+        let resolved = style.resolve(bar);
         *style = BarStyle {
             mode: Some(resolved.mode),
             align: Some(resolved.align),
             sizing: Some(resolved.sizing),
         };
     }
-    Profile {
-        base: Base::from_islands(islands),
-        toolbar,
-    }
+    Profile { toolbar }
 }
 
-pub(crate) fn write(settings: &ToolbarSettings, layout: &Layout, islands: bool) -> Result<String, String> {
-    let profile = snapshot(settings, layout, islands);
+pub(crate) fn write(settings: &ToolbarSettings, layout: &Layout) -> Result<String, String> {
+    let profile = snapshot(settings, layout);
     let text = serde_json::to_string_pretty(&Document {
         format: FORMAT.into(),
         version: 2,
-        base: profile.base,
+        base: Base::Aurora,
         toolbar: profile.toolbar,
     })
     .map_err(|_| invalid())?;
@@ -379,15 +370,11 @@ pub(crate) fn read(text: &str) -> Result<Profile, String> {
     }
     document.toolbar.import_bar_filled = true;
     document.toolbar.import_shortcut_given = true;
-    Ok(Profile {
-        base: document.base,
-        toolbar: document.toolbar,
-    })
+    Ok(Profile { toolbar: document.toolbar })
 }
 
-/// Restore the bars' base without changing unrelated window or graphics styles.
+/// The saved bars, without the other preferences.
 pub(crate) fn apply(profile: Profile, settings: &mut crate::settings::Settings) {
-    settings.classic_bars = profile.base == Base::Legacy;
     settings.show_rlva_button = profile.toolbar.placed("rlva", &Layout::default());
     let mut toolbar = profile.toolbar;
     toolbar.migrate_build_icons();
@@ -404,10 +391,7 @@ mod tests {
     #[test]
     fn interface_notecard_roundtrip_preserves_all_bar_controls_and_materializes_defaults() {
         let layout = Layout::default();
-        for (preset, islands) in Preset::ALL
-            .into_iter()
-            .flat_map(|preset| [true, false].map(|islands| (preset, islands)))
-        {
+        for preset in Preset::ALL {
             let mut toolbar = preset.layout(&layout);
             toolbar.appearance.insert(
                 "inventory".into(),
@@ -506,9 +490,8 @@ mod tests {
             });
             toolbar.item_names.insert(at.clone(), place.name.clone());
             toolbar.item_places.insert(at.clone(), place);
-            let text = write(&toolbar, &layout, islands).expect("portable interface");
+            let text = write(&toolbar, &layout).expect("portable interface");
             let profile = read(&text).expect("validated interface");
-            assert_eq!(profile.base, Base::from_islands(islands));
             let loaded = profile.toolbar;
             assert_eq!(loaded.item_names, toolbar.item_names);
             assert_eq!(loaded.item_places, toolbar.item_places);
@@ -531,48 +514,48 @@ mod tests {
             assert_eq!(loaded.separators, toolbar.separators);
             assert_eq!(loaded.shortcuts, toolbar.shortcuts);
             for bar in Bar::ALL {
-                assert_eq!(loaded.style(bar).resolve(bar, !islands), toolbar.style(bar).resolve(bar, islands));
+                assert_eq!(loaded.style(bar).resolve(bar), toolbar.style(bar).resolve(bar));
                 assert_eq!(loaded.bar(bar, &layout), toolbar.bar(bar, &layout));
             }
-            assert_eq!(write(&loaded, &layout, islands).expect("portable again"), text);
+            assert_eq!(write(&loaded, &layout).expect("portable again"), text);
             assert!(!text.contains("password") && !text.contains("language") && !text.contains("draw_distance"));
         }
     }
 
+    /// The base a document names, Firestorm's bars in an earlier version,
+    /// changes nothing: every interface is drawn the same way.
     #[test]
-    fn loading_an_interface_restores_either_base_without_changing_unrelated_preferences() {
-        for islands in [true, false] {
-            let mut settings = crate::settings::Settings {
-                classic_bars: islands,
-                language: "ja".into(),
-                draw_distance: 222.0,
-                ..Default::default()
-            };
-            let mut before = serde_json::to_value(&settings).expect("settings");
-            let layout = Preset::Photographer.layout(&Layout::default());
-            let text = write(&layout, &Layout::default(), islands).expect("saved interface");
-            let profile = read(&text).expect("saved base");
-            let toolbar = profile.toolbar.clone();
-            apply(profile, &mut settings);
-            assert_eq!(settings.classic_bars, !islands);
-            assert_eq!(settings.toolbar, Some(toolbar));
-            assert!(settings.show_rlva_button);
-            let mut after = serde_json::to_value(&settings).expect("settings");
-            for value in [&mut before, &mut after] {
-                let object = value.as_object_mut().expect("settings object");
-                object.remove("toolbar_common");
-                object.remove("show_rlva_button");
-                object.remove("classic_bars");
-            }
-            assert_eq!(before, after);
+    fn loading_an_interface_changes_no_unrelated_preference_whatever_its_base() {
+        let mut settings = crate::settings::Settings {
+            language: "ja".into(),
+            draw_distance: 222.0,
+            ..Default::default()
+        };
+        let mut before = serde_json::to_value(&settings).expect("settings");
+        let layout = Preset::Photographer.layout(&Layout::default());
+        let text = write(&layout, &Layout::default()).expect("saved interface");
+        let earlier = text.replace("\"base\": \"aurora\"", "\"base\": \"legacy\"");
+        assert_ne!(earlier, text);
+        let profile = read(&earlier).expect("an interface of an earlier version");
+        assert_eq!(profile, read(&text).expect("saved interface"));
+        let toolbar = profile.toolbar.clone();
+        apply(profile, &mut settings);
+        assert_eq!(settings.toolbar, Some(toolbar));
+        assert!(settings.show_rlva_button);
+        let mut after = serde_json::to_value(&settings).expect("settings");
+        for value in [&mut before, &mut after] {
+            let object = value.as_object_mut().expect("settings object");
+            object.remove("toolbar_common");
+            object.remove("show_rlva_button");
         }
+        assert_eq!(before, after);
     }
 
     #[test]
     fn interface_notecard_rejects_oversize_wrong_versions_duplicate_controls_and_cycles() {
         let layout = Layout::default();
         let toolbar = Preset::OldSchool.layout(&layout);
-        let text = write(&toolbar, &layout, true).expect("interface");
+        let text = write(&toolbar, &layout).expect("interface");
         assert!(read(&"x".repeat(aurora_net::inventory::notecard::MAX_TEXT_BYTES + 1)).is_err());
         for changed in [
             text.replace(FORMAT, "other"),
@@ -614,7 +597,7 @@ mod tests {
     fn interface_notecard_uses_indented_technical_json_with_an_explicit_base() {
         let layout = Layout::default();
         let toolbar = Preset::OldSchool.layout(&layout);
-        let text = write(&toolbar, &layout, true).expect("readable interface");
+        let text = write(&toolbar, &layout).expect("readable interface");
         assert!(text.starts_with("{\n  \"format\": "));
         assert!(text.contains("\n    \"top\": [\n      {\n"));
         assert!(text.contains("\n  \"base\": \"aurora\",\n"));
@@ -632,48 +615,46 @@ mod tests {
     fn an_interface_with_every_block_option_saves_and_loads() {
         use crate::ui::toolbar::{Align, Sizing, drawers::BlockProfile};
         let layout = Layout::default();
-        for islands in [true, false] {
-            let mut toolbar = Preset::OldSchool.layout(&layout);
-            let drawer = drawers::create(&mut toolbar, Bar::Bottom, &layout);
-            let entry = toolbar.drawers.get_mut(&drawer).expect("drawer");
-            entry.hides_button = true;
-            entry.close_button = true;
-            entry.vertical = true;
-            entry.align = Some(Align::Center);
-            entry.sizing = Some(Sizing::Fixed);
-            let floating = drawers::create_floating(&mut toolbar, "Tools");
-            toolbar
-                .drawers
-                .get_mut(&floating)
-                .expect("floating")
-                .floating
-                .as_mut()
-                .expect("floating")
-                .closes = true;
-            let first = toolbar.top.first().expect("a top button").command.clone();
-            toolbar.block_profiles.insert(
-                first.clone(),
-                BlockProfile {
-                    name: "Mine".into(),
-                    look: crate::ui::toolbar::appearance::Appearance {
-                        mode: Some(ButtonMode::IconsOnly),
-                        icon: Some("star-filled".into()),
-                    },
-                    closes: Some(false),
-                    vertical: Some(true),
-                    hides_button: true,
-                    close_button: true,
-                    id: drawers::create(&mut ToolbarSettings::default(), Bar::Bottom, &layout),
+        let mut toolbar = Preset::OldSchool.layout(&layout);
+        let drawer = drawers::create(&mut toolbar, Bar::Bottom, &layout);
+        let entry = toolbar.drawers.get_mut(&drawer).expect("drawer");
+        entry.hides_button = true;
+        entry.close_button = true;
+        entry.vertical = true;
+        entry.align = Some(Align::Center);
+        entry.sizing = Some(Sizing::Fixed);
+        let floating = drawers::create_floating(&mut toolbar, "Tools");
+        toolbar
+            .drawers
+            .get_mut(&floating)
+            .expect("floating")
+            .floating
+            .as_mut()
+            .expect("floating")
+            .closes = true;
+        let first = toolbar.top.first().expect("a top button").command.clone();
+        toolbar.block_profiles.insert(
+            first.clone(),
+            BlockProfile {
+                name: "Mine".into(),
+                look: crate::ui::toolbar::appearance::Appearance {
+                    mode: Some(ButtonMode::IconsOnly),
+                    icon: Some("star-filled".into()),
                 },
-            );
-            toolbar.hidden_interfaces.insert("old-school".into());
-            toolbar.hidden_blocks.insert(super::super::shortcuts::block_key(&first));
-            let text = write(&toolbar, &layout, islands).expect("every option saves");
-            let loaded = read(&text).expect("and loads").toolbar;
-            assert_eq!(loaded.drawers, toolbar.drawers);
-            assert_eq!(loaded.block_profiles, toolbar.block_profiles);
-            assert_eq!(loaded.hidden_interfaces, toolbar.hidden_interfaces);
-            assert_eq!(loaded.hidden_blocks, toolbar.hidden_blocks);
-        }
+                closes: Some(false),
+                vertical: Some(true),
+                hides_button: true,
+                close_button: true,
+                id: drawers::create(&mut ToolbarSettings::default(), Bar::Bottom, &layout),
+            },
+        );
+        toolbar.hidden_interfaces.insert("old-school".into());
+        toolbar.hidden_blocks.insert(super::super::shortcuts::block_key(&first));
+        let text = write(&toolbar, &layout).expect("every option saves");
+        let loaded = read(&text).expect("and loads").toolbar;
+        assert_eq!(loaded.drawers, toolbar.drawers);
+        assert_eq!(loaded.block_profiles, toolbar.block_profiles);
+        assert_eq!(loaded.hidden_interfaces, toolbar.hidden_interfaces);
+        assert_eq!(loaded.hidden_blocks, toolbar.hidden_blocks);
     }
 }

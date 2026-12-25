@@ -374,9 +374,7 @@ pub(super) fn grow_within(natural: &mut [f32], index: usize, want: f32, room: f3
 
 /// The navigation block of `buttons` grown toward the place island's
 /// natural width within `room`, when the bar has a stretch space
-/// (`grow_within`, #5338). Any bar can hold the navigation block: the top
-/// bar's two paths, the bottom islands and the classic bottom bar call it
-/// alike. A bar without a stretch space is left as it was.
+/// (`grow_within`, #5338). Any bar can hold the navigation block. A bar without a stretch space is left as it was.
 pub(super) fn grow_navigation(ctx: &egui::Context, buttons: &[crate::ui::skin::ToolButton], natural: &mut [f32], room: f32, gap: f32) {
     if let Some(index) = navigation_to_grow(buttons, natural, &crate::ui::toolbar::structure::stretch(ctx, buttons)) {
         grow_within(natural, index, super::chrome::place_natural(ctx), room, gap);

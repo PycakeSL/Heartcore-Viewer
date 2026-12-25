@@ -143,9 +143,6 @@ pub fn show(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut Wo
     let enabled = editable && single;
     let (extra, volume, material, click, flexible) = (o.extra.clone(), o.volume, o.prim_material, o.click_action, o.has_flexible_path());
     let mesh = volume.is_mesh();
-    let probe_height = 110.0 * super::common::font_scale(ui);
-    let legacy_canvas = super::legacy::active(ui)
-        .then(|| egui::Rect::from_min_size(ui.cursor().min, egui::vec2(ui.available_width(), 380.0 + probe_height)));
 
     ui.horizontal(|ui| {
         small(
@@ -202,229 +199,164 @@ pub fn show(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut Wo
         tool.set_extra(world, root, Extra::ExtendedMesh(Some(f)));
     }
     let (flexibility, open) = (aurora_i18n::tr!("build-ui-features-flexibility"), flexible);
-    feature_group(
-        ui,
-        p,
-        "attributes_flex",
-        flexibility,
-        open,
-        legacy_canvas,
-        [0.0, 43.0, 130.0, 205.0],
-        |ui| {
-            let can_flex = matches!(volume.path.curve_type, LL_PCODE_PATH_LINE | LL_PCODE_PATH_FLEXIBLE) && !mesh;
-            if let Some(v) = check(
-                ui,
-                p,
-                flexible,
-                false,
-                aurora_i18n::tr!("build-ui-features-flexibility"),
-                enabled && can_flex,
-            ) {
-                set_flexible(tool, world, idx, v, click);
-            }
-            let flex_on = flexible && enabled && !mesh;
-            let mut f = extra.flexible.unwrap_or(FLEX_DEFAULT);
-            let mut e = Edit::default();
-            ui.add_enabled_ui(flex_on, |ui| {
-                let mut soft = f.softness as i32;
-                row(ui, p, aurora_i18n::tr!("build-ui-features-softness"), 70.0, |ui| {
-                    let r = if flex_on {
-                        super::common::spin_i(ui, &mut soft, 0..=3, W)
-                    } else {
-                        super::common::empty_spin(ui, W)
-                    };
-                    e = e.or(r);
-                });
-                f.softness = soft as u8;
-                for (name, v, range, inc) in [
-                    (aurora_i18n::tr!("build-ui-features-gravity"), &mut f.gravity, -10.0..=10.0, 0.5),
-                    (
-                        aurora_i18n::tr!("build-ui-features-elasticity"),
-                        &mut f.air_friction,
-                        0.0..=10.0,
-                        0.5,
-                    ),
-                    (aurora_i18n::tr!("common-wind"), &mut f.wind_sensitivity, 0.0..=10.0, 0.5),
-                    (aurora_i18n::tr!("build-ui-features-tension"), &mut f.tension, 0.0..=10.0, 0.5),
-                ] {
-                    row(ui, p, name, 70.0, |ui| e = e.or(spin(ui, v, inc, range, 3, W, false)));
-                }
-                let mut force = f.user_force.to_array();
-                for (i, name) in [
-                    aurora_i18n::tr!("build-ui-features-force-x"),
-                    aurora_i18n::tr!("build-ui-features-force-y"),
-                    aurora_i18n::tr!("build-ui-features-force-z"),
-                ]
-                .iter()
-                .enumerate()
-                {
-                    row(ui, p, name, 70.0, |ui| {
-                        e = e.or(spin(ui, &mut force[i], 0.01, -10.0..=10.0, 3, W, false))
-                    });
-                }
-                f.user_force = glam::Vec3::from_array(force);
+    collapsing(ui, p, "attributes_flex", flexibility, open, |ui| {
+        let can_flex = matches!(volume.path.curve_type, LL_PCODE_PATH_LINE | LL_PCODE_PATH_FLEXIBLE) && !mesh;
+        if let Some(v) = check(
+            ui,
+            p,
+            flexible,
+            false,
+            aurora_i18n::tr!("build-ui-features-flexibility"),
+            enabled && can_flex,
+        ) {
+            set_flexible(tool, world, idx, v, click);
+        }
+        let flex_on = flexible && enabled && !mesh;
+        let mut f = extra.flexible.unwrap_or(FLEX_DEFAULT);
+        let mut e = Edit::default();
+        ui.add_enabled_ui(flex_on, |ui| {
+            let mut soft = f.softness as i32;
+            row(ui, p, aurora_i18n::tr!("build-ui-features-softness"), 70.0, |ui| {
+                let r = if flex_on {
+                    super::common::spin_i(ui, &mut soft, 0..=3, W)
+                } else {
+                    super::common::empty_spin(ui, W)
+                };
+                e = e.or(r);
             });
-            if e.commit && flex_on && Some(f) != extra.flexible {
-                tool.set_extra(world, idx, Extra::Flexible(Some(f)));
+            f.softness = soft as u8;
+            for (name, v, range, inc) in [
+                (aurora_i18n::tr!("build-ui-features-gravity"), &mut f.gravity, -10.0..=10.0, 0.5),
+                (
+                    aurora_i18n::tr!("build-ui-features-elasticity"),
+                    &mut f.air_friction,
+                    0.0..=10.0,
+                    0.5,
+                ),
+                (aurora_i18n::tr!("common-wind"), &mut f.wind_sensitivity, 0.0..=10.0, 0.5),
+                (aurora_i18n::tr!("build-ui-features-tension"), &mut f.tension, 0.0..=10.0, 0.5),
+            ] {
+                row(ui, p, name, 70.0, |ui| e = e.or(spin(ui, v, inc, range, 3, W, false)));
             }
-        },
-    );
+            let mut force = f.user_force.to_array();
+            for (i, name) in [
+                aurora_i18n::tr!("build-ui-features-force-x"),
+                aurora_i18n::tr!("build-ui-features-force-y"),
+                aurora_i18n::tr!("build-ui-features-force-z"),
+            ]
+            .iter()
+            .enumerate()
+            {
+                row(ui, p, name, 70.0, |ui| {
+                    e = e.or(spin(ui, &mut force[i], 0.01, -10.0..=10.0, 3, W, false))
+                });
+            }
+            f.user_force = glam::Vec3::from_array(force);
+        });
+        if e.commit && flex_on && Some(f) != extra.flexible {
+            tool.set_extra(world, idx, Extra::Flexible(Some(f)));
+        }
+    });
     let physics = aurora_i18n::tr!("build-ui-features-physics-shape-type");
     let demo_physics = env.demo && std::env::var("AURORA_DEMO_BUILD").is_ok_and(|v| v.starts_with("physics"));
-    feature_group(
-        ui,
-        p,
-        "attributes_physics",
-        physics,
-        demo_physics,
-        legacy_canvas,
-        [140.0, 43.0, 135.0, 205.0],
-        |ui| {
-            label(ui, p, aurora_i18n::tr!("build-ui-features-physics-shape-type"));
-            let phys = tool.physics.get(&key.local_id).copied();
-            let shape = phys.map(|x| x.shape_type);
-            let roots: Vec<bool> = tool
-                .sel_prims(world)
-                .into_iter()
-                .map(|i| crate::build::root_of(world, i) == i)
-                .collect();
-            let (child_selected, root_selected) = (roots.contains(&false), roots.contains(&true));
-            let mesh_id = volume.sculpt.filter(|sc| sc.is_mesh()).map(|sc| sc.texture);
-            let prim_allowed = mesh_id.is_none_or(|id| {
-                let meshes = &env.scene.meshes;
-                let lookup = || {
-                    let view = meshes.view(&id)?;
-                    let convex = view.header.physics_convex.and_then(|r| view.bytes.section(r));
-                    aurora_assets::mesh_physics::has_physics_shape(&view.header, convex)
-                };
-                tool.mesh_physics.ask(id, lookup) == Some(true)
-            });
-            let shapes = physics_shape_choices(child_selected, prim_allowed, shape);
-            ui.horizontal(|ui| {
-                if let Some(t) = combo(ui, "physics_shape", shape, &shapes, 110.0, editable) {
-                    tool.set_physics(world, |x| x.shape_type = t);
-                }
-                if root_selected {
-                    // why None is missing, or why a whole linkset set to None
-                    // still shows the root's shape: only child prims take it
-                    let _ = super::common::icon_button(
-                        ui,
-                        p,
-                        "info-circle-filled",
-                        aurora_i18n::tr!("build-ui-features-physics-none-root-hint"),
-                        true,
-                    );
-                }
-                let eye = if s.show_physics_shape { "eye-filled" } else { "eye-off" };
-                if super::common::icon_button(
+    collapsing(ui, p, "attributes_physics", physics, demo_physics, |ui| {
+        label(ui, p, aurora_i18n::tr!("build-ui-features-physics-shape-type"));
+        let phys = tool.physics.get(&key.local_id).copied();
+        let shape = phys.map(|x| x.shape_type);
+        let roots: Vec<bool> = tool
+            .sel_prims(world)
+            .into_iter()
+            .map(|i| crate::build::root_of(world, i) == i)
+            .collect();
+        let (child_selected, root_selected) = (roots.contains(&false), roots.contains(&true));
+        let mesh_id = volume.sculpt.filter(|sc| sc.is_mesh()).map(|sc| sc.texture);
+        let prim_allowed = mesh_id.is_none_or(|id| {
+            let meshes = &env.scene.meshes;
+            let lookup = || {
+                let view = meshes.view(&id)?;
+                let convex = view.header.physics_convex.and_then(|r| view.bytes.section(r));
+                aurora_assets::mesh_physics::has_physics_shape(&view.header, convex)
+            };
+            tool.mesh_physics.ask(id, lookup) == Some(true)
+        });
+        let shapes = physics_shape_choices(child_selected, prim_allowed, shape);
+        ui.horizontal(|ui| {
+            if let Some(t) = combo(ui, "physics_shape", shape, &shapes, 110.0, editable) {
+                tool.set_physics(world, |x| x.shape_type = t);
+            }
+            if root_selected {
+                // why None is missing, or why a whole linkset set to None
+                // still shows the root's shape: only child prims take it
+                let _ = super::common::icon_button(
                     ui,
                     p,
-                    eye,
-                    aurora_i18n::tr!("build-ui-features-show-physics-shape-while-editing"),
+                    "info-circle-filled",
+                    aurora_i18n::tr!("build-ui-features-physics-none-root-hint"),
                     true,
-                ) {
-                    s.show_physics_shape = !s.show_physics_shape;
-                }
+                );
+            }
+            let eye = if s.show_physics_shape { "eye-filled" } else { "eye-off" };
+            if super::common::icon_button(
+                ui,
+                p,
+                eye,
+                aurora_i18n::tr!("build-ui-features-show-physics-shape-while-editing"),
+                true,
+            ) {
+                s.show_physics_shape = !s.show_physics_shape;
+            }
+        });
+        let mcode = material & 0x0f;
+        let mut mats: Vec<(&str, u8)> = materials().to_vec();
+        if mcode == LL_MCODE_LIGHT {
+            mats.push((aurora_i18n::tr!("build-ui-features-fullbright-legacy"), LL_MCODE_LIGHT));
+        }
+        if let Some(m) = combo(ui, "material", Some(mcode), &mats, 110.0, enabled && mcode != LL_MCODE_LIGHT)
+            && m != LL_MCODE_LIGHT
+        {
+            tool.set_material(world, m);
+            // the panel shows the material's values (not sent)
+            let k = m as usize;
+            if let Some(x) = tool.physics.get_mut(&key.local_id) {
+                x.gravity_multiplier = 1.0;
+                x.friction = FRICTION[k];
+                x.density = 1000.0;
+                x.restitution = RESTITUTION[k];
+            }
+        }
+        let mut ph = phys.unwrap_or_default();
+        let mut e = Edit::default();
+        ui.add_enabled_ui(editable && phys.is_some(), |ui| {
+            row(ui, p, aurora_i18n::tr!("build-ui-features-gravity"), 70.0, |ui| {
+                e = e.or(super::common::spin(ui, &mut ph.gravity_multiplier, 1.0, -1.0..=28.0, 3, W, false))
             });
-            let mcode = material & 0x0f;
-            let mut mats: Vec<(&str, u8)> = materials().to_vec();
-            if mcode == LL_MCODE_LIGHT {
-                mats.push((aurora_i18n::tr!("build-ui-features-fullbright-legacy"), LL_MCODE_LIGHT));
-            }
-            if let Some(m) = combo(ui, "material", Some(mcode), &mats, 110.0, enabled && mcode != LL_MCODE_LIGHT)
-                && m != LL_MCODE_LIGHT
-            {
-                tool.set_material(world, m);
-                // the panel shows the material's values (not sent)
-                let k = m as usize;
-                if let Some(x) = tool.physics.get_mut(&key.local_id) {
-                    x.gravity_multiplier = 1.0;
-                    x.friction = FRICTION[k];
-                    x.density = 1000.0;
-                    x.restitution = RESTITUTION[k];
-                }
-            }
-            let mut ph = phys.unwrap_or_default();
-            let mut e = Edit::default();
-            ui.add_enabled_ui(editable && phys.is_some(), |ui| {
-                row(ui, p, aurora_i18n::tr!("build-ui-features-gravity"), 70.0, |ui| {
-                    e = e.or(super::common::spin(ui, &mut ph.gravity_multiplier, 1.0, -1.0..=28.0, 3, W, false))
-                });
-                row(ui, p, aurora_i18n::tr!("common-friction"), 70.0, |ui| {
-                    e = e.or(super::common::spin(ui, &mut ph.friction, 0.1, 0.0..=255.0, 3, W, false))
-                });
-                row(ui, p, aurora_i18n::tr!("build-ui-features-density-in-100-kg-m-3"), 70.0, |ui| {
-                    e = e.or(super::common::spin(ui, &mut ph.density, 0.1, 1.0..=22587.0, 2, W, false))
-                });
-                row(ui, p, aurora_i18n::tr!("common-restitution"), 70.0, |ui| {
-                    e = e.or(super::common::spin(ui, &mut ph.restitution, 0.01, 0.0..=1.0, 3, W, false))
-                });
+            row(ui, p, aurora_i18n::tr!("common-friction"), 70.0, |ui| {
+                e = e.or(super::common::spin(ui, &mut ph.friction, 0.1, 0.0..=255.0, 3, W, false))
             });
-            if e.commit && Some(ph) != phys {
-                tool.set_physics(world, |x| {
-                    x.gravity_multiplier = ph.gravity_multiplier;
-                    x.friction = ph.friction;
-                    x.density = ph.density;
-                    x.restitution = ph.restitution;
-                });
-            }
-        },
-    );
+            row(ui, p, aurora_i18n::tr!("build-ui-features-density-in-100-kg-m-3"), 70.0, |ui| {
+                e = e.or(super::common::spin(ui, &mut ph.density, 0.1, 1.0..=22587.0, 2, W, false))
+            });
+            row(ui, p, aurora_i18n::tr!("common-restitution"), 70.0, |ui| {
+                e = e.or(super::common::spin(ui, &mut ph.restitution, 0.01, 0.0..=1.0, 3, W, false))
+            });
+        });
+        if e.commit && Some(ph) != phys {
+            tool.set_physics(world, |x| {
+                x.gravity_multiplier = ph.gravity_multiplier;
+                x.friction = ph.friction;
+                x.density = ph.density;
+                x.restitution = ph.restitution;
+            });
+        }
+    });
     let (light, open) = (aurora_i18n::tr!("common-light"), extra.light.is_some());
-    feature_group(
-        ui,
-        p,
-        "attributes_light",
-        light,
-        open,
-        legacy_canvas,
-        [0.0, 255.0, 275.0, 112.0],
-        |ui| {
-            light_section(ui, p, tool, world, idx, &extra, enabled, env);
-        },
-    );
+    collapsing(ui, p, "attributes_light", light, open, |ui| {
+        light_section(ui, p, tool, world, idx, &extra, enabled, env);
+    });
     let (probe, open) = (aurora_i18n::tr!("common-reflection-probe"), extra.reflection_probe.is_some());
-    feature_group(
-        ui,
-        p,
-        "attributes_probe",
-        probe,
-        open,
-        legacy_canvas,
-        [0.0, 360.0, 275.0, probe_height],
-        |ui| {
-            probe_section(ui, p, tool, world, idx, &extra, enabled && !mesh);
-        },
-    );
-    if let Some(rect) = legacy_canvas {
-        ui.advance_cursor_after_rect(rect);
-    }
-}
-
-/// The reference volume panel keeps all groups exposed, with unavailable
-/// parameters cleared. Aurora retains its independent folding sections.
-#[allow(clippy::too_many_arguments)]
-fn feature_group(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    id: &str,
-    title: &str,
-    open: bool,
-    canvas: Option<egui::Rect>,
-    bounds: [f32; 4],
-    body: impl FnOnce(&mut egui::Ui),
-) {
-    if let Some(canvas) = canvas {
-        let scale = canvas.width() / 275.0;
-        let rect = egui::Rect::from_min_size(
-            canvas.min + egui::vec2(bounds[0] * scale, bounds[1]),
-            egui::vec2(bounds[2] * scale, bounds[3]),
-        );
-        let mut child = super::legacy::pane(ui, rect, id);
-        body(&mut child);
-    } else {
-        collapsing(ui, p, id, title, open, body);
-    }
+    collapsing(ui, p, "attributes_probe", probe, open, |ui| {
+        probe_section(ui, p, tool, world, idx, &extra, enabled && !mesh);
+    });
 }
 
 /// LLVOVolume::setIsFlexible + LLPanelVolume::onCommitIsFlexible: the
@@ -459,8 +391,7 @@ fn light_section(
     let on = extra.light.is_some() && enabled;
     let l = extra.light.unwrap_or(LIGHT_DEFAULT);
     let img = extra.light_image;
-    let legacy = super::legacy::active(ui);
-    let swatch_size = if legacy { 32.0 } else { 40.0 };
+    let swatch_size = 40.0;
     ui.horizontal(|ui| {
         if let Some(v) = check(ui, p, extra.light.is_some(), false, aurora_i18n::tr!("common-light"), enabled) {
             tool.set_extra(world, idx, Extra::Light(v.then_some(LIGHT_DEFAULT)));
@@ -469,14 +400,7 @@ fn light_section(
         // the swatch shows sRGB; the wire carries linear (setLightSRGBColor)
         let srgb = [linear_to_srgb(l.color[0]), linear_to_srgb(l.color[1]), linear_to_srgb(l.color[2])];
         let swatch = if on {
-            color_swatch(
-                ui,
-                p,
-                srgb,
-                if legacy { "" } else { aurora_i18n::tr!("common-color") },
-                swatch_size,
-                on,
-            )
+            color_swatch(ui, p, srgb, aurora_i18n::tr!("common-color"), swatch_size, on)
         } else {
             super::common::swatch(
                 ui,
@@ -484,7 +408,7 @@ fn light_section(
                 env.images,
                 &mut tool.ui.wanted_images,
                 None,
-                if legacy { "" } else { aurora_i18n::tr!("common-color") },
+                aurora_i18n::tr!("common-color"),
                 swatch_size,
                 false,
                 false,
@@ -505,7 +429,7 @@ fn light_section(
                 .filter(|_| on)
                 .and_then(|object| object.visual_light_image())
                 .map(|image| image.texture),
-            if legacy { "" } else { aurora_i18n::tr!("common-texture") },
+            aurora_i18n::tr!("common-texture"),
             swatch_size,
             false,
             on,
@@ -562,17 +486,10 @@ fn light_section(
         });
     };
     ui.add_enabled_ui(on, |ui| {
-        if super::legacy::active(ui) {
-            ui.columns(2, |columns| {
-                light_values(&mut columns[0]);
-                spot_values(&mut columns[1]);
-            });
-        } else {
-            ui.vertical(|ui| {
-                light_values(ui);
-                spot_values(ui);
-            });
-        }
+        ui.vertical(|ui| {
+            light_values(ui);
+            spot_values(ui);
+        });
     });
     if e.commit && nl != l {
         tool.set_extra(world, idx, Extra::Light(Some(nl)));
@@ -646,17 +563,10 @@ fn probe_section(
             row(ui, p, name, 70.0, |ui| spin(ui, value, 0.05, 0.0..=max, 3, W, false))
         };
         ui.add_enabled_ui(np.flags & PROBE_MIRROR == 0, |ui| {
-            if super::legacy::active(ui) {
-                ui.columns(2, |columns| {
-                    e = e.or(field(&mut columns[0], true));
-                    e = e.or(field(&mut columns[1], false));
-                });
-            } else {
-                ui.vertical(|ui| {
-                    e = e.or(field(ui, true));
-                    e = e.or(field(ui, false));
-                });
-            }
+            ui.vertical(|ui| {
+                e = e.or(field(ui, true));
+                e = e.or(field(ui, false));
+            });
         });
         send |= e.commit;
     });

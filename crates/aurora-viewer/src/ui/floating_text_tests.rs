@@ -232,10 +232,15 @@ fn world_objects_use_the_same_baselines_without_changing_avatar_tags() {
             &mut hud::NameTagVisibility::default(),
             &std::collections::HashMap::new(),
             &settings.audio,
-            &mut crate::ui::voice_tag::VoiceTags::default(),
             None,
             None,
-            None,
+            hud::PlateFrame {
+                plates: &mut Default::default(),
+                pictures: &Default::default(),
+                too_complex: &Default::default(),
+                demo_too_complex: None,
+                own_typing: false,
+            },
             None,
         );
         assert!(hits.is_empty());
@@ -311,11 +316,10 @@ fn tessellated_glyphs_stay_on_physical_pixels_without_resizing_the_font() {
                             zoom,
                             None,
                         );
-                        reference = Some(crate::ui::bidi::no_wrap(
+                        reference = Some(crate::ui::bidi::galley(
                             ui.ctx(),
-                            sample.into(),
-                            egui::FontId::proportional(12.0),
-                            Color32::WHITE,
+                            egui::text::LayoutJob::simple(sample.into(), egui::FontId::proportional(12.0), Color32::WHITE, f32::INFINITY),
+                            crate::ui::bidi::Base::Auto,
                         ));
                     });
                     let shapes = text_shapes(output);
@@ -410,10 +414,15 @@ fn world_cube_frame(settings: &crate::settings::Settings, hover: bool) -> Vec<Sh
             &mut hud::NameTagVisibility::default(),
             &std::collections::HashMap::new(),
             &settings.audio,
-            &mut crate::ui::voice_tag::VoiceTags::default(),
             None,
             None,
-            None,
+            hud::PlateFrame {
+                plates: &mut Default::default(),
+                pictures: &Default::default(),
+                too_complex: &Default::default(),
+                demo_too_complex: None,
+                own_typing: false,
+            },
             hover.then_some(cube),
         );
     });

@@ -57,7 +57,6 @@ pub(crate) mod held;
 mod item_properties;
 mod keyboard;
 mod layout;
-mod legacy;
 mod notecards;
 pub use notecards::{loaded as layout_notecard_loaded, saved as layout_notecard_saved};
 mod mesh;
@@ -121,14 +120,8 @@ pub enum Request {
     Profile(Uuid),
     GroupProfile(Uuid),
     /// Read a transform vector from the system clipboard (0 position, 1 size,
-    /// 2 rotation); shared by Aurora's actions and the Legacy "p" button.
+    /// 2 rotation); Paste of the vector's menu.
     PasteVector(usize),
-    /// The Legacy-style "Copy Keys" button: its copy feedback, shown beside
-    /// the button.
-    CopyKeys {
-        feedback: egui::Id,
-        anchor: egui::Rect,
-    },
     Script {
         object: Uuid,
         item: Uuid,
@@ -250,23 +243,11 @@ pub struct MaterialSaveDraft {
     pub rights: crate::build::texture_copy::MaterialSave,
 }
 
-impl FloaterState {
-    /// The Legacy window style is in use (one window for every tool).
-    pub(crate) fn legacy(&self) -> bool {
-        self.legacy_window
-    }
-
-    #[cfg(test)]
-    pub(crate) fn set_legacy(&mut self, on: bool) {
-        self.legacy_window = on;
-    }
-}
+impl FloaterState {}
 
 /// State of the floater kept between frames.
 #[derive(Default)]
 pub struct FloaterState {
-    /// Active presentation, mirrored before input routing (not a preference).
-    legacy_window: bool,
     /// What the mouse holds in the world, set by the app each frame before
     /// the windows are drawn (`held.rs`).
     pub world_hold: held::WorldHold,
@@ -516,7 +497,6 @@ pub fn shortcuts(ctx: &egui::Context, tool: &mut BuildTool, world: &mut World, s
             });
         });
     }
-    tool.ui.legacy_window = s.legacy_window;
     if tool.ui.layout.organizing || tool.ui.notecards.open.is_some() {
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
             if tool.ui.notecards.open.is_some() {
@@ -593,7 +573,6 @@ pub fn show(
 ) -> bool {
     floaters::link_error(ctx, p, tool);
     contents_selection::finish_if_hidden_or_blurred(ctx, tool, world);
-    tool.ui.legacy_window = s.legacy_window;
     if !tool.open {
         tool.ui.status_notice = None;
         tool.status.clear();
@@ -652,7 +631,6 @@ pub fn show(
         );
     }
     workspace::prepare(ctx, env.demo, s);
-    tool.ui.legacy_window = s.legacy_window;
     common::set_wheel_on_hover(ctx, s.wheel_on_hover);
     let preview = egui::Id::unique((INSPECTOR_ID, "compact-preview"));
     if env.demo && !ctx.data(|d| d.get_temp::<bool>(preview).unwrap_or(false)) {
@@ -684,19 +662,13 @@ pub fn show(
         .unwrap_or(workspace::DEFAULT_SIZE)
         .x;
     s.layout.normalize();
-    if !s.legacy_window {
-        // Aurora uses the floater's standard minimize/restore button.
-        s.expanded = true;
-    }
-    if s.legacy_window && tool.tab == 1 {
-        tool.tab = 5;
-    }
-    if !s.legacy_window && matches!(tool.tab, 0 | 1) {
+    // Aurora uses the floater's standard minimize/restore button.
+    s.expanded = true;
+
+    if matches!(tool.tab, 0 | 1) {
         tool.tab = 6;
     }
-    if !s.legacy_window
-        && (detach::tab_detached(s, tool.tab) || !s.layout.in_bars().iter().any(|item| layout::section(*item) == Some(tool.tab)))
-    {
+    if detach::tab_detached(s, tool.tab) || !s.layout.in_bars().iter().any(|item| layout::section(*item) == Some(tool.tab)) {
         // A section in a window of its own leaves the build window to the
         // next one still in it (none: the build window shows no section).
         let navigation = s.layout.in_bars();
@@ -715,54 +687,36 @@ pub fn show(
     tool.ui.layout.zones.clear();
     tool.ui.layout.footer_cells.clear();
     let mut open = true;
-    let mut legacy_toggle_sections = false;
     let mut copy_uuid: Option<egui::Rect> = None;
     let mut summary_clicked = false;
     let mut settings_clicked = false;
-    if s.legacy_window {
-        tool.ui.layout.organizing = false;
-        tool.ui.layout.drag = None;
-        tool.ui.notecards.open = None;
-    }
-    let (title_icon, title) = if s.legacy_window {
-        ("tools", aurora_i18n::tr!("build-compact-title"))
-    } else {
-        compact::window_heading(Tool::Edit)
-    };
-    let default_size = if s.legacy_window {
-        legacy::DEFAULT_SIZE
-    } else {
-        workspace::DEFAULT_SIZE
-    };
+
+    let (title_icon, title) = compact::window_heading(Tool::Edit);
+    let default_size = workspace::DEFAULT_SIZE;
     let mut floater = Floater::new(INSPECTOR_ID, title, egui::pos2(screen.left() + 12.0, 40.0), default_size)
         .help(aurora_i18n::tr!("build-compact-help"))
         .steady_size()
         .silent();
-    if !s.legacy_window {
-        floater = floater.framed_header(title_icon);
-        floater.header_status = compact::object_status(tool, world, p);
-        floater.header_status_action = Some((
-            "clipboard-text-filled",
-            aurora_i18n::tr!("build-compact-uuid"),
-            aurora_i18n::tr!("build-ui-general-copy-object-keys-shift-all-parts"),
-            &mut copy_uuid,
-        ));
-        // the build settings, under UUID (the human's request, 2026-11-22)
-        floater.header_summary_icon = Some(("settings-filled", aurora_i18n::tr!("build-layout-settings"), &mut settings_clicked));
-        // the main window is the Edit tool's (the others have their own)
-        floater.header_summary = Some(compact::selection_summary(p, tool, world).into());
-        if !tool.selection.is_empty() {
-            floater.header_summary_action = Some(&mut summary_clicked);
-        }
+    floater = floater.framed_header(title_icon);
+    floater.header_status = compact::object_status(tool, world, p);
+    floater.header_status_action = Some((
+        "clipboard-text-filled",
+        aurora_i18n::tr!("build-compact-uuid"),
+        aurora_i18n::tr!("build-ui-general-copy-object-keys-shift-all-parts"),
+        &mut copy_uuid,
+    ));
+    // the build settings, under UUID (the human's request, 2026-11-22)
+    floater.header_summary_icon = Some(("settings-filled", aurora_i18n::tr!("build-layout-settings"), &mut settings_clicked));
+    // the main window is the Edit tool's (the others have their own)
+    floater.header_summary = Some(compact::selection_summary(p, tool, world).into());
+    if !tool.selection.is_empty() {
+        floater.header_summary_action = Some(&mut summary_clicked);
     }
+
     // Keep the user's Build size. Large Appearance › Text size reflows inside
     // the floater (shape fields and Legacy Texture slots); it must not shove
     // the window wider or taller on its own.
-    floater.min_size = if s.legacy_window {
-        legacy::MIN_SIZE
-    } else {
-        compact::minimum_size(tool, s)
-    };
+    floater.min_size = compact::minimum_size(tool, s);
     if detach::sectionless(tool, s) {
         // Its height is set to its shared controls (detach::fit_window).
         floater.min_size.y = 100.0;
@@ -777,7 +731,7 @@ pub fn show(
     // The Aurora main window may be closed while tool windows stay open
     // (tool_floaters.rs): its sections, their detached windows and the
     // settings panel beside it go with it.
-    let main_shown = s.legacy_window || tool.main_open;
+    let main_shown = tool.main_open;
     if !main_shown {
         tool.ui.layout.open = false;
         detach::hide(tool);
@@ -786,17 +740,13 @@ pub fn show(
         floater.show(ctx, p, &mut open, |ui| {
             common::typography(ui);
             widgets::copied_feedback(ui.ctx(), p, uuid_feedback, window_rect(ui.ctx()));
-            if s.legacy_window {
-                legacy_toggle_sections = legacy::body(ui, p, tool, world, s, mods, env);
-            } else {
-                compact::body(ui, p, tool, world, s, mods, env);
-            }
+            compact::body(ui, p, tool, world, s, mods, env);
         });
     }
     if restore_text {
         name_focus::apply(ctx);
     }
-    if !s.legacy_window && main_shown {
+    if main_shown {
         detach::fit_window(ctx, tool, s);
         // the main window pressed: its tool, Edit, is the one in use
         if tool_floaters::pressed_in(ctx, INSPECTOR_ID) {
@@ -847,9 +797,8 @@ pub fn show(
         detach::finish(ctx, p, tool, s);
         detach::windows(ctx, p, tool, world, s, mods, env);
     }
-    if !s.legacy_window {
-        tool_floaters::show(ctx, p, tool, world, s, mods, env);
-    }
+    tool_floaters::show(ctx, p, tool, world, s, mods, env);
+
     if main_shown {
         // (beside the window: it steps aside with it)
         if !stepped_aside {
@@ -859,17 +808,6 @@ pub fn show(
     }
     notecards::show(ctx, p, tool, world, s);
     contents_selection::finish_if_hidden_or_blurred(ctx, tool, world);
-    if legacy_toggle_sections {
-        let size_id = egui::Id::unique(INSPECTOR_ID).with("sections_expanded_size");
-        if s.expanded {
-            if let Some(rect) = ctx.memory(|m| m.area_rect(egui::Id::unique(INSPECTOR_ID))) {
-                ctx.data_mut(|d| d.insert_temp(size_id, rect.size()));
-            }
-        } else if let Some(size) = ctx.data(|d| d.get_temp::<Vec2>(size_id)) {
-            crate::ui::widgets::size_floater(ctx, INSPECTOR_ID, size);
-        }
-        s.expanded = !s.expanded;
-    }
     floaters::secondary(ctx, p, tool, world, s, env);
     if env.demo
         && crate::ui::color_picker::demo::mode().is_some()
@@ -984,10 +922,10 @@ impl BuildTool {
         }
     }
 
-    /// Ctrl+, / Ctrl+. and the Legacy style's ◄ ► (LLToolsSelectNextPartFace,
+    /// Ctrl+, / Ctrl+. (LLToolsSelectNextPartFace,
     /// indra/newview/lltoolmgr.cpp): with "Edit linked" outside "Select
     /// face", the next / previous prim of the linkset; else the face arrows'
-    /// step (`select_next_face`), as their ◄ ► do in the Aurora style (the
+    /// step (`select_next_face`), as their ◄ ► do (the
     /// human's choice, 2026-11-23). `include` (Shift) adds to the selection.
     pub fn select_next_part(&mut self, world: &mut World, s: &mut BuildSettings, next: bool, include: bool) {
         let face_mode = self.tool == Tool::Edit && self.edit_mode == EditMode::Face;

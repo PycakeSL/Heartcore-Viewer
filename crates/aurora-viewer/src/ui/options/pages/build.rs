@@ -46,7 +46,7 @@
 use super::super::cx::{Cx, field};
 use super::super::{Page, SLIDER_W};
 use crate::build::face_buttons::ModifierClick;
-use crate::build::{CtrlRightClick, DISTANCE_LIMIT_RANGE, GIZMO_SCALE_RANGE};
+use crate::build::{CtrlRightClick, DISTANCE_LIMIT_RANGE, GIZMO_SCALE_RANGE, MoveHologram};
 use crate::ui::widgets;
 
 /// The page's tabs after New objects, in the order of `pages::tabs`.
@@ -128,16 +128,14 @@ fn new_objects(cx: &mut Cx) {
             .combo(tr!("build-ui-texture-shininess"), "", &field!(build.new_prim_shiny), &shines);
     });
     // The Create tool's own options (build/ui/tools.rs): CreateToolKeepSelected,
-    // and the Aurora style's Create window opening and closing with the main
-    // one (build/tool_windows.rs), which the Legacy style does not have.
+    // and the Create window opening and closing with the main one
+    // (build/tool_windows.rs).
     cx.group(tr!("ui-options-build-create-tool"), |cx| {
         cx.keywords("CreateToolKeepSelected").toggle(
             tr!("build-create-keep-creating"),
             tr!("ui-options-build-keep-creating-hint"),
             &field!(build.keep_tool),
         );
-        let legacy = cx.s.build.legacy_window;
-        cx.greyed(legacy);
         cx.toggle(
             tr!("build-create-open-build-too"),
             tr!("ui-options-build-create-opens-build-hint"),
@@ -209,6 +207,16 @@ fn editing(cx: &mut Cx) {
         });
     });
     cx.group(tr!("ui-options-build-editing"), |cx| {
+        cx.wide().choice(
+            tr!("ui-options-aurora-move-hologram"),
+            tr!("ui-options-aurora-move-hologram-help"),
+            &field!(build.move_hologram),
+            &[
+                (MoveHologram::Off, tr!("ui-options-aurora-move-hologram-off"), false),
+                (MoveHologram::Moving, tr!("ui-options-aurora-move-hologram-moving"), true),
+                (MoveHologram::Start, tr!("ui-options-aurora-move-hologram-start"), true),
+            ],
+        );
         // LLPanelFace::updateUI's tab choice (build/material_preview.rs)
         cx.keywords("PBR Blinn-Phong texture material").toggle(
             tr!("ui-options-build-auto-material-tab"),

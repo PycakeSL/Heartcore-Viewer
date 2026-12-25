@@ -27,7 +27,6 @@ fn parse(v: &str) -> Option<ChatStyle> {
         "compact" | "1" => Some(ChatStyle::Compact),
         "aurora" => Some(ChatStyle::Aurora),
         "bubbles" => Some(ChatStyle::Bubbles),
-        "legacy" => Some(ChatStyle::Legacy),
         _ => None,
     }
 }
@@ -139,7 +138,7 @@ mod tests {
     fn the_styles_are_named() {
         assert_eq!(parse("1"), Some(ChatStyle::Compact));
         assert_eq!(parse("compact"), Some(ChatStyle::Compact));
-        assert_eq!(parse("legacy"), Some(ChatStyle::Legacy));
+        assert_eq!(parse("bubbles"), Some(ChatStyle::Bubbles));
         assert_eq!(parse("nope"), None);
     }
 

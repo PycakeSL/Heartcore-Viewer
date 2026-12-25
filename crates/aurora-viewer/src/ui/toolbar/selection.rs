@@ -76,7 +76,7 @@ impl Selection {
     pub fn builtin(preset: Preset, layout: &Layout) -> Self {
         Self {
             source: Source::Builtin(preset),
-            baseline: profile::snapshot(&preset.layout(layout), layout, preset != Preset::Legacy),
+            baseline: profile::snapshot(&preset.layout(layout), layout),
             revision: 0,
         }
     }
@@ -91,17 +91,11 @@ pub(super) struct View {
 }
 
 impl View {
-    pub fn refresh(&mut self, toolbar: &ToolbarSettings, layout: &Layout, islands: bool) {
-        if self.input.as_ref() == Some(toolbar)
-            && self.skin_buttons == toolbar.buttons(layout)
-            && self
-                .snapshot
-                .as_ref()
-                .is_some_and(|profile| profile.base == profile::Base::from_islands(islands))
-        {
+    pub fn refresh(&mut self, toolbar: &ToolbarSettings, layout: &Layout) {
+        if self.input.as_ref() == Some(toolbar) && self.skin_buttons == toolbar.buttons(layout) && self.snapshot.is_some() {
             return;
         }
-        let current = profile::snapshot(toolbar, layout, islands);
+        let current = profile::snapshot(toolbar, layout);
         self.inferred = Preset::ALL
             .into_iter()
             .find(|preset| Selection::builtin(*preset, layout).baseline == current);
@@ -127,7 +121,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn toolbar_selection_keeps_identity_and_detects_edits_reverts_and_base_changes() {
+    fn toolbar_selection_keeps_identity_and_detects_edits_and_reverts() {
         let layout = Layout::default();
         for preset in Preset::ALL {
             let mut settings = crate::settings::Settings::default();
@@ -135,21 +129,19 @@ mod tests {
             let selection = settings.toolbar_selection.as_ref().expect("selection").clone();
             let mut view = View::default();
             let original = settings.toolbar.clone().expect("layout");
-            view.refresh(&original, &layout, !settings.classic_bars);
+            view.refresh(&original, &layout);
             assert!(!view.dirty(Some(&selection)));
             assert_eq!(view.source(Some(&selection)), Some(Source::Builtin(preset)));
             let toolbar = settings.toolbar.as_mut().expect("layout");
             toolbar.address_visible = Some(!toolbar.address_visible.unwrap_or(true));
-            view.refresh(toolbar, &layout, !settings.classic_bars);
+            view.refresh(toolbar, &layout);
             assert!(view.dirty(Some(&selection)));
             assert_eq!(view.source(Some(&selection)), Some(Source::Builtin(preset)));
             let restored: crate::settings::Settings =
                 serde_json::from_str(&serde_json::to_string(&settings).expect("settings")).expect("restart");
             assert_eq!(restored.toolbar_selection.as_ref(), Some(&selection));
-            view.refresh(&original, &layout, !settings.classic_bars);
+            view.refresh(&original, &layout);
             assert!(!view.dirty(Some(&selection)), "reverting clears unsaved state");
-            view.refresh(&original, &layout, settings.classic_bars);
-            assert!(view.dirty(Some(&selection)), "the Aurora/Legacy base belongs to the snapshot");
         }
     }
 
@@ -172,14 +164,14 @@ mod tests {
         let layout = Layout::default();
         let mut view = View::default();
         let toolbar = Preset::OldSchool.layout(&layout);
-        view.refresh(&toolbar, &layout, true);
+        view.refresh(&toolbar, &layout);
         assert_eq!(view.source(None), Some(Source::Builtin(Preset::OldSchool)));
         assert!(!view.dirty(None));
-        let text = profile::write(&toolbar, &layout, true).expect("portable profile");
+        let text = profile::write(&toolbar, &layout).expect("portable profile");
         assert!(!text.contains("baseline") && !text.contains("source") && !text.contains("toolbar_selection"));
         let mut edited = toolbar;
         edited.address_visible = Some(!edited.address_visible.unwrap_or(true));
-        view.refresh(&edited, &layout, true);
+        view.refresh(&edited, &layout);
         assert!(view.source(None).is_none());
         assert!(view.dirty(None));
     }
@@ -189,7 +181,6 @@ mod tests {
         let mut toolbar = Preset::OldSchool.layout(&layout);
         let mut state = super::super::ToolbarUi {
             open: true,
-            islands: true,
             ..Default::default()
         };
         let ctx = egui::Context::default();
@@ -209,7 +200,7 @@ mod tests {
         assert_eq!(inferred, Preset::OldSchool);
         let mut selected = Selection::builtin(inferred, &layout);
         toolbar.address_visible = Some(false);
-        state.preset_view.refresh(&toolbar, &layout, true);
+        state.preset_view.refresh(&toolbar, &layout);
         assert!(state.preset_view.dirty(Some(&selected)));
         assert_eq!(state.preset_view.source(Some(&selected)), Some(Source::Builtin(inferred)));
         selected.source = Source::Personal {
@@ -239,7 +230,7 @@ mod tests {
         assert_eq!(selection.source, Source::Custom);
         assert_eq!(selection.baseline, baseline);
         let mut view = View::default();
-        view.refresh(&baseline.toolbar, &layout, true);
+        view.refresh(&baseline.toolbar, &layout);
         assert!(
             view.dirty(Some(&selection)),
             "a deleted personal interface is no longer saved, even if it matches a built-in"
@@ -271,7 +262,6 @@ mod tests {
             let p = theme.palette();
             let mut state = super::super::ToolbarUi {
                 open: true,
-                islands: true,
                 ..Default::default()
             };
             for edited in [false, true, false] {

@@ -1,9 +1,9 @@
-//! People › Near you in Aurora's look (AURORA_DEMO_PEOPLE=rows|crowd|sheet|
-//! legacy, docs/TESTING.md): the residents of the People mock-up around the
+//! People › Near you in Aurora's look (AURORA_DEMO_PEOPLE=rows|crowd|sheet,
+//! docs/TESTING.md): the residents of the People mock-up around the
 //! start position, at its ranges and in its states. `rows`: the rich rows
 //! grouped by range; `sheet`: the same with the sheet of a friend open (the
 //! window grows for it); `crowd`: forty residents in the compact density;
-//! `legacy`: the same residents in Firestorm's radar table; `hover` and
+//! `hover` and
 //! `crowd-hover`: a friend with every badge under the pointer.
 //!
 //! The residents behind us are drawn (typing, sitting, away and do not
@@ -39,7 +39,6 @@ pub enum Mode {
     /// `crowd`, Aria under the pointer with every badge.
     CrowdHover,
     Sheet,
-    Legacy,
     Friends,
     Groups,
     Sets,
@@ -56,10 +55,9 @@ pub fn mode() -> Option<Mode> {
             "crowd" | "foule" => Some(Mode::Crowd),
             "crowd-hover" => Some(Mode::CrowdHover),
             "sheet" | "fiche" => Some(Mode::Sheet),
-            "legacy" => Some(Mode::Legacy),
             "friends" | "amis" | "friends-symbols" => Some(Mode::Friends),
             "groups" | "groupes" | "groups-hover" | "groups-hover-active" => Some(Mode::Groups),
-            "sets" | "sets-import" | "cercles" | "visuals" | "visuals-stack" | "visuals-legacy" => Some(Mode::Sets),
+            "sets" | "sets-import" | "cercles" | "visuals" | "visuals-stack" => Some(Mode::Sets),
             "recent" | "récent" | "recent-save" | "recent-restore" => Some(Mode::Recent),
             "blocked" | "bloqué" | "blocked-empty" => Some(Mode::Blocked),
             name if name.starts_with("sets-") => Some(Mode::Sets),
@@ -379,12 +377,6 @@ fn every_badge(state: &mut State) {
     state.sitting = true;
     state.pays = true;
     state.note = true;
-}
-
-/// `legacy`: Firestorm's table for this run, whatever the preference says.
-pub fn legacy() -> bool {
-    // AURORA_DEMO_RADAR_MARKS=legacy shows its marks in the same table
-    mode() == Some(Mode::Legacy) || crate::ui::avatar_marks::demo_legacy()
 }
 
 /// The first friend of the demo buddy list (a display name "Nova ♪").

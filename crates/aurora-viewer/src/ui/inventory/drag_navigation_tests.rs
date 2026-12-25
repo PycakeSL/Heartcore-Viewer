@@ -40,7 +40,7 @@ fn inventory_drag_navigation_toggles_once_per_visit_and_can_collapse_the_source(
     f.click(100, false);
     f.click(101, true);
     f.start(100);
-    let to = f.row(20) - Vec2::new(55.0, 0.0); // Folder caret, before the label.
+    let to = f.row(20) - Vec2::new(16.0, 0.0); // Folder caret, before the label.
     f.hover(to);
     for _ in 0..25 {
         f.frame(Vec::new(), false);
@@ -69,7 +69,7 @@ fn inventory_drag_navigation_toggles_once_per_visit_and_can_collapse_the_source(
     }
     assert!(!f.state.visible.contains(&id(100)));
     assert!(f.state.selection.contains(&id(100)) && f.state.selection.contains(&id(101)));
-    let to = f.row(20) - Vec2::new(55.0, 0.0);
+    let to = f.row(20) - Vec2::new(16.0, 0.0);
     f.hover(to);
     f.button(to, false, false);
     assert_eq!(

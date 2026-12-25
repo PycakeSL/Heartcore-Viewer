@@ -46,6 +46,7 @@
 
 use super::super::cx::{Cx, Nothing, field, fields};
 use super::super::{COMBO_W, Folder, FolderChoice, parse_uuid_text, path_label, swatch, toggle, uuid_text};
+use crate::settings::ChatStyle;
 use egui::{RichText, Vec2};
 
 pub fn page(cx: &mut Cx, tab: usize) {
@@ -97,23 +98,12 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     &field!(show_chat_channel),
                 );
                 // the row of FSFloaterNearbyChat's recent emojis, the switch
-                // its arrow turns (`emoji::recent`), off; the Legacy chat
-                // style has its own, the one of the style in use shown
-                let legacy = cx.s.chat_style == crate::settings::ChatStyle::Legacy;
-                cx.conditional(!legacy, |cx| {
-                    cx.toggle(
-                        tr!("ui-options-show-recent-emojis"),
-                        tr!("ui-options-show-recent-emojis-hint"),
-                        &field!(show_recent_emojis),
-                    );
-                });
-                cx.conditional(legacy, |cx| {
-                    cx.toggle(
-                        tr!("ui-options-show-recent-emojis-legacy"),
-                        tr!("ui-options-show-recent-emojis-legacy-places-hint"),
-                        &field!(show_recent_emojis_legacy),
-                    );
-                });
+                // its arrow turns (`emoji::recent`), off
+                cx.toggle(
+                    tr!("ui-options-show-recent-emojis"),
+                    tr!("ui-options-show-recent-emojis-hint"),
+                    &field!(show_recent_emojis),
+                );
                 // what turns the switch above from the fields: a right click
                 // on the emoji button (the default, the human's choice of
                 // 2026-12-03), the arrow before it (as the Legacy Viewer
@@ -129,15 +119,17 @@ pub fn page(cx: &mut Cx, tab: usize) {
                         (RecentEmojisToggle::Off, tr!("ui-options-recent-emojis-toggle-off")),
                     ],
                 );
-                // #4942: the people's messages follow the Conversations
-                // style (Preferences › Aurora › Windows, Compact for one row
-                // per message), which the two compact rows below leave alone:
-                // the row that sets it, reached from here
-                cx.link_setting(
-                    tr!("ui-options-chat-people-look"),
-                    tr!("ui-options-chat-people-look-hint"),
-                    super::super::Page::Aurora.name(),
-                    "chat_style",
+                // the look of the Conversations window and of the people's
+                // messages in it (#4942)
+                cx.wide().choice(
+                    tr!("ui-options-aurora-conversations"),
+                    tr!("ui-options-aurora-conversations-help"),
+                    &field!(chat_style),
+                    &[
+                        (ChatStyle::Aurora, tr!("ui-options-aurora-workspace"), true),
+                        (ChatStyle::Compact, tr!("ui-options-aurora-compact"), true),
+                        (ChatStyle::Bubbles, tr!("ui-options-aurora-bubbles"), true),
+                    ],
                 );
                 // #475: objects' lines like the notices, off (not in the
                 // Legacy Viewer)
@@ -180,7 +172,7 @@ pub fn page(cx: &mut Cx, tab: usize) {
                 // within 60 s shares the header, emotes included
                 // (LLChatHistory::appendMessage, FSChatHistory::appendMessage);
                 // the Classic layout here groups them too, within 5 minutes.
-                cx.conditional(cx.s.chat_style == crate::settings::ChatStyle::Aurora, |cx| {
+                cx.conditional(cx.s.chat_style == ChatStyle::Aurora, |cx| {
                     cx.toggle(
                         tr!("ui-options-group-emotes"),
                         tr!("ui-options-group-emotes-hint"),
@@ -877,57 +869,29 @@ fn notifications(cx: &mut Cx) {
             tr!("ui-options-toast-friends-online-hint"),
             &field!(toast_friends_online),
         );
-        // where they stand with Aurora's center; the Legacy toasts keep
-        // them in their own stack (top right, like its notification channel)
-        let center = cx.s.notifications_style == crate::settings::NotificationsStyle::Aurora;
+        // where they stand, under the bell by default
         let off = !cx.s.toast_friends_online;
         cx.subs(off, |cx| {
-            let hint = if center {
-                tr!("ui-options-toast-friends-position-hint")
-            } else {
-                tr!("ui-options-toast-friends-position-legacy")
-            };
             cx.row(
                 tr!("ui-options-toast-friends-position"),
-                hint,
+                tr!("ui-options-toast-friends-position-hint"),
                 &field!(presence_position),
                 |ui, s| {
                     let mut changed = false;
-                    ui.add_enabled_ui(center, |ui| {
-                        egui::ComboBox::from_id_salt(ui.scope_id().with("presence-position"))
-                            .width(COMBO_W)
-                            .selected_text(s.presence_position.label())
-                            .show_ui(ui, |ui| {
-                                for at in crate::settings::PresencePosition::ALL {
-                                    changed |= ui.selectable_value(&mut s.presence_position, at, at.label()).changed();
-                                }
-                            });
-                    });
+                    egui::ComboBox::from_id_salt(ui.scope_id().with("presence-position"))
+                        .width(COMBO_W)
+                        .selected_text(s.presence_position.label())
+                        .show_ui(ui, |ui| {
+                            for at in crate::settings::PresencePosition::ALL {
+                                changed |= ui.selectable_value(&mut s.presence_position, at, at.label()).changed();
+                            }
+                        });
                     changed
-                },
-            );
-            // NotificationTipToastLifeTime (User Interface › 2D Overlay,
-            // "Tip Toast life"): the Legacy toasts only
-            let hint = if center {
-                tr!("ui-options-toast-friends-seconds-aurora")
-            } else {
-                tr!("ui-options-toast-friends-seconds-hint")
-            };
-            cx.row(
-                tr!("ui-options-toast-friends-seconds"),
-                hint,
-                &field!(tip_toast_seconds),
-                |ui, s| {
-                    ui.add_enabled_ui(!center, |ui| {
-                        super::super::slider_whole(ui, &mut s.tip_toast_seconds, 1.0..=30.0, " s")
-                    })
-                    .inner
                 },
             );
         });
         // ToastGap (User Interface › 2D Overlay, "Gap between Toasts"):
-        // every stack, the Legacy toasts and Aurora's cards and friends'
-        // toasts alike
+        // the cards and the friends' toasts alike
         cx.slider_whole(
             tr!("ui-options-toast-gap"),
             tr!("ui-options-toast-gap-hint"),

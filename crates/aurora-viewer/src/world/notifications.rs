@@ -646,10 +646,6 @@ pub struct Notifications {
     /// toast: Firestorm's tip channel drops them until handleLoginComplete
     /// (LLScreenChannel::addToast, mWasStartUpToastShown).
     pub started: bool,
-    /// Aurora's notification center (Preferences › Aurora): in do not
-    /// disturb its bell is paused but everything still arrives in "To do";
-    /// Firestorm's style drops the messages' entries then.
-    pub aurora: bool,
     /// What became of the notifications that left the list (answered,
     /// declined…), for their history entry.
     outcomes: HashMap<u64, Outcome>,
@@ -965,10 +961,6 @@ impl Notifications {
     /// The listed entries (the toast-only ones left out).
     pub fn listed(&self) -> impl Iterator<Item = &Notification> {
         self.list.iter().filter(|n| !n.transient)
-    }
-
-    pub fn unread(&self) -> usize {
-        self.listed().filter(|n| !n.read).count()
     }
 
     pub fn mark_all_read(&mut self) {
@@ -1399,7 +1391,7 @@ mod tests {
                 buttons: vec![aurora_i18n::tr!("common-yes").into(), aurora_i18n::tr!("common-no").into()],
             },
         );
-        assert_eq!(n.unread(), 1);
+        assert_eq!(n.listed().filter(|n| !n.read).count(), 1);
         let (cmds, _) = n.respond(id, Response::Button(1), |_| Uuid::nil(), Uuid::nil());
         assert!(
             matches!(&cmds[..], [NetCommand::ScriptDialogReply { channel: -42, index: 1, label, .. }] if label == aurora_i18n::tr!("common-no"))

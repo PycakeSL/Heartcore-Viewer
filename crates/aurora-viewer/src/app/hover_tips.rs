@@ -52,11 +52,11 @@ impl App {
     /// a held photo (`shown` false).
     pub(super) fn draw_hover_tips(&mut self, ctx: &egui::Context, p: &Palette, shown: bool) -> Option<CtxAction> {
         // AURORA_DEMO_HOVER_TIPS: the scenario's tips, the saved ones kept
-        let (mut settings, legacy) = self
+        let mut settings = self
             .demo
             .then(crate::demo::hover_tips::scenario)
             .flatten()
-            .unwrap_or_else(|| (self.settings.hover_tips.clone(), self.settings.classic_hover_tips));
+            .unwrap_or_else(|| self.settings.hover_tips.clone());
         if !tips::any_enabled(&settings) || !shown {
             self.hover_tips.timing.hide();
             self.hover_tips.rect = None;
@@ -79,7 +79,7 @@ impl App {
         let subject = hovered.map(|(s, _)| (s, s.key(&self.hover_tips.parcels)));
         // the parcel under a bare ground point, or under the subject for the
         // readout's second line (setHoverParcel)
-        let readout = !legacy && settings.form == HoverTipForm::Readout;
+        let readout = settings.form == HoverTipForm::Readout;
         if settings.land
             && let Some((s, point)) = hovered
             && (matches!(s, Subject::Land { .. }) || readout)
@@ -159,7 +159,7 @@ impl App {
         } else {
             None
         };
-        let drawn = crate::ui::hover_tips::show(ctx, p, tip.as_ref(), land.as_ref(), settings.form, legacy, shown.anchor);
+        let drawn = crate::ui::hover_tips::show(ctx, p, tip.as_ref(), land.as_ref(), settings.form, shown.anchor);
         if self.demo
             && tip.is_some()
             && tip.as_ref().map(|t| &t.title) != self.hover_tips.last.as_ref().map(|t| &t.title)

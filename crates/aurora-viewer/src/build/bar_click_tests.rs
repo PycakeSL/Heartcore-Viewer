@@ -11,8 +11,8 @@
 // See NOTICE.md.
 
 //! Build and its tools' buttons, menu entries and shortcuts: which windows
-//! they open or close, the tool in use and the lit buttons, in the Aurora
-//! style (a window per tool) and the Legacy style (one window).
+//! they open or close (a window per tool), the tool in use and the lit
+//! buttons.
 
 use super::*;
 use std::sync::Arc;
@@ -24,9 +24,8 @@ struct Bench {
 }
 
 impl Bench {
-    fn new(legacy: bool) -> Self {
-        let mut tool = BuildTool::default();
-        tool.ui.set_legacy(legacy);
+    fn new() -> Self {
+        let tool = BuildTool::default();
         Self {
             tool,
             world: World::new(Arc::new(crate::scene::avatar::AvatarLibrary::load())),
@@ -47,7 +46,7 @@ impl Bench {
     /// A bench whose Create window neither opens nor closes with the main
     /// window ("Open Build too" and "Close with Build" off).
     fn apart() -> Self {
-        let mut b = Self::new(false);
+        let mut b = Self::new();
         b.settings.create_opens_main = false;
         b.settings.create_closes_with_main = false;
         b
@@ -74,7 +73,7 @@ impl Bench {
 
 #[test]
 fn aurora_build_opens_and_closes_the_main_window_on_edit() {
-    let mut b = Bench::new(false);
+    let mut b = Bench::new();
     b.button(None);
     assert!(b.tool.open && b.tool.main_open);
     assert_eq!(b.tool.tool, Tool::Edit);
@@ -135,7 +134,7 @@ fn aurora_each_tool_opens_and_closes_its_own_window_alone() {
 
 #[test]
 fn aurora_tool_windows_stay_open_together_and_the_last_one_holds_the_tool() {
-    let mut b = Bench::new(false);
+    let mut b = Bench::new();
     b.button(None);
     b.button(Some(Tool::Create));
     b.button(Some(Tool::Land));
@@ -189,7 +188,7 @@ fn aurora_closing_the_main_window_never_makes_create_the_tool_in_use() {
 
 #[test]
 fn aurora_closing_the_main_window_keeps_the_tool_windows() {
-    let mut b = Bench::new(false);
+    let mut b = Bench::new();
     b.button(None);
     b.button(Some(Tool::Focus));
     b.tool.activate(Tool::Edit);
@@ -222,7 +221,7 @@ fn aurora_the_create_window_opens_the_main_window_too() {
         |b| b.tool.open_by_user(Tool::Create, &b.settings),
     ];
     for open in opens {
-        let mut b = Bench::new(false);
+        let mut b = Bench::new();
         open(&mut b);
         assert!(b.tool.main_open && b.tool.tool_window_open(Tool::Create));
         assert_eq!(b.tool.tool, Tool::Create, "Create is in use, not Edit");
@@ -234,13 +233,13 @@ fn aurora_the_create_window_opens_the_main_window_too() {
     }
     // the other tools' windows still open alone
     for which in [Tool::Focus, Tool::Grab, Tool::Land] {
-        let mut b = Bench::new(false);
+        let mut b = Bench::new();
         b.button(Some(which));
         assert!(!b.tool.main_open, "{which:?}");
     }
     // the Create window closed leaves the main window; shown already, it
     // does not bring a closed main window back
-    let mut b = Bench::new(false);
+    let mut b = Bench::new();
     b.button(Some(Tool::Create));
     b.button(Some(Tool::Create));
     assert!(b.tool.main_open && b.tool.tool_windows().is_empty());
@@ -251,7 +250,7 @@ fn aurora_the_create_window_opens_the_main_window_too() {
     b.tool.open_by_user(Tool::Create, &b.settings);
     assert!(!b.tool.main_open && b.tool.tool_window_open(Tool::Create));
     // nor under RLVa
-    let mut b = Bench::new(false);
+    let mut b = Bench::new();
     b.tool.bar_click(Some(Tool::Create), true, false, &mut b.world, &mut b.settings);
     assert!(!b.tool.open && !b.tool.main_open);
 }
@@ -260,7 +259,7 @@ fn aurora_the_create_window_opens_the_main_window_too() {
 fn aurora_closing_the_main_window_closes_the_create_window_too() {
     // alone with it, whichever is in use: the build tools close
     for active in [Tool::Create, Tool::Edit] {
-        let mut b = Bench::new(false);
+        let mut b = Bench::new();
         b.button(Some(Tool::Create));
         b.tool.activate(active);
         b.tool.shape_capture = true;
@@ -269,13 +268,13 @@ fn aurora_closing_the_main_window_closes_the_create_window_too() {
         assert!(b.tool.tool_windows().is_empty());
     }
     // by Build's button too
-    let mut b = Bench::new(false);
+    let mut b = Bench::new();
     b.button(Some(Tool::Create));
     b.button(None);
     assert!(!b.tool.open);
     // another tool's window stays, and takes over from Create or Edit
     for active in [Tool::Create, Tool::Edit] {
-        let mut b = Bench::new(false);
+        let mut b = Bench::new();
         b.button(Some(Tool::Grab));
         b.button(Some(Tool::Create));
         b.tool.activate(active);
@@ -286,7 +285,7 @@ fn aurora_closing_the_main_window_closes_the_create_window_too() {
         assert_eq!(b.tool.tool, Tool::Grab);
     }
     // off: it stays, and the tool in use with it
-    let mut b = Bench::new(false);
+    let mut b = Bench::new();
     b.settings.create_closes_with_main = false;
     b.button(Some(Tool::Create));
     b.close_main();
@@ -297,37 +296,11 @@ fn aurora_closing_the_main_window_closes_the_create_window_too() {
 
 #[test]
 fn aurora_under_rlva_no_window_opens_and_an_open_one_still_closes() {
-    let mut b = Bench::new(false);
+    let mut b = Bench::new();
     b.tool.bar_click(Some(Tool::Create), true, false, &mut b.world, &mut b.settings);
     b.tool.bar_click(None, true, false, &mut b.world, &mut b.settings);
     assert!(!b.tool.open);
     b.button(Some(Tool::Land));
     b.tool.bar_click(Some(Tool::Land), true, false, &mut b.world, &mut b.settings);
-    assert!(!b.tool.open);
-}
-
-#[test]
-fn legacy_keeps_its_single_window() {
-    let mut b = Bench::new(true);
-    // LLToolMgr::enterBuildMode: Build opens it on Create
-    b.button(None);
-    assert!(b.tool.open && b.tool.main_open);
-    assert_eq!(b.tool.tool, Tool::Create);
-    assert!(b.tool.tool_windows().is_empty());
-    assert_eq!(b.tool.main_tool(), Some(Tool::Create));
-    assert_eq!(b.lit(), [None, Some(Tool::Create)]);
-    // another tool's button switches the window to it, no window of its own
-    b.button(Some(Tool::Land));
-    assert_eq!(b.tool.tool, Tool::Land);
-    assert!(b.tool.tool_windows().is_empty());
-    // lit: it closes the window
-    b.button(Some(Tool::Land));
-    assert!(!b.tool.open);
-    // a menu entry or shortcut only selects its tool (Tools.SelectTool)
-    b.key(Tool::Focus);
-    b.key(Tool::Focus);
-    assert!(b.tool.open);
-    assert_eq!(b.tool.tool, Tool::Focus);
-    b.button(None);
     assert!(!b.tool.open);
 }

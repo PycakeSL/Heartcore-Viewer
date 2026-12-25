@@ -601,11 +601,8 @@ pub(super) fn target(
     {
         return;
     }
-    // Aurora's window only: the Legacy-style window drops as the Legacy
-    // Viewer does, a move with the left button
-    let aurora = st.aurora.is_some();
-    let right = aurora && right_drag(ui.ctx());
-    let mode = if aurora { current_mode(ui.ctx()) } else { DropMode::Move };
+    let right = right_drag(ui.ctx());
+    let mode = current_mode(ui.ctx());
     let plan = plan(ui.ctx(), inv, cargo.ids(), to, mode, prefs, facts);
     // a right-button drop asks first: a folder that takes any of the three
     let allowed = st.pending.is_none()

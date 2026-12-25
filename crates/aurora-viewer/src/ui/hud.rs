@@ -27,7 +27,7 @@
 use crate::scene::Scene;
 use crate::theme::Palette;
 use crate::world::World;
-use egui::{Align2, Color32, FontId, Pos2};
+use egui::{Color32, Pos2};
 use glam::{Mat4, Vec3};
 use std::collections::HashMap;
 use std::time::Instant;
@@ -363,7 +363,7 @@ pub fn floating_text_background(settings: &crate::settings::Settings, highlighte
 
 /// What a name plate says about the avatar `o`. The states are those of
 /// LLVOAvatar::idleUpdateNameTagText (away, do not disturb, typing, muted,
-/// friend); the names and the complexity are those of the classic tag.
+/// friend); the names and the complexity are those of Firestorm's tag.
 fn plate_content(
     world: &World,
     idx: usize,
@@ -407,7 +407,7 @@ fn plate_content(
     // "Blocked" stays a status, as "(Muted)" does on the Legacy Viewer's tag.
     let named = world.rlva_can_name(id);
     let friend = !own && world.rlva_shown_friend(&id);
-    // the same rule as the classic tag (FSTagShowARW and its two options)
+    // the same rule as Firestorm's tag (FSTagShowARW and its two options)
     let detail = complexity.and_then(|tc| {
         let shown = (own && tc.own) || (!own && (!tc.only_too_complex || tc.too_complex.contains(&idx)));
         let c = *tc.values.get(&id).filter(|_| shown)?;
@@ -484,8 +484,8 @@ fn text_anchor(pos: Vec3, scale: Vec3, eye: Vec3) -> Vec3 {
 }
 
 /// Whether the object `idx` (`id`) has a label in the world at all: shown
-/// by its parcel (`parcel_object_visible`), by the snapshot's isolation, and
-/// not the animation editor's local copy. The name tags and the floating
+/// by its parcel (`parcel_object_visible`) and by the snapshot, and not a
+/// preview's local copy. The name tags and the floating
 /// texts both ask it.
 fn label_visible(world: &World, idx: usize, id: &uuid::Uuid) -> bool {
     world.parcel_object_visible(idx) && !crate::snapshot::hidden::object(world, idx) && !world.is_local_copy(id)
@@ -504,7 +504,6 @@ fn text_fade(settings: &crate::settings::Settings, distance: f32, highlighted: b
 }
 
 /// `voice`: avatars in voice chat (level, speaking); absence means no voice.
-/// `plates`: the avatars get name plates instead of the classic tags.
 /// Each name tag and floating text is painted after the mark of where it
 /// stands in the world (`aurora_render::world_label_at`): the scene hides
 /// what is behind it, as in Firestorm.
@@ -524,10 +523,9 @@ pub fn draw(
     visibility: &mut NameTagVisibility,
     voice: &HashMap<uuid::Uuid, (f32, bool)>,
     audio: &crate::settings::AudioSettings,
-    voice_tags: &mut super::voice_tag::VoiceTags,
     complexity: Option<TagComplexity<'_>>,
     loading: Option<&HashMap<uuid::Uuid, f32>>,
-    plates: Option<PlateFrame<'_>>,
+    plates: PlateFrame<'_>,
     hovered: Option<usize>,
 ) -> Vec<NameTag> {
     let painter = world_painter(ctx);
@@ -540,31 +538,21 @@ pub fn draw(
     let now = Instant::now();
     let now_s = ctx.input(|i| i.time);
     visibility.begin(settings, world.agent_id);
-    // (distance, anchor, lines, voice: (level, speaking), loading, avatar,
-    // where it stands in the world, temporary fade)
-    #[allow(clippy::type_complexity)]
-    let mut tags: Vec<(
-        f32,
-        Pos2,
-        Vec<(String, Color32, f32)>,
-        Option<(f32, bool)>,
-        Option<f32>,
-        Option<uuid::Uuid>,
-        Vec3,
-        f32,
-    )> = Vec::new();
     let mut name_tags = Vec::new();
-    let (plates, plate_frame) = match plates {
-        Some(f) => (Some(f.plates), Some((f.pictures, f.too_complex, f.demo_too_complex, f.own_typing))),
-        None => (None, None),
-    };
+    let PlateFrame {
+        plates,
+        pictures,
+        too_complex,
+        demo_too_complex,
+        own_typing,
+    } = plates;
     let mut plate_tags: Vec<super::nameplate::Tag<'_>> = Vec::new();
     // only the avatars and the objects with a text: a shop has thousands of
     // objects for a few dozen of these
     for (idx, o) in world.objects.avatars().chain(world.objects.texted()) {
         // (AURORA_PROFILE: the avatars' turns and the texts' apart)
         let _scope = crate::frame_profile::Scope::new(if o.is_avatar() { "tags_avatars" } else { "tags_texts" });
-        // the animation editor's mirror of us has no name tag
+        // a preview's copy of us has no name tag
         if !label_visible(world, idx, &o.full_id) || scene.hides_loading_label(world, idx) {
             continue;
         }
@@ -606,157 +594,43 @@ pub fn draw(
                 continue;
             }
             let at = tag_point(head, eye);
-            if let Some((pictures, too_complex, demo_too_complex, own_typing)) = plate_frame {
-                use super::nameplate::Picture;
-                let id = o.full_id;
-                let in_voice = voice.get(&id).copied();
-                let too = too_complex.contains(&idx) || demo_too_complex == Some(id);
-                // a picture is asked for until the profile says there is none
-                let picture = match pictures.get(&id) {
-                    // a profile picture names its resident as well as the
-                    // name RLVa hides
-                    _ if !world.rlva_can_name(id) => Picture::None,
-                    Some(texture) => Picture::Loaded(texture),
-                    None if world.profiles.get(&id).is_some_and(|pr| pr.sl_image.is_nil()) => Picture::None,
-                    None => Picture::Wanted,
-                };
-                plate_tags.push(super::nameplate::Tag {
-                    id,
-                    anchor: sp,
-                    at,
-                    distance: d,
-                    // the distance fade of the classic tags
-                    fade: (1.0 - (d - 40.0) / 24.0).clamp(0.35, 1.0) * alpha,
-                    content: plate_content(
-                        world,
-                        idx,
-                        o,
-                        in_voice.is_some()
-                            && audio.voice_visualizer_dot
-                            && audio.world_voice_visualizer(id == world.agent_id, world.calls.active.is_some(), false),
-                        complexity.as_ref(),
-                        too,
-                        settings,
-                        own_typing,
-                        agent_distance,
-                    ),
-                    voice: in_voice.filter(|_| audio.world_voice_visualizer(id == world.agent_id, world.calls.active.is_some(), false)),
-                    loading: loading.and_then(|l| l.get(&id).copied()),
-                    picture,
-                });
-                continue;
-            }
-            let mut lines = Vec::new();
-            // status line first, as LLVOAvatar::idleUpdateNameTagText: "(Away, Blocked)"
-            {
-                use crate::world::status::{ANIM_AWAY, ANIM_DO_NOT_DISTURB};
-                let anims = world.animations_of(&o.full_id);
-                let playing = |id: uuid::Uuid| anims.iter().any(|a| a.id == id);
-                let mut status = Vec::new();
-                if playing(ANIM_AWAY) {
-                    status.push(aurora_i18n::tr!("common-away"));
-                }
-                if playing(ANIM_DO_NOT_DISTURB) {
-                    status.push(aurora_i18n::tr!("common-do-not-disturb"));
-                }
-                if world.is_avatar_blocked(&o.full_id) {
-                    status.push(aurora_i18n::tr!("ui-hud-blocked"));
-                }
-                // FSShowTypingStateInNameTag, last, never on our own tag
-                if settings.typing_in_name_tags && o.full_id != world.agent_id && world.is_typing_nearby(&o.full_id) {
-                    status.push(aurora_i18n::tr!("radar-col-typing"));
-                }
-                if !status.is_empty() {
-                    lines.push((format!("({})", status.join(", ")), p.muted, 11.0));
-                }
-            }
-            // never the title of a resident whose name RLVa hides
-            // (`render_title && fRlvShowAvName` in idleUpdateNameTagText)
-            if let Some(t) = o
-                .group_title()
-                .filter(|_| world.rlva_can_name(o.full_id) && world.group_titles.shows(o.full_id == world.agent_id))
-            {
-                lines.push((t, p.muted, 11.0));
-            }
-            // LLVOAvatar::idleUpdateNameTagText: the display name, then the
-            // username in small when one was chosen; getNameTagColor: match /
-            // mismatch, Lindens by their legacy name (display names can lie)
-            let names = &world.social.avatar_names;
-            let (name, username, custom, legacy) = match names.get(&o.full_id) {
-                Some(n) => {
-                    let (main, user) = n.tag_lines(&names.options);
-                    // (by the name itself, not by the stand-in RLVa shows
-                    // for it: LLVOAvatar::getNameTagColor asks the cache)
-                    let custom = names.options.use_display_names && names.raw(&o.full_id).is_some_and(|n| !n.is_default);
-                    (main, user, custom, n.user_name_for_display(&names.options))
-                }
-                None => {
-                    let legacy = o.display_name().unwrap_or_else(|| aurora_i18n::tr!("status-loading-2").into());
-                    (legacy.clone(), None, false, legacy)
-                }
+            use super::nameplate::Picture;
+            let id = o.full_id;
+            let in_voice = voice.get(&id).copied();
+            let too = too_complex.contains(&idx) || demo_too_complex == Some(id);
+            // a picture is asked for until the profile says there is none
+            let picture = match pictures.get(&id) {
+                // a profile picture names its resident as well as the
+                // name RLVa hides
+                _ if !world.rlva_can_name(id) => Picture::None,
+                Some(texture) => Picture::Loaded(texture),
+                None if world.profiles.get(&id).is_some_and(|pr| pr.sl_image.is_nil()) => Picture::None,
+                None => Picture::Wanted,
             };
-            let own = o.full_id == world.agent_id;
-            let distance = super::nameplate::Distance::of(agent_distance, own, settings.tag_distance, settings.tag_distance_colors);
-            let band = distance.map(|d| super::colors::range_color(p, Some(d.meters)));
-            let col = match band {
-                // FSTagShowDistanceColors, unless the name has its relation's color
-                Some(band) if settings.tag_distance_colors && !super::colors::relation_tag(world, &o.full_id, &legacy) => band,
-                _ => super::colors::tag_color(world, &o.full_id, &legacy, custom),
-            };
-            lines.push((name, col, 13.0));
-            if let Some(u) = username {
-                let dim = |v: u8| (v as f32 * 0.83) as u8;
-                lines.push((
-                    u,
-                    Color32::from_rgba_unmultiplied(dim(col.r()), dim(col.g()), dim(col.b()), col.a()),
-                    11.0,
-                ));
-            }
-            // FSTagShowDistance: its own small line under the names, in the
-            // color of its band, before the complexity
-            if let (Some(d), Some(band)) = (distance.filter(|d| d.shown), band) {
-                lines.push((d.text(), band, 11.0));
-            }
-            // complexity under the name (Firestorm FSTagShowARW): red as it
-            // nears the limit, green fading past it; grey for ourselves or
-            // without a limit; the surface area too when it is the reason
-            if let Some(tc) = &complexity {
-                let own = o.full_id == world.agent_id;
-                let too = tc.too_complex.contains(&idx);
-                if ((own && tc.own) || (!own && (!tc.only_too_complex || too)))
-                    && let Some(&c) = tc.values.get(&o.full_id)
-                {
-                    let ratio_color = |v: f32, m: f32| {
-                        let green = 1.0 - ((v - m) / m).clamp(0.0, 1.0);
-                        let red = (v / m).min(1.0);
-                        // theme-guard: content — Firestorm's complexity ramp (complexity_color: red and green levels)
-                        Color32::from_rgb((red * 255.0) as u8, (green * 255.0) as u8, 0)
-                    };
-                    let col = if tc.max == 0 || own {
-                        // theme-guard: content — Firestorm's complexity without a limit (LLColor4::grey1)
-                        Color32::from_gray(190)
-                    } else {
-                        // the red–green ramp, daltonised for a colour blindness
-                        crate::colorblind::adapt(ratio_color(c as f32, tc.max as f32), crate::colorblind::current())
-                    };
-                    lines.push((
-                        aurora_i18n::tr!("common-complexity", value0 = group_digits(c).to_string()),
-                        col,
-                        11.0,
-                    ));
-                    let area = tc.areas.get(&o.full_id).copied().unwrap_or(0.0);
-                    if tc.max > 0 && tc.max_area > 0.0 && area > tc.max_area {
-                        lines.push((
-                            aurora_i18n::tr!("ui-hud-area-m2", value0 = group_digits(area as u32).to_string()),
-                            ratio_color(area, tc.max_area),
-                            11.0,
-                        ));
-                    }
-                }
-            }
-            let in_voice = voice.get(&o.full_id).copied();
-            let progress = loading.and_then(|l| l.get(&o.full_id).copied());
-            tags.push((d, sp, lines, in_voice, progress, Some(o.full_id), at, alpha));
+            plate_tags.push(super::nameplate::Tag {
+                id,
+                anchor: sp,
+                at,
+                distance: d,
+                // the distance fade
+                fade: (1.0 - (d - 40.0) / 24.0).clamp(0.35, 1.0) * alpha,
+                content: plate_content(
+                    world,
+                    idx,
+                    o,
+                    in_voice.is_some()
+                        && audio.voice_visualizer_dot
+                        && audio.world_voice_visualizer(id == world.agent_id, world.calls.active.is_some(), false),
+                    complexity.as_ref(),
+                    too,
+                    settings,
+                    own_typing,
+                    agent_distance,
+                ),
+                voice: in_voice.filter(|_| audio.world_voice_visualizer(id == world.agent_id, world.calls.active.is_some(), false)),
+                loading: loading.and_then(|l| l.get(&id).copied()),
+                picture,
+            });
         } else {
             let Some((pos, _, hud)) = Scene::object_transform(world, idx, now, 0) else {
                 continue;
@@ -822,95 +696,11 @@ pub fn draw(
         );
     }
     ts = crate::frame_profile::step("tags_texts_paint", ts);
-    // the classic tag is a small card of the theme
-    let tag_radius = ctx.global_style().visuals.window_corner_radius;
     // far first so near tags draw on top
-    tags.sort_by(|a, b| b.0.total_cmp(&a.0));
-    for (d, sp, lines, in_voice, progress, avatar, at, alpha) in tags {
-        // the scene hides what it has in front of this point; frame
-        // generation follows the avatar's tag from frame to frame
-        match avatar {
-            Some(id) => aurora_render::world_label_of(ctx, at, &("name tag", id)),
-            None => aurora_render::world_label_at(ctx, Some(at)),
-        }
-        let fade = (1.0 - (d - 40.0) / 24.0).clamp(0.35, 1.0) * alpha;
-        let mut y = sp.y;
-        // measure
-        let galleys: Vec<_> = lines
-            .iter()
-            .map(|(t, c, s)| super::bidi::no_wrap(painter.ctx(), t.clone(), FontId::proportional(*s), c.gamma_multiply(fade)))
-            .collect();
-        let total_h: f32 = galleys.iter().map(|g| g.size().y).sum();
-        let max_w = galleys.iter().map(|g| g.size().x).fold(0.0, f32::max);
-        y -= total_h;
-        let visualizer = audio.world_voice_visualizer(avatar == Some(world.agent_id), world.calls.active.is_some(), false);
-        let no_voice = visualizer && in_voice.is_none();
-        let voice_w = if no_voice { super::voice_tag::ICON_WIDTH } else { 0.0 };
-        let text_x = sp.x + voice_w * 0.5;
-        let w = max_w + 12.0 + super::voice_tag::TAG_EXTRA_WIDTH;
-        let r = egui::Rect::from_min_size(Pos2::new(sp.x - w * 0.5, y - 3.0), egui::vec2(w, total_h + 6.0));
-        if let Some(id) = avatar {
-            name_tags.push(NameTag::new(id, r, at, proj));
-        }
-        painter.rect_filled(
-            r,
-            tag_radius,
-            Color32::from_rgba_unmultiplied(p.bar.r(), p.bar.g(), p.bar.b(), (190.0 * fade) as u8),
-        );
-        // still loading: thin progress bar along the bottom of the tag
-        // (violet -> turquoise, like the loading screens)
-        if let Some(f) = progress {
-            let track = egui::Rect::from_min_max(
-                Pos2::new(r.left() + 4.0, r.bottom() - 3.0),
-                Pos2::new(r.right() - 4.0, r.bottom() - 1.0),
-            );
-            painter.rect_filled(track, super::widgets::TRACK_RADIUS, p.field.gamma_multiply(fade));
-            let fill = egui::Rect::from_min_max(
-                track.min,
-                Pos2::new(track.left() + track.width() * f.clamp(0.02, 1.0), track.bottom()),
-            );
-            let (a, b) = (p.violet.gamma_multiply(fade), p.teal.gamma_multiply(fade));
-            let mut mesh = egui::Mesh::default();
-            mesh.colored_vertex(fill.left_top(), a);
-            mesh.colored_vertex(fill.right_top(), b);
-            mesh.colored_vertex(fill.right_bottom(), b);
-            mesh.colored_vertex(fill.left_bottom(), a);
-            mesh.add_triangle(0, 1, 2);
-            mesh.add_triangle(0, 2, 3);
-            painter.add(mesh);
-        }
-        if let Some(id) = avatar.filter(|_| visualizer) {
-            voice_tags.paint(&painter, p, id, r, in_voice, now_s, fade);
-            if audio.voice_visualizer_dot && in_voice.is_some() {
-                painter.circle_filled(Pos2::new(r.left() + 12.0, r.center().y), 3.0, p.success.gamma_multiply(fade));
-            }
-        }
-        if no_voice && let Some(icon) = icons.get("microphone-off") {
-            let center = Pos2::new(r.left() + 6.0 + super::voice_tag::ICON_SIZE * 0.5, r.center().y);
-            let icon_rect = egui::Rect::from_center_size(center, egui::Vec2::splat(super::voice_tag::ICON_SIZE));
-            painter.image(
-                icon.id(),
-                icon_rect,
-                egui::Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                p.danger.gamma_multiply(fade),
-            );
-        }
-        for g in galleys {
-            let h = g.size().y;
-            let pos = Pos2::new(text_x, y);
-            let rect = Align2::CENTER_TOP.anchor_size(pos, g.size());
-            // every line was laid out with its own color: nothing to fall back on
-            painter.galley(rect.min, g, Color32::PLACEHOLDER);
-            y += h;
-        }
-    }
-    ts = crate::frame_profile::step("tags_classic_paint", ts);
-    if let Some(plates) = plates {
-        plate_tags.sort_by(|a, b| b.distance.total_cmp(&a.distance));
-        plates.paint(&painter, p, icons, &plate_tags, now_s, |id, rect, at| {
-            name_tags.push(NameTag::new(id, rect, at, proj))
-        });
-    }
+    plate_tags.sort_by(|a, b| b.distance.total_cmp(&a.distance));
+    plates.paint(&painter, p, icons, &plate_tags, now_s, |id, rect, at| {
+        name_tags.push(NameTag::new(id, rect, at, proj))
+    });
     crate::frame_profile::step("tags_plates_paint", ts);
     // what else is painted for the world (the tracking beacon) stands nowhere
     aurora_render::world_label_at(ctx, None);
@@ -929,7 +719,6 @@ pub fn draw(
         );
     }
     drop(highlighted_paint);
-    voice_tags.prune(now_s);
     name_tags
 }
 
@@ -1150,84 +939,77 @@ mod tests {
         let empty = HashMap::new();
         let pictures = HashMap::new();
         let too_complex = HashSet::new();
-        for classic in [false, true] {
-            let mut visibility = NameTagVisibility::default();
-            let mut plates = super::super::nameplate::Plates::default();
-            let mut voice_tags = super::super::voice_tag::VoiceTags::default();
-            let mut frame = |settings: &crate::settings::Settings, time| {
-                let mut hits = Vec::new();
-                let mut output = ctx.run_ui(
-                    egui::RawInput {
-                        time: Some(time),
-                        ..Default::default()
-                    },
-                    |ui| {
-                        hits = draw(
-                            ui.ctx(),
-                            &p,
-                            &icons,
-                            &world,
-                            &scene,
-                            &proj,
-                            Vec3::new(128.0, 128.0, 5.0),
-                            true,
-                            AvatarTags::Shown,
-                            settings,
-                            &mut visibility,
-                            &empty,
-                            &settings.audio,
-                            &mut voice_tags,
-                            None,
-                            None,
-                            (!classic).then_some(PlateFrame {
-                                plates: &mut plates,
-                                pictures: &pictures,
-                                too_complex: &too_complex,
-                                demo_too_complex: None,
-                                own_typing: false,
-                            }),
-                            None,
-                        );
-                    },
-                );
-                output.textures_delta.clear();
-                hits.into_iter().map(|tag| tag.id).collect::<HashSet<_>>()
-            };
-            let mut settings = crate::settings::Settings {
-                name_tag_distance: 128.0,
-                ..Default::default()
-            };
-            let all = frame(&settings, 0.0);
-            assert!(all.contains(&world.agent_id), "fixture includes our tag");
-            assert!(
-                all.iter().any(|id| *id != world.agent_id && world.social.is_friend(id)),
-                "fixture includes a friend"
+        let mut visibility = NameTagVisibility::default();
+        let mut plates = super::super::nameplate::Plates::default();
+        let mut frame = |settings: &crate::settings::Settings, time| {
+            let mut hits = Vec::new();
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    time: Some(time),
+                    ..Default::default()
+                },
+                |ui| {
+                    hits = draw(
+                        ui.ctx(),
+                        &p,
+                        &icons,
+                        &world,
+                        &scene,
+                        &proj,
+                        Vec3::new(128.0, 128.0, 5.0),
+                        true,
+                        AvatarTags::Shown,
+                        settings,
+                        &mut visibility,
+                        &empty,
+                        &settings.audio,
+                        None,
+                        None,
+                        PlateFrame {
+                            plates: &mut plates,
+                            pictures: &pictures,
+                            too_complex: &too_complex,
+                            demo_too_complex: None,
+                            own_typing: false,
+                        },
+                        None,
+                    );
+                },
             );
-            assert!(
-                all.iter().any(|id| *id != world.agent_id && !world.social.is_friend(id)),
-                "fixture includes another resident"
-            );
-            for (own, friends, others) in [(false, true, true), (true, false, true), (true, true, false), (false, false, false)] {
-                settings.show_own_name_tag = own;
-                settings.show_friend_name_tags = friends;
-                settings.show_other_name_tags = others;
-                let expected: HashSet<_> = all
-                    .iter()
-                    .copied()
-                    .filter(|id| name_tag_enabled(&settings, *id == world.agent_id, world.social.is_friend(id)))
-                    .collect();
-                assert_eq!(frame(&settings, 1.0), expected, "classic={classic}");
-            }
-            settings.show_own_name_tag = true;
-            settings.show_friend_name_tags = true;
-            settings.show_other_name_tags = true;
-            settings.temporary_name_tags = true;
-            assert_eq!(frame(&settings, 2.0), all);
-            assert!(
-                frame(&settings, 12.0).is_empty(),
-                "expired tags cannot receive clicks, classic={classic}"
-            );
+            output.textures_delta.clear();
+            hits.into_iter().map(|tag| tag.id).collect::<HashSet<_>>()
+        };
+        let mut settings = crate::settings::Settings {
+            name_tag_distance: 128.0,
+            ..Default::default()
+        };
+        let all = frame(&settings, 0.0);
+        assert!(all.contains(&world.agent_id), "fixture includes our tag");
+        assert!(
+            all.iter().any(|id| *id != world.agent_id && world.social.is_friend(id)),
+            "fixture includes a friend"
+        );
+        assert!(
+            all.iter().any(|id| *id != world.agent_id && !world.social.is_friend(id)),
+            "fixture includes another resident"
+        );
+        for (own, friends, others) in [(false, true, true), (true, false, true), (true, true, false), (false, false, false)] {
+            settings.show_own_name_tag = own;
+            settings.show_friend_name_tags = friends;
+            settings.show_other_name_tags = others;
+            let expected: HashSet<_> = all
+                .iter()
+                .copied()
+                .filter(|id| name_tag_enabled(&settings, *id == world.agent_id, world.social.is_friend(id)))
+                .collect();
+            assert_eq!(frame(&settings, 1.0), expected);
         }
+        settings.show_own_name_tag = true;
+        settings.show_friend_name_tags = true;
+        settings.show_other_name_tags = true;
+        settings.temporary_name_tags = true;
+        assert_eq!(frame(&settings, 2.0), all);
+        assert!(frame(&settings, 12.0).is_empty(), "expired tags cannot receive clicks");
     }
 
     /// RLVa: @shownearby leaves the name tags alone, @shownames sends a
@@ -1251,8 +1033,11 @@ mod tests {
             ppp: 1.0,
         };
         let empty = HashMap::new();
+        let pictures = HashMap::new();
+        let too_complex = HashSet::new();
         let frame = |world: &World, settings: &crate::settings::Settings| {
             let mut hits = Vec::new();
+            let mut plates = super::super::nameplate::Plates::default();
             let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
                 hits = draw(
                     ui.ctx(),
@@ -1268,10 +1053,15 @@ mod tests {
                     &mut NameTagVisibility::default(),
                     &empty,
                     &settings.audio,
-                    &mut super::super::voice_tag::VoiceTags::default(),
                     None,
                     None,
-                    None,
+                    PlateFrame {
+                        plates: &mut plates,
+                        pictures: &pictures,
+                        too_complex: &too_complex,
+                        demo_too_complex: None,
+                        own_typing: false,
+                    },
                     None,
                 );
             });

@@ -46,14 +46,14 @@ impl Prim {
         }
     }
 
-    fn matches(&self, object: &Object, position: Option<(Vec3, f32)>, rotation: bool) -> bool {
+    fn matches(&self, object: &Object, (point, tolerance): (Vec3, f32)) -> bool {
         self.pcode == object.pcode
             && self.volume == object.volume
             && self.extra == object.extra
             && self.te == object.te
             && self.scale.abs_diff_eq(object.scale, 0.001)
-            && position.is_none_or(|(point, tolerance)| point.distance(object.position) <= tolerance)
-            && (!rotation || self.rotation.abs_diff_eq(object.rotation, 0.001) || self.rotation.abs_diff_eq(-object.rotation, 0.001))
+            && point.distance(object.position) <= tolerance
+            && (self.rotation.abs_diff_eq(object.rotation, 0.001) || self.rotation.abs_diff_eq(-object.rotation, 0.001))
     }
 }
 
@@ -64,7 +64,6 @@ struct Copy {
     children: Vec<Prim>,
     parent: Option<ObjKey>,
     position: (Vec3, f32),
-    rotation: bool,
     selected: bool,
 }
 
@@ -74,7 +73,7 @@ impl Copy {
             && object.key.region == self.region
             && object.parent_id == 0
             && (!self.selected || object.update_flags & crate::build::FLAGS_CREATE_SELECTED != 0)
-            && self.root.matches(object, Some(self.position), self.rotation)
+            && self.root.matches(object, self.position)
     }
 
     fn same_appearance(&self, other: &Self) -> bool {
@@ -99,14 +98,7 @@ impl ObjectStore {
     /// Called only for roots admitted by LLSelectMgr::canDuplicate's shared
     /// copy-permission check (build::copyable_object). Local ids never go to
     /// the simulator as texture/material assignments.
-    pub fn expect_local_duplicates(
-        &mut self,
-        region: RegionHandle,
-        roots: &[u32],
-        offset: Vec3,
-        selected: bool,
-        ray: Option<(Vec3, f32, bool)>,
-    ) {
+    pub fn expect_local_duplicates(&mut self, region: RegionHandle, roots: &[u32], offset: Vec3, selected: bool) {
         let now = Instant::now();
         self.local_duplicates.copies.retain(|copy| now.duration_since(copy.at) < TIMEOUT);
         if self.local_duplicates.copies.is_empty() {
@@ -125,9 +117,7 @@ impl ObjectStore {
             if root.appearance.is_empty() && children.iter().all(|child| child.appearance.is_empty()) {
                 continue;
             }
-            let (position, rotation) = ray.map_or(((root.position + offset, 0.01), true), |(point, radius, rotates)| {
-                ((point, radius), !rotates)
-            });
+            let position = (root.position + offset, 0.01);
             if self.local_duplicates.copies.len() == MAX_PENDING {
                 self.local_duplicates.copies.remove(0);
             }
@@ -138,7 +128,6 @@ impl ObjectStore {
                 children,
                 parent: None,
                 position,
-                rotation,
                 selected,
             });
         }
@@ -167,11 +156,9 @@ impl ObjectStore {
                     copy.region == object.key.region
                         && if object.parent_id == 0 {
                             (!copy.selected || object.update_flags & crate::build::FLAGS_CREATE_SELECTED != 0)
-                                && copy.root.matches(object, Some(copy.position), copy.rotation)
+                                && copy.root.matches(object, copy.position)
                         } else {
-                            copy.children
-                                .iter()
-                                .any(|child| child.matches(object, Some((child.position, 0.01)), true))
+                            copy.children.iter().any(|child| child.matches(object, (child.position, 0.01)))
                         }
                 })
             {
@@ -225,10 +212,7 @@ impl ObjectStore {
                         if object.parent_key() != Some(parent) {
                             return None;
                         }
-                        let mut matches = copy
-                            .children
-                            .iter()
-                            .filter(|child| child.matches(object, Some((child.position, 0.01)), true));
+                        let mut matches = copy.children.iter().filter(|child| child.matches(object, (child.position, 0.01)));
                         let first = matches.next()?;
                         matches.any(|child| child.appearance != first.appearance).then_some(object.full_id)
                     })
@@ -242,7 +226,7 @@ impl ObjectStore {
                             self.get(idx).is_some_and(|object| {
                                 !ambiguous.contains(&object.full_id)
                                     && object.parent_key() == Some(parent)
-                                    && child.matches(object, Some((child.position, 0.01)), true)
+                                    && child.matches(object, (child.position, 0.01))
                             })
                         })
                         .collect();
@@ -332,7 +316,7 @@ mod tests {
             let (mut store, root, child) = fixture();
             let original_root = store.get(root).unwrap().render.local_appearance.clone();
             let original_child = store.get(child).unwrap().render.local_appearance.clone();
-            store.expect_local_duplicates(1, &[10], Vec3::X, true, None);
+            store.expect_local_duplicates(1, &[10], Vec3::X, true);
             // The sent snapshot survives later source edits.
             store.get_mut(root).unwrap().render.local_appearance.clear();
             let root_update = update(20, 0, Vec3::splat(10.0) + Vec3::X);
@@ -367,7 +351,7 @@ mod tests {
     fn local_duplicates_shift_drag_keeps_copy_at_original_position() {
         let (mut store, root, _) = fixture();
         let appearance = store.get(root).unwrap().render.local_appearance.clone();
-        store.expect_local_duplicates(1, &[10], Vec3::ZERO, false, None);
+        store.expect_local_duplicates(1, &[10], Vec3::ZERO, false);
         store.get_mut(root).unwrap().position += Vec3::X * 5.0;
         let mut copy = update(20, 0, Vec3::splat(10.0));
         copy.update_flags = 0;
@@ -379,7 +363,7 @@ mod tests {
     fn local_duplicates_ignore_existing_rekeyed_foreign_and_nonmatching_objects() {
         let (mut store, _, _) = fixture();
         store.upsert(1, update(20, 0, Vec3::splat(10.0) + Vec3::X));
-        store.expect_local_duplicates(1, &[10], Vec3::X, true, None);
+        store.expect_local_duplicates(1, &[10], Vec3::X, true);
         let existing = store.upsert(1, update(20, 0, Vec3::splat(10.0) + Vec3::X));
         assert!(store.get(existing).unwrap().render.local_appearance.is_empty());
         let mut rekeyed = update(22, 0, Vec3::splat(10.0) + Vec3::X);
@@ -406,12 +390,12 @@ mod tests {
     #[test]
     fn local_duplicates_expire_and_do_not_reuse_old_candidates() {
         let (mut store, _, _) = fixture();
-        store.expect_local_duplicates(1, &[10], Vec3::X, true, None);
+        store.expect_local_duplicates(1, &[10], Vec3::X, true);
         store.upsert(1, update(21, 20, Vec3::X));
         for copy in &mut store.local_duplicates.copies {
             copy.at -= TIMEOUT;
         }
-        store.expect_local_duplicates(1, &[10], Vec3::X, true, None);
+        store.expect_local_duplicates(1, &[10], Vec3::X, true);
         assert!(store.local_duplicates.candidates.is_empty());
         for copy in &mut store.local_duplicates.copies {
             copy.at -= TIMEOUT;
@@ -419,19 +403,6 @@ mod tests {
         let index = store.upsert(1, update(20, 0, Vec3::splat(10.0) + Vec3::X));
         assert!(store.get(index).unwrap().render.local_appearance.is_empty());
         assert!(store.local_duplicates.copies.is_empty());
-    }
-
-    #[test]
-    fn local_duplicates_on_ray_accept_surface_offset_and_rotation() {
-        let (mut store, root, _) = fixture();
-        let appearance = store.get(root).unwrap().render.local_appearance.clone();
-        let hit = Vec3::splat(20.0);
-        store.expect_local_duplicates(1, &[10], Vec3::ZERO, false, Some((hit, 2.0, true)));
-        let mut copy = update(20, 0, hit + Vec3::Z * 0.5);
-        copy.rotation = Quat::from_rotation_x(1.0);
-        copy.update_flags = 0;
-        let index = store.upsert(1, copy);
-        assert_eq!(store.get(index).unwrap().render.local_appearance, appearance);
     }
 
     #[test]
@@ -444,7 +415,7 @@ mod tests {
             .render
             .local_appearance
             .insert(None, LocalAppearance::Texture(Uuid::from_u128(300)));
-        store.expect_local_duplicates(1, &[10, 12], Vec3::X, true, None);
+        store.expect_local_duplicates(1, &[10, 12], Vec3::X, true);
         let index = store.upsert(1, update(20, 0, Vec3::splat(10.0) + Vec3::X));
         assert!(store.get(index).unwrap().render.local_appearance.is_empty());
         assert!(store.take_local_duplicate_changes().is_empty());

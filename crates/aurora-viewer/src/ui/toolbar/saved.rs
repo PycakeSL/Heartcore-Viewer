@@ -431,7 +431,7 @@ pub(crate) fn reconcile(
     let Some(toolbar) = settings.toolbar.as_ref() else {
         return Reconciled::Unchanged;
     };
-    if profile::snapshot(toolbar, layout, !settings.classic_bars) != selection.baseline {
+    if profile::snapshot(toolbar, layout) != selection.baseline {
         return Reconciled::Unchanged;
     }
     let Ok(profile) = profile::read(&entry.text) else {
@@ -439,10 +439,7 @@ pub(crate) fn reconcile(
     };
     let revision = entry.revision;
     profile::apply(profile, settings);
-    let baseline = settings
-        .toolbar
-        .as_ref()
-        .map(|toolbar| profile::snapshot(toolbar, layout, !settings.classic_bars));
+    let baseline = settings.toolbar.as_ref().map(|toolbar| profile::snapshot(toolbar, layout));
     if let (Some(selection), Some(baseline)) = (settings.toolbar_selection.as_mut(), baseline) {
         selection.baseline = baseline;
         selection.revision = revision;
@@ -501,7 +498,15 @@ mod tests {
 
     fn text(preset: Preset) -> String {
         let layout = Layout::default();
-        profile::write(&preset.layout(&layout), &layout, true).expect("interface")
+        profile::write(&preset.layout(&layout), &layout).expect("interface")
+    }
+
+    /// An interface that is none of the built-in ones.
+    fn another() -> String {
+        let layout = Layout::default();
+        let mut toolbar = Preset::OldSchool.layout(&layout);
+        toolbar.address_visible = Some(!toolbar.address_visible.unwrap_or(true));
+        profile::write(&toolbar, &layout).expect("interface")
     }
 
     fn scratch() -> PathBuf {
@@ -553,15 +558,15 @@ mod tests {
         assert!(look(&mut first));
         assert!(first.get(portrait).is_some() && first.get(other).is_some());
         // each one may change or delete what another saved
-        let (same, revision) = second.put(Some(studio), "Studio", text(Preset::Legacy));
+        let (same, revision) = second.put(Some(studio), "Studio", another());
         assert_eq!((same, revision), (studio, 1));
         assert!(first.remove(portrait));
         flush();
         let restarted = Library::open(path.clone());
         assert!(restarted.get(portrait).is_none());
-        let (profile, entry) = restarted.profile(studio).expect("the saved interface reads");
-        assert_eq!((entry.revision, profile.base), (1, profile::Base::Aurora));
-        assert_eq!(entry.text, text(Preset::Legacy));
+        let (_, entry) = restarted.profile(studio).expect("the saved interface reads");
+        assert_eq!(entry.revision, 1);
+        assert_eq!(entry.text, another());
         let _ = std::fs::remove_dir_all(path.parent().expect("scratch"));
     }
 
@@ -658,7 +663,7 @@ mod tests {
         };
         assert_eq!((second, name.as_str()), (Uuid::from_u128(10), "Studio (2)"));
         assert_eq!(library.add(Uuid::from_u128(11), "Studio", &other), Ok(Added::Existing(second)));
-        let Ok(Added::New(_, name)) = library.add(Uuid::from_u128(12), "Studio", &text(Preset::Legacy)) else {
+        let Ok(Added::New(_, name)) = library.add(Uuid::from_u128(12), "Studio", &another()) else {
             panic!("a third one")
         };
         assert_eq!(name, "Studio (3)");
@@ -687,7 +692,7 @@ mod tests {
         };
         assert_eq!(first.chars().count(), NAME_CHARS);
         assert!(second.chars().count() <= NAME_CHARS && second.ends_with(" (2)"));
-        let Ok(Added::New(_, unnamed)) = library.add(Uuid::new_v4(), "\u{7}\n", &text(Preset::Legacy)) else {
+        let Ok(Added::New(_, unnamed)) = library.add(Uuid::new_v4(), "\u{7}\n", &another()) else {
             panic!("unnamed")
         };
         assert!(unnamed.starts_with(aurora_i18n::tr!("toolbar-notecard-name")));
@@ -704,7 +709,7 @@ mod tests {
         for name in ["", "   ", &"x".repeat(64), "a\nb"] {
             assert!(library.target(name, None).is_err(), "{name:?}");
         }
-        let (again, revision) = library.put(Some(studio), "Studio", text(Preset::Legacy));
+        let (again, revision) = library.put(Some(studio), "Studio", another());
         assert_eq!((again, revision, library.entries().len()), (studio, 1, 1));
     }
 
@@ -715,7 +720,7 @@ mod tests {
         profile::apply(profile, settings);
         settings.toolbar_selection = Some(selection::Selection {
             source: selection::Source::Personal { item: id, name, owner },
-            baseline: profile::snapshot(settings.toolbar.as_ref().expect("bars"), &layout, !settings.classic_bars),
+            baseline: profile::snapshot(settings.toolbar.as_ref().expect("bars"), &layout),
             revision,
         });
     }
@@ -741,7 +746,7 @@ mod tests {
         assert_eq!(selection.source.personal(), Some(studio));
         assert_eq!(selection.revision, 1);
         let mut view = selection::View::default();
-        view.refresh(settings.toolbar.as_ref().expect("bars"), &layout, true);
+        view.refresh(settings.toolbar.as_ref().expect("bars"), &layout);
         assert!(!view.dirty(Some(&selection)), "the new version is its clean state");
         assert_eq!(reconcile(&mut settings, &library, &layout, true), Reconciled::Unchanged);
         // unsaved changes of its own are kept, and still shown as unsaved

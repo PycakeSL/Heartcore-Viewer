@@ -297,15 +297,12 @@ pub fn apply_tab(tool: &mut BuildTool) {
     };
     tool.ui.tex_tab = match sub.trim() {
         "pbr" => 1,
-        "bp" | "classic" | "bp-normal" | "bp-specular" | "bp-alpha" => 0,
+        "bp" | "bp-normal" | "bp-specular" | "bp-alpha" => 0,
         "media" => 2,
         _ => tool.ui.tex_tab,
     };
     // The scenario's tab, not the one its selection would open on.
-    if matches!(
-        sub.trim(),
-        "pbr" | "bp" | "classic" | "bp-normal" | "bp-specular" | "bp-alpha" | "media"
-    ) {
+    if matches!(sub.trim(), "pbr" | "bp" | "bp-normal" | "bp-specular" | "bp-alpha" | "media") {
         tool.keep_texture_tab();
     }
     match sub.trim() {

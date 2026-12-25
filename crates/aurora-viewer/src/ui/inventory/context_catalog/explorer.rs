@@ -91,8 +91,7 @@ pub(super) fn build(c: &mut Catalog, inv: &Inventory, id: Uuid, st: &InventoryUi
             );
         }
         // pinning: a folder in the column's Quick access
-        // only where the column shows Quick access (Aurora's window)
-        if single && inv.folders.contains_key(&id) && st.aurora.is_some() {
+        if single && inv.folders.contains_key(&id) {
             let pinned = prefs.pinned.contains(&id);
             c.add(
                 "pin",
@@ -108,7 +107,7 @@ pub(super) fn build(c: &mut Catalog, inv: &Inventory, id: Uuid, st: &InventoryUi
             );
         }
         // the explorer's tabs, where it shows them
-        if single && inv.folders.contains_key(&id) && st.aurora.is_some_and(|f| f.layout != super::super::aurora::Layout::Compact) {
+        if single && inv.folders.contains_key(&id) && st.aurora.layout != super::super::aurora::Layout::Compact {
             c.add(
                 "open-tab",
                 TEXT,

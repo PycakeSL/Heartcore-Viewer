@@ -71,7 +71,6 @@ fn double_click_opens_a_texture_preview_and_both_sources_drag_the_actual_item() 
                     &Default::default(),
                     &Default::default(),
                     &Default::default(),
-                    true,
                 );
                 for action in &pass {
                     if let InvAction::Preview(item, _) = action {

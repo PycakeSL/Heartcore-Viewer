@@ -273,12 +273,10 @@ fn creation(c: &mut Catalog, zone: &str, parent: Uuid, enabled: bool) {
 
 pub(super) fn build(inv: &Inventory, id: Uuid, st: &InventoryUi, prefs: &InventoryPreferences, facts: &Facts) -> Catalog {
     let mut c = build_mode(inv, id, st, prefs, facts, false);
-    // Aurora's window: New labelled at the head of every menu, into the
-    // row's folder (a folder's own, an item's parent); the Legacy-style
-    // window keeps the Legacy Viewer's place for it
-    if st.aurora.is_some() {
-        explorer::new_first(&mut c.entries);
-    }
+    // New labelled at the head of every menu, into the row's folder (a
+    // folder's own, an item's parent)
+    explorer::new_first(&mut c.entries);
+
     c
 }
 
@@ -1337,11 +1335,7 @@ pub(super) fn execute(
         Command::Delete(ids, purge) => {
             if purge {
                 // Permanent delete always asks (PurgeSelectedItems has no ignore).
-                st.dialog = Some(EditDialog::Delete {
-                    ids,
-                    purge: true,
-                    from_places: false,
-                });
+                st.dialog = Some(EditDialog::Delete { ids, purge: true });
             } else {
                 super::delete::confirm_or_run(inv, st, prefs, facts, actions, ids);
             }
@@ -1791,7 +1785,9 @@ mod tests {
             let c = build(&inv, Uuid::from_u128(number), &st, &prefs, &facts);
             assert_eq!(c.entries.iter().any(|e| e.id == "attachments"), attaches, "{number}");
             assert_eq!(c.entries.iter().any(|e| e.id == "attach-hud"), points, "{number}");
-            for (id, slot) in [("new", 0), ("copy", 4), ("cut", 5), ("paste", 6), ("favorite", 7), ("delete", 7)] {
+            let new = c.entries.iter().find(|e| e.id == "new").unwrap();
+            assert_eq!((new.slot, new.zone.as_str()), (None, TEXT), "{number}: New is a labelled row");
+            for (id, slot) in [("copy", 4), ("cut", 5), ("paste", 6), ("favorite", 7), ("delete", 7)] {
                 assert_eq!(c.entries.iter().find(|e| e.id == id).unwrap().slot, Some(slot), "{number}: {id}");
             }
             assert_eq!(c.entries.iter().find(|e| e.id == "delete").unwrap().zone, BOTTOM);
@@ -1871,13 +1867,12 @@ mod tests {
         let prefs = InventoryPreferences::default();
         let menu = |st: &InventoryUi| build(&inv, folder, st, &prefs, &facts());
         let has_open = |st: &InventoryUi| menu(st).entries.iter().any(|e| e.id == "open-current");
-        let aurora = |layout| {
-            Some(super::super::aurora::Frame {
-                layout,
-                rights: prefs.rights,
-                columns: prefs.explorer,
-                explorer: false,
-            })
+        let window = |explorer| InventoryUi {
+            aurora: super::super::aurora::Frame {
+                explorer,
+                ..Default::default()
+            },
+            ..Default::default()
         };
         let tree = InventoryUi {
             scope: Uuid::from_u128(8000),
@@ -1885,29 +1880,8 @@ mod tests {
         };
         assert!(!has_open(&InventoryUi::default()), "the main tree");
         assert!(!has_open(&tree), "the tree of Show in a new window");
-        let single = InventoryUi {
-            single_folder: Some(super::super::single_folder::Nav::at(Uuid::from_u128(8000))),
-            ..Default::default()
-        };
-        assert!(has_open(&single), "the Legacy-style single folder window");
-        let searching = InventoryUi {
-            search: "hood".into(),
-            ..InventoryUi {
-                single_folder: single.single_folder.clone(),
-                ..Default::default()
-            }
-        };
-        assert!(!has_open(&searching), "its search results are a tree");
-        let medium = InventoryUi {
-            aurora: aurora(super::super::aurora::Layout::Medium),
-            ..Default::default()
-        };
-        assert!(has_open(&medium), "Aurora's explorer");
-        let compact = InventoryUi {
-            aurora: aurora(super::super::aurora::Layout::Compact),
-            ..Default::default()
-        };
-        assert!(!has_open(&compact), "Aurora's tree");
+        assert!(has_open(&window(true)), "the explorer");
+        assert!(!has_open(&window(false)), "the compact window's tree");
         let c = menu(&tree);
         let command = |key: &str| {
             c.entries.iter().find(|e| e.id == key).and_then(|e| match &e.kind {
@@ -1919,7 +1893,7 @@ mod tests {
         assert!(matches!(command("open-window"), Some(Command::OpenWindow(id)) if *id == folder));
     }
     #[test]
-    fn trash_has_exactly_its_five_commands_and_the_separator_precedes_reload() {
+    fn trash_has_exactly_its_commands_and_the_separator_precedes_reload() {
         let mut inv = inventory();
         let trash = rules::system(&inv, 14).unwrap();
         inv.folders.get_mut(&trash).unwrap().state = FetchState::Fetched;
@@ -1928,6 +1902,7 @@ mod tests {
         assert_eq!(
             root,
             [
+                "new",
                 "empty-trash",
                 "image",
                 "separator:folder-navigation",
@@ -1936,7 +1911,8 @@ mod tests {
                 "open-window"
             ]
         );
-        assert!(c.entries.iter().filter(|e| e.zone == TOP).all(|e| e.id == "new" && !e.enabled));
+        assert!(c.entries.iter().any(|e| e.id == "new" && !e.enabled));
+        assert!(!c.entries.iter().any(|e| e.zone == TOP));
         assert!(!c.entries.iter().any(|e| e.zone == BOTTOM));
     }
 

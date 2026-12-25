@@ -31,8 +31,6 @@ use super::*;
 
 /// Folders nested deeper are not listed (malformed parent cycles).
 pub const MAX_DEPTH: usize = 24;
-/// The height of a row at font scale 1, without the spacing between rows.
-pub const ROW_HEIGHT: f32 = 20.0;
 
 /// LLInventoryPanel::openAllFolders / closeAllFolders recurse through every
 /// known descendant, including branches hidden by a closed ancestor.
@@ -54,92 +52,6 @@ pub(super) fn folders(view: &ViewCache, inv: &Inventory, root: Uuid, show_root: 
         );
     }
     folders
-}
-
-/// The height of the rows of this window: Aurora's are taller. A Legacy-style
-/// row is as tall as its tallest label, an item's name with its rights letters
-/// (`permissions::Permissions::append_suffix`, in another face), which a font
-/// scale above 1 makes taller than `ROW_HEIGHT` (its icons stay 16 points).
-/// The lists scroll and draw by this height, so it must be the drawn one:
-/// LLFolderViewItem::getItemHeight (indra/llui/llfolderviewitem.cpp) is
-/// likewise the height every row is laid out at. Aurora difference: there it
-/// is the `FSFolderViewItemHeight` setting, 20 by default, whatever the font
-/// (LLInventoryPanel::createFolderRoot, createFolderViewFolder and
-/// createFolderViewItem in indra/newview/llinventorypanel.cpp); here a row
-/// grows when the font scale makes its label taller.
-pub fn row_height(ui: &egui::Ui, p: &Palette, st: &InventoryUi) -> f32 {
-    if st.aurora.is_some() {
-        return super::aurora::rows::HEIGHT;
-    }
-    // The name, a worn one's in semi-bold, then the rights: a line is as tall
-    // as its tallest face, and egui rounds a laid out line's height up.
-    let mut label = tree::name("Ag", p);
-    label.append("Ag", 0.0, crate::ui::widgets::bold_format(ui, tree::font(), p.ink));
-    permissions::Permissions::default().append_suffix(ui, &mut label, p);
-    let text = ui.fonts_mut(|fonts| fonts.layout_job(label).size().y);
-    ROW_HEIGHT.max(text + 2.0 * crate::ui::widgets::INVENTORY_LABEL_PADDING.y)
-}
-
-/// How an item's name reads in the Legacy-style rows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct LabelStyle {
-    pub bold: bool,
-    pub italics: bool,
-    /// The "Link" tag after the name.
-    pub link: bool,
-}
-
-/// LLItemBridge::getLabelStyle (indra/newview/llinventorybridge.cpp): a worn
-/// item's name in bold, otherwise a link's in italics; and
-/// LLItemBridge::getLabelSuffix's link suffix (any link, even worn), shown as
-/// a tag after the name ([`link_tag`]) the way the worn suffix is the "Worn"
-/// tag of Aurora's rows (issue #5102).
-///
-/// `target_type` is the asset type of the item a link points to (`None` for a
-/// folder link or a broken one). Firestorm builds a link's bridge from its
-/// target's type (`LLInventoryPanel::buildViewsTree` passes `item->getType()`,
-/// which LLViewerInventoryItem::getType follows through the link), so a link
-/// to a gesture takes LLGestureBridge::getLabelStyle: bold while the gesture
-/// is active, otherwise plain, never italic. The Second Life viewer and
-/// Alchemy do the same.
-pub fn label_style(worn: bool, asset_type: i32, target_type: Option<i32>) -> LabelStyle {
-    let link = matches!(asset_type, 24 | 25);
-    let gesture_link = link && target_type == Some(GESTURE);
-    LabelStyle {
-        bold: worn,
-        italics: link && !worn && !gesture_link,
-        link,
-    }
-}
-
-/// AT_GESTURE (indra/llcommon/llassettype.h).
-const GESTURE: i32 = 21;
-
-/// The tags after a Legacy-style row's name, left to right, each with
-/// whether it is drawn active (teal): the link tag first, then the worn or
-/// active-gesture one. LLObjectBridge::getLabelSuffix and
-/// LLWearableBridge::getLabelSuffix return LLItemBridge::getLabelSuffix()
-/// (" (link)" / " (broken_link)") followed by " (worn)" or " (worn on
-/// [ATTACHMENT_POINT])", and LLGestureBridge::getLabelSuffix formats
-/// "[GESLABEL] (active)" with the link suffix as GESLABEL
-/// (indra/newview/llinventorybridge.cpp, the same in the Second Life viewer,
-/// Firestorm and Alchemy). Aurora's own layout keeps its pills in its own
-/// order (`aurora::rows::pills`).
-pub fn row_tags<'a>(worn: Option<&'a str>, link: Option<&'a str>) -> Vec<(&'a str, bool)> {
-    link.map(|link| (link, false))
-        .into_iter()
-        .chain(worn.map(|worn| (worn, true)))
-        .collect()
-}
-
-/// The tag of a link's row: LLItemBridge::getLabelSuffix answers
-/// " (broken_link)" for a link whose target is gone (the link keeps its link
-/// type) before " (link)" for the others.
-pub fn link_tag(inv: &Inventory, id: Uuid) -> &'static str {
-    match crate::world::inventory::actions::original(inv, id) {
-        Some(_) => aurora_i18n::tr!("inventory-pill-link"),
-        None => aurora_i18n::tr!("inventory-kind-broken-link"),
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -214,8 +126,6 @@ pub struct PlainTree {
     pub order: Vec<Uuid>,
     /// The open folders listed: fetched while their contents are unknown.
     pub listed_open: Vec<Uuid>,
-    /// The widest row measured since the last rebuild (horizontal range).
-    pub width: f32,
     /// The words the explorer's folder filter keeps (Ctrl+Alt+F, lowercase):
     /// only its own entries, not a whole tree's.
     filter: Vec<String>,
@@ -340,7 +250,6 @@ impl PlainTree {
         self.rows.clear();
         self.order.clear();
         self.listed_open.clear();
-        self.width = 0.0;
         self.tiles = 0;
         self.filtered_out = 0;
         self.groups.clear();
@@ -648,14 +557,12 @@ pub(super) fn scroll(
 ) -> egui::scroll_area::ScrollAreaOutput<()> {
     tree_spacing(ui);
     // The explorer's list opens no folder: nothing of it to keep.
-    if st.ui_id.is_nil() && !st.aurora.is_some_and(|frame| frame.explorer) {
+    if st.ui_id.is_nil() && !st.aurora.explorer {
         st.plain.persist(ui.ctx(), egui::Id::unique("inventory_open_folders"));
     }
-    // the Legacy style sorts as the Legacy Viewer: by name or date, the
-    // explorer's columns and reversed orders staying in the Aurora style
     let sort = prefs.sort_for(st.tab);
     let timed = std::time::Instant::now();
-    st.view.prepare(inv, if st.aurora.is_some() { sort } else { sort.legacy() });
+    st.view.prepare(inv, sort);
     crate::frame_profile::step("inv_view", timed);
     let collapsed = st.expand_all.take().is_some_and(|open| {
         st.plain.expand(&st.view, inv, root, show_root, prefs.show_library, open);
@@ -700,7 +607,7 @@ pub(super) fn scroll(
     for id in &st.plain.listed_open {
         inv.request_shown(*id, now);
     }
-    let height_of_row = row_height(ui, p, st);
+    let height_of_row = super::aurora::rows::HEIGHT;
     let pitch = height_of_row + ui.spacing().item_spacing.y;
     // the combination view's tiles come first, drawn above the list
     let start = st.plain.list_start();
@@ -736,7 +643,6 @@ pub(super) fn scroll(
     let total = st.plain.rows.len().saturating_sub(start);
     let out = area.show_viewport(ui, |ui, viewport| {
         ui.set_height((pitch * total as f32 - ui.spacing().item_spacing.y).max(0.0));
-        ui.set_min_width(st.plain.width);
         let origin = ui.max_rect().min;
         // As ScrollArea::show_rows, with the renamed row added when out of
         // sight so that its field keeps the keyboard.
@@ -766,7 +672,6 @@ pub(super) fn scroll(
         }
         let origin = origin - egui::vec2(0.0, start as f32 * pitch);
         guides(ui, &st.plain, start + first..start + last, origin, pitch, height_of_row);
-        ui.set_min_width(st.plain.width);
     });
     st.plain_scroll = out.state.unclamped_offset().y;
     st.list_viewport = Some((out.state.unclamped_offset().y, out.inner_rect.height()));
@@ -788,28 +693,9 @@ fn rows(
     range: std::ops::Range<usize>,
 ) {
     tree_spacing(ui);
-    let height = row_height(ui, p, st);
+    let height = super::aurora::rows::HEIGHT;
     for index in range {
         let Some(row) = st.plain.rows.get(index).copied() else { break };
-        // Aurora's rows fit the list's width: they cut long names short.
-        if row.kind != Kind::Empty && st.aurora.is_none() {
-            let width = row_width(
-                ui,
-                p,
-                inv,
-                facts,
-                row.id,
-                matches!(row.kind, Kind::Folder { .. }),
-                prefs.protected.contains(&row.id),
-                row.level,
-                st.show_next_owner,
-            );
-            st.plain.width = st.plain.width.max(width);
-        }
-        // A Legacy row's own row centres its contents; this one places it at
-        // the top, so the row is as tall as it. Centred here, a row that starts
-        // at the theme's interact height sits lower and grows past `height`.
-        let legacy = st.aurora.is_none();
         let draw = |ui: &mut egui::Ui| {
             ui.set_min_height(height);
             ui.spacing_mut().item_spacing.x = 0.0;
@@ -821,12 +707,7 @@ fn rows(
                     if now && !open {
                         inv.open_folder(row.id);
                     }
-                    if now != open && st.aurora.is_none() && st.lists_flat() {
-                        // the Legacy-style single folder window goes in
-                        // (Aurora's explorer goes in from its own row),
-                        // empty or not
-                        st.browse = row.id;
-                    } else if now != open && branches {
+                    if now != open && branches {
                         // cargo held over an empty folder does not open it
                         st.plain.set_open(row.id, now);
                     }
@@ -847,25 +728,14 @@ fn rows(
                         Some(FetchState::Failed) => aurora_i18n::tr!("ui-inventory-folder-not-loaded"),
                         _ => aurora_i18n::tr!("ui-inventory-loading-folder"),
                     };
-                    if st.aurora.is_some() {
-                        ui.add_space(super::aurora::rows::LEAD);
-                    }
+                    ui.add_space(super::aurora::rows::LEAD);
+
                     let text = RichText::new(text).size(12.0).color(p.muted_dim);
-                    if legacy {
-                        // Centred in the row, as before it was placed at the top.
-                        let centred = egui::Layout::left_to_right(egui::Align::Center);
-                        ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), height), centred, |ui| ui.label(text));
-                    } else {
-                        ui.label(text);
-                    }
+                    ui.label(text);
                 }
             }
         };
-        if legacy {
-            ui.horizontal_top(draw);
-        } else {
-            ui.horizontal(draw);
-        }
+        ui.horizontal(draw);
     }
 }
 
@@ -894,90 +764,6 @@ mod tests {
 
     fn id(n: u128) -> Uuid {
         Uuid::from_u128(n)
-    }
-
-    /// #5102: a link reads apart from its original (italics and the Link
-    /// tag), a worn item in bold, a worn link in bold with its Link tag.
-    #[test]
-    fn links_and_worn_items_read_like_the_legacy_viewer() {
-        let plain = LabelStyle {
-            bold: false,
-            italics: false,
-            link: false,
-        };
-        assert_eq!(label_style(false, 6, Some(6)), plain);
-        assert_eq!(label_style(true, 13, Some(13)), LabelStyle { bold: true, ..plain });
-        // A link to an item, a folder link and a broken link.
-        for (link, target) in [(24, Some(13)), (25, None), (24, None)] {
-            assert_eq!(
-                label_style(false, link, target),
-                LabelStyle {
-                    italics: true,
-                    link: true,
-                    ..plain
-                }
-            );
-            assert_eq!(
-                label_style(true, link, target),
-                LabelStyle {
-                    bold: true,
-                    link: true,
-                    ..plain
-                }
-            );
-        }
-    }
-
-    /// #5102 review: a link to a gesture takes LLGestureBridge::getLabelStyle
-    /// in the reference viewers, bold while active and never italic; it keeps
-    /// its Link tag (LLGestureBridge::getLabelSuffix keeps the link suffix).
-    #[test]
-    fn a_gesture_link_is_never_italic() {
-        let link = LabelStyle {
-            bold: false,
-            italics: false,
-            link: true,
-        };
-        assert_eq!(label_style(false, 24, Some(21)), link);
-        assert_eq!(label_style(true, 24, Some(21)), LabelStyle { bold: true, ..link });
-        // A gesture itself: plain, or bold while active (worn).
-        assert!(!label_style(false, 21, Some(21)).italics);
-    }
-
-    /// #5102 review: the link tag comes before the worn one, as Firestorm's
-    /// "name (link) (worn)", "name (link) (worn on Chest)" and
-    /// "name (link) (active)"; a lone tag keeps its place.
-    #[test]
-    fn the_link_tag_comes_before_the_worn_tag_like_firestorm() {
-        assert_eq!(row_tags(Some("Worn"), Some("Link")), [("Link", false), ("Worn", true)]);
-        assert_eq!(
-            row_tags(Some("Worn on Chest"), Some("Broken link")),
-            [("Broken link", false), ("Worn on Chest", true)]
-        );
-        assert_eq!(row_tags(Some("Active"), None), [("Active", true)]);
-        assert_eq!(row_tags(None, Some("Link")), [("Link", false)]);
-        assert!(row_tags(None, None).is_empty());
-    }
-
-    /// #5102: a link whose target is gone is tagged as broken, as
-    /// LLItemBridge::getLabelSuffix's " (broken_link)", the others "Link".
-    #[test]
-    fn a_broken_link_is_tagged_apart() {
-        let (mut inv, _, _) = fixture();
-        inv.add_items(
-            [(120, 100), (121, 999)]
-                .map(|(n, target)| InvItem {
-                    id: id(n),
-                    parent: id(20),
-                    name: "link".into(),
-                    asset_type: 24,
-                    asset_id: id(target),
-                    ..Default::default()
-                })
-                .to_vec(),
-        );
-        assert_eq!(link_tag(&inv, id(120)), aurora_i18n::tr!("inventory-pill-link"));
-        assert_eq!(link_tag(&inv, id(121)), aurora_i18n::tr!("inventory-kind-broken-link"));
     }
 
     /// root 1: folders 10 (items 100, 101; folder 11 with item 110), 20
@@ -1288,7 +1074,7 @@ mod tests {
     /// as a font scale above 1 made them, leave the keyboard's and type-ahead's
     /// target short of sight, further down the list.
     #[test]
-    fn legacy_rows_are_drawn_at_the_pitch_the_list_scrolls_by_at_every_font_scale() {
+    fn rows_are_drawn_at_the_pitch_the_list_scrolls_by_at_every_font_scale() {
         let fonts = [crate::ui::fonts::INTER, crate::ui::fonts::NOTO, crate::ui::fonts::ROBOTO];
         for (font, scale) in fonts.into_iter().flat_map(|font| [1.0, 1.46, 2.0].map(|scale| (font, scale))) {
             let ctx = egui::Context::default();
@@ -1312,7 +1098,7 @@ mod tests {
             let (mut pitch, mut drawn) = (0.0, 0.0);
             let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
                 tree_spacing(ui);
-                pitch = row_height(ui, &p, &st) + ui.spacing().item_spacing.y;
+                pitch = super::aurora::rows::HEIGHT + ui.spacing().item_spacing.y;
                 let top = ui.cursor().top();
                 let icons = Icons::default();
                 rows(
@@ -1334,10 +1120,6 @@ mod tests {
                 (drawn - expected).abs() < 0.01,
                 "{font} at {scale}: {count} rows drawn {drawn}, scrolled by {expected}"
             );
-            assert!(pitch > ROW_HEIGHT);
-            if scale > 1.2 {
-                assert!(pitch > ROW_HEIGHT + 2.0, "scale {scale} grows the row");
-            }
         }
     }
 }

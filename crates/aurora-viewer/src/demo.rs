@@ -1581,19 +1581,17 @@ pub fn recent_emojis() -> String {
     }
 }
 
-/// AURORA_DEMO_CONV=bubbles[:busy|:group|:local|:legacy]: the
+/// AURORA_DEMO_CONV=bubbles[:busy|:group|:local]: the
 /// Conversations window as a messenger (ui/chat/bubbles.rs). Without a
 /// suffix the conversation with an online friend, over two days; `busy` the
 /// one with a resident nearby in do not disturb, after their automatic
-/// response; `group` the demo group chat; `local` the nearby chat; `legacy`
-/// the friend's conversation in the legacy lines (`ChatStyle::Legacy`).
+/// response; `group` the demo group chat; `local` the nearby chat.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Bubbles {
     Friend,
     Busy,
     Group,
     Local,
-    Legacy,
 }
 
 pub fn bubbles_scenario() -> Option<Bubbles> {
@@ -1606,7 +1604,6 @@ pub fn bubbles_scenario() -> Option<Bubbles> {
         ":busy" => Bubbles::Busy,
         ":group" => Bubbles::Group,
         ":local" => Bubbles::Local,
-        ":legacy" => Bubbles::Legacy,
         _ => return None,
     })
 }
@@ -1638,7 +1635,7 @@ pub fn popout_scenario() -> Option<Popout> {
 /// The conversation of the scenario shown in the window.
 pub fn bubbles_conversation(view: Bubbles) -> Option<Uuid> {
     match view {
-        Bubbles::Friend | Bubbles::Legacy => Some(DEMO_FRIEND),
+        Bubbles::Friend => Some(DEMO_FRIEND),
         Bubbles::Busy => Some(DEMO_NOVA),
         Bubbles::Group => Some(DEMO_GROUP1),
         Bubbles::Local => None,
@@ -1700,31 +1697,23 @@ pub fn bubbles_events() -> Vec<NetEvent> {
     ev
 }
 
-/// `AURORA_DEMO_CHAT_LINES=1|legacy|volumes|emoji`: nearby chat said at the
+/// `AURORA_DEMO_CHAT_LINES=1|volumes|emoji`: nearby chat said at the
 /// arrival, to see the lines above the chat bar (`ui/chat/console.rs`): two
 /// lines of one resident, an emote, an object's line, a long line with a
-/// link, a shout. `legacy` shows them as the Legacy Viewer's lines for the
-/// session (nothing is saved). `emoji` shows a line and its sender's name
-/// with colour emoji, the same in both styles. An optional `:0` through `:50`
-/// overrides the maximum wrapped text lines for this demo. Some(true) for
-/// `legacy`. `stagger` and `legacy:stagger` say them one at a time
-/// (`chat_lines_due`).
-pub fn chat_lines_scenario() -> Option<bool> {
-    let mode = std::env::var("AURORA_DEMO_CHAT_LINES").ok()?;
-    match mode.split(':').next()? {
-        "legacy" => Some(true),
-        "" | "0" => None,
-        _ => Some(false),
-    }
+/// link, a shout. `emoji` shows a line and its sender's name with colour
+/// emoji. An optional `:0` through `:50` overrides the maximum wrapped text
+/// lines for this demo. `stagger` says them one at a time (`chat_lines_due`).
+pub fn chat_lines_scenario() -> bool {
+    std::env::var("AURORA_DEMO_CHAT_LINES").is_ok_and(|mode| !matches!(mode.split(':').next(), None | Some("" | "0")))
 }
 
-/// `AURORA_DEMO_CHAT_LINES=stagger|legacy:stagger`: the lines are said one
+/// `AURORA_DEMO_CHAT_LINES=stagger`: the lines are said one
 /// at a time instead of at the arrival.
 fn chat_lines_stagger() -> bool {
     std::env::var("AURORA_DEMO_CHAT_LINES").is_ok_and(|mode| mode.ends_with("stagger"))
 }
 
-/// `AURORA_DEMO_CHAT_LINES=emoji|legacy:emoji`: the line of the scenario
+/// `AURORA_DEMO_CHAT_LINES=emoji`: the line of the scenario
 /// holds colour emoji, in its text and in its sender's name (#5097).
 fn chat_lines_emoji() -> bool {
     std::env::var("AURORA_DEMO_CHAT_LINES").is_ok_and(|mode| mode.split(':').any(|part| part == "emoji"))
@@ -1738,7 +1727,7 @@ pub fn chat_lines_due() -> Option<NetEvent> {
     use std::sync::atomic::{AtomicUsize, Ordering};
     static SAID: AtomicUsize = AtomicUsize::new(0);
     static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-    if chat_lines_scenario().is_none() || !chat_lines_stagger() {
+    if !chat_lines_scenario() || !chat_lines_stagger() {
         return None;
     }
     let secs = START.get_or_init(std::time::Instant::now).elapsed().as_secs_f64();
@@ -1918,7 +1907,7 @@ pub fn bubbles_lines(world: &mut crate::world::World, view: Bubbles) {
         private_history: false,
     };
     match view {
-        Bubbles::Friend | Bubbles::Legacy => {
+        Bubbles::Friend => {
             let friend = DEMO_FRIEND;
             let name = "Nova Example";
             // AURORA_DEMO_CONV_EMOJI=1: messages of emoji alone, drawn large
@@ -2124,7 +2113,7 @@ pub fn bubbles_lines(world: &mut crate::world::World, view: Bubbles) {
 }
 
 /// AURORA_DEMO_CONV_SCROLL=up|new: the friend's conversation (the one
-/// `AURORA_DEMO_CONV=aurora`, `bubbles` or `bubbles:legacy` shows) a few
+/// `AURORA_DEMO_CONV=aurora` or `bubbles` shows) a few
 /// screens long, shown from its top (`ui/chat/latest.rs`); with `new`, the
 /// friend writes three messages once it is there. True for `new`.
 pub fn conv_scroll_scenario() -> Option<bool> {
@@ -2598,8 +2587,6 @@ pub enum LureScene {
     CardAnswered,
     /// The offer declined from the notification centre: the card says so.
     NotificationAnswered,
-    /// The offer's card in the legacy lines.
-    Legacy,
     /// An offer to an Adult region while the account wants General and
     /// Moderate: "Change and Continue" (part C).
     Exceeded,
@@ -2683,7 +2670,6 @@ pub fn lure_scene() -> Option<LureScene> {
         "request-card" => Some(LureScene::RequestCard),
         "card-answered" => Some(LureScene::CardAnswered),
         "notification-answered" => Some(LureScene::NotificationAnswered),
-        "legacy" => Some(LureScene::Legacy),
         "exceeded" => Some(LureScene::Exceeded),
         "exceeded-continue" => Some(LureScene::ExceededContinue),
         "blocked" => Some(LureScene::Blocked),
@@ -2975,7 +2961,7 @@ pub fn lure_events(scene: LureScene, agent: Uuid) -> Vec<NetEvent> {
         crate::slurl::make(aurora_i18n::tr!("common-aurora-demo"), glam::Vec3::new(130.0, 130.0, 24.0))
     );
     match scene {
-        LureScene::Offer | LureScene::OfferCard | LureScene::CardAnswered | LureScene::NotificationAnswered | LureScene::Legacy => {
+        LureScene::Offer | LureScene::OfferCard | LureScene::CardAnswered | LureScene::NotificationAnswered => {
             vec![im(d::LURE_USER, &invitation, plaza)]
         }
         // the plaza, rated Adult
@@ -3846,14 +3832,13 @@ pub const DEMO_OFFER: Uuid = Uuid::from_u128(0x0FFE_0000_0000_0000_0000_0000_000
 /// (Violet Wolf in the offers, Orion Example in the demo's names).
 pub const DEMO_GIVER: Uuid = Uuid::from_u128(2);
 
-/// AURORA_DEMO_INVENTORY=offer-card[-legacy][-keep|-reject|-show]: the
+/// AURORA_DEMO_INVENTORY=offer-card[-keep|-reject|-show]: the
 /// sample offer's card in Violet Wolf's conversation, opened in sight (no
-/// toast), with the bubbles or the legacy lines; `-keep` keeps it from the
+/// toast); `-keep` keeps it from the
 /// card at frame 700, `-reject` rejects it from its notification, `-show`
 /// keeps it with "Show accepted items in the inventory" on.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct OfferCardScene {
-    pub legacy: bool,
     pub keep: bool,
     pub reject: bool,
 }
@@ -3870,13 +3855,8 @@ pub fn new_account() -> bool {
 pub fn offer_card_scene() -> Option<OfferCardScene> {
     let mode = std::env::var("AURORA_DEMO_INVENTORY").ok()?;
     let rest = mode.strip_prefix("offer-card")?;
-    let (legacy, rest) = match rest.strip_prefix("-legacy") {
-        Some(rest) => (true, rest),
-        None => (false, rest),
-    };
     match rest {
         "" | "-keep" | "-reject" | "-show" => Some(OfferCardScene {
-            legacy,
             keep: matches!(rest, "-keep" | "-show"),
             reject: rest == "-reject",
         }),
@@ -8106,7 +8086,7 @@ pub fn events() -> Vec<NetEvent> {
     if bubbles_scenario().is_some() {
         ev.extend(bubbles_events());
     }
-    if chat_lines_scenario().is_some() {
+    if chat_lines_scenario() {
         ev.extend(chat_lines_events());
     }
     if object_chat::scene().is_some() {

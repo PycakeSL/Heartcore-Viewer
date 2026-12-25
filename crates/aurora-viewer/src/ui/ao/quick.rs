@@ -20,8 +20,7 @@
 //! The Legacy Viewer's small AO panel also shares its set selector with the
 //! manager and steps the current state's animations with its previous / next
 //! buttons (indra/newview/ao.cpp, panel_ao.xml `ao_*_small`); Aurora
-//! adds an auto-cycle button between them and the requested water controls.
-//! The run / flight boosts stay in Settings › Movement only.
+//! adds an auto-cycle button between them.
 use super::*;
 
 /// Switching auto cycle on from the panel without an interval arms this one:

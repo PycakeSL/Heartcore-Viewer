@@ -34,9 +34,8 @@
 //! shrinks, the actions keep their icons and the tabs go into a drop-down
 //! list.
 //!
-//! The data, requests and actions are those of the classic window (`super`,
-//! Firestorm's LLFloaterProfile), which Preferences › Aurora › Profiles
-//! brings back: only the drawing differs. The other tabs are in `tabs`.
+//! The data, requests and actions are those of Firestorm's LLFloaterProfile
+//! (`super`): only the drawing differs. The other tabs are in `tabs`.
 
 mod tabs;
 
@@ -98,7 +97,6 @@ pub(super) struct Env<'a, 'w> {
 }
 
 pub(super) fn window_id(id: Uuid) -> String {
-    // not the classic window's: each keeps its own size
     format!("profile-card-{id}")
 }
 
@@ -365,7 +363,7 @@ fn right_change(given: i32, bit: i32) -> RightChange {
     }
 }
 
-/// The tabs of the Aurora window, as the classic window's tab numbers.
+/// The tabs of the window, as Firestorm's tab numbers.
 fn tabs_of() -> Vec<usize> {
     // The Legacy Viewer keeps the Notes tab on our own profile too.
     vec![TAB_SL, TAB_PICKS, TAB_CLASSIFIEDS, TAB_RL, TAB_FEED, TAB_NOTES]
@@ -1026,8 +1024,7 @@ fn act_button(ui: &mut egui::Ui, env: &mut Env, w: &mut Window, act: Act, f: &Fa
             env.world.rlva_can_offer_teleport(id),
             None,
         ),
-        // Enabled under @pay too, as in the Legacy style
-        // (`profile::action_buttons`): LLPanelProfileSecondLife::updateButtons
+        // Enabled under @pay too: LLPanelProfileSecondLife::updateButtons
         // (indra/newview/llpanelprofile.cpp) never tests it, and the pay
         // window refuses to open with the "blocked" notice
         // (RlvBehaviourToggleHandler<RLV_BHVR_PAY>, indra/newview/rlvhandler.cpp).
@@ -1828,7 +1825,7 @@ fn info_card(ui: &mut egui::Ui, env: &mut Env, w: &Window, compact: bool) {
         });
         let friend = world.social.friends.get(&id);
         match friend {
-            // can be hidden (Preferences › Aurora › Profiles): the rights
+            // can be hidden (Preferences › Privacy › Profile): the rights
             // stay in Contacts
             Some(fr) if env.friend_rights => kv(ui, p, aurora_i18n::tr!("ui-profile-aurora-permissions"), |ui| {
                 rights_line(ui, env, id, fr)

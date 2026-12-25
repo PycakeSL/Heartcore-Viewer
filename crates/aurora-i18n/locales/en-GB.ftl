@@ -20,13 +20,11 @@ joystick-zoom-hold-hint = Assign a button or trigger, then hold it while moving 
 
 joystick-axis-hint = Click to assign, then move an axis. The dominant movement is selected; release and try again if the gesture stays diagonal. None disables it; Esc cancels. Invert reverses direction for both Avatar and Camera. Each keeps its own gain (0 disables it) and dead zone around the centre (0 to 1).
 
-toolbar-seg-middle = Centre
 
 toolbar-align-center = Centre aligned
 
 toolbar-align-middle = Centre aligned
 
-toolbar-edit = Customise interface…
 
 toolbar-interface-edit = Customise interface
 
@@ -152,8 +150,6 @@ color-picker-open = Open the colour picker
 
 ui-minimap-auto-centering = Automatic centring
 
-build-ui-tools-center = Centre
-
 ui-worldmap-center-map-on-my-position = Centre map on my position
 
 contacts-import-hint = Choose settings_friends_groups.xml from your Legacy Viewer account folder, or an exported contact set. Members are merged; existing colours and nicknames are kept.
@@ -213,8 +209,6 @@ ui-options-backup-part-settings = Settings, with the colours, shortcuts and bars
 
 uninstall-second-factor = Second-factor authorisation of { $user } ({ $grid }), in the credential store
 
-ui-options-toast-friends-seconds-aurora = For toasts in Legacy style (Preferences › Heartcore › Notifications): Heartcore’s notification centre keeps its own timing.
-
 ui-options-ims-in-notification-center-hint = Keep message toasts in the notification centre until their conversation is read. Off, as in the Legacy Viewer: the Conversations window keeps them.
 
 ui-options-keywords-on-hint = Colours the messages that hold one of your words and plays a sound when they arrive.
@@ -232,14 +226,6 @@ dev-toolbox-pin = Pin to Favourites
 dev-toolbox-unpin = Unpin from Favourites
 
 dev-toolbox-group-favorites = Favourites
-
-ui-places-move-to-favorites = Move to Favourites
-
-ui-land-options-prevents-scripts-from-pushing-people-useful-for-preventing-abusive = Prevents scripts from pushing people. Useful for preventing abusive behaviour on your land.
-
-ui-profile-let-other-residents-know-your-favorite-places-in-second = Let other residents know your favourite places in Second Life.
-
-ui-places-drag-a-landmark-here-to-add-it-to-your = Drag a landmark here to add it to your Favourites.
 
 common-favorites = Favourites
 
@@ -279,13 +265,11 @@ colorblind-mono-help = Everything in shades of grey, the meaningful colours at c
 
 ui-options-night-sky-brightness-help = How bright the real stars are, from half to four times the catalogue’s. Default is twice the catalogue’s brightness, so they show over a night sky that is not quite black.
 
-ui-options-probe-influence-turquoise-for-automatic-purple-for-manual-gray = Probe influence: turquoise for automatic, purple for manual, grey for not yet captured
 
 build-ui-floaters-intersections-up-to-meters = Intersections up to (metres)
 
 build-mesh-behavior = Object LOD behaviour
 
-ui-bars-customize-bars = Customise interface
 
 ui-options-mute-when-minimized = Mute when minimised
 
@@ -311,9 +295,6 @@ common-customize = Customise
 
 build-ui-features-center-point = Centre point
 
-build-ui-object-position-meters = Position (metres)
-
-ui-options-light-positions-and-radii-in-their-colors = Light positions and radii (in their colours)
 
 build-ui-tools-drag-the-colored-bands-to-rotate-the-object = Drag the coloured bands to rotate the object.
 
@@ -343,11 +324,7 @@ ui-options-no-neighbour-regions-help = Do not connect to the neighbouring region
 
 report-abuse-category-55 = Harassment > Targeted behaviour intended to disrupt
 
-ui-options-below-the-name-from-green-to-red-based-on-2 = Below the name, from green to red based on the complexity limit (like the Legacy Viewer); grey for yourself
 
-ui-options-each-object-s-tested-sphere-green-drawn-red-outside = Each object’s tested sphere: green drawn, red outside view, orange too far, grey too small
-
-ui-profile-delete-this-favorite = Delete this favourite?
 
 common-remove-from-favorites = Remove from favourites
 
@@ -361,11 +338,8 @@ ui-options-vertical-synchronization = Vertical synchronisation
 
 build-ui-texture-synchronize-materials = Synchronise materials
 
-build-ui-object-size-meters = Size (metres)
-
 ui-options-tone-mapping-mix-help = Mix between the linear and the tone mapped colours (0.7 as in the Legacy Viewer).
 
-ui-options-all-settings-graphics-interface-fonts-chat-sound-and-voice = All settings (graphics, interface, fonts, chat, sound and voice, controls, shortcuts, colours, cache) return to their defaults. Username, grid and window size are retained.
 
 ui-options-about-camera = Viewpoint, movements, behaviour and mouselook.
 
@@ -430,12 +404,6 @@ radar-opt-color-names = Colour names by distance
 
 ui-options-reset-windows-text = Every window is reset to its default place and size, and a minimised window opens expanded. Your settings are kept. You can still undo for a few seconds.
 
-ui-options-aurora-profiles-help = A header with an image, badges and actions, with content in cards, or Legacy Viewer-style windows with tabs such as Second Life, Feed and Favourites. Both styles apply to avatars and groups.
-
-ui-options-aurora-rez-effect-help = An object or avatar appearing while you watch: a glowing grid while it loads, then a line of light that reveals it. Or grey until it has loaded, like the Legacy Viewer. Off with Reduce animations.
-
-ui-options-aurora-rez-effect-classic = Grey (Legacy)
-
 ui-options-aurora-animation-clock-experimental = Experimental: synchronised playback is still being validated on the grid for avatars and Animesh. Legacy remains the default.
 
 ui-options-aurora-animation-clock-help = Avatars and Animesh: the synchronised clock follows elapsed time from the first received signal, including after late loading or editing. Legacy starts at loading and resumes from the paused pose after editing.
@@ -452,8 +420,6 @@ ui-options-chat-logs-legacy-append-only = Both First Last.txt and first_last.txt
 
 ui-options-chat-logs-show-help = When a conversation opens, the end of its file is shown greyed above the new messages.
 
-search-land-sort-per-meter = Price per metre
-
 marketplace-listings-initializing-title = Initialising Marketplace.
 
 search-group-enrollment = Enrolment
@@ -463,10 +429,6 @@ region-int-delay-cap = Other: from 15 seconds to 1 hour. The restart can be canc
 region-terrain-heights-desc = Low: highest point of texture 1. High: lowest point of texture 4. In metres.
 
 ui-land-manage-see-avatars = See and talk from the neighbouring parcels
-
-ui-group-create-cost-to-join-tip = Choose whether new members must pay an enrolment fee.
-
-ui-group-create-rating-tip = Maturity ratings designate the type of content and behaviour allowed in a group.
 
 ui-group-profile-open-enrollment = Open enrolment
 

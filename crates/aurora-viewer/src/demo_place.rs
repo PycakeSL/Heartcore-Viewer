@@ -855,7 +855,7 @@ mod history_stress_tests {
 
     #[test]
     fn stress_count_is_limited_to_the_history_demo() {
-        assert_eq!(parse_history_count("history-big:classic"), Some(4_000));
+        assert_eq!(parse_history_count("history-big:wide"), Some(4_000));
         assert_eq!(parse_history_count("history:wide,n=17"), Some(17));
         assert_eq!(parse_history_count("history:n=999999"), Some(50_000));
         assert_eq!(parse_history_count("history:n=0"), None);
@@ -865,7 +865,7 @@ mod history_stress_tests {
     #[test]
     fn unmapped_visits_lie_in_no_region_the_map_knows() {
         assert_eq!(parse_unmapped("history:n=2385,unmapped"), Some(4_000));
-        assert_eq!(parse_unmapped("history:unmapped=250,classic"), Some(250));
+        assert_eq!(parse_unmapped("history:unmapped=250,wide"), Some(250));
         assert_eq!(parse_unmapped("history:unmapped=999999"), Some(50_000));
         assert_eq!(parse_unmapped("history:n=2385"), None);
         assert_eq!(parse_unmapped("history:unmapped=many"), None);

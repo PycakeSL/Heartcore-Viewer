@@ -66,13 +66,8 @@ fn title(block: Block) -> &'static str {
         .map_or_else(|| aurora_i18n::tr!("build-layout-transform"), layout::title)
 }
 
-/// Whether detaching is offered at all: the Aurora style, editing.
-pub(super) fn available(s: &BuildSettings) -> bool {
-    !s.legacy_window
-}
-
 pub(super) fn is_detached(s: &BuildSettings, block: Block) -> bool {
-    available(s) && s.detached.contains_key(&block)
+    s.detached.contains_key(&block)
 }
 
 /// Whether the block of a section tab is detached (shown or not).
@@ -86,9 +81,7 @@ pub(super) fn tab_detached(s: &BuildSettings, tab: usize) -> bool {
 pub(super) fn prepare(tool: &mut BuildTool, s: &BuildSettings) {
     tool.ui.detached_tabs.clear();
     tool.ui.detached_shown.clear();
-    if !available(s) {
-        return;
-    }
+
     for (block, shown) in &s.detached {
         if let Some(tab) = block.tab() {
             tool.ui.detached_tabs.push(tab);
@@ -102,7 +95,7 @@ pub(super) fn prepare(tool: &mut BuildTool, s: &BuildSettings) {
 /// Every section of the build window is in a window of its own: the
 /// build window keeps its shared controls only.
 pub(super) fn sectionless(tool: &BuildTool, s: &BuildSettings) -> bool {
-    available(s) && tool.main_tool() == Some(Tool::Edit) && tab_detached(s, tool.tab)
+    tool.main_tool() == Some(Tool::Edit) && tab_detached(s, tool.tab)
 }
 
 /// Fit the build window to its shared controls while it has no section,
@@ -141,7 +134,7 @@ pub(super) fn park(ctx: &egui::Context, s: &BuildSettings) {
     for block in Block::ALL {
         crate::ui::layout::park(ctx, egui::Id::unique(floater_id(block)), is_detached(s, block));
     }
-    crate::ui::layout::park(ctx, egui::Id::unique(INSPECTOR_ID), available(s) && !s.detached.is_empty());
+    crate::ui::layout::park(ctx, egui::Id::unique(INSPECTOR_ID), !s.detached.is_empty());
 }
 
 /// No detached window while the build window is closed.
@@ -191,8 +184,8 @@ pub(super) fn mark(ui: &egui::Ui, p: &Palette, rect: egui::Rect) {
 /// Alt + drag over `rect` starts taking `block` out of the build window.
 /// Called after the controls of `rect`, so it is on top of them while Alt
 /// is held (and for the whole drag, Alt released or not).
-pub(super) fn source(ui: &egui::Ui, p: &Palette, tool: &mut BuildTool, s: &BuildSettings, block: Block, place: &str, rect: egui::Rect) {
-    if !available(s) || tool.ui.layout.organizing {
+pub(super) fn source(ui: &egui::Ui, p: &Palette, tool: &mut BuildTool, block: Block, place: &str, rect: egui::Rect) {
+    if tool.ui.layout.organizing {
         return;
     }
     let dragging = tool.ui.detach_drag == Some(block);
@@ -298,9 +291,6 @@ pub(super) fn windows(
     mods: Mods,
     env: &mut Env,
 ) {
-    if !available(s) {
-        return;
-    }
     let main = main_rect(ctx);
     let pressed = ctx.input(|i| i.pointer.primary_pressed());
     let released = ctx.input(|i| i.pointer.primary_released());
@@ -444,7 +434,6 @@ mod tests {
 
     fn settings(detached: &[(Block, bool)]) -> BuildSettings {
         BuildSettings {
-            legacy_window: false,
             detached: detached.iter().copied().collect(),
             ..Default::default()
         }
@@ -486,17 +475,6 @@ mod tests {
         tool.main_open = true;
         tool.selection.clear();
         assert!(!window_shown(&tool, Block::Transform), "hidden again once the selection is gone");
-    }
-
-    #[test]
-    fn the_legacy_window_takes_nothing_out() {
-        let mut s = settings(&[(Block::Materials, true)]);
-        s.legacy_window = true;
-        let mut tool = BuildTool::default();
-        prepare(&mut tool, &s);
-        assert!(tool.ui.detached_tabs.is_empty());
-        assert!(!is_detached(&s, Block::Materials));
-        assert!(!sectionless(&tool, &s));
     }
 
     #[test]

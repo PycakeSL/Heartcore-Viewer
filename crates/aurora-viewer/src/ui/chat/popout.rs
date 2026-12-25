@@ -686,7 +686,7 @@ mod tests {
     fn session_layout_keeps_nearby_geometry_after_memory_reload() {
         use crate::settings::{NearbyChatWindow, Settings};
         let p = crate::theme::Theme::default().palette();
-        for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles, ChatStyle::Legacy] {
+        for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles] {
             let mut kit = Kit::new(style);
             kit.st = ChatUi::from_settings(&Settings {
                 nearby_chat_window: NearbyChatWindow::Detached,
@@ -959,7 +959,7 @@ mod tests {
     #[test]
     fn detached_entries_leave_every_chat_style_and_return_when_docked() {
         let p = crate::theme::Theme::default().palette();
-        for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles, ChatStyle::Legacy] {
+        for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles] {
             let (mut kit, mut frames) = docking_fixture(style, 1.0);
             for (id, name, group) in [
                 (Uuid::from_u128(0xB), "Group dock test", true),
@@ -1028,7 +1028,7 @@ mod tests {
 
     #[test]
     fn title_drops_dock_conversations_and_contacts_in_every_style() {
-        for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles, ChatStyle::Legacy] {
+        for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles] {
             for scale in [1.0, 1.5] {
                 for source in [Some(JANE), None] {
                     let (mut kit, mut frames) = docking_fixture(style, scale);
@@ -1142,7 +1142,7 @@ mod tests {
 
     #[test]
     fn closing_detached_pinned_windows_restores_their_entries_without_opening_the_host() {
-        for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles, ChatStyle::Legacy] {
+        for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles] {
             for contacts in [false, true] {
                 let (mut kit, mut frames) = docking_fixture(style, 1.0);
                 let source = if contacts {
@@ -1228,7 +1228,7 @@ mod tests {
     #[test]
     fn the_last_docked_nearby_chat_detaches_and_attaches_from_its_title() {
         let p = crate::theme::Theme::default().palette();
-        for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles, ChatStyle::Legacy] {
+        for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles] {
             for (other_detached, contacts_docked) in [(false, false), (true, false), (false, true)] {
                 let mut kit = Kit::new(style);
                 if !other_detached {
@@ -1319,21 +1319,20 @@ mod tests {
     /// the workspace's style and the tabs' (`widgets::steady_size`).
     #[test]
     fn a_window_of_its_own_keeps_its_size() {
-        for style in [ChatStyle::Aurora, ChatStyle::Legacy] {
-            let name = Kit::new(style).world.session_title(&JANE);
-            let bottom = if style.workspace() {
-                aurora_i18n::tr!("ui-chat-write-to", name = name.as_str())
-            } else {
-                aurora_i18n::tr!("ui-chat-at", value0 = name.as_str())
-            };
-            crate::ui::widgets::steady_tests::assert_window_steady(
-                &floater_id(Some(JANE)),
-                &[egui::vec2(394.0, 332.0), egui::vec2(260.0, 200.0)],
-                &bottom,
-                || Kit::new(style),
-                |kit, ctx, p| kit.show(ctx, p),
-            );
-        }
+        let style = ChatStyle::Aurora;
+        let name = Kit::new(style).world.session_title(&JANE);
+        let bottom = if style.workspace() {
+            aurora_i18n::tr!("ui-chat-write-to", name = name.as_str())
+        } else {
+            aurora_i18n::tr!("ui-chat-at", value0 = name.as_str())
+        };
+        crate::ui::widgets::steady_tests::assert_window_steady(
+            &floater_id(Some(JANE)),
+            &[egui::vec2(394.0, 332.0), egui::vec2(260.0, 200.0)],
+            &bottom,
+            || Kit::new(style),
+            |kit, ctx, p| kit.show(ctx, p),
+        );
     }
 
     /// Ctrl+W (the window's cross) closes the conversation of the window in
@@ -1395,59 +1394,58 @@ mod tests {
             });
         }
         assert!(clash(&texts), "a clash is seen");
-        for style in [ChatStyle::Aurora, ChatStyle::Legacy] {
-            let mut kit = Kit::new(style);
-            kit.world.conversation_line(
-                BOB,
-                crate::world::ChatLine {
-                    time: std::time::SystemTime::now(),
-                    from: "Bob".into(),
-                    text: "hello from Bob".into(),
-                    kind: crate::world::ChatKind::Im,
-                    source: BOB,
-                    origin: crate::world::Origin::Live,
-                    blocked: false,
-                    beyond_range: false,
-                    speaker: Default::default(),
-                    private_history: false,
-                },
-            );
-            kit.main_open = true;
-            kit.st.selected = Some(BOB);
-            for c in [Some(BOB), Some(JANE)] {
-                let search = kit.st.searches.entry(c).or_default();
-                search.open_find();
-                search.filter = Some(String::new());
-            }
-            let mut frames = crate::ui::widgets::elide_tests::Frames::new();
-            frames.ctx.options_mut(|o| o.warn_on_id_clash = true);
-            crate::ui::widgets::place_floater(&frames.ctx, "conversations", egui::pos2(500.0, 40.0), egui::vec2(700.0, 500.0));
-            let run = |frames: &mut crate::ui::widgets::elide_tests::Frames, kit: &mut Kit, what: &str| {
-                for _ in 0..4 {
-                    let texts = frames.run(Vec::new(), |ui| kit.show(ui.ctx(), &p));
-                    let clashes: Vec<_> = texts.iter().filter(|t| t.source.contains(" use of ")).map(|t| t.rect).collect();
-                    assert!(!clash(&texts), "{style:?}, {what}: no id used twice: {clashes:?}");
-                }
-            };
-            run(&mut frames, &mut kit, "find fields");
-            let field = |c: Option<Uuid>| frames.ctx.read_response(super::super::find::field_id(c)).map(|r| r.rect);
-            let (bob, jane) = (field(Some(BOB)), field(Some(JANE)));
-            assert!(
-                bob.is_some() && jane.is_some(),
-                "{style:?}: both find fields drawn: {bob:?} {jane:?}"
-            );
-            assert_ne!(bob, jane, "{style:?}: in their own windows");
-            // both pickers asked: the one of the window opened last stays
-            kit.st.emoji_open = true;
-            kit.st.popped.windows[0].view.emoji_open = true;
-            run(&mut frames, &mut kit, "both pickers asked");
-            assert!(!kit.st.emoji_open && kit.st.popped.windows[0].view.emoji_open, "{style:?}");
-            // the Conversations window's picker opened after: the other closes
-            kit.st.emoji_open = true;
-            run(&mut frames, &mut kit, "picker moved");
-            assert!(kit.st.emoji_open && !kit.st.popped.windows[0].view.emoji_open, "{style:?}");
-            assert!(kit.st.selected == Some(BOB) && kit.st.popped.contains(Some(JANE)));
+        let style = ChatStyle::Aurora;
+        let mut kit = Kit::new(style);
+        kit.world.conversation_line(
+            BOB,
+            crate::world::ChatLine {
+                time: std::time::SystemTime::now(),
+                from: "Bob".into(),
+                text: "hello from Bob".into(),
+                kind: crate::world::ChatKind::Im,
+                source: BOB,
+                origin: crate::world::Origin::Live,
+                blocked: false,
+                beyond_range: false,
+                speaker: Default::default(),
+                private_history: false,
+            },
+        );
+        kit.main_open = true;
+        kit.st.selected = Some(BOB);
+        for c in [Some(BOB), Some(JANE)] {
+            let search = kit.st.searches.entry(c).or_default();
+            search.open_find();
+            search.filter = Some(String::new());
         }
+        let mut frames = crate::ui::widgets::elide_tests::Frames::new();
+        frames.ctx.options_mut(|o| o.warn_on_id_clash = true);
+        crate::ui::widgets::place_floater(&frames.ctx, "conversations", egui::pos2(500.0, 40.0), egui::vec2(700.0, 500.0));
+        let run = |frames: &mut crate::ui::widgets::elide_tests::Frames, kit: &mut Kit, what: &str| {
+            for _ in 0..4 {
+                let texts = frames.run(Vec::new(), |ui| kit.show(ui.ctx(), &p));
+                let clashes: Vec<_> = texts.iter().filter(|t| t.source.contains(" use of ")).map(|t| t.rect).collect();
+                assert!(!clash(&texts), "{style:?}, {what}: no id used twice: {clashes:?}");
+            }
+        };
+        run(&mut frames, &mut kit, "find fields");
+        let field = |c: Option<Uuid>| frames.ctx.read_response(super::super::find::field_id(c)).map(|r| r.rect);
+        let (bob, jane) = (field(Some(BOB)), field(Some(JANE)));
+        assert!(
+            bob.is_some() && jane.is_some(),
+            "{style:?}: both find fields drawn: {bob:?} {jane:?}"
+        );
+        assert_ne!(bob, jane, "{style:?}: in their own windows");
+        // both pickers asked: the one of the window opened last stays
+        kit.st.emoji_open = true;
+        kit.st.popped.windows[0].view.emoji_open = true;
+        run(&mut frames, &mut kit, "both pickers asked");
+        assert!(!kit.st.emoji_open && kit.st.popped.windows[0].view.emoji_open, "{style:?}");
+        // the Conversations window's picker opened after: the other closes
+        kit.st.emoji_open = true;
+        run(&mut frames, &mut kit, "picker moved");
+        assert!(kit.st.emoji_open && !kit.st.popped.windows[0].view.emoji_open, "{style:?}");
+        assert!(kit.st.selected == Some(BOB) && kit.st.popped.contains(Some(JANE)));
     }
 
     /// "Detach" waits a frame and gives the field the keyboard; "Attach to

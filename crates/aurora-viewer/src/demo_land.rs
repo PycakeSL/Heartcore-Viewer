@@ -1,4 +1,4 @@
-//! About Land in the offline demo (`AURORA_DEMO_LAND=<tab>[:role][:classic]`):
+//! About Land in the offline demo (`AURORA_DEMO_LAND=<tab>[:role]`):
 //! the simulator's answers to the floater's requests, for the plaza
 //! parcel (north-east quarter of the demo region). The role says who the
 //! avatar is to the parcel: without one it belongs to a group the avatar
@@ -7,9 +7,8 @@
 //! of sale, deed and terraforming, `groupowner` leaves the parcel to the
 //! group and puts the avatar in its Owners role (every power: "View as"
 //! offers the officers' view), `visitor` gives the parcel to another
-//! resident and a group the avatar is not in. `classic` shows Firestorm's
-//! nine tabs for the session, whatever Preferences › Aurora says.
-//! `as-officer` and `as-visitor` open the Aurora window already previewing
+//! resident and a group the avatar is not in.
+//! `as-officer` and `as-visitor` open the window already previewing
 //! ("View as"); it opens at 1000 × 720 (the wide layout), or with
 //! `compact` at 500 × 600.
 //! `AURORA_DEMO_LAND_PRIMS=<used>[,<step>]` sets the objects on the owner's
@@ -65,8 +64,6 @@ pub enum Role {
 pub struct Scenario {
     pub tab: String,
     pub role: Role,
-    /// Firestorm's nine tabs for the session.
-    pub classic: bool,
     /// "View as" at the start: `officer` or `visitor`.
     pub view_as: Option<String>,
     /// The window's size: `compact` (else the wide one).
@@ -76,14 +73,13 @@ pub struct Scenario {
     pub changes: Option<String>,
 }
 
-/// `<tab>[:role][:classic]`, the role and `classic` in any order.
+/// `<tab>[:role]`.
 fn parse(v: &str) -> Scenario {
     let mut parts = v.split(':');
     let tab = parts.next().unwrap_or_default().to_owned();
     let mut s = Scenario {
         tab,
         role: Role::Member,
-        classic: false,
         view_as: None,
         size: None,
         changes: None,
@@ -94,7 +90,6 @@ fn parse(v: &str) -> Scenario {
             "officer" => s.role = Role::Officer,
             "visitor" => s.role = Role::Visitor,
             "groupowner" => s.role = Role::GroupOwner,
-            "classic" => s.classic = true,
             "as-officer" => s.view_as = Some("officer".into()),
             "as-visitor" => s.view_as = Some("visitor".into()),
             "compact" => s.size = Some(part.trim().into()),
@@ -894,13 +889,12 @@ mod tests {
     use aurora_net::GroupMembership;
 
     #[test]
-    fn roles_and_the_classic_window() {
+    fn roles_and_the_view_as() {
         assert_eq!(
             parse("options"),
             Scenario {
                 tab: "options".into(),
                 role: Role::Member,
-                classic: false,
                 view_as: None,
                 size: None,
                 changes: None,
@@ -908,8 +902,8 @@ mod tests {
         );
         assert_eq!(parse("access:owner:review").changes.as_deref(), Some("review"));
         assert_eq!(parse("general:owner").role, Role::Owner);
-        let s = parse("overview:classic:visitor");
-        assert_eq!((s.tab.as_str(), s.role, s.classic), ("overview", Role::Visitor, true));
+        let s = parse("overview:visitor");
+        assert_eq!((s.tab.as_str(), s.role), ("overview", Role::Visitor));
         assert_eq!(parse("access:officer").role, Role::Officer);
         let s = parse("overview:groupowner:as-officer:compact");
         assert_eq!(

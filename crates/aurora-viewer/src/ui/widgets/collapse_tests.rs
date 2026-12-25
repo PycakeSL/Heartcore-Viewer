@@ -493,9 +493,9 @@ fn title_bar_positions_are_kept_in_the_room() {
 }
 
 /// A window as tall as its content, with more content than the room is
-/// high: it stops at the bars and its body scrolls.
+/// high: it is no taller than the room, and its body scrolls.
 #[test]
-fn a_content_sized_floater_taller_than_the_room_stays_between_the_bars() {
+fn a_content_sized_floater_is_no_taller_than_the_room() {
     let mut f = Fixture::new(true);
     let short = f.show(vec![]);
     assert!(room().contains_rect(short), "{short:?}");
@@ -505,10 +505,6 @@ fn a_content_sized_floater_taller_than_the_room_stays_between_the_bars() {
     }
     let tall = f.show(vec![]);
     assert!(tall.height() <= room().height() + 0.5, "{tall:?}");
-    assert!(
-        tall.top() >= room().top() - 0.5 && tall.bottom() <= room().bottom() + 0.5,
-        "{tall:?}"
-    );
     assert!(room().contains(f.title()));
     // and it takes its own height again when its content fits
     f.body_height = 180.0;
@@ -536,9 +532,12 @@ fn a_floater_cannot_be_put_with_its_title_out_of_reach() {
             f.show(vec![]);
         }
         let rect = f.show(vec![]);
-        // every edge stops it by default: the whole window comes back in
+        // it may cross the left, right and bottom edges, never the top one,
+        // with its title bar left to grab
+        let title = egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), crate::ui::layout::EDGE_GRIP));
+        let seen = title.intersect(room());
         assert!(
-            room().expand(0.5).contains_rect(rect),
+            rect.top() >= room().top() - 0.5 && seen.width() > 10.0 && seen.height() > 10.0,
             "sent to {pos:?} at {size:?}: window {rect:?} out of {:?}",
             room()
         );

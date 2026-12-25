@@ -1428,7 +1428,16 @@ mod tests {
         let mut shown = String::new();
         let draw = |frames: &mut Frames, emoji: &mut Emoji, shown: &mut String| {
             frames.shapes(Vec::new(), |ui| {
-                let galley = crate::ui::bidi::no_wrap(ui.ctx(), text.to_owned(), egui::FontId::proportional(13.0), egui::Color32::WHITE);
+                let galley = crate::ui::bidi::galley(
+                    ui.ctx(),
+                    egui::text::LayoutJob::simple(
+                        text.to_owned(),
+                        egui::FontId::proportional(13.0),
+                        egui::Color32::WHITE,
+                        f32::INFINITY,
+                    ),
+                    crate::ui::bidi::Base::Auto,
+                );
                 shown.clear();
                 shown.push_str(galley.text());
                 let paint = |emoji: &mut Emoji| emoji.paint_galley(ui.painter(), egui::Pos2::ZERO, galley, 13.0, egui::Color32::WHITE, 1.0);

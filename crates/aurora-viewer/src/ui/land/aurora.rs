@@ -9,9 +9,7 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! Aurora's About Land (the default; Preferences › Aurora gives Firestorm's
-//! nine tabs back, `Settings::classic_about_land`), the second design of
-//! 2026-12-12: the window's own glass with the parcel's picture blurred
+//! About Land as Aurora draws it, the second design of 2026-12-12: the window's own glass with the parcel's picture blurred
 //! over its top quarter, a header (the region line, the parcel's name, what
 //! the agent is to it, the pages and "View as") over three pages,
 //! "Overview" for everyone (`overview.rs`), "Manage" for the settings and
@@ -21,7 +19,7 @@
 //! group's land as the group's officers would ("View as").
 
 use super::manage::Section;
-use super::{LandUi, Tab, View, manage, overview, people};
+use super::{LandUi, View, manage, overview, people};
 use crate::theme::Palette;
 use crate::ui::sheet::icon_at;
 use crate::ui::widgets;
@@ -65,19 +63,22 @@ impl Page {
         }
     }
 
-    /// Where a tab of the classic window went: its page, and on "Manage"
-    /// its section (the covenant is a card of the overview).
-    pub(super) fn of(tab: Tab) -> (Page, Option<Section>) {
-        match tab {
-            Tab::Covenant => (Page::Overview, None),
-            Tab::General => (Page::Manage, Some(Section::General)),
-            Tab::Objects => (Page::Manage, Some(Section::Objects)),
-            Tab::Options => (Page::Manage, Some(Section::Options)),
-            Tab::Media | Tab::Sound => (Page::Manage, Some(Section::Media)),
-            Tab::Access => (Page::Manage, Some(Section::Access)),
-            Tab::Experiences => (Page::Manage, Some(Section::Experiences)),
-            Tab::Environment => (Page::Manage, Some(Section::Environment)),
-        }
+    /// Where one of the Legacy Viewer's tabs went (AURORA_DEMO_LAND names
+    /// them): its page, and on "Manage" its section (the covenant is a card
+    /// of the overview).
+    pub(super) fn of(tab: &str) -> Option<(Page, Option<Section>)> {
+        let section = match tab {
+            "covenant" => return Some((Page::Overview, None)),
+            "general" => Section::General,
+            "objects" => Section::Objects,
+            "options" => Section::Options,
+            "media" | "sound" => Section::Media,
+            "access" => Section::Access,
+            "experiences" => Section::Experiences,
+            "environment" => Section::Environment,
+            _ => return None,
+        };
+        Some((Page::Manage, Some(section)))
     }
 }
 
@@ -1007,21 +1008,6 @@ pub(super) fn show(
 mod tests {
     use super::*;
     use crate::world::land::powers;
-
-    #[test]
-    fn every_classic_tab_has_a_place() {
-        for tab in Tab::ALL {
-            let (page, section) = Page::of(tab);
-            if tab == Tab::Covenant {
-                assert_eq!(page, Page::Overview, "the covenant is a card of the overview");
-            } else {
-                assert_eq!(page, Page::Manage, "{tab:?}");
-                assert!(section.is_some(), "{tab:?} has its section");
-            }
-        }
-        assert_eq!(Page::of(Tab::Options).1, Some(Section::Options));
-        assert_eq!(Page::of(Tab::Sound).1, Some(Section::Media));
-    }
 
     fn member(group: Uuid, powers: u64) -> GroupMembership {
         GroupMembership {

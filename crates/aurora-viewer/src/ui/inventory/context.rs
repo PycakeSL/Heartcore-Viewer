@@ -853,17 +853,11 @@ mod tests {
             assert!(clip.contains(position), "clipped {label}: {position:?}");
             assert!(position.y < 900.0);
         }
-        for hidden in [
-            aurora_i18n::tr!("inventory-menu-create-group"),
-            aurora_i18n::tr!("inventory-menu-reset"),
-            aurora_i18n::tr!("inventory-menu-hidden"),
-            aurora_i18n::tr!("common-new-script"),
-        ] {
-            assert!(
-                !output.shapes.iter().any(|s| text_position(&s.shape, hidden).is_some()),
-                "unexpected expanded option: {hidden}"
-            );
-        }
+        let hidden = aurora_i18n::tr!("common-new-script");
+        assert!(
+            !output.shapes.iter().any(|s| text_position(&s.shape, hidden).is_some()),
+            "unexpected expanded option: {hidden}"
+        );
     }
     #[test]
     fn animation_menu_exposes_both_play_modes_without_attachment_controls() {

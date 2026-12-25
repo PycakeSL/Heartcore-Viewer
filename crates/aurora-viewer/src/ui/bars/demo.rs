@@ -1,6 +1,6 @@
 //! `AURORA_DEMO_BARS=<words>`: the states of the bars for the side-by-side
 //! comparisons with the mockup, without touching the saved settings. Words,
-//! separated by commas: `legacy` (Firestorm's bars), `compact` (the place
+//! separated by commas: `compact` (the place
 //! island as wide as its content), `rights` (the rights named), and one
 //! menu opened at frame 300: `menu` (the place), `options` (the place
 //! island's right click), `favorites`, `star`, `status`, `emoji` (the chat
@@ -13,12 +13,11 @@
 //! they live: `row` (the row under the islands, `folded`: folded to its
 //! tab, `rowdrag`: a pill dragged at frame 650), `dock` (the dock's
 //! button; `favorites` then opens its grid); `chatname`: a resident's name
-//! of the chat pills clicked at frame 700. The balance: `nobalance` (hidden,
-//! with either bars), `balancemenu` (the account island's right click).
+//! of the chat pills clicked at frame 700. The balance: `nobalance` (hidden), `balancemenu` (the account island's right click).
 //! The system island: `systip`
 //! (its detailed tooltip shown), `sysmenu` (its right click),
 //! `profiles` (two saved quality fixtures), `fpspresets` (the fixtures and
-//! the FPS hover card, with either bar layout),
+//! the FPS hover card),
 //! `netgraph` (Firestorm's traffic indicator shown), `tplist` (earlier
 //! places in the session, the back arrow's list of them open), `sysperf`
 //! (Performance opened at frame 300); the clock: `clocklocal` (local
@@ -27,21 +26,18 @@
 //! (without its seconds), `clock12` / `clock24` (12 / 24 hours). The hidden interface: `hidden`
 //! (hidden at frame 600, its hint shown), `peek` (hidden, the pointer held at
 //! the top edge: the top islands back), `peekleft` (hidden, the pointer held
-//! at the left edge: the left toolbar back); with `legacy`, Firestorm's
-//! question; `immersive` (Conversations opened at frame 300, immersive mode
+//! at the left edge: the left toolbar back); `immersive` (Conversations opened at frame 300, immersive mode
 //! at frame 600: the chat kept, the name tags hidden, the buttons in the
 //! corner), `immersivetags` (the same, the name tags shown, not saved),
-//! `immersivehuds` (the same, the HUDs hidden, not saved). The chat bar: `autohide` (shown only while it is used, with
-//! either bars), `chatstart` (autohidden, Enter pressed at frame 300 on a
+//! `immersivehuds` (the same, the HUDs hidden, not saved). The chat bar: `autohide` (shown only while it is used), `chatstart` (autohidden, Enter pressed at frame 300 on a
 //! draft: the bar back), `window` (never shown, Conversations window only),
 //! `windowenter` / `windowmin` / `windowreopen` (the same, Enter pressed at
 //! frame 300 with the Conversations window closed / minimized / closed
 //! after being placed: it comes back on the Nearby tab, the keyboard in
 //! its field). The location field's suggestions: `locations`
 //! (the place menu opened at frame 300, "Aur" typed in its destination
-//! field: the landmarks and places it names; with `legacy`, typed in the
-//! location field).
-//! `reshown` (with either bars): the interface hidden at frame 600 and shown
+//! field: the landmarks and places it names).
+//! `reshown`: the interface hidden at frame 600 and shown
 //! again at 660, then the first button of the left toolbar clicked at 720
 //! (its window opens), for the bars that come back
 //! ([`reshown_input`], #7004).
@@ -74,7 +70,6 @@ pub enum Open {
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct DemoBars {
     pub on: bool,
-    pub classic: Option<bool>,
     pub stretch: Option<bool>,
     pub rights_text: Option<bool>,
     pub rlva: Option<bool>,
@@ -127,8 +122,7 @@ pub struct DemoBars {
     /// Conversations window only, Enter pressed at frame 300 with the
     /// window standing as said.
     pub window_enter: Option<WindowEnter>,
-    /// "Aur" typed in the place menu's destination field (the location
-    /// field with `legacy`) at frame 300: its suggestions shown.
+    /// "Aur" typed in the place menu's destination field at frame 300: its suggestions shown.
     pub locations: bool,
 }
 
@@ -175,8 +169,6 @@ pub fn parse(value: &str) -> DemoBars {
     };
     for word in value.split(',').map(str::trim) {
         match word {
-            "legacy" => d.classic = Some(true),
-            "islands" => d.classic = Some(false),
             "compact" => d.stretch = Some(false),
             "stretch" => d.stretch = Some(true),
             "rights" => d.rights_text = Some(true),
@@ -262,22 +254,6 @@ pub fn parse(value: &str) -> DemoBars {
         }
     }
     // a menu or a look of the islands: the islands, whatever is saved
-    let islands_only = d.open.is_some()
-        || d.stretch.is_some()
-        || d.rights_text.is_some()
-        || d.rlva.is_some()
-        || d.voice
-        || d.read
-        || d.favorites.is_some()
-        || d.access.is_some()
-        || d.click_name
-        || d.tip
-        || d.net_stats.is_some()
-        || d.perf
-        || d.hidden.is_some();
-    if d.classic.is_none() && (islands_only || d.chat_width.is_some()) {
-        d.classic = Some(false);
-    }
     d
 }
 
@@ -320,11 +296,9 @@ mod tests {
     #[test]
     fn the_words_combine() {
         let d = parse("compact,rights,menu");
-        assert_eq!(d.classic, Some(false));
         assert_eq!(d.stretch, Some(false));
         assert_eq!(d.rights_text, Some(true));
         assert_eq!(d.open, Some(Open::Place));
-        assert_eq!(parse("legacy").classic, Some(true));
         let typed = parse("locations");
         assert!(typed.locations && typed.open == Some(Open::Place));
         let clock = parse("clocklocal,noseconds");
@@ -334,7 +308,7 @@ mod tests {
         assert_eq!(parse("clock12").clock_format, Some(crate::settings::ClockFormat::H12));
         use crate::settings::ChatBar;
         assert_eq!(parse("autohide").chat_bar, Some(ChatBar::WhenTyping));
-        let window = parse("legacy,window");
+        let window = parse("window");
         assert!(window.chat_bar == Some(ChatBar::ConversationsOnly) && window.window_enter.is_none());
         let reopen = parse("windowreopen");
         assert_eq!(reopen.chat_bar, Some(ChatBar::ConversationsOnly));
@@ -343,10 +317,9 @@ mod tests {
         assert_eq!(parse("windowmin").window_enter, Some(WindowEnter::Minimized));
         assert_eq!(parse("windowenter").window_enter, Some(WindowEnter::Closed));
         let peek = parse("peekleft");
-        assert!(peek.peek_left && peek.hidden == Some(false) && peek.classic == Some(false));
-        let reshown = parse("legacy,reshown");
-        assert!(reshown.reshown && reshown.classic == Some(true) && reshown.hidden.is_none());
-        assert_eq!(parse("reshown").classic, None, "with either bars");
+        assert!(peek.peek_left && peek.hidden == Some(false));
+        let reshown = parse("reshown");
+        assert!(reshown.reshown && reshown.hidden.is_none());
         assert_eq!(
             parse("normal"),
             DemoBars {

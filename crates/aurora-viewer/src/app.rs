@@ -686,8 +686,6 @@ pub struct App {
     deep_profile: crate::deep_profile::DeepProfile,
     /// `AURORA_SYNC_SLICE=alt`: seconds of the frame profile so far.
     sync_alt: u64,
-    /// AURORA_NAME_TAGS=alt: this second draws the classic tags.
-    name_tags_alt_classic: bool,
     /// AURORA_DEMO_TAGS: the set of states its residents show.
     demo_tag_states: Option<bool>,
     /// AURORA_DEMO_PEOPLE: the states of its residents were sent.
@@ -1240,8 +1238,6 @@ pub struct App {
     voice_http: aurora_voice::VoiceHttp,
     /// Aurora's media plugins pack: installed, downloading or missing.
     plugin_pack: crate::media::pack::PluginPack,
-    /// Smoothed speaking outlines of the avatar name tags.
-    voice_tags: ui::voice_tag::VoiceTags,
     /// Name plates of the avatars (the default style of the name tags).
     plates: ui::nameplate::Plates,
     /// Avatar name tags on screen last frame, far first: a click on one
@@ -1602,9 +1598,7 @@ enum Bound {
 /// did nothing on a button right after its item was dragged from the list
 /// (human report, 2026-12-02).
 fn inventory_list_keeps(ctx: &egui::Context, code: KeyCode, mods: Mods, shift: bool, alt: bool, toolbar: bool) -> bool {
-    !toolbar
-        && (ui::inventory::list_keeps_chord(ctx, &Input::key(code), mods.ctrl, shift, alt)
-            || ui::places::legacy_inventory::keeps_chord(ctx, code, mods.ctrl, shift, alt))
+    !toolbar && ui::inventory::list_keeps_chord(ctx, &Input::key(code), mods.ctrl, shift, alt)
 }
 
 fn fullscreen_shortcut(
@@ -1849,8 +1843,7 @@ fn wanted_title_buttons(settings: &Settings) -> ui::widgets::title_buttons::Titl
 /// `Settings::for_this_launch`, so that none of them reaches the user's file.
 fn test_variables_at_start(settings: &mut Settings) {
     if std::env::var("AURORA_DEMO").as_deref() == Ok("1")
-        && std::env::var("AURORA_DEMO_INVENTORY")
-            .is_ok_and(|mode| matches!(mode.as_str(), "delete-confirm" | "delete-tab") || mode.starts_with("aurora-delete-confirm"))
+        && std::env::var("AURORA_DEMO_INVENTORY").is_ok_and(|mode| mode == "delete-tab" || mode.starts_with("aurora-delete-confirm"))
     {
         settings.inventory.confirm_delete = true;
     }
@@ -1884,20 +1877,6 @@ fn test_variables_at_start(settings: &mut Settings) {
 /// it. Applied at start, and again after a new profile's level is chosen.
 /// Run through `Settings::for_this_launch`: the file keeps the user's own.
 fn apply_test_overrides(settings: &mut Settings) {
-    if std::env::var_os("AURORA_DEMO").is_some()
-        && let Some(preset) = std::env::var("AURORA_DEMO_TOOLBAR")
-            .ok()
-            .and_then(|mode| ui::toolbar::presets::demo_mode(&mode))
-    {
-        ui::options::set_look(
-            settings,
-            if preset == ui::toolbar::presets::Preset::Legacy {
-                ui::options::Look::Legacy
-            } else {
-                ui::options::Look::Aurora
-            },
-        );
-    }
     settings.volumetric_clouds = clouds_choice(
         std::env::var("AURORA_CLOUDS").ok().as_deref(),
         crate::demo::clouds::scenario().is_some(),
@@ -2298,7 +2277,6 @@ impl App {
             net_profile: crate::net_profile::NetProfile::default(),
             deep_profile: crate::deep_profile::DeepProfile::default(),
             sync_alt: 0,
-            name_tags_alt_classic: false,
             demo_tag_states: None,
             demo_people_states: false,
             ui_parts: Parts::default(),
@@ -2597,7 +2575,6 @@ impl App {
             voice: Default::default(),
             voice_http,
             plugin_pack,
-            voice_tags: Default::default(),
             plates: Default::default(),
             name_tags: Vec::new(),
             name_tag_visibility: Default::default(),
@@ -3739,17 +3716,6 @@ impl App {
             && !self.egui_ctx.egui_wants_keyboard_input()
             && !egui::Popup::is_any_open(&self.egui_ctx);
         crate::build::ui::Shortcut::takes_press(key, code, mods, self.build.open, build_keyboard)
-    }
-
-    /// The avatar name tags are the classic ones, not the name plates: the
-    /// setting, unless AURORA_NAME_TAGS forces a style.
-    fn classic_name_tags(&self) -> bool {
-        match name_tags_env() {
-            Some(NameTagsEnv::Classic) => true,
-            Some(NameTagsEnv::Plate) => false,
-            Some(NameTagsEnv::Alternate) => self.name_tags_alt_classic,
-            None => self.settings.classic_name_tags,
-        }
     }
 
     /// Where the script errors go follows the preferences (#1263), before
@@ -6202,11 +6168,7 @@ impl App {
             Action::TeleportHome => {
                 self.request_user_teleport(NetCommand::TeleportHome, aurora_i18n::tr!("common-home").into(), false);
             }
-            Action::RegionEstate => ui::widgets::toggle_floater(
-                &self.egui_ctx,
-                ui::region::window_id(self.classic_region()),
-                &mut self.panels.region_estate,
-            ),
+            Action::RegionEstate => ui::widgets::toggle_floater(&self.egui_ctx, ui::region::WINDOW, &mut self.panels.region_estate),
             Action::Search => ui::widgets::toggle_floater(&self.egui_ctx, ui::search::WINDOW, &mut self.panels.search),
             Action::Performance => ui::widgets::toggle_floater(&self.egui_ctx, "perf", &mut self.panels.perf),
             Action::DevToolbox => ui::widgets::toggle_floater(&self.egui_ctx, ui::dev_toolbox::WINDOW, &mut self.panels.dev_toolbox),
@@ -7059,16 +7021,6 @@ impl App {
             self.scene.sounds.want_kept(id);
             self.scene.sounds.play_ui(self.audio_engine.as_ref(), id);
         }
-    }
-
-    /// Aurora's notification center (Preferences › Aurora › Notifications),
-    /// or Firestorm's toasts; AURORA_DEMO_NOTIFS=legacy shows the latter for
-    /// the session without saving it.
-    fn notifications_aurora(&self) -> bool {
-        if self.demo && crate::demo::notifs::mode().is_some_and(|m| m.starts_with("legacy")) {
-            return false;
-        }
-        self.settings.notifications_style == crate::settings::NotificationsStyle::Aurora
     }
 
     /// A click in the center besides an answer: the paused bell's banner, an
@@ -8835,13 +8787,6 @@ impl App {
                 let text = self.gfx.as_mut().and_then(|g| g.egui_state.clipboard_text()).unwrap_or_default();
                 self.build.paste_vector(&mut self.world, &self.settings.build, which, &text);
             }
-            Request::CopyKeys { feedback, anchor } => {
-                let (keys, count) = self.build.copy_keys_with_count(&self.world, &self.settings.build, self.shift);
-                if count > 0 {
-                    self.egui_ctx.copy_text(keys);
-                    crate::ui::widgets::show_copied(&self.egui_ctx, feedback, anchor, crate::build::ui::copied_keys_label(count));
-                }
-            }
             Request::Script { object, item } => self.open_script(aurora_net::scripts::ScriptTarget { object, item }),
         }
         self.flush_build();
@@ -9203,7 +9148,7 @@ impl App {
         let mut surface_ray = None;
         let (hit, target, ray) = if let Some((idx, point, ray)) = hud {
             (Some(point), Some(idx), ray)
-        } else if self.build.tool == crate::build::Tool::Create && !self.settings.build.copy_selection && !(self.shift || self.ctrl) {
+        } else if self.build.tool == crate::build::Tool::Create && !(self.shift || self.ctrl) {
             let ray = self.build.cam.ray(x, y);
             let mut candidates = std::mem::take(&mut self.scene.creation_preview.candidates);
             let surface = self
@@ -12869,7 +12814,7 @@ impl App {
             // clouds of the avatars it draws
             static REZ_ENV: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
             let rez_env = *REZ_ENV.get_or_init(|| std::env::var("AURORA_REZ_EFFECT").ok().map(|v| v.trim() != "0"));
-            self.scene.rez.enabled = rez_env.unwrap_or(!self.settings.classic_rez_effect && !self.settings.reduce_motion);
+            self.scene.rez.enabled = rez_env.unwrap_or(!self.settings.reduce_motion);
             self.scene.rez.log = self.demo;
             let covered = matches!(self.screen, Screen::Loading { .. }) || self.tp_overlay.as_ref().is_some_and(|o| o.end.is_none());
             self.scene.update_rez(&mut gfx.renderer, &self.world, &cull, covered, effects_now());
@@ -14960,7 +14905,7 @@ impl App {
                 self.world.social.focus_im = Some(crate::demo::DEMO_GROUP1);
                 ui::notifications::open_conversations(&self.egui_ctx, &mut self.panels.chat);
             }
-            if self.frame_count == crate::demo::notifs::ANSWER_AT && matches!(mode.as_str(), "history" | "legacy-history") {
+            if self.frame_count == crate::demo::notifs::ANSWER_AT && mode == "history" {
                 // a few cards answered or closed: they go to the history
                 let ids: Vec<(u64, bool)> = self.world.notifications.listed().map(|n| (n.id, n.interactive())).collect();
                 for (id, interactive) in ids.into_iter().take(4) {
@@ -14984,7 +14929,7 @@ impl App {
                     }
                 }
             }
-            if self.frame_count == crate::demo::notifs::LIST_AT && matches!(mode.as_str(), "list" | "history" | "dnd" | "legacy-history") {
+            if self.frame_count == crate::demo::notifs::LIST_AT && matches!(mode.as_str(), "list" | "history" | "dnd") {
                 self.notif_ui.open = true;
                 if mode.ends_with("history") {
                     self.notif_ui.center.tab = ui::notification_center::Tab::History;
@@ -15377,19 +15322,6 @@ impl App {
             && (self.frame_count == 600 || mode == "cycle")
         {
             self.toggle_ui_feature();
-        }
-        // AURORA_DEMO_MAP=…,switch: the map's layout flips at frame 700 with
-        // the map open, as Preferences › Aurora › World map does (#2669)
-        if self.demo
-            && self.frame_count == 700
-            && std::env::var("AURORA_DEMO_MAP").is_ok_and(|s| s.split(',').any(|w| w.trim() == "switch"))
-        {
-            use crate::settings::WorldMapStyle;
-            let now = self.worldmap_ui.demo_style.unwrap_or(self.settings.world_map_style);
-            self.worldmap_ui.demo_style = Some(match now {
-                WorldMapStyle::Aurora => WorldMapStyle::Legacy,
-                WorldMapStyle::Legacy => WorldMapStyle::Aurora,
-            });
         }
         if self.demo
             && self.frame_count == 700
@@ -16244,7 +16176,6 @@ impl App {
                     crate::build::demo::Step::CreationPreview(shape) => {
                         self.settings.build.create_shape = shape;
                         self.settings.build.new_prim_size = [2.0; 3];
-                        self.settings.build.copy_selection = false;
                         let point = self.world.agent.position + Vec3::new(5.0, 3.0, 0.0);
                         let point = Vec3::new(point.x, point.y, crate::demo::floor_at(point.x, point.y));
                         self.camera.set_view(
@@ -16912,12 +16843,6 @@ impl App {
                 aurora_render::oit_stochastic::set_alt_off(old);
                 self.frame_profile.set_mark(if old { " | xmode=old" } else { " | xmode=new" });
             }
-            // AURORA_NAME_TAGS=alt: the classic tags one second in three
-            if name_tags_env() == Some(NameTagsEnv::Alternate) {
-                let old = self.sync_alt.is_multiple_of(3);
-                self.name_tags_alt_classic = old;
-                self.frame_profile.set_mark(if old { " | xmode=old" } else { " | xmode=new" });
-            }
         }
     }
 
@@ -17408,12 +17333,10 @@ impl App {
                 self.profile_ui.open(&mut self.world, me);
             }
             BarAction::ToggleMyProfile => {
-                self.profile_ui
-                    .toggle_mine(&self.egui_ctx, &mut self.world, self.settings.classic_profiles);
+                self.profile_ui.toggle_mine(&self.egui_ctx, &mut self.world);
             }
             BarAction::MyPicks => {
-                self.profile_ui
-                    .toggle_picks(&self.egui_ctx, &mut self.world, self.settings.classic_profiles);
+                self.profile_ui.toggle_picks(&self.egui_ctx, &mut self.world);
             }
             BarAction::ToggleChatBar => self.chat_ui.toggle_bar(),
             BarAction::ToggleFriendsOnly => {
@@ -17440,10 +17363,6 @@ impl App {
             BarAction::AutoReplyPrefs => {
                 ui::widgets::open_floater(&self.egui_ctx, ui::options::WINDOW, &mut self.panels.settings);
                 self.options_ui.open_auto_replies();
-            }
-            BarAction::VoicePrefs => {
-                ui::widgets::open_floater(&self.egui_ctx, ui::options::WINDOW, &mut self.panels.settings);
-                self.options_ui.open_audio(ui::options::AudioSection::Voice);
             }
             BarAction::ToggleFly => self.toggle_fly(),
             BarAction::SetDoubleClick(choice) => {
@@ -17478,7 +17397,6 @@ impl App {
                 self.open_web_link(url, None);
             }
             BarAction::SharedEnvironment => self.env_actions([crate::ui::environment::EnvAction::Shared]),
-            BarAction::ResumeClouds => self.snapshots.ui.light.clouds_paused = false,
             BarAction::Sea => {
                 if self.rlva_environment_windows_locked() {
                     self.env_ui.sea_open = false;
@@ -17613,9 +17531,6 @@ impl App {
         }
         if self.interface.hidden {
             self.interface.set_hidden(&self.egui_ctx, false);
-        } else if self.bars_look().0 && self.settings.confirm_hide_interface {
-            self.interface.confirm = true;
-            self.interface.confirm_again = true;
         } else {
             self.interface.set_hidden(&self.egui_ctx, true);
         }
@@ -17774,7 +17689,7 @@ impl App {
 
     /// Places › Favorites, the first tab.
     fn open_places_favorites(&mut self) {
-        // open_tab, not the field alone: Aurora's look follows its own
+        // open_tab, not the field alone: the window follows its own
         // source, which stayed on the last list shown (#4771); a place
         // profile left open would hide the list
         self.world.place_details.close_panel();
@@ -18008,16 +17923,15 @@ impl App {
         })
     }
 
-    /// Firestorm's bars or the islands, and how the islands are set: the
+    /// How the islands are set: the
     /// settings, or what `AURORA_DEMO_BARS` asks for in demo (never saved).
-    fn bars_look(&self) -> (bool, ui::bars::IslandsLook) {
+    fn bars_look(&self) -> ui::bars::IslandsLook {
         let s = &self.settings;
         let demo = if self.demo { ui::bars::demo::get() } else { Default::default() };
-        let look = ui::bars::IslandsLook {
+        ui::bars::IslandsLook {
             stretch: demo.stretch.unwrap_or(s.place_bar_stretch),
             rights_text: demo.rights_text.unwrap_or(s.place_bar_rights_text),
-        };
-        (demo.classic.unwrap_or(s.classic_bars), look)
+        }
     }
 
     /// The place menu's Recent rows (`place::recent`).
@@ -18060,7 +17974,7 @@ impl App {
                 &self.settings,
                 self.world.opensim_extras(),
                 login_search,
-                self.search_ui.web_query(self.settings.classic_search),
+                self.search_ui.web_query(),
                 aurora_i18n::grid_language(),
                 self.world.agent_access().preferred,
             )
@@ -18068,7 +17982,7 @@ impl App {
         }
         crate::world::search::web_home(
             self.search_grid(),
-            self.search_ui.web_query(self.settings.classic_search),
+            self.search_ui.web_query(),
             self.world.agent_access(),
             aurora_i18n::grid_language(),
             self.search_session(),
@@ -18212,16 +18126,13 @@ impl App {
     /// Where Aurora's Destinations window reads the guide: the feed of the
     /// Second Life guide's page on both Second Life grids (guide.js reads
     /// the main grid's on both), the demo's made-up guide in demo; None
-    /// shows the guide's web page (the Legacy style, another grid's guide).
+    /// shows the guide's web page (another grid's guide).
     fn destination_feed(&self) -> Option<crate::destination_guide::Source> {
         use crate::destination_guide::Source;
         if self.demo {
             return crate::demo::destinations::mode()
                 .and_then(crate::demo::destinations::fixture)
                 .map(Source::Demo);
-        }
-        if self.settings.destinations_style != crate::settings::DestinationsStyle::Aurora {
-            return None;
         }
         match self.settings.grid {
             crate::settings::GridChoice::SecondLife | crate::settings::GridChoice::SecondLifeBeta => Some(Source::Live),
@@ -18316,13 +18227,6 @@ impl App {
                 }
                 SearchAction::Page(tab, forward) => self.world.search.turn_page(tab, forward),
                 SearchAction::Select(tab, key) => self.world.search.select(tab, key),
-                SearchAction::Sort(tab, column) => {
-                    if tab == crate::world::search::Tab::Places && self.world.search.web_places_enabled() {
-                        self.world.search.sort_web_column(column);
-                    } else if let Some(list) = self.world.search.list_mut(tab) {
-                        list.sort_by(column);
-                    }
-                }
                 SearchAction::PlacesSort(sort) => self.world.search.sort_web_places(sort),
                 SearchAction::WebPlaceMap(key) => {
                     if !self.world.rlva.has("showworldmap")
@@ -18410,17 +18314,13 @@ impl App {
     fn demo_sent_notice(&mut self, subject: String, message: String) {
         use ui::group_profile::GroupAction;
         let group = crate::demo::DEMO_GROUP1;
-        let ctx = self.egui_ctx.clone();
         let item = None;
-        self.apply_group_actions(
-            &ctx,
-            vec![GroupAction::SendNotice {
-                group,
-                subject,
-                message,
-                item,
-            }],
-        );
+        self.apply_group_actions(vec![GroupAction::SendNotice {
+            group,
+            subject,
+            message,
+            item,
+        }]);
         let row = self
             .world
             .group_data
@@ -18428,17 +18328,15 @@ impl App {
             .and_then(|d| d.notices.as_ref()?.first().map(|n| n.id));
         if let Some(notice) = row {
             self.group_profile_ui.choose_notice(notice);
-            self.apply_group_actions(&ctx, vec![GroupAction::OpenNotice { group, notice }]);
+            self.apply_group_actions(vec![GroupAction::OpenNotice { group, notice }]);
         }
     }
 
     /// What the group profile window asked (LLGroupActions).
-    fn apply_group_actions(&mut self, ctx: &egui::Context, actions: Vec<ui::group_profile::GroupAction>) {
+    fn apply_group_actions(&mut self, actions: Vec<ui::group_profile::GroupAction>) {
         use ui::group_profile::GroupAction;
-        let mut search = Vec::new();
         for a in actions {
             match a {
-                GroupAction::Search(a) => search.push(a),
                 GroupAction::Load { group, member } => {
                     self.world.group_data.open(group, member);
                     // LLPanelGroupExperiences::setGroupID → activate: the
@@ -18591,7 +18489,6 @@ impl App {
                 GroupAction::ExperienceProfile(experience) => self.world.experiences.open_profile(experience),
             }
         }
-        self.apply_search_actions(ctx, search);
     }
 
     /// toggleTeleportHistory (llviewermenu.cpp) without the standalone
@@ -19602,7 +19499,6 @@ impl App {
                 // (AURORA_PROFILE: the pieces of `u_tags`, from the start of
                 // the interface)
                 let tg = crate::frame_profile::step("tags_before", t);
-                let classic_tags = self.classic_name_tags();
                 // AURORA_DEMO_FRIEND_PLATES=1: the setting for this run, without saving it
                 self.plates.friends_only_full =
                     self.settings.plates_friends_only_full || (self.demo && std::env::var_os("AURORA_DEMO_FRIEND_PLATES").is_some());
@@ -19638,7 +19534,6 @@ impl App {
                         &mut self.name_tag_visibility,
                         &voice_levels,
                         &self.settings.audio,
-                        &mut self.voice_tags,
                         {
                             let s = &self.settings;
                             // debug: on every tag
@@ -19654,13 +19549,13 @@ impl App {
                             })
                         },
                         self.scene.loading_bars.then(|| self.scene.loading_avatars()),
-                        (!classic_tags).then_some(ui::hud::PlateFrame {
+                        ui::hud::PlateFrame {
                             plates: &mut self.plates,
                             pictures: &self.avatar_pics,
                             too_complex: &self.scene.too_complex,
                             demo_too_complex: crate::demo::tags::too_complex().filter(|_| self.demo),
                             own_typing: self.chat_ui.local_typing(),
-                        }),
+                        },
                         self.look_hover.and_then(|(idx, _)| idx),
                     )
                 };
@@ -19746,14 +19641,11 @@ impl App {
                 // (no landmark of this parcel under @showloc: its name is the place's)
                 let parcel_landmark = self.parcel_landmark().filter(|_| !self.world.rlva.has("showloc"));
                 self.follow_favorites_access();
-                // the window ids the bars' About Land and Region / Estate
-                // buttons expand, from the layouts drawn (demo ones included)
-                self.sync_layout_mirrors();
                 let favorites_shown = ui::bars::favorites::take_shown(&ctx);
                 let here = parcel_landmark.as_ref().is_some_and(|lm| lm.favorite);
                 let favorites = self.favorites_view(favorites_shown, here);
                 let location_landmarks = self.world.landmarks.named(&self.world.inventory);
-                let (classic_bars, islands) = self.bars_look();
+                let islands = self.bars_look();
                 let own_name = self.world.own_name();
                 // (AURORA_PROFILE: the pieces of `u_bars`)
                 let mut tb = crate::frame_profile::step("bars_places", t);
@@ -19768,7 +19660,7 @@ impl App {
                 };
                 let parcel_name = if let Some(name) = demo_parcel.as_deref() {
                     name
-                } else if self.demo && ui::bars::demo::get().on && !classic_bars {
+                } else if self.demo && ui::bars::demo::get().on {
                     aurora_i18n::tr!("demo-bars-parcel")
                 } else {
                     self.world.parcel_name.as_str()
@@ -19850,7 +19742,6 @@ impl App {
                     fg_rates: ui::perf::fg_rates(),
                     flying: self.world.agent.flying,
                     seated: self.world.agent.is_sitting(),
-                    clouds_paused: self.photo_clouds_paused() && !self.panels.snapshot,
                     ping_ms: self.net.stats.ping_ms.load(std::sync::atomic::Ordering::Relaxed),
                     balance_ink: ui::balance_gains::ink(&self.palette, balance.flash),
                     balance: balance.balance,
@@ -19861,7 +19752,6 @@ impl App {
                         received: self.settings.balance_shows_received,
                         spent: self.settings.balance_shows_spent,
                     },
-                    voice: (self.voice.light, self.voice.status.clone()),
                     // "(Hidden region)" under @showloc (LLSLURL::getSLURLString)
                     slurl: crate::slurl::make(&self.world.region_name(), self.world.agent.position),
                     tp_back: self.world.tp_history.back_name(),
@@ -19913,11 +19803,10 @@ impl App {
                         }),
                         _ => Vec::new(),
                     },
-                    classic_bars,
                     islands,
                     own_name: &own_name,
                     own_pic: self.avatar_pics.get(&self.world.agent_id),
-                    recent: if classic_bars { Vec::new() } else { self.recent_places() },
+                    recent: self.recent_places(),
                     favorites: &favorites,
                     system_island: self.system_island(),
                     net_stats: if self.demo {
@@ -19953,14 +19842,8 @@ impl App {
                             || self.media.any_in_world_media()),
                     media_playing: self.media.any_media_on(),
                 };
-                let aurora = self.notifications_aurora();
                 let bell = ui::bars::BellState {
-                    unread: if aurora {
-                        ui::notification_center::bell_count(&self.world.notifications, &self.notif_ui.center)
-                    } else {
-                        self.world.notifications.unread()
-                    },
-                    aurora,
+                    unread: ui::notification_center::bell_count(&self.world.notifications, &self.notif_ui.center),
                     dnd: self.world.status.dnd,
                 };
                 // the bars this frame: hidden with the interface (an edge
@@ -19968,7 +19851,6 @@ impl App {
                 let screen_rect = ctx.content_rect();
                 let demo_hidden = if self.demo { ui::bars::demo::get().hidden } else { None };
                 let mut chrome = self.interface.bars(&ui::interface::Frame {
-                    classic: classic_bars,
                     mouselook: self.camera.mouselook(),
                     show_in_mouselook: self.settings.camera.show_interface_in_mouselook,
                     chat_active: self.chat_ui.in_use(),
@@ -20005,11 +19887,7 @@ impl App {
                 // AURORA_DEMO_BARS: the mockup's voice (connected; talking
                 // with `voice`) and chat island width, for this run only and
                 // with the islands (Firestorm's bars stay as they were)
-                let demo_bars = if self.demo && !classic_bars {
-                    ui::bars::demo::get()
-                } else {
-                    Default::default()
-                };
+                let demo_bars = if self.demo { ui::bars::demo::get() } else { Default::default() };
                 let mut demo_chat_width = demo_bars.chat_width;
                 // when the chat bar shows (#1009, #2696); also, for this run,
                 // with either bars, AURORA_DEMO_BARS=autohide and `window…`,
@@ -20044,7 +19922,7 @@ impl App {
                     input_devices: &self.options_ui.input_devices,
                     output_devices: &self.options_ui.output_devices,
                     devices_listing: self.options_ui.devices_listing,
-                    voice_dot: (!classic_bars).then(|| {
+                    voice_dot: Some({
                         if demo_bars.on {
                             (crate::voice::VoiceLight::Connected, String::new())
                         } else {
@@ -20070,11 +19948,7 @@ impl App {
                 // AURORA_DEMO_TOOLBAR=custom|side|labels|right: the mockup's
                 // side bar, for this run only
                 if self.demo && std::env::var_os("AURORA_DEMO_TOOLBAR").is_some() {
-                    let layout = if classic_bars {
-                        layout
-                    } else {
-                        self.dock_layout.of(layout, autohide_chat_bar)
-                    };
+                    let layout = self.dock_layout.of(layout, autohide_chat_bar);
                     let mut t = self.settings.toolbar.clone().unwrap_or_default();
                     ui::toolbar::demo_settings(&mut t, layout);
                     t.compose_top();
@@ -20083,11 +19957,7 @@ impl App {
                 // AURORA_DEMO_ITEM_BUTTONS: inventory items as buttons, on
                 // bars of the run's own
                 if self.demo && toolbar_items::demo() {
-                    let layout = if classic_bars {
-                        layout
-                    } else {
-                        self.dock_layout.of(layout, autohide_chat_bar)
-                    };
+                    let layout = self.dock_layout.of(layout, autohide_chat_bar);
                     let base = self.settings.toolbar.clone().unwrap_or_default();
                     if let Some(t) = toolbar_items::demo_toolbar(&ctx, &self.world.inventory, &base, layout) {
                         demo_toolbar = Some(t);
@@ -20124,11 +19994,7 @@ impl App {
                 if self.demo
                     && let Some(command) = demo_command
                 {
-                    let layout = if classic_bars {
-                        layout.clone()
-                    } else {
-                        self.dock_layout.of(layout, autohide_chat_bar).clone()
-                    };
+                    let layout = self.dock_layout.of(layout, autohide_chat_bar).clone();
                     let mut t = demo_toolbar
                         .take()
                         .unwrap_or_else(|| self.settings.toolbar.clone().unwrap_or_default());
@@ -20154,11 +20020,7 @@ impl App {
                     None => self.settings.toolbar.get_or_insert_default(),
                 };
                 // the dock leaves the Conversations button out of its default
-                let bar_layout = if classic_bars {
-                    layout
-                } else {
-                    self.dock_layout.of(layout, autohide_chat_bar)
-                };
+                let bar_layout = self.dock_layout.of(layout, autohide_chat_bar);
                 if !synthetic_toolbar {
                     toolbar_migrated |= toolbar_settings.compose_chat(bar_layout);
                     toolbar_migrated |= toolbar_settings.ensure_import_bar(bar_layout);
@@ -20185,43 +20047,12 @@ impl App {
                 // their own points, what they leave given back on the screen
                 ui::bar_scale::scope(&ctx, || {
                     ui::bars::chrome::prepare(ui, &p, &status, toolbar_settings, self.toolbar_ui.open);
-                    ui::bars::chrome::prepare_chat(
-                        &ctx,
-                        &self.chat_ui,
-                        if classic_bars {
-                            self.settings.chat_bar_width
-                        } else {
-                            self.settings.chat_island_width
-                        },
-                    );
+                    ui::bars::chrome::prepare_chat(&ctx, &self.chat_ui, self.settings.chat_island_width);
                 });
                 tb = crate::frame_profile::step("bars_prepare", tb);
-                if chrome.top && !toolbar_settings.composed {
-                    let (bar, audio_action) = ui::bar_scale::show(ui, egui::Id::unique("bars_scaled_top"), |ui| {
-                        ui::bars::top_bars(
-                            ui,
-                            &p,
-                            icons,
-                            layout,
-                            &mut self.panels,
-                            &status,
-                            &mut self.settings.audio,
-                            &mut self.audio_ui,
-                            media,
-                            &mut self.notif_ui,
-                            bell,
-                            &mut self.toolbar_ui,
-                            toolbar_settings,
-                        )
-                    });
-                    a.bar = bar;
-                    a.audio = Some(audio_action);
-                }
-                tb = crate::frame_profile::step("bars_top_classic", tb);
                 // the feed is polled while its button stands on a toolbar
                 // (LLFloaterGridStatus::checkGridStatusRSS, hasCommand)
                 self.grid_status_listed = toolbar_settings.placed("gridstatus", bar_layout);
-                self.toolbar_ui.islands = !classic_bars;
                 self.toolbar_ui.keybinds = self.toolbar_ui.shortcut_editing().then(|| self.settings.keybinds.clone());
                 // and the keys of the active gestures, by their items' names
                 self.toolbar_ui.gesture_keys = if self.toolbar_ui.shortcut_editing() {
@@ -20279,12 +20110,10 @@ impl App {
                             self.camera.mouselook(),
                             match demo_chat_width.as_mut() {
                                 Some(width) => width,
-                                None if classic_bars => &mut self.settings.chat_bar_width,
                                 None => &mut self.settings.chat_island_width,
                             },
                             &mut mic,
                             ao_active,
-                            !classic_bars,
                             Some(&mut self.emoji),
                             &favorites,
                         );
@@ -20294,7 +20123,7 @@ impl App {
                 tb = crate::frame_profile::step("bars_bottom", tb);
                 // what the bars leave: where the windows are laid out and
                 // snapped this frame (above the dock with the islands)
-                let mut area = ui::layout::bars_room(ui.available_rect_before_wrap(), bottom_top, classic_bars);
+                let mut area = ui::layout::bars_room(ui.available_rect_before_wrap(), bottom_top);
                 // the favourites' row under the islands keeps the windows under it
                 if let Some(row) = ui::bars::islands::favorites_row_bottom(ui.ctx()) {
                     area.min.y = area.min.y.max(row + ui::bars::islands::MARGIN);
@@ -20302,7 +20131,6 @@ impl App {
                 // the left and right toolbars, and the windows beside them
                 let sides = self.interface.sides(
                     &ui::interface::Frame {
-                        classic: classic_bars,
                         mouselook: self.camera.mouselook(),
                         show_in_mouselook: self.settings.camera.show_interface_in_mouselook,
                         chat_active: false,
@@ -20341,20 +20169,15 @@ impl App {
                             ui,
                             &p,
                             icons,
-                            bar_layout,
                             &mut self.toolbar_ui,
                             toolbar_settings,
                             &mut self.panels,
                             &mut mic,
                             &side_row,
-                            classic_bars,
                         )
                     });
                     if !matches!(top_action, BarAction::None) {
                         a.bar = top_action;
-                    }
-                    if classic_bars {
-                        area.min.y = area.min.y.max(ui.available_rect_before_wrap().top());
                     }
                 }
                 tb = crate::frame_profile::step("bars_top", tb);
@@ -20378,62 +20201,59 @@ impl App {
                         &mut mic,
                         &side_row,
                         ui::bar_scale::to_local(ui.ctx(), area),
-                        !classic_bars,
                         shown_sides,
                     );
                     (ui::bar_scale::to_screen(ui.ctx(), room), action)
                 });
                 area = room;
                 tb = crate::frame_profile::step("bars_side", tb);
-                if toolbar_settings.composed {
-                    let (bar, audio_action) = ui::bar_scale::show(ui, egui::Id::unique("bars_scaled_chrome"), |ui| {
-                        ui::bars::chrome::show(
-                            ui,
-                            &p,
-                            icons,
-                            &mut self.panels,
-                            &status,
-                            &mut self.settings.audio,
-                            &mut self.audio_ui,
-                            media,
-                            &mut self.notif_ui,
-                            bell,
-                            &mut self.toolbar_ui,
-                            toolbar_settings,
-                        )
-                    });
-                    if !matches!(bar, BarAction::None) {
-                        a.bar = bar;
-                    }
-                    if !matches!(audio_action, ui::audio::AudioAction::None) {
-                        a.audio = Some(audio_action);
-                    }
-                    tb = crate::frame_profile::step("bars_chrome", tb);
-                    let (out, resized) = ui::bar_scale::show(ui, egui::Id::unique("bars_scaled_chat"), |ui| {
-                        ui::bars::chrome::show_chat(
-                            ui,
-                            &p,
-                            icons,
-                            &mut self.panels,
-                            &mut self.chat_ui,
-                            &self.gesture_state.manager,
-                            Some(&mut self.emoji),
-                            &side_row,
-                            match demo_chat_width.as_mut() {
-                                Some(width) => width,
-                                None if classic_bars => &mut self.settings.chat_bar_width,
-                                None => &mut self.settings.chat_island_width,
-                            },
-                        )
-                    });
-                    if out.is_some() {
-                        chat = out;
-                    }
-                    chat_width_set |= resized;
-                    if let Some(bottom) = ui::bars::islands::favorites_row_bottom(ui.ctx()) {
-                        area.min.y = area.top().max(bottom + ui::bars::islands::MARGIN);
-                    }
+                let (bar, audio_action) = ui::bar_scale::show(ui, egui::Id::unique("bars_scaled_chrome"), |ui| {
+                    ui::bars::chrome::show(
+                        ui,
+                        &p,
+                        icons,
+                        &mut self.panels,
+                        &status,
+                        &mut self.settings.audio,
+                        &mut self.audio_ui,
+                        media,
+                        &mut self.notif_ui,
+                        bell,
+                        &mut self.toolbar_ui,
+                        toolbar_settings,
+                    )
+                });
+                if !matches!(bar, BarAction::None) {
+                    a.bar = bar;
                 }
+                if !matches!(audio_action, ui::audio::AudioAction::None) {
+                    a.audio = Some(audio_action);
+                }
+                tb = crate::frame_profile::step("bars_chrome", tb);
+                let (out, resized) = ui::bar_scale::show(ui, egui::Id::unique("bars_scaled_chat"), |ui| {
+                    ui::bars::chrome::show_chat(
+                        ui,
+                        &p,
+                        icons,
+                        &mut self.panels,
+                        &mut self.chat_ui,
+                        &self.gesture_state.manager,
+                        Some(&mut self.emoji),
+                        &side_row,
+                        match demo_chat_width.as_mut() {
+                            Some(width) => width,
+                            None => &mut self.settings.chat_island_width,
+                        },
+                    )
+                });
+                if out.is_some() {
+                    chat = out;
+                }
+                chat_width_set |= resized;
+                if let Some(bottom) = ui::bars::islands::favorites_row_bottom(ui.ctx()) {
+                    area.min.y = area.top().max(bottom + ui::bars::islands::MARGIN);
+                }
+
                 tb = crate::frame_profile::step("bars_chat", tb);
                 // the floating blocks, the quick import bar's included
                 let floating_action = ui::bar_scale::scope(&ctx, || {
@@ -20482,8 +20302,7 @@ impl App {
                     a.bar = menu_action;
                 }
                 // the conversations' thumbnails fill a bar's slot: the bars' scale
-                let conversations_top =
-                    chrome.top && (!toolbar_settings.composed || toolbar_settings.location("bar_conversations", bar_layout).is_some());
+                let conversations_top = chrome.top && (toolbar_settings.location("bar_conversations", bar_layout).is_some());
                 ui::bar_scale::scope(&ctx, || {
                     ui::chat::thumbnails::show(
                         ui,
@@ -20501,7 +20320,7 @@ impl App {
                 // the islands leave room between them, above and below: the
                 // windows move over the whole screen; the Legacy Viewer's
                 // bars are full width, the windows stay between them
-                ui::layout::set_move_area(ui.ctx(), if classic_bars { area } else { ui.ctx().content_rect() });
+                ui::layout::set_move_area(ui.ctx(), ui.ctx().content_rect());
                 ui::layout::frame(ui.ctx(), &p, self.settings.snap_windows);
                 self.toolbar_ui
                     .show(ui.ctx(), &p, bar_layout, toolbar_settings, self.settings.toolbar_selection.as_ref());
@@ -20731,34 +20550,17 @@ impl App {
                         },
                         self.settings.chat_console_max_lines,
                         self.settings.chat_timestamps_nearby,
-                        !classic_bars,
-                        // AURORA_DEMO_CHAT_LINES=legacy: the one-line look
-                        // for the session, nothing saved
-                        !(self.settings.classic_chat_lines || crate::demo::chat_lines_scenario() == Some(true)),
                         self.chat_ui.compact_automated,
                     );
                 }
-                // the hidden interface: how to bring it back (the islands), or
-                // Firestorm's question before hiding it (its bars)
+                // the hidden interface: how to bring it back
                 let now = ctx.input(|i| i.time);
-                if !classic_bars
-                    && !chrome.top
+                if !chrome.top
                     && let Some(left) = self.interface.hint_left(now)
                 {
                     let binding = self.settings.keybinds.get(crate::keybinds::Action::ToggleInterface)[0].clone();
                     ui::interface::hint(&ctx, &p, binding.as_ref());
                     ctx.request_repaint_after_secs(left as f32);
-                }
-                if self.interface.confirm {
-                    let keys = self.interface_keys();
-                    if let Some(hide) = ui::interface::confirm(&ctx, &p, &keys, &mut self.interface.confirm_again) {
-                        self.interface.confirm = false;
-                        if hide {
-                            self.settings.confirm_hide_interface = self.interface.confirm_again;
-                            self.settings.save();
-                            a.bar = BarAction::HideInterface;
-                        }
-                    }
                 }
                 // LLPanelStandStopFlying: Stand, Stop flying, Flycam above the
                 // bottom bar
@@ -20851,7 +20653,7 @@ impl App {
                     if demo_row {
                         self.chat_ui.recent_emojis.demo_hidden ^= true;
                     } else {
-                        let switch = self.settings.recent_emojis_switch();
+                        let switch = &mut self.settings.show_recent_emojis;
                         *switch = !*switch;
                         self.settings.save();
                     }
@@ -20859,9 +20661,8 @@ impl App {
                 self.chat_ui.recent_emojis.enabled = if demo_row {
                     !self.chat_ui.recent_emojis.demo_hidden
                 } else {
-                    *self.settings.recent_emojis_switch()
+                    self.settings.show_recent_emojis
                 };
-                self.chat_ui.recent_emojis.above = self.settings.chat_style != crate::settings::ChatStyle::Legacy;
                 // AURORA_DEMO_EMOJI_TOGGLE chooses for the run, nothing saved
                 self.chat_ui.recent_emojis.control = self.recent_emojis_control();
                 self.chat_ui.send_typing = self.settings.send_typing_state;
@@ -20954,9 +20755,7 @@ impl App {
                         self.chat_ui.nearby_count = self.chat_ui.nearby_count.max(3);
                         self.chat_ui.nearby_typing = vec![crate::demo::DEMO_NOVA];
                     }
-                    Some(crate::demo::Bubbles::Friend | crate::demo::Bubbles::Legacy) => {
-                        self.world.social.set_typing(crate::demo::DEMO_FRIEND, true)
-                    }
+                    Some(crate::demo::Bubbles::Friend) => self.world.social.set_typing(crate::demo::DEMO_FRIEND, true),
                     _ => {}
                 }
                 // AURORA_DEMO_FLASH: Tess writes now and then
@@ -21017,15 +20816,12 @@ impl App {
                             .answer_call_invite(crate::demo::DEMO_GROUP1, crate::world::calls::InviteAnswer::Decline);
                     }
                 }
-                // Conversations › Contacts in Aurora's look of People: its
+                // Conversations › Contacts: its
                 // friends tab
-                let people_aurora = !self.settings.classic_people && !(self.demo && crate::demo::people::legacy());
                 let friends_before = self.settings.friends_list.clone();
-                // its Groups pill is the Legacy look's Groups tab, kept in
-                // the settings
-                if people_aurora {
-                    self.contacts_people_ui.pane_groups = self.settings.contacts.tab == 1;
-                }
+                // its Groups pill is kept in the settings
+                self.contacts_people_ui.pane_groups = self.settings.contacts.tab == 1;
+
                 let pane_groups_before = self.contacts_people_ui.pane_groups;
                 let second_life = self.second_life();
                 let contacts_radar = ui::people::RadarData {
@@ -21037,7 +20833,7 @@ impl App {
                     now: self.radar_clock.elapsed().as_secs_f64(),
                     pics: &self.avatar_pics,
                 };
-                let friends = people_aurora.then_some(ui::people::FriendsPane {
+                let friends = Some(ui::people::FriendsPane {
                     st: &mut self.contacts_people_ui,
                     data: &contacts_radar,
                     settings: &mut self.settings.friends_list,
@@ -21072,7 +20868,7 @@ impl App {
                         images: &self.ui_images,
                     };
                     let workspace = self.chat_ui.demo_style.unwrap_or(self.chat_ui.style).workspace();
-                    let friends = (people_aurora && workspace).then_some(ui::people::FriendsPane {
+                    let friends = (workspace).then_some(ui::people::FriendsPane {
                         st: &mut self.contacts_people_ui,
                         data: &contacts_radar,
                         settings: &mut self.settings.friends_list,
@@ -21314,7 +21110,6 @@ impl App {
                         images: &self.ui_images,
                     },
                     &mut people_map,
-                    !self.settings.classic_people && !(self.demo && crate::demo::people::legacy()),
                 );
                 if self.settings.radar.alert_sounds != people_before.0.alert_sounds {
                     self.settings.audio.ui.set_radar_sounds(self.settings.radar.alert_sounds);
@@ -21354,10 +21149,6 @@ impl App {
                         ui::people::PeopleAction::GroupNotices(id, on) => self.world.groups.set_accept_notices(id, on),
                         ui::people::PeopleAction::ModifyRights { friend, rights, grant } => {
                             self.contacts_ui.ask_modify_rights(friend, rights, grant)
-                        }
-                        ui::people::PeopleAction::PickFriend => self.contacts_ui.pick_new_friend(),
-                        ui::people::PeopleAction::ConversationLog => {
-                            ui::widgets::toggle_floater(&ctx, ui::conversation_log::WINDOW, &mut self.panels.conversation_log)
                         }
                         ui::people::PeopleAction::Unblock(id, name) => self.world.unblock(id, &name, 0),
                         ui::people::PeopleAction::BlockByName(name) => {
@@ -21416,13 +21207,6 @@ impl App {
                         &self.inventory_hover_images.ready,
                         &self.avatar_pics,
                         &self.settings.script_editor,
-                        // the inventory scenarios were written for the Legacy window,
-                        // but for Aurora's own
-                        if self.demo && ui::inventory::aurora_demo_active() {
-                            false
-                        } else {
-                            self.settings.classic_inventory || (self.demo && ui::inventory::legacy_demo())
-                        },
                     )
                 );
                 for ia in inventory_actions {
@@ -21725,11 +21509,9 @@ impl App {
                 // but the scripted objects' windows in mouselook (#4363); in
                 // do not disturb only the script menus come out, in both
                 // styles (#491)
-                let aurora = self.notifications_aurora();
                 let dnd = self.world.status.dnd;
                 let full_frame = self.photo_full_frame();
                 let toasts_hidden = self.camera.mouselook() || full_frame;
-                self.world.notifications.aurora = aurora;
                 // #465: a friendship offer in the middle of the screen, before
                 // the toasts it replaces (AURORA_DEMO_FRIEND_PROMPT: on for the run)
                 let prompt_on = self.settings.friend_request_prompt || (self.demo && crate::demo::friend_prompt::mode().is_some());
@@ -21785,7 +21567,6 @@ impl App {
                 let presence_at = crate::demo::presence::position()
                     .filter(|_| self.demo)
                     .unwrap_or(self.settings.presence_position);
-                let classic_bars = self.bars_look().0;
                 // the center's width dragged by the user; AURORA_DEMO_NOTIF_WIDTH
                 // sets it for this run only, nothing saved
                 let demo_notif_width = self
@@ -21801,41 +21582,25 @@ impl App {
                     hidden: toasts_hidden,
                     scripts_in_view: self.camera.mouselook() && !full_frame,
                     message_seconds: f64::from(self.settings.im_toast_seconds),
-                    tip_seconds: f64::from(self.settings.tip_toast_seconds),
                     restart,
                     presence_at,
-                    classic_bars,
                     toast_gap: crate::settings::toast_gap(self.settings.toast_gap),
                 };
                 // the cards read the world for their links' names (#898): the
                 // lists leave it while they are drawn, then come back
                 let mut list = std::mem::take(&mut self.world.notifications);
                 let mut hist = std::mem::take(&mut self.world.notification_history);
-                let (mut answers, asks) = if aurora {
-                    ui::notification_center::show(
-                        &ctx,
-                        &p,
-                        &self.skin.icons,
-                        &self.world,
-                        &mut list,
-                        &mut hist,
-                        &mut self.notif_ui,
-                        &mut toast_env,
-                        dnd,
-                    )
-                } else {
-                    ui::notifications::show(
-                        &ctx,
-                        &p,
-                        &self.skin.icons,
-                        &self.world,
-                        &mut list,
-                        &mut hist,
-                        &mut self.notif_ui,
-                        &mut toast_env,
-                        dnd,
-                    )
-                };
+                let (mut answers, asks) = ui::notification_center::show(
+                    &ctx,
+                    &p,
+                    &self.skin.icons,
+                    &self.world,
+                    &mut list,
+                    &mut hist,
+                    &mut self.notif_ui,
+                    &mut toast_env,
+                    dnd,
+                );
                 self.world.notifications = list;
                 self.world.notification_history = hist;
                 // the grip moved the center's width: kept, and saved when released
@@ -21849,7 +21614,7 @@ impl App {
                 // the region restart over the toasts, under the open list
                 self.show_region_restart(&ctx, &p);
                 self.show_link_health(&ctx, &p);
-                self.order_region_restart(&ctx, aurora);
+                self.order_region_restart(&ctx);
                 for ask in asks {
                     self.on_notification_ask(&ctx, ask);
                 }
@@ -21935,8 +21700,7 @@ impl App {
                 let withdrawn = was_waiting && land_view == GateView::Closed;
                 if land_view == GateView::Refused || withdrawn {
                     self.panels.about_land = false;
-                    let classic = self.classic_land();
-                    self.land_ui.force_close(&mut self.world, classic);
+                    self.land_ui.force_close(&mut self.world);
                     // the parcel picked for a refused window (the ground menu's) must
                     // not stay selected: the next request would be judged on it.
                     // The Buy access question and the Buy Land window keep the one
@@ -21951,35 +21715,25 @@ impl App {
                 if land_view == GateView::Hidden {
                     self.land_ui.pass_while_hidden(&ctx, &p, &mut self.world);
                 }
-                // the layouts the bars' buttons expand, every frame
-                self.sync_layout_mirrors();
-                if land_view != GateView::Hidden {
-                    // the mini-map's image of the selection's region, for the header
-                    let land_map = open
-                        .then(|| self.world.land.sel.as_ref().map(|s| s.handle).or(self.world.main_region))
-                        .flatten()
-                        .and_then(|h| self.minimap_ui.region_image(&ctx, &self.world, &mut self.map_tiles, h));
-                    let classic_land = self.classic_land();
-                    if self.land_ui.show(
+                if land_view != GateView::Hidden
+                    && self.land_ui.show(
                         &ctx,
                         &p,
                         &mut self.world,
                         &self.ui_images,
                         &self.avatar_pics,
-                        land_map.as_ref(),
                         &mut self.settings.audio.saved_streams,
                         self.demo,
-                        classic_land,
                         &mut open,
-                    ) {
-                        self.settings.save();
-                    }
+                    )
+                {
+                    self.settings.save();
                 }
                 // a window closed from inside leaves its request; one that is waiting keeps it
                 self.panels.about_land = open || land_view == GateView::Hidden;
                 // Region / Estate: asked by About Land or the restart notice
                 if ui::region::take_open_request(&ctx) {
-                    let id = ui::region::window_id(self.classic_region());
+                    let id = ui::region::WINDOW;
                     ui::widgets::open_floater(&ctx, id, &mut self.panels.region_estate);
                 }
                 let region_view = self.region_gate.step(
@@ -22241,12 +21995,10 @@ impl App {
                     &mut self.world,
                     &mut self.chat_ui.wanted_names,
                     &web,
-                    self.settings.classic_profiles,
                     self.settings.profile_rights,
                 );
                 let mut shown = std::mem::take(&mut self.world.rlva.open_profiles);
-                self.profile_ui
-                    .open_residents(&ctx, &self.world, self.settings.classic_profiles, &mut shown);
+                self.profile_ui.open_residents(&ctx, &self.world, &mut shown);
                 self.world.rlva.open_profiles = shown;
                 self.toolbar_ui.picks_active = self.profile_ui.picks_shown(self.world.agent_id);
                 self.toolbar_ui.gaming_mode_active = self.gaming_mode.on;
@@ -22263,10 +22015,7 @@ impl App {
                     .map(|tool| self.build.lit(Some(tool))),
                     report_abuse: self.report_abuse.open,
                     marketplace_listings: self.listings_ui.open,
-                    teleport_history: self.panels.places
-                        && self
-                            .places_ui
-                            .history_shown(self.settings.classic_places || self.places_ui.demo_classic),
+                    teleport_history: self.panels.places && self.places_ui.history_shown(),
                 };
                 self.toolbar_ui.chat_bar_active = self.chat_ui.bar_shown();
                 self.toolbar_ui.friends_only_active = self.world.friends_only();
@@ -22292,16 +22041,6 @@ impl App {
                             self.inventory_ui.dialog = Some(ui::inventory::EditDialog::Share(items, vec![to]));
                             self.inventory_ui.share_in_session = None;
                         }
-                        // shown and in front, as the conversation's "Give an
-                        // inventory item…"; RLVa @share refuses it first
-                        // (LLAvatarActions::share)
-                        ui::profile::ProfileAction::Share(id) => {
-                            if self.world.rlva.allows("share", &id.to_string()) {
-                                ui::widgets::open_floater(&self.egui_ctx, "inventory", &mut self.panels.inventory);
-                                self.egui_ctx
-                                    .move_to_top(egui::LayerId::new(egui::Order::Middle, egui::Id::unique("inventory")));
-                            }
-                        }
                         ui::profile::ProfileAction::Save { target, data } => {
                             let cmd = self.world.save_profile(target, data);
                             self.send(cmd);
@@ -22317,8 +22056,7 @@ impl App {
                     }
                 }
                 // place profiles: standalone windows and "Places"
-                let classic_places = self.settings.classic_places || self.places_ui.demo_classic;
-                let favorites_order = if self.panels.places && !classic_places {
+                let favorites_order = if self.panels.places {
                     self.world.favorites.list(&self.world.inventory).to_vec()
                 } else {
                     Vec::new()
@@ -22332,32 +22070,17 @@ impl App {
                     wanted_images: &mut self.place_images,
                     want_groups: &mut self.place_groups,
                 };
-                let window_acts = self.place_ui.show(&ctx, &mut c, !self.settings.classic_places);
+                let window_acts = self.place_ui.show(&ctx, &mut c);
                 let mut open = self.panels.places;
-                // Aurora's look orders the favourites as the bar does
-                let places_env = (!classic_places).then(|| ui::places::aurora::Env {
+                // the favourites in the bar's order
+                let places_env = ui::places::aurora::Env {
                     sort: self.settings.places_sort,
                     favorites: &favorites_order,
-                });
-                let legacy_facts = std::cell::OnceCell::new();
-                let permission_facts = || {
-                    legacy_facts.get_or_init(|| ui::inventory::Facts::permissions_only(&self.world, self.appearance_ui.pending.is_some()))
                 };
-                let legacy_env = (open && classic_places).then_some(ui::places::legacy_inventory::Env {
-                    state: &self.inventory_ui,
-                    prefs: &self.settings.inventory,
-                    facts: &permission_facts,
-                });
                 self.places_ui.history_zone = self.places_ui.demo_zone.unwrap_or(self.settings.tp_history_zone);
-                let places_acts = self.places_ui.show(
-                    &ctx,
-                    &mut c,
-                    &mut open,
-                    self.settings.landmarks_by_date,
-                    self.settings.confirm_teleports,
-                    places_env.as_ref(),
-                    legacy_env.as_ref(),
-                );
+                let places_acts = self
+                    .places_ui
+                    .show(&ctx, &mut c, &mut open, self.settings.confirm_teleports, &places_env);
                 self.panels.places = open;
                 for pa in window_acts {
                     match pa {
@@ -22393,30 +22116,8 @@ impl App {
                             self.world.tp_history.purge();
                             self.world.tp_storage.clear();
                         }
-                        PlacesAction::SortByDate(on) => {
-                            self.settings.landmarks_by_date = on;
-                            self.settings.save();
-                        }
                         PlacesAction::StopConfirmingTeleports => self.stop_confirming_teleports(),
                         PlacesAction::Edit(change) => self.apply_inventory_action(ui::inventory::InvAction::Edit(change)),
-                        PlacesAction::CreateLegacyFolder(change) => self.edit_places_folder(change),
-                        PlacesAction::Notice(reason) => {
-                            self.places_ui.legacy_folder_notice(reason.clone());
-                            self.apply_inventory_action(ui::inventory::InvAction::Notice(reason));
-                        }
-                        PlacesAction::Inventory(request) => {
-                            let facts = ui::inventory::Facts::from_world(&self.world, self.appearance_ui.pending.is_some());
-                            for action in ui::places::legacy_inventory::execute(
-                                &ctx,
-                                &self.world.inventory,
-                                &mut self.inventory_ui,
-                                &self.settings.inventory,
-                                &facts,
-                                request,
-                            ) {
-                                self.apply_inventory_action(action);
-                            }
-                        }
                         PlacesAction::ExpectFavorite => self.world.favorites.expect_added(),
                         PlacesAction::MoveFavorite(item, rank) => self.world.favorites.rearrange(&self.world.inventory, item, rank),
                         PlacesAction::OpenWindow(source) => {
@@ -22469,28 +22170,20 @@ impl App {
                     anonymous: search_anonymous,
                 };
                 let mut open = self.panels.search;
-                let search_acts = self.search_ui.show(
-                    &ctx,
-                    &mut c,
-                    &self.avatar_pics,
-                    &mut self.settings.search,
-                    &search_web,
-                    self.settings.classic_search,
-                    &mut open,
-                );
+                let search_acts = self
+                    .search_ui
+                    .show(&ctx, &mut c, &self.avatar_pics, &mut self.settings.search, &search_web, &mut open);
                 // the profile of a group, whose name was clicked anywhere
                 // (LLGroupActions::show)
                 let group_env = ui::group_profile::Env {
                     avatar_pics: &self.avatar_pics,
-                    classic: self.settings.classic_profiles
-                        || (self.demo && (crate::demo::group::create_classic() || crate::demo::group::profile_classic())),
                     now: ctx.input(|i| i.time),
                     group_calls: self.settings.audio.voice_enabled,
                 };
                 let group_acts = self.group_profile_ui.show(&ctx, &mut c, &group_env);
                 self.panels.search = open;
                 self.apply_search_actions(&ctx, search_acts);
-                self.apply_group_actions(&ctx, group_acts);
+                self.apply_group_actions(group_acts);
                 let wanted = self.group_profile_ui.dialogs(&ctx, &p, &mut self.world, &self.ui_images);
                 self.place_images.extend(wanted);
                 if let Some(id) = ui::group_profile::take_open_request(&ctx) {
@@ -22547,7 +22240,6 @@ impl App {
                     &mut self.map_tiles,
                     &map_cam,
                     &mut self.settings.maps,
-                    self.settings.world_map_style,
                     &pictures,
                     &mut open,
                 );
@@ -22794,29 +22486,6 @@ fn forced_window_size() -> Option<(u32, u32)> {
         let v = std::env::var("AURORA_WINDOW_SIZE").ok()?;
         let (w, h) = v.split_once(',')?;
         Some((w.trim().parse::<u32>().ok()?.max(800), h.trim().parse::<u32>().ok()?.max(560)))
-    })
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum NameTagsEnv {
-    Classic,
-    Plate,
-    Alternate,
-}
-
-/// AURORA_NAME_TAGS=classic|plate|alt: the style of the avatar name tags of
-/// this run, whatever the setting (which is left alone). `alt` switches
-/// with each `perf summary` line, to measure both styles in one run.
-fn name_tags_env() -> Option<NameTagsEnv> {
-    static STYLE: std::sync::OnceLock<Option<NameTagsEnv>> = std::sync::OnceLock::new();
-    *STYLE.get_or_init(|| match std::env::var("AURORA_NAME_TAGS").ok()?.trim() {
-        "classic" => Some(NameTagsEnv::Classic),
-        "plate" => Some(NameTagsEnv::Plate),
-        "alt" => Some(NameTagsEnv::Alternate),
-        other => {
-            log::warn!("AURORA_NAME_TAGS: unknown style {other:?} (classic, plate or alt)");
-            None
-        }
     })
 }
 
@@ -23143,10 +22812,6 @@ impl ApplicationHandler for App {
                 }
                 if value == "inventory:recent-period" {
                     self.settings.inventory.recent_hours = 7 * 24;
-                }
-                // the tip toasts' duration with the Legacy toasts, its row on
-                if value.split(':').nth(1) == Some("tip-toast-legacy") {
-                    self.settings.notifications_style = crate::settings::NotificationsStyle::Legacy;
                 }
                 // the confirmation of a restore, for a backup of the demo's
                 // own profile
@@ -23643,14 +23308,13 @@ impl ApplicationHandler for App {
                 // Ctrl+A then Select
                 self.inventory_ui.show_original(&self.world.inventory, uuid::Uuid::from_u128(8103));
             }
-            // AURORA_DEMO_PEOPLE=rows|crowd|sheet|legacy: Near you with the
+            // AURORA_DEMO_PEOPLE=rows|crowd|sheet: Near you with the
             // residents of the People mock-up, alone on screen
             if crate::demo::people::mode().is_some() {
                 for ev in crate::demo::people::events() {
                     self.world.apply(ev);
                 }
-                // the density is the list's own toggle; the look is forced
-                // for the run only (`demo::people::legacy`), not saved
+                // the density is the list's own toggle
                 self.settings.radar.compact = crate::demo::people::compact();
                 if let Ok(filter) = std::env::var("AURORA_DEMO_PEOPLE_FILTER") {
                     self.people_ui.filter = filter;
@@ -23680,7 +23344,6 @@ impl ApplicationHandler for App {
                     self.people_ui.select(vec![crate::demo::people::NOVA]);
                     if crate::demo::people::visuals() {
                         self.contacts_ui.configure_set(aurora_i18n::tr!("demo-family"));
-                        self.settings.classic_name_tags = std::env::var("AURORA_DEMO_PEOPLE").is_ok_and(|v| v == "visuals-legacy");
                     }
                     use crate::demo::people::SetsScene;
                     match crate::demo::people::sets_scene() {
@@ -23729,7 +23392,7 @@ impl ApplicationHandler for App {
             // AURORA_DEMO_RADAR_MARKS=1|legacy: the crowd's first residents
             // marked, People › Near you with its mini-map, and the mini-map
             // window (legacy: People's radar table, for the run only)
-            if ui::avatar_marks::demo_mode().is_some() {
+            if ui::avatar_marks::demo_runs() {
                 let crowd: Vec<uuid::Uuid> = (0..crate::demo::crowd_count().unwrap_or(0))
                     .map(crate::demo::crowd_avatar)
                     .collect();
@@ -23745,7 +23408,7 @@ impl ApplicationHandler for App {
             // AURORA_DEMO_CHAT_LINES: the lines above the chat bar, the
             // Conversations window closed (it hides them while it shows the
             // local chat)
-            if crate::demo::chat_lines_scenario().is_some() {
+            if crate::demo::chat_lines_scenario() {
                 self.panels.chat = false;
                 if let Some(lines) = crate::demo::chat_lines_limit() {
                     self.settings.chat_console_max_lines = lines;
@@ -23780,7 +23443,6 @@ impl ApplicationHandler for App {
             // AURORA_DEMO_PLACES=favorites|landmarks|history: "Places" on a tab
             // (after the tab, ":wide": Aurora's window widened to its rail and
             // preview; ":open": its first place selected; both: ":wide,open";
-            // ":classic": the Legacy Viewer's tabs for this run, not saved;
             // ":narrow": the window 260 points wide, its least width at
             // text size 1; ":utc" / ":local": the history in that zone)
             let demo_places = std::env::var("AURORA_DEMO_PLACES").unwrap_or_default();
@@ -23796,7 +23458,6 @@ impl ApplicationHandler for App {
                     ui::widgets::size_floater(&self.egui_ctx, "places", egui::vec2(260.0, 588.0));
                 }
                 self.places_ui.aurora.demo_open = demo_how.split(',').any(|w| w == "open");
-                self.places_ui.demo_classic = demo_how.split(',').any(|w| w == "classic");
                 self.places_ui.demo_import_menu = demo_tab == "history" && demo_how.split(',').any(|w| w == "import-menu");
                 self.places_ui.demo_zone = demo_how.split(',').find_map(|w| match w {
                     "utc" => Some(crate::settings::HistoryZone::Utc),
@@ -23827,8 +23488,7 @@ impl ApplicationHandler for App {
             }
             // AURORA_DEMO_DESTINATIONS=<page>|sl: the Destination Guide on
             // that page (sl: the Second Life guide's address), open at start;
-            // compact|wide|empty: Aurora's window on the made-up guide,
-            // legacy: the Legacy style for this run
+            // compact|wide|empty: the window on the made-up guide
             if self.destination_guide().is_some() {
                 use crate::demo::destinations::Mode;
                 self.panels.destinations = true;
@@ -23864,14 +23524,13 @@ impl ApplicationHandler for App {
             }
             // AURORA_DEMO_SEARCH=<tab>[:text]: "Search" on a tab (or on
             // Aurora's "all" chip), its search done ("page" in the text: a
-            // full page, "xyz": nothing; for land in the Legacy look the
-            // text is the price limit, 0 by default)
+            // full page, "xyz": nothing)
             if let Ok(v) = std::env::var("AURORA_DEMO_SEARCH") {
                 let (name, text) = v.split_once(':').unwrap_or((v.as_str(), "aurora"));
                 // land without a text keeps the default price field ("0")
                 let typed = !name.trim().eq_ignore_ascii_case("land") || v.contains(':');
                 let tab = crate::world::search::Tab::from_name(name);
-                let all = name.trim().eq_ignore_ascii_case("all") && !self.settings.classic_search;
+                let all = name.trim().eq_ignore_ascii_case("all");
                 if tab.is_some() || all {
                     match tab {
                         Some(tab) => self.search_ui.open_tab(tab),
@@ -23882,13 +23541,7 @@ impl ApplicationHandler for App {
                     }
                     self.panels.search = true;
                     self.panels.perf = false;
-                    let requests = if self.settings.classic_search {
-                        tab.and_then(|t| self.search_ui.request(t, &self.settings.search))
-                            .into_iter()
-                            .collect()
-                    } else {
-                        self.search_ui.aurora_requests(&self.settings.search)
-                    };
+                    let requests = self.search_ui.aurora_requests(&self.settings.search);
                     let access = self.world.agent_access();
                     for request in requests {
                         self.world.search.find(request, access, Instant::now());
@@ -23903,9 +23556,6 @@ impl ApplicationHandler for App {
             // a profile window
             if let Ok(v) = std::env::var("AURORA_DEMO_PROFILE") {
                 let (who, option) = v.split_once(':').unwrap_or((v.as_str(), "0"));
-                if option.split(':').any(|part| part == "classic") {
-                    self.settings.classic_profiles = true;
-                }
                 let id = match who {
                     "self" => crate::demo::DEMO_AGENT,
                     "nova" => crate::demo::DEMO_NOVA,
@@ -23930,11 +23580,6 @@ impl ApplicationHandler for App {
                 if let Some(d) = scenario.estate_wide.clone() {
                     self.region_ui.demo_estate_wide(d);
                 }
-                if scenario.classic {
-                    let people = scenario.page == ui::region::Page::People;
-                    self.region_ui
-                        .demo_classic(ui::region::ClassicTab::of_section(scenario.manage.section, people));
-                }
                 if scenario.compact {
                     let pos = egui::pos2(560.0, 80.0);
                     ui::widgets::place_floater(&self.egui_ctx, ui::region::WINDOW, pos, egui::vec2(480.0, 720.0));
@@ -23946,7 +23591,7 @@ impl ApplicationHandler for App {
                 self.panels.region_estate = true;
                 self.panels.perf = false;
             }
-            // AURORA_DEMO_LAND=<tab>[:role][:classic]: About Land on that tab
+            // AURORA_DEMO_LAND=<tab>[:role]: About Land on that tab
             if let Some(scenario) = crate::demo::land::scenario() {
                 self.land_ui.set_tab(&scenario.tab);
                 self.land_ui.demo_view_as(scenario.view_as.as_deref());
@@ -24060,7 +23705,7 @@ impl ApplicationHandler for App {
                 }
                 if let Ok(filter) = std::env::var("AURORA_DEMO_CONTACTS_FILTER") {
                     self.contacts_ui.filter_groups(&filter);
-                    // the same in Aurora's look of People, under its Groups pill
+                    // the same under the Groups pill of People
                     if self.settings.contacts.tab == 1 {
                         self.contacts_people_ui.filter = filter;
                     }
@@ -24098,11 +23743,7 @@ impl ApplicationHandler for App {
                     Ok("window") => Some(crate::link_preview::Player::Window),
                     _ => None,
                 };
-                self.chat_ui.demo_style = Some(if view == crate::demo::Bubbles::Legacy {
-                    crate::settings::ChatStyle::Legacy
-                } else {
-                    crate::settings::ChatStyle::Bubbles
-                });
+                self.chat_ui.demo_style = Some(crate::settings::ChatStyle::Bubbles);
                 // =aurora[:…]: the workspace, at the scene's width
                 let mut size = egui::vec2(700.0, 560.0);
                 if let Some(scene) = crate::demo::aurora_scenario() {
@@ -24284,8 +23925,6 @@ impl ApplicationHandler for App {
                             .demo_globe(&self.egui_ctx, &mut self.map_tiles, word == "globe-terminator", zoom);
                     } else if word == "friend" {
                         self.world.map.track_avatar(crate::demo::DEMO_FRIEND, "Nova ♪");
-                    } else if word == "legacy" {
-                        self.worldmap_ui.demo_style = Some(crate::settings::WorldMapStyle::Legacy);
                     } else if let Some(scale) = word.strip_prefix("scale:").and_then(|s| s.parse::<f32>().ok()) {
                         // the map's zoom for this launch, the setting untouched
                         self.worldmap_ui.demo_scale = Some(scale);
@@ -24363,26 +24002,17 @@ impl ApplicationHandler for App {
                     ui::widgets::place_floater(&self.egui_ctx, "conversations", egui::pos2(480.0, 420.0), egui::vec2(600.0, 320.0));
                 }
                 // the card alone: the list stays closed where no answer is shown
-                if matches!(
-                    scene,
-                    LureScene::OfferCard | LureScene::RequestCard | LureScene::Legacy | LureScene::Exceeded
-                ) {
+                if matches!(scene, LureScene::OfferCard | LureScene::RequestCard | LureScene::Exceeded) {
                     self.notif_ui.open = false;
-                }
-                if scene == LureScene::Legacy {
-                    self.chat_ui.demo_style = Some(crate::settings::ChatStyle::Legacy);
                 }
             }
             // AURORA_DEMO_INVENTORY=offer-card…: the giver's conversation in
             // sight, the card alone
-            if let Some(scene) = crate::demo::offer_card_scene() {
+            if crate::demo::offer_card_scene().is_some() {
                 self.panels.perf = false;
                 self.panels.chat = true;
                 self.chat_ui.open(crate::demo::DEMO_GIVER);
                 ui::widgets::place_floater(&self.egui_ctx, "conversations", egui::pos2(480.0, 420.0), egui::vec2(600.0, 320.0));
-                if scene.legacy {
-                    self.chat_ui.demo_style = Some(crate::settings::ChatStyle::Legacy);
-                }
             }
             // AURORA_DEMO_TALK=1: microphone on (voice dot of our avatar)
             if std::env::var_os("AURORA_DEMO_TALK").is_some() {
@@ -24827,9 +24457,6 @@ impl ApplicationHandler for App {
                 } else {
                     chatlog::PEER
                 });
-                if chatlog::find_flag("legacy") {
-                    self.chat_ui.demo_style = Some(crate::settings::ChatStyle::Legacy);
-                }
                 if chatlog::find_flag("narrow") {
                     ui::widgets::place_floater(&self.egui_ctx, "conversations", egui::pos2(8.0, 44.0), egui::vec2(480.0, 560.0));
                 }
@@ -25431,7 +25058,6 @@ impl ApplicationHandler for App {
                         self.inventory_ui.tab = 2;
                         self.inventory_ui
                             .demo_age_filter(ui::inventory::view::Age::Newer, 250 * 24, aurora_i18n::tr!("app-item"));
-                        // the classic layout shows the filter in the Filters floater
                         self.inventory_ui.filters_open = view == "recent-date-cleared";
                         self.panels.camera_controls = false;
                     }
@@ -25646,11 +25272,7 @@ impl ApplicationHandler for App {
                         }
                         self.inventory_ui.selection.extend(items.iter().copied());
                         if view == "delete" {
-                            self.inventory_ui.dialog = Some(ui::inventory::EditDialog::Delete {
-                                ids: items,
-                                purge: false,
-                                from_places: false,
-                            });
+                            self.inventory_ui.dialog = Some(ui::inventory::EditDialog::Delete { ids: items, purge: false });
                         } else {
                             self.inventory_ui.demo_menu = Some(id);
                         }
@@ -25924,7 +25546,7 @@ impl ApplicationHandler for App {
                 }
                 // closed with AURORA_DEMO_CHAT_LINES, whose lines show above
                 // the chat bar with the Conversations window closed
-                self.panels.chat = crate::demo::chat_lines_scenario().is_none();
+                self.panels.chat = !crate::demo::chat_lines_scenario();
                 self.panels.people = false;
                 self.panels.inventory = false;
                 self.panels.minimap = false;

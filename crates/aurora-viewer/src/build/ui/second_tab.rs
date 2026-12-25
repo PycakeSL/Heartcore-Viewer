@@ -73,11 +73,7 @@ pub(super) fn update(tool: &mut BuildTool, s: &BuildSettings, width: f32) {
     st.shown = None;
     st.width = width;
     let was = st.last_width.replace(width).unwrap_or(0.0);
-    if s.legacy_window {
-        st.tab = None;
-        st.pending = None;
-        return;
-    }
+
     if st.tab.is_some_and(|tab| tab == active || !sections.contains(&tab)) {
         st.tab = None;
     }
@@ -128,11 +124,11 @@ fn ask(st: &mut State, width: f32) {
 }
 
 /// The second section to draw this frame.
-pub(super) fn shown(tool: &BuildTool, s: &BuildSettings) -> Option<usize> {
+pub(super) fn shown(tool: &BuildTool) -> Option<usize> {
     tool.ui
         .second
         .tab
-        .filter(|tab| !s.legacy_window && tool.main_tool() == Some(Tool::Edit) && *tab != tool.tab)
+        .filter(|tab| tool.main_tool() == Some(Tool::Edit) && *tab != tool.tab)
 }
 
 /// A click on the button of section `tab`, Shift held or not.
@@ -203,7 +199,7 @@ mod tests {
         click(&mut tool, 3, true);
         frame(&mut tool, &s, &mut width);
         assert_eq!((tool.tab, tool.ui.second.tab, width), (6, Some(3), 700.0));
-        assert_eq!(shown(&tool, &s), Some(3));
+        assert_eq!(shown(&tool), Some(3));
         frame(&mut tool, &s, &mut width);
         assert_eq!(tool.ui.second.tab, Some(3), "the width in place keeps it");
         // a click replaces the left one; on the second's button they swap
@@ -271,24 +267,5 @@ mod tests {
         frame(&mut tool, &s, &mut width);
         frame(&mut tool, &s, &mut width);
         assert_eq!((tool.ui.second.tab, width), (None, 900.0));
-    }
-
-    #[test]
-    fn the_legacy_style_or_a_detached_section_show_no_second() {
-        let (mut tool, mut s) = tool();
-        let mut width = 350.0;
-        frame(&mut tool, &s, &mut width);
-        click(&mut tool, 3, true);
-        frame(&mut tool, &s, &mut width);
-        // another tool is in its own window: the main window keeps both
-        tool.open_build(Tool::Create);
-        assert_eq!(shown(&tool, &s), Some(3));
-        tool.main_open = false;
-        assert_eq!(shown(&tool, &s), None);
-        tool.open_build(Tool::Edit);
-        assert_eq!(shown(&tool, &s), Some(3));
-        s.legacy_window = true;
-        frame(&mut tool, &s, &mut width);
-        assert_eq!(tool.ui.second.tab, None);
     }
 }

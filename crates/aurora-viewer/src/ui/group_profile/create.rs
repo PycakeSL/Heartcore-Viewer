@@ -31,16 +31,15 @@
 //! (Firestorm's CreateGroupCost notification, which its code no longer
 //! raises: its button carries the fee); the request is sent once, the
 //! button greyed until the reply (Firestorm sends it again at each click);
-//! the Aurora look adds "Show in search" (Firestorm always sends it on).
+//! this window adds "Show in search" (Firestorm always sends it on).
 //!
-//! Two looks, as the profile: the Aurora one is the profile's header (the
+//! It is the profile's header (the
 //! banner, the insignia, the name being typed, the badges) over the cards of
-//! Administration › Group identity and a fee card; the classic one is
-//! Firestorm's creation panel.
+//! Administration › Group identity and a fee card.
 
+use super::GroupAction;
 use super::administration::{self, IdentityFields, Rating};
 use super::view;
-use super::{Env, GroupAction};
 use crate::theme::Palette;
 use crate::ui::place_details::Ctx;
 use crate::ui::texture_picker::TexturePicker;
@@ -334,7 +333,7 @@ impl GroupCreateUi {
         self.sending = true;
     }
 
-    pub fn show(&mut self, ctx: &egui::Context, c: &mut Ctx, env: &Env) -> Vec<GroupAction> {
+    pub fn show(&mut self, ctx: &egui::Context, c: &mut Ctx) -> Vec<GroupAction> {
         let mut actions = Vec::new();
         if self.demo.is_some() {
             self.start_demo(c.world, &mut actions);
@@ -345,27 +344,16 @@ impl GroupCreateUi {
             }
             let screen = ctx.content_rect();
             let mut open = self.open;
-            if env.classic {
-                let size = Vec2::new(330.0, 640.0);
-                let mut floater = Floater::new(
-                    WINDOW,
-                    aurora_i18n::tr!("ui-group-create-classic-title"),
-                    screen.center() - size * 0.5 + Vec2::new(40.0, 10.0),
-                    size,
-                );
-                floater.min_size = Vec2::new(300.0, 420.0);
-                floater.show(ctx, c.p, &mut open, |ui| self.classic(ui, c, &mut actions));
-            } else {
-                let size = Vec2::new(820.0, 720.0);
-                let mut floater = Floater::new(
-                    WINDOW,
-                    aurora_i18n::tr!("ui-group-create-title"),
-                    screen.center() - size * 0.5,
-                    size,
-                );
-                floater.min_size = Vec2::new(560.0, 460.0);
-                floater.show(ctx, c.p, &mut open, |ui| self.aurora(ui, c, &mut actions));
-            }
+            let size = Vec2::new(820.0, 720.0);
+            let mut floater = Floater::new(
+                WINDOW,
+                aurora_i18n::tr!("ui-group-create-title"),
+                screen.center() - size * 0.5,
+                size,
+            );
+            floater.min_size = Vec2::new(560.0, 460.0);
+            floater.show(ctx, c.p, &mut open, |ui| self.aurora(ui, c, &mut actions));
+
             self.open = open;
         }
         self.dialog(ctx, c.p, c.world, &mut actions);
@@ -640,146 +628,6 @@ impl GroupCreateUi {
         );
     }
 
-    // ----------------------------------------------------------- classic look
-
-    /// panel_group_creation_sidetray.xml.
-    fn classic(&mut self, ui: &mut egui::Ui, c: &mut Ctx, actions: &mut Vec<GroupAction>) {
-        let p = c.p;
-        let enabled = !self.sending;
-        ui.horizontal(|ui| {
-            ui.label(
-                egui::RichText::new(aurora_i18n::tr!("ui-group-create-classic-name"))
-                    .size(12.5)
-                    .color(p.ink),
-            );
-            let w = ui.available_width();
-            self.name_edit(ui, None, w);
-        });
-        ui.add_space(4.0);
-        crate::ui::scroll_area::ScrollArea::vertical()
-            .id_salt("group_create_classic")
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                ui.horizontal_top(|ui| {
-                    let insignia = self.draft.info.insignia;
-                    if !insignia.is_nil() {
-                        c.wanted_images.insert(insignia);
-                    }
-                    let pic = widgets::picture(
-                        ui,
-                        p,
-                        (!insignia.is_nil()).then(|| c.images.get(&insignia)).flatten(),
-                        Vec2::new(100.0, 110.0),
-                        "users-group",
-                        "",
-                    )
-                    .on_hover_text(aurora_i18n::tr!("ui-group-create-insignia-tip"));
-                    if pic.clicked() && enabled {
-                        self.pick_insignia();
-                    }
-                    self.texture.drop_target(ui, pic.rect, false, enabled);
-                    ui.add_enabled_ui(enabled, |ui| {
-                        crate::ui::widgets::text_edit(
-                            ui,
-                            egui::TextEdit::multiline(&mut self.draft.info.charter)
-                                .hint_text(aurora_i18n::tr!("ui-group-create-charter-hint"))
-                                .desired_rows(6)
-                                .desired_width(f32::INFINITY),
-                        );
-                    });
-                    clip_bytes(&mut self.draft.info.charter, CHARTER_BYTES);
-                });
-                ui.add_space(6.0);
-                ui.add_enabled_ui(enabled, |ui| {
-                    widgets::checkbox(
-                        ui,
-                        p,
-                        &mut self.draft.info.open_enrollment,
-                        aurora_i18n::tr!("ui-group-create-anyone-can-join"),
-                    )
-                    .on_hover_text(aurora_i18n::tr!("ui-group-create-anyone-can-join-tip"));
-                    let mut paid = self.draft.info.membership_fee > 0;
-                    if widgets::checkbox(ui, p, &mut paid, aurora_i18n::tr!("ui-group-create-cost-to-join"))
-                        .on_hover_text(aurora_i18n::tr!("ui-group-create-cost-to-join-tip"))
-                        .changed()
-                    {
-                        self.draft.info.membership_fee = i32::from(paid);
-                    }
-                    ui.horizontal(|ui| {
-                        ui.add_space(20.0);
-                        ui.label(egui::RichText::new(aurora_i18n::currency()).size(12.5).color(p.muted));
-                        ui.add_enabled(paid, egui::DragValue::new(&mut self.draft.info.membership_fee).range(0..=FEE_MAX));
-                    });
-                    let selected = match self.draft.rating {
-                        None => aurora_i18n::tr!("ui-group-create-select-rating"),
-                        Some(true) => aurora_i18n::tr!("ui-group-profile-moderate-content"),
-                        Some(false) => aurora_i18n::tr!("ui-group-profile-general-content"),
-                    };
-                    egui::ComboBox::from_id_salt("group_create_rating")
-                        .selected_text(selected)
-                        .width(200.0)
-                        .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut self.draft.rating, None, aurora_i18n::tr!("ui-group-create-select-rating"));
-                            ui.selectable_value(
-                                &mut self.draft.rating,
-                                Some(true),
-                                aurora_i18n::tr!("ui-group-profile-moderate-content"),
-                            );
-                            ui.selectable_value(
-                                &mut self.draft.rating,
-                                Some(false),
-                                aurora_i18n::tr!("ui-group-profile-general-content"),
-                            );
-                        })
-                        .response
-                        .on_hover_text(aurora_i18n::tr!("ui-group-create-rating-tip"));
-                });
-                ui.add_space(8.0);
-                ui.label(
-                    egui::RichText::new(aurora_i18n::tr!("ui-group-create-fee-info"))
-                        .size(11.5)
-                        .color(p.muted),
-                );
-                if ui
-                    .add(
-                        egui::Label::new(
-                            egui::RichText::new(aurora_i18n::tr!("ui-group-create-more-info"))
-                                .size(11.5)
-                                .color(p.violet_light),
-                        )
-                        .sense(Sense::click()),
-                    )
-                    .on_hover_cursor(egui::CursorIcon::PointingHand)
-                    .clicked()
-                {
-                    ui.ctx().open_url(egui::OpenUrl::new_tab(MEMBERSHIP_URL));
-                }
-                ui.add_space(4.0);
-                levels_list(ui, p, c.world, true);
-                ui.add_space(10.0);
-                ui.horizontal(|ui| {
-                    let label = Self::create_label(c.world);
-                    if widgets::action_button_if(ui, p, "", &label, ActionKind::Flat, Vec2::new(0.0, 24.0), enabled)
-                        .on_hover_text(aurora_i18n::tr!("ui-group-create-create-tip"))
-                        .clicked()
-                    {
-                        self.press(c.world, actions);
-                    }
-                    if widgets::action_button(ui, p, "", aurora_i18n::tr!("common-cancel"), ActionKind::Flat, Vec2::new(0.0, 24.0))
-                        .clicked()
-                    {
-                        self.open = false;
-                    }
-                });
-                ui.add_space(6.0);
-                ui.label(
-                    egui::RichText::new(aurora_i18n::tr!("ui-group-create-classic-note"))
-                        .size(11.5)
-                        .color(p.muted),
-                );
-            });
-    }
-
     // ---------------------------------------------------------------- dialogs
 
     fn dialog(&mut self, ctx: &egui::Context, p: &Palette, world: &World, actions: &mut Vec<GroupAction>) {
@@ -880,7 +728,7 @@ impl GroupCreateUi {
 }
 
 /// The fees by membership, ours marked (the creation panel's list).
-fn levels_list(ui: &mut egui::Ui, p: &Palette, world: &World, classic: bool) {
+fn levels_list(ui: &mut egui::Ui, p: &Palette, world: &World) {
     let levels = world.login.as_ref().map(|l| levels_of(&l.raw)).unwrap_or_default();
     if levels.is_empty() {
         let text = aurora_i18n::tr!("ui-group-create-fee-line", cost = aurora_i18n::integer(i64::from(fee(world))));
@@ -894,12 +742,7 @@ fn levels_list(ui: &mut egui::Ui, p: &Palette, world: &World, classic: bool) {
             if l.current {
                 name = format!("{name} {}", aurora_i18n::tr!("ui-group-create-your-membership"));
             }
-            // Firestorm's current row in yellow (DrYellow), Aurora's in the accent
-            let ink = match (l.current, classic) {
-                (true, true) => p.amber,
-                (true, false) => p.ink,
-                _ => p.muted,
-            };
+            let ink = if l.current { p.ink } else { p.muted };
             let text = egui::RichText::new(name).size(12.5).color(ink);
             ui.label(if l.current { text.strong() } else { text });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -925,7 +768,7 @@ fn fees_card(ui: &mut egui::Ui, c: &mut Ctx) {
         Some(aurora_i18n::tr!("ui-group-create-more-info")),
         |ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
-            levels_list(ui, p, c.world, false);
+            levels_list(ui, p, c.world);
             if let Some(balance) = c.world.balance {
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {

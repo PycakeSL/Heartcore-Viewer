@@ -3,7 +3,6 @@
 
 pub mod accessibility;
 pub mod appearance;
-pub mod aurora;
 pub mod avatars;
 pub mod build;
 pub mod camera;
@@ -31,11 +30,6 @@ use super::cx::Cx;
 /// The tabs of a page.
 pub fn tabs(page: Page) -> Vec<&'static str> {
     match page {
-        Page::Aurora => vec![
-            aurora_i18n::tr!("common-windows"),
-            aurora_i18n::tr!("ui-options-tab-world-and-interface"),
-            aurora_i18n::tr!("common-behavior"),
-        ],
         Page::Graphics => vec![
             aurora_i18n::tr!("ui-options-quality"),
             aurora_i18n::tr!("common-light"),
@@ -99,7 +93,6 @@ pub fn tabs(page: Page) -> Vec<&'static str> {
 /// The rows of one tab of a page.
 pub fn draw(cx: &mut Cx, page: Page, tab: usize) {
     match page {
-        Page::Aurora => aurora::page(cx, tab),
         Page::Graphics => graphics::page(cx, tab),
         Page::Camera => camera::page(cx, tab),
         Page::Avatars => avatars::page(cx, tab),

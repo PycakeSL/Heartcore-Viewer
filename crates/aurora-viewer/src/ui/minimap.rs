@@ -2679,7 +2679,7 @@ mod dot_tests {
     fn the_ring_of_a_voice_rises_with_it_and_fades_when_it_stops() {
         let (speaker, listener) = (Uuid::from_u128(7), Uuid::from_u128(8));
         let mut map = MiniMap::default();
-        let loud = super::super::voice_tag::LEVEL_MAX;
+        let loud = super::super::nameplate::LEVEL_MAX;
         let levels = |speaking: bool| HashMap::from([(speaker, (loud, speaking)), (listener, (0.0, false))]);
         // someone in the channel who says nothing has no ring
         map.hear(&levels(false), 0.0);

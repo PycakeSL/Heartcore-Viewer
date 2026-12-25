@@ -25,9 +25,9 @@
 //!   when the balance covers it and the payee is not ourselves (FIRE-24208);
 //! - give_money: the Buy L$ window when the balance falls short.
 //!
-//! The Aurora look (the human's choice of the mockup, variant A) keeps the
-//! window open until the server answers and says what was sent; Firestorm's
-//! (`Settings::classic_pay_window`) closes at once, as floater_pay.xml does.
+//! The window (the human's choice of the mockup, variant A) stays open until
+//! the server answers and says what was sent, where floater_pay.xml closes
+//! at once.
 
 use super::widgets::{self, ActionKind, DialogButton, Floater, Modal};
 use crate::interaction::{Action, Interactions};
@@ -68,8 +68,6 @@ fn window_width(ctx: &egui::Context, body: f32) -> f32 {
 /// How the windows pay, from the Preferences.
 #[derive(Clone, Copy, Debug)]
 pub struct Rules {
-    /// The Legacy look (`Settings::classic_pay_window`).
-    pub classic: bool,
     /// FSConfirmPayments and FSPaymentConfirmationThreshold.
     pub confirm: bool,
     pub threshold: i32,
@@ -127,9 +125,6 @@ pub struct PayUi {
     /// of the app while the Aurora look draws it.
     pub wanted_pics: HashSet<Uuid>,
     pub wanted_images: HashSet<Uuid>,
-    /// AURORA_DEMO_PAY=classic: the Legacy look for this run, whatever
-    /// `Settings::classic_pay_window` says.
-    pub demo_classic: bool,
 }
 
 /// Textures by id: the profile pictures by avatar, the UI images by asset
@@ -286,18 +281,14 @@ impl PayUi {
         }
     }
 
-    /// The window of the look chosen; `rules.classic`: floater_pay.xml.
+    /// The window (floater_pay.xml in the Legacy Viewer).
     pub fn show(&mut self, ctx: &egui::Context, p: &Palette, world: &World, pics: Pictures, rules: Rules) -> Vec<PayAction> {
         let mut actions = Vec::new();
         if self.payee.is_some() {
             if std::mem::take(&mut self.raise) {
-                widgets::expand_floater(ctx, if rules.classic { "pay_classic" } else { "pay" });
+                widgets::expand_floater(ctx, "pay");
             }
-            if rules.classic {
-                self.show_classic(ctx, p, world, rules.confirm, rules.threshold, &mut actions);
-            } else {
-                self.show_aurora(ctx, p, world, pics, rules, &mut actions);
-            }
+            self.show_aurora(ctx, p, world, pics, rules, &mut actions);
         }
         actions
     }
@@ -547,145 +538,6 @@ impl PayUi {
             self.give(amount, world, actions);
         }
         if !open || close || ctx.input(|i| i.key_pressed(egui::Key::Escape)) && ctx.memory(|m| m.focused().is_none()) {
-            self.payee = None;
-        }
-    }
-
-    /// floater_pay.xml: the payee, the 2 × 2 quick amounts that pay at once,
-    /// the free amount, the message, Pay and Cancel; closed on giving.
-    fn show_classic(
-        &mut self,
-        ctx: &egui::Context,
-        p: &Palette,
-        world: &World,
-        confirm: bool,
-        threshold: i32,
-        actions: &mut Vec<PayAction>,
-    ) {
-        let Some(payee) = self.payee.as_mut() else { return };
-        let center = ctx.content_rect().center();
-        let title = if payee.group {
-            aurora_i18n::tr!("ui-pay-classic-group")
-        } else {
-            aurora_i18n::tr!("ui-pay-classic-resident")
-        };
-        let (name, _) = Self::payee_name(world, payee);
-        let mut open = true;
-        let mut pay = None;
-        let mut cancel = false;
-        let mut give = None;
-        let outer = window_width(ctx, 300.0);
-        Floater::new(
-            "pay_classic",
-            title,
-            egui::pos2(center.x - outer / 2.0, center.y - 130.0),
-            Vec2::new(outer, 260.0),
-        )
-        .auto_height()
-        .show(ctx, p, &mut open, |ui| {
-            ui.set_width(300.0);
-            ui.spacing_mut().item_spacing.y = 6.0;
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(aurora_i18n::tr!("ui-pay-classic-pay")).color(p.muted));
-                if ui.link(RichText::new(&name).color(p.violet_light)).clicked() && !payee.group {
-                    actions.push(PayAction::Profile(payee.id));
-                }
-            });
-            let half = (ui.available_width() - ui.spacing().item_spacing.x) / 2.0;
-            egui::Grid::new("pay_classic_quick")
-                .num_columns(2)
-                .spacing(Vec2::new(8.0, 6.0))
-                .show(ui, |ui| {
-                    for (i, value) in QUICK_AMOUNTS.into_iter().enumerate() {
-                        if widgets::flat_button_sized(ui, p, &money(value), Vec2::new(half, 24.0)).clicked() {
-                            pay = Some(value);
-                        }
-                        if i % 2 == 1 {
-                            ui.end_row();
-                        }
-                    }
-                });
-            ui.horizontal(|ui| {
-                ui.label(aurora_i18n::tr!("ui-object-actions-or-choose-an-amount"));
-                widgets::restricted_text_field(ui, true, &mut payee.amount, widgets::TextPolicy::Digits, |b, _| {
-                    egui::TextEdit::singleline(b).char_limit(AMOUNT_DIGITS).desired_width(90.0)
-                });
-            });
-            if !payee.group {
-                let enabled = message_allowed(world, payee);
-                ui.horizontal(|ui| {
-                    ui.label(aurora_i18n::tr!("ui-pay-classic-message"));
-                    ui.add_enabled(
-                        enabled,
-                        egui::TextEdit::singleline(&mut payee.message)
-                            .char_limit(MESSAGE_BYTES)
-                            .desired_width(f32::INFINITY),
-                    );
-                    truncate_bytes(&mut payee.message, MESSAGE_BYTES);
-                });
-            }
-            let amount = parse_amount(&payee.amount);
-            match widgets::dialog_buttons(
-                ui,
-                p,
-                &[
-                    button("", aurora_i18n::tr!("common-pay"), ActionKind::Flat, amount.is_some()),
-                    button("", aurora_i18n::tr!("common-cancel"), ActionKind::Flat, true),
-                ],
-                24.0,
-            ) {
-                Some(0) => pay = amount,
-                Some(_) => cancel = true,
-                None => {}
-            }
-        });
-        // PayConfirmation, a notification in Firestorm
-        if let Some(Payee {
-            stage: Stage::Confirm(value),
-            ..
-        }) = self.payee
-        {
-            let answer = Modal::new(egui::Id::unique("pay_classic_confirm"))
-                .show(ctx, |ui| {
-                    crate::ui::widgets::dialog_text(
-                        ui,
-                        RichText::new(aurora_i18n::tr!("ui-pay-confirm", amount = money(value), name = name.clone())).color(p.ink),
-                    );
-                    widgets::dialog_buttons(
-                        ui,
-                        p,
-                        &[
-                            button("", aurora_i18n::tr!("common-pay"), ActionKind::Primary, true),
-                            button("", aurora_i18n::tr!("common-cancel"), ActionKind::Flat, true),
-                        ],
-                        24.0,
-                    )
-                })
-                .inner;
-            match answer {
-                Some(0) => give = Some(value),
-                Some(_) => {
-                    if let Some(payee) = self.payee.as_mut() {
-                        payee.stage = Stage::Edit;
-                    }
-                }
-                None => {}
-            }
-        }
-        if let Some(amount) = pay {
-            self.pay(amount, world, confirm, threshold, actions);
-        }
-        if let Some(amount) = give {
-            self.give(amount, world, actions);
-        }
-        // Firestorm closes the window as it gives
-        if !open
-            || cancel
-            || self
-                .payee
-                .as_ref()
-                .is_some_and(|payee| matches!(payee.stage, Stage::Sending { .. }) || pay.is_some_and(|_| payee.stage == Stage::Edit))
-        {
             self.payee = None;
         }
     }
@@ -946,7 +798,6 @@ impl PayUi {
     pub fn demo(&mut self, id: Uuid, mode: &str) {
         let group = mode == "group";
         self.open(id, group);
-        self.demo_classic = mode == "classic";
         if let Some(payee) = self.payee.as_mut() {
             match mode {
                 "short" => payee.amount = "1500".into(),
@@ -1137,7 +988,6 @@ mod tests {
     /// The window's own look, with no confirmation.
     fn rules() -> Rules {
         Rules {
-            classic: false,
             confirm: false,
             threshold: 200,
         }
@@ -1171,78 +1021,68 @@ mod tests {
     #[test]
     fn both_object_pay_windows_send_menu_payments_and_close() {
         let library = std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load());
-        for classic in [false, true] {
-            for linked in [false, true] {
-                let mut world = World::new(library.clone());
-                for event in crate::demo::events().into_iter().chain(crate::demo::action_events()) {
-                    world.apply(event);
-                }
-                let parent = world.objects.index_of_uuid(&crate::demo::action_id(972)).unwrap();
-                world.objects.get_mut(parent).unwrap().click_action = crate::interaction::code::TOUCH;
-                let idx = if linked {
-                    let child = world.objects.index_of_uuid(&crate::demo::action_id(974)).unwrap();
-                    world.objects.get_mut(child).unwrap().parent_id = 972;
-                    child
-                } else {
-                    parent
+        for linked in [false, true] {
+            let mut world = World::new(library.clone());
+            for event in crate::demo::events().into_iter().chain(crate::demo::action_events()) {
+                world.apply(event);
+            }
+            let parent = world.objects.index_of_uuid(&crate::demo::action_id(972)).unwrap();
+            world.objects.get_mut(parent).unwrap().click_action = crate::interaction::code::TOUCH;
+            let idx = if linked {
+                let child = world.objects.index_of_uuid(&crate::demo::action_id(974)).unwrap();
+                world.objects.get_mut(child).unwrap().parent_id = 972;
+                child
+            } else {
+                parent
+            };
+            let target = crate::interaction::menu_target(&world, idx, Action::Pay).unwrap();
+            let mut state = Interactions::default();
+            state.open(target);
+            state.on_properties(&[aurora_net::build::ObjectProps {
+                object_id: target.root,
+                name: "Tip jar".into(),
+                ..Default::default()
+            }]);
+            state.on_prices(target.object, 10, vec![1, 5, 10, 20]);
+            let mut frames = widgets::elide_tests::Frames::new();
+            let theme = crate::theme::Theme::default();
+            theme.apply(&frames.ctx, 1.0);
+            let p = theme.palette();
+            let mut pay = PayUi::default();
+            let mut commands = Vec::new();
+            {
+                let mut draw = |ui: &mut egui::Ui| {
+                    let answer = pay.show_object(ui.ctx(), &p, &mut state, &world, rules()).map(Some);
+                    if let Some(amount) = answer
+                        && let Some(command) = state.confirm(&world, amount)
+                    {
+                        commands.push(command);
+                    }
                 };
-                let target = crate::interaction::menu_target(&world, idx, Action::Pay).unwrap();
-                let mut state = Interactions::default();
-                state.open(target);
-                state.on_properties(&[aurora_net::build::ObjectProps {
-                    object_id: target.root,
-                    name: "Tip jar".into(),
-                    ..Default::default()
-                }]);
-                state.on_prices(target.object, 10, vec![1, 5, 10, 20]);
-                let mut frames = widgets::elide_tests::Frames::new();
-                let theme = crate::theme::Theme::default();
-                theme.apply(&frames.ctx, 1.0);
-                let p = theme.palette();
-                let mut pay = PayUi::default();
-                let mut commands = Vec::new();
-                {
-                    let mut draw = |ui: &mut egui::Ui| {
-                        let answer = if classic {
-                            super::super::object_actions::show(ui.ctx(), &p, &mut state, &world)
-                        } else {
-                            pay.show_object(ui.ctx(), &p, &mut state, &world, rules()).map(Some)
-                        };
-                        if let Some(amount) = answer
-                            && let Some(command) = state.confirm(&world, amount)
-                        {
-                            commands.push(command);
-                        }
-                    };
-                    let label = if classic {
-                        aurora_i18n::tr!("common-pay").to_owned()
-                    } else {
-                        aurora_i18n::tr!("ui-pay-amount", amount = money(10)).to_owned()
-                    };
-                    for _ in 0..3 {
-                        frames.run(Vec::new(), &mut draw);
-                    }
-                    let texts = frames.run(Vec::new(), &mut draw);
-                    let pos = texts.iter().find(|t| t.source == label).expect("Pay button").rect.center();
-                    for pressed in [true, false] {
-                        frames.run(
-                            vec![
-                                egui::Event::PointerMoved(pos),
-                                egui::Event::PointerButton {
-                                    pos,
-                                    button: egui::PointerButton::Primary,
-                                    pressed,
-                                    modifiers: Default::default(),
-                                },
-                            ],
-                            &mut draw,
-                        );
-                    }
+                let label = aurora_i18n::tr!("ui-pay-amount", amount = money(10)).to_owned();
+                for _ in 0..3 {
                     frames.run(Vec::new(), &mut draw);
                 }
-                assert!(matches!(commands.as_slice(), [NetCommand::PayObject { object, amount: 10, .. }] if *object == target.clicked_id));
-                assert!(state.dialog.is_none(), "classic={classic}, linked={linked}");
+                let texts = frames.run(Vec::new(), &mut draw);
+                let pos = texts.iter().find(|t| t.source == label).expect("Pay button").rect.center();
+                for pressed in [true, false] {
+                    frames.run(
+                        vec![
+                            egui::Event::PointerMoved(pos),
+                            egui::Event::PointerButton {
+                                pos,
+                                button: egui::PointerButton::Primary,
+                                pressed,
+                                modifiers: Default::default(),
+                            },
+                        ],
+                        &mut draw,
+                    );
+                }
+                frames.run(Vec::new(), &mut draw);
             }
+            assert!(matches!(commands.as_slice(), [NetCommand::PayObject { object, amount: 10, .. }] if *object == target.clicked_id));
+            assert!(state.dialog.is_none(), ", linked={linked}");
         }
     }
 
@@ -1253,94 +1093,88 @@ mod tests {
     #[test]
     fn a_vendor_price_pays_at_one_click_or_asks_for_the_missing_l() {
         let library = std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load());
-        for classic in [false, true] {
-            for (balance, last) in [(Some(1000), 0), (Some(1000), 25), (Some(100), 0), (None, 0)] {
-                let mut world = World::new(library.clone());
-                for event in crate::demo::events().into_iter().chain(crate::demo::action_events()) {
-                    world.apply(event);
-                }
-                world.balance = balance;
-                let idx = world.objects.index_of_uuid(&crate::demo::action_id(972)).unwrap();
-                let target = crate::interaction::menu_target(&world, idx, Action::Pay).unwrap();
-                let mut state = Interactions::default();
-                if last > 0 {
-                    // an earlier payment at another price (`last_amount`)
-                    state.open(target);
-                    state.on_properties(&[aurora_net::build::ObjectProps {
-                        object_id: target.root,
-                        ..Default::default()
-                    }]);
-                    state.on_prices(target.object, 10, vec![last]);
-                    let mut rich = World::new(library.clone());
-                    for event in crate::demo::events().into_iter().chain(crate::demo::action_events()) {
-                        rich.apply(event);
-                    }
-                    rich.balance = Some(1000);
-                    assert!(state.confirm(&rich, Some(last)).is_some());
-                }
+        for (balance, last) in [(Some(1000), 0), (Some(1000), 25), (Some(100), 0), (None, 0)] {
+            let mut world = World::new(library.clone());
+            for event in crate::demo::events().into_iter().chain(crate::demo::action_events()) {
+                world.apply(event);
+            }
+            world.balance = balance;
+            let idx = world.objects.index_of_uuid(&crate::demo::action_id(972)).unwrap();
+            let target = crate::interaction::menu_target(&world, idx, Action::Pay).unwrap();
+            let mut state = Interactions::default();
+            if last > 0 {
+                // an earlier payment at another price (`last_amount`)
                 state.open(target);
                 state.on_properties(&[aurora_net::build::ObjectProps {
                     object_id: target.root,
-                    name: "Vendor".into(),
                     ..Default::default()
                 }]);
-                state.on_prices(target.object, -1, vec![180, -1, -1, -1]);
-                let mut frames = widgets::elide_tests::Frames::new();
-                let theme = crate::theme::Theme::default();
-                theme.apply(&frames.ctx, 1.0);
-                let p = theme.palette();
-                let mut pay = PayUi::default();
-                let mut commands = Vec::new();
-                let mut shortfall = None;
-                {
-                    let mut draw = |ui: &mut egui::Ui| {
-                        let answer = if classic {
-                            super::super::object_actions::show(ui.ctx(), &p, &mut state, &world)
-                        } else {
-                            pay.show_object(ui.ctx(), &p, &mut state, &world, rules()).map(Some)
-                        };
-                        if let Some(amount) = answer {
-                            match state.confirm(&world, amount) {
-                                Some(command) => commands.push(command),
-                                None => shortfall = state.take_shortfall(),
-                            }
+                state.on_prices(target.object, 10, vec![last]);
+                let mut rich = World::new(library.clone());
+                for event in crate::demo::events().into_iter().chain(crate::demo::action_events()) {
+                    rich.apply(event);
+                }
+                rich.balance = Some(1000);
+                assert!(state.confirm(&rich, Some(last)).is_some());
+            }
+            state.open(target);
+            state.on_properties(&[aurora_net::build::ObjectProps {
+                object_id: target.root,
+                name: "Vendor".into(),
+                ..Default::default()
+            }]);
+            state.on_prices(target.object, -1, vec![180, -1, -1, -1]);
+            let mut frames = widgets::elide_tests::Frames::new();
+            let theme = crate::theme::Theme::default();
+            theme.apply(&frames.ctx, 1.0);
+            let p = theme.palette();
+            let mut pay = PayUi::default();
+            let mut commands = Vec::new();
+            let mut shortfall = None;
+            {
+                let mut draw = |ui: &mut egui::Ui| {
+                    let answer = pay.show_object(ui.ctx(), &p, &mut state, &world, rules()).map(Some);
+                    if let Some(amount) = answer {
+                        match state.confirm(&world, amount) {
+                            Some(command) => commands.push(command),
+                            None => shortfall = state.take_shortfall(),
                         }
-                    };
-                    for _ in 0..3 {
-                        frames.run(Vec::new(), &mut draw);
                     }
-                    let texts = frames.run(Vec::new(), &mut draw);
-                    let pos = texts.iter().find(|t| t.source == money(180)).expect("price button").rect.center();
-                    for pressed in [true, false] {
-                        frames.run(
-                            vec![
-                                egui::Event::PointerMoved(pos),
-                                egui::Event::PointerButton {
-                                    pos,
-                                    button: egui::PointerButton::Primary,
-                                    pressed,
-                                    modifiers: Default::default(),
-                                },
-                            ],
-                            &mut draw,
-                        );
-                    }
+                };
+                for _ in 0..3 {
                     frames.run(Vec::new(), &mut draw);
                 }
-                let case = format!("classic={classic}, balance={balance:?}, last={last}");
-                match balance {
-                    Some(1000) => {
-                        assert!(
-                            matches!(commands.as_slice(), [NetCommand::PayObject { object, amount: 180, .. }] if *object == target.clicked_id),
-                            "{case}: {commands:?}"
-                        );
-                        assert!(state.dialog.is_none(), "{case}");
-                    }
-                    _ => {
-                        assert!(commands.is_empty(), "{case}");
-                        assert_eq!(shortfall, Some(180 - balance.unwrap_or(0)), "{case}");
-                        assert!(state.dialog.is_some(), "{case}: the window stays to try again");
-                    }
+                let texts = frames.run(Vec::new(), &mut draw);
+                let pos = texts.iter().find(|t| t.source == money(180)).expect("price button").rect.center();
+                for pressed in [true, false] {
+                    frames.run(
+                        vec![
+                            egui::Event::PointerMoved(pos),
+                            egui::Event::PointerButton {
+                                pos,
+                                button: egui::PointerButton::Primary,
+                                pressed,
+                                modifiers: Default::default(),
+                            },
+                        ],
+                        &mut draw,
+                    );
+                }
+                frames.run(Vec::new(), &mut draw);
+            }
+            let case = format!(", balance={balance:?}, last={last}");
+            match balance {
+                Some(1000) => {
+                    assert!(
+                        matches!(commands.as_slice(), [NetCommand::PayObject { object, amount: 180, .. }] if *object == target.clicked_id),
+                        "{case}: {commands:?}"
+                    );
+                    assert!(state.dialog.is_none(), "{case}");
+                }
+                _ => {
+                    assert!(commands.is_empty(), "{case}");
+                    assert_eq!(shortfall, Some(180 - balance.unwrap_or(0)), "{case}");
+                    assert!(state.dialog.is_some(), "{case}: the window stays to try again");
                 }
             }
         }

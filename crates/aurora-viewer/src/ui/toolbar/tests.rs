@@ -1124,8 +1124,6 @@ struct Bench {
     panels: Panels,
     saves: usize,
     action: bars::BarAction,
-    /// The dock of the islands instead of Firestorm's bar.
-    islands: bool,
     /// Our avatar sits, for the bars' Row.
     seated: bool,
     screen: Vec2,
@@ -1222,7 +1220,6 @@ impl Default for Bench {
             panels: Panels::from_settings(&settings),
             saves: 0,
             action: bars::BarAction::None,
-            islands: false,
             seated: false,
             screen: Vec2::new(900.0, 650.0),
         }
@@ -1232,7 +1229,7 @@ impl Default for Bench {
 impl Bench {
     fn frame(&mut self, events: Vec<egui::Event>) -> egui::FullOutput {
         // the dock is an egui area: shown from its second frame on
-        if self.islands && self.ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT) == 0 {
+        if self.ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT) == 0 {
             self.frame_once(Vec::new());
         }
         self.frame_once(events)
@@ -1249,12 +1246,6 @@ impl Bench {
             },
             |ui| {
                 self.state.prepare(&self.ctx, &self.settings);
-                bars::top::reserve(
-                    ui,
-                    &self.settings,
-                    Rect::from_min_size(egui::pos2(8.0, 8.0), Vec2::new(884.0, 36.0)),
-                    80.0,
-                );
                 let (_, action, _, _) = bars::bottom_bar(
                     ui,
                     &p,
@@ -1273,7 +1264,6 @@ impl Bench {
                     &mut 0.0,
                     &mut bars::MicButton::default(),
                     false,
-                    self.islands,
                     None,
                     &bars::favorites::View::default(),
                 );
@@ -1298,13 +1288,11 @@ impl Bench {
                     ui,
                     &p,
                     &Icons::default(),
-                    &layout,
                     &mut self.state,
                     &self.settings,
                     &mut self.panels,
                     &mut bars::MicButton::default(),
                     &row,
-                    !self.islands,
                 );
                 bars::side::bars(
                     ui,
@@ -1317,7 +1305,6 @@ impl Bench {
                     &mut bars::MicButton::default(),
                     &row,
                     Rect::from_min_max(egui::pos2(0.0, 20.0), egui::pos2(900.0, 600.0)),
-                    self.islands,
                     [true, true],
                 );
                 self.state.show(ui.ctx(), &p, &layout, &self.settings, None);
@@ -1408,89 +1395,68 @@ impl Bench {
     }
 }
 
-/// Firestorm's bar and the dock of the islands.
-#[test]
-fn toolbar_real_right_click_removes_one_button_in_customization_without_opening_its_window() {
-    for islands in [false, true] {
-        toolbar_real_right_click_removes_one_button_without_opening_its_window_in(islands);
-    }
-}
-
 #[test]
 fn favorites_left_grid_and_normal_customization_menu_stay_separate_on_every_bar() {
-    for islands in [false, true] {
-        for bar in Bar::ALL {
-            let mut bench = Bench {
-                islands,
-                ..Bench::default()
-            };
-            bench.settings.buttons = Some(Vec::new());
-            match bar {
-                Bar::Bottom => bench.settings.buttons = Some(vec![button("favorites")]),
-                Bar::Left => bench.settings.left = vec![button("favorites")],
-                Bar::Right => bench.settings.right = vec![button("favorites")],
-                Bar::Top => bench.settings.top = vec![button("favorites")],
-            }
-            bench.frame(vec![]);
-            bench.frame(vec![]);
-            let before = bench.settings.clone();
-            let saves = bench.saves;
-            let pos = bench.pos("favorites");
-            bench.pointer(pos, true, false);
-            bench.pointer(pos, false, false);
-            bench.frame(vec![]);
-            assert!(
-                bars::favorites::take_shown(&bench.ctx),
-                "left click opens Favorites: {bar:?}, islands={islands}"
-            );
-            bench.pointer(pos, true, true);
-            bench.pointer(pos, false, true);
-            bars::favorites::take_shown(&bench.ctx);
-            bench.frame(vec![]);
-            assert!(
-                !bars::favorites::take_shown(&bench.ctx),
-                "right click only opens the toolbar menu: {bar:?}, islands={islands}"
-            );
-            // where its favourites live, then "Edit button…" (human
-            // request, 2026-11-26)
-            let appearance = bench.text(aurora_i18n::tr!("toolbar-button-edit"));
-            let customize = bench.text(aurora_i18n::tr!("toolbar-interface-edit"));
-            assert!(
-                appearance.y < customize.y,
-                "its settings precede customization: {bar:?}, islands={islands}"
-            );
-            // the block's type between (human request, 2026-11-25); its
-            // editor and removal wait for "Customize interface" (human
-            // request, 2026-11-29)
-            let floating = bench.text(aurora_i18n::tr!("toolbar-block-kind-floating"));
-            assert!(appearance.y < floating.y && floating.y < customize.y);
-            let shapes = bench.frame(vec![]).shapes;
-            let shown = |wanted: &str| {
-                fn has(shape: &egui::Shape, wanted: &str) -> bool {
-                    match shape {
-                        egui::Shape::Text(t) => t.galley.text() == wanted,
-                        egui::Shape::Vec(v) => v.iter().any(|s| has(s, wanted)),
-                        _ => false,
-                    }
-                }
-                shapes.iter().any(|s| has(&s.shape, wanted))
-            };
-            assert!(!shown(aurora_i18n::tr!("toolbar-block-edit")) && !shown(aurora_i18n::tr!("toolbar-block-remove")));
-            bench.pointer(customize, true, false);
-            bench.pointer(customize, false, false);
-            assert!(bench.state.open);
-            assert_eq!(bench.state.selected.as_deref(), Some("favorites"));
-            assert_eq!(bench.settings, before, "entering customization preserves the layout");
-            assert_eq!(bench.saves, saves);
+    for bar in Bar::ALL {
+        let mut bench = Bench { ..Bench::default() };
+        bench.settings.buttons = Some(Vec::new());
+        match bar {
+            Bar::Bottom => bench.settings.buttons = Some(vec![button("favorites")]),
+            Bar::Left => bench.settings.left = vec![button("favorites")],
+            Bar::Right => bench.settings.right = vec![button("favorites")],
+            Bar::Top => bench.settings.top = vec![button("favorites")],
         }
+        bench.frame(vec![]);
+        bench.frame(vec![]);
+        let before = bench.settings.clone();
+        let saves = bench.saves;
+        let pos = bench.pos("favorites");
+        bench.pointer(pos, true, false);
+        bench.pointer(pos, false, false);
+        bench.frame(vec![]);
+        assert!(bars::favorites::take_shown(&bench.ctx), "left click opens Favorites: {bar:?}");
+        bench.pointer(pos, true, true);
+        bench.pointer(pos, false, true);
+        bars::favorites::take_shown(&bench.ctx);
+        bench.frame(vec![]);
+        assert!(
+            !bars::favorites::take_shown(&bench.ctx),
+            "right click only opens the toolbar menu: {bar:?}"
+        );
+        // where its favourites live, then "Edit button…" (human
+        // request, 2026-11-26)
+        let appearance = bench.text(aurora_i18n::tr!("toolbar-button-edit"));
+        let customize = bench.text(aurora_i18n::tr!("toolbar-interface-edit"));
+        assert!(appearance.y < customize.y, "its settings precede customization: {bar:?}");
+        // the block's type between (human request, 2026-11-25); its
+        // editor and removal wait for "Customize interface" (human
+        // request, 2026-11-29)
+        let floating = bench.text(aurora_i18n::tr!("toolbar-block-kind-floating"));
+        assert!(appearance.y < floating.y && floating.y < customize.y);
+        let shapes = bench.frame(vec![]).shapes;
+        let shown = |wanted: &str| {
+            fn has(shape: &egui::Shape, wanted: &str) -> bool {
+                match shape {
+                    egui::Shape::Text(t) => t.galley.text() == wanted,
+                    egui::Shape::Vec(v) => v.iter().any(|s| has(s, wanted)),
+                    _ => false,
+                }
+            }
+            shapes.iter().any(|s| has(&s.shape, wanted))
+        };
+        assert!(!shown(aurora_i18n::tr!("toolbar-block-edit")) && !shown(aurora_i18n::tr!("toolbar-block-remove")));
+        bench.pointer(customize, true, false);
+        bench.pointer(customize, false, false);
+        assert!(bench.state.open);
+        assert_eq!(bench.state.selected.as_deref(), Some("favorites"));
+        assert_eq!(bench.settings, before, "entering customization preserves the layout");
+        assert_eq!(bench.saves, saves);
     }
 }
 
-fn toolbar_real_right_click_removes_one_button_without_opening_its_window_in(islands: bool) {
-    let mut bench = Bench {
-        islands,
-        ..Bench::default()
-    };
+#[test]
+fn toolbar_real_right_click_removes_one_button_in_customization_without_opening_its_window() {
+    let mut bench = Bench { ..Bench::default() };
     bench.state.open = true;
     bench.frame(vec![]);
     let pos = bench.pos("people");
@@ -1504,19 +1470,9 @@ fn toolbar_real_right_click_removes_one_button_without_opening_its_window_in(isl
     assert_eq!(bench.saves, 1);
 }
 
-/// Firestorm's bar and the dock of the islands.
 #[test]
 fn toolbar_real_drag_commits_once_on_release_and_escape_cancels() {
-    for islands in [false, true] {
-        toolbar_real_drag_commits_once_on_release_and_escape_cancels_in(islands);
-    }
-}
-
-fn toolbar_real_drag_commits_once_on_release_and_escape_cancels_in(islands: bool) {
-    let mut bench = Bench {
-        islands,
-        ..Bench::default()
-    };
+    let mut bench = Bench { ..Bench::default() };
     bench.frame(vec![]);
     let from = bench.pos("inventory");
     let target = bench.ctx.read_response(bars::tool_button_id("preferences")).expect("target").rect;
@@ -1544,19 +1500,9 @@ fn toolbar_real_drag_commits_once_on_release_and_escape_cancels_in(islands: bool
     assert_eq!(bench.saves, 1);
 }
 
-/// Firestorm's bar and the dock of the islands.
 #[test]
 fn toolbar_catalogue_click_and_real_drop_into_empty_bar_add_single_buttons() {
-    for islands in [false, true] {
-        toolbar_catalogue_click_and_real_drop_into_empty_bar_add_single_buttons_in(islands);
-    }
-}
-
-fn toolbar_catalogue_click_and_real_drop_into_empty_bar_add_single_buttons_in(islands: bool) {
-    let mut bench = Bench {
-        islands,
-        ..Bench::default()
-    };
+    let mut bench = Bench { ..Bench::default() };
     bench.state.open = true;
     bench.settings.buttons = Some(vec![]);
     bench.frame(vec![]);
@@ -1591,19 +1537,10 @@ fn toolbar_catalogue_click_and_real_drop_into_empty_bar_add_single_buttons_in(is
     assert_eq!(bench.saves, 2);
 }
 
-/// Firestorm's bar and the dock of the islands.
-#[test]
-fn toolbar_background_opens_editor_and_locked_buttons_stay_in_place() {
-    for islands in [false, true] {
-        toolbar_background_opens_editor_and_locked_buttons_stay_in_place_in(islands);
-    }
-}
-
 #[test]
 fn toolbar_empty_dock_hides_after_last_button_moves_to_either_side_and_accepts_it_back() {
     for bar in [Bar::Left, Bar::Right] {
         let mut bench = Bench {
-            islands: true,
             settings: ToolbarSettings {
                 buttons: Some(vec![button("inventory")]),
                 ..Default::default()
@@ -1670,14 +1607,10 @@ fn toolbar_empty_dock_hides_after_last_button_moves_to_either_side_and_accepts_i
     }
 }
 
-fn toolbar_background_opens_editor_and_locked_buttons_stay_in_place_in(islands: bool) {
-    let mut bench = Bench {
-        islands,
-        ..Bench::default()
-    };
-    if !islands {
-        bench.settings.buttons = Some(vec![]);
-    }
+#[test]
+fn toolbar_background_opens_editor_and_locked_buttons_stay_in_place() {
+    let mut bench = Bench { ..Bench::default() };
+
     bench.frame(vec![]);
     let background = bench
         .ctx
@@ -1705,19 +1638,9 @@ fn toolbar_background_opens_editor_and_locked_buttons_stay_in_place_in(islands: 
     assert!(!egui::DragAndDrop::has_payload_of_type::<Drag>(&bench.ctx));
 }
 
-/// Firestorm's bar and the dock of the islands.
 #[test]
 fn toolbar_drop_outside_the_viewport_cancels_and_drop_back_in_catalogue_removes() {
-    for islands in [false, true] {
-        toolbar_drop_outside_cancels_and_drop_back_in_catalogue_removes_in(islands);
-    }
-}
-
-fn toolbar_drop_outside_cancels_and_drop_back_in_catalogue_removes_in(islands: bool) {
-    let mut bench = Bench {
-        islands,
-        ..Bench::default()
-    };
+    let mut bench = Bench { ..Bench::default() };
     bench.frame(vec![]);
     let from = bench.pos("inventory");
     let outside = egui::pos2(-20.0, 100.0);
@@ -1792,22 +1715,21 @@ fn toolbar_commands_stand_in_one_of_three_toolbars() {
 }
 
 /// Each toolbar's mode, alignment and size are saved apart; one left at
-/// its default follows each look's (the human's decision of 2026-10-15);
+/// its default follows the look's (the human's decision of 2026-10-15);
 /// Firestorm keeps these menus while the toolbars are locked.
 #[test]
-fn toolbar_styles_follow_each_look_until_chosen_and_survive_a_restart() {
+fn toolbar_styles_follow_the_look_until_chosen_and_survive_a_restart() {
     let layout = layout();
     let style = BarStyle::default();
     assert_eq!(
-        style.resolve(Bar::Bottom, true),
+        style.resolve(Bar::Bottom),
         Style {
             mode: ButtonMode::IconsOnly,
             align: Align::Center,
             sizing: Sizing::Fixed
         }
     );
-    assert_eq!(style.resolve(Bar::Bottom, false).sizing, Sizing::Fill);
-    assert_eq!(style.resolve(Bar::Left, false).align, Align::Center);
+    assert_eq!(style.resolve(Bar::Left).align, Align::Center);
     let mut settings = ToolbarSettings {
         locked: true,
         ..Default::default()
@@ -1834,8 +1756,7 @@ fn toolbar_styles_follow_each_look_until_chosen_and_survive_a_restart() {
     let both = settings.style(Bar::Bottom);
     assert_eq!(both.mode, Some(ButtonMode::IconsWithText));
     assert_eq!(both.align, Some(Align::End));
-    assert_eq!(both.resolve(Bar::Bottom, false).sizing, Sizing::Fill, "unset: the look's own");
-    assert_eq!(both.resolve(Bar::Bottom, true).sizing, Sizing::Fixed);
+    assert_eq!(both.resolve(Bar::Bottom).sizing, Sizing::Fixed);
     let json = serde_json::to_string(&settings).expect("serialize");
     let restored: ToolbarSettings = serde_json::from_str(&json).expect("round trip");
     assert_eq!(restored.style(Bar::Bottom), both);
@@ -1890,12 +1811,12 @@ fn toolbar_catalogue_holds_firestorm_commands_and_runs_the_ready_ones() {
     let skin = Layout::default();
     let all = catalogue(&skin);
     // every command but bar_account and bar_system, which stay out of the catalogue
-    assert_eq!(all.len(), 106);
+    assert_eq!(all.len(), 104);
     assert!(
         !all.iter()
             .any(|button| matches!(button.command.as_str(), "bar_account" | "bar_system"))
     );
-    assert_eq!(COMMANDS.len(), 108);
+    assert_eq!(COMMANDS.len(), 106);
     let mut ids: Vec<_> = COMMANDS.iter().map(|c| c.id).collect();
     ids.sort_unstable();
     ids.dedup();
@@ -1938,10 +1859,7 @@ fn toolbar_catalogue_holds_firestorm_commands_and_runs_the_ready_ones() {
 #[test]
 fn a_placed_catalogue_tile_can_move_to_the_top_without_duplicating_its_button() {
     for locked in [false, true] {
-        let mut bench = Bench {
-            islands: true,
-            ..Default::default()
-        };
+        let mut bench = Bench { ..Default::default() };
         bench.state.open = true;
         bench.settings.locked = locked;
         let source = bench.tile("inventory");
@@ -1958,7 +1876,7 @@ fn a_placed_catalogue_tile_can_move_to_the_top_without_duplicating_its_button() 
             .read_response(egui::Id::unique("top_toolbar_drop"))
             .expect("top drop zone")
             .rect;
-        let target = egui::pos2(zone.right() - 8.0, zone.center().y);
+        let target = zone.center();
         for _ in 0..3 {
             bench.frame(vec![egui::Event::PointerMoved(target)]);
         }
@@ -2027,27 +1945,22 @@ fn toolbar_clear_all_asks_before_emptying_the_three_toolbars() {
 /// A button dragged from the bottom toolbar onto the window goes back to it.
 #[test]
 fn toolbar_drop_anywhere_on_the_window_removes_the_button() {
-    for islands in [false, true] {
-        let mut bench = Bench {
-            islands,
-            ..Bench::default()
-        };
-        bench.state.open = true;
-        bench.frame(vec![]);
-        bench.frame(vec![]);
-        let window = bench
-            .ctx
-            .memory(|m| m.area_rect(egui::Id::unique("toolbar_editor")))
-            .expect("editor");
-        let from = bench.pos("people");
-        let to = egui::pos2(window.center().x, window.bottom() - 12.0);
-        bench.pointer(from, true, false);
-        bench.frame(vec![egui::Event::PointerMoved(to)]);
-        bench.frame(vec![egui::Event::PointerMoved(to)]);
-        bench.pointer(to, false, false);
-        assert_eq!(bench.saves, 1, "islands {islands}");
-        assert_eq!(bench.settings.location("people", &layout()), None);
-    }
+    let mut bench = Bench { ..Bench::default() };
+    bench.state.open = true;
+    bench.frame(vec![]);
+    bench.frame(vec![]);
+    let window = bench
+        .ctx
+        .memory(|m| m.area_rect(egui::Id::unique("toolbar_editor")))
+        .expect("editor");
+    let from = bench.pos("people");
+    let to = egui::pos2(window.center().x, window.bottom() - 12.0);
+    bench.pointer(from, true, false);
+    bench.frame(vec![egui::Event::PointerMoved(to)]);
+    bench.frame(vec![egui::Event::PointerMoved(to)]);
+    bench.pointer(to, false, false);
+    assert_eq!(bench.saves, 1);
+    assert_eq!(bench.settings.location("people", &layout()), None);
 }
 
 #[test]
@@ -2090,27 +2003,22 @@ fn menu_toolbar_edits_recheck_lock_membership_and_preserve_other_pending_edits()
 
 #[test]
 fn menu_toolbar_added_import_button_runs_import_in_both_bar_layouts() {
-    for islands in [false, true] {
-        let mut bench = Bench {
-            islands,
-            ..Bench::default()
-        };
-        bench.ctx.data_mut(|d| {
-            d.insert_temp(
-                egui::Id::unique("menu_toolbar_edits"),
-                vec![MenuEdit {
-                    command: "import",
-                    remove: false,
-                }],
-            )
-        });
-        assert!(bench.state.commit_with_menus(&bench.ctx, &layout(), &mut bench.settings));
-        bench.frame(vec![]);
-        let pos = bench.pos("import");
-        bench.pointer(pos, true, false);
-        bench.pointer(pos, false, false);
-        assert!(matches!(bench.action, bars::BarAction::Import));
-    }
+    let mut bench = Bench { ..Bench::default() };
+    bench.ctx.data_mut(|d| {
+        d.insert_temp(
+            egui::Id::unique("menu_toolbar_edits"),
+            vec![MenuEdit {
+                command: "import",
+                remove: false,
+            }],
+        )
+    });
+    assert!(bench.state.commit_with_menus(&bench.ctx, &layout(), &mut bench.settings));
+    bench.frame(vec![]);
+    let pos = bench.pos("import");
+    bench.pointer(pos, true, false);
+    bench.pointer(pos, false, false);
+    assert!(matches!(bench.action, bars::BarAction::Import));
 }
 
 /// Queues a menu's Add of each command and applies it: their buttons go to
@@ -2537,8 +2445,8 @@ fn an_eye_opens_the_interfaces_block_of_a_bar() {
         }
         let eye = bench
             .ctx
-            .data(|data| data.get_temp::<Rect>(egui::Id::unique(("toolbar_interface_eye_rect", "legacy"))))
-            .expect("the Legacy preset's eye")
+            .data(|data| data.get_temp::<Rect>(egui::Id::unique(("toolbar_interface_eye_rect", "old_school"))))
+            .expect("the preset's eye")
             .center();
         bench.pointer(eye, true, false);
         bench.pointer(eye, false, false);
@@ -2546,13 +2454,13 @@ fn an_eye_opens_the_interfaces_block_of_a_bar() {
     };
     let mut bench = interfaces_on_a_bar();
     eye(&mut bench);
-    assert!(bench.settings.hidden_interfaces.contains("legacy"));
+    assert!(bench.settings.hidden_interfaces.contains("old_school"));
     assert!(drawers::is_open(&bench.ctx, drawers::INTERFACES));
 
     let mut floating = interfaces_on_a_bar();
     floating.settings.drawers.get_mut(drawers::INTERFACES).expect("the block").floating = Some(Default::default());
     eye(&mut floating);
-    assert!(floating.settings.hidden_interfaces.contains("legacy"));
+    assert!(floating.settings.hidden_interfaces.contains("old_school"));
     assert!(
         !drawers::is_open(&floating.ctx, drawers::INTERFACES),
         "a floating block shows already"
@@ -2560,7 +2468,7 @@ fn an_eye_opens_the_interfaces_block_of_a_bar() {
 
     let mut absent = Bench::default();
     eye(&mut absent);
-    assert!(absent.settings.hidden_interfaces.contains("legacy"));
+    assert!(absent.settings.hidden_interfaces.contains("old_school"));
     assert!(!drawers::is_open(&absent.ctx, drawers::INTERFACES), "no Interfaces block on a bar");
 }
 

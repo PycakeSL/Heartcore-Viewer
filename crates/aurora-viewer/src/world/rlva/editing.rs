@@ -436,10 +436,6 @@ impl World {
             BuildCmd::Duplicate { handle, local_ids, .. } => local_ids
                 .iter()
                 .all(|id| index(*handle, *id).is_some_and(|i| self.rlva_can_delete_or_return(i))),
-            // A copy placed with the Create tool is LLToolPlacer::placeObject,
-            // which @rez and @interact refuse and which asks nothing of the
-            // original (LLSelectMgr::selectDuplicateOnRay).
-            BuildCmd::DuplicateOnRay { .. } => self.rlva_can_rez(None),
             BuildCmd::SpinStart { object_id, .. } | BuildCmd::SpinUpdate { object_id, .. } => uuid(object_id),
             // handle_selected_script_action (llviewermenu.cpp) and
             // LLLiveLSLEditor::onReset / onRunningCheckboxClicked

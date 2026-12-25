@@ -374,7 +374,6 @@ pub(crate) fn property_dialogs(ctx: &egui::Context, p: &Palette, tool: &mut Buil
 }
 
 fn name_description_fields(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &World, props: &[ObjectProps], modify: bool) {
-    let legacy = super::legacy::active(ui);
     use super::name_focus::Which;
     for (field, which, title, limit, description) in [
         ("name", Which::Name, aurora_i18n::tr!("common-name-2"), 63, false),
@@ -390,7 +389,7 @@ fn name_description_fields(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool,
             String::new()
         };
         let mut v = tool.ui.edits.get(field).cloned().unwrap_or_else(|| current.clone());
-        row(ui, p, title, if legacy { 100.0 } else { LABEL_W - 30.0 }, |ui| {
+        row(ui, p, title, LABEL_W - 30.0, |ui| {
             let hint = if props.len() > 1 {
                 aurora_i18n::tr!("build-ui-general-multiple-selection")
             } else {
@@ -432,8 +431,7 @@ fn name_description_fields(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool,
 }
 
 pub fn show(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut World, permissions: bool) {
-    let legacy = super::legacy::active(ui);
-    let identity_width = if legacy { 90.0 } else { LABEL_W };
+    let identity_width = LABEL_W;
     // the roots, or the selected prims when no root is (LLPanelPermissions::refresh)
     let mut targets: Vec<usize> = tool
         .sel_prims(world)
@@ -584,7 +582,7 @@ pub fn show(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut Wo
         });
 
         // ---- share with group, deed
-        let mut share_deed = |ui: &mut egui::Ui| {
+        let share_deed = |ui: &mut egui::Ui| {
             if let Some(v) = check(ui, p, share, share_tentative, aurora_i18n::tr!("common-share"), can_manipulate) {
                 tool.set_perm(world, perm_field::GROUP, v, share_bits);
             }
@@ -600,20 +598,11 @@ pub fn show(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut Wo
                 tool.ui.confirm = Some(Confirm::Deed(first.group_id));
             }
         };
-        if legacy {
-            ui.horizontal(|ui| {
-                ui.add_space(identity_width);
-                share_deed(ui);
-            });
-        } else {
-            permission_row(ui, p, "", share_deed);
-        }
+        permission_row(ui, p, "", share_deed);
 
-        if !legacy {
-            crate::ui::widgets::divider(ui, p);
-            ownership_permissions(ui, p, tool, world, &props, can_manipulate, can_sell);
-            crate::ui::widgets::divider(ui, p);
-        }
+        crate::ui::widgets::divider(ui, p);
+        ownership_permissions(ui, p, tool, world, &props, can_manipulate, can_sell);
+        crate::ui::widgets::divider(ui, p);
 
         // ---- click action
         let prims = tool.sel_prims(world);
@@ -643,15 +632,7 @@ pub fn show(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut Wo
                 .unwrap_or((for_sale_n > 0, sale_type_now, first.sale_price.max(0)));
         let mut draft_changed = false;
         let mut commit_now = false;
-        let sale_frame = if legacy {
-            egui::Frame::new()
-                .stroke(egui::Stroke::new(
-                    1.0,
-                    if tool.ui.sale_draft.is_some() { p.violet } else { p.raised },
-                ))
-                .corner_radius(ui.visuals().window_corner_radius)
-                .inner_margin(4)
-        } else {
+        let sale_frame = {
             crate::ui::widgets::divider(ui, p);
             egui::Frame::new()
         };
@@ -683,15 +664,7 @@ pub fn show(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut Wo
                 }
             });
             ui.horizontal(|ui| {
-                label(
-                    ui,
-                    p,
-                    if legacy {
-                        aurora_i18n::currency()
-                    } else {
-                        aurora_i18n::tr!("search-col-price")
-                    },
-                );
+                label(ui, p, aurora_i18n::tr!("search-col-price"));
                 ui.add_enabled_ui(sale_ok && can_transfer && for_sale && !sale_mixed, |ui| {
                     let e = spin_i(ui, &mut price, 0..=999_999_999, 100.0);
                     if e.changed {
@@ -735,20 +708,9 @@ pub fn show(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut Wo
         }
 
         // ---- key, search
-        if !legacy {
-            crate::ui::widgets::divider(ui, p);
-        }
+        crate::ui::widgets::divider(ui, p);
+
         ui.horizontal(|ui| {
-            if legacy {
-                let copy = ui.button(aurora_i18n::tr!("build-legacy-copy-keys"));
-                if copy.clicked() {
-                    tool.ui.requests.push(Request::CopyKeys {
-                        feedback: copy.id,
-                        anchor: copy.rect,
-                    });
-                }
-                crate::ui::widgets::copied_feedback(ui.ctx(), p, copy.id, super::window_rect(ui.ctx()));
-            }
             let roots = tool.roots(world);
             let (search, search_mixed) = super::common::same(
                 roots
@@ -766,18 +728,6 @@ pub fn show(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut Wo
                 tool.set_include_in_search(world, v);
             }
         });
-        if legacy {
-            small(
-                ui,
-                p,
-                if modify {
-                    aurora_i18n::tr!("build-ui-general-you-can-edit-this-object")
-                } else {
-                    aurora_i18n::tr!("build-ui-general-you-cannot-edit-this-object")
-                },
-            );
-            ownership_permissions(ui, p, tool, world, &props, can_manipulate, can_sell);
-        }
     }
     if permissions {
         // ---- modify info (text modify info 1..6)
@@ -823,7 +773,7 @@ fn ownership_permissions(
     // ---- everyone / next owner
     let everyone = perm_state(&refs, |x| x.everyone_mask);
     let next = perm_state(&refs, |x| x.next_owner_mask);
-    let first_column_width = (!super::legacy::active(ui)).then(|| {
+    let first_column_width = Some({
         let text_width = [aurora_i18n::tr!("common-move"), aurora_i18n::tr!("common-modify")]
             .into_iter()
             .map(|caption| {
@@ -911,19 +861,11 @@ fn permission_check(
 }
 
 fn permission_row(ui: &mut egui::Ui, p: &Palette, caption: &str, body: impl FnOnce(&mut egui::Ui)) {
-    if super::legacy::active(ui) {
-        label(ui, p, caption);
-        ui.horizontal(|ui| {
-            ui.add_space(12.0);
-            body(ui);
-        });
-    } else {
-        row(ui, p, caption, LABEL_W, |ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            ui.spacing_mut().icon_spacing = 2.0;
-            body(ui);
-        });
-    }
+    row(ui, p, caption, LABEL_W, |ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        ui.spacing_mut().icon_spacing = 2.0;
+        body(ui);
+    });
 }
 
 #[cfg(test)]

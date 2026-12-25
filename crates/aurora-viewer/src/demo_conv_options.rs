@@ -54,7 +54,6 @@ fn parse(v: &str) -> Option<Scene> {
     let style = match flags.next()? {
         "compact" => ChatStyle::Compact,
         "bubbles" => ChatStyle::Bubbles,
-        "legacy" => ChatStyle::Legacy,
         _ => ChatStyle::Aurora,
     };
     let mut scene = Scene {
@@ -271,9 +270,9 @@ mod tests {
     #[test]
     fn the_scenario_reads_its_style_and_flag() {
         assert_eq!(
-            parse("legacy:on"),
+            parse("bubbles:on"),
             Some(Scene {
-                style: ChatStyle::Legacy,
+                style: ChatStyle::Bubbles,
                 on: true,
                 show: None
             })
@@ -286,7 +285,7 @@ mod tests {
                 show: None
             })
         );
-        assert_eq!(parse("legacy:group:on").map(|s| (s.on, s.show)), Some((true, Some(DEMO_GROUP1))));
+        assert_eq!(parse("bubbles:group:on").map(|s| (s.on, s.show)), Some((true, Some(DEMO_GROUP1))));
         assert_eq!(parse("aurora:nova").and_then(|s| s.show), Some(DEMO_FRIEND));
         assert_eq!(parse("compact").map(|s| s.style), Some(ChatStyle::Compact));
         assert_eq!(parse("bubbles:on").map(|s| (s.style, s.on)), Some((ChatStyle::Bubbles, true)));

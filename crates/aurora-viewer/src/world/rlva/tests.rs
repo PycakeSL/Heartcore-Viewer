@@ -3337,18 +3337,6 @@ fn rlva_delete_take_return_and_duplicate_follow_the_delete_or_return_rule() {
         assert!(!world.rlva_can_delete_or_return(other));
         world.objects.get_mut(other).unwrap().update_flags &= !own;
     }
-    let key = world.objects.get(seat).unwrap().key;
-    let duplicate = NetCommand::Build(BuildCmd::DuplicateOnRay {
-        handle: key.region,
-        local_ids: vec![key.local_id],
-        group_id: Uuid::nil(),
-        ray_start: glam::Vec3::ZERO,
-        ray_end: glam::Vec3::ZERO,
-        ray_target: Uuid::nil(),
-        bypass_raycast: true,
-        copy_centers: false,
-        copy_rotates: false,
-    });
     // LLSelectMgr::selectDuplicate (Ctrl+D): the original answers like a delete.
     let ctrl_d = |world: &World, i: usize| {
         let key = world.objects.get(i).unwrap().key;
@@ -3363,20 +3351,15 @@ fn rlva_delete_take_return_and_duplicate_follow_the_delete_or_return_rule() {
             Uuid::nil(),
         )
     };
-    assert!(!world.rlva_allows_command(&duplicate, Uuid::nil()), "a copy on the ground is a rez");
     assert!(!ctrl_d(&world, seat) && ctrl_d(&world, other));
     command(&mut world.rlva, A, "@rez=y");
-    assert!(world.rlva_allows_command(&duplicate, Uuid::nil()) && ctrl_d(&world, seat));
+    assert!(ctrl_d(&world, seat));
     // @editworld alone keeps no object in place: the rule is not asked.
     command(&mut world.rlva, A, "@editworld=n");
     assert!(!world.rlva_can_edit(seat) && world.rlva_can_delete_or_return(seat));
     assert!(moving.iter().all(|d| allowed(&world, seat, *d)) && ctrl_d(&world, seat));
     command(&mut world.rlva, A, "@editworld=y,edit=n");
     assert!(!allowed(&world, seat, derez::TRASH) && !ctrl_d(&world, seat));
-    assert!(
-        world.rlva_allows_command(&duplicate, Uuid::nil()),
-        "LLToolPlacer::placeObject asks @rez and @interact alone"
-    );
     assert!(
         !world.rlva_can_edit(other) && allowed(&world, other, derez::ACQUIRE_TO_AGENT_INVENTORY),
         "an edit lock does not refuse a copy"

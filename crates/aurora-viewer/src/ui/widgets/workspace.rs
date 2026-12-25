@@ -153,10 +153,6 @@ pub fn glyph(ui: &mut egui::Ui, name: &str, color: Color32, size: f32) {
     }
 }
 
-pub fn navigation(ui: &mut egui::Ui, p: &Palette, icon: &str, label: &str, selected: bool) -> egui::Response {
-    navigation_beside(ui, p, icon, label, selected, 0.0)
-}
-
 /// A `navigation` entry whose label is cut `room` before its right end,
 /// where the caller paints a count: at a large text size the label would
 /// run under it.
@@ -551,14 +547,6 @@ fn section(
     header
 }
 
-pub fn stat(ui: &mut egui::Ui, p: &Palette, label: &str, value: &str) {
-    ui.vertical(|ui| {
-        ui.label(RichText::new(label).size(11.0).color(p.muted));
-        ui.add(egui::Label::new(RichText::new(value).size(15.0).strong().color(p.ink)).truncate())
-            .on_hover_text(value);
-    });
-}
-
 /// Title icon of a window, from its id: the icon its function has in the
 /// toolbar and the menus. A window opened by another one (a picker, a tool of
 /// the script editor) is named after its owner: its own function comes first.
@@ -710,17 +698,6 @@ fn faded_glass(rect: egui::Rect, radius: f32, color: Color32, alpha: u8, opacity
     match blur {
         Some(blur) => aurora_render::glass_panel_faded(rect, radius, tint, blur),
         None => egui::Shape::rect_filled(rect, radius, tint),
-    }
-}
-
-/// Glass of the top and bottom bars: the windows' blur under the `bar` color.
-pub(crate) fn finish_bar_glass(painter: &egui::Painter, slot: egui::layers::ShapeIdx, rect: egui::Rect, p: &Palette) {
-    let opacity = crate::ui::surface_opacity::bars();
-    crate::ui::surface_opacity::fade_after(painter.ctx(), painter.layer_id(), slot, p, opacity);
-    if p.panel_alpha < 255 {
-        painter
-            .with_clip_rect(rect)
-            .set(slot, faded_glass(rect, 0.0, p.bar, p.panel_alpha, opacity));
     }
 }
 
@@ -975,149 +952,6 @@ impl Modal {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// #3624: a worn row's faux bold second pass is the name exactly as the
-    /// label lays it out (same format, same advances), one offset to the
-    /// right, whatever the display scale.
-    #[test]
-    fn a_worn_row_faux_bold_pass_matches_the_bold_name() {
-        fn collect<'a>(shape: &'a egui::Shape, name: &str, out: &mut Vec<&'a egui::epaint::TextShape>) {
-            match shape {
-                egui::Shape::Text(text) if text.galley.text().starts_with(name) => out.push(text),
-                egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| collect(shape, name, out)),
-                _ => {}
-            }
-        }
-        let name = "Jane Doe's worn jacket (Legacy fitted) v2.6";
-        for ppp in [0.75, 0.9, 1.0, 1.25, 1.5, 2.0] {
-            let ctx = egui::Context::default();
-            ctx.set_pixels_per_point(ppp);
-            crate::theme::Theme::default().apply(&ctx, ppp);
-            assert!(!crate::ui::fonts::has_semibold(&ctx), "fresh context uses faux bold at {ppp}");
-            let p = crate::theme::Theme::default().palette();
-            let mut offset = Vec2::ZERO;
-            let mut output = egui::FullOutput::default();
-            for _ in 0..2 {
-                output = ctx.run_ui(
-                    egui::RawInput {
-                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(800.0, 400.0))),
-                        ..Default::default()
-                    },
-                    |ui| {
-                        offset = faux_bold_offset(ui).expect("faux bold");
-                        // built as inventory::item_row builds a worn item's label
-                        let mut label = name_with_suffix(name, "", egui::FontId::proportional(13.0), p.ink);
-                        embolden(ui, &mut label.sections[0].format);
-                        let at = reserve_row_tag(ui, &mut label, "Worn", &p);
-                        label.append(" C M T", 0.0, egui::TextFormat::simple(egui::FontId::proportional(12.0), p.muted));
-                        inventory_item_label_tagged(ui, label, false, Sense::click(), true, &[(&p, "Worn", at, true)]);
-                    },
-                );
-                // Headless tests do not submit texture uploads to a renderer.
-                output.textures_delta.clear();
-            }
-            let mut texts = Vec::new();
-            for shape in &output.shapes {
-                collect(&shape.shape, name, &mut texts);
-            }
-            assert_eq!(texts.len(), 2, "the label and its faux bold pass at {ppp}");
-            let (label, bold) = if texts[0].galley.text() == name {
-                (texts[1], texts[0])
-            } else {
-                (texts[0], texts[1])
-            };
-            assert_eq!(bold.galley.text(), name, "the second pass is the name only at {ppp}");
-            assert_ne!(label.galley.text(), name, "the label keeps its tag room and rights at {ppp}");
-            assert_eq!(
-                bold.galley.job.sections[0].format, label.galley.job.sections[0].format,
-                "both passes use the bold name's format at {ppp}"
-            );
-            // every character starts at the same advance (the label's next
-            // section opens with the tag's room, past the name's end)
-            for i in 0..name.chars().count() {
-                let a = label.galley.pos_from_cursor(egui::text::CCursor::new(i)).min.x;
-                let b = bold.galley.pos_from_cursor(egui::text::CCursor::new(i)).min.x;
-                assert!((a - b).abs() < 0.001, "character {i} at the same advance at {ppp}: {a} vs {b}");
-            }
-            assert!(
-                ((bold.pos.x - label.pos.x) - offset.x).abs() < 0.001,
-                "one faux bold offset apart at {ppp}"
-            );
-            assert!((bold.pos.y - label.pos.y).abs() < 0.001, "same baseline at {ppp}");
-        }
-    }
-
-    /// #5102: a worn link's two tags (Link, then Worn, as `rows::row_tags`
-    /// orders them) are painted in their own reserved room, left to right
-    /// after the name, without overlapping each other or the name.
-    #[test]
-    fn two_row_tags_paint_in_order_after_the_name() {
-        fn collect(shape: &egui::Shape, out: &mut Vec<(String, f32)>) {
-            match shape {
-                egui::Shape::Text(text) => out.push((text.galley.text().to_owned(), text.pos.x)),
-                egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| collect(shape, out)),
-                _ => {}
-            }
-        }
-        let name = "Jane Doe's linked jacket";
-        let ctx = egui::Context::default();
-        crate::theme::Theme::default().apply(&ctx, 1.0);
-        let p = crate::theme::Theme::default().palette();
-        let mut widths = (0.0, 0.0);
-        let mut output = egui::FullOutput::default();
-        for _ in 0..2 {
-            output = ctx.run_ui(
-                egui::RawInput {
-                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(800.0, 400.0))),
-                    ..Default::default()
-                },
-                |ui| {
-                    let mut label = name_with_suffix(name, "", egui::FontId::proportional(13.0), p.ink);
-                    let link = reserve_row_tag(ui, &mut label, "Link", &p);
-                    let worn = reserve_row_tag(ui, &mut label, "Worn", &p);
-                    label.append(" C M T", 0.0, egui::TextFormat::simple(egui::FontId::proportional(12.0), p.muted));
-                    widths = (row_tag_width(ui, "Link"), row_tag_width(ui, "Worn"));
-                    inventory_item_label_tagged(
-                        ui,
-                        label,
-                        false,
-                        Sense::click(),
-                        false,
-                        &[(&p, "Link", link, false), (&p, "Worn", worn, true)],
-                    );
-                },
-            );
-            // Headless tests do not submit texture uploads to a renderer.
-            output.textures_delta.clear();
-        }
-        let mut texts = Vec::new();
-        for shape in &output.shapes {
-            collect(&shape.shape, &mut texts);
-        }
-        let x = |text: &str| {
-            texts
-                .iter()
-                .find(|(t, _)| t == text)
-                .map(|&(_, x)| x)
-                .unwrap_or_else(|| panic!("{text} painted: {texts:?}"))
-        };
-        let label = texts.iter().find(|(t, _)| t.starts_with(name)).expect("label painted");
-        let name_end = label.1
-            + ctx.fonts_mut(|fonts| {
-                fonts
-                    .layout_no_wrap(name.to_owned(), egui::FontId::proportional(13.0), p.ink)
-                    .size()
-                    .x
-            });
-        let (link, worn) = (x("Link"), x("Worn"));
-        assert!(link > name_end, "the Link tag after the name: {link} vs {name_end}");
-        assert!(
-            link + widths.0 <= worn,
-            "the Worn tag after the whole Link tag: {link} + {} vs {worn}",
-            widths.0
-        );
-        assert!(widths.1 > 0.0);
-    }
 
     #[test]
     fn every_contents_item_properties_window_keeps_its_icon() {

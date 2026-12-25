@@ -1143,7 +1143,6 @@ pub fn show(
                                                     if vertical { *height } else { content_height.min(natural_height) },
                                                 ),
                                                 icon: 16.0,
-                                                dock: true,
                                                 mode: drawer.mode,
                                                 left: vertical,
                                                 opens: if vertical {

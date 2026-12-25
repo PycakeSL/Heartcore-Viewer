@@ -10,7 +10,7 @@ use aurora_net::{ClassifiedInfo, NetCommand, NetEvent};
 use std::sync::Mutex;
 use uuid::Uuid;
 
-/// The wolf's classified (the classic window's scenario).
+/// The wolf's classified.
 pub const WOLF_WORKSHOP: Uuid = Uuid::from_u128(0xC1A5_0001);
 
 static STORE: Mutex<Option<Vec<ClassifiedInfo>>> = Mutex::new(None);

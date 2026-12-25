@@ -1693,7 +1693,7 @@ mod tests {
             };
             imports.set_local_appearance_target(original_id, Some(1), Some(LocalAppearance::Material(material)));
             imports.apply_appearance_targets(&mut objects);
-            objects.expect_local_duplicates(0, &[update.local_id], glam::Vec3::X, false, None);
+            objects.expect_local_duplicates(0, &[update.local_id], glam::Vec3::X, false);
             if removal == 1 {
                 imports.entries.clear();
             } else if removal == 2 {

@@ -234,7 +234,7 @@ pub(super) fn list_has_focus(ui: &egui::Ui, st: &InventoryUi) -> bool {
 }
 
 /// A click on a list's empty space selects nothing, as in a file manager, in
-/// every layout and both styles; Ctrl or Shift keep the selection. New
+/// every layout; Ctrl or Shift keep the selection. New
 /// Folder with nothing selected then creates in the inventory's root
 /// (#4740). The Legacy Viewer keeps its selection there
 /// (`LLFolderView::handleMouseDown`), but its "+" New Folder never uses the
@@ -261,7 +261,7 @@ pub(super) fn list_focus(ui: &mut egui::Ui, st: &mut InventoryUi, height: f32) {
     let response = ui.interact(rect, focus_id(st), egui::Sense::click());
     if ui.memory(|m| m.has_focus(focus_id(st))) {
         let now = ui.ctx().cumulative_frame_nr_for(egui::ViewportId::ROOT);
-        let explorer = st.aurora.is_some_and(|frame| frame.explorer);
+        let explorer = st.aurora.explorer;
         let window = ui.ctx().viewport_id();
         ui.ctx().data_mut(|d| {
             d.insert_temp(list_focused_id(), (now, explorer));
@@ -274,9 +274,8 @@ pub(super) fn list_focus(ui: &mut egui::Ui, st: &mut InventoryUi, height: f32) {
     // (`context_catalog::build_background`)
     if response.secondary_clicked()
         && ui.input(|i| i.pointer.any_click())
-        && st
-            .aurora
-            .is_some_and(|frame| frame.layout != super::aurora::Layout::Compact && (frame.explorer || st.tab != 0))
+        && st.aurora.layout != super::aurora::Layout::Compact
+        && (st.aurora.explorer || st.tab != 0)
         && let Some(pos) = response.interact_pointer_pos()
     {
         st.row_menu = Some((st.browse, pos));
@@ -1242,7 +1241,6 @@ mod tests {
         prefs: InventoryPreferences,
         output: egui::FullOutput,
         time: f64,
-        classic: bool,
         cues: crate::ui::sound_cues::SoundCues,
         sounds: Vec<crate::ui_sound::UiSound>,
     }
@@ -1289,7 +1287,6 @@ mod tests {
                 prefs: InventoryPreferences::default(),
                 output: Default::default(),
                 time: 0.0,
-                classic: true,
                 cues: Default::default(),
                 sounds: Vec::new(),
             };
@@ -1337,7 +1334,6 @@ mod tests {
                     &Default::default(),
                     &Default::default(),
                     &Default::default(),
-                    self.classic,
                 );
             }));
             self.sounds
@@ -1437,12 +1433,6 @@ mod tests {
                 .expect("visible label")
         }
 
-        fn trash_button(&self, ui_id: Uuid) -> egui::Rect {
-            self.ctx
-                .data(|data| data.get_temp::<egui::Rect>(egui::Id::unique(("inventory_delete_button", ui_id))))
-                .expect("trash button")
-        }
-
         fn row_face(&self, item: Uuid) -> Option<egui::Color32> {
             let row = self
                 .ctx
@@ -1530,24 +1520,20 @@ mod tests {
     /// layout, so New Folder creates in the root; Ctrl keeps the selection.
     #[test]
     fn a_click_on_the_empty_space_selects_nothing_in_every_layout() {
-        for (classic, width) in [(true, 680.0), (false, 440.0), (false, 800.0), (false, 1180.0)] {
+        for width in [440.0, 800.0, 1180.0] {
             for ctrl in [false, true] {
                 let mut h = Harness::new();
-                h.classic = classic;
                 super::super::super::widgets::place_floater(&h.ctx, "inventory", egui::pos2(10.0, 40.0), egui::vec2(width, 950.0));
                 h.st.show_original(&h.world.inventory, id(8100));
                 for _ in 0..4 {
                     h.frame(Vec::new());
                 }
                 h.select(id(8100), false);
-                assert_eq!(h.st.selected, Some(id(8100)), "{classic}, {width}");
+                assert_eq!(h.st.selected, Some(id(8100)), "{width}");
                 // the bottom of the list, below its last row
                 let list = h.ctx.read_response(focus_id(&h.st)).expect("inventory list").rect;
                 let blank = egui::pos2(list.center().x, list.bottom() - 6.0);
-                assert!(
-                    blank.y > h.row(id(8100)).y + 40.0,
-                    "the click must land below the rows: {classic}, {width}"
-                );
+                assert!(blank.y > h.row(id(8100)).y + 40.0, "the click must land below the rows: {width}");
                 h.click(
                     blank,
                     egui::Modifiers {
@@ -1557,10 +1543,10 @@ mod tests {
                     },
                 );
                 if ctrl {
-                    assert_eq!(h.st.selected, Some(id(8100)), "Ctrl keeps it: {classic}, {width}");
+                    assert_eq!(h.st.selected, Some(id(8100)), "Ctrl keeps it: {width}");
                 } else {
-                    assert_eq!(h.st.selected, None, "{classic}, {width}");
-                    assert!(h.st.selection.is_empty(), "{classic}, {width}");
+                    assert_eq!(h.st.selected, None, "{width}");
+                    assert!(h.st.selection.is_empty(), "{width}");
                     assert!(h.st.anchor.is_none(), "Shift must not extend a cleared selection");
                 }
             }
@@ -1570,16 +1556,14 @@ mod tests {
     /// The rows click like LLFolderViewItem::handleMouseDown /
     /// handleRightMouseDown, once: UISndClick for a left click on a row not
     /// selected yet, nothing for a left click on the selection, UISndClick
-    /// for a right click, and one UISndClick for a double-click. In both
-    /// styles: the Legacy style's rows are selectable buttons, which egui
-    /// reports clicked on their own.
+    /// for a right click, and one UISndClick for a double-click. In every
+    /// layout.
     #[test]
     fn a_row_clicks_once_and_only_when_not_selected_yet() {
         use crate::ui_sound::UiSound;
         use egui::PointerButton::{Primary, Secondary};
-        let shown = |classic: bool, width: f32| {
+        let shown = |width: f32| {
             let mut h = Harness::new();
-            h.classic = classic;
             super::super::super::widgets::place_floater(&h.ctx, "inventory", egui::pos2(10.0, 40.0), egui::vec2(width, 950.0));
             for _ in 0..4 {
                 h.frame(Vec::new());
@@ -1604,31 +1588,27 @@ mod tests {
             let clicks = h.sounds.iter().filter(|s| matches!(s, UiSound::Click | UiSound::ClickRelease));
             clicks.copied().collect::<Vec<_>>()
         };
-        for (classic, width) in [(true, 680.0), (false, 440.0)] {
+        {
+            let width = 440.0;
             for row in [id(8109), id(8001)] {
-                let mut h = shown(classic, width);
+                let mut h = shown(width);
                 let at = h.row(row);
-                assert_eq!(clicks(&mut h, at, Primary, 1), vec![UiSound::Click], "{classic}, {row}");
-                assert!(h.st.selection.contains(&row), "{classic}, {row}");
-                assert_eq!(clicks(&mut h, at, Primary, 1), vec![], "selected: {classic}, {row}");
-                assert_eq!(clicks(&mut h, at, Secondary, 1), vec![UiSound::Click], "right: {classic}, {row}");
-                let mut h = shown(classic, width);
+                assert_eq!(clicks(&mut h, at, Primary, 1), vec![UiSound::Click], "{row}");
+                assert!(h.st.selection.contains(&row), "{row}");
+                assert_eq!(clicks(&mut h, at, Primary, 1), vec![], "selected: {row}");
+                assert_eq!(clicks(&mut h, at, Secondary, 1), vec![UiSound::Click], "right: {row}");
+                let mut h = shown(width);
                 let at = h.row(row);
-                assert_eq!(
-                    clicks(&mut h, at, Primary, 2),
-                    vec![UiSound::Click],
-                    "double-click: {classic}, {row}"
-                );
+                assert_eq!(clicks(&mut h, at, Primary, 2), vec![UiSound::Click], "double-click: {row}");
             }
         }
     }
 
     #[test]
     fn inventory_rename_returns_navigation_to_the_list_in_every_layout() {
-        for (classic, width) in [(true, 680.0), (false, 440.0), (false, 800.0), (false, 1180.0)] {
+        for width in [440.0, 800.0, 1180.0] {
             for finish in [egui::Key::Enter, egui::Key::Escape] {
                 let mut h = Harness::new();
-                h.classic = classic;
                 super::super::super::widgets::place_floater(&h.ctx, "inventory", egui::pos2(10.0, 40.0), egui::vec2(width, 950.0));
                 h.st.show_original(&h.world.inventory, id(8100));
                 for _ in 0..4 {
@@ -1639,7 +1619,7 @@ mod tests {
                 assert_eq!(h.st.rename.as_ref().map(|edit| edit.id), Some(id(8100)));
                 h.frame(vec![Event::Text("Renamed demo object".into())]);
                 let actions = h.frame(vec![rename_key(finish)]);
-                assert!(h.st.rename.is_none(), "{classic}, {width}, {finish:?}");
+                assert!(h.st.rename.is_none(), "{width}, {finish:?}");
                 assert_eq!(
                     actions.iter().filter(|a| matches!(a, InvAction::Edit(_))).count(),
                     usize::from(finish == egui::Key::Enter)
@@ -1650,11 +1630,7 @@ mod tests {
                     "the list keeps focus after {finish:?}"
                 );
                 h.frame(vec![arrow(true, false)]);
-                assert_ne!(
-                    h.st.selected,
-                    Some(id(8100)),
-                    "arrows navigate after {finish:?}, {classic}, {width}"
-                );
+                assert_ne!(h.st.selected, Some(id(8100)), "arrows navigate after {finish:?}, {width}");
                 assert!(
                     !h.ctx.input(|i| i.key_pressed(egui::Key::ArrowDown)),
                     "the world must not receive the arrow"
@@ -1669,10 +1645,9 @@ mod tests {
     /// double-click does.
     #[test]
     fn enter_on_a_selected_folder_acts_in_every_layout() {
-        for (classic, width) in [(true, 680.0), (false, 440.0), (false, 800.0), (false, 1180.0)] {
-            let explorer = !classic && width > 440.0;
+        for width in [440.0, 800.0, 1180.0] {
+            let explorer = width > 440.0;
             let mut h = Harness::new();
-            h.classic = classic;
             super::super::super::widgets::place_floater(&h.ctx, "inventory", egui::pos2(10.0, 40.0), egui::vec2(width, 950.0));
             h.st.show_original(&h.world.inventory, id(8100));
             for _ in 0..4 {
@@ -1687,10 +1662,10 @@ mod tests {
                 assert!(h.st.selection.is_empty(), "{width}: nothing is selected inside it");
             } else {
                 h.select(id(8000), false);
-                assert_eq!(h.st.selected, Some(id(8000)), "{classic}, {width}");
-                assert!(h.st.plain.is_open(id(8000)), "{classic}, {width}: open to show the item");
+                assert_eq!(h.st.selected, Some(id(8000)), "{width}");
+                assert!(h.st.plain.is_open(id(8000)), "{width}: open to show the item");
                 h.frame(vec![enter_key()]);
-                assert!(!h.st.plain.is_open(id(8000)), "{classic}, {width}: Enter folds it closed");
+                assert!(!h.st.plain.is_open(id(8000)), "{width}: Enter folds it closed");
                 // let go of the key first: egui reads a press of a key still
                 // held down as a repeat, which Enter does not act on
                 let mut release = enter_key();
@@ -1698,7 +1673,7 @@ mod tests {
                     *pressed = false;
                 }
                 h.frame(vec![release, enter_key()]);
-                assert!(h.st.plain.is_open(id(8000)), "{classic}, {width}: a second Enter opens it");
+                assert!(h.st.plain.is_open(id(8000)), "{width}: a second Enter opens it");
             }
         }
     }
@@ -1709,7 +1684,6 @@ mod tests {
     #[test]
     fn enter_into_a_folder_starts_a_new_type_ahead() {
         let mut h = Harness::new();
-        h.classic = false;
         super::super::super::widgets::place_floater(&h.ctx, "inventory", egui::pos2(10.0, 40.0), egui::vec2(800.0, 950.0));
         h.st.show_original(&h.world.inventory, id(8100));
         for _ in 0..4 {
@@ -1731,7 +1705,6 @@ mod tests {
     #[test]
     fn keys_in_one_frame_act_in_turn() {
         fn explorer(h: &mut Harness) {
-            h.classic = false;
             super::super::super::widgets::place_floater(&h.ctx, "inventory", egui::pos2(10.0, 40.0), egui::vec2(800.0, 950.0));
             let mut item = h.world.inventory.items[&id(8104)].clone();
             item.parent = id(8001);
@@ -1825,7 +1798,6 @@ mod tests {
     fn a_letter_typed_as_alt_goes_down_is_typed() {
         let typed = |frames: Vec<Vec<Event>>| {
             let mut h = Harness::new();
-            h.classic = false;
             super::super::super::widgets::place_floater(&h.ctx, "inventory", egui::pos2(10.0, 40.0), egui::vec2(800.0, 950.0));
             h.st.show_original(&h.world.inventory, id(8100));
             for _ in 0..4 {
@@ -1853,27 +1825,24 @@ mod tests {
 
     #[test]
     fn inventory_f2_and_rename_completion_stay_in_the_focused_folder_window() {
-        for classic in [true, false] {
-            let mut h = Harness::new();
-            h.classic = classic;
-            h.select(id(8100), false);
-            h.st.open_folder_window(id(8000));
-            let window = format!("inventory_{}", h.st.windows[0].id);
-            super::super::super::widgets::place_floater(&h.ctx, &window, egui::pos2(20.0, 50.0), egui::vec2(600.0, 800.0));
-            for _ in 0..4 {
-                h.frame(Vec::new());
-            }
-            h.click(h.row_in(id(8100), &window), Default::default());
-            h.frame(vec![rename_key(egui::Key::F2)]);
-            assert!(h.st.rename.is_none(), "the first window must not steal F2");
-            assert_eq!(h.st.windows[0].state.rename.as_ref().map(|edit| edit.id), Some(id(8100)));
-            h.frame(vec![enter_key()]);
+        let mut h = Harness::new();
+        h.select(id(8100), false);
+        h.st.open_folder_window(id(8000));
+        let window = format!("inventory_{}", h.st.windows[0].id);
+        super::super::super::widgets::place_floater(&h.ctx, &window, egui::pos2(20.0, 50.0), egui::vec2(600.0, 800.0));
+        for _ in 0..4 {
             h.frame(Vec::new());
-            assert!(h.ctx.memory(|m| m.has_focus(focus_id(&h.st.windows[0].state))));
-            h.frame(vec![arrow(true, false)]);
-            assert_ne!(h.st.windows[0].state.selected, Some(id(8100)));
-            assert_eq!(h.st.selected, Some(id(8100)));
         }
+        h.click(h.row_in(id(8100), &window), Default::default());
+        h.frame(vec![rename_key(egui::Key::F2)]);
+        assert!(h.st.rename.is_none(), "the first window must not steal F2");
+        assert_eq!(h.st.windows[0].state.rename.as_ref().map(|edit| edit.id), Some(id(8100)));
+        h.frame(vec![enter_key()]);
+        h.frame(Vec::new());
+        assert!(h.ctx.memory(|m| m.has_focus(focus_id(&h.st.windows[0].state))));
+        h.frame(vec![arrow(true, false)]);
+        assert_ne!(h.st.windows[0].state.selected, Some(id(8100)));
+        assert_eq!(h.st.selected, Some(id(8100)));
     }
 
     /// Issue #4765: a fetched empty folder has no caret, and a double-click
@@ -1882,21 +1851,21 @@ mod tests {
     #[test]
     fn a_double_click_leaves_an_empty_folder_shut_in_both_styles() {
         let shown = |h: &Harness, n| h.st.plain.rows.iter().find(|row| row.id == id(n)).map(|row| row.kind);
-        for (classic, width) in [(true, 680.0), (false, 440.0)] {
+        {
+            let width = 440.0;
             let mut h = Harness::new();
-            h.classic = classic;
             super::super::super::widgets::place_floater(&h.ctx, "inventory", egui::pos2(10.0, 40.0), egui::vec2(width, 950.0));
             for _ in 0..4 {
                 h.frame(Vec::new());
             }
             let empty = &h.world.inventory.folders[&id(8001)];
             assert!(empty.state == FetchState::Fetched && empty.children.is_empty() && empty.items.is_empty());
-            assert!(h.st.plain.is_open(id(8001)), "{classic}: Expand all left it open");
+            assert!(h.st.plain.is_open(id(8001)), "Expand all left it open");
             let leaf = rows::Kind::Folder {
                 open: false,
                 branches: false,
             };
-            assert_eq!(shown(&h, 8001), Some(leaf), "{classic}: shown shut, without a caret");
+            assert_eq!(shown(&h, 8001), Some(leaf), "shown shut, without a caret");
             let double_click = |h: &mut Harness, pos: Pos2| {
                 let press = |pressed| Event::PointerButton {
                     pos,
@@ -1911,16 +1880,16 @@ mod tests {
             h.frame(Vec::new());
             let pos = h.row(id(8001));
             double_click(&mut h, pos);
-            assert_eq!(h.st.selected, Some(id(8001)), "{classic}: the double-click reached the row");
-            assert!(!h.st.plain.is_open(id(8001)), "{classic}: not even left open for later");
-            assert_eq!(shown(&h, 8001), Some(leaf), "{classic}: still shut");
+            assert_eq!(h.st.selected, Some(id(8001)), "the double-click reached the row");
+            assert!(!h.st.plain.is_open(id(8001)), "not even left open for later");
+            assert_eq!(shown(&h, 8001), Some(leaf), "still shut");
             assert!(
                 !h.st
                     .plain
                     .rows
                     .iter()
                     .any(|row| row.id == id(8001) && row.kind == rows::Kind::Empty),
-                "{classic}: no Empty line"
+                "no Empty line"
             );
             assert!(!h.st.visible.is_empty());
             let pos = h.row(id(8000));
@@ -1931,23 +1900,8 @@ mod tests {
                     open: false,
                     branches: true
                 }),
-                "{classic}: a folder with contents folds"
+                "a folder with contents folds"
             );
-            if classic {
-                // the Legacy-style single folder window lists 8000 flat:
-                // there an empty folder is gone into, as any other
-                h.st.open_single_folder_window(id(8000));
-                for _ in 0..4 {
-                    h.frame(Vec::new());
-                }
-                let window = h.st.windows.last().expect("single folder window");
-                assert!(window.state.lists_flat());
-                let name = format!("inventory_{}", window.id);
-                let pos = h.row_in(id(8001), &name);
-                double_click(&mut h, pos);
-                let window = h.st.windows.last().expect("single folder window");
-                assert_eq!(window.state.browse, id(8001), "the empty folder is gone into");
-            }
         }
     }
 
@@ -1966,19 +1920,14 @@ mod tests {
 
     #[test]
     fn inventory_keyboard_extends_shrinks_and_copies_in_every_layout() {
-        for (classic, width) in [(true, 680.0), (false, 440.0), (false, 800.0), (false, 1180.0)] {
+        for width in [440.0, 800.0, 1180.0] {
             let mut h = Harness::new();
-            h.classic = classic;
             super::super::super::widgets::place_floater(&h.ctx, "inventory", egui::pos2(10.0, 40.0), egui::vec2(width, 950.0));
             h.st.show_original(&h.world.inventory, id(8100));
             for _ in 0..4 {
                 h.frame(Vec::new());
             }
-            let order = if !classic && width >= 800.0 {
-                &h.st.flat.order
-            } else {
-                &h.st.plain.order
-            };
+            let order = if width >= 800.0 { &h.st.flat.order } else { &h.st.plain.order };
             let siblings: Vec<_> = order
                 .iter()
                 .copied()
@@ -1996,13 +1945,9 @@ mod tests {
             assert!(!egui::Popup::is_any_open(&h.ctx), "no popup takes the arrows");
             let before = h.row(first);
             h.frame(vec![arrow(true, true), arrow(true, true)]);
-            assert_eq!(h.st.selected, Some(third), "{classic}, {width}");
+            assert_eq!(h.st.selected, Some(third), "{width}");
             assert_eq!(h.st.selection, HashSet::from([first, second, third]));
-            assert_eq!(
-                h.row(first),
-                before,
-                "visible rows stay in place when using the arrows ({classic}, {width})"
-            );
+            assert_eq!(h.row(first), before, "visible rows stay in place when using the arrows ({width})");
             h.frame(vec![arrow(false, true)]);
             assert_eq!(h.st.selected, Some(second));
             assert_eq!(h.st.selection, HashSet::from([first, second]));
@@ -2106,7 +2051,7 @@ mod tests {
         assert!(h.st.type_ahead.text().is_empty());
 
         // A click on the filter field clears the prefix too (Aurora's choice).
-        let field = h.text(aurora_i18n::tr!("ui-inventory-filter-inventory"));
+        let field = h.text(aurora_i18n::tr!("inventory-search-short"));
         h.click(field.center(), Default::default());
         assert!(h.st.type_ahead.text().is_empty());
         h.frame(vec![Event::Text("demo s".into())]);
@@ -2116,23 +2061,20 @@ mod tests {
 
     #[test]
     fn inventory_world_drop_releases_keyboard_without_closing_or_restoring_list_focus() {
-        for classic in [false, true] {
-            let mut h = Harness::new();
-            h.classic = classic;
-            for _ in 0..4 {
-                h.frame(Vec::new());
-            }
-            h.select(id(8100), false);
-            assert!(h.ctx.egui_wants_keyboard_input());
-            let selection = h.st.selection.clone();
-            h.st.release_world_drag_focus(&h.ctx);
-            for _ in 0..4 {
-                h.frame(Vec::new());
-                assert!(!h.ctx.egui_wants_keyboard_input(), "movement keys belong to the scene");
-                assert_eq!(h.st.selection, selection);
-            }
-            assert!(h.ctx.memory(|m| m.area_rect(egui::Id::unique("inventory"))).is_some());
+        let mut h = Harness::new();
+        for _ in 0..4 {
+            h.frame(Vec::new());
         }
+        h.select(id(8100), false);
+        assert!(h.ctx.egui_wants_keyboard_input());
+        let selection = h.st.selection.clone();
+        h.st.release_world_drag_focus(&h.ctx);
+        for _ in 0..4 {
+            h.frame(Vec::new());
+            assert!(!h.ctx.egui_wants_keyboard_input(), "movement keys belong to the scene");
+            assert_eq!(h.st.selection, selection);
+        }
+        assert!(h.ctx.memory(|m| m.area_rect(egui::Id::unique("inventory"))).is_some());
     }
 
     #[test]
@@ -2140,57 +2082,54 @@ mod tests {
         use crate::build::{BuildSettings, BuildTool, FLAGS_CREATE_SELECTED, Mods, Tool};
         use aurora_net::{NetCommand, NetEvent, build::BuildCmd};
 
-        for classic in [false, true] {
-            let mut h = Harness::new();
-            h.classic = classic;
-            h.add_trash();
-            for _ in 0..4 {
-                h.frame(Vec::new());
-            }
-            h.select(id(8100), false);
-            let folder = h.world.inventory.items[&id(8100)].parent;
-            assert!(h.ctx.egui_wants_keyboard_input());
-
-            let mut build = BuildTool::default();
-            let mut settings = BuildSettings::default();
-            build.open_build(Tool::Create);
-            h.st.release_world_drag_focus(&h.ctx);
-            build.edit_inventory_rez(&h.world);
-            let (handle, mut object) = crate::demo::events()
-                .into_iter()
-                .find_map(|event| match event {
-                    NetEvent::ObjectUpdates { handle, objects } => objects
-                        .into_iter()
-                        .find(|o| o.pcode == aurora_prim::params::LL_PCODE_VOLUME && o.parent_id == 0)
-                        .map(|o| (handle, o)),
-                    _ => None,
-                })
-                .expect("demo world object");
-            object.owner_id = h.world.agent_id;
-            object.update_flags |= FLAGS_CREATE_SELECTED | crate::ui::context::flags::OBJECT_YOU_OWNER;
-            let local_id = object.local_id;
-            h.world.objects.upsert(handle, object);
-            build.update(&mut h.world, &settings, None, (0.0, 0.0), true, Mods::default());
-
-            assert!(h.frame(vec![delete_key(Default::default())]).is_empty());
-            assert!(h.st.dialog.is_none());
-            crate::build::ui::shortcuts(&h.ctx, &mut build, &mut h.world, &mut settings);
-            assert!(build.out.iter().any(|command| matches!(
-                command,
-                NetCommand::Build(BuildCmd::DeRez { local_ids, destination, .. })
-                    if *local_ids == vec![local_id] && *destination == aurora_net::build::derez::TRASH
-            )));
-            assert_eq!(h.world.inventory.items[&id(8100)].parent, folder);
-
-            let mut release = delete_key(Default::default());
-            if let Event::Key { pressed, .. } = &mut release {
-                *pressed = false;
-            }
-            h.frame(vec![release]);
-            h.select(id(8100), false);
-            assert!(h.frame(vec![delete_key(Default::default())]).is_empty());
-            assert!(matches!(&h.st.dialog, Some(EditDialog::Delete { ids, purge: false, from_places: false }) if *ids == vec![id(8100)]));
+        let mut h = Harness::new();
+        h.add_trash();
+        for _ in 0..4 {
+            h.frame(Vec::new());
         }
+        h.select(id(8100), false);
+        let folder = h.world.inventory.items[&id(8100)].parent;
+        assert!(h.ctx.egui_wants_keyboard_input());
+
+        let mut build = BuildTool::default();
+        let mut settings = BuildSettings::default();
+        build.open_build(Tool::Create);
+        h.st.release_world_drag_focus(&h.ctx);
+        build.edit_inventory_rez(&h.world);
+        let (handle, mut object) = crate::demo::events()
+            .into_iter()
+            .find_map(|event| match event {
+                NetEvent::ObjectUpdates { handle, objects } => objects
+                    .into_iter()
+                    .find(|o| o.pcode == aurora_prim::params::LL_PCODE_VOLUME && o.parent_id == 0)
+                    .map(|o| (handle, o)),
+                _ => None,
+            })
+            .expect("demo world object");
+        object.owner_id = h.world.agent_id;
+        object.update_flags |= FLAGS_CREATE_SELECTED | crate::ui::context::flags::OBJECT_YOU_OWNER;
+        let local_id = object.local_id;
+        h.world.objects.upsert(handle, object);
+        build.update(&mut h.world, &settings, None, (0.0, 0.0), true, Mods::default());
+
+        assert!(h.frame(vec![delete_key(Default::default())]).is_empty());
+        assert!(h.st.dialog.is_none());
+        crate::build::ui::shortcuts(&h.ctx, &mut build, &mut h.world, &mut settings);
+        assert!(build.out.iter().any(|command| matches!(
+            command,
+            NetCommand::Build(BuildCmd::DeRez { local_ids, destination, .. })
+                if *local_ids == vec![local_id] && *destination == aurora_net::build::derez::TRASH
+        )));
+        assert_eq!(h.world.inventory.items[&id(8100)].parent, folder);
+
+        let mut release = delete_key(Default::default());
+        if let Event::Key { pressed, .. } = &mut release {
+            *pressed = false;
+        }
+        h.frame(vec![release]);
+        h.select(id(8100), false);
+        assert!(h.frame(vec![delete_key(Default::default())]).is_empty());
+        assert!(matches!(&h.st.dialog, Some(EditDialog::Delete { ids, purge: false }) if *ids == vec![id(8100)]));
     }
 
     #[test]
@@ -2223,47 +2162,37 @@ mod tests {
         h.st.windows[0].state.dialog = Some(EditDialog::Delete {
             ids: vec![first],
             purge: false,
-            from_places: false,
         });
         h.frame(vec![arrow(true, true)]);
         assert_eq!(h.st.windows[0].state.selection, HashSet::from([first, second]));
     }
 
     #[test]
-    fn received_delete_key_in_both_layouts_and_classic_trash_button_submit_confirmed_moves() {
-        for (classic, button) in [(false, false), (true, false), (true, true)] {
-            let mut h = Harness::new();
-            h.classic = classic;
-            let trash = h.add_trash();
-            crate::world::inventory::demo::seed_received(&mut h.world.inventory, h.world.agent_id);
-            let received_item = id(8_300_002);
-            h.st.show_notified(&h.world.inventory, received_item);
-            h.st.expand_all = Some(true);
-            for _ in 0..4 {
-                h.frame(Vec::new());
-            }
-            h.select(received_item, false);
-            let actions = if button {
-                h.click(h.trash_button(h.st.ui_id).center(), Default::default())
-            } else {
-                h.frame(vec![delete_key(Default::default())])
-            };
-            assert!(actions.is_empty(), "confirmation must precede the move");
-            assert!(
-                matches!(&h.st.dialog, Some(EditDialog::Delete { ids, purge: false, from_places: false }) if *ids == vec![received_item])
-            );
+    fn received_delete_key_submits_a_confirmed_move() {
+        let mut h = Harness::new();
+        let trash = h.add_trash();
+        crate::world::inventory::demo::seed_received(&mut h.world.inventory, h.world.agent_id);
+        let received_item = id(8_300_002);
+        h.st.show_notified(&h.world.inventory, received_item);
+        h.st.expand_all = Some(true);
+        for _ in 0..4 {
             h.frame(Vec::new());
-            let actions = h.click(h.text(aurora_i18n::tr!("common-delete")).center(), Default::default());
-            let [InvAction::Delete(deletion)] = &actions[..] else {
-                panic!("confirmed Received deletion must submit one mutation (classic={classic}, button={button})")
-            };
-            let change = &deletion.change;
-            assert!(change.move_only());
-            assert_eq!(change.operations.len(), 1);
-            rules::demo_mutate(&mut h.world.inventory, h.world.agent_id, change.clone()).expect("delete received item");
-            assert_eq!(h.world.inventory.items[&received_item].parent, trash);
-            assert_eq!(h.world.inventory.folders[&id(8_300_001)].info.parent, id(8_300_000));
         }
+        h.select(received_item, false);
+        let actions = h.frame(vec![delete_key(Default::default())]);
+        assert!(actions.is_empty(), "confirmation must precede the move");
+        assert!(matches!(&h.st.dialog, Some(EditDialog::Delete { ids, purge: false }) if *ids == vec![received_item]));
+        h.frame(Vec::new());
+        let actions = h.click(h.text(aurora_i18n::tr!("common-delete")).center(), Default::default());
+        let [InvAction::Delete(deletion)] = &actions[..] else {
+            panic!("confirmed Received deletion must submit one mutation")
+        };
+        let change = &deletion.change;
+        assert!(change.move_only());
+        assert_eq!(change.operations.len(), 1);
+        rules::demo_mutate(&mut h.world.inventory, h.world.agent_id, change.clone()).expect("delete received item");
+        assert_eq!(h.world.inventory.items[&received_item].parent, trash);
+        assert_eq!(h.world.inventory.folders[&id(8_300_001)].info.parent, id(8_300_000));
     }
 
     #[test]
@@ -2279,7 +2208,7 @@ mod tests {
         h.select(id(8104), true);
         h.select(id(8109), true);
         assert!(h.frame(vec![delete_key(Default::default())]).is_empty());
-        assert!(matches!(&h.st.dialog, Some(EditDialog::Delete { ids, purge: false, from_places: false }) if ids.len() == 3));
+        assert!(matches!(&h.st.dialog, Some(EditDialog::Delete { ids, purge: false }) if ids.len() == 3));
         h.frame(Vec::new());
         let actions = h.click(h.text(aurora_i18n::tr!("common-delete")).center(), Default::default());
         let [InvAction::Delete(deletion)] = &actions[..] else {
@@ -2436,29 +2365,6 @@ mod tests {
     }
 
     #[test]
-    fn trash_button_is_right_of_loaded_count_and_opens_same_confirmation() {
-        let mut h = Harness::new();
-        h.select(id(8100), false);
-        let button = h.trash_button(h.st.ui_id);
-        let count = h.text(&aurora_i18n::tr!(
-            "ui-inventory-objects-loaded",
-            value0 = aurora_i18n::integer(h.world.inventory.total_count() as i64)
-        ));
-        assert!(button.left() > count.right());
-        assert!(button.left() - count.right() < 18.0, "the count sits beside the trash button");
-        assert!((button.center().y - count.center().y).abs() < 3.0);
-        assert!(h.click(button.center(), Default::default()).is_empty());
-        assert!(matches!(&h.st.dialog, Some(EditDialog::Delete { ids, purge: false, from_places: false }) if *ids == vec![id(8100)]));
-        h.frame(Vec::new());
-        assert!(
-            h.click(h.text(aurora_i18n::tr!("common-cancel")).center(), Default::default())
-                .is_empty()
-        );
-        assert!(h.st.dialog.is_none());
-        assert_eq!(h.world.inventory.items[&id(8100)].parent, id(8000));
-    }
-
-    #[test]
     fn inventory_count_hover_shows_live_items_and_folders_in_both_layouts() {
         fn collect(shape: &Shape, texts: &mut Vec<String>) {
             match shape {
@@ -2467,9 +2373,8 @@ mod tests {
                 _ => {}
             }
         }
-        for (classic, width) in [(true, 680.0), (false, 680.0), (false, 1180.0)] {
+        for width in [680.0, 1180.0] {
             let mut h = Harness::new();
-            h.classic = classic;
             super::super::super::widgets::size_floater(&h.ctx, "inventory", egui::vec2(width, 800.0));
             for _ in 0..4 {
                 h.frame(Vec::new());
@@ -2481,30 +2386,24 @@ mod tests {
                     h.world.inventory.remove(&[id(8001)]);
                 }
                 h.frame(Vec::new());
-                let total = aurora_i18n::integer(14 + folders);
-                let label = if classic {
-                    aurora_i18n::tr!("ui-inventory-objects-loaded", value0 = total)
-                } else {
-                    aurora::item_count(&h.world.inventory, aurora::Layout::of_window(&h.ctx, "inventory"))
-                };
+                let label = aurora::item_count(&h.world.inventory, aurora::Layout::of_window(&h.ctx, "inventory"));
                 let position = h.text(&label).center();
                 h.frame(vec![Event::PointerMoved(position)]);
                 for _ in 0..8 {
                     h.frame(Vec::new());
                 }
-                let details = aurora_i18n::tr!(
+                let tooltip = aurora_i18n::tr!(
                     "inventory-count-tooltip",
                     items = aurora_i18n::integer(14),
                     folders = aurora_i18n::integer(folders)
                 );
-                let tooltip = if classic { format!("{label}\n{details}") } else { details };
                 let mut texts = Vec::new();
                 for shape in &h.output.shapes {
                     collect(&shape.shape, &mut texts);
                 }
                 assert!(
                     texts.contains(&tooltip),
-                    "classic={classic}, width={width}, folders={folders}, expected={tooltip:?}, painted={texts:?}"
+                    "width={width}, folders={folders}, expected={tooltip:?}, painted={texts:?}"
                 );
             }
         }
@@ -2516,26 +2415,22 @@ mod tests {
         h.select(id(8100), false);
         h.frame(vec![delete_key(egui::Modifiers::CTRL)]);
         assert!(h.st.dialog.is_none());
-        for item in [id(1), id(8003)] {
+        for item in [id(8002), id(8003)] {
             h.select(item, false);
             h.frame(vec![delete_key(Default::default())]);
-            h.click(h.trash_button(h.st.ui_id).center(), Default::default());
             assert!(h.st.dialog.is_none(), "system and library folders are protected");
         }
         h.st.selection.clear();
         h.frame(Vec::new());
-        h.click(h.trash_button(h.st.ui_id).center(), Default::default());
         assert!(h.st.dialog.is_none());
         h.select(id(8100), false);
         h.st.pending = Some(Uuid::new_v4());
         h.frame(vec![delete_key(Default::default())]);
-        h.click(h.trash_button(h.st.ui_id).center(), Default::default());
         assert!(h.st.dialog.is_none());
         h.st.pending = None;
         h.prefs.protected.insert(id(8000));
         h.select(id(8000), false); // the locked folder itself; its contents stay ordinary
         h.frame(vec![delete_key(Default::default())]);
-        h.click(h.trash_button(h.st.ui_id).center(), Default::default());
         assert!(h.st.dialog.is_none());
         h.prefs.protected.clear();
         let mut worn = Facts::from_world(&h.world, false);
@@ -2576,9 +2471,7 @@ mod tests {
         h.click(h.row_in(id(8100), &format!("inventory_{window}")), Default::default());
         h.frame(vec![delete_key(Default::default())]);
         assert!(h.st.dialog.is_none());
-        assert!(
-            matches!(&h.st.windows[0].state.dialog, Some(EditDialog::Delete { ids, purge: true, from_places: false }) if *ids == vec![id(8100)])
-        );
+        assert!(matches!(&h.st.windows[0].state.dialog, Some(EditDialog::Delete { ids, purge: true }) if *ids == vec![id(8100)]));
         h.frame(Vec::new());
         let actions = h.click(h.text(aurora_i18n::tr!("ui-inventory-dialogs-purge")).center(), Default::default());
         assert!(
@@ -2637,9 +2530,8 @@ mod tests {
 
     #[test]
     fn cut_feedback_fades_rows_until_cancelled_in_every_inventory_layout() {
-        for (classic, width) in [(true, 680.0), (false, 460.0), (false, 740.0), (false, 1100.0)] {
+        for width in [460.0, 740.0, 1100.0] {
             let mut h = Harness::new();
-            h.classic = classic;
             super::super::super::widgets::place_floater(&h.ctx, "inventory", egui::pos2(400.0, 40.0), egui::vec2(width, 950.0));
             // Switching from the tree to the explorer must reveal the source
             // folder before sending its row a native shortcut.
@@ -2650,7 +2542,7 @@ mod tests {
             h.select(id(8109), false);
             h.frame(vec![Event::Cut]);
             h.frame(Vec::new());
-            assert!((127..=128).contains(&h.row_alpha(id(8109))), "{classic}, {width}");
+            assert!((127..=128).contains(&h.row_alpha(id(8109))), "{width}");
             assert_eq!(h.row_alpha(id(8100)), 255);
             // Changing the destination selection must not cancel the source.
             h.select(id(8001), false);
@@ -2676,33 +2568,30 @@ mod tests {
 
     #[test]
     fn cut_folder_feedback_reaches_descendants_and_survives_refused_paste() {
-        for classic in [true, false] {
-            let mut h = Harness::new();
-            h.classic = classic;
-            super::super::super::widgets::place_floater(&h.ctx, "inventory", egui::pos2(400.0, 40.0), egui::vec2(460.0, 950.0));
-            let mut child = h.world.inventory.items[&id(8104)].clone();
-            child.id = id(8200);
-            child.parent = id(8001);
-            child.name = "Cut folder child".into();
-            h.world.inventory.add_items(vec![child]);
-            for _ in 0..4 {
-                h.frame(Vec::new());
-            }
-            h.select(id(8001), false);
-            h.frame(vec![Event::Cut]);
+        let mut h = Harness::new();
+        super::super::super::widgets::place_floater(&h.ctx, "inventory", egui::pos2(400.0, 40.0), egui::vec2(460.0, 950.0));
+        let mut child = h.world.inventory.items[&id(8104)].clone();
+        child.id = id(8200);
+        child.parent = id(8001);
+        child.name = "Cut folder child".into();
+        h.world.inventory.add_items(vec![child]);
+        for _ in 0..4 {
             h.frame(Vec::new());
-            assert!((127..=128).contains(&h.row_alpha(id(8001))));
-            assert!((127..=128).contains(&h.row_alpha(id(8200))));
-            assert_eq!(h.row_alpha(id(8104)), 255);
-            // A folder cannot be pasted into itself: keep the pending cut.
-            assert!(h.paste().is_empty());
-            h.frame(Vec::new());
-            assert!(h.st.cut);
-            assert!((127..=128).contains(&h.row_alpha(id(8200))));
-            h.st.clipboard_output(&[egui::OutputCommand::CopyText("a different field".into())]);
-            h.frame(Vec::new());
-            assert_eq!(h.row_alpha(id(8200)), 255);
         }
+        h.select(id(8001), false);
+        h.frame(vec![Event::Cut]);
+        h.frame(Vec::new());
+        assert!((127..=128).contains(&h.row_alpha(id(8001))));
+        assert!((127..=128).contains(&h.row_alpha(id(8200))));
+        assert_eq!(h.row_alpha(id(8104)), 255);
+        // A folder cannot be pasted into itself: keep the pending cut.
+        assert!(h.paste().is_empty());
+        h.frame(Vec::new());
+        assert!(h.st.cut);
+        assert!((127..=128).contains(&h.row_alpha(id(8200))));
+        h.st.clipboard_output(&[egui::OutputCommand::CopyText("a different field".into())]);
+        h.frame(Vec::new());
+        assert_eq!(h.row_alpha(id(8200)), 255);
     }
 
     #[test]
@@ -3080,15 +2969,14 @@ mod tests {
     #[test]
     fn deletion_result_preserves_or_advances_the_visible_selection_in_every_layout() {
         let mut failures = Vec::new();
-        for (classic, width) in [(true, 680.0), (false, 440.0), (false, 800.0), (false, 1180.0)] {
+        for width in [440.0, 800.0, 1180.0] {
             for confirm in [true, false] {
                 for filtered in [false, true] {
                     for outcome in ["success", "failure", "queued", "changed selection"] {
-                        let case = format!("classic={classic}, width={width}, confirm={confirm}, filtered={filtered}, {outcome}");
+                        let case = format!("width={width}, confirm={confirm}, filtered={filtered}, {outcome}");
                         // Report every layout in a single regression run.
                         let result = std::panic::catch_unwind(|| {
                             let mut h = Harness::new();
-                            h.classic = classic;
                             h.ctx.global_style_mut(|style| style.animation_time = 0.0);
                             h.add_trash();
                             h.prefs.confirm_delete = confirm;
@@ -3124,7 +3012,7 @@ mod tests {
                                 h.st.shown_order,
                                 if filtered {
                                     keyboard::ShownOrder::Results
-                                } else if h.st.aurora.is_some_and(|frame| frame.layout != aurora::Layout::Compact) {
+                                } else if h.st.aurora.layout != aurora::Layout::Compact {
                                     keyboard::ShownOrder::Flat
                                 } else {
                                     keyboard::ShownOrder::Plain
@@ -3149,7 +3037,7 @@ mod tests {
                                 assert!(h.st.dialog.is_none(), "disabled confirmation submits directly");
                             }
                             let [InvAction::Delete(deletion)] = &actions[..] else {
-                                panic!("confirmed deletion must submit one mutation ({classic}, {width})")
+                                panic!("confirmed deletion must submit one mutation ({width})")
                             };
                             assert_eq!(h.st.selection, HashSet::from([target]), "submission must not speculate");
                             let request = id(90_000);
@@ -3199,7 +3087,7 @@ mod tests {
                             if confirm {
                                 assert!(
                                     actions.is_empty()
-                                        && matches!(&h.st.dialog, Some(EditDialog::Delete { ids, purge: false, from_places: false }) if *ids == vec![expected]),
+                                        && matches!(&h.st.dialog, Some(EditDialog::Delete { ids, purge: false }) if *ids == vec![expected]),
                                     "second Delete: {case}"
                                 );
                             } else {

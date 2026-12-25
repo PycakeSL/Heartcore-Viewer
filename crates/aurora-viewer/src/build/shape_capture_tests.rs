@@ -49,14 +49,12 @@ fn fixture() -> (World, BuildTool, BuildSettings, usize) {
 #[test]
 fn a_prim_we_may_modify_gives_its_shape_and_size_as_the_chosen_shape() {
     let (world, mut tool, mut s, idx) = fixture();
-    s.copy_selection = true;
     assert!(tool.capture_shape(&world, &mut s, idx));
     assert_eq!(s.captured_shapes.len(), 1);
     let captured = s.captured_shapes[0];
     assert_eq!(captured.shape, shapes::shapes()[10].raw(), "the torus' own quantized shape");
     assert_eq!(captured.scale, [0.4, 1.2, 3.0]);
     assert_eq!(s.create_shape, shapes::shapes().len() + 2);
-    assert!(!s.copy_selection, "a shape chosen unticks Copy selection, as setObjectType does");
     let (shape, rotation, size) = s.create_volume().expect("a prim to rez");
     assert_eq!(
         (shape, rotation, size),
@@ -184,7 +182,7 @@ fn clicked_prim() -> CreationPrim {
 }
 
 #[test]
-fn center_and_rotate_do_what_copy_selection_does_for_a_copy() {
+fn center_and_rotate_place_the_prim_by_the_one_clicked() {
     let prim = clicked_prim();
     let small = Vec3::splat(0.5);
     let top = CreationHit {

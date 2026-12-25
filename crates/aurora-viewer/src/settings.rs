@@ -116,18 +116,20 @@ pub enum RecentEmojisToggle {
     Off,
 }
 
-/// How the Conversations window looks (Preferences › Aurora): Aurora's
+/// How the Conversations window looks (Preferences › Chat): Aurora's
 /// workspace (the default: a column of conversations, messages grouped by
 /// author with their picture, `ui/chat/aurora.rs`), its compact variant (one
-/// row per message, no pictures), a messenger's bubbles (`ui/chat/bubbles.rs`)
-/// or the lines of Firestorm's conversations (the legacy style).
+/// row per message, no pictures), or a messenger's bubbles
+/// (`ui/chat/bubbles.rs`).
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub enum ChatStyle {
+    /// (the lines of Firestorm's conversations, "Legacy" in older settings,
+    /// are gone)
     #[default]
+    #[serde(alias = "Legacy")]
     Aurora,
     Compact,
     Bubbles,
-    Legacy,
 }
 
 impl ChatStyle {
@@ -317,17 +319,6 @@ pub enum ClockFormat {
     H24,
 }
 
-/// How notifications arrive (Preferences › Aurora): unrolled from the bell
-/// at the right end of the navigation bar and folded back into it (the
-/// default, `ui/notification_center.rs`), or as Firestorm's toasts stacked
-/// apart from the bell (`ui/notifications.rs`).
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub enum NotificationsStyle {
-    #[default]
-    Aurora,
-    Legacy,
-}
-
 /// Where the friends' online / offline toasts of Aurora's notification
 /// center stand (Preferences › Chat › Toasts), in the room the bars leave
 /// (`ui/notification_center/presence.rs`). Top right by default, under the
@@ -384,27 +375,6 @@ impl PresencePosition {
             _ => return None,
         })
     }
-}
-
-/// How the world map lays out its controls: over a map filling the window
-/// (the default), or in Firestorm's side panel next to the map (the legacy
-/// style, Preferences › Aurora).
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub enum WorldMapStyle {
-    #[default]
-    Aurora,
-    Legacy,
-}
-
-/// The Destinations window: Aurora's own list of the guide's places
-/// (`ui/destinations/aurora.rs`, the default), or the guide's web page as
-/// the Legacy Viewer shows it (Preferences › Aurora). A grid whose guide is
-/// a web page only shows that page in both.
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub enum DestinationsStyle {
-    #[default]
-    Aurora,
-    Legacy,
 }
 
 /// The order of the landmarks in Aurora's "Places" (`ui/places/aurora.rs`):
@@ -1010,8 +980,6 @@ pub struct Settings {
     pub inspect_avatar_columns: u32,
     /// The 3D views have a light ground.
     pub stage_light: bool,
-    /// LandmarksSortedByDate: the Landmarks tab of Places sorted by date.
-    pub landmarks_by_date: bool,
     /// FSTPHistoryTZ: the time zone of the teleport history's days, chosen
     /// in its menu (`ui/places.rs`).
     #[serde(deserialize_with = "history_zone_or_slt")]
@@ -1173,9 +1141,6 @@ pub struct Settings {
     /// Chat; off, the human's choice of 2026-11-10; no room before a first
     /// emoji is sent).
     pub show_recent_emojis: bool,
-    /// The same row with the Legacy chat style: off, as the Legacy Viewer's
-    /// row starts closed behind its arrow (the human's choice, 2026-11-09).
-    pub show_recent_emojis_legacy: bool,
     /// What shows and hides that row from the chat bar and both
     /// Conversations composers: a right click on their emoji button (the
     /// default), their arrow, or neither (Preferences > Chat, both chat
@@ -1413,10 +1378,6 @@ pub struct Settings {
     pub ims_in_notification_center: bool,
     /// Seconds a message toast stays (NotificationToastLifeTime, 30).
     pub im_toast_seconds: f32,
-    /// Seconds a friend's online / offline toast stays with the Legacy
-    /// Viewer's toasts (NotificationTipToastLifeTime, 10, its slider 1–30);
-    /// Aurora's center keeps its own timing.
-    pub tip_toast_seconds: f32,
     /// Points between two stacked toasts, in both notification styles
     /// (ToastGap, 7, its slider 0–30; LLScreenChannel::redrawToasts).
     pub toast_gap: f32,
@@ -1532,8 +1493,8 @@ pub struct Settings {
     /// The account whose responses `autoresponse` holds, and its file.
     #[serde(skip)]
     pub(crate) autoresponse_account: Option<autoresponse_account::Binding>,
-    /// The account whose bars and selected interface `toolbar`,
-    /// `classic_bars` and `toolbar_selection` hold, and its file
+    /// The account whose bars and selected interface `toolbar` and
+    /// `toolbar_selection` hold, and its file
     /// (interface_account.rs).
     #[serde(skip)]
     pub(crate) interface_account: Option<interface_account::Binding>,
@@ -1552,9 +1513,6 @@ pub struct Settings {
     /// LLVOAvatar::idleUpdateNameTag: fade after a continuous visible interval.
     pub temporary_name_tags: bool,
     pub name_tag_show_seconds: f32,
-    /// Avatar name tags drawn as before the name plates (`ui::nameplate`):
-    /// lines of text on a flat tag, in the tag colors of the preferences.
-    pub classic_name_tags: bool,
     /// Complete name plates for friends only: the others stop at the
     /// compact pill (off by default).
     pub plates_friends_only_full: bool,
@@ -1567,18 +1525,9 @@ pub struct Settings {
     pub plate_click: PlateClick,
     pub plate_shift_click: PlateClick,
     pub plate_ctrl_click: PlateClick,
-    /// Profiles in Firestorm's tabbed window (Second Life, Feed, Favorites…)
-    /// instead of the header and cards of `ui/profile/aurora.rs`; group
-    /// profiles in the classic window too (`ui/group_profile.rs`).
-    pub classic_profiles: bool,
     /// A friend's rights on the Info card of the Aurora profile (on by
     /// default); off, they stay in the Contacts window.
     pub profile_rights: bool,
-    /// Firestorm's Pay window (floater_pay.xml) instead of `ui/pay.rs`.
-    pub classic_pay_window: bool,
-    /// The full-width top and bottom bars of Firestorm instead of the glass
-    /// islands of `ui/bars/islands.rs`.
-    pub classic_bars: bool,
     /// The place island stretches to the islands on its right (on by
     /// default); off, it is as wide as its content.
     pub place_bar_stretch: bool,
@@ -1592,9 +1541,6 @@ pub struct Settings {
     pub favorites_row_folded: bool,
     /// What the system island shows.
     pub system_island: SystemIsland,
-    /// Firestorm's ConfirmHideUI ("Confirm before hiding UI"): with
-    /// Firestorm's bars, hiding the interface asks first.
-    pub confirm_hide_interface: bool,
     /// Normal-mode visibility, applied before the individual avatar tag preferences.
     pub show_name_tags: bool,
     /// The avatars' name tags in immersive mode (#859): off by default, its
@@ -1610,32 +1556,13 @@ pub struct Settings {
     /// FSShowCurrencyBalanceInStatusbar, on by default; #1340): hidden, it
     /// stays out of sight on a stream.
     pub show_balance: bool,
-    /// People › Near you as Firestorm's radar table (`ui/people/radar.rs`)
-    /// instead of the rows grouped by range and the sheet of
-    /// `ui/people/nearby.rs`.
-    pub classic_people: bool,
-    /// Firestorm's yellow region restart box (floater_region_restarting.xml)
-    /// instead of the alert card of `ui/region_restart.rs`.
-    pub classic_restart_alert: bool,
-    /// The Legacy Viewer's one-line nearby chat lines above the chat bar
-    /// instead of the cards grouped by sender, with their picture
-    /// (`ui/chat/console.rs`).
-    pub classic_chat_lines: bool,
-    /// The Legacy Viewer's grey objects while they load instead of the rez
-    /// effect (`scene/rez.rs`): a glowing grid, then a line revealing them.
-    /// The effect by default since it covers every loading path (no face
-    /// stays grey: `rez_still_grey` in object.wgsl).
-    pub classic_rez_effect: bool,
     /// The world's hover tips (Preferences › Interface).
     pub hover_tips: HoverTips,
-    /// The Legacy Viewer's plain text hover tips with their "i" button
-    /// instead of Aurora's bubble, card or readout (`ui/hover_tips.rs`).
-    pub classic_hover_tips: bool,
-    /// Preferences › Aurora › Animations: follow the first known signal's
+    /// Preferences › Avatars › Animations: follow the first known signal's
     /// elapsed time, including late loading and edit release. Off by default:
     /// the Legacy Viewer starts at asset activation and suspends during edits.
     pub synchronize_animations: bool,
-    /// Preferences › Aurora › Behavior: make, wear and use the Aurora bridge
+    /// Preferences › Privacy › Scripts and content: make, wear and use the Aurora bridge
     /// (`world/bridge.rs`). On by default, as the Legacy Viewer's UseLSLBridge.
     pub use_bridge: bool,
     /// Experimental filing of new deliveries by the sender's legacy name.
@@ -1691,13 +1618,8 @@ pub struct Settings {
     /// teal of the interface (`crate::interface_colors`), each the skin's
     /// by default.
     pub interface_colors: crate::interface_colors::InterfaceColors,
-    /// Firestorm's camera and movement windows (floater_camera.xml,
-    /// floater_moveview.xml) instead of `ui/controls.rs`.
-    pub classic_controls: bool,
     /// The Controls window opens compact on the camera: its joysticks, zoom
-    /// and roll (the title button's compact / full, kept: #3904). With
-    /// `classic_controls`, the camera opens in the Legacy Viewer's small
-    /// camera window instead (`FSUseSmallCameraFloater`).
+    /// and roll (the title button's compact / full, kept: #3904).
     pub compact_controls: bool,
     /// The Controls window's Movement tab opens compact: the movement
     /// buttons and walk / run / fly (its title button, kept: #3904).
@@ -1709,8 +1631,7 @@ pub struct Settings {
     /// The user's own Rear, Front, Side and Shoulder views (`camera::SavedViews`,
     /// issue #2755), kept by "Reset" like `camera_shots`.
     pub camera_views: crate::camera::SavedViews,
-    /// The lines of the Conversations window (`ui/chat/bubbles.rs` or the
-    /// legacy lines).
+    /// The look of the Conversations window.
     pub chat_style: ChatStyle,
     /// The column of the conversations' workspace stays a rail at any
     /// window width (its button; off, the column follows the window).
@@ -1722,36 +1643,13 @@ pub struct Settings {
     /// order and names, moderators, "(You)", brackets, history fade, opening
     /// on offline messages (`ui/chat/conversation_options.rs`).
     pub conversation_options: crate::ui::chat::conversation_options::Settings,
-    /// The notification center's style (Preferences › Aurora).
-    pub notifications_style: NotificationsStyle,
-    /// The world map's layout (`ui/worldmap/overlay.rs` or the side panel).
-    pub world_map_style: WorldMapStyle,
     /// The user's graphics values while the photo window's "Photo quality"
     /// raises them (`snapshot::quality`): never saved, they are what is
     /// written in their place.
     #[serde(skip)]
     pub photo_held: Option<crate::snapshot::quality::Held>,
-    /// About Land as Firestorm's nine tabs (`ui/land`) instead of the
-    /// overview and the settings grouped by intent (`ui/land/aurora`).
-    pub classic_about_land: bool,
-    /// Search as the Legacy Viewer's seven tabs (`ui/search.rs`) instead of
-    /// one field, type chips and the details beside the results
-    /// (`ui/search/aurora.rs`).
-    pub classic_search: bool,
-    /// Region / Estate as Firestorm's eight tabs (not ported yet: the
-    /// Aurora window opens meanwhile) instead of Aurora's (`ui/region`).
-    pub classic_region_estate: bool,
-    /// The inventory as the Legacy Viewer's single tree with its tabs and
-    /// footer instead of Aurora's window that widens from a compact tree to
-    /// an explorer (`ui/inventory/aurora`).
-    pub classic_inventory: bool,
-    /// "Places" as the Legacy Viewer's three tabs (`ui/places.rs`) instead
-    /// of Aurora's list and preview (`ui/places/aurora.rs`).
-    pub classic_places: bool,
     /// The order of Aurora's "Places" lists.
     pub places_sort: PlacesSort,
-    /// The Destinations window's look.
-    pub destinations_style: DestinationsStyle,
     /// Aurora's Destinations window in its wide view (rail, cards and
     /// preview): the first time, then the last view chosen.
     pub destinations_wide: bool,
@@ -2201,8 +2099,6 @@ pub struct Settings {
     /// credential store (`credentials::store_proxy`), never here.
     pub proxy: aurora_proxy::ProxySettings,
     pub parcel_visibility: crate::world::parcel_visibility::Settings,
-    /// Width of the local chat input in the bottom bar (px, 0 = skin default).
-    pub chat_bar_width: f32,
     /// Width of the chat island of the bottom islands (px, 0 = the default
     /// of the screen's width, `ui::bars::dock::default_chat_width`).
     pub chat_island_width: f32,
@@ -2376,10 +2272,6 @@ pub struct ColorSettings {
     pub tag_friend: Rgba,
     pub tag_muted: Rgba,
     pub tag_linden: Rgba,
-    /// Display name equals the username (NameTagMatch).
-    pub tag_match: Rgba,
-    /// Custom display name (NameTagMismatch).
-    pub tag_mismatch: Rgba,
     // minimap
     pub map_me: Rgba,
     pub map_other: Rgba,
@@ -2431,8 +2323,6 @@ impl Default for ColorSettings {
             tag_friend: hex(0x818CF8),
             tag_muted: hex(0x6F7BA0),
             tag_linden: hex(0xF472B6),
-            tag_match: hex(0xE8EDFB),
-            tag_mismatch: hex(0xE8EDFB),
             map_me: hex(0x8B5CF6),
             map_other: hex(0x4ADE80),
             // gold since version 52: the indigo of the friends' tags and chat
@@ -2807,7 +2697,6 @@ impl Default for Settings {
             inspect_columns: crate::ui::inspect::ALL_COLUMNS,
             inspect_avatar_columns: crate::ui::inspect::AVATAR_COLUMNS,
             stage_light: false,
-            landmarks_by_date: true,
             tp_history_zone: HistoryZone::Slt,
             confirm_teleports: true,
             warn_hypergrid_suitcase: true,
@@ -2876,7 +2765,6 @@ impl Default for Settings {
             former_chat_timestamps: None,
             show_chat_channel: false,
             show_recent_emojis: false,
-            show_recent_emojis_legacy: false,
             recent_emojis_toggle: RecentEmojisToggle::RightClick,
             script_errors_in_chat: true,
             script_errors_to_channel: false,
@@ -2947,7 +2835,6 @@ impl Default for Settings {
             toast_group_im: false,
             ims_in_notification_center: false,
             im_toast_seconds: 30.0,
-            tip_toast_seconds: 10.0,
             toast_gap: TOAST_GAP,
             notification_width: 0.0,
             log_im: true,
@@ -2994,28 +2881,18 @@ impl Default for Settings {
             show_other_name_tags: true,
             temporary_name_tags: false,
             name_tag_show_seconds: 10.0,
-            classic_name_tags: false,
-            classic_profiles: false,
             profile_rights: true,
-            classic_pay_window: false,
-            classic_bars: false,
             place_bar_stretch: true,
             place_bar_rights_text: false,
             favorites_access: FavoritesAccess::Menu,
             favorites_row_folded: false,
             system_island: SystemIsland::default(),
-            confirm_hide_interface: true,
             show_name_tags: true,
             immersive_name_tags: false,
             immersive_huds: true,
             show_net_stats: false,
             show_balance: true,
-            classic_people: false,
-            classic_restart_alert: false,
-            classic_chat_lines: false,
-            classic_rez_effect: false,
             hover_tips: HoverTips::default(),
-            classic_hover_tips: false,
             synchronize_animations: false,
             use_bridge: true,
             sort_received_items: false,
@@ -3034,7 +2911,6 @@ impl Default for Settings {
             disable_glass: false,
             scroll_bars: crate::scroll_bars::ScrollBars::DEFAULT,
             interface_colors: Default::default(),
-            classic_controls: false,
             compact_controls: false,
             compact_movement_controls: false,
             camera_shots: Vec::new(),
@@ -3049,16 +2925,8 @@ impl Default for Settings {
             chat_column_collapsed: false,
             link_previews: Default::default(),
             conversation_options: Default::default(),
-            notifications_style: NotificationsStyle::Aurora,
-            world_map_style: WorldMapStyle::Aurora,
             photo_held: None,
-            classic_about_land: false,
-            classic_search: false,
-            classic_region_estate: false,
-            classic_inventory: false,
-            classic_places: false,
             places_sort: PlacesSort::Visit,
-            destinations_style: DestinationsStyle::Aurora,
             destinations_wide: true,
             invert_mouse: false,
             arrows_strafe: false,
@@ -3197,7 +3065,6 @@ impl Default for Settings {
             no_neighbour_regions: false,
             proxy: Default::default(),
             parcel_visibility: Default::default(),
-            chat_bar_width: 0.0,
             chat_island_width: 0.0,
             toolbar: Default::default(),
             toolbar_selection: None,
@@ -3781,9 +3648,9 @@ impl Settings {
             self.background_fps_cap = true;
         }
         if self.settings_version < 11 {
-            // the names were colored by relation on the classic tags only:
-            // whoever used them keeps their colors, the plates turn white
-            self.colors.relation_names = self.classic_name_tags;
+            // the names were colored by relation on the former tags only:
+            // the plates are white
+            self.colors.relation_names = false;
         }
         if self.settings_version < 4 {
             // walking: arrow keys only (no more WASD / ZQSD by default)
@@ -3795,7 +3662,7 @@ impl Settings {
         }
         if self.settings_version < 13 && self.chat_style == ChatStyle::Bubbles {
             // the bubbles were the default every file wrote: Aurora's
-            // workspace takes their place; the Firestorm lines, a choice, stay
+            // workspace takes their place
             self.chat_style = ChatStyle::Aurora;
         }
         if self.settings_version < 14 {
@@ -3852,11 +3719,6 @@ impl Settings {
             // avatar instead of moving the cursor. Every earlier file holds
             // that default, so it goes off once
             self.arrow_keys_always_move = false;
-        }
-        if self.settings_version < 23 {
-            // new default: the rez effect instead of grey objects (every
-            // earlier file wrote the old grey default)
-            self.classic_rez_effect = false;
         }
         if self.settings_version < 24 {
             // the levels now set the avatar physics detail: a profile still
@@ -4127,9 +3989,6 @@ impl Settings {
         self.bandwidth_kbps = self.bandwidth_kbps.clamp(50, aurora_net::throttle::MAX_SETTING_KBPS as u32);
         let at_once = aurora_net::CUSTOM_FETCH_SLOTS;
         self.downloads_at_once = self.downloads_at_once.clamp(*at_once.start() as u32, *at_once.end() as u32);
-        if !self.chat_bar_width.is_finite() || self.chat_bar_width < 0.0 {
-            self.chat_bar_width = 0.0;
-        }
         if !self.chat_island_width.is_finite() || self.chat_island_width < 0.0 {
             self.chat_island_width = 0.0;
         }
@@ -4310,11 +4169,6 @@ impl Settings {
         }
         self.im_toast_seconds = self.im_toast_seconds.clamp(3.0, 60.0);
         self.conversation_options.sanitize();
-        self.tip_toast_seconds = if self.tip_toast_seconds.is_finite() {
-            self.tip_toast_seconds.clamp(1.0, 30.0)
-        } else {
-            10.0
-        };
         self.toast_gap = toast_gap(self.toast_gap);
         if !self.notification_width.is_finite() || self.notification_width < 0.0 {
             self.notification_width = 0.0;
@@ -4415,16 +4269,6 @@ impl Settings {
             self.bind_autoresponse(file, Default::default(), Default::default());
         }
         self.interface_account = interface;
-    }
-
-    /// "Show recent emojis" of the chat style in use (Preferences > Chat
-    /// shows that one alone): the Legacy style keeps its own.
-    pub fn recent_emojis_switch(&mut self) -> &mut bool {
-        if self.chat_style == ChatStyle::Legacy {
-            &mut self.show_recent_emojis_legacy
-        } else {
-            &mut self.show_recent_emojis
-        }
     }
 
     /// The settings as they are now, written by a save thread (saves.rs):
@@ -5840,9 +5684,8 @@ mod tests {
             .expect("settings json");
             assert_eq!(read(&saved).tp_history_zone, zone);
         }
-        let odd = read(r#"{"tp_history_zone":"Mars","landmarks_by_date":false}"#);
+        let odd = read(r#"{"tp_history_zone":"Mars"}"#);
         assert_eq!(odd.tp_history_zone, super::HistoryZone::Slt);
-        assert!(!odd.landmarks_by_date);
     }
 
     /// UTC, a clock time of the first version (#453), and an unknown name
@@ -6273,10 +6116,8 @@ mod tests {
     #[test]
     fn recent_emojis_are_hidden_by_default_and_survive_reload() {
         assert!(!Settings::default().show_recent_emojis, "off by default");
-        assert!(!Settings::default().show_recent_emojis_legacy, "off with the Legacy chat style");
         let old: Settings = serde_json::from_str("{}").expect("synthetic old settings");
         assert!(!old.show_recent_emojis);
-        assert!(!old.show_recent_emojis_legacy);
         let original = Settings {
             show_recent_emojis: true,
             ..Settings::default()
@@ -6315,21 +6156,6 @@ mod tests {
             let loaded: Settings = serde_json::from_slice(&saved).expect("reload synthetic preference");
             assert_eq!(loaded.sanitized().recent_emojis_toggle, toggle);
         }
-    }
-
-    /// The arrow beside the emoji buttons turns the switch of the chat style
-    /// in use, as Preferences › Chat shows that one alone.
-    #[test]
-    fn the_recent_emojis_switch_is_the_one_of_the_chat_style_in_use() {
-        let mut settings = Settings::default();
-        assert_ne!(settings.chat_style, ChatStyle::Legacy);
-        *settings.recent_emojis_switch() = true;
-        assert!(settings.show_recent_emojis && !settings.show_recent_emojis_legacy);
-        settings.chat_style = ChatStyle::Legacy;
-        assert!(!*settings.recent_emojis_switch());
-        *settings.recent_emojis_switch() = true;
-        settings.show_recent_emojis = false;
-        assert!(*settings.recent_emojis_switch(), "the Legacy style keeps its own");
     }
 
     #[test]
@@ -6941,24 +6767,6 @@ mod tests {
         assert_eq!(chosen.sanitized().lookat.aim, Aim::Point, "migrated only once");
     }
 
-    /// The rez effect is the default; earlier files all held the former
-    /// grey default, a later choice of grey stays.
-    #[test]
-    fn rez_effect_is_the_default_and_once_for_earlier_files() {
-        assert!(!Settings::default().sanitized().classic_rez_effect);
-        let old = Settings {
-            settings_version: 22,
-            classic_rez_effect: true,
-            ..Settings::default()
-        };
-        assert!(!old.sanitized().classic_rez_effect);
-        let chosen = Settings {
-            classic_rez_effect: true,
-            ..Settings::default()
-        };
-        assert!(chosen.sanitized().classic_rez_effect);
-    }
-
     #[test]
     fn contacts_tab_is_shown_by_default_and_survives_reload() {
         assert!(Settings::default().show_contacts_tab);
@@ -7298,20 +7106,20 @@ mod tests {
     }
 
     /// The bubbles every earlier file wrote (they were the default) become
-    /// Aurora's workspace once; Firestorm's lines, a choice, stay; from now
-    /// on the bubbles chosen again are kept.
+    /// Aurora's workspace once; from now on the bubbles chosen again are
+    /// kept. The Legacy style, removed since, reads as Aurora's.
     #[test]
     fn saved_bubbles_move_to_the_aurora_workspace_once() {
         assert_eq!(Settings::default().chat_style, ChatStyle::Aurora);
-        for (before, after) in [(ChatStyle::Bubbles, ChatStyle::Aurora), (ChatStyle::Legacy, ChatStyle::Legacy)] {
-            let old = Settings {
-                settings_version: 12,
-                chat_style: before,
-                ..Settings::default()
-            };
-            assert_eq!(old.sanitized().chat_style, after, "{before:?}");
-        }
-        for style in [ChatStyle::Bubbles, ChatStyle::Compact, ChatStyle::Legacy] {
+        let old = Settings {
+            settings_version: 12,
+            chat_style: ChatStyle::Bubbles,
+            ..Settings::default()
+        };
+        assert_eq!(old.sanitized().chat_style, ChatStyle::Aurora);
+        let removed: ChatStyle = serde_json::from_str("\"Legacy\"").expect("a removed style");
+        assert_eq!(removed, ChatStyle::Aurora);
+        for style in [ChatStyle::Bubbles, ChatStyle::Compact] {
             let chosen = Settings {
                 chat_style: style,
                 ..Settings::default()
@@ -7428,17 +7236,14 @@ mod tests {
     fn names_by_relation_are_colored_by_default_and_for_earlier_files() {
         assert!(Settings::default().sanitized().colors.relation_names);
         // a file from before the switch has no such field
-        for classic in [false, true] {
-            let mut file = serde_json::to_value(Settings {
-                settings_version: 10,
-                classic_name_tags: classic,
-                ..Settings::default()
-            })
-            .expect("synthetic saved settings");
-            file["colors"].as_object_mut().expect("colors").remove("relation_names");
-            let old: Settings = serde_json::from_value(file).expect("read synthetic settings");
-            assert!(old.sanitized().colors.relation_names);
-        }
+        let mut file = serde_json::to_value(Settings {
+            settings_version: 10,
+            ..Settings::default()
+        })
+        .expect("synthetic saved settings");
+        file["colors"].as_object_mut().expect("colors").remove("relation_names");
+        let old: Settings = serde_json::from_value(file).expect("read synthetic settings");
+        assert!(old.sanitized().colors.relation_names);
         // a file that wrote the former default, off
         let mut off = Settings {
             settings_version: 26,
@@ -8029,15 +7834,15 @@ mod tests {
         // what is changed here is written, and the unknown option still stays
         let mut changed = s.clone();
         changed.draw_distance = 128.0;
-        changed.chat_style = ChatStyle::Legacy;
+        changed.chat_style = ChatStyle::Compact;
         changed.save_to(&path);
         let written = read_back(&path);
         assert_eq!(written["draw_distance"], 128.0);
-        assert_eq!(written["chat_style"], "Legacy");
+        assert_eq!(written["chat_style"], "Compact");
         assert_eq!(written["future_option"], serde_json::json!({ "x": 1 }));
         // read again here: the change stays, the newer values are still kept
         let (again, newer) = Settings::read_document(written, &path).expect("readable settings");
-        assert_eq!(again.chat_style, ChatStyle::Legacy);
+        assert_eq!(again.chat_style, ChatStyle::Compact);
         assert_eq!(again.draw_distance, 128.0);
         assert!(newer.is_some());
     }

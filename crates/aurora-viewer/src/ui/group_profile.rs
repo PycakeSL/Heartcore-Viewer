@@ -30,20 +30,11 @@
 //! raised, another opens its own window beside it, each with its own tab,
 //! notice draft and edits.
 //!
-//! Two looks, chosen by the "Profiles" row of Preferences › Aurora:
-//! - Aurora: a header with the insignia over its blurred banner, the
-//!   group's identity, badges and actions, then tabs (`group_profile/`):
-//!   Home (charter, latest notices, members online, "Me in this group")
-//!   and Members (the list, read only for now);
-//! - classic: the general information of LLPanelGroupGeneral drawn by the
-//!   group pane of "Search" (`search/details.rs`), for a member its "My
-//!   Group Settings" (`home::me`), then collapsing sections, as the Legacy
-//!   Viewer's accordions: the members (managed with a management ability),
-//!   Administration (roles, identity, abilities, bans, invitations, with an
-//!   administration ability), notices, land and experiences.
+//! A header with the insignia over its blurred banner, the group's identity,
+//! badges and actions, then the tabs of `group_profile/`.
 //!
 //! "Create a group" (`group_profile/create.rs`) is a version of the same
-//! window: the header and the identity cards, or Firestorm's creation panel.
+//! window: the header and the identity cards.
 //!
 //! The data: GroupProfileReply (`world.search.groups`), our membership
 //! (`world.groups`) and LLGroupMgr's members, roles, titles and notices
@@ -66,7 +57,6 @@ mod view;
 pub(crate) use notices::{asset_label, attachment_icon};
 
 use super::place_details::Ctx;
-use super::search::SearchAction;
 use super::widgets::{self, Floater};
 use crate::world::World;
 use egui::Vec2;
@@ -97,8 +87,6 @@ pub fn take_create_request(ctx: &egui::Context) -> bool {
 /// What the window asks the app to do (the rest goes through the context
 /// actions: chat, leave, profiles, block the chat).
 pub enum GroupAction {
-    /// The pane of "Search" asked something (the classic look).
-    Search(SearchAction),
     /// LLGroupMgr's data of the group, asked when the window opens on it or
     /// when our membership changed (`world.group_data.open`).
     Load { group: Uuid, member: bool },
@@ -237,10 +225,6 @@ pub struct GroupWindow {
     /// layers raised in the same frame, even from the last session, so the
     /// last one opened could end up behind the others.
     raise_after: u8,
-    /// Frames left to scroll the classic window to the section of the tab a
-    /// `show_*` asked for (while the section unfolds; the Aurora window
-    /// ignores it).
-    reveal: u8,
     pub(super) tab: Tab,
     /// The data was asked, as member or not: asked again when the
     /// membership changes or the data was forgotten.
@@ -250,9 +234,6 @@ pub struct GroupWindow {
     pub(super) land: land::LandState,
     pub(super) experiences: experiences::ExperiencesState,
     pub(super) admin: administration::AdminState,
-    /// The classic title ("Group Profile - [NAME]") and the name it was
-    /// made from.
-    title: (String, String),
     /// Asked while drawing, done by the owner after the window: the
     /// residents shown without a picture, the invitation.
     pics: Vec<Uuid>,
@@ -286,8 +267,6 @@ pub struct GroupProfileUi {
 /// What the window draws with, besides the world.
 pub struct Env<'a> {
     pub avatar_pics: &'a HashMap<Uuid, egui::TextureHandle>,
-    /// "Profiles" of Preferences › Aurora set to the classic window.
-    pub classic: bool,
     /// Seconds, for the pace of the picture requests.
     pub now: f64,
     /// Group voice calls can be started ("Call" is greyed until then).
@@ -452,7 +431,7 @@ impl GroupProfileUi {
     }
 
     pub fn show(&mut self, ctx: &egui::Context, c: &mut Ctx, env: &Env) -> Vec<GroupAction> {
-        let mut actions = self.create.show(ctx, c, env);
+        let mut actions = self.create.show(ctx, c);
         // "Invite to group" of a resident's menu: the group picker, and the
         // chosen group's data asked again
         self.invite.group_picker(ctx, c.p, c.world);
@@ -564,11 +543,9 @@ impl GroupWindow {
         }
     }
 
-    /// A tab asked from outside (the demo's captures): the classic window
-    /// scrolls to its section.
+    /// A tab asked from outside (the demo's captures).
     fn show_tab(&mut self, tab: Tab) {
         self.tab = tab;
-        self.reveal = REVEAL_FRAMES;
     }
 
     /// A row on screen has no picture yet: the owner asks for it at its
@@ -608,34 +585,10 @@ impl GroupWindow {
         let mut open = self.open;
         // the floater borrows its id while the body borrows the window
         let win_id = std::mem::take(&mut self.win_id);
-        let header = if env.classic {
-            // floater_fs_group.xml: "Group Profile - [NAME]", or title_loading
-            // while the name is not known, made again only when it changes
-            if self.title.0 != v.name || self.title.1.is_empty() {
-                let title = if v.name.is_empty() {
-                    aurora_i18n::tr!("ui-group-profile-title-loading").to_owned()
-                } else {
-                    aurora_i18n::tr!("ui-group-profile-title-named", name = v.name.clone())
-                };
-                self.title = (v.name.clone(), title);
-            }
-            let size = Vec2::new(430.0, 640.0);
-            let mut floater = Floater::new(
-                &win_id,
-                self.title.1.clone(),
-                screen.center() - size * 0.5 + Vec2::new(60.0, 20.0),
-                size,
-            )
-            .cascade(widgets::CascadeGroup::Profile { classic: true });
-            floater.min_size = Vec2::new(320.0, 300.0);
-            floater.show(ctx, c.p, &mut open, |ui| {
-                self.classic(ui, c, env, &v, actions);
-                None
-            })
-        } else {
+        let header = {
             let size = Vec2::new(960.0, 840.0);
-            let mut floater = Floater::new(&win_id, v.name.clone(), screen.center() - size * 0.5, size)
-                .cascade(widgets::CascadeGroup::Profile { classic: false });
+            let mut floater =
+                Floater::new(&win_id, v.name.clone(), screen.center() - size * 0.5, size).cascade(widgets::CascadeGroup::Profile);
             floater.min_size = Vec2::new(640.0, 460.0);
             floater.show(ctx, c.p, &mut open, |ui| self.aurora(ui, c, env, &v, actions))
         };
@@ -674,100 +627,6 @@ impl GroupWindow {
             Tab::Admin => administration::show(self, ui, c, v, actions),
         }
         header
-    }
-
-    /// The classic look: the pane of "Search", then the Legacy Viewer's
-    /// accordions (panel_group_info_sidetray.xml): "Members and roles", whose
-    /// members are managed with a management ability (the Members sub-tab
-    /// of panel_group_roles.xml), "Administration" with an administration
-    /// ability (its Roles, Abilities and Banned Residents sub-tabs and the
-    /// editable General panel), Notices, Land and L$, Experiences. A section
-    /// opens on its own the first time for the tab the window was asked on.
-    fn classic(&mut self, ui: &mut egui::Ui, c: &mut Ctx, env: &Env, v: &view::View, actions: &mut Vec<GroupAction>) {
-        let mut pane_actions = Vec::new();
-        // Wait for General's profile before anchoring the asked section:
-        // its charter can move that section after a slow reply. Nothing
-        // forces the scroll while it is still loading.
-        let reveal = self.reveal > 0 && v.profile.is_some();
-        let mut revealed = false;
-        let mut scroll_here = |ui: &mut egui::Ui, open: bool| {
-            if reveal && open {
-                ui.scroll_to_cursor(Some(egui::Align::Min));
-                revealed = true;
-            }
-        };
-        crate::ui::scroll_area::ScrollArea::vertical()
-            .id_salt("group_profile_classic")
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                super::search::group_details(ui, c, v.id, &v.name, true, &mut pane_actions);
-                ui.add_space(6.0);
-                // LLPanelGroupGeneral's "My Group Settings", for a member:
-                // show in my profile, notices, group chat and the title worn
-                if v.member.is_some() {
-                    home::me(ui, c, v, actions, true);
-                    ui.add_space(6.0);
-                }
-                // the managed members and Administration fit the window under
-                // their header, so that their buttons show with them
-                let fit = (ui.clip_rect().height() - 44.0).max(380.0);
-                let title = aurora_i18n::tr!("ui-group-profile-members-and-roles");
-                let open = self.tab == Tab::Members;
-                scroll_here(ui, open);
-                widgets::collapsing(ui, c.p, "group_profile_classic_members", title, open, |ui| {
-                    if members::manages(v) {
-                        members::show(self, &mut part(ui, fit), c, env, v, actions);
-                    } else {
-                        members::classic_list(self, ui, c, v, fit);
-                    }
-                });
-                if administration::visible(v) {
-                    let title = aurora_i18n::tr!("ui-group-admin-tab");
-                    let open = self.tab == Tab::Admin;
-                    scroll_here(ui, open);
-                    widgets::collapsing(ui, c.p, "group_profile_classic_admin", title, open, |ui| {
-                        administration::show(self, &mut part(ui, fit), c, v, actions);
-                    });
-                }
-                // Firestorm's "Notices" accordion: the same list, reading and
-                // new notice, in a part of the window's height
-                if notices::visible(v) {
-                    let title = aurora_i18n::tr!("ui-group-profile-notices");
-                    let open = self.tab == Tab::Notices;
-                    scroll_here(ui, open);
-                    widgets::collapsing(ui, c.p, "group_profile_classic_notices", title, open, |ui| {
-                        notices::show(self, &mut part(ui, 420.0), c, v, actions);
-                    });
-                }
-                // Firestorm's "Land & L$" accordion
-                if land::visible(v) {
-                    let title = aurora_i18n::tr!("ui-group-profile-land");
-                    let open = self.tab == Tab::Land;
-                    scroll_here(ui, open);
-                    widgets::collapsing(ui, c.p, "group_profile_classic_land", title, open, |ui| {
-                        land::show(self, &mut part(ui, 460.0), c, v, actions);
-                    });
-                }
-                // and its "Experiences" accordion
-                if experiences::visible(v) {
-                    let title = aurora_i18n::tr!("ui-group-profile-experiences");
-                    let open = self.tab == Tab::Experiences;
-                    scroll_here(ui, open);
-                    widgets::collapsing(ui, c.p, "group_profile_classic_experiences", title, open, |ui| {
-                        experiences::show(self, &mut part(ui, 220.0), c, v, actions);
-                    });
-                }
-            });
-        if revealed {
-            self.reveal -= 1;
-        }
-        actions.extend(pane_actions.into_iter().map(|a| match a {
-            SearchAction::RefreshGroup(group) => GroupAction::Refresh {
-                group,
-                member: v.member.is_some(),
-            },
-            other => GroupAction::Search(other),
-        }));
     }
 }
 
@@ -857,21 +716,6 @@ impl GroupProfileUi {
             }
         }
     }
-}
-
-/// How long a `show_*` keeps the classic window on its section: the time
-/// of the section's unfolding, after which the scroll can reach it.
-const REVEAL_FRAMES: u8 = 30;
-
-/// A part of the classic window's sections: the full width, `height` high,
-/// for a tab of the Aurora window drawn in a section.
-fn part(ui: &mut egui::Ui, height: f32) -> egui::Ui {
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), height), egui::Sense::hover());
-    ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(rect)
-            .layout(egui::Layout::top_down(egui::Align::Min)),
-    )
 }
 
 #[cfg(test)]

@@ -1776,7 +1776,7 @@ fn drag_update(
                 } else {
                     for c in copies {
                         if let BuildCmd::Duplicate { handle, local_ids, .. } = &c {
-                            world.objects.expect_local_duplicates(*handle, local_ids, Vec3::ZERO, false, None);
+                            world.objects.expect_local_duplicates(*handle, local_ids, Vec3::ZERO, false);
                         }
                         out.push(c);
                     }

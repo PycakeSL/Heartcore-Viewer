@@ -96,11 +96,26 @@ fn environment(cx: &mut Cx) {
             let legacy = cx.s.night_sky != NightSky::Real;
             cx.subs(legacy, night_sky_rows);
         }
-        // an Aurora difference, also listed in Preferences › Aurora
+        // an Aurora difference
         cx.experimental().toggle(
             tr!("ui-options-colored-sky-ambient"),
             tr!("ui-options-colored-sky-ambient-help"),
             &field!(colored_sky_ambient),
+        );
+        // the Legacy Viewer's flat layer until tried on modest GPUs
+        let help = format!(
+            "{}\n\n{}",
+            tr!("ui-options-aurora-clouds-help"),
+            tr!("ui-options-aurora-clouds-experimental")
+        );
+        cx.wide().experimental().choice(
+            tr!("ui-options-aurora-clouds"),
+            &help,
+            &field!(volumetric_clouds),
+            &[
+                (true, tr!("ui-options-aurora-clouds-volumetric"), true),
+                (false, tr!("ui-options-aurora-clouds-flat"), false),
+            ],
         );
         // an Aurora difference: the sun's and the moon's shafts
         // (aurora-render sun_shafts.rs)

@@ -377,13 +377,11 @@ mod tests {
                             hidden: false,
                             scripts_in_view: false,
                             message_seconds: 30.0,
-                            tip_seconds: 10.0,
-                            restart: None,
                             presence_at: Default::default(),
-                            classic_bars: false,
                             toast_gap: crate::settings::TOAST_GAP,
+                            restart: None,
                         };
-                        answer = person_card(ui, &p, &icons, &world, &mut env, &mut wanted, &list.list[0], false);
+                        answer = person_card(ui, &p, &icons, &world, &mut env, &mut wanted, &list.list[0]);
                     },
                 );
                 out.textures_delta.clear();

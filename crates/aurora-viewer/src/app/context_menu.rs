@@ -573,27 +573,7 @@ impl App {
     /// About Land of the selected parcel (LLFloaterReg::showInstance
     /// "about_land"): opened, or expanded when it is minimized.
     pub(super) fn open_about_land(&mut self) {
-        let id = ui::land::window_id(self.classic_land());
-        ui::widgets::open_floater(&self.egui_ctx, id, &mut self.panels.about_land);
-    }
-
-    /// About Land shows the Legacy Viewer's tabs
-    /// (AURORA_DEMO_LAND=…:classic shows them without saving it).
-    pub(super) fn classic_land(&self) -> bool {
-        self.settings.classic_about_land || (self.demo && crate::demo::land::scenario().is_some_and(|s| s.classic))
-    }
-
-    /// Region / Estate shows the Legacy Viewer's tabs
-    /// (AURORA_DEMO_REGION=…:classic shows them without saving it).
-    pub(super) fn classic_region(&self) -> bool {
-        self.settings.classic_region_estate || self.region_ui.forced_classic()
-    }
-
-    /// The layouts About Land and Region / Estate draw, for the bars'
-    /// buttons that expand them by window id.
-    pub(super) fn sync_layout_mirrors(&mut self) {
-        self.panels.about_land_classic = self.classic_land();
-        self.panels.region_estate_classic = self.classic_region();
+        ui::widgets::open_floater(&self.egui_ctx, ui::land::WINDOW, &mut self.panels.about_land);
     }
 
     /// "Show in inventory" of a rezzed object the agent owns. The Legacy

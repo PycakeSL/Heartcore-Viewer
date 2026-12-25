@@ -298,10 +298,10 @@ impl State {
 
     /// Saves the bars in the PC's list, under the dialog's name: over the
     /// interface chosen there or the one of that name, or as a new one.
-    fn save(&mut self, toolbar: &ToolbarSettings, layout: &Layout, islands: bool) -> Result<(), String> {
+    fn save(&mut self, toolbar: &ToolbarSettings, layout: &Layout) -> Result<(), String> {
         let target = self.library.target(&self.name, self.selected)?.map(|entry| entry.id);
         let name = saved::clean_name(&self.name).ok_or_else(|| aurora_i18n::tr!("toolbar-preset-save-unavailable").to_owned())?;
-        let text = profile::write(toolbar, layout, islands)?;
+        let text = profile::write(toolbar, layout)?;
         let baseline = profile::read(&text)?;
         let (item, revision) = self.library.put(target, &name, text);
         self.last_saved = Some(item);
@@ -457,9 +457,9 @@ impl State {
         self.last_exported
     }
 
-    pub(crate) fn demo_save(&mut self, toolbar: &ToolbarSettings, layout: &Layout, islands: bool) {
+    pub(crate) fn demo_save(&mut self, toolbar: &ToolbarSettings, layout: &Layout) {
         self.dialog = None;
-        if let Err(reason) = self.save(toolbar, layout, islands) {
+        if let Err(reason) = self.save(toolbar, layout) {
             self.notify(reason);
         }
     }
@@ -657,7 +657,7 @@ impl State {
             .enumerate()
             .map(|(index, name)| {
                 let preset = Preset::ALL[index % Preset::ALL.len()];
-                let text = profile::write(&preset.layout(&layout), &layout, preset != Preset::Legacy).expect("interface");
+                let text = profile::write(&preset.layout(&layout), &layout).expect("interface");
                 self.library.put(None, name, text).0
             })
             .collect()
@@ -676,7 +676,6 @@ impl State {
         inv: &mut Inventory,
         toolbar: &ToolbarSettings,
         layout: &Layout,
-        islands: bool,
     ) -> Option<NetCommand> {
         let step = match self.export_request.take() {
             Some(item) if !self.busy() => self.start_export(inv, item),
@@ -704,7 +703,7 @@ impl State {
         } else if self.dialog == Some(Dialog::Save) {
             let (mut close, save) = save_picker::show(ctx, p, &self.library, &mut self.name, &mut self.selected);
             if save {
-                if let Err(reason) = self.save(toolbar, layout, islands) {
+                if let Err(reason) = self.save(toolbar, layout) {
                     self.notify(reason);
                 }
                 close = true;
@@ -792,7 +791,7 @@ mod tests {
 
     fn interface(preset: Preset) -> String {
         let layout = Layout::default();
-        profile::write(&preset.layout(&layout), &layout, preset != Preset::Legacy).expect("interface")
+        profile::write(&preset.layout(&layout), &layout).expect("interface")
     }
 
     fn card(text: &str) -> Vec<u8> {
@@ -834,7 +833,7 @@ mod tests {
                 .show(ui.ctx(), &p, &mut editor, |ui| {
                     ui.label(aurora_i18n::tr!("toolbar-presets"));
                 });
-                if let Some(value) = state.show(ui.ctx(), &p, inv, toolbar, &Layout::default(), true) {
+                if let Some(value) = state.show(ui.ctx(), &p, inv, toolbar, &Layout::default()) {
                     command = Some(value);
                 }
             },
@@ -1294,7 +1293,7 @@ mod tests {
         let different = folder_card(&mut inv, &template, 731, "Studio");
         let contents = HashMap::from([
             (copy.id, Ok(card(&interface(Preset::Photographer)))),
-            (different.id, Ok(card(&interface(Preset::Legacy)))),
+            (different.id, Ok(card(&interface(Preset::OldSchool)))),
         ]);
         let mut next = State {
             library: std::mem::take(&mut state.library),

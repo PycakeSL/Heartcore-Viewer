@@ -548,7 +548,7 @@ fn place(
         if r.on_hover_text(aurora_i18n::tr!("ui-parcel-icons-click-about-land", value0 = it.tip.to_string()))
             .clicked()
         {
-            let id = crate::ui::land::window_id(panels.about_land_classic);
+            let id = crate::ui::land::WINDOW;
             crate::ui::widgets::toggle_floater(ui.ctx(), id, &mut panels.about_land);
         }
     }
@@ -671,7 +671,7 @@ fn place_menu_content(ui: &mut egui::Ui, p: &Palette, icons: &Icons, panels: &mu
     )
     .clicked()
     {
-        let id = crate::ui::land::window_id(panels.about_land_classic);
+        let id = crate::ui::land::WINDOW;
         crate::ui::widgets::toggle_floater(ui.ctx(), id, &mut panels.about_land);
         ui.close();
     }
@@ -1004,7 +1004,7 @@ mod tests {
         assert!(link_runs("").is_empty());
     }
 
-    /// The Legacy bars make a link clickable from its char rects; a link cut
+    /// A link is clickable from its char rects; a link cut
     /// by the field keeps a positive rect for the part still shown, so that
     /// part (and the "…") still opens it. The name is the grid's longest
     /// (63 bytes), the worst a real parcel can give.

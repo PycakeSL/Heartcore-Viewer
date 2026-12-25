@@ -250,7 +250,7 @@ fn new_menu(
     layout: Layout,
     actions: &mut Vec<InvAction>,
 ) {
-    let (to, in_all) = st.new_folder_target(inv, super::base(inv, st), Some(layout));
+    let (to, in_all) = st.new_folder_target(inv, super::base(inv, st), layout);
     let enabled = st.pending.is_none() && rules::destination(inv, to);
     // outside the explorer, its new folder on the All tab, as doCreate
     context::new_menu(ui, p, to, enabled, in_all, st, prefs, actions);
@@ -989,92 +989,79 @@ mod tests {
                 _ => None,
             }
         }
-        for classic in [false, true] {
-            let ctx = egui::Context::default();
-            let palette = crate::theme::Theme::default().palette();
-            let mut prefs = InventoryPreferences::default();
-            let mut frame_index = 0;
-            let mut frame = |tab, prefs: &mut InventoryPreferences, events| {
-                frame_index += 1;
-                headless_output(ctx.run_ui(
-                    egui::RawInput {
-                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 1000.0))),
-                        time: Some(f64::from(frame_index) / 60.0),
-                        events,
-                        ..Default::default()
-                    },
-                    |ui| {
-                        if classic {
-                            controls::preferences_for_tab(ui, &palette, prefs, tab);
-                        } else {
-                            let mut st = InventoryUi { tab, ..Default::default() };
-                            sort_menu(ui, &palette, &mut st, prefs, Layout::Wide);
-                        }
-                    },
-                ))
-            };
-            for tab in [RECEIVED_TAB, 2, 0] {
-                let original_order = prefs.sort_for(tab);
-                let other_orders: Vec<_> = [0, 2, RECEIVED_TAB]
-                    .into_iter()
-                    .filter(|other| *other != tab)
-                    .map(|other| (other, prefs.sort_for(other)))
-                    .collect();
-                for (label, switch) in [
-                    (aurora_i18n::tr!("common-by-name"), false),
-                    (aurora_i18n::tr!("ui-inventory-controls-folders-always-by-name"), true),
-                    (aurora_i18n::tr!("ui-inventory-controls-system-folders-first"), true),
-                ] {
-                    drop(frame(tab, &mut prefs, vec![]));
-                    let output = frame(tab, &mut prefs, vec![]);
-                    let rect = output
-                        .shapes
-                        .iter()
-                        .find_map(|shape| label_rect(&shape.shape, label))
-                        .expect("sort control drawn");
-                    let pos = if classic && switch {
-                        egui::pos2(
-                            rect.left() - egui::Style::default().spacing.item_spacing.x - widgets::SWITCH_SIZE.x / 2.0,
-                            rect.center().y,
-                        )
-                    } else {
-                        rect.center()
-                    };
-                    for pressed in [true, false] {
-                        drop(frame(
-                            tab,
-                            &mut prefs,
-                            vec![
-                                egui::Event::PointerMoved(pos),
-                                egui::Event::PointerButton {
-                                    pos,
-                                    button: egui::PointerButton::Primary,
-                                    pressed,
-                                    modifiers: Default::default(),
-                                },
-                            ],
-                        ));
-                    }
-                    for &(other_tab, other_order) in &other_orders {
-                        assert_eq!(
-                            prefs.sort_for(other_tab),
-                            other_order,
-                            "changing {label} leaves the other tab intact"
-                        );
-                    }
+        let ctx = egui::Context::default();
+        let palette = crate::theme::Theme::default().palette();
+        let mut prefs = InventoryPreferences::default();
+        let mut frame_index = 0;
+        let mut frame = |tab, prefs: &mut InventoryPreferences, events| {
+            frame_index += 1;
+            headless_output(ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 1000.0))),
+                    time: Some(f64::from(frame_index) / 60.0),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    let mut st = InventoryUi { tab, ..Default::default() };
+                    sort_menu(ui, &palette, &mut st, prefs, Layout::Wide);
+                },
+            ))
+        };
+        for tab in [RECEIVED_TAB, 2, 0] {
+            let original_order = prefs.sort_for(tab);
+            let other_orders: Vec<_> = [0, 2, RECEIVED_TAB]
+                .into_iter()
+                .filter(|other| *other != tab)
+                .map(|other| (other, prefs.sort_for(other)))
+                .collect();
+            for label in [
+                aurora_i18n::tr!("common-by-name"),
+                aurora_i18n::tr!("ui-inventory-controls-folders-always-by-name"),
+                aurora_i18n::tr!("ui-inventory-controls-system-folders-first"),
+            ] {
+                drop(frame(tab, &mut prefs, vec![]));
+                let output = frame(tab, &mut prefs, vec![]);
+                let rect = output
+                    .shapes
+                    .iter()
+                    .find_map(|shape| label_rect(&shape.shape, label))
+                    .expect("sort control drawn");
+                let pos = rect.center();
+                for pressed in [true, false] {
+                    drop(frame(
+                        tab,
+                        &mut prefs,
+                        vec![
+                            egui::Event::PointerMoved(pos),
+                            egui::Event::PointerButton {
+                                pos,
+                                button: egui::PointerButton::Primary,
+                                pressed,
+                                modifiers: Default::default(),
+                            },
+                        ],
+                    ));
                 }
-                let order = prefs.sort_for(tab);
-                assert!(!order.by_date);
-                assert_eq!(order.folders_by_name, tab != 0);
-                assert_eq!(order.system_first, !original_order.system_first);
-                let name_order = aurora_i18n::tr!("inventory-sort-name");
-                let expected_label = if tab == 2 {
-                    aurora_i18n::tr!("inventory-sort-folders-first", order = name_order)
-                } else {
-                    name_order.to_owned()
-                };
-                assert_eq!(sort_text(&prefs, tab), expected_label);
+                for &(other_tab, other_order) in &other_orders {
+                    assert_eq!(
+                        prefs.sort_for(other_tab),
+                        other_order,
+                        "changing {label} leaves the other tab intact"
+                    );
+                }
             }
+            let order = prefs.sort_for(tab);
+            assert!(!order.by_date);
+            assert_eq!(order.folders_by_name, tab != 0);
+            assert_eq!(order.system_first, !original_order.system_first);
+            let name_order = aurora_i18n::tr!("inventory-sort-name");
+            let expected_label = if tab == 2 {
+                aurora_i18n::tr!("inventory-sort-folders-first", order = name_order)
+            } else {
+                name_order.to_owned()
+            };
+            assert_eq!(sort_text(&prefs, tab), expected_label);
         }
     }
 
@@ -1170,16 +1157,13 @@ mod tests {
             selected: Some(Uuid::from_u128(3)),
             ..Default::default()
         };
-        assert_eq!(st.new_folder_target(&inv, inv.root, Some(Layout::Wide)), (st.browse, false));
-        assert_eq!(
-            st.new_folder_target(&inv, inv.root, Some(Layout::Compact)),
-            (Uuid::from_u128(3), true)
-        );
+        assert_eq!(st.new_folder_target(&inv, inv.root, Layout::Wide), (st.browse, false));
+        assert_eq!(st.new_folder_target(&inv, inv.root, Layout::Compact), (Uuid::from_u128(3), true));
         st.selected = None;
-        assert_eq!(st.new_folder_target(&inv, inv.root, Some(Layout::Compact)), (inv.root, true));
-        st.single_folder = Some(single_folder::Nav::at(st.browse));
+        assert_eq!(st.new_folder_target(&inv, inv.root, Layout::Compact), (inv.root, true));
+        st.single_folder = true;
         st.selected = Some(Uuid::from_u128(3));
-        for layout in [None, Some(Layout::Compact), Some(Layout::Wide)] {
+        for layout in [Layout::Compact, Layout::Wide] {
             assert_eq!(st.new_folder_target(&inv, inv.root, layout), (st.browse, false));
         }
     }

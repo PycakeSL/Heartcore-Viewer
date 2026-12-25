@@ -20,7 +20,7 @@
 //! grouped by sender in cards like the Conversations window's messages (the
 //! sender's picture, their name, the time and the volume on a head row, the
 //! lines under it), on the same faded glass as the Legacy Viewer's one-line
-//! look (`toasts`, Preferences › Aurora › Nearby chat lines). They let clicks
+//! look (`toasts`). They let clicks
 //! through to the world like the lines did: the name, the picture and the
 //! links get their own small click areas (`bubble_sender_link`,
 //! `bubble_link`). No status dot on the picture, as in the Conversations
@@ -136,7 +136,7 @@ fn name_color(line: &ChatLine, world: &World) -> Color32 {
 
 /// The recent nearby chat in cards (see the module).
 #[allow(clippy::too_many_arguments)]
-pub(super) fn cards(
+pub fn cards(
     ctx: &egui::Context,
     p: &Palette,
     emoji: &mut crate::ui::emoji::Emoji,
@@ -167,7 +167,7 @@ pub(super) fn cards(
             let width = WIDTH - 18.0 - if line.kind.is_notice() { 0.0 } else { PICTURE + GAP };
             (width, chat_size(ctx, TEXT), JobLook::Body)
         };
-        rows(ctx, line, line_job(ctx, line, p, world, want_names, width, size, false, look))
+        rows(ctx, line, line_job(ctx, line, p, world, want_names, width, size, look))
     });
     if recent.is_empty() {
         return;
@@ -369,17 +369,7 @@ fn compact_card<'a>(
             badges,
             sender,
             name,
-        } = line_job(
-            ui.ctx(),
-            line,
-            p,
-            world,
-            want_names,
-            WIDTH - 18.0 - lead,
-            size,
-            false,
-            JobLook::Compact,
-        );
+        } = line_job(ui.ctx(), line, p, world, want_names, WIDTH - 18.0 - lead, size, JobLook::Compact);
         let base = super::bidi_base(&name, &line.from);
         let visual = ui.ctx().fonts_mut(|f| crate::ui::bidi::layout(f, job, base));
         let galley = visual.galley.clone();
@@ -474,7 +464,7 @@ fn body(
         badges,
         name,
         ..
-    } = line_job(ui.ctx(), line, p, world, want_names, width, size, false, JobLook::Body);
+    } = line_job(ui.ctx(), line, p, world, want_names, width, size, JobLook::Body);
     let base = super::bidi_base(&name, &line.from);
     let visual = ui.ctx().fonts_mut(|f| crate::ui::bidi::layout(f, job, base));
     let galley = visual.galley.clone();
@@ -555,8 +545,6 @@ mod tests {
                                     60.0,
                                     limit,
                                     true,
-                                    pills,
-                                    cards,
                                     compact,
                                 );
                             },
@@ -791,7 +779,7 @@ mod tests {
         let p = crate::theme::Theme::default().palette();
         let world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         let job = |l: &ChatLine| {
-            line_job(&ctx, l, &p, &world, &mut HashSet::new(), 400.0, TEXT, true, JobLook::Body)
+            line_job(&ctx, l, &p, &world, &mut HashSet::new(), 400.0, TEXT, JobLook::Body)
                 .job
                 .text
         };
@@ -849,7 +837,7 @@ mod tests {
             }));
             let l = world.chat.back().expect("the line");
             assert_eq!(l.source, source_id);
-            line_job(&ctx, l, &p, &world, &mut HashSet::new(), 800.0, TEXT, false, JobLook::Line)
+            line_job(&ctx, l, &p, &world, &mut HashSet::new(), 800.0, TEXT, JobLook::Compact)
                 .job
                 .text
         };

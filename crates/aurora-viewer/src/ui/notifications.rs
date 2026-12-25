@@ -28,18 +28,13 @@ use super::icons::Icons;
 use super::presence::Status;
 use crate::theme::Palette;
 use crate::world::World;
-use crate::world::notifications::{Data, Kind, Notification, Notifications, Response};
+use crate::world::notifications::{Data, Kind, Notification, Response};
 use egui::{Color32, RichText, Vec2};
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 pub(crate) mod text;
 
-/// Seconds a toast stays: information / waiting for an answer.
-const TOAST_INFO: f64 = 7.0;
-const TOAST_OFFER: f64 = 25.0;
-const MAX_TOASTS: usize = 3;
-const WIDTH: f32 = 320.0;
 /// Side of the picture of a friend's or a message's card.
 const PIC: f32 = 32.0;
 /// Characters of a message shown on its card (the rest is in the conversation).
@@ -56,12 +51,6 @@ pub struct NotifUi {
     pub was_listed: bool,
     /// Bottom-left of the bell (where the list opens).
     pub anchor: Option<egui::Pos2>,
-    /// (notification id, expiry time)
-    toasts: Vec<(u64, f64)>,
-    /// The scripted windows whose toast the user hid with its cross: they
-    /// wait in the list, not brought back (`update_toasts`).
-    hidden: HashSet<u64>,
-    last_seen: u64,
     /// Profile pictures the cards of friends and messages want.
     pub wanted_pics: HashSet<Uuid>,
     /// Textures the cards want: the insignias of the group notices' groups.
@@ -106,13 +95,8 @@ pub struct ToastEnv<'a> {
     pub scripts_in_view: bool,
     /// Seconds a message toast stays (NotificationToastLifeTime).
     pub message_seconds: f64,
-    /// Seconds a friend's online / offline toast stays
-    /// (NotificationTipToastLifeTime): these toasts only, Aurora's center
-    /// keeps its own timing (`notification_center::PRESENCE`).
-    pub tip_seconds: f64,
     /// Points between two stacked toasts (ToastGap, `settings::toast_gap`),
-    /// in both styles: the Legacy toasts, the cards under Aurora's bell
-    /// and its friends' toasts.
+    /// the cards under the bell and the friends' toasts.
     pub toast_gap: f32,
     /// The region restart counting down: its card in Aurora's center shows
     /// the live count (`ui::region_restart::bell_card`).
@@ -121,7 +105,6 @@ pub struct ToastEnv<'a> {
     /// (`notification_center::presence`), and whether Firestorm's
     /// full-width bars are shown (their room has no margin of its own).
     pub presence_at: crate::settings::PresencePosition,
-    pub classic_bars: bool,
 }
 
 /// Show the Conversations window for a clicked card: opened if closed,
@@ -155,19 +138,6 @@ pub fn more_link_shows(behind: usize, hidden: bool) -> bool {
     behind > 0 && !hidden
 }
 
-/// How long the toast of `n` stays.
-fn toast_seconds(n: &Notification, message_seconds: f64, tip_seconds: f64) -> f64 {
-    match n.data {
-        // LLNotificationTipHandler::processNotification
-        Data::Presence { .. } => tip_seconds,
-        Data::Message { .. } => message_seconds,
-        // ShowMyComplexityChanges (the notice's expiry)
-        Data::Complexity { seconds } => f64::from(seconds),
-        _ if n.interactive() => TOAST_OFFER,
-        _ => TOAST_INFO,
-    }
-}
-
 /// The bell's place and its response, under an id stable over time. Its
 /// right-click menu is keyed on that id (`bars::bell_menu`): an automatic id
 /// counts what the frame drew before the bell, so it changed the frame after
@@ -177,69 +147,6 @@ pub(super) fn bell_button(ui: &mut egui::Ui, size: Vec2) -> (egui::Rect, egui::R
     let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
     let resp = ui.interact(rect, ui.make_persistent_id("notification_bell"), egui::Sense::click());
     (rect, resp)
-}
-
-/// Bell button with the unread count, in an island of the Aurora bars
-/// (`island`) or in the Legacy Viewer's top bar; in do not disturb the
-/// paused bell of Aurora's center (`bell-z`, grey). Returns its response: a
-/// click opens the notifications, a right click turns do not disturb on or
-/// off (#491).
-pub fn bell(ui: &mut egui::Ui, p: &Palette, icons: &Icons, unread: usize, open: bool, dnd: bool, island: bool) -> egui::Response {
-    let tip = bell_tip(aurora_i18n::tr!("notifications-unread-count", count = unread), dnd);
-    if island {
-        let (rect, resp) = bell_button(ui, Vec2::splat(super::bars::islands::SLOT));
-        let hot = resp.hovered() || open;
-        if hot {
-            ui.painter().rect_filled(rect, ui.visuals().window_corner_radius, p.raised);
-        }
-        let icon = if dnd {
-            "bell-z-filled"
-        } else if unread > 0 {
-            "bell-ringing-filled"
-        } else {
-            "bell-filled"
-        };
-        if let Some(t) = icons.get(icon) {
-            let r = egui::Rect::from_center_size(rect.center(), Vec2::splat(16.0));
-            ui.painter().image(
-                t.id(),
-                r,
-                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                if dnd { p.muted } else { p.ink },
-            );
-        }
-        if unread > 0 {
-            super::bars::islands::count(ui, p, rect, unread, 1.0, dnd);
-        }
-        return resp.on_hover_text(tip);
-    }
-    let (rect, resp) = bell_button(ui, Vec2::new(22.0, 20.0));
-    if resp.hovered() || open {
-        ui.painter().rect_filled(rect, ui.visuals().window_corner_radius, p.raised);
-    }
-    let col = if !dnd && (unread > 0 || resp.hovered() || open) {
-        p.ink
-    } else {
-        p.muted
-    };
-    let icon = if dnd {
-        "bell-z-filled"
-    } else if unread > 0 {
-        "bell-ringing-filled"
-    } else {
-        "bell-filled"
-    };
-    if let Some(t) = icons.get(icon) {
-        let r = egui::Rect::from_center_size(rect.center(), Vec2::splat(16.0));
-        ui.painter()
-            .image(t.id(), r, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), col);
-    }
-    if unread > 0 {
-        // the interface's one counter, 3 px past the button's right edge
-        let anchor = rect.right_top() + Vec2::new(3.0, 0.0);
-        super::widgets::unread_count(ui.painter(), p, anchor, unread, super::widgets::CountSize::Bar);
-    }
-    resp.on_hover_text(tip)
 }
 
 /// The bell's tooltip: `main`, then what its right click does (#491).
@@ -318,7 +225,6 @@ pub(super) fn person_card(
     env: &mut ToastEnv<'_>,
     wanted: &mut HashSet<Uuid>,
     n: &Notification,
-    toast: bool,
 ) -> Option<Response> {
     let (who, status, count) = match n.data {
         Data::Presence { who, online } => (who, Some(if online { Status::Online } else { Status::Offline }), 1),
@@ -327,9 +233,9 @@ pub(super) fn person_card(
     };
     let mut close = egui::Rect::NOTHING;
     let mut name_hover = None;
-    let surface = if toast { p.panel } else { p.raised.gamma_multiply(0.55) };
+    let surface = p.raised.gamma_multiply(0.55);
     // a toast floats at its own width, a card fills its list
-    let width = if toast { WIDTH - 18.0 } else { ui.available_width() - 16.0 };
+    let width = ui.available_width() - 16.0;
     let body = |ui: &mut egui::Ui| {
         ui.set_width(width);
         ui.horizontal_top(|ui| {
@@ -394,33 +300,21 @@ pub(super) fn person_card(
             });
         });
     };
-    let frame = if toast {
-        super::widgets::overlay(ui, p, egui::Margin::same(8), body).response
-    } else {
-        egui::Frame::new()
-            .fill(surface)
-            .corner_radius(ui.visuals().window_corner_radius)
-            .inner_margin(egui::Margin::same(8))
-            .show(ui, body)
-            .response
-    };
+    let frame = egui::Frame::new()
+        .fill(surface)
+        .corner_radius(ui.visuals().window_corner_radius)
+        .inner_margin(egui::Margin::same(8))
+        .show(ui, body)
+        .response;
     // the whole card answers the click, over its text: the cross hides it,
     // the rest opens what it is about
-    let cover = ui.interact(
-        frame.rect,
-        egui::Id::unique(("notification_card", n.id, toast)),
-        egui::Sense::click(),
-    );
+    let cover = ui.interact(frame.rect, egui::Id::unique(("notification_card", n.id)), egui::Sense::click());
     let on_close = cover.hover_pos().is_some_and(|pos| close.contains(pos));
     if n.opens() && !on_close && cover.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     let tip = if on_close {
-        if toast {
-            aurora_i18n::tr!("ui-notifications-hide-keep-in-bell")
-        } else {
-            aurora_i18n::tr!("common-close")
-        }
+        aurora_i18n::tr!("common-close")
     } else if matches!(n.data, Data::Message { .. }) {
         aurora_i18n::tr!("ui-notifications-open-conversation")
     } else if n.opens() {
@@ -443,9 +337,8 @@ pub(super) fn person_card(
     None
 }
 
-/// One notification card; returns the user's answer. `aurora`: the card of
-/// Aurora's center (its kind in a coloured disc beside the text, the width
-/// of its panel). A group notice shows its group's insignia instead of the
+/// One notification card (its kind in a coloured disc beside the text, the
+/// width of the panel); returns the user's answer. A group notice shows its group's insignia instead of the
 /// kind (LLToastGroupNotifyPanel's group_icon), from `images` once loaded
 /// (asked for in `wanted`), and its attachment to save.
 pub(super) fn card(
@@ -457,8 +350,6 @@ pub(super) fn card(
     emoji: &mut super::emoji::Emoji,
     wanted: &mut HashSet<Uuid>,
     n: &mut Notification,
-    toast: bool,
-    aurora: bool,
 ) -> Option<Response> {
     let mut out = None;
     let (icon, accent) = kind_style(p, n.kind);
@@ -471,22 +362,12 @@ pub(super) fn card(
     }
     let picture = insignia.and_then(|i| images.get(&i));
     // in the list, an unread card is lighter than a read one
-    let fill = if aurora {
-        p.field
-    } else if n.read {
-        p.field.gamma_multiply(0.8)
-    } else {
-        p.raised.gamma_multiply(0.55)
-    };
+    let fill = p.field;
     let script = matches!(n.data, Data::Dialog { .. });
     // narrower in the list beside its scroll bar's strip, when it shows
-    let width = if aurora {
-        ui.available_width() - 16.0
-    } else {
-        (WIDTH - 18.0).min(ui.available_width() - 16.0)
-    };
+    let width = ui.available_width() - 16.0;
     // the text and the answers line up after the kind's icon
-    let indent = if aurora { 0.0 } else { 22.0 };
+    let indent = 0.0;
     // A title with no body under it is the whole message (a resident's
     // inventory offer: "X gives you «item»"): it wraps instead of cutting the
     // item off, like the toast of the Second Life viewer, Firestorm and
@@ -502,19 +383,6 @@ pub(super) fn card(
                 ui.spacing_mut().interact_size.y = 24.0;
             }
             ui.horizontal(|ui| {
-                if !aurora {
-                    let (r, _) = ui.allocate_exact_size(Vec2::splat(18.0), egui::Sense::hover());
-                    if let Some(t) = picture {
-                        super::widgets::square_picture(ui, r, t);
-                    } else if let Some(t) = icons.get(icon) {
-                        ui.painter().image(
-                            t.id(),
-                            egui::Rect::from_center_size(r.center(), Vec2::splat(16.0)),
-                            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                            accent,
-                        );
-                    }
-                }
                 // the rating of the region the entry is about
                 if n.maturity != 0 {
                     super::widgets::maturity_badge_of(ui, p, n.maturity, 14.0);
@@ -552,8 +420,6 @@ pub(super) fn card(
                     }
                     let tip = if script {
                         aurora_i18n::tr!("ui-notifications-ignore-this-menu")
-                    } else if toast {
-                        aurora_i18n::tr!("ui-notifications-hide-keep-in-bell")
                     } else if n.close_declines() {
                         aurora_i18n::tr!("ui-notifications-close-decline-offer")
                     } else {
@@ -919,35 +785,27 @@ pub(super) fn card(
     };
     let body = |ui: &mut egui::Ui| {
         ui.set_width(width);
-        if aurora {
-            ui.horizontal_top(|ui| {
-                let (r, _) = ui.allocate_exact_size(Vec2::splat(30.0), egui::Sense::hover());
-                if let Some(t) = picture {
-                    super::widgets::square_picture(ui, r, t);
-                } else {
-                    ui.painter().circle_filled(r.center(), 15.0, accent);
-                    if let Some(t) = icons.get(icon) {
-                        egui::Image::new(t)
-                            .tint(p.on_accent)
-                            .paint_at(ui, egui::Rect::from_center_size(r.center(), Vec2::splat(15.0)));
-                    }
+        ui.horizontal_top(|ui| {
+            let (r, _) = ui.allocate_exact_size(Vec2::splat(30.0), egui::Sense::hover());
+            if let Some(t) = picture {
+                super::widgets::square_picture(ui, r, t);
+            } else {
+                ui.painter().circle_filled(r.center(), 15.0, accent);
+                if let Some(t) = icons.get(icon) {
+                    egui::Image::new(t)
+                        .tint(p.on_accent)
+                        .paint_at(ui, egui::Rect::from_center_size(r.center(), Vec2::splat(15.0)));
                 }
-                ui.vertical(|ui| content(ui));
-            });
-        } else {
-            content(ui);
-        }
+            }
+            ui.vertical(|ui| content(ui));
+        });
     };
-    if toast {
-        // a toast floats over the world: the windows' glass
-        super::widgets::overlay(ui, p, egui::Margin::same(8), body);
-    } else {
-        egui::Frame::new()
-            .fill(fill)
-            .corner_radius(ui.visuals().window_corner_radius)
-            .inner_margin(egui::Margin::same(8))
-            .show(ui, body);
-    }
+    egui::Frame::new()
+        .fill(fill)
+        .corner_radius(ui.visuals().window_corner_radius)
+        .inner_margin(egui::Margin::same(8))
+        .show(ui, body);
+
     out
 }
 
@@ -1099,284 +957,10 @@ fn script_button_in(ui: &mut egui::Ui, p: &Palette, emoji: &mut super::emoji::Em
     response
 }
 
-/// The toasts that new arrivals start and those that end. A toast-only
-/// notice (a friend online) leaves the list with its toast. In do not
-/// disturb (`dnd`) only the script menus toast, the others wait in the list
-/// (LLScreenChannel::addToast; #491). A scripted object's window
-/// (`Notification::stays_until_answered`) has no time: its toast stays
-/// until answered, whatever comes after it, and is only kept in while the
-/// list is open, the view must stay clear (the photo's full frame; mouselook
-/// still draws it, `clear_view_shows`) or do not disturb holds it.
-fn update_toasts(list: &mut Notifications, nui: &mut NotifUi, now: f64, message_seconds: f64, tip_seconds: f64, hidden: bool, dnd: bool) {
-    // new arrivals become toasts (unless the list is open or the view must
-    // stay clear, or they were already seen where they arrived: a card in
-    // the conversation in sight)
-    for n in list.list.iter().filter(|n| n.id > nui.last_seen && !n.stays_until_answered()) {
-        if !nui.open && !hidden && !n.read && !n.quiet && (!dnd || super::notification_center::dnd_shows(n)) {
-            nui.toasts.push((n.id, now + toast_seconds(n, message_seconds, tip_seconds)));
-        }
-    }
-    if let Some(last) = list.list.iter().map(|n| n.id).max() {
-        nui.last_seen = nui.last_seen.max(last);
-    }
-    // a scripted object's window, from its arrival until answered or hidden
-    // by its cross (seen in the list or not, it is still waiting)
-    nui.hidden.retain(|id| list.list.iter().any(|n| n.id == *id));
-    let mut back = false;
-    for n in list
-        .list
-        .iter()
-        .filter(|n| n.stays_until_answered() && !n.quiet && !nui.hidden.contains(&n.id))
-    {
-        if !nui.toasts.iter().any(|(id, _)| *id == n.id) {
-            nui.toasts.push((n.id, now));
-            back = true;
-        }
-    }
-    if back {
-        nui.toasts.sort_by_key(|(id, _)| *id);
-    }
-    nui.toasts.retain(|(id, until)| {
-        list.list
-            .iter()
-            .any(|n| n.id == *id && (n.stays_until_answered() || (*until > now && (!dnd || super::notification_center::dnd_shows(n)))))
-    });
-    // the oldest information gives way; a scripted window waits its turn
-    // (`shown_toasts`)
-    let pinned = |id: u64| list.list.iter().any(|n| n.id == id && n.stays_until_answered());
-    while nui.toasts.iter().filter(|(id, _)| !pinned(*id)).count() > MAX_TOASTS {
-        if let Some(i) = nui.toasts.iter().position(|(id, _)| !pinned(*id)) {
-            nui.toasts.remove(i);
-        }
-    }
-    let toasts = &nui.toasts;
-    list.list.retain(|n| !n.transient || toasts.iter().any(|(id, _)| *id == n.id));
-}
-
-/// The toasts drawn (oldest first) and how many wait behind them: the
-/// scripted windows first (the newest three), the newest others in the
-/// room left, as Aurora's center does (`notification_center::visible`). In
-/// do not disturb only the script menus come out; the rest waits there. In
-/// mouselook (`scripts_only`) only what awaits an answer
-/// (`clear_view_shows`).
-fn shown_toasts(list: &Notifications, nui: &NotifUi, dnd: bool, scripts_only: bool) -> (Vec<u64>, usize) {
-    let drawn: Vec<(u64, bool)> = nui
-        .toasts
-        .iter()
-        .filter_map(|(id, _)| list.list.iter().find(|n| n.id == *id))
-        .filter(|n| !dnd || super::notification_center::dnd_shows(n))
-        .filter(|n| clear_view_shows(n, scripts_only, true))
-        .map(|n| (n.id, n.stays_until_answered()))
-        .collect();
-    let mut keep: Vec<u64> = drawn.iter().rev().filter(|t| t.1).take(MAX_TOASTS).map(|t| t.0).collect();
-    let room = MAX_TOASTS - keep.len();
-    keep.extend(drawn.iter().rev().filter(|t| !t.1).take(room).map(|t| t.0));
-    keep.sort_unstable();
-    let behind = drawn.len() - keep.len();
-    (keep, behind)
-}
-
 /// Port of LLSysWellWindow::removeItemByID (indra/newview/llsyswellwindow.cpp):
 /// close when the To Do list becomes empty.
 pub(crate) fn list_emptied(was_listed: bool, listed_now: bool, tab: super::notification_center::Tab) -> bool {
     tab == super::notification_center::Tab::ToDo && was_listed && !listed_now
-}
-
-/// List under the bell and toasts; returns the answers to apply.
-pub fn show(
-    ctx: &egui::Context,
-    p: &Palette,
-    icons: &Icons,
-    world: &World,
-    list: &mut Notifications,
-    hist: &mut crate::world::notification_history::History,
-    nui: &mut NotifUi,
-    env: &mut ToastEnv<'_>,
-    dnd: bool,
-) -> (Vec<(u64, Response)>, Vec<super::notification_center::Ask>) {
-    let mut answers = Vec::new();
-    let mut asks = Vec::new();
-    let now = ctx.input(|i| i.time);
-    // Firestorm's toasts keep their own place: the islands' column is for
-    // Aurora's center only (not kept for a later frame of it)
-    nui.column = None;
-    update_toasts(list, nui, now, env.message_seconds, env.tip_seconds, env.hidden, dnd);
-
-    let listed_now = list.listed().next().is_some();
-    if nui.open && list_emptied(nui.was_listed, listed_now, nui.center.tab) {
-        nui.open = false;
-    }
-    nui.was_listed = listed_now;
-    let anchor = nui.anchor.unwrap_or(egui::pos2(8.0, 60.0));
-    if nui.open {
-        nui.toasts.clear();
-        list.mark_all_read();
-        let area = egui::Area::new(egui::Id::unique("notification_list"))
-            .fade_in(false)
-            .order(egui::Order::Foreground)
-            .fixed_pos(anchor + Vec2::new(0.0, 2.0))
-            .constrain(true)
-            .show(ctx, |ui| {
-                super::widgets::overlay(ui, p, egui::Margin::same(6), |ui| {
-                    {
-                        ui.set_width(WIDTH);
-                        ui.horizontal(|ui| {
-                            ui.label(
-                                RichText::new(aurora_i18n::tr!("ui-notifications-notifications"))
-                                    .size(13.0)
-                                    .strong()
-                                    .color(p.ink),
-                            );
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                let any_info = list.list.iter().any(|n| !n.interactive());
-                                if ui
-                                    .add_enabled(
-                                        any_info,
-                                        egui::Button::new(
-                                            RichText::new(aurora_i18n::tr!("ui-notifications-clear-all"))
-                                                .size(11.5)
-                                                .color(p.muted),
-                                        )
-                                        .frame(false),
-                                    )
-                                    .on_hover_text(aurora_i18n::tr!(
-                                        "ui-notifications-clear-notifications-that-are-not-awaiting-a-response"
-                                    ))
-                                    .clicked()
-                                {
-                                    list.clear_info();
-                                }
-                            });
-                        });
-                        ui.add_space(4.0);
-                        // the history, as in Aurora's center
-                        if super::notification_center::tabs(ui, p, &mut nui.center.tab) {
-                            ui.add_space(4.0);
-                            super::notification_center::history_list(
-                                ui,
-                                p,
-                                icons,
-                                world,
-                                hist,
-                                &mut nui.center.query,
-                                ctx.content_rect().height() * 0.7,
-                                &mut asks,
-                                &nui.privacy,
-                            );
-                            return;
-                        }
-                        ui.add_space(4.0);
-                        if list.listed().next().is_none() {
-                            ui.add_space(14.0);
-                            ui.vertical_centered(|ui| {
-                                ui.label(
-                                    RichText::new(aurora_i18n::tr!("ui-notifications-no-notifications"))
-                                        .size(12.0)
-                                        .color(p.muted_dim),
-                                );
-                            });
-                            ui.add_space(14.0);
-                            return;
-                        }
-                        crate::ui::scroll_area::ScrollArea::vertical()
-                            .max_height(ctx.content_rect().height() * 0.7)
-                            .min_scrolled_height(ctx.content_rect().height() * 0.5)
-                            .show(ui, |ui| {
-                                ui.spacing_mut().item_spacing.y = 4.0;
-                                // newest first
-                                for n in list.list.iter_mut().rev().filter(|n| !n.transient) {
-                                    if close_script_prompt(ctx, n, false) {
-                                        answers.push((n.id, Response::Dismiss));
-                                        continue;
-                                    }
-                                    let r = if matches!(n.data, Data::Message { .. }) {
-                                        person_card(ui, p, icons, world, env, &mut nui.wanted_pics, n, false)
-                                    } else {
-                                        card(ui, p, icons, world, env.images, env.emoji, &mut nui.wanted_images, n, false, false)
-                                    };
-                                    if let Some(r) = r {
-                                        answers.push((n.id, r));
-                                    }
-                                }
-                            });
-                    }
-                });
-            });
-        // click outside closes the list (not on the bell: it toggles itself)
-        let clicked_out = ctx.input(|i| i.pointer.any_pressed())
-            && ctx.pointer_interact_pos().is_some_and(|pos| {
-                !area.response.rect.contains(pos)
-                    // the bell where it is drawn (on the screen, at the bars' scale)
-                    && !nui
-                        .bell
-                        .unwrap_or_else(|| egui::Rect::from_min_size(anchor - Vec2::new(0.0, 22.0), Vec2::new(24.0, 22.0)))
-                        .contains(pos)
-            });
-        if clicked_out {
-            nui.open = false;
-        }
-    } else if !nui.toasts.is_empty() && (!env.hidden || env.scripts_in_view) {
-        let screen = ctx.content_rect();
-        egui::Area::new(egui::Id::unique("notification_toasts"))
-            .fade_in(false)
-            .order(egui::Order::Foreground)
-            .anchor(egui::Align2::RIGHT_TOP, Vec2::new(-10.0, anchor.y.min(screen.height()) + 6.0))
-            .show(ctx, |ui| {
-                // ToastGap between the toasts of the channel
-                // (LLScreenChannel::redrawToasts)
-                ui.spacing_mut().item_spacing.y = env.toast_gap;
-                let (ids, behind) = shown_toasts(list, nui, dnd, env.hidden);
-                for id in ids.into_iter().rev() {
-                    if let Some(n) = list.list.iter_mut().find(|n| n.id == id) {
-                        let r = if close_script_prompt(ctx, n, true) {
-                            Some(Response::Dismiss)
-                        } else {
-                            // the card keeps its own row spacing; the stack's
-                            // spacing stands only between the cards
-                            let drawn = ui.scope(|ui| {
-                                ui.spacing_mut().item_spacing.y = CARD_ROW_SPACING;
-                                if matches!(n.data, Data::Presence { .. } | Data::Message { .. }) {
-                                    person_card(ui, p, icons, world, env, &mut nui.wanted_pics, n, true)
-                                } else {
-                                    card(ui, p, icons, world, env.images, env.emoji, &mut nui.wanted_images, n, true, false)
-                                }
-                            });
-                            script_prompt_drawn(ui, n, drawn.response.rect);
-                            drawn.inner
-                        };
-                        match r {
-                            // closing a toast only hides it: the offer waits in
-                            // the list (a scripted window too, until answered)
-                            Some(Response::Dismiss) if !matches!(n.data, Data::Dialog { .. }) => {
-                                nui.toasts.retain(|(t, _)| *t != id);
-                                nui.hidden.insert(id);
-                            }
-                            Some(r) => answers.push((id, r)),
-                            None => {}
-                        }
-                    }
-                }
-                if more_link_shows(behind, env.hidden) {
-                    let more = ui
-                        .add(
-                            egui::Label::new(
-                                RichText::new(aurora_i18n::tr!("ui-notifications-more", count = behind))
-                                    .size(12.0)
-                                    .strong()
-                                    .color(p.violet_light),
-                            )
-                            .sense(egui::Sense::click()),
-                        )
-                        .on_hover_cursor(egui::CursorIcon::PointingHand);
-                    if more.clicked() {
-                        nui.open = true;
-                    }
-                }
-            });
-        // keep toasts expiring without input
-        ctx.request_repaint_after(std::time::Duration::from_millis(500));
-    }
-    (answers, asks)
 }
 
 fn script_rows(count: usize) -> impl Iterator<Item = std::ops::Range<usize>> {
@@ -1386,9 +970,6 @@ fn script_rows(count: usize) -> impl Iterator<Item = std::ops::Range<usize>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// NotificationTipToastLifeTime's default (settings.xml).
-    const TOAST_TIP: f64 = 10.0;
 
     /// Close Window reaches the Legacy Viewer's script floaters (a dialog,
     /// a text box, a URL, an object's offer) and Aurora's stacked permission
@@ -1483,76 +1064,63 @@ mod tests {
         let pics = HashMap::new();
         let images = HashMap::new();
         let mut emoji = crate::ui::emoji::Emoji::load();
-        for legacy in [false, true] {
-            for (index, permission) in [(1, true), (3, false)] {
-                let mut frames = crate::ui::widgets::elide_tests::Frames::new();
-                theme.apply(&frames.ctx, 1.0);
-                let mut list = Notifications::default();
-                let id = super::super::notification_center::tests::scripted_windows(&mut list)[index];
-                list.list.retain(|n| n.id == id);
-                let mut nui = NotifUi {
-                    bell: Some(egui::Rect::from_min_size(egui::pos2(550.0, 12.0), egui::vec2(32.0, 32.0))),
-                    ..Default::default()
-                };
-                let mut hist = Default::default();
-                let mut frame = |list: &mut Notifications, nui: &mut NotifUi, events| {
-                    let mut result = Vec::new();
-                    frames.run(events, |ui| {
-                        super::super::close_key::begin(ui.ctx());
-                        let mut env = ToastEnv {
-                            pics: &pics,
-                            images: &images,
-                            emoji: &mut emoji,
-                            hidden: false,
-                            scripts_in_view: false,
-                            message_seconds: 30.0,
-                            tip_seconds: TOAST_TIP,
-                            restart: None,
-                            presence_at: Default::default(),
-                            classic_bars: true,
-                            toast_gap: crate::settings::TOAST_GAP,
-                        };
-                        let draw = if legacy { show } else { super::super::notification_center::show };
-                        result.extend(draw(ui.ctx(), &p, &icons, &world, list, &mut hist, nui, &mut env, false).0);
-                    });
-                    result
-                };
-                let key = |pressed, modifiers| egui::Event::Key {
-                    key: egui::Key::W,
-                    physical_key: None,
-                    pressed,
-                    repeat: false,
-                    modifiers,
-                };
-                for _ in 0..4 {
-                    assert!(frame(&mut list, &mut nui, vec![]).is_empty());
-                }
-                let command = egui::Modifiers::COMMAND;
-                let mut answer = frame(&mut list, &mut nui, vec![key(true, command)]);
-                if legacy {
-                    assert!(answer.is_empty(), "hiding sends nothing");
-                    assert!(nui.hidden.contains(&id));
-                    assert!(list.listed().any(|n| n.id == id));
-                    assert!(!shown_toasts(&list, &nui, false, false).0.contains(&id));
-                    nui.open = true;
-                    assert!(frame(&mut list, &mut nui, vec![key(false, command)]).is_empty());
-                    assert!(frame(&mut list, &mut nui, vec![]).is_empty());
-                    answer = frame(&mut list, &mut nui, vec![key(true, command | egui::Modifiers::SHIFT)]);
-                }
-                assert!(matches!(answer.as_slice(), [(got, Response::Dismiss)] if *got == id));
-                let (out, url) = list.respond(id, Response::Dismiss, |_| Uuid::nil(), Uuid::nil());
-                assert!(url.is_none() && !list.listed().any(|n| n.id == id));
-                if permission {
-                    assert!(out.is_empty(), "a permission question is closed silently");
-                } else {
-                    assert!(matches!(
-                        out.as_slice(),
-                        [NetCommand::SendImDialog {
-                            dialog: im::TASK_INVENTORY_DECLINED,
-                            ..
-                        }]
-                    ));
-                }
+        for (index, permission) in [(1, true), (3, false)] {
+            let mut frames = crate::ui::widgets::elide_tests::Frames::new();
+            theme.apply(&frames.ctx, 1.0);
+            let mut list = crate::world::notifications::Notifications::default();
+            let id = super::super::notification_center::tests::scripted_windows(&mut list)[index];
+            list.list.retain(|n| n.id == id);
+            let mut nui = NotifUi {
+                bell: Some(egui::Rect::from_min_size(egui::pos2(550.0, 12.0), egui::vec2(32.0, 32.0))),
+                ..Default::default()
+            };
+            let mut hist = Default::default();
+            let mut frame = |list: &mut crate::world::notifications::Notifications, nui: &mut NotifUi, events| {
+                let mut result = Vec::new();
+                frames.run(events, |ui| {
+                    super::super::close_key::begin(ui.ctx());
+                    let mut env = ToastEnv {
+                        pics: &pics,
+                        images: &images,
+                        emoji: &mut emoji,
+                        hidden: false,
+                        scripts_in_view: false,
+                        message_seconds: 30.0,
+                        presence_at: Default::default(),
+                        toast_gap: crate::settings::TOAST_GAP,
+                        restart: None,
+                    };
+                    let draw = super::super::notification_center::show;
+                    result.extend(draw(ui.ctx(), &p, &icons, &world, list, &mut hist, nui, &mut env, false).0);
+                });
+                result
+            };
+            let key = |pressed, modifiers| egui::Event::Key {
+                key: egui::Key::W,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers,
+            };
+            for _ in 0..4 {
+                assert!(frame(&mut list, &mut nui, vec![]).is_empty());
+            }
+            let command = egui::Modifiers::COMMAND;
+            let answer = frame(&mut list, &mut nui, vec![key(true, command)]);
+
+            assert!(matches!(answer.as_slice(), [(got, Response::Dismiss)] if *got == id));
+            let (out, url) = list.respond(id, Response::Dismiss, |_| Uuid::nil(), Uuid::nil());
+            assert!(url.is_none() && !list.listed().any(|n| n.id == id));
+            if permission {
+                assert!(out.is_empty(), "a permission question is closed silently");
+            } else {
+                assert!(matches!(
+                    out.as_slice(),
+                    [NetCommand::SendImDialog {
+                        dialog: im::TASK_INVENTORY_DECLINED,
+                        ..
+                    }]
+                ));
             }
         }
     }
@@ -1571,105 +1139,59 @@ mod tests {
         assert_eq!(bell_dnd_toggled(on), away);
     }
 
-    /// #2832: the llTextBox field holds several lines, shows three, then
-    /// scrolls instead of growing the card; Enter starts a new line.
+    /// #5768: a script dialog's body keeps its layout whether or not its
+    /// scroll bar shows. The bar's strip is taken only on overflow, so at
+    /// widths where a paragraph wraps to one more row narrow than wide
+    /// (the reporter's long menu, at the widths swept here) the body's
+    /// height depended on the bar, the bar on the height, and the menu
+    /// jumped between the two layouts several times a second. The body
+    /// is laid out at the width the bar leaves, so its height never
+    /// depends on the bar (#4633's fix in a dialog). Measured with the
+    /// bar forced off (room to spare) and on (four points too little).
     #[test]
-    fn script_text_box_shows_three_lines_then_scrolls() {
-        let ctx = egui::Context::default();
-        crate::theme::Theme::default().apply(&ctx, 1.0);
-        let height = |text: &str| {
-            let mut text = text.to_owned();
-            let mut h = 0.0;
-            for _ in 0..2 {
-                let mut out = ctx.run_ui(Default::default(), |ui| {
-                    ui.set_width(300.0);
-                    // the frame, which holds still while the text scrolls
-                    h = text_box_field(ui, 7, &mut text).0.height();
-                });
-                out.textures_delta.clear();
-            }
-            h
-        };
-        let empty = height("");
-        let three = height("Line 1\nLine 2\nLine 3");
-        let six = height("1\n2\n3\n4\n5\n6");
-        assert!((empty - three).abs() < 0.5, "three lines fit an empty field: {empty} / {three}");
-        assert!((six - three).abs() < 0.5, "more lines scroll: {six} / {three}");
-
-        let mut text = String::from("Line 1");
-        let typed = |text: &mut String, events: Vec<egui::Event>| {
-            let mut out = ctx.run_ui(
-                egui::RawInput {
-                    events,
-                    ..Default::default()
-                },
-                |ui| {
-                    text_box_field(ui, 7, text).1.request_focus();
-                },
-            );
-            out.textures_delta.clear();
-        };
-        typed(&mut text, Vec::new());
-        typed(&mut text, Vec::new());
-        typed(
-            &mut text,
-            vec![
-                egui::Event::Key {
-                    key: egui::Key::Enter,
-                    physical_key: None,
-                    pressed: true,
-                    repeat: false,
-                    modifiers: egui::Modifiers::NONE,
-                },
-                egui::Event::Text("Line 2".into()),
-            ],
-        );
-        assert_eq!(text, "Line 1\nLine 2");
-        // a paste is cleaned before it is inserted: a tab as four spaces
-        typed(&mut text, vec![egui::Event::Paste("\tTab\r\nEnd".into())]);
-        assert_eq!(text, "Line 1\nLine 2    Tab\nEnd");
-    }
-
-    /// #2832: the llTextBox toast holds still from one frame to the next:
-    /// its field, scrolling past three lines, ran a fraction of a point
-    /// past the card on some frames, and the toast, anchored to the right,
-    /// shimmered sideways. Toasts are the Legacy card (`aurora: false`); the
-    /// Aurora card takes the width of the notification center's list.
-    #[test]
-    fn script_text_box_toast_keeps_its_place() {
-        let aurora = false;
-        for lines in ["a", "1\n2\n3\n4\n5", "1\n2\n3\n4\n5\n6\n7\n8\n9"] {
+    fn a_script_dialog_keeps_its_layout_with_or_without_its_scroll_bar() {
+        let world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
+        let message = "\u{25c7} Violet Wolf \u{25c7}\n\"Fountain\" Menu! \u{25c7}\n\n(Your settings may look different from others as Violet picks what you can do!)\n\nFind out more about the Fountain & more compatible Items!\n\nhttps://x.invalid/";
+        let mut failures = Vec::new();
+        let widths: Vec<f32> = (320..=400).step_by(2).map(|n| n as f32).collect();
+        for width in widths {
             let ctx = egui::Context::default();
             let theme = crate::theme::Theme::default();
             theme.apply(&ctx, 1.0);
             let p = theme.palette();
             let icons = Icons::default();
             let mut emoji = crate::ui::emoji::Emoji::load();
-            let world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
-            let mut list = Notifications::default();
+            let mut list = crate::world::notifications::Notifications::default();
             list.push(
                 Kind::Script,
-                "Shop sign",
-                "Write your name for the guest book",
-                Data::TextBox {
+                "Fountain (Violet Wolf)",
+                message,
+                Data::Dialog {
                     sender: ([127, 0, 0, 1], 13000).into(),
                     object: Uuid::from_u128(3),
+                    object_name: "Fountain".into(),
+                    own_object: false,
                     channel: -42,
+                    buttons: ["Resize", "Switch Body", "Remove All", "Stand Up", "Pose Menu", "Settings"]
+                        .map(str::to_owned)
+                        .to_vec(),
                 },
             );
-            list.list[0].text = lines.into();
-            let mut rects = Vec::new();
-            for frame in 0..8 {
-                let mut output = ctx.run_ui(
-                    egui::RawInput {
-                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 900.0))),
-                        time: Some(frame as f64 * 0.016),
-                        ..Default::default()
-                    },
-                    |ui| {
-                        let area = egui::Area::new(egui::Id::unique("toast_test"))
-                            .anchor(egui::Align2::RIGHT_TOP, Vec2::new(-10.0, 60.0))
-                            .show(ui.ctx(), |ui| {
+            let mut time = 0.0;
+            // The card allotted `cap` points of height, run past the
+            // bar's fade: the body's height and the link's offset in it.
+            let mut render = |cap: f32| {
+                let (mut seg_top, mut seg_h, mut url_rel, mut url_h) = (0.0f32, 0.0f32, -1.0f32, 0.0f32);
+                for _ in 0..10 {
+                    time += 0.05;
+                    let mut output = ctx.run_ui(
+                        egui::RawInput {
+                            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 900.0))),
+                            time: Some(time),
+                            ..Default::default()
+                        },
+                        |ui| {
+                            ui.allocate_ui(Vec2::new(width, cap), |ui| {
                                 card(
                                     ui,
                                     &p,
@@ -1679,196 +1201,43 @@ mod tests {
                                     &mut emoji,
                                     &mut HashSet::new(),
                                     &mut list.list[0],
-                                    true,
-                                    aurora,
                                 );
                             });
-                        rects.push(area.response.rect);
-                    },
-                );
-                output.textures_delta.clear();
-            }
-            let settled = &rects[3..];
-            assert!(
-                settled
-                    .windows(2)
-                    .all(|w| (w[0].min - w[1].min).length() < 0.01 && (w[0].size() - w[1].size()).length() < 0.01),
-                "{lines:?}: {rects:?}"
-            );
-        }
-    }
-
-    /// #5768: a script dialog's body keeps its layout whether or not its
-    /// scroll bar shows. The bar's strip is taken only on overflow, so at
-    /// widths where a paragraph wraps to one more row narrow than wide
-    /// (the reporter's long menu, at the widths swept here) the body's
-    /// height depended on the bar, the bar on the height, and the menu
-    /// jumped between the two layouts several times a second. The body
-    /// is laid out at the width the bar leaves, so its height never
-    /// depends on the bar (#4633's fix in a dialog). Measured with the
-    /// bar forced off (room to spare) and on (four points too little), in
-    /// both notification styles.
-    #[test]
-    fn a_script_dialog_keeps_its_layout_with_or_without_its_scroll_bar() {
-        let world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
-        let message = "\u{25c7} Violet Wolf \u{25c7}\n\"Fountain\" Menu! \u{25c7}\n\n(Your settings may look different from others as Violet picks what you can do!)\n\nFind out more about the Fountain & more compatible Items!\n\nhttps://x.invalid/";
-        let mut failures = Vec::new();
-        for aurora in [true, false] {
-            let widths: Vec<f32> = if aurora {
-                (320..=400).step_by(2).map(|n| n as f32).collect()
-            } else {
-                vec![320.0]
-            };
-            for width in widths {
-                let ctx = egui::Context::default();
-                let theme = crate::theme::Theme::default();
-                theme.apply(&ctx, 1.0);
-                let p = theme.palette();
-                let icons = Icons::default();
-                let mut emoji = crate::ui::emoji::Emoji::load();
-                let mut list = Notifications::default();
-                list.push(
-                    Kind::Script,
-                    "Fountain (Violet Wolf)",
-                    message,
-                    Data::Dialog {
-                        sender: ([127, 0, 0, 1], 13000).into(),
-                        object: Uuid::from_u128(3),
-                        object_name: "Fountain".into(),
-                        own_object: false,
-                        channel: -42,
-                        buttons: ["Resize", "Switch Body", "Remove All", "Stand Up", "Pose Menu", "Settings"]
-                            .map(str::to_owned)
-                            .to_vec(),
-                    },
-                );
-                let mut time = 0.0;
-                // The card allotted `cap` points of height, run past the
-                // bar's fade: the body's height and the link's offset in it.
-                let mut render = |cap: f32| {
-                    let (mut seg_top, mut seg_h, mut url_rel, mut url_h) = (0.0f32, 0.0f32, -1.0f32, 0.0f32);
-                    for _ in 0..10 {
-                        time += 0.05;
-                        let mut output = ctx.run_ui(
-                            egui::RawInput {
-                                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 900.0))),
-                                time: Some(time),
-                                ..Default::default()
-                            },
-                            |ui| {
-                                ui.allocate_ui(Vec2::new(width, cap), |ui| {
-                                    card(
-                                        ui,
-                                        &p,
-                                        &icons,
-                                        &world,
-                                        &HashMap::new(),
-                                        &mut emoji,
-                                        &mut HashSet::new(),
-                                        &mut list.list[0],
-                                        !aurora,
-                                        aurora,
-                                    );
-                                });
-                            },
-                        );
-                        output.textures_delta.clear();
-                        let find = |text: &str| {
-                            output.shapes.iter().find_map(|s| match &s.shape {
-                                egui::Shape::Text(t) if t.galley.text().contains(text) => {
-                                    Some(egui::Rect::from_min_size(t.pos, t.galley.size()))
-                                }
-                                _ => None,
-                            })
-                        };
-                        if let Some(seg) = find("Your settings") {
-                            seg_top = seg.top();
-                            seg_h = seg.height();
-                            if let Some(url) = find("https://x.invalid/") {
-                                url_rel = url.top() - seg.top();
-                                url_h = url.height();
+                        },
+                    );
+                    output.textures_delta.clear();
+                    let find = |text: &str| {
+                        output.shapes.iter().find_map(|s| match &s.shape {
+                            egui::Shape::Text(t) if t.galley.text().contains(text) => {
+                                Some(egui::Rect::from_min_size(t.pos, t.galley.size()))
                             }
+                            _ => None,
+                        })
+                    };
+                    if let Some(seg) = find("Your settings") {
+                        seg_top = seg.top();
+                        seg_h = seg.height();
+                        if let Some(url) = find("https://x.invalid/") {
+                            url_rel = url.top() - seg.top();
+                            url_h = url.height();
                         }
                     }
-                    (seg_top, seg_h, url_rel, url_h)
-                };
-                let (seg_top, seg_wide, url_wide, url_h) = render(999.0);
-                assert!(
-                    seg_wide > 0.0 && url_wide >= 0.0,
-                    "aurora={aurora} width={width}: the body is drawn"
-                );
-                // The body allotted its own height less four points (its
-                // top offset in the card and the frame's 8-point bottom
-                // margin take the rest): its bar shows.
-                let (_, seg_narrow, url_narrow, _) = render(seg_top + 8.0 + url_wide + url_h - 4.0);
-                if (seg_wide - seg_narrow).abs() > 0.5 || (url_wide - url_narrow).abs() > 0.5 {
-                    failures.push((aurora, width, seg_wide, seg_narrow, url_wide, url_narrow));
                 }
+                (seg_top, seg_h, url_rel, url_h)
+            };
+            let (seg_top, seg_wide, url_wide, url_h) = render(999.0);
+            assert!(seg_wide > 0.0 && url_wide >= 0.0, " width={width}: the body is drawn");
+            // The body allotted its own height less four points (its
+            // top offset in the card and the frame's 8-point bottom
+            // margin take the rest): its bar shows.
+            let (_, seg_narrow, url_narrow, _) = render(seg_top + 8.0 + url_wide + url_h - 4.0);
+            if (seg_wide - seg_narrow).abs() > 0.5 || (url_wide - url_narrow).abs() > 0.5 {
+                failures.push((width, seg_wide, seg_narrow, url_wide, url_narrow));
             }
         }
         assert!(
             failures.is_empty(),
-            "the body's layout depends on its scroll bar at (aurora, width, wide, narrow, link wide, link narrow): {failures:?}"
-        );
-    }
-
-    /// ToastGap: the Legacy toasts' stack grows by the gap chosen between
-    /// each two of its toasts, and by nothing else.
-    #[test]
-    fn the_legacy_toasts_stand_the_toast_gap_apart() {
-        let height = |gap: f32| {
-            let ctx = egui::Context::default();
-            let theme = crate::theme::Theme::default();
-            theme.apply(&ctx, 1.0);
-            let p = theme.palette();
-            let icons = Icons::default();
-            let world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
-            let mut emoji = crate::ui::emoji::Emoji::load();
-            let mut list = Notifications::default();
-            for i in 0..3 {
-                list.push(Kind::Info, format!("Tip {i}"), "A short line", Data::None);
-            }
-            let (mut hist, mut nui) = (Default::default(), NotifUi::default());
-            let pics = HashMap::new();
-            let images = HashMap::new();
-            for frame in 0..6 {
-                let mut out = ctx.run_ui(
-                    egui::RawInput {
-                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 900.0))),
-                        time: Some(frame as f64 * 0.016),
-                        ..Default::default()
-                    },
-                    |ui| {
-                        let mut env = ToastEnv {
-                            pics: &pics,
-                            images: &images,
-                            emoji: &mut emoji,
-                            hidden: false,
-                            scripts_in_view: false,
-                            message_seconds: 30.0,
-                            tip_seconds: TOAST_TIP,
-                            restart: None,
-                            presence_at: Default::default(),
-                            classic_bars: true,
-                            toast_gap: gap,
-                        };
-                        show(ui.ctx(), &p, &icons, &world, &mut list, &mut hist, &mut nui, &mut env, false);
-                    },
-                );
-                out.textures_delta.clear();
-            }
-            let layer = egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("notification_toasts"));
-            ctx.memory(|m| m.area_rect(layer.id)).expect("the toasts are shown").height()
-        };
-        let (none, legacy, widest) = (
-            height(0.0),
-            height(crate::settings::TOAST_GAP),
-            height(crate::settings::TOAST_GAP_MAX),
-        );
-        assert!((legacy - none - 2.0 * crate::settings::TOAST_GAP).abs() < 0.5, "{none} / {legacy}");
-        assert!(
-            (widest - none - 2.0 * crate::settings::TOAST_GAP_MAX).abs() < 0.5,
-            "{none} / {widest}"
+            "the body's layout depends on its scroll bar at (width, wide, narrow, link wide, link narrow): {failures:?}"
         );
     }
 
@@ -1882,7 +1251,7 @@ mod tests {
 
     #[test]
     fn script_dialog_pointer_clicks_return_the_original_button_in_both_styles() {
-        for (aurora, scale) in [(false, 1.0), (true, 1.0), (false, 2.0), (true, 2.0)] {
+        for scale in [1.0, 2.0] {
             let ctx = egui::Context::default();
             let theme = crate::theme::Theme::default();
             theme.apply(&ctx, scale);
@@ -1905,7 +1274,7 @@ mod tests {
                 .map(|c| emoji.texture(&ctx, c).expect("dialog emoji").id())
                 .collect();
             let triangle = emoji.texture(&ctx, '▶').expect("the font's triangle").id();
-            let mut list = Notifications::default();
+            let mut list = crate::world::notifications::Notifications::default();
             list.push(
                 Kind::Script,
                 "HUD",
@@ -1941,8 +1310,6 @@ mod tests {
                             &mut emoji,
                             &mut HashSet::new(),
                             &mut list.list[0],
-                            !aurora,
-                            aurora,
                         );
                     },
                 );
@@ -1960,7 +1327,7 @@ mod tests {
                         egui::Shape::Rect(r) => r.brush.as_ref().is_some_and(|b| b.fill_texture_id == id),
                         _ => false,
                     }),
-                    "aurora={aurora}, scale={scale}: emoji picture missing"
+                    ", scale={scale}: emoji picture missing"
                 );
             }
             assert!(
@@ -1969,7 +1336,7 @@ mod tests {
                     egui::Shape::Rect(r) => r.brush.as_ref().is_some_and(|b| b.fill_texture_id == triangle),
                     _ => false,
                 }),
-                "aurora={aurora}, scale={scale}: the button's ▶ is text"
+                ", scale={scale}: the button's ▶ is text"
             );
             let link = "https://x.invalid";
             let pos = output
@@ -2007,7 +1374,7 @@ mod tests {
                             .expect("button visible")
                     })
                     .collect();
-                assert!(centers.iter().all(|y| (y - centers[0]).abs() < 0.5), "aurora={aurora}: {centers:?}");
+                assert!(centers.iter().all(|y| (y - centers[0]).abs() < 0.5), ": {centers:?}");
             }
             for (index, label) in labels.iter().enumerate() {
                 let (output, _) = frame(vec![]);
@@ -2032,7 +1399,7 @@ mod tests {
                 let (_, answer) = frame(click(false));
                 assert!(
                     matches!(answer, Some(Response::Button(i)) if i == index),
-                    "aurora={aurora}, button={index}: {answer:?}"
+                    ", button={index}: {answer:?}"
                 );
             }
             let mut footer = Vec::new();
@@ -2046,7 +1413,7 @@ mod tests {
                         _ => None,
                     })
                     .expect("footer label visible");
-                assert!(!text.galley.elided, "aurora={aurora}, scale={scale}: {label} must stay whole");
+                assert!(!text.galley.elided, ", scale={scale}: {label} must stay whole");
                 let rect = egui::Rect::from_min_size(text.pos, text.galley.size());
                 footer.push(rect);
                 let pos = rect.center();
@@ -2063,7 +1430,7 @@ mod tests {
                 let (_, answer) = frame(click(false));
                 assert!(
                     matches!((answer, block), (Some(Response::Block), true) | (Some(Response::Dismiss), false)),
-                    "aurora={aurora}, scale={scale}: {label} keeps its action"
+                    ", scale={scale}: {label} keeps its action"
                 );
             }
             assert!(!footer[0].intersects(footer[1]));
@@ -2111,116 +1478,105 @@ mod tests {
     const JANE: Uuid = Uuid::from_u128(2);
 
     /// A group notice's attachment: its name and its save button inside the
-    /// card in both styles, the click saving it (then "Saved", greyed).
+    /// card, the click saving it (then "Saved", greyed).
     #[test]
     fn a_notice_attachment_is_saved_from_its_card_in_both_styles() {
-        for aurora in [false, true] {
-            let ctx = egui::Context::default();
-            let theme = crate::theme::Theme::default();
-            theme.apply(&ctx, 1.0);
-            let p = theme.palette();
-            let icons = Icons::default();
-            let mut emoji = crate::ui::emoji::Emoji::load();
-            let world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
-            let mut list = Notifications::default();
-            list.push(
-                Kind::Group,
-                "Northern Wolves : Workshop",
-                "Sent by Jane Doe\nBring the kit.",
-                Data::GroupNotice {
-                    group: Uuid::from_u128(6),
-                    attachment: Some(crate::world::notifications::NoticeAttachment {
-                        from: JANE,
-                        tx: Uuid::from_u128(3),
-                        name: "Texture kit".into(),
-                        asset_type: 6,
-                        saved: false,
-                    }),
+        let ctx = egui::Context::default();
+        let theme = crate::theme::Theme::default();
+        theme.apply(&ctx, 1.0);
+        let p = theme.palette();
+        let icons = Icons::default();
+        let mut emoji = crate::ui::emoji::Emoji::load();
+        let world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
+        let mut list = crate::world::notifications::Notifications::default();
+        list.push(
+            Kind::Group,
+            "Northern Wolves : Workshop",
+            "Sent by Jane Doe\nBring the kit.",
+            Data::GroupNotice {
+                group: Uuid::from_u128(6),
+                attachment: Some(crate::world::notifications::NoticeAttachment {
+                    from: JANE,
+                    tx: Uuid::from_u128(3),
+                    name: "Texture kit".into(),
+                    asset_type: 6,
+                    saved: false,
+                }),
+            },
+        );
+        let mut time = 0.0;
+        let mut frame = |events, list: &mut crate::world::notifications::Notifications| {
+            time += 0.1;
+            let mut answer = None;
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 900.0))),
+                    time: Some(time),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    ui.set_width(320.0);
+                    answer = card(
+                        ui,
+                        &p,
+                        &icons,
+                        &world,
+                        &HashMap::new(),
+                        &mut emoji,
+                        &mut HashSet::new(),
+                        &mut list.list[0],
+                    );
                 },
             );
-            let mut time = 0.0;
-            let mut frame = |events, list: &mut Notifications| {
-                time += 0.1;
-                let mut answer = None;
-                let mut output = ctx.run_ui(
-                    egui::RawInput {
-                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 900.0))),
-                        time: Some(time),
-                        events,
-                        ..Default::default()
-                    },
-                    |ui| {
-                        ui.set_width(320.0);
-                        answer = card(
-                            ui,
-                            &p,
-                            &icons,
-                            &world,
-                            &HashMap::new(),
-                            &mut emoji,
-                            &mut HashSet::new(),
-                            &mut list.list[0],
-                            true,
-                            aurora,
-                        );
-                    },
-                );
-                output.textures_delta.clear();
-                (output, answer)
-            };
-            for _ in 0..3 {
-                frame(vec![], &mut list);
-            }
-            let text_rect = |output: &egui::FullOutput, text: &str| {
-                output.shapes.iter().find_map(|s| match &s.shape {
-                    egui::Shape::Text(t) if t.galley.text() == text => Some(egui::Rect::from_min_size(t.pos, t.galley.size())),
-                    _ => None,
-                })
-            };
-            let (output, _) = frame(vec![], &mut list);
-            let body = output
-                .shapes
-                .iter()
-                .find_map(|s| match &s.shape {
-                    egui::Shape::Text(t) if t.galley.text().contains("Bring the kit.") => {
-                        Some(egui::Rect::from_min_size(t.pos, t.galley.size()))
-                    }
-                    _ => None,
-                })
-                .expect("body shown");
-            assert!(text_rect(&output, "Texture kit").is_some(), "aurora={aurora}: attachment named");
-            let save = text_rect(&output, aurora_i18n::tr!("ui-group-notices-save")).expect("save button");
-            // the toast's own width: nothing past its time and close button
-            let right = 320.0 + 16.0;
-            assert!(
-                save.right() <= right,
-                "aurora={aurora}: button inside the card ({} > {right})",
-                save.right()
-            );
-            assert!(save.top() > body.bottom(), "under the text");
-            frame(vec![egui::Event::PointerMoved(save.center())], &mut list);
-            for pressed in [true, false] {
-                let (_, answer) = frame(
-                    vec![egui::Event::PointerButton {
-                        pos: save.center(),
-                        button: egui::PointerButton::Primary,
-                        pressed,
-                        modifiers: egui::Modifiers::NONE,
-                    }],
-                    &mut list,
-                );
-                if !pressed {
-                    assert!(matches!(answer, Some(Response::Accept)), "aurora={aurora}: {answer:?}");
-                }
-            }
-            let (out, _) = list.respond(list.list[0].id, Response::Accept, |_| Uuid::from_u128(7), Uuid::nil());
-            assert_eq!(out.len(), 1);
-            let (output, _) = frame(vec![], &mut list);
-            assert!(
-                text_rect(&output, aurora_i18n::tr!("ui-group-notices-saved")).is_some(),
-                "aurora={aurora}: saved"
-            );
+            output.textures_delta.clear();
+            (output, answer)
+        };
+        for _ in 0..3 {
+            frame(vec![], &mut list);
         }
+        let text_rect = |output: &egui::FullOutput, text: &str| {
+            output.shapes.iter().find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.text() == text => Some(egui::Rect::from_min_size(t.pos, t.galley.size())),
+                _ => None,
+            })
+        };
+        let (output, _) = frame(vec![], &mut list);
+        let body = output
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.text().contains("Bring the kit.") => {
+                    Some(egui::Rect::from_min_size(t.pos, t.galley.size()))
+                }
+                _ => None,
+            })
+            .expect("body shown");
+        assert!(text_rect(&output, "Texture kit").is_some(), ": attachment named");
+        let save = text_rect(&output, aurora_i18n::tr!("ui-group-notices-save")).expect("save button");
+        // the toast's own width: nothing past its time and close button
+        let right = 320.0 + 16.0;
+        assert!(save.right() <= right, ": button inside the card ({} > {right})", save.right());
+        assert!(save.top() > body.bottom(), "under the text");
+        frame(vec![egui::Event::PointerMoved(save.center())], &mut list);
+        for pressed in [true, false] {
+            let (_, answer) = frame(
+                vec![egui::Event::PointerButton {
+                    pos: save.center(),
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+                &mut list,
+            );
+            if !pressed {
+                assert!(matches!(answer, Some(Response::Accept)), ": {answer:?}");
+            }
+        }
+        let (out, _) = list.respond(list.list[0].id, Response::Accept, |_| Uuid::from_u128(7), Uuid::nil());
+        assert_eq!(out.len(), 1);
+        let (output, _) = frame(vec![], &mut list);
+        assert!(text_rect(&output, aurora_i18n::tr!("ui-group-notices-saved")).is_some(), ": saved");
     }
 
     /// In the Legacy toast style, French Mute Owner wraps under Accept /
@@ -2263,7 +1619,7 @@ mod tests {
         let icons = Icons::default();
         let mut emoji = crate::ui::emoji::Emoji::load();
         let world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
-        let mut list = Notifications::default();
+        let mut list = crate::world::notifications::Notifications::default();
         let body = "Un objet nommé Distributeur appartenant à Jane Doe vous a donné cet objet :\nNote de bienvenue";
         list.push(
             Kind::Inventory,
@@ -2305,8 +1661,6 @@ mod tests {
                         &mut emoji,
                         &mut HashSet::new(),
                         &mut list.list[0],
-                        true,
-                        false,
                     );
                 },
             );
@@ -2349,120 +1703,7 @@ mod tests {
 
     #[test]
     fn object_offer_buttons_are_visible_and_clickable_in_both_styles() {
-        for aurora in [false, true] {
-            for own_object in [false, true] {
-                let ctx = egui::Context::default();
-                let theme = crate::theme::Theme::default();
-                theme.apply(&ctx, 1.0);
-                let p = theme.palette();
-                let icons = Icons::default();
-                let mut emoji = crate::ui::emoji::Emoji::load();
-                let world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
-                let mut list = Notifications::default();
-                let body = "An object named Gift dispenser owned by Jane Doe has given you this object:\nWelcome note";
-                list.push(
-                    Kind::Inventory,
-                    "Gift dispenser",
-                    body,
-                    Data::Inventory {
-                        from: JANE,
-                        tx: Uuid::from_u128(3),
-                        asset_type: 7,
-                        object: Uuid::nil(),
-                        task: true,
-                        task_offer: Some(crate::world::inventory_offers::TaskOffer {
-                            object_name: "Gift dispenser".into(),
-                            item_name: "Welcome note".into(),
-                            from_group: false,
-                            own_object,
-                        }),
-                    },
-                );
-                let notification = list.last_id();
-                list.link_name(notification, "Jane Doe", crate::world::notifications::NameTarget::Avatar(JANE));
-                let mut time = 0.0;
-                let mut frame = |events| {
-                    time += 0.1;
-                    let mut answer = None;
-                    let mut output = ctx.run_ui(
-                        egui::RawInput {
-                            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 900.0))),
-                            time: Some(time),
-                            events,
-                            ..Default::default()
-                        },
-                        |ui| {
-                            ui.set_width(320.0);
-                            answer = card(
-                                ui,
-                                &p,
-                                &icons,
-                                &world,
-                                &HashMap::new(),
-                                &mut emoji,
-                                &mut HashSet::new(),
-                                &mut list.list[0],
-                                true,
-                                aurora,
-                            );
-                        },
-                    );
-                    output.textures_delta.clear();
-                    (output, answer)
-                };
-                for _ in 0..3 {
-                    frame(vec![]);
-                }
-                let labels = [
-                    (aurora_i18n::tr!("ui-notifications-accept"), Response::Accept),
-                    (aurora_i18n::tr!("ui-notifications-discard"), Response::Decline),
-                    (aurora_i18n::tr!("ui-notifications-mute-owner"), Response::Block),
-                ];
-                for (index, (label, expected)) in labels.iter().enumerate() {
-                    let (output, _) = frame(vec![]);
-                    assert!(
-                        output
-                            .shapes
-                            .iter()
-                            .any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == body)),
-                        "complete body visible"
-                    );
-                    let pos = output.shapes.iter().find_map(|s| match &s.shape {
-                        egui::Shape::Text(t) if t.galley.text() == *label => Some(t.pos + t.galley.size() * 0.5),
-                        _ => None,
-                    });
-                    if own_object && index == 2 {
-                        assert!(pos.is_none(), "our own owner cannot be muted");
-                        continue;
-                    }
-                    let pos = pos.expect("button visible");
-                    frame(vec![egui::Event::PointerMoved(pos)]);
-                    for pressed in [true, false] {
-                        let (_, answer) = frame(vec![egui::Event::PointerButton {
-                            pos,
-                            button: egui::PointerButton::Primary,
-                            pressed,
-                            modifiers: egui::Modifiers::NONE,
-                        }]);
-                        if !pressed {
-                            assert!(matches!(
-                                (answer, expected),
-                                (Some(Response::Accept), Response::Accept)
-                                    | (Some(Response::Decline), Response::Decline)
-                                    | (Some(Response::Block), Response::Block)
-                            ));
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    /// A Marketplace delivery's card names it and its one button shows it in
-    /// the inventory, in both styles (#752).
-    #[test]
-    fn delivery_card_shows_its_name_and_opens_the_inventory_in_both_styles() {
-        for (aurora, toast) in [(false, true), (true, true), (true, false)] {
+        for own_object in [false, true] {
             let ctx = egui::Context::default();
             let theme = crate::theme::Theme::default();
             theme.apply(&ctx, 1.0);
@@ -2470,8 +1711,28 @@ mod tests {
             let icons = Icons::default();
             let mut emoji = crate::ui::emoji::Emoji::load();
             let world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
-            let mut list = Notifications::default();
-            list.push_deliveries(&[(Uuid::from_u128(7), "Lantern".into())], Uuid::from_u128(50));
+            let mut list = crate::world::notifications::Notifications::default();
+            let body = "An object named Gift dispenser owned by Jane Doe has given you this object:\nWelcome note";
+            list.push(
+                Kind::Inventory,
+                "Gift dispenser",
+                body,
+                Data::Inventory {
+                    from: JANE,
+                    tx: Uuid::from_u128(3),
+                    asset_type: 7,
+                    object: Uuid::nil(),
+                    task: true,
+                    task_offer: Some(crate::world::inventory_offers::TaskOffer {
+                        object_name: "Gift dispenser".into(),
+                        item_name: "Welcome note".into(),
+                        from_group: false,
+                        own_object,
+                    }),
+                },
+            );
+            let notification = list.last_id();
+            list.link_name(notification, "Jane Doe", crate::world::notifications::NameTarget::Avatar(JANE));
             let mut time = 0.0;
             let mut frame = |events| {
                 time += 0.1;
@@ -2494,8 +1755,6 @@ mod tests {
                             &mut emoji,
                             &mut HashSet::new(),
                             &mut list.list[0],
-                            toast,
-                            aurora,
                         );
                     },
                 );
@@ -2505,237 +1764,116 @@ mod tests {
             for _ in 0..3 {
                 frame(vec![]);
             }
-            let (output, _) = frame(vec![]);
-            let text = |wanted: &str| {
-                output.shapes.iter().find_map(|s| match &s.shape {
-                    egui::Shape::Text(t) if t.galley.text() == wanted => Some(t.pos + t.galley.size() * 0.5),
+            let labels = [
+                (aurora_i18n::tr!("ui-notifications-accept"), Response::Accept),
+                (aurora_i18n::tr!("ui-notifications-discard"), Response::Decline),
+                (aurora_i18n::tr!("ui-notifications-mute-owner"), Response::Block),
+            ];
+            for (index, (label, expected)) in labels.iter().enumerate() {
+                let (output, _) = frame(vec![]);
+                assert!(
+                    output
+                        .shapes
+                        .iter()
+                        .any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == body)),
+                    "complete body visible"
+                );
+                let pos = output.shapes.iter().find_map(|s| match &s.shape {
+                    egui::Shape::Text(t) if t.galley.text() == *label => Some(t.pos + t.galley.size() * 0.5),
                     _ => None,
-                })
-            };
-            assert!(text(aurora_i18n::tr!("received-delivery-title")).is_some(), "title visible");
-            assert!(text("Lantern").is_some(), "the delivery's name visible");
-            let pos = text(aurora_i18n::tr!("ui-notifications-show-in-inventory")).expect("button visible");
-            frame(vec![egui::Event::PointerMoved(pos)]);
-            let mut clicked = None;
-            for pressed in [true, false] {
-                let (_, answer) = frame(vec![egui::Event::PointerButton {
-                    pos,
-                    button: egui::PointerButton::Primary,
-                    pressed,
-                    modifiers: egui::Modifiers::NONE,
-                }]);
-                clicked = clicked.or(answer);
+                });
+                if own_object && index == 2 {
+                    assert!(pos.is_none(), "our own owner cannot be muted");
+                    continue;
+                }
+                let pos = pos.expect("button visible");
+                frame(vec![egui::Event::PointerMoved(pos)]);
+                for pressed in [true, false] {
+                    let (_, answer) = frame(vec![egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    }]);
+                    if !pressed {
+                        assert!(matches!(
+                            (answer, expected),
+                            (Some(Response::Accept), Response::Accept)
+                                | (Some(Response::Decline), Response::Decline)
+                                | (Some(Response::Block), Response::Block)
+                        ));
+                    }
+                }
             }
-            assert!(matches!(clicked, Some(Response::Open)), "Show in inventory answers Open");
         }
     }
 
-    /// A friend's notice lives as long as its toast; a message's entry
-    /// stays under the bell once its toast is gone when asked for, else it
-    /// leaves with its toast too (#752).
+    /// A Marketplace delivery's card names it and its one button shows it in
+    /// the inventory (#752).
     #[test]
-    fn a_friend_toast_leaves_with_its_toast_and_a_message_stays_listed() {
-        const JOHN: Uuid = Uuid::from_u128(3);
-        let mut list = Notifications::default();
-        let mut nui = NotifUi::default();
-        let friend = list.push_presence(JANE, "Jane Doe is online.", true);
-        let message = list.push_message(JANE, JANE, "Jane Doe", "hello", true);
-        let toast_only = list.push_message(JOHN, JOHN, "John Doe", "hi", false);
-        update_toasts(&mut list, &mut nui, 0.0, 30.0, TOAST_TIP, false, false);
-        assert_eq!(
-            nui.toasts.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
-            vec![friend, message, toast_only]
-        );
-        assert_eq!(list.unread(), 1, "the toast alone is not counted");
-        // the friend's toast ends after TOAST_TIP, the messages' after 30 s
-        update_toasts(&mut list, &mut nui, TOAST_TIP + 1.0, 30.0, TOAST_TIP, false, false);
-        assert!(!list.list.iter().any(|n| n.id == friend));
-        assert!(list.list.iter().any(|n| n.id == message));
-        update_toasts(&mut list, &mut nui, 31.0, 30.0, TOAST_TIP, false, false);
-        assert!(nui.toasts.is_empty());
-        assert_eq!(list.list.iter().map(|n| n.id).collect::<Vec<_>>(), vec![message]);
-        assert_eq!(list.unread(), 1);
-    }
-
-    /// The friend's toast lasts NotificationTipToastLifeTime, whatever the
-    /// message toasts' time.
-    #[test]
-    fn the_first_notifications_of_a_new_session_are_shown_like_any_other() {
-        use crate::ui::notification_center::{Moment, update};
-        let moment = |now| Moment {
-            now,
-            hovered: false,
-            dnd: false,
-            hidden: false,
-            scripts_in_view: false,
-            open: false,
-            under_bell: false,
+    fn delivery_card_shows_its_name_and_opens_the_inventory() {
+        let ctx = egui::Context::default();
+        let theme = crate::theme::Theme::default();
+        theme.apply(&ctx, 1.0);
+        let p = theme.palette();
+        let icons = Icons::default();
+        let mut emoji = crate::ui::emoji::Emoji::load();
+        let world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
+        let mut list = crate::world::notifications::Notifications::default();
+        list.push_deliveries(&[(Uuid::from_u128(7), "Lantern".into())], Uuid::from_u128(50));
+        let mut time = 0.0;
+        let mut frame = |events| {
+            time += 0.1;
+            let mut answer = None;
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 900.0))),
+                    time: Some(time),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    ui.set_width(320.0);
+                    answer = card(
+                        ui,
+                        &p,
+                        &icons,
+                        &world,
+                        &HashMap::new(),
+                        &mut emoji,
+                        &mut HashSet::new(),
+                        &mut list.list[0],
+                    );
+                },
+            );
+            output.textures_delta.clear();
+            (output, answer)
         };
-        let mut list = Notifications::default();
-        let mut nui = NotifUi::default();
-        const JOHN: Uuid = Uuid::from_u128(3);
-        list.push_message(JANE, JANE, "Jane Doe", "one", true);
-        list.push_message(JOHN, JOHN, "John Doe", "two", true);
-        update_toasts(&mut list, &mut nui, 0.0, 30.0, TOAST_TIP, false, false);
-        update(&list, &mut nui.center, moment(0.0), 30.0);
-        assert_eq!(nui.toasts.len(), 2);
-        assert_eq!(nui.center.peek.len(), 2);
-        // logout, then login: a new list, numbered from the start again
-        let mut list = Notifications::default();
-        nui.session_ended();
-        let first = list.push_message(JANE, JANE, "Jane Doe", "again", true);
-        update_toasts(&mut list, &mut nui, 1.0, 30.0, TOAST_TIP, false, false);
-        update(&list, &mut nui.center, moment(1.0), 30.0);
-        assert_eq!(nui.toasts.iter().map(|(id, _)| *id).collect::<Vec<_>>(), vec![first]);
-        assert_eq!(nui.center.peek.iter().map(|p| p.id).collect::<Vec<_>>(), vec![first]);
-    }
-
-    #[test]
-    fn a_friend_toast_lasts_the_tip_lifetime() {
-        let mut list = Notifications::default();
-        let mut nui = NotifUi::default();
-        let friend = list.push_presence(JANE, "Jane Doe is online.", true);
-        update_toasts(&mut list, &mut nui, 0.0, 30.0, 3.0, false, false);
-        update_toasts(&mut list, &mut nui, 2.9, 30.0, 3.0, false, false);
-        assert!(nui.toasts.iter().any(|(id, _)| *id == friend));
-        update_toasts(&mut list, &mut nui, 3.1, 30.0, 3.0, false, false);
-        assert!(!nui.toasts.iter().any(|(id, _)| *id == friend));
-        assert!(!list.list.iter().any(|n| n.id == friend), "it leaves with its toast");
-    }
-
-    /// In mouselook or the photo's full frame no toast starts: a friend's
-    /// notice is dropped, a message waits under the bell.
-    #[test]
-    fn hidden_toasts_drop_friends_and_keep_messages() {
-        let mut list = Notifications::default();
-        let mut nui = NotifUi::default();
-        list.push_presence(JANE, "Jane Doe is online.", true);
-        let message = list.push_message(JANE, JANE, "Jane Doe", "hello", true);
-        update_toasts(&mut list, &mut nui, 0.0, 30.0, TOAST_TIP, true, false);
-        assert!(nui.toasts.is_empty());
-        assert_eq!(list.list.iter().map(|n| n.id).collect::<Vec<_>>(), vec![message]);
-    }
-
-    /// In do not disturb only a script menu toasts (#491): a message waits in
-    /// the list, and a toast already out leaves when the status is set.
-    #[test]
-    fn do_not_disturb_toasts_only_script_menus() {
-        let mut list = Notifications::default();
-        let mut nui = NotifUi::default();
-        let early = list.push_message(JANE, JANE, "Jane Doe", "before", true);
-        update_toasts(&mut list, &mut nui, 0.0, 30.0, TOAST_TIP, false, false);
-        assert_eq!(nui.toasts.iter().map(|t| t.0).collect::<Vec<_>>(), vec![early]);
-        let message = list.push_message(JANE, JANE, "Jane Doe", "hello", true);
-        let menu = list.push(
-            Kind::Script,
-            "Fountain",
-            "Pick a colour",
-            Data::Dialog {
-                sender: ([127, 0, 0, 1], 13000).into(),
-                object: Uuid::from_u128(9),
-                object_name: "Fountain".into(),
-                own_object: false,
-                channel: -5,
-                buttons: vec!["Violet".into()],
-            },
-        );
-        update_toasts(&mut list, &mut nui, 1.0, 30.0, TOAST_TIP, false, true);
-        assert_eq!(nui.toasts.iter().map(|t| t.0).collect::<Vec<_>>(), vec![menu]);
-        assert!(list.list.iter().any(|n| n.id == message));
-    }
-
-    /// Every window of a scripted object keeps its toast until answered,
-    /// not only llDialog: no time runs out, the information arriving after
-    /// it never pushes it out, and it is back after the open list, mouselook
-    /// or do not disturb. Its cross hides it for good (it waits in the list).
-    #[test]
-    fn every_scripted_window_keeps_its_toast_until_answered() {
-        let mut list = Notifications::default();
-        let mut nui = NotifUi::default();
-        let windows = super::super::notification_center::tests::scripted_windows(&mut list);
-        update_toasts(&mut list, &mut nui, 0.0, 30.0, TOAST_TIP, false, false);
-        let infos: Vec<u64> = (0..4).map(|i| list.push(Kind::Info, format!("n{i}"), "", Data::None)).collect();
-        update_toasts(&mut list, &mut nui, 0.1, 30.0, TOAST_TIP, false, false);
-        let ids = |nui: &NotifUi| nui.toasts.iter().map(|t| t.0).collect::<Vec<_>>();
-        // the oldest information gave way, not a scripted window
-        assert_eq!(ids(&nui), [windows.clone(), infos[1..].to_vec()].concat());
-        // the newest three scripted windows drawn, the rest behind
-        assert_eq!(shown_toasts(&list, &nui, false, false), (windows[1..].to_vec(), 4));
-        // long after: only they are left
-        update_toasts(&mut list, &mut nui, TOAST_OFFER * 4.0, 30.0, TOAST_TIP, false, false);
-        assert_eq!(ids(&nui), windows);
-        // the list opened (everything read), then closed: back
-        nui.toasts.clear();
-        list.mark_all_read();
-        update_toasts(&mut list, &mut nui, 200.0, 30.0, TOAST_TIP, false, false);
-        assert_eq!(ids(&nui), windows);
-        // the clear view keeps them (drawn once it ends); do not disturb
-        // draws only the text box
-        update_toasts(&mut list, &mut nui, 201.0, 30.0, TOAST_TIP, true, false);
-        assert_eq!(ids(&nui), windows);
-        update_toasts(&mut list, &mut nui, 202.0, 30.0, TOAST_TIP, false, true);
-        assert_eq!(shown_toasts(&list, &nui, true, false), (vec![windows[0]], 0));
-        assert_eq!(shown_toasts(&list, &nui, false, false).0, windows[1..].to_vec());
-        // hidden by its cross: stays in the list, not brought back
-        nui.toasts.retain(|t| t.0 != windows[3]);
-        nui.hidden.insert(windows[3]);
-        update_toasts(&mut list, &mut nui, 203.0, 30.0, TOAST_TIP, false, false);
-        assert_eq!(ids(&nui), windows[..3].to_vec());
-        assert!(list.listed().any(|n| n.id == windows[3]));
-        // answered: gone
-        list.list.retain(|n| n.id != windows[0]);
-        update_toasts(&mut list, &mut nui, 204.0, 30.0, TOAST_TIP, false, false);
-        assert_eq!(ids(&nui), windows[1..3].to_vec());
-    }
-
-    /// #4363: in mouselook what a scripted object waits an answer to still
-    /// toasts (Alt frees the mouse to click it), the permission question
-    /// included; the information stays away, and so does the "+ N more"
-    /// link. The photo's full frame shows none.
-    #[test]
-    fn mouselook_draws_only_the_scripted_windows() {
-        let mut list = Notifications::default();
-        let mut nui = NotifUi::default();
-        let windows = super::super::notification_center::tests::scripted_windows(&mut list);
-        let info = list.push(Kind::Info, "Lune paid you L$50", "", Data::None);
-        let message = list.push_message(JANE, JANE, "Jane Doe", "hello", true);
-        update_toasts(&mut list, &mut nui, 0.0, 30.0, TOAST_TIP, false, false);
-        // mouselook: the scripted windows only, the newest three, the
-        // fourth behind (no "+ 1 more" link there)
-        update_toasts(&mut list, &mut nui, 0.1, 30.0, TOAST_TIP, true, false);
-        assert_eq!(shown_toasts(&list, &nui, false, true), (windows[1..].to_vec(), 1));
-        assert!(!more_link_shows(1, true));
-        assert!(more_link_shows(1, false));
-        assert!(!more_link_shows(0, false));
-        for n in &list.list {
-            let scripted = windows.contains(&n.id);
-            assert_eq!(clear_view_shows(n, true, true), scripted, "mouselook: {}", n.title);
-            assert!(!clear_view_shows(n, true, false), "the photo's full frame: {}", n.title);
-            assert!(clear_view_shows(n, false, false), "a clear view is not asked: {}", n.title);
+        for _ in 0..3 {
+            frame(vec![]);
         }
-        // a menu arriving in mouselook toasts there and then
-        let menu = list.push(
-            Kind::Script,
-            "Fountain",
-            "Pick a colour",
-            Data::Dialog {
-                sender: ([127, 0, 0, 1], 13000).into(),
-                object: Uuid::from_u128(9),
-                object_name: "Fountain".into(),
-                own_object: false,
-                channel: -5,
-                buttons: vec!["Violet".into()],
-            },
-        );
-        update_toasts(&mut list, &mut nui, 0.2, 30.0, TOAST_TIP, true, false);
-        let (shown, behind) = shown_toasts(&list, &nui, false, true);
-        assert_eq!(shown, vec![windows[2], windows[3], menu]);
-        assert_eq!(behind, 2);
-        // the information toasted before is not drawn, and is back once
-        // mouselook ends if its time has not run out
-        assert!(!shown.contains(&info) && !shown.contains(&message));
-        update_toasts(&mut list, &mut nui, 0.3, 30.0, TOAST_TIP, false, false);
-        assert!(nui.toasts.iter().any(|t| t.0 == message));
+        let (output, _) = frame(vec![]);
+        let text = |wanted: &str| {
+            output.shapes.iter().find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.text() == wanted => Some(t.pos + t.galley.size() * 0.5),
+                _ => None,
+            })
+        };
+        assert!(text(aurora_i18n::tr!("received-delivery-title")).is_some(), "title visible");
+        assert!(text("Lantern").is_some(), "the delivery's name visible");
+        let pos = text(aurora_i18n::tr!("ui-notifications-show-in-inventory")).expect("button visible");
+        frame(vec![egui::Event::PointerMoved(pos)]);
+        let mut clicked = None;
+        for pressed in [true, false] {
+            let (_, answer) = frame(vec![egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            }]);
+            clicked = clicked.or(answer);
+        }
+        assert!(matches!(clicked, Some(Response::Open)), "Show in inventory answers Open");
     }
 
     /// Run the Conversations floater for a few frames.
@@ -2807,87 +1945,83 @@ mod tests {
 
     /// #4752: a resident's inventory offer has no body, its title is the
     /// whole message: the toast wraps it and shows the item's name to its
-    /// end, in both styles, where a single line cut it after "gives you".
+    /// end, where a single line cut it after "gives you".
     #[test]
     fn an_offer_title_with_no_body_wraps_to_the_item_name() {
         let title = "Jane Doe gives you «Spring outfit with every colour of the shop»";
-        for aurora in [false, true] {
-            let ctx = egui::Context::default();
-            let theme = crate::theme::Theme::default();
-            theme.apply(&ctx, 1.0);
-            let p = theme.palette();
-            let icons = Icons::default();
-            let world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
-            let mut list = Notifications::default();
-            list.push(
-                Kind::Inventory,
-                title,
-                "",
-                Data::Inventory {
-                    from: JANE,
-                    tx: Uuid::from_u128(3),
-                    asset_type: 7,
-                    object: Uuid::nil(),
-                    task: false,
-                    task_offer: None,
+        let ctx = egui::Context::default();
+        let theme = crate::theme::Theme::default();
+        theme.apply(&ctx, 1.0);
+        let p = theme.palette();
+        let icons = Icons::default();
+        let world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
+        let mut list = crate::world::notifications::Notifications::default();
+        list.push(
+            Kind::Inventory,
+            title,
+            "",
+            Data::Inventory {
+                from: JANE,
+                tx: Uuid::from_u128(3),
+                asset_type: 7,
+                object: Uuid::nil(),
+                task: false,
+                task_offer: None,
+            },
+        );
+        let notification = list.last_id();
+        list.link_name(notification, "Jane Doe", crate::world::notifications::NameTarget::Avatar(JANE));
+        let time = super::super::chat::hhmm(list.list[0].time);
+        let mut emoji = crate::ui::emoji::Emoji::load();
+        let mut shown = None;
+        let mut time_y = None;
+        for frame in 0..3 {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 900.0))),
+                    time: Some(frame as f64 * 0.016),
+                    ..Default::default()
+                },
+                |ui| {
+                    ui.set_width(320.0);
+                    card(
+                        ui,
+                        &p,
+                        &icons,
+                        &world,
+                        &HashMap::new(),
+                        &mut emoji,
+                        &mut HashSet::new(),
+                        &mut list.list[0],
+                    );
                 },
             );
-            let notification = list.last_id();
-            list.link_name(notification, "Jane Doe", crate::world::notifications::NameTarget::Avatar(JANE));
-            let time = super::super::chat::hhmm(list.list[0].time);
-            let mut emoji = crate::ui::emoji::Emoji::load();
-            let mut shown = None;
-            let mut time_y = None;
-            for frame in 0..3 {
-                let mut output = ctx.run_ui(
-                    egui::RawInput {
-                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 900.0))),
-                        time: Some(frame as f64 * 0.016),
-                        ..Default::default()
-                    },
-                    |ui| {
-                        ui.set_width(320.0);
-                        card(
-                            ui,
-                            &p,
-                            &icons,
-                            &world,
-                            &HashMap::new(),
-                            &mut emoji,
-                            &mut HashSet::new(),
-                            &mut list.list[0],
-                            true,
-                            aurora,
-                        );
-                    },
-                );
-                output.textures_delta.clear();
-                shown = output.shapes.iter().find_map(|s| match &s.shape {
-                    egui::Shape::Text(t) if t.galley.text().starts_with("Jane Doe") => Some((
-                        t.galley.text().to_owned(),
-                        t.galley.rows.len(),
-                        t.galley.elided,
-                        // the first row's span on the screen
-                        t.pos.y + t.galley.rows[0].min_y(),
-                        t.pos.y + t.galley.rows[0].max_y(),
-                    )),
-                    _ => None,
-                });
-                time_y = output.shapes.iter().find_map(|s| match &s.shape {
-                    egui::Shape::Text(t) if t.galley.text() == time => Some(t.pos.y + t.galley.rect.center().y),
-                    _ => None,
-                });
-            }
-            let (text, rows, elided, first_top, first_bottom) = shown.expect("title drawn");
-            assert_eq!(text, title, "the whole title, aurora={aurora}");
-            assert!(!elided, "nothing cut off, aurora={aurora}");
-            assert!(rows > 1, "wrapped over {rows} rows, aurora={aurora}");
-            // the time (and the close button beside it) on the title's first line
-            let time_y = time_y.expect("time drawn");
-            assert!(
-                (first_top..=first_bottom).contains(&time_y),
-                "time at {time_y}, first row {first_top}..{first_bottom}, aurora={aurora}"
-            );
+            output.textures_delta.clear();
+            shown = output.shapes.iter().find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.text().starts_with("Jane Doe") => Some((
+                    t.galley.text().to_owned(),
+                    t.galley.rows.len(),
+                    t.galley.elided,
+                    // the first row's span on the screen
+                    t.pos.y + t.galley.rows[0].min_y(),
+                    t.pos.y + t.galley.rows[0].max_y(),
+                )),
+                _ => None,
+            });
+            time_y = output.shapes.iter().find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.text() == time => Some(t.pos.y + t.galley.rect.center().y),
+                _ => None,
+            });
         }
+        let (text, rows, elided, first_top, first_bottom) = shown.expect("title drawn");
+        assert_eq!(text, title, "the whole title");
+        assert!(!elided, "nothing cut off");
+        assert!(rows > 1, "wrapped over {rows} rows");
+        // the time (and the close button beside it) on the title's first line
+        let time_y = time_y.expect("time drawn");
+        assert!(
+            (first_top..=first_bottom).contains(&time_y),
+            "time at {time_y}, first row {first_top}..{first_bottom}"
+        );
     }
 }

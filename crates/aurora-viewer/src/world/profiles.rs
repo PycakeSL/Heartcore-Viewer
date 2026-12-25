@@ -318,16 +318,6 @@ impl Profiles {
     }
 }
 
-/// Classified ad texts (LLPanelProfileClassified::processProperties).
-pub fn classified_maturity(flags: u8) -> &'static str {
-    use aurora_net::profile::classified_flags::{MATURE, QUERY_INC_MATURE};
-    if flags & (MATURE | QUERY_INC_MATURE) != 0 {
-        aurora_i18n::tr!("common-moderate")
-    } else {
-        aurora_i18n::tr!("world-profiles-general-content")
-    }
-}
-
 /// "mm/dd/yyyy" in SLT (date_fmt of panel_profile_classified.xml).
 pub fn slt_date(secs: u32) -> String {
     let secs = i64::from(secs);

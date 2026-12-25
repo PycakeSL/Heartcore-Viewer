@@ -541,7 +541,7 @@ fn member_carry_key() -> egui::Id {
 }
 
 /// The card of the drag under way, when it started in this tab (a drag of
-/// the same resident from the Friends tab or the classic window has no card
+/// the same resident from the Friends tab has no card
 /// here, nor this tab's selection).
 fn carry_now(ctx: &egui::Context) -> Option<MemberCarry> {
     let drag = egui::DragAndDrop::payload::<crate::ui::call_invite::PersonDrag>(ctx)?;
@@ -822,7 +822,7 @@ mod tests {
     }
 
     #[test]
-    fn the_classic_windows_non_friends_choice_falls_back_here_and_stays_there() {
+    fn a_choice_this_tab_does_not_show_falls_back_and_stays() {
         let mut sets = ContactSets::default();
         assert_eq!(shown_set(None, &sets), (contact_sets::ALL_SETS.to_owned(), true));
         sets.add_set("Family");
@@ -836,7 +836,7 @@ mod tests {
         assert_eq!(
             shown_set(Some(contact_sets::EXTRA_AVS), &sets),
             ("Family".to_owned(), false),
-            "shown as the first set here, left as it is for the classic window"
+            "shown as the first set here, left as it is"
         );
     }
 

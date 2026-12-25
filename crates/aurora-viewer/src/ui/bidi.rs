@@ -101,12 +101,6 @@ fn lay_out(fonts: &mut FontsView<'_>, job: LayoutJob, base: Base, with_map: bool
     Visual { galley, map }
 }
 
-/// `FontsView::layout_no_wrap` in display order, each paragraph in its own
-/// direction: a name, a title, an object's floating text.
-pub fn no_wrap(ctx: &egui::Context, text: String, font_id: egui::FontId, color: egui::Color32) -> Arc<Galley> {
-    galley(ctx, LayoutJob::simple(text, font_id, color, f32::INFINITY), Base::Auto)
-}
-
 /// A text laid out in display order, and where each of its characters went.
 #[derive(Clone)]
 pub struct Visual {

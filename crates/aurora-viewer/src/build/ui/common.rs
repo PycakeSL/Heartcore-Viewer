@@ -205,23 +205,11 @@ pub fn row<R>(ui: &mut egui::Ui, p: &Palette, name: &str, width: f32, body: impl
 fn row_dyn(ui: &mut egui::Ui, p: &Palette, name: &str, width: f32, body: &mut dyn FnMut(&mut egui::Ui)) {
     let row_h = 20.0 * font_scale(ui);
     ui.horizontal(|ui| {
-        if super::legacy::active(ui) {
-            let (rect, _) = ui.allocate_exact_size(Vec2::new(width, row_h), egui::Sense::hover());
-            let mut caption = ui.new_child(
-                egui::UiBuilder::new()
-                    .max_rect(rect)
-                    .layout(egui::Layout::left_to_right(egui::Align::Center)),
-            );
-            caption.set_clip_rect(ui.clip_rect().intersect(rect));
-            caption
-                .add(egui::Label::new(RichText::new(name).size(BODY).color(p.muted)).truncate())
-                .on_hover_text(name);
-        } else {
-            ui.allocate_ui_with_layout(Vec2::new(width, row_h), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                ui.set_min_width(width);
-                label(ui, p, name)
-            });
-        }
+        ui.allocate_ui_with_layout(Vec2::new(width, row_h), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.set_min_width(width);
+            label(ui, p, name)
+        });
+
         body(ui);
     });
 }
@@ -280,7 +268,7 @@ pub fn transform_spin(
 
 /// An unavailable number has no numeric widget, draft or accessible value.
 pub fn empty_spin(ui: &mut egui::Ui, width: f32) -> Edit {
-    let height = if super::legacy::active(ui) { 20.0 } else { 26.0 } * font_scale(ui);
+    let height = 26.0 * font_scale(ui);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         ui.add_sized([(width - 13.0).max(16.0), height], egui::Label::new("—"));
@@ -342,7 +330,7 @@ fn spinner(
     if tentative {
         dv = dv.custom_formatter(|_, _| "—".into());
     }
-    let height = if super::legacy::active(ui) { 20.0 } else { 26.0 } * font_scale(ui);
+    let height = 26.0 * font_scale(ui);
     let row = ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         let r = ui.add_sized([(width - 13.0).max(16.0), height], dv);
@@ -428,7 +416,7 @@ fn spinner(
 /// Integer spinner.
 pub fn spin_i(ui: &mut egui::Ui, v: &mut i32, range: std::ops::RangeInclusive<i32>, width: f32) -> Edit {
     let before = *v;
-    let height = if super::legacy::active(ui) { 20.0 } else { 26.0 };
+    let height = 26.0;
     // The drag stays at speed 0.25. Modifiers scale arrows and the wheel
     // only; a fractional scale rounds away, so Ctrl and Shift do not step.
     let scale = crate::ui::widgets::spin_key_scale(ui.input(|i| i.modifiers)).round() as i32;

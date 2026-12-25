@@ -276,7 +276,7 @@ fn aurora_menu_hover_shows_one_tooltip() {
             },
             |ui| {
                 state.prepare(&ctx, &settings);
-                islands::top(
+                islands::tests::top(
                     ui,
                     &p,
                     &Icons::default(),
@@ -284,9 +284,7 @@ fn aurora_menu_hover_shows_one_tooltip() {
                     &st,
                     &mut Default::default(),
                     &mut Default::default(),
-                    Default::default(),
                     &mut Default::default(),
-                    Default::default(),
                     &mut state,
                     &settings,
                 );
@@ -428,12 +426,6 @@ fn top_toolbar_keeps_a_labelled_override_wide_beside_icon_only_buttons() {
                 islands::ICON,
                 38.0,
             );
-            top::reserve(
-                ui,
-                &settings,
-                egui::Rect::from_min_size(egui::pos2(80.0, 8.0), Vec2::new(1000.0, 36.0)),
-                80.0,
-            );
             let favorites = favorites::View::default();
             let row = Row {
                 unread: 0,
@@ -454,13 +446,11 @@ fn top_toolbar_keeps_a_labelled_override_wide_beside_icon_only_buttons() {
                 ui,
                 &p,
                 &Icons::default(),
-                &Layout::default(),
                 &mut state,
                 &settings,
                 &mut panels,
                 &mut MicButton::default(),
                 &row,
-                false,
             );
         },
     )
@@ -509,7 +499,7 @@ fn a_crowded_top_toolbar_preserves_the_address_and_status_islands() {
             |ui| {
                 toolbar.prepare(ui.ctx(), &settings);
                 minimum = super::place::minimum_width(ui, &st);
-                islands::top(
+                islands::tests::top(
                     ui,
                     &p,
                     &Icons::default(),
@@ -517,9 +507,7 @@ fn a_crowded_top_toolbar_preserves_the_address_and_status_islands() {
                     &st,
                     &mut Default::default(),
                     &mut Default::default(),
-                    Default::default(),
                     &mut Default::default(),
-                    Default::default(),
                     &mut toolbar,
                     &settings,
                 );
@@ -528,17 +516,11 @@ fn a_crowded_top_toolbar_preserves_the_address_and_status_islands() {
         .textures_delta
         .clear();
     }
-    let rect = |name| {
-        ctx.memory(|memory| memory.area_rect(egui::Id::unique(("bars_island", name))))
-            .expect("island")
-    };
-    let top = ctx
-        .data(|data| data.get_temp::<egui::Rect>(egui::Id::unique("custom_top_toolbar_rect")))
-        .expect("toolbar");
-    assert!(rect("rlva").right() + islands::MARGIN <= top.left() + 0.5);
-    assert!(top.right() + islands::MARGIN <= rect("place").left() + 0.5);
-    assert!(rect("place").right() + islands::MARGIN <= rect("account").left() + 0.5);
-    assert!(rect("place").width() + 0.5 >= minimum);
+    let block = |command| islands::tests::block(&ctx, command);
+    let place = block("bar_navigation");
+    assert!(block("rlva").right() <= place.left() + 0.5);
+    assert!(place.right() <= block("bar_status").left() + 0.5);
+    assert!(place.width() + 0.5 >= minimum);
 }
 
 /// The toolbar commands the wolf menu did not hold: each has its row, which

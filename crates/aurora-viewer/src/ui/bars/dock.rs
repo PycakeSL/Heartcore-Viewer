@@ -24,8 +24,6 @@
 //! keeps the toolbar's commands, drags, menus and Speak panel
 //! (`bars::toolbar_row`, after LLToolBar), in fixed buttons. Both sample the
 //! windows' blur like the top islands (`islands::area`): no extra GPU pass.
-//! Preferences › Aurora › Appearance › "Top and bottom bars" brings
-//! Firestorm's bar back (`bars::bottom_bar`, unchanged).
 
 use super::islands::{GAP, MARGIN, PAD, area, slot_face, slot_ink};
 use super::{BarAction, ButtonLook, DOCK_MIC_W, MicButton, Row, natural_width, paint_icon, sizing, toolbar_row};
@@ -329,7 +327,7 @@ pub fn bottom(
         // became a block: the dock's other islands keep their height. A
         // dock in one piece has no island of the chat's to raise, and is
         // as high as its chat block.
-        let lift = if toolbar.islands && split && !row.editing && !row.floating {
+        let lift = if split && !row.editing && !row.floating {
             super::chrome::lift_chat(&ctx)
         } else {
             0.0
@@ -431,7 +429,6 @@ pub fn bottom(
             ButtonLook {
                 size: Vec2::new(geo.widths.get(at).copied().unwrap_or(geo.button), geo.height - V_PAD * 2.0),
                 icon: BUTTON_ICON.min(geo.button - 6.0),
-                dock: true,
                 mode: style.mode,
                 left: false,
                 opens: egui::RectAlign::TOP,
@@ -492,8 +489,7 @@ pub(super) fn chat_island(
     let inset = (geo.height - slot) / 2.0;
     // the recent emojis over the field, with every chat style: the bar's
     // field stays at the foot of its island (the human's choice,
-    // 2026-11-27; the Legacy style keeps them under the field in
-    // Conversations alone, `Recent::above`)
+    // 2026-11-27)
     let recent = if emoji.is_some() { chat.recent_emojis.height() } else { 0.0 };
     // In the top bar the island hangs under the bar's row instead of rising
     // over it (`chrome::lift_chat`): the field stays on the bar's line, at

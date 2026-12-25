@@ -259,29 +259,6 @@ fn fluent_renders_english_and_french_plural_rules() {
 }
 
 #[test]
-fn the_french_network_monitor_inflects_its_counts() {
-    use aurora_i18n::tr_in;
-    for (count, circuit, queue, active) in [
-        (0, "circuit", "téléchargement", "requête HTTP active"),
-        (1, "circuit", "téléchargement", "requête HTTP active"),
-        (2, "circuits", "téléchargements", "requêtes HTTP actives"),
-    ] {
-        assert_eq!(
-            tr_in!("fr", "monitor-network-circuits", circuits = count),
-            format!("{count} {circuit} UDP")
-        );
-        assert_eq!(
-            tr_in!("fr", "monitor-asset-queue", count = count),
-            format!("{count} {queue} de ressources en attente")
-        );
-        assert_eq!(
-            tr_in!("fr", "monitor-network-sub", circuits = count, active = count),
-            format!("{count} {circuit} UDP · {count} {active}")
-        );
-    }
-}
-
-#[test]
 fn short_dates_follow_the_language_order() {
     use aurora_i18n::tr_in;
     assert_eq!(tr_in!("en", "date-day-month", day = "28", month = "Oct"), "28 Oct");
@@ -506,7 +483,6 @@ fn english_regional_locales_preserve_technical_terms() {
             assert_eq!(aurora_i18n::text_in(locale, key), expected, "{locale}/{key}");
         }
 
-        assert_eq!(aurora_i18n::text_in(locale, "ui-options-commands-cmd-meters"), "cmd meters");
         assert_eq!(aurora_i18n::text_in(locale, "omnifilter-source-dialog"), "Dialog");
         assert_eq!(aurora_i18n::text_in(locale, "common-apply"), "Apply");
         assert_eq!(aurora_i18n::text_in(locale, "wearable-param-167"), "Moustache");
@@ -734,7 +710,6 @@ fn english_regional_catalogs_cover_american_spellings() {
         ("ui-appearance-items-center-2-2", &["center"]),
         ("ui-appearance-items-avatar-center-2", &["center"]),
         ("report-abuse-copyright", &["behavior"]),
-        ("ui-options-commands-cmd-meters", &["meters"]),
         ("demo-media-page", &["center", "color"]),
         ("demo-nearby-media-page-cinema", &["center", "color"]),
         ("demo-nearby-media-page-next-door", &["center", "color"]),

@@ -41,7 +41,6 @@ fn parse(v: &str) -> Option<(Option<ChatStyle>, Option<BlockedChat>)> {
         "aurora" | "1" => Some(ChatStyle::Aurora),
         "compact" => Some(ChatStyle::Compact),
         "bubbles" => Some(ChatStyle::Bubbles),
-        "legacy" => Some(ChatStyle::Legacy),
         "lines" => None,
         _ => return None,
     };
@@ -146,10 +145,9 @@ mod tests {
     #[test]
     fn the_style_and_the_mode_are_named() {
         assert_eq!(
-            parse("legacy:collapsed"),
-            Some((Some(ChatStyle::Legacy), Some(BlockedChat::Collapsed)))
+            parse("bubbles:collapsed"),
+            Some((Some(ChatStyle::Bubbles), Some(BlockedChat::Collapsed)))
         );
-        assert_eq!(parse("lines"), Some((None, None)));
         assert_eq!(parse("aurora:greyed"), Some((Some(ChatStyle::Aurora), Some(BlockedChat::Greyed))));
         assert_eq!(parse("nope"), None);
     }

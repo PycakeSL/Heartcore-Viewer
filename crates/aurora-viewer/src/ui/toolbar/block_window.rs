@@ -76,7 +76,7 @@ fn view(settings: &ToolbarSettings, layout: &Layout, target: &Target) -> Option<
                 None => super::label(&button).to_owned(),
             };
             let saved = settings.block_styles.get(id).copied().unwrap_or_default();
-            let base = settings.style(bar).resolve(bar, false);
+            let base = settings.style(bar).resolve(bar);
             Some(View {
                 options: Options {
                     name: drawer

@@ -124,7 +124,6 @@ pub fn show(
         let close_look = |width: f32| bars::ButtonLook {
             size: Vec2::new(width, square),
             icon: ICON,
-            dock: true,
             mode: drawer.mode,
             left: vertical,
             opens: if vertical {
@@ -149,7 +148,6 @@ pub fn show(
                     bars::ButtonLook {
                         size: Vec2::new(width, *height),
                         icon: ICON,
-                        dock: true,
                         mode: drawer.mode,
                         left: vertical,
                         opens: if vertical {

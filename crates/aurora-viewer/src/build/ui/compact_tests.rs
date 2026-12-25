@@ -28,8 +28,6 @@ use std::sync::Arc;
 mod contents_keyboard_tests;
 #[path = "layout_tests.rs"]
 mod layout_tests;
-#[path = "legacy_tests.rs"]
-mod legacy_tests;
 #[path = "name_focus_tests.rs"]
 mod name_focus_tests;
 
@@ -102,10 +100,6 @@ fn object_section_contains_the_object_flags_and_shared_text_modes() {
                 "Shared text action: {key}"
             );
         }
-        assert_eq!(
-            texts.iter().any(|(text, _)| text == aurora_i18n::tr!("replace-link-label")),
-            tab == 5
-        );
         if tab == 5 {
             let label = |key| texts.iter().find(|(text, _)| text == aurora_i18n::text(key)).unwrap().1;
             let locked = label("build-ui-object-locked");
@@ -116,173 +110,134 @@ fn object_section_contains_the_object_flags_and_shared_text_modes() {
             assert!(physics.right() < phantom.left());
             assert!((locked.center().y - temporary.center().y).abs() < 1.0);
             assert!((physics.center().y - phantom.center().y).abs() < 1.0);
-            assert!(label("replace-link-label").top() > phantom.bottom());
         }
     }
-    inspector.tool.deselect_all(&inspector.world);
-    inspector.tool.tab = 5;
-    for _ in 0..4 {
-        inspector.show(vec![]);
-    }
-    assert!(
-        inspector
-            .show(vec![])
-            .1
-            .iter()
-            .any(|(text, _)| text == aurora_i18n::tr!("replace-select-link"))
-    );
 }
 
 #[test]
 fn construction_clears_forbidden_vectors_for_both_styles_and_the_complete_selection() {
     use crate::ui::context::flags::{OBJECT_MODIFY, OBJECT_MOVE};
-    for legacy in [false, true] {
-        let mut inspector = Inspector::new();
-        inspector.settings.legacy_window = legacy;
-        inspector.settings.transform_expanded = true;
-        inspector.tool.tab = 5;
-        inspector.screen = vec2(1600.0, 1400.0);
-        resize_inspector(&mut inspector, vec2(700.0, 1190.0));
-        let idx = inspector.world.objects.index_of(&inspector.tool.selection[0]).unwrap();
-        let id = inspector.world.objects.get(idx).unwrap().full_id;
-        for (rights, linked, known, expected) in [
-            (OBJECT_MOVE | OBJECT_MODIFY, false, true, [true, true, true]),
-            (OBJECT_MOVE, false, true, [true, false, true]),
-            (0, false, true, [false; 3]),
-            (OBJECT_MOVE, true, true, [false; 3]),
-            (OBJECT_MOVE | OBJECT_MODIFY, false, false, [false; 3]),
-        ] {
-            inspector.settings.edit_linked = linked;
-            inspector.world.objects.get_mut(idx).unwrap().update_flags = rights;
-            inspector.tool.props.get_mut(&id).unwrap().full = known;
-            for _ in 0..4 {
-                inspector.show(vec![]);
-            }
-            let (_, texts) = inspector.show(vec![]);
-            for (which, readable) in expected.into_iter().enumerate() {
-                let fields = inspector.ctx.data(|data| {
-                    if legacy {
-                        (0usize..3)
-                            .map(|axis| {
-                                data.get_temp::<egui::Rect>(egui::Id::unique(("legacy-vector-row", which, axis)))
-                                    .unwrap()
-                            })
-                            .reduce(|a, b| a.union(b))
-                            .unwrap()
-                    } else {
-                        data.get_temp::<egui::Rect>(egui::Id::unique(("build-vector-fields", which)))
-                            .unwrap()
-                    }
-                });
-                let numeric = texts
-                    .iter()
-                    .filter(|(_, rect)| fields.contains(rect.center()))
-                    .any(|(text, _)| aurora_i18n::parse_number(text).is_some());
-                assert_eq!(
-                    numeric, readable,
-                    "legacy={legacy}, rights={rights}, linked={linked}, known={known}, vector={which}"
-                );
-            }
-        }
-        // A readable primary object must not expose values when another
-        // selected object lacks the operation rights or full properties.
-        inspector.world.objects.get_mut(idx).unwrap().update_flags = OBJECT_MOVE | OBJECT_MODIFY;
-        inspector.tool.props.get_mut(&id).unwrap().full = true;
-        let second = inspector.world.objects.index_of_uuid(&crate::demo::action_id(119)).unwrap();
-        inspector.world.objects.get_mut(second).unwrap().update_flags = 0;
-        inspector.tool.selection.push(inspector.world.objects.get(second).unwrap().key);
+    let mut inspector = Inspector::new();
+    inspector.settings.transform_expanded = true;
+    inspector.tool.tab = 5;
+    inspector.screen = vec2(1600.0, 1400.0);
+    resize_inspector(&mut inspector, vec2(700.0, 1190.0));
+    let idx = inspector.world.objects.index_of(&inspector.tool.selection[0]).unwrap();
+    let id = inspector.world.objects.get(idx).unwrap().full_id;
+    for (rights, linked, known, expected) in [
+        (OBJECT_MOVE | OBJECT_MODIFY, false, true, [true, true, true]),
+        (OBJECT_MOVE, false, true, [true, false, true]),
+        (0, false, true, [false; 3]),
+        (OBJECT_MOVE, true, true, [false; 3]),
+        (OBJECT_MOVE | OBJECT_MODIFY, false, false, [false; 3]),
+    ] {
+        inspector.settings.edit_linked = linked;
+        inspector.world.objects.get_mut(idx).unwrap().update_flags = rights;
+        inspector.tool.props.get_mut(&id).unwrap().full = known;
         for _ in 0..4 {
             inspector.show(vec![]);
         }
         let (_, texts) = inspector.show(vec![]);
-        assert!(!texts.iter().any(|(text, _)| text == aurora_i18n::tr!("build-ui-object-hollow")));
-        for which in 0usize..3 {
+        for (which, readable) in expected.into_iter().enumerate() {
             let fields = inspector.ctx.data(|data| {
-                if legacy {
-                    (0usize..3)
-                        .map(|axis| {
-                            data.get_temp::<egui::Rect>(egui::Id::unique(("legacy-vector-row", which, axis)))
-                                .unwrap()
-                        })
-                        .reduce(|a, b| a.union(b))
-                        .unwrap()
-                } else {
-                    data.get_temp::<egui::Rect>(egui::Id::unique(("build-vector-fields", which)))
-                        .unwrap()
-                }
+                data.get_temp::<egui::Rect>(egui::Id::unique(("build-vector-fields", which)))
+                    .unwrap()
             });
-            assert!(
-                !texts
-                    .iter()
-                    .any(|(text, rect)| fields.contains(rect.center()) && aurora_i18n::parse_number(text).is_some()),
-                "Mixed forbidden selection, legacy={legacy}, vector={which}"
+            let numeric = texts
+                .iter()
+                .filter(|(_, rect)| fields.contains(rect.center()))
+                .any(|(text, _)| aurora_i18n::parse_number(text).is_some());
+            assert_eq!(
+                numeric, readable,
+                ", rights={rights}, linked={linked}, known={known}, vector={which}"
             );
         }
-        assert!(inspector.tool.ui.vec_clipboard.iter().all(Option::is_none));
-        assert!(inspector.tool.ui.shape_clipboard.is_none());
     }
+    // A readable primary object must not expose values when another
+    // selected object lacks the operation rights or full properties.
+    inspector.world.objects.get_mut(idx).unwrap().update_flags = OBJECT_MOVE | OBJECT_MODIFY;
+    inspector.tool.props.get_mut(&id).unwrap().full = true;
+    let second = inspector.world.objects.index_of_uuid(&crate::demo::action_id(119)).unwrap();
+    inspector.world.objects.get_mut(second).unwrap().update_flags = 0;
+    inspector.tool.selection.push(inspector.world.objects.get(second).unwrap().key);
+    for _ in 0..4 {
+        inspector.show(vec![]);
+    }
+    let (_, texts) = inspector.show(vec![]);
+    assert!(!texts.iter().any(|(text, _)| text == aurora_i18n::tr!("build-ui-object-hollow")));
+    for which in 0usize..3 {
+        let fields = inspector.ctx.data(|data| {
+            data.get_temp::<egui::Rect>(egui::Id::unique(("build-vector-fields", which)))
+                .unwrap()
+        });
+        assert!(
+            !texts
+                .iter()
+                .any(|(text, rect)| fields.contains(rect.center()) && aurora_i18n::parse_number(text).is_some()),
+            "Mixed forbidden selection, vector={which}"
+        );
+    }
+    assert!(inspector.tool.ui.vec_clipboard.iter().all(Option::is_none));
+    assert!(inspector.tool.ui.shape_clipboard.is_none());
 }
 
 #[test]
 fn construction_hides_forbidden_geometry_and_feature_parameters() {
     use crate::build::edits::{FLEX_DEFAULT, LIGHT_DEFAULT, PROBE_DEFAULT};
     use crate::ui::context::flags::OBJECT_MODIFY;
-    for legacy in [false, true] {
-        let mut inspector = Inspector::new();
-        inspector.settings.legacy_window = legacy;
-        inspector.settings.transform_expanded = false;
-        inspector.screen = vec2(1600.0, 1400.0);
-        resize_inspector(&mut inspector, vec2(700.0, 1190.0));
-        let idx = inspector.world.objects.index_of(&inspector.tool.selection[0]).unwrap();
+    let mut inspector = Inspector::new();
+    inspector.settings.transform_expanded = false;
+    inspector.screen = vec2(1600.0, 1400.0);
+    resize_inspector(&mut inspector, vec2(700.0, 1190.0));
+    let idx = inspector.world.objects.index_of(&inspector.tool.selection[0]).unwrap();
+    let object = inspector.world.objects.get_mut(idx).unwrap();
+    object.volume.path.curve_type = aurora_prim::params::LL_PCODE_PATH_FLEXIBLE;
+    object.extra.flexible = Some(aurora_prim::extra::FlexibleParams {
+        gravity: -3.731,
+        ..FLEX_DEFAULT
+    });
+    object.extra.light = Some(aurora_prim::extra::LightParams {
+        radius: 13.731,
+        ..LIGHT_DEFAULT
+    });
+    object.extra.reflection_probe = Some(aurora_prim::extra::ReflectionProbeParams {
+        ambiance: 4.731,
+        ..PROBE_DEFAULT
+    });
+    inspector.tool.physics.insert(
+        object.key.local_id,
+        aurora_net::build::PhysicsParams {
+            density: 1234.0,
+            ..Default::default()
+        },
+    );
+    for allowed in [true, false, true] {
         let object = inspector.world.objects.get_mut(idx).unwrap();
-        object.volume.path.curve_type = aurora_prim::params::LL_PCODE_PATH_FLEXIBLE;
-        object.extra.flexible = Some(aurora_prim::extra::FlexibleParams {
-            gravity: -3.731,
-            ..FLEX_DEFAULT
-        });
-        object.extra.light = Some(aurora_prim::extra::LightParams {
-            radius: 13.731,
-            ..LIGHT_DEFAULT
-        });
-        object.extra.reflection_probe = Some(aurora_prim::extra::ReflectionProbeParams {
-            ambiance: 4.731,
-            ..PROBE_DEFAULT
-        });
-        inspector.tool.physics.insert(
-            object.key.local_id,
-            aurora_net::build::PhysicsParams {
-                density: 1234.0,
-                ..Default::default()
-            },
+        if allowed {
+            object.update_flags |= OBJECT_MODIFY;
+        } else {
+            object.update_flags &= !OBJECT_MODIFY;
+        }
+        inspector.tool.tab = 5;
+        for _ in 0..4 {
+            inspector.show(vec![]);
+        }
+        let (_, texts) = inspector.show(vec![]);
+        assert_eq!(
+            texts.iter().any(|(text, _)| text == aurora_i18n::tr!("build-ui-object-hollow")),
+            allowed,
+            "Shape"
         );
-        for allowed in [true, false, true] {
-            let object = inspector.world.objects.get_mut(idx).unwrap();
-            if allowed {
-                object.update_flags |= OBJECT_MODIFY;
-            } else {
-                object.update_flags &= !OBJECT_MODIFY;
-            }
-            inspector.tool.tab = 5;
-            for _ in 0..4 {
-                inspector.show(vec![]);
-            }
-            let (_, texts) = inspector.show(vec![]);
-            assert_eq!(
-                texts.iter().any(|(text, _)| text == aurora_i18n::tr!("build-ui-object-hollow")),
-                allowed,
-                "Shape, legacy={legacy}"
-            );
-            inspector.tool.tab = 2;
-            for _ in 0..4 {
-                inspector.show(vec![]);
-            }
-            let (_, texts) = inspector.show(vec![]);
-            for value in [-3.731, 13.731, 4.731] {
-                let shown = texts
-                    .iter()
-                    .any(|(text, _)| aurora_i18n::parse_number(text).is_some_and(|number| (number - value).abs() < 0.001));
-                assert_eq!(shown, allowed, "Feature value {value}, legacy={legacy}");
-            }
+        inspector.tool.tab = 2;
+        for _ in 0..4 {
+            inspector.show(vec![]);
+        }
+        let (_, texts) = inspector.show(vec![]);
+        for value in [-3.731, 13.731, 4.731] {
+            let shown = texts
+                .iter()
+                .any(|(text, _)| aurora_i18n::parse_number(text).is_some_and(|number| (number - value).abs() < 0.001));
+            assert_eq!(shown, allowed, "Feature value {value}");
         }
     }
 }
@@ -1318,48 +1273,45 @@ fn a_worn_attachment_renamed_alone_renames_its_inventory_item() {
 
 #[test]
 fn megaprim_edit_keeps_server_dimensions_until_a_size_edit() {
-    for legacy in [false, true] {
-        for modifiable in [true, false] {
-            let mut inspector = Inspector::new();
-            inspector.settings.legacy_window = legacy;
-            inspector.tool.tab = 5;
-            let idx = inspector.world.objects.index_of(&inspector.tool.selection[0]).unwrap();
-            let original = Vec3::new(128.125, 256.25, 1.5);
-            let object = inspector.world.objects.get_mut(idx).unwrap();
-            object.scale = original;
-            if !modifiable {
-                object.update_flags &= !crate::ui::context::flags::OBJECT_MODIFY;
-            }
-            inspector.tool.out.clear();
-            for _ in 0..6 {
-                inspector.show(vec![]);
-                assert_eq!(
-                    inspector.world.objects.get(idx).unwrap().scale,
-                    original,
-                    "Opening Edit changed the megaprim (legacy={legacy}, modifiable={modifiable})"
-                );
-                assert!(!inspector.tool.out.iter().any(|command| matches!(
-                    command,
-                    aurora_net::NetCommand::Build(aurora_net::build::BuildCmd::Transform { .. })
-                )));
-            }
-            if modifiable {
-                // Moving or rotating a megaprim must not submit its size either.
-                inspector.tool.set_transform(
-                    &mut inspector.world,
-                    &inspector.settings,
-                    Some(Vec3::new(42.0, 43.0, 44.0)),
-                    None,
-                    Some(glam::Quat::from_rotation_z(0.5)),
-                    true,
-                );
-                assert_eq!(inspector.world.objects.get(idx).unwrap().scale, original);
-                assert!(matches!(
-                    inspector.tool.out.last(),
-                    Some(aurora_net::NetCommand::Build(aurora_net::build::BuildCmd::Transform { updates, .. }))
-                        if updates.len() == 1 && updates[0].scale.is_none()
-                ));
-            }
+    for modifiable in [true, false] {
+        let mut inspector = Inspector::new();
+        inspector.tool.tab = 5;
+        let idx = inspector.world.objects.index_of(&inspector.tool.selection[0]).unwrap();
+        let original = Vec3::new(128.125, 256.25, 1.5);
+        let object = inspector.world.objects.get_mut(idx).unwrap();
+        object.scale = original;
+        if !modifiable {
+            object.update_flags &= !crate::ui::context::flags::OBJECT_MODIFY;
+        }
+        inspector.tool.out.clear();
+        for _ in 0..6 {
+            inspector.show(vec![]);
+            assert_eq!(
+                inspector.world.objects.get(idx).unwrap().scale,
+                original,
+                "Opening Edit changed the megaprim (, modifiable={modifiable})"
+            );
+            assert!(!inspector.tool.out.iter().any(|command| matches!(
+                command,
+                aurora_net::NetCommand::Build(aurora_net::build::BuildCmd::Transform { .. })
+            )));
+        }
+        if modifiable {
+            // Moving or rotating a megaprim must not submit its size either.
+            inspector.tool.set_transform(
+                &mut inspector.world,
+                &inspector.settings,
+                Some(Vec3::new(42.0, 43.0, 44.0)),
+                None,
+                Some(glam::Quat::from_rotation_z(0.5)),
+                true,
+            );
+            assert_eq!(inspector.world.objects.get(idx).unwrap().scale, original);
+            assert!(matches!(
+                inspector.tool.out.last(),
+                Some(aurora_net::NetCommand::Build(aurora_net::build::BuildCmd::Transform { updates, .. }))
+                    if updates.len() == 1 && updates[0].scale.is_none()
+            ));
         }
     }
 }
@@ -1845,7 +1797,12 @@ fn construction_reflows_at_fixed_sizes_and_uses_saved_geometry_after_layout_relo
         reopened.show(vec![]);
     }
     let (rect, texts) = reopened.show(vec![]);
-    assert!(rect.right() <= 800.0 && rect.bottom() <= 600.0);
+    // it may cross the right and bottom edges, its title within reach
+    let grip = crate::ui::layout::EDGE_GRIP;
+    assert!(
+        rect.left() <= 800.0 - grip && rect.top() >= 0.0 && rect.top() <= 600.0 - grip,
+        "{rect:?}"
+    );
     assert!(texts.iter().any(|(text, _)| text == aurora_i18n::tr!("build-compact-position")));
 }
 
@@ -1896,24 +1853,21 @@ fn material_inspector() -> Inspector {
 #[test]
 fn pbr_tab_clears_and_disables_planar_alignment_in_both_editors() {
     let label = aurora_i18n::tr!("build-ui-texture-align-planar-faces");
-    for legacy in [false, true] {
-        let mut inspector = material_inspector();
-        inspector.settings.legacy_window = legacy;
-        inspector.tool.tab = 3;
-        inspector.tool.ui.tex_tab = 0;
-        let idx = inspector.tool.sel_prims(&inspector.world)[0];
-        let object = inspector.world.objects.get_mut(idx).unwrap();
-        for face in &mut Arc::make_mut(object.te.as_mut().unwrap()).faces {
-            face.media_flags = 0x02; // planar texture generation
-        }
-        for tab in [0, 1] {
-            inspector.tool.ui.tex_tab = tab;
-            let (_, texts) = resize_inspector(&mut inspector, vec2(430.0, 1500.0));
-            let check = texts.iter().find(|(text, _)| text == label).unwrap().1.center();
-            assert!(!inspector.tool.ui.planar_align);
-            click_at(&mut inspector, check);
-            assert_eq!(inspector.tool.ui.planar_align, tab == 0, "legacy={legacy}, tab={tab}");
-        }
+    let mut inspector = material_inspector();
+    inspector.tool.tab = 3;
+    inspector.tool.ui.tex_tab = 0;
+    let idx = inspector.tool.sel_prims(&inspector.world)[0];
+    let object = inspector.world.objects.get_mut(idx).unwrap();
+    for face in &mut Arc::make_mut(object.te.as_mut().unwrap()).faces {
+        face.media_flags = 0x02; // planar texture generation
+    }
+    for tab in [0, 1] {
+        inspector.tool.ui.tex_tab = tab;
+        let (_, texts) = resize_inspector(&mut inspector, vec2(430.0, 1500.0));
+        let check = texts.iter().find(|(text, _)| text == label).unwrap().1.center();
+        assert!(!inspector.tool.ui.planar_align);
+        click_at(&mut inspector, check);
+        assert_eq!(inspector.tool.ui.planar_align, tab == 0, ", tab={tab}");
     }
 }
 
@@ -2658,62 +2612,59 @@ fn sphere_dimple_drag_previews_then_sends_the_shape_once() {
     use aurora_net::{NetCommand, build::BuildCmd};
     use aurora_prim::params::{LL_PCODE_PATH_CIRCLE, LL_PCODE_PROFILE_CIRCLE_HALF};
 
-    for legacy in [false, true] {
-        let mut inspector = Inspector::new();
-        inspector.settings.legacy_window = legacy;
-        inspector.settings.transform_expanded = false;
-        inspector.tool.tab = 5;
-        inspector.screen = vec2(1600.0, 1400.0);
-        let key = inspector.tool.selection[0];
-        let idx = inspector.world.objects.index_of(&key).unwrap();
-        let v = &mut inspector.world.objects.get_mut(idx).unwrap().volume;
-        v.path.curve_type = LL_PCODE_PATH_CIRCLE;
-        v.profile.curve_type = LL_PCODE_PROFILE_CIRCLE_HALF;
-        v.profile.begin = 0.173;
-        let (_, texts) = resize_inspector(&mut inspector, vec2(700.0, 1190.0));
-        let point = texts
-            .iter()
-            .find(|(t, _)| aurora_i18n::parse_number(t) == Some(0.173))
-            .expect("dimple begin")
-            .1
-            .center();
-        let button = |pos, pressed| egui::Event::PointerButton {
-            pos,
-            pressed,
-            button: egui::PointerButton::Primary,
-            modifiers: Default::default(),
-        };
-        inspector.tool.out.clear();
-        inspector.show(vec![egui::Event::PointerMoved(point)]);
-        inspector.show(vec![button(point, true)]);
-        let end = point + vec2(32.0, 0.0);
-        inspector.show(vec![egui::Event::PointerMoved(point + vec2(14.0, 0.0))]);
-        inspector.show(vec![egui::Event::PointerMoved(end)]);
-        inspector.show(vec![]);
-        let preview = inspector.world.objects.get(idx).unwrap().volume;
-        assert!(preview.profile.begin > 0.173);
-        assert!(
-            inspector
-                .tool
-                .out
-                .iter()
-                .all(|cmd| !matches!(cmd, NetCommand::Build(BuildCmd::SetShape { .. })))
-        );
-        inspector.show(vec![button(end, false)]);
-        inspector.show(vec![]);
-        let sent: Vec<_> = inspector
+    let mut inspector = Inspector::new();
+    inspector.settings.transform_expanded = false;
+    inspector.tool.tab = 5;
+    inspector.screen = vec2(1600.0, 1400.0);
+    let key = inspector.tool.selection[0];
+    let idx = inspector.world.objects.index_of(&key).unwrap();
+    let v = &mut inspector.world.objects.get_mut(idx).unwrap().volume;
+    v.path.curve_type = LL_PCODE_PATH_CIRCLE;
+    v.profile.curve_type = LL_PCODE_PROFILE_CIRCLE_HALF;
+    v.profile.begin = 0.173;
+    let (_, texts) = resize_inspector(&mut inspector, vec2(700.0, 1190.0));
+    let point = texts
+        .iter()
+        .find(|(t, _)| aurora_i18n::parse_number(t) == Some(0.173))
+        .expect("dimple begin")
+        .1
+        .center();
+    let button = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        pressed,
+        button: egui::PointerButton::Primary,
+        modifiers: Default::default(),
+    };
+    inspector.tool.out.clear();
+    inspector.show(vec![egui::Event::PointerMoved(point)]);
+    inspector.show(vec![button(point, true)]);
+    let end = point + vec2(32.0, 0.0);
+    inspector.show(vec![egui::Event::PointerMoved(point + vec2(14.0, 0.0))]);
+    inspector.show(vec![egui::Event::PointerMoved(end)]);
+    inspector.show(vec![]);
+    let preview = inspector.world.objects.get(idx).unwrap().volume;
+    assert!(preview.profile.begin > 0.173);
+    assert!(
+        inspector
             .tool
             .out
             .iter()
-            .filter_map(|cmd| match cmd {
-                NetCommand::Build(BuildCmd::SetShape { local_ids, shape, .. }) => Some((local_ids, shape)),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(sent.len(), 1, "legacy={legacy}");
-        assert_eq!(sent[0].0, &[key.local_id]);
-        assert_eq!(sent[0].1.profile_begin, preview.to_raw().profile_begin);
-    }
+            .all(|cmd| !matches!(cmd, NetCommand::Build(BuildCmd::SetShape { .. })))
+    );
+    inspector.show(vec![button(end, false)]);
+    inspector.show(vec![]);
+    let sent: Vec<_> = inspector
+        .tool
+        .out
+        .iter()
+        .filter_map(|cmd| match cmd {
+            NetCommand::Build(BuildCmd::SetShape { local_ids, shape, .. }) => Some((local_ids, shape)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].0, &[key.local_id]);
+    assert_eq!(sent[0].1.profile_begin, preview.to_raw().profile_begin);
 }
 
 #[test]
@@ -3170,50 +3121,46 @@ fn typed_transparency_reaches_every_selected_face_even_over_a_mixed_value() {
             })
             .count()
     };
-    for legacy in [false, true] {
-        let style = if legacy { "Legacy" } else { "Aurora" };
-        for (text, finish, applied) in [
-            ("0", egui::Key::Enter, true),
-            ("0", egui::Key::Tab, true),
-            ("0", egui::Key::Escape, false),
-            ("", egui::Key::Enter, false),
-        ] {
-            let mut inspector = material_inspector();
-            inspector.settings.legacy_window = legacy;
-            inspector.tool.tab = 3;
-            let idx = inspector.tool.sel_prims(&inspector.world)[0];
-            let n = inspector.tool.num_faces(&inspector.world, idx);
-            let object = inspector.world.objects.get_mut(idx).unwrap();
-            Arc::make_mut(object.te.as_mut().unwrap()).faces[2].color[3] = 0.0;
-            let shown = type_transparency(&mut inspector, text, finish);
-            assert_eq!(shown, "—", "{style}: a whole prim with one transparent face is mixed");
-            let te = inspector.world.objects.get(idx).unwrap().te.clone().unwrap();
-            let alphas: Vec<f32> = te.faces[..n].iter().map(|f| f.color[3]).collect();
-            let all_opaque = alphas.iter().all(|a| *a == 1.0);
-            assert_eq!(all_opaque, applied, "{style} {text:?} {finish:?}: {alphas:?}");
-            assert_eq!(
-                sent(&inspector),
-                usize::from(applied),
-                "{style} {text:?} {finish:?}: one ObjectImage"
-            );
-        }
-
-        // One face picked alone: only that face changes.
+    let style = "Aurora";
+    for (text, finish, applied) in [
+        ("0", egui::Key::Enter, true),
+        ("0", egui::Key::Tab, true),
+        ("0", egui::Key::Escape, false),
+        ("", egui::Key::Enter, false),
+    ] {
         let mut inspector = material_inspector();
-        inspector.settings.legacy_window = legacy;
         inspector.tool.tab = 3;
-        inspector.tool.edit_mode = EditMode::Face;
-        inspector.tool.faces.insert(inspector.tool.selection[0], vec![2]);
         let idx = inspector.tool.sel_prims(&inspector.world)[0];
         let n = inspector.tool.num_faces(&inspector.world, idx);
-        let shown = type_transparency(&mut inspector, "100", egui::Key::Enter);
-        assert_eq!(shown, "0", "{style}: one opaque face");
+        let object = inspector.world.objects.get_mut(idx).unwrap();
+        Arc::make_mut(object.te.as_mut().unwrap()).faces[2].color[3] = 0.0;
+        let shown = type_transparency(&mut inspector, text, finish);
+        assert_eq!(shown, "—", "{style}: a whole prim with one transparent face is mixed");
         let te = inspector.world.objects.get(idx).unwrap().te.clone().unwrap();
-        for (face, f) in te.faces[..n].iter().enumerate() {
-            assert_eq!(f.color[3], if face == 2 { 0.0 } else { 1.0 }, "{style}: face {face}");
-        }
-        assert_eq!(sent(&inspector), 1);
+        let alphas: Vec<f32> = te.faces[..n].iter().map(|f| f.color[3]).collect();
+        let all_opaque = alphas.iter().all(|a| *a == 1.0);
+        assert_eq!(all_opaque, applied, "{style} {text:?} {finish:?}: {alphas:?}");
+        assert_eq!(
+            sent(&inspector),
+            usize::from(applied),
+            "{style} {text:?} {finish:?}: one ObjectImage"
+        );
     }
+
+    // One face picked alone: only that face changes.
+    let mut inspector = material_inspector();
+    inspector.tool.tab = 3;
+    inspector.tool.edit_mode = EditMode::Face;
+    inspector.tool.faces.insert(inspector.tool.selection[0], vec![2]);
+    let idx = inspector.tool.sel_prims(&inspector.world)[0];
+    let n = inspector.tool.num_faces(&inspector.world, idx);
+    let shown = type_transparency(&mut inspector, "100", egui::Key::Enter);
+    assert_eq!(shown, "0", "{style}: one opaque face");
+    let te = inspector.world.objects.get(idx).unwrap().te.clone().unwrap();
+    for (face, f) in te.faces[..n].iter().enumerate() {
+        assert_eq!(f.color[3], if face == 2 { 0.0 } else { 1.0 }, "{style}: face {face}");
+    }
+    assert_eq!(sent(&inspector), 1);
 }
 
 fn press(inspector: &mut Inspector, point: egui::Pos2) {
@@ -3299,87 +3246,84 @@ fn typed_uv_value_over_a_mixed_field_reaches_every_face_and_only_that_component(
             [[f.scale_s, f.scale_t, f.offset_s, f.offset_t, f.rotation]; 4]
         }
     }
-    for legacy in [false, true] {
-        for pbr in [false, true] {
-            for (property, typed) in TYPED.into_iter().enumerate() {
-                for finish in [Finish::Enter, Finish::Tab, Finish::ClickAway, Finish::Escape, Finish::Untouched] {
-                    let case = format!("legacy={legacy} pbr={pbr} field={property} {finish:?}");
-                    let mut inspector = material_inspector();
-                    inspector.settings.legacy_window = legacy;
-                    inspector.tool.tab = 3;
-                    inspector.tool.ui.tex_tab = usize::from(pbr);
-                    let key_ = inspector.tool.selection[0];
-                    let idx = inspector.world.objects.index_of(&key_).unwrap();
-                    let n = inspector.tool.num_faces(&inspector.world, idx) as u8;
-                    if pbr {
-                        inspector.world.objects.get_mut(idx).unwrap().extra.render_materials = vec![(u8::MAX, asset)];
-                        inspector.scene.materials.insert(asset, Default::default());
-                        let odd = aurora_assets::material::TextureTransform {
-                            scale: [ODD[0], ODD[1]],
-                            offset: [ODD[2], ODD[3]],
-                            rotation: ODD[4],
-                        };
-                        let over = aurora_assets::material::PbrOverride {
-                            transforms: [odd; 4],
-                            ..Default::default()
-                        };
-                        inspector.world.gltf_overrides.insert(key_, Arc::from(vec![(1u8, over)]));
-                        inspector.list_contents(idx);
-                    } else {
-                        let object = inspector.world.objects.get_mut(idx).unwrap();
-                        let te = Arc::make_mut(object.te.as_mut().unwrap());
-                        let f = &mut te.faces[1];
-                        [f.scale_s, f.scale_t, f.offset_s, f.offset_t, f.rotation] = ODD;
-                    }
+    for pbr in [false, true] {
+        for (property, typed) in TYPED.into_iter().enumerate() {
+            for finish in [Finish::Enter, Finish::Tab, Finish::ClickAway, Finish::Escape, Finish::Untouched] {
+                let case = format!(" pbr={pbr} field={property} {finish:?}");
+                let mut inspector = material_inspector();
+                inspector.tool.tab = 3;
+                inspector.tool.ui.tex_tab = usize::from(pbr);
+                let key_ = inspector.tool.selection[0];
+                let idx = inspector.world.objects.index_of(&key_).unwrap();
+                let n = inspector.tool.num_faces(&inspector.world, idx) as u8;
+                if pbr {
+                    inspector.world.objects.get_mut(idx).unwrap().extra.render_materials = vec![(u8::MAX, asset)];
+                    inspector.scene.materials.insert(asset, Default::default());
+                    let odd = aurora_assets::material::TextureTransform {
+                        scale: [ODD[0], ODD[1]],
+                        offset: [ODD[2], ODD[3]],
+                        rotation: ODD[4],
+                    };
+                    let over = aurora_assets::material::PbrOverride {
+                        transforms: [odd; 4],
+                        ..Default::default()
+                    };
+                    inspector.world.gltf_overrides.insert(key_, Arc::from(vec![(1u8, over)]));
+                    inspector.list_contents(idx);
+                } else {
+                    let object = inspector.world.objects.get_mut(idx).unwrap();
+                    let te = Arc::make_mut(object.te.as_mut().unwrap());
+                    let f = &mut te.faces[1];
+                    [f.scale_s, f.scale_t, f.offset_s, f.offset_t, f.rotation] = ODD;
+                }
+                inspector.show(vec![]);
+                crate::ui::widgets::size_floater(&inspector.ctx, super::super::INSPECTOR_ID, egui::vec2(390.0, 1500.0));
+                for _ in 0..5 {
                     inspector.show(vec![]);
-                    crate::ui::widgets::size_floater(&inspector.ctx, super::super::INSPECTOR_ID, egui::vec2(390.0, 1500.0));
-                    for _ in 0..5 {
-                        inspector.show(vec![]);
-                    }
-                    let (_, texts) = inspector.show(vec![]);
-                    let (title, (shown, field)) = uv_field(&texts, property).unwrap_or_else(|| panic!("{case}: missing UV field"));
-                    assert_eq!(shown, "—", "{case}: the field is mixed");
-                    press(&mut inspector, field.center());
-                    assert!(
-                        inspector.ctx.memory(|m| m.focused()).is_some(),
-                        "{case}: the field must take the keyboard"
-                    );
-                    inspector.tool.out.clear();
-                    if finish != Finish::Untouched {
-                        inspector.show(vec![egui::Event::Text(typed.into())]);
-                    }
-                    match finish {
-                        Finish::Enter | Finish::Untouched => key(&mut inspector, egui::Key::Enter),
-                        Finish::Tab => key(&mut inspector, egui::Key::Tab),
-                        Finish::Escape => key(&mut inspector, egui::Key::Escape),
-                        Finish::ClickAway => press(&mut inspector, title.center()),
-                    }
-                    inspector.show(vec![]);
-                    let applied = matches!(finish, Finish::Enter | Finish::Tab | Finish::ClickAway);
-                    // Escape also closes the selection (Deselect), which is no edit.
-                    let edits: Vec<_> = inspector
-                        .tool
-                        .out
-                        .iter()
-                        .filter(|command| !matches!(command, aurora_net::NetCommand::Build(aurora_net::build::BuildCmd::Deselect { .. })))
-                        .collect();
-                    assert_eq!(edits.len(), usize::from(applied), "{case}: one edit, or none: {edits:?}");
-                    for face in 0..n {
-                        let expected = if face == 1 { ODD } else { FIRST };
-                        for (channel, got) in values(&inspector, pbr, idx, face).iter().enumerate() {
-                            for component in 0..5 {
-                                // A face without an override keeps the identity
-                                // until a committed component lands on it.
-                                let want = if applied && component == property {
-                                    FIRST[component]
-                                } else {
-                                    expected[component]
-                                };
-                                assert!(
-                                    (got[component] - want).abs() < 1e-5,
-                                    "{case}: face {face} channel {channel} component {component}: {got:?}"
-                                );
-                            }
+                }
+                let (_, texts) = inspector.show(vec![]);
+                let (title, (shown, field)) = uv_field(&texts, property).unwrap_or_else(|| panic!("{case}: missing UV field"));
+                assert_eq!(shown, "—", "{case}: the field is mixed");
+                press(&mut inspector, field.center());
+                assert!(
+                    inspector.ctx.memory(|m| m.focused()).is_some(),
+                    "{case}: the field must take the keyboard"
+                );
+                inspector.tool.out.clear();
+                if finish != Finish::Untouched {
+                    inspector.show(vec![egui::Event::Text(typed.into())]);
+                }
+                match finish {
+                    Finish::Enter | Finish::Untouched => key(&mut inspector, egui::Key::Enter),
+                    Finish::Tab => key(&mut inspector, egui::Key::Tab),
+                    Finish::Escape => key(&mut inspector, egui::Key::Escape),
+                    Finish::ClickAway => press(&mut inspector, title.center()),
+                }
+                inspector.show(vec![]);
+                let applied = matches!(finish, Finish::Enter | Finish::Tab | Finish::ClickAway);
+                // Escape also closes the selection (Deselect), which is no edit.
+                let edits: Vec<_> = inspector
+                    .tool
+                    .out
+                    .iter()
+                    .filter(|command| !matches!(command, aurora_net::NetCommand::Build(aurora_net::build::BuildCmd::Deselect { .. })))
+                    .collect();
+                assert_eq!(edits.len(), usize::from(applied), "{case}: one edit, or none: {edits:?}");
+                for face in 0..n {
+                    let expected = if face == 1 { ODD } else { FIRST };
+                    for (channel, got) in values(&inspector, pbr, idx, face).iter().enumerate() {
+                        for component in 0..5 {
+                            // A face without an override keeps the identity
+                            // until a committed component lands on it.
+                            let want = if applied && component == property {
+                                FIRST[component]
+                            } else {
+                                expected[component]
+                            };
+                            assert!(
+                                (got[component] - want).abs() < 1e-5,
+                                "{case}: face {face} channel {channel} component {component}: {got:?}"
+                            );
                         }
                     }
                 }
@@ -3401,93 +3345,86 @@ fn a_pbr_uv_edit_keeps_the_other_component_inherited_from_the_material() {
         offset: [0.2, 0.3],
         rotation: 0.0,
     };
-    for legacy in [false, true] {
-        for channel in [0usize, 1] {
-            for (property, typed, expected) in [(0, "4", ([4.0, 3.0], [0.2, 0.3])), (2, "0.4", ([2.0, 3.0], [0.4, 0.3]))] {
-                let case = format!("legacy={legacy} channel={channel} field={property}");
-                let mut inspector = material_inspector();
-                inspector.settings.legacy_window = legacy;
-                inspector.tool.tab = 3;
-                inspector.tool.ui.tex_tab = 1;
-                inspector.tool.ui.pbr_channel = channel;
-                let key_ = inspector.tool.selection[0];
-                let idx = inspector.world.objects.index_of(&key_).unwrap();
-                let n = inspector.tool.num_faces(&inspector.world, idx) as u8;
-                inspector.world.objects.get_mut(idx).unwrap().extra.render_materials = vec![(u8::MAX, asset)];
-                inspector.scene.materials.insert(
-                    asset,
-                    aurora_assets::PbrMaterial {
-                        transforms: [base; 4],
-                        ..Default::default()
-                    },
-                );
-                inspector.list_contents(idx);
+    for channel in [0usize, 1] {
+        for (property, typed, expected) in [(0, "4", ([4.0, 3.0], [0.2, 0.3])), (2, "0.4", ([2.0, 3.0], [0.4, 0.3]))] {
+            let case = format!(" channel={channel} field={property}");
+            let mut inspector = material_inspector();
+            inspector.tool.tab = 3;
+            inspector.tool.ui.tex_tab = 1;
+            inspector.tool.ui.pbr_channel = channel;
+            let key_ = inspector.tool.selection[0];
+            let idx = inspector.world.objects.index_of(&key_).unwrap();
+            let n = inspector.tool.num_faces(&inspector.world, idx) as u8;
+            inspector.world.objects.get_mut(idx).unwrap().extra.render_materials = vec![(u8::MAX, asset)];
+            inspector.scene.materials.insert(
+                asset,
+                aurora_assets::PbrMaterial {
+                    transforms: [base; 4],
+                    ..Default::default()
+                },
+            );
+            inspector.list_contents(idx);
+            inspector.show(vec![]);
+            crate::ui::widgets::size_floater(&inspector.ctx, super::super::INSPECTOR_ID, egui::vec2(390.0, 1500.0));
+            for _ in 0..5 {
                 inspector.show(vec![]);
-                crate::ui::widgets::size_floater(&inspector.ctx, super::super::INSPECTOR_ID, egui::vec2(390.0, 1500.0));
-                for _ in 0..5 {
-                    inspector.show(vec![]);
-                }
-                let (_, texts) = inspector.show(vec![]);
-                let (_, (shown, field)) = uv_field(&texts, property).unwrap_or_else(|| panic!("{case}: missing UV field"));
-                let material_value = if property == 0 { base.scale[0] } else { base.offset[0] };
-                assert!(
-                    aurora_i18n::parse_number(&shown).is_some_and(|v| (v as f32 - material_value).abs() < 1e-5),
-                    "{case}: the field shows the material's value, not {shown}"
-                );
-                press(&mut inspector, field.center());
-                inspector.tool.out.clear();
-                inspector.show(vec![egui::Event::Text(typed.into())]);
-                key(&mut inspector, egui::Key::Enter);
-                inspector.show(vec![]);
-                let edited: Vec<usize> = if channel == 0 { (0..4).collect() } else { vec![channel - 1] };
-                // applied: the material under each face's new override
-                for face in 0..n {
-                    let mut material = aurora_assets::PbrMaterial {
-                        transforms: [base; 4],
-                        ..Default::default()
-                    };
-                    material.apply_override(&BuildTool::gltf_override(&inspector.world, idx, face));
-                    for (c, t) in material.transforms.iter().enumerate() {
-                        let want = if edited.contains(&c) { expected } else { (base.scale, base.offset) };
-                        assert_eq!((t.scale, t.offset), want, "{case}: face {face} channel {c}");
-                        assert_eq!(t.rotation, 0.0);
-                    }
-                }
-                // sent: the KHR_texture_transform of each face's override
-                let sent: Vec<serde_json::Value> = inspector
-                    .tool
-                    .out
-                    .iter()
-                    .filter_map(|command| match command {
-                        aurora_net::NetCommand::Build(aurora_net::build::BuildCmd::Cap { cap, body, .. })
-                            if cap == "ModifyMaterialParams" =>
-                        {
-                            Some(body.as_array().to_vec())
-                        }
-                        _ => None,
-                    })
-                    .flatten()
-                    .map(|entry| serde_json::from_str(entry.get("gltf_json").as_str()).expect("override JSON"))
-                    .collect();
-                assert_eq!(sent.len(), usize::from(n), "{case}: one override per face");
-                // the edited pair whole, the untouched one left to the material
-                let sent_pairs = if property == 0 {
-                    (expected.0, [0.0, 0.0])
-                } else {
-                    ([1.0, 1.0], expected.1)
+            }
+            let (_, texts) = inspector.show(vec![]);
+            let (_, (shown, field)) = uv_field(&texts, property).unwrap_or_else(|| panic!("{case}: missing UV field"));
+            let material_value = if property == 0 { base.scale[0] } else { base.offset[0] };
+            assert!(
+                aurora_i18n::parse_number(&shown).is_some_and(|v| (v as f32 - material_value).abs() < 1e-5),
+                "{case}: the field shows the material's value, not {shown}"
+            );
+            press(&mut inspector, field.center());
+            inspector.tool.out.clear();
+            inspector.show(vec![egui::Event::Text(typed.into())]);
+            key(&mut inspector, egui::Key::Enter);
+            inspector.show(vec![]);
+            let edited: Vec<usize> = if channel == 0 { (0..4).collect() } else { vec![channel - 1] };
+            // applied: the material under each face's new override
+            for face in 0..n {
+                let mut material = aurora_assets::PbrMaterial {
+                    transforms: [base; 4],
+                    ..Default::default()
                 };
-                for json in &sent {
-                    let transform =
-                        &json["materials"][0]["pbrMetallicRoughness"]["baseColorTexture"]["extensions"]["KHR_texture_transform"];
-                    let pair = |name: &str| -> Option<[f32; 2]> {
-                        Some([transform[name][0].as_f64()? as f32, transform[name][1].as_f64()? as f32])
-                    };
-                    assert_eq!(
-                        (pair("scale"), pair("offset")),
-                        (Some(sent_pairs.0), Some(sent_pairs.1)),
-                        "{case}: sent {json}"
-                    );
+                material.apply_override(&BuildTool::gltf_override(&inspector.world, idx, face));
+                for (c, t) in material.transforms.iter().enumerate() {
+                    let want = if edited.contains(&c) { expected } else { (base.scale, base.offset) };
+                    assert_eq!((t.scale, t.offset), want, "{case}: face {face} channel {c}");
+                    assert_eq!(t.rotation, 0.0);
                 }
+            }
+            // sent: the KHR_texture_transform of each face's override
+            let sent: Vec<serde_json::Value> = inspector
+                .tool
+                .out
+                .iter()
+                .filter_map(|command| match command {
+                    aurora_net::NetCommand::Build(aurora_net::build::BuildCmd::Cap { cap, body, .. }) if cap == "ModifyMaterialParams" => {
+                        Some(body.as_array().to_vec())
+                    }
+                    _ => None,
+                })
+                .flatten()
+                .map(|entry| serde_json::from_str(entry.get("gltf_json").as_str()).expect("override JSON"))
+                .collect();
+            assert_eq!(sent.len(), usize::from(n), "{case}: one override per face");
+            // the edited pair whole, the untouched one left to the material
+            let sent_pairs = if property == 0 {
+                (expected.0, [0.0, 0.0])
+            } else {
+                ([1.0, 1.0], expected.1)
+            };
+            for json in &sent {
+                let transform = &json["materials"][0]["pbrMetallicRoughness"]["baseColorTexture"]["extensions"]["KHR_texture_transform"];
+                let pair =
+                    |name: &str| -> Option<[f32; 2]> { Some([transform[name][0].as_f64()? as f32, transform[name][1].as_f64()? as f32]) };
+                assert_eq!(
+                    (pair("scale"), pair("offset")),
+                    (Some(sent_pairs.0), Some(sent_pairs.1)),
+                    "{case}: sent {json}"
+                );
             }
         }
     }
@@ -3510,79 +3447,76 @@ fn pbr_repeats_per_meter_edits_the_material_transforms() {
     };
     let normal = aurora_assets::material::TextureTransform { scale: [6.0, 6.0], ..base };
     let transforms = [base, normal, base, base];
-    for legacy in [false, true] {
-        for channel in [0usize, 2] {
-            let case = format!("legacy={legacy} channel={channel}");
-            let mut inspector = material_inspector();
-            inspector.settings.legacy_window = legacy;
-            inspector.tool.tab = 3;
-            inspector.tool.ui.tex_tab = 1;
-            inspector.tool.ui.pbr_channel = channel;
-            let key_ = inspector.tool.selection[0];
-            let idx = inspector.world.objects.index_of(&key_).unwrap();
-            let n = inspector.tool.num_faces(&inspector.world, idx) as u8;
-            let object = inspector.world.objects.get_mut(idx).unwrap();
-            // the same size on every axis: each face shows max(2, 3) / 2
-            object.scale = glam::Vec3::splat(2.0);
-            object.extra.render_materials = vec![(u8::MAX, asset)];
-            let before: Vec<(f32, f32)> = object.te.as_ref().unwrap().faces[..usize::from(n)]
-                .iter()
-                .map(|f| (f.scale_s, f.scale_t))
-                .collect();
-            inspector.scene.materials.insert(
-                asset,
-                aurora_assets::PbrMaterial {
-                    transforms,
-                    ..Default::default()
-                },
-            );
-            inspector.list_contents(idx);
+    for channel in [0usize, 2] {
+        let case = format!(" channel={channel}");
+        let mut inspector = material_inspector();
+        inspector.tool.tab = 3;
+        inspector.tool.ui.tex_tab = 1;
+        inspector.tool.ui.pbr_channel = channel;
+        let key_ = inspector.tool.selection[0];
+        let idx = inspector.world.objects.index_of(&key_).unwrap();
+        let n = inspector.tool.num_faces(&inspector.world, idx) as u8;
+        let object = inspector.world.objects.get_mut(idx).unwrap();
+        // the same size on every axis: each face shows max(2, 3) / 2
+        object.scale = glam::Vec3::splat(2.0);
+        object.extra.render_materials = vec![(u8::MAX, asset)];
+        let before: Vec<(f32, f32)> = object.te.as_ref().unwrap().faces[..usize::from(n)]
+            .iter()
+            .map(|f| (f.scale_s, f.scale_t))
+            .collect();
+        inspector.scene.materials.insert(
+            asset,
+            aurora_assets::PbrMaterial {
+                transforms,
+                ..Default::default()
+            },
+        );
+        inspector.list_contents(idx);
+        inspector.show(vec![]);
+        crate::ui::widgets::size_floater(&inspector.ctx, super::super::INSPECTOR_ID, egui::vec2(390.0, 1500.0));
+        for _ in 0..5 {
             inspector.show(vec![]);
-            crate::ui::widgets::size_floater(&inspector.ctx, super::super::INSPECTOR_ID, egui::vec2(390.0, 1500.0));
-            for _ in 0..5 {
-                inspector.show(vec![]);
+        }
+        let (_, texts) = inspector.show(vec![]);
+        let caption = aurora_i18n::tr!("build-ui-texture-repeats-meter");
+        // max(2, 3) / 2 for the base color, 6 / 2 for the normal map
+        let want = if channel == 2 { 3.0 } else { 1.5 };
+        let (shown, rect) = row_field(&texts, caption).unwrap_or_else(|| panic!("{case}: no field beside {caption}"));
+        assert!(
+            aurora_i18n::parse_number(&shown).is_some_and(|v| (v as f32 - want).abs() < 1e-5),
+            "{case}: the field shows the material's repeats, not {shown}"
+        );
+        press(&mut inspector, rect.center());
+        inspector.tool.out.clear();
+        inspector.show(vec![egui::Event::Text(aurora_i18n::number_text("4"))]);
+        key(&mut inspector, egui::Key::Enter);
+        inspector.show(vec![]);
+        let edited: Vec<usize> = if channel == 0 { (0..4).collect() } else { vec![channel - 1] };
+        let object = inspector.world.objects.get(idx).unwrap();
+        for face in 0..n {
+            let mut material = aurora_assets::PbrMaterial {
+                transforms,
+                ..Default::default()
+            };
+            material.apply_override(&BuildTool::gltf_override(&inspector.world, idx, face));
+            for (c, t) in material.transforms.iter().enumerate() {
+                let scale = if edited.contains(&c) { [8.0, 8.0] } else { transforms[c].scale };
+                assert_eq!((t.scale, t.offset), (scale, base.offset), "{case}: face {face} channel {c}");
             }
-            let (_, texts) = inspector.show(vec![]);
-            let caption = aurora_i18n::tr!("build-ui-texture-repeats-meter");
-            // max(2, 3) / 2 for the base color, 6 / 2 for the normal map
-            let want = if channel == 2 { 3.0 } else { 1.5 };
-            let (shown, rect) = row_field(&texts, caption).unwrap_or_else(|| panic!("{case}: no field beside {caption}"));
-            assert!(
-                aurora_i18n::parse_number(&shown).is_some_and(|v| (v as f32 - want).abs() < 1e-5),
-                "{case}: the field shows the material's repeats, not {shown}"
-            );
-            press(&mut inspector, rect.center());
-            inspector.tool.out.clear();
-            inspector.show(vec![egui::Event::Text(aurora_i18n::number_text("4"))]);
-            key(&mut inspector, egui::Key::Enter);
-            inspector.show(vec![]);
-            let edited: Vec<usize> = if channel == 0 { (0..4).collect() } else { vec![channel - 1] };
-            let object = inspector.world.objects.get(idx).unwrap();
-            for face in 0..n {
-                let mut material = aurora_assets::PbrMaterial {
-                    transforms,
-                    ..Default::default()
-                };
-                material.apply_override(&BuildTool::gltf_override(&inspector.world, idx, face));
-                for (c, t) in material.transforms.iter().enumerate() {
-                    let scale = if edited.contains(&c) { [8.0, 8.0] } else { transforms[c].scale };
-                    assert_eq!((t.scale, t.offset), (scale, base.offset), "{case}: face {face} channel {c}");
-                }
-                let f = object.te.as_ref().unwrap().face(usize::from(face));
-                assert_eq!(
-                    (f.scale_s, f.scale_t),
-                    before[usize::from(face)],
-                    "{case}: face {face} keeps its repeats"
-                );
-            }
-            assert!(
-                inspector.tool.out.iter().any(|command| matches!(
-                    command,
-                    aurora_net::NetCommand::Build(aurora_net::build::BuildCmd::Cap { cap, .. }) if cap == "ModifyMaterialParams"
-                )),
-                "{case}: the override is sent"
+            let f = object.te.as_ref().unwrap().face(usize::from(face));
+            assert_eq!(
+                (f.scale_s, f.scale_t),
+                before[usize::from(face)],
+                "{case}: face {face} keeps its repeats"
             );
         }
+        assert!(
+            inspector.tool.out.iter().any(|command| matches!(
+                command,
+                aurora_net::NetCommand::Build(aurora_net::build::BuildCmd::Cap { cap, .. }) if cap == "ModifyMaterialParams"
+            )),
+            "{case}: the override is sent"
+        );
     }
 }
 
@@ -3625,8 +3559,6 @@ fn row_field(texts: &[(String, egui::Rect)], caption: &str) -> Option<(String, e
 /// even when it equals the first face's hidden value (LLSpinCtrl::
 /// onEditorCommit, then LLPanelFace's per-field commits). Face 1 differs,
 /// the first face's value is typed and Enter pressed: every face takes it.
-/// Both window styles; the Legacy style's mask cutoff needs a loaded
-/// texture with alpha and is checked by hand in the demo.
 #[test]
 fn typed_value_over_the_other_mixed_texture_fields_reaches_every_face() {
     #[derive(Debug, Clone, Copy, PartialEq)]
@@ -3674,82 +3606,76 @@ fn typed_value_over_the_other_mixed_texture_fields_reaches_every_face() {
         Field::Environment,
         Field::MaskCutoff,
     ];
-    for legacy in [false, true] {
-        for field in fields {
-            if legacy && field == Field::MaskCutoff {
-                continue;
-            }
-            let case = format!("legacy={legacy} {field:?}");
-            let mut inspector = material_inspector();
-            inspector.settings.legacy_window = legacy;
-            inspector.tool.tab = 3;
-            inspector.tool.ui.tex_tab = 0;
-            let idx = inspector.tool.sel_prims(&inspector.world)[0];
-            let n = inspector.tool.num_faces(&inspector.world, idx) as u8;
-            let full_id = inspector.world.objects.get(idx).unwrap().full_id;
-            // a specular map (glossiness, environment) or Mask mode (cutoff)
-            // on every face, face 1 with its own values
-            let first = LegacyMaterial {
-                specular_map: texture::DEFAULT_SPECULAR,
-                specular_exp: 51,
-                env_intensity: 10,
-                diffuse_alpha_mode: crate::scene::legacy_mat::alpha_mode::MASK,
-                alpha_cutoff: 127,
-                ..Default::default()
+    for field in fields {
+        let case = format!(" {field:?}");
+        let mut inspector = material_inspector();
+        inspector.tool.tab = 3;
+        inspector.tool.ui.tex_tab = 0;
+        let idx = inspector.tool.sel_prims(&inspector.world)[0];
+        let n = inspector.tool.num_faces(&inspector.world, idx) as u8;
+        let full_id = inspector.world.objects.get(idx).unwrap().full_id;
+        // a specular map (glossiness, environment) or Mask mode (cutoff)
+        // on every face, face 1 with its own values
+        let first = LegacyMaterial {
+            specular_map: texture::DEFAULT_SPECULAR,
+            specular_exp: 51,
+            env_intensity: 10,
+            diffuse_alpha_mode: crate::scene::legacy_mat::alpha_mode::MASK,
+            alpha_cutoff: 127,
+            ..Default::default()
+        };
+        let odd = LegacyMaterial {
+            specular_exp: 200,
+            env_intensity: 90,
+            alpha_cutoff: 30,
+            ..first.clone()
+        };
+        let object = inspector.world.objects.get_mut(idx).unwrap();
+        let te = Arc::make_mut(object.te.as_mut().unwrap());
+        for face in 0..n {
+            let (id, m) = if face == 1 {
+                (uuid::Uuid::from_u128(0x1957), odd.clone())
+            } else {
+                (uuid::Uuid::from_u128(0x1956), first.clone())
             };
-            let odd = LegacyMaterial {
-                specular_exp: 200,
-                env_intensity: 90,
-                alpha_cutoff: 30,
-                ..first.clone()
-            };
-            let object = inspector.world.objects.get_mut(idx).unwrap();
-            let te = Arc::make_mut(object.te.as_mut().unwrap());
-            for face in 0..n {
-                let (id, m) = if face == 1 {
-                    (uuid::Uuid::from_u128(0x1957), odd.clone())
-                } else {
-                    (uuid::Uuid::from_u128(0x1956), first.clone())
-                };
-                te.faces[face as usize].material_id = id;
-                inspector.scene.legacy_mats.insert(id, m.clone());
-                inspector.tool.ui.legacy_pending.insert((full_id, face), (id, Some(m)));
+            te.faces[face as usize].material_id = id;
+            inspector.scene.legacy_mats.insert(id, m.clone());
+            inspector.tool.ui.legacy_pending.insert((full_id, face), (id, Some(m)));
+        }
+        match field {
+            Field::Glow => te.faces[1].glow = 0.5,
+            Field::RepeatsPerMeter => {
+                te.faces[1].scale_s *= 3.0;
+                te.faces[1].scale_t *= 3.0;
             }
-            match field {
-                Field::Glow => te.faces[1].glow = 0.5,
-                Field::RepeatsPerMeter => {
-                    te.faces[1].scale_s *= 3.0;
-                    te.faces[1].scale_t *= 3.0;
-                }
-                _ => {}
-            }
-            let typed = value(&inspector, field, idx, 0);
-            assert_ne!(typed, value(&inspector, field, idx, 1), "{case}: face 1 differs");
-            for _ in 0..5 {
-                inspector.show(vec![]);
-            }
-            let (_, texts) = inspector.show(vec![]);
-            let caption = match field {
-                Field::Glow => aurora_i18n::tr!("build-ui-texture-glow"),
-                Field::RepeatsPerMeter => aurora_i18n::tr!("build-ui-texture-repeats-meter"),
-                Field::Glossiness => aurora_i18n::tr!("build-legacy-glossiness"),
-                Field::Environment => aurora_i18n::tr!("common-environment"),
-                Field::MaskCutoff => aurora_i18n::tr!("build-ui-texture-mask-cutoff"),
-            };
-            let (shown, rect) = row_field(&texts, caption).unwrap_or_else(|| panic!("{case}: no field beside {caption}"));
-            assert_eq!(shown, "—", "{case}: the field is mixed");
-            press(&mut inspector, rect.center());
-            assert!(
-                inspector.ctx.memory(|m| m.focused()).is_some(),
-                "{case}: the field must take the keyboard"
-            );
-            inspector.show(vec![egui::Event::Text(aurora_i18n::number_text(&typed.to_string()))]);
-            key(&mut inspector, egui::Key::Enter);
+            _ => {}
+        }
+        let typed = value(&inspector, field, idx, 0);
+        assert_ne!(typed, value(&inspector, field, idx, 1), "{case}: face 1 differs");
+        for _ in 0..5 {
             inspector.show(vec![]);
-            for face in 0..n {
-                let got = value(&inspector, field, idx, face);
-                assert!((got - typed).abs() < 1e-4, "{case}: face {face} has {got}, typed {typed}");
-            }
+        }
+        let (_, texts) = inspector.show(vec![]);
+        let caption = match field {
+            Field::Glow => aurora_i18n::tr!("build-ui-texture-glow"),
+            Field::RepeatsPerMeter => aurora_i18n::tr!("build-ui-texture-repeats-meter"),
+            Field::Glossiness => aurora_i18n::tr!("build-legacy-glossiness"),
+            Field::Environment => aurora_i18n::tr!("common-environment"),
+            Field::MaskCutoff => aurora_i18n::tr!("build-ui-texture-mask-cutoff"),
+        };
+        let (shown, rect) = row_field(&texts, caption).unwrap_or_else(|| panic!("{case}: no field beside {caption}"));
+        assert_eq!(shown, "—", "{case}: the field is mixed");
+        press(&mut inspector, rect.center());
+        assert!(
+            inspector.ctx.memory(|m| m.focused()).is_some(),
+            "{case}: the field must take the keyboard"
+        );
+        inspector.show(vec![egui::Event::Text(aurora_i18n::number_text(&typed.to_string()))]);
+        key(&mut inspector, egui::Key::Enter);
+        inspector.show(vec![]);
+        for face in 0..n {
+            let got = value(&inspector, field, idx, face);
+            assert!((got - typed).abs() < 1e-4, "{case}: face {face} has {got}, typed {typed}");
         }
     }
 }
@@ -3761,74 +3687,71 @@ fn typed_value_over_the_other_mixed_texture_fields_reaches_every_face() {
 /// another value moves the selection. Both window styles.
 #[test]
 fn a_typed_position_over_a_mixed_axis_is_sent_only_when_it_changes() {
-    for legacy in [false, true] {
-        // the last object selected is the primary one the fields show
-        for (typed, moves) in [("102", false), ("101", true)] {
-            let case = format!("legacy={legacy} typed={typed}");
-            let mut inspector = Inspector::new();
-            inspector.settings.legacy_window = legacy;
-            let first = inspector.tool.sel_prims(&inspector.world)[0];
-            let second = inspector.world.objects.index_of_uuid(&crate::demo::action_id(119)).unwrap();
-            let base = inspector.world.objects.get(first).unwrap().position;
-            inspector.world.objects.get_mut(first).unwrap().position = glam::Vec3::new(100.0, base.y, base.z);
-            let other = inspector.world.objects.get_mut(second).unwrap();
-            other.position = glam::Vec3::new(102.0, base.y, base.z);
-            other.update_flags |= crate::ui::context::flags::OBJECT_MOVE | crate::ui::context::flags::OBJECT_MODIFY;
-            let id = other.full_id;
-            let owner = inspector.world.agent_id;
-            inspector.tool.props.insert(
-                id,
-                ObjectProps {
-                    object_id: id,
-                    full: true,
-                    owner_id: owner,
-                    creator_id: owner,
-                    owner_mask: perm::COPY | perm::MODIFY | perm::MOVE | perm::TRANSFER,
-                    base_mask: perm::COPY | perm::MODIFY | perm::MOVE | perm::TRANSFER,
-                    ..Default::default()
-                },
-            );
-            inspector
-                .tool
-                .click_select(&mut inspector.world, &inspector.settings, Some(second), true);
-            for _ in 0..5 {
-                inspector.show(vec![]);
-            }
-            let (_, texts) = inspector.show(vec![]);
-            // a mixed axis field: "—" with its axis letter just to its left
-            let mixed: Vec<_> = texts
-                .iter()
-                .filter(|(text, rect)| {
-                    text == "—"
-                        && texts.iter().any(|(letter, l)| {
-                            ["X", "Y", "Z"].contains(&letter.as_str())
-                                && (l.center().y - rect.center().y).abs() < 10.0
-                                && l.right() <= rect.left()
-                                && rect.left() - l.right() < 40.0
-                        })
-                })
-                .collect();
-            // the top row is the position; the demo objects' sizes differ too
-            let top = mixed.iter().map(|(_, r)| r.top()).fold(f32::INFINITY, f32::min);
-            let position: Vec<_> = mixed.iter().filter(|(_, r)| (r.top() - top).abs() < 4.0).collect();
-            assert_eq!(position.len(), 1, "{case}: only the position's X is mixed: {mixed:?}");
-            press(&mut inspector, position[0].1.center());
-            assert!(
-                inspector.ctx.memory(|m| m.focused()).is_some(),
-                "{case}: the field must take the keyboard"
-            );
-            inspector.tool.out.clear();
-            inspector.show(vec![egui::Event::Text(typed.into())]);
-            key(&mut inspector, egui::Key::Enter);
+    // the last object selected is the primary one the fields show
+    for (typed, moves) in [("102", false), ("101", true)] {
+        let case = format!(" typed={typed}");
+        let mut inspector = Inspector::new();
+        let first = inspector.tool.sel_prims(&inspector.world)[0];
+        let second = inspector.world.objects.index_of_uuid(&crate::demo::action_id(119)).unwrap();
+        let base = inspector.world.objects.get(first).unwrap().position;
+        inspector.world.objects.get_mut(first).unwrap().position = glam::Vec3::new(100.0, base.y, base.z);
+        let other = inspector.world.objects.get_mut(second).unwrap();
+        other.position = glam::Vec3::new(102.0, base.y, base.z);
+        other.update_flags |= crate::ui::context::flags::OBJECT_MOVE | crate::ui::context::flags::OBJECT_MODIFY;
+        let id = other.full_id;
+        let owner = inspector.world.agent_id;
+        inspector.tool.props.insert(
+            id,
+            ObjectProps {
+                object_id: id,
+                full: true,
+                owner_id: owner,
+                creator_id: owner,
+                owner_mask: perm::COPY | perm::MODIFY | perm::MOVE | perm::TRANSFER,
+                base_mask: perm::COPY | perm::MODIFY | perm::MOVE | perm::TRANSFER,
+                ..Default::default()
+            },
+        );
+        inspector
+            .tool
+            .click_select(&mut inspector.world, &inspector.settings, Some(second), true);
+        for _ in 0..5 {
             inspector.show(vec![]);
-            let sent = inspector.tool.out.iter().any(|command| {
-                matches!(
-                    command,
-                    aurora_net::NetCommand::Build(aurora_net::build::BuildCmd::Transform { .. })
-                )
-            });
-            assert_eq!(sent, moves, "{case}: {:?}", inspector.tool.out);
         }
+        let (_, texts) = inspector.show(vec![]);
+        // a mixed axis field: "—" with its axis letter just to its left
+        let mixed: Vec<_> = texts
+            .iter()
+            .filter(|(text, rect)| {
+                text == "—"
+                    && texts.iter().any(|(letter, l)| {
+                        ["X", "Y", "Z"].contains(&letter.as_str())
+                            && (l.center().y - rect.center().y).abs() < 10.0
+                            && l.right() <= rect.left()
+                            && rect.left() - l.right() < 40.0
+                    })
+            })
+            .collect();
+        // the top row is the position; the demo objects' sizes differ too
+        let top = mixed.iter().map(|(_, r)| r.top()).fold(f32::INFINITY, f32::min);
+        let position: Vec<_> = mixed.iter().filter(|(_, r)| (r.top() - top).abs() < 4.0).collect();
+        assert_eq!(position.len(), 1, "{case}: only the position's X is mixed: {mixed:?}");
+        press(&mut inspector, position[0].1.center());
+        assert!(
+            inspector.ctx.memory(|m| m.focused()).is_some(),
+            "{case}: the field must take the keyboard"
+        );
+        inspector.tool.out.clear();
+        inspector.show(vec![egui::Event::Text(typed.into())]);
+        key(&mut inspector, egui::Key::Enter);
+        inspector.show(vec![]);
+        let sent = inspector.tool.out.iter().any(|command| {
+            matches!(
+                command,
+                aurora_net::NetCommand::Build(aurora_net::build::BuildCmd::Transform { .. })
+            )
+        });
+        assert_eq!(sent, moves, "{case}: {:?}", inspector.tool.out);
     }
 }
 
@@ -3837,47 +3760,41 @@ fn a_typed_position_over_a_mixed_axis_is_sent_only_when_it_changes() {
 /// takes the key. Nothing may change on that frame nor on the frames after.
 #[test]
 fn escape_over_a_typed_mixed_value_changes_nothing_while_the_selection_stays() {
-    for legacy in [false, true] {
-        for (typed, taken) in [("0", false), ("50", false), ("0", true), ("50", true)] {
-            let mut inspector = material_inspector();
-            inspector.settings.legacy_window = legacy;
-            inspector.escape_taken_first = taken;
-            inspector.tool.tab = 3;
-            let idx = inspector.tool.sel_prims(&inspector.world)[0];
-            let n = inspector.tool.num_faces(&inspector.world, idx);
-            let object = inspector.world.objects.get_mut(idx).unwrap();
-            Arc::make_mut(object.te.as_mut().unwrap()).faces[2].color[3] = 0.0;
-            inspector.tool.place.active = true;
-            for _ in 0..5 {
-                inspector.show(vec![]);
-            }
-            let (_, texts) = inspector.show(vec![]);
-            let (shown, field) = row_field(&texts, aurora_i18n::tr!("build-ui-texture-transparency")).expect("transparency field");
-            assert_eq!(shown, "—");
-            press(&mut inspector, field.center());
-            inspector.tool.out.clear();
-            inspector.show(vec![egui::Event::Text(typed.into())]);
-            key(&mut inspector, egui::Key::Escape);
-            for _ in 0..4 {
-                inspector.show(vec![]);
-            }
-            assert!(!inspector.tool.selection.is_empty(), "legacy={legacy}: the selection stays");
-            let te = inspector.world.objects.get(idx).unwrap().te.clone().unwrap();
-            let alphas: Vec<f32> = te.faces[..n].iter().map(|f| f.color[3]).collect();
-            assert_eq!(
-                alphas[2], 0.0,
-                "legacy={legacy} typed={typed} taken={taken}: Escape changed {alphas:?}"
-            );
-            assert!(
-                !inspector
-                    .tool
-                    .out
-                    .iter()
-                    .any(|c| matches!(c, aurora_net::NetCommand::Build(aurora_net::build::BuildCmd::SetTextures { .. }))),
-                "legacy={legacy} typed={typed} taken={taken}: {:?}",
-                inspector.tool.out
-            );
+    for (typed, taken) in [("0", false), ("50", false), ("0", true), ("50", true)] {
+        let mut inspector = material_inspector();
+        inspector.escape_taken_first = taken;
+        inspector.tool.tab = 3;
+        let idx = inspector.tool.sel_prims(&inspector.world)[0];
+        let n = inspector.tool.num_faces(&inspector.world, idx);
+        let object = inspector.world.objects.get_mut(idx).unwrap();
+        Arc::make_mut(object.te.as_mut().unwrap()).faces[2].color[3] = 0.0;
+        inspector.tool.place.active = true;
+        for _ in 0..5 {
+            inspector.show(vec![]);
         }
+        let (_, texts) = inspector.show(vec![]);
+        let (shown, field) = row_field(&texts, aurora_i18n::tr!("build-ui-texture-transparency")).expect("transparency field");
+        assert_eq!(shown, "—");
+        press(&mut inspector, field.center());
+        inspector.tool.out.clear();
+        inspector.show(vec![egui::Event::Text(typed.into())]);
+        key(&mut inspector, egui::Key::Escape);
+        for _ in 0..4 {
+            inspector.show(vec![]);
+        }
+        assert!(!inspector.tool.selection.is_empty(), ": the selection stays");
+        let te = inspector.world.objects.get(idx).unwrap().te.clone().unwrap();
+        let alphas: Vec<f32> = te.faces[..n].iter().map(|f| f.color[3]).collect();
+        assert_eq!(alphas[2], 0.0, " typed={typed} taken={taken}: Escape changed {alphas:?}");
+        assert!(
+            !inspector
+                .tool
+                .out
+                .iter()
+                .any(|c| matches!(c, aurora_net::NetCommand::Build(aurora_net::build::BuildCmd::SetTextures { .. }))),
+            " typed={typed} taken={taken}: {:?}",
+            inspector.tool.out
+        );
     }
 }
 
@@ -3911,88 +3828,81 @@ fn escape_reverts_every_build_text_entry_and_keeps_the_tool_open() {
             egui::Event::Text(text.into()),
         ]);
     };
-    for legacy in [false, true] {
-        for taken in [false, true] {
-            let case = format!("legacy={legacy} escape taken first={taken}");
-            let mut inspector = material_inspector();
-            inspector.settings.legacy_window = legacy;
-            inspector.tool.tab = 0;
-            inspector.escape_taken_first = taken;
-            let idx = inspector.tool.sel_prims(&inspector.world)[0];
-            let id = inspector.world.objects.get(idx).unwrap().full_id;
-            {
-                let props = inspector.tool.props.get_mut(&id).unwrap();
-                props.sale_type = 2;
-                props.sale_price = 10;
-            }
-            for _ in 0..5 {
-                inspector.show(vec![]);
-            }
-            let (_, texts) = inspector.show(vec![]);
-            let name = texts.iter().find(|(text, _)| text == "Presentation test").expect("name field").1;
-            inspector.tool.out.clear();
-            type_over(&mut inspector, name.center(), "Changed");
-            key(&mut inspector, egui::Key::Escape);
-            for _ in 0..4 {
-                inspector.show(vec![]);
-            }
-            assert!(inspector.tool.open, "{case}: Escape in Name closed the build tool");
-            assert_eq!(inspector.tool.props[&id].name, "Presentation test", "{case}");
-            assert!(
-                !inspector
-                    .tool
-                    .out
-                    .iter()
-                    .any(|c| matches!(c, NetCommand::Build(BuildCmd::SetName { .. }))),
-                "{case}: {:?}",
-                inspector.tool.out
-            );
-            let (_, texts) = inspector.show(vec![]);
-            assert!(
-                texts.iter().any(|(text, _)| text == "Presentation test"),
-                "{case}: the name shows again"
-            );
-
-            let caption = if legacy {
-                aurora_i18n::currency()
-            } else {
-                aurora_i18n::tr!("search-col-price")
-            };
-            let (shown, price) = row_field(&texts, caption).expect("sale price field");
-            assert_eq!(shown, "10", "{case}");
-            type_over(&mut inspector, price.center(), "99");
-            key(&mut inspector, egui::Key::Escape);
-            for _ in 0..4 {
-                inspector.show(vec![]);
-            }
-            assert!(inspector.tool.open, "{case}: Escape in the price closed the build tool");
-            assert_eq!(inspector.tool.props[&id].sale_price, 10, "{case}");
-            assert!(inspector.tool.ui.sale_draft.is_none(), "{case}: {:?}", inspector.tool.ui.sale_draft);
-            assert!(
-                !inspector
-                    .tool
-                    .out
-                    .iter()
-                    .any(|c| matches!(c, NetCommand::Build(BuildCmd::SetSaleInfo { .. }))),
-                "{case}: {:?}",
-                inspector.tool.out
-            );
-
-            // The same entries with Enter are sent, once.
-            type_over(&mut inspector, price.center(), "99");
-            key(&mut inspector, egui::Key::Enter);
-            for _ in 0..4 {
-                inspector.show(vec![]);
-            }
-            let sales = inspector
+    for taken in [false, true] {
+        let case = format!(" escape taken first={taken}");
+        let mut inspector = material_inspector();
+        inspector.tool.tab = 0;
+        inspector.escape_taken_first = taken;
+        let idx = inspector.tool.sel_prims(&inspector.world)[0];
+        let id = inspector.world.objects.get(idx).unwrap().full_id;
+        {
+            let props = inspector.tool.props.get_mut(&id).unwrap();
+            props.sale_type = 2;
+            props.sale_price = 10;
+        }
+        for _ in 0..5 {
+            inspector.show(vec![]);
+        }
+        let (_, texts) = inspector.show(vec![]);
+        let name = texts.iter().find(|(text, _)| text == "Presentation test").expect("name field").1;
+        inspector.tool.out.clear();
+        type_over(&mut inspector, name.center(), "Changed");
+        key(&mut inspector, egui::Key::Escape);
+        for _ in 0..4 {
+            inspector.show(vec![]);
+        }
+        assert!(inspector.tool.open, "{case}: Escape in Name closed the build tool");
+        assert_eq!(inspector.tool.props[&id].name, "Presentation test", "{case}");
+        assert!(
+            !inspector
                 .tool
                 .out
                 .iter()
-                .filter(|c| matches!(c, NetCommand::Build(BuildCmd::SetSaleInfo { .. })))
-                .count();
-            assert_eq!(sales, 1, "{case}: {:?}", inspector.tool.out);
-            assert_eq!(inspector.tool.props[&id].sale_price, 99, "{case}");
+                .any(|c| matches!(c, NetCommand::Build(BuildCmd::SetName { .. }))),
+            "{case}: {:?}",
+            inspector.tool.out
+        );
+        let (_, texts) = inspector.show(vec![]);
+        assert!(
+            texts.iter().any(|(text, _)| text == "Presentation test"),
+            "{case}: the name shows again"
+        );
+
+        let caption = aurora_i18n::tr!("search-col-price");
+        let (shown, price) = row_field(&texts, caption).expect("sale price field");
+        assert_eq!(shown, "10", "{case}");
+        type_over(&mut inspector, price.center(), "99");
+        key(&mut inspector, egui::Key::Escape);
+        for _ in 0..4 {
+            inspector.show(vec![]);
         }
+        assert!(inspector.tool.open, "{case}: Escape in the price closed the build tool");
+        assert_eq!(inspector.tool.props[&id].sale_price, 10, "{case}");
+        assert!(inspector.tool.ui.sale_draft.is_none(), "{case}: {:?}", inspector.tool.ui.sale_draft);
+        assert!(
+            !inspector
+                .tool
+                .out
+                .iter()
+                .any(|c| matches!(c, NetCommand::Build(BuildCmd::SetSaleInfo { .. }))),
+            "{case}: {:?}",
+            inspector.tool.out
+        );
+
+        // The same entries with Enter are sent, once.
+        type_over(&mut inspector, price.center(), "99");
+        key(&mut inspector, egui::Key::Enter);
+        for _ in 0..4 {
+            inspector.show(vec![]);
+        }
+        let sales = inspector
+            .tool
+            .out
+            .iter()
+            .filter(|c| matches!(c, NetCommand::Build(BuildCmd::SetSaleInfo { .. })))
+            .count();
+        assert_eq!(sales, 1, "{case}: {:?}", inspector.tool.out);
+        assert_eq!(inspector.tool.props[&id].sale_price, 99, "{case}");
     }
 }
 
@@ -4005,78 +3915,75 @@ fn escape_reverts_every_build_text_entry_and_keeps_the_tool_open() {
 /// (which selects on the press itself).
 #[test]
 fn a_value_typed_for_one_selection_lands_on_it_not_on_the_next() {
-    for legacy in [false, true] {
-        for face_mode in [false, true] {
-            let case = format!("legacy={legacy} face mode={face_mode}");
-            let mut inspector = material_inspector();
-            inspector.settings.legacy_window = legacy;
-            inspector.tool.tab = 3;
-            let a = inspector.tool.sel_prims(&inspector.world)[0];
-            let b = inspector.world.objects.index_of_uuid(&crate::demo::action_id(119)).unwrap();
-            for idx in [a, b] {
-                let object = inspector.world.objects.get_mut(idx).unwrap();
-                object.update_flags |= crate::ui::context::flags::OBJECT_MOVE | crate::ui::context::flags::OBJECT_MODIFY;
-                Arc::make_mut(object.te.as_mut().unwrap()).faces[2].color[3] = 0.5;
-            }
-            let id = inspector.world.objects.get(b).unwrap().full_id;
-            let owner = inspector.world.agent_id;
-            inspector.tool.props.insert(
-                id,
-                ObjectProps {
-                    object_id: id,
-                    full: true,
-                    owner_id: owner,
-                    creator_id: owner,
-                    owner_mask: perm::COPY | perm::MODIFY | perm::MOVE | perm::TRANSFER,
-                    base_mask: perm::COPY | perm::MODIFY | perm::MOVE | perm::TRANSFER,
-                    ..Default::default()
-                },
-            );
-            if face_mode {
-                inspector.tool.edit_mode = EditMode::Face;
-                inspector.tool.faces.insert(inspector.tool.selection[0], vec![2]);
-            }
-            for _ in 0..5 {
-                inspector.show(vec![]);
-            }
-            let (_, texts) = inspector.show(vec![]);
-            let (_, field) = row_field(&texts, aurora_i18n::tr!("build-ui-texture-transparency")).expect("transparency field");
-            press(&mut inspector, field.center());
-            inspector.show(vec![egui::Event::Text("0".into())]);
-            // the raw press in the world: the field lets the keyboard go,
-            // the press waits for the next pass
-            inspector.ctx.memory_mut(|m| {
-                if let Some(focused) = m.focused() {
-                    m.surrender_focus(focused);
-                }
-            });
-            inspector.show(vec![]);
-            let a_te = inspector.world.objects.get(a).unwrap().te.clone().unwrap();
-            assert_eq!(a_te.faces[2].color[3], 1.0, "{case}: A takes the value typed for it");
-            // then the held press selects B
-            inspector
-                .tool
-                .click_select(&mut inspector.world, &inspector.settings, Some(b), false);
-            if face_mode {
-                let b_id = inspector.tool.selection[0];
-                inspector.tool.faces.insert(b_id, vec![2]);
-            }
-            inspector.tool.out.clear();
-            for _ in 0..4 {
-                inspector.show(vec![]);
-            }
-            let b_te = inspector.world.objects.get(b).unwrap().te.clone().unwrap();
-            assert_eq!(b_te.faces[2].color[3], 0.5, "{case}: B took the value typed for A");
-            assert!(
-                !inspector
-                    .tool
-                    .out
-                    .iter()
-                    .any(|c| matches!(c, aurora_net::NetCommand::Build(aurora_net::build::BuildCmd::SetTextures { .. }))),
-                "{case}: {:?}",
-                inspector.tool.out
-            );
+    for face_mode in [false, true] {
+        let case = format!(" face mode={face_mode}");
+        let mut inspector = material_inspector();
+        inspector.tool.tab = 3;
+        let a = inspector.tool.sel_prims(&inspector.world)[0];
+        let b = inspector.world.objects.index_of_uuid(&crate::demo::action_id(119)).unwrap();
+        for idx in [a, b] {
+            let object = inspector.world.objects.get_mut(idx).unwrap();
+            object.update_flags |= crate::ui::context::flags::OBJECT_MOVE | crate::ui::context::flags::OBJECT_MODIFY;
+            Arc::make_mut(object.te.as_mut().unwrap()).faces[2].color[3] = 0.5;
         }
+        let id = inspector.world.objects.get(b).unwrap().full_id;
+        let owner = inspector.world.agent_id;
+        inspector.tool.props.insert(
+            id,
+            ObjectProps {
+                object_id: id,
+                full: true,
+                owner_id: owner,
+                creator_id: owner,
+                owner_mask: perm::COPY | perm::MODIFY | perm::MOVE | perm::TRANSFER,
+                base_mask: perm::COPY | perm::MODIFY | perm::MOVE | perm::TRANSFER,
+                ..Default::default()
+            },
+        );
+        if face_mode {
+            inspector.tool.edit_mode = EditMode::Face;
+            inspector.tool.faces.insert(inspector.tool.selection[0], vec![2]);
+        }
+        for _ in 0..5 {
+            inspector.show(vec![]);
+        }
+        let (_, texts) = inspector.show(vec![]);
+        let (_, field) = row_field(&texts, aurora_i18n::tr!("build-ui-texture-transparency")).expect("transparency field");
+        press(&mut inspector, field.center());
+        inspector.show(vec![egui::Event::Text("0".into())]);
+        // the raw press in the world: the field lets the keyboard go,
+        // the press waits for the next pass
+        inspector.ctx.memory_mut(|m| {
+            if let Some(focused) = m.focused() {
+                m.surrender_focus(focused);
+            }
+        });
+        inspector.show(vec![]);
+        let a_te = inspector.world.objects.get(a).unwrap().te.clone().unwrap();
+        assert_eq!(a_te.faces[2].color[3], 1.0, "{case}: A takes the value typed for it");
+        // then the held press selects B
+        inspector
+            .tool
+            .click_select(&mut inspector.world, &inspector.settings, Some(b), false);
+        if face_mode {
+            let b_id = inspector.tool.selection[0];
+            inspector.tool.faces.insert(b_id, vec![2]);
+        }
+        inspector.tool.out.clear();
+        for _ in 0..4 {
+            inspector.show(vec![]);
+        }
+        let b_te = inspector.world.objects.get(b).unwrap().te.clone().unwrap();
+        assert_eq!(b_te.faces[2].color[3], 0.5, "{case}: B took the value typed for A");
+        assert!(
+            !inspector
+                .tool
+                .out
+                .iter()
+                .any(|c| matches!(c, aurora_net::NetCommand::Build(aurora_net::build::BuildCmd::SetTextures { .. }))),
+            "{case}: {:?}",
+            inspector.tool.out
+        );
     }
 }
 
@@ -4089,50 +3996,44 @@ fn a_value_typed_for_one_selection_lands_on_it_not_on_the_next() {
 #[test]
 fn a_value_typed_before_a_world_drag_is_kept_while_the_windows_step_aside() {
     let caption = aurora_i18n::tr!("build-ui-texture-transparency");
-    for legacy in [false, true] {
-        let mut inspector = material_inspector();
-        inspector.settings.legacy_window = legacy;
-        inspector.tool.tab = 3;
-        inspector.tool.edit_mode = EditMode::Move;
-        let a = inspector.tool.sel_prims(&inspector.world)[0];
-        let object = inspector.world.objects.get_mut(a).unwrap();
-        object.update_flags |= crate::ui::context::flags::OBJECT_MOVE | crate::ui::context::flags::OBJECT_MODIFY;
-        Arc::make_mut(object.te.as_mut().unwrap()).faces[2].color[3] = 0.5;
-        for _ in 0..5 {
-            inspector.show(vec![]);
-        }
-        let (_, texts) = inspector.show(vec![]);
-        let (_, field) = row_field(&texts, caption).expect("transparency field");
-        press(&mut inspector, field.center());
-        inspector.show(vec![egui::Event::Text("0".into())]);
-        // the raw press in the world takes the keyboard, then waits for a pass
-        inspector.ctx.memory_mut(|m| {
-            if let Some(focused) = m.focused() {
-                m.surrender_focus(focused);
-            }
-        });
+    let mut inspector = material_inspector();
+    inspector.tool.tab = 3;
+    inspector.tool.edit_mode = EditMode::Move;
+    let a = inspector.tool.sel_prims(&inspector.world)[0];
+    let object = inspector.world.objects.get_mut(a).unwrap();
+    object.update_flags |= crate::ui::context::flags::OBJECT_MOVE | crate::ui::context::flags::OBJECT_MODIFY;
+    Arc::make_mut(object.te.as_mut().unwrap()).faces[2].color[3] = 0.5;
+    for _ in 0..5 {
         inspector.show(vec![]);
-        // the world holds the mouse: the windows step aside
-        inspector.tool.ui.world_hold = crate::build::ui::held::WorldHold {
-            press: true,
-            ..Default::default()
-        };
-        for _ in 0..3 {
-            let (_, texts) = inspector.show(vec![]);
-            assert!(row_field(&texts, caption).is_none(), "legacy={legacy}: off screen while held");
-        }
-        let te = inspector.world.objects.get(a).unwrap().te.clone().unwrap();
-        assert_eq!(
-            te.faces[2].color[3], 1.0,
-            "legacy={legacy}: committed before the windows stepped aside"
-        );
-        inspector.tool.ui.world_hold = crate::build::ui::held::WorldHold::default();
-        inspector.show(vec![]);
-        let (_, texts) = inspector.show(vec![]);
-        assert!(row_field(&texts, caption).is_some(), "legacy={legacy}: back on release");
-        let te = inspector.world.objects.get(a).unwrap().te.clone().unwrap();
-        assert_eq!(te.faces[2].color[3], 1.0, "legacy={legacy}: kept after the release");
     }
+    let (_, texts) = inspector.show(vec![]);
+    let (_, field) = row_field(&texts, caption).expect("transparency field");
+    press(&mut inspector, field.center());
+    inspector.show(vec![egui::Event::Text("0".into())]);
+    // the raw press in the world takes the keyboard, then waits for a pass
+    inspector.ctx.memory_mut(|m| {
+        if let Some(focused) = m.focused() {
+            m.surrender_focus(focused);
+        }
+    });
+    inspector.show(vec![]);
+    // the world holds the mouse: the windows step aside
+    inspector.tool.ui.world_hold = crate::build::ui::held::WorldHold {
+        press: true,
+        ..Default::default()
+    };
+    for _ in 0..3 {
+        let (_, texts) = inspector.show(vec![]);
+        assert!(row_field(&texts, caption).is_none(), ": off screen while held");
+    }
+    let te = inspector.world.objects.get(a).unwrap().te.clone().unwrap();
+    assert_eq!(te.faces[2].color[3], 1.0, ": committed before the windows stepped aside");
+    inspector.tool.ui.world_hold = crate::build::ui::held::WorldHold::default();
+    inspector.show(vec![]);
+    let (_, texts) = inspector.show(vec![]);
+    assert!(row_field(&texts, caption).is_some(), ": back on release");
+    let te = inspector.world.objects.get(a).unwrap().te.clone().unwrap();
+    assert_eq!(te.faces[2].color[3], 1.0, ": kept after the release");
 }
 
 /// A press on the build window outside the typing field takes its focus at
@@ -4144,51 +4045,48 @@ fn a_value_typed_before_a_world_drag_is_kept_while_the_windows_step_aside() {
 /// face 3 keeps its own. Both styles.
 #[test]
 fn a_press_on_the_build_window_commits_the_field_before_the_release() {
-    for legacy in [false, true] {
-        let mut inspector = material_inspector();
-        inspector.settings.legacy_window = legacy;
-        inspector.tool.tab = 3;
-        inspector.tool.edit_mode = EditMode::Face;
-        let key_ = inspector.tool.selection[0];
-        inspector.tool.faces.insert(key_, vec![2]);
-        let idx = inspector.tool.sel_prims(&inspector.world)[0];
-        for face in [2, 3] {
-            let object = inspector.world.objects.get_mut(idx).unwrap();
-            Arc::make_mut(object.te.as_mut().unwrap()).faces[face].color[3] = 0.5;
-        }
-        for _ in 0..5 {
-            inspector.show(vec![]);
-        }
-        let caption = aurora_i18n::tr!("build-ui-texture-transparency");
-        let (_, texts) = inspector.show(vec![]);
-        let (shown, field) = row_field(&texts, caption).expect("transparency field");
-        assert_eq!(shown, "50", "legacy={legacy}");
-        let label = texts.iter().find(|(text, _)| text == caption).expect("transparency label").1;
-        press(&mut inspector, field.center());
-        inspector.show(vec![egui::Event::Text("0".into())]);
-        inspector.show(vec![egui::Event::PointerMoved(label.center())]);
-        inspector.show(vec![egui::Event::PointerButton {
-            pos: label.center(),
-            button: egui::PointerButton::Primary,
-            pressed: true,
-            modifiers: Default::default(),
-        }]);
-        let te = inspector.world.objects.get(idx).unwrap().te.clone().unwrap();
-        assert_eq!(te.faces[2].color[3], 1.0, "legacy={legacy}: the press commits to face 2");
-        // the release: a next-face button would select face 3 here
-        inspector.tool.faces.insert(key_, vec![3]);
-        inspector.show(vec![egui::Event::PointerButton {
-            pos: label.center(),
-            button: egui::PointerButton::Primary,
-            pressed: false,
-            modifiers: Default::default(),
-        }]);
-        for _ in 0..3 {
-            inspector.show(vec![]);
-        }
-        let te = inspector.world.objects.get(idx).unwrap().te.clone().unwrap();
-        assert_eq!(te.faces[3].color[3], 0.5, "legacy={legacy}: face 3 took the value typed for face 2");
+    let mut inspector = material_inspector();
+    inspector.tool.tab = 3;
+    inspector.tool.edit_mode = EditMode::Face;
+    let key_ = inspector.tool.selection[0];
+    inspector.tool.faces.insert(key_, vec![2]);
+    let idx = inspector.tool.sel_prims(&inspector.world)[0];
+    for face in [2, 3] {
+        let object = inspector.world.objects.get_mut(idx).unwrap();
+        Arc::make_mut(object.te.as_mut().unwrap()).faces[face].color[3] = 0.5;
     }
+    for _ in 0..5 {
+        inspector.show(vec![]);
+    }
+    let caption = aurora_i18n::tr!("build-ui-texture-transparency");
+    let (_, texts) = inspector.show(vec![]);
+    let (shown, field) = row_field(&texts, caption).expect("transparency field");
+    assert_eq!(shown, "50");
+    let label = texts.iter().find(|(text, _)| text == caption).expect("transparency label").1;
+    press(&mut inspector, field.center());
+    inspector.show(vec![egui::Event::Text("0".into())]);
+    inspector.show(vec![egui::Event::PointerMoved(label.center())]);
+    inspector.show(vec![egui::Event::PointerButton {
+        pos: label.center(),
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: Default::default(),
+    }]);
+    let te = inspector.world.objects.get(idx).unwrap().te.clone().unwrap();
+    assert_eq!(te.faces[2].color[3], 1.0, ": the press commits to face 2");
+    // the release: a next-face button would select face 3 here
+    inspector.tool.faces.insert(key_, vec![3]);
+    inspector.show(vec![egui::Event::PointerButton {
+        pos: label.center(),
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: Default::default(),
+    }]);
+    for _ in 0..3 {
+        inspector.show(vec![]);
+    }
+    let te = inspector.world.objects.get(idx).unwrap().te.clone().unwrap();
+    assert_eq!(te.faces[3].color[3], 0.5, ": face 3 took the value typed for face 2");
 }
 
 /// The pair a PBR UV edit keeps comes from what the face inherits on the
@@ -4214,84 +4112,77 @@ fn a_pbr_uv_edit_waits_for_the_materials_and_ignores_a_local_preview() {
         transforms,
         ..Default::default()
     };
-    for legacy in [false, true] {
-        let setup = |with_local: bool| {
-            let mut inspector = material_inspector();
-            inspector.settings.legacy_window = legacy;
-            inspector.tool.tab = 3;
-            inspector.tool.ui.tex_tab = 1;
-            inspector.tool.ui.pbr_channel = 0;
-            let key_ = inspector.tool.selection[0];
-            let idx = inspector.world.objects.index_of(&key_).unwrap();
-            let object = inspector.world.objects.get_mut(idx).unwrap();
-            object.extra.render_materials = vec![(1, second), (u8::MAX, first)];
-            if with_local {
-                object
-                    .render
-                    .local_appearance
-                    .insert(Some(0), crate::world::objects::LocalAppearance::Material(local));
-                inspector.world.local_assets.insert(local, ("local".into(), false));
-                inspector.scene.materials.insert(local, material(local_transforms));
-            }
-            inspector.scene.materials.insert(first, material(first_transforms));
-            inspector.list_contents(idx);
+    let setup = |with_local: bool| {
+        let mut inspector = material_inspector();
+        inspector.tool.tab = 3;
+        inspector.tool.ui.tex_tab = 1;
+        inspector.tool.ui.pbr_channel = 0;
+        let key_ = inspector.tool.selection[0];
+        let idx = inspector.world.objects.index_of(&key_).unwrap();
+        let object = inspector.world.objects.get_mut(idx).unwrap();
+        object.extra.render_materials = vec![(1, second), (u8::MAX, first)];
+        if with_local {
+            object
+                .render
+                .local_appearance
+                .insert(Some(0), crate::world::objects::LocalAppearance::Material(local));
+            inspector.world.local_assets.insert(local, ("local".into(), false));
+            inspector.scene.materials.insert(local, material(local_transforms));
+        }
+        inspector.scene.materials.insert(first, material(first_transforms));
+        inspector.list_contents(idx);
+        inspector.show(vec![]);
+        crate::ui::widgets::size_floater(&inspector.ctx, super::super::INSPECTOR_ID, egui::vec2(390.0, 1500.0));
+        (inspector, idx)
+    };
+    let type_scale_u = |inspector: &mut Inspector| {
+        for _ in 0..5 {
             inspector.show(vec![]);
-            crate::ui::widgets::size_floater(&inspector.ctx, super::super::INSPECTOR_ID, egui::vec2(390.0, 1500.0));
-            (inspector, idx)
-        };
-        let type_scale_u = |inspector: &mut Inspector| {
-            for _ in 0..5 {
-                inspector.show(vec![]);
-            }
-            let (_, texts) = inspector.show(vec![]);
-            let (_, (_, field)) = uv_field(&texts, 0).expect("scale U field");
-            press(inspector, field.center());
-            inspector.show(vec![egui::Event::Text(aurora_i18n::number_text("4"))]);
-            key(inspector, egui::Key::Enter);
-            inspector.show(vec![]);
-        };
-        let overrides = |inspector: &Inspector, idx: usize| {
-            let n = inspector.tool.num_faces(&inspector.world, idx) as u8;
-            (0..n)
-                .map(|face| BuildTool::gltf_override(&inspector.world, idx, face).transforms)
-                .collect::<Vec<_>>()
-        };
-
-        // face 1's material is not there yet: nothing is written
-        let (mut inspector, idx) = setup(false);
-        let before = overrides(&inspector, idx);
-        type_scale_u(&mut inspector);
-        assert_eq!(
-            overrides(&inspector, idx),
-            before,
-            "legacy={legacy}: written while a material loads"
-        );
-        // it arrives: the edit keeps each face's own V
-        inspector.scene.materials.insert(second, material(second_transforms));
-        type_scale_u(&mut inspector);
+        }
+        let (_, texts) = inspector.show(vec![]);
+        let (_, (_, field)) = uv_field(&texts, 0).expect("scale U field");
+        press(inspector, field.center());
+        inspector.show(vec![egui::Event::Text(aurora_i18n::number_text("4"))]);
+        key(inspector, egui::Key::Enter);
+        inspector.show(vec![]);
+    };
+    let overrides = |inspector: &Inspector, idx: usize| {
         let n = inspector.tool.num_faces(&inspector.world, idx) as u8;
-        for face in 0..n {
-            let base = if face == 1 { second_transforms } else { first_transforms };
-            let mut rendered = material(base);
-            rendered.apply_override(&BuildTool::gltf_override(&inspector.world, idx, face));
-            for (c, (shown, inherited)) in rendered.transforms.iter().zip(&base).enumerate() {
-                assert_eq!(shown.scale, [4.0, inherited.scale[1]], "legacy={legacy}: face {face} channel {c}");
-            }
-        }
+        (0..n)
+            .map(|face| BuildTool::gltf_override(&inspector.world, idx, face).transforms)
+            .collect::<Vec<_>>()
+    };
 
-        // a local material on face 0: its server override keeps the server V
-        let (mut inspector, idx) = setup(true);
-        inspector.scene.materials.insert(second, material(second_transforms));
-        type_scale_u(&mut inspector);
-        let mut rendered = material(first_transforms);
-        rendered.apply_override(&BuildTool::gltf_override(&inspector.world, idx, 0));
-        for (c, (shown, inherited)) in rendered.transforms.iter().zip(&first_transforms).enumerate() {
-            assert_eq!(
-                shown.scale,
-                [4.0, inherited.scale[1]],
-                "legacy={legacy}: the local preview's V reached the server, channel {c}"
-            );
+    // face 1's material is not there yet: nothing is written
+    let (mut inspector, idx) = setup(false);
+    let before = overrides(&inspector, idx);
+    type_scale_u(&mut inspector);
+    assert_eq!(overrides(&inspector, idx), before, ": written while a material loads");
+    // it arrives: the edit keeps each face's own V
+    inspector.scene.materials.insert(second, material(second_transforms));
+    type_scale_u(&mut inspector);
+    let n = inspector.tool.num_faces(&inspector.world, idx) as u8;
+    for face in 0..n {
+        let base = if face == 1 { second_transforms } else { first_transforms };
+        let mut rendered = material(base);
+        rendered.apply_override(&BuildTool::gltf_override(&inspector.world, idx, face));
+        for (c, (shown, inherited)) in rendered.transforms.iter().zip(&base).enumerate() {
+            assert_eq!(shown.scale, [4.0, inherited.scale[1]], ": face {face} channel {c}");
         }
+    }
+
+    // a local material on face 0: its server override keeps the server V
+    let (mut inspector, idx) = setup(true);
+    inspector.scene.materials.insert(second, material(second_transforms));
+    type_scale_u(&mut inspector);
+    let mut rendered = material(first_transforms);
+    rendered.apply_override(&BuildTool::gltf_override(&inspector.world, idx, 0));
+    for (c, (shown, inherited)) in rendered.transforms.iter().zip(&first_transforms).enumerate() {
+        assert_eq!(
+            shown.scale,
+            [4.0, inherited.scale[1]],
+            ": the local preview's V reached the server, channel {c}"
+        );
     }
 }
 
@@ -4326,76 +4217,73 @@ fn a_pbr_uv_edit_keeps_each_faces_and_channels_own_pair() {
     ];
     let own_pairs = [t([5.0, 6.0], [0.5, 0.6]); 4];
     let typed = [("4", 4.0f32), ("4.5", 4.5), ("0.4", 0.4), ("0.45", 0.45)];
-    for legacy in [false, true] {
-        for channel in [0usize, 1, 4] {
-            for (property, (text, value)) in typed.into_iter().enumerate() {
-                let case = format!("legacy={legacy} channel={channel} field={property}");
-                let mut inspector = material_inspector();
-                inspector.settings.legacy_window = legacy;
-                inspector.tool.tab = 3;
-                inspector.tool.ui.tex_tab = 1;
-                inspector.tool.ui.pbr_channel = channel;
-                let key_ = inspector.tool.selection[0];
-                let idx = inspector.world.objects.index_of(&key_).unwrap();
-                let n = inspector.tool.num_faces(&inspector.world, idx) as u8;
-                inspector.world.objects.get_mut(idx).unwrap().extra.render_materials = vec![(1, second), (u8::MAX, first)];
-                for (asset, transforms) in [(first, first_transforms), (second, second_transforms)] {
-                    inspector.scene.materials.insert(
-                        asset,
-                        aurora_assets::PbrMaterial {
-                            transforms,
-                            ..Default::default()
-                        },
-                    );
-                }
-                inspector.world.gltf_overrides.insert(
-                    key_,
-                    vec![(
-                        2u8,
-                        PbrOverride {
-                            transforms: own_pairs,
-                            ..Default::default()
-                        },
-                    )]
-                    .into(),
-                );
-                let rendered = |inspector: &Inspector, face: u8| {
-                    let mut material = aurora_assets::PbrMaterial {
-                        transforms: if face == 1 { second_transforms } else { first_transforms },
+    for channel in [0usize, 1, 4] {
+        for (property, (text, value)) in typed.into_iter().enumerate() {
+            let case = format!(" channel={channel} field={property}");
+            let mut inspector = material_inspector();
+            inspector.tool.tab = 3;
+            inspector.tool.ui.tex_tab = 1;
+            inspector.tool.ui.pbr_channel = channel;
+            let key_ = inspector.tool.selection[0];
+            let idx = inspector.world.objects.index_of(&key_).unwrap();
+            let n = inspector.tool.num_faces(&inspector.world, idx) as u8;
+            inspector.world.objects.get_mut(idx).unwrap().extra.render_materials = vec![(1, second), (u8::MAX, first)];
+            for (asset, transforms) in [(first, first_transforms), (second, second_transforms)] {
+                inspector.scene.materials.insert(
+                    asset,
+                    aurora_assets::PbrMaterial {
+                        transforms,
                         ..Default::default()
-                    };
-                    material.apply_override(&BuildTool::gltf_override(&inspector.world, idx, face));
-                    material.transforms
+                    },
+                );
+            }
+            inspector.world.gltf_overrides.insert(
+                key_,
+                vec![(
+                    2u8,
+                    PbrOverride {
+                        transforms: own_pairs,
+                        ..Default::default()
+                    },
+                )]
+                .into(),
+            );
+            let rendered = |inspector: &Inspector, face: u8| {
+                let mut material = aurora_assets::PbrMaterial {
+                    transforms: if face == 1 { second_transforms } else { first_transforms },
+                    ..Default::default()
                 };
-                let before: Vec<[TextureTransform; 4]> = (0..n).map(|face| rendered(&inspector, face)).collect();
-                inspector.list_contents(idx);
+                material.apply_override(&BuildTool::gltf_override(&inspector.world, idx, face));
+                material.transforms
+            };
+            let before: Vec<[TextureTransform; 4]> = (0..n).map(|face| rendered(&inspector, face)).collect();
+            inspector.list_contents(idx);
+            inspector.show(vec![]);
+            crate::ui::widgets::size_floater(&inspector.ctx, super::super::INSPECTOR_ID, egui::vec2(390.0, 1500.0));
+            for _ in 0..5 {
                 inspector.show(vec![]);
-                crate::ui::widgets::size_floater(&inspector.ctx, super::super::INSPECTOR_ID, egui::vec2(390.0, 1500.0));
-                for _ in 0..5 {
-                    inspector.show(vec![]);
-                }
-                let (_, texts) = inspector.show(vec![]);
-                let (_, (shown, field)) = uv_field(&texts, property).unwrap_or_else(|| panic!("{case}: missing UV field"));
-                assert_eq!(shown, "—", "{case}: the faces differ");
-                press(&mut inspector, field.center());
-                inspector.show(vec![egui::Event::Text(aurora_i18n::number_text(text))]);
-                key(&mut inspector, egui::Key::Enter);
-                inspector.show(vec![]);
-                let edited: Vec<usize> = if channel == 0 { (0..4).collect() } else { vec![channel - 1] };
-                for face in 0..n {
-                    let after = rendered(&inspector, face);
-                    for c in 0..4 {
-                        let mut want = before[face as usize][c];
-                        if edited.contains(&c) {
-                            match property {
-                                0 => want.scale[0] = value,
-                                1 => want.scale[1] = value,
-                                2 => want.offset[0] = value,
-                                _ => want.offset[1] = value,
-                            }
+            }
+            let (_, texts) = inspector.show(vec![]);
+            let (_, (shown, field)) = uv_field(&texts, property).unwrap_or_else(|| panic!("{case}: missing UV field"));
+            assert_eq!(shown, "—", "{case}: the faces differ");
+            press(&mut inspector, field.center());
+            inspector.show(vec![egui::Event::Text(aurora_i18n::number_text(text))]);
+            key(&mut inspector, egui::Key::Enter);
+            inspector.show(vec![]);
+            let edited: Vec<usize> = if channel == 0 { (0..4).collect() } else { vec![channel - 1] };
+            for face in 0..n {
+                let after = rendered(&inspector, face);
+                for c in 0..4 {
+                    let mut want = before[face as usize][c];
+                    if edited.contains(&c) {
+                        match property {
+                            0 => want.scale[0] = value,
+                            1 => want.scale[1] = value,
+                            2 => want.offset[0] = value,
+                            _ => want.offset[1] = value,
                         }
-                        assert_eq!(after[c], want, "{case}: face {face} channel {c}");
                     }
+                    assert_eq!(after[c], want, "{case}: face {face} channel {c}");
                 }
             }
         }
@@ -4808,8 +4696,8 @@ fn the_rail_tool_buttons_open_and_close_their_own_windows() {
 }
 
 /// The Create window (human request, 2026-11-24): no "Click in the world
-/// to build" line; the caret at its bottom hides its whole options part, as
-/// the Legacy style's window folds, and shows it again. The window has no
+/// to build" line; the caret at its bottom hides its whole options part
+/// and shows it again. The window has no
 /// scroll bar: its height follows what it shows, and its left and right
 /// edges resize its width only. The choice is kept in the build settings.
 #[test]

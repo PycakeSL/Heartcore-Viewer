@@ -68,6 +68,7 @@ drops its changes to them.
 | Money tracker | the payment cards, the notices and the L$ at the balance stay |
 | Resource monitor | the detailed view of the Performance window (threads, memory, network, disk…); the frame rate, its graph and the target frame rate stay |
 | Windows outside the viewer | a window dragged or sent out of the viewer's into one of the system; a conversation still detaches into its own window inside |
+| The second style of each window | Firestorm's version of the windows Aurora had redrawn (bars, inventory, chat lines, notifications, profiles, groups, search, places, land, region, map, build, controls…) and the Preferences › Aurora page that chose; the other settings of that page moved to the pages they belong to |
 | "Windows stop at the screen edges" | windows slide partly off the left, right and bottom, as in Firestorm |
 | Film recording | the Director's recorder, its sound and the ffmpeg download |
 | Badge of the Aurora team | the list of its avatars; Linden Lab's mark stays, it tells real employees from the others |
@@ -102,5 +103,4 @@ Present today, and not needed by everyone. The human decides.
 | Interface editor | the toolbar can be arranged without it |
 | Destination guide, avatar welcome pack | Second Life web pages |
 | Developer toolbox | useful to debug Heartcore itself |
-| Two styles of the same window | many windows exist in Aurora's style and in Firestorm's; keeping one would halve that code |
 | Omnifilter, avatar cache tools | rarely opened |

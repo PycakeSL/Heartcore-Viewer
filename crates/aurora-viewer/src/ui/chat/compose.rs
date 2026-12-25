@@ -315,8 +315,7 @@ pub(super) fn show(
                                 st.recent_emojis.toggle_favorite(c);
                             }
                             if let Some(c) = picked.chosen {
-                                // at the caret, which follows it (chat.rs,
-                                // the Legacy style, does the same)
+                                // at the caret, which follows it (chat.rs does the same)
                                 crate::ui::emoji::recent::place(ui.ctx(), conv_input, &mut draft, c);
                                 close = !ui.input(|i| i.modifiers.shift);
                             }

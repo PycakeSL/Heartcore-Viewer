@@ -195,7 +195,7 @@ pub(super) fn show(
             }
             // windows of their own (`share`, `replace_links::show`)
             EditDialog::Share(..) | EditDialog::ReplaceLinks(..) => done = true,
-            EditDialog::Delete { ids, purge, from_places } => {
+            EditDialog::Delete { ids, purge } => {
                 ui.add_space(4.0);
                 ui.label(
                     RichText::new(if ids.len() == 1 {
@@ -239,7 +239,6 @@ pub(super) fn show(
                         aurora_i18n::tr!("common-delete")
                     },
                     &mut done,
-                    st.ui_id,
                 ) {
                     let silence = !*purge && st.delete_dont_ask;
                     match super::delete::plan(inv, ids, *purge, prefs, facts) {
@@ -247,13 +246,7 @@ pub(super) fn show(
                             if silence {
                                 actions.push(InvAction::StopConfirmingDelete);
                             }
-                            actions.push(InvAction::Delete(Box::new(super::DeleteRequest::with_origin(
-                                inv,
-                                st,
-                                ids,
-                                change,
-                                *from_places,
-                            ))));
+                            actions.push(InvAction::Delete(Box::new(super::DeleteRequest::new(inv, st, ids, change))));
                             done = true;
                         }
                         Err(reason) => st.message = reason,
@@ -280,7 +273,6 @@ pub(super) fn show(
                     st.pending.is_none(),
                     aurora_i18n::tr!("ui-inventory-dialogs-detach-and-delete"),
                     &mut done,
-                    st.ui_id,
                 ) {
                     super::delete::start_detach(inv, st, prefs, facts, actions, std::mem::take(ids));
                     done = true;
@@ -291,14 +283,8 @@ pub(super) fn show(
                     "ui-inventory-dialogs-all-items-in-trash-will-be-permanently-deleted"
                 ));
                 ui.label(aurora_i18n::tr!("inventory-purge-no-undo"));
-                if confirmation_buttons(
-                    ui,
-                    p,
-                    st.pending.is_none(),
-                    aurora_i18n::tr!("common-empty-trash"),
-                    &mut done,
-                    st.ui_id,
-                ) && let Some(f) = inv.folders.get(id)
+                if confirmation_buttons(ui, p, st.pending.is_none(), aurora_i18n::tr!("common-empty-trash"), &mut done)
+                    && let Some(f) = inv.folders.get(id)
                     && f.info.type_default == 14
                     && f.state == FetchState::Fetched
                 {
@@ -657,7 +643,7 @@ fn share_note(ui: &mut egui::Ui, icon: &str, color: egui::Color32, fill: Option<
     });
 }
 
-fn confirmation_buttons(ui: &mut egui::Ui, p: &Palette, enabled: bool, label: &str, done: &mut bool, window: Uuid) -> bool {
+fn confirmation_buttons(ui: &mut egui::Ui, p: &Palette, enabled: bool, label: &str, done: &mut bool) -> bool {
     ui.add_space(16.0);
     crate::ui::widgets::divider(ui, p);
     ui.add_space(6.0);
@@ -671,10 +657,6 @@ fn confirmation_buttons(ui: &mut egui::Ui, p: &Palette, enabled: bool, label: &s
                 let text = ui.painter().layout_no_wrap(label.to_owned(), font, p.ink).size().x;
                 let width = (text + 2.0 * ui.spacing().button_padding.x + 8.0).max(120.0);
                 let response = widgets::default_button_sized(ui, p, label, Vec2::new(width, 28.0));
-                if cfg!(test) || super::delete::demo_enabled() {
-                    ui.ctx()
-                        .data_mut(|data| data.insert_temp(egui::Id::unique(("inventory_delete_confirm", window)), response.rect.center()));
-                }
                 confirm = response.clicked();
             });
             if super::super::widgets::flat_button_sized(ui, p, aurora_i18n::tr!("common-cancel"), Vec2::new(96.0, 28.0)).clicked() {
@@ -2630,7 +2612,6 @@ mod tests {
             dialog: Some(EditDialog::Delete {
                 ids: vec![Uuid::from_u128(8100)],
                 purge: false,
-                from_places: false,
             }),
             delete_dont_ask: true,
             ..Default::default()
@@ -2680,7 +2661,6 @@ mod tests {
             dialog: Some(EditDialog::Delete {
                 ids: vec![Uuid::from_u128(8100), Uuid::from_u128(8109), Uuid::from_u128(8110)],
                 purge: false,
-                from_places: false,
             }),
             ..Default::default()
         };
@@ -2835,7 +2815,6 @@ mod tests {
                     EditDialog::Delete {
                         ids: vec![Uuid::from_u128(8100)],
                         purge: false,
-                        from_places: false,
                     }
                 }),
                 pending: Some(Uuid::from_u128(1)),
@@ -2897,7 +2876,6 @@ mod tests {
                     EditDialog::Delete {
                         ids: vec![Uuid::from_u128(8100), Uuid::from_u128(8109)],
                         purge: false,
-                        from_places: false,
                     }
                 }
             };
@@ -2962,64 +2940,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn delete_origin_preserves_unrelated_selection_only_from_places() {
-        let mut inv = Inventory::default();
-        crate::world::inventory::demo::seed(&mut inv, Uuid::from_u128(2));
-        let deleted = Uuid::from_u128(8100);
-        let selected = Uuid::from_u128(8109);
-
-        for from_places in [false, true] {
-            for confirm_delete in [false, true] {
-                let ctx = egui::Context::default();
-                let mut st = InventoryUi {
-                    selected: Some(selected),
-                    selection: HashSet::from([selected]),
-                    anchor: Some(selected),
-                    ..Default::default()
-                };
-                let prefs = InventoryPreferences {
-                    confirm_delete,
-                    ..Default::default()
-                };
-                let facts = Facts::default();
-                let mut actions = Vec::new();
-
-                if from_places {
-                    super::super::delete::confirm_or_run_from_places(&inv, &mut st, &prefs, &facts, &mut actions, vec![deleted]);
-                } else {
-                    super::super::delete::confirm_or_run(&inv, &mut st, &prefs, &facts, &mut actions, vec![deleted]);
-                }
-
-                if confirm_delete {
-                    assert!(actions.is_empty());
-                    assert!(
-                        matches!(&st.dialog, Some(EditDialog::Delete { ids, purge: false, from_places: origin })
-                        if ids == &[deleted] && *origin == from_places)
-                    );
-
-                    for _ in 0..3 {
-                        assert!(confirmation_pass(&ctx, &inv, &mut st, Vec::new()).is_empty());
-                    }
-
-                    actions.extend(confirmation_pass(&ctx, &inv, &mut st, vec![key(egui::Key::Enter)]));
-                    actions.extend(confirmation_pass(&ctx, &inv, &mut st, Vec::new()));
-                }
-
-                assert!(st.dialog.is_none());
-
-                let [InvAction::Delete(deletion)] = actions.as_slice() else {
-                    panic!("expected exactly one deletion");
-                };
-
-                st.begin_delete(Uuid::from_u128(90), deletion.selection.clone());
-                assert_eq!(st.pending_delete.is_some(), !from_places);
-                assert_eq!(st.selected, Some(selected));
-                assert_eq!(st.selection, HashSet::from([selected]));
-            }
-        }
-    }
-
     /// Tab reaches the buttons (`LLPanel::handleKeyHere`: a focused button
     /// clicks itself on Return). Focus starts on Delete, then Cancel, then
     /// the ignore choice when offered. Purge has no ignore choice.
@@ -3047,7 +2967,6 @@ mod tests {
                 dialog: Some(EditDialog::Delete {
                     ids: vec![Uuid::from_u128(8100)],
                     purge,
-                    from_places: false,
                 }),
                 ..Default::default()
             };
@@ -3078,7 +2997,6 @@ mod tests {
             dialog: Some(EditDialog::Delete {
                 ids: vec![Uuid::from_u128(8100)],
                 purge: false,
-                from_places: false,
             }),
             ..Default::default()
         };

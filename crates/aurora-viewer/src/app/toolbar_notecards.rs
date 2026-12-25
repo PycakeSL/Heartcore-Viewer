@@ -96,7 +96,6 @@ impl App {
                 &mut self.world.inventory,
                 self.settings.toolbar.as_ref().unwrap_or(&default),
                 layout,
-                !self.settings.classic_bars,
             );
             if let Some(command) = command {
                 self.send(command);
@@ -143,11 +142,7 @@ impl App {
         profile::apply(loaded, &mut self.settings);
         let default = ToolbarSettings::default();
         let layout = self.dock_layout.of(&self.skin.layout, self.settings.chat_bar.hides());
-        let baseline = profile::snapshot(
-            self.settings.toolbar.as_ref().unwrap_or(&default),
-            layout,
-            !self.settings.classic_bars,
-        );
+        let baseline = profile::snapshot(self.settings.toolbar.as_ref().unwrap_or(&default), layout);
         self.settings.toolbar_selection = Some(Selection {
             source: Source::Personal {
                 item,
@@ -213,15 +208,9 @@ impl App {
         if self.frame_count == 300 {
             crate::world::inventory::demo::seed(&mut self.world.inventory, self.world.agent_id);
             self.world.inventory.owner = self.world.agent_id;
-            let preset = if mode == "notecard-roundtrip-legacy" {
-                Preset::Legacy
-            } else {
-                Preset::OldSchool
-            };
-            preset.apply(&mut self.settings, &self.skin.layout);
+            Preset::OldSchool.apply(&mut self.settings, &self.skin.layout);
             self.toolbar_ui.open = true;
-            let interface =
-                |preset: Preset, layout: &ui::skin::Layout| profile::write(&preset.layout(layout), layout, preset != Preset::Legacy);
+            let interface = |preset: Preset, layout: &ui::skin::Layout| profile::write(&preset.layout(layout), layout);
             let Ok(text) = interface(Preset::Photographer, &self.skin.layout) else {
                 return;
             };
@@ -240,8 +229,8 @@ impl App {
                 && let Some(folder) = ui::toolbar::notecards::demo_folder(&mut self.world.inventory, self.world.agent_id)
             {
                 self.demo_interface_notecard(90_011, folder, aurora_i18n::tr!("toolbar-notecard-demo-valid"), &text);
-                if let Ok(text) = interface(Preset::Legacy, &self.skin.layout) {
-                    self.demo_interface_notecard(90_012, folder, Preset::Legacy.label(), &text);
+                if let Ok(text) = interface(Preset::Light, &self.skin.layout) {
+                    self.demo_interface_notecard(90_012, folder, Preset::Light.label(), &text);
                 }
                 self.demo_interface_notecard(90_013, folder, aurora_i18n::tr!("toolbar-notecard-demo-invalid"), "{}");
             }
@@ -270,7 +259,7 @@ impl App {
                 if let Some(toolbar) = self.settings.toolbar.as_ref() {
                     // the layout the editor's own Save and its unsaved mark read
                     let layout = self.dock_layout.of(&self.skin.layout, self.settings.chat_bar.hides());
-                    self.toolbar_ui.notecards.demo_save(toolbar, layout, !self.settings.classic_bars);
+                    self.toolbar_ui.notecards.demo_save(toolbar, layout);
                 }
             }
         }
@@ -293,17 +282,15 @@ impl App {
             && let Some(toolbar) = self.settings.toolbar.as_ref()
         {
             let layout = self.dock_layout.of(&self.skin.layout, self.settings.chat_bar.hides());
-            self.toolbar_ui.notecards.demo_save(toolbar, layout, !self.settings.classic_bars);
+            self.toolbar_ui.notecards.demo_save(toolbar, layout);
         }
         if self.frame_count == 360 && mode == "notecard-library-load" && self.toolbar_ui.notecards.demo_saved_item().is_some() {
-            self.settings.classic_bars = true;
             self.settings.toolbar = Some(Preset::Photographer.layout(&self.skin.layout));
         }
         if self.frame_count == 360
             && mode.starts_with("notecard-roundtrip")
             && let Some(item) = self.toolbar_ui.notecards.demo_saved_item()
         {
-            self.settings.classic_bars = !self.settings.classic_bars;
             self.settings.toolbar = Some(Preset::Photographer.layout(&self.skin.layout));
             self.toolbar_ui.interface_clicked(&item.to_string());
         }

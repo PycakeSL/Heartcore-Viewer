@@ -28,9 +28,9 @@
 //! (FSPanelSearchWeb).
 //!
 //! The window only reads the world: what it asks for comes back as
-//! [`SearchAction`]s. State and rules: `world/search.rs`. This is the
-//! Legacy look (Preferences › Aurora); Aurora's own, one field and the
-//! details beside rich rows, is `search/aurora.rs`, on the same lists.
+//! [`SearchAction`]s. State and rules: `world/search.rs`. The window
+//! itself, one field and the details beside rich rows, is
+//! `search/aurora.rs`.
 
 mod aurora;
 mod aurora_details;
@@ -43,10 +43,8 @@ use super::web_view::WebView;
 use super::widgets::{self, ActionKind, Floater};
 use crate::settings::ClockZone;
 use crate::theme::Palette;
-use crate::world::search::{Key, List, RatingBoxes, Request, Row, RowIcon, SearchSettings, Status, Tab, Value};
-use aurora_net::search::{
-    AgentAccess, EventsMode, LandFilter, LandKind, LandSort, PLACE_CATEGORY_ANY, SIM_ACCESS_ADULT, SIM_ACCESS_MATURE,
-};
+use crate::world::search::{Key, Request, SearchSettings, Status, Tab, Value};
+use aurora_net::search::{LandSort, PLACE_CATEGORY_ANY};
 use egui::{Rect, RichText, Sense, Vec2};
 use glam::DVec3;
 use std::collections::{HashMap, HashSet};
@@ -71,12 +69,6 @@ pub(crate) fn default_rect(work: Rect) -> Rect {
     Rect::from_min_size((work.center() - size * 0.5).round(), size)
 }
 
-/// The group pane of the details in a window of its own (the group profile
-/// window): `standalone` leaves out the button that opens that window.
-pub(crate) fn group_details(ui: &mut egui::Ui, c: &mut Ctx, id: Uuid, name: &str, standalone: bool, actions: &mut Vec<SearchAction>) {
-    details::group(ui, c, id, name, standalone, actions);
-}
-
 /// What the window asks the app to do.
 #[derive(Clone)]
 pub enum SearchAction {
@@ -86,8 +78,6 @@ pub enum SearchAction {
     Page(Tab, bool),
     /// A row was clicked (onSelectItem).
     Select(Tab, Key),
-    /// A column header was clicked.
-    Sort(Tab, usize),
     PlacesSort(crate::world::search::web_places::Sort),
     WebPlaceTeleport(Key),
     WebPlaceMap(Key),
@@ -152,7 +142,6 @@ pub struct SearchUi {
     land_sort: LandSort,
     land_ascending: bool,
     land_price: String,
-    land_area: String,
     /// "events_search_mode": by date instead of current and upcoming.
     events_by_day: bool,
     /// mDay: days from today.
@@ -189,7 +178,6 @@ impl Default for SearchUi {
             // empty, which sends the same 0); an empty field would read as
             // "no limit"
             land_price: "0".into(),
-            land_area: String::new(),
             events_by_day: false,
             events_day: 0,
             focus: true,
@@ -348,35 +336,6 @@ fn event_categories() -> [(u32, &'static str); 13] {
     ]
 }
 
-/// Titles of a tab's columns after the name, with their widths.
-fn columns(tab: Tab) -> Vec<(&'static str, f32)> {
-    match tab {
-        Tab::Groups => vec![(aurora_i18n::tr!("search-col-members"), 74.0)],
-        Tab::Places => vec![(aurora_i18n::tr!("search-col-traffic"), 70.0)],
-        Tab::Land => vec![
-            (aurora_i18n::tr!("common-type"), 96.0),
-            (aurora_i18n::tr!("search-col-price"), 64.0),
-            (aurora_i18n::tr!("search-col-area"), 68.0),
-            (aurora_i18n::tr!("search-col-per-meter"), 58.0),
-        ],
-        Tab::Events => vec![(aurora_i18n::tr!("search-col-time"), 118.0)],
-        Tab::Classifieds => vec![(aurora_i18n::tr!("search-col-price"), 70.0)],
-        Tab::People | Tab::Web => Vec::new(),
-    }
-}
-
-/// The text of a cell and whether it is a figure (written against the right
-/// edge of its column); an event's date in `zone`.
-fn cell_text(v: &Value, zone: ClockZone) -> (String, bool) {
-    match v {
-        Value::None => (String::new(), false),
-        Value::Int(i) => (i.to_string(), true),
-        Value::Real(r) => (aurora_i18n::number_text(&format!("{r:.1}")), true),
-        Value::Text(t) => (t.clone(), false),
-        Value::Dated { text, unix } => (event_date_text(text, i64::from(*unix), zone), false),
-    }
-}
-
 /// Prefer EventInfoReply's precise start. The directory row can still supply
 /// it while details load, or when a grid omits DateUTC from its reply.
 fn event_start(exact: u32, listed: Option<&Value>) -> Option<i64> {
@@ -465,17 +424,6 @@ fn zoned_date_text(unix: i64, offset: i64, zone: &str) -> String {
     format!("{month:02}/{day:02} {hour:02}:{minute:02} {zone}")
 }
 
-/// "> 100 found" when a next page exists, else the number of rows.
-fn count_text(list: &List) -> String {
-    if let Some(total) = list.web_total {
-        aurora_i18n::tr!("search-found", count = total as i64)
-    } else if list.has_next {
-        aurora_i18n::tr!("search-found-more", count = list.rows.len() as i64)
-    } else {
-        aurora_i18n::tr!("search-found", count = list.rows.len() as i64)
-    }
-}
-
 /// The comment of an empty list (LLScrollListCtrl::setCommentText).
 fn status_text(status: &Status) -> String {
     match status {
@@ -490,96 +438,6 @@ fn status_text(status: &Status) -> String {
         Status::NoQuery => aurora_i18n::tr!("search-no-query").to_owned(),
         Status::NoContent => aurora_i18n::tr!("search-no-content").to_owned(),
     }
-}
-
-fn row_icon(icon: RowIcon) -> &'static str {
-    match icon {
-        RowIcon::Person => "user-filled",
-        RowIcon::Group => "users-group",
-        RowIcon::Place => "map-pin-filled",
-        RowIcon::ForSale => "tag-filled",
-        RowIcon::Auction => "gavel",
-        RowIcon::Classified => "article-filled",
-        RowIcon::EventGeneral | RowIcon::EventModerate | RowIcon::EventAdult => "calendar-event-filled",
-    }
-}
-
-/// A rating box: check box and the letter badge of the rating, in reading
-/// order whichever way the row is laid out. A rating the account may not see
-/// stays unticked and says why.
-fn rating_box(ui: &mut egui::Ui, p: &Palette, on: &mut bool, rating: &str, allowed: bool) -> bool {
-    let rtl = ui.layout().prefer_right_to_left();
-    let mut shown = *on && allowed;
-    let mut check = |ui: &mut egui::Ui| {
-        let resp = ui
-            .add_enabled_ui(allowed, |ui| {
-                // a box without a label is as wide as a row is high, its mark
-                // at the left: here only as wide as the mark, so that the
-                // badge stands against the box it belongs to
-                ui.spacing_mut().interact_size.y = ui.spacing().icon_width;
-                widgets::checkbox(ui, p, &mut shown, "")
-            })
-            .inner;
-        let changed = resp.changed();
-        let _ = resp.on_disabled_hover_text(aurora_i18n::tr!("search-rating-not-allowed"));
-        changed
-    };
-    // box and badge close together, the pairs apart
-    let spacing = std::mem::replace(&mut ui.spacing_mut().item_spacing.x, 5.0);
-    let changed = if rtl {
-        ui.add_space(6.0);
-        widgets::maturity_badge(ui, p, rating, 16.0);
-        check(ui)
-    } else {
-        let changed = check(ui);
-        widgets::maturity_badge(ui, p, rating, 16.0);
-        ui.add_space(6.0);
-        changed
-    };
-    ui.spacing_mut().item_spacing.x = spacing;
-    if changed {
-        *on = shown;
-    }
-    changed
-}
-
-/// The G / M / A boxes of a tab, read from left to right also in a row laid
-/// out from the right; true when one changed.
-fn rating_boxes(ui: &mut egui::Ui, p: &Palette, boxes: &mut RatingBoxes, access: AgentAccess) -> bool {
-    let mut items = [
-        (&mut boxes.pg, aurora_i18n::tr!("common-general"), true),
-        (&mut boxes.mature, aurora_i18n::tr!("common-moderate"), access.can_access_mature()),
-        (&mut boxes.adult, aurora_i18n::tr!("common-adult"), access.can_access_adult()),
-    ];
-    if ui.layout().prefer_right_to_left() {
-        items.reverse();
-    }
-    let mut changed = false;
-    for (on, rating, allowed) in items {
-        changed |= rating_box(ui, p, on, rating, allowed);
-    }
-    changed
-}
-
-/// A form row whose search field takes the room its other controls leave:
-/// `controls` lays them out from the right edge, the search button first.
-fn field_row(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    text: &mut String,
-    hint: &str,
-    focus: &mut bool,
-    controls: impl FnOnce(&mut egui::Ui) -> bool,
-) -> bool {
-    let mut find = false;
-    ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            find |= controls(ui);
-            let width = ui.available_width();
-            find |= query_field(ui, p, text, hint, width, focus);
-        });
-    });
-    find
 }
 
 /// A drop-down list of (value, label); true when the choice changed.
@@ -598,35 +456,6 @@ fn combo<T: Copy + PartialEq>(ui: &mut egui::Ui, id: &str, value: &mut T, items:
             }
         });
     changed
-}
-
-/// The search field of a tab, exactly `width` wide with its frame (a width
-/// asked to the field itself would not count its margins, and a row wider
-/// than the window makes it grow); true on Enter.
-fn query_field(ui: &mut egui::Ui, p: &Palette, text: &mut String, hint: &str, width: f32, focus: &mut bool) -> bool {
-    let size = Vec2::new(width.max(80.0), ui.spacing().interact_size.y);
-    let resp = widgets::search_text_edit(ui, p, text, |edit| {
-        edit.hint_text(hint)
-            .align(egui::Align2::LEFT_CENTER)
-            .desired_width(size.x)
-            .min_size(size)
-    });
-    if std::mem::take(focus) {
-        resp.request_focus();
-    }
-    resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
-}
-
-fn find_button(ui: &mut egui::Ui, p: &Palette) -> bool {
-    widgets::action_button(
-        ui,
-        p,
-        "search-filled",
-        aurora_i18n::tr!("search-find"),
-        ActionKind::Primary,
-        Vec2::new(0.0, 24.0),
-    )
-    .clicked()
 }
 
 /// Seconds since the Unix epoch.
@@ -676,52 +505,6 @@ impl SearchUi {
         }
     }
 
-    /// The request of the tab's form (the fields `find()` reads).
-    pub fn request(&self, tab: Tab, settings: &SearchSettings) -> Option<Request> {
-        let text = |t: Tab| t.list_index().and_then(|i| self.texts.get(i)).cloned().unwrap_or_default();
-        Some(match tab {
-            Tab::People => Request::People { text: text(tab) },
-            Tab::Groups => Request::Groups {
-                text: text(tab),
-                maturity: settings.group_maturity,
-            },
-            Tab::Places => Request::Places {
-                text: text(tab),
-                ratings: settings.places.ratings(),
-                category: self.places_category,
-            },
-            Tab::Land => Request::Land {
-                ratings: settings.land.ratings(),
-                filter: LandFilter {
-                    kind: LandKind::from_setting(settings.land_type),
-                    sort: self.land_sort,
-                    ascending: self.land_ascending,
-                    limit_price: settings.land_limit_price,
-                    limit_area: settings.land_limit_area,
-                    // childGetValue(...).asInteger(): 0 for an empty field
-                    price: self.land_price.trim().parse().unwrap_or(0),
-                    area: self.land_area.trim().parse().unwrap_or(0),
-                },
-            },
-            Tab::Events => Request::Events {
-                text: text(tab),
-                ratings: settings.events.ratings(),
-                mode: if self.events_by_day {
-                    EventsMode::Day(self.events_day)
-                } else {
-                    EventsMode::Current
-                },
-                category: self.events_category,
-            },
-            Tab::Classifieds => Request::Classifieds {
-                text: text(tab),
-                ratings: settings.classifieds.ratings(),
-                category: self.classifieds_category,
-            },
-            Tab::Web => return None,
-        })
-    }
-
     #[allow(clippy::too_many_arguments)]
     pub fn show(
         &mut self,
@@ -730,7 +513,6 @@ impl SearchUi {
         pics: &HashMap<Uuid, egui::TextureHandle>,
         settings: &mut SearchSettings,
         web: &WebEnv,
-        classic: bool,
         open: &mut bool,
     ) -> Vec<SearchAction> {
         let mut actions = Vec::new();
@@ -754,245 +536,9 @@ impl SearchUi {
         let mut floater = Floater::new(WINDOW, aurora_i18n::tr!("search-title"), default.min, default.size());
         floater.min_size = MIN_SIZE;
         floater.show(ctx, p, open, |ui| {
-            if !classic {
-                self.aurora_body(ui, c, pics, settings, web, &mut actions);
-                return;
-            }
-            // "ls_tabs" of floater_fs_search.xml, in its order (Tab::ALL)
-            let labels = [
-                (aurora_i18n::tr!("search-tab-web"), true),
-                (aurora_i18n::tr!("common-people"), true),
-                (aurora_i18n::tr!("common-groups"), true),
-                (aurora_i18n::tr!("common-places"), true),
-                (aurora_i18n::tr!("search-tab-land"), true),
-                (aurora_i18n::tr!("search-tab-events"), true),
-                (aurora_i18n::tr!("search-tab-classifieds"), true),
-            ];
-            if widgets::tabs(ui, p, &mut self.tab, &labels) {
-                self.focus = true;
-                settings.last_tab = self.tab as u8;
-                actions.push(SearchAction::SettingsChanged);
-            }
-            ui.add_space(6.0);
-            let tab = self.tab();
-            if tab == Tab::Web {
-                self.web_tab(ui, p, web);
-                return;
-            }
-            if self.form(ui, c, tab, settings, &mut actions)
-                && let Some(request) = self.request(tab, settings)
-            {
-                actions.push(SearchAction::Find(request));
-            }
-            ui.add_space(6.0);
-            let Some(list) = c.world.search.list(tab) else {
-                return;
-            };
-            // list on the left, details on the right; land has more columns
-            let body = Rect::from_min_max(ui.cursor().min, ui.max_rect().max);
-            ui.allocate_rect(body, Sense::hover());
-            let fraction = if tab == Tab::Land { 0.56 } else { 0.42 };
-            let left_w = (body.width() * fraction).clamp(260.0, (body.width() - 300.0).max(260.0));
-            let left = Rect::from_min_max(body.min, egui::pos2(body.left() + left_w, body.bottom()));
-            let right = Rect::from_min_max(egui::pos2(left.right() + 10.0, body.top()), body.max);
-            let mut list_ui = ui.new_child(
-                egui::UiBuilder::new()
-                    .id_salt(("search-list", self.tab))
-                    .max_rect(left)
-                    .layout(egui::Layout::top_down(egui::Align::Min)),
-            );
-            results(&mut list_ui, c, list, &mut actions);
-            let mut detail_ui = ui.new_child(
-                egui::UiBuilder::new()
-                    .id_salt(("search-details", self.tab))
-                    .max_rect(right)
-                    .layout(egui::Layout::top_down(egui::Align::Min)),
-            );
-            details::show(&mut detail_ui, c, pics, &mut self.wanted_pics, list, &mut actions);
+            self.aurora_body(ui, c, pics, settings, web, &mut actions);
         });
         actions
-    }
-
-    /// The form of a directory tab. Returns true when a search is asked
-    /// (the button, Enter in a field, or a filter changed: "CommitSearch").
-    fn form(&mut self, ui: &mut egui::Ui, c: &mut Ctx, tab: Tab, settings: &mut SearchSettings, actions: &mut Vec<SearchAction>) -> bool {
-        let p = c.p;
-        let access = c.world.agent_access();
-        let mut find = false;
-        let mut saved = false;
-        let hint = aurora_i18n::tr!("common-search");
-        // the web tab has no form
-        let Some(i) = tab.list_index() else {
-            return false;
-        };
-        match tab {
-            Tab::People => {
-                find |= field_row(ui, p, &mut self.texts[i], hint, &mut self.focus, |ui| find_button(ui, p));
-            }
-            Tab::Groups => {
-                let maturity = &mut settings.group_maturity;
-                find |= field_row(ui, p, &mut self.texts[i], hint, &mut self.focus, |ui| {
-                    let mut go = find_button(ui, p);
-                    // "groups_filter" of panel_fs_search_legacy_groups.xml
-                    let levels = [
-                        (aurora_net::search::SIM_ACCESS_PG, aurora_i18n::tr!("common-general")),
-                        (SIM_ACCESS_MATURE, aurora_i18n::tr!("search-maturity-gm")),
-                        (SIM_ACCESS_ADULT, aurora_i18n::tr!("search-maturity-gma")),
-                    ];
-                    if combo(ui, "search-group-maturity", maturity, &levels, 190.0) {
-                        saved = true;
-                        go = true;
-                    }
-                    go
-                });
-            }
-            Tab::Places => {
-                let web = c.world.search.web_places_enabled();
-                let categories = place_categories();
-                let (category, boxes) = (&mut self.places_category, &mut settings.places);
-                find |= field_row(ui, p, &mut self.texts[i], hint, &mut self.focus, |ui| {
-                    let mut go = find_button(ui, p);
-                    if rating_boxes(ui, p, boxes, access) {
-                        saved = true;
-                        go = true;
-                    }
-                    go | combo(ui, "search-place-category", category, &categories, 170.0)
-                });
-                if web {
-                    ui.horizontal_wrapped(|ui| {
-                        web_sort_combo(ui, "classic-places-sort", &c.world.search, actions);
-                    });
-                }
-            }
-            Tab::Classifieds => {
-                let cats = c.world.classified_categories();
-                let mut items = vec![(0, aurora_i18n::tr!("search-all-categories"))];
-                items.extend(cats.iter().map(|(id, name)| (*id, name.as_str())));
-                let (category, boxes) = (&mut self.classifieds_category, &mut settings.classifieds);
-                find |= field_row(ui, p, &mut self.texts[i], hint, &mut self.focus, |ui| {
-                    let mut go = find_button(ui, p);
-                    if rating_boxes(ui, p, boxes, access) {
-                        saved = true;
-                        go = true;
-                    }
-                    go | combo(ui, "search-classified-category", category, &items, 170.0)
-                });
-            }
-            Tab::Land => {
-                ui.horizontal(|ui| {
-                    let kinds = [
-                        (LandKind::All, aurora_i18n::tr!("search-all-categories")),
-                        (LandKind::Auction, aurora_i18n::tr!("search-land-auction")),
-                        (LandKind::Mainland, aurora_i18n::tr!("search-land-mainland")),
-                        (LandKind::Estate, aurora_i18n::tr!("search-land-estate")),
-                    ];
-                    // "land_category", kept in FindLandType
-                    let mut kind = LandKind::from_setting(settings.land_type);
-                    if combo(ui, "search-land-kind", &mut kind, &kinds, 170.0) {
-                        settings.land_type = kind.setting();
-                        saved = true;
-                        find = true;
-                    }
-                    let mut limit = |ui: &mut egui::Ui, on: &mut bool, label: &str, text: &mut String| {
-                        let mut go = false;
-                        if widgets::checkbox(ui, p, on, label).changed() {
-                            saved = true;
-                            go = true;
-                        }
-                        let field = crate::ui::widgets::restricted_text_field(ui, *on, text, widgets::TextPolicy::Digits, |b, _| {
-                            egui::TextEdit::singleline(b).desired_width(54.0).char_limit(9)
-                        });
-                        go |= field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                        go
-                    };
-                    find |= limit(
-                        ui,
-                        &mut settings.land_limit_price,
-                        aurora_i18n::tr!("search-land-max-price"),
-                        &mut self.land_price,
-                    );
-                    find |= limit(
-                        ui,
-                        &mut settings.land_limit_area,
-                        aurora_i18n::tr!("search-land-min-area"),
-                        &mut self.land_area,
-                    );
-                });
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(aurora_i18n::tr!("search-land-sort")).size(12.0).color(p.muted));
-                    let sorts = [
-                        (LandSort::Name, aurora_i18n::tr!("common-name")),
-                        (LandSort::Price, aurora_i18n::tr!("search-col-price")),
-                        (LandSort::PerMeter, aurora_i18n::tr!("search-land-sort-per-meter")),
-                        (LandSort::Area, aurora_i18n::tr!("search-col-area")),
-                    ];
-                    find |= combo(ui, "search-land-sort", &mut self.land_sort, &sorts, 130.0);
-                    find |= widgets::checkbox(ui, p, &mut self.land_ascending, aurora_i18n::tr!("search-land-ascending")).changed();
-                    ui.add_space(8.0);
-                    if rating_boxes(ui, p, &mut settings.land, access) {
-                        saved = true;
-                        find = true;
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        find |= find_button(ui, p);
-                    });
-                });
-            }
-            Tab::Events => {
-                ui.horizontal(|ui| {
-                    // "events_search_mode": the day buttons only work by date
-                    let mut by_day = self.events_by_day;
-                    widgets::radio_value(ui, p, &mut by_day, false, aurora_i18n::tr!("search-events-current"));
-                    widgets::radio_value(ui, p, &mut by_day, true, aurora_i18n::tr!("search-events-by-date"));
-                    self.events_by_day = by_day;
-                    ui.add_space(6.0);
-                    let step = |ui: &mut egui::Ui, icon: &str, tip: &str| widgets::icon_button(ui, p, icon, tip, by_day);
-                    if step(ui, "caret-left-filled", aurora_i18n::tr!("search-events-previous-day")) {
-                        self.events_day -= 1;
-                        find = true;
-                    }
-                    // setDay: "month/day" in Pacific time
-                    let (month, day, _) = directory_day(unix_now(), self.events_day);
-                    let date = aurora_i18n::tr!("search-events-date", month = month as i64, day = day);
-                    ui.add_sized(
-                        [44.0, 20.0],
-                        egui::Label::new(RichText::new(date).size(12.5).color(if by_day { p.ink } else { p.muted_dim })),
-                    );
-                    if step(ui, "caret-right-filled", aurora_i18n::tr!("search-events-next-day")) {
-                        self.events_day += 1;
-                        find = true;
-                    }
-                    if ui
-                        .add_enabled(
-                            by_day,
-                            egui::Button::new(RichText::new(aurora_i18n::tr!("search-events-today")).size(12.0)),
-                        )
-                        .clicked()
-                    {
-                        self.events_day = 0;
-                        find = true;
-                    }
-                });
-                let (category, boxes) = (&mut self.events_category, &mut settings.events);
-                find |= field_row(ui, p, &mut self.texts[i], hint, &mut self.focus, |ui| {
-                    let mut go = find_button(ui, p);
-                    if rating_boxes(ui, p, boxes, access) {
-                        saved = true;
-                        go = true;
-                    }
-                    go | combo(ui, "search-event-category", category, &event_categories(), 170.0)
-                });
-            }
-            Tab::Web => {}
-        }
-        if saved {
-            actions.push(SearchAction::SettingsChanged);
-        }
-        // SearchWordBanned, said once under the form
-        if tab == Tab::Classifieds && c.world.search.banned_notice {
-            ui.label(RichText::new(aurora_i18n::tr!("search-banned")).size(11.5).color(p.warn));
-        }
-        find
     }
 
     /// The web tab: back, forward, reload, home, the address and the page.
@@ -1077,261 +623,14 @@ impl SearchUi {
     }
 }
 
-/// The result list: sortable headers, rows, then the count and the page
-/// buttons.
-fn results(ui: &mut egui::Ui, c: &mut Ctx, list: &List, actions: &mut Vec<SearchAction>) {
-    let p = c.p;
-    let tab = list.tab;
-    let cols = columns(tab);
-    let fixed: f32 = cols.iter().map(|c| c.1).sum();
-    let radius = ui.visuals().window_corner_radius;
-    // cells of a row: the name takes what the other columns leave
-    let cells = |row: Rect| -> Vec<Rect> {
-        let name_w = (row.width() - fixed).max(80.0);
-        let mut x = row.left();
-        std::iter::once(name_w)
-            .chain(cols.iter().map(|c| c.1))
-            .map(|w| {
-                let r = Rect::from_min_max(egui::pos2(x, row.top()), egui::pos2(x + w, row.bottom()));
-                x += w;
-                r
-            })
-            .collect()
-    };
-    let font = egui::FontId::proportional(12.0);
-    if list.web_fallback {
-        ui.label(
-            RichText::new(aurora_i18n::tr!("search-places-traffic-fallback"))
-                .size(12.0)
-                .color(p.muted),
-        );
-    }
-    // header
-    // the columns over those of the rows, left of the list's scroll bar
-    let rows_list = ui.scope_id().with(("search-rows", tab.index()));
-    let columns = widgets::header_width(ui, rows_list);
-    let (head, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 22.0), Sense::hover());
-    ui.painter().rect_filled(head, radius, p.field);
-    let head = head.with_max_x(head.left() + columns);
-    let titles: Vec<&str> = std::iter::once(aurora_i18n::tr!("common-name"))
-        .chain(cols.iter().map(|c| c.0))
-        .collect();
-    for (index, (cell, title)) in cells(head).into_iter().zip(&titles).enumerate() {
-        let resp = ui.interact(cell, ui.scope_id().with(("search-header", index)), Sense::click());
-        let sorted = list.sort.filter(|s| s.0 == index);
-        let color = if sorted.is_some() || resp.hovered() { p.ink } else { p.muted };
-        let left = egui::pos2(cell.left() + if index == 0 { 26.0 } else { 6.0 }, cell.center().y);
-        widgets::paint_elided(ui, title, left, cell.right() - left.x - 14.0, font.clone(), color);
-        if let Some((_, descending)) = sorted {
-            let arrow = if descending { "caret-down-filled" } else { "caret-up-filled" };
-            if let Some(t) = super::icons::global(arrow) {
-                // where the radar puts the arrow of its name column
-                let at = Rect::from_center_size(egui::pos2(cell.right() - 10.0, cell.center().y), Vec2::splat(8.0));
-                let uv = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
-                ui.painter().image(t.id(), at, uv, p.violet_light);
-            }
-        }
-        if resp.on_hover_text(*title).clicked() {
-            actions.push(SearchAction::Sort(tab, index));
-        }
-    }
-    // footer first, so that the rows take what is left
-    let footer_h = 30.0;
-    let rows_h = (ui.available_height() - footer_h).max(60.0);
-    let rows = list.sorted();
-    let out = crate::ui::scroll_area::ScrollArea::vertical()
-        .id_salt(("search-rows", tab.index()))
-        .auto_shrink([false, false])
-        .max_height(rows_h)
-        .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 1.0;
-            if rows.is_empty() {
-                ui.add_space(10.0);
-                ui.horizontal_wrapped(|ui| {
-                    ui.add_space(6.0);
-                    ui.label(RichText::new(status_text(&list.status)).size(12.0).color(p.muted));
-                });
-                return;
-            }
-            for row in &rows {
-                let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 22.0), Sense::click());
-                widgets::reveal_search_selection(ui, &resp, list.selected == Some(row.key));
-                if !ui.is_rect_visible(rect) {
-                    continue;
-                }
-                let selected = list.selected == Some(row.key);
-                if selected {
-                    ui.painter().rect_filled(rect, radius, p.violet.gamma_multiply(0.30));
-                } else if resp.hovered() {
-                    ui.painter().rect_filled(rect, radius, p.raised.gamma_multiply(0.6));
-                }
-                let cut = paint_row(ui, p, row, &cells(rect), &font);
-                let resp = if cut { resp.on_hover_text(&row.name) } else { resp };
-                if resp.clicked() && !selected {
-                    actions.push(SearchAction::Select(tab, row.key));
-                }
-                if let (Tab::People, Key::Id(id)) = (tab, row.key) {
-                    // LLAvatarActions::showProfile on a double click;
-                    // gFSAvatarSearchMenu on a right click
-                    // (FSFloaterSearch has no `@shownames` test: its results
-                    // name their residents, `NameScope::Roster`)
-                    if resp.double_clicked() {
-                        super::context::request(ui.ctx(), super::context::CtxAction::RosterProfile(id));
-                    }
-                    super::menu::context_menu(&resp, p, |ui| {
-                        super::context::avatar_roster_menu(ui, p, c.world, id, super::context::AvatarList::Search)
-                    });
-                }
-            }
-        });
-    widgets::remember_scroll_bar(ui, rows_list, &out);
-    // count on the left, pages on the right
-    ui.add_space(4.0);
-    ui.horizontal(|ui| {
-        let count = if list.rows.is_empty() { String::new() } else { count_text(list) };
-        ui.label(RichText::new(count).size(12.0).color(p.muted));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            let size = Vec2::new(0.0, 22.0);
-            let next = aurora_i18n::tr!("search-next-page");
-            if widgets::action_button_if(ui, p, "caret-right-filled", next, ActionKind::Flat, size, list.has_next).clicked() {
-                actions.push(SearchAction::Page(tab, true));
-            }
-            let back = aurora_i18n::tr!("search-previous-page");
-            if widgets::action_button_if(ui, p, "caret-left-filled", back, ActionKind::Flat, size, list.has_back()).clicked() {
-                actions.push(SearchAction::Page(tab, false));
-            }
-            if list.page() > 1 {
-                let page = aurora_i18n::tr!("search-page", page = list.page() as i64);
-                ui.label(RichText::new(page).size(12.0).color(p.muted));
-            }
-        });
-    });
-}
-
-/// Paint a row in its cells; true when the name was cut short.
-fn paint_row(ui: &egui::Ui, p: &Palette, row: &Row, cells: &[Rect], font: &egui::FontId) -> bool {
-    let Some(name_cell) = cells.first() else {
-        return false;
-    };
-    let icon_rect = Rect::from_center_size(egui::pos2(name_cell.left() + 13.0, name_cell.center().y), Vec2::splat(14.0));
-    // the rating of an event tints its icon like the rating badges
-    let tint = match row.icon {
-        RowIcon::EventModerate => p.ink,
-        RowIcon::EventAdult => p.danger,
-        RowIcon::Auction | RowIcon::ForSale => p.amber,
-        _ => p.violet_light,
-    };
-    if let Some(t) = super::icons::global(row_icon(row.icon)) {
-        let uv = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
-        ui.painter().image(t.id(), icon_rect, uv, tint);
-    }
-    let left = egui::pos2(name_cell.left() + 26.0, name_cell.center().y);
-    let cut = widgets::paint_elided(ui, &row.name, left, name_cell.right() - left.x - 4.0, font.clone(), p.ink);
-    let zone = super::bars::clock::zone();
-    for (value, cell) in row.values.iter().zip(cells.iter().skip(1)) {
-        let (text, figure) = cell_text(value, zone);
-        if text.is_empty() {
-            continue;
-        }
-        if figure {
-            let galley = ui.painter().layout_no_wrap(text, font.clone(), p.ink);
-            let at = crate::ui::widgets::row_text_origin(ui.painter(), &galley, cell.right() - 14.0 - galley.size().x, cell.center().y);
-            ui.painter().galley(at, galley, p.ink);
-        } else {
-            let left = egui::pos2(cell.left() + 6.0, cell.center().y);
-            widgets::paint_elided(ui, &text, left, cell.width() - 10.0, font.clone(), p.muted);
-        }
-    }
-    cut
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn the_form_builds_the_request_of_its_tab() {
-        let mut ui = SearchUi::default();
-        let mut settings = SearchSettings::default();
-        ui.set_text(Tab::Places, "plage");
-        // the last directory tab has its own text too
-        ui.set_text(Tab::Classifieds, "meubles");
-        assert!(matches!(
-            ui.request(Tab::Classifieds, &settings),
-            Some(Request::Classifieds { text, .. }) if text == "meubles"
-        ));
-        // the window first opens on the web search, as FSLastSearchTab = 0
-        assert_eq!(SearchUi::default().tab(), Tab::Web);
-        assert_eq!(
-            ui.request(Tab::Places, &settings),
-            Some(Request::Places {
-                text: "plage".into(),
-                ratings: Default::default(),
-                category: PLACE_CATEGORY_ANY
-            })
-        );
-        // as Firestorm first shows the panel: FindLandPrice on over a field
-        // that shows the 0 it limits to, FindLandArea off over an empty field
-        assert_eq!((ui.land_price.as_str(), ui.land_area.as_str()), ("0", ""));
-        let Some(Request::Land { filter, .. }) = ui.request(Tab::Land, &settings) else {
-            panic!("land");
-        };
-        assert_eq!(filter, LandFilter::default());
-        assert!(filter.limit_price && !filter.limit_area);
-        assert_eq!((filter.price, filter.area), (0, 0));
-        // a cleared price field still sends 0, and is not filled again
-        ui.land_price.clear();
-        let Some(Request::Land { filter: cleared, .. }) = ui.request(Tab::Land, &settings) else {
-            panic!("land");
-        };
-        assert_eq!(cleared, filter);
-        assert_eq!(ui.land_price, "");
-        ui.land_price = "5000".into();
-        ui.land_area = "512".into();
-        let Some(Request::Land { filter, .. }) = ui.request(Tab::Land, &settings) else {
-            panic!("land");
-        };
-        // the area goes out even with its box unticked
-        assert_eq!(
-            (filter.limit_price, filter.price, filter.limit_area, filter.area),
-            (true, 5000, false, 512)
-        );
-        settings.land_limit_price = false;
-        settings.land_limit_area = true;
-        settings.land_type = LandKind::Estate.setting();
-        let Some(Request::Land { filter, .. }) = ui.request(Tab::Land, &settings) else {
-            panic!("land");
-        };
-        assert_eq!(
-            (filter.limit_price, filter.price, filter.limit_area, filter.area, filter.kind),
-            (false, 5000, true, 512, LandKind::Estate)
-        );
-        // events: current and upcoming unless a day is chosen
-        assert!(matches!(
-            ui.request(Tab::Events, &settings),
-            Some(Request::Events {
-                mode: EventsMode::Current,
-                category: 0,
-                ..
-            })
-        ));
-        ui.events_by_day = true;
-        ui.events_day = -2;
-        assert!(matches!(
-            ui.request(Tab::Events, &settings),
-            Some(Request::Events {
-                mode: EventsMode::Day(-2),
-                ..
-            })
-        ));
-        assert_eq!(ui.request(Tab::Web, &settings), None);
-    }
-
-    #[test]
     fn the_web_tab_never_shows_or_hands_over_the_session() {
         let session = Uuid::from_u128(0x5E55_1011_0000_4000_8000_0000_0000_00A1);
-        let access = AgentAccess::default();
+        let access = aurora_net::search::AgentAccess::default();
         let home = crate::world::search::web_url("secondlife.com", "", access, "fr", Some(session));
         assert!(home.contains(&session.to_string()), "the page itself is loaded with it");
         let anonymous = crate::world::search::web_url("secondlife.com", "", access, "fr", None);
@@ -1345,86 +644,6 @@ mod tests {
         let external = external_address(&page, &home, Some(session));
         assert_eq!(external, "https://search.secondlife.com/viewer/p?x=1");
         assert!(!external.contains(&session.to_string()));
-    }
-
-    #[test]
-    fn categories_follow_firestorm() {
-        // LLParcel::C_LINDEN..C_RENTAL after "all"
-        let ids: Vec<i8> = place_categories().iter().map(|c| c.0).collect();
-        assert_eq!(ids, [-1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
-        // panel_fs_search_legacy_events.xml (21 is commented out there)
-        let ids: Vec<u32> = event_categories().iter().map(|c| c.0).collect();
-        assert_eq!(ids, [0, 18, 19, 30, 20, 22, 23, 24, 25, 26, 27, 28, 29]);
-        for tab in Tab::ALL {
-            assert!(columns(tab).iter().all(|c| !c.0.is_empty()));
-        }
-        assert_eq!(columns(Tab::Land).len(), 4);
-    }
-
-    #[test]
-    fn cells_and_counts() {
-        assert_eq!(cell_text(&Value::Int(2500), ClockZone::Slt), ("2500".to_owned(), true));
-        assert_eq!(cell_text(&Value::None, ClockZone::Local), (String::new(), false));
-        let dated = Value::Dated {
-            text: "10/12 18:00".into(),
-            unix: 5,
-        };
-        assert_eq!(cell_text(&dated, ClockZone::Slt), ("10/12 18:00".to_owned(), false));
-        assert_eq!(row_icon(RowIcon::Auction), "gavel");
-    }
-
-    /// The date parts `slt_parts` gave before #1754 (SLT offset added,
-    /// then the civil date), kept here to compare with.
-    fn slt_parts_before(secs: i64) -> (i64, usize, i64, usize, i64, i64, i64) {
-        let t = secs + crate::world::chat_log::format::pacific_offset_hours(secs) * 3600;
-        let days = t.div_euclid(86400);
-        let tod = t.rem_euclid(86400);
-        let (y, m, d) = aurora_net::profile::civil_from_days(days);
-        let wday = (days + 4).rem_euclid(7) as usize;
-        (y, m as usize, i64::from(d), wday, tod / 3600, (tod / 60) % 60, tod % 60)
-    }
-
-    /// #1754, the clock in SLT (its default): every event date stays the
-    /// directory's own text and every part the SLT one, each half hour of
-    /// 2026, both daylight saving switches included.
-    #[test]
-    fn event_dates_in_slt_are_unchanged() {
-        for t in (1_767_225_600..1_798_761_600_i64).step_by(1800) {
-            let server = "11/04 14:00";
-            assert_eq!(event_date_text(server, t, ClockZone::Slt), server, "{t}");
-            let dated = Value::Dated {
-                text: server.into(),
-                unix: t as u32,
-            };
-            assert_eq!(cell_text(&dated, ClockZone::Slt), (server.to_owned(), false), "{t}");
-            assert_eq!(event_parts(t, ClockZone::Slt), slt_parts_before(t), "{t}");
-            assert_eq!(super::super::land::slt_parts(t), slt_parts_before(t), "{t}");
-        }
-        // an event without a time keeps its text in local time too
-        assert_eq!(event_date_text("11/04 14:00", 0, ClockZone::Local), "11/04 14:00");
-    }
-
-    /// #1754, the clock in local time: the date and hour worked out in the
-    /// zone, which ends the text; the day changes where local midnight is.
-    #[test]
-    fn event_dates_in_local_time() {
-        // 2026-11-04 22:00 UTC: 14:00 PST, 23:00 in Paris
-        assert_eq!(zoned_date_text(1_793_829_600, 3600, "CET"), "11/04 23:00 CET");
-        // 2026-11-05 07:30 UTC: 23:30 on 11/04 in SLT, 16:30 on 11/05 in Tokyo
-        assert_eq!(zoned_date_text(1_793_863_800, -8 * 3600, "PST"), "11/04 23:30 PST");
-        assert_eq!(zoned_date_text(1_793_863_800, 9 * 3600, "JST"), "11/05 16:30 JST");
-        assert_eq!(zoned_date_text(1_793_863_800, -5 * 3600 - 1800, "UTC−5:30"), "11/05 02:00 UTC−5:30");
-        // the machine's own zone, as the clock names it
-        let t = 1_793_829_600;
-        use super::super::bars::clock::{offset, zone_name};
-        let own = zoned_date_text(t, offset(ClockZone::Local, t), &zone_name(ClockZone::Local, t));
-        assert_eq!(event_date_text("11/04 14:00", t, ClockZone::Local), own);
-        let dated = Value::Dated {
-            text: "11/04 14:00".into(),
-            unix: t as u32,
-        };
-        assert_eq!(cell_text(&dated, ClockZone::Local), (own, false));
-        assert_eq!(zone_name(ClockZone::Slt, t), "SLT");
     }
 
     #[test]

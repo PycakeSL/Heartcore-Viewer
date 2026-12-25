@@ -644,10 +644,14 @@ const OVERDRIVE_SPAN: f32 = 0.03;
 /// `0.18 + 0.005 × 20 log10(rms)` with the RMS in 16-bit units
 /// (LLWebRTCVoiceClient::predUpdateOwnVolume, aurora_voice::transmit).
 const FULL_SCALE_LEVEL: f32 = 0.6315;
+const LEVEL_MIN: f32 = aurora_voice::SPEAKING_AUDIO_LEVEL;
+/// WebRTC's participant level peaks at ~0.632 for full-scale PCM, so the
+/// legacy visualizer's 0.7 is unreachable locally: ~0.58 is -10 dBFS.
+pub(super) const LEVEL_MAX: f32 = 0.58;
 /// Loudness (dBFS of the RMS over the 300 ms the level is averaged on) at
 /// which a plate starts turning red. The Legacy Viewer's 0.7 needs more
-/// than full scale, and the -10 dBFS the classic tag uses
-/// (`voice_tag::LEVEL_MAX`) asks a 300 ms average to stay near clipping:
+/// than full scale, and the -10 dBFS of the microphone meter's overdrive
+/// point (`LEVEL_MAX`) asks a 300 ms average to stay near clipping:
 /// a real shout, peaks near full scale with the gaps between syllables in
 /// the average, reads -18 to -12 dBFS, normal speech at a sane microphone
 /// gain -30 to -24. Red from -18 to -12 then marks a shout and leaves
@@ -665,9 +669,9 @@ pub fn dbfs_of(raw: f32) -> f32 {
 }
 
 /// Raw participant level (what `aurora_voice` reports) to 0..1 over the
-/// range a voice really covers, as the classic tag's outline.
+/// range a voice really covers.
 pub fn voice_level(raw: f32) -> f32 {
-    let (min, max) = (super::voice_tag::LEVEL_MIN, super::voice_tag::LEVEL_MAX);
+    let (min, max) = (LEVEL_MIN, LEVEL_MAX);
     if raw.is_finite() {
         ((raw - min) / (max - min)).clamp(0.0, 1.0)
     } else {
@@ -908,12 +912,12 @@ pub struct Plates {
     levels: Vec<Level>,
     glass: Vec<bool>,
     waiting: Vec<Uuid>,
-    /// Preferences › Aurora › "Full plates for friends only".
+    /// Preferences › Avatars › "Full plates for friends only".
     pub friends_only_full: bool,
     /// Preferences › Avatars › "Tint friends’ plates": the friends' color
     /// of Preferences › Colors, read each frame so a new color shows at once.
     pub friend_tint: bool,
-    /// Preferences › Aurora › "Expand a plate on hover".
+    /// Preferences › Avatars › "Expand a plate on hover".
     pub expand_on_hover: bool,
     /// The avatar whose plate is under the pointer this frame (set by the
     /// viewer from the plates of the last frame, outside the windows).

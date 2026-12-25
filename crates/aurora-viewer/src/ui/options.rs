@@ -36,7 +36,6 @@ pub use phototools::{PhotoLayer, PhotoState, Section as PhotoSection};
 mod saved_graphics;
 mod scale;
 
-pub(crate) use pages::aurora::{Look, set_all as set_look};
 pub use pages::privacy;
 pub(crate) use pages::sound::{ear_choice, noise_choice};
 pub(crate) use scale::keyboard as scale_keyboard;
@@ -99,7 +98,6 @@ impl RowFlash {
 /// The pages of the window, in the order of the sidebar.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
 pub enum Page {
-    Aurora,
     #[default]
     Graphics,
     Camera,
@@ -124,8 +122,7 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Page; 21] = [
-        Page::Aurora,
+    pub const ALL: [Page; 20] = [
         Page::Graphics,
         Page::Camera,
         Page::Avatars,
@@ -151,7 +148,6 @@ impl Page {
     /// Its name in `AURORA_DEMO_OPTIONS`.
     pub fn key(self) -> &'static str {
         match self {
-            Page::Aurora => "aurora",
             Page::Graphics => "graphics",
             Page::Camera => "camera",
             Page::Avatars => "avatars",
@@ -177,7 +173,6 @@ impl Page {
 
     pub fn name(self) -> &'static str {
         match self {
-            Page::Aurora => aurora_i18n::tr!("ui-options-aurora"),
             Page::Graphics => aurora_i18n::tr!("ui-options-graphics"),
             Page::Camera => aurora_i18n::tr!("common-camera"),
             Page::Avatars => aurora_i18n::tr!("ui-options-avatars"),
@@ -204,7 +199,6 @@ impl Page {
     /// The line under the page's title.
     pub fn about(self) -> &'static str {
         match self {
-            Page::Aurora => aurora_i18n::tr!("ui-options-aurora-intro"),
             Page::Graphics => aurora_i18n::tr!("ui-options-about-graphics"),
             Page::Camera => aurora_i18n::tr!("ui-options-about-camera"),
             Page::Avatars => aurora_i18n::tr!("ui-options-about-avatars"),
@@ -230,7 +224,6 @@ impl Page {
 
     pub fn icon(self) -> &'static str {
         match self {
-            Page::Aurora => "sparkles-filled",
             Page::Graphics => "device-desktop-filled",
             Page::Camera => "camera-filled",
             Page::Avatars => "user-filled",
@@ -262,7 +255,7 @@ impl Page {
     }
 
     /// The title of the sidebar section the page opens (the first page of
-    /// each section; Aurora sits above them).
+    /// each section).
     fn section(self) -> Option<&'static str> {
         match self {
             Page::Graphics => Some(aurora_i18n::tr!("ui-options-section-world")),
@@ -297,7 +290,6 @@ impl Page {
             8 => (Page::Shortcuts, 0),
             10 => (Page::Camera, 0),
             12 => (Page::Privacy, 0),
-            13 => (Page::Aurora, 0),
             14 => (Page::Accessibility, 0),
             15 => (Page::Protections, 0),
             _ => return None,
@@ -335,7 +327,6 @@ pub fn demo(st: &mut OptionsUi, value: &str) {
         "plates" => row(Page::Avatars, 0, tr!("ui-options-plate-click")),
         "title-bars" => row(Page::Layout, 0, tr!("ui-options-title-bars-sample")),
         "attention" => row(Page::Chat, 1, tr!("ui-options-flash-on-message")),
-        "tip-toast" | "tip-toast-legacy" => row(Page::Chat, 1, tr!("ui-options-toast-friends-seconds")),
         "keywords" => row(Page::Chat, 2, tr!("ui-options-keywords-on")),
         "spelling" => row(Page::Chat, 6, tr!("ui-options-spelling-on")),
         "auto-replace" => row(Page::Chat, 6, tr!("ui-options-auto-replace-on")),
@@ -349,7 +340,7 @@ pub fn demo(st: &mut OptionsUi, value: &str) {
         "joystick-zoom" => row(Page::Controls, 1, tr!("joystick-zoom-mode")),
         "recent" | "recent-period" => row(Page::Inventory, 0, tr!("ui-inventory-recent-period")),
         "auto-accept" => row(Page::Inventory, 0, tr!("received-auto-accept")),
-        "animations" | "animations-sync" => row(Page::Aurora, 2, tr!("ui-options-aurora-animation-clock")),
+        "animations" | "animations-sync" => row(Page::Avatars, 3, tr!("ui-options-aurora-animation-clock")),
         "remove-aurora" => row(Page::System, 0, tr!("ui-options-remove-aurora")),
         "alerts" => row(Page::Confirmations, 0, tr!("ui-options-driver-warning")),
         "proxy" => row(Page::Network, 0, tr!("ui-options-proxy-direct-voice")),
@@ -2714,22 +2705,7 @@ fn sidebar(
         .min_scrolled_height(list_h)
         .show(&mut ui, |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
-            // Aurora, then the modified settings, above the sections
-            let on = !searching && !st.modified_view && st.page == Page::Aurora;
-            let dim = searching && st.counts.hits(Page::Aurora) == 0;
-            let entry = ui
-                .scope(|ui| {
-                    if dim {
-                        ui.multiply_opacity(0.4);
-                    }
-                    let entry = pages::aurora::nav_entry(ui, p, Page::Aurora.name(), Page::Aurora.icon(), on);
-                    paint_chip(ui, p, entry.rect, nav_chip(st, Page::Aurora, searching), searching);
-                    entry
-                })
-                .inner;
-            if entry.clicked() {
-                st.open(Page::Aurora, 0);
-            }
+            // the modified settings, above the sections
             let total = st.counts.total_modified();
             let on = !searching && st.modified_view;
             let chip = (total > 0).then_some(total);
@@ -2896,9 +2872,7 @@ fn page_area(
     let head_w = ui.available_width();
     ui.horizontal_top(|ui| {
         ui.set_width(head_w);
-        let buttons_w = if !searching && !modified_view && page == Page::Aurora {
-            380.0
-        } else if modified_view && st.counts.total_modified() > 0 {
+        let buttons_w = if modified_view && st.counts.total_modified() > 0 {
             200.0
         } else {
             0.0
@@ -2924,44 +2898,17 @@ fn page_area(
                 ui.spacing_mut().item_spacing.x = 6.0;
                 use super::widgets::{ActionKind, action_button};
                 let size = Vec2::new(0.0, 28.0);
-                if modified_view {
-                    if action_button(
-                        ui,
-                        p,
-                        "restore",
-                        aurora_i18n::tr!("ui-options-modified-reset-all"),
-                        ActionKind::Flat,
-                        size,
-                    )
-                    .clicked()
-                    {
-                        st.confirm_reset = Some(ResetAsk::Modified);
-                    }
-                } else {
-                    let legacy = action_button(
-                        ui,
-                        p,
-                        "history",
-                        aurora_i18n::tr!("ui-options-aurora-all-firestorm"),
-                        ActionKind::Flat,
-                        size,
-                    );
-                    let aurora = action_button(
-                        ui,
-                        p,
-                        "sparkles-filled",
-                        aurora_i18n::tr!("ui-options-aurora-all-aurora"),
-                        ActionKind::Primary,
-                        size,
-                    );
-                    if aurora.clicked() {
-                        pages::aurora::set_all(s, pages::aurora::Look::Aurora);
-                        r.changed = true;
-                    }
-                    if legacy.clicked() {
-                        pages::aurora::set_all(s, pages::aurora::Look::Legacy);
-                        r.changed = true;
-                    }
+                if action_button(
+                    ui,
+                    p,
+                    "restore",
+                    aurora_i18n::tr!("ui-options-modified-reset-all"),
+                    ActionKind::Flat,
+                    size,
+                )
+                .clicked()
+                {
+                    st.confirm_reset = Some(ResetAsk::Modified);
                 }
             });
         }

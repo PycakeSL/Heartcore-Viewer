@@ -71,9 +71,6 @@ impl App {
         {
             crate::demo::beams::tick(&mut self.world, &mut self.build, &mut self.settings.build, self.frame_count, &mode);
             if self.frame_count == 600 {
-                if let Some(style) = crate::demo::beams::style(&mode) {
-                    self.settings.beams.style = style;
-                }
                 self.panels.people = false;
                 self.panels.chat = false;
                 self.panels.inventory = false;

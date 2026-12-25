@@ -19,11 +19,9 @@
 //! rises in a light arc from the hand and brightens toward the target, a
 //! glow running along it, the halo of the look-at targets on the point
 //! aimed at with a ripple where each glow arrives, and the avatar's name in
-//! a small pill (`ui::lookat_targets`). The Legacy Viewer's
-//! (`beams::Style::Legacy`): its stream of particles, 0.1 m wide, each
-//! crossing the beam in half a second and fading to 40 % on its way.
+//! a small pill (`ui::lookat_targets`).
 //!
-//! Aurora's look draws one beam per avatar (`Beams::leading`): a Legacy
+//! It draws one beam per avatar (`Beams::leading`): a Legacy
 //! Viewer's beam shape would otherwise stack dozens of threads and names.
 //!
 //! Painted on the world layer like the look-at lines, each piece after the
@@ -33,7 +31,7 @@ use super::hud::{Projector, world_painter};
 use crate::scene::Scene;
 use crate::theme::Palette;
 use crate::world::World;
-use crate::world::beams::{Beam, Settings, Style};
+use crate::world::beams::{Beam, Settings};
 use egui::{Color32, FontId, Pos2, Stroke, vec2};
 use glam::{Quat, Vec3};
 use std::time::Instant;
@@ -64,12 +62,6 @@ const PULSE_TAIL: f32 = 0.16;
 /// how long it lasts (share of a glow's period).
 const RIPPLE: f32 = 22.0;
 const RIPPLE_TIME: f32 = 0.45;
-/// LLViewerPartSourceBeam: a particle every 0.025 s, living 0.5 s, 0.1 m
-/// wide, its alpha going from the colour's to 0.4.
-const PART_RATE: f32 = 0.025;
-const PART_AGE: f32 = 0.5;
-const PART_SIZE: f32 = 0.1;
-const PART_END_ALPHA: f32 = 0.4;
 
 /// `p` moved `PULL` toward `eye`, never more than half way.
 fn toward(p: Vec3, eye: Vec3) -> Vec3 {
@@ -198,12 +190,9 @@ pub fn draw(ctx: &egui::Context, p: &Palette, world: &World, scene: &Scene, proj
     let painter = world_painter(ctx);
     let now = Instant::now();
     let time = ctx.input(|i| i.time);
-    // Aurora's look: one thread and one name per avatar, a beam shape's
-    // dots left out (`Beams::leading`); the Legacy look draws them all
-    let beams: Vec<(&Uuid, &Beam)> = match s.style {
-        Style::Aurora => world.beams.leading().collect(),
-        Style::Legacy => world.beams.shown.iter().collect(),
-    };
+    // one thread and one name per avatar, a beam shape's
+    // dots left out (`Beams::leading`)
+    let beams: Vec<(&Uuid, &Beam)> = world.beams.leading().collect();
     for (effect, b) in beams {
         let alpha = b.alpha(now, FADE_IN);
         let Some(from) = source_pos(world, scene, &b.source, now) else {
@@ -215,15 +204,10 @@ pub fn draw(ctx: &egui::Context, p: &Palette, world: &World, scene: &Scene, proj
         }
         let (color, own_alpha) = sender_color(b.color);
         let alpha = alpha * own_alpha;
-        match s.style {
-            Style::Legacy => particles(ctx, &painter, proj, eye, from, to, color, alpha, time),
-            Style::Aurora => {
-                let name = (b.source != world.agent_id)
-                    .then(|| super::lookat_targets::name(world, &b.source, name_format))
-                    .flatten();
-                thread(ctx, &painter, p, proj, eye, from, to, color, alpha, time, seed(effect), name);
-            }
-        }
+        let name = (b.source != world.agent_id)
+            .then(|| super::lookat_targets::name(world, &b.source, name_format))
+            .flatten();
+        thread(ctx, &painter, p, proj, eye, from, to, color, alpha, time, seed(effect), name);
     }
     aurora_render::world_label_at(ctx, None);
 }
@@ -308,39 +292,6 @@ fn thread(
             egui::StrokeKind::Inside,
         );
         painter.galley(rect.center() - galley.size() * 0.5, galley, p.ink);
-    }
-}
-
-/// The Legacy Viewer's beam: particles from the hand to the target, each
-/// crossing it in `PART_AGE`, one every `PART_RATE`.
-#[allow(clippy::too_many_arguments)]
-fn particles(
-    ctx: &egui::Context,
-    painter: &egui::Painter,
-    proj: &Projector,
-    eye: Vec3,
-    from: Vec3,
-    to: Vec3,
-    color: Color32,
-    alpha: f32,
-    time: f64,
-) {
-    let count = (PART_AGE / PART_RATE).round() as usize;
-    let base = (time as f32 / PART_AGE).fract();
-    for k in 0..count {
-        let frac = (base + k as f32 / count as f32).fract();
-        // LLViewerPartSourceBeam::updatePart: from the source toward the
-        // target as the particle ages
-        let w = from.lerp(to, frac);
-        let (Some((c, _)), Some((up, _))) = (proj.project(w), proj.project(w + Vec3::Z * PART_SIZE * 0.5)) else {
-            continue;
-        };
-        let r = c.distance(up).max(1.0);
-        let a = alpha * (1.0 + (PART_END_ALPHA - 1.0) * frac);
-        aurora_render::world_label_at(ctx, Some(toward(w, eye)));
-        // the soft particle texture: a glow and its centre
-        painter.circle_filled(c, r, color.gamma_multiply(0.35 * a));
-        painter.circle_filled(c, r * 0.5, color.gamma_multiply(a));
     }
 }
 

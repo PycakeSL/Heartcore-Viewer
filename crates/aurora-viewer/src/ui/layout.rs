@@ -337,12 +337,8 @@ pub(crate) fn set_work_area(ctx: &egui::Context, area: Rect) {
 /// Firestorm's bars leave) and `bottom_top` (the top of what the bottom
 /// bar keeps): with the islands, below the top islands and above the dock,
 /// 8 px from the window's sides (`bars::islands::work_area`).
-pub(crate) fn bars_room(left: Rect, bottom_top: f32, classic_bars: bool) -> Rect {
-    if classic_bars {
-        left
-    } else {
-        super::bars::islands::work_area(left, bottom_top)
-    }
+pub(crate) fn bars_room(left: Rect, bottom_top: f32) -> Rect {
+    super::bars::islands::work_area(left, bottom_top)
 }
 
 /// Where the windows are laid out: the screen without the bars.
@@ -965,6 +961,8 @@ mod tests {
     struct Session {
         ctx: egui::Context,
         frame: usize,
+        /// The size the floaters open at.
+        size: Vec2,
     }
 
     const LEFT: &str = "layout_left";
@@ -976,6 +974,7 @@ mod tests {
             Self {
                 ctx: egui::Context::default(),
                 frame: 0,
+                size: Vec2::new(300.0, 200.0),
             }
         }
 
@@ -992,8 +991,9 @@ mod tests {
             let mut output = self.ctx.run_ui(input, |ui| {
                 let ctx = ui.ctx();
                 frame(ctx, &palette, false);
+                let size = self.size;
                 let floater = |id, pos| {
-                    crate::ui::widgets::Floater::new(id, "Window", pos, Vec2::new(300.0, 200.0))
+                    crate::ui::widgets::Floater::new(id, "Window", pos, size)
                         .silent()
                         .show(ctx, &palette, &mut true, |ui| {
                             ui.label("content");
@@ -1122,16 +1122,18 @@ mod tests {
     #[test]
     fn an_explicit_placement_is_anchored_after_drawing_and_survives_temporary_clamping() {
         let mut s = Session::new();
+        s.size = Vec2::new(200.0, 200.0);
         s.frames(3, 1600.0, 900.0);
-        crate::ui::widgets::move_floater(&s.ctx, CORNER, Pos2::new(900.0, 70.0));
+        crate::ui::widgets::move_floater(&s.ctx, CORNER, Pos2::new(1000.0, 70.0));
         s.frames(3, 1600.0, 900.0);
         let rect = s.rect(CORNER);
-        assert_eq!(rect.min, Pos2::new(900.0, 70.0));
+        assert_eq!(rect.min, Pos2::new(1000.0, 70.0));
         let anchor = windows(&s.ctx, |w| {
             w.placed[&Id::unique(CORNER).value()].anchor.expect("explicit placement")
         });
         assert_eq!(anchor.point, egui::Align2::CENTER_TOP);
-        s.frames(3, 640.0, 480.0);
+        // too narrow for its offset from the middle, but for the title's grip
+        s.frames(3, 340.0, 480.0);
         assert_ne!(
             s.rect(CORNER).min,
             anchor.position(move_area(&s.ctx), rect.size()),
@@ -1263,7 +1265,7 @@ mod tests {
                 on_screen: true,
             },
         );
-        let small = Rect::from_min_size(Pos2::new(100.0, 80.0), Vec2::new(400.0, 300.0));
+        let small = Rect::from_min_size(Pos2::new(100.0, 80.0), Vec2::new(300.0, 200.0));
         let asked = w.follow(1, screen, small).expect("room changed without a native resize");
         let constrained = keep_title_in(small, asked, rect.size());
         assert_ne!(constrained, asked);

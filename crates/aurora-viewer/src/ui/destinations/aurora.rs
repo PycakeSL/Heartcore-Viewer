@@ -10,7 +10,7 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! Aurora's Destinations window (Preferences › Aurora › Destinations): the
+//! The Destinations window: the
 //! Destination Guide's places drawn by the viewer, from the feed the guide's
 //! page reads (`destination_guide.rs`). It opens compact (search, category
 //! chips, G / M / A, order, one list whose rows open in place) and widens

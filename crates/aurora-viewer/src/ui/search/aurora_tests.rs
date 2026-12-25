@@ -52,7 +52,6 @@ struct Window {
     settings: SearchSettings,
     ctx: egui::Context,
     screen_size: Vec2,
-    classic: bool,
     images: HashMap<uuid::Uuid, egui::TextureHandle>,
     wanted_images: HashSet<uuid::Uuid>,
     shapes: Vec<egui::epaint::ClippedShape>,
@@ -70,7 +69,6 @@ impl Window {
             settings: SearchSettings::default(),
             ctx,
             screen_size: Vec2::new(1400.0, 900.0),
-            classic: false,
             images: HashMap::new(),
             wanted_images: HashSet::new(),
             shapes: Vec::new(),
@@ -110,10 +108,7 @@ impl Window {
                     want_groups: &mut groups,
                 };
                 let mut open = true;
-                actions.extend(
-                    self.st
-                        .show(ui.ctx(), &mut c, &pics, &mut self.settings, &web, self.classic, &mut open),
-                );
+                actions.extend(self.st.show(ui.ctx(), &mut c, &pics, &mut self.settings, &web, &mut open));
             },
         );
         output.textures_delta.clear();
@@ -171,11 +166,10 @@ fn has(texts: &Texts, text: &str) -> bool {
 }
 
 #[test]
-fn search_places_fallback_notice_is_visible_with_rows_in_both_styles_and_all() {
-    for (classic, all) in [(true, false), (false, false), (false, true)] {
+fn search_places_fallback_notice_is_visible_with_rows_and_all() {
+    for all in [false, true] {
         let mut world = world();
         let mut w = Window::new("example");
-        w.classic = classic;
         if !all {
             w.st.open_tab(Tab::Places);
         }
@@ -183,18 +177,14 @@ fn search_places_fallback_notice_is_visible_with_rows_in_both_styles_and_all() {
         let category = if all { aurora_net::search::PLACE_CATEGORY_ANY } else { 12 };
         w.st.places_category = category;
         if all {
-            w.settings.aurora_ratings = super::RatingBoxes {
+            w.settings.aurora_ratings = crate::world::search::RatingBoxes {
                 pg: false,
                 mature: true,
                 adult: false,
             };
         }
         world.search.set_web_places_session(Some(uuid::Uuid::from_u128(1)));
-        let requests = if classic {
-            w.st.request(Tab::Places, &w.settings).into_iter().collect()
-        } else {
-            w.st.aurora_requests(&w.settings)
-        };
+        let requests = w.st.aurora_requests(&w.settings);
         for request in requests {
             world
                 .search
@@ -229,15 +219,14 @@ fn search_places_fallback_notice_is_visible_with_rows_in_both_styles_and_all() {
         }
         assert!(
             has(&texts, aurora_i18n::tr!("search-places-traffic-fallback")),
-            "fallback notice missing: classic={classic}, all={all}"
+            "fallback notice missing, all={all}"
         );
         assert!(has(&texts, "Example Store"));
     }
 }
 
-fn groups_window(world: &mut World, classic: bool) -> Window {
+fn groups_window(world: &mut World) -> Window {
     let mut w = Window::new("aurora");
-    w.classic = classic;
     w.st.open_tab(Tab::Groups);
     apply(
         world,
@@ -247,29 +236,27 @@ fn groups_window(world: &mut World, classic: bool) -> Window {
 }
 
 #[test]
-fn search_groups_join_uses_the_selected_group_in_both_styles() {
-    for classic in [false, true] {
-        let mut world = world();
-        let mut w = groups_window(&mut world, classic);
-        let group = crate::demo::search::boreal();
-        apply(&mut world, vec![SearchAction::Select(Tab::Groups, Key::Id(group))]);
-        w.settle(&mut world);
-        let label = aurora_i18n::tr!("search-group-join");
-        let actions = w.click(&mut world, label);
-        assert!(actions.iter().any(|a| matches!(a, SearchAction::JoinGroup(id) if *id == group)));
-        world.search.groups.get_mut(&group).expect("profile").open_enrollment = false;
-        let actions = w.click(&mut world, label);
-        assert!(
-            !actions.iter().any(|a| matches!(a, SearchAction::JoinGroup(_))),
-            "invite-only group"
-        );
-    }
+fn search_groups_join_uses_the_selected_group() {
+    let mut world = world();
+    let mut w = groups_window(&mut world);
+    let group = crate::demo::search::boreal();
+    apply(&mut world, vec![SearchAction::Select(Tab::Groups, Key::Id(group))]);
+    w.settle(&mut world);
+    let label = aurora_i18n::tr!("search-group-join");
+    let actions = w.click(&mut world, label);
+    assert!(actions.iter().any(|a| matches!(a, SearchAction::JoinGroup(id) if *id == group)));
+    world.search.groups.get_mut(&group).expect("profile").open_enrollment = false;
+    let actions = w.click(&mut world, label);
+    assert!(
+        !actions.iter().any(|a| matches!(a, SearchAction::JoinGroup(_))),
+        "invite-only group"
+    );
 }
 
 #[test]
 fn search_groups_visible_rows_request_and_draw_insignias_once() {
     let mut world = world();
-    let mut w = groups_window(&mut world, false);
+    let mut w = groups_window(&mut world);
     let mut requests = 0;
     for _ in 0..4 {
         let (_, actions) = w.frame(&world, Vec::new());
@@ -309,96 +296,84 @@ fn search_groups_visible_rows_request_and_draw_insignias_once() {
 }
 
 #[test]
-fn search_groups_counts_follow_profile_then_complete_members_in_both_styles() {
+fn search_groups_counts_follow_profile_then_complete_members() {
     use aurora_net::groups::{GroupMember, LastSeen, MembersPage};
-    for classic in [false, true] {
-        let mut world = world();
-        let mut w = groups_window(&mut world, classic);
-        let group = crate::demo::search::boreal();
-        apply(&mut world, vec![SearchAction::Select(Tab::Groups, Key::Id(group))]);
-        w.settle(&mut world);
-        let mut profile = world.search.groups[&group].clone();
-        profile.members = 3;
-        world.apply(aurora_net::NetEvent::GroupProfile(Box::new(profile)));
-        let texts = w.settle(&mut world);
-        assert!(has(&texts, &aurora_i18n::tr!("search-group-members", count = 3_i64)));
-        if !classic {
-            assert_eq!(
-                texts
-                    .iter()
-                    .filter(|(_, t)| t == &aurora_i18n::tr!("search-group-members", count = 3_i64))
-                    .count(),
-                2
-            );
-        } else {
-            assert!(has(&texts, "3"), "the list column also uses the profile");
-        }
-        for total in [2, 0] {
-            world.group_data.refresh(group, false);
-            let request = world
-                .group_data
-                .take_commands()
-                .into_iter()
-                .find_map(|cmd| match cmd {
-                    aurora_net::NetCommand::GroupMembersRequest { request, .. } => Some(request),
-                    _ => None,
-                })
-                .expect("members request");
-            if total > 0 {
-                world.apply(aurora_net::NetEvent::GroupMembers(Box::new(MembersPage {
-                    group,
-                    request,
-                    total,
-                    members: Vec::new(),
-                    whole: true,
-                })));
-                assert_eq!(world.group_member_count(group), Some(3), "a partial list is not the count");
-            }
-            let members = (0..total)
-                .map(|i| GroupMember {
-                    id: uuid::Uuid::from_u128(i as u128 + 1),
-                    contribution: 0,
-                    powers: 0,
-                    title: String::new(),
-                    last_seen: LastSeen::Online,
-                    is_owner: false,
-                })
-                .collect();
+    let mut world = world();
+    let mut w = groups_window(&mut world);
+    let group = crate::demo::search::boreal();
+    apply(&mut world, vec![SearchAction::Select(Tab::Groups, Key::Id(group))]);
+    w.settle(&mut world);
+    let mut profile = world.search.groups[&group].clone();
+    profile.members = 3;
+    world.apply(aurora_net::NetEvent::GroupProfile(Box::new(profile)));
+    let texts = w.settle(&mut world);
+    assert!(has(&texts, &aurora_i18n::tr!("search-group-members", count = 3_i64)));
+    assert_eq!(
+        texts
+            .iter()
+            .filter(|(_, t)| t == &aurora_i18n::tr!("search-group-members", count = 3_i64))
+            .count(),
+        2
+    );
+
+    for total in [2, 0] {
+        world.group_data.refresh(group, false);
+        let request = world
+            .group_data
+            .take_commands()
+            .into_iter()
+            .find_map(|cmd| match cmd {
+                aurora_net::NetCommand::GroupMembersRequest { request, .. } => Some(request),
+                _ => None,
+            })
+            .expect("members request");
+        if total > 0 {
             world.apply(aurora_net::NetEvent::GroupMembers(Box::new(MembersPage {
                 group,
                 request,
                 total,
-                members,
+                members: Vec::new(),
                 whole: true,
             })));
-            let texts = w.settle(&mut world);
-            assert!(has(&texts, &aurora_i18n::tr!("search-group-members", count = i64::from(total))));
-            let list = world.search.list_mut(Tab::Groups).expect("groups");
-            list.sort = Some((1, false));
-            assert_eq!(list.sorted()[0].key, Key::Id(group), "the current count is used for sorting too");
-            if !classic {
-                assert_eq!(
-                    texts
-                        .iter()
-                        .filter(|(_, t)| t == &aurora_i18n::tr!("search-group-members", count = i64::from(total)))
-                        .count(),
-                    2
-                );
-            } else {
-                assert!(has(&texts, &total.to_string()));
-            }
+            assert_eq!(world.group_member_count(group), Some(3), "a partial list is not the count");
         }
-        apply(
-            &mut world,
-            w.st.aurora_requests(&w.settings).into_iter().map(SearchAction::Find).collect(),
-        );
-        let list = world.search.list(Tab::Groups).expect("groups");
-        let row = list.rows.iter().find(|r| r.key == Key::Id(group)).expect("group row");
-        assert!(
-            matches!(row.values.first(), Some(crate::world::search::Value::Int(0))),
-            "a new directory reply preserves the current count"
+        let members = (0..total)
+            .map(|i| GroupMember {
+                id: uuid::Uuid::from_u128(i as u128 + 1),
+                contribution: 0,
+                powers: 0,
+                title: String::new(),
+                last_seen: LastSeen::Online,
+                is_owner: false,
+            })
+            .collect();
+        world.apply(aurora_net::NetEvent::GroupMembers(Box::new(MembersPage {
+            group,
+            request,
+            total,
+            members,
+            whole: true,
+        })));
+        let texts = w.settle(&mut world);
+        assert!(has(&texts, &aurora_i18n::tr!("search-group-members", count = i64::from(total))));
+        assert_eq!(
+            texts
+                .iter()
+                .filter(|(_, t)| t == &aurora_i18n::tr!("search-group-members", count = i64::from(total)))
+                .count(),
+            2
         );
     }
+    apply(
+        &mut world,
+        w.st.aurora_requests(&w.settings).into_iter().map(SearchAction::Find).collect(),
+    );
+    let list = world.search.list(Tab::Groups).expect("groups");
+    let row = list.rows.iter().find(|r| r.key == Key::Id(group)).expect("group row");
+    assert!(
+        matches!(row.values.first(), Some(crate::world::search::Value::Int(0))),
+        "a new directory reply preserves the current count"
+    );
 }
 
 #[test]
@@ -500,8 +475,7 @@ fn all_then_a_chip_rows_toggles_and_the_web() {
     // the web page is asked with the field's text
     w.click(&mut world, aurora_i18n::tr!("search-tab-web"));
     assert_eq!(w.st.aurora_kind(), Kind::Web);
-    assert_eq!(w.st.web_query(false), "aurora");
-    assert_eq!(w.st.web_query(true), "", "the Legacy tab opens the page without a query");
+    assert_eq!(w.st.web_query(), "aurora");
 }
 
 #[test]

@@ -792,19 +792,6 @@ pub(crate) fn tip_values(s: SystemIsland) -> [String; 2] {
     ]
 }
 
-/// The Legacy bars' tooltip over the clock: both times, then what a click
-/// does.
-pub(crate) fn hover_text(s: SystemIsland) -> String {
-    use aurora_i18n::tr;
-    let [slt, local] = tip_values(s);
-    format!(
-        "{}: {slt}\n{}: {local}\n{}",
-        tr!("ui-bars-tip-slt"),
-        tr!("ui-bars-tip-local"),
-        tr!("ui-bars-clock-click-hint")
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

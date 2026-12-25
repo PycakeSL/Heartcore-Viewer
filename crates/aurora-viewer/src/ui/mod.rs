@@ -166,7 +166,6 @@ mod theme_guard;
 pub mod toolbar;
 pub mod uninstall;
 pub mod voice_controls;
-pub mod voice_tag;
 pub mod wearable;
 pub mod web_browser;
 pub mod web_view;
@@ -223,11 +222,6 @@ pub struct Panels {
     pub about_land: bool,
     /// "Region / Estate" (World menu, Alt+R).
     pub region_estate: bool,
-    /// The layouts of About Land and Region / Estate (kept in the
-    /// settings), for their floater ids: a toggle expands the window
-    /// drawn, which has an id per layout.
-    pub about_land_classic: bool,
-    pub region_estate_classic: bool,
     /// "Places" (favorites, landmarks, teleport history, place profiles).
     pub places: bool,
     /// "Search" (Firestorm's legacy search floater, Ctrl+F).
@@ -262,12 +256,10 @@ pub struct Panels {
     /// The conversation log (toolbar `conversation_log`, Communicate ›
     /// Conversation log…).
     pub conversation_log: bool,
-    /// "About Aurora Viewer" (Help menu): the version, the system
+    /// "About Heartcore Viewer" (Help menu): the version, the system
     /// information and the licences.
     pub about: bool,
-    /// The Controls window on its Camera tab (Firestorm's camera window
-    /// with Preferences › Aurora), and on its Movement tab (the movement
-    /// window).
+    /// The Controls window on its Camera tab, and on its Movement tab.
     pub camera_controls: bool,
     pub movement_controls: bool,
     /// The camera position window, from the Controls window's Position
@@ -326,8 +318,6 @@ impl Panels {
             contacts: settings.contacts.torn_off,
             about_land: false,
             region_estate: false,
-            about_land_classic: settings.classic_about_land,
-            region_estate_classic: settings.classic_region_estate,
             places: false,
             search: false,
             area_search: false,
@@ -468,7 +458,7 @@ mod tests {
             let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, height));
             let work = super::layout::default_work_area(screen);
             assert!(work.top() > screen.top() && work.bottom() < screen.bottom());
-            let radar = egui::Rect::from_min_size(super::people::default_pos(work), super::people::DEFAULT_SIZE);
+            let radar = egui::Rect::from_min_size(super::people::default_pos(work), super::people::AURORA_SIZE);
             let map = super::minimap::default_rect(work);
             let perf = egui::Rect::from_min_size(
                 super::perf::default_pos(work, super::perf::WINDOW_W),
@@ -512,7 +502,7 @@ mod tests {
                 perf_pos,
                 egui::vec2(super::perf::WINDOW_W + super::perf::SIDES, super::perf::WINDOW_H),
             );
-            let radar = egui::Rect::from_min_size(super::people::default_pos(work), super::people::DEFAULT_SIZE);
+            let radar = egui::Rect::from_min_size(super::people::default_pos(work), super::people::AURORA_SIZE);
             for (name, rect) in [
                 ("radar", radar),
                 ("map", super::minimap::default_rect(work)),

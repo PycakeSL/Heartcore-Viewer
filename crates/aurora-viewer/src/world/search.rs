@@ -151,9 +151,6 @@ pub struct SearchSettings {
     pub events: RatingBoxes,
     /// ShowPGClassifieds...
     pub classifieds: RatingBoxes,
-    /// FindLandPrice / FindLandArea.
-    pub land_limit_price: bool,
-    pub land_limit_area: bool,
     /// FindLandType: 0 all, 1 auction, 2 mainland, 3 estate.
     pub land_type: u8,
     /// FSLegacySearchActionOnTeleport: 0 nothing, 1 close the window,
@@ -173,8 +170,6 @@ impl Default for SearchSettings {
             land: RatingBoxes::default(),
             events: RatingBoxes::default(),
             classifieds: RatingBoxes::default(),
-            land_limit_price: true,
-            land_limit_area: false,
             land_type: 0,
             teleport_action: 1,
             aurora_ratings: RatingBoxes::default(),
@@ -299,9 +294,9 @@ pub struct List {
     /// "…_next" enabled: the directory sent more than a page.
     pub has_next: bool,
     pub selected: Option<Key>,
-    /// Column sorted by a click on its header (0: name) and descending;
-    /// None keeps the directory's order.
-    pub sort: Option<(usize, bool)>,
+    /// The rows by their first value, descending or not, when their order is
+    /// not the directory's.
+    by_value: Option<bool>,
     /// The filters the viewer applies again to the replies of this query.
     ratings: Ratings,
     land: LandFilter,
@@ -329,7 +324,7 @@ impl List {
             has_next: false,
             selected: None,
             // panel_fs_search_legacy_events.xml: sort_column "time", ascending
-            sort: (tab == Tab::Events).then_some((1, false)),
+            by_value: (tab == Tab::Events).then_some(false),
             ratings: Ratings::default(),
             land: LandFilter::default(),
             key_lookup: None,
@@ -353,27 +348,16 @@ impl List {
     /// The rows in display order.
     pub fn sorted(&self) -> Vec<&Row> {
         let mut rows: Vec<&Row> = self.rows.iter().collect();
-        if let Some((column, descending)) = self.sort.filter(|_| self.web_page.is_none()) {
+        if let Some(descending) = self.by_value {
             rows.sort_by(|a, b| {
-                let order = match column {
-                    0 => crate::natural_order::cmp(&a.name, &b.name),
-                    c => match (a.values.get(c - 1), b.values.get(c - 1)) {
-                        (Some(x), Some(y)) => x.order(y),
-                        _ => std::cmp::Ordering::Equal,
-                    },
+                let order = match (a.values.first(), b.values.first()) {
+                    (Some(x), Some(y)) => x.order(y),
+                    _ => std::cmp::Ordering::Equal,
                 };
                 if descending { order.reverse() } else { order }
             });
         }
         rows
-    }
-
-    /// A click on a column header: sort by it, then reverse.
-    pub fn sort_by(&mut self, column: usize) {
-        self.sort = match self.sort {
-            Some((c, descending)) if c == column => Some((column, !descending)),
-            _ => Some((column, false)),
-        };
     }
 
     /// `find()` after the query was built: a new query id, the list emptied
@@ -713,10 +697,6 @@ impl Search {
     /// The list of a tab (the web tab has none).
     pub fn list(&self, tab: Tab) -> Option<&List> {
         self.lists.get(tab.list_index()?)
-    }
-
-    pub fn list_mut(&mut self, tab: Tab) -> Option<&mut List> {
-        self.lists.get_mut(tab.list_index()?)
     }
 
     /// The land types (ProductInfoRequest), asked once when a list of
@@ -1478,15 +1458,9 @@ mod tests {
             DirRows::Groups(vec![g(1, "loups gris", 40), g(2, "Aurora", 7), g(3, "Meute", 310)]),
         );
         assert!(matches!(&s.take_commands()[..], [.., NetCommand::GroupProfileRequest(a)] if *a == Uuid::from_u128(1)));
-        let list = s.list_mut(Tab::Groups).expect("list");
+        let list = s.lists.get_mut(Tab::Groups.list_index().expect("a directory tab")).expect("list");
         let names = |l: &List| l.sorted().iter().map(|r| r.name.clone()).collect::<Vec<_>>();
         assert_eq!(names(list), ["loups gris", "Aurora", "Meute"], "the directory's order");
-        list.sort_by(0);
-        assert_eq!(names(list), ["Aurora", "loups gris", "Meute"]);
-        list.sort_by(1);
-        assert_eq!(names(list), ["Aurora", "loups gris", "Meute"]);
-        list.sort_by(1);
-        assert_eq!(names(list), ["Meute", "loups gris", "Aurora"]);
         // a selection asks for the details of its kind
         s.select(Tab::Groups, Key::Id(Uuid::from_u128(3)));
         assert!(matches!(&s.take_commands()[..], [NetCommand::GroupProfileRequest(a)] if *a == Uuid::from_u128(3)));

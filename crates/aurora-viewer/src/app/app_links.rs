@@ -54,11 +54,7 @@ impl App {
         }
         let window = match action {
             CtxAction::Profile(id) => {
-                let prefix = if self.settings.classic_profiles {
-                    "profile"
-                } else {
-                    "profile-card"
-                };
+                let prefix = "profile-card";
                 format!("{prefix}-{id}")
             }
             CtxAction::AppLink(link) => match link {
@@ -73,7 +69,7 @@ impl App {
                 AppLink::Classified(_) | AppLink::Event(_) | AppLink::Search { .. } => ui::search::WINDOW.into(),
                 AppLink::WorldMap { .. } => "worldmap".into(),
                 AppLink::Agent { verb: AgentVerb::Im, .. } => "conversations".into(),
-                AppLink::Agent { verb: AgentVerb::Pay, .. } => if self.settings.classic_pay_window { "pay_classic" } else { "pay" }.into(),
+                AppLink::Agent { verb: AgentVerb::Pay, .. } => "pay".into(),
                 AppLink::Agent {
                     verb: AgentVerb::ReportAbuse,
                     ..
@@ -274,7 +270,6 @@ impl App {
         };
         match tab {
             Some(tab) => self.search_ui.open_tab(tab),
-            None if self.settings.classic_search => self.search_ui.open_tab(Tab::People),
             None => self.search_ui.open_all(),
         }
         ui::widgets::open_floater(&self.egui_ctx, ui::search::WINDOW, &mut self.panels.search);
@@ -282,14 +277,7 @@ impl App {
             return;
         }
         self.search_ui.set_text(tab.unwrap_or(Tab::People), query);
-        let requests = if self.settings.classic_search {
-            self.search_ui
-                .request(tab.unwrap_or(Tab::People), &self.settings.search)
-                .into_iter()
-                .collect()
-        } else {
-            self.search_ui.aurora_requests(&self.settings.search)
-        };
+        let requests = self.search_ui.aurora_requests(&self.settings.search);
         let access = self.world.agent_access();
         for request in requests {
             self.world.search.find(request, access, Instant::now());

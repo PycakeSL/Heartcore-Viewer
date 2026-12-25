@@ -29,8 +29,6 @@
 //! "rez under land group") rather than "anyone can build" only. A click opens
 //! About Land instead of a notification (the tooltip already explains).
 
-use super::icons::Icons;
-use crate::theme::Palette;
 use aurora_net::{GroupMembership, ParcelInfo, parcel_flags as pf, region_flags as rf};
 use egui::{Color32, Vec2};
 use uuid::Uuid;
@@ -270,9 +268,6 @@ pub fn headline(tip: &str) -> &str {
     tip[..cut].trim_end_matches('.')
 }
 
-/// Between two icons, and after what the bar puts in front of them (the
-/// shader notice's spinner).
-pub const GAP: f32 = 2.0;
 /// Height of an icon's slot in the location field, the side of its glyph
 /// and the width of a slot without a label: the landmark star of the bar
 /// (`bars.rs`) uses the same ones to line up with these icons.
@@ -293,58 +288,6 @@ pub fn paint_strike(painter: &egui::Painter, glyph: egui::Rect, under: Color32, 
     let b = glyph.right_bottom() - Vec2::splat(0.5);
     painter.line_segment([a, b], egui::Stroke::new(3.2, under));
     painter.line_segment([a, b], egui::Stroke::new(1.3, col));
-}
-
-fn label_font() -> egui::FontId {
-    egui::FontId::proportional(10.5)
-}
-
-fn item_width(ui: &egui::Ui, it: &ParcelIcon) -> f32 {
-    SLOT_WIDTH
-        + it.label.as_ref().map_or(0.0, |t| {
-            ui.painter().layout_no_wrap(t.clone(), label_font(), Color32::PLACEHOLDER).size().x + 2.0
-        })
-}
-
-/// Width taken by `show` (to reserve it at the right of the field).
-pub fn width(ui: &egui::Ui, items: &[ParcelIcon]) -> f32 {
-    let n = items.len() as f32;
-    items.iter().map(|it| item_width(ui, it)).sum::<f32>() + GAP * (n - 1.0).max(0.0)
-}
-
-/// Draw the icons left to right; `bg` is the color under them (for the gap
-/// around the strike line). Returns true when one is clicked.
-pub fn show(ui: &mut egui::Ui, p: &Palette, icons: &Icons, items: &[ParcelIcon], bg: Color32) -> bool {
-    let mut clicked = false;
-    ui.spacing_mut().item_spacing.x = GAP;
-    for it in items {
-        let col = if it.ok { p.success } else { p.danger };
-        let label = it.label.as_ref().map(|t| ui.painter().layout_no_wrap(t.clone(), label_font(), col));
-        let w = item_width(ui, it);
-        let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, SLOT_HEIGHT), egui::Sense::click());
-        if resp.hovered() {
-            ui.painter()
-                .rect_filled(rect.expand(1.0), ui.visuals().window_corner_radius, p.raised);
-        }
-        let ir = glyph_rect(rect);
-        if let Some(t) = icons.get(it.icon) {
-            let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
-            ui.painter().image(t.id(), ir, uv, col);
-        }
-        if it.strike {
-            paint_strike(ui.painter(), ir, if resp.hovered() { p.raised } else { bg }, col);
-        }
-        if let Some(g) = label {
-            let pos = crate::ui::widgets::row_text_origin(ui.painter(), &g, ir.right() + 2.0, rect.center().y);
-            ui.painter().galley(pos, g, col);
-        }
-        let resp = resp.on_hover_text(aurora_i18n::tr!("ui-parcel-icons-click-about-land", value0 = it.tip.to_string()));
-        if resp.hovered() {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-        }
-        clicked |= resp.clicked();
-    }
-    clicked
 }
 
 #[cfg(test)]

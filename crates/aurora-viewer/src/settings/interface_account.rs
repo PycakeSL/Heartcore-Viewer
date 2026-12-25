@@ -6,8 +6,7 @@
 //!
 //! An account's part is a file of its own folder, written only by the viewer
 //! logged in to it: its bars as they are (a change it never saved included),
-//! their base (Aurora islands or Legacy bars), the interface it selected and
-//! its "Previous interface". Two viewers open on two accounts never write
+//! the interface it selected and its "Previous interface". Two viewers open on two accounts never write
 //! each other's choice.
 //!
 //! settings.json keeps the bars last used on the PC, as before: they are
@@ -29,9 +28,6 @@ pub const FILE: &str = "interface.json";
 /// The per-account part of the interface.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Account {
-    /// The bars' base: the Legacy bars, or the Aurora islands.
-    #[serde(default)]
-    classic_bars: bool,
     /// The bug report button follows the bars (`profile::apply`).
     #[serde(default)]
     show_rlva_button: bool,
@@ -46,7 +42,6 @@ impl Account {
     /// Nothing while the bars are not resolved yet (`Settings::migrate_toolbar`).
     fn current(s: &Settings) -> Option<Self> {
         Some(Account {
-            classic_bars: s.classic_bars,
             show_rlva_button: s.show_rlva_button,
             toolbar: s.toolbar.clone()?,
             selection: s.toolbar_selection.clone(),
@@ -56,15 +51,13 @@ impl Account {
 
     /// The settings hold these very values: nothing to copy nor to write.
     fn held(&self, s: &Settings) -> bool {
-        self.classic_bars == s.classic_bars
-            && self.show_rlva_button == s.show_rlva_button
+        self.show_rlva_button == s.show_rlva_button
             && s.toolbar.as_ref() == Some(&self.toolbar)
             && self.selection == s.toolbar_selection
             && self.previous == s.toolbar_previous
     }
 
     fn apply(self, s: &mut Settings) {
-        s.classic_bars = self.classic_bars;
         s.show_rlva_button = self.show_rlva_button;
         s.toolbar = Some(self.toolbar);
         s.toolbar_selection = self.selection;
@@ -210,10 +203,10 @@ mod tests {
     /// The account selects the saved interface `item`, as a click on it.
     fn choose(settings: &mut Settings, item: Uuid, name: &str, preset: Preset) {
         let layout = Layout::default();
-        let text = crate::ui::toolbar::profile::write(&preset.layout(&layout), &layout, preset != Preset::Legacy).unwrap();
+        let text = crate::ui::toolbar::profile::write(&preset.layout(&layout), &layout).unwrap();
         let profile = crate::ui::toolbar::profile::read(&text).unwrap();
         crate::ui::toolbar::profile::apply(profile.clone(), settings);
-        let baseline = crate::ui::toolbar::profile::snapshot(settings.toolbar.as_ref().unwrap(), &layout, !settings.classic_bars);
+        let baseline = crate::ui::toolbar::profile::snapshot(settings.toolbar.as_ref().unwrap(), &layout);
         settings.toolbar_selection = Some(Selection {
             source: Source::Personal {
                 item,
@@ -236,7 +229,7 @@ mod tests {
     fn each_account_keeps_the_interface_it_chose_through_logins_and_restarts() {
         let dir = scratch();
         let (first, second) = (dir.join("first").join(FILE), dir.join("second").join(FILE));
-        let (studio, classic) = (Uuid::from_u128(1), Uuid::from_u128(2));
+        let (studio, old_school) = (Uuid::from_u128(1), Uuid::from_u128(2));
         let mut s = Settings::default();
         Preset::Light.apply(&mut s, &Layout::default());
         // the first account's first login: the bars in place stay
@@ -248,22 +241,20 @@ mod tests {
         // the second account starts from the bars in place, then chooses
         assert!(!s.select_interface_account(second.clone()));
         assert_eq!(chosen(&s), Some(studio));
-        choose(&mut s, classic, "Classic", Preset::Legacy);
-        assert!(s.classic_bars);
+        choose(&mut s, old_school, "Old school", Preset::OldSchool);
         s.release_interface_account();
         flush();
         // each login gives the account its own back, whoever was last
         let mut s = restart(&s);
-        assert_eq!(chosen(&s), Some(classic), "settings.json keeps the bars last used");
+        assert_eq!(chosen(&s), Some(old_school), "settings.json keeps the bars last used");
         assert!(s.select_interface_account(first.clone()));
         assert_eq!(chosen(&s), Some(studio));
-        assert!(!s.classic_bars);
         let studio_bars = s.toolbar.clone();
         s.release_interface_account();
         flush();
         assert!(s.select_interface_account(second.clone()));
-        assert_eq!(chosen(&s), Some(classic));
-        assert!(s.classic_bars && s.toolbar != studio_bars);
+        assert_eq!(chosen(&s), Some(old_school));
+        assert!(s.toolbar != studio_bars);
         // the same account again: nothing to replace
         s.release_interface_account();
         flush();
@@ -284,7 +275,7 @@ mod tests {
         s.release_interface_account();
         flush();
         s.select_interface_account(second);
-        choose(&mut s, Uuid::from_u128(2), "Classic", Preset::Legacy);
+        choose(&mut s, Uuid::from_u128(2), "Old school", Preset::OldSchool);
         s.release_interface_account();
         flush();
         assert!(s.select_interface_account(first));
@@ -300,7 +291,7 @@ mod tests {
         first.select_interface_account(first_file.clone());
         second.select_interface_account(second_file.clone());
         choose(&mut first, Uuid::from_u128(1), "Studio", Preset::Photographer);
-        choose(&mut second, Uuid::from_u128(2), "Classic", Preset::Legacy);
+        choose(&mut second, Uuid::from_u128(2), "Old school", Preset::OldSchool);
         first.save_interface_account();
         second.save_interface_account();
         first.save_interface_account();

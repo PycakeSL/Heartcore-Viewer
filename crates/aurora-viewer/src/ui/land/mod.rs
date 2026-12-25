@@ -30,25 +30,21 @@
 //! world/land.rs), each control enabled by the same rights as Firestorm
 //! (isParcelModifiableByAgent with the matching group power). Changes are
 //! sent at once like the panels' onCommitAny (sendParcelPropertiesUpdate,
-//! access list updates...). By default the same panes are laid out by
-//! Aurora (`aurora.rs`): an overview first, then the settings and the lists;
-//! the nine tabs stay in Preferences › Aurora.
+//! access list updates...). `aurora.rs` lays the panes out: an overview
+//! first, then the settings and the lists.
 
 mod access;
 mod aurora;
-mod covenant;
 mod dialogs;
 mod environment;
 mod experiences;
 pub(crate) mod files;
 /// The FS:PP import of a CSV list, also the estate lists'.
 pub(crate) use access::import_csv;
-mod general;
 mod manage;
 mod media;
 #[cfg(test)]
 mod name_tests;
-mod objects;
 mod options;
 mod overview;
 mod people;
@@ -68,84 +64,13 @@ use super::texture_picker::TexturePicker;
 use super::widgets::{self, Floater};
 use crate::theme::Palette;
 use crate::world::World;
-use crate::world::land::{AgentRights, PrimRoom, PrimUsage, modifiable_by_agent, owned_by_agent};
+use crate::world::land::{AgentRights, modifiable_by_agent, owned_by_agent};
 use crate::world::land_stage::field;
 use aurora_net::{GroupMembership, ParcelInfo, RegionHandle};
 use egui::{RichText, Vec2};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use uuid::Uuid;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-enum Tab {
-    #[default]
-    General,
-    Covenant,
-    Objects,
-    Options,
-    Media,
-    Sound,
-    Access,
-    Experiences,
-    Environment,
-}
-
-impl Tab {
-    const ALL: [Tab; 9] = [
-        Tab::General,
-        Tab::Covenant,
-        Tab::Objects,
-        Tab::Options,
-        Tab::Media,
-        Tab::Sound,
-        Tab::Access,
-        Tab::Experiences,
-        Tab::Environment,
-    ];
-
-    fn icon(self) -> &'static str {
-        match self {
-            Tab::General => "home-filled",
-            Tab::Covenant => "file-description-filled",
-            Tab::Objects => "box",
-            Tab::Options => "settings-filled",
-            Tab::Media => "device-tv-filled",
-            Tab::Sound => "device-speaker-filled",
-            Tab::Access => "key-filled",
-            Tab::Experiences => "flask-filled",
-            Tab::Environment => "leaf-filled",
-        }
-    }
-
-    /// Name of the tab for AURORA_DEMO_LAND, whatever the interface language.
-    fn key(self) -> &'static str {
-        match self {
-            Tab::General => "general",
-            Tab::Covenant => "covenant",
-            Tab::Objects => "objects",
-            Tab::Options => "options",
-            Tab::Media => "media",
-            Tab::Sound => "sound",
-            Tab::Access => "access",
-            Tab::Experiences => "experiences",
-            Tab::Environment => "environment",
-        }
-    }
-
-    fn label(self) -> &'static str {
-        match self {
-            Tab::General => aurora_i18n::tr!("common-general"),
-            Tab::Covenant => aurora_i18n::tr!("ui-land-mod-rules"),
-            Tab::Objects => aurora_i18n::tr!("common-objects"),
-            Tab::Options => aurora_i18n::tr!("ui-land-mod-options"),
-            Tab::Media => aurora_i18n::tr!("ui-land-mod-media"),
-            Tab::Sound => aurora_i18n::tr!("common-sound"),
-            Tab::Access => aurora_i18n::tr!("ui-land-mod-access"),
-            Tab::Experiences => aurora_i18n::tr!("ui-land-mod-experiences"),
-            Tab::Environment => aurora_i18n::tr!("common-environment"),
-        }
-    }
-}
 
 /// Width of the left column of labels (left="10" width="100" in the XML).
 const KEY_W: f32 = 140.0;
@@ -296,11 +221,14 @@ enum Dialog {
     },
 }
 
+/// LLParcel::setParcelFlag.
+fn set(flags: u32, flag: u32, on: bool) -> u32 {
+    if on { flags | flag } else { flags & !flag }
+}
+
 /// Who the avatar picker is choosing for.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum PickFor {
-    Access,
-    Ban,
     SellTo,
     /// A list of the Aurora window's People (`AL_BAN` or `AL_ACCESS`), and
     /// the parcel it was opened for: what is chosen goes to that one only.
@@ -310,17 +238,12 @@ enum PickFor {
     },
 }
 
-/// The About Land window's floater id: each layout keeps its own place and
-/// size.
-pub fn window_id(classic: bool) -> &'static str {
-    if classic { "about_land" } else { "about_land_aurora" }
-}
+/// The About Land window's floater id.
+pub const WINDOW: &str = "about_land_aurora";
 
 #[derive(Default)]
 pub struct LandUi {
-    /// The classic window's tab.
-    tab: Tab,
-    /// The Aurora window's page; on "Manage" the section in view, the one
+    /// The page shown; on "Manage" the section in view, the one
     /// to scroll to and the folded parts that are open.
     page: Page,
     /// Manage: the section shown, and the setting a "Worth a look" fix
@@ -393,8 +316,6 @@ pub struct LandUi {
     /// Which texture the picker is choosing: true = snapshot, false = media.
     texture_snapshot: bool,
     texture_context: Option<(u64, RegionHandle, i32)>,
-    /// Object owners list: selected row, sort column and order.
-    owner_sel: Option<Uuid>,
     owner_sort: Option<(usize, bool)>,
     access_sel: HashSet<Uuid>,
     ban_sel: HashSet<Uuid>,
@@ -407,8 +328,6 @@ pub struct LandUi {
     people_hi: usize,
     people_typed: (u32, f64),
     list_undo: Option<people::ListUndo>,
-    allowed_exp_sel: Option<Uuid>,
-    blocked_exp_sel: Option<Uuid>,
     /// Day length / offset being dragged (hours), committed on release.
     env_drag: Option<(f32, f32)>,
     /// A saved day change waiting for the region's answer (the parcel, and
@@ -425,7 +344,6 @@ pub struct LandUi {
     /// Access tab: passes sold to the group (the combo, not kept by the
     /// parcel), pass price / hours being edited.
     pass_to_group: bool,
-    pass_edit: Option<(i32, f32)>,
     /// "Buy access" of the ground menu: when it was asked, while the
     /// properties of the parcel it selected are awaited.
     pass_wanted: Option<std::time::Instant>,
@@ -718,17 +636,7 @@ impl LandUi {
             self.refresh_owners_once = page == Page::Manage;
             return;
         }
-        let by_name = |t: &&Tab| {
-            let l = t.label().to_lowercase();
-            t.key() == key || l == key || l.replace(['é', 'è'], "e") == key
-        };
-        if let Some(t) = Tab::ALL
-            .iter()
-            .find(by_name)
-            .or_else(|| key.parse::<usize>().ok().and_then(|i| Tab::ALL.get(i)))
-        {
-            self.tab = *t;
-            let (page, section) = Page::of(*t);
+        if let Some((page, section)) = Page::of(&key) {
             self.page = page;
             if let Some(section) = section {
                 self.manage_sec = section;
@@ -760,10 +668,8 @@ impl LandUi {
         world: &mut World,
         images: &HashMap<Uuid, egui::TextureHandle>,
         avatars: &HashMap<Uuid, egui::TextureHandle>,
-        region_map: Option<&egui::TextureHandle>,
         streams: &mut Vec<String>,
         demo: bool,
-        classic: bool,
         open: &mut bool,
     ) -> bool {
         let mut streams_changed = false;
@@ -771,7 +677,6 @@ impl LandUi {
         let forced = std::mem::take(&mut self.forced_close);
         if !*open
             && self.was_open
-            && !classic
             && !forced
             && (self.has_staged(world) || (self.page == Page::Manage && self.view_as.is_none() && self.name.text != self.name.base))
         {
@@ -834,7 +739,7 @@ impl LandUi {
         // Manage's changes wait in the stage: lent to `world.land` while the
         // window and its dialogs draw, so that every `world.land.update` of
         // the shared panes lands in it instead of going out
-        let staging = !classic && self.page == Page::Manage && self.view_as.is_none();
+        let staging = self.page == Page::Manage && self.view_as.is_none();
         let shown_as = (self.page, self.view_as);
         if staging {
             world.land.lend_stage(std::mem::take(&mut self.stage));
@@ -867,70 +772,28 @@ impl LandUi {
                 .regions
                 .get(&view.handle)
                 .is_some_and(|r| r.caps.contains_key("RegionExperiences"));
-        // each layout keeps its own size
-        let id = window_id(classic);
-        let (size, min_size) = if classic {
-            (Vec2::new(790.0, 620.0), Vec2::new(740.0, 470.0))
-        } else {
-            (aurora::SIZE, aurora::MIN_SIZE)
-        };
         let mut floater = Floater::new(
-            id,
+            WINDOW,
             aurora_i18n::tr!("common-about-land"),
-            egui::pos2(screen.center().x - size.x / 2.0, 80.0),
-            size,
+            egui::pos2(screen.center().x - aurora::SIZE.x / 2.0, 80.0),
+            aurora::SIZE,
         )
         .help(aurora_i18n::tr!("ui-land-mod-information-and-settings-for-the-selected-parcel"));
-        floater.min_size = min_size;
-        // the Aurora window: its picture behind the title, and the camera
-        // of LLPanelLandOptions' snapshot in the title bar
+        floater.min_size = aurora::MIN_SIZE;
+        // the picture behind the title, and the camera of
+        // LLPanelLandOptions' snapshot in the title bar
         let mut change_picture = false;
-        if !classic {
-            floater = floater.backdrop();
-            if self.view_as.is_none() && overview::can_change_picture(&view) {
-                floater.actions.push((
-                    "camera-filled",
-                    aurora_i18n::tr!("ui-land-overview-change-picture"),
-                    &mut change_picture,
-                ));
-            }
+        floater = floater.backdrop();
+        if self.view_as.is_none() && overview::can_change_picture(&view) {
+            floater.actions.push((
+                "camera-filled",
+                aurora_i18n::tr!("ui-land-overview-change-picture"),
+                &mut change_picture,
+            ));
         }
         floater.show(ctx, p, open, |ui| {
-            if !classic {
-                let pics = aurora::Pictures { images, avatars };
-                streams_changed = aurora::show(ui, p, self, &view, world, &pics, streams, has_xp);
-                return;
-            }
-            let tabs: Vec<Tab> = Tab::ALL.into_iter().filter(|t| *t != Tab::Experiences || has_xp).collect();
-            if !tabs.contains(&self.tab) {
-                self.tab = Tab::General;
-            }
-            let height = ui.available_height();
-            ui.horizontal_top(|ui| {
-                ui.allocate_ui_with_layout(Vec2::new(140.0, height), egui::Layout::top_down(egui::Align::Min), |ui| {
-                    ui.set_width(140.0);
-                    crate::ui::scroll_area::ScrollArea::vertical()
-                        .id_salt("land_navigation")
-                        .show(ui, |ui| {
-                            for tab in tabs {
-                                if widgets::navigation(ui, p, tab.icon(), tab.label(), self.tab == tab).clicked() {
-                                    self.tab = tab;
-                                }
-                            }
-                        });
-                });
-                widgets::divider(ui, p);
-                ui.vertical(|ui| {
-                    ui.set_width(ui.available_width());
-                    if let Some(parcel) = &view.parcel {
-                        header(ui, p, &view, parcel, region_map);
-                    }
-                    ui.add_space(6.0);
-                    widgets::section_header(ui, p, "adjustments-filled", self.tab.label());
-                    let tab = self.tab;
-                    streams_changed = pane(ui, p, self, &view, world, images, streams, tab);
-                });
-            });
+            let pics = aurora::Pictures { images, avatars };
+            streams_changed = aurora::show(ui, p, self, &view, world, &pics, streams, has_xp);
         });
         if change_picture && let Some(parcel) = view.parcel.as_ref() {
             self.texture_snapshot = true;
@@ -944,7 +807,7 @@ impl LandUi {
             // for it too).
             self.commit_name(world);
         }
-        if !*open && !classic && self.has_staged(world) {
+        if !*open && self.has_staged(world) {
             // closing with changes not saved: the review asks first
             *open = true;
             self.page = Page::Manage;
@@ -956,16 +819,6 @@ impl LandUi {
         scripts::show(ctx, p, &mut self.scripts, &view, world);
         if let Some(ids) = self.picker.show(ctx, p, world) {
             match self.pick_for.take() {
-                Some(PickFor::Access) => access::add_allowed(world, &ids),
-                Some(PickFor::Ban) => {
-                    // LLFloaterBanDuration comes next
-                    self.dialog = Some(Dialog::BanDuration {
-                        ids,
-                        temporary: false,
-                        hours: 1,
-                        replace: false,
-                    })
-                }
                 Some(PickFor::SellTo) => {
                     if let Some(Dialog::Sell(form)) = self.dialog.as_mut()
                         && let Some(id) = ids.first()
@@ -1010,7 +863,7 @@ impl LandUi {
             self.stage = stage;
         }
         // whatever moved the page (the header, People's "Edit", the review)
-        if !classic && (self.page, self.view_as) != shown_as {
+        if (self.page, self.view_as) != shown_as {
             self.drop_dialogs();
         }
         self.finish_stage(world, ctx.input(|i| i.time));
@@ -1023,9 +876,9 @@ impl LandUi {
     /// The viewer closes the window (RLVa @showloc refused it): no review.
     /// A name being typed is kept: staged when Manage shows it (it waits
     /// with the other changes), sent like any close otherwise.
-    pub fn force_close(&mut self, world: &mut World, classic: bool) {
+    pub fn force_close(&mut self, world: &mut World) {
         self.forced_close = true;
-        if !classic && self.page == Page::Manage && self.view_as.is_none() {
+        if self.page == Page::Manage && self.view_as.is_none() {
             world.land.lend_stage(std::mem::take(&mut self.stage));
             self.commit_name(world);
             self.stage = world.land.capture.take().unwrap_or_default();
@@ -1160,145 +1013,11 @@ impl LandUi {
     }
 }
 
-/// One of the nine panes, over the room left below the cursor. True when
-/// the saved music streams changed.
-#[allow(clippy::too_many_arguments)]
-fn pane(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    s: &mut LandUi,
-    view: &View,
-    world: &mut World,
-    images: &HashMap<Uuid, egui::TextureHandle>,
-    streams: &mut Vec<String>,
-    tab: Tab,
-) -> bool {
-    let mut streams_changed = false;
-    let body = egui::Rect::from_min_max(ui.cursor().min, ui.max_rect().max);
-    ui.allocate_rect(body, egui::Sense::hover());
-    let mut child = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(body)
-            .layout(egui::Layout::top_down(egui::Align::Min)),
-    );
-    child.set_clip_rect(body.intersect(ui.clip_rect()));
-    let ui = &mut child;
-    ui.spacing_mut().item_spacing.y = 4.0;
-    // the tabs made of rows scroll when the window is small; the
-    // others size their lists to the height left
-    let scroll = |ui: &mut egui::Ui, body: &mut dyn FnMut(&mut egui::Ui)| {
-        crate::ui::scroll_area::ScrollArea::vertical()
-            .id_salt("about_land_body")
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width() - 6.0);
-                body(ui)
-            });
-    };
-    match tab {
-        Tab::General => scroll(ui, &mut |ui| general::show(ui, p, s, view, world)),
-        Tab::Covenant => covenant::show(ui, p, view, world),
-        Tab::Objects => objects::show(ui, p, s, view, world),
-        Tab::Options => scroll(ui, &mut |ui| options::show(ui, p, s, view, world, images)),
-        Tab::Media => scroll(ui, &mut |ui| media::show(ui, p, s, view, world, images)),
-        Tab::Sound => streams_changed = sound::show(ui, p, s, view, world, streams),
-        Tab::Access => access::show(ui, p, s, view, world),
-        Tab::Experiences => experiences::show(ui, p, s, view, world),
-        Tab::Environment => environment::show(ui, p, s, view, world),
-    }
-    streams_changed
-}
-
 fn now_secs() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0)
-}
-
-/// The region's map in the header stands beside the texts from the top of
-/// the name's letters to the bottom of the gauge: its side, and how far
-/// under the top of the name's line its letters start.
-const HEADER_MAP: f32 = 87.0;
-const HEADER_MAP_TOP: f32 = 4.0;
-
-/// The parcel at a glance, over the tabs: the mini-map's image of its
-/// region, its name, its area, and a gauge of the objects on the owner's
-/// land in the region against what it may hold (the "Region
-/// capacity" of the objects tab), which follows the simulator while the
-/// floater is open (`Land::tick`). Not in Firestorm's floater.
-fn header(ui: &mut egui::Ui, p: &Palette, v: &View, parcel: &ParcelInfo, map: Option<&egui::TextureHandle>) {
-    let usage = PrimUsage::of(parcel, v.region.as_ref().map_or(0, |r| r.max_tasks));
-    let region = v.region.as_ref().map_or("", |r| r.name.as_str());
-    widgets::surface(ui, p, |ui| {
-        ui.set_min_width(ui.available_width());
-        ui.horizontal_top(|ui| {
-            ui.vertical(|ui| {
-                ui.add_space(HEADER_MAP_TOP);
-                let picture = widgets::picture(ui, p, map, Vec2::splat(HEADER_MAP), "map", "");
-                if !region.is_empty() {
-                    picture.on_hover_text(region);
-                }
-            });
-            ui.add_space(4.0);
-            ui.vertical(|ui| {
-                ui.set_width(ui.available_width());
-                ui.spacing_mut().item_spacing.y = 2.0;
-                ui.add(egui::Label::new(RichText::new(&parcel.name).size(18.0).strong().color(p.ink)).truncate());
-                ui.label(RichText::new(region).size(11.0).color(p.muted));
-                ui.horizontal(|ui| {
-                    widgets::stat(
-                        ui,
-                        p,
-                        aurora_i18n::tr!("common-area"),
-                        &format!("{} m²", aurora_i18n::integer(parcel.area as i64)),
-                    );
-                    // public land holds nothing and has no capacity
-                    if usage.max > 0 || usage.used > 0 {
-                        widgets::divider(ui, p);
-                        widgets::stat(
-                            ui,
-                            p,
-                            aurora_i18n::tr!("common-objects"),
-                            &format!(
-                                "{} / {}",
-                                aurora_i18n::integer(usage.used as i64),
-                                aurora_i18n::integer(usage.max as i64)
-                            ),
-                        );
-                        widgets::divider(ui, p);
-                        widgets::stat(
-                            ui,
-                            p,
-                            aurora_i18n::tr!("ui-land-mod-objects-available"),
-                            &aurora_i18n::integer(usage.available().max(0) as i64),
-                        );
-                    }
-                });
-                if usage.max > 0 || usage.used > 0 {
-                    ui.add_space(2.0);
-                    let over = -usage.available();
-                    // the accent while there is room, the caution color with
-                    // a fifth left, the danger color with a tenth left
-                    let tint = match usage.room() {
-                        PrimRoom::Plenty => None,
-                        PrimRoom::Low => Some(p.warn),
-                        PrimRoom::Critical => Some(p.danger),
-                    };
-                    let width = ui.available_width();
-                    let gauge = ui
-                        .scope(|ui| widgets::progress(ui, p, "land_objects", usage.fraction(), width, "", tint))
-                        .response;
-                    let percent = aurora_i18n::number_text(&format!("{:.0} %", usage.fraction() * 100.0));
-                    gauge.on_hover_text(if over > 0 {
-                        aurora_i18n::tr!("ui-land-mod-objects-over-capacity", count = over as i64)
-                    } else {
-                        aurora_i18n::tr!("ui-land-mod-objects-capacity-used", percent = percent)
-                    });
-                }
-            });
-        });
-    });
 }
 
 /// "No parcel selected." (no_selection_text) while waiting.
@@ -1359,52 +1078,9 @@ fn agent_link(ui: &mut egui::Ui, p: &Palette, world: &mut World, id: Uuid) {
     }
 }
 
-/// A group, by its name or by `label`, that opens its profile (LLSLURL
-/// "group ... inspect").
-fn group_link(ui: &mut egui::Ui, p: &Palette, id: Uuid, label: &str) {
-    if ui
-        .add(egui::Label::new(RichText::new(label).size(12.0).color(p.violet_light)).sense(egui::Sense::click()))
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text(aurora_i18n::tr!("ui-group-profile-view"))
-        .clicked()
-    {
-        super::group_profile::request_open(ui.ctx(), id);
-    }
-}
-
 /// A flat button, greyed when `enabled` is false.
 fn button(ui: &mut egui::Ui, p: &Palette, label: &str, enabled: bool) -> egui::Response {
     ui.add_enabled_ui(enabled, |ui| widgets::flat_button(ui, p, label)).inner
-}
-
-/// A small Tabler icon button (refresh, +, −, copy).
-fn icon_button(ui: &mut egui::Ui, p: &Palette, icon: &str, enabled: bool) -> egui::Response {
-    let sense = if enabled { egui::Sense::click() } else { egui::Sense::hover() };
-    let (rect, r) = ui.allocate_exact_size(Vec2::splat(22.0), sense);
-    let fill = if enabled && r.hovered() {
-        p.raised.gamma_multiply(1.3)
-    } else {
-        p.raised
-    };
-    ui.painter().rect_filled(rect, ui.visuals().window_corner_radius, fill);
-    if let Some(t) = super::icons::global(icon) {
-        ui.painter().image(
-            t.id(),
-            rect.shrink(4.0),
-            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-            if enabled { p.ink } else { p.muted_dim },
-        );
-    }
-    r
-}
-
-/// A checkbox that reports a click (the value is the parcel's, not kept).
-fn check(ui: &mut egui::Ui, p: &Palette, enabled: bool, mut value: bool, label: &str) -> (egui::Response, bool) {
-    let label = RichText::new(label).size(12.0);
-    let r = ui
-        .add_enabled_ui(enabled, |ui| super::widgets::checkbox(ui, p, &mut value, label))
-        .inner;
-    (r, value)
 }
 
 /// Region type in French (LLViewerRegion::getLocalizedSimProductName).
@@ -1418,13 +1094,6 @@ pub(crate) fn product_name(product: &str) -> String {
         other => other,
     }
     .to_owned()
-}
-
-/// Maturity badge and name (insert_maturity_into_textbox).
-fn maturity(ui: &mut egui::Ui, p: &Palette, v: &View) {
-    let name = v.region.as_ref().map_or("", |r| super::bars::maturity_name(r.sim_access));
-    widgets::maturity_badge(ui, p, name, 14.0);
-    text(ui, p, name);
 }
 
 /// Seconds since the epoch in SLT (US Pacific time with its daylight saving
@@ -1776,18 +1445,18 @@ mod tests {
     #[test]
     fn demo_tabs_are_found_by_key_whatever_the_language() {
         let mut ui = LandUi::default();
-        for (name, tab) in [
-            ("covenant", Tab::Covenant),
-            ("Objects", Tab::Objects),
-            ("environment", Tab::Environment),
-            ("4", Tab::Media),
+        for (name, page, section) in [
+            ("covenant", Page::Overview, None),
+            ("Objects", Page::Manage, Some(manage::Section::Objects)),
+            ("environment", Page::Manage, Some(manage::Section::Environment)),
         ] {
             ui.set_tab(name);
-            assert_eq!(ui.tab, tab, "{name}");
+            assert_eq!(ui.page, page, "{name}");
+            assert!(section.is_none_or(|s| ui.manage_sec == s), "{name}");
         }
-        // an unknown name keeps the current tab
+        // an unknown name keeps the current page
         ui.set_tab("nowhere");
-        assert_eq!(ui.tab, Tab::Media);
+        assert_eq!(ui.page, Page::Manage);
     }
 
     #[test]

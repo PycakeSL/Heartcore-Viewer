@@ -27,11 +27,9 @@
 //! media and volume, as its right click chooses; a detailed tooltip) and the
 //! bell.
 //! The islands keep the windows' blur, sampled within their rectangles
-//! (`widgets::island_shape`): no extra GPU pass. Preferences › Aurora ›
-//! Appearance › "Top and bottom bars" brings Firestorm's bars back
-//! (`top_bars`, unchanged).
+//! (`widgets::island_shape`): no extra GPU pass.
 
-use super::{BarAction, BellState, StatusInfo, clock, paint_icon, status_color, status_menu_body, status_shape, status_tip};
+use super::{BarAction, StatusInfo, clock, paint_icon, status_color, status_menu_body, status_shape, status_tip};
 use crate::theme::Palette;
 use crate::ui::Panels;
 use crate::ui::icons::Icons;
@@ -82,12 +80,6 @@ pub(crate) fn set_favorites_row_bottom(ctx: &egui::Context, bottom: Option<f32>)
             d.remove_temp::<f32>(id);
         }
     });
-}
-
-/// The rectangle of an island between `left` and `right` on the row.
-fn row(screen: Rect, left: f32, right: f32) -> Rect {
-    let top = screen.top() + MARGIN;
-    Rect::from_min_max(Pos2::new(left, top), Pos2::new(right, top + HEIGHT))
 }
 
 /// The slot face: the raised face under the pointer or while its menu is
@@ -287,176 +279,6 @@ pub(super) fn demo_open(ctx: &egui::Context, resp: &egui::Response, which: super
     if super::demo::get().open == Some(which) && ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT) == 300 {
         egui::Popup::open_id(ctx, egui::Popup::default_response_id(resp));
     }
-}
-
-/// The top islands. Returns the bar's action and the audio controls' one.
-#[allow(clippy::too_many_arguments)]
-pub fn top(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    icons: &Icons,
-    panels: &mut Panels,
-    st: &StatusInfo,
-    audio: &mut crate::settings::AudioSettings,
-    audio_ui: &mut crate::ui::audio::AudioUi,
-    media: crate::ui::audio::MediaState,
-    notif: &mut crate::ui::notifications::NotifUi,
-    bell: BellState,
-    toolbar: &mut crate::ui::toolbar::ToolbarUi,
-    settings: &crate::ui::toolbar::ToolbarSettings,
-) -> (BarAction, crate::ui::audio::AudioAction) {
-    let mut action = BarAction::None;
-    let ctx = ui.ctx().clone();
-    let screen = ui.max_rect();
-
-    // the rectangles first, from the right end: the bell, the system, the
-    // account; the menu at the left; the place in what is left between
-    let mut right = screen.right() - MARGIN;
-    let bell_rect = row(screen, right - PAD * 2.0 - SLOT, right);
-    right = bell_rect.left() - MARGIN;
-    let sys_rect = row(screen, right - system_width(ui, st), right);
-    right = sys_rect.left() - MARGIN;
-    let acc_rect = row(screen, right - account_width(ui, st), right);
-    right = acc_rect.left() - MARGIN;
-    // the conversations' thumbnails in an island of their own, left of the
-    // account, where the Legacy Viewer's chiclets stand (#1134); the place
-    // keeps two thirds of the row
-    let thumbs_w = crate::ui::chat::thumbnails::top_room(
-        st.conversation_thumbnails_scroll,
-        st.conversation_thumbnails,
-        SLOT,
-        PAD,
-        (right - screen.left()) / 3.0,
-    );
-    if thumbs_w > 0.0 {
-        let thumbs = row(screen, right - thumbs_w, right);
-        crate::ui::chat::thumbnails::reserve_top(&ctx, thumbs, SLOT, true, None);
-        right = thumbs.left() - MARGIN;
-    }
-    let left = screen.left() + MARGIN;
-    let main_button = super::top::button("aurora_menu", "heartcore");
-    let rlva_button = super::top::button("rlva", "lock-square-rounded-filled");
-    let minimum_place = if settings.address_visible.unwrap_or(true) {
-        super::place::minimum_width(ui, st)
-    } else {
-        0.0
-    };
-    let native = [
-        super::top::width(ui, settings, &main_button),
-        super::top::width(ui, settings, &rlva_button),
-    ];
-    let count = if st.show_rlva_button { 2 } else { 1 };
-    let native_room = right - left - minimum_place - 36.0 - MARGIN * (count + 1) as f32 - PAD * 2.0 * count as f32;
-    let widths = super::sizing::fit(&native[..count], crate::ui::toolbar::Sizing::Auto, true, native_room, MARGIN, SLOT);
-    let menu_rect = row(screen, left, left + PAD * 2.0 + widths[0]);
-    // the RLVa button in an island of its own after the wolf's (the human's
-    // request: in one island the two read as one button); hidden, the place
-    // follows the wolf 8 px away
-    let rlva_rect = st.show_rlva_button.then(|| {
-        row(
-            screen,
-            menu_rect.right() + MARGIN,
-            menu_rect.right() + MARGIN + PAD * 2.0 + widths[1],
-        )
-    });
-    let span = row(screen, rlva_rect.unwrap_or(menu_rect).right() + MARGIN, right);
-    let span = super::top::reserve(ui, settings, span, minimum_place);
-    let (place_rect, detail) = super::place::layout(ui, st, span);
-
-    // each island is an area of its own: the pointer over it is over the
-    // interface (`Context::is_pointer_over_egui`), between them over the world
-    notif.column = Some(crate::ui::bar_scale::to_screen(
-        ui.ctx(),
-        Rect::from_min_max(sys_rect.min, bell_rect.max),
-    ));
-    let bell_slot = Rect::from_center_size(bell_rect.center(), Vec2::splat(SLOT));
-    area(&ctx, p, "bell", bell_rect, |ui| {
-        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(bell_slot));
-        let resp = if bell.aurora {
-            crate::ui::notification_center::bell(&mut child, p, icons, &notif.center, bell.unread, notif.open, bell.dnd, true)
-        } else {
-            crate::ui::notifications::bell(&mut child, p, icons, bell.unread, notif.open, bell.dnd, true)
-        };
-        let rect = resp.rect;
-        // (on the screen: the notification centre is at the windows' scale)
-        notif.anchor = Some(crate::ui::bar_scale::to_screen_pos(
-            child.ctx(),
-            Pos2::new(rect.left(), bell_rect.bottom()),
-        ));
-        notif.bell = Some(crate::ui::bar_scale::to_screen(
-            child.ctx(),
-            Rect::from_min_max(rect.min, Pos2::new(rect.right(), bell_rect.bottom())),
-        ));
-        if resp.clicked() {
-            notif.open = !notif.open;
-        }
-        if super::bell_menu(&resp, p, bell.dnd) {
-            action = BarAction::SetStatus(crate::ui::notifications::bell_dnd_toggled(st.status));
-        }
-    });
-    let (audio_action, readouts_hovered) = area(&ctx, p, "system", sys_rect, |ui| {
-        system(ui, p, icons, panels, st, audio, audio_ui, media, sys_rect, &mut action)
-    });
-    system_tip(
-        &ctx,
-        p,
-        icons,
-        panels,
-        st,
-        media,
-        sys_rect,
-        readouts_hovered && !audio_ui.panel_open,
-    );
-    area(&ctx, p, "account", acc_rect, |ui| account(ui, p, st, acc_rect, &mut action));
-    area(&ctx, p, "menu", menu_rect, |ui| {
-        // a right click on the island or its buttons: show the RLVa button
-        let back = ui.interact(menu_rect, Id::unique("bars_island_menu_back"), Sense::click());
-        menu_options(&back, p, st, &mut action, toolbar, settings.locked);
-        let wolf = menu_rect.shrink(PAD);
-        let resp = super::top::native(ui, p, icons, settings, &main_button, wolf, Id::unique("bars_island_menu"));
-        menu_options(&resp, p, st, &mut action, toolbar, settings.locked);
-        toolbar.source(&resp, p, &main_button, settings.locked);
-        menu::dropdown_placed(
-            &resp,
-            p,
-            egui::PopupCloseBehavior::CloseOnClickOutside,
-            Some((egui::RectAlign::BOTTOM_START, 10.0)),
-            |ui| {
-                menu::searchable(ui, p, |ui| crate::ui::toolbar::commands::show(ui, p, toolbar, settings, ""));
-            },
-        );
-    });
-    if let Some(rlva_rect) = rlva_rect {
-        area(&ctx, p, "rlva", rlva_rect, |ui| {
-            let back = ui.interact(rlva_rect, Id::unique("bars_island_rlva_back"), Sense::click());
-            let face = rlva_rect.shrink(PAD);
-            let resp = super::top::native(ui, p, icons, settings, &rlva_button, face, Id::unique("bars_island_rlva"));
-            toolbar.source(&resp, p, &rlva_button, settings.locked);
-            super::rlva_menu(&resp, p, toolbar, settings.locked, &mut action, back.secondary_clicked());
-            if resp.clicked() {
-                action = BarAction::RlvaWindow;
-            }
-        });
-    }
-    if settings.address_visible.unwrap_or(true) {
-        area(&ctx, p, "place", place_rect, |ui| {
-            if let Some(a) = super::place::island(ui, p, icons, panels, st, place_rect, detail) {
-                action = a;
-            }
-        });
-    }
-    // the favourites' row (F2) under the place island: the windows stay
-    // under it too
-    if st.favorites.access == crate::settings::FavoritesAccess::Row {
-        let (row, a) = super::favorites::row(&ctx, p, icons, st.favorites, place_rect);
-        if let Some(a) = a {
-            action = a;
-        }
-        set_favorites_row_bottom(&ctx, Some(row.bottom()));
-    } else {
-        set_favorites_row_bottom(&ctx, None);
-    }
-    (action, audio_action)
 }
 
 /// Right-click menu of the menu island: the RLVa button, also in
@@ -816,29 +638,6 @@ pub(super) fn loss_color(p: &Palette, loss: f32) -> Color32 {
     } else {
         p.danger
     }
-}
-
-/// The system island: as its right click chooses, the clock (SLT or local
-/// time, which a left click switches; its seconds, 12 or 24 hours), region
-/// latency, frame rate (a click opens Performance),
-/// Firestorm's traffic indicator, then media, music and volume. A right
-/// click anywhere on it, its buttons too, opens its menu. Returns the audio
-/// controls' action and whether the pointer is over the readouts (the
-/// detailed tooltip, `system_tip`).
-#[allow(clippy::too_many_arguments)]
-pub(super) fn system(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    icons: &Icons,
-    panels: &mut Panels,
-    st: &StatusInfo,
-    audio: &mut crate::settings::AudioSettings,
-    audio_ui: &mut crate::ui::audio::AudioUi,
-    media: crate::ui::audio::MediaState,
-    island: Rect,
-    action: &mut BarAction,
-) -> (crate::ui::audio::AudioAction, bool) {
-    system_parts(ui, p, icons, panels, st, audio, audio_ui, media, island, action, None)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1438,8 +1237,7 @@ pub(crate) mod tests {
         assert_eq!(favorites_row_bottom(&ctx), None);
         set_favorites_row_bottom(&ctx, Some(86.0));
         assert_eq!(favorites_row_bottom(&ctx), Some(86.0));
-        // Classic and island bars both use this shared report. Clearing it
-        // on a hidden row or chrome-style switch prevents stale reservation.
+        // clearing it on a hidden row prevents a stale reservation
         set_favorites_row_bottom(&ctx, None);
         assert_eq!(favorites_row_bottom(&ctx), None);
     }
@@ -1463,14 +1261,12 @@ pub(crate) mod tests {
             fg_rates: None,
             flying: false,
             seated: false,
-            clouds_paused: false,
             ping_ms: 38,
             balance: Some(1000),
             show_balance: true,
             balance_gains: Vec::new(),
             balance_ink: crate::theme::Theme::default().palette().ink,
             balance_rows: crate::ui::balance_gains::Shown::BOTH,
-            voice: (crate::voice::VoiceLight::Off, String::new()),
             slurl: String::new(),
             status: Default::default(),
             ban_lines: 0,
@@ -1502,7 +1298,6 @@ pub(crate) mod tests {
             admin_requests: true,
             motd: false,
             grid_help: None,
-            classic_bars: false,
             islands: IslandsLook {
                 stretch,
                 rights_text: false,
@@ -1537,15 +1332,73 @@ pub(crate) mod tests {
         }
     }
 
+    /// The bars' fixed blocks as the app draws them, over the default top
+    /// bar with `extra` at its end.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn top(
+        ui: &mut egui::Ui,
+        p: &Palette,
+        icons: &Icons,
+        panels: &mut Panels,
+        st: &StatusInfo,
+        audio: &mut crate::settings::AudioSettings,
+        audio_ui: &mut crate::ui::audio::AudioUi,
+        notif: &mut crate::ui::notifications::NotifUi,
+        toolbar: &mut crate::ui::toolbar::ToolbarUi,
+        settings: &crate::ui::toolbar::ToolbarSettings,
+    ) -> BarAction {
+        let mut settings = settings.clone();
+        settings.compose_top();
+        toolbar.prepare(ui.ctx(), &settings);
+        crate::ui::bars::chrome::prepare(ui, p, st, &settings, false);
+        let row = crate::ui::bars::Row {
+            unread: 0,
+            latest_unread: None,
+            flash: 0.0,
+            flying: false,
+            seated: false,
+            mouselook: false,
+            ao_active: false,
+            locked: false,
+            favorites: &crate::ui::bars::favorites::View::default(),
+            bar: crate::ui::toolbar::Bar::Top,
+            style: Default::default(),
+            editing: false,
+            floating: false,
+        };
+        let mut mic = crate::ui::bars::MicButton::default();
+        let action = crate::ui::bars::top::show(ui, p, icons, toolbar, &settings, panels, &mut mic, &row);
+        let (chrome, _) = crate::ui::bars::chrome::show(
+            ui,
+            p,
+            icons,
+            panels,
+            st,
+            audio,
+            audio_ui,
+            Default::default(),
+            notif,
+            Default::default(),
+            toolbar,
+            &settings,
+        );
+        if matches!(chrome, BarAction::None) { action } else { chrome }
+    }
+
+    /// Where a block of the bar stands.
+    pub(crate) fn block(ctx: &egui::Context, command: &str) -> Rect {
+        let id = match command {
+            "aurora_menu" => Id::unique("bars_island_menu"),
+            "rlva" => Id::unique("bars_island_rlva"),
+            _ => crate::ui::bars::tool_button_id(command),
+        };
+        ctx.read_response(id).unwrap_or_else(|| panic!("no {command} block")).rect
+    }
+
     /// Two frames of the islands in a screen `width` wide (16:9), the
     /// pointer at `pointer`; the areas' rectangles by name, and what the
     /// last frame painted.
-    fn frames(
-        width: f32,
-        stretch: bool,
-        rlva: bool,
-        pointer: Pos2,
-    ) -> (egui::Context, impl Fn(&str) -> Rect, Vec<egui::epaint::ClippedShape>) {
+    fn frames(width: f32, stretch: bool, rlva: bool, pointer: Pos2) -> (egui::Context, Vec<egui::epaint::ClippedShape>) {
         let ctx = egui::Context::default();
         let p = crate::theme::Theme::default().palette();
         let icons = Icons::default();
@@ -1571,9 +1424,7 @@ pub(crate) mod tests {
                     &st,
                     &mut audio,
                     &mut audio_ui,
-                    Default::default(),
                     &mut notif,
-                    BellState::default(),
                     &mut crate::ui::toolbar::ToolbarUi::default(),
                     &crate::ui::toolbar::ToolbarSettings {
                         top: vec![crate::ui::bars::top::button("teleport_history", "history")],
@@ -1584,74 +1435,9 @@ pub(crate) mod tests {
             out.textures_delta.clear();
             shapes = out.shapes;
         }
-        let c = ctx.clone();
-        let rect = move |name: &str| {
-            c.memory(|m| m.area_rect(Id::unique(("bars_island", name))))
-                .unwrap_or_else(|| panic!("no {name} island"))
-        };
-        (ctx, rect, shapes)
+        (ctx, shapes)
     }
 
-    /// The islands stand 8 px from the edges and from each other, with or
-    /// without the RLVa button (no hole where it was), at the three widths of
-    /// the mockup; stretched, the place reaches the account island, and it
-    /// follows the menu island 8 px away either way.
-    #[test]
-    fn the_islands_line_up_8_px_apart() {
-        for width in [1280.0, 1536.0, 1920.0] {
-            for rlva in [true, false] {
-                for stretch in [true, false] {
-                    let (ctx, rect, _) = frames(width, stretch, rlva, Pos2::new(700.0, 400.0));
-                    let (menu, place, account, system, bell) = (rect("menu"), rect("place"), rect("account"), rect("system"), rect("bell"));
-                    let case = format!("{width} rlva {rlva} stretch {stretch}");
-                    assert_eq!((menu.left(), menu.top(), menu.height()), (MARGIN, MARGIN, HEIGHT), "{case}");
-                    assert_eq!(menu.width(), PAD * 2.0 + SLOT, "{case}");
-                    assert_eq!(bell.right(), width - MARGIN, "{case}");
-                    // RLVa's island between the wolf's and the place, or
-                    // the place right after the wolf
-                    let before_place = if rlva {
-                        let b = rect("rlva");
-                        assert_eq!((b.top(), b.height(), b.width()), (MARGIN, HEIGHT, PAD * 2.0 + SLOT), "{case}");
-                        assert_eq!(b.left() - menu.right(), MARGIN, "{case}");
-                        b
-                    } else {
-                        menu
-                    };
-                    let top = ctx
-                        .data(|data| data.get_temp::<Rect>(Id::unique("custom_top_toolbar_rect")))
-                        .expect("top toolbar reserved");
-                    assert_eq!(top.left() - before_place.right(), MARGIN, "{case}");
-                    assert_eq!(top.width(), PAD * 2.0 + SLOT, "{case}");
-                    assert_eq!(place.left() - top.right(), MARGIN, "{case}");
-                    let pairs = [(account, system), (system, bell)];
-                    for (a, b) in pairs {
-                        assert_eq!(b.left() - a.right(), MARGIN, "{case}: {a:?} {b:?}");
-                    }
-                    if stretch {
-                        assert_eq!(account.left() - place.right(), MARGIN, "{case}");
-                    } else {
-                        assert!(account.left() - place.right() >= MARGIN, "{case}");
-                    }
-                }
-            }
-        }
-        assert_eq!(
-            work_area(Rect::from_min_size(Pos2::ZERO, Vec2::new(1536.0, 864.0)), 834.0).top(),
-            52.0
-        );
-    }
-
-    /// The pointer over an island is over the interface; between the
-    /// islands (the place not stretched), over the world.
-    #[test]
-    fn an_island_takes_the_pointer_the_gap_between_them_does_not() {
-        let (ctx, rect, _) = frames(1536.0, true, true, Pos2::new(20.0, 20.0));
-        assert!(ctx.is_pointer_over_egui(), "the menu island");
-        let account = rect("account");
-        let (ctx, rect, _) = frames(1536.0, false, true, Pos2::new(account.left() - 30.0, 20.0));
-        assert!(rect("place").right() < account.left() - 30.0);
-        assert!(!ctx.is_pointer_over_egui(), "between the place and the account");
-    }
     /// The texts of the system island (clock, latency, frame rate) share
     /// one baseline: their digits' ink is centred on the island's middle,
     /// within half a pixel, at the three widths, whatever hangs below the
@@ -1677,8 +1463,10 @@ pub(crate) mod tests {
             }
         }
         for width in [1280.0, 1536.0, 1920.0] {
-            let (_, rect, shapes) = frames(width, true, true, Pos2::new(700.0, 400.0));
-            let system = rect("system");
+            let (ctx, shapes) = frames(width, true, true, Pos2::new(700.0, 400.0));
+            let system = ["bar_ping", "bar_fps"]
+                .iter()
+                .fold(block(&ctx, "bar_clock"), |all, command| all.union(block(&ctx, command)));
             let mut found = Vec::new();
             for clipped in &shapes {
                 texts(&clipped.shape, &mut found);
@@ -1737,9 +1525,7 @@ pub(crate) mod tests {
                             &st,
                             &mut audio,
                             &mut audio_ui,
-                            Default::default(),
                             &mut notif,
-                            BellState::default(),
                             &mut crate::ui::toolbar::ToolbarUi::default(),
                             &crate::ui::toolbar::ToolbarSettings::default(),
                         );
@@ -1750,9 +1536,7 @@ pub(crate) mod tests {
                 let ppp = ctx.pixels_per_point();
                 assert_eq!(ppp, zoom);
                 let case = format!("{font} at {zoom}");
-                let island = ctx
-                    .memory(|m| m.area_rect(Id::unique(("bars_island", "place"))))
-                    .expect("the place island");
+                let island = block(&ctx, "bar_navigation");
                 let centre = island.center().y * ppp;
                 let badge = shapes
                     .iter()
@@ -1815,13 +1599,10 @@ pub(crate) mod tests {
                 st,
                 &mut audio,
                 &mut audio_ui,
-                Default::default(),
                 &mut notif,
-                BellState::default(),
                 &mut crate::ui::toolbar::ToolbarUi::default(),
                 &crate::ui::toolbar::ToolbarSettings::default(),
-            )
-            .0;
+            );
         });
         out.textures_delta.clear();
         ctx.data_mut(|data| {
@@ -1840,21 +1621,12 @@ pub(crate) mod tests {
         }
     }
 
-    fn system_rect(ctx: &egui::Context) -> Rect {
-        ctx.memory(|m| m.area_rect(Id::unique(("bars_island", "system"))))
-            .expect("the system island")
-    }
-
     /// The system island shows what its right click keeps, 2 px apart with
-    /// no hole where an item was, and stays 8 px from the account and the
-    /// bell; the traffic indicator comes in before the audio controls.
+    /// no hole where an item was; the traffic indicator comes in before the audio controls.
     #[test]
     fn the_system_island_shows_what_its_menu_keeps() {
         let ctx = egui::Context::default();
         let mut st = status(true, true);
-        frame_at(&ctx, &st, 0.0, vec![]);
-        frame_at(&ctx, &st, 0.1, vec![]);
-        let full = system_rect(&ctx).width();
         let texts = readouts(&st);
         let ui_width = |st: &StatusInfo| {
             let mut w = 0.0;
@@ -1862,7 +1634,7 @@ pub(crate) mod tests {
             out.textures_delta.clear();
             w
         };
-        assert_eq!(ui_width(&st), full);
+        let full = ui_width(&st);
         let mut fps_w = 0.0;
         let mut out = ctx.run_ui(Default::default(), |ui| fps_w = item_width(ui, &texts, Item::Fps));
         out.textures_delta.clear();
@@ -1871,15 +1643,6 @@ pub(crate) mod tests {
         st.net_stats = true;
         assert_eq!(ui_width(&st), full - fps_w + readout_width(NET_W));
         assert_eq!(items(&st), vec![Item::Clock, Item::Ping, Item::Net, Item::Media]);
-        frame_at(&ctx, &st, 0.2, vec![]);
-        frame_at(&ctx, &st, 0.3, vec![]);
-        let (system, account, bell) = (
-            system_rect(&ctx),
-            ctx.memory(|m| m.area_rect(Id::unique(("bars_island", "account")))).unwrap(),
-            ctx.memory(|m| m.area_rect(Id::unique(("bars_island", "bell")))).unwrap(),
-        );
-        assert_eq!(system.width(), full - fps_w + readout_width(NET_W));
-        assert_eq!((system.left() - account.right(), bell.left() - system.right()), (MARGIN, MARGIN));
         // everything hidden by a settings file: the clock stays
         st.system_island = crate::settings::SystemIsland {
             clock: false,
@@ -1907,7 +1670,7 @@ pub(crate) mod tests {
     }
 
     /// The balance hidden (#1340): the account island keeps the picture
-    /// alone, as narrow as without a balance, 8 px from the system island.
+    /// alone, as narrow as without a balance.
     #[test]
     fn the_account_island_hides_the_balance() {
         let ctx = egui::Context::default();
@@ -1926,13 +1689,6 @@ pub(crate) mod tests {
         st.show_balance = true;
         st.balance = None;
         assert_eq!(width(&st), hidden);
-        st.balance = Some(1000);
-        st.show_balance = false;
-        frame_at(&ctx, &st, 0.0, vec![]);
-        frame_at(&ctx, &st, 0.1, vec![]);
-        let account = ctx.memory(|m| m.area_rect(Id::unique(("bars_island", "account")))).unwrap();
-        assert_eq!(account.width(), hidden);
-        assert_eq!(system_rect(&ctx).left() - account.right(), MARGIN);
     }
 
     /// The balance ticking does not resize the island (#2675): one digit
@@ -2015,23 +1771,19 @@ pub(crate) mod tests {
         let st = status(true, true);
         frame_at(&ctx, &st, 0.0, vec![]);
         frame_at(&ctx, &st, 0.1, vec![]);
-        let system = system_rect(&ctx);
         let tip = || ctx.memory(|m| m.area_rect(Id::unique("bars_system_tip")));
         let open = || {
             ctx.data(|d| d.get_temp::<bool>(Id::unique("bars_system_tip").with("open")))
                 .unwrap_or(false)
         };
-        let clock = Pos2::new(system.left() + PAD + 20.0, system.center().y);
+        let clock = block(&ctx, "bar_clock").center();
         frame_at(&ctx, &st, 0.2, vec![egui::Event::PointerMoved(clock)]);
         assert!(!open(), "not before the delay");
         frame_at(&ctx, &st, 0.8, vec![egui::Event::PointerMoved(clock)]);
         frame_at(&ctx, &st, 0.85, vec![egui::Event::PointerMoved(clock)]);
         assert!(open(), "after the delay");
         let rect = tip().expect("the tooltip's area");
-        assert_eq!(
-            (rect.right(), rect.top(), rect.width()),
-            (system.right(), system.bottom() + MARGIN, TIP_W)
-        );
+        assert_eq!(rect.width(), TIP_W);
         // the network row: the sixth row (SLT, local time, date, latency,
         // frame rate before it) and its curve
         let network = Pos2::new(rect.center().x, rect.top() + 6.0 + TIP_ROW * 5.0 + TIP_ROW);
@@ -2045,7 +1797,7 @@ pub(crate) mod tests {
         frame_at(&ctx, &st, 1.1, vec![egui::Event::PointerMoved(Pos2::new(700.0, 500.0))]);
         assert!(!open(), "closed once the pointer left");
         // the speaker takes its clicks, its right click opens the island's menu
-        let speaker = Pos2::new(system.right() - PAD - SLOT / 2.0, system.center().y);
+        let speaker = block(&ctx, "bar_volume").center();
         frame_at(&ctx, &st, 1.2, vec![egui::Event::PointerMoved(speaker)]);
         frame_at(&ctx, &st, 1.25, vec![press(speaker, egui::PointerButton::Secondary, true)]);
         frame_at(&ctx, &st, 1.3, vec![press(speaker, egui::PointerButton::Secondary, false)]);
@@ -2142,10 +1894,7 @@ pub(crate) mod tests {
         let st = status(true, true);
         frame_at(&ctx, &st, 0.0, vec![]);
         frame_at(&ctx, &st, 0.1, vec![]);
-        let button = ctx
-            .memory(|m| m.area_rect(Id::unique(("bars_island", "rlva"))))
-            .expect("RLVa island")
-            .center();
+        let button = block(&ctx, "rlva").center();
         frame_at(&ctx, &st, 0.2, vec![egui::Event::PointerMoved(button)]);
         frame_at(&ctx, &st, 0.25, vec![press(button, egui::PointerButton::Secondary, true)]);
         let action = frame_at(&ctx, &st, 0.3, vec![press(button, egui::PointerButton::Secondary, false)]);
@@ -2211,9 +1960,7 @@ pub(crate) mod tests {
             st.can_set_home = allowed;
             frame_at(&ctx, &st, 0.0, vec![]);
             frame_at(&ctx, &st, 0.1, vec![]);
-            let place = ctx
-                .memory(|m| m.area_rect(Id::unique(("bars_island", "place"))))
-                .expect("the place island");
+            let place = block(&ctx, "bar_navigation");
             // back, forward, then home
             let home = Pos2::new(place.left() + PAD + 2.0 * (SLOT + GAP) + SLOT / 2.0, place.center().y);
             frame_at(&ctx, &st, 0.2, vec![egui::Event::PointerMoved(home)]);
@@ -2240,9 +1987,7 @@ pub(crate) mod tests {
                         &st,
                         &mut audio,
                         &mut crate::ui::audio::AudioUi::default(),
-                        Default::default(),
                         &mut crate::ui::notifications::NotifUi::default(),
-                        BellState::default(),
                         &mut crate::ui::toolbar::ToolbarUi::default(),
                         &crate::ui::toolbar::ToolbarSettings::default(),
                     );

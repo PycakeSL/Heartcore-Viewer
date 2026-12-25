@@ -289,7 +289,7 @@ mod tests {
     }
 
     /// The rows under test: a bare interaction (the chat column) or a
-    /// selectable button (an inventory row of the Legacy style), sensing
+    /// selectable button (a row of a list), sensing
     /// `sense`.
     #[derive(Clone, Copy, Debug)]
     enum Row {

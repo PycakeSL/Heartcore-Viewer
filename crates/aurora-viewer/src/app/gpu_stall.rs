@@ -666,8 +666,11 @@ mod tests {
         take_box(&mut stall, None, now);
         assert!(!stall.close && stall.notice.is_none() && stall.not_shown_noted);
         let frame = now + Duration::from_millis(16);
-        assert!(!due(stalled, stalled, &stall, frame).show, "not every frame");
-        assert!(due(stalled, stalled, &stall, now + NOTICE_AGAIN).show);
+        assert!(
+            !notice_due(stalled, stall.notice.is_some(), stall.waited_at, frame),
+            "not every frame"
+        );
+        assert!(notice_due(stalled, stall.notice.is_some(), stall.waited_at, now + NOTICE_AGAIN));
         // a box that opened is up: not due while it is, nothing waited for
         let (_tx, answer) = std::sync::mpsc::channel();
         let mut stall = GpuStall::default();
@@ -681,7 +684,7 @@ mod tests {
             now,
         );
         assert!(stall.waited_at.is_none() && !stall.not_shown_noted);
-        assert!(!due(stalled, stalled, &stall, now + NOTICE_AGAIN).show);
+        assert!(!notice_due(stalled, stall.notice.is_some(), stall.waited_at, now + NOTICE_AGAIN));
     }
 
     #[test]

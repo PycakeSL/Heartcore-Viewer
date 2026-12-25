@@ -1050,8 +1050,6 @@ fn the_plate_names_follow_the_relation_switch() {
         tag_friend: odd,
         tag_muted: odd,
         tag_linden: odd,
-        tag_match: odd,
-        tag_mismatch: odd,
         ..saved
     };
     // the colors by relation off (the default): every name in ink, whatever

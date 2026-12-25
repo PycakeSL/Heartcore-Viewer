@@ -46,7 +46,6 @@ fn parse(v: &str) -> Option<Scene> {
         "aurora" | "1" => Some(ChatStyle::Aurora),
         "compact" => Some(ChatStyle::Compact),
         "bubbles" => Some(ChatStyle::Bubbles),
-        "legacy" => Some(ChatStyle::Legacy),
         "lines" => None,
         _ => return None,
     };
@@ -240,8 +239,6 @@ mod tests {
         assert_eq!(parse("1"), scene(Some(ChatStyle::Aurora), false));
         assert_eq!(parse("compact:on"), scene(Some(ChatStyle::Compact), true));
         assert_eq!(parse("bubbles:on"), scene(Some(ChatStyle::Bubbles), true));
-        assert_eq!(parse("legacy"), scene(Some(ChatStyle::Legacy), false));
-        assert_eq!(parse("lines:on"), scene(None, true));
         assert_eq!(parse("nothing"), None);
         let im = parse("aurora:on:im:imlines").expect("a scene");
         assert!(im.on && im.im && im.im_lines);

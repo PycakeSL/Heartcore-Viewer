@@ -21,9 +21,7 @@
 //! Aurora's look, chosen by the human: a dot with a soft halo in the theme
 //! colour of the type, the name in a small pill like the name plates, a
 //! line that fades in from the avatar toward its target, all fading in when
-//! a target appears. Firestorm's (`lookat::Style::Legacy`): a wire
-//! crosshair in the colours of its attention sets, the name as text, a
-//! solid line. In both the line leaves from between the eyes, where
+//! a target appears. The line leaves from between the eyes, where
 //! Firestorm's leaves the avatar's root.
 //!
 //! Firestorm draws them in the world with the depth test and without
@@ -35,8 +33,8 @@ use super::hud::{Projector, world_painter};
 use crate::scene::Scene;
 use crate::theme::Palette;
 use crate::world::World;
-use crate::world::lookat::{self, Settings, Style, Target};
-use egui::{Align2, Color32, FontId, Stroke, vec2};
+use crate::world::lookat::{self, Settings, Target};
+use egui::{Color32, FontId, Stroke, vec2};
 use glam::Vec3;
 use std::collections::HashMap;
 use std::time::Instant;
@@ -53,10 +51,6 @@ const PIECE: f32 = 0.5;
 const MAX_PIECES: usize = 16;
 /// Fade-in of a target that appears or changes kind or object (s).
 const FADE: f32 = 0.25;
-/// Legacy look: half the size of the crosshair (m, Firestorm's lines of ±1
-/// scaled by 0.1) and the height of the name above it (m).
-const ARM: f32 = 0.1;
-const NAME_ABOVE: f32 = 0.3;
 
 /// The name over a target, in the format of DebugLookAtShowNames (1
 /// complete, 2 display, 3 legacy "Firstname Lastname", 4 username); none
@@ -92,12 +86,6 @@ fn color(p: &Palette, kind: u8) -> Color32 {
         lookat::MOUSELOOK => p.amber,
         _ => p.ink,
     }
-}
-
-/// The colour of a type in Firestorm's look.
-fn legacy_color(kind: u8) -> Color32 {
-    let [r, g, b] = lookat::legacy_color(kind);
-    Color32::from_rgb((r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8)
 }
 
 /// `p` moved `PULL` toward `eye`, never more than half way.
@@ -163,16 +151,13 @@ pub fn draw(ctx: &egui::Context, p: &Palette, world: &World, scene: &Scene, proj
     }
     let painter = world_painter(ctx);
     let now = Instant::now();
-    let legacy = s.style == Style::Legacy;
     let shown = sources(world, s);
     fades.0.retain(|id, _| shown.iter().any(|(s, _)| s == id));
     for (id, t) in shown {
         let Some(target) = scene.look_target_pos(world, id, &t, now) else {
             continue;
         };
-        let (alpha, color) = if legacy {
-            (1.0, legacy_color(t.kind))
-        } else {
+        let (alpha, color) = {
             let alpha = fades.alpha(id, &t, now);
             (alpha, color(p, t.kind).gamma_multiply(alpha))
         };
@@ -191,29 +176,11 @@ pub fn draw(ctx: &egui::Context, p: &Palette, world: &World, scene: &Scene, proj
                     continue;
                 };
                 aurora_render::world_label_at(ctx, Some(toward((a + b) * 0.5, eye)));
-                let fade = if legacy { 1.0 } else { 0.15 + 0.7 * (i as f32 + 1.0) / n as f32 };
+                let fade = 0.15 + 0.7 * (i as f32 + 1.0) / n as f32;
                 painter.line_segment([pa, pb], Stroke::new(1.5, color.gamma_multiply(fade)));
             }
         }
-        if legacy {
-            aurora_render::world_label_at(ctx, Some(toward(target, eye)));
-            for axis in [Vec3::X, Vec3::Y, Vec3::Z] {
-                if let (Some((a, _)), Some((b, _))) = (proj.project(target - axis * ARM), proj.project(target + axis * ARM)) {
-                    painter.line_segment([a, b], Stroke::new(1.5, color));
-                }
-            }
-            let at = target + Vec3::Z * NAME_ABOVE;
-            if let (Some(text), Some((pos, _))) = (name(world, &id, s.show_names), proj.project(at)) {
-                aurora_render::world_label_at(ctx, Some(toward(at, eye)));
-                let font = FontId::proportional(11.0);
-                // Firestorm's drop shadow
-                // theme-guard: content — the drop shadow of world text
-                let shadow = Color32::from_black_alpha(200);
-                painter.text(pos + vec2(1.0, 1.0), Align2::CENTER_BOTTOM, &text, font.clone(), shadow);
-                painter.text(pos, Align2::CENTER_BOTTOM, &text, font, color);
-            }
-            continue;
-        }
+
         let Some(c) = center else {
             continue;
         };

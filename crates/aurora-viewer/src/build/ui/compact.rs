@@ -676,7 +676,7 @@ pub fn body(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut Wo
     let primary = egui::Rect::from_min_max(egui::pos2(rect.left(), primary_top), egui::pos2(rect.right(), primary_bottom));
     // a second section in the right half (second_tab.rs)
     let mut columns = vec![(tool.tab, primary)];
-    if let Some(tab) = super::second_tab::shown(tool, s).filter(|_| !sectionless) {
+    if let Some(tab) = super::second_tab::shown(tool).filter(|_| !sectionless) {
         let middle = primary.center().x.round();
         columns = vec![
             (
@@ -707,7 +707,7 @@ pub fn body(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut Wo
         if !detach::tab_detached(s, tab)
             && let Some(block) = crate::build::layout::Block::of_tab(tab)
         {
-            detach::source(ui, p, tool, s, block, "content", area);
+            detach::source(ui, p, tool, block, "content", area);
         }
     }
     if shared {
@@ -723,7 +723,7 @@ pub fn body(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut Wo
             .data_mut(|data| data.insert_temp(egui::Id::unique("build-transform-viewport"), values.clip_rect()));
         transform(&mut values, p, tool, world, s, mods);
         if !detach::is_detached(s, crate::build::layout::Block::Transform) {
-            detach::source(ui, p, tool, s, crate::build::layout::Block::Transform, "content", values_rect);
+            detach::source(ui, p, tool, crate::build::layout::Block::Transform, "content", values_rect);
         }
         ui.painter()
             .hline(rect.x_range(), primary_bottom, crate::ui::widgets::divider_stroke(p));

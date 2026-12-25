@@ -158,6 +158,19 @@ pub fn page(cx: &mut Cx, tab: usize) {
             });
         }
         1 => {
+            // the Controls window (its title button folds the tab on screen)
+            cx.group(tr!("ui-options-controls"), |cx| {
+                cx.toggle(
+                    tr!("ui-options-aurora-controls-compact"),
+                    tr!("ui-options-aurora-controls-compact-help"),
+                    &field!(compact_controls),
+                );
+                cx.toggle(
+                    tr!("ui-options-aurora-controls-compact-movement"),
+                    tr!("ui-options-aurora-controls-compact-movement-help"),
+                    &field!(compact_movement_controls),
+                );
+            });
             cx.group(tr!("common-behavior"), |cx| {
                 cx.toggle(
                     tr!("ui-options-camera-return-when-moving"),

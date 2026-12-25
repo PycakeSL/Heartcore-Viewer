@@ -171,11 +171,10 @@ pub(super) fn row(
     panel: Panel,
 ) {
     let organizing = tool.ui.layout.organizing;
-    let height = if item == Item::Snap && !s.legacy_window {
+    let height = if item == Item::Snap {
         widgets::TEXT_BUTTON_HEIGHT
     } else if panel == Panel::Footer && !matches!(item, Item::Manipulators | Item::Actions | Item::Snap) {
         let width = ui.available_width();
-        let compact = !s.legacy_window;
         let padding = ui.spacing().icon_width + ui.spacing().icon_spacing;
         let width = (width - padding).max(1.0);
         let text = RichText::new(title(item)).size(common::BODY);
@@ -183,14 +182,10 @@ pub(super) fn row(
             .into_galley(ui, Some(egui::TextWrapMode::Wrap), width, egui::TextStyle::Button)
             .size()
             .y;
-        if compact {
-            height.max(widgets::TEXT_BUTTON_HEIGHT)
-        } else {
-            height.max(22.0) + 2.0
-        }
+        height.max(widgets::TEXT_BUTTON_HEIGHT)
     } else if item.navigation() {
         34.0
-    } else if manipulation_mode(item).is_some() || (item == Item::Actions && !s.legacy_window) {
+    } else if manipulation_mode(item).is_some() || (item == Item::Actions) {
         widgets::TEXT_BUTTON_HEIGHT
     } else if matches!(item, Item::Manipulators | Item::Actions) {
         28.0
@@ -213,12 +208,11 @@ pub(super) fn row(
         child.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
     }
     child.spacing_mut().item_spacing.x = 3.0;
-    child.spacing_mut().interact_size.y =
-        if !s.legacy_window && (panel == Panel::Footer || manipulation_mode(item).is_some() || item == Item::Snap) {
-            widgets::TEXT_BUTTON_HEIGHT
-        } else {
-            22.0
-        };
+    child.spacing_mut().interact_size.y = if panel == Panel::Footer || manipulation_mode(item).is_some() || item == Item::Snap {
+        widgets::TEXT_BUTTON_HEIGHT
+    } else {
+        22.0
+    };
     if organizing {
         child.visuals_mut().disabled_alpha = 1.0;
         child.disable();
@@ -237,7 +231,7 @@ pub(super) fn row(
                         // the Aurora style's Camera, Move, Create and Land:
                         // their window is shown; Edit: the tool in use
                         || mode(item).is_some_and(|mode| {
-                            if s.legacy_window || mode == Tool::Edit {
+                            if mode == Tool::Edit {
                                 tool.tool == mode
                             } else {
                                 tool.tool_window_open(mode)
@@ -247,7 +241,7 @@ pub(super) fn row(
                 ),
             };
             // the second section, lit at half (second_tab.rs)
-            let second = detached.is_none() && section(item).is_some_and(|tab| super::second_tab::shown(tool, s) == Some(tab));
+            let second = detached.is_none() && section(item).is_some_and(|tab| super::second_tab::shown(tool) == Some(tab));
             let response = compact::navigation_button_marked(
                 &mut child,
                 p,
@@ -271,13 +265,9 @@ pub(super) fn row(
                     if tool.tool != Tool::Edit {
                         tool.set_tool(Tool::Edit);
                     }
-                    if s.legacy_window {
-                        tool.tab = tab;
-                    } else {
-                        super::second_tab::click(tool, tab, mods.shift);
-                    }
+                    super::second_tab::click(tool, tab, mods.shift);
                 } else if let Some(mode) = mode(item) {
-                    if s.legacy_window || mode == Tool::Edit {
+                    if mode == Tool::Edit {
                         tool.activate(mode);
                     } else {
                         // a window of its own, opened or closed
@@ -306,7 +296,7 @@ pub(super) fn row(
             if let Some(block) = block
                 && detached.is_none()
             {
-                super::detach::source(ui, p, tool, s, block, "rail", rect);
+                super::detach::source(ui, p, tool, block, "rail", rect);
             }
         } else {
             widgets::glyph(&mut child, icon(item), p.muted, 18.0);
@@ -336,7 +326,7 @@ pub(super) fn row(
             ui,
             p,
             rect,
-            item.footer_column_item() && (item != Item::Snap || (panel == Panel::Footer && !s.legacy_window)),
+            item.footer_column_item() && (item != Item::Snap || (panel == Panel::Footer)),
             tool.ui.layout.drag == Some(item) || (tool.ui.layout.drag.is_none() && (response.hovered() || response.has_focus())),
         );
         if response.drag_started() {
@@ -678,43 +668,6 @@ fn compact_snap(ui: &mut egui::Ui, p: &Palette, s: &mut BuildSettings) {
     }
 }
 
-/// "Snap": off, to the grid or to objects, one at a time
-/// (`BuildSettings::snap_mode`); under it in Objects mode, "Place on
-/// surface", then Keep rotation or Auto rotate with the side put against
-/// the surface (`build/place.rs`).
-fn snap_mode(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &World, s: &mut BuildSettings) {
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 2.0;
-        snap_rows(ui, p, tool, world, s);
-    });
-}
-
-fn snap_rows(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &World, s: &mut BuildSettings) {
-    use crate::build::SnapMode;
-    const MODES: [SnapMode; 3] = [SnapMode::Off, SnapMode::Grid, SnapMode::Objects];
-    let options = [
-        // (the accent for Aurora's own choice, as everywhere)
-        (aurora_i18n::tr!("build-snap-off"), false),
-        (aurora_i18n::tr!("build-snap-grid"), false),
-        (aurora_i18n::tr!("build-snap-objects"), true),
-    ];
-    let mut selected = MODES.iter().position(|m| *m == s.snap_mode()).unwrap_or(0);
-    ui.allocate_ui_with_layout(
-        Vec2::new(ui.available_width(), 22.0),
-        egui::Layout::left_to_right(egui::Align::Center),
-        |ui| {
-            ui.label(RichText::new(title(Item::Snap)).size(common::BODY));
-            ui.add_space((ui.available_width() - widgets::segmented_size(ui, &options).x).max(4.0));
-            if widgets::segmented(ui, p, &mut selected, &options) {
-                s.set_snap_mode(MODES[selected]);
-            }
-        },
-    );
-    if s.snap_mode() == crate::build::SnapMode::Objects {
-        snap_placement(ui, p, tool, world, s);
-    }
-}
-
 fn snap_placement(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &World, s: &mut BuildSettings) {
     ui.allocate_ui_with_layout(
         Vec2::new(ui.available_width(), 24.0),
@@ -803,11 +756,8 @@ pub(super) fn control(
         return;
     }
     if item == Item::Snap {
-        if s.legacy_window {
-            snap_mode(ui, p, tool, world, s);
-        } else {
-            compact_snap(ui, p, s);
-        }
+        compact_snap(ui, p, s);
+
         return;
     }
     let mut value = match item {
@@ -828,7 +778,7 @@ pub(super) fn control(
         Item::WheelOnHover => s.wheel_on_hover,
         _ => return,
     };
-    let compact_footer = panel == Panel::Footer && !s.legacy_window;
+    let compact_footer = panel == Panel::Footer;
     let width = ui.available_width();
     let height = if compact_footer {
         ui.available_height().max(widgets::TEXT_BUTTON_HEIGHT)
@@ -838,7 +788,7 @@ pub(super) fn control(
     // Aurora: "Edit linked parts", once on, reads "Link n" with its ◄ ►,
     // in place of the footer's link selector (the human's trial,
     // 2026-11-22); the row keeps its height
-    let link = (item == Item::Linked && value && !s.legacy_window).then(|| tool.selected_link_number(world));
+    let link = (item == Item::Linked && value).then(|| tool.selected_link_number(world));
     ui.allocate_ui_with_layout(Vec2::new(width, height), egui::Layout::left_to_right(egui::Align::Center), |ui| {
         ui.set_min_width(width);
         let label = match link {
@@ -1161,7 +1111,7 @@ pub(super) fn panel(
                         footer_columns(ui, p, tool, world, s, mods, &columns, Some(item));
                         columns.clear();
                     }
-                    if !s.legacy_window && item == Item::Actions {
+                    if item == Item::Actions {
                         ui.add_space(compact::ACTION_GAP);
                     }
                     let top = ui.cursor().min;
@@ -1255,34 +1205,7 @@ pub(super) fn settings(ctx: &egui::Context, p: &Palette, tool: &mut BuildTool, w
                         tool.ui.layout.organizing = false;
                         tool.ui.layout.drag = None;
                     }
-                    if s.legacy_window {
-                        for item in [
-                            Item::Snap,
-                            Item::OwnedOnly,
-                            Item::MovableOnly,
-                            Item::Surrounding,
-                            Item::ShowDetailedSelection,
-                            Item::OccludeSelection,
-                            Item::LandGroup,
-                            Item::FollowEdit,
-                            Item::WheelOnHover,
-                        ] {
-                            control(ui, p, tool, world, s, mods, item, Panel::Settings);
-                        }
-                        widgets::divider(ui, p);
-                        common::section(ui, p, aurora_i18n::tr!("build-layout-ruler"));
-                        floaters::ruler_controls(ui, p, s);
-                        widgets::divider(ui, p);
-                        common::section(ui, p, aurora_i18n::tr!("build-layout-distances"));
-                        floaters::distance_controls(ui, p, s);
-                        widgets::divider(ui, p);
-                        common::section(ui, p, aurora_i18n::tr!("build-layout-handles"));
-                        floaters::handle_controls(ui, p, s);
-                        widgets::divider(ui, p);
-                        common::section(ui, p, aurora_i18n::tr!("build-layout-clicks"));
-                        floaters::click_controls(ui, p, s);
-                        return;
-                    }
+
                     if tool.ui.layout.organizing {
                         widgets::surface(ui, p, |ui| {
                             panel(ui, p, tool, world, s, mods, Panel::Hidden);

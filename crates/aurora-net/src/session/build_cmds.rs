@@ -668,38 +668,6 @@ impl Session<'_> {
                 // unreliable, as LLToolGrab::stopSpin
                 self.send(addr, &m, false);
             }
-            BuildCmd::DuplicateOnRay {
-                local_ids,
-                group_id,
-                ray_start,
-                ray_end,
-                ray_target,
-                bypass_raycast,
-                copy_centers,
-                copy_rotates,
-                ..
-            } => {
-                for chunk in local_ids.chunks(MAX_PER_PACKET) {
-                    let mut m = ObjectDuplicateOnRay::default();
-                    let a = &mut m.agent_data;
-                    a.agent_id = agent_id;
-                    a.session_id = session_id;
-                    a.group_id = group_id;
-                    a.ray_start = ray_start;
-                    a.ray_end = ray_end;
-                    a.bypass_raycast = bypass_raycast;
-                    a.ray_end_is_intersection = false;
-                    a.copy_centers = copy_centers;
-                    a.copy_rotates = copy_rotates;
-                    a.ray_target_id = ray_target;
-                    a.duplicate_flags = 0;
-                    m.object_data = chunk
-                        .iter()
-                        .map(|&id| object_duplicate_on_ray::ObjectData { object_local_id: id })
-                        .collect();
-                    self.send(addr, &m, true);
-                }
-            }
             BuildCmd::ParcelRequest {
                 sequence,
                 snap,
@@ -1010,7 +978,6 @@ fn build_handle(c: &BuildCmd) -> Option<crate::types::RegionHandle> {
         | BuildCmd::SpinStart { handle, .. }
         | BuildCmd::SpinUpdate { handle, .. }
         | BuildCmd::SpinStop { handle, .. }
-        | BuildCmd::DuplicateOnRay { handle, .. }
         | BuildCmd::ParcelRequest { handle, .. }
         | BuildCmd::ParcelRequestById { handle, .. }
         | BuildCmd::ParcelDivide { handle, .. }

@@ -892,8 +892,8 @@ fn media(ui: &mut egui::Ui, e: &Env, s: &mut LandUi, world: &mut World, pics: &P
             ) {
                 world.land.update(|u| {
                     let mut f = u.flags;
-                    f = super::general::set(f, pf::ALLOW_VOICE_CHAT, i != 2);
-                    f = super::general::set(f, pf::USE_ESTATE_VOICE_CHAN, i == 0);
+                    f = super::set(f, pf::ALLOW_VOICE_CHAT, i != 2);
+                    f = super::set(f, pf::USE_ESTATE_VOICE_CHAN, i == 0);
                     u.flags = f;
                 });
             }
@@ -906,7 +906,7 @@ fn media(ui: &mut egui::Ui, e: &Env, s: &mut LandUi, world: &mut World, pics: &P
         rows.row(e, Line::of(Setting::SoundLocal, says), |ui| {
             let mut on = parcel.flags & pf::SOUND_LOCAL != 0;
             if switch(ui, p, &mut on, can_media) {
-                world.land.update(|u| u.flags = super::general::set(u.flags, pf::SOUND_LOCAL, on));
+                world.land.update(|u| u.flags = super::set(u.flags, pf::SOUND_LOCAL, on));
             }
         });
         let says = match settings::avatar_sounds_choice(parcel) {
@@ -1453,9 +1453,7 @@ fn ownership(ui: &mut egui::Ui, e: &Env, s: &mut LandUi, world: &mut World) {
             |ui| {
                 let mut on = allow_deed;
                 if switch(ui, p, &mut on, enable_deed) {
-                    world
-                        .land
-                        .update(|u| u.flags = super::general::set(u.flags, pf::ALLOW_DEED_TO_GROUP, on));
+                    world.land.update(|u| u.flags = super::set(u.flags, pf::ALLOW_DEED_TO_GROUP, on));
                 }
             },
         );
@@ -1468,9 +1466,7 @@ fn ownership(ui: &mut egui::Ui, e: &Env, s: &mut LandUi, world: &mut World) {
             |ui| {
                 let mut on = parcel.flags & pf::CONTRIBUTE_WITH_DEED != 0;
                 if switch(ui, p, &mut on, enable_deed && allow_deed) {
-                    world
-                        .land
-                        .update(|u| u.flags = super::general::set(u.flags, pf::CONTRIBUTE_WITH_DEED, on));
+                    world.land.update(|u| u.flags = super::set(u.flags, pf::CONTRIBUTE_WITH_DEED, on));
                 }
             },
         );

@@ -34,8 +34,7 @@
 //! - Banned residents: the list (GroupAPIv1), unban, ban by name;
 //! - Invitations: the invitation window.
 //!
-//! The tab of the Aurora window and the "Administration" section of the
-//! classic one: in a narrow window the sections are pills above the body
+//! In a narrow window the sections are pills above the body
 //! and the Roles and Abilities lists go above what they edit.
 
 use super::abilities::{self, AbilitySet};
@@ -390,7 +389,7 @@ pub fn show(st: &mut GroupWindow, ui: &mut egui::Ui, c: &mut Ctx, v: &View, acti
     {
         st.admin.section = s.0;
     }
-    // narrow (the classic window): the sections as pills above the body
+    // narrow: the sections as pills above the body
     let narrow = ui.available_width() < NARROW;
     if narrow {
         ui.horizontal_wrapped(|ui| {

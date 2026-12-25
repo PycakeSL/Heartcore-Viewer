@@ -1331,22 +1331,6 @@ impl WorldMap {
         self.search = Some((s, Instant::now()));
     }
 
-    /// LLFloaterWorldMap::updateSims: known regions whose name contains the
-    /// search, sorted by name.
-    pub fn search_results(&self) -> Vec<((u32, u32), &SimInfo)> {
-        let Some((s, _)) = &self.search else {
-            return Vec::new();
-        };
-        let mut v: Vec<_> = self
-            .sims
-            .iter()
-            .filter(|(_, i)| i.name.to_lowercase().contains(s.as_str()))
-            .map(|(k, i)| (*k, i))
-            .collect();
-        v.sort_by_key(|a| crate::natural_order::key(&a.1.name));
-        v
-    }
-
     /// LLViewerParcelOverlay::uncompressLandOverlay: store one chunk. A chunk
     /// is 1024 cells whatever the region's size, so 256 m regions have four
     /// and a 512 m one sixteen.

@@ -293,20 +293,6 @@ fn a_page_reset_by_hand_is_saved() {
     );
 }
 
-/// A look chosen by hand after a variable gave it.
-#[test]
-fn a_look_chosen_by_hand_is_saved_whole() {
-    use crate::ui::options::{Look, set_look};
-    let mut own = mine();
-    set_look(&mut own, Look::Aurora);
-    let mut s = own.clone();
-    s.hold_over(|s| set_look(s, Look::Legacy));
-    assert!(same(&next_launch(&s), &own));
-    set_look(&mut own, Look::Legacy);
-    set_look(&mut s, Look::Legacy);
-    assert!(same(&next_launch(&s), &own));
-}
-
 /// The list there shows what the file holds, and what it shows can be chosen.
 #[test]
 fn debug_settings_choose_the_users_own_value() {
@@ -481,9 +467,8 @@ fn the_settings_one_variable_writes_together_are_linked() {
     }
     assert_eq!(pairs, 6, "the pairs were not all found");
     // each function given the settings there is one of the above, or a choice
-    // of several settings (a level, a look, the demo's profiles)
+    // of several settings (a level, the demo's profiles)
     let known = [
-        "set_look(",
         "horizon::apply(settings",
         "far_terrain::apply(settings",
         "saved::demo(settings",

@@ -254,8 +254,7 @@ fn sections(ui: &mut Ui, p: &Palette, command: &str) {
         request(ui, p, Some(command.to_owned()));
         return;
     };
-    let islands = ctx.data(|data| data.get_temp::<bool>(super::islands_id())).unwrap_or(false);
-    let style = super::blocks::style(&ctx, command, settings.style(bar).resolve(bar, islands));
+    let style = super::blocks::style(&ctx, command, settings.style(bar).resolve(bar));
     let button = settings
         .placed_button(command, &layout)
         .cloned()
@@ -265,7 +264,6 @@ fn sections(ui: &mut Ui, p: &Palette, command: &str) {
         .map_or(egui::Rect::NOTHING, |response| response.rect);
     let mut stand_in = super::ToolbarUi {
         open: super::ToolbarUi::editing(&ctx),
-        islands,
         ..Default::default()
     };
     let editing = stand_in.open;

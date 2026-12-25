@@ -13,7 +13,7 @@
 //! shown while the bar's place is hidden. Aurora's own: Firestorm compiles
 //! its shaders with the picture stopped.
 
-use super::parcel_icons::{SLOT_HEIGHT, SLOT_WIDTH, glyph_rect};
+use super::parcel_icons::{SLOT_WIDTH, glyph_rect};
 use crate::theme::Palette;
 use aurora_render::ShaderWork;
 use egui::RichText;
@@ -115,13 +115,6 @@ pub(crate) fn bar_slot(ui: &mut egui::Ui, p: &Palette, slot: egui::Rect, work: S
     egui::Spinner::new().color(p.violet_light).paint_at(ui, glyph_rect(slot));
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ProgressIndicator, true, text(work)));
     response.on_hover_text(text(work));
-}
-
-/// [`bar_slot`] as the next widget of a row (the Legacy bar's location
-/// field).
-pub(crate) fn bar_slot_in_row(ui: &mut egui::Ui, p: &Palette, work: ShaderWork) {
-    let (slot, _) = ui.allocate_exact_size(egui::vec2(BAR_WIDTH, SLOT_HEIGHT), egui::Sense::hover());
-    bar_slot(ui, p, slot, work);
 }
 
 #[cfg(test)]

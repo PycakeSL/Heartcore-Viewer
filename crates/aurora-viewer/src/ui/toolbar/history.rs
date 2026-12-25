@@ -33,8 +33,8 @@
 //! place take its new one. A block the live layout no longer has, or whose
 //! shortcut it lost, comes back shown or hidden as the step had it; one the
 //! restored layout gives no shortcut shows.
-//! An interface loaded also writes the bars' look and the other Aurora or
-//! Legacy styles, which interface is chosen and, for the notice's offer and
+//! An interface loaded also writes which interface is chosen, the RLVa
+//! button, the conversations' thumbnails and, for the notice's offer and
 //! "Previous interface" (`notice`), the bars kept (`Load`): those go back and
 //! forth with its step, each preference only while it keeps what the load
 //! gave it, and a redo writes again only what the undo put back. The chat
@@ -77,11 +77,9 @@ pub(crate) struct Load {
     made: Box<Settings>,
 }
 
-/// Every preference an interface loaded writes besides the bars:
-/// `options::set_look` (Preferences › Aurora's looks, through
-/// `Preset::apply`), the chosen interface, the RLVa button and the
-/// conversations' thumbnails (`Preset::apply`), the bars' base
-/// (`profile::apply`) and the bars kept for "Previous interface"
+/// Every preference an interface loaded writes besides the bars: the
+/// chosen interface, the RLVa button and the conversations' thumbnails
+/// (`Preset::apply`) and the bars kept for "Previous interface"
 /// (`notice::answer`, `notice::restore`): undone, that button and its bars
 /// are back. `a_load_takes_back_every_preference_it_wrote` fails on one
 /// written there and missing here.
@@ -112,39 +110,7 @@ macro_rules! loaded_fields {
     };
 }
 
-loaded_fields!(
-    chat_style,
-    classic_name_tags,
-    lookat.style,
-    lookat.aim,
-    beams.style,
-    notifications_style,
-    world_map_style,
-    classic_bars,
-    classic_people,
-    classic_profiles,
-    classic_about_land,
-    classic_search,
-    classic_region_estate,
-    classic_inventory,
-    build.legacy_window,
-    classic_places,
-    destinations_style,
-    classic_pay_window,
-    classic_controls,
-    classic_restart_alert,
-    classic_chat_lines,
-    chat_show_usernames,
-    classic_rez_effect,
-    classic_hover_tips,
-    water_effects.enabled,
-    synchronize_animations,
-    colored_sky_ambient,
-    toolbar_selection,
-    show_rlva_button,
-    chat_thumbnails,
-    toolbar_previous,
-);
+loaded_fields!(toolbar_selection, show_rlva_button, chat_thumbnails, toolbar_previous,);
 
 impl Load {
     pub(crate) fn new(was: &Settings, made: &Settings) -> Self {
@@ -1082,17 +1048,16 @@ mod tests {
         let mut history = History::default();
         edit(&mut history, settings.toolbar.as_ref().expect("bars"), &none);
         let aurora = settings.clone();
-        Preset::Legacy.apply(&mut settings, &skin);
+        Preset::OldSchool.apply(&mut settings, &skin);
         history.loaded(Load::new(&aurora, &settings));
         edit(&mut history, settings.toolbar.as_ref().expect("bars"), &none);
         assert_eq!(history.depth(), (1, 0));
-        let legacy = settings.clone();
-        assert!(legacy.classic_bars && !aurora.classic_bars);
+        let old_school = settings.clone();
         apply(&mut history, &mut settings, EditHistory::Undo);
         assert_eq!(json(&settings), json(&aurora), "the bars, the look and the chosen interface back");
         edit(&mut history, settings.toolbar.as_ref().expect("bars"), &none);
         apply(&mut history, &mut settings, EditHistory::Redo);
-        assert_eq!(json(&settings), json(&legacy));
+        assert_eq!(json(&settings), json(&old_school));
     }
 
     #[test]
@@ -1105,13 +1070,13 @@ mod tests {
         let mut history = History::default();
         edit(&mut history, settings.toolbar.as_ref().expect("bars"), &none);
         let was = settings.clone();
-        // a personal interface of the same buttons on the Legacy base
-        settings.classic_bars = !settings.classic_bars;
+        // a personal interface of the same buttons without the RLVa one
+        settings.show_rlva_button = !settings.show_rlva_button;
         history.loaded(Load::new(&was, &settings));
         edit(&mut history, settings.toolbar.as_ref().expect("bars"), &none);
         assert_eq!(history.depth(), (1, 0));
         apply(&mut history, &mut settings, EditHistory::Undo);
-        assert_eq!(settings.classic_bars, was.classic_bars);
+        assert_eq!(settings.show_rlva_button, was.show_rlva_button);
     }
 
     /// The thumbnails the app sets when the Conversations button leaves the
@@ -1189,26 +1154,28 @@ mod tests {
 
     #[test]
     fn a_preference_the_undo_left_is_left_by_the_redo_too() {
+        use crate::settings::ChatThumbnails;
         let skin = Layout::default();
         let none = Places::new();
         let mut settings = Settings::default();
         Preset::Light.apply(&mut settings, &skin);
+        settings.chat_thumbnails = ChatThumbnails::Off;
         let mut history = History::default();
         edit(&mut history, settings.toolbar.as_ref().expect("bars"), &none);
-        let aurora = settings.clone();
-        Preset::Legacy.apply(&mut settings, &skin);
-        assert_ne!(settings.classic_search, aurora.classic_search, "the load changes the search");
-        history.loaded(Load::new(&aurora, &settings));
+        let light = settings.clone();
+        Preset::OldSchool.apply(&mut settings, &skin);
+        assert_ne!(settings.chat_thumbnails, light.chat_thumbnails, "the load changes the thumbnails");
+        history.loaded(Load::new(&light, &settings));
         edit(&mut history, settings.toolbar.as_ref().expect("bars"), &none);
-        // Preferences: the search put back as it was before the load
-        settings.classic_search = aurora.classic_search;
+        // Preferences: the thumbnails put back as they were before the load
+        settings.chat_thumbnails = light.chat_thumbnails;
         apply(&mut history, &mut settings, EditHistory::Undo);
-        assert_eq!(settings.classic_bars, aurora.classic_bars, "the load undone");
-        assert_eq!(settings.classic_search, aurora.classic_search);
+        assert_eq!(settings.toolbar_selection, light.toolbar_selection, "the load undone");
+        assert_eq!(settings.chat_thumbnails, light.chat_thumbnails);
         edit(&mut history, settings.toolbar.as_ref().expect("bars"), &none);
         apply(&mut history, &mut settings, EditHistory::Redo);
-        assert!(settings.classic_bars, "the load redone");
-        assert_eq!(settings.classic_search, aurora.classic_search, "the search the undo left stays");
+        assert_ne!(settings.toolbar_selection, light.toolbar_selection, "the load redone");
+        assert_eq!(settings.chat_thumbnails, light.chat_thumbnails, "the thumbnails the undo left stay");
     }
 
     #[test]
@@ -1227,9 +1194,9 @@ mod tests {
         edit(&mut history, settings.toolbar.as_ref().expect("bars"), &none);
         assert_eq!(history.depth(), (1, 0));
         history.closed(&none, false);
-        // a personal interface of the same buttons on the other base
+        // a personal interface of the same buttons without the RLVa one
         let was = settings.clone();
-        settings.classic_bars = !settings.classic_bars;
+        settings.show_rlva_button = !settings.show_rlva_button;
         history.loaded(Load::new(&was, &settings));
         edit(&mut history, settings.toolbar.as_ref().expect("bars"), &none);
         assert_eq!(history.depth(), (0, 0));
@@ -1237,25 +1204,25 @@ mod tests {
 
     #[test]
     fn a_preference_changed_since_the_load_stays() {
+        use crate::settings::ChatThumbnails;
         let skin = Layout::default();
         let mut settings = Settings::default();
         Preset::Light.apply(&mut settings, &skin);
         let was = settings.clone();
-        Preset::Legacy.apply(&mut settings, &skin);
+        Preset::OldSchool.apply(&mut settings, &skin);
         let load = Load::new(&was, &settings);
-        // Preferences › Aurora: the Aurora chat chosen again by hand
-        settings.chat_style = was.chat_style;
-        settings.classic_search = !settings.classic_search;
-        let chosen = settings.classic_search;
+        // Preferences: the thumbnails chosen by hand
+        assert_ne!(settings.chat_thumbnails, ChatThumbnails::Off);
+        settings.chat_thumbnails = ChatThumbnails::Off;
         load.take_back(&mut settings);
-        assert_eq!(settings.classic_search, chosen);
-        assert_eq!(settings.classic_bars, was.classic_bars);
+        assert_eq!(settings.chat_thumbnails, ChatThumbnails::Off);
+        assert_eq!(settings.toolbar_selection, was.toolbar_selection);
     }
 
     #[test]
     fn a_load_takes_back_every_preference_it_wrote() {
         let skin = Layout::default();
-        for (from, to) in [(Preset::Light, Preset::Legacy), (Preset::Legacy, Preset::Light)] {
+        for (from, to) in [(Preset::Light, Preset::OldSchool), (Preset::OldSchool, Preset::Light)] {
             let mut settings = Settings::default();
             from.apply(&mut settings, &skin);
             let was = settings.clone();
@@ -1264,22 +1231,9 @@ mod tests {
             settings.toolbar = was.toolbar.clone();
             assert_eq!(json(&settings), json(&was), "{to:?} over {from:?}");
         }
-        for (from, to) in [
-            (crate::ui::options::Look::Aurora, crate::ui::options::Look::Legacy),
-            (crate::ui::options::Look::Legacy, crate::ui::options::Look::Aurora),
-        ] {
-            let mut settings = Settings::default();
-            crate::ui::options::set_look(&mut settings, from);
-            let was = settings.clone();
-            crate::ui::options::set_look(&mut settings, to);
-            Load::new(&was, &settings).take_back(&mut settings);
-            assert_eq!(json(&settings), json(&was), "{to:?} over {from:?}");
-        }
-        // the notice's offer over bars from before the interfaces, on the
-        // Legacy base, then "Previous interface" (`notice`)
+        // the notice's offer over bars from before the interfaces, then "Previous interface" (`notice`)
         let mut settings = Settings {
             toolbar: Some(layout(&["a"])),
-            classic_bars: true,
             ..Default::default()
         };
         let was = settings.clone();
@@ -1299,7 +1253,7 @@ mod tests {
 
     /// "Previous interface" pressed while editing, recorded as
     /// `App::interface_notice` does, is an interface loaded: its undo puts
-    /// back the Aurora interface with its base, its name and the kept bars
+    /// back the Aurora interface with its name and the kept bars
     /// (the button is there again), and its redo the bars kept.
     #[test]
     fn previous_interface_is_undone_and_redone_as_a_load() {
@@ -1307,29 +1261,27 @@ mod tests {
         let none = Places::new();
         let mut settings = Settings {
             toolbar: Some(layout(&["a"])),
-            classic_bars: true,
             ..Default::default()
         };
         notice::answer(&mut settings, &skin, notice::Answer::Try);
         let mut history = History::default();
         edit(&mut history, settings.toolbar.as_ref().expect("bars"), &none);
         let tried = settings.clone();
-        assert!(!tried.classic_bars && tried.toolbar_selection.is_some() && tried.toolbar_previous.is_some());
+        assert!(tried.toolbar_selection.is_some() && tried.toolbar_previous.is_some());
         assert!(notice::restore(&mut settings));
         history.loaded(Load::new(&tried, &settings));
         edit(&mut history, settings.toolbar.as_ref().expect("bars"), &none);
         assert_eq!(history.depth(), (1, 0));
         let previous = settings.clone();
-        assert!(previous.classic_bars && previous.toolbar_selection.is_none() && previous.toolbar_previous.is_none());
+        assert!(previous.toolbar_selection.is_none() && previous.toolbar_previous.is_none());
         apply(&mut history, &mut settings, EditHistory::Undo);
-        assert!(!settings.classic_bars, "the Aurora interface's base");
         assert_eq!(settings.toolbar_selection, tried.toolbar_selection, "its name");
         assert_eq!(settings.toolbar_previous, tried.toolbar_previous, "the kept bars");
         let bars = |settings: &Settings| layout_only(settings.toolbar.as_ref().expect("bars"));
         assert_eq!(bars(&settings), bars(&tried));
         edit(&mut history, settings.toolbar.as_ref().expect("bars"), &none);
         apply(&mut history, &mut settings, EditHistory::Redo);
-        assert!(settings.classic_bars && settings.toolbar_selection.is_none() && settings.toolbar_previous.is_none());
+        assert!(settings.toolbar_selection.is_none() && settings.toolbar_previous.is_none());
         assert_eq!(bars(&settings), bars(&previous));
     }
 

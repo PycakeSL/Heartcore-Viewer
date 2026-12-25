@@ -33,8 +33,6 @@
 //! Every value is read over the selected faces: when they differ the
 //! control shows a mixed value ("Multiple").
 
-#[path = "legacy_texture.rs"]
-mod legacy_texture;
 #[cfg(test)]
 #[path = "texture_paste_tests.rs"]
 mod paste_tests;
@@ -442,17 +440,13 @@ pub(super) fn selected(tool: &BuildTool, world: &World) -> Vec<Sel> {
 }
 
 pub fn show(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut World, s: &mut BuildSettings, env: &mut Env) {
-    if super::legacy::active(ui) {
-        legacy_texture::show(ui, p, tool, world, s, env);
-        return;
-    }
     let sel = selected(tool, world);
     ui.spacing_mut().item_spacing.y = 3.0;
     ui.horizontal(|ui| {
         let width = (ui.available_width() - 52.0).max(120.0);
         ui.allocate_ui_with_layout(egui::vec2(width, 30.0), egui::Layout::top_down(egui::Align::Min), |ui| {
             // PBR is shown first; `tex_tab` keeps its meaning (0 Blinn-Phong,
-            // 1 PBR, 2 Media) for the Legacy style and the demo.
+            // 1 PBR, 2 Media) for the demo.
             let swap = |tab: usize| match tab {
                 0 => 1,
                 1 => 0,
@@ -612,7 +606,7 @@ fn material_asset(
 ) {
     ui.vertical(|ui| {
         ui.set_width(size);
-        ui.spacing_mut().item_spacing.y = if super::legacy::active(ui) { 0.0 } else { 2.0 };
+        ui.spacing_mut().item_spacing.y = 2.0;
         let loading = model.is_none() && asset.is_some();
         #[cfg(test)]
         ui.ctx()
@@ -728,7 +722,7 @@ fn material_map(
 ) {
     ui.vertical(|ui| {
         ui.set_width(size);
-        ui.spacing_mut().item_spacing.y = if super::legacy::active(ui) { 0.0 } else { 2.0 };
+        ui.spacing_mut().item_spacing.y = 2.0;
         // A material asset is glTF, not an image: only its maps enter the image loader.
         let response = swatch(ui, p, env.images, &mut tool.ui.wanted_images, id, "", size, mixed, enabled);
         texture_drop::slot(ui, p, tool, world, response.rect, target, enabled);
@@ -803,7 +797,7 @@ fn uv_controls(
                 (1, 75.0, aurora_i18n::tr!("build-ui-texture-offset")),
                 (2, 71.0, aurora_i18n::tr!("build-ui-texture-rotation")),
             ] {
-                let height = if super::legacy::active(ui) { 60.0 } else { 78.0 };
+                let height = 78.0;
                 ui.allocate_ui_with_layout(egui::vec2(width, height), egui::Layout::top_down(egui::Align::Min), |ui| {
                     ui.label(RichText::new(title).size(super::common::SMALL).color(p.muted));
                     for (axis, name) in axes.iter().enumerate().take(if column == 2 { 1 } else { 2 }) {
@@ -916,131 +910,114 @@ fn pbr(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut World, 
             ui.ctx(),
         )
     });
-    if super::legacy::active(ui) {
-        legacy_texture::pbr_surface(
-            ui,
-            p,
-            tool,
-            world,
-            env,
-            sel,
-            &mat,
-            asset,
-            asset_mixed,
-            maps_mixed,
-            model,
-            editable,
-            (&save_mat, save),
-        );
-    } else {
-        let size = 56.0;
-        let base = [mat.base_color_factor[0], mat.base_color_factor[1], mat.base_color_factor[2]].map(super::common::linear_to_srgb);
-        let emissive = mat.emissive_factor.map(super::common::linear_to_srgb);
-        let needs_pbr = aurora_i18n::tr!("build-material-tint-needs-pbr");
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 10.0;
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = 10.0;
-                    material_asset(ui, p, tool, world, asset, asset_mixed, model, size);
-                    ui.spacing_mut().item_spacing.x = TINT_GAP;
-                    let id = mat.base_color_texture;
-                    material_map(
-                        ui,
-                        p,
-                        tool,
-                        world,
-                        env,
-                        shown(id),
-                        editable && maps_mixed[0],
-                        aurora_i18n::tr!("common-color"),
-                        PickTarget::PbrMap(0),
-                        editable,
-                        size,
-                    );
-                    tint_strip(
-                        ui,
-                        p,
-                        tool,
-                        world,
-                        env,
-                        super::ColorTarget::PbrBase,
-                        base,
-                        editable,
-                        aurora_i18n::tr!("build-material-base-tint"),
-                        needs_pbr,
-                        size,
-                    );
-                });
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = 10.0;
-                    let id = mat.normal_texture;
-                    material_map(
-                        ui,
-                        p,
-                        tool,
-                        world,
-                        env,
-                        shown(id),
-                        editable && maps_mixed[1],
-                        aurora_i18n::tr!("build-ui-texture-normal"),
-                        PickTarget::PbrMap(1),
-                        editable,
-                        size,
-                    );
-                    ui.spacing_mut().item_spacing.x = TINT_GAP;
-                    let id = mat.emissive_texture;
-                    material_map(
-                        ui,
-                        p,
-                        tool,
-                        world,
-                        env,
-                        shown(id),
-                        editable && maps_mixed[3],
-                        aurora_i18n::tr!("build-ui-texture-emissive"),
-                        PickTarget::PbrMap(3),
-                        editable,
-                        size,
-                    );
-                    tint_strip(
-                        ui,
-                        p,
-                        tool,
-                        world,
-                        env,
-                        super::ColorTarget::PbrEmissive,
-                        emissive,
-                        editable,
-                        aurora_i18n::tr!("build-material-emissive-tint"),
-                        needs_pbr,
-                        size,
-                    );
-                });
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = 10.0;
-                    let id = mat.metallic_roughness_texture;
-                    material_map(
-                        ui,
-                        p,
-                        tool,
-                        world,
-                        env,
-                        shown(id),
-                        editable && maps_mixed[2],
-                        "(O)RM",
-                        PickTarget::PbrMap(2),
-                        editable,
-                        size,
-                    );
-                    // Save to inventory, in the free cell under Emissive.
-                    save_button(ui, p, tool, &save_mat, save, size);
-                });
+    let size = 56.0;
+    let base = [mat.base_color_factor[0], mat.base_color_factor[1], mat.base_color_factor[2]].map(super::common::linear_to_srgb);
+    let emissive = mat.emissive_factor.map(super::common::linear_to_srgb);
+    let needs_pbr = aurora_i18n::tr!("build-material-tint-needs-pbr");
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 10.0;
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                material_asset(ui, p, tool, world, asset, asset_mixed, model, size);
+                ui.spacing_mut().item_spacing.x = TINT_GAP;
+                let id = mat.base_color_texture;
+                material_map(
+                    ui,
+                    p,
+                    tool,
+                    world,
+                    env,
+                    shown(id),
+                    editable && maps_mixed[0],
+                    aurora_i18n::tr!("common-color"),
+                    PickTarget::PbrMap(0),
+                    editable,
+                    size,
+                );
+                tint_strip(
+                    ui,
+                    p,
+                    tool,
+                    world,
+                    env,
+                    super::ColorTarget::PbrBase,
+                    base,
+                    editable,
+                    aurora_i18n::tr!("build-material-base-tint"),
+                    needs_pbr,
+                    size,
+                );
             });
-            pbr_factors(ui, p, tool, world, sel, &mat, editable);
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                let id = mat.normal_texture;
+                material_map(
+                    ui,
+                    p,
+                    tool,
+                    world,
+                    env,
+                    shown(id),
+                    editable && maps_mixed[1],
+                    aurora_i18n::tr!("build-ui-texture-normal"),
+                    PickTarget::PbrMap(1),
+                    editable,
+                    size,
+                );
+                ui.spacing_mut().item_spacing.x = TINT_GAP;
+                let id = mat.emissive_texture;
+                material_map(
+                    ui,
+                    p,
+                    tool,
+                    world,
+                    env,
+                    shown(id),
+                    editable && maps_mixed[3],
+                    aurora_i18n::tr!("build-ui-texture-emissive"),
+                    PickTarget::PbrMap(3),
+                    editable,
+                    size,
+                );
+                tint_strip(
+                    ui,
+                    p,
+                    tool,
+                    world,
+                    env,
+                    super::ColorTarget::PbrEmissive,
+                    emissive,
+                    editable,
+                    aurora_i18n::tr!("build-material-emissive-tint"),
+                    needs_pbr,
+                    size,
+                );
+            });
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                let id = mat.metallic_roughness_texture;
+                material_map(
+                    ui,
+                    p,
+                    tool,
+                    world,
+                    env,
+                    shown(id),
+                    editable && maps_mixed[2],
+                    "(O)RM",
+                    PickTarget::PbrMap(2),
+                    editable,
+                    size,
+                );
+                // Save to inventory, in the free cell under Emissive.
+                save_button(ui, p, tool, &save_mat, save, size);
+            });
         });
-    }
+        pbr_factors(ui, p, tool, world, sel, &mat, editable);
+    });
+
     ui.add_space(2.0);
     ui.scope(|ui| {
         // texture transforms
@@ -1056,11 +1033,8 @@ fn pbr(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut World, 
             (aurora_i18n::tr!("build-ui-texture-emissive"), 4),
         ];
         let labels: Vec<(&str, bool)> = channels.iter().map(|(name, _)| (*name, true)).collect();
-        if super::legacy::active(ui) {
-            crate::ui::widgets::compact_tabs(ui, p, &mut ch, &labels);
-        } else {
-            tabs(ui, p, &mut ch, &labels);
-        }
+        tabs(ui, p, &mut ch, &labels);
+
         tool.ui.pbr_channel = ch;
         // "All" covers the four channels and shows the base color's; the
         // others in the panel's order: base, normal, ORM, emissive. A
@@ -1633,11 +1607,8 @@ fn bp_transforms(
             (aurora_i18n::tr!("build-ui-texture-normal"), true),
             (aurora_i18n::tr!("build-ui-texture-specular"), true),
         ];
-        if super::legacy::active(ui) {
-            crate::ui::widgets::compact_tabs(ui, p, &mut ch, &labels);
-        } else {
-            tabs(ui, p, &mut ch, &labels);
-        }
+        tabs(ui, p, &mut ch, &labels);
+
         tool.ui.bp_channel = ch;
         let planar = sel.iter().all(|x| x.te.media_flags & TEM_TEX_GEN_MASK == TEX_GEN_PLANAR);
         // planar mapping shows twice the scale (FSPanelFace::updateUI)
@@ -1678,7 +1649,7 @@ fn bp_transforms(
         v[4] = v[4].to_degrees();
         let decimals = s.decimal_precision.min(7) as usize;
 
-        let axes = if super::legacy::active(ui) { ["U", "V"] } else { ["H", "V"] };
+        let axes = ["H", "V"];
         let write = uv_controls(ui, p, &mut v, mixed, decimals, editable, axes);
 
         if write.contains(&true) {

@@ -153,7 +153,7 @@ pub fn show(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut Wo
         .is_some_and(|r| r.lua_scripts);
     let lua = lua_region && tool.ui.new_script_lua.unwrap_or(true);
 
-    let font_size = if super::legacy::active(ui) { 11.0 } else { 12.0 };
+    let font_size = 12.0;
     ui.horizontal(|ui| {
         if ui
             .add_enabled(

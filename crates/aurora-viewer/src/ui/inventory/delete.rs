@@ -309,30 +309,7 @@ pub(crate) fn confirm_or_run(
     prefs: &InventoryPreferences,
     facts: &Facts,
     actions: &mut Vec<InvAction>,
-    ids: Vec<Uuid>,
-) {
-    confirm_or_run_with_origin(inv, st, prefs, facts, actions, ids, false);
-}
-
-pub(crate) fn confirm_or_run_from_places(
-    inv: &Inventory,
-    st: &mut InventoryUi,
-    prefs: &InventoryPreferences,
-    facts: &Facts,
-    actions: &mut Vec<InvAction>,
-    ids: Vec<Uuid>,
-) {
-    confirm_or_run_with_origin(inv, st, prefs, facts, actions, ids, true);
-}
-
-fn confirm_or_run_with_origin(
-    inv: &Inventory,
-    st: &mut InventoryUi,
-    prefs: &InventoryPreferences,
-    facts: &Facts,
-    actions: &mut Vec<InvAction>,
     mut ids: Vec<Uuid>,
-    from_places: bool,
 ) {
     if st.pending.is_some() || st.pending_delete.is_some() || st.detach_delete.is_some() || st.dialog.is_some() {
         return;
@@ -350,17 +327,11 @@ fn confirm_or_run_with_origin(
     // Permanent deletion is offered only when every selected entry is there.
     let purge = ids.iter().all(|id| rules::in_type(inv, *id, TRASH));
     if purge || prefs.confirm_delete {
-        st.dialog = Some(EditDialog::Delete { ids, purge, from_places });
+        st.dialog = Some(EditDialog::Delete { ids, purge });
         return;
     }
     match plan(inv, &ids, false, prefs, facts) {
-        Ok(change) => actions.push(InvAction::Delete(Box::new(DeleteRequest::with_origin(
-            inv,
-            st,
-            &ids,
-            change,
-            from_places,
-        )))),
+        Ok(change) => actions.push(InvAction::Delete(Box::new(DeleteRequest::new(inv, st, &ids, change)))),
         Err(reason) => st.message = reason,
     }
 }
@@ -399,11 +370,7 @@ pub(crate) fn request_from_window(
     }
     // asked for, or nothing could run without it (a protected folder, another
     // change under way): the confirmation, which states the reason
-    st.dialog = Some(EditDialog::Delete {
-        ids,
-        purge: false,
-        from_places: false,
-    });
+    st.dialog = Some(EditDialog::Delete { ids, purge: false });
     true
 }
 
@@ -447,32 +414,6 @@ pub(super) fn shortcut(
     }
 }
 
-pub(super) fn button(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    inv: &Inventory,
-    st: &mut InventoryUi,
-    prefs: &InventoryPreferences,
-    facts: &Facts,
-    actions: &mut Vec<InvAction>,
-) {
-    let ids: Vec<_> = st.selection.iter().copied().collect();
-    let enabled = st.pending.is_none()
-        && st.pending_delete.is_none()
-        && st.detach_delete.is_none()
-        && st.dialog.is_none()
-        && (allowed(inv, &ids, prefs, facts) || detach_allowed(inv, &ids, prefs, facts));
-    let button =
-        ui.scope(|ui| super::super::widgets::icon_button(ui, p, "trash-filled", aurora_i18n::tr!("inventory-delete-shortcut"), enabled));
-    if cfg!(test) || demo_mode().is_some() {
-        ui.ctx()
-            .data_mut(|data| data.insert_temp(egui::Id::unique(("inventory_delete_button", st.ui_id)), button.response.rect));
-    }
-    if button.inner {
-        request(inv, st, prefs, facts, actions);
-    }
-}
-
 fn demo_mode() -> Option<&'static str> {
     static MODE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     MODE.get_or_init(|| {
@@ -487,35 +428,26 @@ pub(super) fn demo_enabled() -> bool {
     demo_mode().is_some()
 }
 
-/// Actual list selection, followed by a native Delete event or footer click.
+/// Actual list selection, followed by a native Delete event.
 pub fn demo_events(ctx: &egui::Context, frame: u64, st: &InventoryUi) -> Vec<egui::Event> {
     let Some(mode) = demo_mode() else { return Vec::new() };
-    let aurora = mode.starts_with("aurora-");
+    let confirm = mode.starts_with("aurora-delete-confirm");
     let width = if mode.ends_with("-wide") {
         1180.0
     } else if mode.ends_with("-medium") {
         800.0
-    } else if aurora {
-        440.0
     } else {
-        680.0
+        440.0
     };
-    let mode = mode.strip_prefix("aurora-").unwrap_or(mode);
-    let mode = mode.strip_suffix("-wide").or_else(|| mode.strip_suffix("-medium")).unwrap_or(mode);
     if frame == 640 {
-        super::super::widgets::place_floater(
-            ctx,
-            "inventory",
-            egui::pos2(20.0, 56.0),
-            egui::vec2(width, if aurora { 720.0 } else { 850.0 }),
-        );
+        super::super::widgets::place_floater(ctx, "inventory", egui::pos2(20.0, 56.0), egui::vec2(width, 720.0));
     }
     // `delete-enter`: the Delete key, then Enter answers the confirmation
     let key = match (mode, frame) {
         ("delete-key" | "delete-enter" | "delete-tab", 680) => Some(egui::Key::Delete),
         ("delete-tab", 710) => Some(egui::Key::Tab),
-        ("delete-confirm", 680) if aurora => Some(egui::Key::Delete),
-        ("delete-confirm", 740) if aurora => Some(egui::Key::Enter),
+        (_, 680) if confirm => Some(egui::Key::Delete),
+        (_, 740) if confirm => Some(egui::Key::Enter),
         ("delete-enter" | "delete-tab", 740) => Some(egui::Key::Enter),
         _ => None,
     };
@@ -528,21 +460,11 @@ pub fn demo_events(ctx: &egui::Context, frame: u64, st: &InventoryUi) -> Vec<egu
             modifiers: Default::default(),
         }];
     }
-    let pos = match frame {
-        650 | 651 => {
-            let target = if aurora { 8100 } else { 8001 };
-            ctx.data(|data| data.get_temp::<egui::Pos2>(egui::Id::unique(("clipboard_demo_row", st.ui_id, Uuid::from_u128(target)))))
-        }
-        680 | 681 if !aurora && matches!(mode, "delete-button" | "delete-confirm") => ctx
-            .data(|data| data.get_temp::<egui::Rect>(egui::Id::unique(("inventory_delete_button", st.ui_id))))
-            .map(|rect| rect.center()),
-        // `delete-confirm`: the trash button at 680, then the confirmation's Delete button
-        740 | 741 if mode == "delete-confirm" && !aurora => {
-            ctx.data(|data| data.get_temp::<egui::Pos2>(egui::Id::unique(("inventory_delete_confirm", st.ui_id))))
-        }
-        _ => None,
-    };
-    if mode == "delete-confirm" && matches!(frame, 720 | 780) {
+    let target = Uuid::from_u128(if confirm { 8100 } else { 8001 });
+    let pos = matches!(frame, 650 | 651)
+        .then(|| ctx.data(|data| data.get_temp::<egui::Pos2>(egui::Id::unique(("clipboard_demo_row", st.ui_id, target)))))
+        .flatten();
+    if confirm && matches!(frame, 720 | 780) {
         log::info!(
             "demo inventory delete-confirm: frame={frame}, dialog_open={}, selected={:?}",
             st.dialog.is_some(),
@@ -555,7 +477,7 @@ pub fn demo_events(ctx: &egui::Context, frame: u64, st: &InventoryUi) -> Vec<egu
             egui::Event::PointerButton {
                 pos,
                 button: egui::PointerButton::Primary,
-                pressed: matches!(frame, 650 | 680 | 740),
+                pressed: frame == 650,
                 modifiers: Default::default(),
             },
         ]
@@ -1257,14 +1179,7 @@ mod tests {
         let mut actions = Vec::new();
         request(&inv, &mut st, &prefs, &facts, &mut actions);
         assert!(
-            matches!(
-                st.dialog,
-                Some(EditDialog::Delete {
-                    purge: true,
-                    from_places: false,
-                    ..
-                })
-            ),
+            matches!(st.dialog, Some(EditDialog::Delete { purge: true, .. })),
             "Purge, not Detach and Delete"
         );
     }
@@ -1348,21 +1263,6 @@ pub(super) struct PendingDelete {
 impl DeleteRequest {
     pub(crate) fn new(inv: &Inventory, st: &InventoryUi, ids: &[Uuid], change: Mutation) -> Self {
         Self::with_selection(inv, DeleteSelection::of(inv, st, ids), change)
-    }
-
-    pub(super) fn with_origin(inv: &Inventory, st: &InventoryUi, ids: &[Uuid], change: Mutation, from_places: bool) -> Self {
-        if !from_places {
-            return Self::new(inv, st, ids, change);
-        }
-        let mut selection = DeleteSelection::of(inv, st, ids);
-        // A delete requested by another window must not replace an unrelated
-        // selection in Inventory (including a confirmation opened there).
-        selection.advance = st
-            .selected
-            .iter()
-            .chain(&st.selection)
-            .any(|entry| rules::ancestors(inv, *entry).any(|ancestor| ids.contains(&ancestor)));
-        Self::with_selection(inv, selection, change)
     }
 
     /// A Delete whose selection was saved earlier (Detach and Delete saves it
@@ -1621,55 +1521,6 @@ mod selection_tests {
         assert_eq!(st.anchor, Some(id(20)));
         assert_eq!(st.selected, Some(id(20)));
         assert!(st.keyboard_selection);
-    }
-
-    /// #4748 review: in the Legacy-style single folder window ("Open in a
-    /// new window"), a delete selects the next row, as in every other list.
-    #[test]
-    fn a_delete_in_the_legacy_single_folder_window_selects_the_next_row() {
-        let (inv, mut st, _) = fixture();
-        st.single_folder = Some(super::super::single_folder::Nav::at(id(1)));
-        st.browse = id(1);
-        assert!(st.lists_flat(), "the window lists its folder flat");
-        st.plain.order = vec![id(10), id(20), id(30)];
-        st.shown_order = keyboard::order_kind(&st, false);
-        assert_eq!(st.shown_order, keyboard::ShownOrder::Plain);
-        assert_eq!(keyboard::shown_order(&st), [id(10), id(20), id(30)]);
-        let deletion = DeleteRequest::new(&inv, &st, &[id(10)], trash_move(&[id(10)]));
-        st.begin_delete(id(90), deletion.selection);
-        st.finish_delete(id(90), true, false);
-        st.plain.order = vec![id(20), id(30)];
-        assert!(reconcile_selection(&inv, &mut st));
-        assert_eq!(st.selected, Some(id(20)));
-        assert_eq!(st.selection, HashSet::from([id(20)]));
-    }
-
-    #[test]
-    fn only_places_deletes_preserve_unrelated_inventory_selections() {
-        for (from_places, selected, advance, expected) in [
-            (false, 30, true, 20),
-            (true, 30, false, 30),
-            (true, 10, true, 20),
-            (true, 11, true, 20),
-        ] {
-            let (inv, mut st, _) = fixture();
-            st.selected = Some(id(selected));
-            st.selection = HashSet::from([id(selected)]);
-            st.anchor = Some(id(selected));
-
-            let deletion = DeleteRequest::with_origin(&inv, &st, &[id(10)], trash_move(&[id(10)]), from_places);
-            assert_eq!(deletion.selection.advance, advance);
-
-            st.begin_delete(id(90), deletion.selection);
-            st.finish_delete(id(90), true, false);
-            st.plain.order = vec![id(20), id(30)];
-
-            assert_eq!(reconcile_selection(&inv, &mut st), advance);
-            assert_eq!(st.selected, Some(id(expected)));
-            assert_eq!(st.selection, HashSet::from([id(expected)]));
-            assert_eq!(st.anchor, Some(id(expected)));
-            assert!(st.pending_delete.is_none());
-        }
     }
 
     #[test]

@@ -95,16 +95,10 @@ pub(super) fn finish_rename(tool: &mut BuildTool, world: &World) {
 }
 
 /// Whether the build window shows a panel that has the Contents section:
-/// the Legacy style's single window on any tool but Land; the Aurora
-/// style's main window, which always shows Edit (`main_tool`), even while
+/// the main window, which always shows Edit (`main_tool`), even while
 /// Camera, Move, Create or Land is the tool in use from its own window.
 fn contents_tool_shown(tool: &BuildTool) -> bool {
-    tool.open
-        && if tool.ui.legacy_window {
-            tool.tool != Tool::Land
-        } else {
-            tool.main_tool() == Some(Tool::Edit)
-        }
+    tool.open && tool.main_tool() == Some(Tool::Edit)
 }
 
 /// Whether Build › Contents shows `object`'s contents this frame: the build

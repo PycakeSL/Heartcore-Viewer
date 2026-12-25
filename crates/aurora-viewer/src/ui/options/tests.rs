@@ -137,8 +137,7 @@ fn unavailable_preference_links_preserve_the_current_search_and_show_a_notice_on
         query: "volume".into(),
         ..Default::default()
     };
-    settings.chat_style = crate::settings::ChatStyle::Legacy;
-    for path in ["removed.setting", "keybinds", "audio.ui", "show_recent_emojis"] {
+    for path in ["removed.setting", "keybinds", "audio.ui"] {
         st.open_setting(path.into());
         for expected_notice in [true, false] {
             let mut result = OptionsResult::default();
@@ -250,6 +249,7 @@ const BEFORE: &[&str] = &[
     "probe_range",
     "probe_refresh",
     "colored_sky_ambient",
+    "volumetric_clouds",
     "antialiasing",
     "specular_aa",
     "tonemapper",
@@ -454,27 +454,8 @@ const BEFORE: &[&str] = &[
     "sort_received_items",
     "received_items_since",
     "chat_style",
-    "classic_chat_lines",
-    "classic_name_tags",
-    "lookat.style",
-    "notifications_style",
-    "classic_bars",
-    "world_map_style",
-    "classic_people",
-    "classic_profiles",
-    "classic_about_land",
-    "classic_search",
-    "classic_region_estate",
-    "classic_places",
-    "destinations_style",
-    "classic_inventory",
-    "classic_pay_window",
-    "classic_controls",
     "compact_controls",
     "compact_movement_controls",
-    "classic_restart_alert",
-    "classic_rez_effect",
-    "classic_hover_tips",
     "lookat.aim",
     "synchronize_animations",
     "plates_hover_expand",
@@ -551,11 +532,8 @@ fn a_setting_has_one_page() {
     let paths = collected();
     for (page, path) in &paths {
         // the push-to-talk keys: Sound and voice and Shortcuts, as before;
-        // the colored sky ambient and order-independent transparency:
-        // Graphics, and Aurora with the other differences from the Legacy
-        // Viewer;
         // inventory delete confirm: Confirmations and Inventory (#2344)
-        if path == "keybinds" || path == "colored_sky_ambient" || path == "inventory.confirm_delete" {
+        if path == "keybinds" || path == "inventory.confirm_delete" {
             continue;
         }
         let elsewhere: Vec<_> = paths
@@ -579,7 +557,6 @@ fn a_page_reset_leaves_the_other_pages_alone() {
         plate_ctrl_click: crate::settings::PlateClick::Menu,
         ..Settings::default()
     };
-    s.lookat.style = crate::world::lookat::Style::Legacy;
     s.lookat.private = true;
     s.anti_spam.enabled = true;
     s.anti_spam.newlines = 5;
@@ -600,19 +577,14 @@ fn a_page_reset_leaves_the_other_pages_alone() {
     assert!(s.pbr_enabled);
     assert_eq!((s.shadow_quality, s.shadows), (d.shadow_quality, d.shadows));
     assert_eq!(s.ui_scale, 1.4);
-    assert_eq!(s.lookat.style, crate::world::lookat::Style::Legacy);
     reset_page_settings(Page::Privacy, &mut s);
     assert_eq!(s.lookat.private, d.lookat.private);
-    assert_eq!(s.lookat.style, crate::world::lookat::Style::Legacy);
     assert_eq!(s.lookat.head_yaw, 10.0);
     assert!(s.anti_spam.enabled, "Privacy reset preserves Protections");
     s.lookat.private = true;
     reset_page_settings(Page::Protections, &mut s);
     assert_eq!(s.anti_spam, d.anti_spam);
     assert!(s.lookat.private, "Protections reset preserves Privacy");
-    reset_page_settings(Page::Aurora, &mut s);
-    assert_eq!(s.lookat.style, d.lookat.style);
-    assert_eq!(s.lookat.head_yaw, 10.0);
     assert_eq!(s.username, "kept");
     assert!(!s.inventory.sort.by_date, "other pages keep both inventory orders");
     assert!(s.inventory.received_sort.folders_by_name);
@@ -763,9 +735,8 @@ fn the_moved_settings_reset_with_their_new_page() {
     reset_page_settings(Page::Graphics, &mut s);
     assert!(!s.water_effects.enabled, "Aurora's water is a graphics setting now");
     assert!(s.water_effects.bubbles);
-    reset_page_settings(Page::Aurora, &mut s);
-    assert!(!s.synchronize_animations);
     reset_page_settings(Page::Avatars, &mut s);
+    assert!(!s.synchronize_animations);
     assert!(s.audio.lip_sync);
     reset_page_settings(Page::Inventory, &mut s);
     assert!(!s.sort_received_items);
@@ -1024,7 +995,6 @@ fn every_page_names_its_tabs() {
     }
     // the numbers of the former pages still open a page (the docs' demos)
     assert_eq!(Page::parse("0"), Some((Page::Graphics, 0)));
-    assert_eq!(Page::parse("13"), Some((Page::Aurora, 0)));
     assert_eq!(Page::parse("9"), None, "the former Debug page is the Dev Toolbox");
     assert_eq!(
         Page::Graphics.tabs()[5..],
@@ -1640,12 +1610,11 @@ fn the_conversations_choice_switches_the_style() {
     let (mut s, mut st, mut r) = (Settings::default(), OptionsUi::default(), OptionsResult::default());
     let mut texts = Vec::new();
     for _ in 0..3 {
-        texts = page_frame(&mut frames, &mut s, &mut st, &mut r, Page::Aurora, 0, Vec::new());
+        texts = page_frame(&mut frames, &mut s, &mut st, &mut r, Page::Chat, 0, Vec::new());
     }
     for (label, style) in [
         (aurora_i18n::tr!("ui-options-aurora-compact"), ChatStyle::Compact),
         (aurora_i18n::tr!("ui-options-aurora-bubbles"), ChatStyle::Bubbles),
-        (aurora_i18n::tr!("ui-options-aurora-lines"), ChatStyle::Legacy),
         (aurora_i18n::tr!("ui-options-aurora-workspace"), ChatStyle::Aurora),
     ] {
         let at = texts
@@ -1655,7 +1624,7 @@ fn the_conversations_choice_switches_the_style() {
             .rect
             .center();
         for events in click(at) {
-            texts = page_frame(&mut frames, &mut s, &mut st, &mut r, Page::Aurora, 0, events);
+            texts = page_frame(&mut frames, &mut s, &mut st, &mut r, Page::Chat, 0, events);
         }
         assert_eq!(s.chat_style, style, "{label}");
         assert!(r.changed, "{label} is saved");
@@ -1760,7 +1729,7 @@ fn the_name_colors_wait_for_their_switch() {
     let p = crate::theme::Theme::default().palette();
     let d = Settings::default();
     let (mut s, mut st, mut r) = (Settings::default(), OptionsUi::default(), OptionsResult::default());
-    assert!(s.colors.relation_names && !s.classic_name_tags);
+    assert!(s.colors.relation_names);
     s.colors.relation_names = false;
     let id = egui::Id::unique((
         "preferences-row",
@@ -1818,12 +1787,7 @@ fn preferences_keep_their_height_when_text_size_changes() {
             }
         }
         let initial = draw(&ctx, &mut state, &mut settings);
-        for (page, query) in [
-            (Page::Appearance, ""),
-            (Page::Shortcuts, ""),
-            (Page::Aurora, ""),
-            (Page::Graphics, "ombre"),
-        ] {
+        for (page, query) in [(Page::Appearance, ""), (Page::Shortcuts, ""), (Page::Graphics, "ombre")] {
             state.page = page;
             state.query = query.to_owned();
             for scale in [1.0, 1.2, 1.4, 2.0, 0.8, 1.0] {
@@ -2356,7 +2320,6 @@ fn the_confirmations_page_lists_every_question_and_warning() {
         tr!("ui-options-confirm-no-transfer-settings"),
         tr!("ui-options-warn-before-external-links"),
         tr!("ui-options-group-snooze-ask"),
-        tr!("ui-options-confirm-hide-interface"),
         tr!("ui-options-debug-settings-warning"),
         tr!("ui-options-fly-override-caution"),
         tr!("ui-options-driver-warning"),
@@ -3408,61 +3371,6 @@ fn clicking_switch_to_offer_updates_account_folder_row() {
     assert!(!texts.iter().any(|(t, _)| t == &initial_text), "{texts:?}");
     assert!(!texts.iter().any(|(t, _)| t == &switch_label), "{texts:?}");
     assert!(texts.iter().any(|(t, _)| t == default_label), "{texts:?}");
-}
-
-/// #4942: the Chat page leads to the Conversations style of the Aurora page
-/// (Compact: one row per message), which its search finds too, without
-/// changing it.
-#[test]
-fn the_chat_page_leads_to_the_conversations_style() {
-    let mut s = Settings::default();
-    let query = aurora_i18n::tr!("ui-options-aurora-compact");
-    // The new row itself answers the search (the page already had other
-    // rows naming "compact", so the page's hit count alone proves nothing).
-    let row = format!(
-        "{} {}",
-        aurora_i18n::tr!("ui-options-chat-people-look"),
-        aurora_i18n::tr!("ui-options-chat-people-look-hint")
-    );
-    assert!(cx::found(&row, &cx::words(query)), "{row}");
-    // How many of the page's other rows share the word depends on the
-    // language ("compacts" does not start with "compacte" in French): the
-    // row checked above is the one that matters, the page only has to answer.
-    assert!(counts(&mut s, query).hits(Page::Chat) >= 1, "the Chat page answers the search");
-
-    let mut frames = Frames::new();
-    let (mut st, mut r) = (OptionsUi::default(), OptionsResult::default());
-    let mut texts = Vec::new();
-    for _ in 0..3 {
-        texts = page_frame(&mut frames, &mut s, &mut st, &mut r, Page::Chat, 0, Vec::new());
-    }
-    let label = texts
-        .iter()
-        .find(|t| t.source == aurora_i18n::tr!("ui-options-chat-people-look"))
-        .expect("the link row")
-        .rect;
-    let button = texts
-        .iter()
-        .filter(|t| t.source == Page::Aurora.name())
-        .min_by(|a, b| {
-            (a.rect.center().y - label.center().y)
-                .abs()
-                .total_cmp(&(b.rect.center().y - label.center().y).abs())
-        })
-        .expect("the link's button")
-        .rect
-        .center();
-    let style = s.chat_style;
-    for events in click(button).into_iter().chain([Vec::new()]) {
-        page_frame(&mut frames, &mut s, &mut st, &mut r, Page::Chat, 0, events);
-    }
-    assert!(
-        matches!(st.go_to, Some((Page::Aurora, 0, Some(RowFlash::Link(_))))),
-        "{:?}",
-        st.go_to.map(|g| (g.0, g.1))
-    );
-    assert_eq!(s.chat_style, style);
-    assert!(!r.changed);
 }
 
 /// #6169: "Raise anyway" before Deluxe (RT)'s first warning answers for the

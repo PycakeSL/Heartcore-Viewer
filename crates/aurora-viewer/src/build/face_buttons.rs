@@ -434,7 +434,6 @@ mod tests {
         assert!(tool.sel_faces(&world, prims[2]).is_empty());
         assert!(tool.sel_te(&world).is_empty());
         assert_eq!(tool.face_buttons(&world)[..5], [Off, Off, Off, Off, Absent]);
-        assert_eq!(tool.selected_face_numbers(&world), "—");
     }
 
     #[test]

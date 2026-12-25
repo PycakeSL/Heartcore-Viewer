@@ -23,9 +23,8 @@ fn a_carried_row_takes_the_place_under_it_and_the_others_make_way() {
     assert_eq!([0, 1, 2, 3].map(|i| place_in(i, 3, 1)), [0, 2, 3, 1]);
 }
 
-/// Rows of their own heights (a photo filter's card open to its settings):
-/// the place taken is the one whose top is nearest, and the others make
-/// way by the carried row's own height.
+/// Rows of their own heights: the place taken is the one whose top is
+/// nearest, and the others make way by the carried row's own height.
 #[test]
 fn rows_of_their_own_heights_make_way_by_the_carried_rows_height() {
     // A 40, B open at 200, C 40, 6 apart: the others' places at 0, 206, 252
@@ -78,16 +77,13 @@ struct List {
     keys: Vec<&'static str>,
     /// Rows of another height than `ROW`, by key.
     heights: std::collections::HashMap<&'static str, f32>,
-    /// The visible list (the screen if None), and whether a card may leave
-    /// it (`update_sized`'s `free`).
+    /// The visible list (the screen if None).
     clip: Option<egui::Rect>,
-    free: bool,
     tops: Vec<f32>,
     allocated: Vec<f32>,
     lifted: Option<usize>,
     started: Option<usize>,
     moved: Option<(usize, usize)>,
-    out: bool,
 }
 
 impl List {
@@ -97,13 +93,11 @@ impl List {
             keys: keys.to_vec(),
             heights: std::collections::HashMap::new(),
             clip: None,
-            free: false,
             tops: Vec::new(),
             allocated: Vec::new(),
             lifted: None,
             started: None,
             moved: None,
-            out: false,
         }
     }
 
@@ -111,7 +105,7 @@ impl List {
         let keys = self.keys.clone();
         let heights: Vec<f32> = keys.iter().map(|k| self.heights.get(k).copied().unwrap_or(ROW)).collect();
         let mut out = None;
-        let (clip, free) = (self.clip, self.free);
+        let clip = self.clip;
         self.frames.run(events, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             if let Some(clip) = clip {
@@ -121,21 +115,12 @@ impl List {
                 .iter()
                 .map(|&h| ui.allocate_exact_size(Vec2::new(200.0, h), Sense::click_and_drag()).1)
                 .collect();
-            let layout = update_sized(
-                ui,
-                egui::Id::unique("reorder-test"),
-                &keys,
-                &rows,
-                enabled,
-                gap.map(|g| (g, ROW)),
-                free,
-            );
+            let layout = update(ui, egui::Id::unique("reorder-test"), &keys, &rows, enabled, gap);
             out = Some((layout, rows.iter().map(|r| r.rect.top()).collect::<Vec<_>>()));
         });
         let (layout, allocated) = out.expect("the frame ran");
         self.tops = layout.tops;
         self.lifted = layout.lifted;
-        self.out = layout.out;
         self.allocated = allocated;
         if layout.started.is_some() {
             self.started = layout.started;
@@ -285,76 +270,14 @@ fn a_list_hidden_during_a_drag_moves_nothing_when_it_comes_back() {
     assert!((list.top("A") - list.allocated[0]).abs() < 0.5, "A stayed first");
 }
 
-/// A free list (the photo filters' cards): carried out of the visible list,
-/// the card follows the pointer there and the others go back to their
-/// places; let go there, nothing moves (the caller takes it out, or not).
+/// Carried past the visible list, the card stays in it.
 #[test]
-fn a_free_card_leaves_its_list_and_the_others_go_back() {
+fn a_card_is_kept_inside_its_list() {
     let mut list = List::new(&["A", "B", "C"]);
-    list.free = true;
     list.frame(Vec::new(), true, None);
     let top0 = list.allocated[0];
     list.clip = Some(egui::Rect::from_min_max(Pos2::new(0.0, top0), Pos2::new(200.0, top0 + 3.0 * ROW)));
     let at = list.carry("A", 3.0 * ROW + 120.0);
-    // held 20 below its top: its bottom at the list's end, still in it;
-    // a little further it touches what lies past the end, and is out
-    let end = top0 + 3.0 * ROW;
-    list.frame(vec![egui::Event::PointerMoved(Pos2::new(at.x, end - ROW + 20.0))], true, None);
-    assert!(!list.out, "its bottom at the list's end: still in its list");
-    list.frame(vec![egui::Event::PointerMoved(Pos2::new(at.x, end - ROW + 24.0))], true, None);
-    assert!(list.out, "touching what lies past the end: out");
-    for _ in 0..30 {
-        list.frame(vec![egui::Event::PointerMoved(at)], true, None);
-    }
-    assert!(list.out, "past it, out");
-    assert!((list.top("A") - (at.y - 20.0)).abs() < 1.0, "under the pointer, out of the list");
-    assert!((list.top("B") - (top0 + ROW)).abs() < 0.5, "B back in its place");
-    assert!((list.top("C") - (top0 + 2.0 * ROW)).abs() < 0.5, "C back in its place");
-    list.frame(vec![button(at, false)], true, None);
-    assert_eq!(list.moved, None, "let go out of the list: no move asked");
-    // a list that is not free keeps the card in it
-    let mut kept = List::new(&["A", "B", "C"]);
-    kept.frame(Vec::new(), true, None);
-    let top0 = kept.allocated[0];
-    kept.clip = Some(egui::Rect::from_min_max(Pos2::new(0.0, top0), Pos2::new(200.0, top0 + 3.0 * ROW)));
-    let at = kept.carry("A", 3.0 * ROW + 120.0);
-    kept.frame(vec![egui::Event::PointerMoved(at)], true, None);
-    assert!(kept.top("A") <= top0 + 2.0 * ROW + 0.5, "kept inside the list");
-}
-
-/// A free list given more room than its rows take (the photo filters'
-/// cards, the catalogue under them): the card leaves it as soon as it
-/// touches what lies past its last row, not past its room.
-#[test]
-fn a_free_card_leaves_at_its_last_row_not_at_its_room() {
-    let mut list = List::new(&["A", "B", "C"]);
-    list.free = true;
-    list.frame(Vec::new(), true, None);
-    let top0 = list.allocated[0];
-    list.clip = Some(egui::Rect::from_min_max(Pos2::new(0.0, top0), Pos2::new(200.0, top0 + 6.0 * ROW)));
-    let at = list.carry("A", 2.0 * ROW);
-    let end = top0 + 3.0 * ROW;
-    list.frame(vec![egui::Event::PointerMoved(Pos2::new(at.x, end - ROW + 20.0))], true, None);
-    assert!(!list.out, "its bottom at the last row's: still in its list");
-    list.frame(vec![egui::Event::PointerMoved(Pos2::new(at.x, end - ROW + 24.0))], true, None);
-    assert!(list.out, "a little past it, out, well inside its room");
-}
-
-/// A free list that scrolls further: at its visible end the card stays in
-/// it, the band at the edge scrolling the list under it, until the pointer
-/// goes past that band.
-#[test]
-fn a_free_card_stays_in_a_list_that_scrolls_further() {
-    let mut list = List::new(&["A", "B", "C"]);
-    list.free = true;
-    list.frame(Vec::new(), true, None);
-    let top0 = list.allocated[0];
-    // two rows of three visible: C lies past the visible end
-    list.clip = Some(egui::Rect::from_min_max(Pos2::new(0.0, top0), Pos2::new(200.0, top0 + 2.0 * ROW)));
-    let at = list.carry("A", 2.0 * ROW - 8.0);
-    let end = top0 + 2.0 * ROW;
-    list.frame(vec![egui::Event::PointerMoved(Pos2::new(at.x, end - 10.0))], true, None);
-    assert!(!list.out, "in the band that scrolls it: still in the list");
-    list.frame(vec![egui::Event::PointerMoved(Pos2::new(at.x, end + 40.0))], true, None);
-    assert!(list.out, "past the band: out");
+    list.frame(vec![egui::Event::PointerMoved(at)], true, None);
+    assert!(list.top("A") <= top0 + 2.0 * ROW + 0.5, "kept inside the list");
 }

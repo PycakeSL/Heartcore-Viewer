@@ -146,7 +146,7 @@ pub(super) fn handle(ctx: &egui::Context, st: &mut ChatUi, order: &[Tab], action
     }
 }
 
-/// The conversations of the Legacy style's list, from top to bottom.
+/// The conversations of the window of tabs' list, from top to bottom.
 pub(super) fn legacy_order(world: &World, st: &ChatUi) -> Vec<Tab> {
     std::iter::once(None)
         .chain(st.reorder.sessions(world).into_iter().map(|(id, _)| Some(id)))

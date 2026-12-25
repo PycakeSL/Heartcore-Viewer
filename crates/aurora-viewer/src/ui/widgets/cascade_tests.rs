@@ -229,7 +229,7 @@ fn cascade_temporarily_hidden_documents_keep_their_positions() {
 fn cascade_group_profiles_keep_their_step_when_taller_than_the_room() {
     let mut f = Fixture::default();
     let tall = egui::vec2(600.0, 1000.0);
-    let profile = CascadeGroup::Profile { classic: false };
+    let profile = CascadeGroup::Profile;
     let first = f.open(profile, tall);
     let second = f.open(profile, tall);
     let (a, b) = (f.rect(first), f.rect(second));
@@ -244,7 +244,7 @@ fn cascade_group_profiles_keep_their_step_when_taller_than_the_room() {
 #[test]
 fn cascade_group_profiles_start_a_new_column_before_getting_too_small() {
     let mut f = Fixture::default();
-    let profile = CascadeGroup::Profile { classic: false };
+    let profile = CascadeGroup::Profile;
     let opened: Vec<usize> = (0..40).map(|_| f.open(profile, egui::vec2(500.0, 600.0))).collect();
     let first = f.rect(opened[0]);
     let mut wrapped = false;
@@ -276,7 +276,7 @@ fn cascade_group_profiles_start_a_new_column_before_getting_too_small() {
 fn cascade_group_profiles_with_a_real_least_size_start_a_new_column_instead_of_piling() {
     for (least, content) in [(egui::vec2(320.0, 300.0), 420.0), (egui::vec2(400.0, 380.0), 200.0)] {
         let mut f = Fixture::default();
-        let profile = CascadeGroup::Profile { classic: false };
+        let profile = CascadeGroup::Profile;
         let opened: Vec<usize> = (0..30)
             .map(|_| f.open_with(profile, egui::vec2(500.0, 600.0), Some(least), content))
             .collect();
@@ -307,7 +307,7 @@ fn cascade_group_profiles_with_a_real_least_size_start_a_new_column_instead_of_p
 fn cascade_group_profiles_opened_a_frame_apart_still_wrap_into_columns() {
     for (least, content) in [(egui::vec2(320.0, 300.0), 420.0), (egui::vec2(400.0, 380.0), 200.0)] {
         let mut f = Fixture::default();
-        let profile = CascadeGroup::Profile { classic: false };
+        let profile = CascadeGroup::Profile;
         let opened: Vec<usize> = (0..30)
             .map(|_| {
                 let n = f.push(profile, egui::vec2(500.0, 600.0), Some(least), content);
@@ -341,7 +341,7 @@ fn cascade_steps_from_where_an_opening_window_was_placed_not_its_first_draw() {
     let ctx = egui::Context::default();
     let work = Rect::from_min_size(Pos2::ZERO, egui::vec2(1000.0, 800.0));
     let default = Rect::from_min_size(egui::pos2(100.0, 80.0), egui::vec2(500.0, 600.0));
-    let profile = CascadeGroup::Profile { classic: false };
+    let profile = CascadeGroup::Profile;
     let least = egui::vec2(220.0, 120.0);
     let (a, b) = (Id::unique("a"), Id::unique("b"));
     let placed = super::cascade::prepare(&ctx, a, profile, default, work, least, false).expect("placed");
@@ -363,7 +363,7 @@ fn cascade_steps_from_where_an_opening_window_was_placed_not_its_first_draw() {
 #[test]
 fn cascade_group_profiles_opened_in_one_frame_start_a_new_column_instead_of_piling() {
     let mut f = Fixture::default();
-    let profile = CascadeGroup::Profile { classic: false };
+    let profile = CascadeGroup::Profile;
     let mut opened = Vec::new();
     for _ in 0..3 {
         for _ in 0..10 {

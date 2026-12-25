@@ -11,7 +11,7 @@
 // See NOTICE.md.
 
 use super::*;
-use crate::ui::chat::{ChatUi, OutgoingChat, bar};
+use crate::ui::chat::{ChatUi, OutgoingChat, bar_input};
 use aurora_assets::gesture::Gesture;
 
 fn person(n: u128, display: &str, user: &str) -> Person {
@@ -198,7 +198,15 @@ impl Fixture {
             },
             |ui| {
                 ui.horizontal(|ui| {
-                    outgoing = bar(ui, &crate::theme::Theme::default().palette(), &mut self.chat, &self.gestures, 400.0);
+                    outgoing = bar_input(
+                        ui,
+                        &crate::theme::Theme::default().palette(),
+                        &mut self.chat,
+                        &self.gestures,
+                        None,
+                        400.0,
+                        |edit| edit.desired_width(400.0),
+                    );
                 });
             },
         );
@@ -368,7 +376,7 @@ fn the_lists_stand_on_the_chat_bars_field_at_every_bar_scale() {
                         egui::Panel::bottom("test_bottom").exact_size(40.0).resizable(false).show(ui, |ui| {
                             ui.horizontal(|ui| {
                                 ui.add_space(300.0);
-                                bar(ui, &p, &mut f.chat, &f.gestures, 400.0);
+                                bar_input(ui, &p, &mut f.chat, &f.gestures, None, 400.0, |edit| edit.desired_width(400.0));
                             });
                         });
                     });

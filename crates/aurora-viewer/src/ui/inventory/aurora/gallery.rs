@@ -267,7 +267,7 @@ pub(super) fn combination(
                 side(&prefs.explorer),
                 name_height(ui),
             );
-            let pitch = rows::row_height(ui, p, st) + ui.spacing().item_spacing.y;
+            let pitch = row::HEIGHT + ui.spacing().item_spacing.y;
             split(room, grid.height(tiles), listed as f32 * pitch)
         } else {
             f32::from(prefs.explorer.gallery_height)
@@ -343,12 +343,8 @@ pub(super) fn combination(
     }
     let header = Rect::from_min_size(below.min, Vec2::new(below.width(), HEADER));
     in_rect(ui, header, "aurora_inventory_gallery_header", |ui| {
-        if let Some(frame) = st.aurora {
-            row::header(ui, p, frame, list_id, prefs, st.tab, &mut st.column_fit);
-            if let Some(frame) = &mut st.aurora {
-                frame.columns = prefs.explorer;
-            }
-        }
+        row::header(ui, p, st.aurora, list_id, prefs, st.tab, &mut st.column_fit);
+        st.aurora.columns = prefs.explorer;
     });
     let list_rect = Rect::from_min_max(egui::pos2(below.left(), header.bottom()), below.max);
     let browse = root;
@@ -653,7 +649,7 @@ fn tile(
     side: f32,
 ) {
     let id = entry.id;
-    let Some(frame) = st.aurora else { return };
+    let frame = st.aurora;
     let item = inv.items.get(&id);
     let folder = inv.folders.get(&id);
     if item.is_none() && folder.is_none() {

@@ -192,19 +192,10 @@ pub fn show(ctx: &egui::Context, p: &Palette, world: &mut World, picker: &mut Op
     }
 }
 
-/// `AURORA_DEMO_RADAR_MARKS=1|legacy`: whether the scenario runs, and in
-/// the Legacy look of People (its radar table) rather than Aurora's.
-pub fn demo_mode() -> Option<bool> {
-    static MODE: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
-    *MODE.get_or_init(|| {
-        let v = std::env::var("AURORA_DEMO_RADAR_MARKS").ok()?;
-        Some(v.trim() == "legacy")
-    })
-}
-
-/// The scenario runs in the Legacy look of People.
-pub fn demo_legacy() -> bool {
-    demo_mode() == Some(true)
+/// Whether the scenario of `AURORA_DEMO_RADAR_MARKS` runs.
+pub fn demo_runs() -> bool {
+    static RUNS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *RUNS.get_or_init(|| std::env::var_os("AURORA_DEMO_RADAR_MARKS").is_some())
 }
 
 /// `AURORA_DEMO_RADAR_MARKS`: the demo crowd's first residents marked, one
@@ -323,7 +314,7 @@ mod tests {
     }
 
     #[test]
-    fn the_mini_map_dot_and_the_name_tag_take_the_mark_over_a_contact_set() {
+    fn the_mini_map_dot_takes_the_mark_over_a_contact_set() {
         use crate::ui::colors;
         let mut w = world();
         let id = Uuid::from_u128(10);
@@ -340,25 +331,18 @@ mod tests {
         );
         let set = colors::set_color([0.2, 0.8, 0.5, 1.0]);
         assert_eq!(colors::map_color(&w, &id, "Example"), set);
-        let plain_tag = colors::tag_color(&w, &id, "Example", false);
-        assert!(!colors::relation_tag(&w, &id, "Example"));
         let blue = LEGACY_COLORS[2].1;
         w.avatar_marks.set(&[id], blue);
         // the dot of every mini-map and the mouselook arrows: the mark
         let dot = colors::map_color(&w, &id, "Example");
         assert_eq!(dot, colors::c([0, 0, 255, 255]));
         assert_eq!(colors::mark_color(&w, &id), Some(dot));
-        // the name tag: the mark too, and no distance colour over it
-        assert_ne!(colors::tag_color(&w, &id, "Example", false), plain_tag);
-        assert_eq!(colors::tag_color(&w, &id, "Example", false), colors::text([0, 0, 255, 255]));
-        assert!(colors::relation_tag(&w, &id, "Example"));
         // a custom colour reaches the dot as chosen
         w.avatar_marks.set(&[id], DEMO_CUSTOM);
         assert_eq!(colors::map_color(&w, &id, "Example"), colors::c([255, 140, 0, 255]));
         // cleared: back to the contact set's colour
         w.avatar_marks.clear(&[id]);
         assert_eq!(colors::map_color(&w, &id, "Example"), set);
-        assert_eq!(colors::tag_color(&w, &id, "Example", false), plain_tag);
         assert_eq!(colors::mark_color(&w, &id), None);
     }
 

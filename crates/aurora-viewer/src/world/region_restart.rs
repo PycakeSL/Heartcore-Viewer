@@ -248,13 +248,7 @@ impl Tracker {
     /// not (OpenSim: the agent's region, LLViewerRegion::getName); `classic`:
     /// Firestorm's box, which plays its sound and shakes at every notice
     /// (LLFloaterRegionRestarting::updateTime).
-    pub fn notice(
-        &mut self,
-        notice: &aurora_net::region_restart::Notice,
-        region: &str,
-        handle: Option<RegionHandle>,
-        classic: bool,
-    ) -> Vec<Cue> {
+    pub fn notice(&mut self, notice: &aurora_net::region_restart::Notice, region: &str, handle: Option<RegionHandle>) -> Vec<Cue> {
         let mut out = vec![Cue::Notice(notice.seconds)];
         let name = notice.region.clone().unwrap_or_else(|| region.to_owned());
         let seconds = f64::from(notice.seconds.max(0));
@@ -291,14 +285,6 @@ impl Tracker {
             }
             let to = a.level();
             a.enter(from, to, &mut out);
-            if classic {
-                if !out.contains(&Cue::Sound) {
-                    out.push(Cue::Sound);
-                }
-                if !out.contains(&Cue::Shake) {
-                    out.push(Cue::Shake);
-                }
-            }
         }
         out
     }
@@ -450,16 +436,16 @@ mod tests {
     #[test]
     fn the_sound_rings_once_per_step_even_when_the_simulator_repeats() {
         let mut t = Tracker::default();
-        let first = t.notice(&notice(300), "", Some(1), false);
+        let first = t.notice(&notice(300), "", Some(1));
         assert!(first.contains(&Cue::Open) && first.contains(&Cue::Shake));
         assert_eq!(sounds(&first), 1);
         // the simulator repeats at 4 and 2 minutes: no sound, no shake
-        assert_eq!(sounds(&t.notice(&notice(240), "", Some(1), false)), 0);
-        assert!(!t.notice(&notice(120), "", Some(1), false).contains(&Cue::Shake));
+        assert_eq!(sounds(&t.notice(&notice(240), "", Some(1))), 0);
+        assert!(!t.notice(&notice(120), "", Some(1)).contains(&Cue::Shake));
         // the count crosses 1 minute, then 30 s
         let near = t.advance(60.5, 60.5);
         assert_eq!((sounds(&near), near.contains(&Cue::Shake)), (1, false));
-        assert_eq!(sounds(&t.notice(&notice(60), "", Some(1), false)), 0, "1 minute rang already");
+        assert_eq!(sounds(&t.notice(&notice(60), "", Some(1))), 0, "1 minute rang already");
         let red = t.advance(30.0, 30.0);
         assert_eq!((sounds(&red), red.contains(&Cue::Shake)), (1, true));
         // the final count and 0 are silent
@@ -471,18 +457,9 @@ mod tests {
     }
 
     #[test]
-    fn firestorms_box_rings_and_shakes_at_every_notice() {
-        let mut t = Tracker::default();
-        t.notice(&notice(300), "", Some(1), true);
-        let again = t.notice(&notice(240), "", Some(1), true);
-        assert_eq!((sounds(&again), again.contains(&Cue::Shake)), (1, true));
-        assert_eq!(t.alert.as_ref().map(Restart::seconds), Some(240), "the count follows the simulator");
-    }
-
-    #[test]
     fn a_first_notice_late_in_the_count_still_rings() {
         let mut t = Tracker::default();
-        let cues = t.notice(&notice(8), "", Some(1), false);
+        let cues = t.notice(&notice(8), "", Some(1));
         assert_eq!(sounds(&cues), 1);
         assert_eq!(t.alert.as_ref().map(Restart::level), Some(Level::Final));
     }
@@ -490,7 +467,7 @@ mod tests {
     #[test]
     fn minimized_closed_and_back_at_thirty_seconds() {
         let mut t = Tracker::default();
-        t.notice(&notice(90), "", Some(1), false);
+        t.notice(&notice(90), "", Some(1));
         t.minimize(true);
         assert!(t.alert.as_ref().is_some_and(|a| a.minimized));
         t.close();
@@ -511,7 +488,7 @@ mod tests {
     #[test]
     fn cancelled_or_left_it_says_so_then_leaves() {
         let mut t = Tracker::default();
-        t.notice(&notice(120), "", Some(1), false);
+        t.notice(&notice(120), "", Some(1));
         assert!(t.cancelled());
         assert!(!t.cancelled(), "only once");
         t.advance(10.0, CANCELLED_STAYS);
@@ -519,7 +496,7 @@ mod tests {
         t.advance(10.0, FADE_OUT + 0.01);
         assert!(t.alert.is_none());
 
-        t.notice(&notice(120), "", Some(1), false);
+        t.notice(&notice(120), "", Some(1));
         t.region_changed(1, "Aurora Demo");
         assert_eq!(t.alert.as_ref().map(|a| a.phase.clone()), Some(Phase::Live), "same region");
         t.region_changed(2, "Iris");
@@ -534,9 +511,9 @@ mod tests {
     #[test]
     fn a_notice_after_a_cancel_opens_a_new_alert() {
         let mut t = Tracker::default();
-        t.notice(&notice(300), "", Some(1), false);
+        t.notice(&notice(300), "", Some(1));
         t.cancelled();
-        let cues = t.notice(&notice(120), "", Some(1), false);
+        let cues = t.notice(&notice(120), "", Some(1));
         assert!(cues.contains(&Cue::Open));
         assert_eq!(t.alert.as_ref().map(|a| a.total), Some(120.0));
     }
@@ -549,7 +526,7 @@ mod tests {
             region: None,
             opensim: true,
         };
-        t.notice(&n, "Sandbox", Some(1), false);
+        t.notice(&n, "Sandbox", Some(1));
         let a = t.alert.as_ref().expect("alert");
         assert_eq!((a.region.as_str(), a.opensim), ("Sandbox", true));
     }

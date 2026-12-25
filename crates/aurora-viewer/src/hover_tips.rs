@@ -400,26 +400,6 @@ impl Flag {
         }
     }
 
-    /// The Legacy Viewer's word for the flag (its tooltip line).
-    fn legacy(self) -> &'static str {
-        match self {
-            Flag::Pay => aurora_i18n::tr!("hover-tips-legacy-pay"),
-            Flag::Touch => aurora_i18n::tr!("hover-tips-legacy-touch"),
-            Flag::Script => aurora_i18n::tr!("hover-tips-legacy-script"),
-            Flag::Physics => aurora_i18n::tr!("hover-tips-legacy-physics"),
-            Flag::DropInventory => aurora_i18n::tr!("hover-tips-legacy-drop-inventory"),
-            Flag::Phantom => aurora_i18n::tr!("hover-tips-legacy-phantom"),
-            Flag::Temporary => aurora_i18n::tr!("hover-tips-legacy-temporary"),
-            Flag::NoFly => aurora_i18n::tr!("hover-tips-legacy-no-fly"),
-            Flag::GroupBuild => aurora_i18n::tr!("hover-tips-legacy-group-build"),
-            Flag::NoBuild => aurora_i18n::tr!("hover-tips-legacy-no-build"),
-            Flag::NoTerraform => aurora_i18n::tr!("hover-tips-legacy-no-terraform"),
-            Flag::Damage => aurora_i18n::tr!("hover-tips-legacy-damage"),
-            Flag::GroupScripts => aurora_i18n::tr!("hover-tips-legacy-group-scripts"),
-            Flag::NoScripts => aurora_i18n::tr!("hover-tips-legacy-no-scripts"),
-        }
-    }
-
     /// Its Tabler icon: the one of the action when it has one.
     pub fn icon(self) -> &'static str {
         match self {
@@ -514,9 +494,6 @@ pub struct Tip {
     /// The card's buttons, and its "i".
     pub actions: Vec<TipAction>,
     pub inspect: TipAction,
-    /// The Legacy Viewer's text (its tooltip, with the "i" for objects and
-    /// avatars).
-    pub legacy: String,
 }
 
 /// LLSaleInfo: 1 original, 2 copy, 3 contents.
@@ -741,17 +718,6 @@ fn object_tip(world: &mut World, idx: usize, root: usize, root_id: Uuid, s: &Sou
     if let Some(d) = distance {
         rows.push((aurora_i18n::tr!("common-distance"), meters(d)));
     }
-    let legacy = legacy_object(
-        &title,
-        desc.as_deref(),
-        owner.as_ref(),
-        props.filter(|p| for_sale(p)),
-        &flags,
-        prims,
-        impact,
-        region_pos,
-        distance,
-    );
     Some(Tip {
         kind: TipKind::Object,
         kicker: None,
@@ -764,7 +730,6 @@ fn object_tip(world: &mut World, idx: usize, root: usize, root_id: Uuid, s: &Sou
         flags,
         actions,
         inspect: TipAction::Inspect(root_id),
-        legacy,
     })
 }
 
@@ -793,55 +758,6 @@ fn position_text(p: Vec3) -> String {
 /// "9,4 m".
 fn meters(d: f32) -> String {
     format!("{} m", aurora_i18n::number(f64::from(d), 1))
-}
-
-#[allow(clippy::too_many_arguments)]
-fn legacy_object(
-    title: &str,
-    desc: Option<&str>,
-    owner: Option<&(String, bool)>,
-    sale: Option<&ObjectProps>,
-    flags: &[Flag],
-    prims: usize,
-    impact: Option<f32>,
-    position: Option<Vec3>,
-    distance: Option<f32>,
-) -> String {
-    // "L$250: name" for an object for sale (TooltipPrice)
-    let mut text = match sale {
-        Some(p) => aurora_i18n::tr!("hover-tips-legacy-price", price = p.sale_price.to_string(), name = title.to_owned()),
-        None => title.to_owned(),
-    };
-    if let Some(d) = desc {
-        text.push('\n');
-        text.push_str(d);
-    }
-    if let Some((name, _)) = owner {
-        text.push('\n');
-        text.push_str(&aurora_i18n::tr!("hover-tips-legacy-owner", name = name.clone()));
-    }
-    if !flags.is_empty() {
-        text.push('\n');
-        text.push_str(&flags.iter().map(|f| f.legacy()).collect::<Vec<_>>().join(" "));
-    }
-    text.push_str("\n\n");
-    text.push_str(&aurora_i18n::tr!("hover-tips-legacy-prims", count = prims as i64));
-    match impact {
-        Some(li) => text.push_str(&aurora_i18n::tr!("hover-tips-legacy-impact", count = li.round() as i64)),
-        None => text.push_str(aurora_i18n::tr!("hover-tips-legacy-impact-loading")),
-    }
-    if let Some(p) = position {
-        text.push('\n');
-        text.push_str(&aurora_i18n::tr!(
-            "hover-tips-legacy-position",
-            position = format!("<{:.2}, {:.2}, {:.2}>", p.x, p.y, p.z)
-        ));
-    }
-    if let Some(d) = distance {
-        text.push('\n');
-        text.push_str(&aurora_i18n::tr!("hover-tips-legacy-distance", distance = format!("{d:.2}")));
-    }
-    text
 }
 
 fn avatar_tip(world: &mut World, idx: usize, id: Uuid, s: &Sources, settings: &HoverTips) -> Tip {
@@ -881,12 +797,6 @@ fn avatar_tip(world: &mut World, idx: usize, id: Uuid, s: &Sources, settings: &H
     if !ours && crate::ui::context::can_pay_resident(world) {
         actions.push(TipAction::PayResident(id));
     }
-    // getCompleteName, with the group title above it (FSShowGroupTitleInTooltip)
-    let complete = known.as_ref().map(|n| n.complete(&names.options)).unwrap_or_else(|| title.clone());
-    let legacy = match &group_title {
-        Some(t) => format!("{t}\n{complete}"),
-        None => complete,
-    };
     Tip {
         kind: TipKind::Avatar,
         kicker: group_title,
@@ -899,7 +809,6 @@ fn avatar_tip(world: &mut World, idx: usize, id: Uuid, s: &Sources, settings: &H
         flags: Vec::new(),
         actions,
         inspect: TipAction::Profile(id),
-        legacy,
     }
 }
 
@@ -974,24 +883,6 @@ fn land_tip(world: &mut World, p: &ParcelInfo, point: Vec3) -> Tip {
     // the sale may be set to one buyer (auth_buyer)
     let may_buy = for_sale && !ours && (p.auth_buyer.is_nil() || p.auth_buyer == world.agent_id);
     let actions = if may_buy { vec![TipAction::BuyLand(point)] } else { Vec::new() };
-    let mut legacy = aurora_i18n::tr!("hover-tips-legacy-land", name = p.name.clone());
-    legacy.push('\n');
-    legacy.push_str(&aurora_i18n::tr!(
-        "hover-tips-legacy-owner",
-        name = if owner.1 {
-            aurora_i18n::tr!("hover-tips-legacy-group", name = owner.0.clone())
-        } else {
-            owner.0.clone()
-        }
-    ));
-    if !flags.is_empty() {
-        legacy.push('\n');
-        legacy.push_str(&flags.iter().map(|f| f.legacy()).collect::<Vec<_>>().join(", "));
-    }
-    if for_sale {
-        legacy.push('\n');
-        legacy.push_str(&aurora_i18n::tr!("hover-tips-legacy-for-sale", price = p.sale_price.to_string()));
-    }
     Tip {
         kind: TipKind::Land,
         kicker: Some(aurora_i18n::tr!("hover-tips-land").to_owned()),
@@ -1004,7 +895,6 @@ fn land_tip(world: &mut World, p: &ParcelInfo, point: Vec3) -> Tip {
         flags,
         actions,
         inspect: TipAction::AboutLand(point),
-        legacy,
     }
 }
 

@@ -51,14 +51,11 @@ pub struct State {
     last_tick: Option<Instant>,
     /// The landmarks of the inventory, by its generation.
     landmarks: (Option<u64>, Vec<Landmark>),
-    /// Firestorm's box: the landmark chosen in its list, and whether it is open.
-    legacy_pick: Option<Uuid>,
-    legacy_open: bool,
     /// AURORA_DEMO_RESTART.
     demo: Option<Demo>,
 }
 
-/// `AURORA_DEMO_RESTART=<seconds>[:manager][:fast][:still][:min][:lm][:bell][:toast][:dnd][:opensim][:legacy][:closed]`.
+/// `AURORA_DEMO_RESTART=<seconds>[:manager][:fast][:still][:min][:lm][:bell][:toast][:dnd][:opensim][:closed]`.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Demo {
     pub seconds: i32,
@@ -73,7 +70,6 @@ pub struct Demo {
     pub toast: bool,
     pub dnd: bool,
     pub opensim: bool,
-    pub legacy: bool,
     pub closed: bool,
     started: bool,
 }
@@ -97,7 +93,6 @@ impl Demo {
                 "toast" => d.toast = true,
                 "dnd" => d.dnd = true,
                 "opensim" => d.opensim = true,
-                "legacy" => d.legacy = true,
                 "closed" => d.closed = true,
                 other => log::warn!("AURORA_DEMO_RESTART: unknown option {other:?}"),
             }
@@ -135,10 +130,6 @@ impl State {
 }
 
 impl App {
-    fn classic_restart(&self) -> bool {
-        self.settings.classic_restart_alert || self.region_restart.demo.as_ref().is_some_and(|d| d.legacy)
-    }
-
     /// AlertMessage RegionRestartMinutes / RegionRestartSeconds, or
     /// OpenSim's `/RESTART_X_…` (attempt_standard_notification,
     /// process_alert_core).
@@ -169,8 +160,7 @@ impl App {
                 .system_notice(aurora_i18n::tr!("region-restart-chat"), crate::world::notice_topics::Topic::Region);
             return;
         }
-        let classic = self.classic_restart();
-        let cues = self.world.region_restart.notice(&notice, &region, self.world.main_region, classic);
+        let cues = self.world.region_restart.notice(&notice, &region, self.world.main_region);
         self.region_restart_cues(&cues);
     }
 
@@ -179,7 +169,6 @@ impl App {
     pub(super) fn on_region_restart_cancelled(&mut self) {
         if self.world.region_restart.cancelled() {
             self.drop_restart_bell();
-            self.region_restart.legacy_open = false;
             self.world.system_notice(
                 aurora_i18n::tr!("region-restart-chat-cancelled"),
                 crate::world::notice_topics::Topic::Region,
@@ -205,7 +194,6 @@ impl App {
 
     fn region_restart_cues(&mut self, cues: &[Cue]) {
         let now = self.egui_ctx.input(|i| i.time);
-        let classic = self.classic_restart();
         let reduce = self.settings.reduce_motion;
         let Some(a) = self.world.region_restart.alert.as_ref() else {
             return;
@@ -215,8 +203,6 @@ impl App {
             match *cue {
                 Cue::Open => {
                     self.region_restart.ui.opened(now);
-                    self.region_restart.legacy_open = true;
-                    self.region_restart.legacy_pick = None;
                     // LLWindow::flashIcon(5.f) when the box opens
                     if self.window_behind() {
                         self.flash_taskbar();
@@ -241,7 +227,7 @@ impl App {
                     .push(if opensim { UiSound::RestartOpenSim } else { UiSound::Restart }),
                 Cue::Shake if !reduce => {
                     let shake = self.settings.region_restart.shake;
-                    if classic || shake == Shake::View {
+                    if shake == Shake::View {
                         // FIRE-12900: FSNoScreenShakeOnRegionRestart
                         if shake != Shake::None {
                             self.region_restart.view_shake_at = Some(Instant::now());
@@ -325,7 +311,6 @@ impl App {
             if before != after {
                 // LLFloaterRegionRestarting::regionChange: the box closes
                 self.drop_restart_bell();
-                self.region_restart.legacy_open = false;
             }
         }
         let rate = match (&self.region_restart.demo, self.world.region_restart.alert.as_ref()) {
@@ -353,7 +338,7 @@ impl App {
     /// The live count of the bell's card (Aurora's alert only).
     pub(super) fn restart_bell_info(&self, p: &crate::theme::Palette) -> Option<BellInfo> {
         let a = self.world.region_restart.alert.as_ref()?;
-        (a.live() && !self.classic_restart()).then(|| BellInfo {
+        (a.live()).then(|| BellInfo {
             region: a.region.clone(),
             seconds: a.seconds(),
             color: alert::color(p, a),
@@ -489,19 +474,7 @@ impl App {
             return;
         };
         let landmarks = self.restart_landmarks();
-        if self.classic_restart() {
-            self.region_restart.ui.layer = None;
-            if !self.region_restart.legacy_open || a.phase != Phase::Live {
-                return;
-            }
-            let mut open = true;
-            let actions = alert::legacy_box(ctx, p, &a, &landmarks, &mut self.region_restart.legacy_pick, &mut open);
-            self.region_restart.legacy_open = open;
-            for action in actions {
-                self.region_restart_action(action);
-            }
-            return;
-        }
+
         let demo = self.region_restart.demo.clone();
         let region = self
             .world
@@ -586,24 +559,18 @@ impl App {
     /// The alert above the toasts, below the list opened from the bell (the
     /// mockup's order: dialogs, menus, the open center, the alert, toasts,
     /// windows, the world).
-    pub(super) fn order_region_restart(&self, ctx: &egui::Context, aurora: bool) {
+    pub(super) fn order_region_restart(&self, ctx: &egui::Context) {
         let Some(alert) = self.region_restart.ui.layer else {
             return;
         };
         let layer = |name: &str| egui::LayerId::new(egui::Order::Foreground, egui::Id::unique(name));
         ctx.memory_mut(|m| {
             let areas = m.areas_mut();
-            if aurora {
-                let center = layer("notification_center");
-                if self.notif_ui.open {
-                    areas.set_sublayer(alert, center);
-                } else {
-                    areas.set_sublayer(center, alert);
-                }
-            } else if self.notif_ui.open {
-                areas.set_sublayer(alert, layer("notification_list"));
+            let center = layer("notification_center");
+            if self.notif_ui.open {
+                areas.set_sublayer(alert, center);
             } else {
-                areas.set_sublayer(layer("notification_toasts"), alert);
+                areas.set_sublayer(center, alert);
             }
         });
     }

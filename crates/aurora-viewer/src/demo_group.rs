@@ -32,9 +32,7 @@
 //! parcels, our 512 m² given out of the 1 024 we may give, and eight weeks
 //! of accounts; `:experiences` the
 //! Experiences tab: the group owns the sandbox's doors, whose profile reads
-//! and changes our permission. `:classic` anywhere after the scenario shows
-//! the classic window (Preferences › Aurora › Profiles), the section of the
-//! chosen tab open.
+//! and changes our permission.
 //!
 //! The other demo groups get generated members and the three roles every
 //! group has.
@@ -104,11 +102,6 @@ fn first_bans() -> Vec<(Uuid, f64)> {
     .take(n)
     .map(|(m, date)| (Uuid::from_u128(MEMBER | m), date))
     .collect()
-}
-
-/// `<scenario>[:…]:classic`: the classic look of the group profile.
-pub fn profile_classic() -> bool {
-    std::env::var("AURORA_DEMO_GROUP_PROFILE").is_ok_and(|v| v.split(':').skip(1).any(|p| p == "classic"))
 }
 
 /// A wide profile for comparing the notice's two-column layout.
@@ -795,7 +788,7 @@ fn charter() -> String {
     )
 }
 
-/// `AURORA_DEMO_GROUP_CREATE=<mode>[:classic]`: the "Create a group" window
+/// `AURORA_DEMO_GROUP_CREATE=<mode>`: the "Create a group" window
 /// - `form`: empty, as opened from People › Groups;
 /// - `cost`: filled, "Create" clicked: the fee to confirm;
 /// - `refused`: sent with the name of a demo group: the server refuses it;
@@ -819,12 +812,6 @@ pub fn create_scenario() -> Option<CreateScenario> {
         "created" | "cree" | "créé" => CreateScenario::Created,
         _ => CreateScenario::Form,
     })
-}
-
-/// `<mode>:classic`: the classic look (Firestorm's creation panel, and the
-/// classic profile of the new group).
-pub fn create_classic() -> bool {
-    std::env::var("AURORA_DEMO_GROUP_CREATE").is_ok_and(|v| v.split(':').any(|p| p == "classic"))
 }
 
 /// The fee of a new group by membership in the creation scenarios (the

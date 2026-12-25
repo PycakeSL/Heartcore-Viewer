@@ -37,9 +37,8 @@
 
 //! Firestorm-like chrome: menu/status bar and navigation bar at the top,
 //! chat input + feature buttons at the bottom. Flat, skinnable via
-//! `skin::Layout` and the theme palette. Aurora's top bar, glass islands
-//! over the world, is in `islands.rs` and `place.rs`; these full-width bars
-//! are its Firestorm look (Preferences › Aurora).
+//! `skin::Layout` and the theme palette. The top bar, glass islands over
+//! the world, is in `islands.rs` and `place.rs`; the bottom one in `dock.rs`.
 
 pub mod chat_bar;
 pub(crate) mod chrome;
@@ -187,8 +186,6 @@ pub enum BarAction {
     TeleportForward,
     /// A place of the arrows' list, by its index in the session's history.
     TeleportHistoryItem(usize),
-    /// Voice light clicked: open "Sound and voice".
-    VoicePrefs,
     /// Location typed or pasted in the navigation bar (SLURL, Region/x/y/z...).
     TeleportTo(String),
     /// A landmark chosen in the location field's suggestions, by its asset.
@@ -225,8 +222,6 @@ pub enum BarAction {
     /// World › Environment › Use shared environments
     /// (setSharedEnvironment: drops every local choice).
     SharedEnvironment,
-    /// The top bar's "Clouds paused" chip: let the clouds move again.
-    ResumeClouds,
     /// World › Environment › New sky / water / day cycle (World.EnvPreset
     /// new_sky, new_water, new_day_cycle).
     NewEnvironment(crate::world::env_select::SettingsKind),
@@ -335,9 +330,6 @@ pub struct StatusInfo<'a> {
     pub fg_rates: Option<(f32, f32)>,
     pub flying: bool,
     pub seated: bool,
-    /// The clouds are paused (Pause clouds) while the photo window is
-    /// closed: a chip that resumes them.
-    pub clouds_paused: bool,
     pub ping_ms: u32,
     pub balance: Option<i32>,
     /// The balance shown (`show_balance`, #1340).
@@ -348,8 +340,6 @@ pub struct StatusInfo<'a> {
     pub balance_ink: Color32,
     /// The switches of those rows, for the balance's menu.
     pub balance_rows: super::balance_gains::Shown,
-    /// Voice connection light and its explanation.
-    pub voice: (crate::voice::VoiceLight, String),
     /// SLURL of the current position (shown when the location is edited).
     pub slurl: String,
     /// Online status modes (away, do not disturb, autoresponse...).
@@ -422,9 +412,6 @@ pub struct StatusInfo<'a> {
     /// The help page of the grid info (OpenSim), with the grid's name:
     /// Help › Knowledge base shows only with one.
     pub grid_help: Option<GridHelp>,
-    /// Firestorm's full-width bars (Preferences › Aurora) instead of the
-    /// islands.
-    pub classic_bars: bool,
     pub islands: IslandsLook,
     /// Our name and profile picture (the account island).
     pub own_name: &'a str,
@@ -532,64 +519,6 @@ pub fn maturity_name(sim_access: u8) -> &'static str {
         42 => aurora_i18n::tr!("common-adult"),
         _ => "",
     }
-}
-
-/// Frame of the top and bottom bars: the `bar` color at the panels'
-/// opacity, over the windows' blur (`widgets::finish_bar_glass`).
-fn bar_frame(p: &Palette) -> egui::Frame {
-    egui::Frame::new()
-        .fill(super::surface_opacity::frame_fill(
-            p,
-            Color32::from_rgba_unmultiplied(p.bar.r(), p.bar.g(), p.bar.b(), p.panel_alpha),
-            super::surface_opacity::bars(),
-        ))
-        .inner_margin(egui::Margin::symmetric(6, 0))
-}
-
-/// Slot and icon size shared by the buttons of the top bar, so they sit at
-/// a regular pitch whatever they draw.
-const TOP_SLOT: Vec2 = Vec2::new(22.0, 20.0);
-const TOP_ICON: f32 = 16.0;
-
-fn icon_button_response(ui: &mut egui::Ui, p: &Palette, icons: &Icons, icon: &str, tip: &str, size: f32) -> egui::Response {
-    icon_button_greyable(ui, p, icons, icon, tip, size, true).0
-}
-
-/// An icon button whose left click may be greyed (an RLVa restriction)
-/// while its right-click menu stays: the response, and whether it was
-/// clicked while enabled.
-fn icon_button_greyable(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    icons: &Icons,
-    icon: &str,
-    tip: &str,
-    size: f32,
-    enabled: bool,
-) -> (egui::Response, bool) {
-    let (rect, resp) = ui.allocate_exact_size(TOP_SLOT, egui::Sense::click());
-    let hot = resp.hovered() && enabled;
-    if hot {
-        ui.painter().rect_filled(rect, ui.visuals().window_corner_radius, p.raised);
-    }
-    if let Some(t) = icons.get(icon) {
-        let tint = if !enabled {
-            p.muted_dim
-        } else if hot {
-            p.ink
-        } else {
-            p.muted
-        };
-        let r = egui::Rect::from_center_size(rect.center(), Vec2::splat(size));
-        ui.painter().image(
-            t.id(),
-            r,
-            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-            tint,
-        );
-    }
-    let clicked = enabled && resp.clicked();
-    (resp.on_hover_text(tip), clicked)
 }
 
 /// The right click of a home button: World › Set Home to Here, offered by
@@ -972,37 +901,6 @@ fn status_menu(ui: &mut egui::Ui, p: &Palette, status: crate::world::status::Sta
     if c {
         *action = BarAction::SetStatus(m);
     }
-}
-
-/// Status dot next to the bell: its color tells the status, a click opens
-/// the status choices.
-fn status_dot(ui: &mut egui::Ui, p: &Palette, status: crate::world::status::StatusModes, action: &mut BarAction) {
-    let (rect, resp) = ui.allocate_exact_size(TOP_SLOT, egui::Sense::click());
-    let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&resp));
-    if resp.hovered() || open {
-        ui.painter().rect_filled(rect, ui.visuals().window_corner_radius, p.raised);
-    }
-    let col = status_color(p, &status);
-    // its shape says it without the colour (hollow when invisible: nobody
-    // sees the light), cut in the slot's face
-    let face = if resp.hovered() || open { p.raised } else { p.bar };
-    super::presence::paint_mark(ui.painter(), rect.center(), 5.0, status_shape(&status), col, face);
-    // refusals on: a thin ring around the dot
-    if status.reject_teleports || status.reject_group_invites || status.reject_friendship || status.ignore_adhoc {
-        ui.painter().circle_stroke(rect.center(), 7.5, egui::Stroke::new(1.0, p.muted));
-    }
-    let resp = resp.on_hover_text(status_tip(&status));
-    // demo captures: AURORA_DEMO_STATUSMENU=1 opens it (=invisible: with
-    // that status, set by the viewer)
-    static DEMO_OPEN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if *DEMO_OPEN.get_or_init(|| std::env::var_os("AURORA_DEMO_STATUSMENU").is_some())
-        && ui.ctx().cumulative_frame_nr_for(egui::ViewportId::ROOT) == 300
-    {
-        egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&resp));
-    }
-    menu::dropdown(&resp, p, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
-        status_menu_body(ui, p, status, action);
-    });
 }
 
 /// The tooltip of the status: its name, what invisible means, the refusals.
@@ -1408,19 +1306,18 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
         }
         // menu_viewer.xml: Parcel Details (About Land), then Region Details
         // (Region / Estate, Alt+R)
-        // (About Land's floater has an id per layout: `about_land_classic`)
         if menu::command(ui, p, "common-about-land").check(
             "info-circle-filled",
             aurora_i18n::tr!("common-about-land"),
             panels.about_land,
             true,
         ) {
-            let id = super::land::window_id(panels.about_land_classic);
+            let id = super::land::WINDOW;
             super::widgets::toggle_floater(ui.ctx(), id, &mut panels.about_land);
         }
         let region = crate::keybinds::chord_label("KeyR", false, true, false);
         if menu::command(ui, p, "region-title").item_keys("building-castle", aurora_i18n::tr!("region-title"), &region) {
-            let id = super::region::window_id(panels.region_estate_classic);
+            let id = super::region::WINDOW;
             super::widgets::toggle_floater(ui.ctx(), id, &mut panels.region_estate);
         }
         // menu_viewer.xml: Set Home to Here, after Region Details
@@ -2293,34 +2190,6 @@ fn paint_icon(ui: &egui::Ui, icons: &Icons, name: &str, rect: egui::Rect, size: 
     }
 }
 
-/// Back / forward arrow of the navigation bar; `dest` is the history entry
-/// it leads to (None = disabled).
-/// A back / forward arrow: whether it was clicked, and the place chosen
-/// in its list of the session's places.
-fn nav_arrow(ui: &mut egui::Ui, p: &Palette, icons: &Icons, left: bool, st: &StatusInfo) -> (bool, Option<BarAction>) {
-    let dest = if left { st.tp_back.as_deref() } else { st.tp_forward.as_deref() };
-    let (rect, resp) = ui.allocate_exact_size(TOP_SLOT, egui::Sense::click());
-    let enabled = dest.is_some();
-    let hot = resp.hovered() || egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&resp));
-    if enabled && hot {
-        ui.painter().rect_filled(rect, ui.visuals().window_corner_radius, p.raised);
-    }
-    let col = if !enabled {
-        p.muted_dim.gamma_multiply(0.6)
-    } else if hot {
-        p.ink
-    } else {
-        p.muted
-    };
-    paint_icon(ui, icons, if left { "arrow-left" } else { "arrow-right" }, rect, TOP_ICON, col);
-    let resp = resp.on_hover_text(arrow_tip(left, dest, st));
-    if left {
-        islands::demo_open(ui.ctx(), &resp, demo::Open::TpList);
-    }
-    let (clicked, chosen) = tp_list::arrow(ui, p, &resp, st, None);
-    (clicked && enabled, chosen)
-}
-
 /// The tooltip of a back / forward arrow: where it leads, and how to list
 /// the session's places when there are some.
 fn arrow_tip(left: bool, dest: Option<&str>, st: &StatusInfo) -> String {
@@ -2337,55 +2206,6 @@ fn arrow_tip(left: bool, dest: Option<&str>, st: &StatusInfo) -> String {
     }
 }
 
-/// Circled "i" (About Land) at the start of the location field.
-fn info_button(ui: &mut egui::Ui, p: &Palette, icons: &Icons) -> bool {
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(16.0, 16.0), egui::Sense::click());
-    let col = if resp.hovered() { p.ink } else { p.muted };
-    paint_icon(ui, icons, "info-circle-filled", rect, 16.0, col);
-    resp.on_hover_text(aurora_i18n::tr!("common-about-land")).clicked()
-}
-
-/// Width kept for the landmark star at the right end of the location field.
-const STAR_W: f32 = 22.0;
-
-/// LLLocationInputCtrl's add landmark button: an outline star opening the
-/// quick menu (Favorites, Landmarks, the Create Landmark window), lit in
-/// amber when a landmark of the Favorites or Landmarks folders lies on the
-/// agent's parcel; a click then edits it.
-fn landmark_star(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    icons: &Icons,
-    found: Option<&super::landmark_create::ParcelLandmark>,
-) -> Option<StarAction> {
-    use super::parcel_icons::{GLYPH, SLOT_HEIGHT, SLOT_WIDTH, glyph_rect};
-    // the slot and the glyph of the parcel icons on its left: same size,
-    // same centering, same hover face
-    let (slot, resp) = ui.allocate_exact_size(Vec2::new(SLOT_WIDTH, SLOT_HEIGHT), egui::Sense::click());
-    if resp.hovered() {
-        ui.painter()
-            .rect_filled(slot.expand(1.0), ui.visuals().window_corner_radius, p.raised);
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-    }
-    let glyph = glyph_rect(slot);
-    if let Some(lm) = found {
-        paint_icon(ui, icons, "star-filled", glyph, GLYPH, p.amber);
-        let tip = if lm.favorite {
-            aurora_i18n::tr!("landmark-star-in-favorites", name = lm.name.clone())
-        } else {
-            aurora_i18n::tr!("landmark-star-in-landmarks", name = lm.name.clone())
-        };
-        return resp.on_hover_text(tip).clicked().then_some(StarAction::Edit(lm.item));
-    }
-    paint_icon(ui, icons, "star", glyph, GLYPH, if resp.hovered() { p.ink } else { p.muted });
-    let mut out = None;
-    menu::dropdown(&resp, p, egui::PopupCloseBehavior::CloseOnClick, |ui| {
-        out = star_menu(ui, p);
-    });
-    resp.on_hover_text(aurora_i18n::tr!("landmark-star-add"));
-    out
-}
-
 /// The outline star's quick menu: Favorites, Landmarks, the Create Landmark
 /// window.
 fn star_menu(ui: &mut egui::Ui, p: &Palette) -> Option<StarAction> {
@@ -2400,21 +2220,6 @@ fn star_menu(ui: &mut egui::Ui, p: &Palette) -> Option<StarAction> {
         out = Some(StarAction::MoreOptions);
     }
     out
-}
-
-/// Height of the chips of the top bar (voice light, flying, sitting).
-const CHIP_HEIGHT: f32 = 18.0;
-
-/// A state of our avatar (flying, sitting): the accent tint of an active
-/// toolbar button, its label centered on its letters.
-fn state_chip(ui: &mut egui::Ui, p: &Palette, text: &str) {
-    let galley = ui
-        .painter()
-        .layout_no_wrap(text.to_owned(), egui::FontId::proportional(11.5), p.ink);
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(galley.size().x + 14.0, CHIP_HEIGHT), egui::Sense::hover());
-    let radius = ui.visuals().window_corner_radius;
-    ui.painter().rect_filled(rect, radius, p.violet.gamma_multiply(0.40));
-    super::widgets::paint_ink_centered(ui.painter(), galley, rect.center(), p.ink);
 }
 
 /// The colour and the name of the voice connection's state.
@@ -2444,497 +2249,12 @@ fn voice_dot(ui: &egui::Ui, p: &Palette, icon: egui::Rect, light: crate::voice::
     ui.painter().circle_filled(center, 2.25, col);
 }
 
-/// Voice connection light: green connected, orange connecting, red not
-/// connected, grey turned off. Returns true when clicked (voice settings).
-fn voice_light(ui: &mut egui::Ui, p: &Palette, icons: &Icons, light: crate::voice::VoiceLight, why: &str) -> bool {
-    use crate::voice::VoiceLight as L;
-    let (col, state) = voice_state(p, light);
-    // as wide as its content, with the same margin on both sides (the label
-    // changes with the language)
-    const MARGIN: f32 = 6.0;
-    const LABEL_AT: f32 = MARGIN + 25.0;
-    let font = egui::FontId::proportional(10.5);
-    let label_width = ui
-        .painter()
-        .layout_no_wrap(aurora_i18n::tr!("common-voice").to_owned(), font.clone(), p.muted)
-        .size()
-        .x;
-    let width = (LABEL_AT + label_width + MARGIN).ceil();
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, CHIP_HEIGHT), egui::Sense::click());
-    let painter = ui.painter();
-    let radius = ui.visuals().window_corner_radius;
-    let face = if resp.hovered() {
-        p.raised.lerp_to_gamma(p.ink, 0.16)
-    } else {
-        p.raised
-    };
-    painter.rect_filled(rect, radius, face);
-    let dot = egui::pos2(rect.left() + MARGIN + 4.0, rect.center().y);
-    if light == L::Connecting {
-        // pulse while connecting
-        let t = ui.input(|i| i.time) as f32;
-        let a = 0.55 + 0.45 * (t * 5.0).sin().abs();
-        painter.circle_filled(dot, 4.0, col.gamma_multiply(a));
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
-    } else {
-        painter.circle_filled(dot, 4.0, col);
-    }
-    if light == L::Connected {
-        painter.circle_stroke(dot, 6.0, egui::Stroke::new(1.0, col.gamma_multiply(0.35)));
-    }
-    let icon_rect = egui::Rect::from_center_size(egui::pos2(rect.left() + MARGIN + 17.0, rect.center().y), Vec2::splat(12.0));
-    paint_icon(
-        ui,
-        icons,
-        "microphone-filled",
-        icon_rect,
-        12.0,
-        if resp.hovered() { p.ink } else { p.muted },
-    );
-    let color = if resp.hovered() { p.ink } else { p.muted };
-    let label = ui
-        .painter()
-        .layout_no_wrap(aurora_i18n::tr!("common-voice").to_owned(), font, color);
-    super::widgets::paint_ink_left(ui.painter(), label, egui::pos2(rect.left() + LABEL_AT, rect.center().y), color);
-    let tip = if why.is_empty() || why == state {
-        state.to_owned()
-    } else {
-        format!("{state}\n{why}")
-    };
-    resp.on_hover_text(aurora_i18n::tr!("ui-bars-click-sound-and-voice-settings", tip = tip.to_string()))
-        .clicked()
-}
-
-/// Location of the navigation bar (LLLocationInputCtrl): "Parcel, Region
-/// (x, y, z)", its web address a link. True when it is clicked outside of one:
-/// Heartcore has no address to edit there, the click opens About Land.
-fn location_label(ui: &mut egui::Ui, p: &Palette, loc: &str, w: f32) -> bool {
-    // exactly the text width (truncated when too long): the maturity badge
-    // stays right after the location
-    let text_w = ui
-        .painter()
-        .layout_no_wrap(loc.to_owned(), egui::FontId::proportional(12.0), p.ink)
-        .size()
-        .x;
-    let lw = text_w.min(w).ceil();
-    // a web address in the parcel's name opens in the browser, as the
-    // Legacy Viewer's LLURLLineEditor links it (LLUrlRegistry)
-    let link_color = crate::ui::colors::text(crate::ui::colors::get().chat_urls);
-    let (resp, link_clicked) = ui
-        .allocate_ui_with_layout(Vec2::new(lw, 18.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-            ui.set_max_width(lw);
-            let mut job = egui::text::LayoutJob::default();
-            let mut links = Vec::new();
-            let mut chars = 0;
-            for (run, url) in place::link_runs(loc) {
-                let start = chars;
-                chars += run.chars().count();
-                let (color, underline) = match url {
-                    Some(_) => (link_color, egui::Stroke::new(1.0, link_color)),
-                    None => (p.ink, egui::Stroke::NONE),
-                };
-                job.append(
-                    run,
-                    0.0,
-                    egui::TextFormat {
-                        font_id: egui::FontId::proportional(12.0),
-                        color,
-                        underline,
-                        ..Default::default()
-                    },
-                );
-                if let Some(url) = url {
-                    links.push((start..chars, url.to_owned()));
-                }
-            }
-            let (origin, galley, resp) = egui::Label::new(job).truncate().sense(egui::Sense::click()).layout_in_ui(ui);
-            if ui.is_rect_visible(resp.rect) {
-                ui.painter().add(egui::epaint::TextShape::new(origin, galley.clone(), p.ink));
-            }
-            let mut link_clicked = false;
-            for (i, (range, url)) in links.iter().enumerate() {
-                for (j, rect) in crate::ui::chat::range_rects(&galley, origin, range.clone()).into_iter().enumerate() {
-                    if rect.width() <= 0.5 {
-                        continue;
-                    }
-                    let link = ui.interact(rect, egui::Id::unique(("nav_location_link", i, j)), egui::Sense::click());
-                    if link.hovered() {
-                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                    }
-                    if link.on_hover_text(url).clicked() {
-                        crate::ui::chat::open_web_link(ui.ctx(), url);
-                        link_clicked = true;
-                    }
-                }
-            }
-            (resp, link_clicked)
-        })
-        .inner;
-    resp.on_hover_text(loc).clicked() && !link_clicked
-}
-
-fn small(text: impl Into<String>, color: Color32) -> RichText {
-    RichText::new(text).size(12.0).color(color)
-}
-
-/// A readout of the navigation bar as wide as it was lately
-/// (`islands::held_width`), its text centred: the frame rate, the latency
-/// or the clock changing does not move what is left of it (#1246).
-fn steady_label(ui: &mut egui::Ui, id: &str, text: String, color: Color32, sense: egui::Sense) -> egui::Response {
-    let w = islands::held_width(ui, egui::Id::unique(("bars_legacy_readout", id)), &text, 12.0);
-    let h = ui.fonts_mut(|f| f.row_height(&egui::FontId::proportional(12.0)));
-    ui.add_sized(Vec2::new(w, h), egui::Label::new(small(text, color)).sense(sense))
-}
-
-/// The bell of the navigation bar: its count, its style (Preferences ›
-/// Aurora › Notifications) and do not disturb (the paused bell, which a
-/// right click turns on and off, #491).
+/// The bell: its count and do not disturb (the paused bell, which a right
+/// click turns on and off, #491).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct BellState {
     pub unread: usize,
-    pub aurora: bool,
     pub dnd: bool,
-}
-
-/// Top chrome: a single navigation bar (Aurora menu, notifications,
-/// teleport history, location) with the status on its right (balance,
-/// time, ping, media and volumes, frame rate). Aurora's notification center
-/// puts its bell at the right end (`bell.aurora`), Firestorm's next to the
-/// wolf.
-#[allow(clippy::too_many_arguments)]
-pub fn top_bars(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    icons: &Icons,
-    layout: &Layout,
-    panels: &mut Panels,
-    st: &StatusInfo,
-    audio: &mut crate::settings::AudioSettings,
-    audio_ui: &mut super::audio::AudioUi,
-    media: super::audio::MediaState,
-    notif: &mut super::notifications::NotifUi,
-    bell: BellState,
-    toolbar: &mut super::toolbar::ToolbarUi,
-    settings: &super::toolbar::ToolbarSettings,
-) -> (BarAction, super::audio::AudioAction) {
-    if !st.classic_bars {
-        return islands::top(ui, p, icons, panels, st, audio, audio_ui, media, notif, bell, toolbar, settings);
-    }
-    let mut action = BarAction::None;
-    let mut audio_action = super::audio::AudioAction::None;
-    let mut glass = None;
-    let bar = egui::Panel::top("nav_bar")
-        .frame(bar_frame(p))
-        .exact_size(layout.nav_bar_height)
-        .show(ui, |ui| {
-            glass = Some((ui.painter().clone(), ui.painter().add(egui::Shape::Noop)));
-            // the bar's background spans the whole window width
-            ui.set_min_width(ui.available_width());
-            ui.horizontal_centered(|ui| {
-                ui.set_min_width(ui.available_width());
-                ui.spacing_mut().item_spacing.x = 4.0;
-                ui.style_mut().visuals.button_frame = false;
-                // Aurora menu (white wolf): Me, Communicate, World, Build, Contents, Advanced, Help
-                let main_button = top::button("aurora_menu", "heartcore");
-                let width = top::width(ui, settings, &main_button);
-                let (rect, _) = ui.allocate_exact_size(Vec2::new(width, islands::SLOT), egui::Sense::hover());
-                let response = top::native(ui, p, icons, settings, &main_button, rect, egui::Id::unique("classic_main_menu"));
-                toolbar.source(&response, p, &main_button, settings.locked);
-                toolbar.appearance_context(&response, p, &main_button, settings.locked);
-                menu::dropdown(&response, p, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
-                    menu::searchable(ui, p, |ui| super::toolbar::commands::show(ui, p, toolbar, settings, ""));
-                });
-                // Firestorm's notification well: the bell next to the wolf
-                if !bell.aurora {
-                    let resp = super::notifications::bell(ui, p, icons, bell.unread, notif.open, bell.dnd, false);
-                    notif.anchor = Some(crate::ui::bar_scale::to_screen_pos(ui.ctx(), resp.rect.left_bottom()));
-                    notif.bell = Some(crate::ui::bar_scale::to_screen(ui.ctx(), resp.rect));
-                    if resp.clicked() {
-                        notif.open = !notif.open;
-                    }
-                    if bell_menu(&resp, p, bell.dnd) {
-                        action = BarAction::SetStatus(super::notifications::bell_dnd_toggled(st.status));
-                    }
-                }
-                // online status (away, do not disturb, automatic responses)
-                if st.show_rlva_button {
-                    let resp = icon_button_response(
-                        ui,
-                        p,
-                        icons,
-                        "lock-square-rounded-filled",
-                        aurora_i18n::tr!("ui-options-rlva"),
-                        TOP_ICON,
-                    );
-                    if resp.clicked() {
-                        action = BarAction::RlvaWindow;
-                    }
-                    rlva_menu(&resp, p, toolbar, settings.locked, &mut action, false);
-                }
-                status_dot(ui, p, st.status, &mut action);
-                // back / forward through the teleport history, home (Firestorm navigation bar)
-                for left in [true, false] {
-                    let (clicked, chosen) = nav_arrow(ui, p, icons, left, st);
-                    if clicked {
-                        action = if left {
-                            BarAction::TeleportBack
-                        } else {
-                            BarAction::TeleportForward
-                        };
-                    }
-                    if let Some(a) = chosen {
-                        action = a;
-                    }
-                }
-                let (home, go) = icon_button_greyable(
-                    ui,
-                    p,
-                    icons,
-                    "Home_Off",
-                    aurora_i18n::tr!("common-go-home"),
-                    TOP_ICON,
-                    st.can_go_home,
-                );
-                if go {
-                    action = BarAction::TeleportHome;
-                }
-                if home_menu(&home, p, st.can_set_home) {
-                    action = BarAction::SetHome;
-                }
-                ui.add_space(6.0);
-
-                // status on the right (laid out from the right edge), the location
-                // field takes what is left
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 10.0;
-                    ui.add_space(2.0);
-                    // Aurora's center: the bell at the right end, after the
-                    // frame rate, its cards unroll under it
-                    if bell.aurora {
-                        // room for the count at the window's edge
-                        ui.add_space(4.0);
-                        let resp = super::notification_center::bell(ui, p, icons, &notif.center, bell.unread, notif.open, bell.dnd, false);
-                        notif.anchor = Some(crate::ui::bar_scale::to_screen_pos(ui.ctx(), resp.rect.left_bottom()));
-                        notif.bell = Some(crate::ui::bar_scale::to_screen(ui.ctx(), resp.rect));
-                        if resp.clicked() {
-                            notif.open = !notif.open;
-                        }
-                        if bell_menu(&resp, p, bell.dnd) {
-                            action = BarAction::SetStatus(super::notifications::bell_dnd_toggled(st.status));
-                        }
-                    }
-                    let shown_fps = islands::shown_fps(st);
-                    let fps_col = if shown_fps >= 50.0 {
-                        p.teal
-                    } else if shown_fps >= 25.0 {
-                        p.amber
-                    } else {
-                        p.danger
-                    };
-                    // frame generation's tag follows the frames shown
-                    if st.fg_rates.is_some() {
-                        super::perf::fg_tag(ui, p, 12.0, fps_col);
-                    }
-                    // a click opens (or closes) the performance window
-                    let fps = steady_label(ui, "fps", islands::fps_readout(st), fps_col, egui::Sense::click())
-                        .on_hover_cursor(egui::CursorIcon::PointingHand);
-                    graphics::hover(&fps, p, st, &mut action);
-                    if fps.clicked() {
-                        super::widgets::toggle_floater(ui.ctx(), "perf", &mut panels.perf);
-                    }
-                    audio_action = super::audio::top_controls(ui, p, icons, audio, audio_ui, media, super::audio::BAR_SLOT);
-                    if voice_light(ui, p, icons, st.voice.0, &st.voice.1) {
-                        action = BarAction::VoicePrefs;
-                    }
-                    steady_label(ui, "ping", islands::ping_text(st.ping_ms), p.muted, egui::Sense::hover())
-                        .on_hover_text(aurora_i18n::tr!("ui-bars-region-latency"));
-                    // a left click switches SLT and local time
-                    let island = st.system_island;
-                    let clock = steady_label(ui, "clock", clock::text(island), p.muted, egui::Sense::click())
-                        .on_hover_cursor(egui::CursorIcon::PointingHand)
-                        .on_hover_text(clock::hover_text(island));
-                    if clock.clicked() {
-                        action = BarAction::SystemIsland(crate::settings::SystemIsland {
-                            clock_zone: clock::next(island.clock_zone),
-                            ..island
-                        });
-                    }
-                    if let Some(b) = st.balance.filter(|_| st.show_balance) {
-                        // a click opens the L$ purchase, a right click hides it
-                        let text = format!("{b} {}", aurora_i18n::currency());
-                        let font = egui::FontId::proportional(12.0);
-                        let width = super::balance_gains::number_width(ui.painter(), &text, &font);
-                        let height = ui.fonts_mut(|f| f.row_height(&font));
-                        let (rect, balance) = ui.allocate_exact_size(Vec2::new(width.ceil(), height), egui::Sense::click());
-                        let left = egui::pos2(rect.left(), rect.center().y);
-                        super::balance_gains::paint_number(ui.painter(), &text, &font, left, st.balance_ink);
-                        let balance = balance
-                            .on_hover_cursor(egui::CursorIcon::PointingHand)
-                            .on_hover_text(aurora_i18n::tr!("ui-bars-balance-click-to-buy-l"));
-                        if balance.clicked() {
-                            action = BarAction::BuyCurrency;
-                        }
-                        let anchor = super::balance_gains::Anchor {
-                            right: balance.rect.right(),
-                            text_top: balance.rect.top(),
-                            top: balance.rect.bottom() + 4.0,
-                        };
-                        super::balance_gains::paint(ui.ctx(), p, &st.balance_gains, &anchor, font);
-                        menu::context_menu(&balance, p, |ui| balance_menu(ui, p, st, &mut action));
-                    }
-                    // the conversations' thumbnails, left of the balance as
-                    // the Legacy Viewer's chiclets (#1134)
-                    let size = super::chat::thumbnails::BAR_SIZE;
-                    let w = super::chat::thumbnails::top_room(
-                        st.conversation_thumbnails_scroll,
-                        st.conversation_thumbnails,
-                        size,
-                        0.0,
-                        ui.available_width() / 3.0,
-                    );
-                    if w > 0.0 {
-                        let (rect, _) = ui.allocate_exact_size(Vec2::new(w, size), egui::Sense::hover());
-                        super::chat::thumbnails::reserve_top(ui.ctx(), rect, size, false, Some(ui.layer_id()));
-                    }
-                    for (on, text) in [
-                        (st.flying, aurora_i18n::tr!("ui-bars-flying")),
-                        (st.seated, aurora_i18n::tr!("ui-bars-sitting")),
-                    ] {
-                        if on {
-                            state_chip(ui, p, text);
-                        }
-                    }
-                    // Pause clouds lasts the session: say so, and a click ends it
-                    if st.clouds_paused
-                        && super::widgets::action_button(
-                            ui,
-                            p,
-                            "cloud-filled",
-                            aurora_i18n::tr!("ui-bars-clouds-paused"),
-                            super::widgets::ActionKind::Flat,
-                            Vec2::new(0.0, CHIP_HEIGHT + 4.0),
-                        )
-                        .on_hover_text(aurora_i18n::tr!("ui-bars-clouds-paused-tip"))
-                        .clicked()
-                    {
-                        action = BarAction::ResumeClouds;
-                    }
-                    ui.add_space(4.0);
-                    if settings.address_visible.unwrap_or(true) {
-                        egui::Frame::new()
-                            .fill(p.field)
-                            .corner_radius(ui.visuals().window_corner_radius)
-                            .inner_margin(egui::Margin::symmetric(8, 1))
-                            .show(ui, |ui| {
-                                ui.set_width((ui.available_width() - 4.0).max(160.0));
-                                // the whole field is clickable (widgets added later, like the
-                                // ⓘ button, stay on top of this area)
-                                let field = ui.max_rect().expand2(Vec2::new(8.0, 1.0));
-                                let field = egui::Rect::from_x_y_ranges(
-                                    field.x_range(),
-                                    ui.max_rect().center().y - 10.0..=ui.max_rect().center().y + 10.0,
-                                );
-                                // a click on the location opens About Land, as its ⓘ does
-                                let mut about = ui
-                                    .interact(field, ui.scope_id().with("nav_location_area"), egui::Sense::click())
-                                    .clicked();
-                                let mut loc = String::new();
-                                if !st.parcel.is_empty() {
-                                    loc.push_str(st.parcel);
-                                    loc.push_str(", ");
-                                }
-                                loc.push_str(&format!(
-                                    "{} ({:.0}, {:.0}, {:.0})",
-                                    st.region, st.position.x, st.position.y, st.position.z
-                                ));
-                                // LLAgentUI::buildLocationString (llagentui.cpp): "(Hidden
-                                // parcel), (Hidden region)" under @showloc
-                                if st.location_hidden {
-                                    loc = format!("{}, {}", st.parcel, st.region);
-                                }
-                                if !st.maturity.is_empty() {
-                                    loc.push_str(&format!(" - {}", st.maturity));
-                                }
-                                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                                    about |= info_button(ui, p, icons);
-                                    // keep the maturity badge and the parcel icons visible when
-                                    // the field is narrow; the icons go first in a very narrow
-                                    // window (they would spill over the clock)
-                                    // (the room before them is where the shader notice's
-                                    // spinner turns, `shader_notice.rs`: kept at all times,
-                                    // so that nothing moves when it comes and goes)
-                                    const BEFORE_ICONS: f32 = 20.0;
-                                    let icons_w = if st.parcel_icons.is_empty() {
-                                        0.0
-                                    } else {
-                                        super::parcel_icons::width(ui, &st.parcel_icons) + BEFORE_ICONS
-                                    };
-                                    let icons_w = if ui.available_width() - 24.0 - STAR_W - icons_w >= 80.0 {
-                                        icons_w
-                                    } else {
-                                        0.0
-                                    };
-                                    let w = (ui.available_width() - 24.0 - STAR_W - icons_w).max(40.0);
-                                    ui.allocate_ui(Vec2::new(w, 18.0), |ui| {
-                                        about |= location_label(ui, p, &loc, w);
-                                    });
-                                    super::widgets::maturity_badge(ui, p, st.maturity, 14.0);
-                                    // parcel abilities then the landmark star, anchored to
-                                    // the right edge of the field
-                                    let notice = super::shader_notice::in_bar(ui.ctx());
-                                    if icons_w > 0.0 {
-                                        let lead = (ui.available_width() - icons_w + BEFORE_ICONS - STAR_W).max(0.0);
-                                        let slot = super::shader_notice::BAR_WIDTH + super::parcel_icons::GAP;
-                                        let notice = notice.filter(|_| lead >= slot);
-                                        ui.add_space(if notice.is_some() { lead - slot } else { lead });
-                                        ui.scope(|ui| {
-                                            if let Some(work) = notice {
-                                                ui.spacing_mut().item_spacing.x = super::parcel_icons::GAP;
-                                                super::shader_notice::bar_slot_in_row(ui, p, work);
-                                            }
-                                            if super::parcel_icons::show(ui, p, icons, &st.parcel_icons, p.field) {
-                                                let id = super::land::window_id(panels.about_land_classic);
-                                                super::widgets::toggle_floater(ui.ctx(), id, &mut panels.about_land);
-                                            }
-                                        });
-                                    } else {
-                                        // no icons (the parcel not known yet, a very narrow
-                                        // window): the spinner alone, before the star
-                                        let lead = (ui.available_width() - STAR_W).max(0.0);
-                                        let slot = super::shader_notice::BAR_WIDTH + ui.spacing().item_spacing.x;
-                                        match notice.filter(|_| lead >= slot) {
-                                            Some(work) => {
-                                                ui.add_space(lead - slot);
-                                                super::shader_notice::bar_slot_in_row(ui, p, work);
-                                            }
-                                            None => ui.add_space(lead),
-                                        }
-                                    }
-                                    // LLLocationInputCtrl::updateAddLandmarkButton: no star under @showloc
-                                    if !st.location_hidden
-                                        && let Some(star) = landmark_star(ui, p, icons, st.parcel_landmark.as_ref())
-                                    {
-                                        action = BarAction::LandmarkStar(star);
-                                    }
-                                });
-                            });
-                    }
-                });
-            });
-        });
-    if let Some((painter, slot)) = glass {
-        super::widgets::finish_bar_glass(&painter, slot, bar.response.rect, p);
-    }
-    if st.favorites.access == crate::settings::FavoritesAccess::Row {
-        let (row, a) = favorites::row(ui.ctx(), p, icons, st.favorites, bar.response.rect);
-        if let Some(a) = a {
-            action = a;
-        }
-        islands::set_favorites_row_bottom(ui.ctx(), Some(row.bottom()));
-    } else {
-        islands::set_favorites_row_bottom(ui.ctx(), None);
-    }
-    (action, audio_action)
 }
 
 /// Execute a toolbar command; returns an action for the app.
@@ -3037,8 +2357,8 @@ pub fn run_command(ctx: &egui::Context, cmd: &str, panels: &mut Panels) -> BarAc
         "sit" => return BarAction::SitGround,
         "home" => return BarAction::TeleportHome,
         // Firestorm's commands on what Aurora already does (commands.xml)
-        "aboutland" => toggle(super::land::window_id(panels.about_land_classic), &mut panels.about_land),
-        "regioninfo" => toggle(super::region::window_id(panels.region_estate_classic), &mut panels.region_estate),
+        "aboutland" => toggle(super::land::WINDOW, &mut panels.about_land),
+        "regioninfo" => toggle(super::region::WINDOW, &mut panels.region_estate),
         "myenvironments" => toggle("environment_selector", &mut panels.environment),
         "radar" | "block_list" | "contact_sets" => {
             let tab = match cmd {
@@ -3184,7 +2504,6 @@ pub(crate) fn rlva_build_locked_id() -> egui::Id {
 pub(crate) struct ButtonLook {
     pub size: Vec2,
     pub icon: f32,
-    pub dock: bool,
     pub mode: super::toolbar::ButtonMode,
     pub left: bool,
     pub opens: egui::RectAlign,
@@ -3198,7 +2517,6 @@ impl ButtonLook {
         ButtonLook {
             size: Vec2::new(width, 22.0),
             icon: (width - 6.0).clamp(10.0, 16.0),
-            dock: false,
             mode: super::toolbar::ButtonMode::IconsOnly,
             left: false,
             opens: egui::RectAlign::TOP,
@@ -3294,7 +2612,6 @@ pub(crate) fn tool_button(
     let icon = custom.icon.as_deref().unwrap_or(icon);
     let (rect, _) = ui.allocate_exact_size(look.size, egui::Sense::hover());
     let resp = ui.interact(rect, tool_button_id(command), egui::Sense::click_and_drag());
-    let icon_size = look.icon;
     let radius = ui.visuals().window_corner_radius;
     let painter = ui.painter();
     // a saved Legacy Viewer command Aurora does not run yet, or one with
@@ -3337,7 +2654,7 @@ pub(crate) fn tool_button(
         // centered on the letters' ink like the icons beside it: the line box
         // of a font sits lower than its capitals
         // an icon, not a label: icon-sized whatever the text size
-        let size = if look.dock { 13.0 } else { 12.0 } / super::fonts::scale(ui.ctx());
+        let size = 13.0 / super::fonts::scale(ui.ctx());
         // bold like the worn names: the letters weigh as much as the filled
         // icons of the other buttons
         let format = super::widgets::bold_format(ui, egui::FontId::proportional(size), tint);
@@ -3357,7 +2674,7 @@ pub(crate) fn tool_button(
             tint,
         );
     }
-    if unread > 0 && look.dock {
+    if unread > 0 {
         // the one counter of the islands, as on the bell: 3 px in from the
         // button's right edge, 1 px above its top (the mockup's `.upill`)
         let slot = egui::Rect::from_min_max(
@@ -3365,35 +2682,11 @@ pub(crate) fn tool_button(
             egui::pos2(rect.right() - 5.0, rect.bottom()),
         );
         islands::count(ui, p, slot, unread, 1.0, false);
-    } else if unread > 0 {
-        paint_unread_pill(ui, p, rect, icon_size, unread);
     }
     if super::toolbar::ToolbarUi::dragging(ui.ctx()) {
         resp
     } else {
         resp.on_hover_text(tip)
-    }
-}
-
-/// The unread count of the Conversations button: the one counter of the
-/// interface (`widgets::UnreadCount`), on the top right corner of the icon
-/// like the bell's count, inside the button so that nothing moves. A button
-/// too narrow for it keeps a dot of the counter's red.
-fn paint_unread_pill(ui: &egui::Ui, p: &Palette, rect: egui::Rect, icon: f32, unread: usize) {
-    let painter = ui.painter();
-    let count = super::widgets::UnreadCount::new(unread, super::widgets::CountSize::Bar);
-    let top = rect.top() - 1.0;
-    let placed = count.place(ui.ctx(), p, egui::pos2(rect.center().x + icon * 0.2, top), egui::Align2::LEFT_TOP);
-    if rect.width() < placed.rect.width() + 4.0 {
-        painter.circle_filled(
-            egui::pos2(rect.right() - (rect.width() * 0.18).clamp(4.0, 8.0), rect.center().y),
-            (rect.width() * 0.07).clamp(2.0, 3.0),
-            p.danger_dim,
-        );
-    } else if placed.rect.right() > rect.right() - 1.0 {
-        count.paint(painter, p, egui::pos2(rect.right() - 1.0, top), egui::Align2::RIGHT_TOP);
-    } else {
-        placed.paint(painter);
     }
 }
 
@@ -3447,9 +2740,6 @@ pub struct MicButton<'a> {
     pub voice_dot: Option<(crate::voice::VoiceLight, String)>,
 }
 
-/// Width of the arrow's zone, right of the microphone.
-const MIC_ARROW: f32 = 14.0;
-
 /// Width of the dock's Speak button: the microphone and its arrow side by
 /// side, centred as a pair (the mockup's `.mic`, 44 px).
 pub(crate) const DOCK_MIC_W: f32 = 44.0;
@@ -3464,38 +2754,29 @@ fn mic_button(
     look: ButtonLook,
     label: &str,
     mic: &mut MicButton,
-    toolbar_menu: bool,
     open_requested: bool,
 ) -> egui::Response {
     let (rect, _) = ui.allocate_exact_size(look.size, egui::Sense::hover());
-    let width = look.size.x;
     let icon_size = look.icon;
     let labelled = look.mode != super::toolbar::ButtonMode::IconsOnly;
     // the microphone stands in the middle of the button, in line with the
-    // icons of its neighbors, and the arrow right after it; a button too
-    // narrow for the arrow keeps the microphone, and a right click on it
-    // opens the panel. In the dock the pair is centred instead; with a
-    // label, the arrow takes the button's right end.
-    let arrow_w = if look.dock { DOCK_MIC_ARROW } else { MIC_ARROW };
-    let with_arrow = look.dock || labelled || width >= icon_size + 2.0 * (MIC_ARROW + 1.0);
+    // icons of its neighbors, and the arrow right after it, centred as a
+    // pair; with a label, the arrow takes the button's right end.
+    let arrow_w = DOCK_MIC_ARROW;
     let (icon_rect, text, arrow_left) = if labelled {
         let body = egui::Rect::from_min_max(rect.min, egui::pos2(rect.right() - arrow_w, rect.bottom()));
         let (icon_rect, text) = content(ui, body, look, label);
         (icon_rect, text, rect.right() - arrow_w)
     } else {
-        let icon_x = if look.dock {
-            rect.center().x - arrow_w / 2.0
-        } else {
-            rect.center().x
-        };
+        let icon_x = rect.center().x - arrow_w / 2.0;
         let icon_rect = egui::Rect::from_center_size(egui::pos2(icon_x, rect.center().y), Vec2::splat(icon_size));
         (Some(icon_rect), None, icon_rect.right())
     };
     let resp = ui.interact(rect, ui.scope_id().with("mic_main"), egui::Sense::click_and_drag());
-    let arrow = with_arrow.then(|| {
+    let arrow = {
         let zone = egui::Rect::from_min_max(egui::pos2(arrow_left, rect.top()), egui::pos2(arrow_left + arrow_w, rect.bottom()));
         ui.interact(zone, ui.scope_id().with("mic_arrow"), egui::Sense::click())
-    });
+    };
     let denied = mic.denied.is_some();
     if mic.hold {
         mic.held = !denied && resp.is_pointer_button_down_on() && ui.input(|i| i.pointer.primary_down());
@@ -3508,7 +2789,7 @@ fn mic_button(
     // panel would close as soon as such a list unfolds.
     let open_id = ui.scope_id().with("mic_panel_open");
     let open = ui.ctx().data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
-    let on_arrow = arrow.as_ref().is_some_and(|r| r.hovered());
+    let on_arrow = arrow.hovered();
     let radius = ui.visuals().window_corner_radius;
     let live = mic.talking;
     if let Some(fill) = tool_fill(p, live, hovered || on_arrow || open) {
@@ -3518,10 +2799,10 @@ fn mic_button(
     // closely, only smoothing the jitter between two samples
     let level = if live { mic.level.clamp(0.0, 1.0) } else { 0.0 };
     let level = ui.ctx().animate_value_with_time(ui.scope_id().with("mic_level"), level, 0.08);
-    // the dock's bar is a share of the whole button (the mockup's `.level`)
-    let level_width = if look.dock { rect.width() } else { rect.width() - 6.0 } * level;
-    // 2 px above the dock button's bottom, 1 px above the bar's
-    let level_bottom = if look.dock { 2.0 } else { 1.0 };
+    // a share of the whole button (the mockup's `.level`)
+    let level_width = rect.width() * level;
+    // 2 px above the button's bottom
+    let level_bottom = 2.0;
     if level_width > 0.5 {
         ui.painter().rect_filled(
             egui::Rect::from_min_size(
@@ -3568,15 +2849,13 @@ fn mic_button(
         });
         voice_dot(ui, p, anchor, *light);
     }
-    if let Some(arrow) = &arrow {
-        // the arrow points to where its panel opens
-        let zone = arrow.rect.shrink2(Vec2::new(1.0, 3.0));
-        if on_arrow || open {
-            ui.painter().rect_filled(zone, radius, p.raised.lerp_to_gamma(p.ink, 0.16));
-        }
-        let tint = if on_arrow || open { p.ink } else { p.muted };
-        paint_icon(ui, icons, "caret-up-filled", zone, 10.0, tint);
+    // the arrow points to where its panel opens
+    let zone = arrow.rect.shrink2(Vec2::new(1.0, 3.0));
+    if on_arrow || open {
+        ui.painter().rect_filled(zone, radius, p.raised.lerp_to_gamma(p.ink, 0.16));
     }
+    let tint = if on_arrow || open { p.ink } else { p.muted };
+    paint_icon(ui, icons, "caret-up-filled", zone, 10.0, tint);
 
     let state = if !mic.connected {
         aurora_i18n::tr!("ui-bars-voice-not-connected-2")
@@ -3601,25 +2880,18 @@ fn mic_button(
         }
     }
     let resp = resp.on_hover_text(tip);
-    let arrow = arrow.map(|r| {
-        if open {
-            r
-        } else {
-            r.on_hover_text(aurora_i18n::tr!("ui-bars-microphone-options"))
-        }
-    });
+    let arrow = if open {
+        arrow
+    } else {
+        arrow.on_hover_text(aurora_i18n::tr!("ui-bars-microphone-options"))
+    };
 
     // demo captures: AURORA_DEMO_MICMENU=1 opens the panel
     static DEMO_OPEN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let demo = *DEMO_OPEN.get_or_init(|| std::env::var_os("AURORA_DEMO_MICMENU").is_some())
         && ui.ctx().cumulative_frame_nr_for(egui::ViewportId::ROOT) == 300;
-    let toggle = match &arrow {
-        Some(arrow) => arrow.clicked(),
-        None => !toolbar_menu && resp.secondary_clicked(),
-    };
-    let toggled = toggle || demo || (open_requested && !open);
+    let toggled = arrow.clicked() || demo || (open_requested && !open);
     mic.list_devices = toggled && !open;
-    let anchor = arrow.as_ref().unwrap_or(&resp);
     // a click in the list of a device combo is a click outside the panel:
     // the panel closes itself, and not while such a list is (or just was) open
     let list_id = ui.scope_id().with("mic_device_list");
@@ -3627,7 +2899,7 @@ fn mic_button(
     let mut list_open = false;
     let mut open_now = open != toggled;
     // Escape and the panel's own `ui.close()` clear the flag
-    let shown = egui::Popup::from_response(anchor)
+    let shown = egui::Popup::from_response(&arrow)
         .open_bool(&mut open_now)
         .align(if look.opens == egui::RectAlign::TOP {
             egui::RectAlign::TOP_END
@@ -3640,7 +2912,7 @@ fn mic_button(
         .show(|ui| mic_panel(ui, p, icons, mic, &mut list_open));
     let in_list = list_open || list_was_open;
     if let Some(shown) = shown {
-        let away = open && shown.response.clicked_elsewhere() && anchor.clicked_elsewhere();
+        let away = open && shown.response.clicked_elsewhere() && arrow.clicked_elsewhere();
         if away && !in_list {
             open_now = false;
         } else if !open_now && in_list && !mic.open_prefs {
@@ -3652,7 +2924,7 @@ fn mic_button(
         d.insert_temp(list_id, list_open);
         d.insert_temp(open_id, open_now);
     });
-    arrow.map_or_else(|| resp.clone(), |arrow| resp.union(arrow))
+    resp.union(arrow)
 }
 
 /// Panel of the microphone's arrow: the state of the voice, the two ways to
@@ -3913,11 +3185,10 @@ fn toolbar_row_dyn(
     let mut rects = Vec::with_capacity(buttons.len());
     let split = row.editing
         || row.floating
-        || (toolbar.islands
-            && (buttons
-                .iter()
-                .any(|button| super::toolbar::structure::is_separator(&button.command))
-                || sizing::has_alignment(ui.ctx(), buttons)));
+        || buttons
+            .iter()
+            .any(|button| super::toolbar::structure::is_separator(&button.command))
+        || sizing::has_alignment(ui.ctx(), buttons);
     let underlay = split.then(|| {
         let mut painter = ui.painter().clone();
         // ScrollArea clips controls at the inner viewport. The glass still
@@ -4011,7 +3282,7 @@ fn toolbar_row_dyn(
         }
         if b.command == "speak" {
             let open_voice = std::mem::take(&mut toolbar.voice_options);
-            let response = mic_button(ui, p, icons, look(b), super::toolbar::label(b), mic, true, open_voice);
+            let response = mic_button(ui, p, icons, look(b), super::toolbar::label(b), mic, open_voice);
             rects.push(response.rect);
             toolbar.button_in(&response, row.bar, row.style, b, p, row.locked, row.floating);
             if !row.locked && response.dragged() {
@@ -4320,239 +3591,46 @@ pub fn bottom_bar(
     chat_width: &mut f32,
     mic: &mut MicButton,
     ao_active: bool,
-    islands: bool,
     emoji: Option<&mut super::emoji::Emoji>,
     favorites: &favorites::View,
 ) -> (Option<super::chat::OutgoingChat>, BarAction, f32, bool) {
     let bar = super::toolbar::Bar::Bottom;
-    let style = toolbar_settings.style(bar).resolve(bar, islands);
+    let style = toolbar_settings.style(bar).resolve(bar);
     let editing = toolbar.open;
     let (flash, flashing) = chat.button_flash.button(ui.input(|i| i.time));
     if flashing {
         ui.ctx().request_repaint();
     }
-    if islands {
-        let row = Row {
-            unread,
-            latest_unread,
-            flash,
-            flying,
-            seated,
-            mouselook,
-            ao_active,
-            locked: toolbar_settings.locked,
-            favorites,
-            bar,
-            style,
-            editing,
-            floating: false,
-        };
-        return dock::bottom(
-            ui,
-            p,
-            icons,
-            layout,
-            toolbar,
-            toolbar_settings,
-            panels,
-            chat,
-            gestures,
-            emoji,
-            &row,
-            chat_width,
-            mic,
-        );
-    }
-    let mut out = None;
-    let mut action = BarAction::None;
-    let mut width_committed = false;
-    let mut glass = None;
-    // autohidden (#1009), the toolbar takes the whole bar
-    let display = super::toolbar::structure::Display::for_bar(ui.ctx(), bar, toolbar_settings.buttons(layout), editing);
-    let chat_shown = (chat.bar_shown() || editing) && !toolbar_settings.chat_composed;
-    chat.bar_hovered = false;
-    let editor_height = if chat_shown {
-        super::chat::input::height(ui.ctx(), super::chat::bar_input_id(), ui.spacing().interact_size.y)
-    } else {
-        0.0
+    let row = Row {
+        unread,
+        latest_unread,
+        flash,
+        flying,
+        seated,
+        mouselook,
+        ao_active,
+        locked: toolbar_settings.locked,
+        favorites,
+        bar,
+        style,
+        editing,
+        floating: false,
     };
-    let buttons = display.buttons();
-    let row_height: f32 = if buttons.iter().any(|button| super::toolbar::structure::is_block(&button.command)) {
-        islands::HEIGHT
-    } else {
-        22.0
-    };
-    let row_height = buttons
-        .iter()
-        .filter(|button| super::toolbar::structure::is_block(&button.command))
-        .map(|button| chrome::height(ui.ctx(), &button.command))
-        .fold(row_height, f32::max);
-    let bar_height = layout.bottom_bar_height.max(editor_height + 6.0).max(row_height + 6.0);
-    let resp = egui::Panel::bottom("bottom_bar")
-        .frame(
-            (if editing {
-                bar_frame(p).fill(p.bar.gamma_multiply(0.0))
-            } else {
-                bar_frame(p)
-            })
-            .inner_margin(egui::Margin::symmetric(8, 3)),
-        )
-        .exact_size(bar_height)
-        .show(ui, |ui| {
-            super::toolbar::edit_mode::region(ui, p, super::toolbar::Bar::Bottom, ui.max_rect(), buttons.is_empty());
-            glass = Some((ui.painter().clone(), ui.painter().add(egui::Shape::Noop)));
-            ui.set_min_width(ui.available_width());
-            ui.horizontal_centered(|ui| {
-                let total = ui.available_width();
-                let n = buttons.len().max(1) as f32;
-                // the toolbar keeps at least a narrow button per command
-                const MIN_BTN: f32 = 22.0;
-                if chat_shown {
-                    let start = ui.cursor().min;
-                    let label_w = 70.0;
-                    let max_chat = (total - label_w - 16.0 - n * (MIN_BTN + 2.0)).max(120.0);
-                    let wanted = if *chat_width > 0.0 {
-                        *chat_width
-                    } else {
-                        total * layout.chat_bar_fraction
-                    };
-                    let chat_w = wanted.clamp(120.0, max_chat);
-                    out = super::chat::bar(ui, p, chat, gestures, chat_w);
-
-                    // draggable separator (dotted, like Firestorm's) between chat and toolbar
-                    let (handle, hresp) = ui.allocate_exact_size(Vec2::new(10.0, 22.0), egui::Sense::drag());
-                    let hot = hresp.hovered() || hresp.dragged();
-                    if hot {
-                        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
-                    }
-                    let col = if hot { p.violet_light } else { p.muted_dim };
-                    let x = handle.center().x;
-                    let mut y = handle.top() + 3.0;
-                    while y < handle.bottom() - 2.0 {
-                        ui.painter().circle_filled(egui::pos2(x, y), 0.9, col);
-                        y += 3.0;
-                    }
-                    if hresp.dragged() {
-                        *chat_width = (chat_w + hresp.drag_delta().x).clamp(120.0, max_chat);
-                    }
-                    if hresp.drag_stopped() {
-                        width_committed = true;
-                    }
-                    if hresp.double_clicked() {
-                        // back to the skin's default proportion
-                        *chat_width = 0.0;
-                        width_committed = true;
-                    }
-                    chat.bar_hovered = ui.rect_contains_pointer(egui::Rect::from_min_max(start, handle.max));
-                }
-                // the conversations' thumbnails beside the chat bar (#1134);
-                // the toolbar keeps a narrow button per command
-                let size = super::chat::thumbnails::BAR_SIZE;
-                let room = ui.available_width() - n * (MIN_BTN + 4.0) - 8.0;
-                let thumbs = chat.thumbnails.bar_width(size, 0.0, room);
-                if thumbs > 0.0 {
-                    let (rect, _) = ui.allocate_exact_size(Vec2::new(thumbs, size), egui::Sense::hover());
-                    chat.thumbnails.reserve(rect, size, false, Some(ui.layer_id()));
-                }
-
-                // by default the buttons stretch over the whole remaining
-                // width (hover and click area included); the gap and the
-                // pill drawn under the pointer show where each one starts
-                // and ends. Else Firestorm's layout styles and alignments.
-                let remaining = ui.available_width();
-                let gap = 4.0;
-                let labelled = style.mode != super::toolbar::ButtonMode::IconsOnly;
-                // Firestorm's icon buttons when they do not fill the bar
-                let square = if style.sizing == super::toolbar::Sizing::Fill {
-                    MIN_BTN
-                } else {
-                    32.0
-                };
-                let mut natural: Vec<f32> = buttons
-                    .iter()
-                    .map(|b| natural_width(ui.ctx(), b, style.mode, square, 16.0, square))
-                    .collect();
-                // the place's name whole before stretch spaces share the rest
-                // (#5338), on this bar too
-                sizing::grow_navigation(ui.ctx(), buttons, &mut natural, remaining - 1.0, gap);
-                let widths = sizing::toolbar(ui.ctx(), buttons, &natural, style.sizing, labelled, remaining - 1.0, gap, MIN_BTN);
-                let mut widths: Vec<f32> = widths
-                    .into_iter()
-                    .zip(buttons)
-                    .map(|(w, button)| {
-                        if super::toolbar::structure::is_separator(&button.command)
-                            || super::toolbar::structure::is_divider(&button.command)
-                        {
-                            w
-                        } else {
-                            w.max(MIN_BTN)
-                        }
-                    })
-                    .collect();
-                let aligned = sizing::alignment(ui.ctx(), buttons, &mut widths, remaining - 1.0, gap, style);
-                let used = widths.iter().sum::<f32>() + gap * (n - 1.0);
-                let lead = aligned
-                    .unwrap_or_else(|| sizing::place(style.align, 0.0, remaining - 1.0, used))
-                    .max(0.0);
-                let zone = egui::Rect::from_min_size(ui.cursor().min, Vec2::new(remaining.max(4.0), row_height));
-                let target = ui.interact(zone, egui::Id::unique("toolbar_background"), egui::Sense::click());
-                toolbar.context(&target, p, bar, style, None, toolbar_settings.locked);
-                let mut rects = Vec::new();
-                crate::ui::scroll_area::ScrollArea::horizontal()
-                    .id_salt("toolbar_scroll")
-                    .auto_shrink([false, false])
-                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-                    .max_height(row_height)
-                    .show(ui, |ui| {
-                        // Reserve the full row before centering its contents: a live
-                        // block is taller than the default horizontal layout height.
-                        ui.horizontal_centered(|ui| {
-                            ui.spacing_mut().item_spacing.x = gap;
-                            if lead > 0.0 {
-                                ui.add_space(lead - gap);
-                            }
-                            let row = Row {
-                                unread,
-                                latest_unread: None,
-                                flash,
-                                flying,
-                                seated,
-                                mouselook,
-                                ao_active,
-                                locked: toolbar_settings.locked,
-                                favorites,
-                                bar,
-                                style,
-                                editing,
-                                floating: false,
-                            };
-                            let look = |b: &crate::ui::skin::ToolButton| {
-                                let at = buttons.iter().position(|x| x.command == b.command).unwrap_or(0);
-                                let w = widths.get(at).copied().unwrap_or(MIN_BTN);
-                                ButtonLook {
-                                    icon: if labelled { 16.0 } else { (w - 6.0).clamp(10.0, 16.0) },
-                                    mode: style.mode,
-                                    editing,
-                                    size: Vec2::new(w, row_height),
-                                    ..ButtonLook::bar(w)
-                                }
-                            };
-                            rects = toolbar_row(ui, p, icons, buttons, look, toolbar, panels, mic, &row, &mut action);
-                        });
-                    });
-                toolbar.drop_bar(
-                    &target,
-                    bar,
-                    display.original(),
-                    &display.full_rects(&rects),
-                    toolbar_settings.locked,
-                );
-            });
-        });
-    if let Some((painter, slot)) = glass.filter(|_| !editing) {
-        super::widgets::finish_bar_glass(&painter, slot, resp.response.rect, p);
-    }
-    (out, action, resp.response.rect.top(), width_committed)
+    dock::bottom(
+        ui,
+        p,
+        icons,
+        layout,
+        toolbar,
+        toolbar_settings,
+        panels,
+        chat,
+        gestures,
+        emoji,
+        &row,
+        chat_width,
+        mic,
+    )
 }
 
 /// Advanced › Admin: the Object, Parcel and Region entries of the Legacy
@@ -4695,85 +3773,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn legacy_chat_bar_bounds_paragraphs_and_releases_space_when_cleared() {
-        let ctx = egui::Context::default();
-        crate::theme::Theme::default().apply(&ctx, 1.0);
-        let settings = crate::settings::Settings::default();
-        let mut panels = Panels::from_settings(&settings);
-        let mut chat = super::super::chat::ChatUi::default();
-        let mut toolbar = super::super::toolbar::ToolbarUi::default();
-        let mut toolbar_settings = super::super::toolbar::ToolbarSettings::default();
-        let mut width = 0.0;
-        let field = super::super::chat::bar_input_id();
-        let mut frame = |text: &str| {
-            chat.input = text.into();
-            let mut reserved = 0.0;
-            for _ in 0..4 {
-                let mut output = ctx.run_ui(
-                    egui::RawInput {
-                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0))),
-                        ..Default::default()
-                    },
-                    |ui| {
-                        let (_, _, height, _) = bottom_bar(
-                            ui,
-                            &crate::theme::Theme::default().palette(),
-                            &Icons::default(),
-                            &Layout::default(),
-                            &mut toolbar,
-                            &mut toolbar_settings,
-                            &mut panels,
-                            &mut chat,
-                            &crate::gestures::Manager::default(),
-                            0,
-                            None,
-                            false,
-                            false,
-                            false,
-                            &mut width,
-                            &mut MicButton::default(),
-                            false,
-                            false,
-                            None,
-                            &favorites::View::default(),
-                        );
-                        reserved = height;
-                    },
-                );
-                output.textures_delta.clear();
-            }
-            (ctx.read_response(field).unwrap().interact_rect, reserved)
-        };
-        let (empty, before) = frame("");
-        let (expanded, after) = frame("one\ntwo\nthree\nfour\nfive\nsix");
-        assert!(expanded.height() > empty.height() + 10.0);
-        assert!(expanded.height() <= 100.0);
-        assert!(after < before, "the world reserves the taller bar");
-        let (cleared, last) = frame("");
-        assert!((cleared.height() - empty.height()).abs() < 0.5);
-        assert_eq!(last, before);
-    }
-
-    #[test]
-    fn toolbar_microphone_options_still_open_when_the_arrow_does_not_fit() {
-        let ctx = egui::Context::default();
-        let p = crate::theme::Theme::default().palette();
-        let mut mic = MicButton::default();
-        let mut open_id = None;
-        for requested in [false, true, true] {
-            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-                let response = mic_button(ui, &p, &Icons::default(), ButtonLook::bar(22.0), "", &mut mic, true, requested);
-                open_id = Some(response.parent_id().with("mic_panel_open"));
-            });
-            output.textures_delta.clear();
-            assert_eq!(
-                ctx.data(|d| d.get_temp::<bool>(open_id.expect("mic parent"))).unwrap_or(false),
-                requested
-            );
-        }
-    }
-
     /// Where the microphone button stands in the test window, and its width.
     const BUTTON: egui::Pos2 = egui::pos2(400.0, 560.0);
     const WIDTH: f32 = 60.0;
@@ -4823,7 +3822,7 @@ mod tests {
                 |ui| {
                     let slot = egui::Rect::from_min_size(BUTTON, Vec2::new(WIDTH, 22.0));
                     ui.scope_builder(egui::UiBuilder::new().max_rect(slot), |ui| {
-                        mic_button(ui, &p, &icons, ButtonLook::bar(WIDTH), "", &mut mic, false, false);
+                        mic_button(ui, &p, &icons, ButtonLook::bar(WIDTH), "", &mut mic, false);
                     });
                 },
             );
@@ -4877,7 +3876,7 @@ mod tests {
 
         /// The arrow right of the microphone, which opens the panel.
         fn arrow() -> egui::Pos2 {
-            BUTTON + egui::vec2(WIDTH / 2.0 + 8.0 + MIC_ARROW / 2.0, 11.0)
+            BUTTON + egui::vec2(WIDTH / 2.0 + 8.0 + DOCK_MIC_ARROW / 2.0, 11.0)
         }
     }
 
@@ -4917,96 +3916,6 @@ mod tests {
         bench.frame(vec![]);
         bench.click(centre);
         assert!(bench.on);
-    }
-
-    /// The landmark star alone at `STAR`: a frame with `events`, its
-    /// action and its painted texts.
-    fn star_frame(
-        ctx: &egui::Context,
-        found: Option<&crate::ui::landmark_create::ParcelLandmark>,
-        events: Vec<egui::Event>,
-    ) -> (Option<StarAction>, Vec<(String, egui::Pos2)>) {
-        const STAR: egui::Pos2 = egui::pos2(300.0, 20.0);
-        let p = crate::theme::Theme::default().palette();
-        let icons = Icons::default();
-        let mut action = None;
-        let mut output = ctx.run_ui(
-            egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(900.0, 600.0))),
-                events,
-                ..Default::default()
-            },
-            |ui| {
-                let slot = egui::Rect::from_min_size(STAR, Vec2::new(40.0, 22.0));
-                ui.scope_builder(egui::UiBuilder::new().max_rect(slot), |ui| {
-                    action = landmark_star(ui, &p, &icons, found);
-                });
-            },
-        );
-        output.textures_delta.clear();
-        fn texts(shape: &egui::Shape, out: &mut Vec<(String, egui::Pos2)>) {
-            match shape {
-                egui::Shape::Text(t) => out.push((t.galley.text().to_owned(), t.pos + egui::vec2(3.0, 5.0))),
-                egui::Shape::Vec(v) => v.iter().for_each(|s| texts(s, out)),
-                _ => {}
-            }
-        }
-        let mut found_texts = Vec::new();
-        for s in &output.shapes {
-            texts(&s.shape, &mut found_texts);
-        }
-        (action, found_texts)
-    }
-
-    fn click_events(pos: egui::Pos2, pressed: bool) -> Vec<egui::Event> {
-        vec![
-            egui::Event::PointerMoved(pos),
-            egui::Event::PointerButton {
-                pos,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: Default::default(),
-            },
-        ]
-    }
-
-    #[test]
-    fn the_outline_star_opens_its_menu_and_the_lit_one_edits_its_landmark() {
-        // the glyph's centre: the slot's left plus half a slot, its middle
-        use crate::ui::parcel_icons::{SLOT_HEIGHT, SLOT_WIDTH};
-        let star = egui::pos2(300.0 + SLOT_WIDTH / 2.0, 20.0 + SLOT_HEIGHT / 2.0);
-        let ctx = egui::Context::default();
-        let favorites = aurora_i18n::tr!("landmark-star-add-favorites");
-        let (_, painted) = star_frame(&ctx, None, vec![]);
-        assert!(painted.iter().all(|(t, _)| t != favorites), "menu closed at first");
-        let mut acted = Vec::new();
-        for pressed in [true, false] {
-            acted.push(star_frame(&ctx, None, click_events(star, pressed)).0);
-        }
-        // a new popup is laid out over two frames
-        star_frame(&ctx, None, vec![]);
-        let (_, painted) = star_frame(&ctx, None, vec![]);
-        let item = painted.iter().find(|(t, _)| t == favorites).map(|(_, pos)| *pos);
-        let item = item.expect("the click opens the menu");
-        assert!(acted.iter().all(Option::is_none), "opening the menu is no action");
-        let mut chosen = None;
-        for pressed in [true, false] {
-            chosen = chosen.or(star_frame(&ctx, None, click_events(item, pressed)).0);
-        }
-        assert_eq!(chosen, Some(StarAction::AddFavorite));
-
-        let lit = crate::ui::landmark_create::ParcelLandmark {
-            item: uuid::Uuid::from_u128(7),
-            name: "Plage".into(),
-            favorite: true,
-        };
-        let ctx = egui::Context::default();
-        star_frame(&ctx, Some(&lit), vec![]);
-        let mut edit = None;
-        for pressed in [true, false] {
-            edit = edit.or(star_frame(&ctx, Some(&lit), click_events(star, pressed)).0);
-        }
-        assert_eq!(edit, Some(StarAction::Edit(lit.item)));
     }
 
     #[test]
@@ -5140,7 +4049,7 @@ mod tests {
             ("statistics", "perf", |p| p.perf),
             ("voice", super::super::voice_controls::WINDOW, |p| p.voice_controls),
             ("omnifilter", super::super::omnifilter::WINDOW, |p| p.omnifilter),
-            ("aboutland", super::super::land::window_id(false), |p| p.about_land),
+            ("aboutland", super::super::land::WINDOW, |p| p.about_land),
             ("regioninfo", super::super::region::WINDOW, |p| p.region_estate),
             ("myenvironments", "environment_selector", |p| p.environment),
         ] {
@@ -5157,31 +4066,6 @@ mod tests {
         ctx.data_mut(|d| d.insert_persisted(egui::Id::unique(("conversations", "minimized")), false));
         run_command(&ctx, "conversations", &mut panels);
         assert!(!panels.chat);
-    }
-
-    #[test]
-    fn a_toolbar_button_expands_the_legacy_layout_window() {
-        // About Land and Region / Estate draw a floater of their own in
-        // the Legacy layout: the button expands that one
-        let ctx = egui::Context::default();
-        let mut panels = Panels::from_settings(&crate::settings::Settings::default());
-        panels.about_land_classic = true;
-        panels.region_estate_classic = true;
-        for (cmd, id, open) in [
-            (
-                "aboutland",
-                super::super::land::window_id(true),
-                (|p| p.about_land) as fn(&Panels) -> bool,
-            ),
-            ("regioninfo", super::super::region::CLASSIC_WINDOW, |p| p.region_estate),
-        ] {
-            run_command(&ctx, cmd, &mut panels);
-            assert!(open(&panels), "{cmd} opens");
-            super::super::widgets::minimize_floater(&ctx, id);
-            run_command(&ctx, cmd, &mut panels);
-            assert!(open(&panels), "{cmd}: a minimized window stays open, to expand");
-            assert!(super::super::widgets::floater_expand_pending(&ctx, id), "{cmd} expands {id}");
-        }
     }
 
     #[test]
@@ -5368,37 +4252,6 @@ mod tests {
             run_command(&ctx, "resync_animations", &mut panels),
             BarAction::ResyncAnimations
         ));
-    }
-
-    /// The texts and filled circles a button paints with its unread count.
-    fn painted_count(width: f32, unread: usize) -> (Vec<String>, usize) {
-        let ctx = egui::Context::default();
-        let p = crate::theme::Theme::default().palette();
-        let mut out = ctx.run_ui(Default::default(), |ui| {
-            let rect = egui::Rect::from_min_size(egui::pos2(100.0, 100.0), Vec2::new(width, 22.0));
-            paint_unread_pill(ui, &p, rect, 16.0, unread);
-        });
-        out.textures_delta.clear();
-        let mut texts = Vec::new();
-        let mut dots = 0;
-        for s in &out.shapes {
-            match &s.shape {
-                egui::Shape::Text(t) => texts.push(t.galley.text().to_owned()),
-                egui::Shape::Circle(_) => dots += 1,
-                _ => {}
-            }
-        }
-        (texts, dots)
-    }
-
-    /// The Conversations button shows how many messages wait, "99+" beyond
-    /// 99; a button too narrow for the number keeps the dot.
-    #[test]
-    fn the_conversations_button_counts_the_unread_messages() {
-        assert_eq!(painted_count(60.0, 3), (vec!["3".to_owned()], 0));
-        assert_eq!(painted_count(60.0, 250), (vec!["99+".to_owned()], 0));
-        assert_eq!(painted_count(30.0, 250), (vec!["99+".to_owned()], 0));
-        assert_eq!(painted_count(14.0, 3), (Vec::new(), 1));
     }
 }
 

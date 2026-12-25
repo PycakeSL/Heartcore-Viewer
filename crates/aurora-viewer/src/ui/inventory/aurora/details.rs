@@ -367,7 +367,7 @@ pub(super) fn strip(
             )
             .clicked()
             {
-                if st.aurora.is_some_and(|f| f.layout == Layout::Compact) {
+                if st.aurora.layout == Layout::Compact {
                     st.plain.set_open(id, true);
                 } else {
                     st.browse = folder.info.id;

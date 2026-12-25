@@ -347,7 +347,7 @@ pub struct Bridge {
     last_send: Option<Instant>,
     firestorm_poll: Option<Instant>,
     firestorm_detached: HashSet<Uuid>,
-    /// Preferences › Aurora "Use the Aurora bridge" is off.
+    /// Preferences › Privacy "Use the Heartcore bridge" is off.
     disabled: bool,
     own_poll: Option<Instant>,
     own_detached: HashSet<Uuid>,
@@ -609,7 +609,7 @@ impl Bridge {
             _ => false,
         }
     }
-    /// Preferences › Aurora "Use the Aurora bridge", the Legacy Viewer's
+    /// Preferences › Privacy "Use the Heartcore bridge", the Legacy Viewer's
     /// UseLSLBridge (fslslbridge.cpp: initBridge and processDetach do
     /// nothing while it is off). Off, nothing is made, worn or checked; unlike
     /// the Legacy Viewer, which leaves a worn bridge running and ignores its

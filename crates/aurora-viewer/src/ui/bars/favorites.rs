@@ -582,7 +582,7 @@ pub const ROW_HEIGHT: f32 = 34.0;
 const PILL_H: f32 = 26.0;
 const PILL_THUMB: f32 = 16.0;
 
-/// Placement shared by the glass-island and Classic top bars.
+/// Where the row stands under the top bar.
 pub fn row_bounds(under: Rect, folded: bool) -> Rect {
     let top = under.bottom() + super::islands::MARGIN;
     if folded {

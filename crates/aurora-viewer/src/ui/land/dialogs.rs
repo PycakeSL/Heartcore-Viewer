@@ -672,7 +672,7 @@ fn sell_form(ui: &mut egui::Ui, p: &Palette, s: &mut LandUi, world: &mut World, 
                 let (to_user, buyer, with_objects) = (f.to == 2, f.buyer.unwrap_or_default(), f.with_objects);
                 world.land.update(|u| {
                     u.flags |= pf::FOR_SALE;
-                    u.flags = super::general::set(u.flags, pf::SELL_PARCEL_OBJECTS, with_objects);
+                    u.flags = super::set(u.flags, pf::SELL_PARCEL_OBJECTS, with_objects);
                     u.sale_price = price;
                     u.auth_buyer = if to_user { buyer } else { Uuid::nil() };
                 });

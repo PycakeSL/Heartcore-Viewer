@@ -33,7 +33,7 @@ const JANE: Uuid = Uuid::from_u128(0xA);
 const BOB: Uuid = Uuid::from_u128(0xB);
 const GROUP: Uuid = Uuid::from_u128(0x6E);
 const MEETING: Uuid = Uuid::from_u128(0xC0);
-const ALL: [ChatStyle; 4] = [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles, ChatStyle::Legacy];
+const ALL: [ChatStyle; 3] = [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles];
 
 #[test]
 fn chat_header_username_follows_preferences_and_saved_names_stay_frozen() {
@@ -91,7 +91,7 @@ fn chat_switch_hides_usernames_from_message_headers_only() {
         let hidden = count(&h, "bobdoe");
         assert!(shown >= 1, "{style:?}: the switch on names the username in a header");
         assert_eq!(hidden, 0, "{style:?}: a message header still names the username");
-        if style != ChatStyle::Legacy {
+        if style.workspace() {
             h.open(Some(JANE));
             h.settle();
             assert!(count(&h, "janedoe") >= 1, "{style:?}: the top bar lost the username");
@@ -155,12 +155,17 @@ fn chat_switch_drops_usernames_outside_the_headers() {
     // the lines and pills over the world lay their names out with it
     let p = crate::theme::Theme::default().palette();
     let ctx = egui::Context::default();
-    for (l, look) in [
-        (&nearby, super::JobLook::Line),
-        (&im, super::JobLook::Line),
-        (&nearby, super::JobLook::Compact),
-    ] {
-        let job = super::line_job(&ctx, l, &p, &world, &mut std::collections::HashSet::new(), 800.0, 14.0, false, look);
+    for l in [&nearby, &im] {
+        let job = super::line_job(
+            &ctx,
+            l,
+            &p,
+            &world,
+            &mut std::collections::HashSet::new(),
+            800.0,
+            14.0,
+            super::JobLook::Compact,
+        );
         assert!(
             job.job.text.contains("Jane") && !job.job.text.contains("janedoe"),
             "{}",
@@ -466,7 +471,15 @@ impl H {
     fn bar_frame(&mut self, events: Vec<egui::Event>) -> Option<super::OutgoingChat> {
         let mut sent = None;
         let texts = self.frames.run(events, |ui| {
-            sent = super::bar(ui, &crate::theme::Theme::default().palette(), &mut self.st, &self.gestures, 400.0);
+            sent = super::bar_input(
+                ui,
+                &crate::theme::Theme::default().palette(),
+                &mut self.st,
+                &self.gestures,
+                None,
+                400.0,
+                |edit| edit.desired_width(400.0),
+            );
         });
         self.texts = texts;
         sent
@@ -3090,99 +3103,98 @@ fn a_group_chat_snoozes_from_its_head_and_its_menu() {
 /// emoji, find (Ctrl+F) and send still act as before the redesign.
 #[test]
 fn the_window_of_tabs_still_acts() {
-    for style in [ChatStyle::Bubbles, ChatStyle::Legacy] {
-        let mut h = H::new(style);
-        h.settle();
-        // its tabs: Bob's, by its name
-        let name = h.world.session_title(&BOB);
-        h.press_text(&name);
-        assert_eq!(h.st.selected, Some(BOB), "{style:?}: tab");
-        h.press(classic_id("user-filled"));
-        assert!(
-            has(&h.take(), |a| matches!(a, ConvAction::Profile(id) if *id == BOB)),
-            "{style:?}: profile"
-        );
-        h.press(classic_id("send-filled"));
-        assert!(
-            has(&h.take(), |a| matches!(a, ConvAction::OfferTeleport(id) if *id == BOB)),
-            "{style:?}: teleport"
-        );
-        h.press(classic_id(super::head::REQUEST_TELEPORT_ICON));
-        assert!(
-            crate::ui::context::take_requests(&h.frames.ctx)
-                .iter()
-                .any(|a| matches!(a, crate::ui::context::CtxAction::RequestTeleport(id) if *id == BOB)),
-            "{style:?}: request a teleport"
-        );
-        h.world.social.friends.push(crate::world::social::Friend {
-            id: BOB,
-            online: false,
-            rights_given: 1,
-            rights_has: 1,
-        });
-        h.settle();
-        h.press(classic_id(super::head::REQUEST_TELEPORT_ICON));
-        assert!(
-            crate::ui::context::take_requests(&h.frames.ctx).is_empty(),
-            "{style:?}: no request to an offline friend"
-        );
-        h.world.social.friends.clear();
-        h.settle();
-        h.press(classic_id("x"));
-        assert!(
-            has(&h.take(), |a| matches!(a, ConvAction::Close(id) if *id == BOB)),
-            "{style:?}: close"
-        );
-        // its neighbour in the list shows next (#4373)
-        let order = if style.workspace() {
-            super::sidebar::tab_order(&h.world, &h.st)
-        } else {
-            super::keys::legacy_order(&h.world, &h.st)
-        };
-        let next = super::keys::after_close(&order, BOB);
-        assert!(next.is_some() && next != Some(BOB), "{style:?}: a conversation beside Bob");
-        assert_eq!(h.st.selected, next, "{style:?}: the neighbour shown");
-        // the harness keeps the closed conversation: back to Bob's
-        h.st.selected = Some(BOB);
-        h.settle();
-        h.press(classic_id("phone-filled"));
-        assert!(
-            has(&h.take(), |a| matches!(a, ConvAction::Call(id) if *id == BOB)),
-            "{style:?}: call"
-        );
-        h.press(classic_id("mood-smile-filled"));
-        assert!(h.st.emoji_open, "{style:?}: emoji");
-        h.press(classic_id("mood-smile-filled"));
-        h.st.conv_focus_request = true;
-        h.settle();
-        h.frame(vec![egui::Event::Key {
-            key: egui::Key::F,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: egui::Modifiers::COMMAND,
-        }]);
-        h.settle();
-        assert!(h.st.searches.get(&Some(BOB)).is_some_and(|s| s.find.is_some()), "{style:?}: Ctrl+F");
-        h.st.searches.clear();
-        h.st.conv_focus_request = true;
-        h.settle();
-        h.type_text("yo Bob");
-        h.press(classic_id("send"));
-        assert!(
-            has(
-                &h.take(),
-                |a| matches!(a, ConvAction::Im { to, text } if *to == BOB && text == "yo Bob")
-            ),
-            "{style:?}: send"
-        );
-        // a group: its participants' button
-        let group = h.world.session_title(&MEETING);
-        h.press_text(&group);
-        let before = h.st.show_profile;
-        h.press(classic_id("users-group"));
-        assert_ne!(h.st.show_profile, before, "{style:?}: participants");
-    }
+    let style = ChatStyle::Bubbles;
+    let mut h = H::new(style);
+    h.settle();
+    // its tabs: Bob's, by its name
+    let name = h.world.session_title(&BOB);
+    h.press_text(&name);
+    assert_eq!(h.st.selected, Some(BOB), "{style:?}: tab");
+    h.press(classic_id("user-filled"));
+    assert!(
+        has(&h.take(), |a| matches!(a, ConvAction::Profile(id) if *id == BOB)),
+        "{style:?}: profile"
+    );
+    h.press(classic_id("send-filled"));
+    assert!(
+        has(&h.take(), |a| matches!(a, ConvAction::OfferTeleport(id) if *id == BOB)),
+        "{style:?}: teleport"
+    );
+    h.press(classic_id(super::head::REQUEST_TELEPORT_ICON));
+    assert!(
+        crate::ui::context::take_requests(&h.frames.ctx)
+            .iter()
+            .any(|a| matches!(a, crate::ui::context::CtxAction::RequestTeleport(id) if *id == BOB)),
+        "{style:?}: request a teleport"
+    );
+    h.world.social.friends.push(crate::world::social::Friend {
+        id: BOB,
+        online: false,
+        rights_given: 1,
+        rights_has: 1,
+    });
+    h.settle();
+    h.press(classic_id(super::head::REQUEST_TELEPORT_ICON));
+    assert!(
+        crate::ui::context::take_requests(&h.frames.ctx).is_empty(),
+        "{style:?}: no request to an offline friend"
+    );
+    h.world.social.friends.clear();
+    h.settle();
+    h.press(classic_id("x"));
+    assert!(
+        has(&h.take(), |a| matches!(a, ConvAction::Close(id) if *id == BOB)),
+        "{style:?}: close"
+    );
+    // its neighbour in the list shows next (#4373)
+    let order = if style.workspace() {
+        super::sidebar::tab_order(&h.world, &h.st)
+    } else {
+        super::keys::legacy_order(&h.world, &h.st)
+    };
+    let next = super::keys::after_close(&order, BOB);
+    assert!(next.is_some() && next != Some(BOB), "{style:?}: a conversation beside Bob");
+    assert_eq!(h.st.selected, next, "{style:?}: the neighbour shown");
+    // the harness keeps the closed conversation: back to Bob's
+    h.st.selected = Some(BOB);
+    h.settle();
+    h.press(classic_id("phone-filled"));
+    assert!(
+        has(&h.take(), |a| matches!(a, ConvAction::Call(id) if *id == BOB)),
+        "{style:?}: call"
+    );
+    h.press(classic_id("mood-smile-filled"));
+    assert!(h.st.emoji_open, "{style:?}: emoji");
+    h.press(classic_id("mood-smile-filled"));
+    h.st.conv_focus_request = true;
+    h.settle();
+    h.frame(vec![egui::Event::Key {
+        key: egui::Key::F,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::COMMAND,
+    }]);
+    h.settle();
+    assert!(h.st.searches.get(&Some(BOB)).is_some_and(|s| s.find.is_some()), "{style:?}: Ctrl+F");
+    h.st.searches.clear();
+    h.st.conv_focus_request = true;
+    h.settle();
+    h.type_text("yo Bob");
+    h.press(classic_id("send"));
+    assert!(
+        has(
+            &h.take(),
+            |a| matches!(a, ConvAction::Im { to, text } if *to == BOB && text == "yo Bob")
+        ),
+        "{style:?}: send"
+    );
+    // a group: its participants' button
+    let group = h.world.session_title(&MEETING);
+    h.press_text(&group);
+    let before = h.st.show_profile;
+    h.press(classic_id("users-group"));
+    assert_ne!(h.st.show_profile, before, "{style:?}: participants");
 }
 
 /// Ctrl+F opens the find bar in every style.
