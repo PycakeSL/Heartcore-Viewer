@@ -231,7 +231,6 @@ impl Default for WorldMapUi {
 }
 
 pub enum WorldMapAction {
-    TrackRegion(String),
     TeleportHome,
     TeleportLandmark(Uuid),
     /// A place of the history, by its global position: on another OpenSim
@@ -1640,25 +1639,6 @@ impl WorldMapUi {
             {
                 self.center_on(world, cam, x, y);
             }
-            // LLFloaterWorldMap::onTrackRegion; the name stays hidden under
-            // RLVa @showloc
-            let track_name = world
-                .map
-                .track
-                .as_ref()
-                .filter(|_| !world.rlva.has("showloc"))
-                .and_then(|t| world.map.sim_at_global(t.x, t.y).map(|(_, s)| s.name.clone()));
-            if column_widget(ui, id("track"), |ui| {
-                ui.add_enabled(
-                    track_name.is_some(),
-                    egui::Button::new(aurora_i18n::tr!("region-tracker-track-region")),
-                )
-            })
-            .clicked()
-                && let Some(name) = track_name
-            {
-                actions.push(WorldMapAction::TrackRegion(name));
-            }
             column_widget(ui, id("clear"), |ui| self.clear_button(ui, world));
         });
     }
@@ -2456,7 +2436,7 @@ mod size_tests {
     #[test]
     fn the_full_frame_layout_keeps_its_size() {
         // the place card's bottom line: Copy SLurl is an icon there
-        assert_steady(WorldMapStyle::Aurora, aurora_i18n::tr!("region-tracker-track-region"));
+        assert_steady(WorldMapStyle::Aurora, aurora_i18n::tr!("common-teleport-3"));
     }
 
     /// With no place selected, both layouts still offer the SLURL of our own

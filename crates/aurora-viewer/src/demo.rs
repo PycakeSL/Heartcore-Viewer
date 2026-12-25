@@ -200,10 +200,9 @@ pub mod grid_status;
 /// The demo group server (AURORA_DEMO_GROUP_PROFILE).
 #[path = "demo_group.rs"]
 pub mod group;
-/// The Group titles window and the title worn by region
-/// (AURORA_DEMO_GROUP_REGION).
-#[path = "demo_group_region.rs"]
-pub mod group_region;
+/// The Group titles window (AURORA_DEMO_GROUP_TITLES).
+#[path = "demo_group_titles.rs"]
+pub mod group_titles;
 /// Set Home to Here and Privacy's account settings (AURORA_DEMO_HOME,
 /// AURORA_DEMO_USERINFO).
 #[path = "demo_home.rs"]
@@ -4038,7 +4037,7 @@ pub fn demo_reply(cmd: &aurora_net::NetCommand) -> Vec<NetEvent> {
     if let Some(events) = hud::reply(cmd) {
         return events;
     }
-    if let Some(events) = group_region::reply(cmd) {
+    if let Some(events) = group_titles::reply(cmd) {
         return events;
     }
     if let Some(events) = group::reply(cmd) {

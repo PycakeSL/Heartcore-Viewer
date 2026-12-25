@@ -1161,7 +1161,6 @@ pub struct App {
     demo_faults: crate::world::inventory::demo::Faults,
     people_map_ui: ui::minimap::MiniMap,
     worldmap_ui: ui::worldmap::WorldMapUi,
-    region_tracker_ui: ui::region_tracker::RegionTrackerUi,
     map_tiles: ui::map_tiles::MapTiles,
     /// Far terrain while it is on (app/far_terrain.rs).
     far_terrain: Option<Box<crate::far_terrain::FarTerrain>>,
@@ -2585,7 +2584,6 @@ impl App {
             demo_faults: Default::default(),
             people_map_ui: Default::default(),
             worldmap_ui: Default::default(),
-            region_tracker_ui: Default::default(),
             map_tiles: ui::map_tiles::MapTiles::new(),
             far_terrain: None,
             far_limits: None,
@@ -2885,7 +2883,7 @@ impl App {
         }
         if let NetCommand::GroupTitleUpdate { group, role } = &cmd {
             self.world.group_data.title_sent(*group, *role);
-            self.world.region_titles.title_sent(*group, *role);
+            self.world.role_titles.title_sent(*group, *role);
         }
         if let NetCommand::Build(aurora_net::build::BuildCmd::Transform { handle, updates }) = &cmd {
             self.world.objects.note_sent_transforms(*handle, updates, Instant::now());
@@ -5033,7 +5031,6 @@ impl App {
                         crate::settings::account_dir(&l.agent_id).join(crate::world::hover_height::FILE),
                     )
                 };
-                self.load_region_titles(l.agent_id);
                 self.script_recovery_login(l.agent_id);
                 self.chat_ui.recent_emojis = if self.demo {
                     let mut recent = ui::emoji::recent::Recent::demo(&crate::demo::recent_emojis());
@@ -8039,7 +8036,6 @@ impl App {
         crate::spelling::dictionaries::save_before_exit();
         crate::world::flying_at_exit::save_before_exit();
         crate::world::derender::save_before_exit();
-        crate::world::region_tracker::save_before_exit();
         crate::autoreplace::save_before_exit();
         crate::tolerant::save_before_exit();
         event_loop.exit();
@@ -11660,8 +11656,8 @@ impl App {
         {
             self.demo_sent_notice(subject, message);
         }
-        // AURORA_DEMO_GROUP_REGION: the Group titles window
-        if self.demo && self.frame_count == 600 && crate::demo::group_region::on() {
+        // AURORA_DEMO_GROUP_TITLES: the Group titles window
+        if self.demo && self.frame_count == 600 && crate::demo::group_titles::on() {
             self.panels.group_titles = true;
         }
         // AURORA_DEMO_SIM_CONSOLE=open: the console and two commands
@@ -16089,14 +16085,6 @@ impl App {
             .and_then(|demo| demo.tick(self.frame_count, &mut self.world))
         {
             self.apply_experience_demo(reply);
-        }
-        // AURORA_DEMO_GROUP_REGION=1: to a region with its own group title and back
-        if self.demo
-            && let Some(events) = crate::demo::group_region::trip(self.frame_count, &self.world)
-        {
-            for ev in events {
-                self.world.apply(ev);
-            }
         }
         // AURORA_DEMO_TP_AWAY=1: out of reach of the demo region, then back
         if self.demo
@@ -22856,24 +22844,8 @@ impl App {
                     &mut open,
                 );
                 self.panels.world_map = open;
-                let tracker_sort = self.settings.region_tracker_sort;
-                self.region_tracker_ui.show(
-                    &ctx,
-                    &p,
-                    &mut self.world,
-                    &mut self.panels.region_tracker,
-                    &mut self.panels.world_map,
-                    &mut self.settings.region_tracker_sort,
-                );
-                if self.settings.region_tracker_sort != tracker_sort {
-                    self.settings.save();
-                }
                 for wa in wm {
                     match wa {
-                        ui::worldmap::WorldMapAction::TrackRegion(name) => {
-                            self.region_tracker_ui.track_region(&self.world, name);
-                            ui::widgets::open_floater(&self.egui_ctx, ui::region_tracker::WINDOW, &mut self.panels.region_tracker);
-                        }
                         ui::worldmap::WorldMapAction::TeleportHome => {
                             a.bar = BarAction::TeleportHome;
                             self.panels.world_map = false;

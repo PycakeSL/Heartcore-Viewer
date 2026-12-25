@@ -187,6 +187,7 @@ pub mod friends_only;
 pub mod group_ban_all;
 pub mod group_data;
 pub mod group_money;
+pub mod group_titles;
 pub mod groups;
 pub mod home;
 pub mod hover_height;
@@ -235,8 +236,6 @@ pub mod recent;
 pub mod region_alerts;
 pub mod region_messages;
 pub mod region_restart;
-pub mod region_titles;
-pub mod region_tracker;
 pub mod rlva;
 pub mod rlva_selftest;
 pub mod script_debug;
@@ -1104,9 +1103,6 @@ pub struct World {
     pub landmarks: landmarks::Landmarks,
     /// World map regions, items, tracking and parcel overlays.
     pub map: worldmap::WorldMap,
-    /// Regions watched by the per-account Region Tracker window.
-    pub region_tracker: region_tracker::RegionTracker,
-    region_tracker_path: Option<std::path::PathBuf>,
     /// Place details windows of place links (their parcel requests).
     pub place_details: place_details::PlaceDetails,
     /// Parcel snapshots of the favourites and the Places rows without a
@@ -1119,9 +1115,8 @@ pub struct World {
     pub group_data: group_data::GroupMgr,
     /// A ban (or its lifting) on its way to all our groups.
     pub ban_all: group_ban_all::BanAll,
-    /// The group title worn by region, and every group's titles for the
-    /// Group titles window (FSGroupTitleRegionMgr).
-    pub region_titles: region_titles::RegionTitles,
+    /// Every group's titles, for the Group titles window.
+    pub role_titles: group_titles::RoleTitles,
     /// The parcels and accounts of the group whose "Land and L$" tab shows.
     pub group_money: group_money::GroupMoney,
     arrived_once: bool,
@@ -1216,47 +1211,6 @@ impl World {
     pub(crate) fn leak_at_exit(&mut self) {
         self.objects.leak_at_exit();
         std::mem::forget(std::mem::take(&mut self.parked));
-    }
-
-    pub fn add_tracked_region(&mut self, name: &str, label: &str) {
-        if self.region_tracker.add(name, label) {
-            self.save_tracked_regions();
-        }
-    }
-
-    pub fn remove_tracked_region(&mut self, name: &str) {
-        self.region_tracker.remove(name);
-        self.save_tracked_regions();
-    }
-
-    /// Written by a save thread (saves.rs), from a copy of the list.
-    fn save_tracked_regions(&self) {
-        let Some(path) = self.region_tracker_path.clone() else {
-            return;
-        };
-        let list = self.region_tracker.clone();
-        crate::saves::replace(path.clone(), move || {
-            if let Err(error) = list.save(&path) {
-                log::warn!(
-                    "region tracker: could not save {} ({error}); kept, tried again later",
-                    path.display()
-                );
-            }
-        });
-    }
-
-    /// ALFloaterRegionTracker::refresh, while its window is open: every
-    /// region asked by name (sendNamedRegionRequest, for its online / down
-    /// state) and a known one's avatars (LLSimInfo::updateAgentCount), each
-    /// at most once a minute.
-    pub fn refresh_tracked_regions(&mut self) {
-        let names: Vec<_> = self.region_tracker.regions().iter().map(|r| r.name.clone()).collect();
-        for name in names {
-            self.map.want_named_region(&name);
-            if let Some(key) = self.map.region_by_name(&name) {
-                self.map.want_agents(key);
-            }
-        }
     }
 
     /// How far the water lifts the drawn avatar `id`: the deck of a riding
@@ -1467,14 +1421,12 @@ impl World {
             taken_off: HashSet::new(),
             landmarks: Default::default(),
             map: worldmap::WorldMap::default(),
-            region_tracker: Default::default(),
-            region_tracker_path: None,
             place_details: Default::default(),
             place_snapshots: Default::default(),
             search: Default::default(),
             group_data: Default::default(),
             ban_all: Default::default(),
-            region_titles: Default::default(),
+            role_titles: Default::default(),
             group_money: Default::default(),
             notifications: notifications::Notifications::default(),
             teleport_invites: teleport_invites::TeleportInvites::default(),
@@ -3531,8 +3483,6 @@ impl World {
                 self.agent.set_look_at(l.look_at);
                 self.social = social::Social::from_login(&l.raw);
                 let account = crate::settings::account_dir(&l.agent_id);
-                self.region_tracker_path = Some(account.join(region_tracker::FILE));
-                self.region_tracker = region_tracker::RegionTracker::load(&account.join(region_tracker::FILE));
                 self.contact_sets = contact_sets::ContactSets::load(account.join(contact_sets::CONTACT_SETS_FILE));
                 self.groups.load_favorites(account.join(groups::FAVORITE_GROUPS_FILE));
                 self.group_data.load_read(account.join(group_data::NOTICES_READ_FILE));
@@ -5114,11 +5064,10 @@ impl World {
             | NetEvent::GroupMembersFailed { .. }
             | NetEvent::GroupBanList { .. }) => {
                 // the Group titles window's own requests
-                if let NetEvent::GroupTitles { group, request, titles } = &ev {
-                    let name = self.groups.group(group).map(|g| g.name.clone()).unwrap_or_default();
-                    if self.region_titles.on_titles(*group, *request, titles, &name) {
-                        return None;
-                    }
+                if let NetEvent::GroupTitles { group, request, titles } = &ev
+                    && self.role_titles.on_titles(*group, *request, titles)
+                {
+                    return None;
                 }
                 self.group_data.on_event(&ev);
                 if matches!(ev, NetEvent::GroupMembers(_)) {

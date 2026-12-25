@@ -2148,10 +2148,9 @@ impl WorldMapUi {
         }
         Self::friend_altitude_hint(ui, p, world);
         ui.add_space(8.0);
-        let (mut go, mut copy, mut info, mut show, mut clear, mut track_region) = (false, false, false, false, false, false);
-        // one line (human request, 2026-12-19): Teleport, then Track region,
-        // named (its icon is Teleport's, the region tracker's everywhere),
-        // then the others as icons named on hover; wraps in a narrow card
+        let (mut go, mut copy, mut info, mut show, mut clear) = (false, false, false, false, false);
+        // one line (human request, 2026-12-19): Teleport, named, then the
+        // others as icons named on hover; wraps in a narrow card
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             let h = Vec2::new(0.0, BUTTON_H);
@@ -2163,16 +2162,6 @@ impl WorldMapUi {
                 ActionKind::Primary,
                 h,
                 can_teleport,
-            )
-            .clicked();
-            track_region = widgets::action_button_if(
-                ui,
-                p,
-                "location-filled",
-                aurora_i18n::tr!("region-tracker-track-region"),
-                ActionKind::Flat,
-                h,
-                !ours && region.is_some() && !world.rlva.has("showloc"),
             )
             .clicked();
             copy = card_icon(
@@ -2210,13 +2199,6 @@ impl WorldMapUi {
         });
         let ctx = ui.ctx().clone();
         let rect = self.ov.close(panel);
-
-        if track_region
-            && !world.rlva.has("showloc")
-            && let Some((_, sim)) = &region
-        {
-            actions.push(WorldMapAction::TrackRegion(sim.name.clone()));
-        }
 
         if let Some((x, y, z, moved)) = edited {
             self.commit_coordinates(world, ours, x, y, z, moved);

@@ -160,7 +160,6 @@ pub const COMMANDS: &[Command] = commands![
     "conversation_log", "file-text-filled", "toolbar-command-conversation-log", true;
     "movelock", "lock-filled", "movelock-title", true;
     "resync_animations", "refresh", "toolbar-command-resync-animations", true;
-    "regiontracker", "location-filled", "toolbar-command-region-tracker", true;
     "group_titles", "tags-filled", "toolbar-command-group-titles", true;
     "wearable_favorites", "hanger-2-filled", "toolbar-command-wearable-favorites", true;
     "360capture", "panorama-horizontal-filled", "toolbar-command-360-snapshot", true;
@@ -207,6 +206,7 @@ const RETIRED: &[&str] = &[
     "phototools_view",
     "poser",
     "primfeed",
+    "regiontracker",
     "report_bug",
     "second_camera",
     "texture_library",
@@ -222,6 +222,7 @@ const RETIRED: &[&str] = &[
     "menu:common-help/update-check",
     "menu:common-world/common-environment/ui-bars-aurora-weather",
     "menu:common-world/photo_roll",
+    "menu:common-world/toolbar-command-region-tracker",
 ];
 
 /// Whether `id` names a command that no longer exists.

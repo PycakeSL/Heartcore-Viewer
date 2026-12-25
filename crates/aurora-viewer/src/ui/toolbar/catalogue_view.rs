@@ -81,7 +81,7 @@ pub(super) fn category(command: &str) -> Category {
         "conversations" | "speak" | "people" | "friends" | "contact_sets" | "block_list" | "radar" | "group_titles" | "voice"
         | "defaultchatbar" | "bar_chat" | "conversation_log" => Communication,
         "home" | "places" | "favorites" | "worldmap" | "minimap" | "aboutland" | "regioninfo" | "teleport_history" | "landmark_here"
-        | "search" | "destinations" | "regiontracker" | "areasearch" | "webbrowser" => World,
+        | "search" | "destinations" | "areasearch" | "webbrowser" => World,
         "inventory"
         | "build"
         | "marketplacelistings"
@@ -140,7 +140,6 @@ pub(super) fn alias(command: &str) -> Option<&'static str> {
         "menu:common-world/common-world-map" => "worldmap",
         "menu:common-world/search-title" => "search",
         "menu:common-world/toolbar-command-area-search" => "areasearch",
-        "menu:common-world/toolbar-command-region-tracker" => "regiontracker",
         "menu:common-world/toolbar-command-destinations" => "destinations",
         "menu:common-world/toolbar-command-resync-animations" => "resync_animations",
         "menu:common-contents/common-inventory" => "inventory",
