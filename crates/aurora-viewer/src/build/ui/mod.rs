@@ -64,7 +64,6 @@ mod mesh;
 mod name_focus;
 mod object;
 pub(crate) mod particles;
-mod replace;
 mod second_tab;
 mod shape_preview;
 pub(in crate::build) mod texture;
@@ -532,12 +531,6 @@ pub fn shortcuts(ctx: &egui::Context, tool: &mut BuildTool, world: &mut World, s
         return;
     }
     if ctx.egui_wants_keyboard_input() || egui::Popup::is_any_open(ctx) {
-        return;
-    }
-    if tool.replacement_active() {
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            tool.cancel_replacement(world);
-        }
         return;
     }
     let pressed = ctx.input(|i| i.events.clone());

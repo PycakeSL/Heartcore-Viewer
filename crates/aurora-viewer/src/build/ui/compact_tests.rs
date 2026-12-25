@@ -288,74 +288,6 @@ fn construction_hides_forbidden_geometry_and_feature_parameters() {
 }
 
 #[test]
-fn replacement_entry_is_below_the_object_flags_and_requires_one_modifiable_link() {
-    use crate::build::replace::demo;
-    use crate::ui::context::flags::{OBJECT_MODIFY, OBJECT_YOU_OWNER};
-    let mut inspector = Inspector::new();
-    inspector.tool.tab = 5;
-    inspector.settings.edit_linked = true;
-    resize_inspector(&mut inspector, vec2(350.0, 820.0));
-    let region = inspector.tool.selection[0].region;
-    // Use server-shaped updates so the scene's parent/children index is
-    // populated, as it is in the native replacement capture.
-    for event in demo::events(region, 0.0) {
-        inspector.world.apply(event);
-    }
-    let root = inspector.world.objects.index_of_uuid(&demo::id(demo::ROOT)).unwrap();
-    inspector.world.objects.get_mut(root).unwrap().update_flags |= OBJECT_MODIFY | OBJECT_YOU_OWNER;
-    let child = inspector.world.objects.index_of_uuid(&demo::id(demo::TARGET)).unwrap();
-    let object = inspector.world.objects.get_mut(child).unwrap();
-    inspector.tool.selection = vec![object.key];
-    inspector.tool.props.insert(
-        object.full_id,
-        ObjectProps {
-            full: true,
-            owner_id: inspector.world.agent_id,
-            owner_mask: perm::MODIFY,
-            ..Default::default()
-        },
-    );
-    for allowed in [false, true] {
-        if allowed {
-            inspector.world.objects.get_mut(root).unwrap().update_flags |= OBJECT_MODIFY;
-        } else {
-            inspector.world.objects.get_mut(root).unwrap().update_flags &= !OBJECT_MODIFY;
-        }
-        for _ in 0..4 {
-            inspector.show(vec![]);
-        }
-        let (_, texts) = inspector.show(vec![]);
-        let (button, enabled) = inspector
-            .ctx
-            .data(|data| data.get_temp::<(egui::Rect, bool)>(egui::Id::unique("build-replace-button")))
-            .unwrap();
-        assert_eq!(enabled, allowed);
-        let caption = if allowed {
-            aurora_i18n::tr!("replace-button-short")
-        } else {
-            aurora_i18n::tr!("replace-select-link")
-        };
-        assert!(texts.iter().any(|(text, rect)| text == caption && button.contains(rect.center())));
-        let phantom = texts
-            .iter()
-            .find(|(text, _)| text == aurora_i18n::tr!("build-ui-object-phantom"))
-            .unwrap()
-            .1;
-        assert!(button.top() > phantom.bottom());
-        inspector.show(vec![egui::Event::PointerMoved(button.center())]);
-        for pressed in [true, false] {
-            inspector.show(vec![egui::Event::PointerButton {
-                pos: button.center(),
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: Default::default(),
-            }]);
-        }
-        assert_eq!(inspector.tool.replacement.draft.is_some(), allowed);
-    }
-}
-
-#[test]
 fn ownership_stays_left_of_every_build_permission_state() {
     let mut inspector = Inspector::new();
     let p = crate::theme::Theme::default().palette();
@@ -1213,7 +1145,7 @@ fn general_name_edit_renames_root_and_child_when_linked_parts_are_on() {
         .expect("a second prim in the root's region")
         .0;
     // linked through an update, so the linkset knows its child
-    let mut update = crate::build::replace::demo_update(world.objects.get(child_idx).unwrap());
+    let mut update = world.objects.get(child_idx).unwrap().to_update();
     update.parent_id = root_key.local_id;
     let child_idx = world.objects.upsert(root_key.region, update);
     let child = world.objects.get(child_idx).unwrap();
@@ -1915,44 +1847,6 @@ fn construction_reflows_at_fixed_sizes_and_uses_saved_geometry_after_layout_relo
     let (rect, texts) = reopened.show(vec![]);
     assert!(rect.right() <= 800.0 && rect.bottom() <= 600.0);
     assert!(texts.iter().any(|(text, _)| text == aurora_i18n::tr!("build-compact-position")));
-}
-
-#[test]
-fn construction_presentations_keep_replacement_exclusive_and_cancel_in_reach() {
-    let mut inspector = Inspector::new();
-    let target = crate::demo::action_id(118);
-    inspector.tool.replacement.draft = Some(crate::build::replace::Draft {
-        target,
-        number: 1,
-        source: None,
-        picking: true,
-    });
-    let selection = inspector.tool.selection.clone();
-    for size in [vec2(344.0, 684.0), vec2(584.0, 740.0), vec2(1000.0, 780.0), vec2(584.0, 520.0)] {
-        let (rect, texts) = resize_inspector(&mut inspector, size);
-        for label in [aurora_i18n::tr!("replace-choose-source"), aurora_i18n::tr!("common-cancel")] {
-            let control = texts.iter().find(|(text, _)| text == label).unwrap().1;
-            assert!(
-                rect.contains_rect(control),
-                "Replacement action outside {size:?}: {label}, {control:?}"
-            );
-        }
-        for hidden in [
-            aurora_i18n::tr!("build-workspace-object"),
-            aurora_i18n::tr!("build-workspace-tools"),
-            aurora_i18n::tr!("build-compact-duplicate"),
-        ] {
-            assert!(
-                !texts.iter().any(|(text, _)| text == hidden),
-                "Replacement must own the window: {hidden}"
-            );
-        }
-        let draft = inspector.tool.replacement.draft.as_ref().unwrap();
-        assert_eq!(draft.target, target);
-        assert!(draft.picking);
-        assert_eq!(inspector.tool.selection, selection);
-        assert_eq!(inspector.tool.tool, Tool::Edit);
-    }
 }
 
 #[test]

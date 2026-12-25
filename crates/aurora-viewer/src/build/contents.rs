@@ -162,12 +162,6 @@ impl BuildTool {
         inv.items = items;
         inv.loading = false;
         inv.generation = inv.generation.wrapping_add(1);
-        // A newer successful listing supersedes an earlier request error.
-        if let Some(job) = self.replacement.job.as_mut()
-            && job.inventory_error.as_ref().is_some_and(|(id, _)| *id == object_id)
-        {
-            job.inventory_error = None;
-        }
         if std::mem::take(&mut inv.reset_pending)
             && let Some(idx) = world.objects.index_of_uuid(&object_id)
         {
@@ -191,15 +185,11 @@ impl BuildTool {
             }
         }
         if self.contents.objects.len() > 256 {
-            let keep: Vec<Uuid> = self
+            let mut keep: Vec<Uuid> = self
                 .selection
                 .iter()
                 .filter_map(|k| world.objects.index_of(k).and_then(|i| world.objects.get(i)).map(|o| o.full_id))
                 .collect();
-            let mut keep = keep;
-            if let Some(job) = self.replacement.job.as_ref().filter(|job| !job.stage.terminal()) {
-                keep.extend(job.inventory_ids());
-            }
             if let Some(job) = self.ui.bulk.deep.as_ref() {
                 keep.extend(job.objects());
             }
@@ -407,6 +397,16 @@ impl BuildTool {
                 log::warn!("CreateTaskInventoryItem failed: {e}");
                 self.status = aurora_i18n::tr!("build-contents-create-failed", message = e);
             }
+        }
+    }
+
+    /// An object's contents could not be read: what waited for them (the
+    /// permission windows, the Contents list) goes on without.
+    pub(crate) fn task_inventory_failed(&mut self, object: Uuid) {
+        self.bulk_inventory_error(object);
+        self.deep_inventory_error(object);
+        if let Some(inv) = self.contents.objects.get_mut(&object) {
+            inv.loading = false;
         }
     }
 

@@ -1265,7 +1265,7 @@ mod tests {
         };
         let mut crowd = Vec::new();
         for k in 0..count as u32 {
-            let mut obj = crate::build::replace::demo_update(world.objects.get(other).expect("demo resident"));
+            let mut obj = world.objects.get(other).expect("demo resident").to_update();
             obj.local_id = 100_000 + k;
             obj.full_id = crate::demo::crowd_avatar(k);
             look.avatar_id = obj.full_id;
@@ -1471,7 +1471,7 @@ mod tests {
         let part = add_part(&mut world, own, other, 100_001);
         let child = add_part(&mut world, own, part, 100_002);
         let loose = add_part(&mut world, own, other, 100_003);
-        let mut update = crate::build::replace::demo_update(world.objects.get(loose).expect("object"));
+        let mut update = world.objects.get(loose).expect("object").to_update();
         update.parent_id = 0;
         world.objects.upsert(world.main_region.expect("region"), update);
         for mode in [0, 1, 2] {
@@ -1700,7 +1700,7 @@ mod tests {
     }
 
     fn add_part(world: &mut World, own: usize, parent: usize, local_id: u32) -> usize {
-        let mut part = crate::build::replace::demo_update(world.objects.get(worn(world, own, 1)).expect("worn prim"));
+        let mut part = world.objects.get(worn(world, own, 1)).expect("worn prim").to_update();
         let key = world.objects.get(parent).expect("parent").key;
         part.parent_id = key.local_id;
         part.local_id = local_id;
@@ -1818,7 +1818,7 @@ mod tests {
         let loup = crate::demo::DEMO_LOUP;
         let handle = world.main_region.expect("region");
         let idx = world.objects.index_of_uuid(&loup).expect("wolf");
-        let sent = crate::build::replace::demo_update(world.objects.get(idx).expect("wolf"));
+        let sent = world.objects.get(idx).expect("wolf").to_update();
         let t0 = Instant::now();
         scene.update_loading(&world, t0);
         scene.update_loading(&world, t0 + secs(5.1));

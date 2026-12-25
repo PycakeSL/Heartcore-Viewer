@@ -282,9 +282,6 @@ impl BuildTool {
         id: uuid::Uuid,
         mut id_of: impl FnMut(&mut Self, &World, usize, u8) -> Option<uuid::Uuid>,
     ) {
-        if self.replacement_active() {
-            return;
-        }
         let mut roots: Vec<usize> = Vec::new();
         for root in self.sel_prims(world).into_iter().map(|i| super::root_of(world, i)) {
             if !roots.contains(&root) {

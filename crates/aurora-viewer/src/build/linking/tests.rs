@@ -153,7 +153,7 @@ fn linking_reports_distinct_owner_and_region_refusals_without_sending() {
     assert_eq!(tool.ui.link_error.as_deref(), Some(aurora_i18n::tr!("build-link-owners")));
     tool.props.get_mut(&id).unwrap().owner_id = world.agent_id;
     let old_key = world.objects.get(indices[0]).unwrap().key;
-    let mut update = crate::build::replace::demo_update(world.objects.get(indices[0]).unwrap());
+    let mut update = world.objects.get(indices[0]).unwrap().to_update();
     update.update_flags |= OBJECT_MODIFY;
     world.apply(NetEvent::ObjectUpdates {
         handle: old_key.region + (256_u64 << 32),
@@ -217,7 +217,7 @@ fn linking_256_roots_confirms_every_member_in_the_servers_batch_order() {
                 .objects
                 .get(world.objects.index_of_uuid(&Uuid::from_u128(u128::from(*id))).unwrap())
                 .unwrap();
-            let mut update = crate::build::replace::demo_update(object);
+            let mut update = object.to_update();
             update.parent_id = if *id == root { 0 } else { root };
             update
         })
@@ -305,7 +305,7 @@ fn linking_counts_every_prim_in_an_existing_large_linkset() {
     let updates = indices[1..4097]
         .iter()
         .map(|&index| {
-            let mut update = crate::build::replace::demo_update(world.objects.get(index).unwrap());
+            let mut update = world.objects.get(index).unwrap().to_update();
             update.parent_id = parent;
             update
         })

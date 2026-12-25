@@ -105,25 +105,3 @@ fn a_floating_text_is_filtered_when_it_comes_and_when_a_followed_restriction_tog
     restrict(&mut world, "@shownearby=y");
     assert_eq!(hover_text(&world, object, false, &text), text, "and again when it goes");
 }
-
-/// The panels that name an object by its floating text (the photo
-/// isolation, the build replace tool) show what the text shows: nothing
-/// under @showhovertextworld (RlvActions::canShowHoverText), the names
-/// hidden under @shownames.
-#[test]
-fn an_object_named_by_its_floating_text_follows_the_hover_text_restrictions() {
-    let mut world = demo_world();
-    let (_, name) = near(&mut world);
-    let object = texted(&mut world, &format!("{name} stall\nsecond line"));
-    let tool = crate::build::BuildTool::default();
-    assert_eq!(crate::build::replace::object_name(&tool, &world, object), format!("{name} stall"));
-    restrict(&mut world, "@shownames=n");
-    let shown = crate::build::replace::object_name(&tool, &world, object);
-    assert!(!shown.contains(&name), "{shown}");
-    restrict(&mut world, "@showhovertextworld=n");
-    assert_eq!(hover_text_title(&world, object), None);
-    assert_eq!(
-        crate::build::replace::object_name(&tool, &world, object),
-        aurora_i18n::tr!("replace-unnamed")
-    );
-}

@@ -144,9 +144,6 @@ pub enum Step {
     /// Ask for the admission pause to end when the next build release
     /// completes (the press behind it may still be waiting for depth).
     RestoreSlots,
-    ReplaceBegin(bool),
-    ReplacePick(usize),
-    ReplaceApply,
     /// "Place on surface" on or off.
     Place(bool),
     /// Paint the selection with the built-in Transparent texture.
@@ -971,25 +968,6 @@ pub fn steps(spec: &str, frame: u64, tool: &BuildTool, world: &World, s: &BuildS
                 .collect(),
             220 => object.into_iter().map(Step::Select).collect(),
             227 => vec![Step::Focus(false)],
-            _ => Vec::new(),
-        };
-    }
-    if parts[0].starts_with("replace") {
-        return match frame {
-            215 => vec![Step::Open(Tool::Edit, EditMode::Move, 1)],
-            220 => {
-                let mut steps = vec![Step::Linked(true)];
-                steps.extend(object.into_iter().map(Step::Select));
-                steps
-            }
-            227 => vec![Step::Focus(false)],
-            230 if parts[0] != "replace-button" => vec![Step::ReplaceBegin(parts[0] == "replace-copy")],
-            250 if parts[0] != "replace-button" => world
-                .objects
-                .index_of_uuid(&super::replace::demo::id(super::replace::demo::SOURCE))
-                .map(|i| vec![Step::ReplacePick(i)])
-                .unwrap_or_default(),
-            270 if matches!(parts[0], "replace-run" | "replace-copy") => vec![Step::ReplaceApply],
             _ => Vec::new(),
         };
     }

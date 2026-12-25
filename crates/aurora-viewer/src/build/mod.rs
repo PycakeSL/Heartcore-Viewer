@@ -120,7 +120,6 @@ pub mod particle_editor;
 pub mod place;
 pub mod planar_align;
 mod property_query;
-pub mod replace;
 #[cfg(test)]
 mod save_to_contents_tests;
 pub mod script_queue;
@@ -1375,7 +1374,6 @@ pub struct BuildTool {
     pub costs: costs::Costs,
     /// Object inventories (Contents tab).
     pub contents: contents::Contents,
-    pub replacement: replace::Replacement,
     pub grab: grab::Grab,
     pub align: align::Align,
     /// The "Place on surface" button and its preview.
@@ -1528,7 +1526,6 @@ impl Default for BuildTool {
             mesh_physics: mesh_physics::MeshPhysics::default(),
             costs: costs::Costs::default(),
             contents: contents::Contents::default(),
-            replacement: replace::Replacement::default(),
             grab: grab::Grab::default(),
             align: align::Align::default(),
             place: place::Place::default(),
@@ -1759,6 +1756,30 @@ pub fn worn_edit_values(world: &World, idx: usize) -> Option<(Vec3, Quat)> {
     Some((r.position + r.rotation * o.position, (r.rotation * o.rotation).normalize()))
 }
 
+/// Build from the actual parent transforms, without animation/extrapolation
+/// or global-region offsets. Attachments and seated avatars are excluded.
+pub fn region_transform(world: &World, idx: usize) -> Option<(glam::Vec3, glam::Quat)> {
+    let mut chain = Vec::new();
+    let mut current = idx;
+    for _ in 0..64 {
+        let o = world.objects.get(current)?;
+        if o.is_avatar() {
+            return None;
+        }
+        chain.push((o.position, o.rotation));
+        if o.parent_id == 0 {
+            let (mut pos, mut rot) = chain.pop()?;
+            while let Some((p, r)) = chain.pop() {
+                pos += rot * p;
+                rot *= r;
+            }
+            return Some((pos, rot));
+        }
+        current = world.objects.parent_of(o)?;
+    }
+    None
+}
+
 /// Editable linkset, excluding seated avatars and everything they wear.
 /// LLViewerObject::addThisAndNonJointChildren (indra/newview/llviewerobject.cpp).
 pub fn family(world: &World, root: usize) -> Vec<usize> {
@@ -1930,12 +1951,7 @@ impl BuildTool {
     /// LLFloaterTools::onClose: everything is deselected, the tools reset
     /// (resetToolState: zoom, no spin / lift).
     pub fn close(&mut self, world: &mut World, s: &mut BuildSettings) {
-        if self.replacement_busy() {
-            self.status = aurora_i18n::tr!("replace-waiting-server").into();
-            return;
-        }
         self.shape_capture = false;
-        self.cancel_replacement(world);
         self.cancel_color_picker(world);
         self.commit_color_edit();
         self.open = false;
@@ -1961,24 +1977,7 @@ impl BuildTool {
     /// Object indices of the selection with their highlight (true = root
     /// color): whole linksets, or the selected prims with "Edit linked".
     pub fn highlighted(&self, world: &World) -> Vec<(usize, bool)> {
-        let mut out = highlighted_of(world, &self.selection, self.selection_linked);
-        if let Some((idx, root)) = self.replacement_highlight(world)
-            && !out.iter().any(|(i, _)| *i == idx)
-        {
-            out.push((idx, root));
-        }
-        out
-    }
-
-    fn replacement_highlight(&self, world: &World) -> Option<(usize, bool)> {
-        let source = self
-            .replacement
-            .draft
-            .as_ref()
-            .and_then(|d| d.source)
-            .or_else(|| self.replacement.job.as_ref().filter(|j| !j.stage.terminal()).map(|j| j.source));
-        let idx = world.objects.index_of_uuid(&source?)?;
-        Some((idx, world.objects.get(idx)?.parent_id == 0))
+        highlighted_of(world, &self.selection, self.selection_linked)
     }
 
     /// Whether editing this selection can change the camera's focus object.
@@ -2031,9 +2030,6 @@ impl BuildTool {
     /// Click on an object (lltoolselect): replace the selection, or with
     /// Shift / Ctrl add it or take it out.
     pub fn click_select(&mut self, world: &mut World, s: &BuildSettings, idx: Option<usize>, extend: bool) {
-        if self.replacement_active() {
-            return;
-        }
         if self.selection_linked != s.edit_linked && !self.selection.is_empty() {
             self.deselect_all(world);
         }
@@ -2088,9 +2084,6 @@ impl BuildTool {
     /// primary. Objects of another kind than the first (worn, HUD) are left
     /// out, as LLSelectMgr keeps them in separate selections.
     pub fn select_many(&mut self, world: &mut World, s: &BuildSettings, idxs: &[usize]) {
-        if self.replacement_active() {
-            return;
-        }
         self.deselect_all(world);
         self.selection_linked = s.edit_linked;
         let kind = idxs.first().map(|&i| select_type(world, i));
@@ -2140,7 +2133,7 @@ impl BuildTool {
     /// keeps from edits and, with `near`, what @fartouch finds too far
     /// (`menu_selectable`), once the build tools are closed (`menu_only`).
     pub fn select_for_menu_near(&mut self, world: &mut World, s: &BuildSettings, idx: usize, extend: bool, near: bool) -> bool {
-        if !menu_selectable(world, idx, near) || self.replacement_active() || (self.open && Self::menu_only(world, idx)) {
+        if !menu_selectable(world, idx, near) || (self.open && Self::menu_only(world, idx)) {
             return false;
         }
         if self.selection_linked != s.edit_linked && !self.selection.is_empty() {
@@ -3266,16 +3259,15 @@ impl BuildTool {
         self.follow_frame(world.main_origin());
         let rekeys = world.take_rekeyed();
         self.follow_rekeyed(world, &rekeys);
-        self.update_replacement(world, now);
         self.advance_bulk_permissions(world, now);
         self.advance_deep_permissions(world, now);
         self.advance_link(world, now);
         self.update_material_preview(world, s);
         // "Place on surface" lives in the Edit tool of the open tools
-        if !self.open || self.replacement_active() || self.tool != Tool::Edit {
+        if !self.open || self.tool != Tool::Edit {
             self.place.stop();
         }
-        if !self.open || self.replacement_active() {
+        if !self.open {
             self.settle_copies(world, s);
             self.sync_hud_zoom(world);
             return;
@@ -3383,13 +3375,6 @@ impl BuildTool {
     ) -> bool {
         if !self.open {
             return false;
-        }
-        if self.replacement.draft.as_ref().is_some_and(|d| d.picking) {
-            self.pick_replacement(world, target);
-            return true;
-        }
-        if self.replacement_active() {
-            return true;
         }
         let now = Instant::now();
         self.point_pick = target.zip(hit).and_then(|(idx, point)| {
@@ -3935,10 +3920,8 @@ impl BuildTool {
                 .sampled
                 .filter(|_| pipette.pipette)
                 .and_then(|id| world.objects.index_of_uuid(&id));
-            for (idx, root) in self.replacement_highlight(world).into_iter().chain(sampled.map(|i| (i, true))) {
-                if !highlights.contours.contains_key(&idx) {
-                    highlights.wire.entry(idx).or_insert(root);
-                }
+            if let Some(idx) = sampled.filter(|i| !highlights.contours.contains_key(i)) {
+                highlights.wire.entry(idx).or_insert(true);
             }
         }
         // About Land's "Show" highlights have an independent lifetime.
@@ -3957,7 +3940,6 @@ impl BuildTool {
     pub fn creation_preview_enabled(&self, s: &BuildSettings, over_ui: bool, mods: Mods) -> bool {
         self.open
             && self.tool == Tool::Create
-            && !self.replacement_active()
             && !self.ui.color_picker.pipette
             && !s.copy_selection
             && !self.shape_capture
@@ -4081,7 +4063,7 @@ impl BuildTool {
     }
 
     pub fn draw_world_guides(&self, ctx: &egui::Context, pal: &crate::theme::Palette, world: &World, s: &BuildSettings, mods: Mods) {
-        if !self.open || self.tool != Tool::Edit || self.cam.hud.is_some() || self.replacement_active() || self.ui.color_picker.pipette {
+        if !self.open || self.tool != Tool::Edit || self.cam.hud.is_some() || self.ui.color_picker.pipette {
             return;
         }
         let p = draw::Painter3d::new(crate::ui::hud::world_painter(ctx), &self.cam, *pal);
@@ -4091,7 +4073,7 @@ impl BuildTool {
 
     /// Manipulators, land brush and selection rectangle over the scene.
     pub fn draw_overlay(&mut self, ctx: &egui::Context, pal: &crate::theme::Palette, world: &World, s: &BuildSettings, mods: Mods) {
-        if !self.open || self.replacement_active() || self.ui.color_picker.pipette {
+        if !self.open || self.ui.color_picker.pipette {
             return;
         }
         let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::unique("build_overlay")));

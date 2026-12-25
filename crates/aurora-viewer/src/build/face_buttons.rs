@@ -268,7 +268,7 @@ impl BuildTool {
     ///   on a selected one the face is added or taken out, and the object
     ///   leaves the selection with its last face (LLToolFace).
     pub fn face_pick_click(&mut self, world: &mut World, s: &BuildSettings, idx: usize, face: u8, click: FaceClick) {
-        if self.replacement_active() || usize::from(face) >= self.num_faces(world, idx) {
+        if usize::from(face) >= self.num_faces(world, idx) {
             return;
         }
         if click == FaceClick::Toggle && self.sel_prims(world).contains(&idx) {

@@ -810,7 +810,7 @@ fn undo_after_link_or_unlink_in_the_demo_does_not_throw_a_prim_away() {
         group_id: Uuid::nil(),
     };
     let settle = |world: &mut World| world.objects.expire_sent_edits(Instant::now() + std::time::Duration::from_secs(3));
-    let region_pos = |world: &World| super::replace::region_transform(world, child).unwrap().0;
+    let region_pos = |world: &World| super::region_transform(world, child).unwrap().0;
     // a move in the region, then Link: the old region position must not
     // come back as an offset from the root
     send(

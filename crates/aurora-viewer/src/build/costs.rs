@@ -240,7 +240,6 @@ impl BuildTool {
             }
             CapPurpose::PhysicsData(ids) => {
                 let Ok(v) = result else { return };
-                let mut received = 0;
                 for id in &ids {
                     let d = &v[id.to_string().as_str()];
                     if !d.has("PhysicsShapeType") || !(0..=2).contains(&d["PhysicsShapeType"].as_i32()) {
@@ -259,14 +258,7 @@ impl BuildTool {
                             params.gravity_multiplier = d["GravityMultiplier"].as_f32();
                             self.physics_materials_known.insert(o.key.local_id);
                         }
-                        received += 1;
                     }
-                }
-                if received == ids.len()
-                    && let Some(job) = self.replacement.job.as_mut()
-                    && job.physics_request == Some(tag)
-                {
-                    job.physics_request = None;
                 }
             }
             CapPurpose::CreateTaskItem(object) => self.on_task_item_created(object, result),

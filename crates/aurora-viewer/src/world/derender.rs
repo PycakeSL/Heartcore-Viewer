@@ -899,7 +899,7 @@ impl super::World {
         for &i in &tree {
             if let Some(o) = self.objects.get(i) {
                 self.scripted_camera.clear(o.full_id);
-                kept.push((o.key, crate::build::replace::demo_update(o)));
+                kept.push((o.key, o.to_update()));
             }
         }
         log::info!("derender {by}: {} objects out of the world", kept.len());
@@ -1345,7 +1345,7 @@ mod tests {
         let hat = crate::demo::wolf_hat();
         let hat_update = {
             let o = world.objects.get(world.objects.index_of_uuid(&hat).expect("hat")).expect("hat");
-            crate::build::replace::demo_update(o)
+            o.to_update()
         };
         assert!(!world.derender(hat, entry(Kind::Object, true)));
         assert!(world.objects.index_of_uuid(&hat).is_none());
@@ -1399,8 +1399,11 @@ mod tests {
         let (mut world, handle) = demo_world();
         let wolf = crate::demo::DEMO_LOUP;
         let hat = crate::demo::wolf_hat();
-        let wolf_update =
-            crate::build::replace::demo_update(world.objects.get(world.objects.index_of_uuid(&wolf).expect("wolf")).expect("wolf"));
+        let wolf_update = world
+            .objects
+            .get(world.objects.index_of_uuid(&wolf).expect("wolf"))
+            .expect("wolf")
+            .to_update();
         // listed (a relog with a permanent entry) while the hat is already here
         world.derender.add(wolf, entry(Kind::Resident, false));
         let key = world

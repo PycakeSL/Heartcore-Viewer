@@ -3236,7 +3236,7 @@ impl App {
                                 local_id: *local_id,
                             })
                             .and_then(|i| self.world.objects.get(i))
-                            .map(crate::build::replace::demo_update)
+                            .map(crate::world::objects::Object::to_update)
                     })
                     .collect();
                 self.world.apply(NetEvent::ObjectUpdates { handle: *handle, objects });
@@ -4564,9 +4564,6 @@ impl App {
             if self.gesture_metadata_result(request, &result) {
                 return;
             }
-            if self.build.replacement_inventory_result(request, &result) {
-                return;
-            }
             if self.create_landmark_ui.edits.remove(&request) {
                 match result {
                     Ok(reply) => {
@@ -4806,8 +4803,8 @@ impl App {
                 if let Ok(items) = result {
                     self.build.on_task_inventory(&self.world, object, serial, items);
                     self.flush_build();
-                } else if let Err(reason) = result {
-                    self.build.replacement_task_inventory_error(object, reason);
+                } else {
+                    self.build.task_inventory_failed(object);
                 }
             }
             NetEvent::CapReply { tag, result } => {
@@ -9206,9 +9203,6 @@ impl App {
 
     /// CTRL + wheel cycles the edit selection before HUD, media or camera zoom.
     fn on_build_scroll(&mut self, delta: f32) -> bool {
-        if self.build.replacement_active() {
-            return true;
-        }
         if !self.ctrl || self.alt || !self.build.open || self.build.tool != crate::build::Tool::Edit || self.camera.mouselook() {
             self.build.reset_selection_wheel();
             return false;
@@ -16762,19 +16756,6 @@ impl App {
                     crate::build::demo::Step::Physics(show, kind) => {
                         self.settings.build.show_physics_shape = show;
                         self.build.set_physics(&self.world, |p| p.shape_type = kind);
-                        self.flush_build();
-                    }
-                    crate::build::demo::Step::ReplaceBegin(contents) => {
-                        self.build.begin_replacement(&self.world, &self.settings.build);
-                        self.build.replacement.options.contents = contents;
-                        self.build.replacement.options.size = contents;
-                    }
-                    crate::build::demo::Step::ReplacePick(idx) => {
-                        self.build.pick_replacement(&self.world, Some(idx));
-                        self.flush_build();
-                    }
-                    crate::build::demo::Step::ReplaceApply => {
-                        self.build.apply_replacement(&self.world);
                         self.flush_build();
                     }
                     crate::build::demo::Step::Wheel(delta) => {
@@ -25194,15 +25175,6 @@ impl ApplicationHandler for App {
             // user's to move)
             if self.capture.is_none() {
                 self.demo_sky_view = None;
-            }
-            if std::env::var_os("AURORA_DEMO_REPLACE_PRIM").is_some() && std::env::var_os("AURORA_DEMO_CAM").is_none() {
-                let focus = Vec3::new(135.5, 125.0, crate::demo::floor_at(135.0, 125.0) + 1.3);
-                self.camera.set_view(
-                    focus + Vec3::new(0.0, -6.0, 4.0),
-                    focus,
-                    &mut self.world.agent,
-                    &self.settings.camera,
-                );
             }
             if std::env::var_os("AURORA_DEMO_FLEXIBLE").is_some() && std::env::var_os("AURORA_DEMO_CAM").is_none() {
                 let edit_focus = std::env::var("AURORA_DEMO_BUILD")

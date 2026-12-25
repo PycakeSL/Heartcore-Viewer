@@ -1104,7 +1104,7 @@ impl Job {
 
     fn rez_point_of(world: &World, object: Uuid) -> Option<Vec3> {
         let idx = world.objects.index_of_uuid(&object)?;
-        let (p, r) = super::replace::region_transform(world, idx)?;
+        let (p, r) = super::region_transform(world, idx)?;
         let o = world.objects.get(idx)?;
         Some(rez_point(p, r, o.scale))
     }

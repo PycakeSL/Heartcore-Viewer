@@ -19,7 +19,6 @@ pub struct DemoSim {
     props: HashMap<Uuid, ObjectProps>,
     contents: HashMap<Uuid, (i16, Vec<TaskItem>)>,
     running: HashMap<(Uuid, Uuid), (bool, aurora_net::scripts::CompileTarget)>,
-    pending_running: HashMap<(Uuid, Uuid), bool>,
     physics: HashMap<Uuid, PhysicsParams>,
     /// The reports of transform edits held for a round trip
     /// (`AURORA_DEMO_BUILD_ECHO`), with when they arrive.
@@ -146,14 +145,10 @@ fn demo_item(object: Uuid, n: u128, name: &str, asset_type: i8, inv_type: i8) ->
         last_owner_id: DEMO_CREATOR,
         base_mask: PERM_ALL,
         owner_mask: PERM_ALL
-            & if object == super::replace::demo::id(super::replace::demo::TARGET) {
-                u32::MAX
-            } else {
-                match n {
-                    2 => !perm::MODIFY,
-                    3 => !perm::COPY,
-                    _ => u32::MAX,
-                }
+            & match n {
+                2 => !perm::MODIFY,
+                3 => !perm::COPY,
+                _ => u32::MAX,
             },
         next_owner_mask: perm::MOVE | perm::TRANSFER,
         asset_id: Uuid::from_u128(n),
@@ -178,10 +173,6 @@ pub fn caps() -> Vec<(String, String)> {
         super::contents::CREATE_TASK_ITEM_CAP.to_owned(),
         "demo://create-task-item".to_owned(),
     )]
-}
-
-fn script_copy_demo() -> bool {
-    std::env::var("AURORA_DEMO_REPLACE_PRIM").is_ok_and(|mode| mode == "script")
 }
 
 impl DemoSim {
@@ -301,23 +292,7 @@ impl DemoSim {
             self.stored_group.extend(groups);
             self.contents.insert(id, (1, items));
         }
-        if id == super::replace::demo::id(super::replace::demo::SOURCE) {
-            return self.contents.entry(id).or_insert((1, Vec::new()));
-        }
         self.contents.entry(id).or_insert_with(|| {
-            if script_copy_demo()
-                && (super::replace::demo::id(super::replace::demo::ROOT)..=super::replace::demo::id(super::replace::demo::ROOT + 14))
-                    .contains(&id)
-            {
-                return (
-                    1,
-                    if id == super::replace::demo::id(super::replace::demo::TARGET) {
-                        vec![demo_item(id, 1, aurora_i18n::tr!("build-demo-sim-door-script"), 10, 10)]
-                    } else {
-                        Vec::new()
-                    },
-                );
-            }
             // A large listing for the Contents list's profiling scenario.
             if let Some(n) = contents_many() {
                 return (1, demo_contents_many(id, n));
@@ -514,7 +489,7 @@ impl DemoSim {
                             .get(&root.full_id)
                             .and_then(|h| h.placed)
                             .unwrap_or((root.position, root.rotation, root.scale));
-                    let mut copy = super::replace::demo_update(root);
+                    let mut copy = root.to_update();
                     copy.local_id = crate::demo::next_rez_local_id();
                     copy.full_id = Uuid::new_v4();
                     copy.position = position + *offset;
@@ -535,7 +510,7 @@ impl DemoSim {
                         let Some(o) = world.objects.get(child).filter(|o| !o.is_avatar()) else {
                             continue;
                         };
-                        let mut part = super::replace::demo_update(o);
+                        let mut part = o.to_update();
                         part.local_id = crate::demo::next_rez_local_id();
                         part.full_id = Uuid::new_v4();
                         part.parent_id = parent;
@@ -576,7 +551,7 @@ impl DemoSim {
                         history.redo.clear();
                     }
                     history.last = Some(now);
-                    let mut o = super::replace::demo_update(o);
+                    let mut o = o.to_update();
                     if let Some(p) = update.position {
                         o.position = p;
                     }
@@ -617,7 +592,7 @@ impl DemoSim {
                     to.push(history.placed.unwrap_or((o.position, o.rotation, o.scale)));
                     history.placed = Some((position, rotation, scale));
                     history.last = None;
-                    let mut o = super::replace::demo_update(o);
+                    let mut o = o.to_update();
                     (o.position, o.rotation, o.scale) = (position, rotation, scale);
                     objects.push(o);
                 }
@@ -630,10 +605,10 @@ impl DemoSim {
                     self.history.remove(&id);
                     let Some(idx) = world.objects.index_of_uuid(&id) else { continue };
                     let Some(o) = world.objects.get(idx) else { continue };
-                    let Some((p, r)) = super::replace::region_transform(world, idx) else {
+                    let Some((p, r)) = super::region_transform(world, idx) else {
                         continue;
                     };
-                    let mut o = super::replace::demo_update(o);
+                    let mut o = o.to_update();
                     o.parent_id = 0;
                     o.position = p;
                     o.rotation = r;
@@ -647,7 +622,7 @@ impl DemoSim {
                     return Vec::new();
                 };
                 let Some(ro) = world.objects.get(root) else { return Vec::new() };
-                let Some((p, r)) = super::replace::region_transform(world, root) else {
+                let Some((p, r)) = super::region_transform(world, root) else {
                     return Vec::new();
                 };
                 let mut objects = Vec::new();
@@ -657,7 +632,7 @@ impl DemoSim {
                     self.history.remove(id);
                     let Some(idx) = world.objects.index_of_uuid(id) else { continue };
                     let Some(o) = world.objects.get(idx) else { continue };
-                    let Some((op, or)) = super::replace::region_transform(world, idx) else {
+                    let Some((op, or)) = super::region_transform(world, idx) else {
                         continue;
                     };
                     if idx == root {
@@ -666,7 +641,7 @@ impl DemoSim {
                         // where a drag has moved it since)
                         self.history.entry(*id).or_default().placed = Some((op, or, o.scale));
                     }
-                    let mut o = super::replace::demo_update(o);
+                    let mut o = o.to_update();
                     o.parent_id = if idx == root { 0 } else { ro.key.local_id };
                     o.position = if idx == root { op } else { r.inverse() * (op - p) };
                     o.rotation = if idx == root { or } else { r.inverse() * or };
@@ -993,28 +968,18 @@ impl DemoSim {
                 running,
                 ..
             } => {
-                if script_copy_demo() {
-                    self.pending_running.insert((*object_id, *item_id), *running);
-                } else {
-                    self.running
-                        .entry((*object_id, *item_id))
-                        .or_insert((true, aurora_net::scripts::CompileTarget::Mono))
-                        .0 = *running;
-                }
+                self.running
+                    .entry((*object_id, *item_id))
+                    .or_insert((true, aurora_net::scripts::CompileTarget::Mono))
+                    .0 = *running;
                 Vec::new()
             }
             BuildCmd::GetScriptRunning { object_id, item_id, .. } => {
-                let initial = *object_id != super::replace::demo::id(super::replace::demo::ROOT + 6);
                 let (running, compile) = self
                     .running
                     .get(&(*object_id, *item_id))
                     .copied()
-                    .unwrap_or((initial, aurora_net::scripts::CompileTarget::Mono));
-                // First reply observes the previous state; the next query
-                // confirms the asynchronous script-engine operation.
-                if let Some(next) = self.pending_running.remove(&(*object_id, *item_id)) {
-                    self.running.insert((*object_id, *item_id), (next, compile));
-                }
+                    .unwrap_or((true, aurora_net::scripts::CompileTarget::Mono));
                 vec![NetEvent::ScriptRunning {
                     object_id: *object_id,
                     item_id: *item_id,

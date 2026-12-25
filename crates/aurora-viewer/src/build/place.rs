@@ -236,7 +236,7 @@ pub fn creation_hit(world: &World, scene: &Scene, s: &BuildSettings, ray: (Vec3,
         if o.pcode != aurora_prim::params::LL_PCODE_VOLUME {
             return None;
         }
-        let (position, rotation) = crate::build::replace::region_transform(world, i)?;
+        let (position, rotation) = crate::build::region_transform(world, i)?;
         let off = world.region_offset(o.key.region)?;
         Some(CreationPrim {
             center: position + off,

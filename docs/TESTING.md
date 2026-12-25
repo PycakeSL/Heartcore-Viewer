@@ -1921,7 +1921,6 @@ when unfocused") is ignored during a screenshot.
 | `AURORA_DEMO_RENDER_TYPES=<kinds>` | Advanced › Rendering types: those kinds hidden from the start |
 | `AURORA_DEMO_UI_FEATURE=off\|cycle` | Advanced › Rendering features › UI (Ctrl+Alt+F1): the whole interface off at frame 600 (`cycle`: back at 900) |
 | `AURORA_DEMO_RELEASE_KEYS=1` | A vehicle script takes the movement keys: Advanced › Release keys enabled |
-| `AURORA_DEMO_REPLACE_PRIM=1\|script` | Replacement board, script-only case |
 | `AURORA_DEMO_DEEP_PERMS=1\|run\|run-replace\|run-refuse` | Content permissions with objects inside objects: a chest of nested boxes |
 | `AURORA_DEMO_BUILD_FRAME=<n>` | Start frame of the build script |
 | `AURORA_DEMO_BUILD_FOCUS=off\|on` | Focus and camera following while editing |
@@ -3629,67 +3628,7 @@ first rez and nothing changes. What a real simulator does on a save back
 (adds a new item or replaces the original), its refusal alerts and the land
 impact of the copies can only be checked on the grid.
 
-#### Replace a prim
-
-To check the switch to "Edit linked parts", combine
-`AURORA_DEMO_REPLACE_PRIM=1` and
-`AURORA_DEMO_BUILD=linked-click,object:99688`: whole object selected, linked
-editing turned on at frame 625, then click on part #9 at frame 635 (start
-600 by default). Capture at 630 then at 650: 15 selected parts become a
-single one, with "Link number: 9" and the replacement button.
-`linked-click-ready,object:99688` stops on the whole object so that the
-human can tick the option then click on the part themselves.
-
-`AURORA_DEMO_REPLACE_PRIM=1` adds a set of 15 prims (root `99680`, card
-stack at link 9: `99688`) and an independent replacement prim (`99700`). The
-replacement prim has a different rotation and different dimensions; its
-contents are empty. A script of the board starts stopped to check that it
-stays stopped. The updates of the prims do not fill in `OwnerID`, as for a
-prim without sound or particles on the grid: the permission flags and the
-`ObjectProperties` replies confirm that they belong to the resident.
-Choosing the replacement prim and the operation must work in this case.
-
-`AURORA_DEMO_REPLACE_PRIM=script` keeps a single script in the card stack,
-with the other contents empty. The simulated engine confirms the state
-changes of the scripts only after a first reply carrying the old state. With
-`AURORA_DEMO_BUILD=replace-copy,object:99688`, check the copy of the script,
-the preservation of the original and the return to their active state,
-without a hang. Capture the result at frame 900 to let the confirmations
-arrive. The progress distinguishes reading the states, copying to the
-inventory and inserting into the replacement prim; the errors reading the
-contents are reported directly, with the step concerned.
-
-Combine with `AURORA_DEMO_BUILD`:
-
-- `replace-button,object:99688`: one linked part selected, button in the build window;
-- `replace-edit,object:99688`: replacement prim chosen, five independent options, no mutation;
-- `replace-run,object:99688`: replacement with the default values;
-- `replace-copy,object:99688`: copy of the contents and of the size, then replacement;
-- `replace-run,object:99680`: replacement of the root and check of the positions of the children.
-
-The build scripts start at frame `AURORA_DEMO_BUILD_FRAME` (600 by default).
-The replacement prim is chosen at +35 frames, the confirmation happens at
-+55 for the scenarios that run the operation. The simulator sends back the
-parenting changes, the contents and the states of the scripts through the
-same events as the network. On the grid, also check the numbers with LSL,
-the copy rights and the confirmations on a slow connection. The protocol
-returns the parent of the prims, without a link number: after confirmation
-of the parenting, Aurora keeps the order sent in ObjectLink, regardless of
-the order in which the packets arrive. The 256 prims are attached in
-confirmed groups, from the end of the list towards its start.
-
-The button appears under the selection information of the compact inspector.
-The panel uses its frame, its headings and its margins; the confirmation
-actions stay outside the scrolling area.
-
-The replacement places the old prim at the initial position of the
-replacement prim, keeping its rotation and its size. With "Copy position"
-enabled, the two prims therefore swap their positions. The objects must be
-rezzed in the world, modifiable, belong to the resident, with no physics,
-temporary status or seated avatar. Maximum: 256 prims and 1024 items
-copied / scripts observed. Name conflicts and non-copyable contents stop the
-operation before any unlinking. Copying a script does not keep its runtime
-memory; replacing the root does not automatically copy the Linkset Data.
+#### Scene menus
 
 Scene menus: `avatar-menu` and `attachment-menu` open the menus of another
 resident and of what they wear at frame 740. They simulate nearby voice

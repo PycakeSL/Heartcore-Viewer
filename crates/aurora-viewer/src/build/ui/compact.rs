@@ -14,7 +14,7 @@
 //! Compact Aurora build workspace. Five sections reorganize the
 //! LLFloaterTools / LLPanelObject controls without changing their commands.
 
-use super::{Env, common, contents, detach, features, general, layout, object, replace, texture, tools};
+use super::{Env, common, contents, detach, features, general, layout, object, texture, tools};
 use crate::build::{BuildSettings, BuildTool, EditMode, Mods, Tool};
 use crate::theme::Palette;
 use crate::ui::icons;
@@ -638,10 +638,6 @@ pub fn body(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut Wo
     if !s.expanded {
         return;
     }
-    if tool.replacement.draft.is_some() || tool.replacement.job.is_some() {
-        replace::panel(ui, p, tool, world);
-        return;
-    }
     let size = ui.available_size().max(egui::vec2(1.0, 1.0));
     let rect = ui.allocate_exact_size(size, egui::Sense::hover()).0;
     let shared = true;
@@ -871,7 +867,6 @@ pub(super) fn section_tab(
         4 => contents::show(ui, p, tool, world),
         5 => {
             ui.scope(|ui| object::show_flags(ui, p, tool, world));
-            replace::entry(ui, p, tool, world, s);
             crate::ui::widgets::divider(ui, p);
             object::show_shape(ui, p, tool, world, env);
         }

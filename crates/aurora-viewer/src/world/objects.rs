@@ -407,6 +407,42 @@ impl Object {
         self.click_action = action;
     }
 
+    /// The full update that describes the object as it is: to put back one
+    /// taken out of the world, or for the demo simulator to send with a
+    /// change, by the same path as network traffic.
+    pub fn to_update(&self) -> ObjectUpdate {
+        ObjectUpdate {
+            local_id: self.key.local_id,
+            full_id: self.full_id,
+            parent_id: self.parent_id,
+            pcode: self.pcode,
+            state: self.state,
+            crc: 0,
+            material: self.prim_material,
+            click_action: self.click_action,
+            scale: self.scale,
+            position: self.position,
+            rotation: self.rotation,
+            velocity: self.velocity,
+            acceleration: self.acceleration,
+            angular_velocity: self.angular_velocity,
+            update_flags: self.update_flags,
+            owner_id: self.owner_id,
+            volume: self.volume,
+            texture_entry: self.te.clone(),
+            extra: self.extra.clone(),
+            name_values: self.name_values.clone(),
+            text: self.text.clone(),
+            text_color: self.text_color,
+            media_url: self.media_url.clone(),
+            tree_species: self.tree_species,
+            texture_anim: self.tex_anim,
+            foot_plane: None,
+            particles: Default::default(),
+            sound: self.sound,
+        }
+    }
+
     pub fn apply_full(&mut self, mut u: ObjectUpdate) {
         // Like LLViewerObject::processUpdateMessage
         // (indra/newview/llviewerobject.cpp), retain an existing flexi

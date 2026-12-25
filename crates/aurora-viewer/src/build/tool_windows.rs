@@ -89,7 +89,7 @@ impl BuildTool {
             self.shape_capture = false;
         }
         if !self.main_open && self.tool_windows.is_empty() {
-            self.close_all(world, s);
+            self.close(world, s);
         } else if self.tool == tool {
             self.set_tool(self.fallback_tool());
         }
@@ -114,7 +114,7 @@ impl BuildTool {
         let create_goes = s.create_closes_with_main && self.tool_window_open(Tool::Create);
         let left = self.tool_windows.iter().any(|t| !(create_goes && *t == Tool::Create));
         if self.ui.legacy() || !left {
-            self.close_all(world, s);
+            self.close(world, s);
             return;
         }
         self.main_open = false;
@@ -127,15 +127,6 @@ impl BuildTool {
             if next != Tool::Edit {
                 self.set_tool(next);
             }
-        }
-    }
-
-    /// The whole build tools closed; a close the replacement holds keeps
-    /// the main window, where its notice shows.
-    fn close_all(&mut self, world: &mut World, s: &mut BuildSettings) {
-        self.close(world, s);
-        if self.open {
-            self.main_open = true;
         }
     }
 

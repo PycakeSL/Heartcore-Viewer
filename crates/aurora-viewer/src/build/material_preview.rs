@@ -117,8 +117,7 @@ impl BuildTool {
         let active = self.open
             && (self.tool == Tool::Edit || (settings.legacy_window && self.tool != Tool::Land))
             && settings.expanded
-            && self.section_visible(3)
-            && !self.replacement_active();
+            && self.section_visible(3);
         if !active {
             self.material_preview_faces.clear();
             self.material_preview_mode = None;

@@ -173,7 +173,7 @@ fn bulk_skips_revoked_failed_or_timed_out_sources_without_updating_cached_items(
                 let idx = world.objects.index_of_uuid(&object).unwrap();
                 world.objects.get_mut(idx).unwrap().update_flags &= !crate::ui::context::flags::OBJECT_MODIFY;
             }
-            1 => tool.replacement_task_inventory_error(object, "Offline test error".into()),
+            1 => tool.task_inventory_failed(object),
             _ => {}
         }
         let now = Instant::now() + if failure == 2 { Duration::from_secs(31) } else { Duration::ZERO };

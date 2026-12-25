@@ -368,7 +368,7 @@ mod tests {
             .iter()
             .find(|(_, o)| o.full_id == crate::demo::DEMO_LOUP)
             .expect("wolf");
-        let update = crate::build::replace::demo_update(o);
+        let update = o.to_update();
         assert!(!world.hides_non_friend(&update));
     }
 }

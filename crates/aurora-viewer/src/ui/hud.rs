@@ -247,15 +247,6 @@ pub fn hover_text(world: &World, object: uuid::Uuid, hud: bool, raw: &str) -> St
     })
 }
 
-/// The first line of the floating text object `id` shows (`hover_text`),
-/// for a panel that names an object by it; None when it shows none.
-pub fn hover_text_title(world: &World, id: uuid::Uuid) -> Option<String> {
-    let index = world.objects.index_of_uuid(&id)?;
-    let o = world.objects.get(index)?;
-    let text = hover_text(world, o.full_id, world.hud_root(index).is_some(), &o.text);
-    Some(text.lines().next().unwrap_or("").to_owned()).filter(|line| !line.is_empty())
-}
-
 /// llSetText on our HUD attachments, without world-distance fading. Painted
 /// after the world's labels and before the bars: over the HUD attachments,
 /// under the interface.
