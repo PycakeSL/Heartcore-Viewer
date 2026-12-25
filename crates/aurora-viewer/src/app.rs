@@ -888,6 +888,10 @@ pub struct App {
     group_chat_confirm: Option<ui::chat::moderation::Confirm>,
     /// An `unmute` or `unblock` link, asked first (app/app_links.rs).
     unblock_link_ask: Option<app_links::UnblockAsk>,
+    /// A web page's line on a channel, asked first, and until when such lines
+    /// are dropped after a no (app/app_links.rs).
+    page_chat_ask: Option<app_links::PageChatAsk>,
+    page_chat_quiet: Option<Instant>,
     /// The object menus' questions and script queue (app/object_menu.rs).
     object_menu: object_menu::ObjectMenu,
     /// Teleport asked by a place link, waiting for a yes (TeleportViaSLAPP),
@@ -2325,6 +2329,8 @@ impl App {
             god_kick_ask: None,
             group_chat_confirm: None,
             unblock_link_ask: None,
+            page_chat_ask: None,
+            page_chat_quiet: None,
             object_menu: Default::default(),
             place_confirm: None,
             url_confirm: None,
@@ -3952,6 +3958,8 @@ impl App {
         self.god_kick_ask = None;
         self.group_chat_confirm = None;
         self.unblock_link_ask = None;
+        self.page_chat_ask = None;
+        self.page_chat_quiet = None;
         self.object_menu = Default::default();
         self.place_confirm = None;
         self.places_ui.forget_question();
@@ -12263,8 +12271,17 @@ impl App {
                     language: aurora_i18n::grid_language(),
                 };
                 self.media.update(&mut self.world, &mut self.scene, &mut gfx.renderer, &frame);
-                for url in std::mem::take(&mut self.media.links) {
-                    self.on_ctx_action(crate::ui::web_view::clicked_link_action(&url));
+                for link in std::mem::take(&mut self.media.links) {
+                    use ui::context::CtxAction;
+                    let act = match ui::web_view::page_action(&link.url, &link.page) {
+                        // the page of the resident's own object: a HUD's
+                        // buttons talk to its scripts on a channel this way
+                        CtxAction::PageChat { channel, text } if link.object.is_some_and(|id| self.world.owns_object(&id)) => {
+                            CtxAction::AppLink(crate::slapp::AppLink::Chat { channel, text })
+                        }
+                        act => act,
+                    };
+                    self.on_ctx_action(act);
                 }
                 self.options_ui.media_plugins = self
                     .media
@@ -16383,7 +16400,13 @@ impl App {
 
     /// Local chat from the chat bar or the conversations window: a line sent
     /// on its channel.
-    fn send_local_chat(&mut self, mut c: ui::chat::OutgoingChat) {
+    fn send_local_chat(&mut self, c: ui::chat::OutgoingChat) {
+        self.send_chat_line(c, true);
+    }
+
+    /// `send_local_chat`; without `shortcodes`, a line the user agreed to is
+    /// said as they read it.
+    fn send_chat_line(&mut self, mut c: ui::chat::OutgoingChat, shortcodes: bool) {
         if c.channel == 0 {
             // the OOC close and the MU* pose first, then the gesture
             // (FSNearbyChat::sendChat), the "/whisper" or "/shout" trigger,
@@ -16413,7 +16436,11 @@ impl App {
             self.send(NetCommand::AgentAnimation { anim, start: true });
         }
         // :shortcode: emoji
-        let message = ui::emoji::expand_shortcodes(&c.message);
+        let message = if shortcodes {
+            ui::emoji::expand_shortcodes(&c.message)
+        } else {
+            c.message
+        };
         self.chat_ui.recent_emojis.note(&message);
         self.send(NetCommand::Chat {
             message,
@@ -20661,6 +20688,7 @@ impl App {
                 }
                 self.group_chat_moderation_ui(&ctx, &p);
                 self.unblock_link_question(&ctx, &p);
+                self.page_chat_question(&ctx, &p);
                 if let Some((ids, text)) = self.delete_confirm.clone()
                     && let Some(yes) = ui::context::delete_confirm(&ctx, &p, &text)
                 {
@@ -20699,7 +20727,15 @@ impl App {
                     self.tp_failure_popup = None;
                 }
                 if let Some(ask) = self.url_confirm.as_mut()
-                    && let Some(yes) = ui::context::external_link_confirm(&ctx, &p, &ask.url, &mut ask.dont_warn, ask.danger, ask.launch)
+                    && let Some(yes) = ui::context::external_link_confirm(
+                        &ctx,
+                        &p,
+                        &ask.url,
+                        &mut ask.dont_warn,
+                        ask.danger,
+                        ask.launch,
+                        ask.says.as_deref(),
+                    )
                     && let Some(ask) = self.url_confirm.take()
                 {
                     let context_menu::UrlConfirm {
