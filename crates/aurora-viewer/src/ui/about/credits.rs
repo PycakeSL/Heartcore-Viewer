@@ -124,7 +124,6 @@ pub const AUTHORS: &[&str] = &[
     "McCabe Maxsted",
     "Michal Drobot",
     "minerjr",
-    "Mister Acacia",
     "MJP",
     "Modular Systems",
     "Morten S. Mikkelsen",
@@ -379,7 +378,7 @@ mod tests {
         assert!(sorted.windows(2).all(|w| w[0].to_lowercase() <= w[1].to_lowercase()));
         // a name in lower case is not put after every capital
         let at = |name: &str| sorted.iter().position(|n| *n == name).expect("listed");
-        assert!(at("Michal Drobot") < at("minerjr") && at("minerjr") < at("Mister Acacia"));
+        assert!(at("Michal Drobot") < at("minerjr") && at("minerjr") < at("MJP"));
     }
 
     /// Every name of the team and of the authors is shown once, and no list

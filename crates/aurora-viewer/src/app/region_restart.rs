@@ -735,6 +735,7 @@ mod tests {
         ));
         let mut world = crate::world::World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         world.agent_id = Uuid::from_u128(1);
+        world.rlva.configure(true);
         world.rlva_console_input("@sendchannel=n");
         // the chat path RLVa filters would have dropped it
         assert!(world.rlva.outgoing_chat("region_restart_in:60", -42, ChatType::Whisper).is_empty());
