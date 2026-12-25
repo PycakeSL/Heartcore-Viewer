@@ -1294,7 +1294,6 @@ pub(crate) mod tests {
             region_console: false,
             god_level: 0,
             admin_objects: false,
-            motd: false,
             islands: IslandsLook {
                 stretch,
                 rights_text: false,

@@ -100,9 +100,6 @@ pub enum BarAction {
     ReportAbuse,
     /// Help › Server release notes (LLFloaterAbout's release notes link).
     ServerReleaseNotes,
-    /// Contents › Message of the day: the login message again in the
-    /// nearby chat (Advanced.ToggleHUDInfo "motd").
-    MessageOfTheDay,
     /// Same import chooser toggle as the configurable Import shortcut.
     Import,
     ImportType(crate::imports::Choice),
@@ -394,8 +391,6 @@ pub struct StatusInfo<'a> {
     pub god_level: u8,
     /// Objects are selected: Admin › Object's entries act on them.
     pub admin_objects: bool,
-    /// The grid sent a message at login (Contents › Message of the day).
-    pub motd: bool,
     pub islands: IslandsLook,
     /// Our name and profile picture (the account island).
     pub own_name: &'a str,
@@ -1636,7 +1631,7 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
         build_menu(ui, p, action, st.edit_particles, st.save_to_contents, st.build_options);
     });
     menu::command(ui, p, "common-contents").submenu("briefcase-filled", aurora_i18n::tr!("common-contents"), true, |ui| {
-        contents_menu(ui, p, panels, action, st.marketplace, st.motd);
+        contents_menu(ui, p, panels, action, st.marketplace);
     });
     if advanced {
         menu::command(ui, p, "common-advanced").submenu("adjustments-filled", aurora_i18n::tr!("common-advanced"), true, |ui| {
@@ -2062,9 +2057,7 @@ const SCRIPT_LIBRARY: &str = "https://wiki.secondlife.com/wiki/LSL_Library";
 /// The pages go through the links' usual path (`CtxAction::OpenUrl`): the
 /// Legacy Viewer's WebLaunchExternalTarget question is Aurora's link check,
 /// which lets the well-known sites through and asks for the others.
-/// Message of the day is greyed out when the grid sent none, instead of
-/// writing an empty line.
-fn contents_menu(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, action: &mut BarAction, marketplace: bool, motd: bool) {
+fn contents_menu(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, action: &mut BarAction, marketplace: bool) {
     use super::context::{CtxAction, request};
     menu::identified(ui, "common-inventory", |ui| {
         flip_window(
@@ -2088,10 +2081,6 @@ fn contents_menu(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, action: &m
         request(ui.ctx(), CtxAction::OpenUrl(SCRIPT_LIBRARY.into()));
     }
     window_entry(ui, p, panels, action, "webbrowser");
-    menu::separator(ui, p);
-    if menu::command(ui, p, "ui-bars-message-of-the-day").item_if("message-filled", aurora_i18n::tr!("ui-bars-message-of-the-day"), motd) {
-        *action = BarAction::MessageOfTheDay;
-    }
 }
 
 /// Refresh live labels, availability and check marks without any input.

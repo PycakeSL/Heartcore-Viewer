@@ -202,7 +202,6 @@ fn status() -> StatusInfo<'static> {
         region_console: false,
         god_level: 0,
         admin_objects: false,
-        motd: false,
         islands: IslandsLook {
             stretch: true,
             rights_text: false,

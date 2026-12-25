@@ -4993,10 +4993,6 @@ impl App {
                 self.loading_frac = 0.0;
                 self.loading_target = 0.0;
                 self.loading_stage = aurora_i18n::tr!("common-connecting-to-region").into();
-                l.message.trim().clone_into(&mut self.world.motd);
-                if !self.world.motd.is_empty() {
-                    self.world.system_message(self.world.motd.clone());
-                }
                 self.world.system_message(aurora_i18n::tr!(
                     "app-welcome-2",
                     value0 = l.first_name.to_string(),
@@ -16729,8 +16725,6 @@ impl App {
                 }
             }
             BarAction::ServerReleaseNotes => self.send(NetCommand::ServerReleaseNotes),
-            // FSCommon::report_to_nearby_chat(gAgent.mMOTD)
-            BarAction::MessageOfTheDay => self.world.system_message(self.world.motd.clone()),
             BarAction::Import => {
                 self.imports.toggle_import(&self.egui_ctx, self.settings.imports.use_import_bar);
                 self.egui_ctx.request_repaint();
@@ -19197,7 +19191,6 @@ impl App {
                     region_console: self.world.main_has_cap("SimConsoleAsync"),
                     god_level: self.world.god_level,
                     admin_objects: !self.build.selection.is_empty(),
-                    motd: !self.world.motd.is_empty(),
                     marketplace: self.marketplace_home().is_some()
                         || (self.demo && crate::world::marketplace::demo::Mode::from_env().is_some()),
                     avatar_welcome: avatar_welcome_page.is_some(),

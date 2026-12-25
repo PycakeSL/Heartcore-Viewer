@@ -219,6 +219,7 @@ const RETIRED: &[&str] = &[
     "menu:common-build/blender-live-title",
     "menu:common-build/ik-edit-title",
     "menu:common-build/poser-title",
+    "menu:common-contents/ui-bars-message-of-the-day",
     "menu:common-help/bug-title",
     "menu:common-help/ui-bars-wiki",
     "menu:common-help/update-check",

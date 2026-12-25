@@ -58,6 +58,7 @@ drops its changes to them.
 | Photo filters, world filters and LUTs | |
 | Photo reel | the photos are in their folder, and the window lists the latest |
 | "Look at camera", "Turn to camera" and the photo's isolation | |
+| Message of the day | the grid's line in the chat after the login, and the Contents entry that repeated it |
 | GIF picker | link previews stay |
 | 3D sound for headphones and reverb | world sounds are panned between the ears, as in Firestorm; the Doppler shift, and sounds muffled behind walls (off by default), stay |
 | Other grids (OpenSim, Hypergrid, the grid manager) | Second Life and its beta grid, Aditi, stay; with the avatar baking, region settings, currencies and suitcase only the other grids have. An account saved for one of them is kept in the file, not shown |

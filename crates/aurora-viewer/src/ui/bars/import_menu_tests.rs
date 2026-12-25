@@ -57,7 +57,7 @@ fn import_menu_is_in_build_and_lists_the_imports_in_its_submenu() {
                         build_menu(ui, &p, &mut action, false, false, Default::default())
                     });
                     ui.menu_button(aurora_i18n::tr!("common-contents"), |ui| {
-                        contents_menu(ui, &p, &mut panels, &mut action, true, false)
+                        contents_menu(ui, &p, &mut panels, &mut action, true)
                     });
                 });
             },
@@ -124,13 +124,12 @@ fn import_menu_is_in_build_and_lists_the_imports_in_its_submenu() {
 }
 
 /// The Legacy Viewer's Content entries (#1116, #1117, #1121): L$ market data
-/// only on a grid with a Marketplace (GridCheck "secondlife"), the pages
-/// opened through the links' usual path, and Message of the day writing the
-/// login message again, greyed out when the grid sent none.
+/// only on a grid with a Marketplace (GridCheck "secondlife"), and the pages
+/// opened through the links' usual path.
 #[test]
-fn contents_menu_opens_the_legacy_content_pages_and_the_message_of_the_day() {
+fn contents_menu_opens_the_legacy_content_pages() {
     use crate::ui::context::{CtxAction, take_requests};
-    for (marketplace, motd) in [(true, true), (false, false)] {
+    for marketplace in [true, false] {
         let ctx = egui::Context::default();
         let theme = crate::theme::Theme::default();
         theme.apply(&ctx, 1.0);
@@ -150,7 +149,7 @@ fn contents_menu_opens_the_legacy_content_pages_and_the_message_of_the_day() {
                 |ui| {
                     egui::MenuBar::new().ui(ui, |ui| {
                         ui.menu_button(aurora_i18n::tr!("common-contents"), |ui| {
-                            contents_menu(ui, &p, &mut panels, &mut action, marketplace, motd)
+                            contents_menu(ui, &p, &mut panels, &mut action, marketplace)
                         });
                     });
                 },
@@ -189,8 +188,6 @@ fn contents_menu_opens_the_legacy_content_pages_and_the_message_of_the_day() {
             let (_, asked) = click(aurora_i18n::tr!("ui-bars-market-data"));
             assert!(matches!(&asked[..], [CtxAction::OpenUrl(url)] if url == LINDEX_MARKET));
         }
-        let (action, _) = click(aurora_i18n::tr!("ui-bars-message-of-the-day"));
-        assert_eq!(matches!(action, BarAction::MessageOfTheDay), motd);
     }
 }
 
