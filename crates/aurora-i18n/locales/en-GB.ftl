@@ -10,16 +10,6 @@
 
 language-name = English (UK)
 
-joystick-enable-gamepad-hint = Use a recognised controller for avatar movement and camera control.
-
-joystick-center-hint = Centre the controls and release all buttons after changing settings, switching modes or returning to this window.
-
-joystick-zoom = Zoom (analogue axis)
-
-joystick-zoom-hold-hint = Assign a button or trigger, then hold it while moving the zoom axis. Other camera actions on that axis pause; centre it after release to resume them. In relative mode, release keeps the zoom and a quick double-press resets it to the reference field of view.
-
-joystick-axis-hint = Click to assign, then move an axis. The dominant movement is selected; release and try again if the gesture stays diagonal. None disables it; Esc cancels. Invert reverses direction for both Avatar and Camera. Each keeps its own gain (0 disables it) and dead zone around the centre (0 to 1).
-
 toolbar-align-center = Centre aligned
 
 toolbar-align-middle = Centre aligned

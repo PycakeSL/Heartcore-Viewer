@@ -67,7 +67,7 @@ pub use settings::{
     CameraFollowJoint, CameraPreset, CameraSettings, CameraShot, DEFAULT_FOV, FOV_RANGE, SMOOTHING_RANGE, SavedViews, zoom_lens,
 };
 
-/// Reference for a rolled view, shared with flycam handoff and AgentUpdate.
+/// Reference for a rolled view, shared with AgentUpdate.
 /// At a vertical pole the world Z axis cannot define an up direction.
 pub(crate) fn view_reference_up(direction: Vec3) -> Vec3 {
     if direction.cross(Vec3::Z).length_squared() < 1e-6 {
@@ -434,9 +434,6 @@ pub struct Camera {
     pub target: Vec3,
     pub fov_y: f32,
     pub near: f32,
-    seat_camera_heading: Option<f32>,
-    avatar_pan_offset: Vec3,
-    gamepad_pan_active: bool,
     /// Camera heading relative to the avatar (see the module note).
     pub orbit_yaw: f32,
     /// Pitch of the agent frame in third person (LLAgent::pitch), radians,
@@ -446,7 +443,6 @@ pub struct Camera {
     /// mFocusTargetGlobal.
     focus_target: Vec3,
     focus_object: Option<Uuid>,
-    gamepad_follow_avatar: bool,
     focus_geom: Option<FocusObject>,
     focus_object_offset: Vec3,
     /// The focus left the avatar by unlocking the avatar shot in place (a
@@ -479,7 +475,6 @@ pub struct Camera {
     drag_zoom: Option<DragZoom>,
     /// The right button held in mouselook (`mouselook_zoom.rs`).
     ml_zoom: mouselook_zoom::MouselookZoom,
-    gamepad_ml_zoom: mouselook_zoom::GamepadZoom,
     /// mCameraVirtualPositionAgent: camera target before the FOV push-out.
     virtual_position: Vec3,
     anim: Option<Animation>,
@@ -507,9 +502,6 @@ pub struct Camera {
     /// The photo window's free camera: while set, the view is its own and
     /// the rest of the camera waits behind the avatar (`free.rs`).
     free: Option<FreeCamera>,
-    pub flycam: Option<crate::joystick::flycam::Flycam>,
-    /// Lens retained when flycam stops, until a reset or avatar movement.
-    flycam_lens: Option<(f32, f32)>,
     /// A passing pan of the view only (the region restart's shake,
     /// `world::region_restart::view_shake`): the eye and what it looks at
     /// move together, the camera itself does not.
@@ -554,16 +546,12 @@ impl Default for Camera {
             target: Vec3::new(128.0, 128.0, 28.0),
             fov_y: DEFAULT_FOV,
             near: 0.1,
-            seat_camera_heading: None,
-            avatar_pan_offset: Vec3::ZERO,
-            gamepad_pan_active: false,
             orbit_yaw: 0.0,
             pitch: 0.0,
             focus_on_avatar: true,
             focus_target: Vec3::ZERO,
             focus_object: None,
             joint_follow_unlocked: false,
-            gamepad_follow_avatar: false,
             focus_geom: None,
             focus_object_offset: Vec3::ZERO,
             // CameraOffsetBuild
@@ -585,7 +573,6 @@ impl Default for Camera {
             current_fov_zoom: 0.0,
             drag_zoom: None,
             ml_zoom: Default::default(),
-            gamepad_ml_zoom: Default::default(),
             virtual_position: Vec3::ZERO,
             anim: None,
             smoothing_last_global: DVec3::ZERO,
@@ -613,8 +600,6 @@ impl Default for Camera {
             dt: 0.0,
             initialized: false,
             free: None,
-            flycam: None,
-            flycam_lens: None,
             shake: Vec3::ZERO,
             roll: 0.0,
             rlva_at_min: false,
@@ -644,12 +629,12 @@ impl Camera {
     }
 
     /// The camera has left our avatar: locked on something else (alt-camera
-    /// on land, on an object, on another resident), flying free, or the
-    /// photo window's free camera. Locked on our own avatar, the view that
+    /// on land, on an object, on another resident), or the photo window's
+    /// free camera. Locked on our own avatar, the view that
     /// turns around us, it has not: the mini-map then stays on the avatar.
     pub fn away_from_avatar(&self) -> bool {
         let own = (!self.own.is_nil()).then_some(self.own);
-        self.flycam.is_some() || self.free.is_some() || (!self.focus_on_avatar && own.is_some() && self.focus_object != own)
+        self.free.is_some() || (!self.focus_on_avatar && own.is_some() && self.focus_object != own)
     }
 
     pub fn mouselook(&self) -> bool {
@@ -702,8 +687,7 @@ impl Camera {
     /// The camera is on the avatar, settled: a reset would not move it.
     /// Common to both modes that can hold the view: focus on the avatar, no
     /// roll or lens-zoom offset (the lens zoom itself still easing counts
-    /// as unsettled), no pan, and no other camera (flycam, free camera,
-    /// an imposed fixed view) holding the view. Third
+    /// as unsettled), and the free camera not holding the view. Third
     /// person adds: no orbit or pitch, the settings' zoom framing and
     /// the boom distance reached (it eases out of mouselook from
     /// `MIN_CAMERA_DISTANCE` with no animation running, and until the
@@ -744,9 +728,6 @@ impl Camera {
             && self.roll == 0.0
             && self.fov_zoom == 0.0
             && self.current_fov_zoom.abs() <= ON_AVATAR_TOLERANCE
-            && self.avatar_pan_offset == Vec3::ZERO
-            && self.flycam.is_none()
-            && self.flycam_lens.is_none()
             && self.free.is_none()
             && self.drag_zoom.is_none();
         if !common {
@@ -879,10 +860,8 @@ impl Camera {
         if self.mouselook() {
             return;
         }
-        self.clear_avatar_pan();
-        // mouselook ends the free camera (the flycam's toggle the other way)
+        // mouselook ends the free camera
         self.free = None;
-        self.clear_flycam();
         // the view keeps its direction: the avatar turns to it, unless a
         // script holds left and right (#3450): LLAgentCamera::changeCameraTo-
         // Mouselook never turns the avatar, so the body keeps its heading and
@@ -911,28 +890,12 @@ impl Camera {
         }
     }
 
-    /// The retained lens is keyed to the raw preference, not the effective
-    /// settings a script or the window aspect can modify. A forced FOV
-    /// supersedes it; other limits bound the rendered angle, not ownership.
-    fn retained_fov(&self, preference: f32, world: &World, aspect: f32) -> Option<f32> {
-        let (_, lens) = self
-            .flycam_lens
-            .filter(|&(original, lens)| original == preference && lens != original)?;
-        if world.rlva.enabled() && self.flycam.is_none() {
-            if world.rlva.camera_value("setcam_fov").is_some() {
-                return None;
-            }
-            return Some(world.rlva.camera_fov_limits(aspect).map_or(lens, |(min, max)| lens.clamp(min, max)));
-        }
-        Some(lens)
-    }
-
-    /// The viewing angle before FOV correction: mouse/gamepad mouselook
-    /// zoom, a retained flycam lens, or the effective setting (CameraAngle).
-    fn base_fov(&self, s: &CameraSettings, retained: Option<f32>) -> f32 {
-        match self.ml_zoom.angle().or_else(|| self.gamepad_ml_zoom.angle()) {
+    /// The viewing angle before FOV correction: the mouselook zoom, or the
+    /// effective setting (CameraAngle).
+    fn base_fov(&self, s: &CameraSettings) -> f32 {
+        match self.ml_zoom.angle() {
             Some(angle) if self.mouselook() => angle,
-            _ => retained.unwrap_or(s.fov),
+            _ => s.fov,
         }
     }
 
@@ -942,19 +905,9 @@ impl Camera {
     /// correction alone goes down to a thousandth of the angle, a sliver of
     /// the focused object filling the screen. An angle already narrower
     /// (`base_fov`) stays as it is.
-    fn zoomed_fov(&self, s: &CameraSettings, aspect: f32, retained: Option<f32>) -> f32 {
-        let base = self.base_fov(s, retained);
+    fn zoomed_fov(&self, s: &CameraSettings, aspect: f32) -> f32 {
+        let base = self.base_fov(s);
         (base / (1.0 + self.current_fov_zoom)).max(mouselook_zoom::min_view(aspect).min(base))
-    }
-
-    pub fn reset_gamepad_mouselook_zoom(&mut self) {
-        self.gamepad_ml_zoom.reset();
-    }
-
-    pub fn gamepad_mouselook_zoom(&mut self, pressure: f32, dt: f32, s: &CameraSettings, aspect: f32) {
-        if self.mouselook() && !self.mouselook_zoom_held() {
-            self.gamepad_ml_zoom.adjust(s.fov, pressure, dt, aspect);
-        }
     }
 
     /// Right button down in mouselook (LLToolCompGun::handleRightMouseDown):
@@ -1075,16 +1028,12 @@ impl Camera {
             self.set_focus_global(Some(focus), own, None, s);
             self.joint_follow_unlocked = true;
         }
-        if on {
-            self.gamepad_follow_avatar = false;
-        }
         self.focus_on_avatar = on;
     }
 
     /// LLAgentCamera::setFocusGlobal. `None` = our head.
     fn set_focus_global(&mut self, focus: Option<Vec3>, object: Option<Uuid>, geom: Option<FocusObject>, s: &CameraSettings) {
         self.joint_follow_unlocked = false;
-        self.gamepad_follow_avatar = false;
         self.focus_object = object;
         self.focus_geom = geom;
         match focus {
@@ -1121,7 +1070,6 @@ impl Camera {
             self.start_animation(s);
         }
         self.joint_follow_unlocked = false;
-        self.gamepad_follow_avatar = false;
         self.focus_object = object.map(|o| o.0);
         self.focus_geom = object.map(|o| o.1);
         self.focus_target = focus;
@@ -1135,7 +1083,7 @@ impl Camera {
     }
 
     fn update_focus_offset(&mut self) {
-        if (self.gamepad_follow_avatar || self.focus_geom.is_none()) && self.focus_object == Some(self.own) {
+        if self.focus_geom.is_none() && self.focus_object == Some(self.own) {
             self.focus_object_offset = self.focus_target - self.avatar.position;
         } else if let Some(g) = self.focus_geom {
             self.focus_object_offset = self.focus_target - g.position;
@@ -1338,7 +1286,6 @@ impl Camera {
     /// the camera faces the avatar, a little above its centre, and keeps it
     /// as the focus object so it follows the avatar as it moves.
     pub fn zoom_avatar(&mut self, avatar: (Uuid, FocusObject), agent: &mut AgentState, s: &CameraSettings) {
-        self.clear_avatar_pan();
         self.set_focus_on_avatar(false, true, true, agent, s);
         let g = avatar.1;
         let focus = g.position + Vec3::Z * AVATAR_ZOOM_FOCUS_Z;
@@ -1364,17 +1311,6 @@ impl Camera {
         self.set_camera_pos_and_focus(center + dir * distance.max(0.1), center, object, s);
     }
 
-    /// The gamepad's reset view for the views the camera resets alone
-    /// (`App::reset_gamepad_view`): the joystick's flycam levels its
-    /// orientation and keeps flying. False for the other views, which the
-    /// app resets itself.
-    pub fn reset_gamepad_camera_view(&mut self, joystick_flycam: bool) -> bool {
-        if joystick_flycam && let Some(cam) = self.flycam.as_mut() {
-            cam.reset_orientation();
-        }
-        joystick_flycam
-    }
-
     /// The Controls window's reset view on the desktop (#4725): the photo
     /// free camera and a pan of the avatar end, as Escape ends them
     /// (`handle_reset_view`), then `reset_to_defaults` drops the orbit, the
@@ -1388,7 +1324,6 @@ impl Camera {
         if self.free.take().is_some() {
             self.smoothing_stop = true;
         }
-        self.clear_avatar_pan();
         self.reset_to_defaults(agent, s);
     }
 
@@ -1423,24 +1358,9 @@ impl Camera {
         movement: bool,
         steering: bool,
     ) {
-        if !change_camera && self.gamepad_pan_active && self.gamepad_follow_avatar {
-            if self.focus_object != Some(self.own) {
-                // Movement returns from a viewed avatar to the player's pan
-                // point without changing the boom, heading or pan level.
-                self.start_animation(s);
-                self.focus_target = self.avatar.position + Vec3::Z * self.focus_initial(s).z + self.avatar_pan_offset;
-                self.focus_object = Some(self.own);
-                self.focus_geom = None;
-                self.focus_object_offset = self.focus_target - self.avatar.position;
-                self.focus_offset = self.focus_offset_target;
-                self.fov_zoom = 0.0;
-            }
+        if movement && !s.reset_on_movement {
             return;
         }
-        if (movement && !s.reset_on_movement) || (!change_camera && self.seated_manual_view()) {
-            return;
-        }
-        self.clear_flycam();
         if change_camera {
             self.change_to_default(agent, s);
         }
@@ -1475,7 +1395,6 @@ impl Camera {
         if self.free.take().is_some() {
             self.smoothing_stop = true;
         }
-        self.clear_avatar_pan();
         if !s.reset_view_turns_avatar {
             // setFocusOnAvatar(true, false, false): the avatar keeps its direction
             if !self.focus_on_avatar {
@@ -1498,52 +1417,10 @@ impl Camera {
         self.free.as_mut()
     }
 
-    pub fn start_flycam(&mut self, s: &CameraSettings, from_mouselook: bool) {
-        self.clear_avatar_pan();
-        // A mode switch precedes the next camera update: fov_y still holds
-        // the previous frame's first-person zoom, even after its lens resets.
-        if from_mouselook {
-            self.gamepad_ml_zoom.reset();
-            self.fov_y = s.fov;
-        }
-        let up = Quat::from_axis_angle(self.forward(), self.roll) * Vec3::Z;
-        self.flycam = Some(crate::joystick::flycam::Flycam::from_view(
-            self.position,
-            self.target,
-            up,
-            self.fov_y,
-        ));
-        self.flycam_lens = Some((s.fov, self.fov_y));
-    }
-
-    /// On toggle-off the normal camera takes the exact view back, still
-    /// available to Alt-orbit and the camera controls (toggleFlycam).
-    pub fn retain_flycam_view(&mut self, agent: &mut AgentState, s: &CameraSettings) {
-        if let Some(pose) = self.flycam.take() {
-            self.set_view(pose.position, pose.position + pose.forward(), agent, s);
-            self.roll = pose.roll();
-            self.flycam_lens = Some((s.fov, pose.fov));
-            self.fov_zoom = 0.0;
-            self.current_fov_zoom = 0.0;
-            self.virtual_position = pose.position;
-            self.smoothing_stop = true;
-            self.anim = None;
-        }
-    }
-
-    pub fn clear_flycam(&mut self) {
-        let pose = self.flycam.take().is_some();
-        let lens = self.flycam_lens.take().is_some();
-        if pose || lens {
-            self.roll = 0.0;
-        }
-    }
-
     /// The camera leaves the avatar where it is, looking where it looks
     /// (moveFlycam's reset); mouselook ends first, like toggleFlycam's
     /// changeCameraToDefault.
     pub fn start_free(&mut self, agent: &mut AgentState, s: &CameraSettings) {
-        self.clear_flycam();
         if self.free.is_some() {
             return;
         }
@@ -1597,9 +1474,6 @@ impl Camera {
         if let Some(free) = &mut self.free {
             free.position += delta;
         }
-        if let Some(flycam) = &mut self.flycam {
-            flycam.position += delta;
-        }
         if let Some(a) = &mut self.anim {
             a.start_camera += delta;
             a.start_focus += delta;
@@ -1618,7 +1492,7 @@ impl Camera {
     /// `local`: a teleport inside the region (process_teleport_local). There
     /// the Legacy Viewer calls resetView only when FSResetCameraOnTP is on;
     /// off, only the avatar turns (slamLookAt, done by the world): a camera
-    /// on a point or an object, the flycam, the free camera and the zoom stay
+    /// on a point or an object, the free camera and the zoom stay
     /// where they are, and a camera on the avatar follows it there. A
     /// teleport to another region always brings the camera back
     /// (TELEPORT_START_ARRIVAL's resetView in update_tp_display); Aurora
@@ -1628,14 +1502,13 @@ impl Camera {
     pub fn on_teleport_arrival(&mut self, s: &CameraSettings, local: bool) {
         if local && !s.reset_on_teleport {
             // the eye jumps with the avatar instead of gliding across the
-            // region; a flycam or free camera keeps its own view (and the
-            // free camera its glide back when it ends)
-            if self.flycam.is_none() && self.free.is_none() {
+            // region; a free camera keeps its own view and its glide back
+            // when it ends
+            if self.free.is_none() {
                 self.snap();
             }
             return;
         }
-        self.clear_flycam();
         // a free camera stays in the region it left
         self.free = None;
         self.focus_on_avatar = true;
@@ -1643,7 +1516,7 @@ impl Camera {
         self.focus_geom = None;
         self.fov_zoom = 0.0;
         // resetView's resetCameraRoll (llagentcamera.cpp): the horizon comes
-        // back level, flycam or not
+        // back level
         self.roll = 0.0;
         if s.reset_on_teleport && self.third_person() {
             self.orbit_yaw = 0.0;
@@ -1665,14 +1538,6 @@ impl Camera {
     /// indra/newview/llagentcamera.cpp, originally LGPL 2.1).
     pub fn sit_camera_active(&self) -> bool {
         self.sit_camera.is_some()
-    }
-
-    /// An effective RLVa force supersedes the live lens. Range limits only bound rendering. Active joystick flights
-    /// remain outside RLVa camera control.
-    pub(crate) fn discard_flycam_lens_for_rlva_force(&mut self, rlva: &crate::world::rlva::Rlva) {
-        if self.flycam.is_none() && rlva.camera_value("setcam_fov").is_some() {
-            self.flycam_lens = None;
-        }
     }
 
     /// CameraConstraint: the plane the simulator keeps the camera in front of.
@@ -1849,10 +1714,6 @@ impl Camera {
     /// LLAgentCamera::cameraOrbitIn: `meters` closer; zooming into the head
     /// enters mouselook.
     fn orbit_in(&mut self, meters: f32, agent: &mut AgentState, s: &CameraSettings) {
-        self.orbit_in_with_mouselook(meters, agent, s, true);
-    }
-
-    fn orbit_in_with_mouselook(&mut self, meters: f32, agent: &mut AgentState, s: &CameraSettings, allow_mouselook: bool) {
         // the wheel or the keys take over from a drag's gliding zoom
         self.drag_zoom = None;
         if self.focus_on_avatar && self.third_person() {
@@ -1861,20 +1722,17 @@ impl Camera {
                 return;
             };
             self.zoom_fraction = distance / initial;
-            if allow_mouselook && self.zoom_fraction < MIN_ZOOM_FRACTION && meters > 0.0 {
+            if self.zoom_fraction < MIN_ZOOM_FRACTION && meters > 0.0 {
                 // no need to animate, the camera is already there
                 self.change_to_mouselook(agent, s, false);
             }
-            if !s.disable_constraints || !allow_mouselook {
+            if !s.disable_constraints {
                 self.zoom_fraction = self.zoom_fraction.clamp(MIN_ZOOM_FRACTION, MAX_ZOOM_FRACTION);
             }
         } else {
             let unit = self.focus_offset_target.normalize_or(Vec3::X);
             let mut new = self.focus_offset_target.length() - meters;
-            // Controller zoom must keep a nonzero orbit radius even when
-            // mouse camera constraints are off, or world-space precision
-            // can collapse the eye onto the focus and trap subsequent zoom.
-            if !s.disable_constraints || !allow_mouselook {
+            if !s.disable_constraints {
                 new = new.max(match self.focus_geom {
                     Some(g) if g.avatar => AVATAR_MIN_ZOOM,
                     Some(_) => OBJECT_MIN_ZOOM,
@@ -2210,157 +2068,20 @@ impl Camera {
         self.roll += (keys.roll_right - keys.roll_left) * 45.0_f32.to_radians() * dt;
     }
 
-    /// The joystick's continuous pitch, as LLAgent::pitch updates the
-    /// third-person camera; mouselook uses AgentState::pitch instead.
-    pub fn joystick_pitch(&mut self, rate: f32, dt: f32, gamepad: bool) {
-        if gamepad && rate != 0.0 {
-            self.prepare_gamepad_seated_camera();
-        }
-        if !self.mouselook() && rate != 0.0 {
-            let angle = -rate * dt.clamp(0.0, 0.2);
-            if self.focus_on_avatar {
-                self.pitch_by(angle);
-            } else {
-                self.orbit_over(angle);
-            }
-        }
-    }
-
-    pub fn gamepad_avatar_target(&self) -> Option<Uuid> {
-        self.gamepad_follow_avatar.then_some(self.focus_object).flatten()
-    }
-
-    /// Called after the shared People-menu zoom action. Orbit and pan keep
-    /// its existing object-relative tracking; a new selection starts at its head.
-    pub fn gamepad_follow_head(&mut self, head: Vec3, agent: &mut AgentState, s: &CameraSettings) {
-        if self.focus_geom.is_some_and(|g| g.avatar) && head.is_finite() {
-            if !self.third_person() {
-                self.change_to_third_person(agent, s, true);
-            }
-            self.pan(head - self.focus_target);
-            self.gamepad_follow_avatar = true;
-        }
-    }
-
-    pub fn seated_manual_view(&self) -> bool {
-        self.avatar.seat.is_some() && self.gamepad_follow_avatar && self.focus_object == Some(self.own) && !self.focus_on_avatar
-    }
-
-    /// Use the existing object-relative camera for adjustable seated views.
-    /// Driving controls must not restore the creator's follow simulation over it.
-    fn prepare_gamepad_seated_camera(&mut self) {
-        if self.avatar.seat.is_none() || !self.focus_on_avatar || self.mouselook() || self.free.is_some() || self.flycam.is_some() {
-            return;
-        }
-        self.last_mode = self.mode;
-        self.mode = CameraMode::ThirdPerson;
-        self.anim = None;
-        self.focus_target = self.avatar.position.with_z(self.target.z);
-        self.focus_offset = self.position - self.focus_target;
-        self.focus_offset_target = self.focus_offset;
-        self.focus_object = Some(self.own);
-        self.focus_geom = None;
-        self.focus_object_offset = self.focus_target - self.avatar.position;
-        self.focus_on_avatar = false;
-        self.gamepad_follow_avatar = true;
-        self.fov_zoom = 0.0;
-    }
-
-    pub fn gamepad_zoom(&mut self, rate: f32, dt: f32, agent: &mut AgentState, s: &CameraSettings) {
-        if rate != 0.0 {
-            self.prepare_gamepad_seated_camera();
-        }
-        if rate != 0.0 && self.third_person() && self.free.is_none() && self.flycam.is_none() {
-            let distance = self.position.distance(self.target);
-            self.orbit_in_with_mouselook(rate.clamp(-1.0, 1.0) * distance * dt.clamp(0.0, 0.2), agent, s, false);
-        }
-    }
-
-    fn clear_avatar_pan(&mut self) {
-        self.avatar_pan_offset = Vec3::ZERO;
-        self.gamepad_pan_active = false;
-    }
-
-    pub fn gamepad_pan_follows_player(&self) -> bool {
-        self.gamepad_pan_active && self.gamepad_follow_avatar && self.focus_object == Some(self.own)
-    }
-
-    pub fn gamepad_pan_movement_yaw(&self) -> Option<f32> {
-        let forward = -self.focus_offset_target;
-        (self.gamepad_pan_follows_player() && self.avatar.seat.is_none() && forward.truncate().length_squared() > 1e-6)
-            .then(|| forward.y.atan2(forward.x))
-    }
-
-    /// Keep a persistent pan point, using the object-relative focus.
-    pub fn gamepad_pan(&mut self, meters: glam::Vec2, agent: &mut AgentState, s: &CameraSettings) {
-        if !meters.is_finite() || meters == glam::Vec2::ZERO {
-            return;
-        }
-        self.prepare_gamepad_seated_camera();
-        if !self.third_person() || self.free.is_some() || self.flycam.is_some() {
-            return;
-        }
-        let left = Vec3::Z.cross(self.forward()).normalize_or(Vec3::Y);
-        let delta = left * meters.x + Vec3::Z * meters.y;
-        self.avatar_pan_offset += delta;
-        self.gamepad_pan_active = true;
-        if self.focus_on_avatar {
-            let focus = self.avatar.position.with_z(self.target.z);
-            self.set_view(self.position, focus, agent, s);
-            self.set_animation_duration(s.zoom_time, true);
-            self.focus_object = Some(self.own);
-            self.gamepad_follow_avatar = true;
-        }
-        if self.focus_geom.is_some_and(|geometry| geometry.avatar) {
-            self.gamepad_follow_avatar = true;
-        }
-        self.pan(delta);
-    }
-
-    #[cfg(test)]
-    pub fn gamepad_pan_vertical(&mut self, meters: f32, agent: &mut AgentState, s: &CameraSettings) {
-        self.gamepad_pan(glam::Vec2::new(0.0, meters), agent, s);
-    }
-
-    /// Turn the third-person view with a gamepad while the avatar is idle.
-    /// Once movement starts, the caller routes this input to the avatar instead.
-    pub fn joystick_orbit_yaw(&mut self, rate: f32, dt: f32, agent: &mut AgentState) {
-        if rate != 0.0 {
-            self.prepare_gamepad_seated_camera();
-        }
-        if self.mouselook() || rate == 0.0 {
-            return;
-        }
-        let radians = rate * dt.clamp(0.0, 0.2);
-        if self.focus_on_avatar && self.third_person() {
-            self.orbit_yaw += radians;
-        } else {
-            self.orbit_around(radians, agent);
-        }
-    }
-
     // ------------------------------------------------------------------ frame
 
     /// Once per frame, after the avatar moved (LLAgentCamera::updateCamera).
     pub fn update(&mut self, world: &mut World, s: &CameraSettings, f: &FrameInput) {
         self.read_rlva(&world.rlva);
-        self.follow_seated_camera(world, s, f.now);
         self.rlva_at_min = false;
         self.rlva_at_max = false;
         self.rlva_boom = None;
         self.boom_direction = None;
-        // Only the actual preference changing invalidates a retained lens.
-        self.sync_flycam_lens_preference(s.fov);
-        if !world.rlva.enabled() || self.flycam.is_some() {
-            // The joystick flycam places the view and its lens itself, past
-            // LLAgentCamera and LLViewerCamera::setDefaultFOV where RLVa's
-            // limits are (LLViewerJoystick::moveFlycam,
-            // indra/newview/llviewerjoystick.cpp): none of them reaches it.
-            self.update_unrestricted(world, s, s.fov, f);
+        if !world.rlva.enabled() {
+            self.update_unrestricted(world, s, f);
             return;
         }
         let settings = world.rlva.camera_settings(s, f.aspect);
-        self.discard_flycam_lens_for_rlva_force(&world.rlva);
         if self.mouselook() && self.rlva.no_mouselook {
             // a restriction that arrives in mouselook ends it
             // (RlvBehaviourModifierHandler<RLV_MODIFIER_SETCAM_AVDISTMIN>::onValueChange,
@@ -2370,7 +2091,7 @@ impl Camera {
         if world.rlva.camera_value("setcam_unlock").is_some() && !self.focus_on_avatar {
             self.set_focus_on_avatar(true, false, false, &mut world.agent, &settings);
         }
-        self.update_unrestricted(world, &settings, s.fov, f);
+        self.update_unrestricted(world, &settings, f);
         if self.mode != CameraMode::Mouselook {
             self.limit_rlva_distance(world, &settings, f);
         }
@@ -2462,19 +2183,7 @@ impl Camera {
         self.frame_rotation(agent) * (self.offset_initial(s) * self.zoom_fraction * self.offset_scale(s))
     }
 
-    fn sync_flycam_lens_preference(&mut self, fov: f32) {
-        if self.flycam_lens.is_some_and(|(original, _)| original != fov) {
-            // A subsequent lens edit takes ownership of the value, including
-            // when the user later returns to the pre-flight preference.
-            self.flycam_lens = Some((fov, fov));
-            if let Some(flycam) = &mut self.flycam {
-                flycam.set_fov(fov);
-            }
-        }
-    }
-
-    fn update_unrestricted(&mut self, world: &mut World, s: &CameraSettings, preference: f32, f: &FrameInput) {
-        self.gamepad_ml_zoom.update(s.fov, f.dt, f.aspect, self.mouselook());
+    fn update_unrestricted(&mut self, world: &mut World, s: &CameraSettings, f: &FrameInput) {
         let dt = f.dt.max(0.0);
         self.dt = dt;
         self.draw_distance = f.draw_distance;
@@ -2483,19 +2192,11 @@ impl Camera {
         self.own = world.agent_id;
         self.avatar = avatar_frame(world, s, f.now);
         self.sync_seat(&mut world.agent, s);
-        if let Some(flycam) = self.flycam {
-            self.position = flycam.position;
-            self.target = flycam.position + flycam.forward();
-            self.fov_y = flycam.fov;
-            self.roll = flycam.roll();
-            self.anim = None;
-            return;
-        }
         if let Some(free) = self.free {
             // the free camera's own view; the avatar's waits for its return
             self.position = free.position;
             self.target = free.target();
-            self.fov_y = self.zoomed_fov(s, f.aspect, self.retained_fov(preference, world, f.aspect));
+            self.fov_y = self.zoomed_fov(s, f.aspect);
             self.anim = None;
             return;
         }
@@ -2526,12 +2227,7 @@ impl Camera {
         let world = &*world;
         let agent = &world.agent;
         self.head = self.avatar.position + Vec3::Z * HEAD_HEIGHT;
-        self.refresh_focus_object(
-            world,
-            s,
-            f.now,
-            self.gamepad_follow_avatar || (s.track_focus_object && f.edit_tracking != Some(false)),
-        );
+        self.refresh_focus_object(world, s, f.now, s.track_focus_object && f.edit_tracking != Some(false));
         // Camera Smoothing at 0 turns the glide off too (#5074)
         let zoom_half_life = if s.smoothing > 0.0 { DRAG_ZOOM_HALF_LIFE } else { 0.0 };
         self.follow_drag_zoom(zoom_half_life, dt);
@@ -2564,7 +2260,7 @@ impl Camera {
             self.smoothing_goal_agent = self.smoothing_last_agent;
             self.position = camera_target;
             self.target = focus_target;
-            self.fov_y = self.zoomed_fov(s, f.aspect, self.retained_fov(preference, world, f.aspect));
+            self.fov_y = self.zoomed_fov(s, f.aspect);
             return;
         }
 
@@ -2637,7 +2333,7 @@ impl Camera {
         self.current_fov_zoom += (self.fov_zoom - self.current_fov_zoom) * interpolant(FOV_ZOOM_HALF_LIFE, dt);
         self.position = camera;
         self.target = focus;
-        self.fov_y = self.zoomed_fov(s, f.aspect, self.retained_fov(preference, world, f.aspect));
+        self.fov_y = self.zoomed_fov(s, f.aspect);
     }
 
     /// While seated the agent frame turns with the seat (setupSitCamera,
@@ -2704,10 +2400,10 @@ impl Camera {
             self.focus_geom = None;
             return;
         };
-        if (self.gamepad_follow_avatar || self.focus_geom.is_none()) && id == self.own {
+        if self.focus_geom.is_none() && id == self.own {
             // The normal player camera uses AvatarFrame too. Its position is
             // available before our object arrives and follows seated motion.
-            if self.gamepad_follow_avatar || track {
+            if track {
                 self.focus_target = self.avatar.position + self.focus_object_offset;
             } else {
                 self.focus_object_offset = self.focus_target - self.avatar.position;
@@ -2991,56 +2687,7 @@ impl Camera {
         )
     }
 
-    fn follow_seated_camera(&mut self, world: &World, settings: &CameraSettings, now: Instant) {
-        if !world.agent.seated || self.flycam.is_some() || self.free.is_some() {
-            self.seat_camera_heading = None;
-            return;
-        }
-        let current = avatar_frame(world, settings, now);
-        let heading = current.rotation.and_then(|rotation| {
-            let forward = rotation * Vec3::X;
-            (forward.truncate().length_squared() > 1e-6).then(|| forward.y.atan2(forward.x))
-        });
-        let previous = std::mem::replace(&mut self.seat_camera_heading, heading);
-        let Some((previous, heading)) = previous.zip(heading) else { return };
-        let delta = (heading - previous + PI).rem_euclid(TAU) - PI;
-        if !self.seated_manual_view() {
-            return;
-        }
-        // Transport the native camera's existing boom and smoothing history in
-        // the seat frame. Orbit/pan/zoom remain relative to the moving avatar.
-        let rotation = Quat::from_rotation_z(delta);
-        self.avatar_pan_offset = rotation * self.avatar_pan_offset;
-        let old = self.avatar.position;
-        let new = current.position;
-        let point = |p: Vec3| new + rotation * (p - old);
-        for p in [
-            &mut self.position,
-            &mut self.target,
-            &mut self.virtual_position,
-            &mut self.focus_target,
-        ] {
-            *p = point(*p);
-        }
-        let rotation64 = rotation.as_dquat();
-        for p in [&mut self.smoothing_last_global, &mut self.smoothing_goal_global] {
-            *p = new.as_dvec3() + rotation64 * (*p - old.as_dvec3());
-        }
-        self.smoothing_last_agent = rotation64 * self.smoothing_last_agent;
-        self.smoothing_goal_agent = rotation64 * self.smoothing_goal_agent;
-        self.focus_offset = rotation * self.focus_offset;
-        self.focus_offset_target = rotation * self.focus_offset_target;
-        self.focus_object_offset = rotation * self.focus_object_offset;
-        if let Some(anim) = &mut self.anim {
-            anim.start_camera = point(anim.start_camera);
-            anim.start_focus = point(anim.start_focus);
-        }
-    }
-
     pub fn view(&self) -> Mat4 {
-        if let Some(flycam) = self.flycam {
-            return glam::camera::rh::view::look_to_mat4(self.position + self.shake, flycam.forward(), flycam.up());
-        }
         // Scripts may set identical eye / focus points or look vertically.
         let direction = self.forward();
         let up = self.view_up();
@@ -3048,9 +2695,6 @@ impl Camera {
     }
 
     pub fn view_up(&self) -> Vec3 {
-        if let Some(flycam) = self.flycam {
-            return flycam.up();
-        }
         let direction = self.forward();
         let up = self
             .seated_mouselook_up()
@@ -3376,325 +3020,6 @@ mod tests {
     }
 
     #[test]
-    fn joystick_avatar_camera_pan_is_temporary_and_returns_to_configured_height() {
-        let settings = CameraSettings {
-            track_focus_object: false,
-            camera_offset: [-3.0, 0.0, 1.7],
-            focus_offset: [1.0, 0.0, 1.2],
-            ..Default::default()
-        };
-        let mut world = world_at(Vec3::new(128.0, 128.0, 25.0));
-        for event in crate::demo::events() {
-            world.apply(event);
-        }
-        let mut camera = Camera::default();
-        settle(&mut camera, &mut world, &settings);
-        let initial = (camera.position, camera.target);
-        camera.gamepad_pan_vertical(-0.7, &mut world.agent, &settings);
-        settle(&mut camera, &mut world, &settings);
-        assert!((camera.position.z - initial.0.z + 0.7).abs() < 0.01);
-        assert!((camera.target.z - initial.1.z + 0.7).abs() < 0.01);
-        camera.joystick_orbit_yaw(0.8, 0.1, &mut world.agent);
-        settle(&mut camera, &mut world, &settings);
-        let own_target = initial.1;
-        let id = crate::ui::people::nearby(&world)
-            .into_iter()
-            .find(|row| focus_object_geom(&world, &row.0, Instant::now()).is_some_and(|g| g.avatar))
-            .expect("demo residents")
-            .0;
-        let index = world.objects.index_of_uuid(&id).expect("loaded avatar");
-        let avatar = pick_focus_object(&world, index, Instant::now()).expect("focus geometry");
-        let head = avatar.1.position + Vec3::Z * 0.9;
-        camera.zoom_avatar(avatar, &mut world.agent, &settings);
-        camera.gamepad_follow_head(head, &mut world.agent, &settings);
-        settle(&mut camera, &mut world, &settings);
-        assert!(camera.target.abs_diff_eq(head, 0.01));
-        assert_eq!(camera.gamepad_avatar_target(), Some(id));
-        camera.gamepad_pan_vertical(-0.3, &mut world.agent, &settings);
-        let step = Vec3::new(2.0, 1.0, 0.0);
-        world.objects.get_mut(index).expect("avatar").position += step;
-        settle(&mut camera, &mut world, &settings);
-        let panned = head + step - Vec3::Z * 0.3;
-        assert!(
-            camera.target.abs_diff_eq(panned, 0.01),
-            "follows the selected avatar even with ordinary object tracking off"
-        );
-        let eye = camera.position;
-        camera.joystick_pitch(0.5, 0.1, true);
-        camera.joystick_orbit_yaw(0.5, 0.1, &mut world.agent);
-        settle(&mut camera, &mut world, &settings);
-        assert!(camera.position.distance(eye) > 0.05);
-        assert!(camera.target.abs_diff_eq(panned, 0.01), "both stick axes orbit the panned focus");
-        let avatar = pick_focus_object(&world, index, Instant::now()).expect("moved avatar");
-        camera.zoom_avatar(avatar, &mut world.agent, &settings);
-        camera.gamepad_follow_head(head + step, &mut world.agent, &settings);
-        settle(&mut camera, &mut world, &settings);
-        assert!(
-            camera.target.abs_diff_eq(head + step, 0.01),
-            "switching back starts at the head, not its previous pan"
-        );
-        camera.reset_view(&mut world.agent, &settings, true, false, false, true);
-        settle(&mut camera, &mut world, &settings);
-        assert_eq!(camera.gamepad_avatar_target(), None);
-        assert!(
-            (camera.target.z - own_target.z).abs() < 0.01,
-            "movement return restores the configured player camera height"
-        );
-    }
-
-    #[test]
-    fn joystick_first_person_zoom_survives_motion_until_movement_input() {
-        let settings = CameraSettings::default();
-        let mut world = world_at(Vec3::new(128.0, 128.0, 25.0));
-        let mut camera = Camera::default();
-        settle(&mut camera, &mut world, &settings);
-        camera.change_to_mouselook(&mut world.agent, &settings, false);
-        settle(&mut camera, &mut world, &settings);
-        let normal = camera.fov_y;
-        camera.gamepad_mouselook_zoom(0.8, 0.2, &settings, 16.0 / 9.0);
-        settle(&mut camera, &mut world, &settings);
-        let zoomed = camera.fov_y;
-        assert!(zoomed < normal);
-        world.agent.yaw += 0.5;
-        world.agent.pitch += 0.2;
-        settle(&mut camera, &mut world, &settings);
-        assert!((camera.fov_y - zoomed).abs() < 1e-4, "looking keeps the zoom");
-        world.agent.position.x += 0.1;
-        settle(&mut camera, &mut world, &settings);
-        assert!((camera.fov_y - zoomed).abs() < 1e-4, "passive motion keeps the zoom");
-        camera.reset_gamepad_mouselook_zoom();
-        settle(&mut camera, &mut world, &settings);
-        assert!((camera.fov_y - normal).abs() < 1e-5, "movement input restores the normal lens");
-        assert!(camera.mouselook());
-        assert_eq!(settings.mouselook_zoom_fov, None, "no saved mouse zoom is changed");
-    }
-
-    #[test]
-    fn joystick_first_person_zoom_resets_before_flycam_copies_the_lens() {
-        let settings = CameraSettings::default();
-        for pressure in [-1.0, 1.0] {
-            let mut world = world_at(Vec3::new(128.0, 128.0, 25.0));
-            let mut camera = Camera::default();
-            settle(&mut camera, &mut world, &settings);
-            camera.change_to_mouselook(&mut world.agent, &settings, false);
-            camera.gamepad_mouselook_zoom(pressure, 0.2, &settings, 16.0 / 9.0);
-            settle(&mut camera, &mut world, &settings);
-            assert!((camera.fov_y - settings.fov).abs() > 0.01);
-            // Match the view-mode button: clear the transient lens and change
-            // mode without a camera update between these operations.
-            camera.reset_gamepad_mouselook_zoom();
-            camera.change_to_default(&mut world.agent, &settings);
-            camera.start_flycam(&settings, true);
-            assert_eq!(camera.flycam.as_ref().expect("flight").fov, settings.fov);
-            settle(&mut camera, &mut world, &settings);
-            assert!((camera.fov_y - settings.fov).abs() < 1e-5);
-            camera.change_to_mouselook(&mut world.agent, &settings, false);
-            settle(&mut camera, &mut world, &settings);
-            assert!((camera.fov_y - settings.fov).abs() < 1e-5, "returning does not revive the old lens");
-        }
-    }
-
-    #[test]
-    fn joystick_zoom_stays_third_person_but_mouse_wheel_still_enters_mouselook() {
-        for disable_constraints in [false, true] {
-            let mut settings = CameraSettings {
-                disable_constraints,
-                ..Default::default()
-            };
-            let mut world = world_at(Vec3::new(128.0, 128.0, 25.0));
-            let mut camera = Camera::default();
-            settle(&mut camera, &mut world, &settings);
-            for _ in 0..80 {
-                camera.gamepad_zoom(1.0, 0.2, &mut world.agent, &settings);
-                settle(&mut camera, &mut world, &settings);
-                assert!(camera.third_person());
-            }
-            assert!(camera.zoom_fraction >= MIN_ZOOM_FRACTION);
-            camera.scroll(-8.0, false, false, &mut world.agent, &mut settings);
-            assert!(camera.mouselook(), "mouse wheel retains its close-range mode switch");
-        }
-    }
-
-    #[test]
-    fn joystick_player_pan_eases_into_its_new_pivot_without_restarting_while_held() {
-        let settings = CameraSettings {
-            focus_offset: [1.7, 0.0, 0.8],
-            zoom_time: 0.3,
-            ..Default::default()
-        };
-        let mut world = world_at(Vec3::new(128.0, 128.0, 25.0));
-        let mut camera = Camera::default();
-        settle(&mut camera, &mut world, &settings);
-        let start = camera.target;
-        let eye = camera.position;
-        camera.gamepad_pan_vertical(-0.01, &mut world.agent, &settings);
-        let destination = camera.focus_target;
-        let transition = camera.anim.expect("existing camera transition");
-        assert!(transition.start_focus.abs_diff_eq(start, 1e-5));
-        assert_eq!(transition.duration, settings.zoom_time);
-        camera.update(&mut world, &settings, &frame(1.0 / 120.0));
-        assert!(camera.target.distance(start) > 0.0);
-        assert!(
-            camera.target.distance(start) < destination.distance(start) * 0.1,
-            "the first frame eases instead of snapping"
-        );
-        assert!(camera.position.truncate().abs_diff_eq(eye.truncate(), 1e-4));
-        for _ in 0..60 {
-            camera.gamepad_pan_vertical(-0.005, &mut world.agent, &settings);
-            camera.update(&mut world, &settings, &frame(1.0 / 120.0));
-        }
-        assert!(camera.anim.is_none(), "holding pan must not restart the transition");
-        assert!(camera.target.truncate().abs_diff_eq(world.agent.position.truncate(), 1e-4));
-        let before = camera.target;
-        world.agent.position += Vec3::new(0.5, 0.25, 0.1);
-        settle(&mut camera, &mut world, &settings);
-        assert!(
-            camera.target.abs_diff_eq(before + Vec3::new(0.5, 0.25, 0.1), 1e-4),
-            "the eased pivot still tracks the player"
-        );
-    }
-
-    #[test]
-    fn joystick_panned_player_keeps_following_without_losing_its_vertical_offset() {
-        for loaded in [false, true] {
-            let settings = CameraSettings {
-                track_focus_object: false,
-                ..Default::default()
-            };
-            let mut world = world_at(Vec3::new(128.0, 128.0, 25.0));
-            let own_index = if loaded {
-                for event in crate::demo::events() {
-                    world.apply(event);
-                }
-                let id = crate::ui::people::nearby(&world)
-                    .into_iter()
-                    .find(|row| focus_object_geom(&world, &row.0, Instant::now()).is_some_and(|g| g.avatar))
-                    .expect("demo avatar")
-                    .0;
-                world.agent_id = id;
-                let index = world.objects.index_of_uuid(&id).expect("own object");
-                world.agent.position = world.objects.get(index).expect("avatar").position;
-                Some(index)
-            } else {
-                None
-            };
-            let mut camera = Camera::default();
-            settle(&mut camera, &mut world, &settings);
-            camera.gamepad_pan_vertical(-0.35, &mut world.agent, &settings);
-            settle(&mut camera, &mut world, &settings);
-            let (focus, eye) = (camera.target, camera.position);
-            let movement = Vec3::new(2.0, -1.0, 0.4);
-            world.agent.position += movement;
-            world.agent.yaw += 0.8;
-            if let Some(index) = own_index {
-                world.objects.get_mut(index).expect("avatar").position += movement;
-            }
-            settle(&mut camera, &mut world, &settings);
-            assert!(
-                camera.target.abs_diff_eq(focus + movement, 1e-4),
-                "panned focus follows, loaded={loaded}"
-            );
-            assert!(camera.position.abs_diff_eq(eye + movement, 1e-4), "eye follows, loaded={loaded}");
-            camera.gamepad_pan_vertical(0.2, &mut world.agent, &settings);
-            settle(&mut camera, &mut world, &settings);
-            let movement = Vec3::new(-0.5, 1.5, 0.2);
-            world.agent.position += movement;
-            if let Some(index) = own_index {
-                world.objects.get_mut(index).expect("avatar").position += movement;
-            }
-            let previous = camera.target;
-            settle(&mut camera, &mut world, &settings);
-            assert!(
-                camera.target.abs_diff_eq(previous + movement, 1e-4),
-                "a second pan updates the tracked offset"
-            );
-            camera.reset_view(&mut world.agent, &settings, true, false, false, true);
-            settle(&mut camera, &mut world, &settings);
-            assert!(!camera.focus_on_avatar);
-            assert_eq!(
-                camera.gamepad_avatar_target(),
-                Some(world.agent_id),
-                "movement retains the pan point"
-            );
-            camera.handle_reset_view(&mut world.agent, &settings);
-            settle(&mut camera, &mut world, &settings);
-            assert_eq!(camera.avatar_pan_offset, Vec3::ZERO);
-            assert_eq!(camera.gamepad_avatar_target(), None);
-        }
-    }
-
-    #[test]
-    fn joystick_panned_player_orbits_its_center_at_the_same_close_range_front_and_back() {
-        let settings = CameraSettings {
-            focus_offset: [1.7, 0.0, 0.8],
-            ..Default::default()
-        };
-        let mut world = world_at(Vec3::new(128.0, 128.0, 25.0));
-        let mut camera = Camera::default();
-        settle(&mut camera, &mut world, &settings);
-        let eye = camera.position;
-        camera.gamepad_pan_vertical(-0.3, &mut world.agent, &settings);
-        settle(&mut camera, &mut world, &settings);
-        assert!(camera.target.truncate().abs_diff_eq(world.agent.position.truncate(), 1e-4));
-        assert!(
-            camera.position.truncate().abs_diff_eq(eye.truncate(), 1e-4),
-            "pan does not shift the eye sideways"
-        );
-        let pivot = camera.target;
-        for _ in 0..60 {
-            camera.gamepad_zoom(1.0, 0.2, &mut world.agent, &settings);
-            settle(&mut camera, &mut world, &settings);
-        }
-        let near = camera.position.distance(pivot);
-        camera.joystick_orbit_yaw(PI / 0.2, 0.2, &mut world.agent);
-        settle(&mut camera, &mut world, &settings);
-        assert!(camera.target.abs_diff_eq(pivot, 1e-4));
-        assert!(
-            (camera.position.distance(pivot) - near).abs() < 1e-4,
-            "half-orbit retains close range"
-        );
-        camera.gamepad_zoom(-1.0, 0.2, &mut world.agent, &settings);
-        settle(&mut camera, &mut world, &settings);
-        assert!(
-            camera.position.distance(pivot) > near,
-            "near={near} after={} pivot={pivot:?} eye={:?} offset={:?} on_avatar={} mode={:?}",
-            camera.position.distance(pivot),
-            camera.position,
-            camera.focus_offset_target,
-            camera.focus_on_avatar,
-            camera.mode
-        );
-        for _ in 0..10 {
-            camera.gamepad_zoom(1.0, 0.2, &mut world.agent, &settings);
-            settle(&mut camera, &mut world, &settings);
-        }
-        assert!(
-            (camera.position.distance(pivot) - near).abs() < 1e-4,
-            "front view can zoom back to the same distance"
-        );
-        assert!(camera.third_person());
-    }
-
-    #[test]
-    fn joystick_avatar_camera_zoom_scales_with_trigger_pressure() {
-        let settings = CameraSettings::default();
-        let mut world = world_at(Vec3::new(128.0, 128.0, 25.0));
-        let mut camera = Camera::default();
-        settle(&mut camera, &mut world, &settings);
-        let initial = camera.zoom_fraction;
-        let mut light = camera.clone();
-        light.gamepad_zoom(0.25, 0.05, &mut world.agent, &settings);
-        camera.gamepad_zoom(1.0, 0.05, &mut world.agent, &settings);
-        assert!((initial - camera.zoom_fraction - 4.0 * (initial - light.zoom_fraction)).abs() < 1e-5);
-        let before = camera.zoom_fraction;
-        camera.gamepad_zoom(-1.0, 0.05, &mut world.agent, &settings);
-        assert!(camera.zoom_fraction > before);
-        let stopped = camera.zoom_fraction;
-        camera.gamepad_zoom(0.0, 0.1, &mut world.agent, &settings);
-        assert_eq!(camera.zoom_fraction, stopped, "release stops zooming");
-    }
-
-    #[test]
     fn a_photo_frames_exactly_the_clear_part_of_the_window() {
         let cam = Camera::default();
         let window = 16.0 / 9.0;
@@ -3943,55 +3268,6 @@ mod tests {
     }
 
     #[test]
-    fn third_person_joint_tracking_follows_the_gamepad_shot_of_our_own_avatar() {
-        // A gamepad pan or orbit of our own avatar (#2386) keeps it as the
-        // focus object: like a pan from the Controls window, that reframes
-        // the avatar shot, so the body-part camera keeps following. A
-        // gamepad shot of another avatar does not.
-        let settings = CameraSettings {
-            third_person_follow_joint: Some(CameraFollowJoint::Head),
-            smoothing: 0.0,
-            ..Default::default()
-        };
-        let mut world = world_at(Vec3::new(128.0, 128.0, 25.0));
-        for event in crate::demo::events() {
-            world.apply(event);
-        }
-        let mut camera = Camera::default();
-        let mut input = frame(1.0 / 60.0);
-        input.follow_joint_offset = Some(Vec3::ZERO);
-        for _ in 0..300 {
-            camera.update(&mut world, &settings, &input);
-        }
-        camera.gamepad_pan_vertical(-0.5, &mut world.agent, &settings);
-        for _ in 0..300 {
-            camera.update(&mut world, &settings, &input);
-        }
-        assert!(camera.gamepad_pan_follows_player());
-        assert!(camera.needs_animated_joint(&settings));
-        let (position, target) = (camera.position, camera.target);
-        input.follow_joint_offset = Some(Vec3::Z * 0.25);
-        camera.update(&mut world, &settings, &input);
-        assert!(camera.position.abs_diff_eq(position + Vec3::Z * 0.25, 1e-3));
-        assert!(camera.target.abs_diff_eq(target + Vec3::Z * 0.25, 1e-3));
-
-        let id = crate::ui::people::nearby(&world)
-            .into_iter()
-            .find(|row| focus_object_geom(&world, &row.0, Instant::now()).is_some_and(|g| g.avatar))
-            .expect("demo residents")
-            .0;
-        let index = world.objects.index_of_uuid(&id).expect("loaded avatar");
-        let avatar = pick_focus_object(&world, index, Instant::now()).expect("focus geometry");
-        camera.zoom_avatar(avatar, &mut world.agent, &settings);
-        camera.gamepad_follow_head(avatar.1.position + Vec3::Z * 0.9, &mut world.agent, &settings);
-        assert_eq!(camera.gamepad_avatar_target(), Some(id));
-        assert!(
-            !camera.needs_animated_joint(&settings),
-            "another avatar's shot does not follow our body"
-        );
-    }
-
-    #[test]
     fn a_far_joint_offset_cannot_throw_the_camera_away() {
         // The grid report on #2307: a reference mismatch of -10.7 m at 285%
         // dropped the camera about 30 m. The applied movement is capped.
@@ -4177,30 +3453,6 @@ mod tests {
         settle(&mut cam, &mut w, &s);
         cam.start_free(&mut w.agent, &s);
         assert!(cam.away_from_avatar(), "the photo window's free camera");
-    }
-
-    #[test]
-    fn a_forced_rlva_lens_drops_the_flycams() {
-        let ordinary = CameraSettings {
-            fov: 1.0,
-            ..Default::default()
-        };
-        let mut world = world_at(Vec3::new(128.0, 128.0, 25.0));
-        let mut cam = Camera::default();
-        settle(&mut cam, &mut world, &ordinary);
-        cam.start_flycam(&ordinary, false);
-        cam.flycam.as_mut().expect("flight").set_fov(0.9);
-        cam.retain_flycam_view(&mut world.agent, &ordinary);
-        world.rlva.configure(true);
-        let command = crate::world::rlva::Command::parse("setcam_fov:0.8=force").expect("force command");
-        assert!(world.rlva.camera_force(Uuid::from_u128(1), &command));
-        assert_eq!(world.rlva.camera_settings(&ordinary, 1.0).fov, 0.8);
-        cam.update(&mut world, &ordinary, &frame(1.0 / 60.0));
-        assert!((cam.fov_y - 0.8).abs() < 1e-6);
-        assert!(cam.flycam_lens.is_none());
-        world.rlva.user_chose_fov();
-        cam.update(&mut world, &ordinary, &frame(1.0 / 60.0));
-        assert!((cam.fov_y - ordinary.fov).abs() < 1e-6);
     }
 
     /// #5098: Escape after a photo left the free camera on the last shot.
@@ -4623,153 +3875,6 @@ mod tests {
             let controls = world.agent.controls(&crate::agent::MoveInput::default(), &camera, 128.0);
             assert!((seat * controls.head_rotation * Vec3::X).abs_diff_eq(camera.forward(), 1e-5));
         }
-    }
-
-    #[test]
-    fn joystick_flycam_keeps_the_avatar_and_sends_its_camera_frame() {
-        let s = CameraSettings::default();
-        let mut w = world_at(Vec3::new(128.0, 128.0, 25.0));
-        let mut cam = Camera::default();
-        settle(&mut cam, &mut w, &s);
-        let avatar = (w.agent.position, w.agent.yaw, w.agent.pitch, w.agent.flying);
-        let mut flight = crate::joystick::flycam::Flycam::from_view(cam.position, cam.target, Vec3::Z, cam.fov_y);
-        let tuning = crate::joystick::Settings {
-            auto_level: false,
-            ..Default::default()
-        };
-        flight.step([2.0, 0.0, 1.0, 0.4, 0.3, 0.2, -0.5], &tuning, 0.2);
-        cam.flycam = Some(flight);
-        settle(&mut cam, &mut w, &s);
-        assert_eq!(avatar, (w.agent.position, w.agent.yaw, w.agent.pitch, w.agent.flying));
-        assert!(cam.position.distance(flight.position) < 1e-4);
-        assert!(cam.view().is_finite());
-        assert_eq!(cam.fov_y, flight.fov);
-        let update = w.agent.controls(&crate::agent::MoveInput::default(), &cam, 128.0);
-        assert!(update.camera_up.distance(flight.up()) < 1e-4);
-        // A pre-flight focus correction must not narrow the retained lens a
-        // second time when the ordinary camera resumes.
-        cam.fov_zoom = 0.7;
-        cam.current_fov_zoom = 0.7;
-        cam.retain_flycam_view(&mut w.agent, &s);
-        assert!(cam.flycam.is_none());
-        cam.update(&mut w, &s, &frame(1.0 / 60.0));
-        assert!(
-            cam.position.distance(flight.position) < 0.01,
-            "stopping must not blend from the pre-flight view"
-        );
-        settle(&mut cam, &mut w, &s);
-        assert!(cam.position.distance(flight.position) < 0.01);
-        assert!((cam.fov_y - flight.fov).abs() < 1e-4);
-        assert!((cam.roll - flight.roll()).abs() < 1e-4);
-        let held = w.agent.controls(&crate::agent::MoveInput::default(), &cam, 128.0);
-        assert!(held.camera_up.distance(flight.up()) < 1e-4);
-        let changed_lens = CameraSettings { fov: 0.9, ..s.clone() };
-        assert_eq!(
-            cam.base_fov(&changed_lens, cam.retained_fov(changed_lens.fov, &w, 1.0)),
-            0.9,
-            "a subsequent lens setting takes precedence"
-        );
-        cam.update(&mut w, &changed_lens, &frame(1.0 / 60.0));
-        cam.update(&mut w, &s, &frame(1.0 / 60.0));
-        assert!(
-            (cam.fov_y - s.fov).abs() < 1e-4,
-            "restoring a preference must not restore the old flycam zoom"
-        );
-        cam.handle_reset_view(&mut w.agent, &s);
-        assert_eq!(cam.roll, 0.0);
-        assert!(cam.flycam_lens.is_none());
-        cam.flycam = Some(flight);
-        cam.shift(Vec3::new(-256.0, 0.0, 0.0));
-        assert!(cam.flycam.expect("flight").position.distance(flight.position - Vec3::X * 256.0) < 1e-4);
-        cam.handle_reset_view(&mut w.agent, &s);
-        assert!(cam.flycam.is_none());
-        cam.flycam = Some(flight);
-        cam.change_to_mouselook(&mut w.agent, &s, false);
-        assert!(cam.flycam.is_none());
-        cam.flycam = Some(flight);
-        cam.on_teleport_arrival(&s, false);
-        assert!(cam.flycam.is_none());
-        cam.flycam = Some(flight);
-        cam.start_free(&mut w.agent, &s);
-        assert!(cam.flycam.is_none() && cam.free().is_some());
-    }
-
-    #[test]
-    fn joystick_flycam_accepts_lens_edits_and_uses_them_as_the_absolute_zoom_reference() {
-        let mut s = CameraSettings::default();
-        let mut w = world_at(Vec3::new(128.0, 128.0, 25.0));
-        let mut cam = Camera::default();
-        settle(&mut cam, &mut w, &s);
-        cam.start_flycam(&s, false);
-        let mut tuning = crate::joystick::Settings::default();
-        tuning.mapping[6] = 6;
-        tuning.flycam.gain[6] = 1.0;
-        let flight = cam.flycam.as_mut().expect("flight");
-        flight.step([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.5], &tuning, 0.2);
-        let position = flight.position;
-        cam.update(&mut w, &s, &frame(1.0 / 60.0));
-        assert!((cam.fov_y - (s.fov - 0.1)).abs() < 1e-4);
-        s.fov = 0.9;
-        cam.update(&mut w, &s, &frame(1.0 / 60.0));
-        assert!(
-            (cam.fov_y - 0.9).abs() < 1e-4,
-            "a lens preference edit must reach the active flycam"
-        );
-        assert_eq!(cam.position, position, "a lens edit must keep the flight pose");
-        tuning.direct_zoom = true;
-        for (input, expected) in [(0.2, 1.1), (0.0, 0.9)] {
-            let flight = cam.flycam.as_mut().expect("flight");
-            flight.step([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, input], &tuning, 0.1);
-            cam.update(&mut w, &s, &frame(1.0 / 60.0));
-            assert!((cam.fov_y - expected).abs() < 1e-4, "absolute zoom must use the edited reference");
-        }
-        s.fov = 0.7;
-        cam.update(&mut w, &s, &frame(1.0 / 60.0));
-        cam.flycam.as_mut().expect("flight").step([0.0; 7], &tuning, 0.1);
-        cam.update(&mut w, &s, &frame(1.0 / 60.0));
-        assert!((cam.fov_y - 0.7).abs() < 1e-4, "absolute zoom must retain subsequent lens edits");
-        cam.retain_flycam_view(&mut w.agent, &s);
-        settle(&mut cam, &mut w, &s);
-        assert!((cam.fov_y - 0.7).abs() < 1e-4);
-    }
-
-    #[test]
-    fn joystick_flycam_is_outside_rlva_camera_limits() {
-        let s = CameraSettings::default();
-        let mut w = world_at(Vec3::new(128.0, 128.0, 25.0));
-        let mut cam = Camera::default();
-        settle(&mut cam, &mut w, &s);
-        let avatar = w.agent.position;
-        w.rlva.configure(true);
-        assert!(w.rlva.receive(&aurora_net::ChatMessage {
-            from_name: "Camera test object".to_owned(),
-            source_id: Uuid::from_u128(1),
-            owner_id: Uuid::from_u128(2),
-            source_type: aurora_net::ChatSourceType::Object,
-            chat_type: aurora_net::ChatType::OwnerSay,
-            region: None,
-            position: avatar,
-            message: "@setcam=n,setcam_avdistmax:2=n,setcam_fovmin:0.8=n".to_owned(),
-        }));
-        cam.flycam = Some(crate::joystick::flycam::Flycam::from_view(
-            avatar + Vec3::X * 50.0,
-            avatar,
-            Vec3::Z,
-            0.5,
-        ));
-        let f = frame(1.0 / 60.0);
-        cam.update(&mut w, &s, &f);
-        assert_eq!(w.agent.position, avatar);
-        // as LLViewerJoystick::moveFlycam, which no RLVa limit reaches
-        assert!(cam.position.distance(avatar + Vec3::X * 50.0) < 1e-3);
-        let (min, _) = w.rlva.camera_fov_limits(f.aspect).expect("camera lens limits");
-        assert!(cam.fov_y < min && (cam.fov_y - 0.5).abs() < 1e-4);
-        let pose = cam.flycam.expect("flycam stays active");
-        assert_eq!(pose.position, cam.position);
-        assert_eq!(pose.fov, cam.fov_y);
-        let update = w.agent.controls(&crate::agent::MoveInput::default(), &cam, 128.0);
-        assert!(update.camera_at.distance(pose.forward()) < 1e-4);
-        assert!(update.camera_up.distance(pose.up()) < 1e-4);
     }
 
     fn rlva_command(w: &mut World, message: &str) {
@@ -5431,7 +4536,6 @@ mod tests {
             roll: 0.4,
             ..Default::default()
         };
-        assert!(cam.flycam.is_none() && cam.flycam_lens.is_none());
         cam.on_teleport_arrival(&off, true);
         assert_eq!(cam.roll, 0.4);
         cam.on_teleport_arrival(&on, true);
@@ -5439,28 +4543,6 @@ mod tests {
         cam.roll = -0.3;
         cam.on_teleport_arrival(&off, false);
         assert_eq!(cam.roll, 0.0);
-    }
-
-    /// A camera saved to be given back later (the appearance editor's)
-    /// holding a tilted flycam: the flycam's own up, not `roll`, tilts the
-    /// view, so the arrival it takes must end the flycam for the copy to
-    /// come back level (clear_flycam; the levelling of `roll` itself is
-    /// teleport_arrival_levels_a_rolled_camera's).
-    #[test]
-    fn a_saved_camera_flycam_ends_on_arrival() {
-        let s = CameraSettings::default();
-        let mut w = world_at(Vec3::new(128.0, 128.0, 25.0));
-        let mut cam = Camera::default();
-        settle(&mut cam, &mut w, &s);
-        cam.roll = 0.4;
-        cam.start_flycam(&s, false);
-        let mut saved = cam.clone();
-        let tilt = |c: &Camera| c.view_up().dot(c.forward().cross(Vec3::Z).normalize_or_zero());
-        assert!(tilt(&saved).abs() > 0.1);
-        saved.on_teleport_arrival(&s, false);
-        assert!(saved.flycam.is_none() && saved.flycam_lens.is_none());
-        assert_eq!(saved.roll, 0.0);
-        assert!(tilt(&saved).abs() < 1e-5);
     }
 
     /// FSResetCameraOnTP off (issue #2828): a teleport inside the region
@@ -5487,12 +4569,6 @@ mod tests {
         assert!(!cam.focus_on_avatar);
         assert!(cam.position.distance(view.0) < 0.01, "{:?} moved from {:?}", cam.position, view.0);
         assert!(cam.target.distance(view.1) < 0.01);
-        // the flycam keeps flying
-        let flight = crate::joystick::flycam::Flycam::from_view(view.0, view.1, Vec3::Z, 0.8);
-        cam.flycam = Some(flight);
-        cam.on_teleport_arrival(&off, true);
-        assert!(cam.flycam.is_some());
-        cam.flycam = None;
         // off, another region: back on the avatar
         cam.on_teleport_arrival(&off, false);
         settle(&mut cam, &mut w, &off);
@@ -5507,10 +4583,9 @@ mod tests {
         cam.alt_focus(focus, None, (cam.position, cam.forward()), &mut w.agent, &on);
         settle(&mut cam, &mut w, &on);
         assert!(!cam.focus_on_avatar);
-        cam.flycam = Some(flight);
         cam.on_teleport_arrival(&on, true);
         settle(&mut cam, &mut w, &on);
-        assert!(cam.focus_on_avatar && cam.flycam.is_none());
+        assert!(cam.focus_on_avatar);
         assert!(cam.target.distance(w.agent.position) < 3.0);
     }
 
@@ -6757,31 +5832,6 @@ mod tests {
         assert!(camera.position.abs_diff_eq(expected, 1e-5));
     }
 
-    /// #4725 review: the joystick's flycam is levelled by the reset view and
-    /// keeps flying (the gamepad still moves it).
-    #[test]
-    fn the_gamepad_reset_view_levels_a_flycam_and_keeps_it() {
-        let settings = CameraSettings::default();
-        let level = |camera: &Camera| {
-            let cam = camera.flycam.expect("still flying");
-            assert!(cam.forward().z.abs() < 1e-4, "levelled: {:?}", cam.forward());
-        };
-        // the joystick's flycam on the desktop
-        let mut world = world_at(Vec3::new(128.0, 128.0, 25.0));
-        let mut camera = Camera::default();
-        settle(&mut camera, &mut world, &settings);
-        camera.start_flycam(&settings, false);
-        let cam = camera.flycam.as_mut().expect("joystick flycam");
-        cam.rotation = Quat::from_rotation_y(0.4) * cam.rotation;
-        assert!(camera.reset_gamepad_camera_view(true));
-        level(&camera);
-        // the desktop follow camera is the app's to reset
-        let mut world = world_at(Vec3::new(128.0, 128.0, 25.0));
-        let mut camera = Camera::default();
-        settle(&mut camera, &mut world, &settings);
-        assert!(!camera.reset_gamepad_camera_view(false));
-    }
-
     /// #4725 review: the Controls window's reset view leaves the avatar's
     /// heading alone even with "Esc turns the avatar" on (Firestorm's
     /// reset_view button never reads ResetViewTurnsAvatar), and ends the
@@ -6813,135 +5863,6 @@ mod tests {
             "behind the avatar: {:?} vs {rest:?}",
             cam.position
         );
-    }
-
-    #[test]
-    fn desktop_pan_point_survives_movement_orbit_zoom_and_resets_at_explicit_boundaries() {
-        let settings = CameraSettings::default();
-        let mut world = world_at(Vec3::new(128.0, 128.0, 25.0));
-        for event in crate::demo::events() {
-            world.apply(event);
-        }
-        let mut camera = Camera::default();
-        settle(&mut camera, &mut world, &settings);
-        camera.gamepad_pan(glam::Vec2::new(0.6, 0.4), &mut world.agent, &settings);
-        settle(&mut camera, &mut world, &settings);
-        let pan = camera.avatar_pan_offset;
-        let point = camera.target - world.agent.position;
-        assert!(pan.truncate().length() > 0.5 && pan.z > 0.3);
-        world.agent.position += Vec3::new(1.5, -0.7, 0.2);
-        camera.reset_view(&mut world.agent, &settings, true, false, true, false);
-        camera.joystick_orbit_yaw(0.8, 0.2, &mut world.agent);
-        camera.gamepad_zoom(0.5, 0.2, &mut world.agent, &settings);
-        settle(&mut camera, &mut world, &settings);
-        assert_eq!(camera.avatar_pan_offset, pan);
-        assert!((camera.target - world.agent.position).abs_diff_eq(point, 1e-4));
-        assert!(camera.gamepad_pan_follows_player());
-        let id = crate::ui::people::nearby(&world)
-            .into_iter()
-            .find(|row| focus_object_geom(&world, &row.0, Instant::now()).is_some_and(|g| g.avatar))
-            .unwrap()
-            .0;
-        let index = world.objects.index_of_uuid(&id).unwrap();
-        let target = pick_focus_object(&world, index, Instant::now()).unwrap();
-        camera.zoom_avatar(target, &mut world.agent, &settings);
-        assert_eq!(camera.avatar_pan_offset, Vec3::ZERO, "explicit target cycling resets pan");
-        settle(&mut camera, &mut world, &settings);
-        camera.gamepad_pan(glam::Vec2::new(0.2, 0.3), &mut world.agent, &settings);
-        settle(&mut camera, &mut world, &settings);
-        let other_pan = camera.avatar_pan_offset;
-        camera.reset_view(&mut world.agent, &settings, true, false, true, false);
-        settle(&mut camera, &mut world, &settings);
-        assert!(camera.gamepad_pan_follows_player());
-        assert_eq!(camera.avatar_pan_offset, other_pan, "movement return retains the pan level");
-        camera.handle_reset_view(&mut world.agent, &settings);
-        settle(&mut camera, &mut world, &settings);
-        assert_eq!(camera.avatar_pan_offset, Vec3::ZERO);
-        assert!(!camera.gamepad_pan_active);
-        camera.gamepad_pan(glam::Vec2::new(-0.4, 0.3), &mut world.agent, &settings);
-        camera.start_flycam(&settings, false);
-        assert_eq!(camera.avatar_pan_offset, Vec3::ZERO);
-        assert!(!camera.gamepad_pan_active);
-    }
-
-    #[test]
-    fn seated_camera_policy_allows_desktop_custom_views() {
-        let settings = CameraSettings {
-            smoothing: 0.0,
-            ..Default::default()
-        };
-        {
-            for source in ["seat", "script-position", "script-focus", "script-open", "none"] {
-                let mut world = hover_world(true);
-                let mut camera = Camera::default();
-                settle(&mut camera, &mut world, &settings);
-                let avatar = world.objects.index_of_uuid(&world.agent_id).unwrap();
-                let seat = world.objects.parent_of(world.objects.get(avatar).unwrap()).unwrap();
-                let seat_id = world.objects.get(seat).unwrap().full_id;
-                if source == "seat" {
-                    camera.on_sit_response(seat_id, Vec3::new(-5.0, 0.0, 2.0), Vec3::Z, false);
-                } else if source.starts_with("script") {
-                    let lock = match source {
-                        "script-position" => 21,
-                        "script-focus" => 22,
-                        _ => 21,
-                    };
-                    world.scripted_camera.set(
-                        seat_id,
-                        world.main_region.unwrap(),
-                        &[(12, 1.0), (7, 5.0), (lock, if source == "script-open" { 0.0 } else { 1.0 })],
-                        Vec3::ZERO,
-                    );
-                }
-                for _ in 0..240 {
-                    camera.update(&mut world, &settings, &frame(0.016));
-                }
-                let eye = camera.position;
-                let at = camera.target;
-                camera.joystick_orbit_yaw(1.0, 0.2, &mut world.agent);
-                camera.gamepad_zoom(0.7, 0.2, &mut world.agent, &settings);
-                camera.gamepad_pan_vertical(0.4, &mut world.agent, &settings);
-                for _ in 0..240 {
-                    // Movement uses this native reset entry point every frame.
-                    camera.reset_view(&mut world.agent, &settings, true, false, false, true);
-                    camera.update(&mut world, &settings, &frame(0.016));
-                }
-                assert!(camera.position.distance(eye) > 0.1, "{source}");
-                assert!(camera.seated_manual_view());
-                assert!(camera.focus_target.z > at.z + 0.3);
-            }
-        }
-    }
-
-    #[test]
-    fn adjustable_desktop_vehicle_camera_keeps_pan_zoom_and_orbit_while_turning() {
-        let settings = CameraSettings {
-            smoothing: 0.0,
-            ..Default::default()
-        };
-        let mut world = hover_world(true);
-        let mut camera = Camera::default();
-        settle(&mut camera, &mut world, &settings);
-        camera.joystick_orbit_yaw(0.8, 0.2, &mut world.agent);
-        camera.gamepad_zoom(0.5, 0.2, &mut world.agent, &settings);
-        camera.gamepad_pan_vertical(0.3, &mut world.agent, &settings);
-        settle(&mut camera, &mut world, &settings);
-        let offset = camera.position - camera.avatar.position;
-        let forward = camera.forward();
-        let radius = camera.focus_offset_target.length();
-        let avatar = world.objects.index_of_uuid(&world.agent_id).unwrap();
-        let seat = world.objects.parent_of(world.objects.get(avatar).unwrap()).unwrap();
-        let original = world.objects.get(seat).unwrap().rotation;
-        for step in 1..=60 {
-            let rotation = Quat::from_rotation_z(step as f32 * 0.02);
-            world.objects.get_mut(seat).unwrap().rotation = rotation * original;
-            camera.reset_view(&mut world.agent, &settings, true, false, false, true);
-            camera.update(&mut world, &settings, &frame(0.016));
-            assert!(camera.seated_manual_view());
-            assert!((camera.position - camera.avatar.position).abs_diff_eq(rotation * offset, 2e-3));
-            assert!(camera.forward().abs_diff_eq(rotation * forward, 2e-4));
-            assert!((camera.focus_offset_target.length() - radius).abs() < 1e-4);
-        }
     }
 
     #[test]
@@ -6995,7 +5916,6 @@ mod tests {
         assert!(camera.position.abs_diff_eq(eye, 1e-4));
         assert!(camera.target.abs_diff_eq(at, 1e-4));
         assert!(camera.sit_camera.is_some());
-        assert!(!camera.seated_manual_view());
 
         let offset = settings.camera_offset[2];
         assert!(camera.scroll(2.0, true, false, &mut world.agent, &mut settings));
@@ -7383,7 +6303,7 @@ mod tests {
             camera.current_fov_zoom = 0.5;
             camera.fov_zoom = 0.5;
             camera.virtual_position = camera.target + (eye - camera.target) / 1.5;
-            let lens = camera.zoomed_fov(&settings, input.aspect, None);
+            let lens = camera.zoomed_fov(&settings, input.aspect);
             let hit = camera.target + camera.avatar.render_rotation * Vec3::new(0.03, 0.18, 0.22);
             camera.focus_own_surface(hit, Some(object), input.follow_joint_offset, &settings);
             for _ in 0..120 {

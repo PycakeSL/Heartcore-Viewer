@@ -42,10 +42,9 @@ impl App {
         let drag = mode.ends_with("-drag");
         if mode.starts_with("avatar") || spec.ends_with("-keep-camera") {
             // Camera comparisons need a stationary subject even when another
-            // demo/device left movement inputs active before this fixture.
+            // demo left movement inputs active before this fixture.
             self.down.clear();
             self.controls_held.clear();
-            self.settings.joystick.enabled = false;
         }
         if self.frame_count == 580 {
             // Saved panels must not cover the actual world press under test.

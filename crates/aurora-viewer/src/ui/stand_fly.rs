@@ -18,15 +18,15 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! The floating Stand / Stop flying / Flycam buttons over the world: port of
+//! The floating Stand / Stop flying buttons over the world: port of
 //! LLPanelStandStopFlying (indra/newview/llmoveview.cpp, llmoveview.h and
 //! skins/default/xui/en/panel_stand_stop_flying.xml, originally LGPL 2.1),
-//! driven by LLFloaterMove::setSittingMode / setFlyingMode,
-//! LLViewerJoystick::toggleFlycam and LLAgent's mouselook changes.
+//! driven by LLFloaterMove::setSittingMode / setFlyingMode and
+//! LLAgent's mouselook changes.
 //!
 //! Stand shows while our avatar sits (on the ground or on an object), Stop
 //! flying while it flies without sitting (again when it stands up still
-//! flying, EXT-871), Flycam while the joystick flycam is on. The panel goes
+//! flying, EXT-871). The panel goes
 //! with the hidden interface (HideUIControls) and in mouselook, unless the
 //! interface stays there (FSShowInterfaceInMouselook). RLVa does not hide
 //! Stand but greys it while @unsit forbids standing, as
@@ -58,8 +58,6 @@ pub struct State {
     /// Sitting, on the ground or on an object.
     pub seated: bool,
     pub flying: bool,
-    /// The joystick flycam is on.
-    pub flycam: bool,
     pub mouselook: bool,
     /// FSShowInterfaceInMouselook.
     pub show_in_mouselook: bool,
@@ -72,14 +70,13 @@ pub struct State {
 pub struct Buttons {
     pub stand: bool,
     pub stop_flying: bool,
-    pub flycam: bool,
     /// Stand is shown but greyed: RLVa forbids standing.
     pub stand_disabled: bool,
 }
 
 impl Buttons {
     pub fn any(self) -> bool {
-        self.stand || self.stop_flying || self.flycam
+        self.stand || self.stop_flying
     }
 }
 
@@ -90,12 +87,10 @@ pub enum Action {
     Stand,
     /// onStopFlyingButtonClick: gAgent.setFlying(false).
     StopFlying,
-    /// View.JoystickFlycam: the flycam off.
-    Flycam,
 }
 
 /// setStandStopFlyingMode / clearStandStopFlyingMode and setVisible: Stand
-/// and Stop flying share one slot (sitting wins), Flycam has its own.
+/// and Stop flying share one slot (sitting wins).
 pub fn buttons(s: &State) -> Buttons {
     if !s.enabled || s.ui_hidden || (s.mouselook && !s.show_in_mouselook) {
         return Buttons::default();
@@ -104,7 +99,6 @@ pub fn buttons(s: &State) -> Buttons {
         stand: s.seated,
         stand_disabled: s.seated && s.stand_locked,
         stop_flying: s.flying && !s.seated,
-        flycam: s.flycam,
     }
 }
 
@@ -160,13 +154,6 @@ pub fn show(ctx: &egui::Context, p: &Palette, shown: Buttons, bottom_top: f32) -
                             .clicked()
                     {
                         action = Some(Action::StopFlying);
-                    }
-                    if shown.flycam
-                        && widgets::action_button(ui, p, "video-filled", aurora_i18n::tr!("stand-panel-flycam"), kind, size)
-                            .on_hover_text(aurora_i18n::tr!("joystick-flycam-stop"))
-                            .clicked()
-                    {
-                        action = Some(Action::Flycam);
                     }
                 });
             });
@@ -255,7 +242,6 @@ mod tests {
             enabled: false,
             seated: true,
             flying: true,
-            flycam: true,
             stand_locked: true,
             ..state()
         };
@@ -263,30 +249,12 @@ mod tests {
         assert!(!buttons(&State { seated: false, ..all }).any());
         assert!(
             !buttons(&State {
-                flycam: false,
+                flying: false,
                 seated: false,
                 ..all
             })
             .any()
         );
-    }
-
-    #[test]
-    fn flycam_has_its_own_button() {
-        let b = buttons(&State { flycam: true, ..state() });
-        assert_eq!(
-            b,
-            Buttons {
-                flycam: true,
-                ..Buttons::default()
-            }
-        );
-        let b = buttons(&State {
-            flycam: true,
-            seated: true,
-            ..state()
-        });
-        assert!(b.flycam && b.stand);
     }
 
     #[test]
@@ -310,7 +278,6 @@ mod tests {
     fn hidden_interface_hides_everything() {
         let all = State {
             seated: true,
-            flycam: true,
             ui_hidden: true,
             ..state()
         };
@@ -376,7 +343,7 @@ mod tests {
 
     /// The click path: the face drawn for each state answers with its own
     /// action (the app turns Stand into the stand-up, Stop flying into the
-    /// landing, Flycam into the flycam's toggle).
+    /// landing).
     #[test]
     fn a_click_on_each_button_reports_its_action() {
         let ctx = egui::Context::default();
@@ -402,13 +369,6 @@ mod tests {
                     ..Buttons::default()
                 },
                 Action::StopFlying,
-            ),
-            (
-                Buttons {
-                    flycam: true,
-                    ..Buttons::default()
-                },
-                Action::Flycam,
             ),
         ] {
             let mut frame = |events: Vec<egui::Event>| {

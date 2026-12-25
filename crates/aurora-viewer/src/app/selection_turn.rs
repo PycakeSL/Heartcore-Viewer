@@ -96,16 +96,7 @@ impl App {
             return;
         };
         let i = &self.input;
-        let keys = i.forward
-            || i.back
-            || i.turn_left
-            || i.turn_right
-            || i.strafe_left
-            || i.strafe_right
-            || i.up
-            || i.down
-            || i.stop
-            || i.joystick_yaw.abs() > 0.001;
+        let keys = i.forward || i.back || i.turn_left || i.turn_right || i.strafe_left || i.strafe_right || i.up || i.down || i.stop;
         if keys || self.autopilot.is_some() || self.mouse_mode == MouseMode::Steer || self.world.agent.is_sitting() || !self.in_world() {
             self.selection_turn = None;
             return;

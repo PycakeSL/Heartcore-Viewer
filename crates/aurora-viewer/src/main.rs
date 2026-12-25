@@ -58,7 +58,6 @@ mod imports;
 mod instances;
 mod interaction;
 mod interface_colors;
-mod joystick;
 mod keybinds;
 mod keywords;
 mod language_file;

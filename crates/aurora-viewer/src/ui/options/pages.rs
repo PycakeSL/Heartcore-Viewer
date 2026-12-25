@@ -11,7 +11,6 @@ pub mod confirmations;
 pub mod controls;
 pub mod graphics;
 pub mod inventory;
-pub mod joystick;
 pub mod layout;
 pub mod media;
 pub mod network;
@@ -44,11 +43,6 @@ pub fn tabs(page: Page) -> Vec<&'static str> {
             aurora_i18n::tr!("common-viewpoint"),
             aurora_i18n::tr!("common-behavior"),
             aurora_i18n::tr!("common-mouselook"),
-        ],
-        Page::Controls => vec![aurora_i18n::tr!("ui-options-page-controls"), aurora_i18n::tr!("joystick-title")],
-        Page::Gamepad => vec![
-            aurora_i18n::tr!("joystick-gamepad-settings"),
-            aurora_i18n::tr!("joystick-map-controls"),
         ],
         Page::Build => vec![
             aurora_i18n::tr!("ui-options-build-new-objects"),
@@ -108,14 +102,7 @@ pub fn draw(cx: &mut Cx, page: Page, tab: usize) {
         Page::Accessibility => accessibility::page(cx),
         Page::Confirmations => confirmations::page(cx),
         Page::Inventory => inventory::page(cx),
-        Page::Controls => {
-            if tab == 0 {
-                controls::page(cx)
-            } else {
-                joystick::page(cx)
-            }
-        }
-        Page::Gamepad => joystick::gamepad_page(cx, tab),
+        Page::Controls => controls::page(cx),
         Page::Shortcuts => shortcuts::page(cx, tab),
         Page::System => system::page(cx),
         Page::Network => network::page(cx),

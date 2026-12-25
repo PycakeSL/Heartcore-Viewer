@@ -35,7 +35,7 @@ pub fn vector(text: &str) -> Option<Vec3> {
 
 /// What RLVa holds of the avatar's own view. The camera reads it once a
 /// frame and keeps it, so that whatever zooms or changes the mode between
-/// two frames (wheel, keys, joystick, a forced mode) works on the values the
+/// two frames (wheel, keys, a forced mode) works on the values the
 /// view is placed with: LLAgentCamera::getCameraOffsetInitial,
 /// getFocusOffsetInitial and getCameraOffsetScale under
 /// CAMERA_RLV_SETCAM_VIEW (indra/newview/llagentcamera.cpp).
@@ -200,8 +200,7 @@ impl Rlva {
     /// photo free camera) give way
     /// then; under the other camera rules they stay, bounded as the avatar's
     /// view is (the distance and field of view limits apply to them in
-    /// `Camera::update_moving`), as the Legacy Viewer's Alt-camera is. The
-    /// joystick flycam, which RLVa never reaches, stays exempt.
+    /// `Camera::update_moving`), as the Legacy Viewer's Alt-camera is.
     pub fn camera_view_held(&self) -> bool {
         self.camera_owner().is_some() || self.has("setcam_unlock")
     }

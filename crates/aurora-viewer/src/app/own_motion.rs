@@ -42,10 +42,9 @@ impl App {
         )
     }
 
-    /// What SetAlwaysRun carries (LLAgent::sendWalkRun): `running` or a
-    /// joystick run.
+    /// What SetAlwaysRun carries (LLAgent::sendWalkRun).
     pub(super) fn walk_run(&self) -> bool {
-        self.running() || self.joystick.running
+        self.running()
     }
 
     /// Offline with AURORA_DEMO_LINK: the keys go to the stand-in simulator

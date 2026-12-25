@@ -242,5 +242,5 @@ cargo build --release -p aurora-viewer
 ```
 
 On Debian and Ubuntu, the build packages are `build-essential cmake clang
-pkg-config libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev`, with
+pkg-config libasound2-dev libxkbcommon-dev libwayland-dev`, with
 Rust from [rustup.rs](https://rustup.rs).

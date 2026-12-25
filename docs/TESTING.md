@@ -610,7 +610,6 @@ rate.
 
 | Variable | Effect |
 |---|---|
-| `AURORA_DEMO_JOYSTICK=<mode>` | Synthetic controller input and preferences, avatar camera cycling, lens reset gestures or six-axis camera flight |
 | `AURORA_CAPTURE=<file.png>` | Saves a screenshot of the frame |
 | `AURORA_CAPTURE_FRAMES=<n>` | Frame captured (240 by default), or a later one while the pipelines of the settings asked compile (Details, `AURORA_CAPTURE`) |
 | `AURORA_CAPTURE_EXIT=1` | Quits after the screenshot |
@@ -628,199 +627,6 @@ frame draws the full world into a caller-owned GPU texture instead of acquiring
 the desktop swapchain. The saved image must show the scene without egui,
 nameplates, worn HUDs, selection or debug overlays. Other frames follow the
 normal desktop path.
-
-`AURORA_DEMO_JOYSTICK`: at frame 600, injects a synthetic eight-axis
-controller through the production input path, without connecting a device
-or a grid. `preferences` opens Mouse and keyboard › Joystick and 3D mouse;
-`gamepad-preferences` opens Preferences › Controls › Controller › Map controls.
-A connected physical gamepad remains active; without one, a synthetic gamepad
-walks after frame 650 so mappings can be explored while moving;
-Controller › Settings shows the gamepad-only flycam travel speed and level-camera
-control. Horizontal and vertical sensitivity sliders edit the gamepad profile’s per-mode axis gains.
-Avatar Mode maps zoom to RT/LT, vertical pan to D-pad up/down, horizontal pan to
-D-pad left/right, and nearest/previous avatar cycling to RB/R1 and LB/L1 by default. Controller zoom stays in third
-person at close range; mouse-wheel zoom can still enter mouselook. Cycling before the nearest or
-after the furthest avatar returns to the player. In Avatar flight, B/Circle ascends
-and X/Square descends;
-flycam down/up are X (Square)/B (Circle). X (Square) crouches in Avatar and
-First Person; Y (Triangle) resets the current view in every mode. First Person
-returns to the current head position and avatar heading; Flycam removes artificial pitch and roll without moving.
-Earlier default flycam height bindings migrate to B/X once, alongside the
-new pan/target layout. Other custom bindings remain editable in Map controls.
-Desktop mouse and keyboard retain the native seat and
-FollowCam paths. Gamepad orbit, pan and zoom can take over the seated view and
-retain the adjustment while driving. Avatar and Flycam look sensitivity default to 4.0,
-first-person look sensitivity to 1.875. Movement, orbit and zoom retain the pan
-point. Y/Triangle, switching view modes, and explicit avatar-target cycling reset
-horizontal and vertical pan. New movement/view input recenters VR by translation
-toward that pan point. First person has independent mappings and
-look sensitivity/inversion. Change view mode cycles First person → Avatar →
-Flycam → First person; disabled modes are skipped. First-person zoom uses a
-smooth transient lens zoom: it stays after release and looking around, then
-resets on player movement input or when entering flycam (passive avatar motion does not reset it); saved camera and mouse zoom settings are unchanged.
-In normal use, select **Input controller** in Controller › Settings and turn on
-**Enable controller input**. The gamepad profile uses the mappings above by
-default. Joystick and 3D mouse has its own device, enable switch and tuning.
-Keep the flycam level gradually levels the camera when
-enabled and preserves free roll when disabled. The Flycam mapping list includes pressure-sensitive travel slowdown
-and speedup triggers;
-`axes` filters the axis mapping rows in preference search; `avatar` walks and turns;
-`flycam` starts at frame 630 and moves after 650; with
-`AURORA_DEMO_KEY=up` the key flies the flycam too and the avatar stays put,
-as in the Legacy Viewer (#4613; the log gives `demo flycam: frame=…
-flycam=… avatar=…` at 640 and 900, the avatar's position unchanged);
-`roll` also enables roll and disables auto-level. Capture after frame 900.
-`avatar-camera` (add `AURORA_DEMO_CROWD=6` for several targets) pans the player view down during frames 620–699, cycles to the
-nearest loaded avatar at 720, moves that avatar at 800, cycles forward at 900
-and back at 1000. Previous at 1040 returns to the player; Previous at 1060
-selects the furthest avatar; Next at 1080 returns to the player; Next at 1090
-selects the nearest. The player then moves during 1100–1159. Capture at
-`850,1050,1070,1085,1250`: tracked head, player, furthest head, player, and
-return after locomotion with the
-configured preset height. With `RUST_LOG=aurora_viewer=info`, demo log lines record the People-list rank, selected avatar,
-eye and focus. Synthetic camera pans do not change saved settings.
-`view-modes` presses Change view mode at frames 630, 900 and 1100; looks around
-in first person at 680–759, pulls RT immediately to full pressure at 780–819, looks around at 830–859,
-receives passive avatar displacement at 840, walks at 870–889, zooms again at 896–899
-and moves the flycam at 950–999. Entering flycam must restore the normal lens. Capture `770,810,865,895,1030,1170` for the first-person look, smooth lens zoom,
-retained zoom after release/look, movement reset, flycam and returned avatar. With `RUST_LOG=aurora_viewer=info`,
-`gamepad view modes` traces record camera modes, yaw, pitch and field of view.
-`avatar-orbit` zooms the unpanned player view during 620–999, pans down during
-1005–1044, zooms to the panned pivot during 1060–1519, orbits approximately half
-a turn during 1540–1649, receives passive player displacement at 1680, then
-zooms again during 1700–1849. Capture
-`1000,1010,1025,1055,1520,1700,1850`: third person at its close limit, the
-existing camera transition easing into the new pan pivot, panned rear view, panned
-front view and continued front zoom. `RUST_LOG=aurora_viewer=info` traces the
-player/focus positions, radius and mode at these frames; panned focus X/Y
-should match the moving player and the close radius should match front/back.
-`gamepad-defaults` uses the gamepad profile defaults in memory with an Xbox-style
-synthetic device whose native button order places triggers before A/B. Combine
-with `AURORA_DEMO_OPTIONS=gamepad/0` or `gamepad/1` to inspect settings/mappings;
-capture after frame 680. Nothing is saved by the scenario.
-`rearm` keeps a relative zoom axis at -1, enters flycam with a synthetic
-button press at frame 630 and leaves it at 750 while movement is held.
-The other axes centre at 770 and move the avatar again from 800.
-Capture at `700,760,830`: camera flight, stopped movement after leaving,
-then avatar movement. The log records the flycam state and motion axes at
-701, 761 and 831; the zoom channel stays zero throughout. Keep the viewer
-running past frame 831 to include all three log entries.
-`axis-capture` supplies minor axis-0 movement (0.05) alongside strong axis-7
-movement (-0.8) during frames 700–759 and 820–879. Combine it with
-`AURORA_DEMO_OPTIONS=controls/1:search=forward` (English) or
-`controls/1:search=avancer` (French). Click the axis assignment before frame
-700: it must capture axis 7, then re-centre at 760. Invert Avatar before
-820 to see backward movement on the second gesture without changing gain
-magnitude. Capture before, during and after assignment, then after inversion.
-`zoom` enters flycam at frame 630 with a neutral, enabled zoom axis. Frames
-650–709 apply relative zoom, frame 750 edits the lens preference to 0.9 rad,
-frame 800 enables absolute zoom, and frames 820–879 deflect the zoom axis
-before returning to its reference. Capture at `640,720,770,860,920`: initial
-view, narrower relative zoom, edited lens, absolute deflection and restored
-reference. Logs at the following frames record the rendered field of view;
-keep the run beyond frame 921 to include every probe. The camera position
-must remain fixed while the projection changes.
-`zoom-buttons` and `zoom-triggers` enter flycam with two physical buttons
-(8/9) or two analog triggers (axes 6/7) assigned to zoom. Frames 650–689
-zoom in, 720–759 zoom out, and 780–809 hold both controls to reset relative zoom.
-Capture `640,700,770,820,860`: initial lens, narrower lens, restored lens,
-both-controls reset and retained lens. `zoom-hold` assigns trigger
-6 as modifier and shares axis 5 with camera yaw. Frames 650–689 zoom in,
-720–759 zoom out; 760–789 release the modifier while keeping the axis
-deflected, which must not rotate the camera. Frames 790–809 centre it;
-810–849 resume ordinary yaw. Capture `640,700,770,780,840,880`: fixed-pose
-zoom in/out, safe modifier release, then resumed yaw. Logs at frames 641,
-701, 771, 791, 831 and 861 report the lens and yaw/zoom inputs.
-Append `-absolute` to `zoom-buttons`, `zoom-triggers` or `zoom-hold` to
-verify position-based zoom and return to the reference at rest; it must
-not accumulate with hold duration. Trigger zoom uses continuous pressure.
-`reset-zoom`, `reset-zoom-buttons`, `reset-zoom-triggers` and `reset-zoom-hold`
-first zoom in at frames 650–689, then reset relatively: the direct axis or
-modifier gives two impulses at 730–735 and 744–769; two-control modes hold
-both at 744–754, then only one until 769. The reset must hold the reference
-through frame 809; new input at 810–839 must resume zoom. Capture
-`640,700,750,780,850` and inspect the lens/yaw/zoom probes at frames 701,
-741, 751, 781 and 841. Hold mode leaves the shared stick off-centre until
-780 to verify that releasing the modifier cannot replay camera yaw.
-Combine any of these with `AURORA_DEMO_OPTIONS=controls/1:joystick-zoom`
-to show its normal preferences group, scrolled to the zoom mode selector.
-The avatar must stay put in the two camera scenarios. Compare the photo
-free camera (`AURORA_DEMO_CONTROLS=free`) and normal camera controls as well.
-Hardware validation: select the real device, enable input, apply Gamepad or
-SpaceMouse, centre its axes and release its buttons; check the live input,
-walking, sliding, looking, jump held to fly and a press to land. Start and
-stop flycam with its configured button or Alt+Shift+F, and return with Escape.
-Button assignments: click the assigned button (or Assign), then press the
-desired controller button, including stick clicks and buttons beyond 9.
-Already-held buttons must be released and pressed again; a quick tap must
-also record. The press must not move the avatar or toggle flycam. None
-disables an assignment; Cancel, Escape, focus loss, a device change or
-leaving the row keeps its previous assignment. Capture also works with
-joystick control disabled. Zoom selects an analog axis, independently of
-button numbers; it changes only the flycam's field of view. Assigning a
-zoom axis changes a zero Camera gain to 1 (retaining inversion), while a
-previous non-zero gain stays intact. Gain 0 still disables zoom. Absolute
-zoom maps position around the flight's reference field of view; relative
-zoom uses deflection as zoom speed. Lens preference edits and keyboard lens
-zoom must work during flight; the absolute reference follows lens edits.
-Axis assignments: click the assigned axis (or Assign) and move the intended
-stick direction or trigger. Minor sideways movement must not win over the
-main gesture. Detection observes up to 180 ms once movement is significant,
-or finishes on release; a similarly strong diagonal waits until released
-and retried. Resting triggers at -1 and small stick jitter must not assign
-anything. None and cancellation behave like button capture. One Invert
-switch sits beside the axis assignment and None, reversing Avatar and
-Camera together while preserving each mode's gain magnitude and dead zone.
-A previous negative gain in either mode appears as shared inversion;
-unused Avatar gains for Roll/Zoom do not participate. The choice persists
-even with zero gain and remains detectable by modified-settings/reset.
-Avatar and Camera tuning use aligned columns below the assignment;
-check wrapping at narrow window sizes and larger interface scales.
-Roll labels the unused Avatar column as Camera only. Zoom has its own group
-with direct-axis, two-buttons and hold-plus-axis choices; its axis row has
-only the shared assignment/inversion and Camera tuning. Only the chosen
-mode's controls appear on the page, while all remain searchable and resettable.
-Assign the two zoom controls and the modifier by pressing a physical button
-or trigger. Trigger/axis directions display as Axis N (+/−), not fabricated
-physical button numbers. Controls held before capture must be released
-before a fresh press is learned. Two-controls mode must zoom both ways,
-stop when released, and work without an axis assignment or Camera gain.
-With absolute zoom off, pressing both controls together must restore the
-reference field of view. Hold-plus-axis mode must keep the relative lens
-after release, consume the shared camera axis while held, and wait for
-that axis to centre before ordinary movement resumes. A trigger used as
-a zoom button or modifier must not also drive its old camera mapping.
-Repeat after focus loss, a device change and stale input: held controls
-must not restart zoom until released and pressed again. Old direct-axis
-profiles retain their mode and absolute/relative choice.
-Absolute zoom must be selectable in all three modes. Its control value sets
-an offset from the flight's reference field of view; rest returns to that
-reference. Two-buttons mode labels its amount as a range, rather than speed,
-and trigger pressure below the button threshold must still adjust it.
-In relative hold-plus-axis mode, double-press the assigned modifier; in
-direct-axis mode, give two quick impulses with a return to rest between
-them. The first press must release within 250 ms and the second must start
-within 350 ms of the first. Both gestures must restore the reference lens,
-including after a keyboard/preference edit, without moving or rotating the
-camera. A long hold, slow repeats, jitter or a tap before focus/device/mode
-changes must not reset it. After any reset, keep the second control held:
-zoom must stay at the reference until release, then resume on fresh input.
-Absolute mode must never trigger these relative reset gestures.
-Windows trigger zoom: assign a trigger, let it return to rest, enter flycam
-and press it. Its native pressure range must stay 0–1 (released at zero),
-so relative zoom starts without crossing a midpoint and stops on release
-after any configured smoothing. Repeat with Absolute zoom: release returns
-to the reference lens. Check both triggers and confirm the centred sticks
-still move in both directions.
-Repeat the toggle while holding a movement stick, including a quick second
-press. Configure zoom on an axis that rests away from zero: the other axes
-and the flycam button must still work. Direct zoom also accepts a non-zero
-initial position. After a focus change, release each held movement control
-before reusing it; fresh buttons must work even if another axis stays held.
-Check all six axes, inverted gain, zones, smoothing, focus loss, disconnect,
-reconnect and saved settings. On the grid, the human verifies simulator
-controls (including a seated vehicle), loading around the flycam, region
-crossing and teleport. Never connect to a grid for this scenario yourself.
 
 `AURORA_CAPTURE_LAYOUT`: a screenshot otherwise starts from the default
 layout, to be reproducible. With this variable it reloads that of the
@@ -1583,8 +1389,7 @@ when unfocused") is ignored during a screenshot.
   bar, the toolbar and the windows. At 480 `stand` presses Stand and
   `land` presses Stop flying, through the panel's own action: capture at
   560, no panel. The log gives `demo stand/fly panel: seated …, flying …,
-  buttons …` at 470 and 560. The Flycam button shows with
-  `AURORA_DEMO_JOYSTICK=flycam` (from frame 630); the panel hides with
+  buttons …` at 470 and 560. The panel hides with
   `AURORA_DEMO_BARS=hidden` (from 600) and in mouselook unless
   Preferences › Camera keeps the interface there.
   `locked` sits on the ground and adds RLVa `@unsit=n` at 300: Stand stays

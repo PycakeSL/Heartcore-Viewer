@@ -31,7 +31,6 @@ impl App {
             self.object_view = false;
         }
         self.object_view_build = build;
-        self.joystick_status(ctx, p);
         self.controls_demo();
         let flight = self.snapshots.ui.free;
         let view = View {
@@ -140,7 +139,7 @@ impl App {
             ControlAction::ResetOrbit => self.reset_camera_view(),
             ControlAction::ResetCamera => self.reset_camera_to_rear_view(),
             ControlAction::RollBy(delta) => {
-                if self.in_world() && !self.camera.mouselook() && self.camera.free().is_none() && self.camera.flycam.is_none() {
+                if self.in_world() && !self.camera.mouselook() && self.camera.free().is_none() {
                     self.camera.roll += delta;
                 }
             }

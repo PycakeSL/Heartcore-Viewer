@@ -454,8 +454,6 @@ pub enum Action {
     /// menu_viewer.xml, `shortcut="control|\"`): the camera over our
     /// shoulder, on the last resident or object heard.
     LookAtLastChatter,
-    /// LLViewerJoystick::toggleFlycam (menu_viewer.xml, Alt+Shift+F).
-    Flycam,
     /// The Controls window, on its Camera tab (Firestorm's View › Camera
     /// Controls).
     CameraControls,
@@ -859,7 +857,6 @@ pub fn sections() -> &'static Vec<(&'static str, Vec<(Action, &'static str)>)> {
                     (Action::FocusSelection, aurora_i18n::tr!("keybinds-focus-selection")),
                     (Action::ZoomSelection, aurora_i18n::tr!("keybinds-zoom-selection")),
                     (Action::LookAtLastChatter, aurora_i18n::tr!("keybinds-look-at-last-chatter")),
-                    (Action::Flycam, aurora_i18n::tr!("joystick-flycam")),
                     (Action::CameraControls, aurora_i18n::tr!("controls-camera-title")),
                     (Action::LensZoomIn, aurora_i18n::tr!("keybinds-lens-zoom-in")),
                     (Action::LensZoomOut, aurora_i18n::tr!("keybinds-lens-zoom-out")),
@@ -1337,7 +1334,6 @@ impl KeyBindings {
             (Action::ZoomSelection, [kmod(K::KeyH, false, true), None]),
             // menu_viewer.xml: Look at Last Chatter, shortcut="control|\"
             (Action::LookAtLastChatter, [kmod(K::Backslash, true, false), None]),
-            (Action::Flycam, [kalt(K::KeyF, false, true), None]),
             (Action::CameraControls, [kmod(K::KeyC, true, true), None]),
             (Action::LensZoomIn, [kmod(K::Digit0, true, false), kmod(K::Numpad0, true, false)]),
             (Action::LensZoomOut, [kmod(K::Digit8, true, false), kmod(K::Numpad8, true, false)]),

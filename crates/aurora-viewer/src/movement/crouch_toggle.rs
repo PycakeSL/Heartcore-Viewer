@@ -60,7 +60,7 @@ mod tests {
     fn latched_crouch_keeps_camera_reset_for_other_movement_axes() {
         let mut crouch = CrouchToggle::default();
         assert!(crouch.apply(true, false, false, true, false));
-        for axis in 0..9 {
+        for axis in 0..7 {
             let mut input = MoveInput {
                 down: crouch.apply(true, false, false, false, false),
                 ..Default::default()
@@ -72,9 +72,7 @@ mod tests {
                 3 => input.turn_right = true,
                 4 => input.strafe_left = true,
                 5 => input.strafe_right = true,
-                6 => input.up = true,
-                7 => input.joystick_yaw = 0.5,
-                _ => input.joystick_pitch = -0.5,
+                _ => input.up = true,
             }
             assert!(input.resets_camera(crouch.latched()), "movement axis {axis}");
         }

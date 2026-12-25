@@ -2919,7 +2919,7 @@ Scripts use a shared editor (`ui/scripts.rs`, actions in `app/scripts.rs`) for i
 | `ui/group_titles.rs`, `world/group_titles.rs`, `app/group_titles.rs`, `demo_group_titles.rs` | Group titles (FSFloaterGroupTitles): the window lists every title of every group (its own GroupTitlesRequest, apart from the profiles' 20-group cache), with a filter, Activate, Info and Refresh |
 | `ui/find_shortcut.rs` | Ctrl+F requested by three features: the single rule (`owner`) that gives it to the window one of whose fields has the keyboard (script editor, conversation), otherwise to the conversation under the pointer, otherwise to the viewer's shortcut ("Search"); the windows with a search bar declare themselves to it every frame (`take`), the application queries it before running its shortcut (`window_takes_it`) |
 | `ui/fly_override.rs` | The fly override's first-use caution (the Legacy Viewer's FirstUseFlyOverride alert): a `widgets::Modal` with one OK, raised once ever by `App::toggle_fly_override` (`Settings::fly_override_warned`); the override itself is `World::fly_override`, never saved, read by `autopilot::land_allows_flight` and `World::land_if_fly_blocked` |
-| `ui/stand_fly.rs`, `app/stand_fly.rs` | The floating Stand / Stop flying / Flycam buttons (the Legacy Viewer's LLPanelStandStopFlying), centred above the bottom bar in the overlay glass: `stand_fly::buttons` is the pure rule (sitting, flying, joystick flycam, mouselook with or without the interface, hidden interface); `App::stand_fly_action` stands up as the panel does (nothing under RLVa @unsit, the selection dropped, then STAND_UP), lands through `App::toggle_fly` and ends the flycam through `App::toggle_joystick_flycam`; `AURORA_DEMO_STAND_FLY` |
+| `ui/stand_fly.rs`, `app/stand_fly.rs` | The floating Stand / Stop flying buttons (the Legacy Viewer's LLPanelStandStopFlying), centred above the bottom bar in the overlay glass: `stand_fly::buttons` is the pure rule (sitting, flying, mouselook with or without the interface, hidden interface); `App::stand_fly_action` stands up as the panel does (nothing under RLVa @unsit, the selection dropped, then STAND_UP) and lands through `App::toggle_fly`; `AURORA_DEMO_STAND_FLY` |
 | `ui/shader_notice.rs`, `app/shader_notice.rs` | The notice that shaders compile or load after a change of the graphics settings (`RenderStats::shader_work`: the scene's set or the ray tracer's on their worker, said to be in the pipeline cache or not; the set the start makes behind the loading screen is not said): " - Compiling shader" or " - Loading shader" and a spinner beside the title of Preferences › Graphics while that page is on screen, else a small spinner in the navigation bar, in a slot in front of the parcel's rights (`in_bar`, `bar_slot`: the place island of the Aurora bars, `bars/place.rs`, and the location field of the Legacy ones, `bars.rs`), the text in its tooltip, in room the bar keeps at all times before the rights (nothing moves when it comes and goes); nothing while the bar's place is hidden. `Notice::follow` keeps a notice up for at least 0.8 s (a cached set loads in a few tens of milliseconds); the page's title marks the frames it is drawn on, and the bars, drawn before the windows, leave the notice to it. `AURORA_DEMO_SHADER_NOTICE` holds it up in the demo. Aurora's own |
 | `ui/click_away_focus.rs` | egui plugin installed by `Theme::apply`: a click elsewhere takes the focus from a widget at the end of the pass, as egui 0.36 did, instead of before a `TextEdit` handles its events (egui 0.37 then drops its selection before the button clicked, the field menu's Cut or the notecard toolbar's Bold, can use it); a focus requested back during the pass keeps it. To be removed once egui is fixed |
 | `ui/password_ime.rs` | No input method in a masked password field (LLLineEditor::updateAllowingLanguageInput): the pass's `IMEPurpose::Password` request is dropped before egui-winit applies it, so egui-winit turns the IME off; winit ignores the password purpose on Windows. A password shown in clear keeps the IME |
@@ -3359,134 +3359,6 @@ the extra vertex storage binding keep the regular depth shaders.
 count. The main thread tracks the uploaded joint palettes and tells
 the renderer whether one of them is wet. The first frame with water on an
 avatar uses the full material shader.
-
-`joystick/` owns persisted NDOF settings, native input and the six-axis flycam
-pose. `backend.rs` reads generic joysticks through gilrs-core and SpaceMouse
-HID reports through hidapi on one worker. Joystick and Gamepad preferences
-store separate device selections, enable switches and tuning. Each lists its
-own devices, and both switches default off. Native gamepads are recognized by
-two stick pairs and four face buttons. Recognized pads use the console defaults
-and unsigned trigger pressure. The frame copies a bounded latest
-snapshot without waiting. `Controller` applies mapping, dead zones, gain,
-button edges, focus/stale-input gating and re-centring after changes.
-Relative channels re-arm independently; absolute zoom needs no centre.
-Mode switches retain button edges while clearing held movement, so an
-off-centre axis cannot block the flycam toggle or the other controls.
-`app/joystick.rs` joins avatar input to the existing simulator controls and
-running state. Stick magnitude selects walk or run at the saved threshold;
-the simulator protocol carries directional movement as held flags, so it has
-no continuous speed value. Turning and camera axes retain their analogue
-values. Gamepads use a console-style camera: the right stick orbits the idle
-third-person view around the avatar, while movement folds that orbit behind
-the avatar and routes right-stick yaw to avatar steering. The gamepad backend
-resolves the standardized right-stick X/Y axes from gilrs-core's native axis
-codes, so driver-specific trigger ordering cannot swap orbit and elevation.
-It also identifies standardized buttons and triggers, detects Xbox and
-PlayStation styles from device metadata when possible, and retains a Generic
-fallback. Preferences › Controls › Controller (a dedicated page immediately below
-Mouse and keyboard in the Controls sidebar section) configures gamepad mappings, camera sensitivity and independent horizontal and vertical inversion.
-Its Settings and Map controls tabs keep configuration together. Map controls has
-separate Avatar Mode, First person and Flycam sections: each mode can choose its movement and
-camera sticks, while buttons and analog triggers are selected from the connected
-controller's available inputs. Older joystick profiles can retain inherited avatar up/down bindings until
-the user assigns a flycam-specific input. Gamepad defaults resolve A/B and bumpers through native control metadata rather
-than fixed button indices. Avatar flight and Flycam use B/Circle to ascend and X/Square to descend.
-RB/R1 and LB/L1 select the next and previous nearby avatars. Avatar and Flycam camera gains default to 4.0, first
-person to 1.875 in the Gamepad profile. Gamepad Settings exposes a
-gamepad-only flycam travel-speed multiplier and the existing Keep the flycam
-level setting. Leveling uses the original feathered return when enabled and
-allows free roll when disabled.
-The Flycam mappings include pressure-sensitive slowdown and speedup triggers,
-with separate minimum and maximum speed multipliers that blend linearly from
-the default speed according to trigger pressure. The first trigger pressed
-owns speed adjustment until it is released, and the configured default speed
-resumes after release.
-`joystick/bindings.rs` resolves Gamepad mappings for preferences and sampling.
-Each profile arms and samples independently. When both send input in one
-frame, gamepad input takes priority. Flycam keeps the profile that entered it.
-Older enabled gamepad profiles migrate from Joystick to Gamepad while preserving
-native axes, gains and button numbers. Device classification is deferred across
-saves when the saved device is disconnected. Explicit Gamepad profiles take
-precedence. Raw joystick profiles keep their existing input path.
-Avatar-mode camera bindings expose pressure-sensitive trigger zoom, D-pad
-four-way pan, and nearest/previous avatar cycling. Cycling calls
-`ui::people::nearby` for its existing nearest-first ordering and dispatches the
-same `CtxAction::ZoomAvatar` used by People. The player is a stop between the
-nearest and furthest ends of that list in both directions. The selected avatar starts at the
-posed head from `Scene::head_world`, then uses the camera's existing object
-tracking and orbit/pan paths. Movement returns to the player through
-`Camera::reset_view`. Vertical pan uses the existing unlocked camera focus and
-persists through movement, orbit and zoom. Reset camera, mode changes and explicit
-target cycling clear pan; movement returns to the player while preserving pan. On the player, panning unlocks around the
-avatar's horizontal center, not the preset's forward aim offset, preserving the
-eye and focus height. Entering that pivot retains the existing focus animation
-with `CameraSettings::zoom_time`; continued pan updates its destination without
-restarting it. That temporary own-avatar focus reuses object-relative
-tracking with the normal camera's `AvatarFrame` position, so passive movement
-and seated motion keep the pan even before the own object is available.
-Returning to the normal player view clears this temporary tracking. Controller zoom never enters mouselook and retains a
-nonzero minimum orbit radius even with mouse constraints disabled; mouse-wheel
-mode switching remains unchanged. No extra player height is serialized.
-Digital D-pads and native hat axes share semantic bindings; the backend
-normalizes their platform-specific vertical sign.
-The gamepad view button cycles First person → Avatar → Flycam → First person through
-existing mouselook, flycam and reset transitions. Disabled modes are skipped.
-`joystick.first_person` contains independent stick/button bindings and signed
-axis gains; look input feeds the existing `AgentState` yaw/pitch path.
-First-person trigger zoom uses a transient lens in `camera/mouselook_zoom.rs`: pressure
-integrates a log-space target, eased over 80 ms. It survives release and yaw/pitch
-changes and passive avatar movement. Explicit player movement input (before
-crouch latching), leaving mouselook or changing the normal
-FOV resets it. The existing mouse-button zoom remains independent and takes precedence. Avatar and raw joystick/flycam tuning remain shared
-with the legacy preferences; first-person tuning is independent.
-Travel scaling is applied during flycam position integration, after device
-axis safety clamps, so the configured 20×–50× speed endpoints are effective.
-The independent flycam pose is shown by `camera::Camera`,
-including roll, zoom and region-origin shifts. It is cleared by reset,
-mouselook, teleport and photo free-camera entry. Preferences › Mouse and
-keyboard › Joystick and 3D mouse (`ui/options/pages/joystick.rs`) shares the
-normal search, modified-settings and reset paths.
-
-Its four button assignments capture native press counters from the selected
-device, including taps released between frames. Capture suspends controller
-actions and cancels when its row, device or application focus goes away.
-Axis assignments use the same capture lifecycle. `joystick/capture.rs`
-observes displacement from the initial sample, selects the dominant axis
-over a short gesture and ignores resting triggers, jitter and ambiguous
-diagonals. One inversion switch beside the axis assignment and None applies
-to Avatar and Camera together, using the existing signed tuning gains.
-A negative legacy gain in either mode reverses both; unused Avatar gains
-for Roll/Zoom do not participate. Sensitivity and dead zones remain separate.
-Axis rows span the preferences width, with Avatar and Camera tuning in
-aligned columns below the assignment, wrapping in narrow windows. Assigning
-a zoom axis enables its zero Camera gain without replacing an existing
-non-zero gain. `Camera::start_flycam` tracks lens preference edits during flight;
-absolute controller zoom uses the flight's editable reference field of view.
-The Windows backend preserves the driver's 0–1 pressure range for known
-gamepad trigger codes; centred sticks and generic raw axis ranges retain
-their existing normalization. Released triggers can arm relative zoom and
-stop it without crossing a fictitious centre position.
-`ZoomMode` preserves direct-axis profiles and adds two held zoom controls
-or a held modifier plus a bidirectional axis. Zoom assignments encode
-physical buttons as 0–31 and native axis directions as 32–47; the latter
-have separate edge/release arming and use an axis threshold of ±0.5.
-`ZoomCapture` combines native press counters with dominant-axis capture,
-ignoring controls already held when listening begins. While adjusting,
-shared camera channels and analog modifier/button sources are consumed;
-the shared stick must centre before its ordinary camera action resumes.
-All three modes share absolute/relative zoom. Absolute input offsets the
-flight's editable reference lens; two-control triggers retain their full
-pressure range and require release before arming after focus loss. In
-relative mode, button zoom uses its own positive speed and stops immediately;
-release retains the lens. `joystick/zoom.rs` recognizes relative reset
-gestures: both controls together, a double modifier press, or two direct-axis
-impulses. The first tap must release within 250 ms and the second must start
-within 350 ms of the first; hysteresis ignores jitter and lifecycle resets
-discard gesture history. Native button counters preserve intervening releases.
-Reset restores only the reference lens, clears smoothing and consumes zoom
-until the controls return to rest. The preferences keep these controls in a zoom
-group; `Cx::conditional` hides inactive branches on their page while
-retaining their search, modified-view and reset declarations.
 
 `build/task_inventory.rs` centralises the permissions and the destinations of
 the transfer of an object's contents to the personal inventory;

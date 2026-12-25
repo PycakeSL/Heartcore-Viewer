@@ -136,8 +136,6 @@ pub struct Out {
     pub new_preset: Option<SettingsKind>,
     /// A setting changed: apply them like a change of Preferences.
     pub changed: bool,
-    /// What the borrowed rows ask of the app besides (Preferences' result).
-    pub toggle_flycam: bool,
     /// "Keep this light" of the banner.
     pub keep_light: bool,
     /// A value of the photo changed: its preview follows.
@@ -273,7 +271,6 @@ impl PhototoolsUi {
             self.unsaved = true;
         }
         out.changed |= r.changed;
-        out.toggle_flycam |= r.toggle_flycam;
     }
 
     /// EnvironmentTab: Environment Settings, Quick Environments,

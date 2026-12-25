@@ -227,9 +227,7 @@ protocol, unchanged.
   Active FOV commands use the reference's physical bounds adjusted for window
   aspect; enabling RLVa without camera commands preserves the native view.
   The distance limits hold the third-person and follow views only, never
-  mouselook nor the joystick flycam, which the FOV limits do not reach
-  either (LLAgentCamera::calcCameraPositionTargetGlobal,
-  LLViewerJoystick::moveFlycam). The avatar's limits are measured from its
+  mouselook (LLAgentCamera::calcCameraPositionTargetGlobal). The avatar's limits are measured from its
   head, the origin's from the place the avatar's own view gives the camera,
   and one of the two holds the camera at a time: the avatar's when its two
   ends are equal (`camdistmax:0` alone is such a lock), else the origin's

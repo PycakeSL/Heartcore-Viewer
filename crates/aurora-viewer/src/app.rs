@@ -303,7 +303,6 @@ mod inventory;
 mod inventory_drag;
 mod inventory_hover;
 mod inventory_thumbnail;
-mod joystick;
 mod land_moderation;
 mod link_health;
 mod login_cancel;
@@ -603,7 +602,6 @@ pub struct App {
     sky_log: crate::world::env::SkyLog,
     camera: Camera,
     input: MoveInput,
-    joystick: joystick::State,
     /// Keys and bindable mouse buttons held down.
     down: HashSet<Input>,
     /// The modifiers the system last told of the window, applied again when
@@ -2181,7 +2179,6 @@ impl App {
             sky_log: Default::default(),
             camera: Camera::default(),
             input: MoveInput::default(),
-            joystick: Default::default(),
             down: HashSet::new(),
             shift: false,
             ctrl: false,
@@ -5050,7 +5047,7 @@ impl App {
                     self.keep_look_at_on_arrival();
                     self.camera.on_teleport_arrival(&self.settings.camera, local);
                     // the camera the appearance editor gives back when it lets
-                    // go arrives too (a flycam or a tilt kept in it would
+                    // go arrives too (a tilt kept in it would
                     // otherwise come back with it)
                     if let Some(camera) = self.shape_camera.as_mut() {
                         camera.on_teleport_arrival(&self.settings.camera, local);
@@ -5603,7 +5600,7 @@ impl App {
     /// come back, used to lose the follow. A movement key, or the follow
     /// window's Stop, still cancels the pilot (`update_autopilot`,
     /// `follow_window`). Every other reset — the menus, the toolbar, the
-    /// controls window, Reset Camera Angles, RLVa and the gamepad — calls
+    /// controls window, Reset Camera Angles and RLVa — calls
     /// `reset_camera_view` itself and keeps stopping the pilot as before:
     /// only this key stages.
     ///
@@ -5656,7 +5653,7 @@ impl App {
     /// autopilot stopped, together, as `LLAgentCamera::resetView` does in
     /// the Second Life viewer and Firestorm. Every reset but the Escape
     /// key goes through here (the toolbar, the context menu, the controls
-    /// window, Reset Camera Angles, RLVa, the gamepad), so they keep
+    /// window, Reset Camera Angles, RLVa), so they keep
     /// cancelling a Follow, a Go-to walk, a walk carrying an arrival
     /// action and a pending friend join, exactly as on `main`. Only
     /// `escape_reset_camera_view` stages, through the camera-only core.
@@ -5671,8 +5668,6 @@ impl App {
     /// staged Escape key reaches it directly when it recentres a pure
     /// travel pilot and leaves that pilot going.
     fn reset_camera_view_only(&mut self) {
-        self.joystick.active = false;
-        self.camera.clear_flycam();
         let was = self.camera.mouselook();
         self.camera.handle_reset_view(&mut self.world.agent, &self.settings.camera);
         if was && !self.camera.mouselook() {
@@ -5848,7 +5843,7 @@ impl App {
         let still_held = self.down.iter().any(|k| self.run_group(k) == Some(group)) || (group == 0 && self.mouse_walks());
         if !still_held {
             self.temp_run = None;
-            if !self.always_run && !self.joystick.running {
+            if !self.always_run {
                 self.send(NetCommand::SetAlwaysRun(false));
             }
         }
@@ -5960,7 +5955,6 @@ impl App {
             _ if self.rlva_refuses_shortcut(action) => {}
             Action::Fly => self.toggle_fly(),
             Action::FlyOverride => self.toggle_fly_override(),
-            Action::Flycam => self.toggle_joystick_flycam(),
             Action::AlwaysRun => self.set_always_run(!self.always_run),
             Action::MoveLock => self.toggle_move_lock(),
             Action::SitGround => self.sit_stand_shortcut(),
@@ -5977,12 +5971,8 @@ impl App {
                     _ => None,
                 };
                 let shown = self.world.rlva.camera_settings(&self.settings.camera, aspect).fov;
-                let current = self.camera.flycam.as_ref().map_or(shown, |flight| flight.fov);
-                self.settings.camera.fov = crate::camera::zoom_lens(current, factor, aspect, self.world.rlva.camera_fov_limits(aspect));
+                self.settings.camera.fov = crate::camera::zoom_lens(shown, factor, aspect, self.world.rlva.camera_fov_limits(aspect));
                 self.world.rlva.user_chose_fov();
-                if let Some(flight) = &mut self.camera.flycam {
-                    flight.set_fov(self.settings.camera.fov);
-                }
                 if !self.demo {
                     self.settings.save();
                 }
@@ -9485,10 +9475,8 @@ impl App {
             }
         }
         // first what the old reset view button cleared (ResetOrbit,
-        // reset_camera_view): the autopilot and the joystick's flycam stop
+        // reset_camera_view): the autopilot stops
         self.stop_autopilot(true);
-        self.joystick.active = false;
-        self.camera.clear_flycam();
         let was = self.camera.mouselook();
         self.camera.reset_controls_view(&mut self.world.agent, &self.settings.camera);
         if was && !self.camera.mouselook() {
@@ -9707,7 +9695,6 @@ impl App {
     }
 
     fn update_move_input(&mut self, typing: bool, dt: f32) {
-        self.poll_joystick(dt);
         let web_or_popup = self.media.focus.is_some() || self.web_has_focus() || egui::Popup::is_any_open(&self.egui_ctx);
         let typing = typing || web_or_popup;
         let (kb, m) = (&self.settings.keybinds, self.mods());
@@ -9749,13 +9736,12 @@ impl App {
             // (app_settings/key_bindings.xml).
             i.stop = k(Action::StopMoving) && !self.world.agent.is_sitting();
         }
-        // Route only the keyboard. Controls, the joystick and mouse steering
+        // Route only the keyboard. The Controls window and mouse steering
         // still send their own movement, even when they share a held direction.
-        let temp_run = (self.temp_run.is_some() || self.joystick.running) && !self.world.rlva.has("temprun");
+        let temp_run = self.temp_run.is_some() && !self.world.rlva.has("temprun");
         let seated_camera = SeatedView {
             sitting: self.world.agent.is_sitting(),
             in_world: self.in_world(),
-            flycam: self.joystick.active,
             free_camera: self.camera.free().is_some(),
             mouselook: self.camera.mouselook(),
             sit_camera: self.camera.sit_camera_active(),
@@ -9785,28 +9771,8 @@ impl App {
                 0.0
             }
         };
-        // The pad's gradual turn acts like the turn keys. The flycam path
-        // below returns before the avatar uses it, so it gets it as the
-        // turn key in that direction.
+        // The pad's gradual turn acts like the turn keys.
         i.pad_yaw = self.controls_pad_yaw;
-        if self.joystick.active {
-            i.turn_left |= self.controls_pad_yaw > 0.0;
-            i.turn_right |= self.controls_pad_yaw < 0.0;
-        }
-        // Under the joystick flycam the movement keys fly the flycam and the
-        // avatar stays put, seated or not: LLViewerInput::getMode
-        // (indra/newview/llviewerinput.cpp) gives MODE_FLYCAM ahead of first
-        // person and sitting, whose bindings (the <flycam> block of
-        // app_settings/key_bindings.xml) are flycam_move_* / flycam_truck_*,
-        // never agent_push_* (#4613). joystick_flycam_step clears the input,
-        // so a vehicle or a script that took the controls gets nothing.
-        if self.joystick.active {
-            i.turn_held = turn_held(&mut self.turn_since, &i);
-            self.joystick_flycam_step(&i, dt);
-            return;
-        }
-        let joystick_up =
-            self.camera.free().is_none() && (self.joystick.motion.axes[2] > 0.0 || self.joystick.motion.jump || self.joystick.motion.rise);
         let player_movement_input = self.controls_pad_yaw != 0.0
             || i.forward
             || i.back
@@ -9816,18 +9782,14 @@ impl App {
             || i.turn_right
             || i.up
             || i.down
-            || self.joystick.motion.player_movement_input()
             || (self.mouse_mode == MouseMode::Steer && self.right_drag);
-        i.down |= self.joystick.motion.crouch;
         i.down = self.crouch_toggle.apply(
             self.settings.crouch_toggle,
             self.world.agent.flying,
             self.world.agent.is_sitting(),
             i.down,
-            i.up || joystick_up,
+            i.up,
         );
-        self.joystick_avatar(&mut i);
-        let gamepad = self.joystick.motion.gamepad && self.joystick.motion.moving();
         if self.camera.free().is_some() {
             // the photo's free camera takes the movement keys: the avatar
             // stays where it is (no walk, turn, jump or flight start)
@@ -9877,10 +9839,6 @@ impl App {
         };
         i.nudge_fb = since(&mut self.fb_since, i.forward || i.back) && !self.mouse_walks();
         i.nudge_lr = since(&mut self.lr_since, i.strafe_left || i.strafe_right);
-        // Native joystick translation uses moveAt/moveLeft, without the
-        // keyboard's initial nudge (LLViewerJoystick::agentPush/Slide).
-        i.nudge_fb &= self.joystick.motion.axes[0] == 0.0;
-        i.nudge_lr &= self.joystick.motion.axes[1] == 0.0;
         if i.up {
             self.world.agent.record_jump_input(now);
         }
@@ -9903,42 +9861,13 @@ impl App {
         // moving brings the camera back to the avatar (LLAgent::moveAt & co ->
         // resetView, FSResetCameraOnMovement): after an orbit the agent turns
         // to where the camera looks, the camera stays put
-        let moving = if gamepad {
-            // Right-stick yaw/pitch orbit the idle camera, so they do not
-            // count as locomotion when selecting the console camera mode.
-            i.forward
-                || i.back
-                || i.turn_left
-                || i.turn_right
-                || i.strafe_left
-                || i.strafe_right
-                || i.up
-                || (i.down && !self.crouch_toggle.latched())
-        } else {
-            i.resets_camera(self.crouch_toggle.latched())
-        };
-        let gamepad_movement = gamepad && self.joystick.motion.player_movement_input();
-        if moving
-            && !self.input.resets_camera(self.crouch_toggle.latched())
-            && let Some(yaw) = self.camera.gamepad_pan_movement_yaw()
-        {
-            self.world.agent.yaw = yaw;
-        }
+        let moving = i.resets_camera(self.crouch_toggle.latched());
         if moving && self.mouse_mode != MouseMode::FocusOrbit {
-            // A stick held to look up/down keeps its aim while walking,
-            // like held mouse steering, instead of fighting the pitch fade.
-            let steering = self.mouse_mode == MouseMode::Steer || i.joystick_pitch != 0.0 || gamepad_movement;
-            self.camera.reset_view(
-                &mut self.world.agent,
-                &self.settings.camera,
-                true,
-                false,
-                !gamepad_movement,
-                steering,
-            );
+            let steering = self.mouse_mode == MouseMode::Steer;
+            self.camera
+                .reset_view(&mut self.world.agent, &self.settings.camera, true, false, true, steering);
         }
         self.input = i;
-        self.joystick_avatar_camera(moving, player_movement_input, dt);
         // camera keys (Alt + arrows...), ramping up like get_orbit_rate
         use crate::keybinds::Action as A;
         const CAMERA_KEYS: [A; 12] = [
@@ -9995,17 +9924,6 @@ impl App {
         };
         self.camera
             .apply_keys(keys, unlock, &mut self.world.agent, &self.settings.camera, dt);
-        self.camera.joystick_pitch(i.joystick_pitch, dt, gamepad);
-        if gamepad
-            && (!moving || self.world.agent.is_sitting() || self.camera.gamepad_pan_follows_player())
-            && self.mouse_mode != MouseMode::FocusOrbit
-        {
-            self.camera
-                .joystick_orbit_yaw(self.joystick.motion.axes[5], dt, &mut self.world.agent);
-            if moving && let Some(yaw) = self.camera.gamepad_pan_movement_yaw() {
-                self.world.agent.yaw = yaw;
-            }
-        }
     }
 
     // ------------------------------------------------------------------ frame
@@ -10873,8 +10791,6 @@ impl App {
             || i.strafe_right
             || i.up
             || i.down
-            || i.joystick_yaw.abs() > 0.001
-            || i.joystick_pitch.abs() > 0.001
             || self.mouse_mode == MouseMode::Steer;
         if let Some(join) = self.world.finish_friend_join(Instant::now(), moved) {
             self.request_friend_join_teleport(join.command, join.avatar, join.fly_on_arrival, join.fresh_physics);
@@ -18294,8 +18210,6 @@ impl App {
         // the Legacy Viewer's CameraAngle is the user's under @setcam too
         // (panel_preferences_move.xml): only bounded by the fov limits
         self.options_ui.rlva_camera_fov_locked = false;
-        self.options_ui.joystick = self.joystick.snapshot.clone();
-        self.options_ui.flycam_active = self.joystick.active;
         let before_camera = self.settings.camera.clone();
         let shown = crate::frame_profile::step("options_state", started);
         let mut res = ui::options::show(ctx, p, &self.skin.icons, &mut self.settings, &mut self.options_ui, &mut open);
@@ -18306,9 +18220,6 @@ impl App {
         }
         self.sync_appearance_camera();
         self.world.rlva.preserve_camera_settings(&mut self.settings.camera, &before_camera);
-        if res.toggle_flycam {
-            self.toggle_flycam_from_input(false);
-        }
         // the panels hold the time of day shown and write it back to the
         // settings later in the frame: a choice made here (or by a reset)
         // goes to them first, or it is undone at once (#742)
@@ -19956,8 +19867,7 @@ impl App {
                     ui::interface::hint(&ctx, &p, binding.as_ref());
                     ctx.request_repaint_after_secs(left as f32);
                 }
-                // LLPanelStandStopFlying: Stand, Stop flying, Flycam above the
-                // bottom bar
+                // LLPanelStandStopFlying: Stand, Stop flying above the bottom bar
                 a.stand_fly = ui::stand_fly::show(&ctx, &p, self.stand_fly_buttons(), bottom_top);
                 if self.fly_override_caution && ui::fly_override::caution(&ctx, &p) {
                     self.fly_override_caution = false;
@@ -25422,7 +25332,6 @@ impl ApplicationHandler for App {
                             || self.web_has_focus()
                             || self.media.focus.is_some(),
                         self.options_ui.capture.is_some()
-                            || self.options_ui.joystick_capturing()
                             || self.exit_prompt.open,
                         self.altgr_text_input(ke),
                     ))
@@ -25542,7 +25451,6 @@ impl ApplicationHandler for App {
                 self.own_modifiers = ModifiersState::empty();
                 self.super_held = false;
                 self.ime_preedit = false;
-                self.options_ui.cancel_joystick_capture();
                 self.alt_codes.reset();
                 self.chat_ui.cancel_gesture_key();
                 self.gesture_state.manager.release(None);
@@ -25627,13 +25535,6 @@ impl ApplicationHandler for App {
                         crate::keybinds::learn(code, s);
                     }
                     // shortcut being captured in the preferences
-                    if self.options_ui.joystick_capturing() {
-                        self.down.remove(&Input::key(code));
-                        if pressed && code == KeyCode::Escape {
-                            self.options_ui.cancel_capture();
-                        }
-                        return;
-                    }
                     if self.options_ui.capture.is_some() {
                         if let Some(input) = self.options_ui.capture_key(code, pressed, ke.repeat) {
                             self.finish_capture(input);
@@ -26169,21 +26070,15 @@ fn automatic_fly_held(since: &mut Option<Instant>, up: bool, enabled: bool, now:
 struct SeatedView {
     sitting: bool,
     in_world: bool,
-    /// The joystick flycam.
-    flycam: bool,
     free_camera: bool,
     mouselook: bool,
     sit_camera: bool,
 }
 
 impl SeatedView {
-    /// The seated third-person camera takes the keys. Not under the joystick
-    /// flycam: the Legacy Viewer's MODE_FLYCAM comes before MODE_SITTING
-    /// (LLViewerInput::getMode, indra/newview/llviewerinput.cpp), so the keys
-    /// stay whole for the flycam, which flies them and leaves the avatar,
-    /// a vehicle and a script that took the controls nothing (#4613).
+    /// The seated third-person camera takes the keys.
     fn camera_keys(self) -> bool {
-        self.sitting && self.in_world && !self.flycam && !self.free_camera && !self.mouselook && !self.sit_camera
+        self.sitting && self.in_world && !self.free_camera && !self.mouselook && !self.sit_camera
     }
 }
 
@@ -26216,7 +26111,7 @@ impl SeatedCameraKeys {
     /// - A script-defined sit camera (sitCameraEnabled) keeps every key.
     /// - A / D also go to the avatar while it runs: `getRunning()`, that is
     ///   Always Run (`always_run`, mbAlwaysRun) or a temporary run
-    ///   (`temp_run`, mbTempRun: double-tap, joystick run button).
+    ///   (`temp_run`, mbTempRun: double-tap).
     /// - W / S go to the avatar while it runs only by a temporary run:
     ///   `getRunning() && !getAlwaysRun()`. With Always Run on they zoom,
     ///   even after a double-tap (the Legacy Viewer never sets mbTempRun
@@ -26677,29 +26572,15 @@ mod tests {
             assert_eq!(of(&ScriptControls::default(), false, false, false), all_to_the_camera());
         }
 
-        /// #4613: seated under the joystick flycam, the keys stay whole for
-        /// the flycam (MODE_FLYCAM before MODE_SITTING), even those a script
-        /// grabbed; the flycam step then clears them for the avatar.
+        /// The seated third-person camera takes the keys, and no other view.
         #[test]
-        fn seated_under_the_flycam_the_keys_stay_for_the_flycam() {
+        fn only_the_seated_third_person_camera_takes_the_keys() {
             let seated = SeatedView {
                 sitting: true,
                 in_world: true,
                 ..Default::default()
             };
             assert!(seated.camera_keys(), "seated, the camera takes the keys");
-            let flycam = SeatedView { flycam: true, ..seated };
-            assert!(!flycam.camera_keys());
-            // a vehicle's script took forward and back without passing them on
-            let mut grabbed = ScriptControls::default();
-            grabbed.apply(true, control::AT_POS | control::AT_NEG, false);
-            let mut keys = all_held();
-            let taken = SeatedCameraKeys::take(&mut keys, &grabbed, flycam.camera_keys(), false, false);
-            assert_eq!(taken, SeatedCameraKeys::default());
-            assert!(
-                keys.forward && keys.back && keys.turn_left && keys.turn_right && keys.up && keys.down,
-                "every key left for the flycam"
-            );
             for other in [
                 SeatedView { mouselook: true, ..seated },
                 SeatedView {
@@ -26793,13 +26674,6 @@ mod tests {
             assert!(!seated.orbit_cw && !seated.orbit_ccw);
             assert!(!keys.forward && !keys.back && !keys.up && !keys.down);
             assert!(keys.turn_left && keys.turn_right && keys.strafe_left);
-
-            let mut stick = crate::joystick::Motion::default();
-            stick.axes[0] = 1.0;
-            stick.fall = true;
-            stick.apply_avatar(&mut keys);
-            assert!(keys.forward && keys.down);
-            assert!(!keys.back && !keys.up);
         }
 
         #[test]

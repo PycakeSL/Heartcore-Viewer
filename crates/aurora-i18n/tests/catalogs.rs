@@ -441,7 +441,6 @@ fn english_regional_locales_use_consistent_spelling() {
         ("import-cancelled", "Canceled", "Cancelled"),
         ("shape-meters", "Meters", "Metres"),
         ("about-tab-licences", "Licenses", "Licences"),
-        ("joystick-zoom", "Zoom (analog axis)", "Zoom (analogue axis)"),
         ("toolbar-command-wearable-favorites", "Favorite wearables", "Favourite wearables"),
         (
             "wearable-favorites-new-folder-tip",

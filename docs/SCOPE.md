@@ -17,7 +17,7 @@ This page is the list the rules of [AGENTS.md](../AGENTS.md) refer to
 | **Speed** | GPU culling, texture memory management, auto-tune, impostors, frame limiter |
 | **Everyday Second Life** | chat, IM, groups, people, radar, contact sets, voice, inventory, outfits, appearance and shape, hover height, AO, gestures, notecards, search, places, map and mini-map, teleport history, parcels and region, media and parcel music, photos, profiles, money, marketplace listings |
 | **Building** | the build window with all its modes, mesh and texture upload, materials, script editor, object export |
-| **Camera** | normal camera, presets, mouselook, flycam and joystick, one camera controls window |
+| **Camera** | normal camera, presets, mouselook, one camera controls window |
 
 ## Removed from Aurora
 
@@ -26,7 +26,8 @@ drops its changes to them.
 
 | Feature | Note |
 |---|---|
-| Second camera window | the main camera, its presets and the flycam stay |
+| Second camera window | the main camera and its presets stay |
+| Controllers, 3D mouse and flycam | moving the avatar and the camera with a gamepad, a joystick or a SpaceMouse; the photo window's free camera, driven by the keys and the mouse, stays |
 | Director | the camera track, scenes and recording tools |
 | Aurora Weather | its rain, snow, fog, thunder, debris and northern lights; region environments (EEP) stay, and so do the waves and the wind on the sea (Sea window). Its shaders and passes are gone from `aurora-render` too |
 | VR view | the headset renderer and its settings |
@@ -78,7 +79,7 @@ drops its changes to them.
 | Windows outside the viewer | a window dragged or sent out of the viewer's into one of the system; a conversation still detaches into its own window inside |
 | The second style of each window | Firestorm's version of the windows Aurora had redrawn (bars, inventory, chat lines, notifications, profiles, groups, search, places, land, region, map, build, controls…) and the Preferences › Aurora page that chose; the other settings of that page moved to the pages they belong to |
 | "Windows stop at the screen edges" | windows slide partly off the left, right and bottom, as in Firestorm |
-| Game Controls | the mapping of a gamepad's buttons and sticks sent to the scripts (GameControlData); the joystick and gamepad page that moves the avatar and the camera stays |
+| Game Controls | the mapping of a gamepad's buttons and sticks sent to the scripts (GameControlData) |
 | Guided object replacement | the build window's step-by-step swap of an object for another |
 | Film recording | the Director's recorder, its sound and the ffmpeg download |
 | Badge of the Aurora team | the list of its avatars; Linden Lab's mark stays, it tells real employees from the others |

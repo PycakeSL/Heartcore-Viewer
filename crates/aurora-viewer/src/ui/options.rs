@@ -115,14 +115,13 @@ pub enum Page {
     Confirmations,
     Inventory,
     Controls,
-    Gamepad,
     Shortcuts,
     System,
     Network,
 }
 
 impl Page {
-    pub const ALL: [Page; 20] = [
+    pub const ALL: [Page; 19] = [
         Page::Graphics,
         Page::Camera,
         Page::Avatars,
@@ -139,7 +138,6 @@ impl Page {
         Page::Confirmations,
         Page::Inventory,
         Page::Controls,
-        Page::Gamepad,
         Page::Shortcuts,
         Page::System,
         Page::Network,
@@ -164,7 +162,6 @@ impl Page {
             Page::Confirmations => "confirmations",
             Page::Inventory => "inventory",
             Page::Controls => "controls",
-            Page::Gamepad => "gamepad",
             Page::Shortcuts => "shortcuts",
             Page::System => "system",
             Page::Network => "network",
@@ -189,7 +186,6 @@ impl Page {
             Page::Confirmations => aurora_i18n::tr!("ui-options-page-confirmations"),
             Page::Inventory => aurora_i18n::tr!("common-inventory"),
             Page::Controls => aurora_i18n::tr!("ui-options-page-controls"),
-            Page::Gamepad => aurora_i18n::tr!("joystick-gamepad"),
             Page::Shortcuts => aurora_i18n::tr!("ui-options-shortcuts"),
             Page::System => aurora_i18n::tr!("ui-options-page-system"),
             Page::Network => aurora_i18n::tr!("ui-options-network-and-cache"),
@@ -215,7 +211,6 @@ impl Page {
             Page::Confirmations => aurora_i18n::tr!("ui-options-about-confirmations"),
             Page::Inventory => aurora_i18n::tr!("ui-options-about-inventory"),
             Page::Controls => aurora_i18n::tr!("ui-options-about-controls"),
-            Page::Gamepad => aurora_i18n::tr!("ui-options-about-gamepad"),
             Page::Shortcuts => aurora_i18n::tr!("ui-options-click-a-shortcut-then-press-the-desired-key-or"),
             Page::System => aurora_i18n::tr!("ui-options-about-system"),
             Page::Network => aurora_i18n::tr!("ui-options-about-network"),
@@ -241,7 +236,6 @@ impl Page {
             Page::Confirmations => "circle-check-filled",
             Page::Inventory => "box",
             Page::Controls => "mouse-filled",
-            Page::Gamepad => "device-gamepad-filled",
             Page::Shortcuts => "keyboard-filled",
             Page::System => "world-filled",
             Page::Network => "cloud-data-connection-filled",
@@ -331,7 +325,6 @@ pub fn demo(st: &mut OptionsUi, value: &str) {
         "unread-mark" => row(Page::Chat, 0, tr!("ui-options-unread-mark")),
         "script-errors" => row(Page::Chat, 0, tr!("ui-options-script-errors-in-chat")),
         "crosshair" => row(Page::Camera, 2, tr!("ui-options-crosshair-image")),
-        "joystick-zoom" => row(Page::Controls, 1, tr!("joystick-zoom-mode")),
         "recent" | "recent-period" => row(Page::Inventory, 0, tr!("ui-inventory-recent-period")),
         "auto-accept" => row(Page::Inventory, 0, tr!("received-auto-accept")),
         "animations" | "animations-sync" => row(Page::Avatars, 3, tr!("ui-options-aurora-animation-clock")),
@@ -442,8 +435,6 @@ pub struct OptionsUi {
     pub rlva_camera_fov_locked: bool,
     /// RLVa `@sendim`: the Do Not Disturb response is an IM, its field greyed.
     pub rlva_sendim_locked: bool,
-    pub joystick: crate::joystick::Snapshot,
-    pub flycam_active: bool,
     pub anti_spam_blocks: Vec<(crate::world::anti_spam::Queue, uuid::Uuid, String)>,
     pub anti_spam_version: u64,
     /// The environments saved for parcels on this grid (set by the app from
@@ -594,7 +585,6 @@ pub struct OptionsUi {
     crosshair_dialog: Option<std::sync::mpsc::Receiver<std::path::PathBuf>>,
     /// Shortcut or gesture waiting for its next input, captured by the app.
     pub capture: Option<Capture>,
-    joystick_capture: Option<pages::joystick::JoystickCapture>,
     capture_modifier: Option<winit::keyboard::KeyCode>,
     clear: Option<(crate::keybinds::Action, usize)>,
     /// Sound assets being typed (Legacy name -> text).
@@ -690,18 +680,9 @@ impl OptionsUi {
         self.chat_log_status_warn = false;
     }
 
-    pub fn joystick_capturing(&self) -> bool {
-        self.joystick_capture.is_some()
-    }
-
     pub fn cancel_capture(&mut self) {
         self.capture = None;
         self.capture_modifier = None;
-        self.joystick_capture = None;
-    }
-
-    pub fn cancel_joystick_capture(&mut self) {
-        self.joystick_capture = None;
     }
 
     pub fn prepare_scale_input(&mut self, input: &egui::RawInput, pixels_per_point: f32, numeric_captured: bool) {
@@ -858,7 +839,6 @@ impl OptionsUi {
 #[derive(Default)]
 pub struct OptionsResult {
     pub setting_unavailable: bool,
-    pub toggle_flycam: bool,
     pub reset_anti_spam: bool,
     pub unblock_anti_spam: Option<(crate::world::anti_spam::Queue, uuid::Uuid)>,
     /// The environment saved for this parcel (region UUID, local id) is
@@ -2181,9 +2161,6 @@ pub fn show(ctx: &egui::Context, p: &Palette, icons: &Icons, s: &mut Settings, s
             log::info!("preferences shown: page {}", st.page.key());
         }
     }
-    if let Some(capture) = &mut st.joystick_capture {
-        capture.hide();
-    }
     st.focus_search = *open && (st.focus_search || !st.was_open);
     let mut r = OptionsResult::default();
     let d = st.defaults.take().unwrap_or_else(|| Box::new(Settings::default()));
@@ -2212,9 +2189,6 @@ pub fn show(ctx: &egui::Context, p: &Palette, icons: &Icons, s: &mut Settings, s
         *open = false;
     }
     st.was_open = *open && !super::widgets::floater_minimized(ctx, WINDOW);
-    if !st.was_open || st.joystick_capture.as_ref().is_some_and(|capture| !capture.visible()) {
-        st.cancel_joystick_capture();
-    }
     if !*open {
         // the window closed: a reset waiting for its undo is done, and a
         // link not opened yet is dropped (a later opening shows the page

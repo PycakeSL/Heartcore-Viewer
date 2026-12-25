@@ -63,9 +63,6 @@ impl App {
         if let Some(kind) = out.new_preset {
             self.open_new_environment(kind);
         }
-        if out.toggle_flycam {
-            self.toggle_flycam_from_input(false);
-        }
         // "Keep this light" of the banner, as the photo window's button
         if out.keep_light {
             self.keep_photo_light();

@@ -13,7 +13,7 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! The floating Stand / Stop flying / Flycam buttons in the app
+//! The floating Stand / Stop flying buttons in the app
 //! (`ui/stand_fly.rs`, LLPanelStandStopFlying): what a frame shows and what
 //! each click does, with the same commands as the menus and the toolbar.
 
@@ -34,7 +34,6 @@ impl App {
             stand_locked,
             seated: self.world.agent.is_sitting(),
             flying: self.world.agent.flying,
-            flycam: self.joystick.active,
             mouselook: self.camera.mouselook(),
             show_in_mouselook: self.settings.camera.show_interface_in_mouselook,
             // HideUIControls (LLViewToggleUI), immersive mode included
@@ -63,12 +62,6 @@ impl App {
             Action::StopFlying => {
                 if self.world.agent.flying {
                     self.toggle_fly();
-                }
-            }
-            // View.JoystickFlycam while it is on: off
-            Action::Flycam => {
-                if self.joystick.active {
-                    self.toggle_joystick_flycam();
                 }
             }
         }

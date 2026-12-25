@@ -614,64 +614,6 @@ fn a_page_reset_leaves_the_other_pages_alone() {
 }
 
 #[test]
-fn gamepad_and_joystick_preferences_reset_independently() {
-    let mut settings = Settings::default();
-    settings.joystick.enabled = true;
-    settings.joystick.device = "raw-device".into();
-    settings.joystick.avatar.gain[5] = 0.35;
-    settings.gamepad.enabled = true;
-    settings.gamepad.device = "pad-device".into();
-    settings.gamepad.avatar.gain[5] = 7.0;
-    let raw = settings.joystick.clone();
-    let pad = settings.gamepad.clone();
-    reset_page_settings(Page::Controls, &mut settings);
-    assert_eq!(settings.gamepad, pad);
-    settings.joystick = raw.clone();
-    reset_page_settings(Page::Gamepad, &mut settings);
-    assert_eq!(settings.joystick, raw);
-    assert_eq!(settings.gamepad, Settings::default().gamepad);
-}
-
-#[test]
-fn joystick_preferences_reset_device_mapping_buttons_and_both_tunings() {
-    let mut s = Settings::default();
-    s.joystick.enabled = true;
-    s.joystick.device = "test-device".into();
-    s.joystick.raw_gamepad_preset();
-    s.joystick.flycam.gain[3] = 0.7;
-    s.joystick.avatar.dead_zone[0] = 0.4;
-    s.joystick.auto_level = false;
-    s.joystick.jump_button = 7;
-    s.joystick.rise_button = 12;
-    s.joystick.fall_button = 13;
-    s.joystick.direct_zoom = true;
-    s.joystick.zoom_mode = crate::joystick::ZoomMode::HoldAxis;
-    s.joystick.zoom_in_button = 8;
-    s.joystick.zoom_out_button = 9;
-    s.joystick.zoom_hold_button = 31;
-    s.joystick.zoom_speed = 2.5;
-    s.joystick.set_axis_inverted(0, true);
-    s.joystick.set_axis_inverted(6, true);
-    assert!(s.joystick.axis_inverted(6), "shared inversion also persists at zero gain");
-    let paths = collected();
-    for path in [
-        "joystick.zoom_mode",
-        "joystick.zoom_in_button",
-        "joystick.zoom_out_button",
-        "joystick.zoom_hold_button",
-        "joystick.zoom_speed",
-    ] {
-        assert!(
-            paths.iter().any(|(page, key)| *page == Page::Controls && key == path),
-            "{path} stays searchable and resettable in every mode"
-        );
-    }
-    reset_page_settings(Page::Controls, &mut s);
-    assert_eq!(s.joystick, crate::joystick::Settings::default());
-    assert!(!s.joystick.axis_inverted(0) && !s.joystick.axis_inverted(6));
-}
-
-#[test]
 fn automatic_flight_preferences_have_separate_controls_and_reset_with_their_page() {
     let paths = collected();
     for key in ["automatic_fly", "automatic_land"] {
@@ -2878,10 +2820,8 @@ fn every_preference_row_has_a_link() {
 #[test]
 fn link_ids_take_indexes_and_stable_keys() {
     let mut out = String::new();
-    cx::link_id("joystick.mapping[0]", &mut out);
-    assert_eq!(out, "joystick.mapping.0");
-    cx::link_id("gamepad.flycam.gain[5]", &mut out);
-    assert_eq!(out, "gamepad.flycam.gain.5");
+    cx::link_id("camera.focus_offset[2]", &mut out);
+    assert_eq!(out, "camera.focus_offset.2");
     assert_eq!(cx::LinkPart("Strafe left/right").to_string(), "strafe_left_right");
     assert_eq!(cx::LinkPart("  Zoom -/+ ").to_string(), "zoom_minus_plus");
     assert_eq!(cx::LinkPart("Zoom +").to_string(), "zoom_plus");
@@ -2928,7 +2868,6 @@ fn rows_without_a_path_of_their_own_open_from_their_link() {
         ("keybinds.Forward", Page::Shortcuts, 0),
         ("audio.volume.music", Page::Sound, 0),
         ("audio.ui.TeleportOut", Page::Sound, 1),
-        ("joystick.mapping.0", Page::Controls, 1),
         ("camera.camera_offset", Page::Camera, 0),
         ("privacy.content_rated", Page::Privacy, 0),
         ("proxy.credentials", Page::Network, 0),

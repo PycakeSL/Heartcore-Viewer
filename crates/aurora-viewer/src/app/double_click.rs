@@ -315,9 +315,7 @@ impl App {
             || i.up
             || i.down
             // stop_moving also cancels the autopilot (llviewerinput.cpp)
-            || i.stop
-            || i.joystick_yaw.abs() > 0.001
-            || i.joystick_pitch.abs() > 0.001;
+            || i.stop;
         let agent = &self.world.agent;
         let cancelled = keys
             || self.mouse_mode == MouseMode::Steer
