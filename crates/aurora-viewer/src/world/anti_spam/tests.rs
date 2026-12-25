@@ -487,7 +487,8 @@ fn two_bursts_apart_are_two_notices() {
     assert_eq!(w.chat.len(), 2);
     assert!(w.chat[1].text.contains(&C.to_string()), "the second burst's lone source");
     // a line gone from the chat (cleared) is not edited: a new one says it
-    w.clear_nearby_chat();
+    w.chat.clear();
+    w.chat_clock.renumbered();
     w.anti_spam_notice(Queue::Sound, A, false, t + window + Duration::from_secs(2));
     assert_eq!(w.chat.len(), 1);
     assert!(w.chat[0].text.contains(&A.to_string()));

@@ -372,13 +372,6 @@ impl World {
         trim(&mut self.chat, &mut self.chat_clock);
     }
 
-    /// Empty the nearby chat (the "clear" command of the chat bar).
-    pub fn clear_nearby_chat(&mut self) {
-        self.chat.clear();
-        self.chat_objects.clear();
-        self.chat_clock.renumbered();
-    }
-
     /// A line of the nearby chat, written when the nearby chat is logged
     /// (LogNearbyChat). Instant messages shown there are not
     /// (FSLogIMInChatHistory is off by default), those of objects are; a

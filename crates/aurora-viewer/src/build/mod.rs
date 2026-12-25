@@ -89,6 +89,7 @@ pub mod align;
 pub mod anim_pause;
 #[cfg(test)]
 mod bar_click_tests;
+pub mod calc;
 pub mod contents;
 pub mod contents_drop;
 pub mod costs;

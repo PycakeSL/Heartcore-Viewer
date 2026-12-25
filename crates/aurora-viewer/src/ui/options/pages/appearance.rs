@@ -130,7 +130,7 @@ fn opacity(cx: &mut Cx) {
         cx.subs(off, |cx| {
             cx.slider(tr!("ui-options-opacity-pie"), "", &field!(pie_opacity), 0.0..=1.0, "");
         });
-        // ChatBubbleOpacity: one setting for the bubbles and the tags
+        // ChatBubbleOpacity: Firestorm's setting for its tags too
         cx.slider(
             tr!("ui-options-chat-bubble-opacity"),
             "",

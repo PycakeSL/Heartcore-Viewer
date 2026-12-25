@@ -102,7 +102,7 @@ pub enum FloatingTextBackground {
 /// hidden as in the Legacy Viewer by default; or kept in the nearby chat's
 /// history only, either folded into one "n messages hidden" row that opens
 /// on a click, or greyed, as the Legacy Viewer's option shows them. Never
-/// above the chat bar, in a bubble, a sound, an alert or an unread count.
+/// above the chat bar, in a sound, an alert or an unread count.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub enum BlockedChat {
     #[default]
@@ -1359,20 +1359,7 @@ pub struct Settings {
     /// A "> " before "… is typing" in the tab of a conversation with one
     /// resident (FSTypingChevronPrefix, off).
     pub typing_chevron: bool,
-    /// Nearby chat in bubbles above the residents' heads, under their name
-    /// (UseChatBubbles, off; Preferences > Chat; #673).
-    pub chat_bubbles: bool,
-    /// With the bubbles, the residents' lines leave the chat above the chat
-    /// bar; the nearby chat keeps them (FSBubblesHideConsoleAndToasts, on).
-    pub chat_bubbles_hide_console: bool,
-    /// Three dots in the bubble of a resident who types
-    /// (UseTypingBubbles, off).
-    pub typing_bubbles: bool,
-    /// Nearby chat in bubbles above the objects that speak, in the Objects
-    /// colour (Appearance › Messages). Off; an Aurora option: neither
-    /// Firestorm nor the Second Life viewer draws a bubble over an object.
-    pub object_chat_bubbles: bool,
-    /// Opacity of the bubbles' background (ChatBubbleOpacity, 0.5).
+    /// Opacity of the name tags' background (ChatBubbleOpacity, 0.5).
     pub chat_bubble_opacity: f32,
     /// The objects' floating texts (llSetText) fade from this far from the
     /// camera (FSHudTextFadeDistance, 8 m) over this range
@@ -1626,9 +1613,6 @@ pub struct Settings {
     /// (interface_account.rs).
     #[serde(skip)]
     pub(crate) interface_account: Option<interface_account::Binding>,
-    /// The chat bar as a command line (FSCmdLine*, Preferences › Chat ›
-    /// Commands).
-    pub chat_commands: crate::cmdline::ChatCommandSettings,
     /// Keyword alerts in chat and IMs (FSKeyword*, Preferences › Chat).
     pub keywords: crate::keywords::KeywordSettings,
     /// Spell checking of the text fields (SpellCheck, SpellCheckDictionary;
@@ -1819,9 +1803,6 @@ pub struct Settings {
     /// Pictures and videos under the links of the Conversations window
     /// (Preferences › Chat; `link_preview.rs`).
     pub link_previews: crate::link_preview::Settings,
-    /// The GIF button of the Conversations field and its picker
-    /// (Preferences › Chat; `gif_search.rs`).
-    pub gifs: crate::gif_search::Settings,
     /// The Legacy Viewer's conversation options of Preferences › Chat: tab
     /// order and names, moderators, "(You)", brackets, history fade, opening
     /// on offline messages (`ui/chat/conversation_options.rs`).
@@ -3050,10 +3031,6 @@ impl Default for Settings {
             type_during_emote: false,
             typing_in_name_tags: true,
             typing_chevron: false,
-            chat_bubbles: false,
-            chat_bubbles_hide_console: true,
-            typing_bubbles: false,
-            object_chat_bubbles: false,
             chat_bubble_opacity: 0.5,
             floating_text_fade_distance: 8.0,
             floating_text_fade_range: 4.0,
@@ -3136,7 +3113,6 @@ impl Default for Settings {
             autoresponse_imported: false,
             autoresponse_account: None,
             interface_account: None,
-            chat_commands: Default::default(),
             keywords: Default::default(),
             spelling: Default::default(),
             auto_replace: false,
@@ -3204,7 +3180,6 @@ impl Default for Settings {
             chat_style: ChatStyle::Aurora,
             chat_column_collapsed: false,
             link_previews: Default::default(),
-            gifs: Default::default(),
             conversation_options: Default::default(),
             notifications_style: NotificationsStyle::Aurora,
             world_map_style: WorldMapStyle::Aurora,
@@ -4310,7 +4285,6 @@ impl Settings {
         }
         self.draw_distance = self.draw_distance.clamp(DRAW_DISTANCE_MIN, DRAW_DISTANCE_MAX);
         self.draw_distance_stepping_interval = self.draw_distance_stepping_interval.clamp(5, 30);
-        self.chat_commands.sanitize();
         if let Some(toolbar) = &mut self.toolbar {
             toolbar.sanitize();
         }

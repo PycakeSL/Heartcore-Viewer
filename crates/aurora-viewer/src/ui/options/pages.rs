@@ -8,7 +8,6 @@ pub mod avatars;
 pub mod build;
 pub mod camera;
 pub mod chat;
-pub mod commands;
 pub mod confirmations;
 pub mod controls;
 pub mod game_controls;
@@ -128,7 +127,6 @@ pub fn draw(cx: &mut Cx, page: Page, tab: usize) {
         Page::Gamepad => joystick::gamepad_page(cx, tab),
         Page::GameControls => game_controls::page(cx, tab),
         Page::Shortcuts => shortcuts::page(cx, tab),
-        Page::Commands => commands::page(cx),
         Page::System => system::page(cx),
         Page::Network => network::page(cx),
     }

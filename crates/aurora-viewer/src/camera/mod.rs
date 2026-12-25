@@ -1242,10 +1242,9 @@ impl Camera {
         self.take_back_own_joint(s, joint);
     }
 
-    /// `pstcampos` chat command (cmdline_apply_camera): unlockView, then
-    /// setCameraPosAndFocusGlobal. (indra/newview/chatbar_as_cmdline.cpp,
-    /// originally BSD-3-Clause, Copyright (c) 2010 Modular Systems: its notice
-    /// is at the top of `cmdline/mod.rs` and in NOTICE.md.)
+    /// unlockView, then setCameraPosAndFocusGlobal, as cmdline_apply_camera
+    /// (indra/newview/chatbar_as_cmdline.cpp, originally BSD-3-Clause,
+    /// Copyright (c) 2010 Modular Systems: its notice is in NOTICE.md).
     pub fn set_view(&mut self, camera: Vec3, focus: Vec3, agent: &mut AgentState, s: &CameraSettings) {
         self.unlock_view(agent, s);
         self.set_camera_pos_and_focus(camera, focus, None, s);

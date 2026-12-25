@@ -556,10 +556,6 @@ impl App {
                 self.world.maturity.request(2, 0);
                 self.request_user_teleport(NetCommand::TeleportHome, aurora_i18n::tr!("common-home").into(), false);
                 "@tplm=n".to_owned()
-            } else if scenario == "chat-home" {
-                self.settings.chat_commands.enabled = true;
-                self.settings.chat_commands.teleport_home = "tph".into();
-                "@tplm=n".to_owned()
             } else if matches!(scenario, "chat" | "chat-silent") {
                 self.panels.settings = false;
                 self.panels.inventory = false;
@@ -756,14 +752,6 @@ impl App {
         }
         if matches!(mode.as_str(), "chat" | "chat-silent") && self.frame_count == 740 {
             self.world.rlva_demo_chat();
-        }
-        if mode == "chat-home" && self.frame_count == 740 {
-            let handled = self.chat_command("tph");
-            log::info!(
-                "RLVa home shortcut demo: handled={handled}, requested={}, pending_ui={}",
-                self.world.teleporting,
-                self.tp_dest.is_some()
-            );
         }
         if matches!(mode.as_str(), "tools" | "tools-closed") && self.frame_count == 740 {
             self.world.rlva_console_input("@fly=n,fly=n,fly=y,fly=n,version=0,getstatusall=0");

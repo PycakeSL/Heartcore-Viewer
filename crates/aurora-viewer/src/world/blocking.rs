@@ -951,12 +951,10 @@ mod tests {
             assert!(line.blocked, "{mode:?}");
             assert_eq!(line.source, JANE);
             assert_eq!(line.kind, crate::world::ChatKind::Local(aurora_net::ChatType::Normal));
-            // no unread count, sound, flash, notification, bubble, last
-            // speaker
+            // no unread count, sound, flash, notification, last speaker
             assert_eq!((w.chat_unread, w.chat_badge), (0, 0), "{mode:?}");
             assert!(w.ui_sounds.is_empty() && w.attention.is_empty(), "{mode:?}");
             assert!(!w.nearby_news && w.last_speaker.is_none(), "{mode:?}");
-            assert!(!w.bubble_chat.has_lines(&JANE, std::time::Instant::now()), "{mode:?}");
             // Bob's line is his own as ever
             said(&mut w, BOB, Uuid::nil(), ChatSourceType::Agent, "hi");
             assert!(!w.chat.back().expect("Bob's line").blocked);
@@ -974,53 +972,5 @@ mod tests {
             said(&mut w, JANES_BOX, JANE, ChatSourceType::Object, "buy now");
             assert!(w.chat.is_empty(), "{mode:?}");
         }
-    }
-
-    /// The bubbles above objects (`object_bubble_chat`): an object's said,
-    /// whispered or shouted line, never its llOwnerSay nor the debug
-    /// channel's, nothing from a blocked object or a blocked owner's, nothing
-    /// in do not disturb; the residents' bubbles keep their own store.
-    #[test]
-    fn an_objects_line_goes_to_the_bubbles_above_objects() {
-        let line = |from: Uuid, owner: Uuid, chat_type| {
-            aurora_net::NetEvent::Chat(ChatMessage {
-                from_name: "Greeter".into(),
-                source_id: from,
-                owner_id: owner,
-                source_type: ChatSourceType::Object,
-                chat_type,
-                region: None,
-                position: glam::Vec3::ZERO,
-                message: format!("Welcome ({chat_type:?})"),
-            })
-        };
-        let now = std::time::Instant::now;
-        let greeter = Uuid::from_u128(10);
-        let mut w = blocked_world(crate::settings::BlockedChat::Hidden);
-        for t in [
-            aurora_net::ChatType::Normal,
-            aurora_net::ChatType::Whisper,
-            aurora_net::ChatType::Shout,
-        ] {
-            w.apply(line(greeter, BOB, t));
-        }
-        assert_eq!(w.object_bubble_chat.lines(&greeter, now()).count(), 3);
-        assert!(!w.bubble_chat.has_lines(&greeter, now()));
-        let owner_say = Uuid::from_u128(11);
-        w.apply(line(owner_say, w.agent_id, aurora_net::ChatType::OwnerSay));
-        w.apply(line(owner_say, w.agent_id, aurora_net::ChatType::Debug));
-        assert!(!w.object_bubble_chat.has_lines(&owner_say, now()));
-        w.apply(line(SPAM_BOX, BOB, aurora_net::ChatType::Normal));
-        w.apply(line(JANES_BOX, JANE, aurora_net::ChatType::Normal));
-        assert!(!w.object_bubble_chat.has_lines(&SPAM_BOX, now()));
-        assert!(!w.object_bubble_chat.has_lines(&JANES_BOX, now()));
-        // a resident's line stays in the residents' bubbles
-        said(&mut w, BOB, Uuid::nil(), ChatSourceType::Agent, "hi");
-        assert!(w.bubble_chat.has_lines(&BOB, now()));
-        assert!(!w.object_bubble_chat.has_lines(&BOB, now()));
-        let mut w = blocked_world(crate::settings::BlockedChat::Hidden);
-        w.status.dnd = true;
-        w.apply(line(greeter, BOB, aurora_net::ChatType::Normal));
-        assert!(!w.object_bubble_chat.has_lines(&greeter, now()));
     }
 }

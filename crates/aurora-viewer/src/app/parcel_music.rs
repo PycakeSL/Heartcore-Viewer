@@ -22,7 +22,6 @@
 pub(super) struct Radio {
     requested: bool,
     parcel: Option<String>,
-    manual: Option<String>,
 }
 
 impl Radio {
@@ -41,18 +40,12 @@ impl Radio {
         self.requested = !self.requested;
     }
 
-    pub fn play(&mut self, url: String) {
-        self.manual = Some(url);
-        self.requested = true;
-    }
-
     pub fn update(&mut self, parcel: Option<&str>, autoplay: bool) {
         let Some(url) = parcel.map(str::trim) else { return };
         if self.parcel.as_deref() == Some(url) {
             return;
         }
         self.parcel = Some(url.to_owned());
-        self.manual = None;
         if autoplay && !self.station().is_empty() {
             self.requested = true;
         }
@@ -60,7 +53,7 @@ impl Radio {
 
     /// Keep the existing HTTP(S)-only policy; no protocol rewrite or URL is saved.
     pub fn station(&self) -> &str {
-        let url = self.manual.as_deref().or(self.parcel.as_deref()).unwrap_or("").trim();
+        let url = self.parcel.as_deref().unwrap_or("").trim();
         if url.starts_with("http://") || url.starts_with("https://") {
             url
         } else {
@@ -404,16 +397,13 @@ mod tests {
     }
 
     #[test]
-    fn parcel_music_manual_urls_are_session_local_and_never_rewrite_https() {
+    fn parcel_music_only_plays_web_addresses_and_awaits_the_new_session() {
         let mut radio = Radio::default();
-        radio.update(Some("https://radio.example/a"), false);
-        radio.play("https://radio.example:8443/private".into());
-        radio.update(None, false);
-        assert_eq!(radio.wanted(true, true), "https://radio.example:8443/private");
-        radio.update(Some("https://radio.example/b"), false);
-        assert_eq!(radio.station(), "https://radio.example/b");
+        radio.toggle();
+        radio.update(Some("https://radio.example:8443/a"), false);
+        assert_eq!(radio.wanted(true, true), "https://radio.example:8443/a");
         for url in ["file:///private", "javascript:alert(1)", "ftp://radio.example/a"] {
-            radio.play(url.into());
+            radio.update(Some(url), false);
             assert_eq!(radio.wanted(true, true), "");
         }
         radio.enter(true);
@@ -427,7 +417,8 @@ mod tests {
         let mut settings = crate::settings::Settings::default();
         let mut radio = Radio::default();
         radio.enter(false);
-        radio.play("https://radio.example/private-session-url".into());
+        radio.update(Some("https://radio.example/private-session-url"), false);
+        radio.toggle();
         settings.parcel_music_accounts.insert(first);
         let saved = serde_json::to_string(&settings.to_saved()).expect("synthetic settings");
         assert!(!saved.contains("private-session-url"));

@@ -91,7 +91,6 @@ pub(super) fn recent(
     now: std::time::SystemTime,
     seconds: f32,
     max_lines: u32,
-    residents: bool,
     mut rows: impl FnMut(&ChatLine) -> usize,
 ) -> Vec<&ChatLine> {
     let mut remaining = max_lines as usize;
@@ -102,7 +101,7 @@ pub(super) fn recent(
         .rev()
         // a blocked resident's line stays in the history (LLNearbyChatHandler
         // never sees a muted line)
-        .filter(|l| !l.blocked && (residents || !super::said_by_resident(l)))
+        .filter(|l| !l.blocked)
         // Bound the look-back even when every recent message has expired.
         .take(max_lines as usize)
         .filter(|l| now.duration_since(l.time).map(|d| d.as_secs_f32() < seconds).unwrap_or(false))
@@ -150,10 +149,9 @@ pub(super) fn cards(
     max_lines: u32,
     times: bool,
     compact_automated: bool,
-    residents: bool,
 ) {
     let now = std::time::SystemTime::now();
-    let recent = recent(world, now, seconds, max_lines, residents, |line| {
+    let recent = recent(world, now, seconds, max_lines, |line| {
         let small = super::object_row::compact(line, compact_automated);
         let (width, size, look) = if small {
             let painter = ctx.layer_painter(egui::LayerId::background());
@@ -560,7 +558,6 @@ mod tests {
                                     pills,
                                     cards,
                                     compact,
-                                    true,
                                 );
                             },
                         );
@@ -597,7 +594,7 @@ mod tests {
     }
 
     #[test]
-    fn console_max_lines_filters_age_and_residents_before_spending_the_budget() {
+    fn console_max_lines_filters_age_before_spending_the_budget() {
         let now = std::time::SystemTime::now();
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         let mut older = line(ChatKind::System, "", 0);
@@ -612,14 +609,12 @@ mod tests {
         newest.text = "newest".into();
         older.time = now;
         world.chat.extend([expired, older, resident, newest]);
-        let selected = recent(&world, now, 20.0, 2, false, |_| 1);
-        assert_eq!(selected.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["older", "newest"]);
-        let selected = recent(&world, now, 20.0, 2, true, |_| 1);
+        let selected = recent(&world, now, 20.0, 2, |_| 1);
         assert_eq!(selected.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["resident", "newest"]);
-        assert!(recent(&world, now, 0.0, 40, true, |_| panic!("expired text must not be measured")).is_empty());
-        assert!(recent(&world, now, 20.0, 0, true, |_| panic!("hidden text must not be measured")).is_empty());
+        assert!(recent(&world, now, 0.0, 40, |_| panic!("expired text must not be measured")).is_empty());
+        assert!(recent(&world, now, 20.0, 0, |_| panic!("hidden text must not be measured")).is_empty());
         assert!(
-            recent(&world, now, 20.0, 1, true, |_| 2).is_empty(),
+            recent(&world, now, 20.0, 1, |_| 2).is_empty(),
             "an oversized newest message is not cut"
         );
     }
@@ -695,7 +690,6 @@ mod tests {
                                 crate::ui::chat::LinesPlace::above(700.0),
                                 1e10,
                                 40,
-                                true,
                                 true,
                                 true,
                             )
@@ -904,7 +898,6 @@ mod tests {
                         40,
                         false,
                         false,
-                        true,
                     )
                 },
             );

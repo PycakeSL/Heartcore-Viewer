@@ -79,7 +79,6 @@ fn volume_emphasis_reaches_conversations_toasts_links_emoji_and_search() {
                                 renderer == 6,
                                 matches!(renderer, 5 | 8),
                                 renderer == 8,
-                                true,
                             );
                             return;
                         }

@@ -53,6 +53,9 @@ drops its changes to them.
 | Photo filters, world filters and LUTs | |
 | Photo reel | the photos are in their folder, and the window lists the latest |
 | "Look at camera", "Turn to camera" and the photo's isolation | |
+| GIF picker | link previews stay |
+| Commands typed in the chat bar | teleport, draw distance, dice… : menus and shortcuts do them |
+| Chat bubbles over the heads and above objects | the chat stays in its window and above the chat bar |
 | Film recording | the Director's recorder, its sound and the ffmpeg download |
 | Badge of the Aurora team | the list of its avatars; Linden Lab's mark stays, it tells real employees from the others |
 | Toolbar buttons that did nothing yet | Flickr, Primfeed, Discord, Phototools' camera |
@@ -81,7 +84,7 @@ Present today, and not needed by everyone. The human decides.
 |---|---|
 | Gaming mode | pauses the picture while a game runs |
 | 360° photos | the plain snapshot is enough for many |
-| GIF picker, link previews | contact outside services |
+| Link previews | contact outside services |
 | Money tracker | |
 | Immersive mode, immersive sound | |
 | Interface editor | the toolbar can be arranged without it |

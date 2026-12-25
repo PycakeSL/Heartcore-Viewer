@@ -18,8 +18,6 @@
 //! Viewer's LLVOAvatar::idleUpdateNameTag and LLHUDText::setString.
 
 use super::*;
-use crate::world::bubble_chat::{BubbleChat, Utterance, Voice};
-use std::collections::HashSet;
 use uuid::Uuid;
 
 fn demo_world() -> World {
@@ -63,109 +61,6 @@ fn near(world: &mut World) -> (Uuid, String) {
     }
     let name = world.social.avatar_names.raw(&id).expect("cached").display_name.clone();
     (id, name)
-}
-
-/// LLVOAvatar::idleUpdateNameTag (llvoavatar.cpp): render_name =
-/// visible_chat || visible_typing || (fRlvShowAvTag && ...): a resident who
-/// speaks shows their tag under @shownametags.
-#[test]
-fn a_bubble_shows_its_tag_under_shownametags() {
-    let mut world = demo_world();
-    let scene = Scene::new(std::path::PathBuf::new(), world.avatar_lib.clone());
-    let ctx = egui::Context::default();
-    let p = crate::theme::Theme::default().palette();
-    let icons = super::super::icons::Icons::default();
-    let proj = Projector {
-        view_proj: Mat4::from_scale(Vec3::splat(1.0 / 512.0)),
-        width: 1600.0,
-        height: 900.0,
-        ppp: 1.0,
-    };
-    let eye = Vec3::new(128.0, 128.0, 5.0);
-    let empty = HashMap::new();
-    let now = Instant::now();
-    let settings = crate::settings::Settings {
-        name_tag_distance: 128.0,
-        ..Default::default()
-    };
-    let mut visibility = NameTagVisibility::default();
-    let mut voice_tags = super::super::voice_tag::VoiceTags::default();
-    let mut frame = |world: &World, settings: &crate::settings::Settings, chat: Option<&BubbleChat>, time| {
-        let mut hits = Vec::new();
-        let mut output = ctx.run_ui(
-            egui::RawInput {
-                time: Some(time),
-                ..Default::default()
-            },
-            |ui| {
-                hits = draw(
-                    ui.ctx(),
-                    &p,
-                    &icons,
-                    world,
-                    &scene,
-                    &proj,
-                    eye,
-                    true,
-                    AvatarTags::Shown,
-                    settings,
-                    &mut visibility,
-                    &empty,
-                    &settings.audio,
-                    &mut voice_tags,
-                    None,
-                    None,
-                    None,
-                    chat.map(|chat| crate::ui::chat_bubbles::Frame {
-                        chat,
-                        typing: false,
-                        own_typing: false,
-                        opacity: 0.5,
-                        now,
-                    }),
-                    None,
-                );
-            },
-        );
-        output.textures_delta.clear();
-        hits.into_iter().map(|tag| tag.id).collect::<HashSet<_>>()
-    };
-    let all = frame(&world, &settings, None, 0.0);
-    let mut chat = BubbleChat::default();
-    for id in &all {
-        chat.add(
-            *id,
-            Utterance {
-                text: "Hello".into(),
-                from: "Someone".into(),
-                voice: Voice::Normal,
-                said: now,
-            },
-        );
-    }
-    let others = |tags: HashSet<Uuid>, own: Uuid| tags.into_iter().filter(|id| *id != own).collect::<HashSet<_>>();
-    let own = world.agent_id;
-    // who shows a bubble: the tags left with every name tag switched off
-    let tags_off = crate::settings::Settings {
-        show_own_name_tag: false,
-        show_friend_name_tags: false,
-        show_other_name_tags: false,
-        ..settings.clone()
-    };
-    let speaking = others(frame(&world, &tags_off, Some(&chat), 1.0), own);
-    assert!(!speaking.is_empty(), "fixture: residents near enough for a bubble");
-    assert!(speaking.len() < others(all, own).len(), "fixture: residents too far for a bubble");
-    restrict(&mut world, "@shownametags=n");
-    assert_eq!(
-        frame(&world, &settings, None, 2.0),
-        HashSet::from([own]),
-        "the tags of the silent ones hidden"
-    );
-    assert_eq!(
-        others(frame(&world, &settings, Some(&chat), 3.0), own),
-        speaking,
-        "a resident who speaks keeps their tag, the others not"
-    );
 }
 
 /// RlvUtil::filterNames (rlvcommon.cpp) ends with filterMentions: in a

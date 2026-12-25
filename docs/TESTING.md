@@ -7433,7 +7433,6 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | `AURORA_DEMO_CONV_PREVIEWS=1\|states\|videos\|clips\|services\|links\|net` | Picture, GIF and YouTube cards; `clips` shows video files and an animated WebP; `links[:gif\|image\|video]` isolates URL actions; `services[:gyazo,…]` shows service pages and social posts; `net` uses real sites |
 | `AURORA_DEMO_PREVIEW_PLAY=card\|window` | The first video card plays by itself, in its card or in the player window |
 | `AURORA_DEMO_VIDEO_VOLUME=<0-100>` | The level a playing video starts at, as if kept from an earlier one |
-| `AURORA_DEMO_GIFS=1\|klipy\|sent\|recent\|menu\|nokey\|net` | Conversations open on the GIF picker of the field, its results made here; `sent` sends the first GIF; `recent` its Recent tab; `menu` the button's right-click menu; `nokey` no button; `net` the real services |
 | `AURORA_DEMO_PREVIEW_ZOOM=1\|gif\|zoom\|pan\|window\|copy\|links` | Enlarge a picture, open its independent window, click Copy image or hover its URL actions |
 | `AURORA_DEMO_CONV_SELECT=all\|part` | Conversations open with its lines selected (Ctrl+A, or across three lines) |
 | `AURORA_DEMO_CONV_MENU=local\|im\|group\|conference` | Right-click menu of a conversation of the list open (with `AURORA_DEMO_CONV`) |
@@ -7574,9 +7573,6 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
   handshakes with numeric `3040300` and implementation `2040213` at frame 740.
   `version-compat` seeds an owned attachment matching a creator compatibility
   entry and logs numeric `2092800`, retaining the same implementation number.
-  `chat-home` enables the native `tph` shortcut, applies tplm and invokes the
-  actual chat-command route. Its log must report `handled=true,
-  requested=false, pending_ui=false`: no teleport or progress UI starts.
   `tools` opens the native RLVa console and exercises local version/status
   queries, duplicate feedback and a console-owned fly lock alongside another
   issuer's jump lock. At frame 810 its log reports two local replies and no
@@ -9377,8 +9373,7 @@ Viewer's upload window.
     (Chat › Notifications), `tip-toast` (Chat › Notifications, the online /
     offline toasts' duration, greyed with Aurora's center) and
     `tip-toast-legacy` (the same with the Legacy toasts for the session: the
-    row on), `keywords`, `gifs` (Chat › Nearby chat › GIFs,
-    its keys explained), `7:voice`, `7:processing`,
+    row on), `keywords`, `7:voice`, `7:processing`,
     `7:indicators` (Sound and voice › Voice), `13:animations` /
     `13:animations-sync` (Aurora › Behaviour, Legacy / Synchronized clock),
     `layout:title-bars` (Layout › Window title bars).
@@ -10061,26 +10056,6 @@ Viewer's upload window.
   player's volume icon shows one wave instead of two at frame 1500; no
   `video volume kept` line follows (the player's own 100 % before it is
   set is not taken for a change).
-- **`AURORA_DEMO_GIFS=1|klipy|sent|recent|menu|nokey|net`** (#932): the
-  Conversations window open on the friend's conversation (or the one of
-  `AURORA_DEMO_CONV`), its field's GIF picker open (`gif_picker.rs`,
-  `gif_search.rs`). Outside these scenarios the demo has no GIF button,
-  as a profile without a key. `1` / `open`: GIPHY's tab on its trending, 24 tiles of
-  dots going round drawn by the demo (no network, no key), the categories
-  row, "Powered by GIPHY" under the grid; scrolling to the end asks the
-  second page. `klipy`: KLIPY's tab, "dance" searched (the field's
-  placeholder reads "Search KLIPY"). `sent`: the first GIF is sent once its
-  tile shows: its link becomes our message, and its card animates under it
-  (with the previews of `AURORA_DEMO_CONV_PREVIEWS`' demo, made here).
-  `recent`: the clock tab open on five GIFs sent before; KLIPY's tab has
-  its own list, empty here. Searching `none` shows the empty grid, the
-  popup the same size. `menu`:
-  the picker closed, the GIF button's right-click menu open ("Hide the GIF
-  button", "GIF settings"). `nokey`: the real settings without a key: no
-  GIF button, only the emoji one. `net`: the real services, with the keys
-  entered in Preferences › Chat › GIFs (the button shows once one is
-  entered); network needed, and a free test key allows about 100 requests
-  an hour. Capture at frame 900 or later.
 - **`AURORA_DEMO_CONV_SELECT=all|part`**: the Conversations window open on
   the local chat with a selection made as soon as its lines are drawn: `all`
   as Ctrl+A (every line, out of sight included), `part` from the middle of
@@ -13925,8 +13900,6 @@ What the inventory must show with these scenarios:
 | `AURORA_DEMO_CALL=p2p`, `hangup`, `group`, `conference`, `conference-legacy`, `conference-invite`, `conference-focus`, `incoming` or `incoming-group` | A voice call started or received, with a simulated voice server |
 | `AURORA_DEMO_TAGS=voice`, `status`, `cycle`, `wall`, `foliage`, `height` or `render` | Name plates in all their states, at the three distances; occlusion (behind a wall, behind leaves), stable height and manual rendering limits |
 | `AURORA_DEMO_CONTACT_MARKERS=region`, `parcel`, `fade` or `body` | Contact-set markers in the world, on loaded and coarse residents |
-| `AURORA_DEMO_CHAT_BUBBLES=1`, `typing` or `talk` | With `AURORA_DEMO_TAGS`: the residents talk, chat bubbles above the heads for this run; `typing`: the typing dots too; `talk`: as Preferences say |
-| `AURORA_DEMO_OBJECT_BUBBLES=1` or `talk` | With `AURORA_DEMO_TAGS`: two boxes talk, chat bubbles above objects for this run; `talk`: as Preferences say |
 | `AURORA_DEMO_STAFF=1` | A few demo residents count as Aurora team members or Linden Lab employees: their plate's light and their tag |
 | `AURORA_DEMO_VOICE_MENU=1`, `louder` or `muted` | The world menu of a resident in our voice channel, with their voice volume row first |
 | `AURORA_DEMO_VOICE_MODERATION=1` or `self` | Nearby voice moderation: the estate manager's entries, or a moderator muting us |
@@ -14107,33 +14080,6 @@ What the inventory must show with these scenarios:
     Both have the crossed-out eye badge; Orion keeps the automatic-limit
     warning triangle. Brume keeps the separate blocked badge. Use
     `AURORA_NAME_TAGS=classic` to check the neighbouring classic tags.
-  - `AURORA_DEMO_CHAT_BUBBLES=1|typing|talk` turns the chat bubbles above
-    the heads on for the run (nothing saved; `typing` adds the typing dots;
-    `talk` forces nothing, to try Preferences › Chat's options) and
-    makes the residents talk every 30 s, 2 s after the start: Nova says a
-    line, Orion whispers (italics), Tess shouts (bold), Lune emotes ("Lune
-    … waves"), we ask something, Sol, farther, says a long line that wraps,
-    Brume, blocked, gets no bubble, Nova adds a line, and a third at 14 s.
-    Each tag rises above its bubble; at 60 fps frame 780 shows the first
-    lines greyed (older than 8 s), frame 900 Nova's third line. Iris types:
-    with `typing`, three dots in her bubble. The newest line of each bubble
-    takes Preferences › Messages' colour by relation (#6124, as Firestorm):
-    ours My messages, Orion's (a friend) Friends, the others Others; older
-    lines fade to grey. The lines above the chat bar
-    keep only the notices ("Not above the chat bar"). Use
-    `AURORA_NAME_TAGS=classic` for the classic tags' look.
-  - `AURORA_DEMO_OBJECT_BUBBLES=1|talk` turns the bubbles above objects
-    on for the run (nothing saved; `talk` forces nothing, to try
-    Preferences › Chat's "Chat in bubbles above objects") and adds two
-    purple boxes floating 3 m up, 6 m ahead, over the residents' rows: the
-    left one under a "Welcome card" floating text, the right one bare. Every 30 s, 2.3 s
-    after the start, the card says a line, the right box shouts (bold),
-    sends its owner an llOwnerSay (in the chat, no bubble), the card
-    whispers (italics), then the right box says a long line that wraps.
-    The lines are in the Objects color of Appearance › Messages; the
-    card's bubble stands above its floating text. With
-    `AURORA_DEMO_CHAT_BUBBLES` the residents talk too. Use
-    `AURORA_NAME_TAGS=classic` for the classic tags' flat card.
   - `height`: Nova and Lune have a torso translation deformer (+0.8 m),
     animated head pitch and pelvis bobbing. Their tags stay above the taller
     bodies, horizontally centred on their projected roots at a constant
@@ -16177,7 +16123,7 @@ What the inventory must show with these scenarios:
   frame has them, as before (`fg_labels.rs`). Unset, the window's image is
   copied right after the labels and they are drawn again on the generated
   frame, each moved half way back to where the last real frame had it (a
-  tag, a floating text or a chat bubble half way between where the two
+  tag or a floating text half way between where the two
   real frames drew it; any other label by the camera's motion), hidden
   where the generated frame has what stands in front of it (that moved by
   its own motion, not by the label's); the HUD
@@ -17717,8 +17663,7 @@ What the inventory must show with these scenarios:
   Preferences › Chat › Chat text size) of this launch, never saved, on its
   own or with `AURORA_TEXT_SIZE` to show that each size leaves the other
   alone: the messages, names and times of the Conversations window (every
-  style), the chat lines over the world, the chat bubbles above the heads
-  (`AURORA_DEMO_TAGS=voice` with `AURORA_DEMO_CHAT_BUBBLES=1`), the
+  style), the chat lines over the world, the
   invitation, offer and payment cards and the text typed in the chat
   fields (`AURORA_DEMO_CHAT_INPUT=1`) follow it; the fields' placeholders,
   the tabs, the sidebar, the buttons and the rest of the interface keep
@@ -18678,7 +18623,7 @@ thread.
     sent again, `lines` ban lines, portals and the other animated markers;
   - the parts of the interface (`u_*`, in `ui`): `bars` top and bottom
     bars, `tags` avatar name tags and floating texts, `overlays` beacon,
-    HUD texts, build tools, debug and chat bubbles, `chat` conversations
+    HUD texts, build tools and debug, `chat` conversations
     and contacts, `people`, `inventory` (inventory, appearance, AO),
     `menus` (context menu, confirmations, media, object windows, notecards,
     scripts, notifications), `places` (land, profiles, places), `maps`
@@ -18817,7 +18762,7 @@ thread.
     longest first, at most 24 and from 0.01 ms (`steps:`, `-` when
     none): the windows' calls named in `slow step` lines; the pieces
     of `u_tags` (`tags_before`: the interface's start, the voice and
-    the look-at marks; `tags_bubbles`; `tags_names`: the name tags
+    the look-at marks; `tags_names`: the name tags
     and floating texts, itself in `tags_avatars` and `tags_texts`,
     each avatar's and object's turn, and `tags_texts_paint`,
     `tags_classic_paint`, `tags_plates_paint`, in which

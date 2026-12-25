@@ -167,12 +167,12 @@ pub(crate) fn parse_expression(text: &str) -> Option<f64> {
     if let Some(value) = aurora_i18n::parse_number(text) {
         return Some(value);
     }
-    let value = crate::cmdline::calc::eval(text).or_else(|| {
+    let value = crate::build::calc::eval(text).or_else(|| {
         // A comma separator becomes the dot LLCalc reads, unless the text
         // only parses with it as a function's argument separator (above).
         let separator = aurora_i18n::tr!("number-decimal-separator");
         (separator != ".")
-            .then(|| crate::cmdline::calc::eval(&text.replace(separator, ".")))
+            .then(|| crate::build::calc::eval(&text.replace(separator, ".")))
             .flatten()
     })?;
     value.is_finite().then_some(f64::from(value))

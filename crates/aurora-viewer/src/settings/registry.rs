@@ -355,8 +355,6 @@ mod tests {
             last_login: Some(("synthetic-grid".into(), "someone".into())),
             ..Settings::default()
         };
-        s.gifs.giphy_key = "a-service-key".into();
-        s.gifs.klipy_key = "another-key".into();
         let list = entries(&s, &defaults());
         for key in [
             "username",
@@ -376,9 +374,6 @@ mod tests {
             "chat_log_legacy_default",
             "custom_language_file",
             "settings_version",
-            "gifs.giphy_key",
-            "gifs.klipy_key",
-            "gifs.customer_id",
             "audio.output_device",
             "audio.input_device",
         ] {

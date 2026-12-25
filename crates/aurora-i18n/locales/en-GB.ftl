@@ -176,8 +176,6 @@ demo-choose-a-color-for-the-water = Choose a colour for the water:
 
 ui-options-distance-in-name-tags-help = Show the distance after the name, in the colour of its range: within chat, within a shout, farther.
 
-ui-options-object-chat-bubbles-hint = Show what objects say nearby above them, for 24 seconds, in the Objects colour of Appearance › Messages. Heartcore only.
-
 ui-options-names-by-distance = Names coloured by distance
 
 ui-options-names-by-distance-help = Colour names by range: within chat, within a shout, farther, as in the radar; a name coloured by relation or by a contact set keeps its colour.
@@ -248,10 +246,6 @@ dev-toolbox-unpin = Unpin from Favourites
 dev-toolbox-group-favorites = Favourites
 
 ui-places-move-to-favorites = Move to Favourites
-
-ui-chat-gif-favorites = Favourites
-
-ui-chat-gif-no-favorites = No favourite yet: hover a GIF and click its star.
 
 ui-land-options-prevents-scripts-from-pushing-people-useful-for-preventing-abusive = Prevents scripts from pushing people. Useful for preventing abusive behaviour on your land.
 
@@ -404,8 +398,6 @@ login-camera-limits-stays-above-ground-again = The camera stays above ground and
 build-ui-floaters-unit-meters = Unit (metres)
 
 demo-teleport-access-neighbour = Adult neighbour (demo)
-
-photo-looks-catalogue = Filter catalogue
 
 photo-guide-center = Centre
 

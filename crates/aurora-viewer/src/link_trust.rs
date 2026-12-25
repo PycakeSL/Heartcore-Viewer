@@ -184,9 +184,8 @@ const TRUSTED: &[&str] = &[
     // X's picture servers (pbs.twimg.com) and its embed widget's API
     // (cdn.syndication.twimg.com), for the previews of X posts (#1051)
     "twimg.com",
-    // the GIF services of the Conversations field's GIF picker (#932,
-    // gif_search.rs): what it sends is a link to their media servers
-    // (media*.giphy.com, static*.klipy.com)
+    // the GIF services: what the picker of another viewer sends is a
+    // link to their media servers (media*.giphy.com, static*.klipy.com)
     "giphy.com",
     "klipy.com",
     // the other GIF service most shared in chat (#1551): its pages

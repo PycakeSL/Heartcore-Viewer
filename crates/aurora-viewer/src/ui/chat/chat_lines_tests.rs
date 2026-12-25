@@ -73,7 +73,6 @@ fn drawn_at(ctx: &egui::Context, world: &World, seconds: f32, cards: bool, frame
             false,
             cards,
             false,
-            true,
         );
         bottom = ui.ctx().graphics(|g| {
             let shapes = g.get(layer)?;
@@ -352,7 +351,6 @@ fn painted(ctx: &egui::Context, world: &World, cards: bool, frame: u32) -> usize
             false,
             cards,
             false,
-            true,
         );
         count = ui.ctx().graphics(|g| g.get(layer).map_or(0, |l| l.all_entries().count()));
     });
@@ -413,7 +411,6 @@ fn bounds(ctx: &egui::Context, world: &World, seconds: f32, cards: bool, frame: 
             false,
             cards,
             false,
-            true,
         );
         let painted = ui.ctx().graphics(|g| {
             g.get(layer).map_or(Rect::NOTHING, |l| {
@@ -527,7 +524,6 @@ fn toast_emoji_pictures(cards: bool) -> usize {
                 false,
                 cards,
                 false,
-                true,
             );
         })
     };

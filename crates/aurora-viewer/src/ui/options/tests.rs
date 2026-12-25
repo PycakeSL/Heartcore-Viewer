@@ -368,10 +368,6 @@ const BEFORE: &[&str] = &[
     "chat_toast_seconds",
     "chat_console_max_lines",
     "chat_lines_direction",
-    "chat_bubbles",
-    "chat_bubbles_hide_console",
-    "typing_bubbles",
-    "object_chat_bubbles",
     "chat_bubble_opacity",
     "window_opacity_active",
     "window_opacity_inactive",
@@ -452,7 +448,6 @@ const BEFORE: &[&str] = &[
     "media",
     "keybinds",
     "camera",
-    "chat_commands",
     // Privacy
     "lookat.show_targets",
     "lookat.show_names",
@@ -814,8 +809,7 @@ fn the_search_finds_settings_on_their_pages() {
     let mut s = Settings::default();
     let found = counts(&mut s, &cx::fold(aurora_i18n::tr!("ui-options-shadows")));
     assert!(found.hits(Page::Graphics) >= 3, "the shadows' rows: {:?}", found.hits);
-    // a command by its name, a shortcut by its key
-    assert!(counts(&mut s, "gtp").hits(Page::Commands) >= 1);
+    // a shortcut by its key
     let inventory = s.keybinds.get(crate::keybinds::Action::Inventory)[0]
         .as_ref()
         .expect("inventory shortcut")
@@ -2344,7 +2338,7 @@ fn the_build_scripts_tab_shows_the_script_rows_of_other_pages() {
     ] {
         assert!(shows(key), "{key} on Build › Scripts");
     }
-    assert!(!shows(tr!("ui-options-gifs-show")), "the other Chat rows stay on Chat");
+    assert!(!shows(tr!("ui-options-chat-usernames")), "the other Chat rows stay on Chat");
 }
 
 /// Confirmations lists every "don't ask / don't show again" answer, as the

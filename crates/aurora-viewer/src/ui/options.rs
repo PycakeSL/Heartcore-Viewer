@@ -121,13 +121,12 @@ pub enum Page {
     Gamepad,
     GameControls,
     Shortcuts,
-    Commands,
     System,
     Network,
 }
 
 impl Page {
-    pub const ALL: [Page; 23] = [
+    pub const ALL: [Page; 22] = [
         Page::Aurora,
         Page::Graphics,
         Page::Camera,
@@ -148,7 +147,6 @@ impl Page {
         Page::Gamepad,
         Page::GameControls,
         Page::Shortcuts,
-        Page::Commands,
         Page::System,
         Page::Network,
     ];
@@ -176,7 +174,6 @@ impl Page {
             Page::Gamepad => "gamepad",
             Page::GameControls => "game-controls",
             Page::Shortcuts => "shortcuts",
-            Page::Commands => "commands",
             Page::System => "system",
             Page::Network => "network",
         }
@@ -204,7 +201,6 @@ impl Page {
             Page::Gamepad => aurora_i18n::tr!("joystick-gamepad"),
             Page::GameControls => aurora_i18n::tr!("game-control-title"),
             Page::Shortcuts => aurora_i18n::tr!("ui-options-shortcuts"),
-            Page::Commands => aurora_i18n::tr!("ui-options-commands"),
             Page::System => aurora_i18n::tr!("ui-options-page-system"),
             Page::Network => aurora_i18n::tr!("ui-options-network-and-cache"),
         }
@@ -233,7 +229,6 @@ impl Page {
             Page::Gamepad => aurora_i18n::tr!("ui-options-about-gamepad"),
             Page::GameControls => aurora_i18n::tr!("game-control-about"),
             Page::Shortcuts => aurora_i18n::tr!("ui-options-click-a-shortcut-then-press-the-desired-key-or"),
-            Page::Commands => aurora_i18n::tr!("ui-options-about-commands"),
             Page::System => aurora_i18n::tr!("ui-options-about-system"),
             Page::Network => aurora_i18n::tr!("ui-options-about-network"),
         }
@@ -264,7 +259,6 @@ impl Page {
             // scripts and maps actions)
             Page::GameControls => "device-gamepad-2-filled",
             Page::Shortcuts => "keyboard-filled",
-            Page::Commands => "square-rounded-chevron-right-filled",
             Page::System => "world-filled",
             Page::Network => "cloud-data-connection-filled",
         }
@@ -311,7 +305,6 @@ impl Page {
             7 => (Page::Sound, 0),
             8 => (Page::Shortcuts, 0),
             10 => (Page::Camera, 0),
-            11 => (Page::Commands, 0),
             12 => (Page::Privacy, 0),
             13 => (Page::Aurora, 0),
             14 => (Page::Accessibility, 0),
@@ -356,7 +349,6 @@ pub fn demo(st: &mut OptionsUi, value: &str) {
         "keywords" => row(Page::Chat, 2, tr!("ui-options-keywords-on")),
         "spelling" => row(Page::Chat, 6, tr!("ui-options-spelling-on")),
         "auto-replace" => row(Page::Chat, 6, tr!("ui-options-auto-replace-on")),
-        "gifs" => row(Page::Chat, 0, tr!("ui-options-gifs-show")),
         // the conversation options (AURORA_DEMO_CONV_OPTIONS)
         "conversation-options" => row(Page::Chat, 0, tr!("ui-options-im-tab-order")),
         "history-fade" => row(Page::Chat, 3, tr!("ui-options-history-fade")),
@@ -885,12 +877,6 @@ impl OptionsUi {
     pub fn open_title_bars(&mut self) {
         self.open(Page::Layout, 0);
         self.reveal = Some((Page::Layout, 0, aurora_i18n::tr!("ui-options-title-bars-sample")));
-    }
-
-    /// Opens Preferences › Chat on the GIF picker's settings (#932).
-    pub fn open_gifs(&mut self) {
-        self.open(Page::Chat, 0);
-        self.reveal = Some((Page::Chat, 0, aurora_i18n::tr!("ui-options-gifs-show")));
     }
 
     /// Opens Preferences › Chat › Away and replies on the auto-reply texts

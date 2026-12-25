@@ -167,7 +167,6 @@ pub(super) fn show(
                 st.conv_focus_request = true;
             }
             let mut emoji_btn = None;
-            let mut gif_btn = None;
             let mut send_clicked = false;
             let local = st.selected.is_none();
             let roomy = width > 520.0;
@@ -208,13 +207,6 @@ pub(super) fn show(
                         }
                         if b.clicked() {
                             st.emoji_open = !st.emoji_open;
-                            st.gif_open = false;
-                        }
-                        // shown once a key is entered (Preferences › Chat › GIFs)
-                        if st.gifs.usable() {
-                            let b = box_button(ui, p, "gif", aurora_i18n::tr!("ui-chat-gif"), st.gif_open);
-                            gif_btn = Some(b.rect);
-                            super::gif_picker::button(&b, p, st);
                         }
                         // narrow, only its icon. An IM has no attach button:
                         // inventory is given by dropping it on the
@@ -305,7 +297,7 @@ pub(super) fn show(
             if !st.recent_emojis.above {
                 st.recent_emojis.strip(ui, p, emoji, width - 28.0, conv_input, &mut draft);
             }
-            let picker_buttons: Vec<egui::Rect> = emoji_btn.into_iter().chain(gif_btn).collect();
+            let picker_buttons: Vec<egui::Rect> = emoji_btn.into_iter().collect();
             if st.emoji_open && super::popout::claim_picker(ui.ctx()) {
                 let anchor = emoji_btn.unwrap_or(resp.rect).left_top();
                 let mut close = false;
@@ -339,9 +331,6 @@ pub(super) fn show(
                     st.emoji_open = false;
                 }
             }
-            let anchor = emoji_btn.unwrap_or(resp.rect).left_top();
-            let chat_type = st.volume.chat_type();
-            super::gif_picker::popup(ui.ctx(), p, icons, st, anchor, 8.0, &picker_buttons, conv_input, chat_type, actions);
             // the Enter that asked for the keyboard (start_chat) is not one
             // typed in the field: taken as Enter on an empty field, it would
             // hand the keyboard straight back to the world

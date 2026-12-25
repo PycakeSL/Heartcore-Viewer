@@ -469,11 +469,7 @@ fn plate_content(
 pub enum AvatarTags {
     /// As Preferences › Name tags say.
     Shown,
-    /// World › Hide name tags: a resident's chat bubble still shows, under
-    /// their name, as with the name tags turned off in Preferences
-    /// (LLVOAvatar::idleUpdateNameTag: `visible_chat`).
-    Bubbles,
-    /// Immersive mode without name tags: no plate, no bubble.
+    /// World › Hide name tags, or immersive mode without them.
     Hidden,
 }
 
@@ -482,8 +478,7 @@ pub enum AvatarTags {
 pub fn avatar_tags(immersive: bool, immersive_name_tags: bool, show_name_tags: bool) -> AvatarTags {
     match (immersive, immersive_name_tags, show_name_tags) {
         (true, true, _) | (false, _, true) => AvatarTags::Shown,
-        (true, false, _) => AvatarTags::Hidden,
-        (false, _, false) => AvatarTags::Bubbles,
+        (true, false, _) | (false, _, false) => AvatarTags::Hidden,
     }
 }
 
@@ -502,8 +497,8 @@ fn text_anchor(pos: Vec3, scale: Vec3, eye: Vec3) -> Vec3 {
 
 /// Whether the object `idx` (`id`) has a label in the world at all: shown
 /// by its parcel (`parcel_object_visible`), by the snapshot's isolation, and
-/// not the animation editor's local copy. The name tags, the floating texts
-/// and the bubbles above objects all ask it.
+/// not the animation editor's local copy. The name tags and the floating
+/// texts both ask it.
 fn label_visible(world: &World, idx: usize, id: &uuid::Uuid) -> bool {
     world.parcel_object_visible(idx) && !crate::snapshot::hidden::object(world, idx) && !world.is_local_copy(id)
 }
@@ -518,187 +513,6 @@ fn text_fade(settings: &crate::settings::Settings, distance: f32, highlighted: b
     } else {
         1.0
     }
-}
-
-/// Where a speaking object's bubble goes (`object_bubble_spots`).
-#[derive(Debug)]
-struct BubbleSpot {
-    /// The speaker (`World::object_bubble_chat`).
-    id: uuid::Uuid,
-    /// The prim whose text anchor the bubble stands on: the speaker's, or
-    /// its root's. Several speakers of a linkset can share one.
-    anchor: usize,
-    /// When the speaker's newest line was said.
-    newest: Instant,
-    /// Where that prim's floating text stands (`text_anchor`), the foot.
-    at: Vec3,
-    distance: f32,
-    /// The floating text `draw` paints there, which the bubble rises over.
-    text: Option<String>,
-    /// That text is hover-highlighted: `draw` paints it in front of the
-    /// scene, and the bubble goes with it.
-    highlighted: bool,
-}
-
-/// How far each bubble on one anchor rises over the one under it: the
-/// newest speaker's against the text (or the anchor), the others stacked
-/// above it, newer under older, as the lines of one bubble read. `spots`:
-/// (anchor, newest line, bubble height); the result is in the same order.
-fn stacked_lifts(spots: &[(usize, Instant, f32)]) -> Vec<f32> {
-    let mut order: Vec<usize> = (0..spots.len()).collect();
-    order.sort_by(|&a, &b| spots[a].0.cmp(&spots[b].0).then(spots[b].1.cmp(&spots[a].1)));
-    let mut lifts = vec![0.0; spots.len()];
-    let mut under: Option<(usize, f32)> = None;
-    for k in order {
-        let (anchor, _, height) = spots[k];
-        let lift = match under {
-            Some((a, top)) if a == anchor => top,
-            _ => 0.0,
-        };
-        lifts[k] = lift;
-        under = Some((anchor, lift + height + super::chat_bubbles::GAP));
-    }
-    lifts
-}
-
-/// The objects with a bubble to show, and where (`object_bubbles`). A child
-/// prim without a visible text of its own speaks from under its root's when
-/// the root has one (the vendor's script in a child, the text on the root:
-/// as `text_highlighted` takes them together), at any distance so that the
-/// bubble does not jump when that text fades out; else from its own place.
-/// `show_own`: our own attachments too; `hovered`: the object under the
-/// pointer, whose linkset's text `draw` highlights at any distance.
-fn object_bubble_spots(
-    world: &World,
-    eye: Vec3,
-    settings: &crate::settings::Settings,
-    show_own: bool,
-    hovered: Option<usize>,
-    now: Instant,
-) -> Vec<BubbleSpot> {
-    let objects = &world.objects;
-    let highlight_root = hovered
-        .filter(|_| settings.floating_text_hover_highlight)
-        .map(|idx| objects.linkset_root(idx));
-    // a text `draw` paints (it skips one of alpha 0 and RLVa's hidden ones)
-    let has_text =
-        |o: &crate::world::objects::Object| !o.text.is_empty() && o.text_color[3] != 0 && world.rlva.hover_visible(o.full_id, false);
-    let mut spots = Vec::new();
-    for id in world.object_bubble_chat.speakers(now) {
-        let Some(idx) = objects.index_of_uuid(&id) else {
-            continue;
-        };
-        let Some(o) = objects.get(idx) else {
-            continue;
-        };
-        if !label_visible(world, idx, &id) {
-            continue;
-        }
-        let root = objects.linkset_root(idx);
-        let ours = objects
-            .get(root)
-            .and_then(|r| objects.parent_of(r))
-            .and_then(|a| objects.get(a))
-            .is_some_and(|a| a.is_avatar() && a.full_id == world.agent_id);
-        if ours && !show_own {
-            continue;
-        }
-        let text_idx = match objects.get(root) {
-            Some(r) if root != idx && !has_text(o) && has_text(r) => root,
-            _ => idx,
-        };
-        let Some(t) = objects.get(text_idx) else {
-            continue;
-        };
-        let Some((pos, _, hud)) = Scene::object_transform(world, text_idx, now, 0) else {
-            continue;
-        };
-        if hud {
-            continue;
-        }
-        let at = text_anchor(pos, t.scale, eye);
-        let distance = at.distance(eye);
-        // over the floating text while `draw` paints it: highlighted, or
-        // not yet too faint for `floating_text::paint` (alpha under 3)
-        let highlighted = highlight_root.is_some_and(|r| text_highlighted(world, text_idx, r));
-        let shown = has_text(t) && (highlighted || f32::from(t.text_color[3]) * text_fade(settings, distance, false) >= 3.0);
-        let Some(newest) = world.object_bubble_chat.lines(&id, now).last().map(|(l, _)| l.said) else {
-            continue;
-        };
-        spots.push(BubbleSpot {
-            id,
-            anchor: text_idx,
-            newest,
-            at,
-            distance,
-            text: shown.then(|| hover_text(world, t.full_id, false, &t.text)),
-            highlighted: shown && highlighted,
-        });
-    }
-    spots
-}
-
-/// The chat bubbles above the objects that speak (Preferences › Chat,
-/// `object_chat_bubbles`, off; `chat_bubbles::object_layout`), an Aurora
-/// option: where the object's floating text stands, above that text while
-/// it shows, far first (`object_bubble_spots`). `plate`: in glass, as under
-/// the name plates; else the classic tags' flat card. Painted before
-/// `draw`, so that the name tags and the floating texts stay over them; the
-/// scene hides what it has in front of them, as it does a name tag.
-#[allow(clippy::too_many_arguments)]
-pub fn object_bubbles(
-    ctx: &egui::Context,
-    p: &Palette,
-    world: &World,
-    proj: &Projector,
-    eye: Vec3,
-    settings: &crate::settings::Settings,
-    show_own: bool,
-    hovered: Option<usize>,
-    plate: bool,
-) {
-    let now = Instant::now();
-    let painter = world_painter(ctx);
-    let mut laid = Vec::new();
-    for spot in object_bubble_spots(world, eye, settings, show_own, hovered, now) {
-        let Some(bubble) = super::chat_bubbles::object_layout(&painter, p, world, &world.object_bubble_chat, now, spot.id, spot.distance)
-        else {
-            continue;
-        };
-        let Some((sp, _)) = proj.project(spot.at) else {
-            continue;
-        };
-        let text = spot.text.as_ref().map_or(0.0, |t| {
-            super::floating_text::height(ctx, t.clone(), super::floating_text::WORLD_SIZE)
-        });
-        laid.push((spot, Pos2::new(sp.x, sp.y - text - super::chat_bubbles::GAP), bubble));
-    }
-    if laid.is_empty() {
-        return;
-    }
-    // speakers of one linkset on one anchor: stacked, not on top of each other
-    let lifts = stacked_lifts(&laid.iter().map(|(s, _, b)| (s.anchor, s.newest, b.size.y)).collect::<Vec<_>>());
-    let mut bubbles: Vec<_> = laid
-        .into_iter()
-        .zip(lifts)
-        .map(|((spot, foot, bubble), lift)| {
-            let top = Pos2::new(foot.x, foot.y - lift - bubble.size.y);
-            (spot.highlighted, spot.distance, spot.at, spot.id, top, bubble)
-        })
-        .collect();
-    // far first; those over a highlighted text last, in front of the scene
-    // as that text is (`draw`: no depth test while highlighted)
-    bubbles.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.total_cmp(&a.1)));
-    let now_s = ctx.input(|i| i.time);
-    for (highlighted, _, at, speaker, top, bubble) in &bubbles {
-        if *highlighted {
-            aurora_render::world_label_at(ctx, None);
-        } else {
-            aurora_render::world_label_of(ctx, *at, &("object bubble", speaker));
-        }
-        super::chat_bubbles::paint(&painter, p, bubble, *top, 1.0, settings.chat_bubble_opacity, plate, now_s);
-    }
-    aurora_render::world_label_at(ctx, None);
 }
 
 /// `voice`: avatars in voice chat (level, speaking); absence means no voice.
@@ -726,7 +540,6 @@ pub fn draw(
     complexity: Option<TagComplexity<'_>>,
     loading: Option<&HashMap<uuid::Uuid, f32>>,
     plates: Option<PlateFrame<'_>>,
-    bubbles: Option<super::chat_bubbles::Frame<'_>>,
     hovered: Option<usize>,
 ) -> Vec<NameTag> {
     let painter = world_painter(ctx);
@@ -740,7 +553,7 @@ pub fn draw(
     let now_s = ctx.input(|i| i.time);
     visibility.begin(settings, world.agent_id);
     // (distance, anchor, lines, voice: (level, speaking), loading, avatar,
-    // where it stands in the world, temporary fade, chat bubble)
+    // where it stands in the world, temporary fade)
     #[allow(clippy::type_complexity)]
     let mut tags: Vec<(
         f32,
@@ -751,10 +564,7 @@ pub fn draw(
         Option<uuid::Uuid>,
         Vec3,
         f32,
-        Option<super::chat_bubbles::Bubble>,
     )> = Vec::new();
-    // the bubbles under the plates, painted right after their plate
-    let mut plate_bubbles: HashMap<uuid::Uuid, super::chat_bubbles::Bubble> = HashMap::new();
     let mut name_tags = Vec::new();
     let (plates, plate_frame) = match plates {
         Some(f) => (Some(f.plates), Some((f.pictures, f.too_complex, f.demo_too_complex, f.own_typing))),
@@ -774,7 +584,7 @@ pub fn draw(
             continue;
         }
         if o.is_avatar() {
-            // immersive mode without name tags: no plate, no bubble under it
+            // immersive mode without name tags: no plate
             if avatar_tags == AvatarTags::Hidden {
                 continue;
             }
@@ -793,15 +603,10 @@ pub fn draw(
             // distance (LLVOAvatar::idleUpdateNameTagText: gAgent's position)
             let agent_distance = pos.distance(world.agent.position);
             let rlva_tag = world.rlva.nametag_visible(o.full_id, world.agent_id, agent_distance);
-            // a resident with a bubble shows it under their name whatever
-            // the name tags' settings, their distance, their timer and
-            // @shownametags (LLVOAvatar::idleUpdateNameTag, llvoavatar.cpp:
-            // render_name = visible_chat || visible_typing || (fRlvShowAvTag && ...))
-            let chatting = bubbles.as_ref().is_some_and(|b| super::chat_bubbles::shows(world, b, o.full_id, d));
             // a hidden name's tag follows the other residents' switch: the
             // friends' one would tell which strangers are friends
             let names = avatar_tags == AvatarTags::Shown && name_tag_enabled(settings, own, world.rlva_shown_friend(&o.full_id));
-            if !chatting && (!rlva_tag || !names || d > settings.name_tag_distance) {
+            if !rlva_tag || !names || d > settings.name_tag_distance {
                 continue;
             }
             let head = scene.name_tag_anchor(&o.full_id, pos);
@@ -809,16 +614,9 @@ pub fn draw(
                 continue;
             };
             let alpha = visibility.alpha(o.full_id, now_s, settings);
-            let alpha = if chatting { 1.0 } else { alpha };
             if alpha <= 0.0 {
                 continue;
             }
-            let bubble = bubbles
-                .as_ref()
-                .filter(|_| chatting)
-                .and_then(|b| super::chat_bubbles::layout(&painter, p, world, b, o.full_id, d));
-            // the name tag rises above its bubble
-            let lift = bubble.as_ref().map_or(0.0, |b| b.size.y + super::chat_bubbles::GAP);
             let at = tag_point(head, eye);
             if let Some((pictures, too_complex, demo_too_complex, own_typing)) = plate_frame {
                 use super::nameplate::Picture;
@@ -834,12 +632,9 @@ pub fn draw(
                     None if world.profiles.get(&id).is_some_and(|pr| pr.sl_image.is_nil()) => Picture::None,
                     None => Picture::Wanted,
                 };
-                if let Some(bubble) = bubble {
-                    plate_bubbles.insert(id, bubble);
-                }
                 plate_tags.push(super::nameplate::Tag {
                     id,
-                    anchor: sp - egui::vec2(0.0, lift),
+                    anchor: sp,
                     at,
                     distance: d,
                     // the distance fade of the classic tags
@@ -973,17 +768,7 @@ pub fn draw(
             }
             let in_voice = voice.get(&o.full_id).copied();
             let progress = loading.and_then(|l| l.get(&o.full_id).copied());
-            tags.push((
-                d,
-                sp - egui::vec2(0.0, lift),
-                lines,
-                in_voice,
-                progress,
-                Some(o.full_id),
-                at,
-                alpha,
-                bubble,
-            ));
+            tags.push((d, sp, lines, in_voice, progress, Some(o.full_id), at, alpha));
         } else {
             let Some((pos, _, hud)) = Scene::object_transform(world, idx, now, 0) else {
                 continue;
@@ -1053,8 +838,7 @@ pub fn draw(
     let tag_radius = ctx.global_style().visuals.window_corner_radius;
     // far first so near tags draw on top
     tags.sort_by(|a, b| b.0.total_cmp(&a.0));
-    let opacity = bubbles.as_ref().map_or(0.0, |b| b.opacity);
-    for (d, sp, lines, in_voice, progress, avatar, at, alpha, bubble) in tags {
+    for (d, sp, lines, in_voice, progress, avatar, at, alpha) in tags {
         // the scene hides what it has in front of this point; frame
         // generation follows the avatar's tag from frame to frame
         match avatar {
@@ -1123,10 +907,6 @@ pub fn draw(
                 p.danger.gamma_multiply(fade),
             );
         }
-        if let Some(b) = &bubble {
-            let top = Pos2::new(sp.x, r.bottom() + super::chat_bubbles::GAP);
-            super::chat_bubbles::paint(&painter, p, b, top, fade, opacity, false, now_s);
-        }
         for g in galleys {
             let h = g.size().y;
             let pos = Pos2::new(text_x, y);
@@ -1139,18 +919,7 @@ pub fn draw(
     ts = crate::frame_profile::step("tags_classic_paint", ts);
     if let Some(plates) = plates {
         plate_tags.sort_by(|a, b| b.distance.total_cmp(&a.distance));
-        let fades: HashMap<uuid::Uuid, f32> = if plate_bubbles.is_empty() {
-            HashMap::new()
-        } else {
-            plate_tags.iter().map(|t| (t.id, t.fade)).collect()
-        };
         plates.paint(&painter, p, icons, &plate_tags, now_s, |id, rect, at, marker_slot| {
-            // right after its plate, before the nearer ones
-            if let Some(b) = plate_bubbles.get(&id) {
-                let top = Pos2::new(rect.center().x, rect.bottom() + super::chat_bubbles::GAP);
-                let fade = fades.get(&id).copied().unwrap_or(1.0);
-                super::chat_bubbles::paint(&painter, p, b, top, fade, opacity, true, now_s);
-            }
             name_tags.push(NameTag {
                 marker_slot,
                 ..NameTag::new(id, rect, at, proj)
@@ -1183,12 +952,11 @@ pub fn draw(
 mod tests {
     use super::*;
 
-    /// Hide name tags keeps the chat bubbles, as the Legacy Viewer does with
-    /// its names off; immersive mode keeps its own switch, which hides both.
+    /// Hide name tags and immersive mode each have their own switch.
     #[test]
     fn each_mode_keeps_its_own_name_tag_switch() {
         assert_eq!(avatar_tags(false, false, true), AvatarTags::Shown);
-        assert_eq!(avatar_tags(false, true, false), AvatarTags::Bubbles);
+        assert_eq!(avatar_tags(false, true, false), AvatarTags::Hidden);
         assert_eq!(avatar_tags(true, false, true), AvatarTags::Hidden);
         assert_eq!(avatar_tags(true, true, false), AvatarTags::Shown);
     }
@@ -1434,7 +1202,6 @@ mod tests {
                                 own_typing: false,
                             }),
                             None,
-                            None,
                         );
                     },
                 );
@@ -1521,7 +1288,6 @@ mod tests {
                     None,
                     None,
                     None,
-                    None,
                 );
             });
             output.textures_delta.clear();
@@ -1565,127 +1331,6 @@ mod tests {
         assert_eq!(frame(&world, &settings), all);
         restrict(&mut world, "@shownametags=n");
         assert_eq!(frame(&world, &settings), HashSet::from([world.agent_id]));
-    }
-
-    /// LLVOAvatar::idleUpdateNameTag's `visible_chat`: a resident who
-    /// speaks shows their tag, raised above the bubble, with the name tags
-    /// off, expired or out of their distance; up to 45 m only.
-    #[test]
-    fn a_bubble_shows_its_tag_whatever_the_name_tag_settings_and_raises_it() {
-        use crate::world::bubble_chat::{BubbleChat, Utterance, Voice};
-        use std::collections::HashSet;
-        let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
-        for event in crate::demo::events().into_iter().chain(crate::demo::tags::events()) {
-            world.apply(event);
-        }
-        let scene = Scene::new(std::path::PathBuf::new(), world.avatar_lib.clone());
-        let ctx = egui::Context::default();
-        let p = crate::theme::Theme::default().palette();
-        let icons = super::super::icons::Icons::default();
-        let proj = Projector {
-            view_proj: Mat4::from_scale(Vec3::splat(1.0 / 512.0)),
-            width: 1600.0,
-            height: 900.0,
-            ppp: 1.0,
-        };
-        let eye = Vec3::new(128.0, 128.0, 5.0);
-        let empty = HashMap::new();
-        let pictures = HashMap::new();
-        let too_complex = HashSet::new();
-        let now = Instant::now();
-        let distance = |id: &uuid::Uuid| {
-            let idx = world.objects.index_of_uuid(id).expect("avatar");
-            Scene::object_transform(&world, idx, now, 0).expect("placed").0.distance(eye)
-        };
-        for classic in [false, true] {
-            let mut visibility = NameTagVisibility::default();
-            let mut plates = super::super::nameplate::Plates::default();
-            let mut voice_tags = super::super::voice_tag::VoiceTags::default();
-            let mut frame = |settings: &crate::settings::Settings, chat: Option<&BubbleChat>, time| {
-                let mut hits = Vec::new();
-                let mut output = ctx.run_ui(
-                    egui::RawInput {
-                        time: Some(time),
-                        ..Default::default()
-                    },
-                    |ui| {
-                        hits = draw(
-                            ui.ctx(),
-                            &p,
-                            &icons,
-                            &world,
-                            &scene,
-                            &proj,
-                            eye,
-                            true,
-                            AvatarTags::Shown,
-                            settings,
-                            &mut visibility,
-                            &empty,
-                            &settings.audio,
-                            &mut voice_tags,
-                            None,
-                            None,
-                            (!classic).then_some(PlateFrame {
-                                plates: &mut plates,
-                                pictures: &pictures,
-                                too_complex: &too_complex,
-                                demo_too_complex: None,
-                                own_typing: false,
-                            }),
-                            chat.map(|chat| crate::ui::chat_bubbles::Frame {
-                                chat,
-                                typing: false,
-                                own_typing: false,
-                                opacity: 0.5,
-                                now,
-                            }),
-                            None,
-                        );
-                    },
-                );
-                output.textures_delta.clear();
-                hits.into_iter().map(|tag| (tag.id, tag.rect)).collect::<HashMap<_, _>>()
-            };
-            let mut settings = crate::settings::Settings {
-                name_tag_distance: 128.0,
-                ..Default::default()
-            };
-            let all = frame(&settings, None, 0.0);
-            let mut chat = BubbleChat::default();
-            for id in all.keys() {
-                chat.add(
-                    *id,
-                    Utterance {
-                        text: "Hello".into(),
-                        from: "Someone".into(),
-                        voice: Voice::Normal,
-                        said: now,
-                    },
-                );
-            }
-            let near: HashSet<_> = all.keys().copied().filter(|id| distance(id) < 45.0).collect();
-            assert!(!near.is_empty() && near.len() < all.len(), "fixture: near and far residents");
-            // the tags rise above their bubbles
-            let raised = frame(&settings, Some(&chat), 1.0);
-            for id in &near {
-                assert!(raised[id].bottom() < all[id].bottom() - 10.0, "classic={classic}");
-            }
-            // the name tags off, then near enough only, then expired
-            settings.show_own_name_tag = false;
-            settings.show_friend_name_tags = false;
-            settings.show_other_name_tags = false;
-            assert!(frame(&settings, None, 2.0).is_empty());
-            let shown: HashSet<_> = frame(&settings, Some(&chat), 3.0).into_keys().collect();
-            assert_eq!(shown, near, "classic={classic}");
-            settings = crate::settings::Settings {
-                name_tag_distance: 1.0,
-                temporary_name_tags: true,
-                ..Default::default()
-            };
-            let shown: HashSet<_> = frame(&settings, Some(&chat), 30.0).into_keys().collect();
-            assert_eq!(shown, near, "classic={classic}");
-        }
     }
 
     #[test]
@@ -1832,7 +1477,3 @@ mod tests {
 #[cfg(test)]
 #[path = "hud/privacy_tests.rs"]
 mod privacy_tests;
-
-#[cfg(test)]
-#[path = "hud/object_bubble_tests.rs"]
-mod object_bubble_tests;

@@ -147,7 +147,6 @@ pub mod attention;
 pub mod avatar_marks;
 pub mod blocking;
 pub mod body;
-pub mod bubble_chat;
 pub mod calling_cards;
 pub mod object_motion_trace;
 pub mod shape_tween;
@@ -717,11 +716,6 @@ pub struct World {
     /// time), as the Legacy Viewer links each line to its own `objectim`
     /// SLURL; bounded by chat history.
     pub chat_objects: HashMap<(Uuid, SystemTime), crate::slapp::RemoteObject>,
-    /// What each avatar said lately, for the bubbles above its head.
-    pub bubble_chat: bubble_chat::BubbleChat,
-    /// What each object said lately in nearby chat, for the bubbles above
-    /// it (Preferences › Chat, an Aurora option).
-    pub object_bubble_chat: bubble_chat::BubbleChat,
     /// Follows `chat` for the view.
     pub chat_clock: transcripts::LineClock,
     pub chat_unread: usize,
@@ -1322,8 +1316,6 @@ impl World {
             rekeyed: Vec::new(),
             chat: VecDeque::new(),
             chat_objects: HashMap::new(),
-            bubble_chat: Default::default(),
-            object_bubble_chat: Default::default(),
             chat_clock: Default::default(),
             chat_unread: 0,
             nearby_news: false,
@@ -5728,39 +5720,6 @@ impl World {
         self.nearby_news |= matches!(kind, ChatKind::Local(_));
         if heard_from(kind, self.status.dnd) {
             self.last_speaker = Some(c.source_id);
-        }
-        // the bubbles: a resident's line (ourselves included) above their
-        // head, never while we are in do not disturb
-        // (process_chat_from_simulator, LLVOAvatar::addChat); an object's
-        // said, whispered or shouted line above it, by the same rules, in a
-        // store of its own (the reference viewers have no such bubbles: only
-        // an avatar gets addChat there). llOwnerSay, llRegionSayTo and the
-        // debug channel stay in the chat.
-        let dnd = self.status.dnd;
-        let store = match kind {
-            ChatKind::Local(_) | ChatKind::Own(_) => Some(&mut self.bubble_chat),
-            ChatKind::Object(_) => Some(&mut self.object_bubble_chat),
-            _ => None,
-        };
-        if let Some(store) = store.filter(|_| !dnd) {
-            use bubble_chat::Voice;
-            let voice = match c.chat_type {
-                ChatType::Whisper => Some(Voice::Whisper),
-                ChatType::Normal => Some(Voice::Normal),
-                ChatType::Shout => Some(Voice::Shout),
-                _ => None,
-            };
-            if let Some(voice) = voice {
-                store.add(
-                    c.source_id,
-                    bubble_chat::Utterance {
-                        text: c.message.clone(),
-                        from: from.clone(),
-                        voice,
-                        said: Instant::now(),
-                    },
-                );
-            }
         }
         // LLViewerChat::getObjectImSLURL uses the message's owner and
         // position, even when the speaking object is not in the scene: the

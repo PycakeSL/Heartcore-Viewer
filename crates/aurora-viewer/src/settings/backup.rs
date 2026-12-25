@@ -70,13 +70,10 @@ const THIS_PC: &[&str] = &[
 ];
 /// The same inside `audio`: the devices of this PC.
 const THIS_PC_AUDIO: &[&str] = &["output_device", "voice_output_device", "input_device"];
-/// The same inside `gifs`: the user's own service keys, and this viewer's
-/// random id. A backup file is carried around and shared; keys are not.
-const THIS_PC_GIFS: &[&str] = &["giphy_key", "klipy_key", "customer_id"];
 /// The nested sections that hold settings of this PC, and those settings.
-const THIS_PC_NESTED: &[(&str, &[&str])] = &[("audio", THIS_PC_AUDIO), ("gifs", THIS_PC_GIFS)];
+const THIS_PC_NESTED: &[(&str, &[&str])] = &[("audio", THIS_PC_AUDIO)];
 
-/// Whether the path of a setting (`gifs.giphy_key`) names a setting of the
+/// Whether the path of a setting (`audio.input_device`) names a setting of the
 /// login or of this PC.
 pub(super) fn is_this_pc(key: &str) -> bool {
     match key.split_once('.') {
@@ -339,9 +336,6 @@ impl Settings {
         self.audio.output_device = current.audio.output_device.clone();
         self.audio.voice_output_device = current.audio.voice_output_device.clone();
         self.audio.input_device = current.audio.input_device.clone();
-        self.gifs.giphy_key = current.gifs.giphy_key.clone();
-        self.gifs.klipy_key = current.gifs.klipy_key.clone();
-        self.gifs.customer_id = current.gifs.customer_id.clone();
         self.mfa_hash = current.mfa_hash.clone();
         self.mfa_hash_for = current.mfa_hash_for.clone();
         self.debug = current.debug;
@@ -470,9 +464,6 @@ mod tests {
         s.audio.output_device = "Speakers".into();
         s.audio.voice_output_device = "Headset".into();
         s.audio.input_device = "Microphone".into();
-        s.gifs.giphy_key = "giphy-key-of-this-pc".into();
-        s.gifs.klipy_key = "klipy-key-of-this-pc".into();
-        s.gifs.customer_id = "id-of-this-pc".into();
         s
     }
 
@@ -532,16 +523,12 @@ mod tests {
         other.window_width = 640;
         other.audio.output_device = "Elsewhere".into();
         other.audio.voice_output_device = "Other headset".into();
-        other.gifs.giphy_key = "giphy-key-elsewhere".into();
-        other.gifs.rating = crate::gif_search::Rating::Strict;
         let backup = Backup::parse(&Backup::new(&other, Some("layout".into())).to_bytes().unwrap()).unwrap();
         let current = this_pc();
         let restored = backup.settings(&current).unwrap();
         assert_eq!(restored.draw_distance, 256.0);
         assert_eq!(restored.vsync, other.vsync);
         assert_eq!(restored.colors.chat_direct, [1, 2, 3, 255]);
-        // the rest of the GIF settings are the backup's
-        assert_eq!(restored.gifs.rating, other.gifs.rating);
         let (restored, current) = (serde_json::to_value(&restored).unwrap(), serde_json::to_value(&current).unwrap());
         for key in THIS_PC {
             assert_eq!(restored[key], current[key], "{key} not kept");

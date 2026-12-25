@@ -237,7 +237,6 @@ fn world_objects_use_the_same_baselines_without_changing_avatar_tags() {
             None,
             None,
             None,
-            None,
         );
         assert!(hits.is_empty());
     });
@@ -412,7 +411,6 @@ fn world_cube_frame(settings: &crate::settings::Settings, hover: bool) -> Vec<Sh
             &std::collections::HashMap::new(),
             &settings.audio,
             &mut crate::ui::voice_tag::VoiceTags::default(),
-            None,
             None,
             None,
             None,

@@ -1104,9 +1104,8 @@ fn decode_gif(bytes: &[u8]) -> Result<Picture, Failure> {
 }
 
 /// The frames of an animated GIF, fit within `side`, at most `max_frames`
-/// and `budget` bytes of pixels: a card keeps a large animation, a tile of
-/// the GIF picker (`ui/chat/gif_picker.rs`) a small one.
-pub fn decode_animation(bytes: &[u8], side: u32, max_frames: usize, budget: usize) -> Result<Picture, Failure> {
+/// and `budget` bytes of pixels.
+fn decode_animation(bytes: &[u8], side: u32, max_frames: usize, budget: usize) -> Result<Picture, Failure> {
     let decoder = image::codecs::gif::GifDecoder::new(std::io::Cursor::new(bytes)).map_err(|_| Failure::NotPicture)?;
     animation_frames(decoder, side, max_frames, budget)
 }

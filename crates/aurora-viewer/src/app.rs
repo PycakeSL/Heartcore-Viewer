@@ -244,7 +244,6 @@ mod buy_currency;
 mod buy_land;
 mod camera_presets;
 mod capture_360;
-mod chat_commands;
 mod chat_import;
 mod click_pick;
 mod color_picker;
@@ -708,8 +707,6 @@ pub struct App {
     name_tags_alt_classic: bool,
     /// AURORA_DEMO_TAGS: the set of states its residents show.
     demo_tag_states: Option<bool>,
-    /// AURORA_DEMO_CHAT_BUBBLES: when its residents' chat was last sent.
-    demo_bubble_chat: f64,
     /// AURORA_DEMO_PEOPLE: the states of its residents were sent.
     demo_people_states: bool,
     /// Interface parts of the frame's profile (`u_*`).
@@ -1274,8 +1271,6 @@ pub struct App {
     instances: crate::instances::Instances,
     /// The Down key's latch (FSCrouchToggle).
     crouch_toggle: crate::movement::crouch_toggle::CrouchToggle,
-    /// `key2name` chat commands waiting for a name.
-    key_to_name: Vec<(uuid::Uuid, Instant)>,
     /// Voice chat (WebRTC) and the HTTP client it provisions with.
     voice: crate::voice::Voice,
     voice_http: aurora_voice::VoiceHttp,
@@ -2349,7 +2344,6 @@ impl App {
             sync_alt: 0,
             name_tags_alt_classic: false,
             demo_tag_states: None,
-            demo_bubble_chat: 0.0,
             demo_people_states: false,
             ui_parts: Parts::default(),
             egui_hand_over: EguiHandOver::default(),
@@ -2650,7 +2644,6 @@ impl App {
             power_saving: Default::default(),
             instances: crate::instances::Instances::new(),
             crouch_toggle: Default::default(),
-            key_to_name: Vec::new(),
             media,
             lost_textures: Default::default(),
             media_ui: Default::default(),
@@ -3801,18 +3794,6 @@ impl App {
             && !self.egui_ctx.egui_wants_keyboard_input()
             && !egui::Popup::is_any_open(&self.egui_ctx);
         crate::build::ui::Shortcut::takes_press(key, code, mods, self.build.open, build_keyboard)
-    }
-
-    /// Nearby chat in bubbles above the heads (#673); AURORA_DEMO_CHAT_BUBBLES
-    /// turns them on for the run, without saving it.
-    fn chat_bubbles(&self) -> bool {
-        self.settings.chat_bubbles || (self.demo && crate::demo::tags::chat_bubbles().is_some())
-    }
-
-    /// Nearby chat in bubbles above the objects that speak;
-    /// AURORA_DEMO_OBJECT_BUBBLES turns them on for the run, without saving it.
-    fn object_chat_bubbles(&self) -> bool {
-        self.settings.object_chat_bubbles || (self.demo && crate::demo::tags::object_bubbles())
     }
 
     /// The avatar name tags are the classic ones, not the name plates: the
@@ -14786,7 +14767,6 @@ impl App {
         }
         self.update_avatar_pics(&mut gfx.renderer);
         self.update_maps();
-        self.poll_key_to_name();
 
         self.poll_outfit_photo(&gfx.renderer);
         if let Some(request) = self.inventory_images.capture.take() {
@@ -15039,9 +15019,6 @@ impl App {
                 self.world.apply(event);
             }
             for event in crate::demo::tags::state_events(time, &mut self.demo_tag_states) {
-                self.world.apply(event);
-            }
-            for event in crate::demo::tags::chat_events(time, &mut self.demo_bubble_chat) {
                 self.world.apply(event);
             }
         }
@@ -17336,8 +17313,8 @@ impl App {
         }
     }
 
-    /// Local chat from the chat bar or the conversations window: a chat bar
-    /// command (FSCmdLine) or a line sent on its channel.
+    /// Local chat from the chat bar or the conversations window: a line sent
+    /// on its channel.
     fn send_local_chat(&mut self, mut c: ui::chat::OutgoingChat) {
         if c.channel == 0 {
             // the OOC close and the MU* pose first, then the gesture
@@ -17353,7 +17330,7 @@ impl App {
                 self.gesture_play(id, None);
             }
         }
-        if !ui::chat::sends_local_line(c.channel, &c.message) || (c.channel == 0 && self.chat_command(&c.message)) {
+        if !ui::chat::sends_local_line(c.channel, &c.message) {
             return;
         }
         // PlayChatAnim: the talk, shout or whisper animation starts before
@@ -19989,32 +19966,13 @@ impl App {
                 // AURORA_VOICE_LEVEL_LOG=1 (temporary): our own plate's voice level in the log
                 self.plates.probe = ui::nameplate::level_log().then_some(self.world.agent_id);
                 self.update_plate_hover(&ctx);
-                let chat_bubbles = self.chat_bubbles();
                 let avatar_tags = ui::hud::avatar_tags(
                     self.interface.immersive,
                     self.settings.immersive_name_tags,
                     self.settings.show_name_tags,
                 );
-                // our own tag, and our own attachments' bubbles: not in
-                // mouselook
+                // our own tag: not in mouselook
                 let show_own = !self.camera.mouselook();
-                // the bubbles above objects, under the name tags and the
-                // floating texts; immersive mode without name tags hides them
-                // with the residents' bubbles
-                if !bare && avatar_tags != ui::hud::AvatarTags::Hidden && self.object_chat_bubbles() {
-                    ui::hud::object_bubbles(
-                        &ctx,
-                        &p,
-                        &self.world,
-                        projector,
-                        self.camera.position,
-                        &self.settings,
-                        show_own,
-                        self.look_hover.and_then(|(idx, _)| idx),
-                        !classic_tags,
-                    );
-                }
-                let tg = crate::frame_profile::step("tags_bubbles", tg);
                 self.name_tags = if bare {
                     // an item's picture lasts a frame or two: the temporary
                     // tags keep their timers, and come back as they were
@@ -20059,13 +20017,6 @@ impl App {
                             too_complex: &self.scene.too_complex,
                             demo_too_complex: crate::demo::tags::too_complex().filter(|_| self.demo),
                             own_typing: self.chat_ui.local_typing(),
-                        }),
-                        chat_bubbles.then(|| ui::chat_bubbles::Frame {
-                            chat: &self.world.bubble_chat,
-                            typing: self.settings.typing_bubbles || (self.demo && crate::demo::tags::chat_bubbles() == Some(true)),
-                            own_typing: self.chat_ui.local_typing(),
-                            opacity: self.settings.chat_bubble_opacity,
-                            now: Instant::now(),
                         }),
                         self.look_hover.and_then(|(idx, _)| idx),
                     )
@@ -21157,9 +21108,6 @@ impl App {
                 if self.skin.layout.chat_toasts
                     && (crate::demo::chat_volume_comparison() || !ui::chat::nearby_chat_shown(&ctx, &self.chat_ui, self.panels.chat))
                 {
-                    // FSBubblesHideConsoleAndToasts: the residents' lines are
-                    // in their bubbles
-                    let residents = !(self.chat_bubbles() && self.settings.chat_bubbles_hide_console);
                     // by the chat bar, wherever it was moved to; at the
                     // bottom left when no bar draws it
                     let lines_place = match ui::bars::chrome::chat_place(&ctx) {
@@ -21191,7 +21139,6 @@ impl App {
                         // for the session, nothing saved
                         !(self.settings.classic_chat_lines || crate::demo::chat_lines_scenario() == Some(true)),
                         self.chat_ui.compact_automated,
-                        residents,
                     );
                 }
                 // the hidden interface: how to bring it back (the islands), or
@@ -21377,10 +21324,6 @@ impl App {
                 // plugins' browser
                 self.chat_ui.previews.settings.clone_from(&self.settings.link_previews);
                 self.chat_ui.previews.demo = self.demo && crate::demo::previews_offline();
-                // the GIF picker of the fields (#932): made here in the demo's
-                // GIF scenarios, the real settings and keys otherwise
-                self.chat_ui.gifs.settings.clone_from(&self.settings.gifs);
-                self.chat_ui.gifs.demo = self.demo && crate::demo::gifs_scenario().is_some_and(crate::demo::Gifs::made_here);
                 let volume = self.media_volume();
                 self.chat_ui.previews.web = self.chat_ui.previews.playing().then(|| ui::chat::previews::WebEnv {
                     paths: self.media.plugins(&self.settings.media).cloned(),
@@ -21673,16 +21616,7 @@ impl App {
                     ui::widgets::open_floater(&self.egui_ctx, ui::options::WINDOW, &mut self.panels.settings);
                     self.options_ui.open_videos();
                 }
-                // the GIF picker's favourites, its last tab or its random id
-                if std::mem::take(&mut self.chat_ui.gifs.changed) {
-                    self.settings.gifs.clone_from(&self.chat_ui.gifs.settings);
-                    self.settings.save();
-                }
-                if std::mem::take(&mut self.chat_ui.gifs.open_settings) {
-                    self.chat_ui.gif_open = false;
-                    ui::widgets::open_floater(&self.egui_ctx, ui::options::WINDOW, &mut self.panels.settings);
-                    self.options_ui.open_gifs();
-                } // a YouTube video playing in its window, or a card's that
+                // a YouTube video playing in its window, or a card's that
                 // stopped being drawn
                 self.chat_ui.previews.player_window(&ctx, &p);
                 if self.contacts_people_ui.pane_groups != pane_groups_before {
@@ -24702,25 +24636,6 @@ impl ApplicationHandler for App {
                 self.chat_ui.demo_style = Some(scene.style);
                 ui::widgets::place_floater(&self.egui_ctx, "conversations", egui::pos2(460.0, 230.0), egui::vec2(700.0, 560.0));
             }
-            // AURORA_DEMO_GIFS=open|klipy|sent|menu|nokey|net: the GIF picker of
-            // the friend's conversation (#932), with AURORA_DEMO_CONV or alone
-            if let Some(mode) = crate::demo::gifs_scenario() {
-                if std::env::var_os("AURORA_DEMO_CONV").is_none() {
-                    self.panels.chat = true;
-                    self.panels.perf = false;
-                    self.chat_ui.selected = Some(crate::demo::DEMO_FRIEND);
-                    ui::widgets::place_floater(&self.egui_ctx, "conversations", egui::pos2(460.0, 230.0), egui::vec2(700.0, 560.0));
-                }
-                self.chat_ui.gif_open = !matches!(mode, crate::demo::Gifs::NoKey | crate::demo::Gifs::Menu);
-                if mode == crate::demo::Gifs::Recent {
-                    for n in 0..5 {
-                        self.settings
-                            .gifs
-                            .note_sent(crate::gif_search::Provider::Giphy, &format!("demo{n}"));
-                    }
-                }
-                self.chat_ui.gifs.demo_scene(mode);
-            }
             // AURORA_DEMO_OBJECT_CHAT=<style>|lines[:on]: the nearby chat in
             // the Conversations window of that style, or the lines above the
             // chat bar with the window closed
@@ -25008,7 +24923,7 @@ impl ApplicationHandler for App {
                 crate::demo::parcel_visibility::install(&mut self.world, &mut self.settings, "off");
             }
             // AURORA_DEMO_APPLINKS: a link of each `secondlife:///app/...`
-            // command, in a conversation and in the bubbles
+            // command, in a conversation
             if crate::demo::applinks_scene() {
                 let item = self
                     .world

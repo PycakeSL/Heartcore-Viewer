@@ -10,6 +10,9 @@
 //     originally LGPL 2.1 only
 //     with changes by PanteraPolnocy (FS:PP, no shaking, restart chat channel)
 //     and Ansariel Hiller (FS:Ansariel, optional restart alert)
+//   newview/fscommon.cpp
+//     Copyright (c) 2012 Ansariel Hiller @ Second Life
+//     originally LGPL 2.1
 // Firestorm's changes to these sources: Copyright (C) The Phoenix Firestorm
 // Project, Inc. Translated to Rust and modified by the Aurora Viewer
 // contributors from October 2026 on (dates in the Git history). LGPL 2.1 code
@@ -28,8 +31,8 @@ use crate::ui::region_restart::{self as alert, Action, BellInfo, Destinations, L
 use crate::ui_sound::UiSound;
 use crate::world::notifications::{Data, Kind, Response};
 use crate::world::region_restart::{Cue, Level, Phase, Shake, view_shake};
-use aurora_net::NetCommand;
 use aurora_net::region_restart::Notice;
+use aurora_net::{ChatType, NetCommand};
 use std::time::Instant;
 use uuid::Uuid;
 
@@ -280,6 +283,16 @@ impl App {
         if s.show_alert && s.announce {
             let channel = s.channel;
             self.send_to_script_channel(&aurora_net::region_restart::announcement(seconds), channel);
+        }
+    }
+
+    /// FSCommon::send_message_to_script_channel builds its ChatFromViewer
+    /// itself, past the chat path RLVa filters (send_chat_from_viewer):
+    /// @sendchannel, @redirchat and the chat volume rules never touch the
+    /// viewer's reports to the user's own scripts.
+    pub(super) fn send_to_script_channel(&mut self, message: &str, channel: i32) {
+        if let Some(command) = script_channel_chat(message, channel) {
+            self.net.send(command);
         }
     }
 
@@ -672,6 +685,17 @@ fn toast_text(region: &str, seconds: i32) -> String {
     }
 }
 
+/// FSCommon::send_message_to_script_channel (indra/newview/fscommon.cpp):
+/// the viewer's own report, whispered on a script channel, nothing on
+/// channel 0 or for an empty text.
+fn script_channel_chat(message: &str, channel: i32) -> Option<NetCommand> {
+    (channel != 0 && !message.is_empty()).then(|| NetCommand::Chat {
+        message: message.to_owned(),
+        channel,
+        chat_type: ChatType::Whisper,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -696,5 +720,23 @@ mod tests {
         }
         assert!((16.0..21.0).contains(&t), "{t}");
         assert_eq!(Demo::parse("300").expect("demo").rate(100), 1.0);
+    }
+
+    /// The viewer's reports to a script channel are sent as they are, and
+    /// past RLVa: a channel @sendchannel closes still gets them.
+    #[test]
+    fn rlva_viewer_reports_to_a_script_channel_skip_the_chat_rules() {
+        assert!(script_channel_chat("hello", 0).is_none());
+        assert!(script_channel_chat("", 5).is_none());
+        let command = script_channel_chat("region_restart_in:60", -42).expect("a report");
+        assert!(matches!(
+            &command,
+            NetCommand::Chat { message, channel: -42, chat_type: ChatType::Whisper } if message == "region_restart_in:60"
+        ));
+        let mut world = crate::world::World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
+        world.agent_id = Uuid::from_u128(1);
+        world.rlva_console_input("@sendchannel=n");
+        // the chat path RLVa filters would have dropped it
+        assert!(world.rlva.outgoing_chat("region_restart_in:60", -42, ChatType::Whisper).is_empty());
     }
 }

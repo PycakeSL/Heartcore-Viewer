@@ -461,6 +461,25 @@ impl App {
         Some(facts)
     }
 
+    /// teleportViaLocation to a render-space point, maybe in a neighbour.
+    fn teleport_render_pos(&mut self, pos: Vec3) {
+        let size = self
+            .world
+            .main()
+            .map_or((256.0, 256.0), |r| (r.heightmap.size_x as f32, r.heightmap.size_y as f32));
+        if (0.0..size.0).contains(&pos.x) && (0.0..size.1).contains(&pos.y) {
+            let region = self.world.region_name();
+            self.teleport_to_location(region, pos);
+        } else {
+            let (x, y) = crate::ui::minimap::to_global(&self.world, pos);
+            self.request_user_teleport(
+                crate::world::worldmap::teleport_command(x, y, pos.z),
+                format!("({x:.0}, {y:.0}, {:.0})", pos.z),
+                true,
+            );
+        }
+    }
+
     /// FSPanelAreaSearchList::onContextMenuItemClick, through the actions
     /// of the object menus (their confirmations and RLVa checks included).
     fn area_search_action(&mut self, action: Action, now: Instant) {

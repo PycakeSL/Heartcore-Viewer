@@ -77,7 +77,6 @@ pub(crate) mod docking;
 mod find;
 mod flash;
 pub use flash::{ButtonFlash, ButtonMenu, button_menu, nearby_flashes, nearby_out_of_sight};
-mod gif_picker;
 mod head;
 mod header;
 pub mod history;
@@ -244,13 +243,6 @@ pub struct ChatUi {
     /// Laid-out rows of each conversation.
     views: HashMap<Option<uuid::Uuid>, view::View>,
     pub emoji_open: bool,
-    /// The GIF picker of the conversation's field is open (one picker at a
-    /// time: opening it closes the emoji one, and the other way round).
-    pub gif_open: bool,
-    /// The GIF picker's search and tiles, shared by the windows like the
-    /// emoji picker's (`gif_picker.rs`); its settings given every frame by
-    /// the app.
-    pub gifs: gif_picker::GifPicker,
     /// The emoji picker of the chat island's field is open.
     pub bar_emoji_open: bool,
     /// The chat bar's channel menu is open: it keeps an autohidden bar shown
@@ -4581,7 +4573,6 @@ pub fn show(
     let style = st.demo_style.unwrap_or(st.style);
     popout::pickers_follow_view(st);
     popout::one_picker(st);
-    st.gifs.close_if_hidden(ctx.cumulative_pass_nr_for(egui::ViewportId::ROOT));
     // every entry of the window, whatever the column's search: it never
     // shows a conversation that is in its own window (`popout.rs`)
     let entries: Vec<Option<uuid::Uuid>> = std::iter::once(None)
@@ -5070,7 +5061,6 @@ fn classic_pane(
         Some(id) => aurora_i18n::tr!("ui-chat-at", value0 = world.session_title(&id).to_string()),
     };
     let mut emoji_btn = None;
-    let mut gif_btn = None;
     let mut send_clicked = false;
     let mut draft = std::mem::take(st.draft_mut(st.selected));
     // the recent emojis, over the field (under it with the Legacy chat style)
@@ -5099,19 +5089,12 @@ fn classic_pane(
             let b = b.on_hover_text(st.recent_emojis.emoji_tip());
             if b.clicked() {
                 st.emoji_open = !st.emoji_open;
-                st.gif_open = false;
             }
             // its right click turns the recent emojis' row when Preferences
             // › Chat chooses it over the arrow
             if b.secondary_clicked() && st.recent_emojis.right_click_toggles() {
                 st.recent_emojis.ask_toggle();
                 st.conv_focus_request = true;
-            }
-            // shown once a key is entered (Preferences › Chat › GIFs)
-            if st.gifs.usable() {
-                let b = tool_resp(ui, p, icons, "gif", st.gif_open).on_hover_text(aurora_i18n::tr!("ui-chat-gif"));
-                gif_btn = Some(b.rect);
-                gif_picker::button(&b, p, st);
             }
             // leave exactly the send button + spacing (else the row overflows
             // and the resizable window grows every frame)
@@ -5174,7 +5157,7 @@ fn classic_pane(
     {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Default);
     }
-    let picker_buttons: Vec<egui::Rect> = emoji_btn.into_iter().chain(gif_btn).collect();
+    let picker_buttons: Vec<egui::Rect> = emoji_btn.into_iter().collect();
     if st.emoji_open && popout::claim_picker(ui.ctx()) {
         let anchor = emoji_btn.unwrap_or(resp.rect).left_top();
         let mut close = false;
@@ -5210,19 +5193,6 @@ fn classic_pane(
             st.emoji_open = false;
         }
     }
-    let anchor = emoji_btn.unwrap_or(resp.rect).left_top();
-    gif_picker::popup(
-        ui.ctx(),
-        p,
-        icons,
-        st,
-        anchor,
-        4.0,
-        &picker_buttons,
-        conv_input,
-        ChatType::Normal,
-        actions,
-    );
     // the Enter that asked for the keyboard (start_chat) is not one typed in
     // the field (compose.rs, Aurora's style, does the same)
     let focusing = std::mem::take(&mut st.conv_focus_request);
@@ -5419,13 +5389,6 @@ fn bubble_sender(
             }
         }
     }
-}
-
-/// A resident's line, ours included: with the bubbles above the heads it
-/// may leave the lines above the chat bar, never the nearby chat
-/// (CHAT_SOURCE_AGENT in LLFloaterIMNearbyChatHandler::processChat).
-fn said_by_resident(line: &crate::world::ChatLine) -> bool {
-    matches!(line.kind, ChatKind::Local(_) | ChatKind::Own(_))
 }
 
 /// Where the nearby chat lines were laid out from in their area, anchored
@@ -5743,7 +5706,7 @@ fn lines_area(ctx: &egui::Context, place: LinesPlace, width: f32, lines: impl Fn
 /// names of linked avatars and pictures of the senders are asked through
 /// `want_names` / `wanted_pics`. `cards`: Aurora's cards grouped by sender
 /// (`console.rs`), else the Legacy Viewer's one-line look (pills over the
-/// islands when `pills`). Without `residents`, only the other lines.
+/// islands when `pills`).
 #[allow(clippy::too_many_arguments)]
 pub fn toasts(
     ctx: &egui::Context,
@@ -5760,7 +5723,6 @@ pub fn toasts(
     pills: bool,
     cards: bool,
     compact_automated: bool,
-    residents: bool,
 ) {
     if cards {
         console::cards(
@@ -5776,14 +5738,13 @@ pub fn toasts(
             max_lines,
             times,
             compact_automated,
-            residents,
         );
         return;
     }
     let now = std::time::SystemTime::now();
     let size = super::fonts::chat_size(ctx, if pills { 12.0 } else { 13.0 });
     let family = pills.then(|| super::fonts::semibold(ctx));
-    let recent = console::recent(world, now, seconds, max_lines, residents, |line| {
+    let recent = console::recent(world, now, seconds, max_lines, |line| {
         console::rows(
             ctx,
             line,
@@ -5973,8 +5934,7 @@ fn line_extras(
 /// `AURORA_DEMO_BARS=chatname`: a click on a resident's name in the pills
 /// at frame 700 (its profile opens); `AURORA_DEMO_CONV_MENU`'s right click
 /// on a conversation of the list (`conv_menu`); `AURORA_DEMO_CONV_GIVE`'s
-/// inventory carried to an IM (`workspace`); `AURORA_DEMO_GIFS=menu`'s
-/// right click on the GIF button (`gif_picker`).
+/// inventory carried to an IM (`workspace`).
 pub fn demo_events(ctx: &egui::Context, frame: u64) -> Vec<egui::Event> {
     let docking = docking::demo_events(ctx, frame);
     if !docking.is_empty() {
@@ -6003,10 +5963,6 @@ pub fn demo_events(ctx: &egui::Context, frame: u64) -> Vec<egui::Event> {
     let menu = conv_menu::demo_events(ctx, frame);
     if !menu.is_empty() {
         return menu;
-    }
-    let gif_menu = gif_picker::demo_events(ctx, frame);
-    if !gif_menu.is_empty() {
-        return gif_menu;
     }
     if !super::bars::demo::get().click_name || !(700..=701).contains(&frame) {
         return Vec::new();
@@ -7890,7 +7846,6 @@ mod tests {
                         true,
                         false,
                         false,
-                        true,
                     )
                 },
             );
@@ -9371,7 +9326,5 @@ mod tests {
                 );
             }
         }
-        world.clear_nearby_chat();
-        assert!(world.chat_objects.is_empty());
     }
 }
