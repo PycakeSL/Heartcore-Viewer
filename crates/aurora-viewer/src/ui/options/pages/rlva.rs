@@ -12,14 +12,12 @@
 //! Preferences › RLVa: the scripted restrictions (RestrainedLove API), their
 //! options and the restrictions active in the session. RLVa is always on:
 //! there is no switch.
-//! The page opens on a notice: RLVa is still very experimental.
 //! Rows participate in preference search, modified settings and page reset.
 
 use super::super::cx::{Cx, Nothing, field};
 
 pub fn page(cx: &mut Cx) {
     use aurora_i18n::tr;
-    cx.experimental_notice(tr!("ui-options-rlva-experimental"));
     cx.group(tr!("rlva-title"), |cx| {
         cx.note(tr!("rlva-always-on"));
         cx.link_as("rlva.tools")

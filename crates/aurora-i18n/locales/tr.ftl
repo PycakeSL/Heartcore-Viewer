@@ -4911,7 +4911,6 @@ ui-options-static-eyes-help = Avatarınızın gözlerini sabit tutan bir animasy
 ui-options-privacy = Gizlilik
 ui-options-protections = Koruma
 ui-options-rlva = RLVa
-ui-options-rlva-experimental = RLVa çok deneyseldir ve hâlâ test aşamasındadır: bazı kısıtlamalar çalışmayabilir veya Legacy Viewer'dakinden farklı davranabilir.
 common-look-toward-avatar = Avatara bak
 ui-notifications-reject = Reddet
 ui-bars-reject-friendship-requests = Arkadaşlık taleplerini reddet

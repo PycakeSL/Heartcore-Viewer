@@ -5542,7 +5542,6 @@ ui-options-static-eyes-help = アバターの目を静止させるアニメー�
 ui-options-privacy = プライバシー
 ui-options-protections = 保護
 ui-options-rlva = ＲＬＶａ
-ui-options-rlva-experimental = ＲＬＶａは非常に実験的な機能で、現在もテスト中です。一部の制限が機能しなかったり、レガシービューアと異なる動作をしたりする場合があります。
 common-look-toward-avatar = アバターの方を見る
 ui-notifications-reject = 拒否
 ui-bars-reject-friendship-requests = フレンド登録のリクエストを拒否

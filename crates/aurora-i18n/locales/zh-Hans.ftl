@@ -4895,7 +4895,6 @@ ui-options-static-eyes-help = 播放使化身眼睛保持静止的动画；他�
 ui-options-privacy = 隐私
 ui-options-protections = 保护
 ui-options-rlva = RLVa
-ui-options-rlva-experimental = RLVa 非常实验性且仍在测试中：部分限制可能无效，或与传统查看器表现不同。
 common-look-toward-avatar = 看向化身
 ui-notifications-reject = 拒绝
 ui-bars-reject-friendship-requests = 拒绝好友请求

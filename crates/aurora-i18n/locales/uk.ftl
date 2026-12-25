@@ -4992,7 +4992,6 @@ ui-options-static-eyes-help = Відтворює анімацію, яка три
 ui-options-privacy = Приватність
 ui-options-protections = Захист
 ui-options-rlva = RLVa
-ui-options-rlva-experimental = RLVa дуже експериментальний і ще тестується: деякі обмеження можуть не працювати або поводитися інакше, ніж у класичному переглядачі.
 common-look-toward-avatar = Дивитися на аватара
 ui-notifications-reject = Відхилити
 ui-bars-reject-friendship-requests = Відхиляти запити на дружбу

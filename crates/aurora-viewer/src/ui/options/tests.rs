@@ -516,7 +516,6 @@ fn rlva_settings_live_on_their_own_page() {
     assert!(on_rlva.iter().all(|p| rlva(p)), "only RLVa on its page: {on_rlva:?}");
     let elsewhere: Vec<_> = paths.iter().filter(|(page, p)| *page != Page::Rlva && rlva(p)).collect();
     assert!(elsewhere.is_empty(), "RLVa rows left on another page: {elsewhere:?}");
-    assert!(Page::Rlva.experimental() && !Page::Protections.experimental());
     let mut s = Settings::default();
     assert_eq!(counts(&mut s, "RLVa").hits(Page::Protections), 0);
     s.rlva.allow_ooc = !s.rlva.allow_ooc;

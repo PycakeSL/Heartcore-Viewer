@@ -4903,7 +4903,6 @@ ui-options-static-eyes-help = Riproduce un'animazione che tiene fermi gli occhi 
 ui-options-privacy = Privacy
 ui-options-protections = Protezioni
 ui-options-rlva = RLVa
-ui-options-rlva-experimental = RLVa è molto sperimentale e ancora in prova: alcune restrizioni potrebbero non funzionare o comportarsi diversamente dal Legacy Viewer.
 common-look-toward-avatar = Guarda verso l'avatar
 ui-notifications-reject = Rifiuta
 ui-bars-reject-friendship-requests = Rifiuta le richieste di amicizia

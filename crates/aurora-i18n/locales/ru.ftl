@@ -5040,7 +5040,6 @@ ui-options-static-eyes-help = Запускает анимацию, котора�
 ui-options-privacy = Конфиденциальность
 ui-options-protections = Защита
 ui-options-rlva = RLVa
-ui-options-rlva-experimental = Поддержка RLVa экспериментальная. Некоторые ограничения могут не работать или действовать иначе, чем в классическом вьюере.
 common-look-toward-avatar = Посмотреть в сторону аватара
 ui-notifications-reject = Отклонить
 ui-bars-reject-friendship-requests = Отклонять предложения дружбы

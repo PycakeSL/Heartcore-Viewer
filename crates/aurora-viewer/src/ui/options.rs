@@ -248,12 +248,6 @@ impl Page {
         }
     }
 
-    /// A page whose whole feature is still experimental: its sidebar entry
-    /// carries the experimental mark, and the page opens on a notice.
-    pub fn experimental(self) -> bool {
-        matches!(self, Page::Rlva)
-    }
-
     /// The title of the sidebar section the page opens (the first page of
     /// each section).
     fn section(self) -> Option<&'static str> {
@@ -2737,13 +2731,9 @@ fn sidebar(
                             ui.multiply_opacity(0.4);
                         }
                         let chip = nav_chip(st, page, searching);
-                        let marked = page.experimental();
-                        let room = chip_room(ui, chip) + if marked { NAV_MARK + 8.0 } else { 0.0 };
+                        let room = chip_room(ui, chip);
                         let entry = super::widgets::navigation_beside(ui, p, page.icon(), page.name(), on, room);
                         paint_chip(ui, p, entry.rect, chip, searching);
-                        if marked {
-                            paint_nav_mark(ui, p, entry.rect, chip, page);
-                        }
                         entry
                     })
                     .inner;
@@ -2764,22 +2754,6 @@ fn nav_chip(st: &OptionsUi, page: Page, searching: bool) -> Option<usize> {
         st.counts.modified(page)
     };
     (n > 0).then_some(n)
-}
-
-/// The size of the experimental mark of a sidebar entry.
-const NAV_MARK: f32 = 14.0;
-
-/// The experimental mark at the right end of a page's sidebar entry, left
-/// of its count.
-fn paint_nav_mark(ui: &egui::Ui, p: &Palette, entry: Rect, chip: Option<usize>, page: Page) {
-    let chip_w = chip.map_or(0.0, |n| chip_width(&chip_galley(ui, n, egui::Color32::PLACEHOLDER)) + 6.0);
-    let center = pos2(entry.right() - 8.0 - chip_w - NAV_MARK / 2.0, entry.center().y);
-    super::widgets::experimental_mark(
-        ui,
-        p,
-        Rect::from_center_size(center, vec2(NAV_MARK, NAV_MARK)),
-        egui::Id::unique(("preferences-experimental-page", page)),
-    );
 }
 
 fn chip_galley(ui: &egui::Ui, n: usize, ink: egui::Color32) -> std::sync::Arc<egui::Galley> {
