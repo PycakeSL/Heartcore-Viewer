@@ -1550,7 +1550,7 @@ pub fn demo_settings(settings: &mut ToolbarSettings, layout: &Layout) {
         })
         .collect();
     let mut bottom = settings.buttons(layout).to_vec();
-    bottom.retain(|b| b.command != "performance" && !side.iter().any(|s| s.command == b.command));
+    bottom.retain(|b| !side.iter().any(|s| s.command == b.command));
     settings.buttons = Some(bottom);
     settings.left.clear();
     settings.right.clear();

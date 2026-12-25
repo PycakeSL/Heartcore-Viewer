@@ -89,7 +89,6 @@ pub const COMMANDS: &[Command] = commands![
     "snapshot", "Command_Snapshot_Icon", "photo-title", true;
     "worldmap", "Command_Map_Icon", "common-world-map", true;
     "minimap", "Command_MiniMap_Icon", "common-mini-map", true;
-    "performance", "Command_Performance_Icon", "common-performance", true;
     "sit", "groundsit", "extra-sit-on-ground-stand-up", true;
     "ao", "AO", "ao-title", true;
     "preferences", "Command_Preferences_Icon", "common-preferences", true;
@@ -149,7 +148,6 @@ pub const COMMANDS: &[Command] = commands![
     "defaultchatbar", "message-filled", "toolbar-command-chat-bar", true;
     "areasearch", "zoom-scan-filled", "toolbar-command-area-search", true;
     "settings_debug", "terminal-2", "toolbar-command-debug-settings", true;
-    "statistics", "statistics", "toolbar-command-statistics", true;
     "soundexplorer", "music", "toolbar-command-sound-explorer", true;
     "assetblacklist", "shield-off", "toolbar-command-asset-blacklist", true;
     "phototools", "camera-cog", "toolbar-command-phototools", true;
@@ -201,6 +199,7 @@ const RETIRED: &[&str] = &[
     "money_tracker",
     "movement",
     "movement_enhancer",
+    "performance",
     "photo_roll",
     "phototools_view",
     "poser",
@@ -209,10 +208,13 @@ const RETIRED: &[&str] = &[
     "report_bug",
     "rlva",
     "second_camera",
+    "statistics",
     "texture_library",
     "vr_view",
     "water_walk",
     "weather",
+    // the menu keeps its entry: only the button is gone
+    "menu:common-advanced/perf",
     "menu:common-me/ao_mini",
     "menu:common-world/360capture",
     "menu:common-build/avatar-studio-title",

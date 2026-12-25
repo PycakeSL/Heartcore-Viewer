@@ -113,7 +113,6 @@ area-search-sit = Usiądź
 area-search-filter-mine = Filtruj moje obiekty
 area-search-clear-selection = Wyczyść zaznaczenie
 toolbar-command-debug-settings = Ustawienia debugowania
-toolbar-command-statistics = Statystyki
 toolbar-command-sound-explorer = Eksplorator dźwięków
 sound-explorer-avatars = Awatary
 sound-explorer-objects = Obiekty

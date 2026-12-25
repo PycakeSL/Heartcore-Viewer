@@ -127,7 +127,6 @@ area-search-filter-mine = 自分のオブジェクトを絞り込む
 area-search-clear-selection = 選択をクリア
 
 toolbar-command-debug-settings = デバッグ設定
-toolbar-command-statistics = 統計
 toolbar-command-sound-explorer = サウンドエクスプローラー
 sound-explorer-avatars = アバター
 sound-explorer-objects = オブジェクト

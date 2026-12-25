@@ -113,7 +113,6 @@ area-search-sit = Otur
 area-search-filter-mine = Nesnelerimi filtrele
 area-search-clear-selection = Seçimi Temizle
 toolbar-command-debug-settings = Hata ayıklama ayarları
-toolbar-command-statistics = İstatistikler
 toolbar-command-sound-explorer = Ses gezgini
 sound-explorer-avatars = Avatarlar
 sound-explorer-objects = Nesneler

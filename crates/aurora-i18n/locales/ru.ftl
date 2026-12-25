@@ -113,7 +113,6 @@ area-search-sit = Сесть
 area-search-filter-mine = Отфильтровать мои объекты
 area-search-clear-selection = Снять выделение
 toolbar-command-debug-settings = Отладочные настройки
-toolbar-command-statistics = Статистика
 toolbar-command-sound-explorer = Обзор звуков
 sound-explorer-avatars = Аватары
 sound-explorer-objects = Объекты

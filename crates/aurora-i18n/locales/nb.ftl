@@ -114,7 +114,6 @@ area-search-sit = Sitt
 area-search-filter-mine = Filtrer mine objekter
 area-search-clear-selection = Fjern merking
 toolbar-command-debug-settings = Feilsøkingsinnstillinger
-toolbar-command-statistics = Statistikk
 toolbar-command-sound-explorer = Lydutforsker
 sound-explorer-avatars = Avatarer
 sound-explorer-objects = Objekter

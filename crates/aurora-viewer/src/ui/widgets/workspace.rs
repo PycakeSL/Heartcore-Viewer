@@ -643,7 +643,7 @@ pub(super) fn window_icon(id: &str) -> &'static str {
         "beacons" => "radar-filled",
         "inspect" => "scan-eye",
         "environment_selector" | "personal_lighting" => "sun-filled",
-        "perf" | "performance" => "gauge-filled",
+        "perf" => "gauge-filled",
         "photo" | "photo_classic" => "camera-filled",
         "controls" | "camera_controls" | "camera_controls_small" => "video-filled",
         "movement_controls" => "walk",

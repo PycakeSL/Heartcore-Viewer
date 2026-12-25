@@ -122,7 +122,7 @@ pub(super) fn category(command: &str) -> Category {
         | "bar_media"
         | "bar_music"
         | "bar_volume" => Interface,
-        "performance" | "beacons" | "settings_debug" | "statistics" | "soundexplorer" | "assetblacklist" | "omnifilter" | "RFO" => Advanced,
+        "beacons" | "settings_debug" | "soundexplorer" | "assetblacklist" | "omnifilter" | "RFO" => Advanced,
         "reporter" | "gridstatus" | "howto" => Help,
         _ => Custom,
     }
@@ -231,7 +231,6 @@ fn primary(command: &str) -> bool {
             | "bar_chat"
             | "immersive"
             | "aurora_menu"
-            | "performance"
             | "voice"
             | "group_titles"
             | "landmark_here"

@@ -114,7 +114,6 @@ area-search-sit = Sentar
 area-search-filter-mine = Filtrar meus objetos
 area-search-clear-selection = Limpar seleção
 toolbar-command-debug-settings = Configurações de depuração
-toolbar-command-statistics = Estatísticas
 toolbar-command-sound-explorer = Explorador de som
 sound-explorer-avatars = Avatares
 sound-explorer-objects = Objetos

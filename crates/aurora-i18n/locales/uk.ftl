@@ -114,7 +114,6 @@ area-search-sit = Сісти
 area-search-filter-mine = Фільтрувати мої об'єкти
 area-search-clear-selection = Зняти вибір
 toolbar-command-debug-settings = Налагоджувальні параметри
-toolbar-command-statistics = Статистика
 toolbar-command-sound-explorer = Оглядач звуків
 sound-explorer-avatars = Аватари
 sound-explorer-objects = Об'єкти

@@ -2242,9 +2242,6 @@ pub fn run_command(ctx: &egui::Context, cmd: &str, panels: &mut Panels) -> BarAc
         "omnifilter" => toggle(super::omnifilter::WINDOW, &mut panels.omnifilter),
         // Floater.Toggle conversation
         "conversation_log" => toggle(super::conversation_log::WINDOW, &mut panels.conversation_log),
-        // the Legacy Viewer's Statistics (Floater.Toggle stats) opens
-        // Aurora's Performance window
-        "performance" | "statistics" => toggle("perf", &mut panels.perf),
         // Floater.Toggle snapshot: the app knows the window's style
         "snapshot" => return BarAction::PhotoToggle,
         // File.TakeSnapshotToDisk: a photo saved with the last settings,
@@ -2363,7 +2360,6 @@ fn command_active(cmd: &str, panels: &Panels, flying: bool, seated: bool, mousel
         "pose_stand" => panels.pose_stand,
         "omnifilter" => panels.omnifilter,
         "conversation_log" => panels.conversation_log,
-        "performance" | "statistics" => panels.perf,
         "snapshot" => panels.snapshot,
         "beacons" => panels.beacons,
         "phototools" => panels.phototools,
@@ -3969,7 +3965,6 @@ mod tests {
             ("phototools", super::super::phototools::WINDOW, |p| p.phototools),
             ("quickprefs", super::super::quick_prefs::WINDOW, |p| p.quick_prefs),
             ("settings_debug", super::super::debug_settings::WINDOW, |p| p.debug_settings),
-            ("statistics", "perf", |p| p.perf),
             ("voice", super::super::voice_controls::WINDOW, |p| p.voice_controls),
             ("omnifilter", super::super::omnifilter::WINDOW, |p| p.omnifilter),
             ("aboutland", super::super::land::WINDOW, |p| p.about_land),
@@ -4011,18 +4006,12 @@ mod tests {
     }
 
     #[test]
-    fn statistics_picks_and_chat_bar_toolbar_commands_are_wired() {
+    fn picks_and_chat_bar_toolbar_commands_are_wired() {
         let ctx = egui::Context::default();
         let mut panels = Panels::from_settings(&crate::settings::Settings::default());
-        for cmd in ["statistics", "picks", "defaultchatbar", "webbrowser"] {
+        for cmd in ["picks", "defaultchatbar", "webbrowser"] {
             assert!(super::super::toolbar::ready(cmd), "{cmd}");
         }
-        // Statistics is Aurora's Performance window: both buttons light
-        panels.perf = false;
-        run_command(&ctx, "statistics", &mut panels);
-        assert!(panels.perf);
-        assert!(command_active("statistics", &panels, false, false, false));
-        assert!(command_active("performance", &panels, false, false, false));
         assert!(matches!(run_command(&ctx, "picks", &mut panels), BarAction::MyPicks));
         assert!(matches!(run_command(&ctx, "defaultchatbar", &mut panels), BarAction::ToggleChatBar));
         // ToggleWebBrowser: the window opens, lights the button, closes

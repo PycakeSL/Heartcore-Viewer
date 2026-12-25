@@ -127,7 +127,6 @@ area-search-filter-mine = Filtrer mes objets
 area-search-clear-selection = Effacer la sélection
 
 toolbar-command-debug-settings = Paramètres de débogage
-toolbar-command-statistics = Statistiques
 toolbar-command-sound-explorer = Explorateur de sons
 sound-explorer-avatars = Avatars
 sound-explorer-objects = Objets

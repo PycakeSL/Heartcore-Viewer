@@ -113,7 +113,6 @@ area-search-sit = 坐下
 area-search-filter-mine = 过滤我的物件
 area-search-clear-selection = 清除选择
 toolbar-command-debug-settings = 调试设置
-toolbar-command-statistics = 统计
 toolbar-command-sound-explorer = 声音探查器
 sound-explorer-avatars = 化身
 sound-explorer-objects = 物件
