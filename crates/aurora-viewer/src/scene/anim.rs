@@ -1963,9 +1963,7 @@ impl Controller {
             if m.weight <= 0.0 {
                 continue;
             }
-            let native = native_frame.map_or_else(Vec::new, |frame| {
-                grounding::sample(m, rig, base, frame, &ground, animation_now)
-            });
+            let native = native_frame.map_or_else(Vec::new, |frame| grounding::sample(m, rig, base, frame, &ground, animation_now));
             // Recovery's ease-in becomes known at its first evaluated support.
             // Subsequent syncs use the same activation snapshot.
             if m.recovery.is_some() && m.stop.is_none() {

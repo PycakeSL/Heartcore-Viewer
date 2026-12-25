@@ -1356,7 +1356,6 @@ mod tests {
         settle(&mut scene, &mut world, now + OUTFIT_RESTORE_RUN);
         assert!(!scene.auto_hover.held && scene.auto_hover.outfit_waited);
         assert!(world.hover_height.value() > 0.1 && world.hover_height.value() < 0.3);
-
     }
 
     #[test]

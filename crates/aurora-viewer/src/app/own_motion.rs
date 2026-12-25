@@ -285,7 +285,6 @@ impl App {
             }
         }
     }
-
 }
 
 /// `AURORA_DEMO_SIT_TP=ao-local|ao-region` (`App::demo_sit_teleport`).

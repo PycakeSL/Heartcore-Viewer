@@ -65,7 +65,6 @@ impl Scene {
             (a, b) => a.or(b),
         }
     }
-
 }
 
 fn terrain_normal(world: &World, p: Vec3) -> Vec3 {
@@ -143,6 +142,9 @@ mod tests {
             "stale anchor flag must not escape ground sit"
         );
         world.animation_preview_clock = Some((Uuid::nil(), now, now));
-        assert!(scene.grounding_frame(&world, idx, now).is_none(), "an animation preview is left alone");
+        assert!(
+            scene.grounding_frame(&world, idx, now).is_none(),
+            "an animation preview is left alone"
+        );
     }
 }
