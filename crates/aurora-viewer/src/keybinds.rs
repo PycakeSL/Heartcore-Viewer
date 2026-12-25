@@ -1968,28 +1968,6 @@ pub fn native_shortcut_key(key: &winit::keyboard::Key, code: KeyCode) -> Option<
     })
 }
 
-/// Legacy single-key HUD setting, read only to migrate older settings files.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum HoldKey {
-    #[default]
-    Alt,
-    Ctrl,
-    Shift,
-    Key(String),
-}
-
-impl HoldKey {
-    pub fn into_binding(self) -> Binding {
-        let input = match self {
-            Self::Alt => Input::key(KeyCode::AltLeft),
-            Self::Ctrl => Input::key(KeyCode::ControlLeft),
-            Self::Shift => Input::key(KeyCode::ShiftLeft),
-            Self::Key(code) => Input::Key(code),
-        };
-        Binding::captured(input, Mods::default())
-    }
-}
-
 impl KeyBindings {
     /// Fill actions missing from an older settings file with their defaults.
     pub fn sanitized(mut self) -> KeyBindings {
@@ -2011,66 +1989,17 @@ impl KeyBindings {
         self
     }
 
-    /// Historical settings-version 4 migration: remove the former letter
-    /// defaults. Newly created settings already use the current version.
-    pub fn drop_letter_walk(&mut self) {
-        let old = [
-            (Action::Forward, KeyCode::KeyW),
-            (Action::Back, KeyCode::KeyS),
-            (Action::Left, KeyCode::KeyA),
-            (Action::Right, KeyCode::KeyD),
-        ];
-        for (a, code) in old {
-            let letter = Binding::plain(Input::key(code));
-            if let Some((_, binds)) = self.map.iter_mut().find(|(x, _)| *x == a) {
-                for b in binds.iter_mut() {
-                    if b.as_ref() == Some(&letter) {
-                        *b = None;
-                    }
-                }
-                if binds[0].is_none() {
-                    binds.swap(0, 1);
-                }
-            }
-        }
-    }
-
-    /// Settings-version 58 migration: Show / hide HUDs gets its second
-    /// default key (Alt+Shift+C). Not when its first key was changed or
-    /// cleared, when it already has a second one, or when another action
-    /// uses the new key: the user's own choices stay.
-    pub fn add_second_huds_key(&mut self) {
-        let [first, second] = KeyBindings::default().get(Action::ShowHuds);
-        if let Some(key) = &second
-            && self.get(Action::ShowHuds) == [first, None]
-            && self.rivals(Action::ShowHuds, key).is_empty()
-        {
-            self.set(Action::ShowHuds, 1, second);
-        }
-    }
-
     /// The first key an action has, as the menus write it at the end of its
     /// row (empty without one).
     pub fn menu_keys(&self, a: Action) -> String {
         self.get(a).iter().flatten().next().map(|b| b.label()).unwrap_or_default()
     }
 
-    /// Settings-version 12 migration: a shortcut still on its former default,
-    /// the US QWERTY place of its letter, moves to the key of that letter in
-    /// the active layout (`for_layout`). A slot the user changed or cleared
-    /// stays, and so does a default whose new key another action already uses.
-    pub fn follow_layout_letters(&mut self) {
-        self.follow_letters_of(&layout::current());
-    }
-
-    fn follow_letters_of(&mut self, layout: &layout::KeyboardLayout) {
-        self.move_defaults(&Self::us_places(layout.movement_keys()), &Self::for_layout(layout));
-    }
-
     /// The defaults of this profile were chosen for a layout that only stood
     /// in for the active one, not reported yet (Wayland, `LayoutWatch`): its
-    /// letter shortcuts still on those defaults move to the active layout's,
-    /// with the rules of `follow_layout_letters`.
+    /// letter shortcuts still on those defaults move to the active layout's.
+    /// A slot the user changed or cleared stays, and so does a default whose
+    /// new key another action already uses.
     pub fn follow_layout_change(&mut self, change: &LayoutChange) {
         self.move_defaults(&Self::for_layout(&change.before), &Self::for_layout(&change.after));
     }
@@ -2904,7 +2833,11 @@ mod tests {
     #[test]
     fn either_hud_slot_can_hold_the_gesture_and_cleared_slots_stay_inactive() {
         let mut kb = KeyBindings::default();
-        kb.set(Action::HudDrag, 0, Some(HoldKey::Alt.into_binding()));
+        kb.set(
+            Action::HudDrag,
+            0,
+            Some(Binding::captured(Input::key(KeyCode::AltLeft), Mods::default())),
+        );
         let ctrl = Mods {
             ctrl: true,
             ..Default::default()
@@ -3344,40 +3277,6 @@ mod tests {
         );
     }
 
-    /// A profile from before the second key gets it once, unless the user
-    /// changed the shortcut or uses the key for something else.
-    #[test]
-    fn existing_profiles_get_the_second_huds_key_and_choices_stay() {
-        let default = KeyBindings::default();
-        let [first, second] = default.get(Action::ShowHuds);
-        let mut former = default.clone();
-        former.set(Action::ShowHuds, 1, None);
-
-        let mut kb = former.clone();
-        kb.add_second_huds_key();
-        assert_eq!(kb.get(Action::ShowHuds), [first.clone(), second.clone()]);
-
-        // the first key cleared or changed
-        for own in [None, kalt(KeyCode::F7, false, true)] {
-            let mut kb = former.clone();
-            kb.set(Action::ShowHuds, 0, own.clone());
-            kb.add_second_huds_key();
-            assert_eq!(kb.get(Action::ShowHuds), [own, None]);
-        }
-        // a second key of the user's own
-        let own = kalt(KeyCode::F7, false, true);
-        let mut kb = former.clone();
-        kb.set(Action::ShowHuds, 1, own.clone());
-        kb.add_second_huds_key();
-        assert_eq!(kb.get(Action::ShowHuds), [first.clone(), own]);
-        // Alt+Shift+C already used for something else
-        let mut kb = former;
-        kb.set(Action::Mouselook, 1, second.clone());
-        kb.add_second_huds_key();
-        assert_eq!(kb.get(Action::ShowHuds), [first, None]);
-        assert_eq!(kb.get(Action::Mouselook)[1], second);
-    }
-
     /// The menus name the first key an action has.
     #[test]
     fn menus_write_the_first_key_an_action_has() {
@@ -3533,15 +3432,18 @@ mod tests {
     }
 
     #[test]
-    fn former_letter_defaults_move_once_and_choices_stay() {
+    fn letter_defaults_move_once_and_choices_stay() {
         use KeyCode as K;
+        let follow = |kb: &mut KeyBindings, layout: &layout::KeyboardLayout| {
+            kb.move_defaults(&KeyBindings::us_places(layout.movement_keys()), &KeyBindings::for_layout(layout));
+        };
         let fr = layout::KeyboardLayout::zqsd();
-        // a profile saved on AZERTY before the fix: letters at their US places
+        // letters at their US places on AZERTY
         let mut kb = KeyBindings::us_places(fr.movement_keys());
         kb.set(Action::People, 0, kmod(K::KeyK, true, true)); // the user's own key
         kb.set(Action::WorldMap, 0, None); // cleared by the user
         kb.set(Action::Inventory, 1, kmod(K::Quote, true, false)); // ù already taken
-        kb.follow_letters_of(&fr);
+        follow(&mut kb, &fr);
         assert_eq!(kb.get(Action::Mouselook)[0], k(K::Semicolon));
         assert_eq!(kb.get(Action::Minimap)[0], kmod(K::Semicolon, true, true));
         assert_eq!(kb.get(Action::People)[0], kmod(K::KeyK, true, true));
@@ -3549,17 +3451,17 @@ mod tests {
         assert_eq!(kb.get(Action::PhotoToDisk)[0], kmod(K::Backquote, true, false));
         assert_eq!(kb.get(Action::Forward)[1], k(K::KeyW));
         let migrated = kb.clone();
-        kb.follow_letters_of(&fr);
+        follow(&mut kb, &fr);
         assert_eq!(kb, migrated);
 
         // a QWERTY profile has nothing to move
         let us = layout::KeyboardLayout::wasd();
         let mut kb = KeyBindings::us_places(us.movement_keys());
-        kb.follow_letters_of(&us);
+        follow(&mut kb, &us);
         assert_eq!(kb, KeyBindings::for_layout(&us));
         // and an AZERTY profile with untouched defaults ends on the new ones
         let mut kb = KeyBindings::us_places(fr.movement_keys());
-        kb.follow_letters_of(&fr);
+        follow(&mut kb, &fr);
         assert_eq!(kb, KeyBindings::for_layout(&fr));
     }
 
@@ -3729,16 +3631,6 @@ mod tests {
         }
         let key: Input = serde_json::from_str(r#"{"Key":"KeyW"}"#).expect("read key");
         assert_eq!(key, Input::Key("KeyW".into()));
-    }
-
-    #[test]
-    fn letter_walk_removed_arrows_kept() {
-        let mut kb = KeyBindings::default();
-        kb.set(Action::Forward, 0, Some(Binding::plain(Input::key(KeyCode::KeyW))));
-        kb.set(Action::Forward, 1, Some(Binding::plain(Input::key(KeyCode::ArrowUp))));
-        kb.drop_letter_walk();
-        assert_eq!(kb.get(Action::Forward), [Some(Binding::plain(Input::key(KeyCode::ArrowUp))), None]);
-        assert_eq!(kb.get(Action::Back)[0], Some(Binding::plain(Input::key(KeyCode::ArrowDown))));
     }
 
     #[test]

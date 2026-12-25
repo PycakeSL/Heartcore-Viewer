@@ -544,9 +544,6 @@ impl DebugView {
     }
 }
 
-/// The former look-at range slider's maximum, which meant no limit.
-const FORMER_LOOK_AT_UNLIMITED: f32 = 64.0;
-
 /// The conversation log window's view menu (menu_conversation_log_view.xml).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -767,7 +764,6 @@ pub struct Settings {
     /// `VsyncFirst`). `AURORA_DIRECT_PRESENT` forces it for a launch.
     pub direct_present: bool,
     pub shadows: bool,
-    pub force_midday: bool,
     /// Local time of day: 0 shared (region EEP), 1 sunrise, 2 noon, 3 sunset, 4 midnight.
     pub time_of_day: u8,
     /// Crossfade (s) of manual environment changes: selector, presets
@@ -967,16 +963,10 @@ pub struct Settings {
     /// their conversation on its card (#1198, #2638); otherwise it shows
     /// there only when it is open. Friends by default.
     pub payment_received_opens: crate::world::payments::Opens,
-    /// The former switch, read once: on was a friend's payment received.
-    #[serde(rename = "payment_opens_conversation", skip_serializing)]
-    pub(crate) former_payment_opens_conversation: Option<bool>,
     /// Preferences › Chat › Conversations: whose conversation our own direct
     /// payment opens on its card (#1198, #2638); otherwise it shows there
     /// only when it is open. Never by default.
     pub payment_sent_opens: crate::world::payments::Opens,
-    /// The former switch, read once: on was any resident we paid.
-    #[serde(rename = "payment_sent_opens_conversation", skip_serializing)]
-    pub(crate) former_payment_sent_opens_conversation: Option<bool>,
     /// Preferences › Chat › Notifications: sales, objects paid, a group's
     /// money and other L$ that are not a resident's direct payment show a
     /// toast (#2675). Off by default, where the Legacy Viewer's
@@ -1065,9 +1055,6 @@ pub struct Settings {
     /// The times of the conversations' lines, private and group
     /// (FSShowTimestampsIM, on; Preferences › Chat › Conversations).
     pub chat_timestamps_im: bool,
-    /// The former single switch, read once: its choice goes to both.
-    #[serde(rename = "chat_timestamps", skip_serializing)]
-    pub(crate) former_chat_timestamps: Option<bool>,
     /// The channel selector of the nearby chat's field (FSShowChatChannel,
     /// off by default; Preferences > Chat). "/n" before the text works
     /// without it.
@@ -1155,10 +1142,6 @@ pub struct Settings {
     /// taking Enter (#2696). With the islands, the default dock keeps the
     /// Conversations button while the bar hides.
     pub chat_bar: ChatBar,
-    /// The former switch "Hide the chat bar when not in use", read once:
-    /// on is `ChatBar::WhenTyping`.
-    #[serde(rename = "autohide_chat_bar", skip_serializing)]
-    pub(crate) former_autohide_chat_bar: Option<bool>,
     /// Show Contacts in Conversations (Preferences > Chat, on by default as
     /// the Legacy Viewer's always-present entry; it can be hidden there).
     pub show_contacts_tab: bool,
@@ -1375,10 +1358,6 @@ pub struct Settings {
     /// minutes (15; 0 only closes it until its next message). The Legacy
     /// Viewer counts seconds: a snooze is minutes to hours long (#945).
     pub group_snooze_minutes: u32,
-    /// The former duration in seconds: read once, carried into
-    /// `group_snooze_minutes`.
-    #[serde(rename = "group_snooze_seconds", skip_serializing)]
-    pub(crate) former_group_snooze_seconds: Option<u32>,
     /// FSEnablePerGroupSnoozeDuration: ask the duration at each snooze
     /// (off).
     pub group_snooze_ask: bool,
@@ -1693,12 +1672,6 @@ pub struct Settings {
     /// Selection and give beams: shown or not, their look, our colour
     /// (Preferences › Build, Aurora and Colors).
     pub beams: crate::world::beams::Settings,
-    /// The former "Look-at tracking" switch and its range, read once to
-    /// carry the user's choice into `lookat`.
-    #[serde(rename = "look_at", skip_serializing)]
-    pub(crate) former_look_at: Option<bool>,
-    #[serde(rename = "look_at_range", skip_serializing)]
-    pub(crate) former_look_at_range: Option<f32>,
     /// 0 off, 1 low, 2 medium, 3 high, 4 ultra
     pub shadow_quality: u8,
     /// Projectors cast shadows within the configured budget
@@ -1948,9 +1921,6 @@ pub struct Settings {
     pub show_usernames: bool,
     /// Which group titles the name tags show (GroupTitlesTagMode, all).
     pub group_titles: crate::world::names::GroupTitles,
-    /// Read the former separate switch once; the dropdown now owns this choice (#803).
-    #[serde(rename = "hide_own_group_title", skip_serializing)]
-    pub(crate) former_hide_own_group_title: bool,
     pub legacy_username_format: bool,
     pub trim_resident: bool,
     pub display_name_notices: bool,
@@ -2059,11 +2029,7 @@ pub struct Settings {
     /// Name tag, minimap and chat colors (Firestorm color preferences).
     pub colors: ColorSettings,
     /// Rebindable keyboard / mouse controls.
-    #[serde(default = "legacy_keybindings")]
     pub keybinds: crate::keybinds::KeyBindings,
-    /// Read the former single-key setting once; new files use HudDrag's two slots.
-    #[serde(rename = "hud_drag_key", skip_serializing)]
-    pub(crate) legacy_hud_drag_key: Option<crate::keybinds::HoldKey>,
     /// Bumped when defaults change in a way that must reach existing settings
     /// (missing in older files: 0).
     #[serde(default)]
@@ -2082,14 +2048,9 @@ pub struct Settings {
     #[serde(skip)]
     pub(crate) save_blocked: bool,
     /// The keyboard's defaults were placed for a layout that may only stand
-    /// in for the active one (a new profile, or a file older than version
-    /// 53). Keep this pending across a save and restart until the window hears its layout.
+    /// in for the active one (a new profile). Keep this pending across a save and restart until the window hears its layout.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub defaults_follow_reported_layout: bool,
-    /// Version 33 turned the camera's limits back on in this file: the login
-    /// screen says so once (`ui/login/camera_limits_notice.rs`).
-    #[serde(skip)]
-    pub camera_limits_restored: bool,
 }
 
 /// The default strength of GTAO's indirect light: at 1 (one physical
@@ -2563,7 +2524,6 @@ impl Default for Settings {
             vsync: false,
             direct_present: false,
             shadows: true,
-            force_midday: false,
             time_of_day: 0,
             env_manual_transition: 0.0,
             env_persist: true,
@@ -2635,9 +2595,7 @@ impl Default for Settings {
             confirm_payments: true,
             payment_confirm_threshold: 200,
             payment_received_opens: crate::world::payments::Opens::Friends,
-            former_payment_opens_conversation: None,
             payment_sent_opens: crate::world::payments::Opens::Never,
-            former_payment_sent_opens_conversation: None,
             notify_money_received: false,
             notify_direct_payment: true,
             notify_direct_above: false,
@@ -2682,7 +2640,6 @@ impl Default for Settings {
             chat_font_scale: 1.0,
             chat_timestamps_nearby: true,
             chat_timestamps_im: true,
-            former_chat_timestamps: None,
             show_chat_channel: false,
             show_recent_emojis: false,
             recent_emojis_toggle: RecentEmojisToggle::RightClick,
@@ -2704,7 +2661,6 @@ impl Default for Settings {
             auto_close_ooc: false,
             chat_mention_autocomplete: true,
             chat_bar: ChatBar::Always,
-            former_autohide_chat_bar: None,
             show_contacts_tab: true,
             conversations_own_windows: false,
             send_typing_state: true,
@@ -2774,7 +2730,6 @@ impl Default for Settings {
             group_notices_in_chat: true,
             group_notice_subjects_in_chat: true,
             group_snooze_minutes: 15,
-            former_group_snooze_seconds: None,
             group_snooze_ask: false,
             report_blocks: false,
             mute_list_limit: crate::world::mutes::MUTE_LIMIT_DEFAULT,
@@ -2881,8 +2836,6 @@ impl Default for Settings {
             follow: Default::default(),
             lookat: Default::default(),
             beams: Default::default(),
-            former_look_at: None,
-            former_look_at_range: None,
             shadow_quality: 3,
             projector_shadows: true,
             others_attached_lights: true,
@@ -2956,7 +2909,6 @@ impl Default for Settings {
             use_display_names: true,
             show_usernames: true,
             group_titles: Default::default(),
-            former_hide_own_group_title: false,
             legacy_username_format: true,
             trim_resident: true,
             display_name_notices: true,
@@ -2993,23 +2945,13 @@ impl Default for Settings {
             media: Default::default(),
             colors: ColorSettings::default(),
             keybinds: Default::default(),
-            legacy_hud_drag_key: None,
             settings_version: SETTINGS_VERSION,
             newer_file: None,
             new_profile: false,
             save_blocked: false,
             defaults_follow_reported_layout: false,
-            camera_limits_restored: false,
         }
     }
-}
-
-/// A file without a shortcut table predates HudDrag. Leave it missing until
-/// migration can copy the saved legacy choice instead of an invented default.
-fn legacy_keybindings() -> crate::keybinds::KeyBindings {
-    let mut kb = crate::keybinds::KeyBindings::default();
-    kb.map.retain(|(a, _)| *a != crate::keybinds::Action::HudDrag);
-    kb
 }
 
 /// Automatic texture memory (MB) from the detected video memory: 70 % of
@@ -3318,16 +3260,10 @@ impl Settings {
     /// understand; for a newer build's file, also what to keep of it on save.
     fn read_document(value: serde_json::Value, path: &Path) -> Option<(Settings, Option<(serde_json::Value, Vec<String>)>)> {
         let version = value["settings_version"].as_u64().unwrap_or(0);
-        let Some(mut read) = crate::tolerant::from_value::<Settings>(value.clone(), "settings.json") else {
+        let Some(read) = crate::tolerant::from_value::<Settings>(value.clone(), "settings.json") else {
             crate::tolerant::backup(path);
             return None;
         };
-        if version < 45 && value.get("ray_tracing").is_none() {
-            // a file written before ray tracing traced nothing: the earlier
-            // levels' migrations compare it so, before the version 45 one
-            // turns the shadows on (`sanitized`)
-            read.value.ray_tracing = RayTracingSettings::OFF;
-        }
         let mut newer = None;
         if version > SETTINGS_VERSION as u64 {
             // No migration runs backwards: `sanitized` only migrates older
@@ -3401,85 +3337,18 @@ impl Settings {
         {
             self.graphics_saved_active = None;
         }
-        if let Some(on) = self.former_chat_timestamps.take() {
-            self.chat_timestamps_nearby = on;
-            self.chat_timestamps_im = on;
-        }
-        if std::mem::take(&mut self.former_hide_own_group_title) {
-            self.group_titles = crate::world::names::GroupTitles::AllExceptMine;
-        }
-        // the payments' two switches became a choice each (#2638), with
-        // what they did: friends' payments received, and ours to anyone
-        {
-            use crate::world::payments::Opens;
-            if let Some(on) = self.former_payment_opens_conversation.take() {
-                self.payment_received_opens = if on { Opens::Friends } else { Opens::Never };
-            }
-            if let Some(on) = self.former_payment_sent_opens_conversation.take() {
-                self.payment_sent_opens = if on { Opens::Anyone } else { Opens::Never };
-            }
-        }
         // the shutter's switch of the interface sounds became the photos'
         // own ("Quiet photos"): a shutter turned off there stays off
         if self.audio.ui.play.remove("Snapshot") == Some(false) {
             self.snapshot.sound = false;
         }
         self.sync_night_sky();
-        if self.settings_version < 2 {
-            // new defaults: 96 m draw distance, LOD factor 2
-            self.draw_distance = 96.0;
-            self.lod_factor = 2.0;
-        }
-        if self.settings_version < 3 && self.font == "Inter" {
-            // Noto Sans became the default (consistent with the Noto emoji)
-            self.font = "Noto Sans".into();
-        }
-        if self.force_midday {
-            // former "always noon" switch
-            self.time_of_day = 2;
-            self.force_midday = false;
-        }
-        if let Some(key) = self.legacy_hud_drag_key.take()
-            && !self.keybinds.map.iter().any(|(a, _)| *a == crate::keybinds::Action::HudDrag)
-        {
-            self.keybinds.set(crate::keybinds::Action::HudDrag, 0, Some(key.into_binding()));
-        }
         self.keybinds = std::mem::take(&mut self.keybinds).sanitized();
-        if self.settings_version < 10
-            && self.keybinds.get(crate::keybinds::Action::HudDrag) == [Some(crate::keybinds::HoldKey::Alt.into_binding()), None]
-        {
-            // Replace the former HUD default without changing custom or cleared slots (#266).
-            self.keybinds.set(
-                crate::keybinds::Action::HudDrag,
-                0,
-                Some(crate::keybinds::HoldKey::Ctrl.into_binding()),
-            );
-        }
-        if self.former_look_at.is_some() || self.former_look_at_range.is_some() {
-            self.lookat = crate::world::lookat::Settings::from_former(
-                self.former_look_at.take(),
-                self.former_look_at_range.take(),
-                FORMER_LOOK_AT_UNLIMITED,
-            );
-        }
         self.lookat = self.lookat.sanitized();
-        if let Some(seconds) = self.former_group_snooze_seconds.take() {
-            // rounded up: a short snooze stays a snooze, not "until the next message"
-            self.group_snooze_minutes = seconds.div_ceil(60);
-        }
         self.group_snooze_minutes = self.group_snooze_minutes.min(GROUP_SNOOZE_MAX_MINUTES);
         self.camera = std::mem::take(&mut self.camera).sanitized();
         crate::camera::presets::sanitize(&mut self.camera_shots);
         self.camera_views.sanitize();
-        if self.settings_version < 5 {
-            // new defaults: no vsync, no frame cap (the old "0 = screen rate,
-            // 1 = unlimited" setting becomes a switch + value)
-            self.vsync = false;
-            self.fps_cap = self.fps_limit >= 2;
-            if !self.fps_cap {
-                self.fps_limit = 120;
-            }
-        }
         self.fps_limit = self.fps_limit.clamp(10, 500);
         self.mute_list_limit = crate::world::mutes::clamp_limit(self.mute_list_limit);
         self.background_fps_limit = self.background_fps_limit.clamp(1, 120);
@@ -3490,268 +3359,6 @@ impl Settings {
         for (secs, default) in [(&mut self.audio.music_fade_in, 3.0), (&mut self.audio.music_fade_out, 2.0)] {
             *secs = if secs.is_finite() { secs.clamp(0.0, 10.0) } else { default };
         }
-        if self.settings_version < 6 {
-            // new defaults: texture memory from the detected VRAM, 20 GB disk cache
-            self.texture_budget_auto = true;
-            if self.cache_size_mb == 4096 {
-                self.cache_size_mb = 20480;
-            }
-        }
-        if self.settings_version < 7 {
-            // new default: parcel music waits for the radio toggle (Firestorm)
-            self.audio.music_autoplay = false;
-        }
-        if self.settings_version < 8 && self.colors.chat_slurl == hex(0x6F7BA0) {
-            // new default: SL links (places, avatars, groups) in the link teal
-            self.colors.chat_slurl = ColorSettings::default().chat_slurl;
-        }
-        if self.settings_version < 9 {
-            // new default: the background cap is on (a window left behind no
-            // longer keeps the GPU and the desktop busy)
-            self.background_fps_cap = true;
-        }
-        if self.settings_version < 11 {
-            // the names were colored by relation on the former tags only:
-            // the plates are white
-            self.colors.relation_names = false;
-        }
-        if self.settings_version < 4 {
-            // walking: arrow keys only (no more WASD / ZQSD by default)
-            self.keybinds.drop_letter_walk();
-        }
-        if self.settings_version < 12 {
-            // letter shortcuts follow the layout (M is the M key on AZERTY)
-            self.keybinds.follow_layout_letters();
-        }
-        if self.settings_version < 13 && self.chat_style == ChatStyle::Bubbles {
-            // the bubbles were the default every file wrote: Aurora's
-            // workspace takes their place
-            self.chat_style = ChatStyle::Aurora;
-        }
-        if self.settings_version < 14 {
-            // new defaults: unrestricted camera, no camera collisions (every
-            // file wrote the old "off" defaults; version 33 turns them off
-            // again)
-            self.camera.disable_constraints = true;
-            self.camera.ignore_sim_constraints = true;
-        }
-        if self.settings_version < 15 {
-            // new default: Contacts shown in Conversations (every file wrote
-            // the old "hidden" default)
-            self.show_contacts_tab = true;
-        }
-        if self.settings_version < 16 && self.font == crate::ui::fonts::NOTO {
-            // Inter is the default interface font again: every file wrote
-            // the former default, Noto Sans (version 3 had moved Inter to it)
-            self.font = crate::ui::fonts::DEFAULT.into();
-        }
-        if self.settings_version < 17 {
-            // new default: the chat bar keeps the keyboard after sending
-            // (every file wrote the old "off")
-            self.chat_keep_focus = true;
-        }
-        if self.settings_version < 18 {
-            // Deluxe now takes GTAO: a profile still exactly on the former
-            // Deluxe follows it, any other keeps its occlusion
-            crate::graphics_presets::upgrade_deluxe(&mut self);
-        }
-        if self.settings_version < 19 {
-            // Deluxe now also takes the bloom, the contact shadows and the
-            // indirect light: the same rule, a profile still exactly on the
-            // Deluxe of version 18 follows it
-            crate::graphics_presets::upgrade_deluxe_effects(&mut self);
-        }
-        if self.settings_version < 20 {
-            // the bloom and the indirect light are experimental and left
-            // Deluxe, and High takes GTAO at Medium quality: a profile still
-            // exactly on the Deluxe or the High of version 19 follows it,
-            // any other keeps its values
-            crate::graphics_presets::upgrade_deluxe_experimental(&mut self);
-            crate::graphics_presets::upgrade_high_gtao(&mut self);
-        }
-        if self.settings_version < 21 {
-            // the levels of 2026-10-17 (GTAO from Medium up, contact shadows
-            // in High and Deluxe, indirect light and 192 m in Deluxe): a
-            // profile still exactly on the Medium, High or Deluxe of version
-            // 20 follows it, any other keeps its values
-            crate::graphics_presets::upgrade_levels_v21(&mut self);
-        }
-        if self.settings_version < 22 {
-            // "Arrow keys always move me" was on by default, unlike the
-            // Legacy Viewer: with text in the chat bar the arrows turned the
-            // avatar instead of moving the cursor. Every earlier file holds
-            // that default, so it goes off once
-            self.arrow_keys_always_move = false;
-        }
-        if self.settings_version < 24 {
-            // the levels now set the avatar physics detail: a profile still
-            // exactly on Potato or Low takes theirs, any other keeps 1
-            crate::graphics_presets::upgrade_physics_detail(&mut self);
-        }
-        if self.settings_version < 25 {
-            // ACES is the default tone mapper, as RenderTonemapType in the
-            // Legacy Viewer: every earlier file wrote the former default,
-            // Khronos PBR Neutral, which looked the same while skies were
-            // not tone mapped (no automatic exposure nor mix either)
-            self.tonemapper = 1;
-        }
-        if self.settings_version < 26 {
-            // `show_perf` held Performance's state at exit (open on a first
-            // launch): now a choice, off, the window waits for the frame
-            // rate's click
-            self.show_perf = false;
-        }
-        if self.settings_version < 27 {
-            // names colored by relation are the default again: every earlier
-            // file wrote the former default, off
-            self.colors.relation_names = true;
-        }
-        if self.settings_version < 28 {
-            // the levels now set HDR and Emissive: a profile still exactly
-            // on Potato or Low turns it off, any other keeps it on
-            crate::graphics_presets::upgrade_hdr_emissive(&mut self);
-        }
-        if self.settings_version < 29 {
-            // new default: no simulator version notice (every earlier file
-            // wrote the former default, on)
-            self.sim_version_alert = false;
-        }
-        if self.settings_version < 30 {
-            // LimitSelectDistance is on again, like the Legacy Viewer: off,
-            // a rectangle drawn from a skybox took the ground's objects far
-            // below. Every earlier file wrote the former default, off
-            self.build.limit_select_distance = true;
-        }
-        if self.settings_version < 31 {
-            // the levels now set the maximum texture resolution: a profile
-            // still exactly on Potato or Low takes theirs (512 and 1024),
-            // any other keeps 2048
-            crate::graphics_presets::upgrade_max_texture_resolution(&mut self);
-        }
-        if self.settings_version < 32 {
-            // the head turns toward the cursor's side by default, like the
-            // Legacy Viewer, instead of looking at the point under it, which
-            // everyone nearby saw. Every earlier file wrote the former
-            // default, Point: once to Direction, Preferences › Privacy keeps
-            // Point as a choice
-            self.lookat.aim = crate::world::lookat::Aim::Direction;
-        }
-        if self.settings_version < 33 {
-            // the camera's limits are on again, as DisableCameraConstraints
-            // and FSIgnoreSimulatorCameraConstraints in the Legacy Viewer:
-            // version 14 had turned both off in every file, so they go back
-            // on once, and the login screen says where to turn them off
-            let camera = &mut self.camera;
-            self.camera_limits_restored = camera.disable_constraints || camera.ignore_sim_constraints;
-            camera.disable_constraints = false;
-            camera.ignore_sim_constraints = false;
-        }
-        if self.settings_version < 34 {
-            // the levels now set the trees' detail: a profile still exactly
-            // on Potato or Deluxe takes theirs (0 and 1, the Legacy Viewer's
-            // Low and Ultra), any other keeps 0.5
-            crate::graphics_presets::upgrade_tree_detail(&mut self);
-        }
-        if self.settings_version < 35 {
-            // pictures on hover used to show only inside the text tooltips
-            // (#3008): an earlier file keeps what it really showed, so the
-            // pictures stay on only where the tooltips were on too
-            let inventory = &mut self.inventory;
-            inventory.thumbnail_tooltips &= inventory.show_hover_tooltips;
-        }
-        if self.settings_version < 36 {
-            self.upgrade_display_scale(cfg!(target_os = "macos"));
-        }
-        if self.settings_version < 37 && self.complexity_notice_seconds == 10 {
-            // new default: no complexity notices (#3381). A file still on
-            // the former default, 10 s, takes it; another length was chosen
-            self.complexity_notice_seconds = 0;
-        }
-        if self.settings_version < 38 {
-            // the levels now set the nearby lights: a profile still exactly
-            // on Potato takes its 8 (the Legacy Viewer's Low), any other
-            // keeps all of them
-            crate::graphics_presets::upgrade_local_light_count(&mut self);
-        }
-        if self.settings_version < 39 {
-            // the order of the blended faces is now a setting, exact by
-            // default: a profile still exactly on Potato or Low keeps the
-            // sorted order of these levels
-            crate::graphics_presets::upgrade_blend_order(&mut self);
-        }
-        if self.settings_version < 40 {
-            // Only the exact former Recent default migrates; preserve other combinations.
-            // Keep historical values explicit so future defaults cannot change this migration.
-            let former = crate::ui::inventory::view::Sort {
-                by_date: true,
-                folders_by_name: false,
-                system_first: true,
-                ..Default::default()
-            };
-            if self.inventory.recent_sort == former {
-                self.inventory.recent_sort.system_first = false;
-            }
-        }
-        // Main's version 40 still saved the old switch. Builds that already
-        // offered the three modes saved only chat_bar at the same version.
-        // A missing choice takes ChatBar's default during deserialization.
-        if let Some(autohide) = self.former_autohide_chat_bar.take()
-            && self.settings_version < 41
-        {
-            self.chat_bar = if autohide { ChatBar::WhenTyping } else { ChatBar::Always };
-        }
-        if self.settings_version < 46 {
-            // ray tracing is Deluxe (RT)'s alone (graphics_presets.rs):
-            // an earlier file, which traced the shadows by default since
-            // version 45, goes back to the shadow maps once, and a profile
-            // still exactly on the former Deluxe moves to High
-            self.ray_tracing = RayTracingSettings::OFF;
-            crate::graphics_presets::upgrade_deluxe_to_high(&mut self);
-        }
-        if self.settings_version < 47 {
-            // the traced shadows' softness moved from 1 to `RT_SOFTNESS`:
-            // a file still on the former default takes the new one once, a
-            // softness chosen by hand stays
-            if self.rt_sun_softness == 1.0 {
-                self.rt_sun_softness = RT_SOFTNESS;
-            }
-            if self.rt_lamp_softness == 1.0 {
-                self.rt_lamp_softness = RT_SOFTNESS;
-            }
-        }
-        if self.settings_version < 48 {
-            // Aurora's water and the colored sky ambient are experimental,
-            // and the Aurora look turned them on with the rest: every earlier
-            // file turns both off once, their own rows keep them as choices
-            // (the water's own sub-choices stay)
-            self.water_effects.enabled = false;
-            self.colored_sky_ambient = false;
-        }
-        if self.settings_version < 49 {
-            // the one interface scale became two: the bars start where the
-            // windows are, so nothing moves until one of them is changed
-            self.bar_scale = self.ui_scale;
-        }
-        if self.settings_version < 50 {
-            // the objects' fade came off by default and experimental, then
-            // was turned on by default the same week (edge_fade.rs): an
-            // earlier file takes the new default once, a choice made since
-            // stays
-            self.object_fade = true;
-        }
-        if self.settings_version < 52 && self.colors.map_friend == hex(0x818CF8) {
-            // new default: friends in gold on the maps; a colour chosen in
-            // the preferences stays, and so does the former indigo once it
-            // is picked again
-            self.colors.map_friend = ColorSettings::default().map_friend;
-        }
-        if self.settings_version < 53 && self.bandwidth_kbps == 4000 {
-            // the default bandwidth went back to the Second Life viewer's
-            // 3,000 (#3249, throttle.rs): a file still on the former 4,000
-            // takes it once; another value chosen in the preferences
-            // stays, and so does 4,000 picked again since
-            self.bandwidth_kbps = aurora_net::throttle::DEFAULT_KBPS as u32;
-        }
         if !self.audio.enabled[VOICE_CHANNEL] {
             // this box used to switch a mixer channel of its own, leaving
             // voice connected and the microphone open: whoever unticked it
@@ -3760,36 +3367,6 @@ impl Settings {
             // sharing the file can still write it
             self.audio.enabled[VOICE_CHANNEL] = true;
             self.audio.voice_enabled = false;
-        }
-        if self.settings_version < 53 {
-            // the letter shortcuts of version 12 (or older defaults moved
-            // then) were placed for the first layout of a Wayland keymap,
-            // which only stood in for the active one: they follow the layout
-            // the compositor reports first (`keybinds::LayoutWatch`)
-            self.defaults_follow_reported_layout = true;
-        }
-        if self.settings_version < 55 {
-            // the world map's globe is on by default since the sectors came
-            // (a human choice, 2026-12-18): every earlier file wrote the
-            // former "off", which almost nobody chose, so it turns on once,
-            // and turning it off since stays
-            self.maps.world_globe = true;
-        }
-        if self.settings_version < 56 {
-            crate::graphics_presets::upgrade_pbr(&mut self);
-        }
-        if self.settings_version < 57 {
-            // dense meshes are lightened from a distance by default (the
-            // human's request, 2026-12-22): every earlier file wrote the
-            // former "off", which cannot be told from a choice, so it turns
-            // on once, and turning it off since stays
-            self.lod_lighten = true;
-        }
-        if self.settings_version < 58 {
-            // Alt+Shift+C, the second default key of Show / hide HUDs
-            // (human request, 2026-12-24): every earlier file wrote the
-            // former empty slot; the user's own shortcuts stay
-            self.keybinds.add_second_huds_key();
         }
         if self.settings_version < 59 {
             // Heartcore's reds: every earlier file wrote Aurora's violets
@@ -4371,24 +3948,6 @@ impl Settings {
             animesh: self.rigged_click_animesh,
             own: self.rigged_click_own,
             others: self.rigged_click_others,
-        }
-    }
-
-    /// Settings version 36: "Match the display" is new, and a file written
-    /// before it reads the new default (serde), on on a Mac. Only a Mac
-    /// profile still exactly on the former default (Medium, 100 %, no named
-    /// saved profile) takes the new Mac default: the Legacy Viewer's Mac
-    /// MidHigh values and the display's resolution. Every other profile
-    /// keeps its world resolution and its quality: a High or custom profile
-    /// at 100 % may be a choice of sharpness.
-    fn upgrade_display_scale(&mut self, mac: bool) {
-        use crate::graphics_presets::{Preset, mac_mid_high};
-        let former_default =
-            self.render_scale_percent == 100 && self.graphics_saved_active.is_none() && Preset::matching(self) == Some(Preset::Medium);
-        self.render_scale_auto = mac && former_default;
-        if self.render_scale_auto {
-            mac_mid_high::apply(self);
-            log::info!("settings v36: a Mac profile on the former default takes the Mac MidHigh values and matches the display");
         }
     }
 
@@ -5439,88 +4998,6 @@ mod tests {
     }
 
     #[test]
-    fn group_title_choices_migrate_the_former_switch_and_survive_reload() {
-        use crate::world::names::GroupTitles;
-
-        let old: super::Settings = serde_json::from_str("{}").expect("old settings");
-        assert_eq!(old.sanitized().group_titles, GroupTitles::All);
-        for mode in GroupTitles::ALL {
-            for hide in [false, true] {
-                let old: super::Settings = serde_json::from_value(serde_json::json!({
-                    "group_titles": mode,
-                    "hide_own_group_title": hide,
-                }))
-                .expect("former title preferences");
-                let migrated = old.sanitized();
-                let expected = if hide { GroupTitles::AllExceptMine } else { mode };
-                assert_eq!(migrated.group_titles, expected);
-                let saved = serde_json::to_value(&migrated).expect("save title choice");
-                assert!(saved.get("hide_own_group_title").is_none(), "only the combined choice is saved");
-                let reloaded: super::Settings = serde_json::from_value(saved).expect("reload title choice");
-                assert_eq!(reloaded.sanitized().group_titles, expected);
-            }
-        }
-    }
-
-    #[test]
-    fn the_former_payment_switches_keep_what_they_did() {
-        use crate::world::payments::Opens;
-
-        let fresh: super::Settings = serde_json::from_str("{}").expect("fresh settings");
-        let fresh = fresh.sanitized();
-        assert_eq!(
-            (fresh.payment_received_opens, fresh.payment_sent_opens),
-            (Opens::Friends, Opens::Never)
-        );
-        for (received, sent) in [(false, false), (true, false), (false, true), (true, true)] {
-            let old: super::Settings = serde_json::from_value(serde_json::json!({
-                "payment_opens_conversation": received,
-                "payment_sent_opens_conversation": sent,
-            }))
-            .expect("former payment switches");
-            let migrated = old.sanitized();
-            let expected = (
-                if received { Opens::Friends } else { Opens::Never },
-                if sent { Opens::Anyone } else { Opens::Never },
-            );
-            assert_eq!((migrated.payment_received_opens, migrated.payment_sent_opens), expected);
-            let saved = serde_json::to_value(&migrated).expect("save payment choices");
-            assert!(saved.get("payment_opens_conversation").is_none(), "only the choices are saved");
-            assert!(saved.get("payment_sent_opens_conversation").is_none(), "only the choices are saved");
-            let reloaded: super::Settings = serde_json::from_value(saved).expect("reload payment choices");
-            let reloaded = reloaded.sanitized();
-            assert_eq!((reloaded.payment_received_opens, reloaded.payment_sent_opens), expected);
-        }
-    }
-
-    #[test]
-    fn the_former_show_time_switch_goes_to_both_and_is_not_saved_again() {
-        let fresh: super::Settings = serde_json::from_str("{}").expect("fresh settings");
-        let fresh = fresh.sanitized();
-        assert!(
-            fresh.chat_timestamps_nearby && fresh.chat_timestamps_im,
-            "on by default, as in the Legacy Viewer"
-        );
-        for on in [false, true] {
-            let old: super::Settings = serde_json::from_value(serde_json::json!({ "chat_timestamps": on })).expect("former show time");
-            let migrated = old.sanitized();
-            assert_eq!((migrated.chat_timestamps_nearby, migrated.chat_timestamps_im), (on, on));
-            let saved = serde_json::to_value(&migrated).expect("save show time");
-            assert!(saved.get("chat_timestamps").is_none(), "only the two switches are saved");
-            let reloaded: super::Settings = serde_json::from_value(saved).expect("reload show time");
-            assert_eq!((reloaded.chat_timestamps_nearby, reloaded.chat_timestamps_im), (on, on));
-        }
-        // the two switches apart survive a reload
-        let apart: super::Settings = serde_json::from_value(serde_json::json!({
-            "chat_timestamps_nearby": false,
-            "chat_timestamps_im": true,
-        }))
-        .expect("separate switches");
-        let apart = apart.sanitized();
-        assert_eq!((apart.chat_timestamps_nearby, apart.chat_timestamps_im), (false, true));
-    }
-
-    #[test]
     fn scripted_object_double_click_defaults_on_and_round_trips() {
         let missing: Settings = serde_json::from_str("{}").expect("old settings without preference");
         assert!(missing.double_click_scripted);
@@ -5878,309 +5355,26 @@ mod tests {
         }
     }
 
-    /// The chat bar keeps the keyboard by default, earlier files get it once
-    /// (they all wrote the old "off"), a later choice stays.
+    /// The defaults decided against an earlier one; a choice against them is
+    /// kept at each load.
     #[test]
-    fn a_file_on_the_former_deluxe_moves_to_gtao_once() {
-        use crate::graphics_presets::{Preset, deluxe_v18};
-        let mut old = Settings {
-            settings_version: 17,
-            ..Settings::default()
-        };
-        // the Deluxe of then: Legacy occlusion, none of the later effects
-        deluxe_v18().write(&mut old);
-        old.ao_method = 0;
-        let now = old.sanitized();
-        // to the Deluxe of then (GTAO at Ultra), then to High once Deluxe
-        // became Deluxe (RT) (version 46)
-        assert_eq!(Preset::matching(&now), Some(Preset::High));
-        assert_eq!((now.ao_method, now.gtao_quality), (1, 2));
-        // chosen after the change: kept
-        let mut chosen = Settings::default();
-        Preset::Deluxe.apply(&mut chosen);
-        chosen.ao_method = 0;
-        assert_eq!(chosen.sanitized().ao_method, 0);
-    }
-
-    #[test]
-    fn a_file_on_the_deluxe_of_version_18_takes_the_new_effects_once() {
-        use crate::graphics_presets::{Preset, deluxe_v18};
-        let mut old = Settings {
-            settings_version: 18,
-            ..Settings::default()
-        };
-        deluxe_v18().write(&mut old);
-        let now = old.sanitized();
-        // through version 19 to the Deluxe of then, then to High (version
-        // 46): the contact shadows, the experimental bloom off
-        assert!(now.contact_shadows && !now.bloom && !now.screen_indirect_light);
-        assert_eq!(Preset::matching(&now), Some(Preset::High));
-        // turned off after the change: kept off
-        let mut chosen = Settings::default();
-        Preset::Deluxe.apply(&mut chosen);
-        chosen.contact_shadows = false;
-        assert!(!chosen.sanitized().contact_shadows);
-    }
-
-    #[test]
-    fn a_file_on_the_deluxe_of_version_19_turns_the_experimental_effects_off_once() {
-        use crate::graphics_presets::{Preset, deluxe_v19};
-        let mut old = Settings {
-            settings_version: 19,
-            ..Settings::default()
-        };
-        deluxe_v19().write(&mut old);
-        let now = old.sanitized();
-        // to the Deluxe of then (the bloom off), then to High (version 46)
-        assert!(now.contact_shadows && !now.bloom && !now.screen_indirect_light);
-        assert_eq!(Preset::matching(&now), Some(Preset::High));
-        // turned on again after the change: kept on
-        let mut chosen = Settings::default();
-        Preset::Deluxe.apply(&mut chosen);
-        chosen.bloom = true;
-        chosen.screen_indirect_light = true;
-        let kept = chosen.sanitized();
-        assert!(kept.bloom && kept.screen_indirect_light);
-    }
-
-    #[test]
-    fn a_file_on_the_high_of_version_19_moves_to_gtao_medium_once() {
-        use crate::graphics_presets::{Preset, high_v19};
-        let mut old = Settings {
-            settings_version: 19,
-            ..Settings::default()
-        };
-        high_v19().write(&mut old);
-        let now = old.sanitized();
-        // through version 20 to the High of now
-        assert_eq!((now.ao_method, now.gtao_quality), (1, 2));
-        assert!(now.contact_shadows);
-        assert_eq!(Preset::matching(&now), Some(Preset::High));
-        // the Legacy method chosen after the change: kept
-        let mut chosen = Settings::default();
-        Preset::High.apply(&mut chosen);
-        chosen.ao_method = 0;
-        assert_eq!(chosen.sanitized().ao_method, 0);
-    }
-
-    #[test]
-    fn files_on_the_levels_of_version_20_follow_the_levels_of_now_once() {
-        use crate::graphics_presets::{Preset, deluxe_v20, high_v20, medium_v20};
-        for (former, preset) in [
-            (medium_v20(), Preset::Medium),
-            (high_v20(), Preset::High),
-            // (the Deluxe of then, then High since Deluxe became Deluxe (RT))
-            (deluxe_v20(), Preset::High),
-        ] {
-            let mut old = Settings {
-                settings_version: 20,
-                ..Settings::default()
-            };
-            former.write(&mut old);
-            assert_eq!(Preset::matching(&old), None, "{preset:?}");
-            let now = old.sanitized();
-            if cfg!(target_os = "macos") && preset == Preset::Medium {
-                // version 36 then takes a Mac on the former default to the
-                // Mac MidHigh values
-                assert!(crate::graphics_presets::mac_mid_high::matches(&now));
-            } else {
-                assert_eq!(Preset::matching(&now), Some(preset));
-            }
-            // customized on that level: kept
-            let mut custom = Settings {
-                settings_version: 20,
-                ..Settings::default()
-            };
-            former.write(&mut custom);
-            custom.max_particles = 1024;
-            let before = (custom.ssao, custom.gtao_quality, custom.draw_distance);
-            let kept = custom.sanitized();
-            assert_eq!((kept.ssao, kept.gtao_quality, kept.draw_distance), before);
-        }
-    }
-
-    #[test]
-    fn earlier_files_go_back_to_the_shadow_maps_once_and_the_former_deluxe_to_high() {
-        use crate::graphics_presets::{Preset, deluxe_v45, high_v20};
-        let path = scratch_settings_file();
-        // a file written before ray tracing holds none: it reads as off, so
-        // the earlier levels' migrations still find their level
-        let without = |version: u32, level: &dyn Fn(&mut Settings)| {
-            let mut s = Settings {
-                settings_version: version,
-                ..Settings::default()
-            };
-            level(&mut s);
-            let mut file = serde_json::to_value(s).expect("synthetic saved settings");
-            file.as_object_mut().expect("settings object").remove("ray_tracing");
-            let (s, newer) = Settings::read_document(file, &path).expect("readable settings");
-            s.finished(newer)
-        };
-        let now = without(44, &|s| Preset::High.apply(s));
-        assert_eq!(now.ray_tracing, RayTracingSettings::OFF);
-        assert_eq!(Preset::matching(&now), Some(Preset::High));
-        // the former Deluxe moves to High, nothing traced
-        let now = without(44, &|s| deluxe_v45().write(s));
-        assert_eq!(now.ray_tracing, RayTracingSettings::OFF);
-        assert_eq!(Preset::matching(&now), Some(Preset::High));
-        let now = without(20, &|s| high_v20().write(s));
-        assert_eq!(Preset::matching(&now), Some(Preset::High));
-        let now = without(44, &|s| Preset::Low.apply(s));
-        assert_eq!(Preset::matching(&now), Some(Preset::Low));
-        // a file of version 45, which traced the shadows by default: back to
-        // the shadow maps once, its High and its Deluxe both to High
-        for level in [Preset::High.values(), deluxe_v45()] {
-            let mut old = Settings {
-                settings_version: 45,
-                ..Settings::default()
-            };
-            level.write(&mut old);
-            old.ray_tracing = RayTracingSettings::SHADOWS;
-            let now = old.sanitized();
-            assert_eq!(now.ray_tracing, RayTracingSettings::OFF);
-            assert_eq!(Preset::matching(&now), Some(Preset::High));
-        }
-        // chosen after the migration, Deluxe (RT) and ray tracing by hand: kept
-        let mut deluxe = Settings::default();
-        Preset::Deluxe.apply(&mut deluxe);
-        let kept = deluxe.sanitized();
-        assert_eq!(kept.ray_tracing, RayTracingSettings::DELUXE);
-        assert_eq!(Preset::matching(&kept), Some(Preset::Deluxe));
-        let by_hand = Settings {
-            ray_tracing: RayTracingSettings::SHADOWS,
-            ..Settings::default()
-        };
-        assert_eq!(by_hand.sanitized().ray_tracing, RayTracingSettings::SHADOWS);
-        // nothing traced by default, and the warning of Deluxe (RT) not seen
-        let d = Settings::default();
+    fn the_defaults_are_these_and_a_choice_against_them_stays() {
+        let d = Settings::default().sanitized();
+        assert!(d.chat_keep_focus && d.background_fps_cap && d.object_fade && d.lod_lighten && d.maps.world_globe);
+        assert!(!d.arrow_keys_always_move && !d.show_perf && !d.sim_version_alert && !d.audio.music_autoplay);
+        assert!(d.build.limit_select_distance && d.colors.relation_names);
+        assert!(!d.camera.disable_constraints && !d.camera.ignore_sim_constraints);
+        assert_eq!((d.tonemapper, d.complexity_notice_seconds, d.font.as_str()), (1, 0, "Inter"));
+        assert_eq!(d.lookat.aim, crate::world::lookat::Aim::Direction);
+        assert_eq!(d.chat_bar, ChatBar::Always);
         assert_eq!(d.ray_tracing, RayTracingSettings::OFF);
-        assert!(!d.deluxe_rt_warned);
-    }
-
-    #[test]
-    fn the_traced_shadows_softness_moves_from_the_former_default_once() {
-        assert_eq!(
-            (Settings::default().rt_sun_softness, Settings::default().rt_lamp_softness),
-            (RT_SOFTNESS, RT_SOFTNESS)
-        );
-        // a file of version 46 still on the former default, 1: the new one
-        let old = Settings {
-            settings_version: 46,
-            rt_sun_softness: 1.0,
-            rt_lamp_softness: 1.0,
-            ..Settings::default()
-        };
-        let now = old.sanitized();
-        assert_eq!((now.rt_sun_softness, now.rt_lamp_softness), (RT_SOFTNESS, RT_SOFTNESS));
-        // a softness chosen by hand stays, the other follows
-        let mine = Settings {
-            settings_version: 46,
-            rt_sun_softness: 0.5,
-            rt_lamp_softness: 1.0,
-            ..Settings::default()
-        };
-        let now = mine.sanitized();
-        assert_eq!((now.rt_sun_softness, now.rt_lamp_softness), (0.5, RT_SOFTNESS));
-        // once migrated, 1 chosen again stays
-        let again = Settings {
-            rt_sun_softness: 1.0,
-            rt_lamp_softness: 1.0,
-            ..Settings::default()
-        };
-        let now = again.sanitized();
-        assert_eq!((now.rt_sun_softness, now.rt_lamp_softness), (1.0, 1.0));
-    }
-
-    #[test]
-    fn chat_bar_keeps_focus_by_default_and_once_for_earlier_files() {
-        assert!(Settings::default().sanitized().chat_keep_focus);
-        let old = Settings {
-            settings_version: 16,
-            chat_keep_focus: false,
-            ..Settings::default()
-        };
-        assert!(old.sanitized().chat_keep_focus);
-        let chosen = Settings {
-            chat_keep_focus: false,
-            ..Settings::default()
-        };
-        assert!(!chosen.sanitized().chat_keep_focus);
-    }
-
-    /// Aurora's water and the colored sky ambient are turned off once on
-    /// every earlier file; chosen again afterwards, they stay.
-    #[test]
-    fn experimental_rendering_is_turned_off_once() {
-        for version in [9, 47] {
-            let file = serde_json::json!({
-                "settings_version": version,
-                "water_effects": { "enabled": true, "bubbles": false },
-                "colored_sky_ambient": true,
-            });
-            let migrated = serde_json::from_value::<Settings>(file).expect("load settings").sanitized();
-            assert!(!migrated.water_effects.enabled, "version {version}");
-            assert!(!migrated.water_effects.bubbles, "the water's own choices stay");
-            assert!(!migrated.colored_sky_ambient, "version {version}");
-            assert_eq!(migrated.settings_version, SETTINGS_VERSION);
-        }
-        let mut chosen = Settings {
-            colored_sky_ambient: true,
-            ..Settings::default()
-        };
-        chosen.water_effects.enabled = true;
-        let json = serde_json::to_string(&chosen).expect("save settings");
-        let reloaded = serde_json::from_str::<Settings>(&json).expect("reload settings").sanitized();
-        assert!(reloaded.water_effects.enabled, "a choice made after the update stays");
-        assert!(reloaded.colored_sky_ambient, "a choice made after the update stays");
-    }
-
-    #[test]
-    fn recent_sort_migration_changes_only_the_former_default_and_only_once() {
-        use crate::ui::inventory::view::Sort;
-        let former = Sort {
-            by_date: true,
-            folders_by_name: false,
-            system_first: true,
-            ..Default::default()
-        };
-        for version in [39, 40] {
-            for by_date in [false, true] {
-                for folders_by_name in [false, true] {
-                    for system_first in [false, true] {
-                        let chosen = Sort {
-                            by_date,
-                            folders_by_name,
-                            system_first,
-                            ..Default::default()
-                        };
-                        let mut saved = Settings {
-                            settings_version: version,
-                            ..Default::default()
-                        };
-                        saved.inventory.recent_sort = chosen;
-                        saved.inventory.sort = chosen;
-                        saved.inventory.received_sort = chosen;
-                        let json = serde_json::to_string(&saved).expect("save settings");
-                        let loaded = serde_json::from_str::<Settings>(&json).expect("load settings").sanitized();
-                        let expected = if version < 40 && chosen == former {
-                            Sort {
-                                system_first: false,
-                                ..chosen
-                            }
-                        } else {
-                            chosen
-                        };
-                        assert_eq!(loaded.inventory.recent_sort, expected, "version {version}, {chosen:?}");
-                        assert_eq!(loaded.inventory.sort, chosen, "main sort stays untouched");
-                        assert_eq!(loaded.inventory.received_sort, chosen, "Received sort stays untouched");
-                        assert_eq!(loaded.settings_version, SETTINGS_VERSION);
-                        let json = serde_json::to_string(&loaded).expect("save migrated settings");
-                        let reloaded = serde_json::from_str::<Settings>(&json).expect("reload settings").sanitized();
-                        assert_eq!(reloaded.inventory.recent_sort, expected, "migration is not repeated");
-                    }
-                }
-            }
-        }
+        let mut chosen = Settings::default();
+        (chosen.chat_keep_focus, chosen.background_fps_cap, chosen.object_fade) = (false, false, false);
+        (chosen.show_perf, chosen.sim_version_alert, chosen.audio.music_autoplay) = (true, true, true);
+        chosen.camera.disable_constraints = true;
+        let kept = chosen.sanitized().sanitized();
+        assert!(!kept.chat_keep_focus && !kept.background_fps_cap && !kept.object_fade);
+        assert!(kept.show_perf && kept.sim_version_alert && kept.audio.music_autoplay && kept.camera.disable_constraints);
     }
 
     #[test]
@@ -6196,119 +5390,13 @@ mod tests {
         assert_eq!(loaded.inventory.received_sort, Settings::default().inventory.received_sort);
     }
 
-    /// The objects' fade is on by default since version 50: an earlier file
-    /// takes it once, one saved since keeps its choice.
+    /// The windows and the bars have a scale each, and neither leaves the
+    /// Preferences' range.
     #[test]
-    fn the_object_fade_comes_on_once() {
-        let read = |file: serde_json::Value| serde_json::from_value::<Settings>(file).expect("read settings").sanitized();
-        assert!(Settings::default().sanitized().object_fade);
-        for version in [0, 48, 49] {
-            let former = read(serde_json::json!({ "settings_version": version, "object_fade": false }));
-            assert!(former.object_fade, "version {version}");
-        }
-        let chosen = read(serde_json::json!({ "settings_version": SETTINGS_VERSION, "object_fade": false }));
-        assert!(!chosen.object_fade);
-    }
-
-    /// The world map's globe is on by default since version 55: an earlier
-    /// file, which wrote the former "off", turns it on once; one saved since
-    /// keeps its choice.
-    #[test]
-    fn the_world_map_globe_turns_on_once() {
-        let read = |file: serde_json::Value| serde_json::from_value::<Settings>(file).expect("read settings").sanitized();
-        assert!(Settings::default().sanitized().maps.world_globe);
-        for version in [0, 53, 54] {
-            let former = read(serde_json::json!({ "settings_version": version, "maps": { "world_globe": false } }));
-            assert!(former.maps.world_globe, "version {version}");
-        }
-        let chosen = read(serde_json::json!({ "settings_version": SETTINGS_VERSION, "maps": { "world_globe": false } }));
-        assert!(!chosen.maps.world_globe);
-    }
-
-    /// Dense meshes are lightened from a distance by default since version
-    /// 57: an earlier file, which wrote the former "off", turns it on once;
-    /// one saved since keeps its choice. The repair of poor levels, in the
-    /// same group of Preferences, stays off and as it was chosen.
-    #[test]
-    fn dense_meshes_are_lightened_by_default_once() {
-        let read = |file: serde_json::Value| serde_json::from_value::<Settings>(file).expect("read settings").sanitized();
-        let default = Settings::default().sanitized();
-        assert!(default.lod_lighten && !default.lod_repair);
-        for (version, repair) in [(0, false), (55, true), (56, false)] {
-            let former = read(serde_json::json!({ "settings_version": version, "lod_lighten": false, "lod_repair": repair }));
-            assert!(former.lod_lighten, "version {version}");
-            assert_eq!(former.lod_repair, repair, "version {version}");
-        }
-        let chosen = read(serde_json::json!({ "settings_version": SETTINGS_VERSION, "lod_lighten": false }));
-        assert!(!chosen.lod_lighten);
-    }
-
-    /// Show / hide HUDs has a second default key since version 58: an
-    /// earlier file gets it once, and clearing it since stays.
-    #[test]
-    fn the_second_huds_key_comes_once() {
-        use crate::keybinds::Action::ShowHuds;
-        let default = Settings::default();
-        let keys = default.keybinds.get(ShowHuds);
-        assert!(keys.iter().all(Option::is_some));
-        for (version, expected) in [(56, keys.clone()), (57, keys.clone()), (SETTINGS_VERSION, [keys[0].clone(), None])] {
-            let mut file = Settings {
-                settings_version: version,
-                ..Settings::default()
-            };
-            file.keybinds.set(ShowHuds, 1, None);
-            assert_eq!(file.sanitized().keybinds.get(ShowHuds), expected, "version {version}");
-        }
-    }
-
-    /// The bandwidth is the Second Life viewer's 3,000 by default since
-    /// version 53 (#3249): an earlier file still on the former 4,000 takes
-    /// it once; another value stays, as does 4,000 picked again since.
-    #[test]
-    fn the_former_default_bandwidth_goes_back_to_3000_once() {
-        let read = |file: serde_json::Value| serde_json::from_value::<Settings>(file).expect("read settings").sanitized();
-        assert_eq!(Settings::default().sanitized().bandwidth_kbps, 3000);
-        for version in [0, 51, 52] {
-            let former = read(serde_json::json!({ "settings_version": version, "bandwidth_kbps": 4000 }));
-            assert_eq!(former.bandwidth_kbps, 3000, "version {version}");
-            let own = read(serde_json::json!({ "settings_version": version, "bandwidth_kbps": 1500 }));
-            assert_eq!(own.bandwidth_kbps, 1500, "version {version}");
-        }
-        let again = read(serde_json::json!({ "settings_version": SETTINGS_VERSION, "bandwidth_kbps": 4000 }));
-        assert_eq!(again.bandwidth_kbps, 4000);
-    }
-
-    /// Friends are gold on the maps since version 52: an earlier file that
-    /// kept the former indigo takes the new default once; a colour chosen in
-    /// the preferences stays, as does the indigo picked again since.
-    #[test]
-    fn the_friends_map_colour_turns_gold_once() {
-        let read = |file: serde_json::Value| serde_json::from_value::<Settings>(file).expect("read settings").sanitized();
-        let (indigo, gold, chosen) = (hex(0x818CF8), hex(0xFBBF24), hex(0x00C7C7));
-        assert_eq!(Settings::default().sanitized().colors.map_friend, gold);
-        for version in [0, 50, 51] {
-            let former = read(serde_json::json!({ "settings_version": version, "colors": { "map_friend": indigo } }));
-            assert_eq!(former.colors.map_friend, gold, "version {version}");
-            let own = read(serde_json::json!({ "settings_version": version, "colors": { "map_friend": chosen } }));
-            assert_eq!(own.colors.map_friend, chosen, "version {version}");
-        }
-        let again = read(serde_json::json!({ "settings_version": SETTINGS_VERSION, "colors": { "map_friend": indigo } }));
-        assert_eq!(again.colors.map_friend, indigo);
-    }
-
-    /// The one interface scale became two (version 49): the bars start at
-    /// the scale the file had, so nothing moves; a bar scale saved since is
-    /// kept, and neither leaves the Preferences' range.
-    #[test]
-    fn bar_scale_starts_at_the_former_interface_scale() {
+    fn the_two_interface_scales_stay_in_range() {
         let read = |file: serde_json::Value| serde_json::from_value::<Settings>(file).expect("read settings").sanitized();
         let fresh = Settings::default().sanitized();
         assert_eq!((fresh.ui_scale, fresh.bar_scale), (1.0, 1.0));
-        for version in [0, 40, 48] {
-            let former = read(serde_json::json!({ "settings_version": version, "ui_scale": 1.4 }));
-            assert_eq!((former.ui_scale, former.bar_scale), (1.4, 1.4), "version {version}");
-            assert_eq!(former.settings_version, SETTINGS_VERSION);
-        }
         let chosen = read(serde_json::json!({ "settings_version": SETTINGS_VERSION, "ui_scale": 1.4, "bar_scale": 0.9 }));
         assert_eq!((chosen.ui_scale, chosen.bar_scale), (1.4, 0.9));
         let wild = read(serde_json::json!({ "settings_version": SETTINGS_VERSION, "ui_scale": 9.0, "bar_scale": 0.1 }));
@@ -6322,162 +5410,9 @@ mod tests {
         assert_eq!((lost.ui_scale, lost.bar_scale), (1.0, 1.0));
     }
 
-    /// "Hide the chat bar when not in use" became the "Chat bar" choice
-    /// (#2696): on is "Shown when typing", anything else "Always shown",
-    /// once for earlier files; a choice made since stays.
-    #[test]
-    fn chat_bar_is_always_shown_by_default_and_once_for_earlier_files() {
-        assert_eq!(Settings::default().sanitized().chat_bar, ChatBar::Always);
-        let read = |file: serde_json::Value| serde_json::from_value::<Settings>(file).expect("read settings").sanitized();
-        for version in [0, 16, 33, 34, 35, 36, 37, 38, 39, 40] {
-            let on = read(serde_json::json!({ "settings_version": version, "autohide_chat_bar": true }));
-            assert_eq!(on.chat_bar, ChatBar::WhenTyping, "version {version}");
-            assert_eq!(on.settings_version, SETTINGS_VERSION);
-            let off = read(serde_json::json!({ "settings_version": version, "autohide_chat_bar": false }));
-            assert_eq!(off.chat_bar, ChatBar::Always, "version {version}");
-            let absent = read(serde_json::json!({ "settings_version": version }));
-            assert_eq!(absent.chat_bar, ChatBar::Always, "version {version}");
-        }
-        // Version 40 from the three-mode viewer already stored each choice.
-        for mode in [ChatBar::Always, ChatBar::WhenTyping, ChatBar::ConversationsOnly] {
-            let file = serde_json::json!({ "settings_version": 40, "chat_bar": mode });
-            let migrated = read(file);
-            assert_eq!(migrated.chat_bar, mode);
-            assert_eq!(migrated.settings_version, SETTINGS_VERSION);
-            assert_eq!(read(serde_json::to_value(migrated).expect("save settings")).chat_bar, mode);
-        }
-        // saved: the choice, without the former switch
-        let saved =
-            serde_json::to_value(read(serde_json::json!({ "settings_version": 33, "autohide_chat_bar": true }))).expect("serialize");
-        assert_eq!(saved["chat_bar"], serde_json::json!("WhenTyping"));
-        assert!(saved.get("autohide_chat_bar").is_none());
-        // chosen since: kept, even with the switch an older build wrote back
-        for autohide in [None, Some(false), Some(true)] {
-            let mut file = serde_json::json!({ "settings_version": SETTINGS_VERSION, "chat_bar": "ConversationsOnly" });
-            if let Some(on) = autohide {
-                file["autohide_chat_bar"] = serde_json::json!(on);
-            }
-            assert_eq!(read(file).chat_bar, ChatBar::ConversationsOnly, "{autohide:?}");
-        }
-        let again = Settings {
-            chat_bar: ChatBar::Always,
-            ..Settings::default()
-        };
-        assert_eq!(again.sanitized().chat_bar, ChatBar::Always);
-    }
-
-    /// ArrowKeysAlwaysMove is off in the Legacy Viewer: the arrows move the
-    /// chat bar's cursor. Earlier files all held Aurora's former "on".
-    #[test]
-    fn arrow_keys_edit_the_chat_bar_by_default_and_once_for_earlier_files() {
-        assert!(!Settings::default().sanitized().arrow_keys_always_move);
-        let old = Settings {
-            settings_version: 21,
-            arrow_keys_always_move: true,
-            ..Settings::default()
-        };
-        assert!(!old.sanitized().arrow_keys_always_move);
-        let chosen = Settings {
-            arrow_keys_always_move: true,
-            ..Settings::default()
-        };
-        assert!(chosen.sanitized().arrow_keys_always_move);
-    }
-
-    /// ACES and a mix of 0.7 are the defaults, like RenderTonemapType and
-    /// RenderTonemapMix; earlier files all held Khronos PBR Neutral, a later
-    /// choice of it stays.
-    #[test]
-    fn aces_is_the_default_tone_mapper_and_once_for_earlier_files() {
-        let s = Settings::default().sanitized();
-        assert_eq!((s.tonemapper, s.tonemap_mix), (1, 0.7));
-        let old = Settings {
-            settings_version: 24,
-            tonemapper: 0,
-            ..Settings::default()
-        };
-        assert_eq!(old.sanitized().tonemapper, 1);
-        let chosen = Settings {
-            tonemapper: 0,
-            tonemap_mix: f32::NAN,
-            ..Settings::default()
-        };
-        let chosen = chosen.sanitized();
-        assert_eq!((chosen.tonemapper, chosen.tonemap_mix), (0, 0.7));
-    }
-
-    /// Performance does not open with the session: off by default, off
-    /// once for earlier files (they held the window's state at exit), on
-    /// when Preferences ask for it.
-    #[test]
-    fn performance_waits_for_the_frame_rate_click() {
-        assert!(!Settings::default().sanitized().show_perf);
-        let old = Settings {
-            settings_version: 25,
-            show_perf: true,
-            ..Settings::default()
-        };
-        assert!(!old.sanitized().show_perf);
-        let chosen = Settings {
-            show_perf: true,
-            ..Settings::default()
-        };
-        assert!(chosen.sanitized().show_perf);
-    }
-
-    /// Pictures on hover used to show only inside the text tooltips (#3008).
-    #[test]
-    fn inventory_hover_pictures_keep_what_earlier_files_showed() {
-        let fresh = Settings::default().sanitized().inventory;
-        assert!(!fresh.show_hover_tooltips && !fresh.thumbnail_tooltips, "both off by default");
-        // (tooltips, pictures) in an earlier file → pictures afterwards: the
-        // pictures only showed inside the tooltips
-        for (tips, pictures, kept) in [(false, true, false), (true, true, true), (true, false, false)] {
-            let mut old = Settings {
-                settings_version: 34,
-                ..Settings::default()
-            };
-            old.inventory.show_hover_tooltips = tips;
-            old.inventory.thumbnail_tooltips = pictures;
-            let migrated = old.sanitized();
-            assert_eq!(migrated.inventory.show_hover_tooltips, tips);
-            assert_eq!(migrated.inventory.thumbnail_tooltips, kept, "tips {tips}, pictures {pictures}");
-        }
-        // a later choice of pictures alone stays
-        let mut chosen = Settings::default();
-        chosen.inventory.thumbnail_tooltips = true;
-        let chosen = chosen.sanitized();
-        assert!(chosen.inventory.thumbnail_tooltips);
-        assert!(chosen.sanitized().inventory.thumbnail_tooltips, "migrated only once");
-    }
-
-    /// The head turns toward the cursor's side by default; earlier files all
-    /// held the former default, the point under the cursor, and move once;
-    /// a later choice of the point stays.
-    #[test]
-    fn gaze_follows_the_cursor_side_by_default_and_once_for_earlier_files() {
-        use crate::world::lookat::Aim;
-        assert_eq!(Settings::default().sanitized().lookat.aim, Aim::Direction);
-        let mut old = Settings {
-            settings_version: 31,
-            ..Settings::default()
-        };
-        old.lookat.aim = Aim::Point;
-        assert_eq!(old.sanitized().lookat.aim, Aim::Direction);
-        let mut chosen = Settings::default();
-        chosen.lookat.aim = Aim::Point;
-        let chosen = chosen.sanitized();
-        assert_eq!(chosen.lookat.aim, Aim::Point);
-        assert_eq!(chosen.sanitized().lookat.aim, Aim::Point, "migrated only once");
-    }
-
     #[test]
     fn contacts_tab_is_shown_by_default_and_survives_reload() {
         assert!(Settings::default().show_contacts_tab);
-        // the earlier files all wrote "hidden": shown once, then kept
-        let old: Settings =
-            serde_json::from_str(r#"{"settings_version": 14, "show_contacts_tab": false}"#).expect("synthetic old settings");
-        assert!(old.sanitized().show_contacts_tab);
         for show_contacts_tab in [false, true] {
             let original = Settings {
                 show_contacts_tab,
@@ -6538,80 +5473,7 @@ mod tests {
     }
 
     #[test]
-    fn legacy_hud_key_migrates_to_ctrl_or_keeps_the_custom_choice() {
-        let old: Settings = serde_json::from_str("{}").expect("old synthetic settings");
-        assert_eq!(
-            old.sanitized().keybinds.get(Action::HudDrag),
-            Settings::default().keybinds.get(Action::HudDrag)
-        );
-        for key in [
-            crate::keybinds::HoldKey::Alt,
-            crate::keybinds::HoldKey::Ctrl,
-            crate::keybinds::HoldKey::Shift,
-            crate::keybinds::HoldKey::Key("KeyB".into()),
-        ] {
-            for table_present in [false, true] {
-                let mut json = serde_json::json!({ "hud_drag_key": key });
-                if table_present {
-                    json["keybinds"] = serde_json::to_value(legacy_keybindings()).expect("old shortcut table");
-                }
-                let loaded: Settings = serde_json::from_value(json).expect("synthetic old settings");
-                let loaded = loaded.sanitized();
-                let migrated = if key == crate::keybinds::HoldKey::Alt {
-                    crate::keybinds::HoldKey::Ctrl
-                } else {
-                    key.clone()
-                };
-                assert_eq!(loaded.keybinds.get(Action::HudDrag), [Some(migrated.into_binding()), None]);
-                let json = serde_json::to_value(&loaded).expect("migrated settings");
-                assert!(json.get("hud_drag_key").is_none());
-                let reloaded: Settings = serde_json::from_value(json).expect("reload migrated settings");
-                assert_eq!(reloaded.sanitized().keybinds, loaded.keybinds);
-            }
-        }
-    }
-
-    #[test]
-    fn old_default_hud_binding_changes_once_and_custom_slots_are_preserved() {
-        use crate::keybinds::HoldKey;
-        let alt = Some(HoldKey::Alt.into_binding());
-        let ctrl = Some(HoldKey::Ctrl.into_binding());
-        let key = Some(HoldKey::Key("KeyB".into()).into_binding());
-        for slots in [
-            [alt.clone(), None],
-            [None, None],
-            [key.clone(), ctrl.clone()],
-            [alt.clone(), key.clone()],
-            [ctrl.clone(), alt.clone()],
-        ] {
-            let expected = if slots == [alt.clone(), None] {
-                [ctrl.clone(), None]
-            } else {
-                slots.clone()
-            };
-            for version in [9, SETTINGS_VERSION] {
-                let mut settings = Settings {
-                    settings_version: version,
-                    ..Settings::default()
-                };
-                for (slot, binding) in slots.iter().enumerate() {
-                    settings.keybinds.set(Action::HudDrag, slot, binding.clone());
-                }
-                let json = serde_json::to_vec(&settings).expect("synthetic saved settings");
-                let loaded: Settings = serde_json::from_slice(&json).expect("read synthetic settings");
-                let loaded = loaded.sanitized();
-                assert_eq!(
-                    loaded.keybinds.get(Action::HudDrag),
-                    if version < 10 { expected.clone() } else { slots.clone() }
-                );
-                assert_eq!(loaded.settings_version, SETTINGS_VERSION);
-                assert_eq!(loaded.clone().sanitized().keybinds, loaded.keybinds);
-            }
-        }
-    }
-
-    #[test]
-    fn hud_primary_secondary_and_cleared_slots_survive_stale_legacy_settings() {
+    fn hud_primary_secondary_and_cleared_slots_survive_a_reload() {
         use crate::keybinds::{Binding, Mods};
         for slots in [
             [
@@ -6624,9 +5486,8 @@ mod tests {
             for (slot, binding) in slots.iter().enumerate() {
                 settings.keybinds.set(Action::HudDrag, slot, binding.clone());
             }
-            let mut json = serde_json::to_value(&settings).expect("new settings");
-            json["hud_drag_key"] = serde_json::json!("Alt");
-            let loaded: Settings = serde_json::from_value(json).expect("settings with a stale key");
+            let json = serde_json::to_value(&settings).expect("new settings");
+            let loaded: Settings = serde_json::from_value(json).expect("saved settings");
             assert_eq!(loaded.sanitized().keybinds.get(Action::HudDrag), slots);
         }
     }
@@ -6727,41 +5588,10 @@ mod tests {
         assert_eq!(saved.sanitized().keybinds, existing.keybinds);
     }
 
-    /// A file older than version 53 had its letters placed for the first
-    /// layout of a Wayland keymap: they follow the first reported layout,
-    /// once (`KeyBindings::follow_layout_change`); a newer file waits for none.
+    /// A new profile's letters follow the first layout reported, once
+    /// (`KeyBindings::follow_layout_change`).
     #[test]
-    fn older_files_follow_the_reported_keyboard_layout_once() {
-        for (version, follows) in [
-            (12, true),
-            (31, true),
-            (33, true),
-            (37, true),
-            (38, true),
-            (39, true),
-            (40, true),
-            (41, true),
-            (42, true),
-            (43, true),
-            (44, true),
-            (45, true),
-            (46, true),
-            (47, true),
-            (48, true),
-            (49, true),
-            (50, true),
-            (51, true),
-            (52, true),
-            (SETTINGS_VERSION, false),
-        ] {
-            let file = Settings {
-                settings_version: version,
-                ..Settings::default()
-            };
-            let loaded = file.sanitized();
-            assert_eq!(loaded.defaults_follow_reported_layout, follows, "version {version}");
-            assert_eq!(loaded.settings_version, SETTINGS_VERSION);
-        }
+    fn a_new_profile_follows_the_reported_keyboard_layout_once() {
         let path = scratch_settings_file();
         let fresh = Settings::load_from(&path);
         assert!(fresh.defaults_follow_reported_layout);
@@ -6780,47 +5610,11 @@ mod tests {
         );
     }
 
-    /// The move of the letter shortcuts to the layout's letters runs once
-    /// (`KeyBindings::follow_layout_letters`, tested per layout there): a
-    /// key chosen afterwards, even the former QWERTY place, is kept.
+    /// The Legacy style, removed since, reads as Aurora's; a style chosen
+    /// stays.
     #[test]
-    fn letter_shortcuts_follow_the_layout_once_and_keep_choices() {
-        let plain = |code| {
-            Some(crate::keybinds::Binding {
-                input: Input::key(code),
-                ctrl: false,
-                shift: false,
-                alt: false,
-            })
-        };
-        for version in [11, SETTINGS_VERSION] {
-            let mut file = Settings {
-                settings_version: version,
-                ..Settings::default()
-            };
-            file.keybinds.set(Action::Mouselook, 0, plain(KeyCode::KeyK));
-            file.keybinds.set(Action::Mouselook, 1, None);
-            let loaded = file.sanitized();
-            assert_eq!(loaded.keybinds.get(Action::Mouselook), [plain(KeyCode::KeyK), None]);
-            assert_eq!(loaded.settings_version, SETTINGS_VERSION);
-        }
-        let mut chosen = Settings::default();
-        chosen.keybinds.set(Action::Mouselook, 0, plain(KeyCode::KeyM));
-        assert_eq!(chosen.sanitized().keybinds.get(Action::Mouselook)[0], plain(KeyCode::KeyM));
-    }
-
-    /// The bubbles every earlier file wrote (they were the default) become
-    /// Aurora's workspace once; from now on the bubbles chosen again are
-    /// kept. The Legacy style, removed since, reads as Aurora's.
-    #[test]
-    fn saved_bubbles_move_to_the_aurora_workspace_once() {
+    fn a_removed_chat_style_reads_as_auroras() {
         assert_eq!(Settings::default().chat_style, ChatStyle::Aurora);
-        let old = Settings {
-            settings_version: 12,
-            chat_style: ChatStyle::Bubbles,
-            ..Settings::default()
-        };
-        assert_eq!(old.sanitized().chat_style, ChatStyle::Aurora);
         let removed: ChatStyle = serde_json::from_str("\"Legacy\"").expect("a removed style");
         assert_eq!(removed, ChatStyle::Aurora);
         for style in [ChatStyle::Bubbles, ChatStyle::Compact] {
@@ -6830,135 +5624,6 @@ mod tests {
             };
             assert_eq!(chosen.sanitized().chat_style, style);
         }
-    }
-
-    /// The camera's limits are on by default, as in the Legacy Viewer, and
-    /// go back on once in every earlier file (version 14 had turned them
-    /// off everywhere), with the login notice when something changed;
-    /// turned off again afterwards, they stay off and nothing is said.
-    #[test]
-    fn camera_limits_are_on_by_default_and_once_for_earlier_files() {
-        let fresh = Settings::default().sanitized();
-        assert!(!fresh.camera.disable_constraints && !fresh.camera.ignore_sim_constraints);
-        assert!(!fresh.camera_limits_restored, "a new profile has nothing to be told");
-        for version in [13, 14, 31, 32] {
-            let mut old = Settings {
-                settings_version: version,
-                ..Settings::default()
-            };
-            old.camera.disable_constraints = true;
-            old.camera.ignore_sim_constraints = true;
-            let s = old.sanitized();
-            assert!(
-                !s.camera.disable_constraints && !s.camera.ignore_sim_constraints,
-                "version {version}"
-            );
-            assert!(s.camera_limits_restored, "version {version}");
-            assert_eq!(s.settings_version, SETTINGS_VERSION);
-        }
-        // only one of the two was still off: both on, and the notice
-        let mut one = Settings {
-            settings_version: 32,
-            ..Settings::default()
-        };
-        one.camera.ignore_sim_constraints = true;
-        let s = one.sanitized();
-        assert!(!s.camera.ignore_sim_constraints && s.camera_limits_restored);
-        // a file of version 32 already on the limits: no notice
-        let kept = Settings {
-            settings_version: 32,
-            ..Settings::default()
-        };
-        assert!(!kept.sanitized().camera_limits_restored);
-        // turned off again after the migration: kept, no notice
-        let mut chosen = Settings::default();
-        chosen.camera.disable_constraints = true;
-        chosen.camera.ignore_sim_constraints = true;
-        let s = chosen.sanitized();
-        assert!(s.camera.disable_constraints && s.camera.ignore_sim_constraints);
-        assert!(!s.camera_limits_restored);
-    }
-
-    /// Inter reaches the earlier files once (they all wrote Noto Sans, and
-    /// those before version 3 Inter); chosen again afterwards, Noto Sans
-    /// stays, and so does any other font.
-    #[test]
-    fn inter_is_the_default_font_and_once_for_earlier_files() {
-        assert_eq!(Settings::default().sanitized().font, "Inter");
-        for (version, font, now) in [
-            (15, "Noto Sans", "Inter"),
-            (2, "Inter", "Inter"),
-            (15, "Roboto", "Roboto"),
-            (
-                15,
-                "system:C:\\Windows\\Fonts\\segoeui.ttf",
-                "system:C:\\Windows\\Fonts\\segoeui.ttf",
-            ),
-            (16, "Noto Sans", "Noto Sans"),
-        ] {
-            let old = Settings {
-                settings_version: version,
-                font: font.into(),
-                ..Settings::default()
-            };
-            assert_eq!(old.sanitized().font, now, "version {version}, {font}");
-        }
-    }
-
-    /// A file written before both defaults changed (version 14) gets both:
-    /// the Contacts tab of version 15 and the Inter font of version 16.
-    #[test]
-    fn a_version_14_file_gets_the_contacts_tab_and_inter() {
-        let old = Settings {
-            settings_version: 14,
-            font: "Noto Sans".into(),
-            show_contacts_tab: false,
-            ..Settings::default()
-        };
-        let now = old.sanitized();
-        assert!(now.show_contacts_tab);
-        assert_eq!(now.font, "Inter");
-        assert_eq!(now.settings_version, SETTINGS_VERSION);
-    }
-
-    #[test]
-    fn parcel_music_waits_for_the_radio_toggle() {
-        assert!(!Settings::default().sanitized().audio.music_autoplay);
-        let mut old = Settings {
-            settings_version: 6,
-            ..Settings::default()
-        };
-        old.audio.music_autoplay = true;
-        assert!(!old.sanitized().audio.music_autoplay);
-        // switched back on after the migration: kept
-        let mut on = Settings::default();
-        on.audio.music_autoplay = true;
-        assert!(on.sanitized().audio.music_autoplay);
-    }
-
-    #[test]
-    fn names_by_relation_are_colored_by_default_and_for_earlier_files() {
-        assert!(Settings::default().sanitized().colors.relation_names);
-        // a file from before the switch has no such field
-        let mut file = serde_json::to_value(Settings {
-            settings_version: 10,
-            ..Settings::default()
-        })
-        .expect("synthetic saved settings");
-        file["colors"].as_object_mut().expect("colors").remove("relation_names");
-        let old: Settings = serde_json::from_value(file).expect("read synthetic settings");
-        assert!(old.sanitized().colors.relation_names);
-        // a file that wrote the former default, off
-        let mut off = Settings {
-            settings_version: 26,
-            ..Settings::default()
-        };
-        off.colors.relation_names = false;
-        assert!(off.sanitized().colors.relation_names);
-        // switched off after the migration: kept
-        let mut off = Settings::default();
-        off.colors.relation_names = false;
-        assert!(!off.sanitized().colors.relation_names);
     }
 
     #[test]
@@ -6991,199 +5656,6 @@ mod tests {
         assert!(audio.enabled[VOICE_CHANNEL], "the mixer channel keeps playing");
         *audio.channel_box(1) = false;
         assert!(!audio.enabled[1] && !audio.channel_on(1));
-    }
-
-    #[test]
-    fn the_simulator_version_notice_is_off_by_default_and_for_earlier_files() {
-        assert!(!Settings::default().sanitized().sim_version_alert);
-        // a file that wrote the former default, on
-        let old = Settings {
-            settings_version: 28,
-            sim_version_alert: true,
-            ..Settings::default()
-        };
-        assert!(!old.sanitized().sim_version_alert);
-        // switched on after the migration: kept
-        let on = Settings {
-            sim_version_alert: true,
-            ..Settings::default()
-        };
-        assert!(on.sanitized().sim_version_alert);
-    }
-
-    #[test]
-    fn the_complexity_notices_are_off_by_default_and_for_earlier_files() {
-        assert_eq!(Settings::default().sanitized().complexity_notice_seconds, 0);
-        // a 0.9.7 file on the former default, 10 s
-        let old = Settings {
-            settings_version: 36,
-            complexity_notice_seconds: 10,
-            ..Settings::default()
-        };
-        assert_eq!(old.sanitized().complexity_notice_seconds, 0);
-        // another length chosen: kept
-        let chosen = Settings {
-            settings_version: 36,
-            complexity_notice_seconds: 20,
-            ..Settings::default()
-        };
-        assert_eq!(chosen.sanitized().complexity_notice_seconds, 20);
-        // 10 s chosen after the migration: kept
-        let on = Settings {
-            complexity_notice_seconds: 10,
-            ..Settings::default()
-        };
-        assert_eq!(on.sanitized().complexity_notice_seconds, 10);
-    }
-
-    #[test]
-    fn an_earlier_file_on_potato_takes_its_eight_nearby_lights() {
-        use crate::graphics_presets::Preset;
-        let all = crate::scene::lights::MAX_LIGHTS as u32;
-        // a 0.9.8 file exactly on Potato, which then drew every light
-        let mut old = Settings {
-            settings_version: 37,
-            ..Settings::default()
-        };
-        Preset::Potato.apply(&mut old);
-        old.local_light_count = all;
-        old.pbr_enabled = true; // before version 56
-        let read = old.sanitized();
-        assert_eq!(read.local_light_count, 8);
-        assert_eq!(Preset::matching(&read), Some(Preset::Potato));
-        // the same on High keeps them all, and a count chosen after the
-        // migration stays
-        let mut high = Settings {
-            settings_version: 37,
-            ..Settings::default()
-        };
-        Preset::High.apply(&mut high);
-        assert_eq!(high.sanitized().local_light_count, all);
-        let mut chosen = Settings::default();
-        Preset::Potato.apply(&mut chosen);
-        chosen.local_light_count = all;
-        assert_eq!(chosen.sanitized().local_light_count, all);
-        // more than the renderer holds: its 64
-        let odd = Settings {
-            local_light_count: 500,
-            ..Settings::default()
-        };
-        assert_eq!(odd.sanitized().local_light_count, all);
-    }
-
-    #[test]
-    fn an_earlier_file_takes_the_exact_order_unless_on_potato_or_low() {
-        use crate::graphics_presets::Preset;
-        assert_eq!(Settings::default().blend_order, 4);
-        for (level, order) in [
-            (Preset::Potato, 0),
-            (Preset::Low, 0),
-            (Preset::Medium, 4),
-            (Preset::High, 4),
-            (Preset::Deluxe, 4),
-        ] {
-            // a file of before the setting, exactly on the level: it
-            // holds no order, and reads the default
-            let mut old = Settings {
-                settings_version: 38,
-                ..Settings::default()
-            };
-            level.apply(&mut old);
-            old.blend_order = Settings::default().blend_order;
-            let read = old.sanitized();
-            assert_eq!(read.blend_order, order, "{level:?}");
-            // (Deluxe (RT)'s values in a file of then: its ray tracing goes
-            // off once with version 46, which leaves High's with the
-            // projectors' shadows, a custom profile)
-            let shown = if level == Preset::Deluxe { None } else { Some(level) };
-            assert_eq!(Preset::matching(&read), shown, "{level:?}");
-            // and the level itself, chosen now
-            let mut new = Settings::default();
-            level.apply(&mut new);
-            assert_eq!(new.blend_order, order, "{level:?}");
-        }
-        // a profile of its own takes the default; an order chosen after
-        // the migration stays, and an unknown one is the finest
-        let mut own = Settings {
-            settings_version: 38,
-            ..Settings::default()
-        };
-        Preset::Potato.apply(&mut own);
-        own.draw_distance += 32.0;
-        assert_eq!(own.sanitized().blend_order, 4);
-        let mut chosen = Settings::default();
-        Preset::Potato.apply(&mut chosen);
-        chosen.blend_order = 2;
-        assert_eq!(chosen.sanitized().blend_order, 2);
-        let odd = Settings {
-            blend_order: 9,
-            ..Settings::default()
-        };
-        assert_eq!(odd.sanitized().blend_order, 4);
-        // the stochastic transparency is a choice of the same setting
-        let stochastic = Settings {
-            blend_order: 5,
-            ..Settings::default()
-        };
-        assert_eq!(stochastic.clone().sanitized().blend_order, 5);
-        assert!(stochastic.render_settings().oit);
-        assert!((0..=4).all(|order| {
-            !Settings {
-                blend_order: order,
-                ..Settings::default()
-            }
-            .render_settings()
-            .oit
-        }));
-    }
-
-    #[test]
-    fn the_select_distance_limit_is_on_by_default_and_for_earlier_files() {
-        assert!(Settings::default().sanitized().build.limit_select_distance);
-        // a file that wrote the former default, off
-        let mut old = Settings {
-            settings_version: 29,
-            ..Settings::default()
-        };
-        old.build.limit_select_distance = false;
-        assert!(old.sanitized().build.limit_select_distance);
-        // switched off after the migration: kept
-        let mut off = Settings::default();
-        off.build.limit_select_distance = false;
-        assert!(!off.sanitized().build.limit_select_distance);
-    }
-
-    #[test]
-    fn only_a_profile_still_on_potato_moves_to_simplified_pbr_once() {
-        use crate::graphics_presets::Preset;
-        let mut s = Settings::default();
-        assert!(s.pbr_enabled);
-        for level in Preset::ALL {
-            level.apply(&mut s);
-            assert_eq!(s.pbr_enabled, level != Preset::Potato, "{level:?}");
-            s.pbr_enabled = !s.pbr_enabled;
-            assert_eq!(Preset::matching(&s), None);
-        }
-        Preset::Potato.apply(&mut s);
-        let mut former = serde_json::to_value(&s).expect("settings");
-        former["settings_version"] = serde_json::json!(55);
-        former.as_object_mut().expect("settings fields").remove("pbr_enabled");
-        let read = |file| serde_json::from_value::<Settings>(file).expect("profile").sanitized();
-        for version in [53, 54, 55] {
-            let mut older = former.clone();
-            older["settings_version"] = serde_json::json!(version);
-            older["maps"]["world_globe"] = serde_json::json!(false);
-            let upgraded = read(older);
-            assert!(!upgraded.pbr_enabled);
-            assert_eq!(upgraded.maps.world_globe, version < 55);
-        }
-        let mut migrated = read(former.clone());
-        assert!(!migrated.pbr_enabled);
-        assert_eq!(Preset::matching(&migrated), Some(Preset::Potato));
-        former["draw_distance"] = serde_json::json!(96);
-        assert!(read(former).pbr_enabled, "a custom profile keeps full PBR");
-        migrated.pbr_enabled = true;
-        assert!(read(serde_json::to_value(migrated).expect("saved choice")).pbr_enabled);
     }
 
     #[test]
@@ -7301,53 +5773,8 @@ mod tests {
     }
 
     #[test]
-    fn background_cap_is_on_by_default() {
-        assert!(Settings::default().sanitized().background_fps_cap);
-        let old = Settings {
-            settings_version: 8,
-            background_fps_cap: false,
-            ..Settings::default()
-        };
-        assert!(old.sanitized().background_fps_cap);
-        // switched off after the migration: kept
-        let off = Settings {
-            background_fps_cap: false,
-            ..Settings::default()
-        };
-        assert!(!off.sanitized().background_fps_cap);
-    }
-
-    #[test]
-    fn the_former_look_at_switch_carries_into_the_privacy_settings() {
-        // an older file: the switch off (its default) and a 10 m range
-        let file = serde_json::json!({ "look_at": false, "look_at_range": 10.0, "settings_version": 9 });
-        let s = serde_json::from_value::<Settings>(file).expect("read old settings").sanitized();
-        assert!(s.lookat.private && s.lookat.private_local);
-        assert!(s.lookat.limit_distance && s.lookat.max_distance == 10.0);
-        // saved again: the former keys are gone, the choice stays
-        let again = serde_json::to_value(&s).expect("serialize");
-        assert!(again.get("look_at").is_none() && again.get("look_at_range").is_none());
-        let s = serde_json::from_value::<Settings>(again).expect("read new settings").sanitized();
-        assert!(s.lookat.private && s.lookat.private_local);
-        // on, without a limit
-        let file = serde_json::json!({ "look_at": true, "look_at_range": 64.0 });
-        let s = serde_json::from_value::<Settings>(file).expect("read old settings").sanitized();
-        assert_eq!(s.lookat, crate::world::lookat::Settings::default());
-    }
-
-    /// The snooze was saved in seconds (#945): it comes back in whole
-    /// minutes, rounded up so that a short one does not become 0.
-    #[test]
-    fn the_former_snooze_seconds_carry_into_minutes() {
+    fn a_snooze_is_15_minutes_by_default_and_has_a_ceiling() {
         let read = |file: serde_json::Value| serde_json::from_value::<Settings>(file).expect("read settings").sanitized();
-        for (seconds, minutes) in [(900, 15), (0, 0), (20, 1), (61, 2), (3600, 60)] {
-            let s = read(serde_json::json!({ "group_snooze_seconds": seconds }));
-            assert_eq!(s.group_snooze_minutes, minutes, "{seconds} s");
-        }
-        // saved again: only the minutes
-        let again = serde_json::to_value(read(serde_json::json!({ "group_snooze_seconds": 120 }))).expect("serialize");
-        assert!(again.get("group_snooze_seconds").is_none());
-        assert_eq!(read(again).group_snooze_minutes, 2);
         assert_eq!(Settings::default().group_snooze_minutes, 15);
         let huge = read(serde_json::json!({ "group_snooze_minutes": u32::MAX }));
         assert_eq!(huge.group_snooze_minutes, GROUP_SNOOZE_MAX_MINUTES);
@@ -7595,90 +6022,5 @@ mod tests {
         let new = Settings::default();
         assert_eq!(new.render_scale_auto, cfg!(target_os = "macos"));
         assert_eq!(new.sanitized().render_scale_auto, cfg!(target_os = "macos"));
-    }
-
-    /// A profile of version 35 on the former default (Medium, 100 %, no
-    /// named saved profile), as such a file loads.
-    fn former_default_v35() -> Settings {
-        let mut s = Settings::default();
-        crate::graphics_presets::Preset::Medium.apply(&mut s);
-        s.settings_version = 35;
-        s.render_scale_percent = 100;
-        s
-    }
-
-    #[test]
-    fn a_mac_on_the_former_default_takes_the_mac_default_once() {
-        use crate::graphics_presets::mac_mid_high;
-        let mut mac = former_default_v35();
-        mac.upgrade_display_scale(true);
-        assert!(mac.render_scale_auto);
-        assert!(mac_mid_high::matches(&mac));
-        assert_eq!(mac.render_scale_percent, 100, "the window resolves it");
-        // the version is written: a later load changes nothing
-        let mut later = mac.clone().sanitized();
-        later.render_scale_auto = false;
-        later.render_scale_percent = 100;
-        assert!(!later.sanitized().render_scale_auto);
-        // another system keeps Medium at full resolution
-        let mut other = former_default_v35();
-        other.render_scale_auto = true;
-        other.upgrade_display_scale(false);
-        assert!(!other.render_scale_auto);
-        assert_eq!(
-            crate::graphics_presets::Preset::matching(&other),
-            Some(crate::graphics_presets::Preset::Medium)
-        );
-    }
-
-    #[test]
-    fn a_mac_profile_off_the_former_default_keeps_its_resolution_and_quality() {
-        use crate::graphics_presets::{Preset, mac_mid_high};
-        // serde gives an earlier file the new default, on on a Mac: every
-        // case starts from it
-        let earlier = || Settings {
-            render_scale_auto: true,
-            ..former_default_v35()
-        };
-        // an explicit percentage
-        let mut explicit = earlier();
-        explicit.render_scale_percent = 67;
-        explicit.upgrade_display_scale(true);
-        assert!(!explicit.render_scale_auto);
-        assert_eq!(explicit.render_scale_percent, 67);
-        assert_eq!(Preset::matching(&explicit), Some(Preset::Medium));
-        // High or Deluxe at 100 %: maybe a choice of sharpness
-        for level in [Preset::High, Preset::Deluxe] {
-            let mut chosen = earlier();
-            level.apply(&mut chosen);
-            chosen.upgrade_display_scale(true);
-            assert!(!chosen.render_scale_auto, "{level:?}");
-            assert_eq!(Preset::matching(&chosen), Some(level));
-        }
-        // a named saved profile
-        let mut saved = earlier();
-        saved.graphics_saved.insert("my profile".into(), Default::default());
-        saved.graphics_saved_active = Some("my profile".into());
-        saved.upgrade_display_scale(true);
-        assert!(!saved.render_scale_auto);
-        assert_eq!(Preset::matching(&saved), Some(Preset::Medium));
-        assert_eq!(saved.graphics_saved_active.as_deref(), Some("my profile"));
-        // customized on Medium
-        let mut custom = earlier();
-        custom.draw_distance = 200.0;
-        custom.upgrade_display_scale(true);
-        assert!(!custom.render_scale_auto);
-        assert!(!mac_mid_high::matches(&custom));
-        assert_eq!(custom.draw_distance, 200.0);
-    }
-
-    #[test]
-    fn an_earlier_file_keeps_its_render_scale_on_every_system() {
-        // no render_scale_auto in the file: the field's default, then the
-        // upgrade of version 36
-        let file: Settings = serde_json::from_str(r#"{"settings_version":35,"render_scale_percent":67}"#).expect("synthetic settings");
-        let loaded = file.sanitized();
-        assert!(!loaded.render_scale_auto);
-        assert_eq!(loaded.render_scale_percent, 67);
     }
 }

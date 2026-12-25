@@ -277,7 +277,6 @@ impl Settings {
         self.new_profile = current.new_profile;
         // (a file that could not be read is still never written over)
         self.save_blocked = current.save_blocked;
-        self.camera_limits_restored = current.camera_limits_restored;
         self.mfa_hash = current.mfa_hash.clone();
         self.mfa_hash_for = current.mfa_hash_for.clone();
         self.build.select_probes = current.build.select_probes;
@@ -430,8 +429,6 @@ mod tests {
                 .iter()
                 .zip(&after)
                 .filter(|(b, a)| b.key != entry.key && b.value != a.value)
-                // the one setting `sanitized` makes follow another
-                .filter(|(b, _)| !(entry.key == "force_midday" && b.key == "time_of_day"))
                 .map(|(b, _)| b.key.as_str())
                 .collect();
             if !others.is_empty() {
@@ -478,7 +475,6 @@ mod tests {
     fn what_the_file_does_not_hold_survives_a_change() {
         let mut s = Settings {
             new_profile: true,
-            camera_limits_restored: true,
             hover_height_account: Some(uuid::Uuid::from_u128(7)),
             chat_log_account: Some(crate::settings::chat_log::account_key("agni", uuid::Uuid::from_u128(9))),
             mfa_hash: "kept".into(),
@@ -491,7 +487,7 @@ mod tests {
         s.world_overlays.land_owners = true;
         s.world_overlays.hide_particles = true;
         set(&mut s, "show_huds", json!(false)).expect("set");
-        assert!(s.new_profile && s.camera_limits_restored && s.debug.wireframe);
+        assert!(s.new_profile && s.debug.wireframe);
         assert!(s.build.select_probes && s.radar.alert_sounds);
         assert!(s.world_overlays.land_owners && s.world_overlays.hide_particles);
         assert_eq!(s.hover_height_account, Some(uuid::Uuid::from_u128(7)));

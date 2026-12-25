@@ -234,23 +234,6 @@ impl Settings {
         self.show_names = self.show_names.min(4);
         self
     }
-
-    /// The former single "Look-at tracking" switch and its range: off meant
-    /// nothing shown nor sent, a range under `former_unlimited` a limit.
-    pub fn from_former(on: Option<bool>, range: Option<f32>, former_unlimited: f32) -> Settings {
-        let mut s = Settings::default();
-        if let Some(on) = on {
-            s.private = !on;
-            s.private_local = !on;
-        }
-        if let Some(r) = range.filter(|r| r.is_finite()) {
-            s.limit_distance = r < former_unlimited;
-            if s.limit_distance {
-                s.max_distance = r.clamp(*MAX_DISTANCE.start(), *MAX_DISTANCE.end());
-            }
-        }
-        s
-    }
 }
 
 /// What the others get of our target (LLHUDEffectLookAt::packData): nothing
@@ -771,17 +754,6 @@ mod tests {
             "a ground animesh keeps its point"
         );
         assert_eq!(focus_avatar(&w.objects, ground, me), None, "a ground object keeps its point");
-    }
-
-    #[test]
-    fn the_former_switch_keeps_what_the_user_had() {
-        let off = Settings::from_former(Some(false), Some(10.0), 64.0);
-        assert!(off.private && off.private_local);
-        assert!(off.limit_distance && off.max_distance == 10.0);
-        let on = Settings::from_former(Some(true), Some(64.0), 64.0);
-        assert!(!on.private && !on.private_local && !on.limit_distance);
-        assert_eq!(Settings::from_former(Some(true), Some(50.0), 64.0).max_distance, 32.0);
-        assert_eq!(Settings::from_former(None, None, 64.0), Settings::default());
     }
 
     #[test]

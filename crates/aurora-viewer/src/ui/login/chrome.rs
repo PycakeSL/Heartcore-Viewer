@@ -25,12 +25,7 @@ fn row_text(ui: &mut egui::Ui, text: &str, color: Color32) {
 
 pub fn footer(ctx: &Context, p: &Palette, icons: &Icons, form: &mut LoginForm) -> LoginAction {
     let mut action = LoginAction::None;
-    if form.safe_graphics.is_some()
-        || form.photo_quality_off
-        || form.camera_limits_restored
-        || form.driver_notice.is_some()
-        || form.software_notice.is_some()
-    {
+    if form.safe_graphics.is_some() || form.photo_quality_off || form.driver_notice.is_some() || form.software_notice.is_some() {
         super::driver_notice::column(ctx, |ui, width| {
             // first: nothing else on this screen matters as much while the
             // processor draws every image
@@ -48,11 +43,6 @@ pub fn footer(ctx: &Context, p: &Palette, icons: &Icons, form: &mut LoginForm) -
                 && let Some(back_on) = super::photo_quality_notice::card(ui, p, icons, width)
             {
                 action = LoginAction::PhotoQualityOff(back_on);
-            }
-            if form.camera_limits_restored
-                && let Some(open) = super::camera_limits_notice::card(ui, p, icons, width)
-            {
-                action = LoginAction::CameraLimits(open);
             }
             if let Some(notice) = &form.driver_notice
                 && super::driver_notice::card(ui, p, icons, notice, width)

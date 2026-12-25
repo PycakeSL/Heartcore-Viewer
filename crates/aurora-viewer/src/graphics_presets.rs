@@ -43,9 +43,8 @@
 //! (`RayTracingSettings::DELUXE`, aurora-render's rt_*.rs), and the
 //! projectors' shadows on as in the former Deluxe (a tester's report: the
 //! rays skip a projector whose shadows are off). No other level
-//! traces. The former Deluxe is kept as [`deluxe_v45`] for the migrations
-//! and the photo's maxima; a profile still exactly on it moves to High once
-//! ([`upgrade_deluxe_to_high`]). The Legacy Viewer has no traced level.
+//! traces. The former Deluxe is kept as [`deluxe_v45`] for the photo's
+//! maxima. The Legacy Viewer has no traced level.
 //!
 //! The avatar physics detail follows the Legacy Viewer's lists too (0 in
 //! Potato, 0.75 in Low, 1 above); the physics switch itself is not a level's.
@@ -69,8 +68,7 @@
 //! A Mac has a sixth set of values (`mac_mid_high`), the Legacy Viewer's Mac
 //! "MidHigh" table: not a level of the row (it does not rise from Medium in
 //! every setting), but a new Mac profile's default where other systems start
-//! on Medium, and the one-time move of a Mac profile still exactly on that
-//! former default.
+//! on Medium.
 
 use crate::settings::{MAX_TEXTURE_RESOLUTION, Settings};
 
@@ -346,8 +344,7 @@ pub(crate) mod mac_mid_high {
         }
     }
 
-    /// Writes the Mac default (a new Mac profile's level, and the one-time
-    /// move of a Mac profile still exactly on the former Medium default).
+    /// Writes the Mac default (a new Mac profile's level).
     pub(crate) fn apply(s: &mut Settings) {
         s.choose(|s| {
             values().write(s);
@@ -442,303 +439,6 @@ pub(crate) fn deluxe_v45() -> Values {
         max_texture_resolution: MAX_TEXTURE_RESOLUTION,
         local_light_count: ALL_LIGHTS,
         effects: Effects::DELUXE_V45,
-    }
-}
-
-/// The Deluxe of settings version 20: 256 m, GTAO at High and the contact
-/// shadows only. The older Deluxes below are written from it, so that they
-/// stay what those files hold whatever the levels of now become.
-pub(crate) fn deluxe_v20() -> Values {
-    Values {
-        draw_distance: 256.0,
-        gtao_quality: 2,
-        // (files of then hold no tree detail: 0.5, upgrade_tree_detail)
-        tree_lod_factor: 0.5,
-        effects: Effects {
-            contact_shadows: true,
-            ..Effects::OFF
-        },
-        ..deluxe_v45()
-    }
-}
-
-/// Settings files written before Deluxe became Deluxe (RT) (version 46),
-/// once their ray tracing is off (`Settings::sanitized`): a profile still
-/// exactly on the former Deluxe moves to High, the level nearest to what
-/// it drew without ray tracing; any other keeps its values.
-pub(crate) fn upgrade_deluxe_to_high(s: &mut Settings) {
-    if Values::read(s).as_shown() == deluxe_v45().as_shown() {
-        Preset::High.apply(s);
-    }
-}
-
-/// The former Deluxe written as its level did (`Preset::apply`): the
-/// earlier migrations moved a profile to the Deluxe of their time, which
-/// the version 46 one then moves to High.
-fn apply_former_deluxe(s: &mut Settings) {
-    Values {
-        glow: s.glow,
-        ..deluxe_v45()
-    }
-    .write(s);
-    crate::settings::autotune::Hold::chosen(s);
-    s.graphics_saved_active = None;
-}
-
-/// The High of settings version 20: GTAO at Medium, none of the effects.
-pub(crate) fn high_v20() -> Values {
-    Values {
-        gtao_quality: 1,
-        effects: Effects::OFF,
-        ..Preset::High.values()
-    }
-}
-
-/// The Medium of settings version 20: no ambient occlusion.
-pub(crate) fn medium_v20() -> Values {
-    Values {
-        ssao: 0,
-        ao_method: 0,
-        gtao_quality: 2,
-        ..Preset::Medium.values()
-    }
-}
-
-/// The Deluxe of settings version 18: GTAO at High, none of the effects
-/// added since.
-pub(crate) fn deluxe_v18() -> Values {
-    Values {
-        effects: Effects::OFF,
-        ..deluxe_v20()
-    }
-}
-
-/// Settings files written before Deluxe took GTAO (version 18): a profile
-/// still exactly on the former Deluxe (the Legacy occlusion at its high
-/// level) moves to the Deluxe of now; any other, a level or custom, keeps
-/// its occlusion.
-pub(crate) fn upgrade_deluxe(s: &mut Settings) {
-    let former = Values {
-        ao_method: 0,
-        gtao_quality: 2,
-        ..deluxe_v18()
-    };
-    if Values::read(s).as_shown() == former.as_shown() {
-        apply_former_deluxe(s);
-    }
-}
-
-/// The Deluxe of settings version 19: every effect on, the bloom and the
-/// indirect light included.
-pub(crate) fn deluxe_v19() -> Values {
-    Values {
-        effects: Effects {
-            bloom: true,
-            screen_indirect_light: true,
-            ..deluxe_v20().effects
-        },
-        ..deluxe_v20()
-    }
-}
-
-/// Settings files written before Deluxe took the bloom, the contact shadows
-/// and the indirect light (version 19): a profile still exactly on the
-/// Deluxe of version 18 moves to the Deluxe of now; any other keeps them as
-/// they were.
-pub(crate) fn upgrade_deluxe_effects(s: &mut Settings) {
-    if Values::read(s).as_shown() == deluxe_v18().as_shown() {
-        apply_former_deluxe(s);
-    }
-}
-
-/// Settings files written while Deluxe turned on the bloom and the indirect
-/// light (version 19), both experimental since: a profile still exactly on
-/// that Deluxe moves to the Deluxe of now (both off); any other keeps them.
-pub(crate) fn upgrade_deluxe_experimental(s: &mut Settings) {
-    if Values::read(s).as_shown() == deluxe_v19().as_shown() {
-        apply_former_deluxe(s);
-    }
-}
-
-/// The High of settings version 19: the Legacy occlusion at its low level.
-pub(crate) fn high_v19() -> Values {
-    Values {
-        ao_method: 0,
-        gtao_quality: 2,
-        ..high_v20()
-    }
-}
-
-/// Settings files written before High took GTAO at Medium quality (version
-/// 20): a profile still exactly on the former High follows it; any other, a
-/// level or custom, keeps its occlusion.
-pub(crate) fn upgrade_high_gtao(s: &mut Settings) {
-    if Values::read(s).as_shown() == high_v19().as_shown() {
-        Preset::High.apply(s);
-    }
-}
-
-/// Settings files written before the levels of 2026-10-17 (version 21):
-/// Medium took GTAO at Low quality, High GTAO at High quality and the contact
-/// shadows, Deluxe GTAO at Ultra quality, the indirect light and 192 m. A
-/// profile still exactly on the Medium, the High or the Deluxe of version 20
-/// follows its level; any other, a level or custom, keeps its values.
-pub(crate) fn upgrade_levels_v21(s: &mut Settings) {
-    let current = Values::read(s).as_shown();
-    for (former, preset) in [
-        (medium_v20(), Preset::Medium),
-        (high_v20(), Preset::High),
-        (deluxe_v20(), Preset::Deluxe),
-    ] {
-        if current == former.as_shown() {
-            if preset == Preset::Deluxe {
-                apply_former_deluxe(s);
-            } else {
-                preset.apply(s);
-            }
-            return;
-        }
-    }
-}
-
-/// Settings files written before the levels set the avatar physics detail
-/// (version 24), all at 1: a profile exactly on Potato or Low apart from it
-/// takes the level's detail (0 and 0.75, the Legacy Viewer's Low and
-/// LowMid); any other keeps its value.
-pub(crate) fn upgrade_physics_detail(s: &mut Settings) {
-    for preset in [Preset::Potato, Preset::Low] {
-        let level = preset.values();
-        // (files of then all have HDR and Emissive on, and no maximum
-        // texture resolution: upgrade_hdr_emissive and
-        // upgrade_max_texture_resolution)
-        let current = Values {
-            avatar_physics_detail: level.avatar_physics_detail,
-            hdr_emissive: level.hdr_emissive,
-            pbr_enabled: level.pbr_enabled,
-            max_texture_resolution: level.max_texture_resolution,
-            tree_lod_factor: level.tree_lod_factor,
-            local_light_count: level.local_light_count,
-            ..Values::read(s)
-        };
-        if current.as_shown() == level.as_shown() {
-            s.avatar_physics_detail = level.avatar_physics_detail;
-            return;
-        }
-    }
-}
-
-/// Settings files written before HDR and Emissive could be turned off
-/// (version 28), all with it on: a profile exactly on Potato or Low apart
-/// from it takes the level's (off, as the Legacy Viewer's Low and LowMid);
-/// any other keeps it on.
-pub(crate) fn upgrade_hdr_emissive(s: &mut Settings) {
-    for preset in [Preset::Potato, Preset::Low] {
-        let level = preset.values();
-        // (files of then have no maximum texture resolution either)
-        let current = Values {
-            hdr_emissive: level.hdr_emissive,
-            pbr_enabled: level.pbr_enabled,
-            max_texture_resolution: level.max_texture_resolution,
-            tree_lod_factor: level.tree_lod_factor,
-            local_light_count: level.local_light_count,
-            ..Values::read(s)
-        };
-        if current.as_shown() == level.as_shown() {
-            s.hdr_emissive = level.hdr_emissive;
-            return;
-        }
-    }
-}
-
-/// Settings files written before the levels set the maximum texture
-/// resolution (version 31), all at 2048: a profile exactly on Potato or Low
-/// apart from it takes the level's (512 and 1024, the Legacy Viewer's Low
-/// and LowMid); any other keeps 2048.
-pub(crate) fn upgrade_max_texture_resolution(s: &mut Settings) {
-    for preset in [Preset::Potato, Preset::Low] {
-        let level = preset.values();
-        let current = Values {
-            max_texture_resolution: level.max_texture_resolution,
-            pbr_enabled: level.pbr_enabled,
-            tree_lod_factor: level.tree_lod_factor,
-            local_light_count: level.local_light_count,
-            ..Values::read(s)
-        };
-        if current.as_shown() == level.as_shown() {
-            s.max_texture_resolution = level.max_texture_resolution;
-            return;
-        }
-    }
-}
-
-/// Settings files written before the levels set the trees' detail (version
-/// 34), all at 0.5: a profile exactly on Potato or Deluxe apart from it
-/// takes the level's (0 and 1, the Legacy Viewer's Low and Ultra); any
-/// other keeps 0.5.
-pub(crate) fn upgrade_tree_detail(s: &mut Settings) {
-    // (the Deluxe of then: the former one)
-    for level in [Preset::Potato.values(), deluxe_v45()] {
-        let current = Values {
-            tree_lod_factor: level.tree_lod_factor,
-            pbr_enabled: level.pbr_enabled,
-            local_light_count: level.local_light_count,
-            ..Values::read(s)
-        };
-        if current.as_shown() == level.as_shown() {
-            s.tree_lod_factor = level.tree_lod_factor;
-            return;
-        }
-    }
-}
-
-/// Settings files written before the levels set the nearby lights (version
-/// 38), all with every light: a profile exactly on Potato apart from it
-/// takes its 8 (the Legacy Viewer's Low); any other keeps them all. (The
-/// earlier upgrades leave the lights aside too: files of then hold none.)
-pub(crate) fn upgrade_local_light_count(s: &mut Settings) {
-    let level = Preset::Potato.values();
-    let current = Values {
-        local_light_count: level.local_light_count,
-        pbr_enabled: level.pbr_enabled,
-        ..Values::read(s)
-    };
-    if current.as_shown() == level.as_shown() {
-        s.local_light_count = level.local_light_count;
-    }
-}
-
-/// Settings files written before the order of the blended faces was a
-/// setting (version 39), all sorted: a profile exactly on Potato or Low
-/// keeps the sorted order, as these levels now say; any other takes the
-/// exact order at its finest, the default.
-pub(crate) fn upgrade_blend_order(s: &mut Settings) {
-    let on_level = |level: Preset| {
-        let level = level.values();
-        let current = Values {
-            blend_order: level.blend_order,
-            pbr_enabled: level.pbr_enabled,
-            ..Values::read(s)
-        };
-        current.as_shown() == level.as_shown()
-    };
-    s.blend_order = if on_level(Preset::Potato) || on_level(Preset::Low) {
-        0
-    } else {
-        BLEND_ORDER_FULL
-    };
-}
-
-/// Before settings version 56 all profiles had full PBR. Only an exact
-/// match for the old Potato level takes the new default. Earlier upgrades
-/// also ignore the missing switch when recognizing this level.
-pub(crate) fn upgrade_pbr(s: &mut Settings) {
-    let level = Preset::Potato.values();
-    let current = Values {
-        pbr_enabled: level.pbr_enabled,
-        ..Values::read(s)
-    };
-    if current.as_shown() == level.as_shown() {
-        s.pbr_enabled = level.pbr_enabled;
     }
 }
 
@@ -1290,24 +990,6 @@ mod tests {
         Preset::Low.apply(&mut s);
         s.avatar_physics_detail = 0.5;
         assert_eq!(Preset::matching(&s), None);
-        // an older file exactly on Potato or Low (detail 1 then) takes the
-        // level's detail; a custom profile keeps 1
-        for preset in [Preset::Potato, Preset::Low] {
-            let mut s = Settings::default();
-            preset.apply(&mut s);
-            s.avatar_physics_detail = 1.0;
-            upgrade_physics_detail(&mut s);
-            assert_eq!(Preset::matching(&s), Some(preset));
-        }
-        let mut s = Settings::default();
-        Preset::Low.apply(&mut s);
-        s.avatar_physics_detail = 1.0;
-        s.draw_distance = 300.0;
-        upgrade_physics_detail(&mut s);
-        assert_eq!(s.avatar_physics_detail, 1.0);
-        Preset::High.apply(&mut s);
-        upgrade_physics_detail(&mut s);
-        assert_eq!(s.avatar_physics_detail, 1.0);
     }
 
     /// RenderDisableVintageMode 0 in the Legacy Viewer's Low and LowMid
@@ -1319,28 +1001,6 @@ mod tests {
         for p in [Preset::Medium, Preset::High, Preset::Deluxe] {
             assert!(hdr(p), "{p:?}");
         }
-        // an older file exactly on Potato or Low (HDR on then, and before
-        // version 24 the physics detail at 1 too) takes the level's
-        for preset in [Preset::Potato, Preset::Low] {
-            let mut s = Settings::default();
-            preset.apply(&mut s);
-            s.hdr_emissive = true;
-            s.avatar_physics_detail = 1.0;
-            upgrade_physics_detail(&mut s);
-            upgrade_hdr_emissive(&mut s);
-            assert_eq!(Preset::matching(&s), Some(preset));
-            assert!(!s.hdr_emissive);
-        }
-        // a custom profile and the higher levels keep it on
-        let mut s = Settings::default();
-        Preset::Potato.apply(&mut s);
-        s.hdr_emissive = true;
-        s.draw_distance = 300.0;
-        upgrade_hdr_emissive(&mut s);
-        assert!(s.hdr_emissive);
-        Preset::Medium.apply(&mut s);
-        upgrade_hdr_emissive(&mut s);
-        assert!(s.hdr_emissive);
         // a safe graphics backup written before it holds none: on
         let mut json = serde_json::to_value(Preset::Low.values()).expect("values serialize");
         json.as_object_mut().expect("an object").remove("hdr_emissive");
@@ -1363,30 +1023,6 @@ mod tests {
         Preset::High.apply(&mut s);
         s.max_texture_resolution = 1024;
         assert_eq!(Preset::matching(&s), None);
-        // an older file exactly on Potato or Low (2048 then, and before
-        // versions 24 and 28 the physics detail at 1 and HDR on too) takes
-        // the level's
-        for preset in [Preset::Potato, Preset::Low] {
-            let mut s = Settings::default();
-            preset.apply(&mut s);
-            s.max_texture_resolution = 2048;
-            s.hdr_emissive = true;
-            s.avatar_physics_detail = 1.0;
-            upgrade_physics_detail(&mut s);
-            upgrade_hdr_emissive(&mut s);
-            upgrade_max_texture_resolution(&mut s);
-            assert_eq!(Preset::matching(&s), Some(preset));
-        }
-        // a custom profile and the higher levels keep 2048
-        let mut s = Settings::default();
-        Preset::Potato.apply(&mut s);
-        s.max_texture_resolution = 2048;
-        s.draw_distance = 300.0;
-        upgrade_max_texture_resolution(&mut s);
-        assert_eq!(s.max_texture_resolution, 2048);
-        Preset::Medium.apply(&mut s);
-        upgrade_max_texture_resolution(&mut s);
-        assert_eq!(s.max_texture_resolution, 2048);
         // a safe graphics backup or a saved preset written before it holds
         // none: 2048
         let mut json = serde_json::to_value(Preset::Potato.values()).expect("values serialize");
@@ -1436,42 +1072,6 @@ mod tests {
         Preset::High.apply(&mut s);
         s.local_light_count = 20;
         assert_eq!(Preset::matching(&s), None);
-        // a file of version 37 exactly on Potato (all the lights then)
-        // takes its 8; one from before version 24 too, through the earlier
-        // upgrades, which leave the lights aside
-        let mut s = Settings::default();
-        Preset::Potato.apply(&mut s);
-        s.local_light_count = ALL_LIGHTS;
-        assert_eq!(Preset::matching(&s), None);
-        upgrade_local_light_count(&mut s);
-        assert_eq!(s.local_light_count, 8);
-        assert_eq!(Preset::matching(&s), Some(Preset::Potato));
-        let mut s = Settings::default();
-        Preset::Potato.apply(&mut s);
-        s.local_light_count = ALL_LIGHTS;
-        s.max_texture_resolution = 2048;
-        s.hdr_emissive = true;
-        s.avatar_physics_detail = 1.0;
-        s.tree_lod_factor = 0.5;
-        upgrade_physics_detail(&mut s);
-        upgrade_hdr_emissive(&mut s);
-        upgrade_max_texture_resolution(&mut s);
-        upgrade_tree_detail(&mut s);
-        upgrade_local_light_count(&mut s);
-        assert_eq!(Preset::matching(&s), Some(Preset::Potato));
-        // a custom profile and the other levels keep every light
-        let mut s = Settings::default();
-        Preset::Potato.apply(&mut s);
-        s.local_light_count = ALL_LIGHTS;
-        s.draw_distance = 300.0;
-        upgrade_local_light_count(&mut s);
-        assert_eq!(s.local_light_count, ALL_LIGHTS);
-        for p in [Preset::Low, Preset::Medium, Preset::High, Preset::Deluxe] {
-            p.apply(&mut s);
-            upgrade_local_light_count(&mut s);
-            assert_eq!(s.local_light_count, ALL_LIGHTS, "{p:?}");
-            assert_eq!(Preset::matching(&s), Some(p));
-        }
         // a safe graphics backup or a saved preset written before it holds
         // none: every light
         let mut json = serde_json::to_value(Preset::Potato.values()).expect("values serialize");
@@ -1538,6 +1138,14 @@ mod tests {
         assert_eq!(Settings::default().ao_method, 0);
     }
 
+    fn high_with_legacy_occlusion() -> Values {
+        Values {
+            ao_method: 0,
+            effects: Effects::OFF,
+            ..Preset::High.values()
+        }
+    }
+
     #[test]
     fn the_occlusion_method_only_counts_while_it_is_on() {
         let mut s = Settings::default();
@@ -1547,7 +1155,7 @@ mod tests {
         s.gtao_quality = 0;
         assert_eq!(Preset::matching(&s), Some(Preset::Low));
         // Legacy method: the quality of GTAO does not count either
-        high_v19().write(&mut s);
+        high_with_legacy_occlusion().write(&mut s);
         let shown = Values::read(&s).as_shown();
         s.gtao_quality = 3;
         assert_eq!(Values::read(&s).as_shown(), shown);
@@ -1565,34 +1173,6 @@ mod tests {
         Preset::Deluxe.apply(&mut s);
         s.ao_method = 0;
         assert_eq!(Preset::matching(&s), None);
-    }
-
-    #[test]
-    fn a_profile_on_the_former_deluxe_moves_to_gtao_and_no_other() {
-        // the former Deluxe: the Legacy occlusion at its high level, none of
-        // the effects added later
-        let mut s = Settings::default();
-        deluxe_v18().write(&mut s);
-        s.ao_method = 0;
-        upgrade_deluxe(&mut s);
-        assert_eq!((s.ao_method, s.gtao_quality), (1, 3));
-        // to the Deluxe of then, which version 46 moves to High
-        assert_eq!(Values::read(&s).as_shown(), deluxe_v45().as_shown());
-        // a custom profile close to it keeps its occlusion
-        let mut custom = Settings::default();
-        deluxe_v18().write(&mut custom);
-        custom.ao_method = 0;
-        custom.draw_distance = 300.0;
-        upgrade_deluxe(&mut custom);
-        assert_eq!(custom.ao_method, 0);
-        // the other levels are untouched
-        for p in [Preset::Potato, Preset::Low, Preset::Medium, Preset::High] {
-            let mut s = Settings::default();
-            p.apply(&mut s);
-            let before = Values::read(&s);
-            upgrade_deluxe(&mut s);
-            assert_eq!(Values::read(&s), before, "{p:?}");
-        }
     }
 
     #[test]
@@ -1737,10 +1317,10 @@ mod tests {
         Preset::High.apply(&mut s);
         s.screen_indirect_intensity = 2.0;
         assert_eq!(Preset::matching(&s), Some(Preset::High));
-        // the former High (Legacy occlusion): the indirect light, GTAO only,
+        // High on the Legacy occlusion: the indirect light, GTAO only,
         // does not count there
         let mut legacy = Settings::default();
-        high_v19().write(&mut legacy);
+        high_with_legacy_occlusion().write(&mut legacy);
         let shown = Values::read(&legacy).as_shown();
         legacy.screen_indirect_light = true;
         assert_eq!(Values::read(&legacy).as_shown(), shown);
@@ -1772,157 +1352,6 @@ mod tests {
         let shown = Values::read(&s).as_shown();
         s.screen_indirect_intensity = crate::settings::SCREEN_INDIRECT_INTENSITY + 0.0000001;
         assert_eq!(Values::read(&s).as_shown(), shown);
-    }
-
-    #[test]
-    fn a_profile_on_the_deluxe_of_version_18_takes_the_effects_and_no_other() {
-        let mut s = Settings::default();
-        deluxe_v18().write(&mut s);
-        assert_eq!(Preset::matching(&s), None);
-        upgrade_deluxe_effects(&mut s);
-        // to the Deluxe of then, which version 46 moves to High
-        assert_eq!(Values::read(&s).as_shown(), deluxe_v45().as_shown());
-        // straight to the former Deluxe: the experimental bloom stays off
-        assert!(s.contact_shadows && !s.bloom && s.screen_indirect_light);
-        // a custom profile close to it keeps its effects off
-        let mut custom = Settings::default();
-        deluxe_v18().write(&mut custom);
-        custom.max_particles = 4096;
-        upgrade_deluxe_effects(&mut custom);
-        assert!(!custom.bloom && !custom.contact_shadows && !custom.screen_indirect_light);
-        // one effect chosen by hand on the old Deluxe: custom, kept as is
-        let mut chosen = Settings::default();
-        deluxe_v18().write(&mut chosen);
-        chosen.bloom = true;
-        upgrade_deluxe_effects(&mut chosen);
-        assert!(chosen.bloom && !chosen.contact_shadows && !chosen.screen_indirect_light);
-        // the other levels are untouched
-        for p in [Preset::Potato, Preset::Low, Preset::Medium, Preset::High] {
-            let mut s = Settings::default();
-            p.apply(&mut s);
-            let before = Values::read(&s);
-            upgrade_deluxe_effects(&mut s);
-            assert_eq!(Values::read(&s), before, "{p:?}");
-        }
-    }
-
-    #[test]
-    fn a_profile_on_the_deluxe_of_version_19_turns_the_experimental_effects_off() {
-        let mut s = Settings::default();
-        deluxe_v19().write(&mut s);
-        assert!(s.bloom && s.contact_shadows && s.screen_indirect_light);
-        assert_eq!(Preset::matching(&s), None);
-        upgrade_deluxe_experimental(&mut s);
-        // to the Deluxe of then, which version 46 moves to High
-        assert_eq!(Values::read(&s).as_shown(), deluxe_v45().as_shown());
-        assert!(s.contact_shadows && !s.bloom && s.screen_indirect_light);
-        // a custom profile close to it keeps its bloom and indirect light
-        let mut custom = Settings::default();
-        deluxe_v19().write(&mut custom);
-        custom.max_particles = 4096;
-        upgrade_deluxe_experimental(&mut custom);
-        assert!(custom.bloom && custom.screen_indirect_light);
-        // that Deluxe with another bloom strength chosen by hand: kept
-        let mut chosen = Settings::default();
-        deluxe_v19().write(&mut chosen);
-        chosen.bloom_strength = 0.8;
-        upgrade_deluxe_experimental(&mut chosen);
-        assert!(chosen.bloom && chosen.screen_indirect_light);
-        // the levels of now are untouched
-        for p in Preset::ALL {
-            let mut s = Settings::default();
-            p.apply(&mut s);
-            let before = Values::read(&s);
-            upgrade_deluxe_experimental(&mut s);
-            assert_eq!(Values::read(&s), before, "{p:?}");
-        }
-    }
-
-    #[test]
-    fn a_profile_on_the_former_deluxe_moves_to_high_and_no_other() {
-        // the former Deluxe, its ray tracing off (version 46): to High
-        let mut s = Settings::default();
-        deluxe_v45().write(&mut s);
-        assert_eq!(Preset::matching(&s), None);
-        upgrade_deluxe_to_high(&mut s);
-        assert_eq!(Preset::matching(&s), Some(Preset::High));
-        // a custom profile close to it keeps its values
-        let mut custom = Settings::default();
-        deluxe_v45().write(&mut custom);
-        custom.draw_distance = 300.0;
-        let before = Values::read(&custom);
-        upgrade_deluxe_to_high(&mut custom);
-        assert_eq!(Values::read(&custom), before);
-        // the levels of now are untouched, Deluxe (RT) included
-        for p in Preset::ALL {
-            let mut s = Settings::default();
-            p.apply(&mut s);
-            let before = Values::read(&s);
-            upgrade_deluxe_to_high(&mut s);
-            assert_eq!(Values::read(&s), before, "{p:?}");
-        }
-    }
-
-    #[test]
-    fn a_profile_on_the_former_high_follows_the_high_of_now_once() {
-        // exactly on the High of version 19 (Legacy occlusion): to the High
-        // of now
-        let mut old = Settings::default();
-        high_v19().write(&mut old);
-        assert_eq!(Preset::matching(&old), None);
-        upgrade_high_gtao(&mut old);
-        assert_eq!(Preset::matching(&old), Some(Preset::High));
-        assert_eq!((old.ao_method, old.gtao_quality), (1, 2));
-        assert!(old.contact_shadows);
-        // a High customized by hand keeps its Legacy occlusion
-        let mut custom = Settings::default();
-        high_v19().write(&mut custom);
-        custom.draw_distance = 192.0;
-        upgrade_high_gtao(&mut custom);
-        assert_eq!(custom.ao_method, 0);
-        // the levels of now are untouched
-        for p in Preset::ALL {
-            let mut s = Settings::default();
-            p.apply(&mut s);
-            let before = Values::read(&s);
-            upgrade_high_gtao(&mut s);
-            assert_eq!(Values::read(&s), before, "{p:?}");
-        }
-    }
-
-    #[test]
-    fn profiles_on_the_levels_of_version_20_follow_the_levels_of_now_once() {
-        for (former, preset) in [
-            (medium_v20(), Preset::Medium),
-            (high_v20(), Preset::High),
-            (deluxe_v20(), Preset::Deluxe),
-        ] {
-            let mut s = Settings::default();
-            former.write(&mut s);
-            assert_eq!(Preset::matching(&s), None, "{preset:?}");
-            upgrade_levels_v21(&mut s);
-            if preset == Preset::Deluxe {
-                // the Deluxe of then, which version 46 moves to High
-                assert_eq!(Values::read(&s).as_shown(), deluxe_v45().as_shown());
-            } else {
-                assert_eq!(Preset::matching(&s), Some(preset));
-            }
-            // customized on that level: kept
-            let mut custom = Settings::default();
-            former.write(&mut custom);
-            custom.max_particles = 1024;
-            let before = Values::read(&custom);
-            upgrade_levels_v21(&mut custom);
-            assert_eq!(Values::read(&custom), before, "{preset:?}");
-        }
-        // Potato and Low, and the levels of now, are untouched
-        for p in Preset::ALL {
-            let mut s = Settings::default();
-            p.apply(&mut s);
-            let before = Values::read(&s);
-            upgrade_levels_v21(&mut s);
-            assert_eq!(Values::read(&s), before, "{p:?}");
-        }
     }
 
     #[test]
