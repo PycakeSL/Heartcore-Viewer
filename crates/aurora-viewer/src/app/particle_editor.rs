@@ -324,13 +324,8 @@ impl App {
             return;
         };
         // (past RLVa's attachment locks, as LLViewerObject::saveScript asks
-        // nothing of it; with RLVa off an actor's command is not sent)
-        let actor = if self.rlva_switch.running() {
-            crate::world::rlva::policy::PARTICLE_EDITOR
-        } else {
-            Uuid::nil()
-        };
-        self.send_from(NetCommand::Build(drop.command), actor);
+        // nothing of it)
+        self.send_from(NetCommand::Build(drop.command), crate::world::rlva::policy::PARTICLE_EDITOR);
         self.build.contents_changed(p.object);
         self.particle_editor.busy = false;
         let text = if p.texture_left_out {

@@ -1009,9 +1009,8 @@ pub struct App {
     /// (scripts/test-ime-linux.py).
     demo_ime_interrupts: u64,
     demo_rlva_frame: Option<u64>,
-    /// Whether RLVa runs in this start of the viewer: it starts with a
-    /// login, and the preference (`settings.rlva_enabled`) only applies at
-    /// the next start once it runs (world/rlva/switch.rs).
+    /// Whether RLVa runs: from the first login until the viewer quits
+    /// (world/rlva/switch.rs).
     rlva_switch: crate::world::rlva::switch::Switch,
     rlva_login: crate::world::rlva::login::State,
     rlva_minimap: rlva::HiddenMinimap,
@@ -2280,7 +2279,6 @@ impl App {
         scene.worn_near = settings.lod_worn_near();
         scene.tree_lod_factor = settings.tree_lod_factor;
         scene.surface_protection = settings.surface_protection();
-        let rlva_switch = crate::world::rlva::switch::Switch::new(settings.rlva_enabled);
         Ok(Box::new(App {
             area_search_ui: ui::area_search::AreaSearchUi::from_saved(&settings.area_search),
             settings,
@@ -2511,7 +2509,7 @@ impl App {
             frame_count: 0,
             demo_ime_interrupts: 0,
             demo_rlva_frame: None,
-            rlva_switch,
+            rlva_switch: Default::default(),
             rlva_minimap: Default::default(),
             rlva_login: if std::env::var("AURORA_DEMO").as_deref() == Ok("1") {
                 Default::default()
@@ -2872,13 +2870,6 @@ impl App {
             return;
         }
         self.rlva_sync_settings();
-        if !self.rlva_switch.running() {
-            self.named_teleport.cancel_scripts();
-            self.world.maturity.cancel_script_teleports();
-            if !actor.is_nil() {
-                return;
-            }
-        }
         let outcome = self.world.rlva_send_boundary(&mut cmd, actor);
         // (the self-test reads the answer to the command it just sent)
         self.rlva_selftest.runner.boundary(outcome, &cmd);
@@ -2886,20 +2877,16 @@ impl App {
             crate::world::rlva::Boundary::Send => {}
             crate::world::rlva::Boundary::Dropped => return,
             crate::world::rlva::Boundary::Refused => {
-                // (what a "restricted" notice stood for: the log names the
-                // command, never its content)
+                // (the only trace of a refusal: the log names the command,
+                // never its content)
                 log::info!(
                     "rlva: {} refused at the send boundary (actor {actor})",
                     crate::world::rlva::command_name(&cmd)
                 );
-                let blocked = aurora_i18n::tr!("rlva-blocked");
-                // the watchdog's own commands say nothing to the user, but
-                // whoever waits for their answer still gets it
-                if crate::world::rlva::refusal_shown(actor) {
-                    self.world.system_notice(blocked, crate::world::notice_topics::Topic::Warning);
-                }
-                // answered at once, as the demo answers a change it applies
-                if let Some(reply) = crate::world::rlva::refused_reply(&cmd, blocked) {
+                // nothing is said in the chat, but whoever waits for the
+                // answer still gets it, at once, as the demo answers a
+                // change it applies
+                if let Some(reply) = crate::world::rlva::refused_reply(&cmd, aurora_i18n::tr!("rlva-blocked")) {
                     self.on_app_event(reply);
                 }
                 return;
@@ -4022,7 +4009,7 @@ impl App {
             .and_then(|account| account.agent);
         // RLVa starts with the login (STATE_LOGIN_CLEANUP, llstartup.cpp),
         // before its forced last location is read
-        self.rlva_switch.login_starts(self.settings.rlva_enabled);
+        self.rlva_switch.login_starts();
         let start = if self.rlva_login.requires_last(self.rlva_switch.running(), login_agent) {
             StartLocation::Last
         } else {
@@ -4363,9 +4350,6 @@ impl App {
             return;
         }
         if let NetEvent::TeleportRegionResolved { request, result } = ev {
-            if !self.rlva_switch.running() {
-                self.named_teleport.cancel_scripts();
-            }
             if let Some((actor, result)) = self.named_teleport.resolve(request, result) {
                 match result {
                     Ok(command) => self.send_deferred_teleport(command, actor),
@@ -9839,13 +9823,7 @@ impl App {
     /// RlvActions::canTeleport*: reject before UI and demo side effects.
     fn user_teleport_allowed(&mut self, command: &NetCommand) -> bool {
         self.rlva_sync_settings();
-        if self.world.rlva_allows_command(command, uuid::Uuid::nil()) {
-            true
-        } else {
-            self.world
-                .system_notice(aurora_i18n::tr!("rlva-blocked"), crate::world::notice_topics::Topic::Warning);
-            false
-        }
+        self.world.rlva_allows_command(command, uuid::Uuid::nil())
     }
 
     /// Preflight before UI/simulation side effects, including offline demos.
@@ -9906,19 +9884,13 @@ impl App {
 
     /// A named lookup or maturity response can arrive after a new lock.
     /// Finish the matching user's progress/history through the normal failure
-    /// path when that delayed action is refused; scripts retain their actor.
+    /// path when that delayed action is refused, without a word in the chat;
+    /// scripts retain their actor.
     fn send_deferred_teleport(&mut self, command: NetCommand, actor: uuid::Uuid) {
         if actor.is_nil() && !self.user_teleport_allowed(&command) {
-            self.world.apply(NetEvent::viewer_teleport_failed(aurora_i18n::tr!("rlva-blocked")));
-        } else if !actor.is_nil() && !self.world.rlva_allows_command(&command, actor) {
-            // an @tpto by region name, refused once the map answered
-            // (RlvHandler::onTeleportCallback, LLAgent::teleportViaLocation:
-            // RlvUtil::notifyBlocked, Blocked::Teleport)
-            self.world.system_notice(
-                aurora_i18n::tr!("rlva-blocked-teleport"),
-                crate::world::notice_topics::Topic::Warning,
-            );
-        } else {
+            self.world.apply(NetEvent::viewer_teleport_failed(""));
+        } else if actor.is_nil() || self.world.rlva_allows_command(&command, actor) {
+            // (else an @tpto by region name, refused once the map answered)
             self.send_from(command, actor);
         }
     }
@@ -11506,10 +11478,6 @@ impl App {
         self.update_places();
         // the maturity preference's requests, and the teleport that waited
         // for it
-        if !self.rlva_switch.running() {
-            self.world.maturity.cancel_script_teleports();
-            self.world.teleport_access.cancel_script_teleports();
-        }
         // a teleport refused for its rating, restarted (teleport_access.rs):
         // its screen again while it waits for the preference
         if let Some(restart) = self.world.teleport_access.take_restart() {
@@ -12734,8 +12702,8 @@ impl App {
             };
             self.scene.lod_factor = self.settings.lod_factor;
             self.scene.set_pbr_enabled(&mut self.world, self.settings.pbr_enabled);
-            let (repair, lighten) = crate::demo::lod_repair::options(self.frame_count)
-                .unwrap_or((self.settings.lod_repair, self.settings.lod_lighten));
+            let (repair, lighten) =
+                crate::demo::lod_repair::options(self.frame_count).unwrap_or((self.settings.lod_repair, self.settings.lod_lighten));
             self.scene
                 .set_lod_options(&mut self.world, repair, lighten, self.settings.lod_worn_near());
             self.scene.screen_height = lod_height as f32;
@@ -18128,16 +18096,10 @@ impl App {
         self.settings.save();
     }
 
-    /// RLVa locks every HUD on screen: hiding them would change nothing, and
-    /// the notice says why, as when Firestorm refuses.
-    fn refuse_to_hide_huds(&mut self) -> bool {
+    /// RLVa locks every HUD on screen: hiding them would change nothing.
+    fn refuse_to_hide_huds(&self) -> bool {
         let locked = self.world.rlva_locked_huds();
-        let refused = !locked.is_empty() && self.huds_wanted() && !self.scene.hud_seen_besides(&self.world, &locked);
-        if refused {
-            self.world
-                .system_notice(aurora_i18n::tr!("rlva-blocked"), crate::world::notice_topics::Topic::Warning);
-        }
-        refused
+        !locked.is_empty() && self.huds_wanted() && !self.scene.hud_seen_besides(&self.world, &locked)
     }
 
     /// The build selection holds a prim of a HUD that is hidden while the
@@ -19435,7 +19397,6 @@ impl App {
                 .collect();
         }
         self.options_ui.rlva_restrictions = self.world.rlva.restrictions();
-        self.options_ui.rlva_waits = self.rlva_switch.waiting(self.settings.rlva_enabled, self.rlva_can_enable());
         crate::world::rlva::modifiers::hide_texture_ids(&mut self.options_ui.rlva_restrictions, || {
             crate::world::inventory::asset_ids::AssetIds::per_frame(&self.world)
         });
@@ -22929,9 +22890,6 @@ impl App {
                                 ui::widgets::open_floater(&self.egui_ctx, "inventory", &mut self.panels.inventory);
                                 self.egui_ctx
                                     .move_to_top(egui::LayerId::new(egui::Order::Middle, egui::Id::unique("inventory")));
-                            } else {
-                                self.world
-                                    .system_notice(aurora_i18n::tr!("rlva-blocked"), crate::world::notice_topics::Topic::Warning);
                             }
                         }
                         ui::profile::ProfileAction::Save { target, data } => {
@@ -25450,7 +25408,6 @@ impl ApplicationHandler for App {
                         // masked, each IM answered with the busy reply
                         if chatlog::service_recvim() {
                             self.world.apply(chatlog::recvim_before(me));
-                            self.rlva_demo_switch(true);
                             self.rlva_demo_message("@recvim=n".to_owned());
                         }
                     }

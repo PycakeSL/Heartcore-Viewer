@@ -132,9 +132,6 @@ impl Locks {
             "camera.preset" | "camera.camera_offset" | "camera.focus_offset" | "camera.offset_scale" => self.camera_preset,
             "camera.fov" => self.camera_fov,
             "autoresponse.dnd_text" => self.sendim,
-            // (RLVa's own switch is free: a change applies at the next
-            // start, world/rlva/switch.rs)
-            "rlva_enabled" => false,
             _ => self.restricted && key.starts_with("rlva."),
         }
     }
@@ -556,13 +553,7 @@ mod tests {
     #[test]
     fn rlva_locks_name_the_settings_they_hold() {
         let free = Locks::default();
-        for key in [
-            "camera.preset",
-            "camera.fov",
-            "autoresponse.dnd_text",
-            "rlva_enabled",
-            "rlva.allow_ooc",
-        ] {
+        for key in ["camera.preset", "camera.fov", "autoresponse.dnd_text", "rlva.allow_ooc"] {
             assert!(!free.locked(key), "{key}");
         }
         let camera = Locks {
@@ -585,8 +576,6 @@ mod tests {
             ..Locks::default()
         };
         assert!(held.locked("rlva.allow_ooc"));
-        // the switch waits for the next start instead
-        assert!(!held.locked("rlva_enabled"));
         assert!(!held.locked("rlva_something_else") && !held.locked("show_huds"));
     }
 }

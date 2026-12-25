@@ -3,24 +3,18 @@
 RLVa is Heartcore's reason to exist. The code is Aurora Viewer's port of the
 Legacy Viewer's RLVa 2.4.2 command families, targeting RLV protocol 3.4.3 (the
 issue numbers below are Aurora's). Human grid validation in Heartcore is
-pending. Preferences > RLVa > Enable RLVa is **on by default**, where
-Firestorm has it off: a settings file written before the option existed has it on too.
+pending. RLVa is **always on**: there is no switch, in the interface or in the
+settings file, where Firestorm has one, off by default. A `rlva_enabled` saved
+by an older version is not read.
 The restrictions, exceptions, modifiers, inventory locks and console are one
 click away: the RLVa button of the top bar (left click: the restrictions,
 right click: every window), and the RLVa entry of the main menu.
-RLVa starts when a login starts with it on, and once it runs it never stops
-before the viewer quits, as in the Legacy Viewer (RlvHandler::setEnabled at
-STATE_LOGIN_CLEANUP, RlvSettings::onChangedSettingMain;
-`world/rlva/switch.rs`, #1866): turning it off shows "RLVa will be disabled
-after you restart" and the restrictions stay for the whole session. On the
-login screen, before RLVa has started, the switch applies at once both ways;
-turning it on during a session waits for the next login. Starting with it
-off releases all restrictions and discards queued commands.
-The preference persists; object locks never do. The native next-login flag
+RLVa starts with the first login (RlvHandler::setEnabled at
+STATE_LOGIN_CLEANUP) and never stops before the viewer quits
+(`world/rlva/switch.rs`). Object locks do not persist. The native next-login flag
 persists separately by avatar UUID after tploc or a locked sitting session,
-forcing the last position while RLVa remains enabled. It initially defaults
-to the last position, as in the reference. A start with RLVa off ignores it
-and keeps it: only a running RLVa changes it.
+forcing the last position. It initially defaults
+to the last position, as in the reference.
 Its ordered, coalesced writes run off the frame thread and flush at shutdown;
 offline demos never read or write this catalogue.
 
@@ -31,11 +25,17 @@ Legacy Viewer (originally LGPL 2.1, Kitty Barnett). The upstream
 script authors; the command lists below describe this branch specifically.
 
 The rule is the Legacy Viewer's behaviour, neither stricter nor looser, with
-two exceptions: a control the Legacy Viewer does not have follows the
-restriction of its nearest neighbour, and an asset id is never shown where
-the creators' permission rule hides it. (RLVa could be turned off during a
-session until #1866; it now waits for the next start, as in the Legacy
-Viewer.)
+four exceptions: a control the Legacy Viewer does not have follows the
+restriction of its nearest neighbour, an asset id is never shown where
+the creators' permission rule hides it, RLVa cannot be turned off (above),
+and **a refusal says nothing in the chat** (the human's decision,
+2026-12-25): where the Legacy Viewer calls `RlvUtil::notifyBlocked` ("…
+due to RLV restrictions"), the action is refused in silence, and only the log
+names it (`rlva: … refused at the send boundary`). A greyed control still
+says why in its tooltip, and a window that cannot do its work (Pay, an unsaved
+script, Near you) says it in the window. What scripts and
+other residents receive (`@version` replies, busy answers, `@notify`) is the
+protocol, unchanged.
 
 ## Current command families
 
@@ -148,8 +148,7 @@ Viewer.)
   prevents wireframe rendering. Add-only locks do not impose that condition.
   The switch hides the other HUDs, which the user can take off anyway;
   Firestorm and Alchemy refuse to hide any HUD while one is locked. When every
-  visible HUD is locked, nothing would change: the switch is refused with a
-  notice.
+  visible HUD is locked, nothing would change: the switch is refused.
   Transparency highlighting also obeys edit and showloc.
   Under showloc, About Land shows only the agent's own parcel or a group's
   parcel when the agent holds one of the group's return powers, and Region /
@@ -534,14 +533,6 @@ and overlay-composition case.
 These checks cover the implemented scenarios; they do not certify live-grid
 parity with real controllers and simulator timing.
 
-Initial native preference validation (`4e22e952`): the dev viewer builds
-successfully. Inspected offline captures
-`.scratch/rlva-disabled-fr.png`, `rlva-enabled-fr.png` and
-`rlva-released-en.png` (1440 × 1000, frame 850): the switch is off with no
-locks, on with the synthetic restrictions, then off with an empty list.
-Labels, hints and session controls fit the preferences layout, on the RLVa
-page, which opens on a notice that RLVa is very experimental and still in testing.
-
 Native vision validation on 2026-10-22: inspected all five sphere modes,
 the FR overlay with alpha holes, forced textures and release captures.
 With the newer fixed avatar framing, `resolution` (FR) visibly renders
@@ -552,7 +543,7 @@ script or complete-parity acceptance.
 Native conformance captures on 2026-10-22: inspected `privacy` (FR),
 `privacy-except` and `privacy-released` (EN), and `nearby` (FR). Names and
 current-location labels hide, the chosen speaker remains visible through
-the strict exception, disabling restores the names/place, and Nearby is
+the strict exception, releasing restores the names/place, and Nearby is
 empty. Inspected `camera-focus` (EN), `camera-prefs` (FR), `head` (FR),
 `self` (EN) and `silhouette` (FR): camera focus targets the avatar's head,
 restricted preference fields are disabled, own head/body visibility follows
@@ -562,9 +553,7 @@ The `sitting` FR capture and its native demo log confirm one object sit,
 one stand and then `ground_sit=true, object_seated=false`. Fixture actions
 are delivered once per rendered frame, even when native updates repeat.
 
-`AURORA_DEMO_RLVA=enabled|disabled|released|restart` opens the native
+`AURORA_DEMO_RLVA=enabled|released` opens the native
 preference page and delivers synthetic object commands through `World::apply`.
-Capture after frame 800. The modes show active locks, ignored commands, locks
-released at the next start with RLVa off (the demo stops it in place), and
-the switch turned off in the session with its restart alert and the locks
-kept. These fixtures do not establish grid parity.
+Capture after frame 800. The modes show active locks, then locks
+released by the object's `@clear`. These fixtures do not establish grid parity.

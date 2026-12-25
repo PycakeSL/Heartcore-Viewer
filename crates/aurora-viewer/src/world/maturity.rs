@@ -80,15 +80,6 @@ impl MaturityPreference {
         self.held = Some((actor, teleport));
     }
 
-    /// Disabling RLVa cancels delayed scripted actions, including a teleport
-    /// already released by a maturity answer but not yet sent by the app.
-    pub fn cancel_script_teleports(&mut self) {
-        if self.held.as_ref().is_some_and(|(actor, _)| !actor.is_nil()) {
-            self.held = None;
-        }
-        self.out.retain(|(actor, _)| actor.is_nil());
-    }
-
     /// A refused teleport sent again (restartFailedTeleportRequest): it
     /// waits for the preference like any teleport (startTeleportRequest).
     pub fn restart(&mut self, teleport: NetCommand, actor: Uuid) {

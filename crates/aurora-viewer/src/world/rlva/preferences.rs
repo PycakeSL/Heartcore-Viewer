@@ -144,8 +144,6 @@ mod tests {
     #[test]
     fn rlva_inventory_preferences_keep_reference_defaults_for_old_and_partial_settings() {
         let settings: crate::settings::Settings = serde_json::from_str("{}").unwrap();
-        // (on from the start here, where Firestorm has it off: docs/RLVA.md)
-        assert!(settings.rlva_enabled);
         assert!(settings.rlva.allow_ooc && settings.rlva.show_ellipsis);
         assert!(!settings.rlva.split_redirect_chat && settings.rlva.compatibility_list.is_empty());
         assert!(!settings.rlva.show_redirect_typing && settings.rlva.replace_unlocked && settings.rlva.experimental_commands);

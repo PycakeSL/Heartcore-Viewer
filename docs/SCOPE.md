@@ -12,7 +12,7 @@ This page is the list the rules of [AGENTS.md](../AGENTS.md) refer to
 
 | Area | What |
 |---|---|
-| **RLVa** | everything Aurora ported from Firestorm, on by default, with its own button in the top bar and its own entry in the main menu |
+| **RLVa** | everything Aurora ported from Firestorm, always on, silent in the chat, with its own button in the top bar and its own entry in the main menu |
 | **Picture** | ray tracing, DLSS, global illumination, reflections, shadows, LOD fading, volumetric clouds, water, PBR, environments (EEP) |
 | **Speed** | GPU culling, texture memory management, auto-tune, impostors, frame limiter |
 | **Everyday Second Life** | chat, IM, groups, people, radar, contact sets, voice, inventory, outfits, appearance and shape, hover height, AO, gestures, notecards, search, places, map and mini-map, teleport history, parcels and region, media and parcel music, photos, profiles, money, marketplace listings |
@@ -44,6 +44,7 @@ drops its changes to them.
 | Instant movement | the drawn avatar no longer runs ahead of the simulator; it moves as in Firestorm |
 | Aurora's foot placement and dynamic ground sit | feet stand as in Firestorm; "Automatic" for the on-ground height went with their solver, its slider stays |
 | Mesh optimization test bar | the optimizations and their settings stay |
+| RLVa's switch, and its "restricted" lines in the chat | RLVa cannot be turned off; a refused action simply does not happen |
 | Focus, Move and Create entries of the Build menu | they are modes of the build window |
 | The "Just for fun" page | the hidden cat, jelly name tags, click counter, contactless payment card |
 | Automatic outfit pictures | the portrait taken by itself, the batch and the paid HD picture; a picture can still be given to an outfit |

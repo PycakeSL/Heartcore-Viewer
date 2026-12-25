@@ -495,7 +495,7 @@ impl Runner {
             cases.extend(cases_world::phase2());
         }
         self.total = cases.len();
-        let mut run = Box::new(Run {
+        let run = Box::new(Run {
             ctx: Ctx::new(world, mode, bridge),
             phase2: self.phase2,
             stage: Stage::Setup,
@@ -514,9 +514,6 @@ impl Runner {
             "rlva-selftest: started ({mode:?} controller, phase 2 {})",
             if self.phase2 { "chosen" } else { "not chosen" }
         );
-        if !world.rlva.enabled() {
-            run.abort = Some("RLVa is switched off".to_owned());
-        }
         self.run = Some(run);
     }
 
@@ -603,8 +600,6 @@ impl Runner {
                 Some("logged out".to_owned())
             } else if world.agent_id != run.ctx.agent {
                 Some("another session".to_owned())
-            } else if !world.rlva.enabled() {
-                Some("RLVa was switched off".to_owned())
             } else if world.main_region != Some(run.ctx.region) || world.agent.position.distance(run.ctx.origin) > LEASH {
                 Some("the avatar was teleported or moved away".to_owned())
             } else {

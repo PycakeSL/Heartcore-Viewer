@@ -173,22 +173,15 @@ mod tests {
         state.update(true, free, true, false);
         state.update(true, locked, true, true);
 
-        let mut switch = Switch::new(true);
-        switch.follow(true, true);
+        let mut switch = Switch::default();
+        switch.follow(true);
         state.update(switch.running(), Uuid::nil(), false, false);
-        switch.login_starts(true);
+        switch.login_starts();
         assert!(
             !state.requires_last(switch.running(), Some(free)),
             "the chosen start location holds"
         );
         assert!(state.requires_last(switch.running(), Some(locked)));
-
-        // a session without RLVa neither reads nor changes them
-        let off = Switch::new(false);
-        state.update(off.running(), locked, true, false);
-        assert!(!state.requires_last(off.running(), Some(locked)));
-        assert!(state.requires_last(true, Some(locked)));
-        assert!(!state.requires_last(true, Some(free)));
     }
 
     #[test]

@@ -1621,8 +1621,8 @@ pub struct Settings {
     /// OmnifilterRuleSetID); the rules are in `omnifilter.xml`.
     pub omnifilter: crate::omnifilter::Settings,
     pub anti_spam: crate::world::anti_spam::Settings,
-    /// Global RLVa opt-in. Session restrictions are never persisted.
-    pub rlva_enabled: bool,
+    /// RLVa's options; it is always on, and session restrictions are never
+    /// persisted.
     pub rlva: crate::world::rlva::preferences::Preferences,
     /// The pose stand's lock and last pose (FSPoseStandLock,
     /// FSPoseStandLastSelectedPose).
@@ -3153,7 +3153,6 @@ impl Default for Settings {
             object_im_filter: Default::default(),
             omnifilter: Default::default(),
             anti_spam: Default::default(),
-            rlva_enabled: true,
             rlva: Default::default(),
             pose_stand: Default::default(),
             autoresponse: Default::default(),

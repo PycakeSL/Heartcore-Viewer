@@ -67,18 +67,8 @@ impl App {
             .world
             .main_origin()
             .map(|(x, y)| glam::DVec3::new(x as f64, y as f64, 0.0) + point.as_dvec3());
-        match self.world.rlva_double_click(global) {
-            crate::world::rlva::DoubleClickRlva::Go => {}
-            crate::world::rlva::DoubleClickRlva::Ignored => return,
-            crate::world::rlva::DoubleClickRlva::Blocked => {
-                if action != DoubleClick::Nothing {
-                    self.world.system_notice(
-                        aurora_i18n::tr!("rlva-blocked-autopilot"),
-                        crate::world::notice_topics::Topic::Warning,
-                    );
-                }
-                return;
-            }
+        if !self.world.rlva_double_click_allowed(global) {
+            return;
         }
         match action {
             DoubleClick::Nothing => {}
@@ -638,7 +628,6 @@ impl App {
                 teleport_if_stuck: matches!(mode.as_str(), "stuck-teleport" | "stuck-denied"),
             };
             if mode == "stuck-denied" {
-                self.rlva_demo_switch(true);
                 self.rlva_demo_message("@tploc=n,tplocal:0=n".into());
             }
             self.on_ctx_action(if matches!(mode.as_str(), "go" | "go-flight" | "go-flight-late") {

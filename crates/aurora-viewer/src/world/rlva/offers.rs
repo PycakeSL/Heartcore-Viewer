@@ -170,8 +170,9 @@ impl Offers {
         self.offered.retain(|id, _| exists(*id));
     }
 
-    /// Global disable restores ordinary filing for still-unanswered gifts;
-    /// already accepted gifts keep their native server delivery semantics.
+    /// Giving to #RLV forbidden restores ordinary filing for still-unanswered
+    /// gifts; already accepted gifts keep their native server delivery
+    /// semantics.
     pub fn ordinary_offers(&mut self) -> Vec<(u64, InstantMessage)> {
         self.offered
             .iter_mut()
@@ -488,6 +489,7 @@ impl crate::world::World {
             super::inventory::path(&self.inventory, Uuid::from_u128(0x726c76616f66666572)).unwrap_or_default()
         );
     }
+    #[cfg(test)]
     pub(crate) fn rlva_configure(&mut self, enabled: bool) {
         if !enabled {
             for (id, im) in self.rlva.offers.ordinary_offers() {

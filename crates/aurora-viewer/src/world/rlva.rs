@@ -70,7 +70,6 @@ mod naming;
 pub(crate) mod numeric;
 pub mod offers;
 pub(crate) mod policy;
-pub use policy::DoubleClickRlva;
 pub mod preferences;
 pub mod privacy;
 mod relative;
@@ -85,7 +84,7 @@ mod wardrobe;
 pub mod watchdog;
 mod wear_locks;
 
-pub use boundary::{Boundary, command_name, refusal_shown, refused_reply};
+pub use boundary::{Boundary, command_name, refused_reply};
 pub(crate) use inventory::shared_folder_exists;
 pub use inventory::{LAYERS, POINTS};
 use numeric::option_bool;
@@ -700,10 +699,6 @@ pub struct Rlva {
     /// maturity preference is in sync: LLAgent::startTeleportRequest runs a
     /// pending request without asking RLVa again (`App::update`).
     pub teleport_already_checked: bool,
-    /// What a script question RLVa stripped says once it is answered yes:
-    /// the "rlv_blocked" of process_script_question's payload
-    /// (llviewermessage.cpp), by task and item, the latest 16.
-    pub(crate) permission_notices: Vec<(Uuid, Uuid, String)>,
     inventory_fetches: BTreeMap<Uuid, (std::time::Instant, u8)>,
     /// The inventory entry (a link, or the item) last asked to be worn for
     /// an item, with its folder: the wear locks read that folder
@@ -865,10 +860,24 @@ impl Rlva {
             && !self.targets("showhovertext", &object.to_string())
     }
 
-    pub fn configure(&mut self, enabled: bool) {
-        if self.enabled == enabled {
-            return;
+    /// RLVa starts, with nothing kept from before. Nothing stops it
+    /// (`switch.rs`).
+    pub fn start(&mut self) {
+        if !self.enabled {
+            self.set_enabled(true);
         }
+    }
+
+    /// The tests compare what RLVa allows with a viewer where it does not
+    /// run yet; the viewer itself only has `start`.
+    #[cfg(test)]
+    pub fn configure(&mut self, enabled: bool) {
+        if self.enabled != enabled {
+            self.set_enabled(enabled);
+        }
+    }
+
+    fn set_enabled(&mut self, enabled: bool) {
         self.enabled = enabled;
         self.startup = Default::default();
         self.debug_line = None;

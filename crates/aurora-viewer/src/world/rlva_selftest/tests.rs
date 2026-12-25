@@ -776,17 +776,6 @@ fn selftest_setup_timeout_skips_everything() {
 }
 
 #[test]
-fn selftest_rlva_switched_off_ends_the_run() {
-    let mut host = Host::new();
-    host.start(Mode::Simulated, false);
-    host.run_until(|h| h.runner.view().done >= 5);
-    host.world.rlva_configure(false);
-    let report = host.run();
-    assert!(report.notes.iter().any(|n| n.contains("switched off")), "{}", report.text());
-    assert_eq!(host.worn_test_objects(), 0);
-}
-
-#[test]
 fn selftest_failure_in_phase_2_still_stands_up_and_removes_its_prims() {
     // seated on its prim under @unsit, the relay scripts stop answering: the
     // case fails, the cleanup's own @clear is not heard either, and the
@@ -1125,11 +1114,6 @@ fn an_object_already_worn_is_no_wear_for_the_watchdog_but_a_stranger_is() {
         !world.rlva_can_add(t.c, 0, ACTOR),
         "an object that is not worn is not for the watchdog to put on"
     );
-    assert!(
-        crate::world::rlva::refusal_shown(Uuid::nil()),
-        "the user is told of what they asked"
-    );
-    assert!(!crate::world::rlva::refusal_shown(ACTOR), "and never of the watchdog's own work");
 }
 
 #[test]
@@ -1138,7 +1122,7 @@ fn a_forced_replace_refuses_nothing_while_the_viewer_keeps_the_outfit_links() {
     // TestC arrives before its link exists, so the outfit write that takes
     // TestA2 off carries it along (plan keeps what is worn), and TestA2's
     // link is dropped once its removal is seen. Both went out under the
-    // boundary and each posted "This action is restricted by RLVa." (#3633).
+    // boundary (#3633).
     let mut t = ForceTester::new();
     t.host.sim.viewer_links = true;
     // TestC has no saved point yet: the outfit write cannot tell what it

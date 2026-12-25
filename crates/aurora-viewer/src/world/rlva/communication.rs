@@ -46,28 +46,14 @@ impl World {
     }
 
     pub(crate) fn rlva_start_ims(&mut self, recipients: &[Uuid]) -> bool {
-        let Some(blocked) = recipients.iter().copied().find(|recipient| !self.rlva_can_start_im(*recipient)) else {
+        if recipients.iter().all(|recipient| self.rlva_can_start_im(*recipient)) {
             return true;
-        };
+        }
         // LLAvatarActions::startIM / startCall / startConference /
         // startAdhocCall and LLGroupActions::startIM / startCall
-        // (llavataractions.cpp, llgroupactions.cpp): UISndInvalidOp and
-        // RlvUtil::notifyBlocked with blocked_startim, the resident's or the
-        // group's link as [RECIPIENT], or blocked_startconf, which is given
-        // no [RECIPIENT] and shows it as written.
+        // (llavataractions.cpp, llgroupactions.cpp): UISndInvalidOp. Their
+        // RlvUtil::notifyBlocked is left out: nothing is said.
         self.ui_sounds.push(crate::ui_sound::UiSound::InvalidOp);
-        // (one resident is an ordinary conversation or call: startIM, startCall)
-        let text = if recipients.len() > 1 {
-            aurora_i18n::tr!("rlva-blocked-start-conference").to_owned()
-        } else {
-            let link = if self.groups.is_member(&blocked) || self.groups.sessions.get(&blocked).is_some_and(|s| s.group) {
-                format!("secondlife:///app/group/{blocked}/about")
-            } else {
-                format!("secondlife:///app/agent/{blocked}/completename")
-            };
-            aurora_i18n::tr!("rlva-blocked-start-im", recipient = link)
-        };
-        self.system_notice(text, crate::world::notice_topics::Topic::Warning);
         false
     }
 
@@ -635,7 +621,7 @@ mod tests {
         let shown = world.notifications.list.len();
         world.apply(dialog(0, 1));
         assert_eq!(world.notifications.list.len(), shown, "not shown at all");
-        assert_eq!(world.chat.back().unwrap().text, aurora_i18n::tr!("rlva-blocked-script-dialog"));
+        assert!(world.chat.is_empty(), "and nothing is said");
         assert!(!world.rlva_allows_command(&reply(0), Uuid::nil()));
         world.apply(dialog(-7, 2));
         assert_eq!(world.notifications.list.len(), shown + 1, "other channels are not public chat");
@@ -722,7 +708,6 @@ mod tests {
         world.convert_to_conference(PERSON, vec![other]);
         assert!(!world.social.has_session(&PERSON));
         assert!(world.calls.conferences.is_empty());
-        assert_eq!(world.chat.back().unwrap().text, aurora_i18n::tr!("rlva-blocked-start-conference"));
     }
 
     /// LLIMProcessing::processNewMessage (llimprocessing.cpp): an IM with a
@@ -740,37 +725,17 @@ mod tests {
     }
 
     /// LLAvatarActions::startIM / startConference and LLGroupActions::
-    /// startIM: blocked_startim with the resident's or group's link, or
-    /// blocked_startconf as written.
+    /// startIM: refused, with the invalid operation sound and no line.
     #[test]
-    fn rlva_startim_refusal_names_the_resident_the_group_or_the_conference() {
+    fn rlva_startim_refusal_says_nothing_in_the_chat() {
         let mut world = world();
         let other = Uuid::from_u128(123);
-        let group = Uuid::from_u128(55);
-        world.groups.groups.push(aurora_net::GroupMembership {
-            id: group,
-            name: "Test group".into(),
-            insignia: Uuid::nil(),
-            powers: 0,
-            accept_notices: false,
-            list_in_profile: false,
-            contribution: 0,
-        });
         restrict(&mut world, "@startim=n");
+        let lines = world.chat.len();
         assert!(!world.rlva_start_ims(&[PERSON]));
-        let resident = format!("secondlife:///app/agent/{PERSON}/completename");
-        assert_eq!(
-            world.chat.back().unwrap().text,
-            aurora_i18n::tr!("rlva-blocked-start-im", recipient = resident)
-        );
-        assert!(!world.rlva_start_ims(&[group]));
-        let link = format!("secondlife:///app/group/{group}/about");
-        assert_eq!(
-            world.chat.back().unwrap().text,
-            aurora_i18n::tr!("rlva-blocked-start-im", recipient = link)
-        );
         assert!(!world.rlva_start_ims(&[PERSON, other]));
-        assert_eq!(world.chat.back().unwrap().text, aurora_i18n::tr!("rlva-blocked-start-conference"));
+        assert_eq!(world.chat.len(), lines);
+        assert_eq!(world.ui_sounds.len(), 2);
     }
 
     /// callback_script_dialog (llviewermessage.cpp): under @sendchat the

@@ -76,17 +76,6 @@ fn leaves_build_mode(edit_before: bool, edit_now: bool) -> bool {
     edit_now && !edit_before
 }
 
-/// RlvUtil::notifyBlockedViewXXX (rlvcommon.h): what is said of a preview
-/// RLVa keeps closed, by asset type (7 a notecard, 10 a script, else a
-/// texture).
-fn view_blocked_notice(asset_type: i32) -> String {
-    match asset_type {
-        7 => aurora_i18n::tr!("rlva-blocked-view-notecard").into(),
-        10 => aurora_i18n::tr!("rlva-blocked-view-script").into(),
-        _ => aurora_i18n::tr!("rlva-blocked-view-texture").into(),
-    }
-}
-
 /// RlvActions::canHighlightTransparent (rlvactions.cpp) refuses the
 /// highlight under @edit and @showloc, and the @viewtransparent toggle
 /// handler (rlvhandler.cpp) turns it off: the three keep it off here.
@@ -110,23 +99,10 @@ fn refuses_shortcut(rlva: &crate::world::rlva::Rlva, action: Action) -> bool {
 }
 
 impl App {
-    /// RlvUIEnabler::filterFloaterViewXXX (rlvui.cpp): a preview that
-    /// @viewnote, @viewscript or @viewtexture keeps closed says so. Returns
-    /// whether it was refused.
-    pub(super) fn rlva_preview_refused(&mut self, asset_type: i32) -> bool {
-        let refused = !self.world.inventory.can_preview(asset_type);
-        if refused {
-            self.rlva_view_blocked(asset_type);
-        }
-        refused
-    }
-
-    /// RlvUtil::notifyBlockedViewXXX, also for the notecards and scripts of a
-    /// locked attachment (LLTaskNotecardBridge::openItem, LLTaskLSLBridge::
-    /// openItem, llpanelobjectinventory.cpp).
-    pub(super) fn rlva_view_blocked(&mut self, asset_type: i32) {
-        self.world
-            .system_notice(view_blocked_notice(asset_type), crate::world::notice_topics::Topic::Warning);
+    /// RlvUIEnabler::filterFloaterViewXXX (rlvui.cpp): whether @viewnote,
+    /// @viewscript or @viewtexture keeps a preview closed.
+    pub(super) fn rlva_preview_refused(&self, asset_type: i32) -> bool {
+        !self.world.inventory.can_preview(asset_type)
     }
 
     /// A texture library preview, as `rlva_preview_refused` lets it open.
@@ -168,10 +144,10 @@ impl App {
         }
     }
 
-    /// RLVa on or off and its settings, before a command is checked: the
+    /// RLVa's start and its settings, before a command is checked: the
     /// ones read once keep the values RLVa started with.
     pub(super) fn rlva_sync_settings(&mut self) {
-        self.rlva_follow_switch();
+        self.rlva_follow_login();
         let phase = self.rlva_phase();
         self.world.rlva.apply_preferences(&self.settings.rlva, phase);
     }
@@ -194,29 +170,14 @@ impl App {
         self.world.agent.set_look_at(glam::Vec3::new(look.x, look.y, 0.0));
     }
 
-    /// RlvHandler::canEnable: the login screen, before a login starts.
-    pub(super) fn rlva_can_enable(&self) -> bool {
-        matches!(self.screen, super::Screen::Login) && !self.login_form.busy
-    }
-
-    /// The preference, followed: once RLVa runs, a change applies at the
-    /// next start of the viewer, with the Legacy Viewer's alert
-    /// (RlvSettings::onChangedSettingMain; world/rlva/switch.rs). The login
-    /// screen has no alerts: the Preferences page says it there.
-    fn rlva_follow_switch(&mut self) {
-        let can_enable = self.rlva_can_enable();
-        if let Some(notice) = self.rlva_switch.follow(self.settings.rlva_enabled, can_enable) {
-            log::info!("RLVa preference changed: {notice:?}");
-            if let Some(text) = notice.text().filter(|_| self.in_world()) {
-                self.world.notifications.push(
-                    crate::world::notifications::Kind::Alert,
-                    aurora_i18n::tr!("rlva-toggle-title"),
-                    text,
-                    crate::world::notifications::Data::None,
-                );
-            }
+    /// RLVa starts as a login leaves the login screen (RlvHandler::canEnable,
+    /// world/rlva/switch.rs), and never stops.
+    fn rlva_follow_login(&mut self) {
+        self.rlva_switch
+            .follow(matches!(self.screen, super::Screen::Login) && !self.login_form.busy);
+        if self.rlva_switch.running() {
+            self.world.rlva.start();
         }
-        self.world.rlva_configure(self.rlva_switch.running());
     }
 
     pub(super) fn update_rlva(&mut self) {
@@ -227,19 +188,9 @@ impl App {
                 self.settings.save();
             }
         }
-        self.rlva_follow_switch();
+        self.rlva_follow_login();
         let phase = self.rlva_phase();
         self.world.rlva_startup(phase, &self.settings.rlva, Instant::now());
-        // RLVa not running (a demo's stand-in for the next start) drops the
-        // open @list / @except questions; the IM queries option does not: it
-        // only stops new ones (RlvHandler::processIMQuery), and a question
-        // already shown still answers (RlvHandler::onIMQueryListResponse)
-        if !self.rlva_switch.running() {
-            self.world
-                .notifications
-                .list
-                .retain(|notification| !matches!(notification.data, crate::world::notifications::Data::RlvaQuery { .. }));
-        }
         for id in std::mem::take(&mut self.world.rlva.im.close) {
             self.chat_ui.forget(id);
             if self.chat_ui.selected == Some(id) {
@@ -247,19 +198,8 @@ impl App {
                 self.chat_ui.show_profile = false;
             }
         }
-        if !self.rlva_switch.running() {
-            self.named_teleport.cancel_scripts();
-            self.world.maturity.cancel_script_teleports();
-        }
         self.create_landmark_ui.apply_rlva_privacy(self.world.rlva.has("showloc"));
         self.media.enforce_focus(&self.world);
-        if !self.rlva_switch.running() && !self.appearance_ui.pending_actor.is_nil() {
-            if let Some((_, sync)) = self.appearance_ui.pending.as_mut() {
-                *sync = false;
-            }
-            self.appearance_ui.attachments.clear();
-            self.appearance_ui.pending_actor = Uuid::nil();
-        }
         self.world.rlva_controllers_tick(Instant::now());
         let login_locked = self.world.rlva.has("tploc") || (self.world.agent.is_sitting() && self.world.rlva.has("unsit"));
         self.rlva_login.update(
@@ -436,13 +376,11 @@ impl App {
         }
         self.demo_rlva_frame = Some(self.frame_count);
         if self.frame_count == 360 {
-            self.rlva_demo_switch(false);
             self.panels.settings = true;
             self.options_ui.page = ui::options::Page::Rlva;
             self.options_ui.tab = 0;
         }
         if self.frame_count == 700 {
-            self.rlva_demo_switch(mode != "disabled");
             let scenario = mode.strip_suffix("-released").unwrap_or(&mode);
             if scenario == "baseline"
                 || scenario == "ground-wear"
@@ -1010,35 +948,14 @@ impl App {
                 self.world.agent.seated
             );
         }
-        // the user turns RLVa off in the session: the alert, and the
-        // restrictions held until the next start
-        if mode == "restart" && self.frame_count == 760 {
-            self.settings.rlva_enabled = false;
-        }
-        if mode == "restart" && self.frame_count == 800 {
-            log::info!(
-                "RLVa demo: switched off in session, running={}, restrictions kept={}",
-                self.rlva_switch.running(),
-                self.world.rlva.has("fly") && self.world.rlva.has("sendchat")
-            );
-        }
-        // the next start with RLVa off, in the same session
+        // the object lets everything go
         if (mode == "released" || mode.ends_with("-released")) && self.frame_count == 760 {
-            self.rlva_demo_switch(false);
+            self.rlva_demo_message("@clear".into());
             log::info!(
-                "RLVa demo: disabled, all restrictions released={}",
+                "RLVa demo: cleared, all restrictions released={}",
                 !self.world.rlva.has("fly") && !self.world.rlva.has("sendchat")
             );
         }
-    }
-
-    /// A demo turns RLVa on or off at once, the preference with it: it
-    /// stands for the next start of the viewer (world/rlva/switch.rs). The
-    /// demo never saves the settings.
-    pub(super) fn rlva_demo_switch(&mut self, on: bool) {
-        self.settings.rlva_enabled = on;
-        self.rlva_switch.demo_set(on);
-        self.world.rlva_configure(on);
     }
 
     pub(super) fn rlva_demo_message(&mut self, message: String) {
@@ -1569,14 +1486,6 @@ mod tests {
         assert!(leaves_build_mode(false, true), "@edit comes");
         assert!(!leaves_build_mode(true, true), "build mode opened while it lasts stays");
         assert!(!leaves_build_mode(true, false) && !leaves_build_mode(false, false));
-    }
-
-    /// RlvUtil::notifyBlockedViewXXX: one notice per kind of preview.
-    #[test]
-    fn rlva_refused_previews_name_their_kind() {
-        assert_eq!(view_blocked_notice(7), aurora_i18n::tr!("rlva-blocked-view-notecard"));
-        assert_eq!(view_blocked_notice(10), aurora_i18n::tr!("rlva-blocked-view-script"));
-        assert_eq!(view_blocked_notice(0), aurora_i18n::tr!("rlva-blocked-view-texture"));
     }
 
     /// registerSetEnvFn (rlvenvironment.cpp) and

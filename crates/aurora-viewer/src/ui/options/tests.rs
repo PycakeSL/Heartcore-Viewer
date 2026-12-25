@@ -543,13 +543,12 @@ fn no_setting_of_the_former_pages_is_lost() {
 #[test]
 fn rlva_settings_live_on_their_own_page() {
     let paths = collected();
-    let rlva = |path: &str| path == "rlva_enabled" || path == "rlva" || path.starts_with("rlva.");
+    let rlva = |path: &str| path == "rlva" || path.starts_with("rlva.");
     let on_rlva: Vec<_> = paths
         .iter()
         .filter(|(page, _)| *page == Page::Rlva)
         .map(|(_, p)| p.as_str())
         .collect();
-    assert!(on_rlva.contains(&"rlva_enabled"), "the global switch: {on_rlva:?}");
     assert!(on_rlva.iter().filter(|p| p.starts_with("rlva.")).count() >= 20, "{on_rlva:?}");
     assert!(on_rlva.iter().all(|p| rlva(p)), "only RLVa on its page: {on_rlva:?}");
     let elsewhere: Vec<_> = paths.iter().filter(|(page, p)| *page != Page::Rlva && rlva(p)).collect();
@@ -557,12 +556,12 @@ fn rlva_settings_live_on_their_own_page() {
     assert!(Page::Rlva.experimental() && !Page::Protections.experimental());
     let mut s = Settings::default();
     assert_eq!(counts(&mut s, "RLVa").hits(Page::Protections), 0);
-    s.rlva_enabled = !s.rlva_enabled;
+    s.rlva.allow_ooc = !s.rlva.allow_ooc;
     s.anti_spam.enabled = !s.anti_spam.enabled;
     reset_page_settings(Page::Protections, &mut s);
-    assert_ne!(s.rlva_enabled, Settings::default().rlva_enabled, "Protections reset preserves RLVa");
+    assert_ne!(s.rlva, Settings::default().rlva, "Protections reset preserves RLVa");
     reset_page_settings(Page::Rlva, &mut s);
-    assert_eq!(s.rlva_enabled, Settings::default().rlva_enabled);
+    assert_eq!(s.rlva, Settings::default().rlva);
 }
 
 #[test]

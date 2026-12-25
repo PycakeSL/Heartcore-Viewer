@@ -851,26 +851,6 @@ fn rlva_maturity_deferred_teleports_keep_the_actor_recheck_locks_and_cancel_on_d
         !world.rlva_allows_command(&teleport, actor),
         "a new other issuer's lock applies before the delayed send"
     );
-    for release_first in [false, true] {
-        let mut maturity = MaturityPreference::default();
-        maturity.request(SIM_ACCESS_MATURE, SIM_ACCESS_PG);
-        maturity.take_commands();
-        maturity.hold(NetCommand::TeleportHome, A);
-        if release_first {
-            maturity.answer(Some(SIM_ACCESS_MATURE));
-        }
-        maturity.cancel_script_teleports();
-        if !release_first {
-            maturity.answer(Some(SIM_ACCESS_MATURE));
-        }
-        assert!(maturity.take_commands().is_empty());
-        maturity.hold(NetCommand::TeleportHome, Uuid::nil());
-        maturity.cancel_script_teleports();
-        assert!(
-            maturity.holds_teleport(),
-            "the user's own queued action survives switching RLVa off"
-        );
-    }
 }
 
 #[test]
@@ -1015,26 +995,18 @@ fn rlva_overlay_touch_mask_keeps_transparent_holes_and_matches_the_reference_thr
 }
 
 #[test]
-fn rlva_is_on_by_default_and_disable_releases_everything() {
-    assert!(crate::settings::Settings::default().rlva_enabled);
-    let decoded: crate::settings::Settings = serde_json::from_str("{}").expect("old settings");
-    assert!(decoded.rlva_enabled);
-    let off: crate::settings::Settings = serde_json::from_str(r#"{"rlva_enabled":false}"#).expect("switched off");
-    assert!(!off.rlva_enabled, "the user's choice is kept");
+fn rlva_starts_clean_and_hears_nothing_before() {
     let mut r = Rlva::default();
     assert!(!r.receive(&chat("@fly=n,version=123")));
     assert!(r.out.is_empty());
-    r.configure(true);
+    r.start();
     command(&mut r, A, "@fly=n,version=123,sitground=force");
     assert!(r.has("fly"));
     assert!(!r.out.is_empty());
     assert!(!r.pending.is_empty());
-    r.configure(false);
-    assert!(!r.has("fly"));
-    assert!(r.out.is_empty());
-    assert!(r.pending.is_empty());
-    r.configure(true);
-    assert!(!r.has("fly"));
+    // started every frame: what the objects hold stays
+    r.start();
+    assert!(r.has("fly") && !r.pending.is_empty());
 }
 
 #[test]

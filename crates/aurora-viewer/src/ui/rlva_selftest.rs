@@ -31,7 +31,7 @@ pub enum Action {
 /// The confirmation: what the run creates, wears and may take off, and the
 /// separate choice of the in-world cases. `rlva`: RLVa is on (no run
 /// without it).
-pub fn confirm(ctx: &egui::Context, p: &Palette, phase2: &mut bool, rlva: bool) -> Option<Action> {
+pub fn confirm(ctx: &egui::Context, p: &Palette, phase2: &mut bool) -> Option<Action> {
     let mut answer = None;
     let response = widgets::Modal::new(egui::Id::unique("rlva_selftest_confirm")).show(ctx, |ui| {
         ui.set_width(480.0);
@@ -54,17 +54,10 @@ pub fn confirm(ctx: &egui::Context, p: &Palette, phase2: &mut bool, rlva: bool) 
         ui.add_space(4.0);
         widgets::checkbox(ui, p, phase2, tr!("rlva-selftest-phase2"));
         ui.add(egui::Label::new(RichText::new(tr!("rlva-selftest-phase2-note")).size(11.0).color(p.muted)).wrap());
-        if !rlva {
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                widgets::glyph(ui, "alert-triangle-filled", p.warn, 12.0);
-                ui.label(RichText::new(tr!("rlva-selftest-needs-rlva")).size(11.0).color(p.warn));
-            });
-        }
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             let size = Vec2::new(0.0, 26.0);
-            if action_button_if(ui, p, "flask-filled", tr!("rlva-selftest-start"), ActionKind::Primary, size, rlva).clicked() {
+            if action_button(ui, p, "flask-filled", tr!("rlva-selftest-start"), ActionKind::Primary, size).clicked() {
                 answer = Some(Action::Start);
             }
             if action_button(ui, p, "x", tr!("common-cancel"), ActionKind::Flat, size).clicked() {

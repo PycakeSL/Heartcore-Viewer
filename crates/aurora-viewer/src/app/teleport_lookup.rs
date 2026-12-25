@@ -51,12 +51,6 @@ impl NamedTeleport {
         }
     }
 
-    pub fn cancel_scripts(&mut self) {
-        if self.pending.as_ref().is_some_and(|p| !p.actor.is_nil()) {
-            self.pending = None;
-        }
-    }
-
     pub fn resolve(&mut self, request: Uuid, result: Result<RegionHandle, String>) -> Option<(Uuid, Result<NetCommand, String>)> {
         if self.pending.as_ref()?.request != request {
             return None;
@@ -101,11 +95,7 @@ mod tests {
             matches!(command, Ok(NetCommand::TeleportTo { handle: 256, position, look_at }) if position == Vec3::new(7.25, 3.5, 20.0) && look_at == Vec3::Y)
         );
         assert!(pending.resolve(b, Ok(256)).is_none());
-        pending.observe(&lookup(a), actor);
-        pending.cancel_scripts();
-        assert!(pending.resolve(a, Ok(256)).is_none());
         pending.observe(&lookup(a), Uuid::nil());
-        pending.cancel_scripts();
         assert!(
             pending
                 .resolve(a, Err("not found".into()))

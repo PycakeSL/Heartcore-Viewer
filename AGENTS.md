@@ -12,7 +12,7 @@ Two ideas decide everything:
 
 1. **Small.** Heartcore keeps what a resident uses every day and what makes the
    picture or the frame rate better. It drops the rest.
-2. **RLVa first.** RLVa is the reason this viewer exists. It is on by default,
+2. **RLVa first.** RLVa is the reason this viewer exists. It is always on,
    easy to reach, and never the part that breaks.
 
 ---
@@ -90,7 +90,10 @@ ask these in order:
   the interface, search, maps, name tags and copied text.
 - **Fail closed, release cleanly.** An unknown state keeps the restriction. A
   detached or vanished issuer releases its own restrictions and no one else's.
-- **RLVa stops only at restart** once it runs, as in Firestorm.
+- **RLVa is always on.** Never add a switch, a setting, a variable or a
+  shortcut that turns it off, even partly or "until restart".
+- **A refusal is silent in the chat**: no "restricted by RLVa" line, unlike
+  Firestorm. The log names it; a greyed control may say why in its tooltip.
 - Every behaviour has unit tests (`world/rlva/*_tests.rs`). Run
   `cargo test --workspace rlva` after any change in `world/rlva/`, chat, IM,
   teleport, inventory, camera, environment or attachments.

@@ -391,8 +391,6 @@ impl App {
             0 => {
                 if texture_preview {
                     st.attachment_preview = Some(item);
-                } else {
-                    self.rlva_view_blocked(0);
                 }
             }
             2 => {
@@ -955,13 +953,11 @@ impl App {
                 }
                 let worn = crate::ui::appearance::items::worn_labels(&self.world).into_keys().collect();
                 let roots = rules::roots(&self.world.inventory, &items);
-                let mut blocked = false;
                 for &resident in &residents {
                     if resident == self.world.agent_id || resident.is_nil() {
                         continue;
                     }
                     if !self.world.rlva.allows("share", &resident.to_string()) {
-                        blocked = true;
                         continue;
                     }
                     for &id in &roots {
@@ -989,10 +985,6 @@ impl App {
                             Err(reason) => self.inventory_ui.message = reason,
                         }
                     }
-                }
-                if blocked {
-                    self.world
-                        .system_notice(aurora_i18n::tr!("rlva-blocked"), crate::world::notice_topics::Topic::Warning);
                 }
             }
             // asked from a name the inventory shows (`ui::inventory::resident_scopes`:
@@ -1119,7 +1111,11 @@ impl App {
             result.as_ref().map(|reply| &reply.created).map_err(String::as_str),
             thumbnail_upload,
         );
-        if places_folder && let Err(reason) = result {
+        // (a change RLVa refused is not told in the chat)
+        if places_folder
+            && let Err(reason) = result
+            && reason != aurora_i18n::tr!("rlva-blocked")
+        {
             self.world.system_message(reason);
         }
         self.inventory_ui.consume_clipboard = false;

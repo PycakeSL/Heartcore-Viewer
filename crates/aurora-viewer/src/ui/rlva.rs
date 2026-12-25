@@ -315,7 +315,7 @@ impl Tools {
             });
             widgets::divider(ui, p);
             if !world.rlva.enabled() {
-                ui.label(RichText::new(tr!("rlva-tools-disabled")).color(p.muted));
+                ui.label(RichText::new(tr!("rlva-always-on")).color(p.muted));
             }
             if self.tab == Tab::Console {
                 self.console_shown = true;

@@ -31,7 +31,8 @@ pub enum Boundary {
     Send,
     /// Nothing is left of it, or it is not to be sent: dropped silently.
     Dropped,
-    /// A restriction refuses it: the caller shows `rlva-blocked`.
+    /// A restriction refuses it. Nothing is said in the chat: only whoever
+    /// waits for its answer gets one (`refused_reply`).
     Refused,
 }
 
@@ -73,15 +74,6 @@ pub fn command_name(command: &NetCommand) -> String {
     // (the error is the stop, not a failure)
     let _ = write!(name, "{command:?}");
     name.0
-}
-
-/// Whether a refused command is told to the user ("This action is restricted
-/// by RLVa."): what they or a script asked for is. What the lock watchdog
-/// sends to put a lock back is the viewer's own work, as
-/// RlvAttachmentLockWatchdog's (indra/newview/rlvlocks.cpp), which never says
-/// anything of it to the user (#3633).
-pub fn refusal_shown(actor: Uuid) -> bool {
-    actor != super::watchdog::ACTOR
 }
 
 impl World {
@@ -160,12 +152,5 @@ mod tests {
         };
         assert_eq!(command_name(&chat), "Chat");
         assert_eq!(command_name(&NetCommand::DetachAttachments(vec![Uuid::nil()])), "DetachAttachments");
-    }
-
-    #[test]
-    fn only_the_watchdogs_own_refusals_are_kept_from_the_user() {
-        assert!(refusal_shown(Uuid::nil()));
-        assert!(refusal_shown(Uuid::from_u128(7)));
-        assert!(!refusal_shown(super::super::watchdog::ACTOR));
     }
 }

@@ -9,7 +9,7 @@ its sources of 24 December 2026) and follows
 Aurora's renderer and drops most of what Aurora added on top of a Second Life
 viewer.
 
-- **RLVa first**: on by default, with its own button in the top bar and its own
+- **RLVa first**: always on, with its own button in the top bar and its own
   menu for the restrictions, exceptions, locks and console. What is
   implemented: [docs/RLVA.md](docs/RLVA.md).
 - **The picture stays**: ray tracing, DLSS, LOD fading, GPU culling, PBR.

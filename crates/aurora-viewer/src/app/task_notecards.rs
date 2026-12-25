@@ -123,7 +123,6 @@ impl App {
 
     pub(super) fn open_task_notecard(&mut self, object: Uuid, item: Uuid) {
         if self.world.rlva.has("viewnote") {
-            self.rlva_view_blocked(7);
             return;
         }
         if self.task_notecards.get(&(object, item)).is_some_and(|d| d.state.preview.is_some()) {
@@ -141,11 +140,10 @@ impl App {
                 .index_of_uuid(&object)
                 .is_some_and(|i| self.world.rlva_locked_attachment(i))
         {
-            self.rlva_view_blocked(7);
             return;
         }
         // a preview: the rule of the contents' Open entries, on the raw item;
-        // one RLVa keeps closed (@viewtexture) says so
+        // one RLVa keeps closed (@viewtexture) stays closed
         if metadata.asset_type != 7 {
             let raw = self
                 .build
@@ -159,7 +157,6 @@ impl App {
                 return;
             };
             if !self.build.task_preview_allowed(&self.world, idx, &raw) {
-                self.rlva_view_blocked(raw.asset_type);
                 return;
             }
         }

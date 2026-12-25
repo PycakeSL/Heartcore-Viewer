@@ -154,17 +154,6 @@ impl TeleportAccess {
     pub fn take_restart(&mut self) -> Option<Restart> {
         self.restart.take()
     }
-
-    /// Disabling RLVa cancels delayed scripted actions: a scripted
-    /// teleport's restart is not offered any more.
-    pub fn cancel_script_teleports(&mut self) {
-        if self.failed.as_ref().is_some_and(|s| !s.actor.is_nil()) {
-            self.failed = None;
-        }
-        if self.last.as_ref().is_some_and(|s| !s.actor.is_nil()) {
-            self.last = None;
-        }
-    }
 }
 
 impl World {

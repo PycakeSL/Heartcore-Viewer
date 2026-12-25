@@ -59,17 +59,6 @@ use aurora_net::{NetCommand, control};
 use glam::Vec3;
 use uuid::Uuid;
 
-/// What RLVa makes of a double click that walks or teleports to a point.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DoubleClickRlva {
-    Go,
-    /// @interact: LLViewerWindow::cursorIntersect dropped the pick, the
-    /// land's included, so there is nowhere to go and nothing is said.
-    Ignored,
-    /// RlvActions::canTeleportToLocal refuses the point: the Legacy tool
-    /// says Blocked::AutoPilot.
-    Blocked,
-}
 /// The particle editor's script injection, sent past the attachment locks
 /// (ParticleEditor::scriptInjectReturned, `NetCommand::Build` below).
 pub const PARTICLE_EDITOR: Uuid = Uuid::from_u128(0x726c_7661_7061_7274_6963_6c65_0000_0001);
@@ -249,14 +238,10 @@ impl World {
     /// be one a local teleport may reach (@tplocal, @sittp, @unsit while
     /// seated), however far it is, and never @tploc: the teleport itself
     /// asks that one (LLAgent::teleportViaLocationLookAt).
-    pub fn rlva_double_click(&self, global: Option<glam::DVec3>) -> DoubleClickRlva {
-        if self.rlva_drops_picks() {
-            DoubleClickRlva::Ignored
-        } else if global.is_some_and(|g| !self.rlva_can_teleport_local(g)) {
-            DoubleClickRlva::Blocked
-        } else {
-            DoubleClickRlva::Go
-        }
+    pub fn rlva_double_click_allowed(&self, global: Option<glam::DVec3>) -> bool {
+        // @interact: LLViewerWindow::cursorIntersect dropped the pick, the
+        // land's included, so there is nowhere to go
+        !self.rlva_drops_picks() && global.is_none_or(|g| self.rlva_can_teleport_local(g))
     }
 
     /// What the interface greys: the same rules as the send boundary, so a
@@ -847,25 +832,17 @@ impl World {
         };
         if let Some(mut command) = command
             && self.rlva_normalize_teleport(&mut command)
+            && self.rlva_allows_command(&command, source)
         {
-            if self.rlva_allows_command(&command, source) {
-                // LLAgent::teleportViaLocation: a teleport forced by @tpto
-                // to a position cannot be cancelled
-                // (RlvHandler::setCanCancelTp(false)). One to a region name
-                // starts from RlvHandler::onTeleportCallback, once the map
-                // answered, where no command is current: it can be.
-                if c.behaviour == "tpto" && matches!(command, NetCommand::TeleportTo { .. }) {
-                    self.tp_cancel.lock_for_rlva();
-                }
-                commands.push((source, command));
-            } else if c.behaviour == "tpto" {
-                // LLAgent::teleportViaLocation(LookAt): a refused teleport
-                // says so (RlvUtil::notifyBlocked, Blocked::Teleport).
-                self.system_notice(
-                    aurora_i18n::tr!("rlva-blocked-teleport"),
-                    super::super::notice_topics::Topic::Warning,
-                );
+            // LLAgent::teleportViaLocation: a teleport forced by @tpto
+            // to a position cannot be cancelled
+            // (RlvHandler::setCanCancelTp(false)). One to a region name
+            // starts from RlvHandler::onTeleportCallback, once the map
+            // answered, where no command is current: it can be.
+            if c.behaviour == "tpto" && matches!(command, NetCommand::TeleportTo { .. }) {
+                self.tp_cancel.lock_for_rlva();
             }
+            commands.push((source, command));
         }
         true
     }

@@ -4335,10 +4335,14 @@ impl World {
                 let prompted = self.teleport_access_failed();
                 if !prompted {
                     let said = teleport_failure::text(code.as_deref().unwrap_or_default(), &reason, &region);
-                    self.system_notice(
-                        aurora_i18n::tr!("world-mod-teleport-failed", reason = said.clone()),
-                        crate::world::notice_topics::Topic::Teleport,
-                    );
+                    // (no code and no reason: one RLVa refused, which says
+                    // nothing)
+                    if code.is_some() || !reason.is_empty() {
+                        self.system_notice(
+                            aurora_i18n::tr!("world-mod-teleport-failed", reason = said.clone()),
+                            crate::world::notice_topics::Topic::Teleport,
+                        );
+                    }
                     // CouldNotTeleportReason: the simulator's failures only,
                     // the viewer's own ones stay a notice
                     if let Some(code) = code {
@@ -4391,10 +4395,7 @@ impl World {
             // RLVa @sendchat (LLScriptHandler::processNotification,
             // llnotificationscripthandler.cpp): a dialog or text box whose
             // answer would be said on public chat is not shown at all.
-            NetEvent::ScriptDialog { channel: 0, .. } if self.rlva.has("sendchat") => {
-                self.system_notice(aurora_i18n::tr!("rlva-blocked-script-dialog"), notice_topics::Topic::Warning);
-                None
-            }
+            NetEvent::ScriptDialog { channel: 0, .. } if self.rlva.has("sendchat") => None,
             // A permission question follows the same block rule as script
             // dialogs and URLs (`object_blocked`): a blocked object, by id or
             // by name, or the blocked owner of an object in the scene.
@@ -4476,12 +4477,7 @@ impl World {
                 experience,
                 region,
             } => {
-                let requested = questions;
                 let (questions, auto_accept) = self.rlva_script_permissions(task_id, questions);
-                // process_script_question keeps what RLVa stripped for the
-                // answer (RlvUtil::filterScriptQuestions, "rlv_blocked")
-                let notice = self.rlva_permission_notice(requested, questions, &object_name);
-                self.rlva_hold_permission_notice(task_id, item_id, notice);
                 if auto_accept && experience.is_nil() {
                     self.rlva.out.push(aurora_net::NetCommand::ScriptAnswer {
                         task_id,
@@ -4490,7 +4486,6 @@ impl World {
                         region,
                     });
                     // forceResponse(YES): answered yes at once
-                    self.rlva_answer_permission_notice(task_id, item_id, true);
                     return None;
                 }
                 // process_script_question: an experience's question waits
@@ -6564,19 +6559,6 @@ impl World {
                 self.notifications.ask_group_fee(id);
             }
             return (Vec::new(), None);
-        }
-        // script_question_cb: a yes says what RLVa stripped from the
-        // question (RlvUtil::notifyBlocked with its "rlv_blocked")
-        if let Some(notifications::Data::Permissions { task, item, .. }) = &data
-            && matches!(
-                r,
-                notifications::Response::Accept
-                    | notifications::Response::Decline
-                    | notifications::Response::Block
-                    | notifications::Response::BlockExperience
-            )
-        {
-            self.rlva_answer_permission_notice(*task, *item, matches!(r, notifications::Response::Accept));
         }
         // notify_cautioned_script_question: the answer to a caution
         // question is told in the nearby chat
@@ -9149,8 +9131,10 @@ mod motion_tests {
 
         world.tp_failure = None;
         world.begin_teleport(true);
-        world.apply(NetEvent::viewer_teleport_failed(aurora_i18n::tr!("rlva-blocked")));
+        let lines = world.chat.len();
+        world.apply(NetEvent::viewer_teleport_failed(""));
         assert!(world.tp_failure.is_none());
+        assert_eq!(world.chat.len(), lines, "refused by RLVa: nothing is said");
 
         // OpenSim's EntityTransferModule: an empty reason and no AlertInfo is
         // still the simulator's failure (the Legacy Viewer's popup, empty)
