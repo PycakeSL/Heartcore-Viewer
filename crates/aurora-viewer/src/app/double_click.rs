@@ -379,8 +379,7 @@ impl App {
             || self.net.stats.ping_avg_ms.load(std::sync::atomic::Ordering::Relaxed) as f32 / 1000.0,
             |link| link.cfg.ping + link.cfg.jitter,
         );
-        let calibration = &self.world.agent.prediction.calibration;
-        let response = autopilot::flight_response(calibration, rtt, self.world.agent.server_age());
+        let response = autopilot::flight_response(rtt, self.world.agent.server_age());
         let step = ap.step_moving(steering, self.world.agent.velocity, yaw, dt.clamp(1e-3, 0.1), response);
         let run = ap.run;
         self.world.agent.yaw += step.yaw;

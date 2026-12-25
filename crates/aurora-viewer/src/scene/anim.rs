@@ -34,10 +34,7 @@
 //! bones), animation asset streaming and per-avatar pose evaluation into
 //! joint palettes (joint world matrices; meshes apply their inverse binds).
 
-mod ground_sit;
-pub(crate) use ground_sit::lowest_contact;
 pub(super) mod grounding;
-mod legacy_grounding;
 mod pointing;
 
 use super::default_motions;
@@ -641,7 +638,7 @@ struct Motion {
     /// Started by another motion (the expression an animation names), not
     /// by the simulator: it ends on its own.
     internal: bool,
-    recovery: Option<legacy_grounding::Recovery>,
+    recovery: Option<grounding::Recovery>,
 }
 
 /// Maps wall time to a continuous animation timeline. Re-anchoring keeps the
@@ -715,7 +712,7 @@ impl Motion {
         let a = &self.anim.anim;
         let start = if a.looping { self.continuous_activation } else { self.activation };
         let elapsed = now.saturating_duration_since(start).as_secs_f64();
-        let ease_in = legacy_grounding::ease_in(self.recovery, a.ease_in);
+        let ease_in = grounding::ease_in(self.recovery, a.ease_in);
         if ease_in > 0.0 {
             aurora_assets::anim::cubic_step(elapsed / f64::from(ease_in))
         } else {
@@ -787,30 +784,8 @@ pub struct Controller {
     /// LLControlAvatar disables default head / eye motions.
     pub control: bool,
     pub(super) ground: Option<grounding::Frame>,
-    pub(super) legacy_ground: Option<grounding::Frame>,
-    /// Ownership is the saved option, never the availability of a support hit.
-    pub(super) aurora_feet: bool,
-    placement: grounding::Placement,
-    /// Ground-sit height limit when its correction is on (ground_sit.rs):
-    /// Dynamic ground sit, or our automatic ground hover.
-    pub(super) sit_height: Option<f32>,
-    /// Dynamic ground sit: the limbs fit the ground, and without
-    /// `sit_server` the body height is drawn here too.
-    pub(super) sit_limbs: bool,
-    /// Our automatic ground hover: the height goes to the simulator.
-    pub(super) sit_server: bool,
-    /// Dynamic ground sit's experimental fits: hands, a raised knee, a
-    /// lying back.
-    pub(super) sit_experimental: bool,
-    /// A ground sit's support frame when Aurora feet are off (`ground` is
-    /// then None): for our automatic ground hover, and for Dynamic ground
-    /// sit, which does not need foot placement.
-    pub(super) sit_frame: Option<grounding::Frame>,
-    sit: ground_sit::SitHeight,
-    legacy_rot: Vec<Quat>,
-    legacy_held: bool,
-    ground_handoff: legacy_grounding::Handoff,
-    ground_origin: Option<Vec3>,
+    native_rot: Vec<Quat>,
+    native_held: bool,
     /// Opt-in receipt clock; the default keeps Legacy Viewer activation / pauses.
     synchronized: bool,
     /// Newest first (mActiveMotions, push_front).
@@ -956,13 +931,11 @@ impl LookJoints<usize> {
     }
 }
 
-/// Joint names used by every avatar's procedural motions and foot checks.
+/// Joint names used by every avatar's procedural motions.
 /// Resolve alongside the rig hierarchy; weights and priorities stay per pose.
 #[derive(Default)]
 pub(super) struct PoseJoints {
     look: LookJoints<usize>,
-    pelvis: Option<usize>,
-    legs: [[Option<usize>; 3]; 2],
     /// In shape::body_size order. This needs the named chest and pelvis,
     /// even if the look motion uses a different parent or fallback.
     pub(super) body: [Option<usize>; 10],
@@ -973,12 +946,6 @@ impl PoseJoints {
         let joint = |name: &str| rig.names.get(name).copied();
         Self {
             look: LookJoints::of(rig),
-            // Preserve a missing name even if rig.pelvis fell back to zero.
-            pelvis: joint("mPelvis"),
-            legs: [
-                ["mHipLeft", "mKneeLeft", "mAnkleLeft"].map(joint),
-                ["mHipRight", "mKneeRight", "mAnkleRight"].map(joint),
-            ],
             body: [
                 "mHipLeft",
                 "mKneeLeft",
@@ -1231,19 +1198,6 @@ fn facing(dir: Vec3) -> Option<Quat> {
 }
 
 impl Controller {
-    /// The frame the scene's ground query casts in for this avatar: foot
-    /// placement's, or its ground sit's when foot placement has none (the
-    /// automatic ground hover, Dynamic ground sit without Aurora feet).
-    pub(super) fn support_frame(&self) -> Option<grounding::Frame> {
-        self.ground.or(self.sit_frame)
-    }
-
-    /// The last completed ground-sit solve: its count and the height change
-    /// it asks, for the automatic ground hover.
-    pub(crate) fn ground_sit_solution(&self) -> Option<(u64, f32)> {
-        self.sit.solution()
-    }
-
     /// Dev Toolbox J9: the motions playing, newest first, with their local
     /// time (s) and blend weight.
     pub(crate) fn playing(&self, now: Instant) -> Vec<(Uuid, Arc<BoundAnim>, f64, f32)> {
@@ -1383,12 +1337,8 @@ impl Controller {
         self.size_pos_delta.clear();
         self.size_dz = None;
         self.last_eval = None;
-        self.placement = grounding::Placement::default();
-        self.sit = ground_sit::SitHeight::default();
-        self.legacy_rot.clear();
-        self.legacy_held = false;
-        self.ground_handoff = legacy_grounding::Handoff::default();
-        self.ground_origin = None;
+        self.native_rot.clear();
+        self.native_held = false;
         if animations {
             self.motions.retain(|m| m.stop.is_none());
         }
@@ -1436,9 +1386,6 @@ impl Controller {
         pr.breathe_start = pr.breathe_start.map(|t| t + d);
         pr.noise_start = pr.noise_start.map(|t| t + d);
         self.last_eval = self.last_eval.map(|t| t + d);
-        self.placement.resume(d);
-        self.sit.resume(d);
-        self.ground_handoff.resume(d);
         self.pointing.resume(d);
     }
 
@@ -1969,18 +1916,6 @@ impl Controller {
         out: &mut [[[f32; 4]; 4]],
         ground: impl Fn(Vec3) -> Option<grounding::Surface>,
     ) {
-        self.evaluate_with_support(rig, now, base, out, ground, |_| None);
-    }
-
-    pub(super) fn evaluate_with_support(
-        &mut self,
-        rig: &Rig,
-        now: Instant,
-        base: Option<&SkeletonBase>,
-        out: &mut [[[f32; 4]; 4]],
-        ground: impl Fn(Vec3) -> Option<grounding::Surface>,
-        legacy_ground: impl Fn(Vec3) -> Option<grounding::Surface>,
-    ) {
         let animation_now = self.paused_at.unwrap_or_else(|| self.animation_clock.map(now));
         let now = self.paused_real_at.unwrap_or(now);
         let n = rig.len().min(out.len());
@@ -2006,19 +1941,8 @@ impl Controller {
         let mut states = BLEND_STATES.take();
         states.resize_with(n, Vec::new);
         let editing = self.control || self.preview_start.is_some();
-        if let Some(frame) = self.legacy_ground.or(self.ground) {
-            let origin = frame.to_world.w_axis.truncate();
-            if self
-                .ground_origin
-                .replace(origin)
-                .is_some_and(|previous| previous.distance_squared(origin) > 4.0)
-            {
-                self.ground_handoff = legacy_grounding::Handoff::default();
-            }
-        }
-        let native_frame = self.legacy_ground.filter(|frame| {
-            !self.aurora_feet
-                && !editing
+        let native_frame = self.ground.filter(|frame| {
+            !editing
                 && !self
                     .motions
                     .iter()
@@ -2026,13 +1950,13 @@ impl Controller {
         });
         let blend_native = native_frame.is_some()
             && if hold_pose {
-                self.legacy_held
+                self.native_held
             } else {
-                self.motions.iter().any(|motion| legacy_grounding::supported(motion.id))
+                self.motions.iter().any(|motion| grounding::supported(motion.id))
             };
-        self.legacy_held = blend_native;
-        if blend_native && self.legacy_rot.len() != rig.len() {
-            self.legacy_rot.clone_from(&self.rot);
+        self.native_held = blend_native;
+        if blend_native && self.native_rot.len() != rig.len() {
+            self.native_rot.clone_from(&self.rot);
         }
         let mut pelvis_steps: Vec<(i32, Vec3)> = Vec::new();
         for m in self.motions.iter_mut().filter(|_| !hold_pose) {
@@ -2040,7 +1964,7 @@ impl Controller {
                 continue;
             }
             let native = native_frame.map_or_else(Vec::new, |frame| {
-                legacy_grounding::sample(m, rig, base, frame, &legacy_ground, animation_now)
+                grounding::sample(m, rig, base, frame, &ground, animation_now)
             });
             // Recovery's ease-in becomes known at its first evaluated support.
             // Subsequent syncs use the same activation snapshot.
@@ -2191,7 +2115,7 @@ impl Controller {
         // A native correction may have ended since the previous frame.
         // Empty joints resume the held, uncorrected rotation unless paused.
         if blend_native && !hold_pose {
-            self.legacy_rot[..states.len()].copy_from_slice(&self.rot[..states.len()]);
+            self.native_rot[..states.len()].copy_from_slice(&self.rot[..states.len()]);
         }
         for (j, s) in states.iter().enumerate() {
             if s.is_empty() {
@@ -2200,7 +2124,7 @@ impl Controller {
             let mut rot_sum = 0.0f32;
             let mut rot = self.rot[j];
             let mut native_rot = if blend_native && hold_pose {
-                self.legacy_rot[j]
+                self.native_rot[j]
             } else {
                 self.rot[j]
             };
@@ -2248,7 +2172,7 @@ impl Controller {
             }
             self.rot[j] = rot;
             if blend_native {
-                self.legacy_rot[j] = native_rot;
+                self.native_rot[j] = native_rot;
             }
             if let Some(a) = added {
                 added_rot.push((j, (a * rot).normalize()));
@@ -2302,176 +2226,20 @@ impl Controller {
             Some(rot)
         };
         let source_rotations = source_rotations.as_deref().unwrap_or(&self.rot);
-        // Include additive source motions in placement, while keeping both
-        // additive and placement deltas out of self.rot's held blend state.
-        let protected = |joint: Option<usize>| {
-            joint.and_then(|j| states.get(j)).is_some_and(|states| {
-                states
-                    .iter()
-                    .any(|&(priority, weight, _, _, _, _, _)| priority >= 5 && weight > 0.01)
-            })
-        };
-        let pelvis_free = !protected(rig.pose_joints.pelvis);
-        let allowed = rig.pose_joints.legs.map(|leg| pelvis_free && !leg.into_iter().any(protected));
         for joint in &mut states {
             joint.clear();
         }
         BLEND_STATES.set(states);
-        if editing || !self.aurora_feet {
-            self.placement = grounding::Placement::default();
-        }
-        let fallback;
-        let skeleton = match base {
-            Some(base) => base,
-            None => {
-                fallback = SkeletonBase {
-                    local_pos: rig.local_pos.clone(),
-                    scale: rig.scale.clone(),
-                };
-                &fallback
-            }
-        };
-        // A ground sit, not the stand drawn over an owned anchor sit.
-        let ground_sit = self.ground.or(self.sit_frame).zip(self.sit_height).filter(|(frame, _)| {
-            !frame.standing_anchor
-                && self
-                    .motions
-                    .iter()
-                    .any(|motion| motion.stop.is_none() && motion.id == crate::ao::State::GroundSit.motion())
-        });
-        let sit = if editing {
-            self.sit = ground_sit::SitHeight::default();
-            None
-        } else {
-            let source = ground_sit.map(|_| rig.world_with(source_rotations, pelvis_offset, &local_pos, &skeleton.scale));
-            let input = ground_sit.zip(source.as_deref()).map(|((frame, max_height), world)| {
-                // Only motions that can move a contact: mesh heads and hands
-                // play short face/hand one-shots all the time, and each would
-                // otherwise restart the solve before it completes.
-                let arms: &[&str] = if self.sit_limbs && self.sit_experimental {
-                    &ground_sit::ARM_JOINTS
-                } else {
-                    &[]
-                };
-                let contact: Vec<usize> = ground_sit::CONTACT_JOINTS
-                    .iter()
-                    .chain(arms)
-                    .filter_map(|name| rig.names.get(*name).copied())
-                    .collect();
-                let mut signature = std::hash::DefaultHasher::new();
-                let mut settled = true;
-                for motion in &self.motions {
-                    if !motion.anim.signature.iter().any(|(joint, _)| contact.contains(joint)) {
-                        continue;
-                    }
-                    if motion.stop.is_none() {
-                        std::hash::Hash::hash(&motion.id, &mut signature);
-                        settled &= motion.weight >= 0.999;
-                    } else {
-                        settled &= motion.weight <= 0.001;
-                    }
-                }
-                ground_sit::Input {
-                    world,
-                    frame,
-                    signature: std::hash::Hasher::finish(&signature),
-                    settled,
-                    feet_available: self.aurora_feet && allowed.iter().all(|allowed| *allowed),
-                    legs_available: allowed,
-                    limbs: self.sit_limbs,
-                    server: self.sit_server,
-                    experimental: self.sit_limbs && self.sit_experimental,
-                    reference_offset: self.pelvis_offset.map_or(Vec3::ZERO, |_| -pelvis_rest),
-                    max_height,
-                }
-            });
-            self.sit.update(rig, skeleton, input, now, &ground)
-        };
-        // A sit standing on its soles (a squat) is foot placement's, like a
-        // stand: its sole offset joins the source pose before placement.
-        let planted_sit = ground_sit.is_some() && sit.is_some_and(|sit| sit.planted);
-        // A rigid sit's floating legs and resting hands, brought to their own
-        // ground (a slope's downhill knee or foot, a hand on the slope), on
-        // top of the animated pose.
-        let fitted_legs;
-        let source_rotations = match sit {
-            Some(sit) if sit.fitted().next().is_some() => {
-                let mut rotations = source_rotations.to_vec();
-                for (joint, swing) in sit.fitted() {
-                    if let Some(rotation) = rotations.get_mut(joint) {
-                        *rotation = (swing * *rotation).normalize();
-                    }
-                }
-                fitted_legs = rotations;
-                fitted_legs.as_slice()
-            }
-            _ => source_rotations,
-        };
-        let (pelvis_offset, sit_pelvis) = match sit {
-            Some(sit) if planted_sit => (pelvis_offset + sit.pelvis, Vec3::ZERO),
-            sit => (pelvis_offset, sit.map_or(Vec3::ZERO, |sit| sit.pelvis)),
-        };
-        let frame = self.ground.filter(|frame| {
-            let standing = frame.standing_anchor || planted_sit;
-            self.aurora_feet
-                && !self.control
-                && self.preview_start.is_none()
-                && (standing || frame.velocity_z.abs() < 0.5)
-                && !self
-                    .motions
-                    .iter()
-                    .any(|motion| motion.stop.is_none() && grounding::unplanted(motion.id, standing))
-        });
-        let corrected = self
-            .aurora_feet
-            .then(|| {
-                self.placement.apply(
-                    rig,
-                    skeleton,
-                    grounding::Pose {
-                        rotations: source_rotations,
-                        positions: &local_pos,
-                        pelvis: pelvis_offset,
-                        reference_offset: self.pelvis_offset.map_or(Vec3::ZERO, |_| -pelvis_rest),
-                        allowed,
-                    },
-                    frame,
-                    now,
-                    &ground,
-                )
-            })
-            .flatten();
         let mut native_rotations;
-        let selected = if self.aurora_feet || editing || !blend_native {
-            corrected.as_ref().map_or(source_rotations, |pose| pose.rotations.as_slice())
-        } else {
-            native_rotations = self.legacy_rot.clone();
+        let rotations = if blend_native {
+            native_rotations = self.native_rot.clone();
             for (joint, rotation) in native_added_rot {
                 native_rotations[joint] = rotation;
             }
-            &native_rotations
-        };
-        let mut transitioned = None;
-        if editing {
-            self.ground_handoff = legacy_grounding::Handoff::default();
-        } else if self.legacy_ground.is_some() || self.ground.is_some() {
-            transitioned = self.ground_handoff.apply(
-                rig,
-                source_rotations,
-                selected,
-                corrected.as_ref().map_or(Vec3::ZERO, |pose| pose.pelvis),
-                self.aurora_feet,
-                allowed,
-                now,
-            );
+            native_rotations.as_slice()
         } else {
-            self.ground_handoff = legacy_grounding::Handoff::default();
-        }
-        let selected_pelvis = pelvis_offset + corrected.as_ref().map_or(Vec3::ZERO, |pose| pose.pelvis);
-        let (rotations, pelvis) = transitioned.as_ref().map_or((selected, selected_pelvis), |pose| {
-            (pose.rotations.as_slice(), pelvis_offset + pose.pelvis)
-        });
-        let pelvis = pelvis + sit_pelvis;
+            source_rotations
+        };
         // Procedural motion needs the full skeleton even when the caller
         // requests only a prefix. A normal frame already has room for it.
         let mut full = Vec::new();
@@ -2481,7 +2249,7 @@ impl Controller {
         } else {
             &mut out[..n]
         };
-        rig.for_each_world_matrix(rotations, pelvis, &local_pos, scale, |j, matrix| {
+        rig.for_each_world_matrix(rotations, pelvis_offset, &local_pos, scale, |j, matrix| {
             palette[j] = matrix.to_cols_array_2d()
         });
         // The procedural reference is the pose before the pelvis constraint.
@@ -3471,14 +3239,12 @@ mod tests {
     fn pose_joints_follow_the_final_rig_names() {
         let mut rig = rig();
         assert_eq!(rig.pose_joints.look.eye_l, rig.names.get("mEyeLeft").copied());
-        assert_eq!(rig.pose_joints.legs[1][1], rig.names.get("mKneeRight").copied());
         assert_eq!(rig.pose_joints.body[7], rig.names.get("mChest").copied());
         rig.names.remove("mEyeLeft");
         rig.names.remove("mPelvis");
         let index = rig.len();
         rig.add_attachment_points(&[("mEyeLeft".into(), Some(rig.pelvis), Vec3::ZERO, Quat::IDENTITY)]);
         assert_eq!(rig.pose_joints.look.eye_l, Some(index));
-        assert_eq!(rig.pose_joints.pelvis, None);
         assert_eq!(rig.pose_joints.body[9], None);
         assert_eq!(rig.pose_joints.look.pelvis, Some(rig.pelvis));
     }
@@ -3629,12 +3395,10 @@ mod tests {
         let rig = rig();
         let knee = rig.names["mKneeLeft"];
         let mut c = Controller {
-            legacy_ground: Some(grounding::Frame {
+            ground: Some(grounding::Frame {
                 to_world: Mat4::IDENTITY,
                 contact: None,
                 velocity_z: 0.0,
-                sole_height: None,
-                max_height: 0.4,
                 standing_anchor: false,
             }),
             ..Default::default()
@@ -3645,16 +3409,16 @@ mod tests {
         c.sync(&[signal(stand, 1, now)], now, |_| Some(bend(&rig, 0.4, 0.0)));
         let mut out = vec![Mat4::IDENTITY.to_cols_array_2d(); rig.len()];
         c.evaluate(&rig, now, None, &mut out);
-        assert!(c.legacy_held);
+        assert!(c.native_held);
         let correction = Quat::from_rotation_y(0.5);
-        c.legacy_rot[knee] = correction;
+        c.native_rot[knee] = correction;
         c.set_paused(true, now);
         c.evaluate(&rig, now, None, &mut out);
-        assert_eq!(c.legacy_rot[knee], correction);
+        assert_eq!(c.native_rot[knee], correction);
         let next = now + Duration::from_millis(100);
         c.set_paused(false, next);
         c.evaluate(&rig, next, None, &mut out);
-        assert_eq!(c.legacy_rot[knee], c.rot[knee]);
+        assert_eq!(c.native_rot[knee], c.rot[knee]);
     }
 
     fn gait_clip(rig: &Rig, priority: i32, angle: f32) -> Arc<BoundAnim> {

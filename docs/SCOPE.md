@@ -41,6 +41,9 @@ drops its changes to them.
 | Quick Library window (Ctrl+Space) | the Library folder of the inventory stays |
 | Compass and "Face nearest avatar" | |
 | Movement enhancer, swimming, water walk | walking, running and flying are the server's, as in Firestorm |
+| Instant movement | the drawn avatar no longer runs ahead of the simulator; it moves as in Firestorm |
+| Aurora's foot placement and dynamic ground sit | feet stand as in Firestorm; "Automatic" for the on-ground height went with their solver, its slider stays |
+| Mesh optimization test bar | the optimizations and their settings stay |
 | Focus, Move and Create entries of the Build menu | they are modes of the build window |
 | The "Just for fun" page | the hidden cat, jelly name tags, click counter, contactless payment card |
 | Automatic outfit pictures | the portrait taken by itself, the batch and the paid HD picture; a picture can still be given to an outfit |

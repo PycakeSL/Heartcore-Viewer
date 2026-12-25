@@ -10,8 +10,7 @@
 // See NOTICE.md.
 
 //! AURORA_DEMO_LINK: a simulated link between the offline demo and a
-//! stand-in simulator for our avatar, to try Aurora's movement (own_motion.rs)
-//! against Firestorm's without a grid.
+//! stand-in simulator for our avatar, to try its movement without a grid.
 //!
 //! Without it, the demo moves our avatar at once (`AgentState::simulate_locally`
 //! on the drawn avatar). With it, the keys reach the stand-in after half the
@@ -19,12 +18,11 @@
 //! reports (ImprovedTerseObjectUpdate of our avatar, its AvatarAnimation)
 //! come back after the other half and go through `World::apply_received`,
 //! like the network's. The viewer then runs the grid's path: extrapolation,
-//! smoothing and, with Aurora's movement, the prediction.
+//! smoothing.
 //!
-//! `AURORA_DEMO_LINK=<ping ms>[,jitter=<ms>][,aurora|firestorm][,vehicle]`:
+//! `AURORA_DEMO_LINK=<ping ms>[,jitter=<ms>][,vehicle]`:
 //! `jitter` delays each message by up to that much more (order kept);
-//! `aurora` / `firestorm` force the movement for the session without
-//! touching the saved choice; `vehicle` seats our avatar on a vehicle that
+//! `vehicle` seats our avatar on a vehicle that
 //! drives back and forth, then stands it up (`vehicle_events`); `crash`
 //! does the same faster, under a scripted camera, hitting a wall at each end.
 //! `native-flight` opts into full-speed flight with inertia for navigation
@@ -45,8 +43,7 @@ pub struct Config {
     pub ping: f32,
     /// Most extra delay of a message (s).
     pub jitter: f32,
-    /// Aurora's movement forced on or off for the session.
-    pub prediction: Option<bool>,
+    /// Our avatar seated on a vehicle that drives (`vehicle_events`).
     pub vehicle: bool,
     /// The vehicle scenario with a scripted camera and two collisions.
     pub crash: bool,
@@ -70,7 +67,6 @@ impl Config {
         let mut cfg = Config {
             ping: ping.min(2.0),
             jitter: 0.0,
-            prediction: None,
             vehicle: false,
             crash: false,
             trace: false,
@@ -79,8 +75,6 @@ impl Config {
         };
         for part in parts {
             match part {
-                "aurora" => cfg.prediction = Some(true),
-                "firestorm" => cfg.prediction = Some(false),
                 "vehicle" => cfg.vehicle = true,
                 "crash" => (cfg.vehicle, cfg.crash) = (true, true),
                 "trace" => cfg.trace = true,
@@ -186,10 +180,9 @@ impl DemoLink {
         sim.yaw = yaw;
         sim.reset_motion();
         log::info!(
-            "demo link: ping {:.0} ms, jitter {:.0} ms, movement {}, vehicle {}",
+            "demo link: ping {:.0} ms, jitter {:.0} ms, vehicle {}",
             cfg.ping * 1000.0,
             cfg.jitter * 1000.0,
-            cfg.prediction.map_or("as saved", |on| if on { "aurora" } else { "firestorm" }),
             cfg.vehicle
         );
         DemoLink {
@@ -217,11 +210,6 @@ impl DemoLink {
                 0.0
             },
         }
-    }
-
-    /// Seconds since the link started.
-    pub fn elapsed(&self) -> f64 {
-        self.start.elapsed().as_secs_f64()
     }
 
     /// The answer of the simulator to a command the viewer sent at `now`
@@ -749,12 +737,11 @@ mod tests {
     #[test]
     fn the_variable_reads_the_ping_and_its_options() {
         let c = Config::parse("200").expect("ping");
-        assert_eq!((c.ping, c.jitter, c.prediction, c.vehicle), (0.2, 0.0, None, false));
+        assert_eq!((c.ping, c.jitter, c.vehicle), (0.2, 0.0, false));
         assert_eq!(Config::parse("100,stoplag=800").map(|c| c.stop_lag), Some(0.8));
-        let c = Config::parse("150, jitter=30, firestorm, vehicle").expect("all");
-        assert_eq!((c.ping, c.jitter, c.prediction, c.vehicle), (0.15, 0.03, Some(false), true));
-        assert_eq!(Config::parse("aurora"), None);
-        assert_eq!(Config::parse("100,aurora").and_then(|c| c.prediction), Some(true));
+        let c = Config::parse("150, jitter=30, vehicle").expect("all");
+        assert_eq!((c.ping, c.jitter, c.vehicle), (0.15, 0.03, true));
+        assert_eq!(Config::parse("vehicle"), None);
         assert!(!c.native_flight);
         assert!(Config::parse("100,native-flight").unwrap().native_flight);
         let c = Config::parse("100,crash").expect("crash");

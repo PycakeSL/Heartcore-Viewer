@@ -202,11 +202,6 @@ pub mod glyphs;
 /// The grid status feed and its button (AURORA_DEMO_GRID_STATUS).
 #[path = "demo_grid_status.rs"]
 pub mod grid_status;
-/// Custom ground sits that float or sink (AURORA_DEMO_GROUND_SIT).
-#[path = "demo_ground_sit.rs"]
-pub mod ground_sit;
-#[path = "demo_grounding.rs"]
-pub mod grounding;
 /// The demo group server (AURORA_DEMO_GROUP_PROFILE).
 #[path = "demo_group.rs"]
 pub mod group;
@@ -515,32 +510,7 @@ pub fn floor_at(x: f32, y: f32) -> f32 {
     if let Some(floor) = neon_room::floor_under(x, y) {
         return floor;
     }
-    let base = base_floor(x, y);
-    // AURORA_DEMO_FOOT_TRACES: the sphere platform under the start,
-    // where it stands over the base floor (in a gap of the upper
-    // layer the lower spheres sit under the plaza top, and the plaza
-    // floor is the walkable one there, not the sphere under it)
-    match foot_traces_floor(x, y) {
-        Some(floor) => base.max(floor),
-        None => base,
-    }
-}
-
-#[cfg(test)]
-mod foot_traces_floor_tests {
-    use super::*;
-
-    /// (128,130) is exactly 12 m from the plaza centre (140,130): the
-    /// boundary belongs to the plaza in both calculations, or the
-    /// spawn centre (platform top + a standing half height) lands
-    /// under the floor there.
-    #[test]
-    fn the_platform_top_takes_the_plaza_at_its_boundary() {
-        let floor = base_floor(128.0, 130.0);
-        assert_eq!(floor, height(140.0, 130.0) + 0.35);
-        assert!((foot_traces_top(128.0, 130.0) - (floor.max(20.0) + 0.9)).abs() < 1e-4);
-        assert!(foot_traces_top(128.0, 130.0) + 0.84 >= floor);
-    }
+    base_floor(x, y)
 }
 
 /// AURORA_DEMO_ALTITUDE=<m>: the whole demo place (terrain, objects,
@@ -743,9 +713,9 @@ pub fn wolf_hat() -> Uuid {
     Uuid::from_u128(0xA0E0_0000_0000_0000_0000_0000_0000_0000 | 9100)
 }
 
-/// AURORA_DEMO_FOOT_TRACES=1: the start position the sphere platform
-/// is built under (`AURORA_DEMO_POS`, else the default 132,126).
-fn foot_traces_start() -> (f32, f32) {
+/// The start position the select-traces stack is built from
+/// (`AURORA_DEMO_POS`, else the default 132,126).
+fn select_traces_start() -> (f32, f32) {
     static START: std::sync::OnceLock<(f32, f32)> = std::sync::OnceLock::new();
     *START.get_or_init(|| {
         std::env::var("AURORA_DEMO_POS")
@@ -758,37 +728,7 @@ fn foot_traces_start() -> (f32, f32) {
     })
 }
 
-/// The walkable surface of the foot trace platform at `(x, y)`: the
-/// highest sphere surface over the point, where the fixture is on.
-fn foot_traces_floor(x: f32, y: f32) -> Option<f32> {
-    std::env::var_os("AURORA_DEMO_FOOT_TRACES")?;
-    let (sx, sy) = foot_traces_start();
-    let top = foot_traces_top(sx, sy);
-    let mut floor: Option<f32> = None;
-    for layer in 0..2i32 {
-        let shift = if layer == 1 { 0.57 } else { 0.0 };
-        let cz = top - 0.65 - layer as f32 * 1.25;
-        for iy in -3..=3 {
-            for ix in -3..=3 {
-                let d2 = (x - (sx + ix as f32 * 1.15 + shift)).powi(2) + (y - (sy + iy as f32 * 1.15 + shift)).powi(2);
-                if d2 < 0.65 * 0.65 {
-                    let surface = cz + (0.65 * 0.65 - d2).sqrt();
-                    floor = Some(floor.map_or(surface, |f| f.max(surface)));
-                }
-            }
-        }
-    }
-    floor
-}
-
 #[allow(clippy::too_many_arguments)]
-/// The top of the foot trace platform at `(sx, sy)`: a standing
-/// platform over the base floor there, so the spheres stand clear of
-/// the plaza slab where it covers the point.
-fn foot_traces_top(sx: f32, sy: f32) -> f32 {
-    base_floor(sx, sy).max(20.0) + 0.9
-}
-
 fn prim(
     id: u32,
     pos: Vec3,
@@ -7341,39 +7281,6 @@ pub fn events() -> Vec<NetEvent> {
             id += 1;
         }
     }
-    // AURORA_DEMO_FOOT_TRACES=1: a platform of spheres under the start
-    // position (AURORA_DEMO_POS="x,y"): with Aurora feet on
-    // (AURORA_GROUND_FEET=1) the placement traces test the spheres'
-    // triangles every frame, which the `poses` lap of the perf summary
-    // shows. Two layers, tops level just under the avatar's feet.
-    if std::env::var_os("AURORA_DEMO_FOOT_TRACES").is_some() {
-        let (sx, sy) = foot_traces_start();
-        let top = foot_traces_top(sx, sy);
-        for layer in 0..2i32 {
-            let shift = if layer == 1 { 0.57 } else { 0.0 };
-            for iy in -3..=3 {
-                for ix in -3..=3 {
-                    let (x, y) = (sx + ix as f32 * 1.15 + shift, sy + iy as f32 * 1.15 + shift);
-                    let color = if (ix + iy + layer).rem_euclid(2) == 0 {
-                        [1.0, 0.85, 0.25, 1.0]
-                    } else {
-                        [0.95, 0.95, 0.95, 1.0]
-                    };
-                    add(prim(
-                        id,
-                        Vec3::new(x, y, top - 0.65 - layer as f32 * 1.25),
-                        Quat::IDENTITY,
-                        Vec3::splat(1.3),
-                        sphere,
-                        te(color, 0, false, 0.0),
-                        ExtraParams::default(),
-                        "",
-                    ));
-                    id += 1;
-                }
-            }
-        }
-    }
     // AURORA_DEMO_SELECT_TRACES=1: a deep stack of large torus prims from
     // the start position (AURORA_DEMO_POS="x,y", else 132,126) toward the
     // plaza centre, along the start view's ray, fixed ids 98500..
@@ -7391,7 +7298,7 @@ pub fn events() -> Vec<NetEvent> {
     // front torus (98500) in saturated, cold and warm rounds, each
     // logged with its elapsed time and triangle/hierarchy counters.
     if std::env::var_os("AURORA_DEMO_SELECT_TRACES").is_some() {
-        let (sx, sy) = foot_traces_start();
+        let (sx, sy) = select_traces_start();
         // (along the fixed start view, like the other start-view fixtures:
         // towards the plaza centre only coincides with it at the default
         // start, and elsewhere the stack would lie behind the view)
@@ -8033,14 +7940,6 @@ pub fn events() -> Vec<NetEvent> {
         Some(p) if p.len() >= 2 => Vec3::new(p[0], p[1], height(p[0], p[1]).max(20.0) + 1.0),
         _ if dancers => Vec3::new(100.0, 90.0, height(100.0, 90.0).max(20.0) + 1.0),
         _ => start,
-    };
-    // AURORA_DEMO_FOOT_TRACES: the avatar starts standing on the
-    // platform (its centre a standing half height over the spheres'
-    // top, as the default start stands over the plaza)
-    let start = if std::env::var_os("AURORA_DEMO_FOOT_TRACES").is_some() {
-        Vec3::new(start.x, start.y, foot_traces_top(start.x, start.y) + 0.84)
-    } else {
-        start
     };
     // AURORA_DEMO_MIRROR: in front of the mirror, facing it
     let (start, look_at) = if mirror::enabled() {

@@ -140,7 +140,6 @@ loaded_fields!(
     chat_show_usernames,
     classic_rez_effect,
     classic_hover_tips,
-    predict_own_motion,
     water_effects.enabled,
     synchronize_animations,
     colored_sky_ambient,

@@ -11,12 +11,11 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! Our avatar's movement each frame: Aurora's prediction (own_motion.rs)
-//! and the demo's simulated link (demo_link.rs).
+//! Our avatar's run state, and the demo's stand-in for the simulator that
+//! moves and seats it (demo_link.rs).
 
 use super::*;
 use crate::demo::link::{Delivery, DemoLink, Keys};
-use crate::own_motion::Intent;
 
 /// LLAgent::getRunning, with the setters' RLVa checks: "Always run" stands on
 /// its own, a temporary run (double tap, double click) only while @temprun
@@ -287,114 +286,6 @@ impl App {
         }
     }
 
-    /// `AURORA_DEMO_LINK=…,trace`, or `AURORA_OWN_MOTION_TRACE=1` on a grid
-    /// (only the frames where our avatar moves or a correction is left):
-    /// one line per frame with the keys, the drawn position, the
-    /// simulator's, the lead, the correction left, the camera and the drawn
-    /// animations, then the flight, the simulator's velocity and the drawn
-    /// velocity, to read a start, a stop, a take-off or a landing.
-    pub(super) fn trace_own_motion(&self) {
-        static GRID: std::sync::OnceLock<Option<Instant>> = std::sync::OnceLock::new();
-        let grid = *GRID.get_or_init(|| std::env::var_os("AURORA_OWN_MOTION_TRACE").map(|_| Instant::now()));
-        let a = &self.world.agent;
-        let (offset, lead) = a.drawn_offsets();
-        let t = match (self.demo_link.as_ref().filter(|l| l.cfg.trace), grid) {
-            (Some(link), _) => link.elapsed(),
-            (None, Some(start)) => {
-                let still = a.drawn_velocity().length() < 0.05
-                    && a.velocity.length() < 0.05
-                    && lead == Vec3::ZERO
-                    && offset.length() < 0.001
-                    && !self.world.agent.prediction.keys_held();
-                if !a.predicting() || still {
-                    return;
-                }
-                start.elapsed().as_secs_f64()
-            }
-            (None, None) => return,
-        };
-        let anims: Vec<String> = self
-            .world
-            .animations_of(&self.world.agent_id)
-            .iter()
-            .map(|p| p.id.to_string()[..8].to_string())
-            .collect();
-        log::info!(
-            "demo link trace: t={:.4} keys={} pos={:.4} {:.4} {:.4} server={:.4} {:.4} lead={:.4} {:.4} offset={:.4} {:.4} {:.4} cam={:.4} {:.4} {:.4} at={:.4} {:.4} {:.4} anims={} fly={} server_z={:.4} lead_z={:.4} svel={:.3} {:.3} {:.3} dvel={:.3} {:.3} {:.3}",
-            t,
-            self.input.forward,
-            a.position.x,
-            a.position.y,
-            a.position.z,
-            a.predicted_position().x,
-            a.predicted_position().y,
-            lead.x,
-            lead.y,
-            offset.x,
-            offset.y,
-            offset.z,
-            self.camera.position.x,
-            self.camera.position.y,
-            self.camera.position.z,
-            self.camera.target.x,
-            self.camera.target.y,
-            self.camera.target.z,
-            anims.join(","),
-            a.flying,
-            a.predicted_position().z,
-            lead.z,
-            a.velocity.x,
-            a.velocity.y,
-            a.velocity.z,
-            a.drawn_velocity().x,
-            a.drawn_velocity().y,
-            a.drawn_velocity().z
-        );
-    }
-
-    /// Aurora's movement of our avatar for this frame (Preferences › Aurora
-    /// › Movement): the lead the keys still on their way give it, kept on
-    /// the land, and the walk or stop of the keys over the simulator's
-    /// signals. Off (the default), or offline without the simulated link,
-    /// or during a teleport: the simulator's motion alone, as in Firestorm.
-    pub(super) fn update_own_prediction(&mut self, mouselook: bool, dt: f32) {
-        let now = Instant::now();
-        let link = self.demo_link.as_ref().map(|l| l.cfg.clone());
-        let wanted = link.as_ref().and_then(|c| c.prediction).unwrap_or(self.settings.predict_own_motion);
-        // Flying in mouselook, the region moves the avatar along the camera's
-        // pitch (the body rotation it receives, LLToolGun / gAgent.pitch); the
-        // intent and its calibration only know level motion, so the lead steps
-        // aside and the simulator's motion alone is drawn, as in the Legacy Viewer
-        let pitched_flight = self.world.agent.follows_camera_pitch(mouselook);
-        let on = wanted && (!self.demo || link.is_some()) && self.world.movement_complete && !self.world.teleporting && !pitched_flight;
-        self.world.agent.set_predicting(on);
-        let rtt = match &link {
-            Some(c) => c.ping,
-            None => self.net.stats.ping_avg_ms.load(std::sync::atomic::Ordering::Relaxed) as f32 / 1000.0,
-        };
-        let intent = if on {
-            let flags = self.autopilot_controls(self.world.agent.control_flags(&self.input, mouselook));
-            Intent::from_flags(flags, self.world.agent.yaw, self.running())
-        } else {
-            None
-        };
-        self.world.agent.step_prediction(intent, rtt, dt, now);
-        if self.input.stop {
-            self.world.agent.prediction.brake();
-        }
-        self.world.constrain_agent_lead();
-        // a local start or stop waits this long for the simulator's signal
-        self.world
-            .update_own_locomotion(intent, rtt + 0.6, now, self.ao_runtime.suppressed_locomotion());
-        if self.world.agent.prediction.calibration.take_changed()
-            && self
-                .own_motion_logged
-                .is_none_or(|t| now.saturating_duration_since(t) >= Duration::from_secs(5))
-        {
-            log::info!("own motion learned: {}", self.world.agent.prediction.calibration.learned());
-            self.own_motion_logged = Some(now);
-        }
-    }
 }
 
 /// `AURORA_DEMO_SIT_TP=ao-local|ao-region` (`App::demo_sit_teleport`).

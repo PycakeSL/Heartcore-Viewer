@@ -288,7 +288,6 @@ mod gestures;
 mod give_demo;
 mod gpu_recovery;
 mod gpu_stall;
-mod lod_repair_bar;
 mod parcel_music;
 mod photo_gaze;
 pub(crate) use gpu_stall::withdraw_all as withdraw_gpu_notices;
@@ -1432,9 +1431,6 @@ pub struct App {
     inventory_mutation_editor: Option<uuid::Uuid>,
     texture_library: ui::texture_library::LibraryUi,
     library_drag: texture_library::DragState,
-    /// The test bar of the repair of poor levels of detail
-    /// (AURORA_LOD_REPAIR_BAR).
-    lod_repair_bar: lod_repair_bar::State,
     library_demo_seeded: bool,
     gesture_state: gestures::State,
     imports: crate::imports::Imports,
@@ -1478,8 +1474,6 @@ pub struct App {
     /// (demo_link.rs), created at the first frame in the world.
     demo_link_cfg: Option<crate::demo::link::Config>,
     demo_link: Option<crate::demo::link::DemoLink>,
-    /// When the prediction's calibration was last logged (app/own_motion.rs).
-    own_motion_logged: Option<Instant>,
     /// The demo's seat our avatar sits on (its place and size), to stand up
     /// beside it (app/own_motion.rs).
     demo_seat: Option<(Vec3, Vec3)>,
@@ -2765,7 +2759,6 @@ impl App {
             texture_library: Default::default(),
             library_demo_seeded: false,
             library_drag: Default::default(),
-            lod_repair_bar: Default::default(),
             gesture_state: Default::default(),
             imports: Default::default(),
             editor_sync: Default::default(),
@@ -2789,7 +2782,6 @@ impl App {
             ao_default_applied: false,
             demo_link_cfg: crate::demo::link::Config::from_env(),
             demo_link: None,
-            own_motion_logged: None,
             demo_seat: None,
             inventory_drag: Default::default(),
             task_notecards: Default::default(),
@@ -12060,7 +12052,6 @@ impl App {
             aurora_net::transition::step(|| format!("position of our avatar corrected by {:.2} m", corrections.largest));
         }
         self.net_profile.corrections(corrections);
-        self.net_profile.lead(self.world.agent.prediction.take_lead_max());
         if self.demo {
             crate::demo::terrain_crossing_step(&mut self.world, self.frame_count);
         }
@@ -12108,14 +12099,6 @@ impl App {
             let view = (self.camera.position, self.camera.forward());
             crate::demo::coplanar_decal::tick(&mut self.world, &mut self.scene, self.frame_count, view);
             crate::demo::lod_repair::tick(&mut self.world, &mut self.scene, self.frame_count, view);
-            if crate::demo::lod_repair::switches(self.frame_count) {
-                // (the pair of this launch: the settings stay as they were found)
-                let (repair, lighten) = self.lod_options();
-                self.choose_lod_options(!repair, !lighten);
-            }
-            if let Some(lightened) = crate::demo::lod_repair::reveals(self.frame_count) {
-                self.lod_repair_bar.reveal(Instant::now(), lightened);
-            }
             if let Some(e) = crate::demo::conference::tick().and_then(|ev| self.world.apply(ev)) {
                 self.on_app_event(e);
             }
@@ -12445,12 +12428,6 @@ impl App {
         self.update_move_input(typing, dt);
         self.game_control_cursor_visibility();
         self.hold_demo_sky_view();
-        if self.demo
-            && let Ok(mode) = std::env::var("AURORA_DEMO_GROUNDING")
-            && let Some(input) = crate::demo::grounding::scripted_input(&mode, self.frame_count)
-        {
-            self.input = input;
-        }
         self.update_autopilot(dt);
         self.update_selection_turn(dt);
         if self.in_world() && self.settings.automatic_land {
@@ -12485,12 +12462,6 @@ impl App {
                 // no simulator offline: move the avatar locally
                 let p = self.world.agent.position;
                 let floor = crate::demo::floor_at(p.x, p.y);
-                let floor = std::env::var("AURORA_DEMO_GROUNDING")
-                    .ok()
-                    .filter(|_| self.frame_count >= 600)
-                    .map_or(floor, |mode| {
-                        crate::demo::grounding::simulation_floor(&self.world, &self.scene, &mode)
-                    });
                 self.world
                     .agent
                     .simulate_locally(&self.input, ml, Some(floor), dt, self.settings.automatic_land);
@@ -12504,14 +12475,8 @@ impl App {
                     self.world.predict_agent(motion.time_dilation, motion.packet_age());
                 }
             }
-            self.update_own_prediction(ml, dt);
             let camera_distance = self.camera.position.distance(self.world.agent.position);
             self.world.agent.update(&self.input, ml, dt, camera_distance);
-            if self.demo
-                && let Ok(mode) = std::env::var("AURORA_DEMO_GROUNDING")
-            {
-                crate::demo::grounding::update_motion(&mut self.world, &self.scene, self.frame_count, &mode, &self.input);
-            }
             // seated, the agent's position is the one its seat gives it: the
             // map, the radar, the location bar and the voice read it
             if self.world.agent.seated
@@ -12578,7 +12543,6 @@ impl App {
                 );
             }
             self.revoke_on_sit();
-            self.trace_own_motion();
             self.update_pointing();
             self.update_look_at(w as f32, h as f32);
             let mut c = self.world.agent.controls(&self.input, &self.camera, self.settings.draw_distance);
@@ -12763,13 +12727,6 @@ impl App {
                 self.settings.draw_distance
             };
             self.scene.synchronize_animations = self.settings.synchronize_animations;
-            self.scene.ground_avatar_feet = crate::settings::ground_feet_override().unwrap_or(self.settings.ground_avatar_feet);
-            self.scene.ground_feet_while_moving = self.settings.ground_feet_while_moving;
-            self.scene.ground_feet_max_height = self.settings.ground_feet_max_height;
-            self.scene.ground_sit_height = self.settings.ground_sit_height;
-            self.scene.ground_sit_max_height = self.settings.ground_sit_max_height;
-            self.scene.ground_sit_experimental_limbs = self.settings.ground_sit_experimental_limbs;
-            self.scene.set_foot_scope_limit(self.settings.ground_feet_max_avatars);
             self.scene.body_physics = crate::scene::body_physics::Config {
                 enabled: self.settings.avatar_physics,
                 detail: self.settings.avatar_physics_detail,
@@ -12777,7 +12734,8 @@ impl App {
             };
             self.scene.lod_factor = self.settings.lod_factor;
             self.scene.set_pbr_enabled(&mut self.world, self.settings.pbr_enabled);
-            let (repair, lighten) = self.lod_options();
+            let (repair, lighten) = crate::demo::lod_repair::options(self.frame_count)
+                .unwrap_or((self.settings.lod_repair, self.settings.lod_lighten));
             self.scene
                 .set_lod_options(&mut self.world, repair, lighten, self.settings.lod_worn_near());
             self.scene.screen_height = lod_height as f32;
@@ -12887,7 +12845,6 @@ impl App {
             let skip_demo_loading = self.demo && !*DEMO_CLOUD.get_or_init(|| std::env::var_os("AURORA_DEMO_CLOUD").is_some());
             let appearance = if skip_demo_loading { 0 } else { self.settings.avatar_loading_mode };
             self.scene.prepare_avatar_loading(&self.world, appearance);
-            self.scene.update_foot_scope(&self.world, cull, world_frame);
             let completed = self.scene.update_poses(&mut self.world, self.camera.position, world_frame);
             self.scene.set_auto_hover_second_life(matches!(
                 self.settings.grid,
@@ -13072,10 +13029,6 @@ impl App {
             if !bare {
                 for &(idx, mask) in &self.library_drag.highlighted {
                     *selected_faces.entry(idx).or_default() |= mask;
-                }
-                // the objects the test bar of the repaired levels makes flash
-                for idx in self.lod_repair_revealed() {
-                    *selected_faces.entry(idx).or_default() = u64::MAX;
                 }
             }
             self.scene.set_face_selection(&mut self.world, selected_faces);
@@ -13986,8 +13939,6 @@ impl App {
             },
             selection_pulse: if !self.library_drag.highlighted.is_empty() {
                 self.scene.selection_pulse(Instant::now(), true)
-            } else if let Some(pulse) = self.lod_repair_bar.pulse(Instant::now(), self.settings.reduce_motion) {
-                pulse
             } else {
                 self.imports
                     .local_status
@@ -22031,7 +21982,6 @@ impl App {
                 timed!("poll_inventory_animation_stats", self.poll_inventory_animation_stats());
                 timed!("poll_preview_animations", self.poll_preview_animations());
                 timed!("show_imports", self.show_imports(&ctx, &p));
-                timed!("show_lod_repair_bar", self.show_lod_repair_bar(&ctx, &p));
                 let inventory_preferences = self.settings.inventory.clone();
                 let import_preferences = self.settings.imports.clone();
                 let mut open = self.panels.inventory;

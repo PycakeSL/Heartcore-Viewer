@@ -751,18 +751,6 @@ impl Scene {
         self.face_hit_mode(world, idx, ray, now, include_hidden, FacePick::Surface)
     }
 
-    pub(super) fn face_hit_mode(
-        &self,
-        world: &World,
-        idx: usize,
-        ray: (Vec3, Vec3),
-        now: Instant,
-        include_hidden: bool,
-        mode: FacePick,
-    ) -> Option<pick::FaceHit> {
-        self.face_hit_in(world, idx, ray, now, include_hidden, mode, None)
-    }
-
     pub(super) fn geometry_hit(&self, world: &World, idx: usize, ray: (Vec3, Vec3), now: Instant) -> Option<pick::FaceHit> {
         self.face_hit_mode(world, idx, ray, now, true, FacePick::Geometry)
     }
@@ -791,18 +779,7 @@ impl Scene {
         (hit.t <= 2.0 * DEPTH_NEAR).then_some(hit.t - DEPTH_NEAR)
     }
 
-    /// `face_hit` against the full-detail geometry held for foot placement
-    /// (`foot_support`) once it is built, the drawn one until then.
-    pub(super) fn support_hit(&self, world: &World, idx: usize, ray: (Vec3, Vec3), now: Instant) -> Option<pick::FaceHit> {
-        let id = world.objects.get(idx)?.full_id;
-        let held = self.foot_support.key(idx, id).filter(|key| self.geom_ready(key).is_some());
-        self.face_hit_in(world, idx, ray, now, true, FacePick::Geometry, held)
-    }
-
-    /// `face_hit_mode` against `geometry` (another detail level of the
-    /// drawn shape), or the drawn geometry.
-    #[allow(clippy::too_many_arguments)] // face_hit_mode's inputs plus the geometry.
-    fn face_hit_in(
+    pub(super) fn face_hit_mode(
         &self,
         world: &World,
         idx: usize,
@@ -810,7 +787,6 @@ impl Scene {
         now: Instant,
         include_hidden: bool,
         mode: FacePick,
-        geometry: Option<GeomKey>,
     ) -> Option<pick::FaceHit> {
         let o = world.objects.get(idx)?;
         let g = self.gpu.get(idx)?;
@@ -829,7 +805,7 @@ impl Scene {
         if only_hidden && !include_hidden {
             return None;
         }
-        let key = geometry.or(g.geom)?;
+        let key = g.geom?;
         let geom = self.geom_ready(&key)?;
         let (pos, rot, _) = Self::object_transform(world, idx, now, 0)?;
         let model = self.drawn_model(g, o, world.visual_scale_at(idx, now), Some(key), pos, rot);
@@ -1137,7 +1113,7 @@ impl Scene {
     /// The nearest hit of one face along the object-space ray
     /// (`origin`, `dir`), nearer than `bound`: through its hierarchy
     /// when built, every triangle until then (the support traces'
-    /// search, `FacePick::Geometry` in `face_hit_in`).
+    /// search, `FacePick::Geometry` in `face_hit_mode`).
     fn face_nearest_in(
         &self,
         geom: &Arc<GpuGeom>,

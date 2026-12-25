@@ -1062,12 +1062,6 @@ fn quality(cx: &mut Cx) {
                 " m",
             );
         });
-        // app/lod_repair_bar.rs; off by default (the human's request, 2026-12-09)
-        cx.keywords("LOD mesh optimization test bar compare flash highlight").toggle(
-            tr!("ui-options-lod-test-bar"),
-            tr!("ui-options-lod-test-bar-hint"),
-            &field!(lod_test_bar),
-        );
     });
     cx.group(tr!("ui-options-avatars"), |cx| {
         cx.slider(

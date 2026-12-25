@@ -78,8 +78,6 @@ pub mod edge_fade;
 pub mod face_pattern;
 pub mod fetch_priority;
 pub(crate) mod flexible;
-mod foot_scope;
-mod foot_support;
 mod geometry_budget;
 mod geometry_cache;
 pub mod geometry_need;
@@ -1078,9 +1076,6 @@ pub struct Scene {
     /// the water.
     pub avatar_wet: avatar_wet::AvatarWet,
     auto_hover: auto_hover::AutoHover,
-    remote_soles: auto_hover::RemoteSoles,
-    foot_scope: foot_scope::Scope,
-    foot_support: foot_support::FootSupport,
     sculpt_watch: Option<sculpt_watch::SculptWatch>,
     /// Optional local-only diagnostic toggle, exposed in Hover Height by
     /// AURORA_TEST_NEUTRAL_POSE, initially off. Keep evaluating the real motion controller
@@ -1122,18 +1117,8 @@ pub struct Scene {
     pub animation_speed: f32,
     /// Session-only slow motion on our avatar (the Legacy Viewer's 0.2 factor).
     pub slow_motion_animations: bool,
-    pub ground_avatar_feet: bool,
-    pub ground_feet_while_moving: bool,
-    pub ground_feet_max_height: f32,
-    /// Dynamic ground sit (anim/ground_sit.rs), with or without Aurora feet.
-    pub ground_sit_height: bool,
-    pub ground_sit_max_height: f32,
-    /// Dynamic ground sit's experimental hand, knee and back fits.
-    pub ground_sit_experimental_limbs: bool,
     /// Verified native Movelock standing pose, not a manually requested seat.
     pub(crate) ground_feet_native_stand: bool,
-    /// Current movement input/AO semantics, before simulator velocity arrives.
-    pub(crate) ground_feet_own_moving: bool,
     /// Avatar rendering complexity by avatar id (complexity.rs).
     pub avatar_complexity: HashMap<Uuid, u32>,
     /// Avatars over RenderAvatarMaxComplexity: grey silhouettes, no attachments.
@@ -2356,14 +2341,7 @@ impl Scene {
             synchronize_animations: false,
             animation_speed: 1.0,
             slow_motion_animations: false,
-            ground_avatar_feet: false,
-            ground_feet_while_moving: false,
-            ground_feet_max_height: crate::settings::DEFAULT_GROUND_FEET_HEIGHT,
-            ground_sit_height: false,
-            ground_sit_max_height: crate::settings::DEFAULT_GROUND_SIT_HEIGHT,
-            ground_sit_experimental_limbs: false,
             ground_feet_native_stand: false,
-            ground_feet_own_moving: false,
             avatar_complexity: HashMap::new(),
             too_complex: Default::default(),
             parcel_visibility_version: 0,
@@ -2536,9 +2514,6 @@ impl Scene {
             pose_owners: Vec::new(),
             skin_binds: Default::default(),
             auto_hover: Default::default(),
-            remote_soles: Default::default(),
-            foot_scope: foot_scope::Scope::from_environment(),
-            foot_support: Default::default(),
             neutral_pose_test: (std::env::var("AURORA_TEST_NEUTRAL_POSE").as_deref() == Ok("1")).then_some(false),
         }
     }
@@ -3384,9 +3359,6 @@ impl Scene {
     /// Release everything (logout / teleport cleanup).
     pub fn clear(&mut self, renderer: &mut Renderer) {
         self.geometry_guard_until = None;
-        self.remote_soles = Default::default();
-        self.foot_scope.clear();
-        self.release_foot_support();
         self.flexibles.clear();
         let mut gpus = std::mem::take(&mut self.gpu);
         for (idx, g) in gpus.iter_mut().enumerate() {
@@ -7728,7 +7700,6 @@ impl Scene {
             self.palette_retired = !self.palette_free.is_empty();
         }
         self.stats.posed = 0;
-        self.foot_scope.support_frames = 0;
         self.stats.skeletons_rebuilt = 0;
         let n = self.palette_count as usize * anim::PALETTE_JOINTS;
         self.posed_now.clear();
@@ -7860,24 +7831,8 @@ impl Scene {
             // clocks keep running so Stop restores the current animation phase.
             motions.set_paused(paused, now);
             motions.ground = self.grounding_frame(world, idx, now);
-            motions.legacy_ground = self.legacy_grounding_frame(world, idx, now);
-            motions.aurora_feet = self.ground_avatar_feet;
             motions.look_over_animations = photo_look;
             motions.look_glance = if photo_look { world.look_at.photo.glance } else { 0.0 };
-            // Dynamic ground sit shapes everyone's ground sits (with or
-            // without Aurora feet); our automatic ground hover sends our own
-            // sit's height.
-            let dynamic = self.ground_sit_height;
-            let server = owner == world.agent_id && world.hover_height_available() && world.hover_height.ground_automatic();
-            motions.sit_height = (dynamic || server).then(|| crate::settings::ground_sit_limit(self.ground_sit_max_height));
-            motions.sit_limbs = dynamic;
-            motions.sit_server = server;
-            motions.sit_experimental = dynamic && self.ground_sit_experimental_limbs;
-            motions.sit_frame = if (server || dynamic) && motions.ground.is_none() {
-                self.ground_sit_frame(world, idx, now)
-            } else {
-                None
-            };
             match look {
                 Some((1, _)) => motions.look_cleared = true,
                 Some((2, _)) => {
@@ -7961,26 +7916,17 @@ impl Scene {
                 dz + motions.body_size_dz(&rig, &base)
             };
             shape_dz.push((owner, dz));
-            for frame in [&mut motions.ground, &mut motions.legacy_ground].into_iter().flatten() {
+            if let Some(frame) = &mut motions.ground {
                 let previous = world.avatar_shape_dz.get(&owner).copied().unwrap_or(0.0);
                 frame.to_world.w_axis.z += dz - previous;
-                frame.sole_height = self.grounding_sole_height(world, owner);
             }
             let physics = self.physics_job(world, owner, idx, control, eye, now);
-            self.foot_scope.support_frames += usize::from(motions.ground.is_some());
             work.push((slot as usize, motions, base, owner, pose_now, physics));
             posed.push((owner, slot as usize));
             self.posed_now.insert(idx);
         }
         self.pose_owners = owners;
         self.stats.posed = work.len();
-        let grounded: Vec<usize> = work
-            .iter()
-            // a ground sit without foot placement casts from its own sit frame
-            .filter(|w| w.1.support_frame().is_some())
-            .filter_map(|w| world.objects.index_of_uuid(&w.3))
-            .collect();
-        self.update_foot_support(world, &grounded, now);
         // Keep the scene available for read-only support traces on pose workers.
         let mut pal = std::mem::take(&mut self.palettes);
         let mut chunks: Vec<Option<&mut [[[f32; 4]; 4]]>> = pal.chunks_mut(anim::PALETTE_JOINTS).map(Some).collect();
@@ -7998,7 +7944,6 @@ impl Scene {
             .collect();
         let neutral_owner = (self.neutral_pose_test == Some(true)).then_some(world.agent_id);
         let physics_rig = self.physics_rig.clone();
-        let support_rays = hover::SupportRays::new(&self.pick, &self.gpu, self.anchors.members().len());
         frame_par::for_each_mut(
             &mut jobs,
             POSES_GRAIN,
@@ -8007,18 +7952,10 @@ impl Scene {
                 for m in chunk.iter_mut().take(anim::ANCHOR_BASE).skip(rig.len()) {
                     *m = Mat4::IDENTITY.to_cols_array_2d();
                 }
-                // (the ground-sit frame serves a ground sit when foot placement
-                // has no frame; foot placement still needs `ground`)
-                let frame = motions.support_frame();
-                let native_frame = motions.legacy_ground;
-                motions.evaluate_with_support(
-                    &rig,
-                    *pose_now,
-                    Some(base),
-                    chunk,
-                    |point| frame.and_then(|frame| self.ground_surface(world, frame, point, now, &support_rays)),
-                    |point| native_frame.and_then(|frame| self.legacy_ground_surface(world, frame, point)),
-                );
+                let frame = motions.ground;
+                motions.evaluate_on_ground(&rig, *pose_now, Some(base), chunk, |point| {
+                    frame.and_then(|frame| self.ground_surface(world, frame, point))
+                });
                 if let (Some(job), Some(physics_rig)) = (physics, physics_rig.as_deref()) {
                     job.run(physics_rig, &rig, now, chunk);
                 }

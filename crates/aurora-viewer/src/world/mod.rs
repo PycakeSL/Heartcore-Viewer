@@ -616,8 +616,8 @@ fn heard_from(kind: ChatKind, dnd: bool) -> bool {
     !dnd && matches!(kind, ChatKind::Local(_) | ChatKind::Object(_))
 }
 
-/// Drawn speed (m/s) under which our walk stops after a release, with
-/// Aurora's movement (`World::update_own_locomotion`).
+/// Speed (m/s) above which our avatar still moves
+/// (`World::own_motion_moving`).
 const GLIDE_WALKING: f32 = 0.5;
 
 /// First known simulator signal, independent of visibility and asset loading.
@@ -984,11 +984,6 @@ pub struct World {
     pub animations: HashMap<Uuid, Vec<PlayingAnimation>>,
     /// AO remapping applies only to our rendered pose, never movement signals.
     pub ao_pose: Option<Vec<PlayingAnimation>>,
-    /// Aurora's movement: our walk, run, crouch and fly started and
-    /// stopped with the keys over the simulator's signals (own_motion.rs),
-    /// and the list drawn instead of `animations` while it differs.
-    own_locomotion: crate::own_motion::Locomotion,
-    own_drawn: Option<Vec<PlayingAnimation>>,
     /// When the network read the event being applied (`apply_received`).
     received: Option<Instant>,
     /// The animations played locally, oldest first: each runs until its own
@@ -1443,8 +1438,6 @@ impl World {
             received_items: Default::default(),
             animations: HashMap::new(),
             ao_pose: None,
-            own_locomotion: Default::default(),
-            own_drawn: None,
             received: None,
             local_previews: Vec::new(),
             animation_preview_clock: None,
@@ -2598,89 +2591,6 @@ impl World {
         self.agent.constrain_prediction(clipped, clipped != end);
     }
 
-    /// When our avatar's report counts from: with Aurora's movement, when
-    /// the network read it (item 6 of the network audit); with Firestorm's,
-    /// the frame that applies it, as on Firestorm (`mLastInterpUpdateSecs`).
-    /// The other objects take the reading time in both (`ObjectStore::report_clock`).
-    fn agent_report_time(&self) -> Instant {
-        match self.received {
-            Some(received) if self.agent.predicting() => received,
-            _ => Instant::now(),
-        }
-    }
-
-    /// Keep the prediction's lead of our avatar (own_motion.rs) where the
-    /// simulator could take it: in the regions we know, and on the land,
-    /// whose slope it follows when walking.
-    pub fn constrain_agent_lead(&mut self) {
-        let lead = self.agent.wanted_lead();
-        if lead == Vec3::ZERO {
-            self.agent.set_lead(Vec3::ZERO);
-            return;
-        }
-        let from = self.agent.predicted_position();
-        let mut to = self.clip_to_visible_regions(from, from + lead);
-        let half_height = self
-            .objects
-            .index_of_uuid(&self.agent_id)
-            .and_then(|idx| self.objects.get(idx))
-            .map_or(0.84, |o| 0.5 * o.scale.z);
-        let (here, there) = (self.ground_height(from), self.ground_height(to));
-        if let (Some(here), Some(there)) = (here, there) {
-            if !self.agent.flying && from.z - (here + half_height) < 0.3 {
-                // walking: up and down the slope, as the simulator will
-                to.z += there - here;
-            }
-            to.z = to.z.max(there + half_height);
-        }
-        self.agent.set_lead(to - from);
-    }
-
-    /// Start or stop our walk, run, crouch and fly animations with the keys
-    /// (`intent`), with Aurora's movement on; off, or seated, in a teleport
-    /// or before the arrival, the simulator's signals as they are.
-    /// `window`: how long a local start or stop waits for the simulator.
-    pub fn update_own_locomotion(
-        &mut self,
-        intent: Option<crate::own_motion::Intent>,
-        window: f32,
-        now: Instant,
-        ao_basis: Option<PlayingAnimation>,
-    ) {
-        let standing = self.agent.has_local_control() && !self.agent.ground_sit;
-        if !self.agent.predicting() || !standing || self.teleporting || !self.movement_complete {
-            self.own_locomotion.reset();
-            self.own_drawn = None;
-            return;
-        }
-        let base = self.animations.get(&self.agent_id).map(Vec::as_slice).unwrap_or_default();
-        // The AO can stop a replaced stock clip on the simulator. Retain its
-        // semantic basis for local key-release prediction without altering the
-        // received animation list or overriding a newer simulator state.
-        let basis;
-        let base = if let Some(signal) = ao_basis.filter(|_| {
-            !base
-                .iter()
-                .any(|a| crate::ao::State::from_motion(a.id).is_some_and(|s| s != crate::ao::State::Typing))
-        }) {
-            basis = base.iter().copied().chain(std::iter::once(signal)).collect::<Vec<_>>();
-            basis.as_slice()
-        } else {
-            base
-        };
-        // the walk goes on while the drawn avatar glides to its stop: the
-        // feet do not slide
-        let gliding = self.agent.drawn_velocity().truncate().length() > GLIDE_WALKING;
-        let wanted = crate::own_motion::locomotion_animation(intent).or(if gliding { self.own_locomotion.wanted() } else { None });
-        let moving = crate::own_motion::Moving {
-            flying: self.agent.flying,
-            // (the simulator's last report: does it still move our avatar)
-            simulator: self.agent.velocity.truncate().length() > GLIDE_WALKING,
-            drawn: gliding,
-        };
-        self.own_drawn = self.own_locomotion.overlay(base, wanted, moving, window, now);
-    }
-
     /// Native Movelock must not force Standing while either the simulator or
     /// the drawn avatar is still coasting. Share the ordinary walk-stop speed;
     /// airborne anchoring also waits for vertical flight motion to settle.
@@ -2695,14 +2605,10 @@ impl World {
         speed_squared(self.agent.velocity).max(speed_squared(self.agent.settling_velocity())) > GLIDE_WALKING.powi(2)
     }
 
-    /// Our avatar's signals as the AO and the pose take them: the
-    /// simulator's, with the keys' walk or stop over them
-    /// (`update_own_locomotion`).
+    /// Our avatar's signals from the simulator, as the AO and the pose take
+    /// them.
     pub fn own_signals(&self) -> &[PlayingAnimation] {
-        match &self.own_drawn {
-            Some(drawn) => drawn,
-            None => self.animations.get(&self.agent_id).map(Vec::as_slice).unwrap_or_default(),
-        }
+        self.animations.get(&self.agent_id).map(Vec::as_slice).unwrap_or_default()
     }
 
     /// Port of LLWorld::clipToVisibleRegions (indra/newview/llworld.cpp,
@@ -4028,7 +3934,7 @@ impl World {
                     self.objects.upsert_at(handle, u, self.received, Instant::now());
                     self.note_friend_join_object(handle, avatar_id, foot_plane);
                     if is_me {
-                        let at = self.agent_report_time();
+                        let at = Instant::now();
                         self.agent
                             .on_server_update_at(pos, velocity, acceleration, parent != 0, Some(handle) == self.main_region, at);
                     }
@@ -4057,7 +3963,7 @@ impl World {
                             self.note_friend_join_object(handle, id, t.foot_plane);
                         }
                         if mine {
-                            let at = self.agent_report_time();
+                            let at = Instant::now();
                             self.agent.on_server_update_at(
                                 t.position,
                                 t.velocity,
@@ -7363,20 +7269,14 @@ impl World {
             }
             let id = o.full_id;
             let is_self = id == self.agent_id && self.agent.has_local_control();
-            // the walk the simulator signals (mSignaledAnimations), ours
-            // with Aurora's movement
+            // the walk the simulator signals (mSignaledAnimations)
             let walking = step_back && {
-                let signals = if id == self.agent_id {
-                    self.own_signals()
-                } else {
-                    self.animations.get(&id).map_or(&[][..], |v| v.as_slice())
-                };
+                let signals = self.animations.get(&id).map_or(&[][..], |v| v.as_slice());
                 signals.iter().any(|a| a.id == crate::own_motion::ANIM_WALK)
             };
             let input = if is_self {
                 let a = &self.agent;
-                // (with Aurora's movement, the velocity it is drawn at)
-                let velocity = a.drawn_velocity();
+                let velocity = a.velocity;
                 body::Input {
                     prim_dir: a.forward(),
                     velocity,
@@ -8965,8 +8865,7 @@ mod motion_tests {
             forward: true,
             ..Default::default()
         };
-        for predicting in [false, true] {
-            world.agent.set_predicting(predicting);
+        for landing in ["first", "second"] {
             world.apply(NetEvent::ObjectUpdates {
                 handle,
                 objects: vec![avatar.clone()],
@@ -8978,7 +8877,7 @@ mod motion_tests {
             world.agent.position.z += 10.0;
             let before = world.agent.control_flags(&input, false);
             world.auto_land(&input);
-            assert!(!world.agent.flying, "prediction {predicting}");
+            assert!(!world.agent.flying, "{landing} landing");
             assert_eq!(world.agent.control_flags(&input, false), before & !control::FLY);
             assert_eq!(before & control::STOP, 0);
             assert_ne!(before & control::UP_NEG, 0);
@@ -11603,79 +11502,6 @@ mod motion_tests {
         (world, update, handle)
     }
 
-    /// Item 6 of the network audit: with Aurora's movement our avatar's
-    /// report moves from when the network read it, not from when a frame
-    /// got to it; with Firestorm's, from the frame, as on Firestorm.
-    #[test]
-    fn our_avatars_report_moves_from_when_it_was_received() {
-        let (mut world, update, handle) = arrived_fixture();
-        world.agent.set_predicting(true);
-        let received = Instant::now() - std::time::Duration::from_millis(100);
-        let terse = TerseUpdate {
-            local_id: update.local_id,
-            state: 0,
-            is_avatar: true,
-            foot_plane: None,
-            position: update.position,
-            velocity: Vec3::X * 4.0,
-            acceleration: Vec3::ZERO,
-            rotation: glam::Quat::IDENTITY,
-            angular_velocity: Vec3::ZERO,
-            texture_entry: None,
-        };
-        world.apply_received(
-            NetEvent::TerseUpdates {
-                handle,
-                updates: vec![terse.clone()],
-            },
-            received,
-        );
-        world.predict_agent(1.0, 0.0);
-        let moved = world.agent.predicted_position().x - update.position.x;
-        assert!(moved >= 0.4 - 1e-3, "{moved}");
-        // Firestorm's movement: the frame's time
-        let (mut world, update, handle) = arrived_fixture();
-        world.apply_received(
-            NetEvent::TerseUpdates {
-                handle,
-                updates: vec![terse],
-            },
-            received,
-        );
-        world.predict_agent(1.0, 0.0);
-        let moved = world.agent.predicted_position().x - update.position.x;
-        assert!(moved < 0.1, "{moved}");
-    }
-
-    /// Aurora's movement starts our walk with the key, over the
-    /// simulator's signals, which stay as they came; off, or seated, the
-    /// simulator's list alone.
-    #[test]
-    fn with_aurora_movement_our_walk_follows_the_keys_but_never_seated() {
-        use crate::own_motion::{ANIM_STAND, ANIM_WALK, Intent};
-        let (mut world, _, _) = arrived_fixture();
-        let me = world.agent_id;
-        world.apply(NetEvent::AvatarAnimations {
-            avatar: me,
-            anims: vec![(ANIM_STAND, 1)],
-            sources: Vec::new(),
-        });
-        let walk = Intent::from_flags(aurora_net::control::AT_POS, 0.0, false);
-        let ids = |w: &World| w.animations_of(&me).iter().map(|a| a.id).collect::<Vec<_>>();
-        let now = Instant::now();
-        world.agent.set_predicting(true);
-        world.update_own_locomotion(walk, 0.8, now, None);
-        assert_eq!(ids(&world), [ANIM_WALK]);
-        assert_eq!(world.animations[&me].iter().map(|a| a.id).collect::<Vec<_>>(), [ANIM_STAND]);
-        world.agent.set_predicting(false);
-        world.update_own_locomotion(walk, 0.8, now, None);
-        assert_eq!(ids(&world), [ANIM_STAND]);
-        world.agent.set_predicting(true);
-        world.agent.seated = true;
-        world.update_own_locomotion(walk, 0.8, now, None);
-        assert_eq!(ids(&world), [ANIM_STAND]);
-    }
-
     #[test]
     fn native_movelock_motion_includes_server_travel_and_visual_settling() {
         let (mut world, _, _) = arrived_fixture();
@@ -11697,62 +11523,11 @@ mod motion_tests {
         assert!(world.own_motion_moving(), "vertical flight must settle before airborne anchoring");
         world.agent.velocity = Vec3::ZERO;
         assert!(!world.own_motion_moving());
-
-        world.agent.set_predicting(true);
-        world.agent.position -= Vec3::X * 0.2;
-        world.agent.update(&Default::default(), false, 1.0 / 60.0, 3.0);
-        assert!(world.own_motion_moving(), "Aurora's drawn glide must settle too");
-        for _ in 0..180 {
-            world.agent.update(&Default::default(), false, 1.0 / 60.0, 3.0);
-        }
-        assert!(!world.own_motion_moving());
-    }
-
-    #[test]
-    fn an_ao_suppressed_walk_still_predicts_key_release_without_replacing_new_server_states() {
-        use crate::own_motion::{ANIM_STAND, ANIM_WALK, Intent};
-        use std::time::Duration;
-        let (mut world, _, _) = arrived_fixture();
-        let me = world.agent_id;
-        let now = Instant::now();
-        world.agent.set_predicting(true);
-        world.apply(NetEvent::AvatarAnimations {
-            avatar: me,
-            anims: vec![(ANIM_STAND, 1)],
-            sources: Vec::new(),
-        });
-        let walk = Intent::from_flags(aurora_net::control::AT_POS, 0.0, false);
-        world.update_own_locomotion(walk, 0.8, now, None);
-        let basis = world
-            .own_signals()
-            .iter()
-            .find(|a| a.id == ANIM_WALK)
-            .copied()
-            .expect("predicted walk");
-        let custom = Uuid::from_u128(29001);
-        world.apply(NetEvent::AvatarAnimations {
-            avatar: me,
-            anims: vec![(custom, 1)],
-            sources: Vec::new(),
-        });
-        world.update_own_locomotion(None, 0.8, now + Duration::from_millis(100), Some(basis));
-        assert!(world.own_signals().iter().any(|a| a.id == ANIM_STAND));
-        assert!(!world.own_signals().iter().any(|a| a.id == ANIM_WALK));
-        assert_eq!(world.animations[&me].iter().map(|a| a.id).collect::<Vec<_>>(), vec![custom]);
-        let fall = crate::ao::State::Falling.motion();
-        world.apply(NetEvent::AvatarAnimations {
-            avatar: me,
-            anims: vec![(fall, 1), (custom, 1)],
-            sources: Vec::new(),
-        });
-        world.update_own_locomotion(None, 0.8, now + Duration::from_millis(120), Some(basis));
-        assert!(world.own_signals().iter().any(|a| a.id == fall));
-        assert!(!world.own_signals().iter().any(|a| a.id == ANIM_WALK));
     }
 
     /// Offline, any prim can be sat on and stood up from (`demo::sit_on_prim`):
     /// seated, our avatar is its child; standing, it is beside it, and the
-    /// first frame standing starts from that report, with no lead.
+    /// first frame standing starts from that report.
     #[test]
     fn the_demo_seats_our_avatar_on_any_prim_and_stands_it_up() {
         let (mut world, _, handle) = arrived_fixture();
@@ -11769,7 +11544,6 @@ mod motion_tests {
             handle,
             objects: vec![cube.clone()],
         });
-        world.agent.set_predicting(true);
         for ev in crate::demo::sit_on_prim(cube.local_id, cube.full_id, cube.scale) {
             world.apply(ev);
         }
@@ -11789,7 +11563,6 @@ mod motion_tests {
             stood.truncate().distance(cube.position.truncate()) < cube.scale.length() + 1.0,
             "{stood:?}"
         );
-        assert_eq!(world.agent.wanted_lead(), Vec3::ZERO);
         assert_eq!(world.agent.predicted_position(), stood);
     }
 }

@@ -252,7 +252,6 @@ impl App {
 
     pub(super) fn update_ao(&mut self, now: Instant) {
         self.scene.ground_feet_native_stand = false;
-        self.scene.ground_feet_own_moving = false;
         if self.world.teleporting || !self.world.movement_complete {
             return;
         }
@@ -326,14 +325,6 @@ impl App {
             && !on_object
             && self.ao_runtime.current == Some(crate::ao::State::Standing)
             && !pose.iter().any(|a| a.id == crate::ao::State::GroundSit.motion());
-        self.scene.ground_feet_own_moving = self.input.forward
-            || self.input.back
-            || self.input.strafe_left
-            || self.input.strafe_right
-            || matches!(
-                self.ao_runtime.current,
-                Some(crate::ao::State::Walking | crate::ao::State::Running | crate::ao::State::CrouchWalk)
-            );
         self.world.ao_pose = Some(pose);
         // After a teleport to another region the pose follows the AO at once,
         // but what it sends waits for that region's first list of our

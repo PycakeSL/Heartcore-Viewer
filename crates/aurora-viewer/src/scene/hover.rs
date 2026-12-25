@@ -60,7 +60,6 @@
 
 use super::ObjGpu;
 use glam::Vec3;
-use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 /// A kept answer is searched again after this long whatever happened.
@@ -292,52 +291,6 @@ pub struct PickIndex {
     left_out_moves: u32,
 }
 
-/// The rays under the feet of one batch of poses. The batch borrows both
-/// the index and the current object flags until all its workers have left.
-/// Only the first ray builds the smaller list, in the index's order.
-pub(super) struct SupportRays<'a> {
-    index: &'a PickIndex,
-    gpu: &'a [ObjGpu],
-    compact: bool,
-    entries: OnceLock<Vec<(usize, PickEntry)>>,
-}
-
-impl<'a> SupportRays<'a> {
-    pub(super) fn new(index: &'a PickIndex, gpu: &'a [ObjGpu], anchored: usize) -> Self {
-        Self {
-            index,
-            gpu,
-            // Copying most of a region for a few rays costs more than
-            // walking the index. Anchors include moving platforms, so
-            // their count is a cost hint only, never an exclusion.
-            compact: anchored > index.entries.len() / 2,
-            entries: OnceLock::new(),
-        }
-    }
-
-    pub(super) fn candidates(&self, ray: (Vec3, Vec3), out: &mut Vec<usize>) {
-        if !self.compact {
-            return self.index.ray_candidates(ray, out);
-        }
-        let entries = self.entries.get_or_init(|| {
-            self.index
-                .entries
-                .iter()
-                .copied()
-                .enumerate()
-                .filter(|(i, e)| {
-                    // The index can still describe a worn object just
-                    // detached. Only the current flags can rule it out.
-                    e.pickable() && (!(e.skinned || e.aside) || self.gpu.get(*i).is_some_and(ObjGpu::can_support_feet))
-                })
-                .collect()
-        });
-        let probe = Probe { ray, depth: None };
-        out.clear();
-        out.extend(entries.iter().filter(|(_, e)| e.candidate(&probe)).map(|(i, _)| *i));
-    }
-}
-
 impl PickIndex {
     /// A separate query for inventory placement; do not disturb hover's watch.
     pub fn ray_candidates(&self, ray: (Vec3, Vec3), out: &mut Vec<usize>) {
@@ -364,18 +317,6 @@ impl PickIndex {
         );
     }
 
-    /// The objects whose bounds reach the box `min`..`max`, those without
-    /// bounds included (`foot_support`).
-    pub fn box_candidates(&self, min: Vec3, max: Vec3, out: &mut Vec<usize>) {
-        out.clear();
-        out.extend(
-            self.entries
-                .iter()
-                .enumerate()
-                .filter(|(_, e)| e.pickable() && (e.always || e.center.clamp(min, max).distance_squared(e.center) <= e.radius * e.radius))
-                .map(|(i, _)| i),
-        );
-    }
     /// The objects of a radius of at least `min_radius` whose bounds come within
     /// `range` of `center`, each with how large it looks from there (its
     /// radius over the distance to its bounds, at least 0.5 m), for the
@@ -984,7 +925,7 @@ impl super::Scene {
     /// or classes: its exact tests stay linear (every triangle in turn,
     /// `linear_reference` in picking.rs), so the check compares the
     /// accelerated searches with an independent reference even once the
-    /// hierarchies every `face_hit_in` mode uses once they are built.
+    /// hierarchies every `face_hit_mode` mode uses once they are built.
     /// Ordinary picks keep their hierarchies.
     fn full_hover_pick(&self, world: &crate::world::World, ray: (Vec3, Vec3), depth: Option<Vec3>, far: f32) -> HoverHit {
         let _linear = self.linear_reference();
@@ -1233,63 +1174,6 @@ mod tests {
             aside: true,
             skinned: false,
         }
-    }
-
-    #[test]
-    fn foot_rays_share_only_this_pose_batch_and_keep_the_same_supports() {
-        let mut index = PickIndex::default();
-        let mut gpu: Vec<_> = (0..6).map(|_| ObjGpu::default()).collect();
-        let worn = PickEntry {
-            aside: true,
-            ..sphere(6.0, 0.0, 1.0)
-        };
-        let rigged = PickEntry {
-            skinned: true,
-            ..always(5.0, 0.0)
-        };
-        let unbounded = PickEntry {
-            always: true,
-            ..sphere(5.0, 30.0, 0.0)
-        };
-        index.set(0, sphere(5.0, 0.0, 1.0));
-        index.set(1, worn);
-        index.set(2, rigged);
-        index.set(3, sphere(5.0, 8.0, 1.0));
-        index.set(4, rigged); // old flag: no longer rigged
-        index.set(5, unbounded);
-        index.watch(PROBE, false);
-        gpu[1].owner_avatar = Some(0);
-        gpu[2].rigged = true;
-
-        {
-            let rays = SupportRays::new(&index, &gpu, 4);
-            assert!(rays.entries.get().is_none());
-            std::thread::scope(|scope| {
-                for (ray, first) in [(RAY, 0), ((Vec3::Y * 8.0, Vec3::X), 3)] {
-                    let rays = &rays;
-                    scope.spawn(move || {
-                        let mut out = vec![usize::MAX];
-                        rays.candidates(ray, &mut out);
-                        assert_eq!(out, [first, 4, 5]);
-                    });
-                }
-            });
-            assert!(rays.entries.get().is_some());
-        }
-        // The next pose sees the object just detached, even before a new
-        // pick entry. Ordinary rays still include the rigged mesh.
-        gpu[1].owner_avatar = None;
-        let mut out = Vec::new();
-        SupportRays::new(&index, &gpu, 4).candidates(RAY, &mut out);
-        assert_eq!(out, [0, 1, 4, 5]);
-        let sparse = SupportRays::new(&index, &gpu, 3);
-        sparse.candidates(RAY, &mut out);
-        assert_eq!(out, [0, 1, 2, 4, 5]);
-        assert!(sparse.entries.get().is_none());
-        index.ray_candidates(RAY, &mut out);
-        assert_eq!(out, [0, 1, 2, 4, 5]);
-        assert_eq!(index.watch, Some(PROBE));
-        assert!(!index.disturbed);
     }
 
     #[test]
@@ -1932,7 +1816,7 @@ mod tests {
         let ray = (Vec3::new(0.0, 0.13, 50.21), Vec3::X);
         let depth = Some(Vec3::new(2.5, 0.13, 50.21));
         // No build slots until the cold support probe has run: the
-        // reference search (face_hit_in goes through hierarchies
+        // reference search (face_hit_mode goes through hierarchies
         // once built) must not queue a build that then publishes before
         // the probe, and the probe itself must stay exact. A later hover
         // ray can still request the face once slots are back.
@@ -1941,7 +1825,7 @@ mod tests {
         let full = scene.selection_pick(&world, Some(ray), depth, false, false, 100.0).1;
         assert_eq!(full, Some(front));
         scene.exact_tests.take();
-        let cold = scene.support_hit(&world, front, ray, Instant::now()).unwrap();
+        let cold = scene.face_hit(&world, front, ray, Instant::now(), true).unwrap();
         let [_, _, triangles, hierarchies] = scene.exact_tests.take();
         assert_eq!((triangles, hierarchies), (2 * N as u64 * N as u64, 0));
         jobs.pick_slots.store(available, std::sync::atomic::Ordering::Relaxed);
@@ -1964,7 +1848,7 @@ mod tests {
         assert_eq!(scene.hover_object(&world, Some(ray), depth, 101.0), full);
         let [_, _, triangles, hierarchies] = scene.exact_tests.take();
         assert_eq!((triangles, hierarchies), (0, 1));
-        let warm = scene.support_hit(&world, front, ray, Instant::now()).unwrap();
+        let warm = scene.face_hit(&world, front, ray, Instant::now(), true).unwrap();
         assert_eq!((warm.t, warm.normal, warm.uv), (cold.t, cold.normal, cold.uv));
         let [_, _, triangles, hierarchies] = scene.exact_tests.take();
         assert_eq!((triangles, hierarchies), (0, 1));

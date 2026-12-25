@@ -24,7 +24,6 @@ use aurora_render::SkinVertex;
 use crossbeam_channel::{Receiver, Sender};
 use glam::{Mat4, Vec3};
 use rayon::prelude::*;
-use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -61,15 +60,11 @@ pub(super) struct AutoHover {
     /// login or automatic height last turned on: what a kept estimate
     /// leaves standing.
     published: Option<Measurement>,
-    // Pose placement retains the last successful height while the current
-    // outfit is recalibrated. Only value() may authorize hover publication.
-    grounding: Option<(uuid::Uuid, f32)>,
     offset: Option<f32>,
     base: Option<Arc<anim::SkeletonBase>>,
     base_hash: u64,
     matrices: Vec<Mat4>,
     second_life: bool,
-    checked_at: Option<Instant>,
     /// When our hover height began waiting for the login outfit restore,
     /// when that restore started, whether the wait is over for this login,
     /// and whether it holds now.
@@ -91,13 +86,11 @@ impl Default for AutoHover {
             rx,
             measurement: None,
             published: None,
-            grounding: None,
             offset: None,
             base: None,
             base_hash: 0,
             matrices: Vec::new(),
             second_life: true,
-            checked_at: None,
             outfit_wait: None,
             outfit_started: None,
             outfit_waited: false,
@@ -106,17 +99,7 @@ impl Default for AutoHover {
     }
 }
 
-/// Remote residents have independent channels and signatures. Four inspections
-/// per frame, in round-robin order, bound asset traversal in crowded scenes.
-#[derive(Default)]
-pub(super) struct RemoteSoles {
-    entries: HashMap<uuid::Uuid, AutoHover>,
-    owners: Vec<uuid::Uuid>,
-    cursor: usize,
-}
-
 struct SoleSnapshot {
-    avatar: uuid::Uuid,
     signature: u64,
     ready: bool,
     estimate: Estimate,
@@ -203,11 +186,6 @@ impl AutoHover {
             .map(|measurement| measurement.height)
     }
 
-    fn grounding_value(&self, avatar: uuid::Uuid) -> Option<f32> {
-        self.observed?;
-        self.grounding.filter(|(owner, _)| *owner == avatar).map(|(_, height)| height)
-    }
-
     fn prepare_base(&mut self, rig: &anim::Rig, base: &Arc<anim::SkeletonBase>) {
         if self.base.as_ref().is_none_or(|cached| !Arc::ptr_eq(cached, base)) {
             if self.base.as_deref() != Some(base.as_ref()) {
@@ -226,7 +204,6 @@ impl AutoHover {
     /// one avatar; a retired cache's late job cannot reach its replacement.
     fn update(&mut self, snapshot: SoleSnapshot, jobs: &super::jobs::Jobs, now: Instant) -> bool {
         let SoleSnapshot {
-            avatar,
             signature,
             ready,
             estimate,
@@ -249,15 +226,12 @@ impl AutoHover {
                     // The height and its baseline for the offset controls
                     // stay the ones last published, not a partial outfit
                     // measured meanwhile (none yet: the saved height
-                    // stands). Foot placement keeps the last measured.
+                    // stands).
                     self.measurement = self.published.map(|published| Measurement { kept: true, ..published });
                     completed = true;
                     continue;
                 }
                 self.measurement = result;
-                if let Some(measurement) = result {
-                    self.grounding = Some((avatar, measurement.height));
-                }
                 completed = true;
             }
         }
@@ -435,26 +409,6 @@ impl Scene {
         )
     }
 
-    /// Reuse the neutral geometry calibration, including worn soles, without
-    /// scanning geometry on a pose worker or cancelling shoe hover with IK.
-    pub(super) fn grounding_sole_height(&self, world: &World, owner: uuid::Uuid) -> Option<f32> {
-        let skeleton = self.skeletons.get(&owner)?;
-        let height = standing_box_height(
-            skeleton.neutral_body_height,
-            skeleton.neutral_shape_hover,
-            self.auto_hover.second_life,
-        )?;
-        let adjustment = if owner == world.agent_id {
-            self.auto_hover.grounding_value(owner).unwrap_or(0.0)
-        } else {
-            self.remote_soles
-                .entries
-                .get(&owner)
-                .and_then(|state| state.grounding_value(owner))?
-        };
-        Some(skeleton.neutral_root_height - height * 0.5 - adjustment)
-    }
-
     /// Keep the raw estimate for immediate offset previews, without decoding
     /// or skinning the attachments again. Unfinished outfits have no baseline.
     pub fn automatic_hover_base(&self, world: &World) -> Option<f32> {
@@ -474,15 +428,11 @@ impl Scene {
     }
 
     /// Called after the rest skeleton has been refreshed, before scene sync.
-    /// Foot placement also needs the neutral sole measurement when automatic
-    /// height is off; only `enabled` permits changing the user's hover height.
     /// Snapshots contain only Arc handles and transforms; decoding, skinning
     /// and vertex scans use the scene's low-priority pool. Old jobs are ignored
     /// after another wear/detach; HUDs without avatar foot skin cannot trigger
     /// a recalibration.
     pub fn update_auto_hover(&mut self, world: &mut World, enabled: bool, offset: f32, commit: bool, now: Instant) {
-        self.update_remote_soles(world, now);
-        self.foot_scope.log(self.ground_avatar_feet, self.remote_soles.entries.len(), now);
         if !enabled {
             // a kept estimate's copy of it goes too: no sole was measured
             self.auto_hover.held = false;
@@ -491,10 +441,9 @@ impl Scene {
                 self.auto_hover.measurement = None;
             }
         }
-        if !enabled && !self.ground_avatar_feet {
+        if !enabled {
             self.auto_hover.observed = None;
             self.auto_hover.finished = None;
-            self.auto_hover.grounding = None;
             self.auto_hover.offset = None;
             while self.auto_hover.rx.try_recv().is_ok() {
                 self.auto_hover.pending = false;
@@ -543,68 +492,6 @@ impl Scene {
                 world.hover_height.commit();
             }
         }
-    }
-
-    /// Read-only remote calibration cannot preview or publish hover settings.
-    /// Its work is independent of our account's hover capability/readiness.
-    fn update_remote_soles(&mut self, world: &World, now: Instant) {
-        if !self.ground_avatar_feet || crate::settings::foot_height_limit(self.ground_feet_max_height) == 0.0 {
-            self.remote_soles = RemoteSoles::default();
-            return;
-        }
-        let mut owners = std::mem::take(&mut self.remote_soles.owners);
-        owners.clear();
-        owners.extend(world.avatar_poses.keys().copied().filter(|owner| {
-            *owner != world.agent_id
-                && self.foot_scope.allows(*owner)
-                && self.skeletons.contains_key(owner)
-                && world
-                    .objects
-                    .index_of_uuid(owner)
-                    .and_then(|index| world.objects.get(index))
-                    .is_some_and(|object| object.is_avatar())
-        }));
-        self.remote_soles.entries.retain(|owner, _| {
-            world.avatar_poses.contains_key(owner)
-                && self.foot_scope.allows(*owner)
-                && *owner != world.agent_id
-                && self.skeletons.contains_key(owner)
-                && world
-                    .objects
-                    .index_of_uuid(owner)
-                    .and_then(|index| world.objects.get(index))
-                    .is_some_and(|object| object.is_avatar())
-        });
-        if owners.is_empty() {
-            self.remote_soles.cursor = 0;
-            self.remote_soles.owners = owners;
-            return;
-        }
-        let count = owners.len().min(4);
-        for step in 0..count {
-            let owner = owners[(self.remote_soles.cursor + step) % owners.len()];
-            let Some(skeleton) = self.skeletons.get(&owner) else { continue };
-            let state = self.remote_soles.entries.entry(owner).or_default();
-            if state.checked_at.is_some_and(|at| now.saturating_duration_since(at) < SETTLE) {
-                continue;
-            }
-            state.checked_at = Some(now);
-            state.second_life = self.auto_hover.second_life;
-            state.prepare_base(&self.avatar_lib.rig, &skeleton.base);
-            let Some(snapshot) = self
-                .remote_soles
-                .entries
-                .get(&owner)
-                .and_then(|state| self.sole_snapshot(world, owner, state))
-            else {
-                continue;
-            };
-            if let Some(state) = self.remote_soles.entries.get_mut(&owner) {
-                state.update(snapshot, &self.jobs, now);
-            }
-        }
-        self.remote_soles.cursor = (self.remote_soles.cursor + count) % owners.len();
-        self.remote_soles.owners = owners;
     }
 
     /// Snapshot only handles, neutral transforms and the outfit signature.
@@ -735,7 +622,6 @@ impl Scene {
         });
         system_feet_hidden.hash(&mut hash);
         Some(SoleSnapshot {
-            avatar,
             signature: hash.finish(),
             ready,
             estimate: Estimate {
@@ -1281,9 +1167,6 @@ mod tests {
         region.avatar_hover_height = true;
         Arc::make_mut(&mut region.caps).insert("AgentPreferences".into(), String::new());
         let mut scene = Scene::new(std::path::PathBuf::new(), lib);
-        // Geometry/calibration fixtures have no main camera. Scope selection
-        // and the saved budget are exercised separately below.
-        scene.foot_scope = super::super::foot_scope::Scope::from_mode("all");
         let now = Instant::now();
         rest(&mut scene, &world, now);
         (world, scene, now)
@@ -1381,7 +1264,6 @@ mod tests {
         use crate::world::outfit::OutfitRestore;
         let (mut world, mut scene, now) = fixture();
         logged_in(&mut world);
-        scene.ground_avatar_feet = true;
         assert!(world.outfit_restoring());
         let saved = world.hover_height.value();
         let piece = uuid::Uuid::from_u128(200);
@@ -1392,12 +1274,10 @@ mod tests {
             handle: 1,
             objects: vec![worn_piece],
         });
-        // While the restore runs the soles are measured for foot placement,
-        // but the hover height keeps its saved value and the offset
-        // controls get no baseline.
+        // While the restore runs the hover height keeps its saved value and
+        // the offset controls get no baseline.
         settle(&mut scene, &mut world, now);
         assert!(scene.auto_hover.held);
-        assert!(scene.auto_hover.grounding.is_some(), "foot placement waited for the login restore");
         assert_eq!(world.hover_height.value(), saved, "the saved height moved during the login restore");
         assert_eq!(scene.automatic_hover_base(&world), None, "the offset controls saw a partial outfit");
         scene.update_auto_hover(&mut world, true, 0.1, true, now + SETTLE);
@@ -1477,29 +1357,6 @@ mod tests {
         assert!(!scene.auto_hover.held && scene.auto_hover.outfit_waited);
         assert!(world.hover_height.value() > 0.1 && world.hover_height.value() < 0.3);
 
-        // With the automatic height off, foot placement is not held: it
-        // needs the soles now, the hover height is not touched.
-        let (mut world, mut scene, now) = fixture();
-        logged_in(&mut world);
-        scene.ground_avatar_feet = true;
-        crate::demo::auto_hover::install_mesh(&world.avatar_lib, &mut scene).unwrap();
-        world.apply(NetEvent::ObjectUpdates {
-            handle: 1,
-            objects: vec![crate::demo::auto_hover::rigged_object()],
-        });
-        rest(&mut scene, &world, now);
-        let saved = world.hover_height.value();
-        scene.update_auto_hover(&mut world, false, 0.0, true, now);
-        for _ in 0..1000 {
-            scene.update_auto_hover(&mut world, false, 0.0, true, now + SETTLE);
-            if scene.auto_hover.grounding.is_some() {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(1));
-        }
-        assert!(world.outfit_restoring());
-        assert!(scene.auto_hover.grounding.is_some(), "foot placement waited for the login restore");
-        assert_eq!(world.hover_height.value(), saved);
     }
 
     #[test]
@@ -1615,24 +1472,10 @@ mod tests {
         keep_estimate(&mut scene, &mut world, now + SETTLE * 2);
         assert_eq!(world.hover_height.value(), first + 0.2, "an old automatic height came back");
 
-        // The same with foot placement on: the soles were measured all
-        // along, but nothing was published while it was off.
-        let (mut world, mut scene, now) = fixture();
-        scene.ground_avatar_feet = true;
-        rigged(&mut world, &mut scene);
-        settle(&mut scene, &mut world, now);
-        let first = world.hover_height.value();
-        scene.update_auto_hover(&mut world, false, 0.0, true, now + SETTLE);
-        world.hover_height.preview(first + 0.2);
-        keep_estimate(&mut scene, &mut world, now + SETTLE * 2);
-        assert_eq!(world.hover_height.value(), first + 0.2, "an old automatic height came back");
-        assert!(scene.auto_hover.grounding.is_some(), "foot placement lost its sole");
-
         // A kept estimate first, then automatic height off and the height
         // set by hand, then on again with the outfit unchanged: the kept
         // copy of the old height is not published.
         let (mut world, mut scene, now) = fixture();
-        scene.ground_avatar_feet = true;
         rigged(&mut world, &mut scene);
         settle(&mut scene, &mut world, now);
         let first = world.hover_height.value();
@@ -2052,494 +1895,6 @@ mod tests {
         settle(&mut scene, &mut world, now + Duration::from_secs(1));
         assert_eq!(world.hover_height.value(), 0.35);
         assert_eq!(scene.auto_hover.finished, calibration);
-    }
-
-    #[test]
-    fn aurora_calibrates_shoes_without_writing_the_manual_hover_height() {
-        let (mut world, mut scene, now) = fixture();
-        let lib = world.avatar_lib.clone();
-        crate::demo::auto_hover::install_mesh(&lib, &mut scene).unwrap();
-        world.apply(NetEvent::ObjectUpdates {
-            handle: 1,
-            objects: vec![crate::demo::auto_hover::rigged_object()],
-        });
-        scene.ground_avatar_feet = true;
-        world.hover_height.preview(0.35);
-        world.hover_height.commit();
-        let Some(aurora_net::NetCommand::SetHoverHeight { request, .. }) = world.hover_height.next_update(Some(1)) else {
-            panic!("initial manual height");
-        };
-        world.hover_height.reply(request, 1, true);
-        rest(&mut scene, &world, now);
-        scene.update_auto_hover(&mut world, false, 0.5, true, now);
-        for _ in 0..1000 {
-            scene.update_auto_hover(&mut world, false, 0.5, true, now + SETTLE);
-            if scene.automatic_hover_base(&world).is_some() {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(1));
-        }
-        let baseline = scene
-            .automatic_hover_base(&world)
-            .expect("IK needs neutral shoe calibration even with automatic height off");
-        assert_eq!(world.hover_height.value(), 0.35);
-        assert!(
-            world.hover_height.next_update(Some(1)).is_none(),
-            "calibration must not publish a hover change"
-        );
-        scene.update_auto_hover(&mut world, true, 0.0, true, now + Duration::from_secs(1));
-        assert_eq!(
-            world.hover_height.value(),
-            baseline,
-            "enabling automatic height must apply the cached estimate"
-        );
-    }
-
-    #[test]
-    fn remote_soles_use_each_outfit_and_keep_contact_without_own_hover_support() {
-        let _inline = super::super::jobs::execute_inline_on_this_thread();
-        let (mut world, mut scene, now) = fixture();
-        world.agent.flying = true;
-        world.hover_height.preview(0.35);
-        world.hover_height.commit();
-        let Some(aurora_net::NetCommand::SetHoverHeight { request, .. }) = world.hover_height.next_update(Some(1)) else {
-            panic!("initial manual height");
-        };
-        world.hover_height.reply(request, 1, true);
-        let residents = [
-            remote_shoes(&mut scene, &mut world, now, 1, 0.0),
-            remote_shoes(&mut scene, &mut world, now, 2, 0.07),
-        ];
-        scene.ground_avatar_feet = true;
-        world.regions.get_mut(&1).unwrap().avatar_hover_height = false;
-        for resident in &residents {
-            let index = world.objects.index_of_uuid(&resident.avatar).unwrap();
-            world.objects.get_mut(index).unwrap().velocity = Vec3::ZERO;
-            assert!(
-                scene.grounding_frame(&world, index, now).is_none(),
-                "an uncalibrated resident must keep the source height"
-            );
-            world.objects.get_mut(index).unwrap().velocity = Vec3::X * 0.2;
-        }
-        for frame in 0..90 {
-            remote_step(&mut scene, &mut world, now + Duration::from_secs_f32(frame as f32 / 60.0));
-        }
-        let baselines = residents
-            .each_ref()
-            .map(|resident| scene.remote_soles.entries[&resident.avatar].value().unwrap());
-        assert!(
-            (baselines[1] - baselines[0] - 0.07).abs() < 0.0001,
-            "shoe depths were mixed between residents"
-        );
-        let mut frame = 90;
-        for while_moving in [false, true] {
-            scene.ground_feet_while_moving = while_moving;
-            for moving in [true, false] {
-                for resident in &residents {
-                    let index = world.objects.index_of_uuid(&resident.avatar).unwrap();
-                    world.objects.get_mut(index).unwrap().velocity = if moving { Vec3::X * 0.2 } else { Vec3::ZERO };
-                }
-                for _ in 0..90 {
-                    let at = now + Duration::from_secs_f32(frame as f32 / 60.0);
-                    remote_step(&mut scene, &mut world, at);
-                    for resident in &residents {
-                        let sole = rendered_remote_sole(&scene, &world, resident, at);
-                        assert!(
-                            sole.abs() < 0.003,
-                            "remote sole = {sole:.6}, moving={moving}, placement while moving={while_moving}"
-                        );
-                    }
-                    frame += 1;
-                }
-            }
-        }
-        assert_eq!(world.hover_height.value(), 0.35);
-        assert!(
-            world.hover_height.next_update(Some(1)).is_none(),
-            "observing residents published our hover height"
-        );
-        for (resident, baseline) in residents.iter().zip(baselines) {
-            assert_eq!(
-                scene.remote_soles.entries[&resident.avatar].value(),
-                Some(baseline),
-                "motion invalidated a neutral calibration"
-            );
-        }
-        scene.ground_feet_while_moving = false;
-        let _replacement = remote_shoes(&mut scene, &mut world, now + Duration::from_secs(20), 1, 0.04);
-        for frame in 0..90 {
-            remote_step(
-                &mut scene,
-                &mut world,
-                now + Duration::from_secs(20) + Duration::from_secs_f32(frame as f32 / 60.0),
-            );
-        }
-        let changed = scene.remote_soles.entries[&residents[0].avatar].value().unwrap();
-        assert!(
-            (changed - baselines[0] - 0.04).abs() < 0.0001,
-            "changed shoes kept an old sole reference"
-        );
-        assert_eq!(
-            scene.remote_soles.entries[&residents[1].avatar].value(),
-            Some(baselines[1]),
-            "an outfit change invalidated another resident"
-        );
-        let index = world.objects.index_of_uuid(&residents[0].avatar).unwrap();
-        world.objects.get_mut(index).unwrap().velocity = Vec3::ZERO;
-        remote_step(&mut scene, &mut world, now + Duration::from_secs(25));
-        assert!(rendered_remote_sole(&scene, &world, &residents[0], now + Duration::from_secs(25)).abs() < 0.003);
-        let stale = scene.remote_soles.entries[&residents[0].avatar].tx.clone();
-        world.apply(NetEvent::ObjectsKilled {
-            handle: 1,
-            local_ids: vec![residents[0].object, residents[0].shoe],
-        });
-        remote_step(&mut scene, &mut world, now + Duration::from_secs(30));
-        assert!(!scene.remote_soles.entries.contains_key(&residents[0].avatar));
-        assert!(stale.send((0, None)).is_err(), "retired resident still accepts jobs");
-        assert_eq!(scene.remote_soles.entries[&residents[1].avatar].value(), Some(baselines[1]));
-    }
-
-    #[test]
-    fn remote_soles_preserve_absolute_pelvis_pose_without_crouching() {
-        let _inline = super::super::jobs::execute_inline_on_this_thread();
-        let (mut world, mut scene, now) = fixture();
-        world.agent.flying = true;
-        let resident = remote_shoes(&mut scene, &mut world, now, 1, 0.0);
-        let lib = world.avatar_lib.clone();
-        let mesh = scene.meshes.view(&resident.mesh).unwrap();
-        let mut skin = mesh.skin.as_deref().unwrap().clone();
-        skin.lock_scale_if_joint_position = false;
-        skin.alt_inverse_bind = skin
-            .joint_names
-            .iter()
-            .map(|name| {
-                Mat4::from_translation(if name == "mPelvis" {
-                    Vec3::Z * 0.28
-                } else {
-                    lib.rig.local_pos[lib.rig.names[name]]
-                })
-            })
-            .collect();
-        scene.meshes.insert_local(
-            resident.mesh,
-            Arc::new(mesh.bytes.first().unwrap().to_vec()),
-            mesh.header,
-            Some(Arc::new(skin)),
-        );
-        crate::demo::auto_hover::hold_pelvis(&mut world, &mut scene);
-        world.apply(NetEvent::AvatarAnimations {
-            avatar: resident.avatar,
-            sources: Vec::new(),
-            anims: world.own_signals().iter().map(|signal| (signal.id, signal.sequence)).collect(),
-        });
-        scene.ground_avatar_feet = true;
-        for frame in 0..90 {
-            remote_step(&mut scene, &mut world, now + Duration::from_secs_f32(frame as f32 / 60.0));
-        }
-        let source = world.avatar_poses[&resident.avatar].clone();
-        let at = now + Duration::from_secs_f32(89.0 / 60.0);
-        assert!(
-            rendered_remote_sole(&scene, &world, &resident, at).abs() < 0.003,
-            "source feet already touch the floor"
-        );
-        let index = world.objects.index_of_uuid(&resident.avatar).unwrap();
-        world.objects.get_mut(index).unwrap().velocity = Vec3::ZERO;
-        for frame in 90..180 {
-            let at = now + Duration::from_secs_f32(frame as f32 / 60.0);
-            remote_step(&mut scene, &mut world, at);
-            assert!(rendered_remote_sole(&scene, &world, &resident, at).abs() < 0.003);
-            let placed = &world.avatar_poses[&resident.avatar];
-            let hip = lib.rig.names["mHipLeft"];
-            let drop = placed[hip].w_axis.z - source[hip].w_axis.z;
-            assert!(drop.abs() < 0.005, "placement lowered an already grounded body by {drop:.6} m");
-            for name in ["mHipLeft", "mHipRight", "mKneeLeft", "mKneeRight"] {
-                let joint = lib.rig.names[name];
-                let before = source[joint].to_scale_rotation_translation().1;
-                let after = placed[joint].to_scale_rotation_translation().1;
-                assert!(before.angle_between(after).abs() < 0.1, "placement changed {name} on flat ground");
-            }
-        }
-    }
-
-    struct RemoteShoes {
-        avatar: uuid::Uuid,
-        object: u32,
-        shoe: u32,
-        mesh: uuid::Uuid,
-    }
-
-    fn remote_shoes(scene: &mut Scene, world: &mut World, now: Instant, serial: u32, drop: f32) -> RemoteShoes {
-        use aurora_assets::import_mesh::{encode, process::Physics};
-        let lib = world.avatar_lib.clone();
-        let mut model = crate::demo::auto_hover::rigged_model(&lib);
-        for vertex in model.faces.iter_mut().take(2).flat_map(|face| &mut face.vertices) {
-            vertex.position[2] -= drop;
-        }
-        model.normalize().unwrap();
-        let data = encode::asset(
-            &[None, None, None, Some(model)],
-            None,
-            &Physics::default(),
-            encode::Options {
-                skin: true,
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        let header = aurora_assets::parse_mesh_header(&data).unwrap();
-        let skin = header
-            .skin
-            .map(|range| Arc::new(aurora_assets::decode_skin(aurora_assets::mesh::section_bytes(&data, range).unwrap()).unwrap()));
-        let fixture = RemoteShoes {
-            avatar: uuid::Uuid::from_u128(0xd0d0_bbbb_0000_0000_0000_0000_0000_0000 + u128::from(serial)),
-            object: 9500 + serial,
-            shoe: 9600 + serial,
-            mesh: uuid::Uuid::from_u128(0xd0d0_cccc_0000_0000_0000_0000_0000_0000 + u128::from(serial)),
-        };
-        scene.meshes.insert_local(fixture.mesh, Arc::new(data), header, skin);
-        let mut avatar = crate::demo::action_avatar(false);
-        avatar.local_id = fixture.object;
-        avatar.full_id = fixture.avatar;
-        avatar.velocity = Vec3::X * 0.2;
-        avatar.foot_plane = Some(Vec4::new(0.0, 0.0, 1.0, 0.05));
-        let mut shoe = crate::demo::auto_hover::rigged_object();
-        shoe.local_id = fixture.shoe;
-        shoe.full_id = uuid::Uuid::from_u128(0xd0d0_dddd_0000_0000_0000_0000_0000_0000 + u128::from(serial));
-        shoe.parent_id = fixture.object;
-        shoe.extra.sculpt.as_mut().unwrap().texture = fixture.mesh;
-        shoe.volume.sculpt = shoe.extra.sculpt;
-        world.apply(NetEvent::ObjectUpdates {
-            handle: 1,
-            objects: vec![avatar, shoe],
-        });
-        let index = world.objects.index_of_uuid(&fixture.avatar).unwrap();
-        scene.skeleton_of(world, fixture.avatar, index, now);
-        let skeleton = &scene.skeletons[&fixture.avatar];
-        let half = 0.5 * standing_box_height(skeleton.neutral_body_height, skeleton.neutral_shape_hover, true).unwrap();
-        let neutral = lib
-            .rig
-            .world_with(&lib.rig.local_rot, Vec3::ZERO, &skeleton.base.local_pos, &skeleton.base.scale);
-        let mesh = scene.meshes.view(&fixture.mesh).unwrap();
-        let faces = aurora_assets::decode_mesh_lod(mesh.lod_section(3).unwrap()).unwrap();
-        let lowest = mesh_min(&faces, 0, mesh.skin.as_deref(), None, &lib.rig, &neutral).unwrap();
-        let hover = skeleton.neutral_root_height - half - lowest;
-        world.objects.get_mut(index).unwrap().position = Vec3::new(serial as f32 * 3.0, 0.0, half + hover);
-        scene.palette_base(fixture.avatar);
-        fixture
-    }
-
-    fn remote_step(scene: &mut Scene, world: &mut World, at: Instant) {
-        scene.update_poses(world, Vec3::ZERO, at);
-        scene.update_auto_hover(world, false, 0.0, true, at);
-    }
-
-    fn rendered_remote_sole(scene: &Scene, world: &World, resident: &RemoteShoes, at: Instant) -> f32 {
-        let lib = &world.avatar_lib;
-        let mesh = scene.meshes.view(&resident.mesh).unwrap();
-        let faces = aurora_assets::decode_mesh_lod(mesh.lod_section(3).unwrap()).unwrap();
-        let matrices: Vec<_> = world.avatar_poses[&resident.avatar]
-            .iter()
-            .zip(&lib.rig.default_world_inv)
-            .map(|(pose, inv)| *pose * inv.inverse())
-            .collect();
-        let lowest = mesh_min(&faces, 0, mesh.skin.as_deref(), None, &lib.rig, &matrices).unwrap();
-        let index = world.objects.index_of_uuid(&resident.avatar).unwrap();
-        Scene::object_transform(world, index, at, 0).unwrap().0.z - lib.pelvis.z + lowest
-    }
-
-    #[test]
-    fn remote_soles_bound_inspection_work_and_reach_every_visible_resident() {
-        let _inline = super::super::jobs::execute_inline_on_this_thread();
-        let (mut world, mut scene, now) = fixture();
-        world.agent.flying = true;
-        for serial in 1..=9 {
-            remote_shoes(&mut scene, &mut world, now, serial, serial as f32 * 0.01);
-        }
-        scene.ground_avatar_feet = true;
-        for frame in 0..90 {
-            let at = now + Duration::from_secs_f32(frame as f32 / 60.0);
-            remote_step(&mut scene, &mut world, at);
-            assert!(
-                scene
-                    .remote_soles
-                    .entries
-                    .values()
-                    .filter(|state| state.checked_at == Some(at))
-                    .count()
-                    <= 4
-            );
-        }
-        assert_eq!(scene.remote_soles.entries.len(), 9);
-        assert!(
-            scene.remote_soles.entries.values().all(|state| state.value().is_some()),
-            "round-robin scheduling starved a resident"
-        );
-        world.avatar_poses.clear();
-        scene.update_remote_soles(&world, now + Duration::from_secs(2));
-        assert!(scene.remote_soles.entries.is_empty(), "unposed residents retained their shoe cache");
-    }
-
-    #[test]
-    fn remote_saved_budget_updates_calibration_live_and_keeps_our_avatar() {
-        let _inline = super::super::jobs::execute_inline_on_this_thread();
-        let (mut world, mut scene, now) = fixture();
-        world.agent.flying = false;
-        world.agent.position = Vec3::new(-5.0, 0.0, 1.0);
-        let residents: Vec<_> = (1..=16)
-            .map(|serial| remote_shoes(&mut scene, &mut world, now, serial, 0.0))
-            .collect();
-        scene.foot_scope = super::super::foot_scope::Scope::default();
-        scene.ground_avatar_feet = true;
-        scene.ground_feet_while_moving = true;
-        let eye = Vec3::Z;
-        let projection = glam::camera::rh::proj::directx::perspective_infinite_reverse(std::f32::consts::FRAC_PI_2, 1.0, 0.1);
-        let view = super::super::CullView::new(
-            projection * glam::camera::rh::view::look_at_mat4(eye, eye + Vec3::X, Vec3::Z),
-            eye,
-            900.0,
-            std::f32::consts::FRAC_PI_2,
-        );
-        let mut frame = 0;
-        for maximum in [5, 2, 0, 12] {
-            scene.set_foot_scope_limit(maximum);
-            for _ in 0..90 {
-                let at = now + Duration::from_secs_f32(frame as f32 / 60.0);
-                scene.update_foot_scope(&world, view, at);
-                remote_step(&mut scene, &mut world, at);
-                frame += 1;
-            }
-            assert_eq!(scene.remote_soles.entries.len(), maximum as usize);
-            for (number, resident) in residents.iter().enumerate() {
-                let index = world.objects.index_of_uuid(&resident.avatar).unwrap();
-                assert_eq!(scene.grounding_frame(&world, index, now).is_some(), number < maximum as usize);
-            }
-            let own = world.objects.index_of_uuid(&world.agent_id).unwrap();
-            assert!(
-                scene.grounding_frame(&world, own, now).is_some(),
-                "our avatar stays corrected even with a zero budget"
-            );
-        }
-        let own = world.objects.index_of_uuid(&world.agent_id).unwrap();
-        assert!(
-            scene.grounding_frame(&world, own, now).is_some(),
-            "our avatar stays corrected outside the camera"
-        );
-        let away = super::super::CullView::new(
-            projection * glam::camera::rh::view::look_at_mat4(eye, eye - Vec3::X, Vec3::Z),
-            eye,
-            900.0,
-            std::f32::consts::FRAC_PI_2,
-        );
-        let at = now + Duration::from_secs(8);
-        scene.update_foot_scope(&world, away, at);
-        remote_step(&mut scene, &mut world, at);
-        assert!(scene.remote_soles.entries.is_empty(), "out-of-view residents still calibrate");
-        for resident in residents {
-            let index = world.objects.index_of_uuid(&resident.avatar).unwrap();
-            assert!(scene.grounding_frame(&world, index, at).is_none());
-        }
-        assert!(scene.grounding_frame(&world, own, at).is_some());
-    }
-
-    #[test]
-    fn remote_saved_budget_acquisition_stays_continuous_through_camera_reentry() {
-        let _inline = super::super::jobs::execute_inline_on_this_thread();
-        let (mut world, mut scene, now) = fixture();
-        world.agent.flying = true;
-        let resident = remote_shoes(&mut scene, &mut world, now, 1, 0.0);
-        let index = world.objects.index_of_uuid(&resident.avatar).unwrap();
-        world.objects.get_mut(index).unwrap().position.z -= 0.18;
-        // A moving resident's render root is already clamped above the land.
-        // Keep this fixture stationary to exercise actual source penetration.
-        world.objects.get_mut(index).unwrap().velocity = Vec3::ZERO;
-        scene.foot_scope = super::super::foot_scope::Scope::default();
-        scene.ground_avatar_feet = true;
-        scene.ground_feet_while_moving = true;
-        let eye = Vec3::Z;
-        let projection = glam::camera::rh::proj::directx::perspective_infinite_reverse(std::f32::consts::FRAC_PI_2, 1.0, 0.1);
-        let view = |direction| {
-            super::super::CullView::new(
-                projection * glam::camera::rh::view::look_at_mat4(eye, eye + direction, Vec3::Z),
-                eye,
-                900.0,
-                std::f32::consts::FRAC_PI_2,
-            )
-        };
-        let mut previous = None::<Vec<Mat4>>;
-        for frame in 0..540 {
-            let at = now + Duration::from_secs_f32(frame as f32 / 60.0);
-            scene.set_foot_scope_limit(if frame < 60 || (300..390).contains(&frame) { 0 } else { 5 });
-            scene.update_foot_scope(&world, view(if frame == 180 { -Vec3::X } else { Vec3::X }), at);
-            remote_step(&mut scene, &mut world, at);
-            let rig = &world.avatar_lib.rig;
-            let matrices: Vec<_> = world.avatar_poses[&resident.avatar]
-                .iter()
-                .zip(&rig.default_world_inv)
-                .map(|(pose, inverse)| *pose * inverse.inverse())
-                .collect();
-            if let Some(previous) = &previous {
-                for name in ["mPelvis", "mKneeLeft", "mKneeRight", "mAnkleLeft", "mAnkleRight"] {
-                    let joint = rig.names[name];
-                    let distance = matrices[joint].w_axis.distance(previous[joint].w_axis);
-                    assert!(distance < 2.5 / 60.0, "{name} jumped {distance:.6} m at frame {frame}");
-                }
-            }
-            previous = Some(matrices);
-            if frame == 59 || frame == 389 {
-                let sole = rendered_remote_sole(&scene, &world, &resident, at);
-                assert!(
-                    sole < -0.17,
-                    "the source penetration was not reproduced: sole {sole:.6} m at frame {frame}"
-                );
-            }
-            if [179, 299, 539].contains(&frame) {
-                let sole = rendered_remote_sole(&scene, &world, &resident, at);
-                assert!(sole.abs() < 0.003, "sole {sole:.6} m after acquisition at frame {frame}");
-            }
-        }
-    }
-
-    #[test]
-    fn aurora_idle_keeps_measured_shoe_soles_without_changing_manual_hover() {
-        for while_moving in [false, true] {
-            let (mut world, mut scene, now) = fixture();
-            let lib = world.avatar_lib.clone();
-            crate::demo::auto_hover::install_mesh(&lib, &mut scene).unwrap();
-            world.apply(NetEvent::ObjectUpdates {
-                handle: 1,
-                objects: vec![crate::demo::auto_hover::rigged_object()],
-            });
-            let owner = world.objects.index_of_uuid(&world.agent_id).unwrap();
-            let skeleton = &scene.skeletons[&world.agent_id];
-            let box_height = standing_box_height(skeleton.neutral_body_height, skeleton.neutral_shape_hover, true).unwrap();
-            world.objects.get_mut(owner).unwrap().position.z = 0.5 * box_height;
-            world.objects.get_mut(owner).unwrap().foot_plane = Some(Vec4::new(0.0, 0.0, 1.0, 0.05));
-            world.agent.position.z = 0.5 * box_height;
-            world.agent.flying = false;
-            settle(&mut scene, &mut world, now);
-            let manual = world.hover_height.value();
-            scene.ground_avatar_feet = true;
-            scene.ground_feet_while_moving = while_moving;
-            scene.palette_base(world.agent_id);
-            let mesh = scene.meshes.view(&crate::demo::auto_hover::MESH).unwrap();
-            let faces = aurora_assets::decode_mesh_lod(mesh.lod_section(3).unwrap()).unwrap();
-            for frame in 0..=180 {
-                let at = now + Duration::from_secs(1) + Duration::from_secs_f32(frame as f32 / 60.0);
-                scene.ground_feet_own_moving = frame < 60;
-                scene.update_auto_hover(&mut world, false, 0.0, true, at);
-                scene.update_poses(&mut world, Vec3::ZERO, at);
-                let matrices: Vec<_> = world.avatar_poses[&world.agent_id]
-                    .iter()
-                    .zip(&lib.rig.default_world_inv)
-                    .map(|(posed, inv)| *posed * inv.inverse())
-                    .collect();
-                let lowest = mesh_min(&faces, 0, mesh.skin.as_deref(), None, &lib.rig, &matrices).unwrap();
-                let root = Scene::object_transform(&world, owner, at, 0).unwrap().0;
-                let sole = root.z - lib.pelvis.z + lowest;
-                assert!(sole.abs() < 0.003, "frame {frame}: stopping changed the sole height to {sole:.6} m");
-                assert_eq!(world.hover_height.value(), manual, "IK must not write the manual hover height");
-            }
-        }
     }
 
     #[test]
@@ -3008,128 +2363,6 @@ mod tests {
     }
 
     #[test]
-    fn own_foot_placement_keeps_its_last_sole_while_recalibrating() {
-        let _inline = super::super::jobs::execute_inline_on_this_thread();
-        let (mut world, mut scene, now) = fixture();
-        scene.ground_avatar_feet = true;
-        crate::demo::auto_hover::install_mesh(&world.avatar_lib, &mut scene).unwrap();
-        world.apply(NetEvent::ObjectUpdates {
-            handle: 1,
-            objects: vec![crate::demo::auto_hover::rigged_object()],
-        });
-        settle(&mut scene, &mut world, now);
-        let owner = world.agent_id;
-        let previous_stamp = scene.auto_hover.finished.unwrap();
-        let previous_sole = scene.grounding_sole_height(&world, owner).unwrap();
-        let previous_height = scene.automatic_hover_base(&world).unwrap();
-        assert_eq!(
-            scene.auto_hover.grounding_value(uuid::Uuid::nil()),
-            None,
-            "another avatar cannot reuse the retained sole"
-        );
-        world.hover_height.preview(0.35);
-        world.hover_height.commit();
-        let shoe = world
-            .objects
-            .index_of_uuid(&crate::demo::u(crate::demo::auto_hover::LEFT.into()))
-            .unwrap();
-        // A rigged attachment's object transform is not its skinned sole.
-        // Updating that transform invalidates the outfit without moving it.
-        world.objects.get_mut(shoe).unwrap().position.x += 0.01;
-        let at = now + Duration::from_secs(1);
-        scene.update_auto_hover(&mut world, false, 0.0, true, at);
-        assert_eq!(scene.automatic_hover_base(&world), None, "new outfit is not ready to publish");
-        assert_eq!(
-            scene.grounding_sole_height(&world, owner),
-            Some(previous_sole),
-            "recalibration discarded the visible shoe compensation"
-        );
-        scene
-            .auto_hover
-            .tx
-            .send((
-                previous_stamp,
-                Some(Measurement {
-                    height: 1.7,
-                    kept: false,
-                    lowest: Some(0.0),
-                }),
-            ))
-            .unwrap();
-        scene.update_auto_hover(&mut world, true, 0.1, true, at);
-        assert_eq!(
-            world.hover_height.value(),
-            0.35,
-            "an offset edit must not publish a retained or stale height"
-        );
-        assert_eq!(scene.grounding_sole_height(&world, owner), Some(previous_sole));
-        // A failed replacement is not a new valid sole either.
-        scene.auto_hover.tx.send((scene.auto_hover.observed.unwrap(), None)).unwrap();
-        scene.update_auto_hover(&mut world, false, 0.0, true, at);
-        assert_eq!(scene.automatic_hover_base(&world), None);
-        assert_eq!(scene.grounding_sole_height(&world, owner), Some(previous_sole));
-        world.objects.get_mut(shoe).unwrap().position.x += 0.01;
-        let at = at + Duration::from_millis(50);
-        scene.update_auto_hover(&mut world, false, 0.0, true, at);
-        for _ in 0..2 {
-            scene.update_auto_hover(&mut world, false, 0.0, true, at + SETTLE);
-        }
-        assert_eq!(scene.automatic_hover_base(&world), Some(previous_height));
-        assert_eq!(scene.grounding_sole_height(&world, owner), Some(previous_sole));
-        assert_eq!(world.hover_height.value(), 0.35, "foot placement must preserve manual hover");
-        scene.ground_avatar_feet = false;
-        scene.update_auto_hover(&mut world, false, 0.0, true, at + Duration::from_secs(1));
-        assert_eq!(scene.automatic_hover_base(&world), None);
-        assert_ne!(
-            scene.grounding_sole_height(&world, owner),
-            Some(previous_sole),
-            "disabled calibration retained a usable height"
-        );
-    }
-
-    #[test]
-    fn remote_foot_placement_stays_active_while_its_sole_is_recalibrated() {
-        let _inline = super::super::jobs::execute_inline_on_this_thread();
-        let (mut world, mut scene, now) = fixture();
-        world.agent.flying = true;
-        scene.ground_avatar_feet = true;
-        let resident = remote_shoes(&mut scene, &mut world, now, 1, 0.06);
-        let avatar = world.objects.index_of_uuid(&resident.avatar).unwrap();
-        world.objects.get_mut(avatar).unwrap().velocity = Vec3::ZERO;
-        for frame in 0..90 {
-            remote_step(&mut scene, &mut world, now + Duration::from_millis(frame * 16));
-        }
-        let previous_sole = scene.grounding_sole_height(&world, resident.avatar).unwrap();
-        let previous_height = scene.remote_soles.entries[&resident.avatar].value().unwrap();
-        let shoe = world
-            .objects
-            .index_of(&crate::world::objects::ObjKey {
-                region: 1,
-                local_id: resident.shoe,
-            })
-            .unwrap();
-        world.objects.get_mut(shoe).unwrap().position.x += 0.01;
-        let at = now + Duration::from_secs(2);
-        remote_step(&mut scene, &mut world, at);
-        assert_eq!(scene.remote_soles.entries[&resident.avatar].value(), None);
-        assert_eq!(scene.grounding_sole_height(&world, resident.avatar), Some(previous_sole));
-        let avatar = world.objects.index_of_uuid(&resident.avatar).unwrap();
-        assert!(
-            scene.grounding_frame(&world, avatar, at).is_some(),
-            "recalibration switched off remote foot placement"
-        );
-        for frame in 1..=45 {
-            let at = at + Duration::from_millis(frame * 16);
-            remote_step(&mut scene, &mut world, at);
-            assert!(
-                rendered_remote_sole(&scene, &world, &resident, at).abs() < 0.003,
-                "recalibration moved the rendered sole at frame {frame}"
-            );
-        }
-        assert_eq!(scene.remote_soles.entries[&resident.avatar].value(), Some(previous_height));
-    }
-
-    #[test]
     fn rigid_foot_linksets_include_the_linked_heel_and_defer_until_geometry_arrives() {
         use super::super::{GeomKey, GeomState, ObjGpu, picking::PickFace};
         let (mut world, mut scene, now) = fixture();
@@ -3224,7 +2457,6 @@ mod tests {
     fn hidden_foot_variants_are_not_soles_and_switching_them_recalibrates() {
         let _inline = super::super::jobs::execute_inline_on_this_thread();
         let (mut world, mut scene, now) = fixture();
-        scene.ground_avatar_feet = true;
         install_variant_shoes(&mut scene, &world.avatar_lib, 0.3);
         world.apply(NetEvent::ObjectUpdates {
             handle: 1,
@@ -3232,8 +2464,6 @@ mod tests {
         });
         settle(&mut scene, &mut world, now);
         let shown = scene.automatic_hover_base(&world).unwrap();
-        let owner = world.agent_id;
-        let shown_sole = scene.grounding_sole_height(&world, owner).unwrap();
         // The HUD hides the lower variant: a zero alpha, as the renderer omits.
         set_face(&mut world, crate::demo::auto_hover::LEFT, 1, |face| face.color[3] = 0.0);
         settle(&mut scene, &mut world, now + Duration::from_secs(1));
@@ -3242,7 +2472,6 @@ mod tests {
             (shown - hidden - 0.3).abs() < 0.01,
             "a hidden variant still set the sole: {shown} -> {hidden}"
         );
-        assert!((scene.grounding_sole_height(&world, owner).unwrap() - shown_sole - 0.3).abs() < 0.01);
         // The transparent texture hides it too, as the renderer's Pass::Hidden.
         set_face(&mut world, crate::demo::auto_hover::LEFT, 1, |face| {
             face.color[3] = 1.0;

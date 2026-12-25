@@ -802,14 +802,21 @@ pub fn avatar_target(world: &crate::world::World, id: uuid::Uuid, own_height: f3
     })
 }
 
-/// Calibration measures time to 90% speed, whereas coasting distance is
+/// Speed of a flight (m/s) and seconds to 90 % of it, measured on the grid.
+const FLIGHT_SPEED: f32 = 16.0;
+const FLIGHT_RAMP: f32 = 0.5;
+/// The simulator plays an input one of its physics steps (45 a second)
+/// after the round trip.
+const INPUT_DELAY: f32 = 1.0 / 45.0;
+
+/// The ramp measures time to 90% speed, whereas coasting distance is
 /// velocity times the exponential time constant. The round trip covers
 /// the report's downlink and the release's uplink, once each.
-pub fn flight_response(calibration: &crate::own_motion::Calibration, rtt: f32, report_age: f32) -> FlightResponse {
+pub fn flight_response(rtt: f32, report_age: f32) -> FlightResponse {
     FlightResponse {
-        coast: (calibration.ramp(crate::own_motion::Mode::Fly) / std::f32::consts::LN_10).clamp(0.0, 1.0),
-        delay: calibration.delay(rtt.clamp(0.0, 2.0)) + report_age.clamp(0.0, 0.5),
-        speed: calibration.speed(crate::own_motion::Mode::Fly).max(1.0),
+        coast: FLIGHT_RAMP / std::f32::consts::LN_10,
+        delay: rtt.clamp(0.0, 2.0) + INPUT_DELAY + report_age.clamp(0.0, 0.5),
+        speed: FLIGHT_SPEED,
     }
 }
 
@@ -1440,7 +1447,7 @@ mod tests {
                     while reports.front().is_some_and(|(at, _)| *at <= now) {
                         received = reports.pop_front().unwrap().1;
                     }
-                    let mut response = flight_response(&crate::own_motion::Calibration::default(), ping, 0.0);
+                    let mut response = flight_response(ping, 0.0);
                     // Raw reports, as in the app: their age plus the uplink.
                     response.delay = now - received.0 + ping * 0.5;
                     let step = pilot.step_moving(received.1, received.2, yaw, dt, response);
@@ -1522,7 +1529,7 @@ mod tests {
         let mut pilot = AutoPilot::avatar(Vec3::ZERO, Vec3::X * 5.0, Some(uuid::Uuid::from_u128(7)), true, Instant::now());
         let mut finish = None;
         for _ in 0..600 {
-            let response = flight_response(&crate::own_motion::Calibration::default(), 0.3, 0.0);
+            let response = flight_response(0.3, 0.0);
             finish = pilot.step_moving(Vec3::ZERO, Vec3::ZERO, 0.0, FRAME, response).finish;
             if finish.is_some() {
                 break;
@@ -1536,7 +1543,7 @@ mod tests {
         let target = Vec3::new(1.5, 0.0, 1.0);
         let mut pilot = AutoPilot::avatar(Vec3::ZERO, target, Some(uuid::Uuid::from_u128(7)), true, Instant::now());
         assert!(!pilot.reached(Vec3::ZERO), "a sphere would accept this position below the leader");
-        let response = flight_response(&crate::own_motion::Calibration::default(), 0.3, 0.0);
+        let response = flight_response(0.3, 0.0);
         let rest = target.with_x(0.0);
         assert_eq!(pilot.step_moving(rest, Vec3::ZERO, 0.0, FRAME, response).flags, control::STOP);
         pilot.target += Vec3::new(0.1, 0.0, 0.05);

@@ -1,5 +1,6 @@
 use super::*;
 use crate::{ao::State, scene::avatar::AvatarLibrary};
+use aurora_assets::anim::{JointMotion, PosKey, RotKey};
 use std::cell::Cell;
 
 struct Fixture {
@@ -25,8 +26,6 @@ impl Fixture {
                 to_world: Mat4::IDENTITY,
                 contact: None,
                 velocity_z: 0.0,
-                sole_height: None,
-                max_height: 0.4,
                 standing_anchor: false,
             },
         }
@@ -34,7 +33,7 @@ impl Fixture {
 
     fn controller(&self, clips: &[(Uuid, aurora_assets::Animation)]) -> Controller {
         let mut controller = Controller {
-            legacy_ground: Some(self.frame),
+            ground: Some(self.frame),
             ..Default::default()
         };
         let signals: Vec<_> = clips
@@ -57,22 +56,107 @@ impl Fixture {
 
     fn render(&self, controller: &mut Controller, elapsed: f32, native: &dyn Fn(Vec3) -> Option<Surface>) -> Vec<Mat4> {
         let mut output = vec![Mat4::IDENTITY.to_cols_array_2d(); self.rig.len()];
-        controller.evaluate_with_support(
+        controller.evaluate_on_ground(
             &self.rig,
             self.at + Duration::from_secs_f32(elapsed),
             Some(&self.base),
             &mut output,
-            |_| panic!("native placement must never trace scene geometry"),
             native,
         );
         output.iter().map(Mat4::from_cols_array_2d).collect()
     }
 }
 
+fn animation() -> aurora_assets::Animation {
+    let mut clip = crate::demo::idle_animation();
+    for name in ["mAnkleLeft", "mAnkleRight", "mPelvis"] {
+        clip.joints.push(JointMotion {
+            joint_name: name.into(),
+            priority: -1,
+            rot_keys: vec![RotKey {
+                time: 0.0,
+                rotation: Quat::IDENTITY,
+            }],
+            pos_keys: Vec::new(),
+        });
+    }
+    clip
+}
+
 fn stand() -> aurora_assets::Animation {
-    let mut clip = crate::demo::grounding::animation(false);
+    let mut clip = animation();
     clip.ease_in = 0.0;
     clip.base_priority = 0;
+    clip
+}
+
+/// A stand-up whose feet stay flat on the floor while the pelvis rises.
+fn recovery_animation(rig: &Rig, base: &SkeletonBase) -> aurora_assets::Animation {
+    let mut clip = animation();
+    clip.duration = 2.0;
+    clip.loop_out = clip.duration;
+    clip.looping = false;
+    let rest = rig.world_with(&rig.local_rot, Vec3::ZERO, &base.local_pos, &base.scale);
+    let pelvis_rest = base.local_pos[rig.pelvis] - rig.local_pos[rig.pelvis];
+    let frames = (clip.duration * 60.0) as usize;
+    for joint in &mut clip.joints {
+        joint.rot_keys.clear();
+        joint.pos_keys.clear();
+        if joint.joint_name == "mPelvis" {
+            // Native recovery tilts this authored channel before blending.
+            joint.rot_keys.push(RotKey {
+                time: 0.0,
+                rotation: Quat::IDENTITY,
+            });
+        }
+    }
+    for i in 0..=frames {
+        let time = i as f32 / 60.0;
+        let fraction = time / clip.duration;
+        let pelvis = -0.12 * (1.0 - fraction).powi(2);
+        if let Some(joint) = clip.joints.iter_mut().find(|joint| joint.joint_name == "mPelvis") {
+            joint.pos_keys.push(PosKey {
+                time,
+                position: pelvis_rest + Vec3::Z * pelvis,
+            });
+        }
+        for side in ["Left", "Right"] {
+            let [Some(hip), Some(knee), Some(ankle)] =
+                ["Hip", "Knee", "Ankle"].map(|bone| rig.names.get(&format!("m{bone}{side}")).copied())
+            else {
+                continue;
+            };
+            let p = |j: usize| rest[j].w_axis.truncate();
+            let upper = p(knee) - p(hip);
+            let lower = p(ankle) - p(knee);
+            let (a, b) = (upper.x.hypot(upper.z), lower.x.hypot(lower.z));
+            let target = p(ankle) - p(hip) - Vec3::Z * pelvis;
+            let distance = target.x.hypot(target.z).clamp((a - b).abs() + 1e-5, a + b - 1e-5);
+            let bend = ((distance * distance - a * a - b * b) / (2.0 * a * b)).clamp(-1.0, 1.0).acos();
+            let hip_angle = (-target.x).atan2(-target.z)
+                - ((a * a + distance * distance - b * b) / (2.0 * a * distance))
+                    .clamp(-1.0, 1.0)
+                    .acos()
+                - (-upper.x).atan2(-upper.z);
+            let knee_angle = bend - ((-lower.x).atan2(-lower.z) - (-upper.x).atan2(-upper.z));
+            for (bone, angle) in [("Hip", hip_angle), ("Knee", knee_angle), ("Ankle", -hip_angle - knee_angle)] {
+                if let Some(joint) = clip.joints.iter_mut().find(|joint| joint.joint_name == format!("m{bone}{side}")) {
+                    joint.rot_keys.push(RotKey {
+                        time,
+                        rotation: Quat::from_rotation_y(angle),
+                    });
+                }
+            }
+        }
+        for (name, sign) in [("mShoulderLeft", 1.0), ("mShoulderRight", -1.0)] {
+            if let Some(joint) = clip.joints.iter_mut().find(|joint| joint.joint_name == name) {
+                joint.rot_keys.push(RotKey {
+                    time,
+                    rotation: Quat::from_rotation_x(-1.3 * sign),
+                });
+            }
+        }
+    }
     clip
 }
 
@@ -180,7 +264,7 @@ fn higher_priority_ao_tracks_win_over_corrected_native_tracks() {
 #[test]
 fn native_recovery_snapshots_support_and_preserves_leg_animation() {
     let f = Fixture::new();
-    let mut clip = crate::demo::grounding::contact_animation(&f.rig, &f.base, true);
+    let mut clip = recovery_animation(&f.rig, &f.base);
     clip.ease_in = 0.0;
     let mut controller = f.controller(&[(State::StandingUp.motion(), clip)]);
     let queries = Cell::new(0);
@@ -221,18 +305,6 @@ fn recovery_ease_uses_descent_speed_and_has_a_finite_grounded_fallback() {
 }
 
 #[test]
-fn aurora_owns_legs_even_without_support_or_during_movement_exclusions() {
-    let f = Fixture::new();
-    for id in [State::Standing.motion(), State::StandingUp.motion()] {
-        let mut controller = f.controller(&[(id, stand())]);
-        controller.aurora_feet = true;
-        assert!(controller.ground.is_none());
-        f.render(&mut controller, 0.2, &no_support);
-        assert!(controller.motions[0].recovery.is_none(), "replaced recovery still ran");
-    }
-}
-
-#[test]
 fn editing_preview_control_avatars_and_airborne_states_exclude_native_placement() {
     let f = Fixture::new();
     for mode in 0..3 {
@@ -269,105 +341,5 @@ fn paused_native_pose_keeps_its_correction_without_querying_or_baking_it() {
     for name in ["mPelvis", "mHipLeft", "mKneeLeft", "mAnkleLeft"] {
         let j = f.rig.names[name];
         assert!(before[j].abs_diff_eq(paused[j], 1e-5));
-    }
-}
-
-#[test]
-fn toggles_interpolate_independent_corrections_and_allow_immediate_reversal() {
-    let f = Fixture::new();
-    let ankle = f.rig.names["mAnkleLeft"];
-    let mut handoff = Handoff::default();
-    let source = f.rig.local_rot.clone();
-    let mut native = source.clone();
-    native[ankle] = Quat::from_rotation_y(0.4);
-    let mut aurora = source.clone();
-    aurora[ankle] = Quat::from_rotation_y(-0.6);
-    assert!(
-        handoff
-            .apply(&f.rig, &source, &native, Vec3::ZERO, false, [true; 2], f.at)
-            .is_none()
-    );
-    let at = f.at + Duration::from_secs(1);
-    let begin = handoff
-        .apply(&f.rig, &source, &aurora, Vec3::Z * 0.2, true, [true; 2], at)
-        .expect("handoff");
-    assert!(begin.rotations[ankle].abs_diff_eq(native[ankle], 1e-6));
-    assert_eq!(begin.pelvis, Vec3::ZERO);
-    let halfway = handoff
-        .apply(
-            &f.rig,
-            &source,
-            &aurora,
-            Vec3::Z * 0.2,
-            true,
-            [true; 2],
-            at + Duration::from_millis(250),
-        )
-        .expect("handoff");
-    assert!(halfway.rotations[ankle].abs_diff_eq(Quat::from_rotation_y(-0.1), 1e-5));
-    assert!((halfway.pelvis.z - 0.1).abs() < 1e-6);
-    let reverse = handoff
-        .apply(
-            &f.rig,
-            &source,
-            &native,
-            Vec3::ZERO,
-            false,
-            [true; 2],
-            at + Duration::from_millis(250),
-        )
-        .expect("reverse");
-    assert!(reverse.rotations[ankle].abs_diff_eq(halfway.rotations[ankle], 1e-5));
-    assert!(reverse.pelvis.abs_diff_eq(halfway.pelvis, 1e-6));
-    assert!(
-        handoff
-            .apply(
-                &f.rig,
-                &source,
-                &native,
-                Vec3::ZERO,
-                false,
-                [true; 2],
-                at + Duration::from_millis(750)
-            )
-            .is_none()
-    );
-}
-
-#[test]
-fn native_to_aurora_and_back_never_feed_one_solver_into_the_other() {
-    let f = Fixture::new();
-    let mut controller = f.controller(&[(State::Standing.motion(), stand())]);
-    let native = f.render(&mut controller, 0.1, &support);
-    controller.aurora_feet = true;
-    controller.ground = Some(f.frame);
-    let mut output = vec![Mat4::IDENTITY.to_cols_array_2d(); f.rig.len()];
-    let mut previous = native;
-    for (step, aurora) in [(0, true), (30, true), (31, false), (61, false)] {
-        controller.aurora_feet = aurora;
-        controller.evaluate_with_support(
-            &f.rig,
-            f.at + Duration::from_millis(200 + step * 20),
-            Some(&f.base),
-            &mut output,
-            support,
-            |p| {
-                assert!(!aurora, "Aurora fell back to native support");
-                support(p)
-            },
-        );
-        let posed: Vec<_> = output.iter().map(Mat4::from_cols_array_2d).collect();
-        if step == 0 || step == 31 {
-            for name in ["mPelvis", "mAnkleLeft", "mAnkleRight"] {
-                let j = f.rig.names[name];
-                assert!(posed[j].abs_diff_eq(previous[j], 1e-4), "toggle jumped {name}");
-            }
-        }
-        previous = posed;
-    }
-    let reference = f.render(&mut f.controller(&[(State::Standing.motion(), stand())]), 1.0, &support);
-    for name in ["mPelvis", "mAnkleLeft", "mAnkleRight"] {
-        let j = f.rig.names[name];
-        assert!(previous[j].abs_diff_eq(reference[j], 1e-4), "return did not restore native {name}");
     }
 }

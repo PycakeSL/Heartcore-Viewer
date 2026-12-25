@@ -22,9 +22,6 @@ pub(crate) struct Preferences {
     automatic: bool,
     offset: f32,
     affect_camera: bool,
-    ground_feet: bool,
-    ground_while_moving: bool,
-    ground_max_height: f32,
     crouch_glide: f32,
 }
 
@@ -34,9 +31,6 @@ impl Default for Preferences {
             automatic: false,
             offset: 0.0,
             affect_camera: false,
-            ground_feet: false,
-            ground_while_moving: false,
-            ground_max_height: super::DEFAULT_GROUND_FEET_HEIGHT,
             crouch_glide: crate::world::hover_height::DEFAULT_CROUCH_GLIDE,
         }
     }
@@ -48,9 +42,6 @@ impl Preferences {
             automatic: settings.auto_hover_height,
             offset: crate::world::hover_height::bounded(settings.auto_hover_offset).unwrap_or(0.0),
             affect_camera: settings.camera.hover_affects_camera,
-            ground_feet: settings.ground_avatar_feet,
-            ground_while_moving: settings.ground_feet_while_moving,
-            ground_max_height: super::foot_height_limit(settings.ground_feet_max_height),
             crouch_glide: crate::world::hover_height::glide_seconds(settings.crouch_hover_glide),
         }
     }
@@ -59,9 +50,6 @@ impl Preferences {
         settings.auto_hover_height = self.automatic;
         settings.auto_hover_offset = crate::world::hover_height::bounded(self.offset).unwrap_or(0.0);
         settings.camera.hover_affects_camera = self.affect_camera;
-        settings.ground_avatar_feet = self.ground_feet;
-        settings.ground_feet_while_moving = self.ground_while_moving;
-        settings.ground_feet_max_height = super::foot_height_limit(self.ground_max_height);
         settings.crouch_hover_glide = crate::world::hover_height::glide_seconds(self.crouch_glide);
     }
 }
@@ -119,14 +107,10 @@ mod tests {
         settings.auto_hover_height = true;
         settings.auto_hover_offset = -0.05;
         settings.camera.hover_affects_camera = true;
-        settings.ground_avatar_feet = true;
-        settings.ground_feet_while_moving = true;
-        settings.ground_feet_max_height = 0.8;
         let first_options = Preferences::current(&settings);
         settings.select_hover_account(second);
         assert_eq!(Preferences::current(&settings), Preferences::default());
         settings.auto_hover_offset = 0.12;
-        settings.ground_feet_max_height = 0.2;
         let second_options = Preferences::current(&settings);
         settings.select_hover_account(first);
         assert_eq!(Preferences::current(&settings), first_options);
@@ -176,8 +160,7 @@ mod tests {
     fn hover_accounts_import_old_shared_options_only_for_the_first_account() {
         let mut settings: Settings = serde_json::from_value(serde_json::json!({
             "auto_hover_height": true, "auto_hover_offset": -0.09,
-            "camera": {"hover_affects_camera": true},
-            "ground_avatar_feet": true, "ground_feet_while_moving": true, "ground_feet_max_height": 0.7
+            "camera": {"hover_affects_camera": true}
         }))
         .unwrap();
         let former = Preferences::current(&settings);
@@ -222,12 +205,11 @@ mod tests {
     fn hover_accounts_bound_saved_numeric_options_on_selection() {
         let mut settings: Settings = serde_json::from_value(serde_json::json!({
             "hover_height_accounts": {
-                "00000000-0000-0000-0000-000000000001": {"offset": 12.0, "ground_max_height": -2.0}
+                "00000000-0000-0000-0000-000000000001": {"offset": 12.0}
             }
         }))
         .unwrap();
         settings.select_hover_account(Uuid::from_u128(1));
         assert_eq!(settings.auto_hover_offset, crate::world::hover_height::MAX);
-        assert_eq!(settings.ground_feet_max_height, 0.0);
     }
 }

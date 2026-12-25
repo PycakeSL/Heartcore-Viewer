@@ -78,7 +78,6 @@ fn write_all(s: &mut Settings, look: Look) {
     s.classic_rez_effect = !aurora;
     s.classic_hover_tips = !aurora;
     if !aurora {
-        s.predict_own_motion = false;
         s.water_effects.enabled = false;
         s.colored_sky_ambient = false;
     }
@@ -490,23 +489,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     ],
                 );
             });
-            // the Legacy Viewer's until the human has tried it on the grid,
-            // marked experimental meanwhile
-            cx.group(tr!("ui-options-aurora-movement"), |cx| {
-                let help = warned(
-                    tr!("ui-options-aurora-own-motion-help"),
-                    tr!("ui-options-aurora-own-motion-experimental"),
-                );
-                cx.wide().experimental().choice(
-                    tr!("ui-options-aurora-own-motion"),
-                    &help,
-                    &field!(predict_own_motion),
-                    &[
-                        (true, tr!("ui-options-aurora-own-motion-instant"), true),
-                        (false, tr!("ui-options-aurora-own-motion-server"), false),
-                    ],
-                );
-            });
             cx.group(tr!("ui-options-aurora-animations"), |cx| {
                 let help = warned(
                     tr!("ui-options-aurora-animation-clock-help"),
@@ -622,7 +604,6 @@ mod tests {
         assert!(s.classic_chat_lines, "the Legacy Viewer's one-line chat lines");
         assert!(s.classic_rez_effect, "grey objects while they load");
         assert!(s.classic_hover_tips, "the Legacy Viewer's text tooltips");
-        assert!(!s.predict_own_motion, "the avatar waits for the simulator");
         assert!(!s.synchronize_animations);
         assert!(!s.water_effects.enabled);
         assert!(s.plates_friends_only_full, "a plate setting is not a look");
@@ -670,11 +651,6 @@ mod tests {
         assert!(!s.classic_chat_lines && !fresh.classic_chat_lines, "the cards are the default");
         assert!(!s.classic_rez_effect && !fresh.classic_rez_effect, "the rez effect is the default");
         assert!(!s.classic_hover_tips && !fresh.classic_hover_tips, "Aurora's tips are the default");
-        assert!(!s.predict_own_motion, "the experimental movement is never a bulk choice");
-        assert!(!fresh.predict_own_motion, "the Legacy movement until tried on the grid");
-        s.predict_own_motion = true;
-        set_all(&mut s, Look::Aurora);
-        assert!(s.predict_own_motion, "a movement chosen on its own row stays");
         assert!(s.synchronize_animations, "the Aurora bulk choice enables receipt clocks");
         assert!(!s.water_effects.enabled, "the experimental water is never a bulk choice");
         assert!(!fresh.water_effects.enabled, "enhanced water is disabled by default");

@@ -1,5 +1,5 @@
 //! The triangles of a picking face in a bounding volume hierarchy, for the
-//! hover search, the foot placement and every other `face_hit_in` mode
+//! hover search and every other `face_hit_mode` mode
 //! (picking.rs).
 //!
 //! `pick::ray_faces` tests every triangle of an object once the ray meets
@@ -177,7 +177,7 @@ impl Accel {
     /// The nearest triangle the ray `o + t d` (object space) meets
     /// nearer than `best`, with its hit and indices: `nearest_filtered`
     /// without a filter, keeping the hit (the support traces and the
-    /// other `face_hit_in` modes need its barycentric coordinates for
+    /// other `face_hit_mode` modes need its barycentric coordinates for
     /// the uv and the normal).
     pub fn nearest_hit(
         &self,

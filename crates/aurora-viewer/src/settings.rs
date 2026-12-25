@@ -994,12 +994,6 @@ pub struct Settings {
     /// That distance, in metres (`scene::WORN_NEAR` by default, within
     /// `scene::WORN_NEAR_BOUNDS`).
     pub lod_worn_distance: f32,
-    /// The test bar of these optimizations at the bottom of the screen
-    /// (app/lod_repair_bar.rs): their switches, a flash of the objects each
-    /// one changes and what each combination costs. Off by default (the
-    /// human's request, 2026-12-09); `AURORA_LOD_REPAIR_BAR=1` shows it for
-    /// a launch.
-    pub lod_test_bar: bool,
     /// Smooth level-of-detail changes (scene/lod_fade.rs, Aurora's own): a
     /// short dithered cross-fade from an object's old level to its new one,
     /// and a margin before it takes a coarser one. The Second Life viewer,
@@ -1751,11 +1745,6 @@ pub struct Settings {
     /// The Legacy Viewer's plain text hover tips with their "i" button
     /// instead of Aurora's bubble, card or readout (`ui/hover_tips.rs`).
     pub classic_hover_tips: bool,
-    /// Aurora's movement of our avatar (Preferences › Aurora › Movement,
-    /// `own_motion.rs`): it moves as soon as a key is pressed and corrections
-    /// fade slowly. Off, the default until it has been tried on the grid:
-    /// Firestorm's, the avatar moves when the simulator's update comes back.
-    pub predict_own_motion: bool,
     /// Preferences › Aurora › Animations: follow the first known signal's
     /// elapsed time, including late loading and edit release. Off by default:
     /// the Legacy Viewer starts at asset activation and suspends during edits.
@@ -1781,28 +1770,6 @@ pub struct Settings {
     /// inventory on what it gave (ShowInInventory, off by default as in the
     /// Legacy Viewer).
     pub show_accepted_in_inventory: bool,
-    /// Replace native motion foot placement/recovery with Aurora's terrain
-    /// solver. Off by default: the Legacy Viewer behaviour remains automatic.
-    pub ground_avatar_feet: bool,
-    /// Also adapt walking, running and crouch-walking feet. Off by default.
-    pub ground_feet_while_moving: bool,
-    /// Maximum vertical terrain correction in metres, relative to animation.
-    pub ground_feet_max_height: f32,
-    /// Aurora only, "Dynamic ground sit": rest ground sits on the ground,
-    /// ours and other avatars' (custom sits bake one pelvis height for every
-    /// shape), and fit the legs to a slope. Its own group (Preferences ›
-    /// Avatars › Ground sit), with or without Aurora foot placement; off by
-    /// default.
-    pub ground_sit_height: bool,
-    /// Maximum ground-sit correction in metres, up or down.
-    pub ground_sit_max_height: f32,
-    /// Under Dynamic ground sit, experimental: resting hands reach their
-    /// ground, a raised knee straightens to bring its foot down, a lying back
-    /// bends to the slope. Off by default.
-    pub ground_sit_experimental_limbs: bool,
-    /// Other avatars receiving Aurora leg correction, nearest in the camera
-    /// frustum. Our avatar is outside this budget; zero means self only.
-    pub ground_feet_max_avatars: u32,
     /// The region restart alert (Preferences › Interface › Region restart).
     pub region_restart: crate::world::region_restart::Settings,
     /// Bumps, pushes and hits told in nearby chat or to scripts
@@ -2472,47 +2439,6 @@ pub(crate) const SHADOW_SOFTNESS_MAX: f32 = 2.0;
 /// The shadows as the Legacy Viewer draws them.
 pub(crate) const SHADOW_INTENSITY: f32 = 1.0;
 
-pub(crate) const DEFAULT_GROUND_FEET_HEIGHT: f32 = 0.4;
-pub(crate) const DEFAULT_GROUND_FEET_AVATARS: u32 = 5;
-pub(crate) const MAX_GROUND_FEET_AVATARS: u32 = 100;
-pub(crate) const MAX_GROUND_FEET_HEIGHT: f32 = 1.0;
-
-pub(crate) fn foot_height_limit(value: f32) -> f32 {
-    if value.is_finite() {
-        value.clamp(0.0, MAX_GROUND_FEET_HEIGHT)
-    } else {
-        DEFAULT_GROUND_FEET_HEIGHT
-    }
-}
-
-/// `AURORA_GROUND_FEET=0|1`: Aurora's foot placement for this launch,
-/// without changing the shared setting (a profile of the placement
-/// must not change it for the next viewers). Read once: the frame
-/// loop asks for it every frame.
-pub fn ground_feet_override() -> Option<bool> {
-    static OVERRIDE: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
-    *OVERRIDE.get_or_init(|| ground_feet_env(std::env::var("AURORA_GROUND_FEET").ok().as_deref()))
-}
-
-fn ground_feet_env(value: Option<&str>) -> Option<bool> {
-    match value?.trim() {
-        "0" => Some(false),
-        "1" => Some(true),
-        _ => None,
-    }
-}
-
-pub(crate) const DEFAULT_GROUND_SIT_HEIGHT: f32 = 0.25;
-pub(crate) const MAX_GROUND_SIT_HEIGHT: f32 = 0.5;
-
-pub(crate) fn ground_sit_limit(value: f32) -> f32 {
-    if value.is_finite() {
-        value.clamp(0.0, MAX_GROUND_SIT_HEIGHT)
-    } else {
-        DEFAULT_GROUND_SIT_HEIGHT
-    }
-}
-
 /// Limits of Preferences › Appearance › Text size, a multiplier of every
 /// interface font. The Legacy Viewer stops at +2 points (FSFontSizeAdjustment,
 /// panel_preferences_UI.xml, about 1.2×); Aurora goes up to twice the size for
@@ -3011,7 +2937,6 @@ impl Default for Settings {
             lod_lighten: true,
             lod_worn_original: true,
             lod_worn_distance: crate::scene::WORN_NEAR,
-            lod_test_bar: false,
             smooth_lod: true,
             tree_lod_factor: 0.5,
             object_fade: true,
@@ -3270,7 +3195,6 @@ impl Default for Settings {
             classic_rez_effect: false,
             hover_tips: HoverTips::default(),
             classic_hover_tips: false,
-            predict_own_motion: false,
             synchronize_animations: false,
             use_bridge: true,
             sort_received_items: false,
@@ -3280,13 +3204,6 @@ impl Default for Settings {
             auto_accept_inventory_chat: true,
             auto_accept_inventory_notify: true,
             show_accepted_in_inventory: false,
-            ground_avatar_feet: false,
-            ground_feet_while_moving: false,
-            ground_feet_max_height: DEFAULT_GROUND_FEET_HEIGHT,
-            ground_sit_height: false,
-            ground_sit_max_height: DEFAULT_GROUND_SIT_HEIGHT,
-            ground_sit_experimental_limbs: false,
-            ground_feet_max_avatars: DEFAULT_GROUND_FEET_AVATARS,
             region_restart: Default::default(),
             collisions: Default::default(),
             reduce_motion: false,
@@ -4015,9 +3932,6 @@ impl Settings {
             self.group_snooze_minutes = seconds.div_ceil(60);
         }
         self.group_snooze_minutes = self.group_snooze_minutes.min(GROUP_SNOOZE_MAX_MINUTES);
-        self.ground_feet_max_height = foot_height_limit(self.ground_feet_max_height);
-        self.ground_sit_max_height = ground_sit_limit(self.ground_sit_max_height);
-        self.ground_feet_max_avatars = self.ground_feet_max_avatars.min(MAX_GROUND_FEET_AVATARS);
         self.camera = std::mem::take(&mut self.camera).sanitized();
         crate::camera::presets::sanitize(&mut self.camera_shots);
         self.camera_views.sanitize();
@@ -4254,13 +4168,6 @@ impl Settings {
             && self.settings_version < 41
         {
             self.chat_bar = if autohide { ChatBar::WhenTyping } else { ChatBar::Always };
-        }
-        if self.settings_version < 42 {
-            // the Instant movement is still experimental, and "All in Aurora
-            // version" turned it on with the rest: every earlier file goes
-            // back once to the simulator's movement (Legacy), its row in
-            // Preferences › Aurora keeps Instant as a choice
-            self.predict_own_motion = false;
         }
         if self.settings_version < 46 {
             // ray tracing is Deluxe (RT)'s alone (graphics_presets.rs):
@@ -6564,65 +6471,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn foot_avatar_budget_migrates_defaults_round_trips_and_sanitizes() {
-        let previous: Settings = serde_json::from_str(r#"{"ground_avatar_feet":true,"ground_feet_max_height":0.4}"#).unwrap();
-        assert_eq!(previous.ground_feet_max_avatars, 5, "existing preferences get the new default");
-        assert!(previous.ground_avatar_feet);
-        for (maximum, expected) in [(0, 0), (5, 5), (27, 27), (100, 100), (u32::MAX, 100)] {
-            let settings = Settings {
-                ground_feet_max_avatars: maximum,
-                ..Settings::default()
-            };
-            let saved = serde_json::to_string(&settings).unwrap();
-            let restored: Settings = serde_json::from_str(&saved).unwrap();
-            assert_eq!(restored.sanitized().ground_feet_max_avatars, expected);
-        }
-    }
-
-    #[test]
-    fn foot_height_settings_sanitize_limits_and_nonfinite_values() {
-        for (value, expected) in [
-            (-1.0, 0.0),
-            (0.4, 0.4),
-            (1.0, 1.0),
-            (4.0, 1.0),
-            (f32::NAN, 0.4),
-            (f32::INFINITY, 0.4),
-        ] {
-            let settings = Settings {
-                ground_feet_max_height: value,
-                ..Settings::default()
-            }
-            .sanitized();
-            assert_eq!(settings.ground_feet_max_height, expected);
-        }
-    }
-
-    #[test]
-    fn ground_feet_env_forces_the_placement_for_one_launch() {
-        assert_eq!(ground_feet_env(Some("1")), Some(true));
-        assert_eq!(ground_feet_env(Some("0")), Some(false));
-        assert_eq!(ground_feet_env(Some("yes")), None);
-        assert_eq!(ground_feet_env(None), None);
-    }
-
-    #[test]
-    fn ground_sit_settings_default_off_and_sanitize_their_limit() {
-        let previous: Settings = serde_json::from_str(r#"{"ground_avatar_feet":true}"#).unwrap();
-        assert!(!previous.ground_sit_height, "existing preferences stay off");
-        assert!(!previous.ground_sit_experimental_limbs, "the experimental fits stay off");
-        assert_eq!(previous.ground_sit_max_height, 0.25);
-        for (value, expected) in [(-1.0, 0.0), (0.25, 0.25), (0.5, 0.5), (2.0, 0.5), (f32::NAN, 0.25)] {
-            let settings = Settings {
-                ground_sit_max_height: value,
-                ..Settings::default()
-            }
-            .sanitized();
-            assert_eq!(settings.ground_sit_max_height, expected);
-        }
-    }
-
-    #[test]
     fn name_tag_preferences_preserve_old_defaults_and_saved_choices() {
         let old: Settings = serde_json::from_str("{}").expect("synthetic old settings");
         assert!(old.show_own_name_tag && old.show_friend_name_tags && old.show_other_name_tags);
@@ -7020,25 +6868,6 @@ mod tests {
             ..Settings::default()
         };
         assert!(!chosen.sanitized().chat_keep_focus);
-    }
-
-    /// The Instant movement goes back to the simulator's once, on every
-    /// earlier file; chosen again afterwards, it stays.
-    #[test]
-    fn instant_movement_goes_back_to_legacy_once() {
-        for version in [9, 41] {
-            let file = serde_json::json!({ "settings_version": version, "predict_own_motion": true });
-            let migrated = serde_json::from_value::<Settings>(file).expect("load settings").sanitized();
-            assert!(!migrated.predict_own_motion, "version {version}");
-            assert_eq!(migrated.settings_version, SETTINGS_VERSION);
-        }
-        let chosen = Settings {
-            predict_own_motion: true,
-            ..Settings::default()
-        };
-        let json = serde_json::to_string(&chosen).expect("save settings");
-        let reloaded = serde_json::from_str::<Settings>(&json).expect("reload settings").sanitized();
-        assert!(reloaded.predict_own_motion, "a choice made after the update stays");
     }
 
     /// Aurora's water and the colored sky ambient are turned off once on

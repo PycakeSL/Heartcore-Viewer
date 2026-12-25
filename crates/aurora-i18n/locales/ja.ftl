@@ -5521,8 +5521,6 @@ ui-options-ray-traced-reflections-help = 画面に映っていないものの反
 ui-options-ray-tracing-unsupported = このグラフィックカードまたはドライバはレイトレーシングに対応していません
 ui-options-tab-ray-tracing = レイトレーシング
 ui-options-mesh-optimization = メッシュの最適化
-ui-options-lod-test-bar = 最適化のテストバーを表示する
-ui-options-lod-test-bar-hint = 画面下部のバーで、各最適化をワンクリックでオン・オフし、変化するオブジェクトを点滅させ、組み合わせごとの負荷（フレームレート、グラフィックカードの時間、三角形数）を確認できます。
 ui-options-deluxe-rt-warning-title = デラックス (RT) をオンにしますか？
 ui-options-deluxe-rt-warning-text = デラックス (RT) は、影と間接光をグラフィックスカードのレイトレーシングで描く「高」です。ハードウェアレイトレーシング対応のカード（NVIDIA RTX、AMD Radeon RX 6000 以降、Intel Arc）と最新のドライバーが必要で、「高」よりはるかに負荷がかかります。ミドルクラスのカードでは、混雑した場所でフレームレートが大きく下がることがあります。レイトレーシングはまだテスト中です。画像がおかしい、またはビューアーが重くなった場合は「高」に戻してください。設定は「レイトレーシング」タブにあります。
 ui-options-deluxe-rt-warning-turn-on = オンにする
@@ -7277,8 +7275,6 @@ ui-options-look-at-of-others = 他の人の注視先
 ui-options-my-look-at-is-private = 他の人に見える自分の視線の先：初期設定 › プライバシー
 ui-options-look-at-distance = 距離
 ui-options-typing = タイピング
-ui-options-feet = フィート
-ui-options-ground-sit = 地面座り
 ui-options-typing-and-voice = 入力中表示とボイス
 ui-options-conversations = 会話
 ui-options-recording = 記録
@@ -7706,9 +7702,6 @@ hover-height-separate-crouching = しゃがむときは別の高さにする
 hover-height-separate-crouching-tip = しゃがんだり立ち上がったりするたびにリージョンに送信されます（その場でも、しゃがみ歩きでも）。オフの場合は立っているときの高さが適用されます。
 hover-height-crouch-glide = 移行時間（秒）
 hover-height-crouch-glide-tip = このビューアーで、立っているときの高さとしゃがんでいるときの高さの間をアバターが移動するのにかかる時間です。0 にするとすぐに切り替わります。他の住人には、その人のビューアーが描くとおりに見えます。
-hover-height-ground-automatic = 地面に座るときの高さを自動調整
-hover-height-ground-automatic-tip = Heartcore 独自の機能です。地面に座るたびに、坂やプリムの床の上でも、体が浮いたり沈んだりせず地面に接するよう、リージョンに送る高さを調整します。どのビューアーを使っている人にも見えます。調整量は「最大調整量」（設定 › アバター › アニメーション › 地面座り、既定 0.25 m）までです。オンの間は体を地面に保つため、上の地面に座るときの高さを変えても、次に座るかアニメーションが変わると元に戻ります。
-hover-height-ground-automatic-now = 現在の自動調整：{ $value } m
 hover-tips-bubble = 吹き出し
 hover-tips-card = カード
 hover-tips-readout = 表示
@@ -10634,27 +10627,7 @@ ui-options-aurora-aim = 視線の向かう先
 ui-options-aurora-aim-help = アバターがカーソルの下の正確な点を見るか、レガシービューアのようにカーソルの側へ頭を向けます。
 ui-options-aurora-aim-point = カーソルの下の点
 ui-options-aurora-aim-direction = 方向（レガシー）
-ui-options-aurora-movement = 移動
-ui-options-aurora-own-motion = 自分のアバターの動き
-ui-options-aurora-own-motion-experimental = 試験的：グリッドでまだ試験中です。キー操作から予測して、シミュレーターより先にアバターを描画します。壁、プッシュ、遅延のあるリージョンでは引き戻されることがあります。
-ui-options-aurora-own-motion-help = キーを押すとすぐにアバターが動き、シミュレーターの補正は滑らかに溶け込みます。またはレガシービューアのようにシミュレーターの応答を待ちます。
-ui-options-aurora-own-motion-instant = 即時
-ui-options-aurora-own-motion-server = シミュレーター（レガシー）
 ui-options-aurora-animations = アニメーション
-ui-options-aurora-ground-feet = Heartcoreの足の配置を使用
-ui-options-aurora-ground-feet-moving = 移動中も
-ui-options-aurora-ground-feet-moving-help = 足の補正を歩く、走る、しゃがみ歩きにも適用します。オフにすると、移動中は補正がフェードアウトし、静止すると再開します。
-ui-options-aurora-ground-feet-height = 足の最大調整量
-ui-options-aurora-ground-feet-avatars = 他のアバターの最大数
-ui-options-aurora-ground-feet-avatars-help = 視界内の最も近いアバターに脚の補正を適用します。自分のアバターはこの上限に含まれません。0：自分のアバターのみ。デフォルト：5。
-ui-options-aurora-ground-feet-height-help = アニメーションに対する各足の最大の上下移動量。大きいほど遠くの支えに届きます。デフォルト：0.4 m、最大：1 m。
-ui-options-aurora-ground-sit = ダイナミック地面座り
-ui-options-aurora-ground-sit-help = Heartcore 独自の機能です。カスタムの地面座りアニメーションは一つの体格と平らな地面向けに作られているため、アバターが地面から浮いたり沈んだりします。アニメーションのどの場面でも、最初の接点（お尻、膝、足）が地面に触れるまで体を下げ、坂の上で浮いている（または坂に沈んでいる）脚を地面に合わせて曲げます。足で支えるしゃがみ姿勢は、足の配置がオンのときはそのままです。自分のアバターと、近くのほかのアバター（「フィート」の「他のアバターの最大数」）に適用されます。Heartcore の利用者にだけ見えます。「地面に座るときの高さを自動調整」（「ホバーする高さ」ウィンドウ）を使うと、自分の座りの高さが送信され、全員に見えます。既定ではオフです。
-ui-options-aurora-ground-sit-experimental = 手・膝・背中を合わせる（実験的）
-ui-options-aurora-ground-sit-experimental-help = Heartcore 独自の実験的な機能です。ダイナミック地面座りに加えて、地面に置いた手を地面に合わせ、立てた膝を伸ばして足を地面に下ろし、仰向けの背中を坂に沿って曲げます。正しく見えないポーズもあります。上体を起こしたポーズと仰向けのポーズだけを調整します。既定ではオフです。
-ui-options-aurora-ground-sit-height = 最大調整量
-ui-options-aurora-ground-sit-height-help = 地面座りの上下方向の補正の最大値です。ダイナミック地面座りと、地面に座るときの高さの自動調整に使われます。既定：0.25 m、最大：0.5 m。
-ui-options-aurora-ground-feet-help = レガシービューアの標準の足の配置を、傾斜や段差に合わせるHeartcoreの方式に置き換えます。足を上げる動作や優先度の高いポーズは制御を維持します。オフにすると、標準の立ち、しゃがみ、復帰のアニメーションは標準の動作になります。2つの補正が重なることはありません。
 ui-options-aurora-animation-clock = アニメーションのタイミング
 ui-options-aurora-animation-clock-experimental = 試験的：同期再生はアバターとアニメッシュについてグリッドでまだ検証中です。デフォルトはレガシーのままです。
 ui-options-aurora-clouds = 雲
@@ -15005,30 +14978,12 @@ ui-options-draw-distance-stepping = 描画距離を段階的に広げる
 ui-options-draw-distance-stepping-hint = ログイン後と別のリージョンへのテレポート後、描画距離を32mから始めて設定値まで倍々に広げ、近くのものから読み込みます。
 ui-options-lod-repair = 粗悪なＬｏＤを補正する
 ui-options-lod-repair-hint = 遠距離用のモデルがほぼ空（数メートル離れると崩れる、または消える）、近距離用と形が違う、あるいは近距離用と同じ重さのメッシュは、Heartcoreが生成したモデルに置き換えます。元の形との差は約１ピクセル以内です。これらのモデルは、メッシュが初めて表示されたときにプロセッサーがバックグラウンドで計算し、キャッシュに保存します。初めて訪れる場所に着いたときは、プロセッサーの処理が増えます。
-lod-repair-bar-show = { $count ->
-    [0] 補正されたオブジェクトはありません
-   *[other] 補正されたオブジェクト{ $count }個を表示
-    }
-lod-repair-bar-show-hint = 補正されたＬｏＤで描画されているオブジェクトをしばらく点滅させます。
-lod-repair-bar-repaired = 補正あり、ＬｏＤ係数{ $factor }：{ $fps } fps・三角形{ $triangles }
-lod-repair-bar-uploaded = 補正なし、ＬｏＤ係数{ $factor }：{ $fps } fps・三角形{ $triangles }
 ui-options-lod-lighten = 離れて見える高密度メッシュを軽量化する
 ui-options-lod-lighten-hint = 三角形が多く、画面いっぱいには映っていないメッシュと、数メートル以上離れたアバターが身に着けているメッシュは、Heartcoreが生成した軽量なモデルで描画します。元の形との差は約１ピクセル以内です。近くで見るときは元のまま描画します。これらのモデルは、メッシュが初めて表示されたときにプロセッサーがバックグラウンドで計算し、キャッシュに保存します。初めて訪れる場所に着いたときは、プロセッサーの処理が増えます。
-lod-repair-bar-show-light = { $count ->
-    [0] 軽量化されたオブジェクトはありません
-   *[other] 軽量化されたオブジェクト{ $count }個を表示
-    }
-lod-repair-bar-show-light-hint = 高ＬｏＤの軽量なモデルで描画されているオブジェクトをしばらく点滅させます。
-lod-repair-bar-both = 補正・軽量化あり、ＬｏＤ係数{ $factor }：{ $fps } fps・三角形{ $triangles }
-lod-repair-bar-lightened = 軽量化あり、ＬｏＤ係数{ $factor }：{ $fps } fps・三角形{ $triangles }
-lod-repair-bar-gpu = ＧＰＵ{ $ms }ミリ秒
-lod-repair-bar-jobs = 直近{ $seconds }秒：メッシュ処理{ $ms }ミリ秒（{ $levels }レベル）・{ $slow }ミリ秒を超えたフレーム{ $count }、最長{ $worst }ミリ秒
 ui-options-lod-worn-original = 近くのアバターの装着メッシュは元のまま描画する
 ui-options-lod-worn-original-hint = 「離れて見える高密度メッシュを軽量化する」がオンのとき、下の距離より近いアバターのメッシュは元のまま描画します。オフにすると、距離にかかわらず軽量なモデルで描画します。
 ui-options-lod-worn-distance = アバターを近くとみなす距離
 ui-options-lod-worn-distance-hint = アバターが身に着けているメッシュを元のまま描画する距離の上限です（初期値は２．５ｍ）。ズームは近づいたものとして扱います。
-lod-repair-bar-worn-original = アバターを元のまま描画する距離
-lod-repair-bar-worn-original-hint = オフにすると、アバターが身に着けているメッシュは距離にかかわらず軽量なモデルで描画します。
 
 # Panorama viewer (ui/panorama.rs)
 panorama-reset = 表示をリセット

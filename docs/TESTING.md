@@ -1350,7 +1350,7 @@ when unfocused") is ignored during a screenshot.
 | `AURORA_DEMO_TP_AWAY=1\|snow` | Departure out of range of the demo region, then return; `snow`: over lying snow |
 | `AURORA_DEMO_AUTO_UNMUTE=1` | Ambient sounds and sound effects muted, unmuted by the demo teleport (see Details) |
 | `AURORA_DEMO_AGENT_JITTER=<mm>` | Small position corrections of our avatar |
-| `AURORA_DEMO_LINK=<ping ms>[,…]` | Our avatar moved by a stand-in simulator through a simulated link, to compare Aurora's movement with Firestorm's |
+| `AURORA_DEMO_LINK=<ping ms>[,…]` | Our avatar moved by a stand-in simulator through a simulated link |
 | `AURORA_DEMO_KEY=<arrow>[:pulse]` | Holds an arrow key (or presses and releases it, over and over) |
 | `AURORA_DEMO_LAST_CHATTER=1` | The nearest resident speaks, then Ctrl+\ looks at them |
 | `AURORA_DEMO_SIT=<n>` | Clicks n times on the Sit button |
@@ -1445,11 +1445,10 @@ when unfocused") is ignored during a screenshot.
   `run` follows a running target, walking at 1200 and stopping at 1500;
   milestone logs show temporary running enabled, then restored. `flight-brake`
   approaches a hovering target 35 m farther away. Combine it with
-  `AURORA_DEMO_LINK=300,jitter=40,aurora,native-flight` or
-  `300,jitter=40,firestorm,native-flight` and
+  `AURORA_DEMO_LINK=300,jitter=40,native-flight` and
   capture after frame 4400: the follower must stop beside the target at its
   height after one continuous burn per axis, with no final approach impulses
-  or repeated crossings. The delayed native demo exercises the network/prediction
+  or repeated crossings. The delayed native demo exercises the network
   path; `native-flight` adds full-speed flight and inertia to that simulator.
   Use `AURORA_DEMO_LINK=0,native-flight` with the other flight scenarios too.
   The deterministic regression additionally covers different frame rates,
@@ -1468,14 +1467,14 @@ when unfocused") is ignored during a screenshot.
   crossing and flight changes: start on the ground, let the leader take off,
   hover, land, walk and take off again; repeat on a raised platform. We descend
   near the landed leader and clear flight only on our own physical support,
-  never merely on the leader's landing signal or our predicted arrival.
+  never merely on the leader's landing signal.
   Repeat Go to on an airborne resident, follow a runner who walks/stops,
   then approach a stationary flyer from 30 m or more: our avatar must brake
   once beside the target at the same height, then remain there without small
   approach impulses or passing back and forth through the target.
   These actions do not route around walls.
 
-- **`AURORA_DEMO_HOVER_HEIGHT=panel|<metres>|cycle|camera|unsupported|failure|auto-static|auto-static-off|auto-rigged|auto-contact|auto-offset|auto-state|auto-pelvis|auto-stilt|auto-variant|auto-cycle|auto-ik|auto-ik-moving|auto-ik-others|sit-ground|crouch`**:
+- **`AURORA_DEMO_HOVER_HEIGHT=panel|<metres>|cycle|camera|unsupported|failure|auto-static|auto-static-off|auto-rigged|auto-contact|auto-offset|auto-state|auto-pelvis|auto-stilt|auto-variant|auto-cycle|sit-ground|crouch`**:
   opens the hover-height floater at frame 600. A number sets the height;
   `cycle` previews +0.4 m at 720, commits at 780 and resets at 960. `camera`
   repeats the cycle with "Affect camera view" enabled; otherwise the camera
@@ -1495,80 +1494,6 @@ when unfocused") is ignored during a screenshot.
   crouch toggle is on: the floater follows to its "Crouching" tab, the
   crouched avatar sits 0.3 m lower (capture at 780), then stands back at its
   standing height (capture at 1000).
-  `auto-ik` enables Aurora placement with rigged shoes, then disables automatic
-  height at frame 720 and enables it again at 840 without editing manual
-  height. Capture at 700, 800 and 900: soles must keep their floor contact.
-  `auto-ik-moving` also enables placement while walking; walk and stop to
-  verify the same height with automatic adjustment on and off.
-  `auto-ik-others` puts a second resident wearing rigged shoes beside us,
-  with a 28 cm mesh pelvis-rest offset replaced by an absolute animation.
-  Its simulated height already places the shoes on the floor. Capture at
-  700/800/900: Aurora placement is OFF/ON/OFF, while our automatic height
-  also switches at 720/840. Both avatars must retain floor contact and
-  their upright posture, without an extra pelvis drop or knee flexion.
-  `auto-ik-perf` / `auto-ik-perf-off` place the crowd around our avatar, fix
-  the same camera, enable 100 full avatars and compare Aurora placement ON/OFF.
-  Use `AURORA_DEMO_CROWD=200`, `AURORA_DEMO_FEET=opaque`,
-  `AURORA_IMPOSTOR_POSES=every`, `AURORA_PRESENT_MODE=immediate`,
-  `AURORA_FPS_LIMIT=500` and `AURORA_PROFILE=1`. Run the ON scene with
-  `AURORA_FOOT_IK_SCOPE=all` and `visible10`; the latter selects at most ten
-  other unseated residents intersecting the main camera frustum, nearest to
-  our avatar (not the camera). Our own avatar keeps correction. Calibration
-  follows the same budget, with existing 0.5 s pose release on deselection.
-  This override only applies to offline demos. Normal viewers use the saved
-  maximum in Preferences > Avatars > Animations (foot-placement cog):
-  five other avatars by default, 0-100, with zero meaning self only. Older
-  preferences without the new key acquire five; explicit saved values persist.
-  `foot scope` log lines report selected/cached remote residents and support
-  frames (including our avatar); verify the cap alongside timing results.
-  Crowd foot-placement A/B (2026-10-26, source `92a040319`, optimized dev):
-  200 extra residents around us, 202 skeletons posed every frame, 1600x900,
-  immediate presentation, 500 FPS cap. Three interleaved 45-second runs per
-  mode; discard startup/calibration, retain the last fifteen one-second
-  summaries at least eight seconds after the fixture is ready. Values below
-  are medians of the three per-run means (45 summaries per mode).
-
-  | Aurora placement | FPS | Frame ms | Avatar stage ms | GPU ms |
-  | --- | ---: | ---: | ---: | ---: |
-  | Off | 179.8 | 5.566 | 1.196 | 3.871 |
-  | All residents | 35.6 | 28.079 | 23.041 | 3.764 |
-  | Visible nearest ten + self | 137.9 | 7.253 | 2.734 | 3.713 |
-
-  All nine runs have the same render counts: 100 full models (35 in view),
-  102 impostors (74 in view), one silhouette and zero loading avatars.
-  Selection telemetry confirms 201 remote calibrations/202 support frames
-  for unlimited placement, ten/eleven for the limited experiment, zero/zero
-  when disabled. The limited mode uses about 88.1% less avatar-stage time
-  than unlimited placement and delivers about 3.87x its FPS in this fixture.
-  Across runs, FPS ranges were 176.2-212.3 off, 35.4-40.5 all and 136.5-141.2
-  limited. One to three other compiler processes were observed at run start:
-  this is a shared-desktop comparison, not an isolated solver benchmark.
-  The avatar stage includes pose evaluation and calibration, not only IK.
-  Captures were inspected in all three modes; runtime logs have no errors or
-  panics before the scheduled process stop. Those results describe the historical source before the saved five-avatar
-  default. Real outfits, camera transitions and grid behavior still need human validation.
-
-  `auto-ik-budget` exercises the saved control with no benchmark override:
-  five at frame 600, zero at 900, twelve at 1100 and five at 1300. Combine
-  with `AURORA_DEMO_OPTIONS=avatars/3:cogs`, `AURORA_DEMO_CROWD=60`,
-  `AURORA_DEMO_FEET=opaque`, `AURORA_PROFILE=1` and capture 700/1000/1200/1400
-  in English and French. The control must be integral, enabled with Aurora
-  placement, searchable and reset to five with the Avatars page. Calibration
-  and support-frame counts must follow the saved limit; self stays eligible
-  at zero. On the grid the human checks live changes, camera turns and restart
-  persistence on their real outfits.
-  Acquisition regression: begin with a resident outside the saved budget,
-  then increase the maximum. Also turn the camera away and back while its
-  release is still running. The first corrected frame must retain the visible
-  pose, followed by a roughly half-second transition, including shoes that
-  were initially below the surface or tilted. A new sole measurement during
-  release must not reset that transition. Automated cases exercise 30/60/144
-  FPS, live animation, final contact, and the real budget/camera/calibration
-  path. For a native sequence, use `auto-ik-budget` with 60 crowd avatars and
-  capture 1100/1124/1132/1144/1160/1200 without the options panel; twelve residents
-  become eligible at 1100 and acquire their correction after calibration.
-  Automated cases measure continuity, segment lengths and rendered sole contact.
-  Broader outfit/AO coverage remains tracked under #667.
   `failure` simulates a rejected update and exposes Try again. Demo changes stay
   in memory and never contact a grid. Use the slider, its editable value,
   +/- (Alt: 10 cm, Ctrl/Shift: 1 mm, otherwise 1 cm), Reset and the camera
@@ -1577,7 +1502,7 @@ when unfocused") is ignored during a screenshot.
   For account isolation, set different Standing / Sitting on an object /
   Sitting on the ground heights and separate-height switches on two accounts.
   Also give them different automatic ON/OFF, automatic offset, Affect camera
-  view and foot grounding preferences. Alternate accounts, then restart the
+  view preferences. Alternate accounts, then restart the
   viewer: each must restore all its own choices. Resetting preferences on one
   account must leave the other's height options intact. Former shared options
   migrate only to the first account used after the update; new accounts start
@@ -1708,7 +1633,7 @@ when unfocused") is ignored during a screenshot.
   chosen orbit/pan/zoom must remain until walking at 700 returns the camera
   to the avatar. Capture at 690 and 780; compare the ordinary `alt`, `pan`
   and `zoom` scenarios. The crouch control must remain active throughout
-  (`down=true` in the log); add `AURORA_DEMO_LINK=0,firestorm` to exercise
+  (`down=true` in the log); add `AURORA_DEMO_LINK=0` to exercise
   the crouch-walk through the offline simulator too.
   `zoom-resident` runs People › Near you's Zoom (the double click) on the
   nearest standing resident at frame 600: the camera faces them, 2.5 m away.
@@ -1904,41 +1829,30 @@ when unfocused") is ignored during a screenshot.
   little aside and above, looking at that resident's head (capture after
   frame 600). The log line `demo last chatter` gives the speaker kept;
   `no resident in view` means no resident could speak.
-- **`AURORA_DEMO_LINK=<ping ms>[,jitter=<ms>][,stoplag=<ms>][,aurora|firestorm][,vehicle|crash][,trace][,native-flight]`**:
+- **`AURORA_DEMO_LINK=<ping ms>[,jitter=<ms>][,stoplag=<ms>][,vehicle|crash][,trace][,native-flight]`**:
   instead of moving our avatar at once, the demo sends the keys to a
   stand-in simulator after half the ping; it moves its own copy of the
   avatar with the demo's rules and its reports (terse updates of our
   avatar, its walk / run / fly / stand animations) come back after the
   other half, stamped with their arrival like the network's
-  (`demo_link.rs`). The viewer then runs the grid's path: extrapolation,
-  smoothing and, with Aurora's movement (Preferences › Aurora › Movement,
-  "Instant"), the prediction of `own_motion.rs`. `jitter` delays each
+  (`demo_link.rs`). The viewer then runs the grid's path: extrapolation
+  and smoothing. `jitter` delays each
   message by up to that much more (order kept); `stoplag` keeps the
   stand-in's walk signal that long once it has stopped, as a busy
   simulator is late to say it (with `trace`, the drawn animations of each
-  frame show whether the walk comes back after a stop); `aurora` / `firestorm`
-  force the movement for the run without touching the saved choice;
-  without them, the choice of Preferences applies and can be switched
-  while walking. `native-flight` opts into a 16 m/s flight model with a
+  frame show whether the walk comes back after a stop). `native-flight` opts into a 16 m/s flight model with a
   0.5 s velocity ramp, coasting after release and full speed despite NUDGE.
   It makes avatar-navigation braking tests exercise native flight inertia;
   ground movement and the default demo physics keep their existing behavior.
   The log says, for each press and release of a walking
   key, `demo link: the drawn avatar moved N ms after the press` and
-  `… stopped N ms after the release, D m on (P m travelled)`, and
-  `own motion learned: …` (the speeds, ramps and delay the prediction
-  learned, as on a grid). Measured on 2026-10-16 with `200` and
-  `AURORA_DEMO_KEY=up:pulse`, `AURORA_FPS_LIMIT=60`: Firestorm's movement
+  `… stopped N ms after the release, D m on (P m travelled)`.
+  Measured on 2026-10-16 with `200` and
+  `AURORA_DEMO_KEY=up:pulse`, `AURORA_FPS_LIMIT=60`: the movement
   starts 250 to 317 ms after the press and stops 500 ms and 0.9 m after the
-  release; Aurora's starts within 50 ms (the first frame) and eases to a
-  stop over about 0.15 s, 0.2 m on, without coming back (`jitter=40`: the
-  same). `trace` writes one `demo link trace` line per frame (keys, drawn
-  position, simulator's position, lead, correction left, camera and its
-  focus, drawn animations): with `AURORA_DEMO_KEY=up:pulse`, the speed frame by frame
-  around each release must fall without a step and never rise again
-  (measured 2026-10-16, 60 and 500 fps: at most 0.5 m/s less from a frame
-  of 16 ms to the next, no rise, no pull-back; Firestorm's: up to 1.16 m/s
-  per frame). `vehicle`: at 2 s a car appears, at 3 s our
+  release. `trace` writes one `demo link trace` line per frame (keys, drawn
+  position, simulator's position, correction left, camera and its
+  focus, drawn animations). `vehicle`: at 2 s a car appears, at 3 s our
   avatar sits on it, from 4 s to 16 s the car drives back and forth at
   4 m/s with a report every quarter of a second, at 17 s the avatar stands
   up beside it. With `AURORA_DEMO_KEY=up`, the keys held while seated must
@@ -1954,8 +1868,7 @@ when unfocused") is ignored during a screenshot.
   per frame), measured on 2026-10-28 at `AURORA_FPS_LIMIT=60`: during an
   impact the view sweeps 34–38° (49° before the damping), peaking at
   137–163°/s (189°/s), and the camera's velocity changes by at most
-  21 m/s from a frame to the next (35 m/s). Plain `AURORA_DEMO` (no link) has nothing to predict:
-  the setting has no effect there. Any prim of the demo can be sat on
+  21 m/s from a frame to the next (35 m/s). Any prim of the demo can be sat on
   (right-click › Sit, or `/siton <key>` in the chat bar) and stood up from
   (Stand up), with or without the link: our avatar sits on its top and
   stands up beside it; through the link both answers come back one round
@@ -3924,10 +3837,9 @@ native state reply. The enabled preparing status precedes the confirmed lock.
 After releasing movement, preparation must wait for simulator velocity and
 local visual settling to fall below the ordinary 0.5 m/s walk-stop threshold.
 Offline regressions cover delayed walk/run stops, short taps, legacy position
-smoothing, Aurora's drawn glide, vertical flight and push reports while locked.
+smoothing, vertical flight and push reports while locked.
 For a native-window check with delayed simulator reports, combine this mode
-with `AURORA_DEMO_LINK=200,stoplag=300,aurora,trace` (or `firestorm` for legacy
-movement). Inspect the end of each walk before the 900/1300 reanchor captures.
+with `AURORA_DEMO_LINK=200,stoplag=300,trace`. Inspect the end of each walk before the 900/1300 reanchor captures.
 The local regression feeds raw P3 sit/stand-up plus P4 standing/walking clips
 to a separate production motion controller, rather than the owner's filtered
 pose. It checks entry and unequal ease-in/ease-out handover for a pelvis dip,
@@ -4491,8 +4403,6 @@ To check with these scenarios:
 | `AURORA_DEMO_ANIM_LOOP=1\|sync\|sync-edit\|resync` | Animation loops, sequences, stops and synchronization after delayed loading, editing or Ctrl+S |
 | `AURORA_DEMO_ANIM_SPEED=0.1..2` | Starting session animation speed (Advanced › Animation Speed) for every avatar and animesh; combine with `AURORA_DEMO_ANIM_LOOP` |
 | `AURORA_DEMO_PELVIS_CONSTRAINT=1` | An animation constraint carrying the avatar's body out of sight, 4 s out of 8 |
-| `AURORA_DEMO_GROUNDING=slope\|steps\|landing` | Standard standing feet on uneven support and landing recovery; append `-off` for original poses |
-| `AURORA_DEMO_GROUND_SIT=float\|sink\|kneel\|squat` | A custom ground sit baked too high or too low; append `-off` for the uncorrected pose |
 | `AURORA_DEMO_AO=<mode>` | Offline AO manager, compact toolbar controls and movement scenarios |
 | `AURORA_DEMO_ANIMESH=1` | Animated objects (animesh); `points`: a bar rigged to an attachment point the animation turns; `far`: an animesh carried far by its animation and one worn far from its point |
 | `AURORA_DEMO_ANIMESH_TRIS=<n>` | Triangles added to the demo's rigged mesh |
@@ -4509,91 +4419,6 @@ To check with these scenarios:
 | `AURORA_DEMO_DISPLAYNAME_ERROR=<error_tag>` | Server error on the name change |
 
 ### Details
-
-`AURORA_DEMO_GROUNDING` places our avatar on a solid ramp (`slope`) or
-different-height steps (`steps`). `landing` starts with a synthetic standing-up
-clip on the ramp. The fixture hides the system skirt to expose both knees
-and ankles. Append `-legacy` (or `-off`) to select automatic native
-motion placement instead of Aurora. The native pass uses the emulated
-simulator foot plane and terrain only: on separate steps it follows the common
-plane, while Aurora follows each exact support. Compare `slope-front-legacy`
-and `slope-front`, then `steps-front-legacy` and `steps-front`.
-Append `-ao` to publish the same standing clip under a custom AO identity: native
-placement must leave it alone, while Aurora can still adapt its contacts.
-`landing-front-legacy` retains the authored leg bend and adapts the pelvis;
-`landing-front` uses Aurora's independent terrain correction.
-`-legacy-transition` starts in native mode, enables Aurora at frames 660/720,
-and returns to native at 666/750; ordinary `-transition` runs the reverse.
-Check the first toggle frame and frames after 0.5 s for continuity and a full
-return. Explicit contacts and IK Edit must keep control in either mode.
-The “Also while moving” preference defaults off. Append `-moving` to enable
-it in a grounding demo; compare `steps-front-motion` with
-`steps-front-motion-moving` at the same frames. Movement releases placement
-over 0.5 s when off and restores it at rest; an in-place turn keeps support.
-For native standing Movelock, combine `steps-front` with
-`AURORA_DEMO_MOVELOCK=native`: verify standing correction after the confirmed
-anchor. The terrain fixture preserves that confirmed sit when it installs the
-steps. Walk and stop on the supports to check release and rearming; adding
-`-motion` also exercises release during scripted movement. Manual ground sits
-and chairs must never acquire standing placement.
-
-The avatar is placed only once: walk, strafe, turn, crouch, fly or jump with
-the normal controls, then stop on either support. Jumps
-trigger recovery on actual return to the surface; walking uses the demo's
-normal gait clips. Append `-off` to compare native motion placement, or
-`-motion` for an automated side-step/stop/return/jump input sequence. Compare
-`slope-lift` with `slope-lift-off` (or `steps-lift` with `steps-lift-off`):
-the stand alternately raises each foot.
-The raised leg must keep its authored clearance over the terrain, while the other foot
-keeps its support. If a swing foot intersects a step, only the necessary
-upward correction should prevent penetration; it must not be forced down to
-the floor. `steps-front-walk` and `steps-reach-front-walk` use an independently
-authored walk with explicit stance/flight paths; `-off` selects native standing correction for this synthetic standing clip.
-On flat support, adaptation should retain that source animation. During real
-movement across a step, inspect the rendered body rather than its correction
-offset: a sudden change of the physical centre must not pop the body upward.
-Heel/toe rolls should survive the slope correction. `steps-reach`
-starts with the physical root on the high step and a foot over the low step:
-the pelvis must compensate enough for both soles to reach their surfaces,
-without stretching the legs. Compare `steps-reach-off`, then walk across the
-seam and jump with the normal controls. In `steps-reach-lift`, the pelvis must
-stay prepared for the lower foot's return rather than popping up and down
-with each swing. `steps-rise-front` places both soles on raised supports over
-a narrow groove beneath the physical centre. The body must rise smoothly
-instead of leaving both knees compressed; compare `steps-rise-front-off`.
-Append `-transition` to interrupt a fade-out after 100 ms, then fully disable
-and re-enable placement (frames 660/666 and 720/750 at the 60 fps cap). Both
-returns should continue from the visible pose. Terrain offsets settle toward
-lower support in about 500 ms, while source foot lifts remain immediate.
-Collision correction takes priority over smoothing within the configured
-correction-height limit.
-`steps-range-reach-front` uses a 0.9 m upper support: the saved correction
-limit starts at 0.4 m, then changes to 1 m at frame 900. Compare frames 850
-and 950, and inspect the live slider in Preferences › Aurora › Animations
-(`AURORA_DEMO_OPTIONS=avatars/3`). Feet and body must respect the limit;
-supports beyond it may remain out of reach. Ordinary modes use 0.4 m.
-`steps-rise-front-lift` must retain this height while either foot lifts and
-replants. An intentional crouch (normal downward control) must retain its
-authored flexion. Inspect
-from the front with `steps-reach-front` and `steps-reach-front-lift` (the
-fixture moves west to keep the frontal camera outside the plaza deck): each
-knee must bend forward on its own side, including when either step is higher,
-and must not turn a nearly straight leg inward across the other knee. Inspect
-each foot's height and orientation, knee bending, and the recovery's return
-upright. Toggle Preferences › Avatars › Animations › Use Aurora foot placement
-without restarting: corrections enter and leave smoothly, and should behave
-alike at 30, 60 and 144 fps. Imported animation previews and higher-priority AO poses
-of priority 5/6 must retain control. These fixtures never connect to a grid.
-
-`AURORA_DEMO_GROUND_SIT` seats our avatar on the ground at frame 600 with a
-custom sit over the simulator's `sit_ground_constrained`, its pelvis baked
-for another body size: `float` and `sink` (legs straight ahead, 12 cm too
-high or 8 cm too low), `kneel` (on the shins, 10 cm too high) and `squat`
-(on the soles, 10 cm too high). Aurora foot placement and "Dynamic ground
-sit" are switched on; append `-off` to keep the correction off. After
-about a second the seat, shins or soles should rest on the plaza floor;
-`squat` brings its soles to the floor, then hands them to foot placement. Both
-settings stay free in Preferences › Avatars to compare live.
 
 AO quick controls: `AURORA_DEMO_AO=quick` opens the compact panel above the
 bottom AO button with a complete swimming set. `quick-missing` and
@@ -5813,9 +5638,7 @@ both open states and the selection count. Capture at frame 620.
 | `AURORA_DEMO_THIN_SHADOWS=1\|turn\|slit\|shade\|bars[,turn]` | Thin rods and wire loops over a pale slab ahead of the start view, for the shadows of parts thinner than a pixel; `turn` turns the view from side to side over them; `slit`: two sheets a hairline apart, for a line of sunlight as thin; `shade` and `bars`: a roof of slats, for the shade little of the sun reaches |
 | `AURORA_DEMO_SKIRT=1[,plain\|solid\|worn\|pale\|onesided\|sway\|clearance=<m>\|strand=<m>]` | Two long skirts with fringed hems on a pale floor, for the traced indirect light on the ground under a hem |
 | `AURORA_DEMO_PROBES=1` | Two manual reflection probes on the plaza (a box and a sphere), and a yard of about 700 stacked prims, lamps and six manual probes around (108, 104), for profiling the probes' cost (`AURORA_PROBE_REFRESH`, `AURORA_PROFILE`); start at `AURORA_DEMO_POS="100,100"` |
-| `AURORA_DEMO_FOOT_TRACES=1` | A platform of spheres under the start position (`AURORA_DEMO_POS="x,y"`), for the foot placement traces |
 | `AURORA_DEMO_SELECT_TRACES=1` | A deep stack of torus prims ahead of the start position, each with its own geometry, for the press/search traces (`AURORA_DEMO_BUILD=select-traces`) |
-| `AURORA_GROUND_FEET=0` or `1` | Aurora's foot placement for this launch, instead of the setting |
 | `AURORA_DEMO_PROBE_ROOM=<ambiance>[,box\|inner][,shiny]` | A closed room with a lamp at `AURORA_DEMO_POS="100,100"`, and a manual probe of that ambiance: a sphere crossing the floor, a box filling the room, or a box on its inner faces; `shiny` makes the room shiny |
 | `AURORA_DEMO_DECK=1`, `below`, `map` or `map-below` | A wide pale deck 3 m over a white floor, 60 m above the plaza, seen from beside or from under it; `map`: its material has a white emissive colour and a black emissive map (no glow) |
 | `AURORA_DEMO_NEON_ROOM=1`, `closed` or `dark` | A room with a doorway, a red wall and two emissive neons, a covered porch outside, our avatar inside: the traced global illumination against `AURORA_GI=0` and `AURORA_RT_GI=0` |
@@ -6349,15 +6172,10 @@ both open states and the selection count. Capture at frame 620.
   and the sixth are drawn from the lighter version of their high level
   ("Lighten dense meshes seen from a distance"). By default the first of
   the two settings is off and the second on: the scenario draws with both
-  on for its launch, whatever Preferences say, and saves nothing; the
-  switches of the test bar change them for that launch, those of
-  Preferences do nothing in it. The copies "as uploaded"
-  are meshes held in memory, which are never repaired nor lightened; with
-  the switches of `AURORA_LOD_REPAIR_BAR=1` off the
-  three repaired columns are drawn as uploaded too. `switch` does it by itself: off at frame 600, on again at
-  frame 780 (capture frames 700 and 900), and the bar's buttons pressed at
-  frame 620 (the repaired objects: the flash is strongest around frame
-  692) and at frame 960 (the lightened ones: frame 1032).
+  on for its launch, whatever Preferences say, and saves nothing;
+  those of Preferences do nothing in it. The copies "as uploaded"
+  are meshes held in memory, which are never repaired nor lightened. `switch` does it by itself: off at frame 600, on again at
+  frame 780 (capture frames 700 and 900).
   The log gives the counts at frames 420, 700 and 900 (`demo lod repair:`
   each setting, the objects drawn with a level it replaces, the levels
   rebuilt, rebuilt for their shape, rebuilt for their texture, lightened
@@ -6984,15 +6802,6 @@ both open states and the selection count. Capture at frame 620.
   sphere's by its weight. Used to check `AURORA_PROBE_WALK` on the probes
   the plaza does not have otherwise (its only probe is the mirror's, which
   is a hero probe and no cube map).
-- **`AURORA_DEMO_FOOT_TRACES=1`**: two layers of spheres (7 × 7 each)
-  under the start position (`AURORA_DEMO_POS="132,126"`), their tops
-  level just under the avatar's feet. With `AURORA_GROUND_FEET=1` the
-  placement traces test the spheres' triangles every frame: compare
-  the `poses` lap of the `perf summary` lines (with `AURORA_PROFILE=1`)
-  at `AURORA_GROUND_FEET=0` and `1` in the same place. Getting out of a
-  vehicle with many triangles did the same at 50 ms a frame on the
-  grid; the traces now go through the faces' hierarchies
-  (scene/pick_accel.rs).
 - **`AURORA_DEMO_SELECT_TRACES=1`**: 160 large (6 m) torus prims stacked
   from the start position (`AURORA_DEMO_POS="132,126"`) toward the plaza
   centre, along the start view's ray, ids 98500..98659; the front torus
@@ -15122,9 +14931,7 @@ What the inventory must show with these scenarios:
 | `AURORA_BLEND_SHADOWS=0` | Alpha-blended faces that are not rigged cast no shadow, as before |
 | `AURORA_DEBUG_SHADOWS=1` | Shadow view: the cascade each pixel reads, and its shadow |
 | `AURORA_PROFILE=1` | Profiling in the log (see [Profiling](#profiling)) |
-| `AURORA_FOOT_IK_SCOPE=<mode>` | Offline foot-placement benchmark override (all or visible10) |
 | `AURORA_PROFILE_FRAMES=1` | Detailed profile of each frame |
-| `AURORA_OWN_MOTION_TRACE=1` | Aurora's movement of our avatar frame by frame on a grid |
 | `AURORA_OBJECT_MOTION_TRACE=<request-file>` | A changed request-file timestamp records 20 seconds of volume reports, damping decisions and rendered transform gaps under `object motion trace`; excludes names, UUIDs, absolute positions and packet contents. Watches at most 64 recent slots. The human performs any grid login and actions. |
 | `AURORA_GPU_VALIDATION=1` or `gpu` | Vulkan validation layer with its synchronization checks; `gpu`: its GPU-assisted checks too (see Details) |
 | `AURORA_GPU_DEVICE_FAULT=0` | Opens the graphics card without the driver's fault report (`VK_EXT_device_fault`) |
@@ -15273,7 +15080,6 @@ What the inventory must show with these scenarios:
 | `AURORA_LOD_OBJECT_BANDS=<n>` | How many lighter versions of a dense high level objects have, each for half the size of the one before, 1 to 3 (3 by default, under about 1,500 pixels): 2 is the layout of before (under about 750 pixels), for an A/B measurement |
 | `AURORA_LOD_CACHE=off` | The generated levels of detail are made again each time, neither read from nor written to the disk cache (`scene/level_cache.rs`): to time the jobs, or compare |
 | `AURORA_LOD_AFTER_LOAD=off` or `<seconds>` | `off` waits for the requested level on the first draw. A number controls the wait during loading (30 by default, 0 to skip the hold). Spare CPU capacity can admit lighter high versions earlier. |
-| `AURORA_LOD_REPAIR_BAR=1` | For a launch, the bar of Preferences › Graphics, "Mesh optimization": "Show the optimizations test bar" (off by default): at the bottom of the screen, for "Repair poor levels of detail" and "Lighten dense meshes seen from a distance": their switches, a flash of the objects each one changes, the cost of each combination (frame rate, graphics card time, triangles), the processor time of the mesh jobs and the long frames of the last 10 s, and the close-up of avatars (as uploaded or not, and its distance) |
 | `AURORA_DEBUG_GEOM_DELAY=<seconds>` | Every built geometry reaches the GPU that long after its job ended, as on a slow PC in a busy region |
 | `AURORA_BLEND_AO=new`, `none`, `old` or `alt` | Which blended faces take the screen-space occlusion and indirect light: those opaque to the eye and the fainter ones lying on a solid surface (default), none, all, or `none` by turns |
 | `AURORA_LIGHT_SKIP=off` or `alt` | Lighting looked up in full where its result is multiplied by zero (black faces, the sun's shadow of faces turned away from the sun), as before, or five seconds in ten: same image, to compare the cost |
@@ -17750,52 +17556,6 @@ What the inventory must show with these scenarios:
     and the jobs, triangles and disk cache counts on the `mesh load:`
     line. Cache hits should avoid simplification. Check the first draw
     separately from the point at which all requested versions are bound.
-- **`AURORA_LOD_REPAIR_BAR=1`** (`app/lod_repair_bar.rs`; the same bar as
-  Preferences › Graphics, "Mesh optimization": "Show the optimizations test
-  bar", for one launch and without touching the settings): on the grid or
-  in demo mode (with `AURORA_DEMO_LOD_REPAIR=1`), a bar above the bottom
-  bar. Its two switches are the settings "Repair poor levels of detail"
-  and "Lighten dense meshes seen from a distance" of Preferences ›
-  Graphics: what is drawn follows at once, so the two versions of a level
-  are compared with one click (the first switch builds the other version,
-  a few frames; the next ones are immediate). Next to each switch, a
-  button names the number of objects in the scene that the setting
-  changes and makes them flash for 2.4 s with the overlay of a selected
-  face: the objects drawn with a level the repair replaces, in either
-  mode, and the objects drawn now from the lighter version of their high
-  level (none while that setting is off, nor up close). With the same
-  framing, focusing a wearer should preserve the lighter rigged version.
-  Zoom in close enough to restore the uploaded geometry, then return to
-  the original framing and click the button again after the flash ends.
-  The worn object should be highlighted again. Nothing in the bar
-  changes the level of detail factor of Preferences › Graphics: it stays
-  as the user set it. Under the two settings, a third row is for what avatars wear: the
-  switch "Avatars as uploaded closer than" and the distance in a field
-  (the settings "Keep what avatars wear as uploaded up close" and
-  "Close-up distance for avatars" of Preferences › Graphics; 2.5 m by
-  default, 0.5 to 20 m; greyed while "Lighten dense meshes" is off). With
-  the switch on, an avatar closer than the distance (as a zoom shows it)
-  is drawn with its meshes as uploaded, and from their lighter version
-  beyond; off, from the lighter version at any distance. What is drawn
-  follows at once: stand next to an avatar and flip the switch to compare
-  the two versions in a close-up. A change starts the means of the
-  combinations with the lighter high levels again. The switches, the
-  factor and the distance are saved like the settings they are: put the
-  factor back before leaving if the test changed it. The lines at
-  the top of the bar give the level of detail factor, the frame rate and
-  the triangles drawn for each combination of the two switches shown so
-  far, a mean of the last 240 frames shown that way (the 45 frames after a
-  switch or a change of factor are left out, and another factor starts the
-  mean of its combination again), and the time of the graphics card over
-  the same frames when it reports one (`GPU … ms`). Under them, a line
-  gives the processor time of the mesh jobs (repaired levels and lighter
-  versions) over the last 10 seconds, the levels they made, and the frames
-  longer than 50 ms then with the longest: what the jobs cost while a
-  region arrives, or the first time a switch builds the other versions.
-  The bar writes the same to the log every 10 seconds (`lod repair bar:`),
-  to read a test on the grid afterwards. The lines grow the bar upwards:
-  the controls under them do not move. With vertical sync the frame rate
-  is capped: compare the time of the graphics card and the triangles.
 - **`AURORA_MESH_CPU=portable|sse41|avx|avx2`** caps the CPU path used
   by Quasar for the lifetime of the process. By default the viewer
   checks the processor and OS at startup of the first mesh operation.
@@ -18860,13 +18620,6 @@ What the inventory must show with these scenarios:
   `probe=<slot>/<face>` (slot 0: the default probe), `pass=` (`both`,
   `irradiance` or `radiance`, `AURORA_PROBE_SPLIT`) and the times of
   its parts (`p_shadow`, `p_radiance`, `p_irradiance`, `p_filter`).
-- **`AURORA_OWN_MOTION_TRACE=1`**: on a grid with Aurora's movement
-  (Preferences › Aurora › Movement, "Instant"), the `demo link trace` line
-  of `AURORA_DEMO_LINK=…,trace` for each frame where our avatar moves, is
-  led or still has a correction to fade (`t` counts from the launch); the
-  end of the line gives the flight, the simulator's height, the lead's,
-  the simulator's velocity and the drawn one, to read a take-off or a
-  landing.
 - **`AURORA_HOVER_CHECK=1`**: each answer about the object under the cursor
   (kept from a previous frame, or searched among the candidates of the
   picking index) is compared with the full search in the scene; the
@@ -19445,16 +19198,6 @@ the variable.
   more than 0.5 m from where it was extrapolated (Firestorm's
   `AGENT_POSITION_SNAP`), and the largest distance of the second, moves of
   more than 10 m left out. A lagging simulator shows here as rubber-banding.
-- `lead_max`: with Aurora's movement (Preferences › Aurora › Movement), the
-  largest lead of our drawn avatar over the simulator's position in the
-  second (about the speed × the round trip while walking or running), 0
-  with Firestorm's. The lines `own motion learned: walk=3.20/6 … ramp … delay=+0.012/4`
-  (at most one every 5 s, when something changed) give the speeds (m/s),
-  climbing speeds, ramps (s) and the delay beyond the round trip (s) the
-  prediction learned from the simulator's reports, each with the number of
-  samples it comes from (0: still the starting value, `own_motion.rs`);
-  `own motion: the simulator does not follow …` marks a lead given up (a
-  wall, a push), `own motion: suspended …` three of them within 10 s.
 - `http active= queued= done= failed= retries=`, then its throughput: asset
   requests in flight and waiting at the end of the second, finished, failed
   for good and sent again during it. The line `asset host <name> answers in

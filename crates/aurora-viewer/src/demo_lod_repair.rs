@@ -44,14 +44,9 @@
 //! their levels are generated.
 //!
 //! `AURORA_DEMO_LOD_REPAIR=switch` also turns the two settings off at
-//! frame 600 and on again at frame 780, as the switches of
-//! `AURORA_LOD_REPAIR_BAR` do: at frame 700 the three repaired columns are
+//! frame 600 and on again at frame 780: at frame 700 the three repaired columns are
 //! drawn as uploaded (two flat sheets, two heavy knots, two balls in the
-//! far rows), at frame 900 they are repaired again. It presses the bar's
-//! buttons too: at frame 620 the nine objects of these three columns in the
-//! far rows flash (strongest around frame 692 at 60 frames a second), at
-//! frame 960 the three of the near row drawn from a lighter high level
-//! (frame 1032).
+//! far rows), at frame 900 they are repaired again.
 //!
 //! `AURORA_DEMO_LOD_REPAIR=field` shows the lighter versions of a dense high
 //! level instead (`scene::high_band`): one mesh, 1.5 m across, in twelve
@@ -152,8 +147,6 @@ fn report_arrival(scene: &crate::scene::Scene, frame: u64) {
 const REPORT_FRAMES: [u64; 3] = [420, 700, 900];
 /// `switch`: the frames the setting is turned off, then on again.
 const SWITCH_FRAMES: [u64; 2] = [600, 780];
-const REVEAL_FRAME: u64 = 620;
-const LIGHT_REVEAL_FRAME: u64 = 960;
 /// Distances of the rows: the high, medium, low and lowest levels of an
 /// object of this size at a level of detail factor of 2 (`scene::lod_for`).
 const ROWS: [f32; 4] = [6.5, 10.0, 36.0, 71.0];
@@ -167,11 +160,15 @@ fn on() -> bool {
     std::env::var("AURORA_DEMO_LOD_REPAIR").is_ok_and(|v| !matches!(v.trim(), "" | "0"))
 }
 
-/// The scenario runs: the two settings it shows are on for this launch
-/// whatever the saved ones say (by default the repair is off), and nothing of
-/// it is saved (app/lod_repair_bar.rs, `State::launch`).
-pub fn forces_settings() -> bool {
-    std::env::var_os("AURORA_DEMO").is_some() && on()
+/// While the scenario runs: whether the levels of detail are repaired and
+/// lightened at this frame, whatever the saved settings say (`switch` turns
+/// both off between its two frames).
+pub fn options(frame: u64) -> Option<(bool, bool)> {
+    if std::env::var_os("AURORA_DEMO").is_none() || !on() {
+        return None;
+    }
+    let shown = !switching() || frame < SWITCH_FRAMES[0] || frame >= SWITCH_FRAMES[1];
+    Some((shown, shown))
 }
 
 fn field() -> bool {
@@ -184,22 +181,6 @@ fn wearing() -> bool {
 
 fn switching() -> bool {
     std::env::var("AURORA_DEMO_LOD_REPAIR").is_ok_and(|v| v.trim() == "switch")
-}
-
-/// The setting changes at this frame (`AURORA_DEMO_LOD_REPAIR=switch`).
-pub fn switches(frame: u64) -> bool {
-    SWITCH_FRAMES.contains(&frame) && switching()
-}
-
-/// A button of the bar is pressed at this frame (`switch`): the repaired
-/// objects start to flash (false), or the lightened ones (true).
-pub fn reveals(frame: u64) -> Option<bool> {
-    match frame {
-        REVEAL_FRAME => Some(false),
-        LIGHT_REVEAL_FRAME => Some(true),
-        _ => None,
-    }
-    .filter(|_| switching())
 }
 
 /// A grid of `nu` by `nv` quads over `f(u, v) -> (position, normal)`.

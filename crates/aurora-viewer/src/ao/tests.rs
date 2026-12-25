@@ -1462,7 +1462,6 @@ fn the_walk_stays_through_a_turn_signal_until_the_avatar_has_stopped() {
             let at = |ms: u64| base + Duration::from_millis(ms);
             let (swap, dt) = (1000, 1.0f32 / 60.0);
             world.agent = Default::default();
-            world.agent.set_predicting(false);
             let mut server = glam::Vec3::new(10.0, 10.0, 20.0);
             world
                 .agent
@@ -1758,126 +1757,6 @@ fn a_turn_that_ends_under_the_walk_keeps_an_ao_animation() {
                     "at {ms} ms: the AO's own animation, {:?}",
                     runtime.current
                 );
-            }
-        }
-    }
-}
-
-/// With Aurora's movement the walk starts with the key, and the answer to a
-/// turn pressed just before it arrives later: the walk must not stop for it.
-#[test]
-fn a_late_turn_does_not_stop_the_walk_the_keys_started() {
-    use crate::own_motion::{Locomotion, Moving};
-    let set = walk_and_turn_set();
-    let now = Instant::now();
-    let at = |ms| now + Duration::from_millis(ms);
-    let still = Moving {
-        flying: false,
-        simulator: false,
-        drawn: false,
-    };
-    let walk = Some(State::Walking.motion());
-    let stand = signal(State::Standing, now);
-    let turn = signal(State::TurningLeft, at(120));
-    let walked = PlayingAnimation::from_signal(State::Walking.motion(), 7, at(200), None);
-    let mut overlay = Locomotion::default();
-    let mut runtime = Runtime::default();
-    let mut sent = Vec::new();
-    // the key at 100 ms, the turn's answer at 120 (too early for the drawn
-    // avatar to be moving yet), the walk's at 200
-    for (ms, base, wanted) in [
-        (0, &[stand][..], None),
-        (100, &[stand][..], walk),
-        (120, &[turn][..], walk),
-        (150, &[turn][..], walk),
-        (200, &[walked][..], walk),
-        (250, &[walked][..], walk),
-    ] {
-        let drawn = overlay.overlay(base, wanted, still, 0.8, at(ms));
-        let raw = drawn.as_deref().unwrap_or(base);
-        let (_, commands) = runtime.update(Some(&set), frame(raw), at(ms), |_| true, |_| 0);
-        if ms > 100 {
-            assert_eq!(runtime.current, Some(State::Walking), "at {ms} ms");
-            sent.extend(commands);
-        }
-    }
-    // the waiting turn is stopped, as `stop_region_signal` decides
-    sent.retain(|c| *c != (State::TurningLeft.motion(), false));
-    assert!(sent.is_empty(), "the walk starts once: {sent:?}");
-}
-
-/// Aurora's movement, with the keys let go into a turn and maybe pressed
-/// again, at several pings: the simulator answers a round trip later, and
-/// the avatar never slides without the AO's walk.
-#[test]
-fn with_aurora_movement_the_walk_stays_until_the_avatar_has_stopped() {
-    use crate::own_motion::Intent;
-    let set = walk_and_turn_set();
-    let mut world = crate::world::World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
-    world.movement_complete = true;
-    let me = world.agent_id;
-    let (start, off, dt) = (1000, 2000, 1.0f32 / 60.0);
-    for ping in [50, 200, 400] {
-        for back in [None, Some(67), Some(234)] {
-            let case = format!("ping {ping}, back {back:?}");
-            let base = Instant::now();
-            let at = |ms: u64| base + Duration::from_millis(ms);
-            let forward = |ms: u64| (start..off).contains(&ms) || back.is_some_and(|b| ms >= off + b);
-            let mut server = glam::Vec3::new(10.0, 10.0, 20.0);
-            world.agent = Default::default();
-            world.agent.set_predicting(false);
-            world.update_own_locomotion(None, 0.0, at(0), None);
-            world
-                .agent
-                .on_server_update_at(server, glam::Vec3::ZERO, glam::Vec3::ZERO, false, true, at(0));
-            world.agent.set_predicting(true);
-            let mut runtime = Runtime::default();
-            let mut listed: Option<PlayingAnimation> = None;
-            let mut last = world.agent.position;
-            let mut sent = Vec::new();
-            for n in 1..=210u64 {
-                let ms = n * 1000 / 60;
-                let answered = ms.saturating_sub(ping);
-                let walking = forward(answered);
-                let velocity = glam::Vec3::X * if walking { 3.2 } else { 0.0 };
-                server += velocity * dt;
-                world
-                    .agent
-                    .on_server_update_at(server, velocity, glam::Vec3::ZERO, false, true, at(ms));
-                let state = match walking {
-                    true => State::Walking,
-                    false if answered >= off => State::TurningLeft,
-                    false => State::Standing,
-                };
-                if listed.is_none_or(|l| l.id != state.motion()) {
-                    listed = Some(PlayingAnimation::from_signal(state.motion(), n as i32, at(ms), None));
-                }
-                world.animations.insert(me, listed.into_iter().collect());
-                let flags = if forward(ms) { aurora_net::control::AT_POS } else { 0 };
-                let intent = Intent::from_flags(flags, 0.0, false);
-                let rtt = ping as f32 / 1000.0;
-                world.agent.step_prediction(intent, rtt, dt, at(ms));
-                world.update_own_locomotion(intent, rtt + 0.6, at(ms), runtime.suppressed_locomotion());
-                world.agent.update(&Default::default(), false, dt, 5.0);
-                let frame = Frame {
-                    moving: world.own_motion_moving(),
-                    ..frame(world.own_signals())
-                };
-                let (pose, commands) = runtime.update(Some(&set), frame, at(ms), |_| true, |_| 0);
-                let speed = world.agent.position.distance(last) / dt;
-                last = world.agent.position;
-                let walk = &set.states[&State::Walking].steps;
-                let clip = pose.iter().any(|a| walk.iter().any(|s| s.members.iter().any(|m| m.asset == a.id)));
-                assert!(clip || speed < 1.0, "{case}: slides at {speed:.1} m/s, {ms} ms");
-                if ms >= off {
-                    sent.extend(commands);
-                }
-            }
-            sent.retain(|c| *c != (State::TurningLeft.motion(), false));
-            match back {
-                Some(67) => assert!(sent.is_empty(), "{case}: the walk is not sent again: {sent:?}"),
-                Some(_) => assert_eq!(runtime.current, Some(State::Walking), "{case}"),
-                None => assert_eq!(runtime.current, Some(State::TurningLeft), "{case}"),
             }
         }
     }

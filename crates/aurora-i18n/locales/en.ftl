@@ -5595,8 +5595,6 @@ ui-options-ray-traced-reflections-help = Reflections of what the screen does not
 ui-options-ray-tracing-unsupported = This graphics card or its driver has no ray tracing
 ui-options-tab-ray-tracing = Ray tracing
 ui-options-mesh-optimization = Mesh optimization
-ui-options-lod-test-bar = Show the optimizations test bar
-ui-options-lod-test-bar-hint = A bar at the bottom of the screen to turn each optimization on or off with one click, flash the objects it changes, and read what each combination costs (frame rate, graphics card time, triangles).
 ui-options-deluxe-rt-warning-title = Enable Deluxe (RT)?
 ui-options-deluxe-rt-warning-text = Deluxe (RT) is High with the shadows and the indirect light traced by the graphics card. It needs a card with hardware ray tracing (NVIDIA RTX, AMD Radeon RX 6000 or later, Intel Arc) and an up-to-date driver, and it costs far more than High: on a mid-range card the frame rate can drop a lot in busy places. Ray tracing is still being tested: if the image looks wrong or the viewer slows down, go back to High. The Ray tracing tab holds its settings.
 ui-options-deluxe-rt-warning-turn-on = Enable
@@ -7361,8 +7359,6 @@ ui-options-look-at-of-others = Look-at targets of others
 ui-options-my-look-at-is-private = What others see of where you look: Preferences › Privacy
 ui-options-look-at-distance = Distance
 ui-options-typing = Typing
-ui-options-feet = Feet
-ui-options-ground-sit = Ground sit
 ui-options-typing-and-voice = Typing and voice
 ui-options-conversations = Conversations
 ui-options-recording = Recording
@@ -7790,9 +7786,6 @@ hover-height-separate-crouching = Separate height when crouching
 hover-height-separate-crouching-tip = Sent to the region each time you crouch or stop crouching, in place or while crouch-walking. When off, the standing height applies.
 hover-height-crouch-glide = Glide time (seconds)
 hover-height-crouch-glide-tip = How long your avatar takes to move between the standing and crouching heights in this viewer. 0 moves it at once. Other residents see the change as their own viewer draws it.
-hover-height-ground-automatic = Automatic ground sit height
-hover-height-ground-automatic-tip = Heartcore only. Each time you sit on the ground, on a slope or a prim floor too, adjusts the height sent to the region so your body rests on the ground instead of floating or sinking. Everyone sees it, whatever their viewer. Limited by Maximum adjustment (Preferences › Avatars › Animations › Ground sit, 0.25 m by default). While it is on, it keeps the body on the ground, so a change to the on-ground height above is taken back at the next sit or animation.
-hover-height-ground-automatic-now = Automatic adjustment now: { $value } m
 hover-tips-bubble = Bubble
 hover-tips-card = Card
 hover-tips-readout = Readout
@@ -10761,27 +10754,7 @@ ui-options-aurora-aim = Where your gaze goes
 ui-options-aurora-aim-help = Your avatar looks at the exact point under the cursor, or turns its head toward the cursor’s side, as in the Legacy Viewer.
 ui-options-aurora-aim-point = Point under the cursor
 ui-options-aurora-aim-direction = Direction (Legacy)
-ui-options-aurora-movement = Movement
-ui-options-aurora-own-motion = Your avatar’s movement
-ui-options-aurora-own-motion-experimental = Experimental: still being tried on the grid. Your avatar is drawn ahead of the server by what your keys are about to do; a wall, a push or a lagging region can still pull it back.
-ui-options-aurora-own-motion-help = Your avatar moves as soon as you press a key and the server’s corrections fade smoothly, or it waits for the server’s answer, as in the Legacy Viewer.
-ui-options-aurora-own-motion-instant = Instant
-ui-options-aurora-own-motion-server = Server (Legacy)
 ui-options-aurora-animations = Animations
-ui-options-aurora-ground-feet = Use Heartcore foot placement
-ui-options-aurora-ground-feet-moving = Also while moving
-ui-options-aurora-ground-feet-moving-help = Extend foot correction to walking, running and crouch-walking. When off, correction fades out during movement and resumes at rest.
-ui-options-aurora-ground-feet-height = Maximum foot adjustment
-ui-options-aurora-ground-feet-avatars = Maximum other avatars
-ui-options-aurora-ground-feet-avatars-help = Apply leg correction to the nearest avatars in view. Your own avatar does not count toward this limit. 0 disables leg correction for other avatars. Default is 5.
-ui-options-aurora-ground-feet-height-help = Maximum vertical movement of each foot relative to the animation. A larger value reaches more distant supports. Default is 0.4 m. The maximum is 1 m.
-ui-options-aurora-ground-feet-help = Replace Legacy Viewer-style foot placement with Heartcore’s adaptation to slopes and individual steps. Foot lifts and high-priority poses keep control. When off, native standing, crouching and recovery animations use the standard behavior. The two corrections never accumulate.
-ui-options-aurora-ground-sit = Dynamic ground sit
-ui-options-aurora-ground-sit-help = Heartcore only. Custom ground-sit animations are made for one body size and flat ground, so avatars float above the ground or sink into it. Brings the body down until its first contact (seat, knee or foot) touches the ground, in every phase of the animation, then bends a leg still floating over a slope (or sinking into one) to it. Squats and crouches on the feet keep foot placement when it is on. Applies to your avatar and to the nearest other avatars (Maximum other avatars, under Feet). Only Heartcore users see it; Automatic ground sit height (Hover height window) sends your own sit's height so everyone does. Off by default.
-ui-options-aurora-ground-sit-experimental = Fit hands, knees and back (experimental)
-ui-options-aurora-ground-sit-experimental-help = Heartcore only, experimental. On top of Dynamic ground sit: hands resting on the ground reach it, a raised knee straightens to bring its foot down, and a lying back bends to the slope. Some poses still look wrong with it; only upright and lying-on-the-back poses are fitted. Off by default.
-ui-options-aurora-ground-sit-height = Maximum adjustment
-ui-options-aurora-ground-sit-height-help = Largest vertical correction of a ground sit, up or down, for Dynamic ground sit and Automatic ground sit height. Default: 0.25 m; maximum: 0.5 m.
 ui-options-aurora-animation-clock = Animation timing
 ui-options-aurora-animation-clock-experimental = Experimental: synchronized playback is still being validated on the grid for avatars and Animesh. Legacy remains the default.
 ui-options-aurora-clouds = Clouds
@@ -15203,35 +15176,12 @@ ui-options-draw-distance-stepping = Progressive draw distance
 ui-options-draw-distance-stepping-hint = After logging in and after a teleport to another region, the draw distance starts at 32 m and doubles back up to yours, so that what is near loads first.
 ui-options-lod-repair = Repair poor levels of detail
 ui-options-lod-repair-hint = A mesh whose distant versions are nearly empty (it collapses or vanishes a few meters away), have another shape than the close one, or are as heavy as it gets versions generated by Heartcore instead, within about a pixel of the original. These versions are computed by the processor in the background, the first time a mesh is seen, then kept in the cache: the processor works harder when you arrive somewhere new.
-lod-repair-bar-show = { $count ->
-    [0] No repaired object in view
-    [one] Show the repaired object
-   *[other] Show the { $count } repaired objects
-    }
-lod-repair-bar-show-hint = Makes the objects drawn with a repaired level of detail flash for a moment.
-lod-repair-bar-repaired = Repaired, LOD factor { $factor }: { $fps } fps · { $triangles } triangles
-lod-repair-bar-uploaded = As uploaded, LOD factor { $factor }: { $fps } fps · { $triangles } triangles
 ui-options-lod-lighten = Lighten dense meshes seen from a distance
 ui-options-lod-lighten-hint = A mesh with many triangles that does not fill the screen, and what an avatar wears from a few meters away, is drawn from a lighter version generated by Heartcore, within about a pixel of the original. From up close it is drawn as uploaded. These versions are computed by the processor in the background, the first time a mesh is seen, then kept in the cache: the processor works harder when you arrive somewhere new.
-lod-repair-bar-show-light = { $count ->
-    [0] No lightened object in view
-    [one] Show the lightened object
-   *[other] Show the { $count } lightened objects
-    }
-lod-repair-bar-show-light-hint = Makes the objects drawn from a lighter version of their high level of detail flash for a moment.
-lod-repair-bar-both = Repaired and lightened, LOD factor { $factor }: { $fps } fps · { $triangles } triangles
-lod-repair-bar-lightened = Lightened, LOD factor { $factor }: { $fps } fps · { $triangles } triangles
-lod-repair-bar-gpu = GPU { $ms } ms
-lod-repair-bar-jobs = Last { $seconds } s: mesh jobs { $ms } ms of processor ({ $levels ->
-    [one] { $levels } level
-   *[other] { $levels } levels
-    }) · frames over { $slow } ms: { $count }, slowest { $worst } ms
 ui-options-lod-worn-original = Keep what avatars wear as uploaded up close
 ui-options-lod-worn-original-hint = With "Lighten dense meshes seen from a distance", an avatar closer than the distance below is drawn with its meshes as uploaded. Off, their lighter version is drawn at any distance.
 ui-options-lod-worn-distance = Close-up distance for avatars
 ui-options-lod-worn-distance-hint = The distance under which what an avatar wears is drawn as uploaded (2.5 m by default). A zoom counts as coming closer.
-lod-repair-bar-worn-original = Avatars as uploaded closer than
-lod-repair-bar-worn-original-hint = Off, what avatars wear is drawn from its lighter version at any distance.
 
 # Panorama viewer (ui/panorama.rs)
 panorama-reset = Reset the view

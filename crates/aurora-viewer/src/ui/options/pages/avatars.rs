@@ -316,61 +316,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
             });
         }
         _ => {
-            cx.group(tr!("ui-options-feet"), |cx| {
-                cx.toggle(
-                    tr!("ui-options-aurora-ground-feet"),
-                    tr!("ui-options-aurora-ground-feet-help"),
-                    &field!(ground_avatar_feet),
-                );
-                let off = !cx.s.ground_avatar_feet;
-                cx.subs(off, |cx| {
-                    cx.toggle(
-                        tr!("ui-options-aurora-ground-feet-moving"),
-                        tr!("ui-options-aurora-ground-feet-moving-help"),
-                        &field!(ground_feet_while_moving),
-                    );
-                    cx.slider(
-                        tr!("ui-options-aurora-ground-feet-height"),
-                        tr!("ui-options-aurora-ground-feet-height-help"),
-                        &field!(ground_feet_max_height),
-                        0.0..=crate::settings::MAX_GROUND_FEET_HEIGHT,
-                        " m",
-                    );
-                });
-                // shared with Dynamic ground sit, which does not need foot
-                // placement: never behind its cog
-                cx.slider(
-                    tr!("ui-options-aurora-ground-feet-avatars"),
-                    tr!("ui-options-aurora-ground-feet-avatars-help"),
-                    &field!(ground_feet_max_avatars),
-                    0..=crate::settings::MAX_GROUND_FEET_AVATARS,
-                    "",
-                );
-            });
-            // Aurora's own: custom ground sits rested on the ground (the
-            // automatic on-ground hover is in the Hover height window)
-            cx.group(tr!("ui-options-ground-sit"), |cx| {
-                cx.toggle(
-                    tr!("ui-options-aurora-ground-sit"),
-                    tr!("ui-options-aurora-ground-sit-help"),
-                    &field!(ground_sit_height),
-                );
-                let off = !cx.s.ground_sit_height;
-                cx.subs(off, |cx| {
-                    cx.toggle(
-                        tr!("ui-options-aurora-ground-sit-experimental"),
-                        tr!("ui-options-aurora-ground-sit-experimental-help"),
-                        &field!(ground_sit_experimental_limbs),
-                    );
-                });
-                cx.slider(
-                    tr!("ui-options-aurora-ground-sit-height"),
-                    tr!("ui-options-aurora-ground-sit-height-help"),
-                    &field!(ground_sit_max_height),
-                    0.0..=crate::settings::MAX_GROUND_SIT_HEIGHT,
-                    " m",
-                );
-            });
             // PlayTypingAnim, FSTypeDuringEmote and PlayChatAnim
             // (panel_preferences_chat.xml)
             cx.group(tr!("ui-options-typing-and-voice"), |cx| {

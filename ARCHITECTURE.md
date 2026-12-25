@@ -2320,140 +2320,6 @@ Switching to synchronized playback rejoins the receipt phase immediately;
 switching back preserves the current phase and uses Legacy timing for future
 starts and edit pauses. Import preview seeking overrides either preference.
 
-The same section's disabled-by-default `Settings::ground_avatar_feet` controls
-terrain adaptation in `scene/anim/grounding.rs`, applied to the final blended
-pose without feeding corrections back into the source animation. Additive
-procedural rotations are included in the source pose before placement;
-the held blend state and live expression/hand weights retain their own updates.
-The previous
-placement solver was replaced at the human's request. The new implementation
-separates authored foot clearance, terrain elevation and world-space body
-elevation, following independently implemented concepts from
-[ozz-animation Foot IK](https://guillaumeblanc.github.io/ozz-animation/samples/foot_ik/)
-and [Daniel Holden's foot IK](https://www.theorangeduck.com/page/inverse-kinematics-foot-locking).
-`Settings::ground_feet_max_height` is a saved 0–1 m slider beside that switch,
-defaulting to 0.4 m. It bounds each foot's vertical terrain offset relative
-to animation and the accompanying body offset, including retained smoothing
-state when reduced live. Support traces cover the full one-metre range.
-`Settings::ground_feet_while_moving` is off by default: walk/run/crouch-walk
-signals, physical motion and the drawn stopping glide release placement through
-its existing fade. Current input and the AO's movement state cover our avatar
-before a velocity update; turning in place retains support. Enabling the
-setting keeps placement active during grounded movement.
-An owned native Movelock ground sit with its verified standing AO actually
-masking the sit is treated as standing. Only that context supersedes stale
-airborne signals or velocity; manual ground sits, chairs and flight remain
-excluded. The application supplies this context anew with every AO update.
-For large corrections, the body constraint keeps an upright source hip above
-its planted ankle so that the knee hinge cannot turn backward.
-
-`scene/foot_scope.rs` applies `Settings::ground_feet_max_avatars`, a saved
-0-100 budget defaulting to five other avatars. It reuses the main render
-frustum and a bounded nearest list measured from our avatar. Own placement
-is outside the budget; zero means self only. Remote calibration follows the
-same selection, and deselection uses the existing source-pose release without
-legacy fallback. Disabled/zero-height placement skips selection work.
-`AURORA_FOOT_IK_SCOPE=all|visible10` only overrides offline demos for historical
-A/B reproduction; a normal viewer always uses the saved limit.
-Selection and pose evaluation share the same world clock, including the
-held instant used while a photograph is drawn in tiles.
-
-Acquisition after an uncorrected or releasing pose starts from the visible
-correction over the current animation, captured before a new sole reference
-rebuilds the solver. Its first filter step has zero elapsed time. Terrain tilt
-and existing penetration ease over half a second; the permitted initial
-penetration decreases by elapsed time rather than a per-frame fraction.
-Ordinary acquired collision remains immediate. Pausing shifts the entry
-clock with the other placement clocks.
-
-Four shaped sole probes use the existing neutral shoe calibration.
-When an absolute pelvis track replaces a mesh rest translation, placement
-shifts its neutral clearance and body reference by the same origin change.
-Sole depth stays in the shaped rest frame; authored pelvis motion is retained.
-This prevents an already grounded pose from acquiring a crouch.
-The local avatar's sole geometry is measured whenever automatic height or
-Aurora foot placement needs it. Each other posed avatar has its own neutral
-shoe measurement, outfit signature and result channel in `RemoteSoles`.
-Remote inspections rotate through at most four avatars per frame, no more
-than once per 200 ms per avatar; decoding and vertex work stay on the job
-pool. Departed/unposed avatars, disabled placement and scene cleanup retire
-their caches. Animesh is excluded. Remote measurements never change hover
-settings and do not depend on our account's automatic-height capability.
-The last accepted sole height is retained per avatar for pose placement while
-a changed outfit settles or its replacement measurement is pending or fails.
-This rendering reference is separate from the current calibration: automatic
-hover changes still require a successful result for the current signature,
-and stale jobs cannot replace either reference. Disabling calibration clears
-the retained reference; it cannot be reused by another avatar.
-With automatic height disabled, calibration
-updates only the cached sole reference; it never previews or commits hover
-height. Toggling automatic height preserves that reference while foot
-placement remains enabled, so manual height and movement scope cannot make
-the shoes sink when placement resumes.
-
-Source clearance with hysteresis distinguishes contact and flight, measured before
-the render-space translation to retain submillimetre precision. Contact targets
-follow the support; a flying foot retains the source arc from its departure
-elevation, transitioning toward the landing elevation during descent. Collision
-only raises flight targets. A critically damped terrain-offset filter eases
-changes toward lower support without delaying the current source clearance;
-absolute elevation absorbs collider-root steps. A final upward projection
-prevents penetration during that transition. There are no horizontal anchors: authored lateral
-trajectories remain unchanged. Support tilt preserves authored heel/toe roll.
-
-A single height filter follows absolute world elevation, absorbing physical
-root-height changes before they reach the rendered body. Without any known
-support, source body motion passes through unchanged. Cold initial placement
-starts at the valid support height. The common support
-height raises a body compressed over two higher supports; both contact-leg
-reach intervals bound its displacement within the configured height. Down-step anticipation acts
-on body elevation using the whole future footprint, limited to stair-size
-drops (25 cm); a ledge must not provoke a crouch before support is lost.
-Analytic two-bone IK uses
-the knee's rig-defined local Y hinge and retains the source lateral knee offset
-in metres while changing forward flexion. Segment lengths and authored bends
-survive small contact corrections; precise rotation arcs retain submillimetre
-adjustments without a near-parallel identity dead zone. Near-straight joints
-cannot amplify their inward taper. Priority 5/6 legs or pelvis, control avatars, seating, flight and import
-previews keep control. Editing pauses the placement clock; teleports and shape
-changes reset it. Foot/body elevation and support normals settle over about
-500 ms; disabling fades only this pass's pose deltas in 500 ms;
-enabling seeds terrain offsets and body height from the uncorrected pose or
-the visible fade pose, including after a completed fade, instead of jumping
-to the full correction.
-
-`scene/grounding.rs` performs short solid-geometry/terrain traces on the parallel
-pose workers, with region-corrected simulator contact as a streaming fallback.
-When anchors outnumber half the pick index, the first trace builds an ordered
-list of possible supports (`scene/hover.rs`, `SupportRays`). The pose workers
-share it for that batch only. Current object flags confirm exclusions so
-moving platforms and newly detached objects can still support a foot.
-The traces hit the highest detail level of the objects under grounded avatars,
-which `scene/foot_support.rs` keeps referenced from the main thread: the drawn
-level follows the camera and must not move the feet (#1281).
-`demo_grounding.rs` authors walking/recovery from explicit source foot paths,
-independently of terrain adaptation, and seeds position once before leaving
-normal controls free. Slope, steps, elevated supports, lift, movement and disabled
-comparisons expose contacts and transitions; frontal views show both knees.
-
-`scene/anim/ground_sit.rs` rests custom ground sits (whose baked pelvis
-height floats or sinks) on the ground. It serves "Dynamic ground sit"
-(`Settings::ground_sit_height`, Preferences › Avatars › Animations › Ground
-sit, off by default, with or without Aurora feet; ours and the other avatars
-of the shared budget, `scene::grounding::ground_sit_frame`) and our automatic
-ground hover (`world::hover_height::SeatedHeight::automatic`, which takes each
-solve's change into the on-ground height sent to the region). A solve casts
-once per contact group (seat, knees, feet; a lying torso and head) below its
-lowest moment over the animation's loop, holds those ground planes, and
-solves again only for something new (at most once a second). Each frame,
-pose math only, the body rests on its first contact against the held planes,
-outstretched legs swing at the hip up or down (capped) to follow a slope,
-and legs under a raised seat carry the body; a squat on its soles is handed
-to foot placement when it is on. Hands, a raised knee and a lying back are
-experimental fits (`Settings::ground_sit_experimental_limbs`), and every limb
-fit fades out unless the pose is upright or lying on its back.
-`demo_ground_sit.rs` (`AURORA_DEMO_GROUND_SIT`) stages such sits offline.
-
 Object and attachment menus offer Object information immediately after Script
 information, without a preference. `world/bridge/services.rs` correlates these
 separate requests and formats the extended `llGetObjectDetails` report in nearby
@@ -2711,7 +2577,7 @@ Calibration reconstructs the standing physical box in an empty world. Its SL hei
 Foot-influenced rigged vertices count at every attachment point; the regression iterates all points declared by the library, including HUD points. An ordinary HUD without avatar foot skin cannot invalidate calibration. Rigid geometry counts under the knee/ankle/foot chains, including lower-leg attachment offsets and linked children. If no rigged foot geometry replaces the system feet, their morphed and skinned lower-body vertices also enter the minimum. The raw hover is physical-box bottom minus the lowest selected neutral vertex. Numeric `auto hover standing model`, `auto hover estimate`, `auto hover rigid surface` and `auto hover height` logs expose the box, root reference, lowest point, rigid size/transform, raw result, offset and bounded height without identifiers. Decoding, system morphing, skinning and vertex scans remain background jobs. A rigged surface whose lowest foot-weighted point is above the knee of its own limb (`leg_limb`, hind limbs included) is skipped and does not drop the system feet; over a hidden system lower body (read from the worn bake, never the editor's preview), a rigid lower-leg piece counts only if it reaches its own limb's ankle, and with no sole left the estimate keeps the last published height (`AutoHover::published`). Our own estimate is held while `World::outfit_restoring()`: measured for foot placement but not published until `OutfitRestore::attachments_worn`, then published once; 90 s to start, 300 s once started; `Scene::forget_login` resets it at logout.
 
 `settings/hover_height.rs` binds automatic hover ON/OFF, its offset, camera
-following and foot grounding options to the logged-in avatar UUID in
+following options to the logged-in avatar UUID in
 `Settings::hover_height_accounts`. Login restores the account before world
 updates; every settings save snapshots the active account. Former shared
 options migrate once to the first account, including across pre-login saves;
@@ -3012,8 +2878,8 @@ Scripts use a shared editor (`ui/scripts.rs`, actions in `app/scripts.rs`) for i
 | `external_url.rs`, `slurl_handoff.rs`, `slurl_handoff/windows/`, `url_scheme.rs`, `app/external_links.rs` | SLURLs from outside the viewer: what a link from the command line or a web page asks for and what is refused from outside (`external_url.rs`), the named pipe (Windows) or session bus name (Linux) that hands a link to the viewer already running (`slurl_handoff.rs`); `slurl_handoff/windows.rs` owns each Windows instance's endpoint and compatibility relays, `windows/security.rs` grants the interactive logon request-writing and attribute-reading access at medium integrity across elevation levels, and `windows/discovery.rs` publishes main-window properties on creation/focus and selects the last focused receiver without per-frame polling. Native regressions live in `windows/tests.rs` and `windows/discovery/tests.rs`. The user's `secondlife:` link handler is in the Windows registry or the Linux desktop entry and `mimeapps.list` (`url_scheme.rs`, Preferences › Language and updates), and their use covers login start location, place details, commands once in the world, `--login` (`app/external_links.rs`) |
 | `uninstall.rs`, `uninstall/system.rs`, `ui/uninstall.rs`, `app/uninstall.rs` | Removal from this computer (Preferences › Language, `--uninstall`): pure plan and run over a `System` trait (`uninstall.rs`) — this executable's link handler, Windows' notification identity, the credential store's entries deleted unread — then the folders left, from the viewer's path helpers; the computer, or the demo's and the tests' dry run (`uninstall/system.rs`); the confirmation modal and the result window (`ui/uninstall.rs`); the removal on its own thread (`app/uninstall.rs`) |
 | `cmdline/` | Chat bar as a command line (FSCmdLine): parsing of the commands, calculator (LLCalc), dice; executed by `app/chat_commands.rs` |
-| `agent.rs` | Our avatar (AgentUpdate, extrapolation from the server velocity / acceleration, smoothing like LLDrawable; with Aurora's movement, the lead of `own_motion.rs` added and the corrections riding on the extrapolation). Before movement assistance and control submission, `World::auto_land` clears FLY when descend is held within 0.25 m of terrain or the simulator's object contact plane and horizontal speed is below 4 m/s. Contact uses the reported physical centre/height, independently of visual hover and prediction; no STOP is sent. |
-| `own_motion.rs`, `app/own_motion.rs` | Aurora's movement of our avatar (Preferences › Aurora › Movement, Firestorm's by default): the intent of the control flags sent, the lead of the drawn avatar over the simulator's (the keys' motion over the last round trip, given up when the simulator does not follow), the speeds, ramps and delay learned from the simulator's reports, the slow fade of corrections of 0.5 to 3 m, and the walk / run / fly animations started and stopped with the keys over the simulator's signals (`Locomotion`, read by the AO and the pose through `World::own_signals`); never seated. `app/own_motion.rs` runs it each frame, drives the demo's simulated link and answers a sit on any prim of the demo and the stand up from it (`demo::sit_on_prim`, `demo::stand_from_prim`) |
+| `agent.rs` | Our avatar (AgentUpdate, extrapolation from the server velocity / acceleration, smoothing like LLDrawable). Before movement assistance and control submission, `World::auto_land` clears FLY when descend is held within 0.25 m of terrain or the simulator's object contact plane and horizontal speed is below 4 m/s. Contact uses the reported physical centre/height, independently of visual hover; no STOP is sent. |
+| `own_motion.rs`, `app/own_motion.rs` | The simulator's stock motions by name, and whether our avatar moves (read by the AO). `app/own_motion.rs` drives the demo's simulated link and answers a sit on any prim of the demo and the stand up from it (`demo::sit_on_prim`, `demo::stand_from_prim`) |
 | `autopilot.rs` | Walking our avatar to a point by itself (LLAgent::autoPilot: body turn and walk flags of AgentUpdate), the double click on the world and its setting, where a teleport by double click goes; avatar approach and persistent follow with arrival/restart hysteresis and precise parented avatar positions. Received flight/hover signals drive automatic takeoff; a landed leader requests a nearby descent, with FLY cleared only through `World::auto_land` on our physical support. Unknown signals preserve the last mode; Go to keeps sampling flight signals without moving its destination. Ground follow temporarily matches a running leader. Flight plans one continuous burn per axis toward a point beside the target at its height. Physical reports, report age, link transit and the learned flight ramp determine a latched release; a stationary target never triggers final approach impulses. Takeoff observes region/parcel/RLVa policy. `app/double_click.rs` runs the pilot, publishes `World::following_avatar` for menus and cancels on user movement, target loss or teleport. Region-origin shifts move the pilot with the world. |
 | `world/motion.rs` | The other avatars and the objects between two reports of their simulator: extrapolation along the clock of their region (`ObjectStore::motion_time`, advanced by `World::advance_motion` at the region's time dilation, stopped with a silent circuit), and the fading of the gap a report opens with where the object was drawn (`Correction` and `ScaleCorrection` share the report timestamp and 0.06 s half-life, keeping scripted stretches attached to their anchored edge; authoritative dimensions stay unchanged, HUDs and direct edits stay immediate; neutral foot calibration uses target dimensions; shared world scale helpers keep their existing handling of local mesh previews; while either fades the object counts as moving for the scene, `ObjectStore::expire_corrections` ends it); a report moves from the moment the network read it (`ObjectStore::report_clock`, `World::apply_received`) |
 | `world/edit_echo.rs` | Our own transform edits against the simulator's late reports of them: the values of each MultipleObjectUpdate sent (`ObjectStore::note_sent_transforms`, from `App::send`; with the prims of a stretched linkset) are kept over the reports of earlier sends until one agrees with them, so a stretch streamed ten times a second does not shake once released; a refused edit shows the simulator's last report after 2 s (`ObjectStore::expire_sent_edits`) |
@@ -3264,7 +3130,7 @@ Scripts use a shared editor (`ui/scripts.rs`, actions in `app/scripts.rs`) for i
 | `frame_profile.rs` | Frame profile (AURORA_PROFILE): time of each step of the frame, summary line per second in the log (average and maximum of each step, number of slow frames; detail of the streaming on the main thread, `s_*`, of the frame parameters, `p_*`, and of the interface per group of windows, `u_*`; time spent off the CPU per step, `off_cpu:`; meeting of the main thread and the render thread, `thread` segment) |
 | `ui_steady.rs` | AURORA_UI_STEADY: the interface's lookups done the old way to compare (`0`, or `alt` one second in three): the friends list walked whole instead of `world::social::Friends`' index, each mini-map gathering the avatars for itself |
 | `net_adapters.rs` | Network adapters known to lose their link under many simultaneous downloads (Marvell AQtion / Aquantia, #1545): GetAdaptersAddresses once at startup, and the download mode that follows from it (never more than the limited mode's 24 with such an adapter) and from Preferences › Network and cache › Download connections (`aurora_net::AssetConnections`: adaptive, the Legacy Viewer's bounded connections, or the user's own number, 2 to 192) |
-| `net_profile.rs` | Network profile: what the link and the session did over each second, from the counters of `aurora-net` (`NetStats`: packets, resends, sequence gaps, longest pause of the session loop, delay between a key and its AgentUpdate), the wait of the events before the main thread applies them and the corrections and prediction lead of our avatar (`agent.rs`, `own_motion.rs`). Read by the Performance window; one `net summary` line per second in the log with AURORA_PROFILE |
+| `net_profile.rs` | Network profile: what the link and the session did over each second, from the counters of `aurora-net` (`NetStats`: packets, resends, sequence gaps, longest pause of the session loop, delay between a key and its AgentUpdate), the wait of the events before the main thread applies them and the corrections of our avatar (`agent.rs`). Read by the Performance window; one `net summary` line per second in the log with AURORA_PROFILE |
 | `deep_profile.rs` | Deep profile (AURORA_PROFILE): every 10 s, the `msg summary`, `http summary`, `asset summary` (decode and mesh job durations, queues, GPU uploads, disk caches), `avatar summary` and `memory summary` lines, from the probes of `aurora-net` (`probe.rs`), of the background jobs and of the scene |
 | `sys_probe.rs` | What the system knows of the process (Windows, Linux through `/proc`, parsed by its `proc_text` module, and macOS through the Mach and `libproc` calls of `sys_probe/macos.rs`), and on a hybrid processor the kind of core a thread runs on and the two performance cores kept for the main and render threads, which the background pools leave (`sys_probe/cores.rs`, Windows): its memory, and the CPU time of its threads by group, written as `cpu summary` every 10 s by a thread of its own (AURORA_PROFILE); while the resource monitor is open, a sampler thread (`aurora-monitor`) reads every half second the threads' groups with their priority (none on macOS), the load of each logical core (the system's `\Processor(*)` counters, `/proc/stat` on Linux, `host_processor_info` on macOS) and the media plugins' processes with those they started |
 | `disk_io.rs` | Bytes the viewer reads from and writes to its own files, by origin (texture, mesh and object caches, inventory, logs, the rest), counted where the files are touched: the resource monitor's disk rates |
@@ -3320,7 +3186,6 @@ Scripts use a shared editor (`ui/scripts.rs`, actions in `app/scripts.rs`) for i
 | `scene/meshes.rs` (generated levels) | "Repair poor levels of detail" can replace a poor lower level after comparing it with the high level. "Lighten dense meshes seen from a distance" selects a high variant within the projected error budget. The uploaded high level always owns slot zero. `scene/meshes/first_high.rs` lets the first job try a compatible cached variant when the source is local or cached and all current views allow it. A miss builds the original in that job. A hit goes to its own slot, leaving the original available on demand. A close view, HUD, inspector pin or foot support can still require the upload. For worn meshes, focus can promote the requested level while distance and field of view determine the variant. Zooming across a threshold triggers a new check. |
 | `scene/lod_hold.rs`, `scene/lod_hold/load.rs` | Cached repairs and lighter high variants can display while the scene loads. On a miss the uploaded level or an available substitute can stay visible. With at least two workers, spare CPU time and steady frames, the viewer can reduce resident high levels during arrival. An idle pool before frame submissions and a fresh CPU reading can allow one job behind visible work. Lower-level repairs normally wait for two seconds without initial mesh work and with at most eight texture transfers or decodes. Each request has its own timeout (`AURORA_LOD_AFTER_LOAD`, 30 seconds by default). When this admission is closed, an overdue reduction, or any in a calm scene, starts alone, the oldest first: every 500 ms if workers, CPU time and steady frames still leave room for one, every two seconds otherwise or with a single worker, every ten when no worker is ever free. |
 | `scene/level_cache.rs`, `scene/level_cache/direct.rs` | Each generated mesh level has a size-limited, sealed file next to the asset (`.lv<level><version>`). An LZ4 block stores source vertex numbers, normal changes and triangle indices in separate byte planes. A CRC32 checks the expanded bytes. Small variants and repairs made from the high level can carry all their attributes within half the source block size and 768 KiB. They skip decoding the high level again. Use grid coordinates only when the floats reconstruct exactly. Worn meshes check the original bounds and contributing joints against the current skeleton. The level must match the simplifier and be at most a quarter finer than requested, never coarser. Only decisions to keep the original survive from format 1. Generated files are replaced individually as needed. |
-| `app/lod_repair_bar.rs` | AURORA_LOD_REPAIR_BAR: a test bar at the bottom of the screen for the generated levels of detail: a switch for each of the two settings, next to each a button that makes the objects it changes flash (`Scene::lod_repair_objects`, `lod_lightened_objects`, through the overlay of selected faces), and the frame rate and triangles drawn of each combination, measured while it is shown; a switch and a field for the close-up of avatars (`Settings::lod_worn_original`, `lod_worn_distance`, `Scene::worn_near`) |
 | `scene/fetch_priority.rs` | Rank of every asset request in the fetcher's queue (`aurora-net/src/fetch.rs`): an urgent lane first (the sky, animations, sounds, materials, our own bakes and worn meshes, a window's image), then meshes and textures together by their size on screen, what shows nothing yet first; ranks sent again when the view changes them, requests dropped when nothing uses the asset any more |
 | `scene/texture_load.rs` | Measurement of the texture loads: time of the decoding tasks per step (codec, conversion, RGBA, mips, staging memory) and `texture load:` line of the log at the end of each load (duration, decodes per level, bytes downloaded, disk cache) |
 | `scene/texture_loading.rs` | Adaptive texture loading. On modest hardware, arrival, a burst of new texture IDs or fast camera movement temporarily limit requests for world textures. The same size guides HTTP ranges, JPEG 2000 decoding and BC7 reads. Camera picks can refine immediately. The memory budget and the saved maximum still govern resident textures. |
@@ -5047,17 +4912,12 @@ the Advanced fold that holds those tables) and `mesh_panel/impact.rs` the Land
 impact card. Geometry processing and fee protocol
 remain on their existing worker/session paths.
 
-`scene/anim/legacy_grounding.rs` corrects the native standing/crouching
+`scene/anim/grounding.rs` corrects the native standing/crouching
 motions before animation blending and captures native stand-up recovery's
-support tilt and descent-dependent ease-in. Its support queries use terrain
-and the simulator foot plane without object geometry. The saved Aurora foot
-placement option exclusively replaces native leg and pelvis corrections;
-ineligible Aurora frames never fall back to the native solver. A half-second
-handoff interpolates independent corrections relative to the same current
-source pose; source channels retain neither solver's corrections. The native
-solver shares the analytic two-segment math in `scene/hand_ik.rs`.
-
-
+support tilt and descent-dependent ease-in, as LLKeyframeStandMotion and
+LLKeyframeFallMotion do. Its support queries use terrain
+and the simulator foot plane without object geometry. The solver shares the
+analytic two-segment math in `scene/hand_ik.rs`.
 
 ## Local interactive water
 

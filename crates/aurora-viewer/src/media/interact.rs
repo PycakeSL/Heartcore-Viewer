@@ -167,7 +167,7 @@ impl MediaManager {
                 continue;
             };
             // the size drawn, as the object picking takes it
-            // (`Scene::face_hit_in`): a HUD resized on this screen only (the
+            // (`Scene::face_hit_mode`): a HUD resized on this screen only (the
             // HUD key + wheel) or a size still easing in (#4111: its links
             // were clicked off the cursor, sized as the simulator has it)
             let model = Mat4::from_scale_rotation_translation(world.visual_scale_at(idx, now), rot, pos);

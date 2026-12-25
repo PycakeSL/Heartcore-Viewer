@@ -270,11 +270,6 @@ impl Runtime {
     pub fn anchor_prepared(&self, region: Option<u64>) -> bool {
         self.region == region && self.anchor_blend.prepared()
     }
-    pub fn suppressed_locomotion(&self) -> Option<PlayingAnimation> {
-        self.raw_hold
-            .map(|(_, signal)| signal)
-            .filter(|a| self.suppressed.contains_key(&a.id))
-    }
     /// Bound speculative asset requests per frame. The catalogue's inventory
     /// revision rebuilds the queue only when assignments may have changed.
     pub fn prefetch(&mut self, set: Option<&Set>, revision: u64, mut load: impl FnMut(&Uuid)) {

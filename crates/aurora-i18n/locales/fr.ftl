@@ -5601,8 +5601,6 @@ ui-options-ray-traced-reflections-help = Les reflets de ce que l’écran ne mon
 ui-options-ray-tracing-unsupported = Cette carte graphique ou son pilote n’a pas de lancer de rayons
 ui-options-tab-ray-tracing = Ray tracing
 ui-options-mesh-optimization = Optimisation des maillages
-ui-options-lod-test-bar = Afficher la barre d'essai des optimisations
-ui-options-lod-test-bar-hint = Une barre en bas de l'écran pour activer ou désactiver chaque optimisation d'un clic, faire clignoter les objets qu'elle change et lire ce que coûte chaque combinaison (images par seconde, temps de la carte graphique, triangles).
 ui-options-deluxe-rt-warning-title = Activer Deluxe (RT) ?
 ui-options-deluxe-rt-warning-text = Deluxe (RT), c’est High avec les ombres et la lumière indirecte calculées en lancer de rayons par la carte graphique. Il faut une carte avec le ray tracing matériel (NVIDIA RTX, AMD Radeon RX 6000 ou plus récente, Intel Arc) et un pilote à jour, et ça coûte bien plus cher que High : sur une carte milieu de gamme, les images par seconde peuvent beaucoup baisser dans les endroits chargés. Le ray tracing est encore en test : si l’image semble fausse ou si le viewer ralentit, revenez à High. Ses réglages sont dans l’onglet Ray tracing.
 ui-options-deluxe-rt-warning-turn-on = Activer
@@ -7369,8 +7367,6 @@ ui-options-look-at-of-others = Points de mire des autres
 ui-options-my-look-at-is-private = Ce que les autres voient de votre regard : Préférences › Confidentialité
 ui-options-look-at-distance = Distance
 ui-options-typing = Frappe
-ui-options-feet = Pieds
-ui-options-ground-sit = Assise au sol
 ui-options-typing-and-voice = Frappe et voix
 ui-options-conversations = Conversations
 ui-options-recording = Enregistrement
@@ -7798,9 +7794,6 @@ hover-height-separate-crouching = Hauteur distincte accroupi
 hover-height-separate-crouching-tip = Envoyée à la région chaque fois que vous vous accroupissez ou vous relevez, sur place ou en marchant accroupi. Désactivée, la hauteur debout s'applique.
 hover-height-crouch-glide = Durée de transition (secondes)
 hover-height-crouch-glide-tip = Le temps que met votre avatar à passer de la hauteur debout à la hauteur accroupi dans ce viewer. À 0, il change d'un coup. Les autres résidents voient le changement tel que leur propre viewer le dessine.
-hover-height-ground-automatic = Hauteur automatique assis au sol
-hover-height-ground-automatic-tip = Propre à Heartcore. Chaque fois que vous vous asseyez au sol, y compris sur une pente ou un sol en prim, ajuste la hauteur envoyée à la région pour que votre corps repose sur le sol au lieu de flotter ou de s'enfoncer. Tout le monde le voit, quel que soit son viewer. Limité par l'ajustement maximal (Préférences › Avatars › Animations › Assise au sol, 0,25 m par défaut). Activé, il garde le corps sur le sol : une modification de la hauteur assis au sol ci-dessus est reprise à l'assise ou à l'animation suivante.
-hover-height-ground-automatic-now = Ajustement automatique actuel : { $value } m
 hover-tips-bubble = Bulle
 hover-tips-card = Carte
 hover-tips-readout = Bandeau
@@ -10773,27 +10766,7 @@ ui-options-aurora-aim = Où va votre regard
 ui-options-aurora-aim-help = Votre avatar regarde le point exact sous le curseur, ou tourne la tête vers le côté du curseur comme le Legacy Viewer.
 ui-options-aurora-aim-point = Point sous le curseur
 ui-options-aurora-aim-direction = Direction (Legacy)
-ui-options-aurora-movement = Déplacement
-ui-options-aurora-own-motion = Déplacement de votre avatar
-ui-options-aurora-own-motion-experimental = Expérimental : encore en essai sur la grille. Votre avatar est dessiné en avance sur le simulateur, de ce que vos touches vont faire ; un mur, une poussée ou une région qui rame peuvent encore le ramener en arrière.
-ui-options-aurora-own-motion-help = Votre avatar bouge dès que vous appuyez sur une touche et les corrections du simulateur s'estompent en douceur, ou il attend la réponse du simulateur comme le Legacy Viewer.
-ui-options-aurora-own-motion-instant = Immédiat
-ui-options-aurora-own-motion-server = Simulateur (Legacy)
 ui-options-aurora-animations = Animations
-ui-options-aurora-ground-feet = Utiliser le placement des pieds Heartcore
-ui-options-aurora-ground-feet-moving = Aussi pendant les déplacements
-ui-options-aurora-ground-feet-moving-help = Étend la correction à la marche, à la course et aux déplacements accroupis. Sinon, elle s’estompe en mouvement et reprend à l’arrêt.
-ui-options-aurora-ground-feet-height = Hauteur maximale de correction
-ui-options-aurora-ground-feet-avatars = Nombre maximal d’autres avatars
-ui-options-aurora-ground-feet-avatars-help = Corrige les jambes des avatars les plus proches dans le champ de la caméra. Votre avatar ne compte pas dans cette limite. 0 : votre avatar uniquement. Par défaut : 5.
-ui-options-aurora-ground-feet-height-help = Déplacement vertical maximal de chaque pied par rapport à l’animation. Une valeur plus élevée permet d’atteindre des appuis plus éloignés. Par défaut : 0,4 m ; maximum : 1 m.
-ui-options-aurora-ground-sit = Assise au sol dynamique
-ui-options-aurora-ground-sit-help = Propre à Heartcore. Les animations d'assise au sol personnalisées sont faites pour une taille de corps et un sol plat : les avatars flottent au-dessus du sol ou s'y enfoncent. Descend le corps jusqu'à ce que son premier contact (assise, genou ou pied) touche le sol, à chaque phase de l'animation, puis plie jusqu'au sol une jambe qui flotte encore au-dessus d'une pente (ou s'y enfonce). Les accroupissements sur les pieds gardent le placement des pieds quand il est activé. S'applique à votre avatar et aux autres avatars les plus proches (Nombre maximal d’autres avatars, sous Pieds). Seuls les utilisateurs de Heartcore le voient ; la hauteur automatique assis au sol (fenêtre Hauteur de survol) envoie la hauteur de votre propre assise pour que tout le monde la voie. Désactivé par défaut.
-ui-options-aurora-ground-sit-experimental = Ajuster mains, genoux et dos (expérimental)
-ui-options-aurora-ground-sit-experimental-help = Propre à Heartcore, expérimental. En plus de l'assise au sol dynamique : les mains posées au sol le rejoignent, un genou levé se déplie pour poser son pied, et un dos allongé se plie à la pente. Certaines poses restent incorrectes ; seules les poses droites et allongées sur le dos sont ajustées. Désactivé par défaut.
-ui-options-aurora-ground-sit-height = Ajustement maximal
-ui-options-aurora-ground-sit-height-help = Plus grande correction verticale d'une assise au sol, vers le haut ou le bas, pour l'assise au sol dynamique et la hauteur automatique assis au sol. Par défaut : 0,25 m ; maximum : 0,5 m.
-ui-options-aurora-ground-feet-help = Remplace le placement standard du Legacy Viewer par l’adaptation Heartcore aux pentes et aux marches distinctes. Les pieds peuvent se lever et les poses de priorité élevée gardent le contrôle. Sinon, les animations natives debout, accroupies et de récupération utilisent le comportement standard. Les deux corrections ne se cumulent jamais.
 ui-options-aurora-animation-clock = Synchronisation temporelle
 ui-options-aurora-animation-clock-experimental = Expérimental : la lecture synchronisée est encore en cours de validation sur la grille pour les avatars et les animesh. Legacy reste le mode par défaut.
 ui-options-aurora-clouds = Nuages
@@ -15221,35 +15194,12 @@ ui-options-draw-distance-stepping = Distance d'affichage progressive
 ui-options-draw-distance-stepping-hint = Après la connexion et après une téléportation vers une autre région, la distance d'affichage part de 32 m et double jusqu'à la vôtre, pour que ce qui est proche se charge d'abord.
 ui-options-lod-repair = Réparer les niveaux de détail mal faits
 ui-options-lod-repair-hint = Un mesh dont les versions éloignées sont presque vides (il s'effondre ou disparaît à quelques mètres), n'ont pas la forme de la version proche ou sont aussi lourdes qu'elle reçoit à la place des versions générées par Heartcore, à un pixel près de l'original. Ces versions sont calculées par le processeur en arrière-plan, la première fois qu'un mesh est vu, puis gardées dans le cache : le processeur travaille davantage en arrivant dans un lieu que vous découvrez.
-lod-repair-bar-show = { $count ->
-    [0] Aucun objet réparé en vue
-    [one] Montrer l'objet réparé
-   *[other] Montrer les { $count } objets réparés
-    }
-lod-repair-bar-show-hint = Fait clignoter un instant les objets dessinés avec un niveau de détail réparé.
-lod-repair-bar-repaired = Réparé, facteur LOD { $factor } : { $fps } img/s · { $triangles } triangles
-lod-repair-bar-uploaded = Tel qu'envoyé, facteur LOD { $factor } : { $fps } img/s · { $triangles } triangles
 ui-options-lod-lighten = Alléger les meshes denses vus de loin
 ui-options-lod-lighten-hint = Un mesh qui a beaucoup de triangles et ne remplit pas l'écran, et ce que porte un avatar à partir de quelques mètres, est dessiné à partir d'une version plus légère générée par Heartcore, à un pixel près de l'original. De près, il est dessiné tel qu'envoyé. Ces versions sont calculées par le processeur en arrière-plan, la première fois qu'un mesh est vu, puis gardées dans le cache : le processeur travaille davantage en arrivant dans un lieu que vous découvrez.
-lod-repair-bar-show-light = { $count ->
-    [0] Aucun objet allégé en vue
-    [one] Montrer l'objet allégé
-   *[other] Montrer les { $count } objets allégés
-    }
-lod-repair-bar-show-light-hint = Fait clignoter un instant les objets dessinés à partir d'une version allégée de leur niveau de détail haut.
-lod-repair-bar-both = Réparé et allégé, facteur LOD { $factor } : { $fps } img/s · { $triangles } triangles
-lod-repair-bar-lightened = Allégé, facteur LOD { $factor } : { $fps } img/s · { $triangles } triangles
-lod-repair-bar-gpu = GPU { $ms } ms
-lod-repair-bar-jobs = { $seconds } dernières s : calculs des meshes { $ms } ms de processeur ({ $levels ->
-    [one] { $levels } niveau
-   *[other] { $levels } niveaux
-    }) · images de plus de { $slow } ms : { $count }, la plus lente { $worst } ms
 ui-options-lod-worn-original = Garder tel qu'envoyé ce que portent les avatars vus de près
 ui-options-lod-worn-original-hint = Avec « Alléger les meshes denses vus de loin », un avatar plus proche que la distance ci-dessous est dessiné avec ses meshes tels qu'envoyés. Désactivé, leur version allégée est dessinée à toute distance.
 ui-options-lod-worn-distance = Distance de vue de près pour les avatars
 ui-options-lod-worn-distance-hint = Distance en dessous de laquelle ce que porte un avatar est dessiné tel qu'envoyé (2,5 m par défaut). Un zoom compte comme un rapprochement.
-lod-repair-bar-worn-original = Avatars tels qu'envoyés à moins de
-lod-repair-bar-worn-original-hint = Désactivé, ce que portent les avatars est dessiné à partir de sa version allégée à toute distance.
 
 # Panorama viewer (ui/panorama.rs)
 panorama-reset = Réinitialiser la vue
