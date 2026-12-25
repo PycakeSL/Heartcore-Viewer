@@ -297,21 +297,8 @@ pub fn paint_with_pose(
 }
 
 /// A preview over `rect`, drawn only: its caller turns the camera and reads
-/// the clicks itself.
-pub fn paint_stage(
-    ui: &egui::Ui,
-    id: egui::Id,
-    model: Arc<Model>,
-    view: View,
-    rect: egui::Rect,
-    pose: Option<Pose>,
-    highlight: Option<Highlight>,
-) {
-    paint_stage_veiled(ui, id, model, view, rect, pose, highlight, None);
-}
-
-/// `paint_stage` with its bottom band blurred more and more toward the
-/// bottom edge (`Veil`, preview_veil.rs), under a caption laid there.
+/// the clicks itself. A `veil` blurs its bottom band more and more toward
+/// the bottom edge (`Veil`, preview_veil.rs), under a caption laid there.
 #[allow(clippy::too_many_arguments)]
 pub fn paint_stage_veiled(
     ui: &egui::Ui,

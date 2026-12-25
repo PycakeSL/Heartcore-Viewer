@@ -573,9 +573,6 @@ const FILLED: &[(&str, &[u8])] = svg_list!(
 /// Brand SVGs (Heartcore's white heart, assets/branding/), drawn untinted or tinted.
 const BRAND_SVGS: &[(&str, &[u8])] = &[("heartcore", include_bytes!("../../../../assets/branding/heartcore-logo.svg"))];
 
-/// Raster images kept as PNG (brand logo).
-const PNGS: &[(&str, &[u8])] = &[("phoenix_18", include_bytes!("../../assets/icons/phoenix_18.png"))];
-
 /// Legacy Viewer icon names used by skins / layouts -> Tabler icon. The
 /// inventory's category symbols (`Inv_Texture`…) and the hand-drawn clothing
 /// icons are in `inventory::category`; see `alias_target`.
@@ -857,7 +854,6 @@ pub(crate) fn embedded(name: &str) -> bool {
         .chain(FILLED)
         .chain(INVENTORY_LINKS)
         .chain(BRAND_SVGS)
-        .chain(PNGS)
         .any(|(n, _)| *n == name)
         || alias_target(name).is_some()
         || generated_folder(name).is_some()
@@ -1059,11 +1055,6 @@ impl Icons {
             if let Some(ci) = rasterize_svg(bytes, LARGE_RASTER_PX).map(center_on_content) {
                 let large = format!("{name}-large");
                 map.insert(large.clone(), ctx.load_texture(large, ci, opts));
-            }
-        }
-        for (name, bytes) in PNGS {
-            if let Some(ci) = decode_png(bytes) {
-                map.insert((*name).to_owned(), ctx.load_texture(*name, ci, opts));
             }
         }
         let items = category::ROWS.iter().filter_map(|row| row.item.map(|item| (item, row.symbol)));
@@ -1337,8 +1328,6 @@ mod tests {
         assert_eq!(icons.sized(&ctx, "Inv_TexturesClosed", 100.0).map(|t| t.size()), Some([192, 192]));
         // aliases share their target's SVG
         assert_eq!(icons.large(&ctx, "Inv_Texture").map(|t| t.size()), Some([192, 192]));
-        // icons with no SVG of their own fall back on the usual raster
-        assert!(icons.large(&ctx, "phoenix_18").is_some());
         assert!(icons.large(&ctx, "no-such-icon").is_none());
     }
 

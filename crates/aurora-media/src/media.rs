@@ -746,11 +746,6 @@ impl MediaPlugin {
         })
     }
 
-    /// Plugin pixel format is BGRA (GL_BGRA / GL_BGRA_EXT).
-    pub fn is_bgra(&self) -> bool {
-        self.format == 0x80E1
-    }
-
     // ---------------------------------------------------------------- input
 
     /// Mouse event; `x`, `y` in media pixels, y from the top.
@@ -895,10 +890,6 @@ impl MediaPlugin {
 
     pub fn browse_back(&mut self) {
         self.send(PluginMessage::new(CLASS_MEDIA_BROWSER, "browse_back"));
-    }
-
-    pub fn set_page_zoom(&mut self, factor: f64) {
-        self.send(PluginMessage::new(CLASS_MEDIA_BROWSER, "set_page_zoom_factor").with("factor", factor));
     }
 
     // ------------------------------------------------------------ media_time

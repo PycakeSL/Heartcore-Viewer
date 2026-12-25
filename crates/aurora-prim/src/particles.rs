@@ -162,11 +162,6 @@ impl PartData {
         self.blend_func_source != LL_PART_BF_SOURCE_ALPHA || self.blend_func_dest != LL_PART_BF_ONE_MINUS_SOURCE_ALPHA
     }
 
-    /// `LLPartData::validBlendFunc`.
-    pub fn valid_blend_func(func: u8) -> bool {
-        func < LL_PART_BF_COUNT && func != LL_PART_BF_UNSUPPORTED_DEST_ALPHA && func != LL_PART_BF_UNSUPPORTED_ONE_MINUS_DEST_ALPHA
-    }
-
     /// `LLPartData::unpackLegacy` (18 bytes).
     fn unpack_legacy(&mut self, r: &mut Reader<'_>) -> Option<()> {
         self.flags = r.u32()?;
@@ -642,15 +637,6 @@ impl Particle {
 
     pub fn is_emissive(&self) -> bool {
         self.flags & LL_PART_EMISSIVE_MASK != 0
-    }
-
-    /// Normalized age in [0, 1].
-    pub fn age_frac(&self) -> f32 {
-        if self.max_age > 0.0 {
-            (self.age / self.max_age).clamp(0.0, 1.0)
-        } else {
-            1.0
-        }
     }
 }
 

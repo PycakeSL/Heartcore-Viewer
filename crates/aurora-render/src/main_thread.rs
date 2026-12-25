@@ -54,7 +54,7 @@ use crate::textures::{MipLevel, TextureTable};
 use crate::types::*;
 use crate::upload::{StagedMesh, StagedTexture, StagingPool, UploadQueue};
 use crate::writes::GpuWrites;
-use glam::{Mat4, Vec3, Vec4};
+use glam::{Mat4, Vec3};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -503,8 +503,8 @@ pub struct Renderer {
     /// `order_pending` of the frame `captured` shows: `last_stats` may be a
     /// later frame's when the picture came late (`CAPTURE_WAIT`).
     captured_order_pending: bool,
-    /// A photo for the next frame: it is drawn offscreen at its own size
-    /// (see `frame_size`), waited for, and its image put in `snapshot`.
+    /// A photo for the next frame: it is drawn offscreen at its own size,
+    /// waited for, and its image put in `snapshot`.
     pub snapshot_request: Option<crate::SnapshotSpec>,
     /// The answer to the last photo: its image (width, height, RGBA8), or
     /// None when it could not be drawn.
@@ -1329,13 +1329,6 @@ impl Renderer {
         self.size
     }
 
-    /// The size the next frame is drawn at: the photo's when one is asked
-    /// (its projection, levels of detail and HUD are laid out for it), the
-    /// window's otherwise.
-    pub fn frame_size(&self) -> (u32, u32) {
-        self.snapshot_request.map_or(self.size, |s| (s.width, s.height))
-    }
-
     /// The probe slots this device holds of the `slots` asked: the viewer
     /// places probes in those only, a capture for a slot beyond them would
     /// overwrite the last one.
@@ -1771,23 +1764,6 @@ impl Renderer {
         update: &mut dyn FnMut(&mut Self),
     ) -> RenderStats {
         self.render_output(params, lists, ui, None, update)
-    }
-
-    /// Draw a frame into a caller-owned texture instead of presenting the window.
-    /// The target must belong to this renderer's device and match its output size
-    /// and format. The texture stays alive until the render worker has submitted
-    /// the frame; this call alone is not a GPU completion fence.
-    /// No egui shapes are drawn. World draw lists, including HUDs, are supplied
-    /// by the caller. Each independent view needs its own rendering history;
-    /// alternating eyes through this renderer would mix temporal state.
-    pub fn render_to_texture(&mut self, params: FrameParams, lists: &DrawLists, texture: wgpu::Texture) -> RenderStats {
-        self.render_output(params, lists, None, Some(texture), &mut |_| {})
-    }
-
-    /// Offline integration check of the complete world pass into an owned
-    /// texture. Used only on a requested demo capture, not every frame.
-    pub fn render_world_texture_capture(&mut self, params: FrameParams, lists: &DrawLists) -> RenderStats {
-        self.capture_world_with_texture_update(params, lists, &mut |_| {})
     }
 
     /// Same texture handoff as the window frame for an offline capture.
@@ -2435,10 +2411,6 @@ impl Renderer {
         let x = (ndc.x * 0.5 + 0.5) * self.size.0 as f32;
         let y = (0.5 - ndc.y * 0.5) * self.size.1 as f32;
         Some((x, y, c.w))
-    }
-
-    pub fn clear_color_default() -> Vec4 {
-        Vec4::new(0.03, 0.04, 0.12, 1.0)
     }
 }
 

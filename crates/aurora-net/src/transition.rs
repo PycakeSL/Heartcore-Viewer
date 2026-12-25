@@ -182,14 +182,6 @@ pub fn begin(kind: Kind, first: impl FnOnce() -> String, stats: &NetStats) {
     ACTIVE.store(true, Relaxed);
 }
 
-/// A teleport starts unless one is already under way (TeleportStart of a
-/// teleport the simulator began: a script, a god).
-pub fn begin_teleport_if_none(first: impl FnOnce() -> String, stats: &NetStats) {
-    if current() != Some(Kind::Teleport) {
-        begin(Kind::Teleport, first, stats);
-    }
-}
-
 /// A step of the timeline under way (nothing without one).
 pub fn step(text: impl FnOnce() -> String) {
     if !running() {

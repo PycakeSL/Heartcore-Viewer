@@ -749,10 +749,6 @@ impl PluginPaths {
         self.plugin_dir.join(file)
     }
 
-    pub fn has_plugin(&self, basename: &str) -> bool {
-        self.plugin_file(basename).is_file()
-    }
-
     /// A folder holding `llplugin\` and SLPlugin (either inside `llplugin\`,
     /// as in Aurora's pack, or next to it, as in a Firestorm / SL install);
     /// on macOS, a folder holding SLPlugin.app ([`Self::bundle_in`]).

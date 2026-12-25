@@ -2041,10 +2041,6 @@ impl TextureTable {
         }
     }
 
-    pub fn is_full(&self) -> bool {
-        self.store.free_slots.is_empty() && self.store.slots.len() as u32 >= self.store.capacity
-    }
-
     /// Create a texture from a full mip chain (level 0 first). Returns the slot.
     pub fn create(&mut self, device: &wgpu::Device, writes: &mut GpuWrites, mips: &[MipLevel]) -> Option<u32> {
         self.store.create(device, writes, mips)
