@@ -2842,8 +2842,7 @@ has been shown for 40 frames: the Inventory window's own menu for that item
 opens on the row (#4896), open by frame 685; capture at 720 (`--language en`).
 The capture keeps the window's focus, which the inventory's menus need.
 Compare it with `AURORA_DEMO_INVENTORY=aurora-menu-texture`: the same
-entries and look, but "Find similar" (Aurora's search, in the list it was
-asked from) and with "Show in main view" as the Legacy Viewer adds for a
+entries and look, with "Show in main view" as the Legacy Viewer adds for a
 panel other than the inventory's. By hand,
 every picker (Build, profiles, land, region, environment, wearables, PBR
 materials, particles, imported maps) has it on its Inventory and Aurora
@@ -7470,7 +7469,7 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | `AURORA_DEMO_PHYSICS_EDIT=1\|new\|drag` | Physics layer editor: a worn layer, "New physics", sliders moving |
 | `AURORA_DEMO_AVATAR_HEALTH=undeform\|refresh` | Me › Avatar health's Undeform avatar or Refresh attachments at frame 600 |
 | `AURORA_DEMO_RELOAD_AVATAR=other\|self` | "Reload avatar" of the right-click menu, on the other avatar or ours |
-| `AURORA_DEMO_INVENTORY=<mode>` | Synthetic inventory, animation playback previews, link type icons, system folder icons, a new account's missing system folders, lost inventory recovery, menus, layout notecards, filters, drag feedback, windows, keyboard, IME type-ahead, search selection and advanced search; `aurora…` modes show Aurora's window at each width |
+| `AURORA_DEMO_INVENTORY=<mode>` | Synthetic inventory, animation playback previews, link type icons, system folder icons, a new account's missing system folders, lost inventory recovery, menus, layout notecards, filters, drag feedback, windows, keyboard, IME type-ahead and search selection; `aurora…` modes show Aurora's window at each width |
 | `AURORA_DEMO_INVENTORY_FAULT=<mode>` | The `big:…,fetch` demo's intended AIS failures: `transient[=<n>]`, `too-big`, `limit=<n>` |
 | `AURORA_DEMO_GESTURES=manager\|editor\|numpad\|chat-keys\|play\|replay\|once\|channel\|channel-replace\|completion\|completion-send\|list\|communicate\|communicate-open\|delete\|voicelevel` | Gesture manager, editor, numeric and focused-chat shortcuts, playback, back-to-back replays, commands to worn scripts and replacements on a channel, completion, the chat bar's list of gestures, menu access and the voice level gestures |
 | `AURORA_DEMO_IMPORTS=<mode>` | Import window and synthetic assets; `launcher` / `settings` open empty tabs; `icon-bar` opens the import floating block; `type-*` opens the import window on that type |
@@ -12846,11 +12845,7 @@ With the setting off (Preferences › Graphics, "Avatars from the cache"), Viole
 Wolf is a cloud until its appearance comes, and nothing is drawn before
 the region's objects.
 
-In `showcase-hd`, the selected outfit has a 1024 px striped portrait loaded from the
-texture disk cache, as after login. Reopen the showcase or select the outfit again:
-the card keeps its thumbnail and the large pane shows the striped portrait.
-
-**`AURORA_DEMO_APPEARANCE=gallery|gallery-fit|gallery-fill|showcase|showcase-hd|portrait|portrait-not-worn|portrait-shot|portrait-bust|portrait-face|portrait-profile|photo-mode|portrait-hd|portrait-hd-poor|photo-mode-hd|batch|batch-run|batch-run-wait|batch-hd|batch-hd-poor|batch-folder|outfits|multi-gallery|multi-outfits|multi-items|multi-worn|clipboard|folders|folders-outfits|folders-many|folders-many-outfits|folders-deep|folders-deep-outfits|worn|save|edit|layers|layers-drag|layers-hold|wearables|wearables-outfits|wearables-edit|menu|duplicates|broken|take-off-folder|json-import|json-partial|xml|xml-unavailable`**
+**`AURORA_DEMO_APPEARANCE=gallery|gallery-fit|gallery-fill|outfits|multi-gallery|multi-outfits|multi-items|multi-worn|clipboard|folders|folders-outfits|folders-many|folders-many-outfits|folders-deep|folders-deep-outfits|worn|save|edit|layers|layers-drag|layers-hold|wearables|wearables-outfits|wearables-edit|menu|duplicates|broken|take-off-folder|xml|xml-unavailable`**
 — opens Appearance with four synthetic outfits:
 
 - `xml`: opens Appearance’s gear menu at frame 650, showing Export my
@@ -12898,91 +12893,6 @@ gallery's double-click continues to open the outfit's contents.
   seconds, an unanswered creator lookup uses its UUID; an item with no creator
   reports unknown / multiple. Closing Appearance still completes the copy;
   changing sessions cancels it. Inventory menus have no such action.
-- `showcase`: the gallery tab as Aurora's showcase (the default; Preferences ›
-  Aurora › Outfit gallery › Tiles (Legacy) brings back the small tiles): the
-  demo folders of My Outfits (Club, Beach › Night, Spring), three local
-  pictures, two favorites and the Cop outfit in the preview. The window widens
-  once to 1080 points the first time the showcase shows. Check the rail's
-  counts (All, Favorites, No picture, the folders), the banner of outfits
-  without a picture and its Show them, the star (amber on a favorite, a click
-  toggles it), the hover actions of a card (Wear, Add, Take a snapshot), and
-  the preview: picture buttons, folder path, ⋯ menu, Wear / Add / Edit or
-  Take off, the items by Body parts / Clothing / Attachments with Worn tags
-  and a hover Wear, and Copy outfit list. Make the window narrower: under
-  820 points the rail becomes a menu over the grid, under 600 the preview
-  gives way to the selection card under the grid.
-- `portrait`, `portrait-not-worn`, `portrait-shot`, `portrait-bust`,
-  `portrait-face`, `portrait-profile`, `photo-mode`: the showcase, then at
-  frame 600 the outfit's auto portrait (Fider #447) of the outfit worn (in
-  that framing or angle), of one not worn, or the square photo mode;
-  `portrait-shot` also takes the photo at frame 900. The window: the live preview framed on
-  the avatar (thirds, corners, "Framed automatically"), Framing / Pose /
-  Angle / Backdrop / Light, Hide the other avatars, Keep these settings,
-  Cancel / Take the photo, then Retake / Use this photo, and the link to the
-  photo mode. Check that the whole body, the bust or the face fills the
-  square with a small margin, from the front, three-quarter or profile; the
-  A-pose lowers the arms to about 45°, Arms by the sides to the body; the
-  backdrops flatten the cut-out avatar over dark, grey or light, The scene
-  keeps the region; Studio lights the avatar from behind the camera. Cancel
-  (or the X) puts the camera, the pose and the light back. Not worn: Take
-  is off and "Wear outfit for photo" wears it; once the photo is used or
-  cancelled, a small window offers "Wear … again" or "Keep this outfit".
-  Photo mode: the viewfinder with a square frame whatever the photo window
-  chosen, the banner "Photo for the outfit …", the helpers Reframe on
-  avatar / A-pose / Studio backdrop, the shutter shows the photo with Use for
-  outfit / Retake. The log says `outfit portrait: …` at each step.
-- `portrait-hd`, `portrait-hd-poor`, `photo-mode-hd`: the same, with the
-  paid HD image chosen at 1024 × 1024 and a fictional balance (L$500, or
-  L$5 for `-poor`; the demo's texture price is L$10). The HD image
-  block under the choices (and under the photo in the photo mode): "HD
-  image (L$10)", 512 × 512 / 1024 × 1024, and a note; with L$5 the box
-  is greyed and says the balance is too low. Take the photo, Use this photo:
-  "Uploading the HD image to the outfit costs L$10…", Back or "Pay L$10
-  and use it". Paid: the card shows the free picture, the showcase's large
-  preview the HD one, the balance drops by L$10 and the outfit's folder
-  holds "Photo of "…" outfit"; a second HD image sends the first to the
-  Trash. The log says `outfit HD picture: …` at each step.
-- `batch-settings`: the batch window with Portrait settings expanded. At
-  `AURORA_TEXT_SIZE=1.5`, scroll to both final checkboxes and the outfits;
-  Cancel / Start stay visible below the scrolling content (#3907).
-- `batch`, `batch-run`, `batch-run-wait`: the showcase, then at frame 600 the batch
-  portraits' window (Fider #447, the banner's Take portraits…) over the
-  demo's outfits: those without a picture ticked, those with one to tick to
-  redo, the portrait settings folded, the note on what happens, Cancel /
-  Start (n), Start off while the current outfit has unsaved changes (as
-  in the demo). `batch-run` saves them and starts it at frame 700: "Photo
-  i of n…", the
-  progress, the current row with its live preview and its state (Loading
-  the outfit… worn / total items, Framing, Taking the portrait, Saving),
-  the others Waiting or Done with their photo, Pause / Resume and Stop and
-  wear starting outfit. Two outfit changes are at least 5 s apart; the worn
-  outfit is taken first, without a change. `batch-run-wait` sets the launch-only
-  wait to six seconds: during Adjusting the normal scene remains visible and
-  the previous studio session is closed; after the wait, the row loads and
-  settles again before Framing starts. This demo value is never saved. At the
-  end the starting outfit
-  is worn again and the window says how many portraits were taken and
-  skipped. The log says `outfit batch: …` at each step.
-- `batch-hd`, `batch-hd-poor`: the batch window with the paid HD images
-  ticked at 1024 × 1024 and a fictional balance (L$500, or L$15 for
-  `-poor`; the demo's price is L$10 a picture); the current outfit's
-  changes are saved at frame 640, Start is left to you. Under the portrait
-  settings, "HD images (L$T: N × L$10)" follows the outfits ticked, with
-  "Your balance: L$500."; with L$15 the box is greyed and says the balance
-  is too low for the total. Start: "Uploading N HD images costs L$T in
-  all…", Back or "Pay L$T and start". Paid: each outfit photographed gets
-  its free picture and an HD texture in its folder (the balance drops by
-  L$10 each, the outfit's previous HD image goes to the Trash); the
-  window counts "HD images saved: n (L$…)", those still being sent and
-  those not sent. The log says `outfit HD picture: …` for each.
-- `batch-folder`: the batch window over the demo's "Beach" folder only (its
-  "Night" subfolder's outfit included), as the banner opens it with the
-  showcase filtered to a folder: the headline "Outfits to photograph in
-  Beach", one outfit unticked. The bar above the rows: "All outfits" with a
-  dash, "1 of 2", Without picture. A click on All ticks both ("2 of 2",
-  Start (2)), a second unticks both (Start greyed), Without picture ticks
-  those without a picture again and greys itself. Locked and empty outfits
-  are never ticked.
 - `gallery-fit` / `gallery-fill`: local portrait, landscape and square preview
   cards. Fit shows the whole image; Fill uses a centred crop without stretching.
   The discs stay round, the images stay inside their frames and the names and
@@ -13078,14 +12988,6 @@ gallery's double-click continues to open the outfit's contents.
   Lipstick under Star from frame 701 and drops it at frame 760 (the list
   then reads Freckles, Star, Lipstick); `layers-hold` holds it over its
   landing place, for a capture of the marker.
-- `json-import`: the Import from JSON confirmation with the synthetic
-  current outfit and an editable name. `json-partial` adds one unavailable
-  attachment: check its missing count and name, Import partial outfit, and
-  Cancel. The Appearance gear menu places Export to JSON and Import from
-  JSON below Restore saved outfit. Export backs up the selected saved outfit
-  in the gallery/list, otherwise the current outfit, including unsaved
-  changes. JSON restores inventory references, not assets: the same
-  inventory items must still be available to the account.
 
 `wearables`, `wearables-outfits` and `wearables-edit` show all 17 system
 wearable types in Worn, My Outfits and the editor respectively. Each type
@@ -13129,15 +13031,7 @@ inventory changes and only the rows in sight laid out.
 
 **`AURORA_DEMO_APPEARANCE_SIZE=<width>,<height>`** — with
 `AURORA_DEMO_APPEARANCE`, opens the Appearance window at that size in
-points, without the showcase's one-time widening, for captures at a set
-size. For the showcase preview's scroll bar (#4633), pick a height where
-the outfit preview just overflows: `AURORA_DEMO_APPEARANCE=showcase`,
-`AURORA_WINDOW_SIZE=1600,1000`, `AURORA_UI_SCALE=0.75` and
-`AURORA_DEMO_APPEARANCE_SIZE=1080,1004` (Cop's preview just overflows),
-captured at neighbouring frames (`AURORA_CAPTURE_FRAMES=620,621`): the
-preview's picture, its scroll bar and the text under it are the same in
-both captures; before the fix the bar and a narrower picture showed in one
-and not the other.
+points, for captures at a set size.
 
 The demo objects use distinct points (skull, left ear,
 left ring finger, left foot and top-right HUD), shown in the
@@ -13275,8 +13169,8 @@ In both layouts, give Inventory and Recent different type, permission and date
 filters, then switch back and forth with the finder open: its controls and
 results must follow the selected tab. Repeat with Worn, Favorites and Received.
 Reset and Keep by default affect only that tab; reopen a second inventory window
-or restart the demo to check saved defaults. Advanced searches and temporary
-Find links / Find similar filters must also stay with their tab. Repeat with
+or restart the demo to check saved defaults. The temporary
+Find links filter must also stay with its tab. Repeat with
 separate searches enabled and disabled; that preference controls only the text.
 
 - `1`: the inventory alone. This mode and every one below but the
@@ -13376,27 +13270,6 @@ separate searches enabled and disabled; that preference controls only the text.
   tab, and no such button. Click the lit button: the additional window
   closes; click it again: it reopens at the same place, its folders and
   search forgotten. Drag an item from one window onto a folder of the other.
-- `smart`, `aurora-smart`, `aurora-smart-wide`: advanced search. The window
-  is in advanced mode on a saved smart search: objects or scripts, or a name
-  ending in a number (an Any group), but not the no-copy object (a Not
-  rule). `aurora-smart` shows the narrow window, whose chip bar keeps its
-  chips and its field only; `aurora-smart-wide` shows the whole chip bar
-  (All/Any, add, save, leave) and the "Smart searches" sidebar section with
-  two saved searches, the first highlighted; `smart` shows the classic
-  window with the rule summary and the rule builder open in the Filters
-  floater. Click a chip to change its operator, Not or remove it; flip
-  All/Any; right-click an item for "Find similar"; the ✕ of the chip bar (or
-  "Quick search" in the search options) brings quick search back with its
-  text. The demo keeps saved searches in memory only.
-- `recent-date`, `aurora-recent-date`: the Recent tab in advanced mode
-  under the Date rule "newer than 5 days", the filter items dated a day
-  apart: six of them are listed, where the tab alone (since the last
-  logout, a day on a first launch) lists two. The rule replaces the tab's
-  limit, as the finder's hours ago replace "Since Logoff" on the Recent
-  Items panel of the Legacy Viewer; a rule on another field keeps it.
-  `recent-date` shows the classic window with the rule builder open in
-  the Filters floater, `aurora-recent-date` Aurora's narrow window with
-  its chip bar.
 - `recent-date-cleared`, `aurora-recent-date-cleared`: the Recent tab
   under the quick filter "Newer than 250 days" with "Item" typed in the
   search field; at frame 900 the search is cleared the way the field's ×

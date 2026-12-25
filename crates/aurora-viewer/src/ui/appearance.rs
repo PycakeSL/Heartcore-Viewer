@@ -40,15 +40,14 @@ use model::Action;
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 mod clipboard;
+mod export;
 mod folders;
 mod gallery;
 pub(crate) mod items;
-pub(crate) mod json;
 mod layers;
 #[cfg(test)]
 mod perf_tests;
 mod selection;
-mod showcase;
 mod stamp;
 pub(crate) mod wearable_favorites;
 pub use clipboard::{PasteTo, Request as ClipboardRequest};
@@ -58,7 +57,6 @@ pub use clipboard::{PasteTo, Request as ClipboardRequest};
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 enum ListView {
     Browse(usize),
-    Showcase,
     Edit(usize),
     Add,
 }
@@ -70,12 +68,9 @@ pub struct AppearanceUi {
     /// The pictures found inside the outfits that have no thumbnail
     /// (`outfit_picture`), and the inventory generation they were found at.
     fallback_pictures: (u64, HashMap<Uuid, (Option<u64>, Uuid)>),
-    pub(crate) json: json::State,
+    pub(crate) export: export::State,
     pub tab: usize,
     pub fill_previews: bool,
-    /// The gallery tab as Aurora's showcase (`showcase.rs`) rather than the
-    /// Legacy Viewer's tiles: the app sets it from Preferences › Aurora.
-    pub showcase: bool,
     pub editing: bool,
     edit_tab: usize,
     search: String,
@@ -132,7 +127,6 @@ pub struct AppearanceUi {
     pub message: String,
     requested_items: HashSet<Uuid>,
     gallery: gallery::State,
-    showcase_state: showcase::State,
     folders: folders::State,
     /// The groups of My Outfits closed in the list and the gallery, and a
     /// count of their changes for `shown`.
@@ -212,9 +206,6 @@ struct Shown {
     sort: crate::world::outfit_folders::Sort,
     closed: u64,
     order: crate::world::outfit_folders::Order,
-    /// The showcase lists the outfits of closed groups too: it has no
-    /// group headers to open them by.
-    showcase: bool,
     entries: Vec<crate::world::outfit_folders::Entry>,
     outfits: Vec<Uuid>,
     /// The outfits matching the filter, those of closed groups included.
@@ -229,8 +220,6 @@ impl AppearanceUi {
             } else {
                 ListView::Edit(self.edit_tab)
             }
-        } else if self.tab == 0 && self.showcase {
-            ListView::Showcase
         } else {
             ListView::Browse(self.tab)
         }
@@ -598,7 +587,6 @@ impl AppearanceUi {
         use crate::world::outfit_folders::{Order, tree};
         // the gallery shows a group's section before its subgroups'
         let order = if self.tab == 0 { Order::Gallery } else { Order::List };
-        let showcase = self.showcase && self.tab == 0;
         self.stamps.update(inv);
         let stamp = self.stamps.outfits();
         let fresh = self.shown.as_ref().is_some_and(|shown| {
@@ -607,7 +595,6 @@ impl AppearanceUi {
                 && shown.sort == self.sort
                 && shown.closed == self.closed_version
                 && shown.order == order
-                && shown.showcase == showcase
         });
         if !fresh {
             let needle = self.search.trim().to_lowercase();
@@ -619,8 +606,7 @@ impl AppearanceUi {
                 if hidden_below.is_some_and(|depth| entry.depth > depth) {
                     continue;
                 }
-                hidden_below =
-                    (entry.group && !showcase && needle.is_empty() && self.closed_groups.contains(&entry.id)).then_some(entry.depth);
+                hidden_below = (entry.group && needle.is_empty() && self.closed_groups.contains(&entry.id)).then_some(entry.depth);
                 entries.push(entry);
             }
             let outfits: Vec<_> = entries.iter().filter(|e| !e.group).map(|e| e.id).collect();
@@ -631,7 +617,6 @@ impl AppearanceUi {
                 sort: self.sort,
                 closed: self.closed_version,
                 order,
-                showcase,
                 entries,
                 outfits,
                 total,
@@ -1847,9 +1832,6 @@ pub fn show(
     if *open {
         st.read_pictures(world);
     }
-    if *open && st.showcase && !st.editing && st.tab == 0 {
-        showcase::widen_once(ctx);
-    }
     if *open && !st.editing && st.tab == 2 {
         let temporary = world.temp_attachments();
         world.request_temp_attachment_names(&temporary, std::time::Instant::now());
@@ -2063,47 +2045,41 @@ pub fn show(
         rows.shrink_clip_rect(room);
         let ui = &mut rows;
         let list_top = ui.cursor().top();
-        let showcase = view == ListView::Showcase;
-        if showcase {
-            // the framed list's height: its own and its margins
-            showcase::show(ui, p, world, st, &entries, &outfits, base, &mut actions, images, height + 16.0);
-        } else {
-            egui::Frame::new()
-                .fill(p.field.gamma_multiply(0.65))
-                .corner_radius(ui.visuals().window_corner_radius)
-                .inner_margin(8)
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    let list_width = ui.available_width();
-                    clipboard::list_focus(ui, egui::Rect::from_min_size(ui.cursor().min, Vec2::new(list_width, height)));
-                    crate::ui::scroll_area::ScrollArea::vertical()
-                        .id_salt(("appearance_list", view))
-                        .max_height(height)
-                        .min_scrolled_height(height)
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| {
-                            ui.add_enabled_ui(st.pending.is_none(), |ui| {
-                                if st.editing && st.adding {
-                                    add_list(ui, p, world, st, &mut actions);
-                                } else if st.editing {
-                                    worn_list(ui, p, world, st, &mut actions, true);
-                                } else {
-                                    match st.tab {
-                                        0 => gallery(ui, p, world, st, &entries, &outfits, base, &mut actions, images, list_width),
-                                        1 => outfit_list(ui, p, world, st, &entries, &outfits, base, &mut actions),
-                                        _ => {
-                                            ui.label(RichText::new(aurora_i18n::tr!("ui-appearance-items-to-wear")).color(p.muted));
-                                            worn_list(ui, p, world, st, &mut actions, false);
-                                        }
+        egui::Frame::new()
+            .fill(p.field.gamma_multiply(0.65))
+            .corner_radius(ui.visuals().window_corner_radius)
+            .inner_margin(8)
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                let list_width = ui.available_width();
+                clipboard::list_focus(ui, egui::Rect::from_min_size(ui.cursor().min, Vec2::new(list_width, height)));
+                crate::ui::scroll_area::ScrollArea::vertical()
+                    .id_salt(("appearance_list", view))
+                    .max_height(height)
+                    .min_scrolled_height(height)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        ui.add_enabled_ui(st.pending.is_none(), |ui| {
+                            if st.editing && st.adding {
+                                add_list(ui, p, world, st, &mut actions);
+                            } else if st.editing {
+                                worn_list(ui, p, world, st, &mut actions, true);
+                            } else {
+                                match st.tab {
+                                    0 => gallery(ui, p, world, st, &entries, &outfits, base, &mut actions, images, list_width),
+                                    1 => outfit_list(ui, p, world, st, &entries, &outfits, base, &mut actions),
+                                    _ => {
+                                        ui.label(RichText::new(aurora_i18n::tr!("ui-appearance-items-to-wear")).color(p.muted));
+                                        worn_list(ui, p, world, st, &mut actions, false);
                                     }
                                 }
-                                if !st.editing && st.tab < 2 && entries.is_empty() {
-                                    ui.label(RichText::new(aurora_i18n::tr!("ui-appearance-no-outfits-to-display")).color(p.muted));
-                                }
-                            });
+                            }
+                            if !st.editing && st.tab < 2 && entries.is_empty() {
+                                ui.label(RichText::new(aurora_i18n::tr!("ui-appearance-no-outfits-to-display")).color(p.muted));
+                            }
                         });
-                });
-        }
+                    });
+            });
         st.clipboard_shortcuts(ui, &world.inventory, &outfits);
         if !st.editing && st.tab == 2 {
             temporary_attachments(ui, p, world, st);
@@ -2137,8 +2113,7 @@ pub fn show(
                 }
             });
         }
-        // the showcase's preview stands for the selection's card
-        if !st.editing && st.tab < 2 && !(showcase && showcase::previews(ui.available_width())) {
+        if !st.editing && st.tab < 2 {
             widgets::surface(ui, p, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
@@ -2192,13 +2167,7 @@ pub fn show(
                 if menu::item_if(ui, p, "restore", restore, base.is_some() && st.pending.is_none()) {
                     actions.push(Action::Revert);
                 }
-                let selected = st.outfit_selection.ordered(&outfits);
-                let export = if !st.editing && st.tab < 2 && !selected.is_empty() {
-                    (selected.len() == 1).then(|| selected[0])
-                } else {
-                    model::cof(&world.inventory)
-                };
-                let idle = !st.json.busy() && st.pending.is_none();
+                let idle = !st.export.busy() && st.pending.is_none();
                 if menu::item_if(
                     ui,
                     p,
@@ -2206,21 +2175,7 @@ pub fn show(
                     aurora_i18n::tr!("appearance-xml-export-mine"),
                     idle && crate::world::appearance_xml::ready(world),
                 ) {
-                    st.json.export_appearance(ui.ctx(), world);
-                }
-
-                if menu::item_if(
-                    ui,
-                    p,
-                    "file-export",
-                    aurora_i18n::tr!("outfit-json-export"),
-                    idle && export.is_some_and(|id| model::complete(&world.inventory, id)),
-                ) && let Some(folder) = export
-                {
-                    actions.push(Action::ExportJson(folder));
-                }
-                if menu::item_if(ui, p, "file-import", aurora_i18n::tr!("outfit-json-import"), idle) {
-                    actions.push(Action::PickJson);
+                    st.export.export_appearance(ui.ctx(), world);
                 }
             });
             if !st.editing && st.tab < 2 {
@@ -2354,7 +2309,6 @@ pub fn show(
         });
         st.save_as = if close || response.should_close() { None } else { Some(name) };
     }
-    json::confirmation(ctx, p, world, st, &mut actions);
     items::profile(ctx, p, world, st, &mut actions);
     gallery::dialogs(ctx, p, world, st, &mut actions);
     folders::dialogs(ctx, p, world, st, &mut actions);
@@ -2452,21 +2406,8 @@ pub fn demo_previews(ctx: &egui::Context, inv: &mut crate::world::inventory::Inv
     }
 }
 
-/// `AURORA_DEMO_APPEARANCE=showcase`: two favorites, and the Cop outfit
-/// picked for the preview.
-pub fn demo_showcase(inv: &mut crate::world::inventory::Inventory, st: &mut AppearanceUi) {
-    for id in [703, 744] {
-        if let Some(folder) = inv.folders.get_mut(&Uuid::from_u128(id)) {
-            folder.info.favorite = true;
-        }
-    }
-    inv.generation += 1;
-    st.outfit_selection.single(Uuid::from_u128(703));
-}
-
 /// `AURORA_DEMO_APPEARANCE_SIZE=<width>,<height>`: the Appearance window's
-/// size for the run, in points, the showcase's widening skipped (#4633: a
-/// height where the preview just overflows).
+/// size for the run, in points.
 pub fn demo_size(ctx: &egui::Context) {
     let Ok(value) = std::env::var("AURORA_DEMO_APPEARANCE_SIZE") else {
         return;
@@ -2476,7 +2417,6 @@ pub fn demo_size(ctx: &egui::Context) {
         return;
     };
     widgets::size_floater(ctx, "appearance", size);
-    ctx.data_mut(|d| d.insert_persisted(egui::Id::unique("appearance_showcase_widened"), true));
 }
 
 fn parse_demo_size(value: &str) -> Option<Vec2> {
@@ -2717,7 +2657,7 @@ mod tests {
         }
         assert!(!crate::world::appearance_xml::ready(&world));
         assert!(click_menu(&ctx, &mut world, &mut state, aurora_i18n::tr!("appearance-xml-export-mine")).is_empty());
-        assert!(!state.json.busy());
+        assert!(!state.export.busy());
     }
 
     #[test]
@@ -4796,9 +4736,7 @@ mod tests {
         st.open(2, false);
         assert_ne!(st.list_view(), outfits);
         st.open(0, false);
-        let gallery = st.list_view();
-        st.showcase = true;
-        assert_ne!(st.list_view(), gallery);
+        assert_ne!(st.list_view(), outfits);
     }
 
     #[test]

@@ -121,9 +121,6 @@ mod rows;
 mod select_keys;
 mod shortcuts;
 mod single_folder;
-pub(crate) mod smart;
-mod smart_builder;
-pub(crate) mod smart_store;
 pub(crate) mod task_drop;
 pub(crate) mod task_selection;
 pub mod thumbnail;
@@ -157,6 +154,17 @@ pub(crate) enum RezzedOrigin {
     None,
 }
 
+/// A name without its trailing version or number and the punctuation
+/// before it ("Velvet Jacket v2.1" → "velvet jacket").
+fn name_stem(name: &str) -> String {
+    static TAIL: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r"(?i)[\s\-_.#(\[]*(?:v?\d+(?:\.\d+)*[a-z]?)[)\]]?\s*$").expect("static pattern"));
+    let lower = name.trim().to_lowercase();
+    let stem = TAIL.replace(&lower, "");
+    let stem = stem.trim();
+    if stem.is_empty() { lower } else { stem.to_string() }
+}
+
 /// The inventory item of a rezzed object: the ItemID its full properties
 /// carry (LLSelectNode::mItemID, read in LLSelectMgr::processObjectProperties)
 /// when inventory still holds it, else the object items whose name has the
@@ -167,7 +175,7 @@ pub(crate) fn rezzed_origin(inv: &Inventory, item_id: Uuid, name: &str, creator:
     if !item_id.is_nil() && inv.items.contains_key(&item_id) {
         return RezzedOrigin::Item(item_id);
     }
-    let stem = smart::name_stem(name);
+    let stem = name_stem(name);
     if stem.is_empty() {
         return RezzedOrigin::None;
     }
@@ -177,7 +185,7 @@ pub(crate) fn rezzed_origin(inv: &Inventory, item_id: Uuid, name: &str, creator:
         .values()
         .filter(|it| it.inv_type == 6 && !matches!(it.asset_type, 24 | 25))
         .filter(|it| creator.is_nil() || it.creator == creator)
-        .filter(|it| smart::name_stem(&it.name) == stem)
+        .filter(|it| name_stem(&it.name) == stem)
         .map(|it| it.id)
         .collect();
     ids.sort_unstable();
@@ -945,17 +953,13 @@ pub(crate) fn world_drag(ctx: &egui::Context) -> Option<WorldDrag> {
 }
 
 /// Finder state follows the selected panel, including the temporary filters
-/// restored by Find links / Find similar (LLPanelMainInventory::onFilterSelected,
+/// restored by Find links (LLPanelMainInventory::onFilterSelected,
 /// indra/newview/llpanelmaininventory.cpp).
 #[derive(Default)]
 struct TabFilters {
     filters_initialized: bool,
     filters: view::Filters,
     saved_filters: Option<view::Filters>,
-    advanced: bool,
-    quick_text: String,
-    active_smart: Option<u64>,
-    similar: bool,
     links_filter: Option<Uuid>,
 }
 /// A search on the Recent tab, as `LLSaveFolderState` keeps it: the folders
@@ -1005,14 +1009,6 @@ pub struct InventoryUi {
     tab_filters: [TabFilters; 5],
     filters: view::Filters,
     saved_filters: Option<view::Filters>,
-    /// Advanced search in this window: `filters.smart` holds the rules and
-    /// the quick search text waits in `quick_text` until it is turned off.
-    pub advanced: bool,
-    quick_text: String,
-    /// The saved smart search shown, highlighted in the sidebar.
-    pub active_smart: Option<u64>,
-    /// Find similar: the chip that undoes it restores `saved_filters`.
-    similar: bool,
     /// The Recent tab's filters last written to the preferences
     /// (`remember_recent_filters`): only this window's own edits write.
     recent_remembered: Option<view::Filters>,
@@ -1555,6 +1551,15 @@ impl InventoryUi {
         self.show_original_in(inv, id, 0);
     }
 
+    /// Several items that may be the one asked for: all of them selected,
+    /// the first in sight.
+    pub(crate) fn show_candidates(&mut self, inv: &Inventory, ids: &[Uuid]) {
+        for id in ids.iter().rev() {
+            self.show_original(inv, *id);
+        }
+        self.selection.extend(ids);
+    }
+
     /// A file just uploaded, selected where the upload callback of
     /// LLViewerAssetUpload (indra/newview/llviewerassetupload.cpp) selects
     /// it through openInventoryPanelAndSetSelection: on Recent Items, with
@@ -2057,8 +2062,6 @@ impl InventoryUi {
         self.copied_pin = None;
         self.switch_filter_tab(tab);
         self.keyboard_selection = false;
-        // first: leaving advanced mode puts the quick-search text back
-        self.leave_advanced();
         self.search.clear();
         self.filters = view::Filters::for_tab(tab);
         self.saved_filters = None;
@@ -2140,38 +2143,10 @@ impl InventoryUi {
         self.links_filter = Some(id);
         self.fetch_all = true;
     }
-    /// Advanced search on: what was typed in quick search becomes its rules
-    /// (`SmartQuery::from_quick`), so nothing is lost.
-    pub(crate) fn enter_advanced(&mut self, field: view::SearchField) {
-        if self.advanced {
-            return;
-        }
-        self.advanced = true;
-        self.filters_initialized = true;
-        self.quick_text = std::mem::take(&mut self.search);
-        self.filters.smart = Some(smart::SmartQuery::from_quick(&self.quick_text, field));
-    }
-    /// Back to quick search, its text as it was left.
-    pub(crate) fn leave_advanced(&mut self) {
-        if !self.advanced {
-            return;
-        }
-        self.advanced = false;
-        self.active_smart = None;
-        self.filters.smart = None;
-        if self.similar {
-            self.end_similar();
-        }
-        self.search = std::mem::take(&mut self.quick_text);
-    }
-    /// The filters Find links or Find similar set aside come back. Taken in
-    /// advanced mode, they hold its rules: quick search leaves them out.
+    /// The filters Find links set aside come back.
     pub(crate) fn restore_saved_filters(&mut self) {
         if let Some(filters) = self.saved_filters.take() {
             self.filters = filters;
-            if !self.advanced {
-                self.filters.smart = None;
-            }
         }
     }
     /// The search field's clear button. Typed text goes alone: the filters
@@ -2192,53 +2167,7 @@ impl InventoryUi {
             // The tab's own defaults: the Worn tab leaves the links out.
             self.filters = view::Filters::for_tab(self.tab);
             self.saved_filters = None;
-            if self.advanced {
-                // Clearing empties the rules; the window stays in advanced mode.
-                self.filters.smart = Some(Default::default());
-                self.active_smart = None;
-                self.similar = false;
-            }
         }
-    }
-    /// Show a saved smart search (`id`) or an unsaved query (None) in this
-    /// window, over the whole inventory.
-    pub(crate) fn open_smart(&mut self, id: Option<u64>, query: smart::SmartQuery) {
-        self.switch_filter_tab(0);
-        if !self.advanced {
-            self.quick_text = std::mem::take(&mut self.search);
-            self.advanced = true;
-        }
-        self.search.clear();
-        self.filters.smart = Some(query);
-        self.filters_initialized = true;
-        self.links_filter = None;
-        self.active_smart = id;
-        self.fetch_all = true;
-    }
-
-    /// Find similar: like Find all links, the filters in place come back
-    /// when its chip is removed.
-    pub(crate) fn find_similar(&mut self, query: smart::SmartQuery) {
-        self.switch_filter_tab(0);
-        if self.saved_filters.is_none() {
-            self.saved_filters = Some(self.filters.clone());
-        }
-        self.filters = view::Filters::default();
-        self.open_smart(None, query);
-        self.similar = true;
-    }
-    /// Find similar undone in place: back to the filters it set aside,
-    /// still in advanced mode.
-    pub(crate) fn end_similar(&mut self) {
-        self.similar = false;
-        self.restore_saved_filters();
-    }
-    pub(crate) fn finding_similar(&self) -> bool {
-        self.similar
-    }
-    /// The rules of the advanced search, None in quick search.
-    pub(crate) fn smart_query(&mut self) -> Option<&mut smart::SmartQuery> {
-        self.filters.smart.as_mut()
     }
 
     fn switch_filter_tab(&mut self, tab: usize) {
@@ -2249,10 +2178,6 @@ impl InventoryUi {
         std::mem::swap(&mut self.filters_initialized, &mut next.filters_initialized);
         std::mem::swap(&mut self.filters, &mut next.filters);
         std::mem::swap(&mut self.saved_filters, &mut next.saved_filters);
-        std::mem::swap(&mut self.advanced, &mut next.advanced);
-        std::mem::swap(&mut self.quick_text, &mut next.quick_text);
-        std::mem::swap(&mut self.active_smart, &mut next.active_smart);
-        std::mem::swap(&mut self.similar, &mut next.similar);
         std::mem::swap(&mut self.links_filter, &mut next.links_filter);
         self.tab_filters[self.tab.min(4)] = next;
         self.tab = tab;
@@ -3543,19 +3468,15 @@ fn set_tab(st: &mut InventoryUi, prefs: &InventoryPreferences, tab: usize) {
     if st.tab == tab {
         return;
     }
-    let text = if st.advanced { st.quick_text.clone() } else { st.search.clone() };
+    let text = st.search.clone();
     st.searches[st.tab.min(4)] = text.clone();
     st.switch_filter_tab(tab);
     controls::init_filters(st, prefs);
-    if !st.advanced {
-        st.search = if prefs.separate_searches {
-            st.searches[tab.min(4)].clone()
-        } else {
-            text
-        };
+    st.search = if prefs.separate_searches {
+        st.searches[tab.min(4)].clone()
     } else {
-        st.search.clear();
-    }
+        text
+    };
 }
 
 /// The Recent tab keeps its filters between sessions on its own, as the
@@ -3708,14 +3629,14 @@ fn list(
             // A search is the other case: typing makes the filter non-default, and
             // `LLOpenFilteredFolders` opens the parents of every match; clearing it
             // puts back the state saved when it started (`LLSaveFolderState`, run
-            // by `LLPanelMainInventory::onFilterEdit`). So while a search text or an
-            // Advanced search is set, the folders of the matches are open and no
+            // by `LLPanelMainInventory::onFilterEdit`). So while a search text
+            // is set, the folders of the matches are open and no
             // arrival is recorded; when it is cleared the folders are put back.
             // Always show folders (#2853) still opens only the folders of the
             // matches, as LLOpenFilteredFolders does (TreeState::prepare). The
             // arrival is recorded either way, so turning that option off keeps the
             // choice instead of closing every folder once.
-            let searching = !st.search.trim().is_empty() || st.filters.smart.as_ref().is_some_and(|q| !q.is_empty());
+            let searching = !st.search.trim().is_empty();
             if searching {
                 let search = st.recent_search.get_or_insert_with(|| RecentSearch {
                     saved: st.result_tree.closed_folders(RECENT_TAB),
@@ -3730,7 +3651,7 @@ fn list(
                 if let Some(search) = st.recent_search.take() {
                     st.result_tree.restore_closed(search.saved, RECENT_TAB);
                 }
-                let open_matches = st.filters.always_folders && st.filters.smart.is_none();
+                let open_matches = st.filters.always_folders;
                 let fresh: Vec<Uuid> = st
                     .view
                     .result_folders()
@@ -4186,11 +4107,9 @@ pub fn show(
             hide_residents(world, &it, &mut facts.hidden_names);
         }
     }
-    // Advanced rules on Creator need the names too, whatever quick search is set to.
-    let smart_creator = |f: &view::Filters| f.smart.as_ref().is_some_and(|q| q.uses(smart::Field::Creator));
     let quick_creator = matches!(prefs.search_field, view::SearchField::Creator | view::SearchField::All)
         && (!st.search.trim().is_empty() || st.windows.iter().any(|w| !w.state.search.trim().is_empty()));
-    if shown && (quick_creator || smart_creator(&st.filters) || st.windows.iter().any(|w| smart_creator(&w.state.filters))) {
+    if shown && quick_creator {
         if st.creator_generation != Some(world.inventory.generation) {
             st.creators = world
                 .inventory
@@ -7184,7 +7103,7 @@ mod tests {
     }
 
     #[test]
-    fn inventory_tab_filters_preserve_advanced_and_temporary_searches() {
+    fn inventory_tab_filters_preserve_temporary_searches() {
         let prefs = InventoryPreferences::default();
         let mut st = InventoryUi::default();
         controls::init_filters(&mut st, &prefs);
@@ -7194,23 +7113,15 @@ mod tests {
         set_tab(&mut st, &prefs, 2);
         assert!(st.links_filter.is_none() && st.saved_filters.is_none());
         st.search = "recent".into();
-        st.enter_advanced(view::SearchField::Name);
-        let rules = st.filters.smart.clone();
         set_tab(&mut st, &prefs, 0);
-        assert!(!st.advanced && st.filters.smart.is_none());
         assert_eq!(st.search, "recent");
         assert_eq!(st.links_filter, Some(Uuid::from_u128(10)));
         st.restore_saved_filters();
         assert_eq!(st.filters.permissions, rules::COPY);
-        set_tab(&mut st, &prefs, 2);
-        assert!(st.advanced);
-        assert_eq!(st.filters.smart, rules);
-        st.leave_advanced();
-        assert_eq!(st.search, "recent");
     }
 
     #[test]
-    fn inventory_tab_filters_survive_show_original_and_find_similar_elsewhere() {
+    fn inventory_tab_filters_survive_show_original_elsewhere() {
         let prefs = InventoryPreferences::default();
         let mut st = InventoryUi::default();
         set_tab(&mut st, &prefs, 2);
@@ -7222,15 +7133,6 @@ mod tests {
         assert!(!st.filters.active());
         set_tab(&mut st, &prefs, 2);
         assert_eq!(st.filters, recent);
-        st.find_similar(smart::SmartQuery::default());
-        assert_eq!(st.tab, 0);
-        set_tab(&mut st, &prefs, 2);
-        assert_eq!(st.filters, recent);
-        assert!(!st.finding_similar() && !st.advanced);
-        set_tab(&mut st, &prefs, 0);
-        assert!(st.finding_similar() && st.advanced);
-        st.end_similar();
-        assert!(st.filters.smart.is_none());
     }
 
     #[test]
@@ -7326,26 +7228,13 @@ mod tests {
     }
 
     #[test]
-    fn quick_search_never_keeps_advanced_rules() {
-        // Find similar from advanced mode, then back to quick search: the
-        // filters set aside held the rules, they must not come back.
-        let mut st = InventoryUi::default();
-        st.enter_advanced(view::SearchField::Name);
-        st.find_similar(smart::SmartQuery::default());
-        st.leave_advanced();
-        assert!(!st.advanced && st.filters.smart.is_none());
-    }
-
-    #[test]
-    fn ending_find_similar_brings_the_rules_back() {
-        let mut st = InventoryUi::default();
-        st.enter_advanced(view::SearchField::Name);
-        let rules = smart::SmartQuery::from_quick("hat", view::SearchField::Name);
-        st.filters.smart = Some(rules.clone());
-        st.find_similar(smart::SmartQuery::default());
-        st.end_similar();
-        assert!(st.advanced && !st.finding_similar());
-        assert_eq!(st.filters.smart, Some(rules));
+    fn name_stems_drop_trailing_versions_and_numbers() {
+        assert_eq!(name_stem("Velvet Jacket v2.1"), "velvet jacket");
+        assert_eq!(name_stem("Box (3)"), "box");
+        assert_eq!(name_stem("HUD 1.2.3"), "hud");
+        assert_eq!(name_stem("Hair_04"), "hair");
+        assert_eq!(name_stem("Plain hat"), "plain hat");
+        assert_eq!(name_stem("2024"), "2024");
     }
 
     #[test]
@@ -7355,9 +7244,8 @@ mod tests {
             search: "hat".into(),
             ..Default::default()
         };
-        st.enter_advanced(view::SearchField::Name);
         st.show_original(&inv, Uuid::from_u128(1));
-        assert!(!st.advanced && st.search.is_empty() && st.filters.smart.is_none());
+        assert!(st.search.is_empty());
     }
 
     #[test]
@@ -9627,26 +9515,6 @@ mod tests {
         assert_eq!(open(&st, gifts), Some(false), "clearing the search brings Gifts back closed");
         assert!(!st.result_tree.order.contains(&hat));
         assert_eq!(open(&st, arrived), Some(false), "a folder closed before the search is closed again");
-
-        // Advanced search with no rules is not a search: folders stay closed
-        // and a new folder still arrives closed (#5606).
-        st.filters.smart = Some(Default::default());
-        frame(&mut inv, &mut st);
-        frame(&mut inv, &mut st);
-        assert_eq!(open(&st, gifts), Some(false), "Advanced search with no rules leaves Gifts closed");
-        let extra = Uuid::from_u128(30);
-        let gloves = Uuid::from_u128(31);
-        inv.created_folders(vec![folder(extra, root, "Extra box")]);
-        inv.add_items(vec![thing(gloves, extra, "Gloves")]);
-        frame(&mut inv, &mut st);
-        frame(&mut inv, &mut st);
-        assert_eq!(
-            open(&st, extra),
-            Some(false),
-            "a new folder arrives closed while Advanced search has no rules"
-        );
-        assert!(!st.result_tree.order.contains(&gloves));
-        st.filters.smart = None;
 
         // My Inventory is not part of the arrival rule: a search there still
         // opens the folder that holds the match.

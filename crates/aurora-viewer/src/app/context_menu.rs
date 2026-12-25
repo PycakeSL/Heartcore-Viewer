@@ -372,7 +372,7 @@ impl App {
         let mut f = Facts {
             worn_shape: crate::shape_editor::worn_shape(&self.world),
             appearance_xml_export: crate::world::appearance_xml::ready(w)
-                && !self.appearance_ui.json.busy()
+                && !self.appearance_ui.export.busy()
                 && self.appearance_ui.pending.is_none(),
             me: w.agent_id,
             seated: w.agent.is_sitting(),
@@ -635,8 +635,7 @@ impl App {
             }
             crate::ui::inventory::RezzedOrigin::Items(items) => {
                 ui::widgets::open_floater(&self.egui_ctx, "inventory", &mut self.panels.inventory);
-                self.inventory_ui
-                    .find_similar(crate::ui::inventory::smart::SmartQuery::items(&items));
+                self.inventory_ui.show_candidates(&self.world.inventory, &items);
             }
             // a no-copy object rezzed out of inventory, or a renamed one:
             // say so rather than show other items as if one were it
@@ -820,7 +819,7 @@ impl App {
             CtxAction::EstateTeleportHome(id) => self.ask_estate(id, land_moderation::EstateAct::TeleportHome),
             CtxAction::EstateBan(id) => self.ask_estate(id, land_moderation::EstateAct::Ban),
             CtxAction::GodKick(id, flags) => self.ask_god_kick(id, flags),
-            CtxAction::ExportAppearanceXml => self.appearance_ui.json.export_appearance(&self.egui_ctx, &self.world),
+            CtxAction::ExportAppearanceXml => self.appearance_ui.export.export_appearance(&self.egui_ctx, &self.world),
             CtxAction::EditWorn(item) => {
                 if self.world.inventory.items.get(&item).is_some_and(crate::wearable_editor::supported) {
                     self.open_wearable_editor(item);

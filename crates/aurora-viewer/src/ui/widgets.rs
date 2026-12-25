@@ -5989,7 +5989,7 @@ pub fn paint_row_text(painter: &egui::Painter, galley: std::sync::Arc<egui::Gall
     painter.galley(pos, galley, color);
 }
 
-/// A row of a window's rail (Places, Appearance's showcase): icon, name,
+/// A row of a window's rail (Places, Destinations): icon, name,
 /// count; `depth` indents a sub-folder. The chosen row takes the accent's
 /// wash, a hovered one the raised face.
 #[allow(clippy::too_many_arguments)]

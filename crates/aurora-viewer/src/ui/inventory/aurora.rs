@@ -34,7 +34,6 @@ pub(crate) mod marquee;
 mod rights;
 pub(super) mod rows;
 mod sidebar;
-mod smart_bar;
 pub(super) mod tabs;
 mod toolbar;
 
@@ -170,7 +169,6 @@ pub fn demo_place(ctx: &egui::Context, frame: u64) {
             | "aurora-combination"
             | "aurora-worn-wide"
             | "aurora-sidebar-wide"
-            | "aurora-smart-wide"
             | "aurora-keyboard-wide"
             | "aurora-type-ahead-ime"
             | "aurora-ime"
@@ -1966,10 +1964,6 @@ mod tests {
                     .unwrap();
                 assert!(expand.right() <= search.right() + 0.5, "{width}: tools fit inside the window");
                 assert!(search.top() >= expand.bottom(), "{width}: search is below the tools");
-                assert!(
-                    search.contains_rect(tool(&h, "filters-filled")),
-                    "advanced search stays beside its field"
-                );
                 h.click(expand.center(), Default::default());
                 if width == DEFAULT_SIZE.x {
                     assert!(h.st.plain.is_open(child), "expand reaches nested folders");
@@ -1998,11 +1992,6 @@ mod tests {
                 h.click(tool(&h, "chevrons-down").center(), Default::default());
                 assert!(h.st.result_tree.is_open(folder, 0));
                 assert_eq!(h.st.filters, filters, "the filter is retained");
-
-                h.click(tool(&h, "filters-filled").center(), Default::default());
-                assert!(h.st.advanced, "the relocated advanced-search button still works");
-                h.click(tool(&h, "filters-filled").center(), Default::default());
-                assert!(!h.st.advanced);
             }
         }
     }

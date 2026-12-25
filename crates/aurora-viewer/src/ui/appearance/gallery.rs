@@ -188,22 +188,9 @@ pub(super) fn context_menu(
     menu::context_menu(response, p, |ui| menu_body(ui, p, world, st, id, actions, new_parts));
 }
 
-/// The same menu opened by a click on the showcase preview's "More
-/// actions" button.
-pub(super) fn dropdown(response: &egui::Response, p: &Palette, world: &World, st: &mut AppearanceUi, id: Uuid, actions: &mut Vec<Action>) {
-    menu::dropdown(response, p, egui::PopupCloseBehavior::CloseOnClick, |ui| {
-        menu_body(ui, p, world, st, id, actions, true);
-    });
-}
-
-/// Whether the outfit's list can be copied now (its items loaded).
-pub(super) fn can_copy_list(inv: &Inventory, id: Uuid) -> bool {
-    outfit_list(inv, id).is_some()
-}
-
 /// "Copy outfit list" of the outfit `id`: the names and
 /// creators of its items, once their names are known (`finish_copy`).
-pub(super) fn copy_list(ctx: &egui::Context, world: &World, st: &mut AppearanceUi, id: Uuid) {
+fn copy_list(ctx: &egui::Context, world: &World, st: &mut AppearanceUi, id: Uuid) {
     let inv = &world.inventory;
     if let Some(items) = outfit_list(inv, id) {
         for item in &items {
@@ -355,7 +342,6 @@ fn menu_body(ui: &mut egui::Ui, p: &Palette, world: &World, st: &mut AppearanceU
     }
     menu::separator(ui, p);
     // the inventory's entry, which @showinv leaves out of reach
-    // (`showcase::preview_panel`)
     let list = outfit_list(inv, id).filter(|_| !world.rlva.has("showinv"));
     if let Some(items) = &list {
         for item in items {

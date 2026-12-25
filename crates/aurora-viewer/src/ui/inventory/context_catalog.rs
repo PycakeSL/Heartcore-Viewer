@@ -967,11 +967,6 @@ fn build_mode(
             Command::Links(id),
         );
     }
-    // Aurora's own advanced search runs in the list it was asked from: the
-    // texture picker's list has none (nor has the Legacy Viewer the entry)
-    if st.ui_id != super::picker_menu::PICKER || all {
-        extra::similar(&mut c, &organize, inv, id, single, all);
-    }
     if item.is_some() || all {
         c.add(
             "replace-links",
@@ -1947,11 +1942,6 @@ mod tests {
             "empty-trash",
             "favorite-add",
             "favorite-remove",
-            "find-similar",
-            "find-similar-name",
-            "find-similar-creator",
-            "find-similar-type",
-            "find-similar-folder",
         ] {
             assert!(ids.contains(id), "missing editor option {id}");
         }

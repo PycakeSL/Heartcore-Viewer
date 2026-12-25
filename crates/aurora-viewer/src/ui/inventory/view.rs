@@ -27,7 +27,6 @@
 //! LLPanelMainInventory. Views are cached by inventory generation and inputs;
 //! parallel sorting/filtering never changes server folder membership.
 
-use super::smart::{Field as SmartField, Matcher, Subject};
 use super::{Facts, Inventory, folder_name, rules};
 use crate::natural_order::cmp_folded;
 use rayon::prelude::*;
@@ -407,9 +406,6 @@ pub struct Filters {
     pub hours: u32,
     pub always_folders: bool,
     pub coalesced: bool,
-    /// Advanced search: the rule tree that replaces the text and the
-    /// filters above (all but always_folders) while it is set.
-    pub smart: Option<super::smart::SmartQuery>,
 }
 impl Default for Filters {
     fn default() -> Self {
@@ -422,7 +418,6 @@ impl Default for Filters {
             hours: 24,
             always_folders: false,
             coalesced: false,
-            smart: None,
         }
     }
 }
@@ -459,7 +454,6 @@ impl Filters {
             || self.age != Age::Any
             || self.always_folders
             || self.coalesced
-            || self.smart.as_ref().is_some_and(|q| !q.is_empty())
     }
 }
 
@@ -1755,30 +1749,16 @@ impl ViewCache {
             _ => time / 60 * 60 - i64::from(filters.hours.min(876_000)) * 3600,
         };
         let text = text.trim().to_lowercase();
-        let smart = filters.smart.as_ref();
-        // Advanced Date rules read the clock (`Matcher` rounds it to the
-        // minute): the key follows it, as the age filter's cutoff does.
-        let cutoff = match smart {
-            Some(q) if q.uses(SmartField::Date) => time / 60 * 60,
-            _ => cutoff,
-        };
-        let uses_creator = match smart {
-            Some(q) => q.uses(SmartField::Creator),
-            None => matches!(prefs.search_field, SearchField::Creator | SearchField::All) && !text.is_empty(),
-        };
+        let uses_creator = matches!(prefs.search_field, SearchField::Creator | SearchField::All) && !text.is_empty();
         let names = if uses_creator { facts.names.clone() } else { HashMap::new() };
-        let worn = if tab == 3 || smart.is_some_and(|q| q.uses(SmartField::Worn)) {
-            facts.worn.clone()
-        } else {
-            HashSet::new()
-        };
+        let worn = if tab == WORN_TAB { facts.worn.clone() } else { HashSet::new() };
         // LLItemBridge::buildSearchableName: the name searched is the row's
         // whole label, so it holds the worn tag of LLObjectBridge and
         // LLWearableBridge::getLabelSuffix and the active one of
         // LLGestureBridge::getLabelSuffix (llinventorybridge.cpp): `+worn`
         // finds what the avatar wears (#4423). The same text as the rows'
         // tag (`Facts::worn_label`), lowercase like the searched names.
-        let worn_tags = if smart.is_none() && !text.is_empty() && matches!(prefs.search_field, SearchField::Name | SearchField::All) {
+        let worn_tags = if !text.is_empty() && matches!(prefs.search_field, SearchField::Name | SearchField::All) {
             facts
                 .worn
                 .iter()
@@ -1840,29 +1820,6 @@ impl ViewCache {
         } else {
             within(inv, &favorites)
         };
-        // Advanced search: patterns and creator names resolved once, then
-        // shared by the parallel walk. Its Date rules keep their own clock.
-        // The Recent tab keeps its since-logout limit under rules on other
-        // fields; a Date rule replaces it, as the finder's hours ago replace
-        // "Since Logoff" on the Recent Items panel
-        // (LLInventoryFilter::setHoursAgo resets the date range).
-        let recent = recent_cutoff(prefs, time);
-        let recent_limit = tab == 2 && !smart.is_some_and(|q| q.uses(SmartField::Date));
-        let matcher = smart.map(|q| Matcher::new(q, &query.names, recent, time));
-        // The rules replace the quick filters, but the Worn tab keeps its
-        // links filter (by default leaving them out, `Filters::for_tab`), so
-        // an empty query or a name rule does not list the links again; a
-        // Link rule of the query says what it wants of them instead.
-        let worn_links = (tab == WORN_TAB && !smart.is_some_and(|q| q.uses(SmartField::Link))).then_some(filters.links);
-        let folder_names: HashMap<Uuid, &str> = if smart.is_some_and(|q| q.uses(SmartField::Folder)) {
-            self.entries
-                .values()
-                .filter(|e| e.folder)
-                .map(|e| (e.id, e.name.as_str()))
-                .collect()
-        } else {
-            HashMap::new()
-        };
         // LLItemBridge::getLabelSuffix: the translated link suffix, lowercase
         // like the searched names.
         let link_suffix = format!(" ({})", aurora_i18n::tr!("inventory-pill-link").to_lowercase());
@@ -1904,22 +1861,6 @@ impl ViewCache {
                     if matches!(tab, 2 | 3) || (tab == 4 && !favored.contains(&e.id)) {
                         return false;
                     }
-                    if let Some(matcher) = &matcher {
-                        return matcher.matches(&Subject {
-                            id: e.id,
-                            folder: true,
-                            name: &e.name,
-                            desc: "",
-                            parent_name: folder_names.get(&e.parent).copied().unwrap_or(""),
-                            creator: Uuid::nil(),
-                            kind: -1,
-                            owner_mask: 0,
-                            worn: false,
-                            linked: false,
-                            coalesced: false,
-                            date: e.date,
-                        });
-                    }
                     return !filters.active()
                         && match query.field {
                             SearchField::Name => matches_text(&e.name, &query.text),
@@ -1932,39 +1873,6 @@ impl ViewCache {
                     return false;
                 };
                 let linked = matches!(it.asset_type, 24 | 25);
-                if let Some(matcher) = &matcher {
-                    if query.target.is_some_and(|target| !linked || it.asset_id != target) {
-                        return false;
-                    }
-                    let original_id = rules::original(inv, e.id).unwrap_or(e.id);
-                    let original = inv.items.get(&original_id).unwrap_or(it);
-                    if recent_limit && (e.date <= 0 || e.date < recent) {
-                        return false;
-                    }
-                    if tab == WORN_TAB && (!query.worn.contains(&original_id) || e.outfit) {
-                        return false;
-                    }
-                    if worn_links.is_some_and(|links| (links == Links::Only && !linked) || (links == Links::Exclude && linked)) {
-                        return false;
-                    }
-                    if tab == 4 && !favored.contains(&e.parent) && !it.favorite {
-                        return false;
-                    }
-                    return matcher.matches(&Subject {
-                        id: e.id,
-                        folder: false,
-                        name: &e.name,
-                        desc: &e.desc,
-                        parent_name: folder_names.get(&e.parent).copied().unwrap_or(""),
-                        creator: original.creator,
-                        kind: if original.inv_type == 17 { 6 } else { original.inv_type },
-                        owner_mask: rules::held(inv, original),
-                        worn: query.worn.contains(&original_id),
-                        linked,
-                        coalesced: original.asset_type == 6 && original.flags & super::OBJECT_HAS_MULTIPLE_ITEMS != 0,
-                        date: e.date,
-                    });
-                }
                 if (filters.links == Links::Only && !linked) || (filters.links == Links::Exclude && linked) {
                     return false;
                 }
@@ -2063,8 +1971,7 @@ impl ViewCache {
         // Always show folders lists every folder: like LLOpenFilteredFolders
         // (indra/newview/llinventoryfunctions.cpp), a folder with no matching
         // item below it is shown closed, the folders of the matches open.
-        // Advanced search keeps its own folder rules.
-        self.holding = (filters.always_folders && smart.is_none()).then(|| {
+        self.holding = filters.always_folders.then(|| {
             let mut holding = IdSet::default();
             for id in self.results.iter().filter(|id| !self.folders.contains(*id)) {
                 let mut parent = rules::parent(inv, *id);
@@ -2743,11 +2650,10 @@ mod tests {
 
     /// #5100: the Worn tab's own default leaves the links out, as the Legacy
     /// Viewer's Worn panel (`FILTERLINK_EXCLUDE_LINKS`); choosing Include or
-    /// Only shows them, an advanced Link rule finds them, and that default is
-    /// not shown as a filter set by the user.
+    /// Only shows them, and that default is not shown as a filter set by the
+    /// user.
     #[test]
     fn the_worn_tab_leaves_links_out_by_default_and_shows_them_on_request() {
-        use super::super::smart::{Field, Node, Rule};
         let (mut inv, mut facts) = fixture();
         let mut link = item(91, id(4), "A older", 100);
         link.asset_type = 24;
@@ -2779,68 +2685,8 @@ mod tests {
             shown.contains(&id(91)) && !shown.contains(&id(10)),
             "Only shows the link: {shown:?}"
         );
-        let link_rule = smart(
-            vec![Node::Rule(Rule {
-                field: Field::Link,
-                ..Rule::default()
-            })],
-            false,
-        );
-        let shown = search(&inv, &facts, &prefs, &link_rule, WORN_TAB);
-        assert!(shown.contains(&id(91)), "an advanced Link rule finds it: {shown:?}");
         // the other tabs keep including links
         assert_eq!(Filters::for_tab(0), Filters::default());
-    }
-
-    /// #5100 review: in advanced mode the Worn tab keeps its links filter,
-    /// so an empty query or a name rule leaves the link out as quick search
-    /// does, Only keeps just the link, and a Link rule still finds it.
-    #[test]
-    fn the_worn_tab_leaves_links_out_in_advanced_search_too() {
-        use super::super::smart::{Field, Group, Node, Op, Rule, SmartQuery};
-        let (mut inv, mut facts) = fixture();
-        let mut link = item(91, id(4), "A older", 100);
-        link.asset_type = 24;
-        link.asset_id = id(10);
-        inv.add_items(vec![link]);
-        facts.worn.insert(id(10));
-        let prefs = InventoryPreferences::default();
-        let advanced = |nodes: Vec<Node>, links: Links| Filters {
-            smart: Some(SmartQuery {
-                root: Group {
-                    any: false,
-                    not: false,
-                    nodes,
-                },
-            }),
-            links,
-            ..Filters::for_tab(WORN_TAB)
-        };
-        let name = || vec![Node::Rule(Rule::text(Field::Name, Op::Contains, "older"))];
-        for (what, nodes) in [("an empty query", Vec::new()), ("a name rule", name())] {
-            let shown = search(&inv, &facts, &prefs, &advanced(nodes.clone(), Links::Exclude), WORN_TAB);
-            assert!(shown.contains(&id(10)), "{what}: the worn item is listed: {shown:?}");
-            assert!(!shown.contains(&id(91)), "{what}: its link is not: {shown:?}");
-            let shown = search(&inv, &facts, &prefs, &advanced(nodes.clone(), Links::Include), WORN_TAB);
-            assert!(
-                shown.contains(&id(10)) && shown.contains(&id(91)),
-                "{what}: Include shows both: {shown:?}"
-            );
-            let shown = search(&inv, &facts, &prefs, &advanced(nodes, Links::Only), WORN_TAB);
-            assert!(
-                shown.contains(&id(91)) && !shown.contains(&id(10)),
-                "{what}: Only shows the link: {shown:?}"
-            );
-        }
-        let link_rule = vec![Node::Rule(Rule {
-            field: Field::Link,
-            ..Rule::default()
-        })];
-        let shown = search(&inv, &facts, &prefs, &advanced(link_rule, Links::Exclude), WORN_TAB);
-        assert!(shown.contains(&id(91)), "a Link rule finds it: {shown:?}");
-        // the other tabs' advanced search is unchanged: the rules alone decide
-        let shown = search(&inv, &facts, &prefs, &advanced(Vec::new(), Links::Exclude), 0);
-        assert!(shown.contains(&id(91)), "the main tab still lists it: {shown:?}");
     }
 
     /// #5100 review: a Worn tab saved with links included (Keep by default)
@@ -2886,56 +2732,55 @@ mod tests {
 
     #[test]
     fn inventory_favorites_do_not_collect_links_to_favorite_originals() {
-        for filters in [Filters::default(), smart(Vec::new(), false)] {
-            let (mut inv, facts) = fixture();
-            let root = inv.root;
-            folder(&mut inv, 20, root, -1, "Favorite folder");
-            folder(&mut inv, 21, root, 48, "My Outfits");
-            folder(&mut inv, 22, id(21), -1, "Outfit");
-            inv.folders.get_mut(&id(20)).expect("favorite folder").info.favorite = true;
-            inv.items.get_mut(&id(10)).expect("original").favorite = true;
-            let mut link = item(13, id(2), "Link", 100);
-            link.asset_type = 24;
-            link.asset_id = id(10);
-            let mut folder_link = item(14, id(2), "Folder link", 100);
-            folder_link.asset_type = 25;
-            folder_link.asset_id = id(20);
-            inv.add_items(vec![link.clone(), folder_link]);
-            // Several outfits can refer to one favorite; none is another
-            // favorite root merely because its target has a star.
-            inv.add_items(
-                (100..200)
-                    .map(|n| {
-                        let mut alias = link.clone();
-                        alias.id = id(n);
-                        alias.parent = id(22);
-                        alias
-                    })
-                    .collect(),
-            );
-            let prefs = InventoryPreferences {
-                search_outfits: true,
-                ..Default::default()
-            };
-            let results = search(&inv, &facts, &prefs, &filters, 4);
-            assert!(results.contains(&id(10)) && results.contains(&id(20)));
-            assert!(results.iter().all(|i| !matches!(i.as_u128(), 13 | 14 | 100..=199)));
-            assert!(!results.contains(&id(11)));
-            assert!(rules::is_favorite(&inv, id(13)), "the link still shows its original's star");
-            assert!(rules::is_favorite(&inv, id(14)), "folder-link actions still address the original");
+        let filters = Filters::default();
+        let (mut inv, facts) = fixture();
+        let root = inv.root;
+        folder(&mut inv, 20, root, -1, "Favorite folder");
+        folder(&mut inv, 21, root, 48, "My Outfits");
+        folder(&mut inv, 22, id(21), -1, "Outfit");
+        inv.folders.get_mut(&id(20)).expect("favorite folder").info.favorite = true;
+        inv.items.get_mut(&id(10)).expect("original").favorite = true;
+        let mut link = item(13, id(2), "Link", 100);
+        link.asset_type = 24;
+        link.asset_id = id(10);
+        let mut folder_link = item(14, id(2), "Folder link", 100);
+        folder_link.asset_type = 25;
+        folder_link.asset_id = id(20);
+        inv.add_items(vec![link.clone(), folder_link]);
+        // Several outfits can refer to one favorite; none is another
+        // favorite root merely because its target has a star.
+        inv.add_items(
+            (100..200)
+                .map(|n| {
+                    let mut alias = link.clone();
+                    alias.id = id(n);
+                    alias.parent = id(22);
+                    alias
+                })
+                .collect(),
+        );
+        let prefs = InventoryPreferences {
+            search_outfits: true,
+            ..Default::default()
+        };
+        let results = search(&inv, &facts, &prefs, &filters, 4);
+        assert!(results.contains(&id(10)) && results.contains(&id(20)));
+        assert!(results.iter().all(|i| !matches!(i.as_u128(), 13 | 14 | 100..=199)));
+        assert!(!results.contains(&id(11)));
+        assert!(rules::is_favorite(&inv, id(13)), "the link still shows its original's star");
+        assert!(rules::is_favorite(&inv, id(14)), "folder-link actions still address the original");
 
-            // Do not simply hide all links: the Legacy Favorites panel reads
-            // an explicitly stored flag, even on a link with a stale target.
-            inv.items.get_mut(&id(10)).expect("original").favorite = false;
-            inv.items.get_mut(&id(13)).expect("link").favorite = true;
-            inv.generation += 1;
-            let results = search(&inv, &facts, &prefs, &filters, 4);
-            assert!(!results.contains(&id(10)));
-            assert!(results.contains(&id(13)), "retain an entry's own favorite flag");
-            inv.items.get_mut(&id(13)).expect("link").asset_id = id(9999);
-            inv.generation += 1;
-            assert!(search(&inv, &facts, &prefs, &filters, 4).contains(&id(13)));
-        }
+        // Do not simply hide all links: the Legacy Favorites panel reads
+        // an explicitly stored flag, even on a link with a stale target.
+        inv.items.get_mut(&id(10)).expect("original").favorite = false;
+        inv.items.get_mut(&id(13)).expect("link").favorite = true;
+        inv.generation += 1;
+        let results = search(&inv, &facts, &prefs, &filters, 4);
+        assert!(!results.contains(&id(10)));
+        assert!(results.contains(&id(13)), "retain an entry's own favorite flag");
+        inv.items.get_mut(&id(13)).expect("link").asset_id = id(9999);
+        inv.generation += 1;
+        assert!(search(&inv, &facts, &prefs, &filters, 4).contains(&id(13)));
     }
 
     #[test]
@@ -2972,7 +2817,6 @@ mod tests {
                 always_folders: true,
                 ..Default::default()
             },
-            smart(Vec::new(), false),
         ] {
             let mut prefs = InventoryPreferences::default();
             let mut cache = ViewCache::default();
@@ -3028,34 +2872,28 @@ mod tests {
 
     #[test]
     fn favorites_keep_a_starred_folder_when_only_its_descendant_matches() {
-        use super::super::smart::{Field, Node, Op, Rule};
         let (mut inv, facts) = fixture();
         folder(&mut inv, 20, id(2), -1, "Favorite folder");
         folder(&mut inv, 21, id(20), -1, "Inner folder");
         inv.folders.get_mut(&id(20)).expect("folder").info.favorite = true;
         inv.add_items(vec![item(22, id(21), "Needle", 100)]);
-        for (text, filters) in [
-            ("needle", Filters::default()),
-            ("", smart(vec![Node::Rule(Rule::text(Field::Name, Op::Contains, "needle"))], false)),
-        ] {
-            let mut cache = ViewCache::default();
-            cache.search(
-                &inv,
-                inv.root,
-                text,
-                &InventoryPreferences::default(),
-                &filters,
-                4,
-                None,
-                &facts,
-                facts.agent,
-                1000,
-            );
-            let mut tree = TreeState::default();
-            tree.prepare(&cache, inv.root, 4, true);
-            assert_eq!(tree.order, [id(20), id(21), id(22)]);
-            assert_eq!(tree.rows.iter().map(|row| row.depth).collect::<Vec<_>>(), [0, 1, 2]);
-        }
+        let mut cache = ViewCache::default();
+        cache.search(
+            &inv,
+            inv.root,
+            "needle",
+            &InventoryPreferences::default(),
+            &Filters::default(),
+            4,
+            None,
+            &facts,
+            facts.agent,
+            1000,
+        );
+        let mut tree = TreeState::default();
+        tree.prepare(&cache, inv.root, 4, true);
+        assert_eq!(tree.order, [id(20), id(21), id(22)]);
+        assert_eq!(tree.rows.iter().map(|row| row.depth).collect::<Vec<_>>(), [0, 1, 2]);
     }
 
     #[test]
@@ -3086,9 +2924,6 @@ mod tests {
             "links inside a favorite folder remain part of its content"
         );
         assert!(!results.contains(&id(10)), "the parent of a favorite folder shows only its path");
-        let advanced = search(&inv, &facts, &prefs, &smart(Vec::new(), false), 4);
-        assert!(advanced.contains(&id(23)), "advanced Favorites search retains folder content too");
-        assert!(!advanced.contains(&id(10)));
     }
 
     #[test]
@@ -3571,11 +3406,9 @@ mod tests {
 
     /// A date filter set on the Recent tab replaces its since-logout limit,
     /// as the finder's hours ago replace "Since Logoff" on the Recent Items
-    /// panel (LLInventoryFilter::setHoursAgo resets the date range): in the
-    /// quick filters and as a Date rule of the advanced search.
+    /// panel (LLInventoryFilter::setHoursAgo resets the date range).
     #[test]
     fn a_date_filter_on_the_recent_tab_replaces_the_since_logout_limit() {
-        use super::super::smart::{Field, Node, Rule};
         let (inv, facts) = fixture();
         let prefs = InventoryPreferences {
             last_logout: 200,
@@ -3592,18 +3425,12 @@ mod tests {
             [id(11), id(10)],
             "quick filter: the last hour"
         );
-        let mut rule = Rule::of(Field::Date);
-        rule.age = Age::Newer;
-        rule.hours = 1;
-        assert_eq!(
-            search(&inv, &facts, &prefs, &smart(vec![Node::Rule(rule)], false), 2),
-            [id(11), id(10)],
-            "advanced search: the same Date rule"
-        );
-        // a rule on another field keeps the Recent tab's limit
-        let mut types = Rule::of(Field::Type);
-        types.bits = 1 << 6;
-        assert_eq!(search(&inv, &facts, &prefs, &smart(vec![Node::Rule(types)], false), 2), [id(11)]);
+        // another filter keeps the Recent tab's limit
+        let types = Filters {
+            types: 1 << 6,
+            ..Default::default()
+        };
+        assert_eq!(search(&inv, &facts, &prefs, &types, 2), [id(11)]);
     }
 
     #[test]
@@ -4173,103 +4000,6 @@ mod tests {
             assert_eq!(cache.result_children[&inv.root][0], inbox, "Marketplace stays above sender folders");
             assert!(expected.iter().all(|id| cache.folder_date(*id) > 0));
         }
-    }
-
-    fn smart(nodes: Vec<super::super::smart::Node>, any: bool) -> Filters {
-        use super::super::smart::{Group, SmartQuery};
-        Filters {
-            smart: Some(SmartQuery {
-                root: Group { any, not: false, nodes },
-            }),
-            ..Filters::default()
-        }
-    }
-
-    #[test]
-    fn advanced_search_matches_quick_search_for_a_single_and() {
-        use super::super::smart::{Field, Node, Rule, SmartQuery};
-        let (inv, facts) = fixture();
-        let prefs = InventoryPreferences::default();
-        for text in ["older", "a", "date", "zz"] {
-            let mut cache = ViewCache::default();
-            cache.search(
-                &inv,
-                inv.root,
-                text,
-                &prefs,
-                &Filters::default(),
-                0,
-                None,
-                &facts,
-                facts.agent,
-                1000,
-            );
-            let quick = cache.results.clone();
-            let filters = Filters {
-                smart: Some(SmartQuery::from_quick(text, SearchField::Name)),
-                ..Filters::default()
-            };
-            assert_eq!(search(&inv, &facts, &prefs, &filters, 0), quick, "{text}");
-        }
-        // The legacy type filter, as a rule.
-        let mut types = Rule::of(Field::Type);
-        types.bits = 1 << 6;
-        let legacy = Filters {
-            types: 1 << 6,
-            ..Filters::default()
-        };
-        assert_eq!(
-            search(&inv, &facts, &prefs, &smart(vec![Node::Rule(types)], false), 0),
-            search(&inv, &facts, &prefs, &legacy, 0)
-        );
-    }
-
-    #[test]
-    fn advanced_search_ors_across_fields_and_negates() {
-        use super::super::smart::{Field, Node, Op, Rule};
-        let (mut inv, facts) = fixture();
-        let mut gesture = item(13, id(2), "Wave", 200);
-        gesture.inv_type = 20;
-        gesture.asset_type = 21;
-        inv.add_items(vec![gesture]);
-        let prefs = InventoryPreferences::default();
-        let mut gestures = Rule::of(Field::Type);
-        gestures.bits = 1 << 20;
-        let either = smart(
-            vec![
-                Node::Rule(gestures.clone()),
-                Node::Rule(Rule::text(Field::Name, Op::StartsWith, "z ")),
-            ],
-            true,
-        );
-        let results = search(&inv, &facts, &prefs, &either, 0);
-        assert!(results.contains(&id(13)) && results.contains(&id(11)));
-        assert!(!results.contains(&id(10)) && !results.contains(&id(2)), "{results:?}");
-        gestures.not = true;
-        let not_gesture = search(&inv, &facts, &prefs, &smart(vec![Node::Rule(gestures)], false), 0);
-        assert!(!not_gesture.contains(&id(13)) && not_gesture.contains(&id(10)));
-        assert!(!not_gesture.contains(&id(2)), "folders do not match item-only rules");
-        let in_folder = smart(vec![Node::Rule(Rule::text(Field::Folder, Op::Is, "personal"))], false);
-        let results = search(&inv, &facts, &prefs, &in_folder, 0);
-        assert!(results.contains(&id(10)) && results.contains(&id(13)));
-    }
-
-    #[test]
-    fn advanced_search_refreshes_when_rules_or_creator_names_change() {
-        use super::super::smart::{Field, Node, Op, Rule};
-        let (inv, mut facts) = fixture();
-        let prefs = InventoryPreferences::default();
-        let mut cache = ViewCache::default();
-        let mut run = |filters: &Filters, facts: &Facts| {
-            cache.search(&inv, inv.root, "", &prefs, filters, 0, None, facts, facts.agent, 1000);
-            cache.results.clone()
-        };
-        let by_alice = smart(vec![Node::Rule(Rule::text(Field::Creator, Op::Contains, "alice"))], false);
-        assert!(run(&by_alice, &facts).is_empty());
-        facts.names.insert(id(99), "Alice Doe".into());
-        assert!(run(&by_alice, &facts).contains(&id(10)), "a name arriving refreshes the results");
-        let by_bob = smart(vec![Node::Rule(Rule::text(Field::Creator, Op::Contains, "bob"))], false);
-        assert!(run(&by_bob, &facts).is_empty(), "a changed rule refreshes the results");
     }
 
     /// The order, the folders' lists and dates, and a search, as a cache

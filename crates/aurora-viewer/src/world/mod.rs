@@ -220,7 +220,6 @@ pub mod objects;
 pub mod omnifilter;
 pub mod open_ims;
 pub mod outfit;
-pub mod outfit_backup;
 pub mod outfit_folders;
 pub mod outfit_paste;
 pub mod parcel_env;

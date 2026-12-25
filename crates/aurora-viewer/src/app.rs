@@ -5103,13 +5103,6 @@ impl App {
                         crate::settings::account_dir(&l.agent_id).join(crate::world::parcel_env::file_name(&grid)),
                     )
                 };
-                // the saved smart searches of the inventory; the demo keeps
-                // them in memory
-                if !self.demo {
-                    crate::ui::inventory::smart_store::load(
-                        crate::settings::account_dir(&l.agent_id).join(crate::ui::inventory::smart_store::FILE),
-                    );
-                }
                 // LLAgent::init: the FLY control is set before the first
                 // AgentUpdate when the last session of this account ended
                 // flying (the arrival lands it where flying is blocked)
@@ -17567,12 +17560,7 @@ impl App {
         }
         self.apply_nearby_media(std::mem::take(&mut a.nearby_media));
         self.poll_stream_list();
-        for command in self.appearance_ui.json.poll(&self.egui_ctx, &mut self.world) {
-            self.send(command);
-        }
-        if self.appearance_ui.json.has_confirmation() {
-            ui::widgets::open_floater(&self.egui_ctx, "appearance", &mut self.panels.appearance);
-        }
+        self.appearance_ui.export.poll(&mut self.world);
         match a.bar {
             BarAction::ImportStreamList => self.import_stream_list(),
             BarAction::ExportStreamList => self.export_stream_list(),
@@ -21879,7 +21867,6 @@ impl App {
                 let complexity = self.scene.avatar_complexity.get(&self.world.agent_id).copied().unwrap_or_default();
                 let mut open = self.panels.appearance;
                 self.appearance_ui.fill_previews = self.settings.appearance_fill_previews;
-                self.appearance_ui.showcase = !self.settings.classic_outfit_gallery;
                 self.appearance_ui.sort = self.settings.appearance_outfit_sort;
                 let appearance_actions = timed!(
                     "appearance::show",
@@ -25446,9 +25433,7 @@ impl ApplicationHandler for App {
             }
             if let Ok(view) = std::env::var("AURORA_DEMO_APPEARANCE") {
                 crate::world::appearance::seed_demo(&mut self.world.inventory, self.world.agent_id);
-                // showcase: the gallery's showcase with folders, pictures and favorites
-                let showcase = view == "showcase";
-                if view.starts_with("folders") || showcase {
+                if view.starts_with("folders") {
                     crate::world::outfit_folders::seed_demo(&mut self.world.inventory, self.world.agent_id);
                     if view.starts_with("folders-many") {
                         crate::world::outfit_folders::seed_demo_many(&mut self.world.inventory);
@@ -25472,10 +25457,6 @@ impl ApplicationHandler for App {
                 if matches!(view.as_str(), "gallery-fit" | "gallery-fill") {
                     ui::appearance::demo_previews(&self.egui_ctx, &mut self.world.inventory, &mut self.ui_images);
                     self.settings.appearance_fill_previews = view == "gallery-fill";
-                }
-                if showcase {
-                    ui::appearance::demo_previews(&self.egui_ctx, &mut self.world.inventory, &mut self.ui_images);
-                    ui::appearance::demo_showcase(&mut self.world.inventory, &mut self.appearance_ui);
                 }
                 ui::appearance::demo_size(&self.egui_ctx);
                 let many = crate::world::appearance::demo_outfit_count();
@@ -25510,10 +25491,6 @@ impl ApplicationHandler for App {
                 );
                 if view == "save" {
                     self.appearance_ui.begin_save_as(&self.world.inventory);
-                }
-                if matches!(view.as_str(), "json-import" | "json-partial") {
-                    self.appearance_ui.open(2, false);
-                    ui::appearance::json::demo(&self.world, &mut self.appearance_ui, view == "json-partial");
                 }
                 if matches!(view.as_str(), "multi-gallery" | "multi-outfits") {
                     self.appearance_ui.demo_multiselection();
@@ -25613,8 +25590,6 @@ impl ApplicationHandler for App {
                         | "filters"
                         | "preferences"
                         | "recent"
-                        | "recent-date"
-                        | "aurora-recent-date"
                         | "recent-date-cleared"
                         | "aurora-recent-date-cleared"
                         | "worn"
@@ -25693,9 +25668,6 @@ impl ApplicationHandler for App {
                         | "aurora-additional"
                         | "show-original"
                         | "aurora-show-original"
-                        | "smart"
-                        | "aurora-smart"
-                        | "aurora-smart-wide"
                         | "folder-colors"
                         | "aurora-folder-colors"
                         | "aurora-folder-colors-behind"
@@ -25952,45 +25924,6 @@ impl ApplicationHandler for App {
                         self.inventory_ui.filters_open = view == "recent-date-cleared";
                         self.panels.camera_controls = false;
                     }
-                    if matches!(view.as_str(), "recent-date" | "aurora-recent-date") {
-                        // The Recent tab under a Date rule of the advanced
-                        // search. The filter items are dated a day apart
-                        // (seed_view: an hour apart): since the last logout
-                        // (a day, on a first launch) lists two of them, the
-                        // rule "newer than 5 days" six.
-                        use ui::inventory::smart::{Field, Group, Node, Rule, SmartQuery};
-                        use ui::inventory::view::{Age, SearchField};
-                        let time = std::time::SystemTime::now()
-                            .duration_since(std::time::UNIX_EPOCH)
-                            .map_or(0, |d| d.as_secs() as i64);
-                        let parent = uuid::Uuid::from_u128(8000);
-                        for it in self
-                            .world
-                            .inventory
-                            .items
-                            .values_mut()
-                            .filter(|it| it.parent == parent && it.id.as_u128() >= 8100 && !matches!(it.asset_type, 24 | 25))
-                        {
-                            it.created_at = time - (it.id.as_u128() as i64 - 8100) * 86_400;
-                        }
-                        self.world.inventory.generation += 1;
-                        self.inventory_ui.tab = 2;
-                        self.inventory_ui.enter_advanced(SearchField::Name);
-                        if let Some(query) = self.inventory_ui.smart_query() {
-                            *query = SmartQuery {
-                                root: Group {
-                                    nodes: vec![Node::Rule(Rule {
-                                        age: Age::Newer,
-                                        hours: 5 * 24,
-                                        ..Rule::of(Field::Date)
-                                    })],
-                                    ..Group::default()
-                                },
-                            };
-                        }
-                        // the classic layout edits the rules in the Filters floater
-                        self.inventory_ui.filters_open = view == "recent-date";
-                    }
                     if view.ends_with("received-sort") || view.ends_with("received-sort-name") {
                         crate::world::inventory::demo::seed_received_sort(&mut self.world.inventory, self.world.agent_id);
                         self.inventory_ui.tab = 1;
@@ -26039,45 +25972,6 @@ impl ApplicationHandler for App {
                     }
                     if matches!(view.as_str(), "many-folders" | "aurora-many-folders") {
                         crate::world::inventory::demo::seed_many_folders(&mut self.world.inventory, 300);
-                    }
-                    if matches!(view.as_str(), "smart" | "aurora-smart" | "aurora-smart-wide") {
-                        // advanced search: objects or scripts (an Any
-                        // group) but not the no-copy object (a Not rule),
-                        // with saved searches in the sidebar
-                        use ui::inventory::smart::{Field, Group, Node, Op, Rule, SmartQuery};
-                        let kinds = Rule {
-                            bits: (1 << 6) | (1 << 10),
-                            ..Rule::of(Field::Type)
-                        };
-                        let no_copy = aurora_i18n::tr!("world-inventory-demo-no-copy-object").to_lowercase();
-                        let query = SmartQuery {
-                            root: Group {
-                                any: false,
-                                not: false,
-                                nodes: vec![
-                                    Node::Group(Group {
-                                        any: true,
-                                        not: false,
-                                        nodes: vec![Node::Rule(kinds), Node::Rule(Rule::text(Field::Name, Op::EndsInNumber, ""))],
-                                    }),
-                                    Node::Rule(Rule {
-                                        not: true,
-                                        ..Rule::text(Field::Name, Op::Contains, &no_copy)
-                                    }),
-                                ],
-                            },
-                        };
-                        let worn = SmartQuery {
-                            root: Group {
-                                nodes: vec![Node::Rule(Rule::of(Field::Worn))],
-                                ..Group::default()
-                            },
-                        };
-                        let id = ui::inventory::smart_store::add(aurora_i18n::tr!("inventory-smart-untitled"), query.clone());
-                        ui::inventory::smart_store::add(aurora_i18n::tr!("inventory-smart-worn"), worn);
-                        self.inventory_ui.open_smart(Some(id), query);
-                        // the classic layout edits the rules in the Filters floater
-                        self.inventory_ui.filters_open = view == "smart";
                     }
                     if view.starts_with("search-selection") {
                         self.inventory_ui.search = aurora_i18n::tr!("world-inventory-demo-item", n = "1490");

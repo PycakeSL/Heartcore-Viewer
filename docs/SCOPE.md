@@ -49,6 +49,9 @@ drops its changes to them.
 | Focus, Move and Create entries of the Build menu | they are modes of the build window |
 | The "Just for fun" page | the hidden cat, jelly name tags, click counter, contactless payment card |
 | Automatic outfit pictures | the portrait taken by itself, the batch and the paid HD picture; a picture can still be given to an outfit |
+| Outfit showcase | the large second gallery; the gallery of tiles and the list stay |
+| Outfit files | an outfit's list exported to or imported from JSON; saved outfits, and the appearance XML export, stay |
+| Rule-builder inventory search | the chips, the saved searches and "Find similar"; the search field and the Filters window stay |
 | Photo viewfinder | the photo window stays, with its Light section, full-frame view and 360° format; the camera presets are Firestorm's again |
 | Photo filters, world filters and LUTs | |
 | Photo reel | the photos are in their folder, and the window lists the latest |

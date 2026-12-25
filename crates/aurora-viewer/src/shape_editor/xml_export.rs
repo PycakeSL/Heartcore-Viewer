@@ -169,7 +169,7 @@ impl Export {
             return Ok(());
         }
         let text = document(name, kind, weights, lad);
-        let file_name = format!("{}.xml", crate::world::outfit_backup::file_stem(name, "appearance"));
+        let file_name = format!("{}.xml", file_stem(name, "appearance"));
         let (sender, receiver) = std::sync::mpsc::channel();
         let ctx = ctx.clone();
         let spawned = std::thread::Builder::new()
@@ -227,6 +227,34 @@ impl Export {
             Outcome::Saved(file) => Some((aurora_i18n::tr!("appearance-xml-exported", file = file), true)),
         }
     }
+}
+
+/// The strictest common rules: `name` made safe as a file name on every system (`fallback` when nothing
+/// is left), without its extension.
+fn file_stem(name: &str, fallback: &str) -> String {
+    let mut stem: String = name
+        .chars()
+        .map(|ch| if ch.is_control() || "<>:\"/\\|?*".contains(ch) { '_' } else { ch })
+        .collect();
+    stem = stem.trim().trim_end_matches(['.', ' ']).to_owned();
+    // Bound UTF-8 bytes and UTF-16 units, leaving room for the extension.
+    while stem.len() > 180 || stem.encode_utf16().count() > 180 {
+        stem.pop();
+    }
+    let device = stem.split('.').next().unwrap_or_default().to_ascii_uppercase();
+    if matches!(device.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CLOCK$")
+        || ["COM", "LPT"].iter().any(|prefix| {
+            device
+                .strip_prefix(prefix)
+                .is_some_and(|n| matches!(n, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"))
+        })
+    {
+        stem.insert(0, '_');
+    }
+    if stem.is_empty() {
+        stem = fallback.into();
+    }
+    stem
 }
 
 #[cfg(test)]
@@ -291,6 +319,22 @@ mod tests {
         assert!(!text.contains("<texture"));
         assert!(!text.contains("mesh_id"));
         assert!(text.contains("id=\"166\""), "a hair parameter");
+    }
+
+    #[test]
+    fn file_names_are_portable_without_losing_unicode() {
+        for (input, expected) in [
+            ("Evening dress", "Evening dress"),
+            ("CON", "_CON"),
+            ("LPT1.txt", "_LPT1.txt"),
+            ("COM¹", "_COM¹"),
+            ("...", "appearance"),
+            (" ../a:b?* ", ".._a_b__"),
+            ("夜の服", "夜の服"),
+        ] {
+            assert_eq!(file_stem(input, "appearance"), expected);
+        }
+        assert!(file_stem(&"服".repeat(300), "appearance").len() <= 180);
     }
 
     #[test]

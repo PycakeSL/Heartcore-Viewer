@@ -95,13 +95,6 @@ pub enum Action {
     },
     Save(Option<String>),
     SaveIn(String, Uuid),
-    ExportJson(Uuid),
-    PickJson,
-    ImportJson {
-        backup: Box<super::outfit_backup::Backup>,
-        name: String,
-        partial: bool,
-    },
     Remove(Uuid),
     RemoveItems(Vec<Uuid>),
     Add(Uuid),
@@ -303,7 +296,7 @@ pub fn wear_entry(inv: &Inventory, entry: Uuid, original: Uuid) -> Uuid {
 /// out of the outfit's "changed" check (FIRE-3018, LLAppearanceMgr::
 /// updateIsDirty), indra/newview/llappearancemgr.cpp. Saved into an outfit,
 /// another viewer would wear it with that outfit, next to its own bridge
-/// (#4865); an outfit backup leaves it out too (`outfit_backup.rs`).
+/// (#4865).
 pub(crate) fn is_bridge(inv: &Inventory, target: Uuid) -> bool {
     inv.items
         .get(&target)
@@ -781,64 +774,6 @@ pub fn plan(inv: &Inventory, action: Action, worn: &HashMap<Uuid, u8>) -> Result
     let original_current = current.clone();
     let mut sync = true;
     match action {
-        Action::ImportJson { backup, name, partial } => {
-            if !super::outfit_backup::valid_name(&name) {
-                return Err(aurora_i18n::tr!("world-appearance-choose-a-name-of-1-to-63-characters").into());
-            }
-            let resolved = backup.resolve(inv, inv.owner);
-            if !partial && !resolved.missing.is_empty() {
-                return Err(aurora_i18n::tr!("outfit-json-missing-changed").into());
-            }
-            // Wearing zero links would take off every clothing item and
-            // attachment, so an empty backup is refused like an unavailable one.
-            if resolved.links.is_empty() {
-                return Err(if resolved.missing.is_empty() {
-                    aurora_i18n::tr!("outfit-json-empty")
-                } else {
-                    aurora_i18n::tr!("outfit-json-none-found")
-                }
-                .into());
-            }
-            let mut links = resolved.links;
-            // As updateCOF does, keep the current required body part whenever
-            // the selected (possibly partial) outfit does not supply its type.
-            for old in current.iter().filter(|link| !link.folder) {
-                if let Some(item) = inv.items.get(&old.target)
-                    && item.asset_type == 13
-                    && !links.iter().any(|link| {
-                        inv.items
-                            .get(&link.target)
-                            .is_some_and(|it| it.asset_type == 13 && it.flags & 0xff == item.flags & 0xff)
-                    })
-                {
-                    links.push(old.clone());
-                }
-            }
-            let parent =
-                system_folder(inv, FT_MY_OUTFITS).ok_or(aurora_i18n::tr!("world-appearance-the-my-outfits-folder-is-unavailable"))?;
-            let id = Uuid::new_v4();
-            let name = name.trim().to_owned();
-            change.folder = id;
-            change.create = Some(InvFolder {
-                id,
-                parent,
-                name: name.clone(),
-                type_default: FT_OUTFIT,
-                version: 1,
-                ..Default::default()
-            });
-            // (`resolve` leaves out a bridge a backup made before #4865 holds)
-            change.links = links.clone();
-            keep_bridge(inv, &original_current, worn, &mut links);
-            links.push(OutfitLink {
-                target: id,
-                name,
-                desc: String::new(),
-                folder: true,
-                inv_type: 8,
-            });
-            change.cof = Some((cof, links));
-        }
         Action::Save(_) | Action::SaveIn(..) | Action::SaveTo(_) => {
             let my = system_folder(inv, FT_MY_OUTFITS);
             let (name, destination, parent) = match action {
@@ -1176,13 +1111,11 @@ pub fn plan(inv: &Inventory, action: Action, worn: &HashMap<Uuid, u8>) -> Result
         | Action::OutfitSnapshot(_)
         | Action::Category(..)
         | Action::Folders(_)
-        | Action::DeleteFromOutfit { .. }
-        | Action::ExportJson(_)
-        | Action::PickJson => {
+        | Action::DeleteFromOutfit { .. } => {
             return Err(aurora_i18n::tr!("world-appearance-this-action-does-not-change-the-current-outfit").into());
         }
     }
-    // Every new-outfit entry point (including imports) must satisfy the
+    // Every new-outfit entry point must satisfy the
     // destination-name policy before any inventory requests are prepared.
     if let Some(created) = &change.create {
         crate::text_validation::require(crate::text_validation::Policy::Ascii, &created.name)?;
@@ -1622,14 +1555,6 @@ pub fn attachments_for_action(inv: &Inventory, agent: Uuid, action: &Action) -> 
             })
             .collect(),
         Action::Force { wear, .. } => wear.clone(),
-        Action::ImportJson { backup, .. } => {
-            let available: HashSet<_> = backup.resolve(inv, agent).links.into_iter().map(|link| link.target).collect();
-            backup
-                .points()
-                .into_iter()
-                .filter(|request| available.contains(&request.item))
-                .collect()
-        }
         Action::Add(item) => vec![WearRequest {
             item: *item,
             replace: false,
@@ -3132,7 +3057,7 @@ mod tests {
         let bridge = Uuid::from_u128(0xB41D);
         seed_bridge(&mut inv, Uuid::from_u128(1), bridge);
         let outfit = Uuid::from_u128(703);
-        let actions = |inv: &Inventory| {
+        let actions = || {
             vec![
                 Action::Wear(outfit, false),
                 Action::WearOutfits {
@@ -3144,11 +3069,6 @@ mod tests {
                     mode: WearMode::ReplaceOutfit,
                 },
                 Action::Revert,
-                Action::ImportJson {
-                    backup: Box::new(super::super::outfit_backup::Backup::capture(inv, outfit, &HashMap::new()).expect("backup")),
-                    name: "Imported".into(),
-                    partial: false,
-                },
             ]
         };
         let cof_of = |change: &OutfitMutation| match &change.cof {
@@ -3157,7 +3077,7 @@ mod tests {
         };
         // linked in the COF
         link_bridge(&mut inv, bridge, 0xB41E, cof_id);
-        for action in actions(&inv) {
+        for action in actions() {
             let name = format!("{action:?}");
             let (change, _) = plan(&inv, action, &HashMap::new()).expect("wear");
             assert_eq!(cof_of(&change).iter().filter(|l| l.target == bridge).count(), 1, "{name}");
@@ -3173,7 +3093,7 @@ mod tests {
             .items
             .retain(|i| *i != Uuid::from_u128(0xB41E));
         let worn = HashMap::from([(bridge, 31u8)]);
-        for action in actions(&inv) {
+        for action in actions() {
             let name = format!("{action:?}");
             let (change, _) = plan(&inv, action, &worn).expect("wear");
             assert!(cof_of(&change).iter().any(|l| l.target == bridge), "{name}");
