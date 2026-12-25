@@ -560,8 +560,8 @@ impl ProbeManager {
     /// `now`: the world's instant, held while the photo mode freezes the
     /// world. `fade_now`: the probes' fades' own clock, which goes on in a
     /// frozen world (a new sky's probes fade back in there, the camera flies
-    /// on among them) and holds only between a photo's parts and a 360°
-    /// snapshot's faces, which must match.
+    /// on among them) and holds only between a photo's parts,
+    /// which must match.
     pub fn update(&mut self, scene: &Scene, world: &World, eye: Vec3, sky_ambiance: f32, now: Instant, fade_now: Instant) -> ProbeFrame {
         let step = |last: Option<Instant>, at: Instant| last.map(|t| at.duration_since(t).as_secs_f32()).unwrap_or(0.0).min(0.25);
         let dt = step(self.last_frame, now);

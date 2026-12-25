@@ -14,7 +14,7 @@
 // See NOTICE.md.
 
 //! What the regions send of themselves: the camera's view by default,
-//! everything around while the 360° photo or Area Search is open, and, of
+//! everything around while Area Search is open, and, of
 //! their region alone, while avatars left without what they wear are
 //! completed (app/worn_complete.rs).
 //! Port of LLAgent::changeInterestListMode (indra/newview/llagent.cpp) and of
@@ -50,9 +50,9 @@ pub(super) struct InterestList {
     completing: Option<Instant>,
 }
 
-/// The mode the open windows ask for.
-fn wanted(in_world: bool, pano: bool, area_search: bool) -> InterestListMode {
-    if in_world && (pano || area_search) {
+/// The mode Area Search asks for.
+fn wanted(in_world: bool, area_search: bool) -> InterestListMode {
+    if in_world && area_search {
         InterestListMode::Capture360
     } else {
         InterestListMode::Default
@@ -95,7 +95,7 @@ impl InterestList {
 }
 
 impl App {
-    /// Every frame: the mode the open windows ask for, told to the regions
+    /// Every frame: the mode Area Search asks for, told to the regions
     /// when it changes.
     pub(super) fn interest_list_frame(&mut self) {
         let in_world = self.in_world();
@@ -109,13 +109,12 @@ impl App {
             self.interest_list.regions.clone_from(&regions);
             self.send(NetCommand::SetInterestListRegions(regions));
         }
-        let mode = wanted(in_world, self.pano_open(), searching);
+        let mode = wanted(in_world, searching);
         if mode != self.interest_list.mode {
             self.interest_list.mode = mode;
             log::info!(
-                "interest list mode {} asked of the regions (360° photo {}, area search {searching})",
-                mode.as_str(),
-                self.pano_open()
+                "interest list mode {} asked of the regions (area search {searching})",
+                mode.as_str()
             );
             self.send(NetCommand::SetInterestListMode(mode));
         }
@@ -127,13 +126,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn closing_one_window_leaves_the_mode_to_the_other() {
+    fn area_search_asks_for_everything_around() {
         use InterestListMode::{Capture360, Default};
-        assert_eq!(wanted(true, false, false), Default);
-        assert_eq!(wanted(true, true, false), Capture360);
-        assert_eq!(wanted(true, false, true), Capture360);
-        assert_eq!(wanted(true, true, true), Capture360);
-        assert_eq!(wanted(false, true, true), Default, "nothing is asked of a region we left");
+        assert_eq!(wanted(true, false), Default);
+        assert_eq!(wanted(true, true), Capture360);
+        assert_eq!(wanted(false, true), Default, "nothing is asked of a region we left");
     }
 
     #[test]
@@ -146,7 +143,7 @@ mod tests {
     }
 
     #[test]
-    fn the_rush_ends_by_itself_and_the_photo_starts_none() {
+    fn the_rush_ends_by_itself() {
         let t = Instant::now();
         let list = InterestList {
             mode: InterestListMode::Capture360,
@@ -158,11 +155,6 @@ mod tests {
         let ms = Duration::from_millis;
         assert_eq!(list.event_budget(ms(8), ms(0), false, t), RUSH_BUDGET);
         assert_eq!(list.event_budget(ms(8), ms(0), true, t), ms(8), "behind a loading screen");
-        let photo = InterestList {
-            mode: InterestListMode::Capture360,
-            ..Default::default()
-        };
-        assert!(!photo.rush(t));
         let completing = InterestList {
             completing: Some(t),
             ..Default::default()

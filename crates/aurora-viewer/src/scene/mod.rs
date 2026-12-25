@@ -565,9 +565,7 @@ pub struct ObjGpu {
     pub built_faces: usize,
     pub is_avatar: bool,
     pub parcel_hidden: bool,
-    /// Left out by a hidden rendering type (`render_types`) or, for an
-    /// avatar and what it wears, by the 360° photo's "Hide all avatars"
-    /// (`snapshot::hidden`): kept, only flagged for the GPU
+    /// Left out by a hidden rendering type (`render_types`): kept, only flagged for the GPU
     /// lists (`object_flags::HIDDEN`) and left out of the CPU ones and of
     /// the picking, so that it comes back at once.
     pub hidden: bool,
@@ -1084,7 +1082,6 @@ pub struct Scene {
     /// Avatars over RenderAvatarMaxComplexity: grey silhouettes, no attachments.
     pub too_complex: std::collections::HashSet<usize>,
     parcel_visibility_version: u64,
-    hidden_avatars_applied: bool,
     /// The frame's water clock (FrameParams::time), for the camera's
     /// waterline the blended faces are split at (`build_lists`).
     pub water_clock: f32,
@@ -2234,7 +2231,6 @@ impl Scene {
             avatar_complexity: HashMap::new(),
             too_complex: Default::default(),
             parcel_visibility_version: 0,
-            hidden_avatars_applied: false,
             water_clock: 0.0,
             hidden_types: Default::default(),
             planet_radius: None,
@@ -3730,9 +3726,8 @@ impl Scene {
         ))
     }
 
-    /// What the hidden rendering types (`render_types`) and the 360° photo's
-    /// "Hide all avatars" (`snapshot::hidden`) leave out is flagged, every
-    /// object again when one of them changes, else those synced this frame
+    /// What the hidden rendering types (`render_types`) leave out is flagged,
+    /// every object again when one of them changes, else those synced this frame
     /// (an object arriving, one attached or linked).
     fn sync_left_out(&mut self, renderer: &mut Renderer, world: &World, synced: &[usize]) {
         let types = self.hidden_types;
@@ -3741,10 +3736,9 @@ impl Scene {
         let left_out = |idx: usize, hud: bool| {
             // the AO and import previews' skeletons (world/ao_preview.rs):
             // posed for their stages, drawn nowhere
-            (!hud && types.hides_object(world, idx)) || (preview && world.on_ao_preview(idx)) || crate::snapshot::hidden::object(world, idx)
+            (!hud && types.hides_object(world, idx)) || (preview && world.on_ao_preview(idx))
         };
-        if self.hidden_avatars_applied != world.hide_avatars || self.hidden_types_applied != types {
-            self.hidden_avatars_applied = world.hide_avatars;
+        if self.hidden_types_applied != types {
             self.hidden_types_applied = types;
             for (idx, g) in self.gpu.iter_mut().enumerate() {
                 let out = left_out(idx, g.hud);
@@ -3753,7 +3747,7 @@ impl Scene {
                     renderer.cull.objects.set(idx, g.cull_object(idx, self.anchors.of(idx)));
                 }
             }
-        } else if world.hide_avatars || types.any_object() || preview {
+        } else if types.any_object() || preview {
             for &idx in synced {
                 if let Some(g) = self.gpu.get_mut(idx) {
                     g.hidden = left_out(idx, g.hud);

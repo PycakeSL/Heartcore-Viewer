@@ -89,7 +89,6 @@ pub(super) fn category(command: &str) -> Category {
         | "snapshot"
         | "snapshot_to_disk"
         | "phototools"
-        | "360capture"
         | "build_edit"
         | "build_land"
         | "edit_particles"
@@ -171,7 +170,6 @@ pub(super) fn alias(command: &str) -> Option<&'static str> {
         "menu:ui-bars-communicate/group_titles" => "group_titles",
         "menu:ui-bars-communicate/voice" => "voice",
         "menu:common-world/snapshot_to_disk" => "snapshot_to_disk",
-        "menu:common-world/360capture" => "360capture",
         "menu:common-advanced/quickprefs" => "quickprefs",
         "menu:common-advanced/gaming_mode" => "gaming_mode",
         "menu:common-contents/webbrowser" => "webbrowser",

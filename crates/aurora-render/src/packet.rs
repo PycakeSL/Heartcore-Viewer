@@ -140,9 +140,6 @@ pub(crate) struct FramePacket {
     /// drawn for if they still wait.
     pub drawn_forgotten: Vec<u64>,
     pub capture: Option<Capture>,
-    /// The panorama to project from the cube of the six faces, before the
-    /// frame is drawn (equirect.rs); answered by a later result.
-    pub equirect: Option<Box<crate::EquirectJob>>,
     /// The window's present gate, sent once (present_gate.rs).
     pub present_gate: Option<Box<dyn crate::present_gate::PresentGate>>,
     /// Start the motion history again (`Renderer::cut_motion_history`).
@@ -173,9 +170,6 @@ pub(crate) struct FrameResult {
     /// The frame was a photo (`Capture::Snapshot`): `captured` is its image,
     /// None when it could not be drawn.
     pub snapshot: bool,
-    /// The oldest panorama asked whose readback is over (width, height,
-    /// RGBA8); Some(None) when it could not be made.
-    pub equirect: Option<crate::equirect::Answer>,
     /// The sea grid's shore maps made since the last result
     /// (`DrawLists::water_shore`).
     pub shore_maps: Vec<crate::water_shore::ShoreMap>,

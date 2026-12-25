@@ -128,7 +128,7 @@ pub const REQUESTED_CAPS: &[&str] = &[
     // rebake (LLAppearanceMgr::syncCofVersionAndRefresh, Firestorm's
     // buildCapabilityNames)
     "IncrementCOFVersion",
-    // the 360° snapshot's "send everything" mode
+    // Area Search's "send everything" mode
     // (LLViewerRegion::setInterestListMode)
     "InterestList",
     "InventoryAPIv3",

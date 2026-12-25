@@ -5807,7 +5807,7 @@ pub(crate) const STILL_ROUNDS: u32 = 32;
 pub(crate) enum Round {
     /// The view's frame: one run, on last frame's history.
     Live,
-    /// A photo's (a tile's, a 360° face's): the first has no history,
+    /// A photo's (a tile's): the first has no history,
     /// whatever the passes kept, and each of the others has the one before
     /// it, of the same view (0 to [`STILL_ROUNDS`] - 1).
     Still(u32),

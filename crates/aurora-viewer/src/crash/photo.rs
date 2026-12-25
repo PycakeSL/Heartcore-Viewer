@@ -63,8 +63,6 @@ words! {
         Profile = "profile",
         Postcard = "postcard",
         Outfit = "outfit",
-        /// The six faces of a 360° snapshot, then its panorama.
-        Pano = "360",
         /// The photo window's preview.
         Preview = "preview",
     }
@@ -83,7 +81,6 @@ impl Kind {
             Kind::Profile => "photo to the profile",
             Kind::Postcard => "photo by e-mail",
             Kind::Outfit => "outfit picture",
-            Kind::Pano => "360 snapshot",
             Kind::Preview => "the photo window's preview",
         }
     }
@@ -98,8 +95,7 @@ words! {
         Memory = "memory",
         Late = "late",
         NoPicture = "no-picture",
-        /// Given up by the user or the window (a 360° snapshot), or another
-        /// photo took its place (a preview).
+        /// Another photo took its place (a preview).
         Abandoned = "abandoned",
         /// Waits for the 3D drawing, paused: nothing of it is on the card.
         Waiting = "waiting",
@@ -111,10 +107,8 @@ words! {
 pub enum Step {
     /// The whole photo drawn small first, for the depth its parts share.
     Depth,
-    /// Part (or face) `n` of the photo's, from 1.
+    /// Part `n` of the photo's, from 1.
     Part(u32),
-    /// The panorama of a 360° snapshot, made from its faces.
-    Panorama,
 }
 
 /// A photo, with what it was planned on.
@@ -124,7 +118,7 @@ pub struct Photo {
     /// it from another begun in the same second.
     pub id: u32,
     pub kind: Kind,
-    /// The picture's size (a 360° snapshot's panorama).
+    /// The picture's size.
     pub size: (u32, u32),
     /// Drawn at this many times that size.
     pub supersample: u32,
@@ -327,7 +321,6 @@ impl Noted {
         let step = match p.step {
             Step::Depth => "depth".to_owned(),
             Step::Part(n) => n.to_string(),
-            Step::Panorama => "panorama".to_owned(),
         };
         let mut out = format!(
             "kind={} id={} size={} supersample={} scale={} parts={} step={step} again={} pass={} quality={} began={} step_began={}",
@@ -380,7 +373,6 @@ impl Noted {
                 parts: number(text("parts"))??,
                 step: match text("step")? {
                     "depth" => Step::Depth,
-                    "panorama" => Step::Panorama,
                     n => Step::Part(n.parse().ok()?),
                 },
                 again: number(text("again"))??,
@@ -421,7 +413,7 @@ impl Noted {
     /// What the photo was and where it stood at `at`, `when` in words.
     fn what(&self, at: Option<u64>, when: &str) -> String {
         let p = &self.photo;
-        let one = if p.kind == Kind::Pano { "face" } else { "part" };
+        let one = "part";
         let mut out = format!("{}, {} x {}", p.kind.text(), p.size.0, p.size.1);
         if p.supersample > 1 {
             out.push_str(&format!(" (drawn at {} times that size)", p.supersample));
@@ -435,7 +427,6 @@ impl Noted {
         let step = match p.step {
             Step::Depth => format!("the whole photo's depth, before its {} {one}(s)", p.parts),
             Step::Part(n) => format!("{one} {n} of {}", p.parts),
-            Step::Panorama => format!("the panorama, after its {} {one}s", p.parts),
         };
         let ago = |since: u64| at.map_or(String::new(), |at| format!(" {} s", at.saturating_sub(since)));
         out.push_str(&match self.ended {
@@ -609,7 +600,7 @@ mod tests {
     #[test]
     fn a_photo_under_way_is_read_back_from_its_file_as_it_was_noted() {
         for &kind in Kind::ALL {
-            for step in [Step::Depth, Step::Part(3), Step::Panorama] {
+            for step in [Step::Depth, Step::Part(3)] {
                 for ended in std::iter::once(None).chain(End::ALL.iter().map(|&end| Some((1010, end)))) {
                     let noted = Noted {
                         photo: Photo {
@@ -803,12 +794,12 @@ mod tests {
     fn a_photo_ended_long_before_the_end_is_not_told() {
         let dir = scratch();
         let mut notes = Notes::default();
-        notes.step(photo(Kind::Pano), true, 1000);
+        notes.step(photo(Kind::Disk), true, 1000);
         notes.end(false, End::Drawn, 1009);
         write(&dir, PHOTO, &notes.text());
         let told = rows(&dir, false, Some(1020));
         assert!(
-            told[0].1.ends_with("drawn in 6 face(s) and 9 s, ended 11 s before the end"),
+            told[0].1.ends_with("drawn in 6 part(s) and 9 s, ended 11 s before the end"),
             "{told:?}"
         );
         assert!(rows(&dir, false, Some(1009 + JUST_ENDED_S + 1)).is_empty());

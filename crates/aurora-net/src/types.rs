@@ -1605,7 +1605,7 @@ pub struct AttachRequest {
 
 /// What the simulator sends of its region (LLViewerRegion::setInterestListMode,
 /// indra/newview/llviewerregion.cpp, originally LGPL 2.1): the camera's
-/// view by default, everything while the 360° photo or Area Search is open,
+/// view by default, everything while Area Search is open,
 /// or while avatars left without what they wear are completed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum InterestListMode {
@@ -1881,7 +1881,7 @@ pub enum NetCommand {
     /// The interest list mode (LLAgent::changeInterestListMode): posted to
     /// the InterestList capability of every region that has it, and again
     /// to the agent's region when its capabilities arrive while the mode is
-    /// not the default (the 360° photo, Area Search).
+    /// not the default (Area Search).
     SetInterestListMode(InterestListMode),
     /// The regions in the 360 mode whatever `SetInterestListMode` says, the
     /// previous ones put back: those with avatars left without what they

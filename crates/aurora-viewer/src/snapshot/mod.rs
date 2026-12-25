@@ -25,9 +25,7 @@
 //! for the profile feed posted by `profile`; the window is `ui::snapshot`,
 //! the frames `app::snapshot`.
 
-pub mod capture_360;
 pub mod gallery;
-pub mod hidden;
 pub mod inventory;
 pub mod light;
 pub mod profile;
@@ -268,8 +266,6 @@ pub struct Settings {
     /// "Photo quality" turned off at the next start when the viewer crashed
     /// or was stopped while it was on (`crash::take_photo_quality_crash`).
     pub quality_off_after_crash: bool,
-    /// The 360° snapshot window's (`capture_360`).
-    pub capture_360: capture_360::Settings,
 }
 
 impl Default for Settings {
@@ -299,7 +295,6 @@ impl Default for Settings {
             quality: false,
             quality_warned: false,
             quality_off_after_crash: true,
-            capture_360: Default::default(),
         }
     }
 }

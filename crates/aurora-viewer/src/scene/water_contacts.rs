@@ -497,7 +497,7 @@ pub(super) fn visibility(scene: &super::Scene, world: &crate::world::World, cand
         }
         let owner = g.skeleton_owner.filter(|owner| visible.contains_key(owner))?;
         let object = world.objects.get(idx)?;
-        if world.derender.contains(&object.full_id) || !world.parcel_object_visible(idx) || crate::snapshot::hidden::object(world, idx) {
+        if world.derender.contains(&object.full_id) || !world.parcel_object_visible(idx) {
             return None;
         }
         let Some(GeomKey::Mesh { id, .. }) = g.geom else { return None };

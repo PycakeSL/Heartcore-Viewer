@@ -444,8 +444,6 @@ pub(crate) struct Cache {
     pipeline: Option<Pipelines>,
     targets: HashMap<egui::Id, Target>,
     shown: HashSet<egui::Id>,
-    /// The panorama viewers (panorama.rs), drawn the same way.
-    pano: crate::panorama::Cache,
     meshes: crate::preview_mesh::Cache,
 }
 
@@ -1601,23 +1599,10 @@ impl Cache {
     ) {
         self.meshes.render(device, encoder, egui, primitives, scale);
         let mut seen = HashSet::new();
-        let mut pano_seen = HashSet::new();
         for primitive in primitives {
             let egui::epaint::Primitive::Callback(callback) = &primitive.primitive else {
                 continue;
             };
-            if let Some(pano) = callback.callback.downcast_ref::<crate::panorama::PanoRegion>() {
-                let rect = callback.rect;
-                if !primitive.clip_rect.intersects(rect) {
-                    primitive.primitive = egui::epaint::Primitive::Mesh(egui::Mesh::default());
-                    primitive.clip_rect = egui::Rect::NOTHING;
-                    continue;
-                }
-                let mesh = self.pano.render(device, queue, encoder, egui, pano, rect, scale);
-                pano_seen.insert(pano.id());
-                primitive.primitive = egui::epaint::Primitive::Mesh(mesh);
-                continue;
-            }
             let Some(region) = callback.callback.downcast_ref::<Region>() else {
                 continue;
             };
@@ -1683,7 +1668,6 @@ impl Cache {
             primitive.primitive = egui::epaint::Primitive::Mesh(mesh);
         }
         self.shown = seen;
-        self.pano.show(pano_seen);
         self.prune(egui);
     }
 
@@ -1697,7 +1681,6 @@ impl Cache {
                 false
             }
         });
-        self.pano.retain(egui);
         // Image UUIDs are immutable; all min/max views share their GPU maps.
         // Weak owners bound the cache to the images still held by previews.
         if let Some(pipeline) = &mut self.pipeline {

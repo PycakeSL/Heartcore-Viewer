@@ -976,7 +976,7 @@ fn photographer_controls_render_and_personal_lighting_uses_the_native_handler() 
     }
     // its left bar's capture tools and its top bar's photography block
     // (the human's saved layout, 2026-11-26)
-    for command in ["snapshot", "360capture", "immersive", "phototools", "quickprefs", "myenvironments"] {
+    for command in ["snapshot", "immersive", "phototools", "quickprefs", "myenvironments"] {
         let rect = bench
             .ctx
             .read_response(bars::tool_button_id(command))

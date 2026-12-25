@@ -339,8 +339,7 @@ fn resource_previews_coexist_keep_their_cameras_and_close_independently() {
     assert_eq!(resources.windows.len(), 3);
 }
 
-/// The 360° view of a texture opens a window on the image, never a way out:
-/// Copy UUID and Save As keep the gates of the flat preview, for the owner's
+/// Copy UUID and Save As follow the gates of the preview, for the owner's
 /// item, a group-owned one, someone else's, a Library item, and each missing
 /// right (LLPreviewTexture::postBuild, canSaveAs).
 #[test]
@@ -381,23 +380,6 @@ fn the_gates_need_full_permissions() {
         let gates = texture_view::gates(rules::held(&inv, &it), shown);
         assert_eq!((gates.copy_uuid, gates.save_as), (allowed, allowed), "{name}");
     }
-}
-
-/// An Aurora 360° upload opens as a panorama; any other 2:1 texture offers
-/// the switch, off; the user's choice wins; nothing else is eligible.
-#[test]
-fn only_wide_two_to_one_textures_offer_the_panorama_and_the_marker_turns_it_on() {
-    use super::windows::panorama_state;
-    assert_eq!(panorama_state(Some((2048, 1024)), "360 Snapshot : Aurora", None), (true, true));
-    assert_eq!(panorama_state(Some((2048, 1024)), "Wide sky", None), (true, false));
-    assert_eq!(panorama_state(Some((2048, 1024)), "Wide sky", Some(true)), (true, true));
-    assert_eq!(
-        panorama_state(Some((2048, 1024)), "360 Snapshot : Aurora", Some(false)),
-        (true, false)
-    );
-    assert_eq!(panorama_state(Some((1024, 1024)), "360 Snapshot : Aurora", None), (false, false));
-    assert_eq!(panorama_state(Some((128, 64)), "360 Snapshot : x", Some(true)), (false, false));
-    assert_eq!(panorama_state(None, "360 Snapshot : x", None), (false, false), "size not known yet");
 }
 
 /// "Save as" of a batch (`begin_exports`) refuses what the preview's Save As

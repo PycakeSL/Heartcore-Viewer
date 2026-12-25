@@ -348,7 +348,6 @@ toolbar-command-region-tracker = リージョントラッカー
 toolbar-command-group-titles = グループのタイトル
 toolbar-command-wearable-favorites = お気に入りの着用物やＨＵＤ
 toolbar-command-beacons = ビーコン
-toolbar-command-360-snapshot = ３６０度スナップショット
 toolbar-command-omnifilter = 包括フィルタ
 omnifilter-title = 包括フィルタのルールエディタ
 omnifilter-rule-sets = ルールセット
@@ -12194,20 +12193,6 @@ toolbar-command-build-land = 土地を編集
 toolbar-command-build-tool-edit = ビルド - 編集
 toolbar-command-build-tool-land = ビルド - 土地
 
-# ３６０度スナップショットのウィンドウ（LLFloater360Capture, floater_360capture.xml）
-capture-360-quality-preview = プレビュー（高速）
-capture-360-quality-medium = 通常
-capture-360-quality-high = 高
-capture-360-quality-maximum = 最高品位
-capture-360-hide-avatars = アバターをすべて隠す
-capture-360-capturing = ６面中{ $face }面目を描画中…
-capture-360-projecting = ３６０度画像を作成中…
-capture-360-saving = ３６０度画像を保存中…
-capture-360-saved = { $name }を保存しました
-capture-360-failed = ３６０度画像を作成できませんでした。
-capture-360-save-failed = ３６０度画像を保存できませんでした：{ $error }
-capture-360-save-dialog = ３６０度画像を保存
-
 wearable-favorites-all = 全てのお気に入り
 wearable-favorites-empty = 装着可能な着用物やＨＵＤをドラッグしてリストに追加します。
 wearable-favorites-no-match = アイテムが見つかりませんでした。
@@ -12391,22 +12376,6 @@ ui-options-lod-worn-original-hint = 「離れて見える高密度メッシュ�
 ui-options-lod-worn-distance = アバターを近くとみなす距離
 ui-options-lod-worn-distance-hint = アバターが身に着けているメッシュを元のまま描画する距離の上限です（初期値は２．５ｍ）。ズームは近づいたものとして扱います。
 
-# Panorama viewer (ui/panorama.rs)
-panorama-reset = 表示をリセット
-panorama-enlarge = 拡大
-panorama-leave-full = 拡大表示を終了
-panorama-help = ドラッグで見回し、ホイールでズーム、ダブルクリックでリセット。クリックしてから、矢印キーで見回し、+ / - でズームします。
-
-# Texture preview: look into a 2:1 texture as a panorama
-resource-preview-360 = ３６０°
-
-# Photo window: the 360° format
-photo-format-360 = ３６０°
-photo-not-in-360 = ３６０°画像では使えません。
-photo-360-inventory-size = パノラマ：{ $width } × { $height }（最大のテクスチャ）
-photo-360-output = パノラマ：{ $width } × { $height }
-photo-360-format = JPEG · ３６０°
-photo-360-placeholder = シャッターを押すと、ここにパノラマが表示されます。
 # macOS Window menu (mac_window_menu.rs)
 app-mac-window-menu = ウインドウ
 app-mac-minimize = 最小化

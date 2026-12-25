@@ -160,7 +160,6 @@ pub const COMMANDS: &[Command] = commands![
     "resync_animations", "refresh", "toolbar-command-resync-animations", true;
     "group_titles", "tags-filled", "toolbar-command-group-titles", true;
     "wearable_favorites", "hanger-2-filled", "toolbar-command-wearable-favorites", true;
-    "360capture", "panorama-horizontal-filled", "toolbar-command-360-snapshot", true;
     "omnifilter", "filter-filled", "toolbar-command-omnifilter", true;
 ];
 
@@ -185,6 +184,7 @@ const RETIRED: &[&str] = &[
     "edit_interface",
     "menu:toolbar-interface-edit",
     // Aurora's commands Heartcore does not have (docs/SCOPE.md)
+    "360capture",
     "ao_mini",
     "avatar_align",
     "avatar_studio",
@@ -214,6 +214,7 @@ const RETIRED: &[&str] = &[
     "water_walk",
     "weather",
     "menu:common-me/ao_mini",
+    "menu:common-world/360capture",
     "menu:common-build/avatar-studio-title",
     "menu:common-build/blender-live-title",
     "menu:common-build/ik-edit-title",

@@ -5,8 +5,8 @@
 //! looked at. What it lists for an avatar (world/worn_listed.rs) tells which
 //! objects never came; asking for the avatar again only brings the root prim
 //! of each, so the one thing that brings the rest is the interest list's
-//! `360` mode (app/interest_list.rs), what Area Search and the 360° photo
-//! ask for. Nobody should have to open one of them to see people dressed.
+//! `360` mode (app/interest_list.rs), what Area Search asks
+//! for. Nobody should have to open it to see people dressed.
 //!
 //! So, once a second, the avatars within the draw distance, on every side,
 //! are compared with their lists, which asks nothing of anyone. When some

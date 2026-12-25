@@ -575,11 +575,9 @@ pub(crate) enum Lit {
 
 impl Lit {
     /// `drawn`: the targets have had a frame, so that their scene copy holds
-    /// it; `cube_face`: a face of a 360° capture, where that frame is the
-    /// face before and the kept one shows a part of the round view only.
-    fn choose(drawn: bool, cube_face: bool, kept: Option<Mat4>) -> Self {
+    /// it.
+    fn choose(drawn: bool, kept: Option<Mat4>) -> Self {
         match kept {
-            _ if cube_face => Lit::None,
             _ if drawn => Lit::Previous,
             Some(clip_from_world) => Lit::Kept(clip_from_world),
             None => Lit::None,
@@ -1205,7 +1203,7 @@ impl Gtao {
 
     /// Where this frame's indirect light reads the lit colour, once a frame
     /// before [`Gtao::write`].
-    pub(crate) fn lit(&self, t: &mut Targets, cube_face: bool) -> Lit {
+    pub(crate) fn lit(&self, t: &mut Targets) -> Lit {
         let drawn = std::mem::replace(&mut t.drawn, true);
         let kept = t.indirect.as_mut().and_then(|il| {
             if drawn {
@@ -1213,7 +1211,7 @@ impl Gtao {
             }
             il.main_kept.as_ref().and(self.kept.as_ref())
         });
-        Lit::choose(drawn, cube_face, kept.map(|k| k.clip_from_world))
+        Lit::choose(drawn, kept.map(|k| k.clip_from_world))
     }
 
     /// The constants of this frame (before the encoder runs): `proj` its
@@ -1488,18 +1486,14 @@ mod tests {
     #[test]
     fn new_targets_take_their_bounce_light_from_the_kept_frame() {
         let view = Mat4::from_translation(glam::Vec3::X);
-        assert_eq!(Lit::choose(true, false, Some(view)), Lit::Previous, "the view, frame after frame");
-        assert_eq!(Lit::choose(true, false, None), Lit::Previous);
+        assert_eq!(Lit::choose(true, Some(view)), Lit::Previous, "the view, frame after frame");
+        assert_eq!(Lit::choose(true, None), Lit::Previous);
         assert_eq!(
-            Lit::choose(false, false, Some(view)),
+            Lit::choose(false, Some(view)),
             Lit::Kept(view),
             "a photo, or the view's first frame after one"
         );
-        assert_eq!(Lit::choose(false, false, None), Lit::None, "nothing drawn yet");
-        // a 360° capture's faces share their targets: the scene copy of the
-        // second holds the first, which looked elsewhere
-        assert_eq!(Lit::choose(false, true, Some(view)), Lit::None);
-        assert_eq!(Lit::choose(true, true, Some(view)), Lit::None);
+        assert_eq!(Lit::choose(false, None), Lit::None, "nothing drawn yet");
     }
 
     #[test]

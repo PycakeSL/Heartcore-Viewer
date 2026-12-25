@@ -348,7 +348,6 @@ toolbar-command-region-tracker = Region tracker
 toolbar-command-group-titles = Group titles
 toolbar-command-wearable-favorites = Favorite wearables
 toolbar-command-beacons = Beacons
-toolbar-command-360-snapshot = 360° photo
 toolbar-command-omnifilter = Omnifilter
 omnifilter-title = Omnifilter rules editor
 omnifilter-rule-sets = Rule sets
@@ -12376,20 +12375,6 @@ toolbar-command-build-land = Edit land
 toolbar-command-build-tool-edit = Build - Edit
 toolbar-command-build-tool-land = Build - Land
 
-# 360° snapshots: a format of the photo window (LLFloater360Capture, app/capture_360.rs)
-capture-360-quality-preview = Preview (fast)
-capture-360-quality-medium = Medium
-capture-360-quality-high = High
-capture-360-quality-maximum = Maximum
-capture-360-hide-avatars = Hide all avatars
-capture-360-capturing = Drawing face { $face } of 6…
-capture-360-projecting = Building the 360° photo…
-capture-360-saving = Saving the 360° photo…
-capture-360-saved = { $name } saved
-capture-360-failed = Could not make the 360° photo.
-capture-360-save-failed = Could not save the 360° photo: { $error }
-capture-360-save-dialog = Save 360° photo
-
 wearable-favorites-all = All favorites
 wearable-favorites-empty = Drag wearable items here to add to list.
 wearable-favorites-no-match = No matching items found.
@@ -12573,22 +12558,6 @@ ui-options-lod-worn-original-hint = With "Lighten dense meshes seen from a dista
 ui-options-lod-worn-distance = Close-up distance for avatars
 ui-options-lod-worn-distance-hint = The distance under which what an avatar wears is drawn as uploaded (2.5 m by default). A zoom counts as coming closer.
 
-# Panorama viewer (ui/panorama.rs)
-panorama-reset = Reset the view
-panorama-enlarge = Enlarge
-panorama-leave-full = Leave the enlarged view
-panorama-help = Drag to look around, wheel to zoom, double-click to reset. Click it, then arrows to look and + / - to zoom.
-
-# Texture preview: look into a 2:1 texture as a panorama
-resource-preview-360 = 360°
-
-# Photo window: the 360° format
-photo-format-360 = 360°
-photo-not-in-360 = Not in 360° photos.
-photo-360-inventory-size = 360° photo: { $width } × { $height } (the largest texture)
-photo-360-output = 360° photo: { $width } × { $height }
-photo-360-format = JPEG · 360°
-photo-360-placeholder = Press the shutter: the 360° photo appears here.
 # macOS Window menu (mac_window_menu.rs)
 app-mac-window-menu = Window
 app-mac-minimize = Minimize

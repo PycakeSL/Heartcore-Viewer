@@ -53,7 +53,8 @@ drops its changes to them.
 | Outfit showcase | the large second gallery; the gallery of tiles and the list stay |
 | Outfit files | an outfit's list exported to or imported from JSON; saved outfits, and the appearance XML export, stay |
 | Rule-builder inventory search | the chips, the saved searches and "Find similar"; the search field and the Filters window stay |
-| Photo viewfinder | the photo window stays, with its Light section, full-frame view and 360° format; the camera presets are Firestorm's again |
+| 360° photo | the photo window's 360° format, the toolbar button and the texture preview's 360° view |
+| Photo viewfinder | the photo window stays, with its Light section and full-frame view; the camera presets are Firestorm's again |
 | Photo filters, world filters and LUTs | |
 | Photo reel | the photos are in their folder, and the window lists the latest |
 | "Look at camera", "Turn to camera" and the photo's isolation | |
@@ -108,8 +109,7 @@ Present today, and not needed by everyone. The human decides.
 | Immersive mode, sounds muffled behind walls | |
 | Avatar cache tools | rarely opened |
 
-Offered for removal in December 2026 and kept: gaming mode, 360° photos, link
-previews, the toolbar editor, the destination guide, the avatar welcome pack,
+Offered for removal in December 2026 and kept: gaming mode, link previews, the toolbar editor, the destination guide, the avatar welcome pack,
 Omnifilter, Markdown notecards, the zoom of each HUD, L$ received and spent,
 Marketplace listings, favorite wearables, the sound and animation explorers,
 and the 3D object stage of Inspect and Area Search.

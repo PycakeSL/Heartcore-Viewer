@@ -532,7 +532,6 @@ fn toolbar_only_commands_have_a_menu_row() {
         ("ui-bars-communicate", "group_titles"),
         ("ui-bars-communicate", "voice"),
         ("common-world", "snapshot_to_disk"),
-        ("common-world", "360capture"),
         ("common-advanced", "quickprefs"),
         ("common-advanced", "gaming_mode"),
         ("common-contents", "webbrowser"),

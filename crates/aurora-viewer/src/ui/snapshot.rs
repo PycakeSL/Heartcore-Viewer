@@ -23,12 +23,8 @@
 //! one click, file, what the image holds, focal length, latest photos), and
 //! the full-frame view: the interface gone but a small command strip, the
 //! world outside the photo's proportions darkened, a composition guide.
-//! The window also takes 360° panoramas (the format chip after the
-//! proportions): its settings follow, and its preview is the last panorama,
-//! in the panorama viewer (`ui/panorama.rs`).
 
 use super::widgets::{self, ActionKind, Floater};
-use crate::snapshot::capture_360::Quality;
 use crate::snapshot::inventory::TextureSize;
 use crate::snapshot::profile::ProfileSize;
 use crate::snapshot::{Aspect, FileFormat, Guide, Resolution, Settings};
@@ -67,40 +63,6 @@ pub struct SnapshotUi {
     pub light: crate::snapshot::light::PhotoLight,
     /// The free camera's switch and flight (never saved).
     pub free: crate::camera::free::FreeSettings,
-    /// The 360° format: the shutter takes a panorama. Not kept between
-    /// sessions, like the destination: Ctrl+` keeps taking ordinary photos.
-    pub pano: bool,
-    /// The destination before the 360° format took the disk (the profile and
-    /// the postcard have no panorama).
-    pano_restore: Option<Destination>,
-    /// The viewer of the last panorama, and the capture it was made for.
-    pano_view: Option<super::panorama::PanoView>,
-    pano_serial: u64,
-}
-
-impl SnapshotUi {
-    /// The 360° format on or off. Turning it on leaves the profile and the
-    /// postcard (they take no panorama) for the disk, and lets the frozen
-    /// photo go (it has no panorama): true when it was held, for the caller
-    /// to release it (`Action::Freeze(false)`). Turning it off gives the
-    /// destination back.
-    pub fn set_pano(&mut self, on: bool) -> bool {
-        if on == self.pano {
-            return false;
-        }
-        self.pano = on;
-        let mut released = false;
-        if on {
-            released = std::mem::take(&mut self.freeze);
-            if matches!(self.destination, Destination::Profile | Destination::Email) {
-                self.pano_restore = Some(self.destination);
-                self.destination = Destination::Disk;
-            }
-        } else if let Some(destination) = self.pano_restore.take() {
-            self.destination = destination;
-        }
-        released
-    }
 }
 
 /// Where a photo goes (Firestorm's snapshot panels; the profile feed
@@ -227,17 +189,6 @@ pub struct View<'a> {
     pub free_refused: bool,
     /// The photo quality is lowered to stay within the video memory.
     pub quality_reduced: bool,
-    /// The last 360° panorama made, for the 360° format's preview.
-    pub pano: Option<PanoShown>,
-}
-
-/// The panorama the 360° format shows.
-pub struct PanoShown {
-    pub image: std::sync::Arc<aurora_render::preview::Image>,
-    /// Radians: where the viewer opens.
-    pub yaw: f32,
-    /// Which capture it is: a new one starts the viewer afresh.
-    pub serial: u64,
 }
 
 /// What the Light section shows of the sun's shadows: Preferences' values,
@@ -312,13 +263,6 @@ impl SnapshotUi {
         if full {
             self.full_frame = true;
         }
-        // the enlarged panorama, over the whole window
-        if let (Some(pano), Some(shown)) = (&mut self.pano_view, &view.pano)
-            && self.pano
-            && *open
-        {
-            pano.show_full(ctx, p, egui::Id::unique("photo_panorama"), &shown.image);
-        }
         if !*open {
             self.full_frame = false;
             if self.freeze {
@@ -342,9 +286,7 @@ impl SnapshotUi {
     ) {
         ui.set_width(WIDTH - 24.0);
         ui.spacing_mut().item_spacing.y = 6.0;
-        if self.pano {
-            self.pano_preview(ui, p, view);
-        } else if preview(ui, p, s, view) {
+        if preview(ui, p, s, view) {
             out.push(Action::Refresh);
         }
 
@@ -360,35 +302,6 @@ impl SnapshotUi {
         self.actions(ui, p, view, out);
 
         changed(s, &before, out);
-    }
-
-    /// The 360° format's preview: the last panorama in the panorama viewer
-    /// (2:1, the room's width), or a line telling to press the shutter.
-    fn pano_preview(&mut self, ui: &mut egui::Ui, p: &Palette, view: &View) {
-        let width = ui.available_width();
-        let size = Vec2::new(width, (width / 2.0).min(300.0));
-        match &view.pano {
-            Some(shown) => {
-                if self.pano_serial != shown.serial || self.pano_view.is_none() {
-                    self.pano_serial = shown.serial;
-                    self.pano_view = Some(super::panorama::PanoView::new(shown.yaw));
-                }
-                if let Some(pano) = &mut self.pano_view {
-                    pano.show(ui, p, egui::Id::unique("photo_panorama_view"), &shown.image, size);
-                }
-            }
-            None => {
-                let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-                ui.painter().rect_filled(rect, ui.visuals().window_corner_radius, p.field);
-                ui.painter().text(
-                    rect.center(),
-                    egui::Align2::CENTER_CENTER,
-                    aurora_i18n::tr!("photo-360-placeholder"),
-                    egui::FontId::proportional(12.0),
-                    p.muted,
-                );
-            }
-        }
     }
 
     /// The shutter (or the destination's button), the progress or the last
@@ -586,32 +499,16 @@ impl SnapshotUi {
             ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
             for a in Aspect::ALL {
                 let label = a.short().unwrap_or(aurora_i18n::tr!("photo-aspect-window"));
-                // (a proportion chosen leaves the 360° format)
-                if chip(ui, p, label, None, s.aspect == a && !self.pano, true).clicked() {
+                if chip(ui, p, label, None, s.aspect == a, true).clicked() {
                     s.set_aspect(a, view.window);
-                    if self.pano {
-                        self.set_pano(false);
-                        out.push(Action::Changed);
-                    }
                 }
-            }
-            if chip(ui, p, aurora_i18n::tr!("photo-format-360"), None, self.pano, true).clicked() {
-                if self.set_pano(!self.pano) {
-                    out.push(Action::Freeze(false));
-                }
-                out.push(Action::Changed);
             }
         });
         section(ui, p, "dimensions", aurora_i18n::tr!("photo-section-resolution"));
         match (&view.email, &view.inventory, &view.profile) {
             (Some(mail), _, _) => long_sides(ui, p, &mut s.postcard_size, mail.size),
             (None, _, Some(prof)) => long_sides(ui, p, &mut s.profile_size, prof.size),
-            (None, Some(_), None) if self.pano => {
-                let (w, h) = crate::snapshot::capture_360::INVENTORY_OUTPUT;
-                ui.label(RichText::new(aurora_i18n::tr!("photo-360-inventory-size", width = w, height = h)).color(p.ink));
-            }
             (None, Some(inv), None) => texture_sizes(ui, p, s, inv),
-            (None, None, None) if self.pano => pano_qualities(ui, p, s),
             (None, None, None) => resolutions(ui, p, s, view),
         }
         // the photo quality lowered for the video memory (the switch is
@@ -627,10 +524,7 @@ impl SnapshotUi {
             Destination::Profile => 2,
             Destination::Email => 3,
         };
-        // (a panorama goes to the disk or the inventory: the profile and the
-        // postcard are dimmed, with their reason)
-        let off = self.pano.then(|| aurora_i18n::tr!("photo-not-in-360"));
-        if widgets::segmented_with_disabled(
+        if widgets::segmented(
             ui,
             p,
             &mut dest,
@@ -640,7 +534,6 @@ impl SnapshotUi {
                 (aurora_i18n::tr!("photo-destination-profile"), true),
                 (aurora_i18n::tr!("photo-destination-email"), true),
             ],
-            &[None, None, off, off],
         ) {
             self.destination = match dest {
                 1 => Destination::Inventory,
@@ -681,15 +574,6 @@ impl SnapshotUi {
                 };
                 ui.label(RichText::new(cost).color(p.ink));
             }
-            (None, None, None) if self.pano => {
-                // (the Legacy Viewer's 360° picture: a JPEG at quality 95 with its
-                // panorama XMP block)
-                row(ui, p, aurora_i18n::tr!("photo-file-format"), None, |ui| {
-                    ui.label(RichText::new(aurora_i18n::tr!("photo-360-format")).color(p.ink));
-                });
-                // (the 360° image takes its own name: the region and the time)
-                file_rows(ui, p, s, view, false, out);
-            }
             (None, None, None) => {
                 row(ui, p, aurora_i18n::tr!("photo-file-format"), None, |ui| {
                     let mut i = FileFormat::ALL.iter().position(|f| *f == s.format).unwrap_or(0);
@@ -704,88 +588,74 @@ impl SnapshotUi {
                         ui.add(egui::Slider::new(&mut s.jpeg_quality, 1..=100));
                     });
                 }
-                file_rows(ui, p, s, view, true, out);
+                file_rows(ui, p, s, view, out);
             }
         }
 
         section(ui, p, "adjustments-horizontal-filled", aurora_i18n::tr!("photo-section-in-image"));
-        let pano = self.pano;
-        if pano {
-            row(ui, p, aurora_i18n::tr!("capture-360-hide-avatars"), None, |ui| {
-                widgets::switch(ui, p, &mut s.capture_360.hide_avatars);
-            });
-            ui.add(egui::Label::new(RichText::new(aurora_i18n::tr!("photo-not-in-360")).size(11.0).color(p.muted)).wrap());
-        }
-        ui.add_enabled_ui(!pano, |ui| {
-            let interface_possible = crate::snapshot::same_proportions(view.photo, view.window);
-            row(
-                ui,
-                p,
-                aurora_i18n::tr!("photo-interface"),
-                (!interface_possible && !pano).then(|| aurora_i18n::tr!("photo-interface-hint")),
-                |ui| {
-                    let mut on = s.interface && interface_possible && !pano;
-                    ui.add_enabled_ui(interface_possible, |ui| {
-                        if widgets::switch(ui, p, &mut on).changed() {
-                            s.interface = on;
-                        }
-                    });
-                },
-            );
-            row(ui, p, aurora_i18n::tr!("photo-huds"), None, |ui| {
-                widgets::switch(ui, p, &mut s.huds);
-            });
-        });
-        ui.add_enabled_ui(!pano, |ui| {
-            row(
-                ui,
-                p,
-                aurora_i18n::tr!("photo-quality"),
-                Some(aurora_i18n::tr!("photo-quality-hint")),
-                |ui| {
-                    widgets::switch(ui, p, &mut s.quality);
-                },
-            );
-            row(
-                ui,
-                p,
-                aurora_i18n::tr!("photo-freeze"),
-                Some(aurora_i18n::tr!("photo-freeze-hint")),
-                |ui| {
-                    let mut on = self.freeze;
+        let interface_possible = crate::snapshot::same_proportions(view.photo, view.window);
+        row(
+            ui,
+            p,
+            aurora_i18n::tr!("photo-interface"),
+            (!interface_possible).then(|| aurora_i18n::tr!("photo-interface-hint")),
+            |ui| {
+                let mut on = s.interface && interface_possible;
+                ui.add_enabled_ui(interface_possible, |ui| {
                     if widgets::switch(ui, p, &mut on).changed() {
-                        self.freeze = on;
-                        out.push(Action::Freeze(on));
+                        s.interface = on;
                     }
-                },
-            );
-            row(
-                ui,
-                p,
-                aurora_i18n::tr!("photo-freeze-world"),
-                Some(aurora_i18n::tr!("photo-freeze-world-hint")),
-                |ui| {
-                    widgets::switch(ui, p, &mut self.freeze_world);
-                },
-            );
-            row(
-                ui,
-                p,
-                aurora_i18n::tr!("photo-auto-refresh"),
-                Some(aurora_i18n::tr!("photo-auto-refresh-hint")),
-                |ui| {
-                    widgets::switch(ui, p, &mut s.auto_refresh);
-                },
-            );
+                });
+            },
+        );
+        row(ui, p, aurora_i18n::tr!("photo-huds"), None, |ui| {
+            widgets::switch(ui, p, &mut s.huds);
         });
+        row(
+            ui,
+            p,
+            aurora_i18n::tr!("photo-quality"),
+            Some(aurora_i18n::tr!("photo-quality-hint")),
+            |ui| {
+                widgets::switch(ui, p, &mut s.quality);
+            },
+        );
+        row(
+            ui,
+            p,
+            aurora_i18n::tr!("photo-freeze"),
+            Some(aurora_i18n::tr!("photo-freeze-hint")),
+            |ui| {
+                let mut on = self.freeze;
+                if widgets::switch(ui, p, &mut on).changed() {
+                    self.freeze = on;
+                    out.push(Action::Freeze(on));
+                }
+            },
+        );
+        row(
+            ui,
+            p,
+            aurora_i18n::tr!("photo-freeze-world"),
+            Some(aurora_i18n::tr!("photo-freeze-world-hint")),
+            |ui| {
+                widgets::switch(ui, p, &mut self.freeze_world);
+            },
+        );
+        row(
+            ui,
+            p,
+            aurora_i18n::tr!("photo-auto-refresh"),
+            Some(aurora_i18n::tr!("photo-auto-refresh-hint")),
+            |ui| {
+                widgets::switch(ui, p, &mut s.auto_refresh);
+            },
+        );
 
         section(ui, p, "camera-filled", aurora_i18n::tr!("photo-section-camera"));
-        // (a 360° picture is six faces of 90°)
-        ui.add_enabled_ui(!self.pano, |ui| {
-            if focal(ui, p, fov, default_fov) {
-                out.push(Action::Saved);
-            }
-        });
+        if focal(ui, p, fov, default_fov) {
+            out.push(Action::Saved);
+        }
         row(ui, p, aurora_i18n::tr!("photo-free-camera"), None, |ui| {
             ui.add_enabled_ui(!view.free_refused, |ui| widgets::switch(ui, p, &mut self.free.on));
         });
@@ -808,7 +678,7 @@ impl SnapshotUi {
         });
 
         section(ui, p, "focus-centered", aurora_i18n::tr!("photo-section-dof"));
-        ui.add_enabled_ui(!self.pano, |ui| dof_rows(ui, p, &mut s.dof));
+        dof_rows(ui, p, &mut s.dof);
 
         section(ui, p, "sun-filled", aurora_i18n::tr!("photo-section-light"));
         let before = self.light;
@@ -1017,31 +887,6 @@ impl SnapshotUi {
         }
         out
     }
-}
-
-/// The 360° panorama's qualities: the side of the six faces, and the
-/// panorama they make (four faces across).
-fn pano_qualities(ui: &mut egui::Ui, p: &Palette, s: &mut Settings) {
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
-        for q in Quality::ALL {
-            let sub = q.output().0.to_string();
-            if chip(
-                ui,
-                p,
-                aurora_i18n::text(q.label_key()),
-                Some(&sub),
-                s.capture_360.quality == q,
-                true,
-            )
-            .clicked()
-            {
-                s.capture_360.quality = q;
-            }
-        }
-    });
-    let (w, h) = s.capture_360.quality.output();
-    ui.label(RichText::new(aurora_i18n::tr!("photo-360-output", width = w, height = h)).color(p.ink));
 }
 
 /// The disk's sizes: presets, the window's, or typed, with how the photo
@@ -1816,9 +1661,7 @@ fn icon_image(ui: &mut egui::Ui, icon: &str, side: f32, tint: Color32) {
 /// Open the folder, is Aurora's: Firestorm asks for it in Save As….
 /// Alchemy keeps the Second Life viewer's panel_snapshot_local.xml, without
 /// these two options: Firestorm followed.
-/// `names`: the file name and the date in it, which the 360° image does not
-/// take (`app::capture_360`, the region and the time).
-fn file_rows(ui: &mut egui::Ui, p: &Palette, s: &mut Settings, view: &View, names: bool, out: &mut Vec<Action>) {
+fn file_rows(ui: &mut egui::Ui, p: &Palette, s: &mut Settings, view: &View, out: &mut Vec<Action>) {
     row(ui, p, aurora_i18n::tr!("photo-folder"), Some(view.folder), |ui| {
         if widgets::action_button(ui, p, "folder-open-filled", "", ActionKind::Flat, Vec2::new(30.0, 26.0))
             .on_hover_text(aurora_i18n::tr!("photo-open-folder"))
@@ -1833,9 +1676,6 @@ fn file_rows(ui: &mut egui::Ui, p: &Palette, s: &mut Settings, view: &View, name
     row(ui, p, aurora_i18n::tr!("photo-remember-folder"), None, |ui| {
         widgets::switch(ui, p, &mut s.remember_folder);
     });
-    if !names {
-        return;
-    }
     row(ui, p, aurora_i18n::tr!("photo-base-name"), None, |ui| {
         ui.add(egui::TextEdit::singleline(&mut s.base_name).desired_width(150.0));
     });
@@ -1917,34 +1757,6 @@ fn shutter(ui: &mut egui::Ui, p: &Palette) -> egui::Response {
 mod tests {
     use super::*;
 
-    /// The 360° format leaves the profile and the postcard (no panorama) for
-    /// the disk, gives the destination back, and lets a held photo go.
-    #[test]
-    fn the_360_format_takes_the_disk_and_gives_the_destination_back() {
-        for destination in [Destination::Profile, Destination::Email] {
-            let mut ui = SnapshotUi {
-                destination,
-                ..Default::default()
-            };
-            assert!(!ui.set_pano(true));
-            assert_eq!(ui.destination, Destination::Disk);
-            assert!(!ui.set_pano(true), "already on: nothing changes");
-            ui.set_pano(false);
-            assert_eq!(ui.destination, destination);
-        }
-        // the inventory is kept, and a frozen photo is released (true)
-        let mut ui = SnapshotUi {
-            destination: Destination::Inventory,
-            freeze: true,
-            ..Default::default()
-        };
-        assert!(ui.set_pano(true));
-        assert!(!ui.freeze);
-        assert_eq!(ui.destination, Destination::Inventory);
-        ui.set_pano(false);
-        assert_eq!(ui.destination, Destination::Inventory);
-    }
-
     fn test_view<'a>(catalog: &'a crate::world::env_select::SettingsCatalog) -> View<'a> {
         View {
             window: (1280, 720),
@@ -1984,29 +1796,7 @@ mod tests {
             back_key: None,
             free_refused: false,
             quality_reduced: false,
-            pano: None,
         }
-    }
-
-    /// The photo window in its 360° format keeps its size at every scale,
-    /// with its shutter inside it.
-    #[test]
-    fn the_360_photo_window_keeps_its_size() {
-        widgets::steady_tests::assert_window_steady(
-            WINDOW,
-            &[Vec2::new(WIDTH, 640.0)],
-            aurora_i18n::tr!("photo-take"),
-            || {
-                let mut ui = SnapshotUi::default();
-                ui.set_pano(true);
-                (ui, Settings::default(), crate::camera::DEFAULT_FOV)
-            },
-            |(ui, settings, fov), ctx, p| {
-                let catalog = crate::world::env_select::SettingsCatalog::default();
-                let view = test_view(&catalog);
-                ui.show(ctx, p, &mut true, settings, fov, crate::camera::DEFAULT_FOV, &view);
-            },
-        );
     }
 
     /// The texts painted by the photo window's shutter row and its line.

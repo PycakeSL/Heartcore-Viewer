@@ -25,8 +25,7 @@
 //! animated object and its linkset Animesh (LLControlAVBridge), Linden
 //! trees and grass their own kind (LLVOTree, LLVOGrass), the rest Objects
 //! (LLVolumeBridge). A HUD is none of them: it stays. What is hidden is
-//! left out of the view, the shadows, the reflections and the picking, the
-//! way the 360° photo leaves the avatars out (`ObjGpu::hidden`); name
+//! left out of the view, the shadows, the reflections and the picking; name
 //! tags stay over hidden avatars, as in the Legacy Viewer
 //! (LLVOAvatar::idleUpdate still updates them).
 //!

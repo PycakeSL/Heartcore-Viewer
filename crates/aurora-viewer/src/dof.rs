@@ -188,8 +188,6 @@ pub struct FocusMarkInput {
     /// The effect is on, outside the conditions that turn it off (edit
     /// mode, not in the world).
     pub lens_on: bool,
-    /// The picture is a 360° one: no point of this lens to mark.
-    pub blocked: bool,
     /// Manual focus: a distance, no point.
     pub manual: bool,
     pub focus: FocusMode,
@@ -206,7 +204,7 @@ pub struct FocusMarkInput {
 /// mode before a click the lens focuses the camera's point, so that is the
 /// one marked.
 pub fn focus_mark(m: &FocusMarkInput) -> Option<(glam::Vec3, [u8; 4])> {
-    if !m.show || !m.lens_on || m.blocked || m.manual {
+    if !m.show || !m.lens_on || m.manual {
         return None;
     }
     let point = match m.focus {
@@ -597,7 +595,6 @@ mod tests {
         FocusMarkInput {
             show: true,
             lens_on: true,
-            blocked: false,
             manual: false,
             focus: FocusMode::Pointer,
             point: Some(glam::Vec3::new(1.0, 2.0, 3.0)),
@@ -628,7 +625,6 @@ mod tests {
             off(&|m| m.lens_on = false).is_none(),
             "no effect: off, edit mode, posing, not in the world"
         );
-        assert!(off(&|m| m.blocked = true).is_none(), "a 360 picture");
         assert!(off(&|m| m.manual = true).is_none(), "a distance has no point");
         assert!(off(&|m| m.point = None).is_none(), "the pointer is over nothing yet");
     }

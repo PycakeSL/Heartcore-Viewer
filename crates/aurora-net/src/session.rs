@@ -1646,7 +1646,7 @@ impl Session<'_> {
             }
             // LLEnvironment::onRegionChange -> requestRegion once caps arrive
             self.request_environment(None);
-            // LLAgent::capabilityReceivedCallback: the 360° snapshot's mode
+            // LLAgent::capabilityReceivedCallback: Area Search's mode
             // again for the agent's region
             if self.interest_list != InterestListMode::Default {
                 self.post_interest_list(addr);
@@ -2106,7 +2106,7 @@ impl Session<'_> {
                 self.request_features(addr, handle, url);
             }
         }
-        // the 360° snapshot's mode is chosen by handle
+        // Area Search's mode is chosen by handle
         self.post_interest_list(addr);
     }
 

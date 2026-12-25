@@ -488,7 +488,7 @@ fn text_anchor(pos: Vec3, scale: Vec3, eye: Vec3) -> Vec3 {
 /// preview's local copy. The name tags and the floating
 /// texts both ask it.
 fn label_visible(world: &World, idx: usize, id: &uuid::Uuid) -> bool {
-    world.parcel_object_visible(idx) && !crate::snapshot::hidden::object(world, idx) && !world.is_local_copy(id)
+    world.parcel_object_visible(idx) && !world.is_local_copy(id)
 }
 
 /// How opaque a floating text is `distance` metres from the camera

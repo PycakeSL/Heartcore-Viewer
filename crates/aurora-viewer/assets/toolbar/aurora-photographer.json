@@ -157,11 +157,6 @@
         "tooltip": ""
       },
       {
-        "icon": "panorama-horizontal-filled",
-        "command": "360capture",
-        "tooltip": ""
-      },
-      {
         "icon": "separator-vertical",
         "command": "separator:32088100-cb1a-4794-b898-feeb23522326",
         "tooltip": ""

@@ -117,8 +117,6 @@ enum Upload {
     Encoding {
         rx: crossbeam_channel::Receiver<Result<Vec<u8>, String>>,
         cost: i32,
-        /// A 360° panorama: named for the marker (`capture_360::item_name`).
-        pano: bool,
     },
     /// Sent (`NetCommand::UploadAsset`), its answer awaited.
     Sent(Uuid),
@@ -251,9 +249,6 @@ pub(super) struct PhotoFrame {
     /// (`snapshot::view_scale`).
     pub scale: f32,
     pub context: aurora_render::PhotoContext,
-    /// A face of a 360° snapshot: the square 90° projection, whatever the
-    /// window's proportions (`app/capture_360.rs`).
-    pub cube_face: bool,
 }
 
 type Thumb = (PathBuf, Option<(u32, u32, Vec<u8>)>);
@@ -269,8 +264,6 @@ pub(super) enum DrawFailure {
     Late,
     /// No picture came back, for no reason known.
     NoPicture,
-    /// A 360° capture holds the renderer's snapshot slot.
-    Busy,
 }
 
 impl DrawFailure {
@@ -280,7 +273,7 @@ impl DrawFailure {
             DrawFailure::Memory => crash_photo::End::Memory,
             DrawFailure::Lost => crash_photo::End::Lost,
             DrawFailure::Late => crash_photo::End::Late,
-            DrawFailure::NoPicture | DrawFailure::Busy => crash_photo::End::NoPicture,
+            DrawFailure::NoPicture => crash_photo::End::NoPicture,
         }
     }
 
@@ -291,7 +284,6 @@ impl DrawFailure {
             Self::Lost => aurora_i18n::tr!("photo-draw-why-lost", failed = failed),
             Self::Late => aurora_i18n::tr!("photo-draw-why-late", failed = failed),
             Self::NoPicture => aurora_i18n::tr!("photo-draw-why-nothing", failed = failed),
-            Self::Busy => aurora_i18n::tr!("photo-draw-why-360", failed = failed),
         }
     }
 }
@@ -689,10 +681,9 @@ impl Snapshots {
 
     /// The previous outcome is not a real new photo's: drop its line, as its
     /// stored draw failure is dropped when the photo starts. Quiet previews
-    /// and requests rejected during a 360° capture must not erase an outcome
-    /// that is already being shown (#6530).
-    pub(super) fn clear_message_for_photo(&mut self, purpose: &Purpose, capturing: bool) {
-        if !capturing && !purpose.quiet() {
+    /// must not erase an outcome that is already being shown (#6530).
+    pub(super) fn clear_message_for_photo(&mut self, purpose: &Purpose) {
+        if !purpose.quiet() {
             self.empty_line();
         }
     }
@@ -791,8 +782,7 @@ impl App {
             }
             self.snapshots.ui.freeze_world = false;
         }
-        // (a 360° snapshot holds the world still while its faces are drawn)
-        let wanted = self.snapshots.ui.freeze_world || (self.capture_360.capturing() && self.in_world());
+        let wanted = self.snapshots.ui.freeze_world;
         if wanted != self.snapshots.world_freeze.is_some() {
             self.snapshots.world_freeze = wanted.then_some(snapshot::Hold {
                 at: now,
@@ -838,11 +828,6 @@ impl App {
         let costly = asks.then(|| self.photo_costly(renderer));
         let s = &mut self.snapshots;
         s.capturing = None;
-        // a 360° snapshot's face first: the photo's own parts wait for it
-        if let Some(frame) = self.capture_360.photo_frame(renderer.size(), self.settings.render_scale_percent) {
-            s.capturing = renderer.snapshot_request;
-            return Some(frame);
-        }
         let job = s.job.as_mut()?;
         if let Some(costly) = costly {
             job.noted.effects = costly;
@@ -915,7 +900,6 @@ impl App {
                 interface: false,
                 huds: false,
                 photo: (width, height),
-                cube: None,
                 id: job.timed(),
             };
             if !job.asked {
@@ -931,7 +915,6 @@ impl App {
                 height: job.size.1,
                 scale,
                 context: aurora_render::PhotoContext::Record,
-                cube_face: false,
             });
         }
         let tile = job.tiles[job.next].draw;
@@ -944,7 +927,6 @@ impl App {
             interface: job.interface && single,
             huds: job.huds && single,
             photo: job.size,
-            cube: None,
             id: job.timed(),
         };
         if !job.asked {
@@ -968,7 +950,6 @@ impl App {
             } else {
                 aurora_render::PhotoContext::None
             },
-            cube_face: false,
         })
     }
 
@@ -1405,16 +1386,8 @@ impl App {
 
     /// Start a photo of the destination's size.
     pub(super) fn photo_job(&mut self, purpose: Purpose, renderer: &Renderer) {
-        // a 360° capture owns the renderer's snapshot slot and the frozen
-        // world until its panorama is made: a photo would be taken for a face
-        let capturing = self.capture_360.capturing();
-        self.snapshots.clear_message_for_photo(&purpose, capturing);
+        self.snapshots.clear_message_for_photo(&purpose);
         self.snapshots.draw_failures.forget(&purpose);
-        if capturing {
-            self.snapshots.draw_failures.set(purpose, DrawFailure::Busy);
-            log::info!("photo: not started, a 360° capture is under way");
-            return;
-        }
         let window = renderer.size();
         let outfit = purpose.outfit();
         let full = if outfit {
@@ -1644,10 +1617,9 @@ impl App {
     }
 
     /// The title of the photo window's file dialog that is open, if one is:
-    /// Save as or the photos' folder, then the 360° Save as.
+    /// Save as or the photos' folder.
     fn photo_open_dialog(&self) -> Option<&'static str> {
-        let own = self.snapshots.dialog.is_some().then_some(self.snapshots.dialog_title);
-        own.or(self.capture_360.open_dialog_title())
+        self.snapshots.dialog.is_some().then_some(self.snapshots.dialog_title)
     }
 
     /// A file dialog asked while another of the photo window's is open
@@ -1683,8 +1655,7 @@ impl App {
     /// only while it still says the refusal, so that a result or an error
     /// said since stays; the refusal that still holds is said in its place,
     /// or what they covered comes back. Called once the
-    /// answers of every photo file dialog are read (the 360° one's before
-    /// `photo_update`) and before the interface: a dialog of the same title
+    /// answers of the photo file dialog are read and before the interface: a dialog of the same title
     /// asked by the next click never keeps the refusal of the one that ended.
     fn photo_refusals_settle(&mut self) {
         if self.snapshots.refusals.is_empty() {
@@ -1712,11 +1683,7 @@ impl App {
     /// A photo is being taken, saved or uploaded.
     pub(super) fn photo_busy(&self) -> bool {
         let s = &self.snapshots;
-        s.saving.is_some()
-            || s.upload.is_some()
-            || s.detail_wait.is_some()
-            || s.job.as_ref().is_some_and(|j| !j.purpose.quiet())
-            || self.capture_360.busy()
+        s.saving.is_some() || s.upload.is_some() || s.detail_wait.is_some() || s.job.as_ref().is_some_and(|j| !j.purpose.quiet())
     }
 
     /// A photo is being drawn in parts, waits between them included
@@ -1730,13 +1697,6 @@ impl App {
             // photo keeps the pixels it began with)
             pixels: job.tiles.iter().map(pixels).max().unwrap_or(0).max(job.context.pixels()),
         })
-    }
-
-    /// Any photo work that still owns the renderer's snapshot slot: a
-    /// part or a preview drawn or awaited, a request out, an answer not yet
-    /// taken (a 360° capture waits for all of it).
-    pub(super) fn photo_work_pending(&self, renderer: &Renderer) -> bool {
-        self.photo_busy() || self.snapshots.job.is_some() || renderer.snapshot_request.is_some() || renderer.snapshot.is_some()
     }
 
     /// Upload prices: the account's benefits (texture_upload_cost, by area
@@ -1757,13 +1717,7 @@ impl App {
 
     /// What the window shows of a photo for the inventory.
     pub(super) fn photo_inventory_view(&self, window: (u32, u32)) -> InventoryView {
-        let capture = if self.snapshots.ui.pano {
-            // a 360° panorama is the largest texture the grid takes
-            crate::snapshot::capture_360::INVENTORY_OUTPUT
-        } else {
-            self.photo_size(window)
-        };
-        let texture = inventory::texture_size(capture);
+        let texture = inventory::texture_size(self.photo_size(window));
         InventoryView {
             texture,
             cost: self.photo_prices().cost(Kind::Snapshot, texture),
@@ -1796,10 +1750,6 @@ impl App {
         if self.photo_busy() {
             return;
         }
-        if self.snapshots.ui.pano {
-            self.capture_360_shutter(super::capture_360::Shutter::Inventory(cost));
-            return;
-        }
         if let Some(held) = &self.snapshots.held {
             let (size, rgba) = ((held.width, held.height), held.rgba.clone());
             self.photo_encode(size, rgba, cost);
@@ -1811,22 +1761,11 @@ impl App {
     /// Scale and encode the texture on a worker; the shutter sounds as the
     /// upload starts, like saveTexture's playSnapshotAnimAndSound.
     fn photo_encode(&mut self, size: (u32, u32), rgba: Vec<u8>, cost: i32) {
-        self.photo_encode_texture(size, rgba, cost, false);
-    }
-
-    /// A 360° panorama of the inventory, rolled to its heading: the same
-    /// upload, named for the marker.
-    /// (the panorama is shared with the photo window's picture, not copied)
-    pub(super) fn photo_encode_panorama(&mut self, size: (u32, u32), rgba: std::sync::Arc<Vec<u8>>, cost: i32) {
-        self.photo_encode_texture(size, SharedRgba(rgba), cost, true);
-    }
-
-    fn photo_encode_texture(&mut self, size: (u32, u32), rgba: impl AsRef<[u8]> + Send + 'static, cost: i32, pano: bool) {
         let texture = inventory::texture_size(size);
         let (tx, rx) = crossbeam_channel::bounded(1);
         std::thread::spawn(move || {
             let t0 = Instant::now();
-            let encoded = inventory::encode(size.0, size.1, rgba.as_ref(), texture);
+            let encoded = inventory::encode(size.0, size.1, &rgba, texture);
             if let Ok(data) = &encoded {
                 log::info!(
                     "photo: texture {} x {} encoded in {} ms ({} KB)",
@@ -1838,13 +1777,13 @@ impl App {
             }
             let _ = tx.send(encoded);
         });
-        self.snapshots.upload = Some(Upload::Encoding { rx, cost, pano });
+        self.snapshots.upload = Some(Upload::Encoding { rx, cost });
         self.photo_shutter();
     }
 
     /// The encoded texture: its upload to the Photo Album, named after the
     /// place (LLSnapshotLivePreview::saveTexture).
-    fn photo_upload(&mut self, data: Vec<u8>, cost: i32, pano: bool) {
+    fn photo_upload(&mut self, data: Vec<u8>, cost: i32) {
         let w = &self.world;
         let place = photo_place(w);
         // LLAgentUI::buildFullname: the legacy name
@@ -1859,11 +1798,7 @@ impl App {
         let upload = upload::Request {
             kind: Kind::Snapshot,
             folder,
-            name: if pano {
-                crate::snapshot::capture_360::item_name(&place)
-            } else {
-                inventory::item_name(&place)
-            },
+            name: inventory::item_name(&place),
             description: inventory::item_description(&who, &place),
             // PERM_ALL for the next owner; the group and everyone masks of
             // the uploads (LLFloaterPerms::getGroupPerms("Uploads"))
@@ -1989,7 +1924,7 @@ impl App {
     pub(super) fn photo_update(&mut self, renderer: &mut Renderer) {
         // every opening (toolbar, menu, shortcut, Phototools…) draws a fresh
         // preview, as LLFloaterSnapshot::onOpen's updateSnapshot(true); the
-        // preview's own guards (frozen, 360°) still hold it
+        // preview's own guard (frozen) still holds it
         if just_opened(&mut self.snapshots.was_open, self.panels.snapshot) {
             self.snapshots.preview_wanted = true;
         }
@@ -2030,12 +1965,12 @@ impl App {
             }
         }
         // the texture encoded on its worker: its upload
-        if let Some(Upload::Encoding { rx, cost, pano }) = &self.snapshots.upload
+        if let Some(Upload::Encoding { rx, cost }) = &self.snapshots.upload
             && let Ok(encoded) = rx.try_recv()
         {
-            let (cost, pano) = (*cost, *pano);
+            let cost = *cost;
             match encoded {
-                Ok(data) => self.photo_upload(data, cost, pano),
+                Ok(data) => self.photo_upload(data, cost),
                 Err(e) => {
                     log::warn!("photo: texture not encoded: {e}");
                     self.snapshots.upload = None;
@@ -2115,8 +2050,8 @@ impl App {
             }
         }
         // a file dialog's answer: (Save as, the path). A thread that ended
-        // without one (a panic) ends the dialog too, as the 360° Save as
-        // does, or every photo file dialog would stay refused
+        // without one (a panic) ends the dialog too, or every photo file
+        // dialog would stay refused
         let answer = s.dialog.as_ref().map(|rx| rx.try_recv());
         if let Some(answer) = answer
             && !matches!(answer, Err(crossbeam_channel::TryRecvError::Empty))
@@ -2177,8 +2112,7 @@ impl App {
             s.camera_moved = None;
             s.preview_wanted = true;
         }
-        // (a 360° panorama has no preview to draw: its picture is the last panorama)
-        if s.preview_wanted && s.job.is_none() && in_world && !self.capture_360.capturing() && !s.ui.pano {
+        if s.preview_wanted && s.job.is_none() && in_world {
             s.preview_wanted = false;
             s.preview_for = Some(key);
             self.photo_job(Purpose::Preview, renderer);
@@ -2200,7 +2134,7 @@ impl App {
                 // them out while they are off, `ShaderPaths`)
                 let quality =
                     self.settings.photo_held.is_some() && (self.scene.textures.pending_in_view() > 0 || self.photo_quality_climbing());
-                if !self.snapshots.ui.pano && (quality || !renderer.photo_ready()) && !std::mem::take(&mut self.snapshots.detail_ready) {
+                if (quality || !renderer.photo_ready()) && !std::mem::take(&mut self.snapshots.detail_ready) {
                     if self.snapshots.detail_wait.is_none() && !self.photo_busy() {
                         log::info!(
                             "photo quality: waiting for {} textures{}{}",
@@ -2217,9 +2151,6 @@ impl App {
                     return;
                 }
                 match self.snapshots.ui.destination {
-                    // 360°: the panorama's own capture (Ctrl+` keeps taking
-                    // ordinary photos)
-                    Destination::Disk if self.snapshots.ui.pano => self.capture_360_shutter(super::capture_360::Shutter::Disk(None)),
                     Destination::Disk => self.photo_take(renderer, None),
                     Destination::Inventory => self.photo_to_inventory(renderer),
                     Destination::Profile => self.photo_to_profile(renderer),
@@ -2266,7 +2197,6 @@ impl App {
                 let me = self.world.agent_id;
                 self.profile_ui.open(&mut self.world, me);
             }
-            Action::SaveAs if self.snapshots.ui.pano => self.capture_360_ask_path(renderer),
             Action::SaveAs | Action::ChooseFolder => {
                 if self.photo_dialog_busy() {
                     return;
@@ -2331,9 +2261,6 @@ impl App {
     /// What the photo is doing, for a progress line: details loading, the
     /// drawing, the save, the upload.
     fn photo_busy_line(&self) -> Option<(f32, String)> {
-        if let Some(line) = self.capture_360.busy_line() {
-            return Some(line);
-        }
         let s = &self.snapshots;
         if let Some(t) = s.detail_wait {
             let wait = snapshot::quality::DETAIL_WAIT.as_secs_f32();
@@ -2432,11 +2359,6 @@ impl App {
                 back_key: self.settings.keybinds.get(crate::keybinds::Action::ResetCamera)[0].clone(),
                 free_refused: self.world.rlva.camera_view_held(),
                 quality_reduced,
-                pano: self.capture_360.shown().map(|shown| crate::ui::snapshot::PanoShown {
-                    image: shown.image.clone(),
-                    yaw: shown.yaw,
-                    serial: shown.serial,
-                }),
             };
             let mut open = self.panels.snapshot;
             actions.extend(state.show(
@@ -2459,23 +2381,12 @@ impl App {
             self.photo_action(a, renderer);
         }
         if !self.panels.snapshot {
-            // (a closed window leaves the 360° format, and its panorama is let go)
-            self.snapshots.ui.set_pano(false);
-            self.capture_360.release_shown();
             self.snapshots.quality_ask = false;
             self.snapshots.ui.full_frame = false;
             if self.snapshots.held.take().is_some() {
                 self.snapshots.ui.freeze = false;
             }
         }
-    }
-
-    /// The frozen photo let go, as "Freeze frame" switched off does.
-    pub(super) fn photo_release_freeze(&mut self) {
-        self.snapshots.ui.freeze = false;
-        self.snapshots.held = None;
-        self.snapshots.held_view = None;
-        self.snapshots.preview_wanted = true;
     }
 
     /// The held photo over the world (drawn first, under the windows).
@@ -2514,11 +2425,6 @@ impl App {
     /// commands.xml), a minimized window expanded.
     pub(super) fn photo_window_toggle(&mut self) {
         crate::ui::widgets::toggle_floater(&self.egui_ctx, crate::ui::snapshot::WINDOW, &mut self.panels.snapshot);
-    }
-
-    /// The toolbar's 360 button closes the photo window, minimized or not.
-    pub(super) fn photo_window_toggled_off(&mut self) {
-        self.panels.snapshot = false;
     }
 
     /// Escape leaves the full-frame view, then brings the free camera back,
@@ -3276,16 +3182,6 @@ fn just_opened(was: &mut bool, open: bool) -> bool {
     opened
 }
 
-/// A picture shared with another reader (the photo window's panorama),
-/// handed to the texture encoder without a copy.
-struct SharedRgba(std::sync::Arc<Vec<u8>>);
-
-impl AsRef<[u8]> for SharedRgba {
-    fn as_ref(&self) -> &[u8] {
-        &self.0
-    }
-}
-
 /// Brings this process's open file dialog with that title to the front
 /// (`photo_dialog_busy`): the common item dialog rfd opens is a top-level
 /// "#32770" window with no owner. True when Windows brought it there.
@@ -3349,23 +3245,21 @@ mod tests {
     }
 
     /// A real new photo drops the previous outcome's line, so a stale failure
-    /// is not shown as if it were the new photo's (#6530). A quiet preview or
-    /// a request rejected by a 360° capture leaves the current line alone.
+    /// is not shown as if it were the new photo's (#6530). A quiet preview
+    /// leaves the current line alone.
     #[test]
     fn only_a_real_new_photo_drops_the_previous_outcome() {
         let mut s = Snapshots::default();
         s.say("Could not draw the photo.".to_owned(), true);
         assert!(s.message.is_some());
-        s.clear_message_for_photo(&Purpose::Preview, false);
+        s.clear_message_for_photo(&Purpose::Preview);
         assert!(s.message.is_some(), "an automatic preview must not erase a failure");
-        s.clear_message_for_photo(&Purpose::Save(None), true);
-        assert!(s.message.is_some(), "a rejected 360° request is not a new photo");
-        s.clear_message_for_photo(&Purpose::Save(None), false);
+        s.clear_message_for_photo(&Purpose::Save(None));
         assert_eq!(s.message, None);
         // a refusal goes too, with what it covered
         s.say("Photo saved".to_owned(), false);
         s.say_refusal("A file window is already open".to_owned());
-        s.clear_message_for_photo(&Purpose::Save(None), false);
+        s.clear_message_for_photo(&Purpose::Save(None));
         assert!(s.message.is_none() && !s.refusal_said());
     }
 
@@ -3379,8 +3273,6 @@ mod tests {
             s.failure_message(&Purpose::Outfit(Uuid::from_u128(2))),
             DrawFailure::NoPicture.message()
         );
-        s.draw_failures.set(Purpose::Preview, DrawFailure::Busy);
-        assert_eq!(s.draw_failures.of(&Purpose::Preview), None);
         for i in 0..Failures::KEPT as u128 {
             s.draw_failures.set(Purpose::Outfit(Uuid::from_u128(10 + i)), DrawFailure::Late);
         }

@@ -2719,20 +2719,6 @@ pub(crate) struct Backend {
     hud_transparent_prim_outlines: Option<crate::selection::PrimOutlines>,
     transparent_prim_outlines_idle: u32,
     hud_transparent_prim_outlines_idle: u32,
-    /// The 360° snapshot's panorama pass (equirect.rs), made on first use.
-    equirect: Option<crate::equirect::Equirect>,
-    /// The faces of the 360° capture in progress, on the GPU (equirect.rs).
-    cube: Option<crate::equirect::CubeTarget>,
-    /// The panoramas being read back, asked in order (equirect.rs).
-    equirect_reads: crate::equirect::Readbacks,
-    /// The six faces of a 360° capture are drawn one after the other: the
-    /// snapshot size stays (the render targets are made once, not twice per
-    /// face) from the first face to the frame after the last.
-    cube_hold: bool,
-    /// The frame in hand draws a face that is not the last: the hold goes on.
-    cube_keep: bool,
-    /// The capture camera (its step) of the face the frame in hand draws.
-    cube_step: Option<usize>,
     frame_layout: wgpu::BindGroupLayout,
     records_layout: wgpu::BindGroupLayout,
     /// Layout of the scene's texture pages (textures.rs), for the pipelines.
@@ -2944,9 +2930,8 @@ pub(crate) struct Backend {
     pipeline_build: Option<PipelineBuild>,
     /// This frame draws a photo or film frame, or belongs to a photo drawn
     /// in parts (its whole drawn small, its tiles, the frames between
-    /// them: `FrameParams::photo_job`) or a 360° capture: a
-    /// `pipeline_build` done meanwhile waits, so that a tiled photo's
-    /// tiles and a 360° capture's faces keep the pipelines and targets
+    /// them: `FrameParams::photo_job`): a `pipeline_build` done meanwhile
+    /// waits, so that a tiled photo's tiles keep the pipelines and targets
     /// they began with. A photo waiting for the 3D drawing to resume
     /// (`PausedPart`) holds them as long; the frames meanwhile draw with
     /// the pipelines they have.
@@ -5776,12 +5761,6 @@ impl Backend {
             ui_glass: None,
             previews: crate::preview::Cache::new(settings.aa),
             selection: None,
-            equirect: None,
-            cube: None,
-            equirect_reads: Default::default(),
-            cube_hold: false,
-            cube_keep: false,
-            cube_step: None,
             hud_selection: None,
             prim_outlines: None,
             hud_prim_outlines: None,
@@ -10237,10 +10216,7 @@ impl Backend {
     /// What a frame gives back: its statistics, the readbacks that have
     /// arrived, the packet's buffers.
     fn result(&mut self, index: u64, mut stats: RenderStats, captured: Option<(u32, u32, Vec<u8>)>, spent: Spent) -> FrameResult {
-        let cube_face = std::mem::take(&mut self.cube_step).is_some();
-        // (a face of a 360° capture is answered by nothing: it stays on the
-        // GPU, and the main thread did not wait for it)
-        let snapshot = self.end_snapshot() && !cube_face;
+        let snapshot = self.end_snapshot();
         stats.unshown = self.present_gate.holds();
         FrameResult {
             index,
@@ -10251,7 +10227,6 @@ impl Backend {
             cull: self.cull.last,
             captured,
             snapshot,
-            equirect: None,
             shore_maps: self.water_shore.take(),
             rt: self.rt.as_ref().map_or(0, |rt| rt.made),
             lost_textures: std::mem::take(&mut self.lost_textures),
@@ -10261,18 +10236,12 @@ impl Backend {
 
     /// A photo frame draws every pass at the photo's size: the render size
     /// (`config`, which every pass reads) takes it for this frame, the
-    /// swapchain keeps the window's (it is not reconfigured). The faces of a
-    /// 360° capture (`SnapshotSpec::cube`) share one set of targets: they are
-    /// made for the first face and kept until the frame after the last.
+    /// swapchain keeps the window's (it is not reconfigured).
     fn begin_snapshot(&mut self, s: SnapshotSpec) {
-        let held = self.cube_hold && self.snapshot_window.is_some();
         self.snapshot_id = s.id;
-        if !held {
-            self.snapshot_window = Some((self.config.width, self.config.height));
-        }
-        let same = held && (self.config.width, self.config.height) == (s.width, s.height);
+        self.snapshot_window = Some((self.config.width, self.config.height));
         // the stochastic transparency's targets go before the photo's memory
-        // is taken: its tiles (and the 360° faces) draw the sorted order
+        // is taken: its tiles draw the sorted order
         if let Some(st) = &mut self.st {
             st.release();
         }
@@ -10288,43 +10257,14 @@ impl Backend {
         self.config.width = s.width;
         self.config.height = s.height;
         self.gtao.photo = Some(s.photo);
-        self.cube_step = s.cube.map(usize::from);
-        if self.cube_step == Some(0)
-            && let Some(cube) = &mut self.cube
-        {
-            // (a face lost before it was drawn must not pass for the last
-            // capture's)
-            cube.reset();
-        }
-        self.cube_keep = s
-            .cube
-            .is_some_and(|step| usize::from(step) + 1 < crate::equirect::CAPTURE_CAMERAS.len());
-        if same {
-            // the face before left its images in the history of the passes
-            // that remember the last frame: each face starts afresh (the
-            // targets made again do that by themselves)
-            self.occlusion.invalidate();
-            self.depth_pick.scene_changed();
-            self.prev_view_proj = None;
-            self.prev_motion_view = None;
-            if let Some(taa) = &mut self.taa {
-                taa.reset = true;
-            }
-        } else {
-            self.rebuild_targets();
-        }
+        self.rebuild_targets();
     }
 
-    /// Back to the window's size after a photo frame, however it ended; a
-    /// face of a 360° capture that is not the last keeps the targets for the
-    /// next one. True when the frame was a photo's.
+    /// Back to the window's size after a photo frame, however it ended. True
+    /// when the frame was a photo's.
     fn end_snapshot(&mut self) -> bool {
         if self.snapshot_window.is_none() {
             return false;
-        }
-        if std::mem::take(&mut self.cube_keep) {
-            self.cube_hold = true;
-            return true;
         }
         self.release_snapshot();
         true
@@ -10332,8 +10272,6 @@ impl Backend {
 
     /// The window's size again, the targets made for it.
     fn release_snapshot(&mut self) {
-        self.cube_hold = false;
-        self.cube_keep = false;
         let Some((w, h)) = self.snapshot_window.take() else {
             return;
         };
@@ -10377,22 +10315,6 @@ impl Backend {
 
     /// Render one frame from its packet.
     pub fn render(&mut self, mut packet: FramePacket) -> FrameResult {
-        // the 360° snapshot's panorama, before the frame: projected from the
-        // cube the faces filled, its readback begun and answered by a later
-        // frame (equirect.rs). The cube is let go once the GPU has the job.
-        if let Some(job) = packet.equirect.take() {
-            let pass = self.equirect.get_or_insert_with(|| crate::equirect::Equirect::new(&self.device));
-            pass.start(
-                &self.device,
-                &self.queue,
-                &self.lost,
-                packet.index,
-                self.cube.as_ref(),
-                *job,
-                &mut self.equirect_reads,
-            );
-            self.cube = None;
-        }
         // (the present gate's windowing side, sent once: the window's own
         // renderer only)
         if let Some(side) = packet.present_gate.take()
@@ -10400,9 +10322,7 @@ impl Backend {
         {
             self.present_gate.install(side);
         }
-        let mut result = self.render_frame(packet);
-        result.equirect = self.equirect_reads.poll();
-        result
+        self.render_frame(packet)
     }
 
     fn render_frame(&mut self, packet: FramePacket) -> FrameResult {
@@ -10545,8 +10465,6 @@ impl Backend {
             drawn_forgotten,
             capture: wanted,
             // (taken by `render` before the frame)
-            equirect: _,
-            // (taken by `render` before the frame)
             present_gate: _,
             motion_cut,
             input_at,
@@ -10583,21 +10501,8 @@ impl Backend {
             self.last_curvature,
             picks,
         );
-        // a 360° capture's faces share the snapshot targets; any other frame
-        // ends the hold (the capture was given up, or it is over)
-        let cube_face = matches!(&wanted, Some(Capture::Snapshot(s)) if s.width > 0 && s.height > 0 && s.cube.is_some());
-        if self.cube_hold && !cube_face {
-            // the capture was given up between its faces: no projection will
-            // come for these
-            self.release_snapshot();
-            self.cube = None;
-        }
         // the window and the settings as the main thread had them for this frame
-        // (the window's size and the swapchain are as they were: the faces
-        // draw at their own size until the hold ends)
-        if !self.cube_hold {
-            self.apply_surface(surface);
-        }
+        self.apply_surface(surface);
         if self.rlva_resolution_divisor != params.rlva_resolution_divisor {
             self.rlva_resolution_divisor = params.rlva_resolution_divisor;
             self.rebuild_targets();
@@ -10606,8 +10511,7 @@ impl Backend {
         // (and at each frame while their pipelines compile: a set for another
         // G-buffer format leaves the settings as asked, with nothing held
         // back to tell the frames apart, `apply_settings`)
-        self.capturing = cube_face
-            || params.photo_job.is_some()
+        self.capturing = params.photo_job.is_some()
             || params.photo_context != crate::types::PhotoContext::None
             || matches!(&wanted, Some(Capture::Snapshot(s)) if s.width > 0 && s.height > 0);
         // (and when a shader path is needed again or has gone unused,
@@ -12052,7 +11956,7 @@ impl Backend {
                 previous_camera: self.prev_view_proj.is_some(),
             };
             let normals = self.gtao_normals_now.then_some(f.view);
-            let lit = self.gtao.lit(t, self.cube_step.is_some());
+            let lit = self.gtao.lit(t);
             let (now, before) = motion_cameras(motion_camera, self.prev_motion_view);
             let reproj = lit.reprojection(f.view, crate::gtao::reprojection_from(&now, &before));
             let photo = (f.photo_tile != Mat4::IDENTITY).then(|| photo_part(f.photo_tile));
@@ -13503,8 +13407,7 @@ impl Backend {
                 _ => &self.dummies.black,
             };
             rt.encode(&self.device, &self.queue, &mut encoder, t, rt_mask_depth, contact, &scene, faces);
-            // A photo (a tile of one, a 360° face, an offline film's frame)
-            // has no frame before it: its passes run their rounds over its
+            // A photo (a tile of one, an offline film's frame) has no frame before it: its passes run their rounds over its
             // view (rt_shadows.rs `STILL_ROUNDS`). The small frame that
             // records a tiled photo's context is read for its depth alone.
             let rounds = match rt_still {
@@ -16223,16 +16126,6 @@ impl Backend {
         }
         if wanted == Some(Capture::Full) {
             capture = self.encode_capture(&mut encoder, surface_tex.texture(), false);
-        } else if let (Some(step), Some(_)) = (self.cube_step, snapshot) {
-            // a face of a 360° capture stays on the GPU: copied into its
-            // layer of the cube, never read back
-            let (size, format) = (self.config.width, surface_tex.texture().format());
-            if self.cube.as_ref().is_none_or(|cube| !cube.fits(size, format)) {
-                self.cube = crate::equirect::CubeTarget::new(&self.device, size, format);
-            }
-            if let Some(cube) = &mut self.cube {
-                cube.add_face(&mut encoder, surface_tex.texture(), step);
-            }
         } else if snapshot.is_some() {
             capture = self.encode_capture(&mut encoder, surface_tex.texture(), true);
         }
@@ -16324,7 +16217,6 @@ impl Backend {
         self.motion_kept = self.motion_now;
         // staging chunks whose copies are now submitted are mapped again
         frame_uploads.after_submit();
-        // (a face of a 360° capture is on the GPU, with nothing to read)
         // a photo's frame the GPU never drew: a target it cannot go without,
         // made on first use, was refused as the frame was recorded, or its
         // submit was rejected (a pipeline the driver refused). What would be

@@ -504,20 +504,11 @@ pub struct Renderer {
     /// later frame's when the picture came late (`CAPTURE_WAIT`).
     captured_order_pending: bool,
     /// A photo for the next frame: it is drawn offscreen at its own size
-    /// (see `frame_size`), waited for, and its image put in `snapshot`. A
-    /// face of a 360° capture (`SnapshotSpec::cube`) is not waited for: it is
-    /// taken out of this slot when the frame carrying it is sent, and stays
-    /// on the GPU.
+    /// (see `frame_size`), waited for, and its image put in `snapshot`.
     pub snapshot_request: Option<crate::SnapshotSpec>,
     /// The answer to the last photo: its image (width, height, RGBA8), or
     /// None when it could not be drawn.
     pub snapshot: Option<Option<(u32, u32, Vec<u8>)>>,
-    /// The panorama to project from the six faces the cube holds, with the
-    /// next frame (equirect.rs); it comes in `equirect` a few frames later.
-    pub equirect_request: Option<Box<crate::EquirectJob>>,
-    /// The answer to the last panorama asked (width, height, RGBA8), or
-    /// None when it could not be made.
-    pub equirect: Option<crate::EquirectAnswer>,
     /// The photo asked left with a frame the GPU had not finished within
     /// `CAPTURE_WAIT`: its answer comes with a later frame, which does not
     /// draw it again (a second answer would be taken for the next part).
@@ -1066,8 +1057,6 @@ impl Renderer {
             captured_order_pending: false,
             snapshot_request: None,
             snapshot: None,
-            equirect_request: None,
-            equirect: None,
             snapshot_sent: false,
             snapshot_dropped: false,
             shore_maps: Vec::new(),
@@ -1716,9 +1705,6 @@ impl Renderer {
         if self.shore_maps.len() > KEPT {
             self.shore_maps.drain(..self.shore_maps.len() - KEPT);
         }
-        if let Some(e) = r.equirect.take() {
-            self.equirect = Some(e);
-        }
         if r.snapshot && std::mem::take(&mut self.snapshot_dropped) {
             // the answer of a photo given up: a photo asked since is drawn
             // with the next frame
@@ -1962,12 +1948,6 @@ impl Renderer {
         // for the answer of a photo still on the GPU)
         let capture = match self.snapshot_request {
             Some(_) if self.snapshot_sent => None,
-            // a face of a 360° capture is sent and forgotten: nothing comes
-            // back for it, the next face can be asked at once
-            Some(s) if s.cube.is_some() => {
-                self.snapshot_request = None;
-                Some(crate::packet::Capture::Snapshot(s))
-            }
             Some(s) => Some(crate::packet::Capture::Snapshot(s)),
             None => capture_for(self.capture_scene, self.capture_request, self.can_capture),
         };
@@ -2033,7 +2013,6 @@ impl Renderer {
             drawn: std::mem::take(&mut self.drawn_requests),
             drawn_forgotten: std::mem::take(&mut self.drawn_forgotten),
             capture,
-            equirect: self.equirect_request.take(),
             present_gate: self.present_gate.take(),
             motion_cut: std::mem::take(&mut self.motion_cut),
             input_at: self.input_at.take(),
@@ -2077,8 +2056,7 @@ impl Renderer {
                     }
                     Err(_) => gone = true,
                 }
-                let cube_face = matches!(capture, Some(crate::packet::Capture::Snapshot(s)) if s.cube.is_some());
-                if capture.is_some() && !cube_face && !gone {
+                if capture.is_some() && !gone {
                     // the capture is read right after this call; a GPU that
                     // stops answering in it leaves it for a later frame
                     let t = Instant::now();

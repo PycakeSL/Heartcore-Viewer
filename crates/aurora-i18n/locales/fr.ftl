@@ -348,7 +348,6 @@ toolbar-command-region-tracker = Suivi de région
 toolbar-command-group-titles = Titres de groupe
 toolbar-command-wearable-favorites = Vêtements préférés
 toolbar-command-beacons = Balises
-toolbar-command-360-snapshot = Photo 360°
 toolbar-command-omnifilter = Omnifiltre
 omnifilter-title = Éditeur de règles omnifiltre
 omnifilter-rule-sets = Jeux de règles
@@ -12394,20 +12393,6 @@ toolbar-command-build-land = Modifier le terrain
 toolbar-command-build-tool-edit = Construire - Modifier
 toolbar-command-build-tool-land = Construire - Terrain
 
-# La fenêtre Photo 360° (LLFloater360Capture, floater_360capture.xml)
-capture-360-quality-preview = Aperçu (rapide)
-capture-360-quality-medium = Moyenne
-capture-360-quality-high = Élevée
-capture-360-quality-maximum = Maximale
-capture-360-hide-avatars = Masquer tous les avatars
-capture-360-capturing = Rendu de la face { $face } sur 6…
-capture-360-projecting = Assemblage de l'image 360°…
-capture-360-saving = Enregistrement de l'image 360°…
-capture-360-saved = Enregistré : { $name }
-capture-360-failed = L'image 360° n'a pas pu être créée.
-capture-360-save-failed = L'image 360° n'a pas pu être enregistrée : { $error }
-capture-360-save-dialog = Enregistrer l'image 360°
-
 wearable-favorites-all = Tous les favoris
 wearable-favorites-empty = Faites glisser les objets ici pour les ajouter à la liste.
 wearable-favorites-no-match = Aucun élément ne correspond.
@@ -12591,22 +12576,6 @@ ui-options-lod-worn-original-hint = Avec « Alléger les meshes denses vus de lo
 ui-options-lod-worn-distance = Distance de vue de près pour les avatars
 ui-options-lod-worn-distance-hint = Distance en dessous de laquelle ce que porte un avatar est dessiné tel qu'envoyé (2,5 m par défaut). Un zoom compte comme un rapprochement.
 
-# Panorama viewer (ui/panorama.rs)
-panorama-reset = Réinitialiser la vue
-panorama-enlarge = Agrandir
-panorama-leave-full = Quitter la vue agrandie
-panorama-help = Glisser pour regarder autour, molette pour zoomer, double-clic pour réinitialiser. Cliquez dessus, puis les flèches pour regarder et + / - pour zoomer.
-
-# Texture preview: look into a 2:1 texture as a panorama
-resource-preview-360 = 360°
-
-# Photo window: the 360° format
-photo-format-360 = 360°
-photo-not-in-360 = Pas dans les images 360°.
-photo-360-inventory-size = Panorama : { $width } × { $height } (la plus grande texture)
-photo-360-output = Panorama : { $width } × { $height }
-photo-360-format = JPEG · 360°
-photo-360-placeholder = Appuyez sur le déclencheur : le panorama apparaît ici.
 # macOS Window menu (mac_window_menu.rs)
 app-mac-window-menu = Fenêtre
 app-mac-minimize = Réduire

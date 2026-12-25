@@ -145,11 +145,6 @@ pub enum BarAction {
     /// The toolbar's Photo button (the snapshot command, `Floater.Toggle`):
     /// the photo window of the chosen style opened or closed.
     PhotoToggle,
-    /// The toolbar's Photo roll: the reel's quick view on its newest photo.
-    /// The toolbar's 360° snapshot (Floater.ToggleOrBringToFront
-    /// 360capture): the photo window in its 360° format, or closed when it
-    /// is already open in it.
-    Photo360,
     /// The toolbar's Gaming mode, on or off (app/gaming_mode.rs).
     ToggleGamingMode,
     /// Our profile on its Picks tab, or closed when Picks is shown
@@ -1627,7 +1622,6 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
             *action = BarAction::PhotoWindow;
         }
         command_entry(ui, p, panels, action, "snapshot_to_disk", None);
-        window_entry(ui, p, panels, action, "360capture");
         // Phototools (menu_viewer.xml `phototools_item_call`, alt|P)
         let phototools = crate::keybinds::chord_label("KeyP", false, true, false);
         if menu::command(ui, p, "toolbar-command-phototools").item_keys(
@@ -2273,8 +2267,6 @@ pub fn run_command(ctx: &egui::Context, cmd: &str, panels: &mut Panels) -> BarAc
         "performance" | "statistics" => toggle("perf", &mut panels.perf),
         // Floater.Toggle snapshot: the app knows the window's style
         "snapshot" => return BarAction::PhotoToggle,
-        // Floater.ToggleOrBringToFront 360capture
-        "360capture" => return BarAction::Photo360,
         // File.TakeSnapshotToDisk: a photo saved with the last settings,
         // without the window (the keyboard's Save to disk)
         "snapshot_to_disk" => return BarAction::PhotoToDisk,
@@ -2379,7 +2371,6 @@ fn command_active(cmd: &str, panels: &Panels, flying: bool, seated: bool, mousel
         "places" => panels.places,
         "search" => panels.search,
         "areasearch" => panels.area_search,
-        "360capture" => panels.snapshot && panels.snapshot_pano,
         "soundexplorer" => panels.sound_explorer,
         "assetblacklist" => panels.asset_blacklist,
         "group_titles" => panels.group_titles,
@@ -4037,26 +4028,6 @@ mod tests {
         assert!(super::super::toolbar::ready("snapshot_to_disk"));
         assert!(matches!(run_command(&ctx, "snapshot_to_disk", &mut panels), BarAction::PhotoToDisk));
         assert!(!panels.snapshot);
-    }
-
-    /// The 360° button opens the photo window in its 360° format and is lit
-    /// while it is open in it; it does not toggle a window of its own.
-    #[test]
-    fn the_360_button_is_the_photo_window_in_360() {
-        let ctx = egui::Context::default();
-        let mut panels = Panels::from_settings(&crate::settings::Settings::default());
-        assert!(super::super::toolbar::ready("360capture"));
-        assert!(matches!(run_command(&ctx, "360capture", &mut panels), BarAction::Photo360));
-        assert!(!command_active("360capture", &panels, false, false, false));
-        panels.snapshot = true;
-        assert!(
-            !command_active("360capture", &panels, false, false, false),
-            "open in the ordinary format"
-        );
-        panels.snapshot_pano = true;
-        assert!(command_active("360capture", &panels, false, false, false));
-        panels.snapshot = false;
-        assert!(!command_active("360capture", &panels, false, false, false));
     }
 
     #[test]

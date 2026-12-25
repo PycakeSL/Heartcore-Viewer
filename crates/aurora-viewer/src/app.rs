@@ -243,7 +243,6 @@ mod busy_pause;
 mod buy_currency;
 mod buy_land;
 mod camera_presets;
-mod capture_360;
 mod chat_import;
 mod click_pick;
 mod color_picker;
@@ -1014,8 +1013,6 @@ pub struct App {
     dof_focus: crate::dof::Focus,
     /// Photos: the window, the frames drawn at their size, the saves.
     snapshots: snapshot::Snapshots,
-    /// The 360° snapshot window and its capture (`app/capture_360.rs`).
-    capture_360: capture_360::Capture360,
     inspect_ui: ui::inspect::InspectUi,
     area_search_ui: ui::area_search::AreaSearchUi,
     sound_explorer_ui: ui::sound_explorer::SoundExplorer,
@@ -2409,7 +2406,6 @@ impl App {
             report_abuse: Default::default(),
             dof_focus: Default::default(),
             snapshots: Default::default(),
-            capture_360: Default::default(),
             inspect_ui: Default::default(),
             sound_explorer_ui: Default::default(),
             animation_explorer_ui: Default::default(),
@@ -11339,7 +11335,6 @@ impl App {
         let shift = self.world.take_origin_shift();
         if shift != Vec3::ZERO {
             self.camera.shift(shift);
-            self.capture_360.shift(shift);
             if let Some(ap) = &mut self.autopilot {
                 ap.shift(shift);
             }
@@ -11647,12 +11642,9 @@ impl App {
         let (w, h) = gfx.renderer.size();
         // a photo drawn at its own size this frame: its proportions, the
         // part of it this frame draws, the height its details are chosen for
-        // a 360° snapshot's face this frame: its camera swapped in, the
-        // square photo frame asked (app/capture_360.rs)
         self.worn_complete_frame();
         self.interest_list_frame();
         self.worn_trace_frame();
-        self.capture_360_frame(&mut gfx.renderer);
         self.photo_update(&mut gfx.renderer);
         let photo = self.photo_frame(&mut gfx.renderer);
         let window_aspect = w as f32 / h.max(1) as f32;
@@ -11663,8 +11655,6 @@ impl App {
         let photo_job = self.photo_job_open();
         let lod_height = photo.as_ref().map_or(h, |f| f.height);
         let frame_proj = |camera: &crate::camera::Camera| match &photo {
-            // (a 360° snapshot's face: 90° high and wide, whatever the window)
-            Some(f) if f.cube_face => camera.proj(1.0),
             Some(f) => photo_tile * camera.photo_proj(f.aspect, window_aspect),
             None => camera.proj(aspect),
         };
@@ -11925,19 +11915,8 @@ impl App {
         let mut proj = frame_proj(&self.camera);
         let mut vp = proj * view;
         let camera_fast = self.texture_motion.update(self.camera.position, self.camera.forward(), dt);
-        // the photo window in 360°: every direction counts as in view for the
-        // textures, so that the faces behind the camera are as sharp as the
-        // one it looks at (within the same texture budget)
-        let texture_aspect = if self.pano_open() && self.in_world() {
-            capture_360::OMNI_TEXTURE_ASPECT
-        } else {
-            aspect
-        };
-        let mut cull = CullView::new(vp, render_eye, lod_height as f32, render_fov).with_texture_camera(
-            self.camera.forward(),
-            texture_aspect,
-            camera_fast,
-        );
+        let mut cull =
+            CullView::new(vp, render_eye, lod_height as f32, render_fov).with_texture_camera(self.camera.forward(), aspect, camera_fast);
         if let Some(still) = &mut self.scene.still {
             still.frame(crate::scene::still_check::View {
                 camera: self.camera.position,
@@ -12315,7 +12294,7 @@ impl App {
                 render_fov = self.camera.fov_y;
                 cull = CullView::new(vp, self.camera.position, lod_height as f32, self.camera.fov_y).with_texture_camera(
                     self.camera.forward(),
-                    texture_aspect,
+                    aspect,
                     camera_fast,
                 );
                 self.scene.fov_y = self.camera.fov_y;
@@ -13050,13 +13029,8 @@ impl App {
             // (the renderer's irr_capture)
             self.probes.irradiance = !env.sky.classic && !env.sky.no_post;
             // (its fades go on in the photo mode's frozen world, as the rez
-            // effects do, and hold between a photo's parts and a 360°
-            // snapshot's faces, which must match)
-            let fade_now = if still || self.capture_360.capturing() {
-                world_now()
-            } else {
-                effects_now()
-            };
+            // effects do, and hold between a photo's parts, which must match)
+            let fade_now = if still { world_now() } else { effects_now() };
             self.probes.update(
                 &self.scene,
                 &self.world,
@@ -14109,7 +14083,6 @@ impl App {
         self.window_hidden.presented(stats.presented);
         self.window_hidden.unshown(stats.unshown);
         self.photo_gpu_time(&stats);
-        self.capture_360_drawn(&mut gfx.renderer);
         self.photo_drawn(&mut gfx.renderer);
         self.last_render = stats;
         self.busy_pause_frame();
@@ -16971,16 +16944,6 @@ impl App {
             BarAction::PhotoToDisk => self.photo_to_disk(),
             BarAction::PhotoWindow => self.photo_window_shortcut(),
             BarAction::PhotoToggle => self.photo_window_toggle(),
-            BarAction::Photo360 => {
-                if self.pano_open() {
-                    self.photo_window_toggled_off();
-                } else {
-                    self.panels.snapshot = true;
-                    if self.snapshots.ui.set_pano(true) {
-                        self.photo_release_freeze();
-                    }
-                }
-            }
             // LLLocationInputCtrl::onAddLandmarkButtonClicked: nothing under @showloc
             BarAction::LandmarkStar(_) if self.world.rlva.has("showloc") => {}
             BarAction::LandmarkStar(star) => self.landmark_star(star),
