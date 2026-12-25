@@ -222,7 +222,7 @@ pub enum Part {
     ExtrasClouds,
     /// Textures lost by the GPU sent again (`Extras`).
     ExtrasLostTextures,
-    /// Ban lines, portals and the other animated markers (`Extras`).
+    /// Ban lines and the other animated markers (`Extras`).
     ExtrasLines,
     /// Top and bottom bars.
     UiBars,
@@ -501,9 +501,6 @@ struct Period {
     gpu_bloom: f32,
     /// The rest of g_effects: planar reflections, probe, scene copy, SSR.
     gpu_effects: [f32; 4],
-    /// g_weather in parts: shelter map, memories, wet ground, drops, fog,
-    /// debris, deep snow's surface.
-    gpu_weather: [f32; 7],
     /// g_probe in parts: the probe's shadow map, the radiance face, the
     /// irradiance face, the filtering.
     gpu_probe: [f32; 4],
@@ -838,9 +835,6 @@ impl FrameProfile {
         p.gpu_bloom += render.gpu_bloom.unwrap_or(0.0);
         if let Some(e) = render.gpu_effects {
             add(&mut p.gpu_effects, &e);
-        }
-        if let Some(w) = render.gpu_weather {
-            add(&mut p.gpu_weather, &w);
         }
         if let Some(t) = render.gpu_probe {
             add(&mut p.gpu_probe, &t.ms);
@@ -1222,13 +1216,6 @@ fn summary(p: &Period, elapsed: Duration) -> String {
         p.probe_counts[1] as f32 / captures,
         p.probe_counts[2] as f32 / captures / 1000.0
     );
-    // g_weather in parts
-    for (key, ms) in ["shelter", "weather_memory", "wet_ground", "drops", "fog", "debris", "deep_snow"]
-        .iter()
-        .zip(p.gpu_weather)
-    {
-        let _ = write!(out, " g_{key}={:.3}", ms / gpu_n);
-    }
     // shadows and depth in detail: culling, cascades, prepass; then the
     // casters of each cascade
     let shadow_n = p.gpu_shadow_frames.max(1) as f32;

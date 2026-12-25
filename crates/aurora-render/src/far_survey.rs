@@ -115,7 +115,7 @@ pub(crate) const HEIGHT: wgpu::TextureFormat = wgpu::TextureFormat::R32Float;
 /// but the settings' (`ShaderPaths::SETTINGS`).
 fn survey_paths() -> crate::shader_paths::ShaderPaths {
     use crate::shader_paths::ShaderPaths;
-    ShaderPaths::SCREEN | ShaderPaths::PROBE | ShaderPaths::MIRROR | ShaderPaths::WATER_FX | ShaderPaths::WEATHER | ShaderPaths::DEBUG
+    ShaderPaths::SCREEN | ShaderPaths::PROBE | ShaderPaths::MIRROR | ShaderPaths::WATER_FX | ShaderPaths::DEBUG
 }
 
 /// The scene's shaders with the surveys' behind them.

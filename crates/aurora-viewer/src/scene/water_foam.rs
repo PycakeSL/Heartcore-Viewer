@@ -1,7 +1,7 @@
 //! Enhanced water's foam texture: "Foam 003" from ambientCG (CC0;
 //! assets/water/README.md), a lace of sea foam and its thickness, uploaded
 //! as a bindless texture with its mips; its slot goes to the water's
-//! shaders (`RainLook::water_foam`, common.wgsl `water_foam_lace`), which
+//! shaders (`FrameParams::water_foam`, common.wgsl `water_foam_lace`), which
 //! show as much of it as there is foam: thick foam fills its cells, thin
 //! foam leaves its strands.
 //!

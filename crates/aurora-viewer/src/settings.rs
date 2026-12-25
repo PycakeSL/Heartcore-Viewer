@@ -118,7 +118,7 @@ pub enum RecentEmojisToggle {
 
 /// How the Conversations window looks (Preferences › Chat): Aurora's
 /// workspace (the default: a column of conversations, messages grouped by
-/// author with their picture, `ui/chat/aurora.rs`), its compact variant (one
+/// author with their picture, `ui/chat/workspace.rs`), its compact variant (one
 /// row per message, no pictures), or a messenger's bubbles
 /// (`ui/chat/bubbles.rs`).
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -1861,8 +1861,7 @@ pub struct Settings {
     pub colored_sky_ambient: bool,
     /// Volumetric clouds (aurora-render `clouds.rs`) in the place of the
     /// Legacy Viewer's flat cloud layer: Aurora (true) or Legacy. Off by
-    /// default until tried on modest GPUs, and left alone by the two buttons
-    /// of Preferences › Aurora, as the water effects once were.
+    /// default until tried on modest GPUs.
     pub volumetric_clouds: bool,
     /// The sun's and the moon's shafts (aurora-render sun_shafts.rs): the
     /// sky's light around them streaked across the image, cut by what stands
@@ -3769,7 +3768,7 @@ impl Settings {
             // the head turns toward the cursor's side by default, like the
             // Legacy Viewer, instead of looking at the point under it, which
             // everyone nearby saw. Every earlier file wrote the former
-            // default, Point: once to Direction, Preferences › Aurora keeps
+            // default, Point: once to Direction, Preferences › Privacy keeps
             // Point as a choice
             self.lookat.aim = crate::world::lookat::Aim::Direction;
         }
@@ -4624,7 +4623,6 @@ impl Settings {
             },
             hdr: self.hdr_emissive,
             shadow_resolution: self.shadow_params().0,
-            shelter_resolution: 0,
             projector_shadow_limit: if self.projector_shadows { self.projector_shadow_limit } else { 0 },
             ssao: self.ssao,
             ao_method: if self.ao_method == 1 {
@@ -4646,7 +4644,6 @@ impl Settings {
             normal_precision: self.normal_precision(),
             ray_tracing: self.ray_tracing.render(),
             rt_tuning: self.rt_tuning(),
-            rain_surfaces: false,
             anisotropy: self.anisotropy,
             occlusion: self.occlusion_culling,
             // the stochastic choice of the order of the blended faces
@@ -4960,7 +4957,7 @@ impl WaterEffectsSettings {
                 0.0
             },
             // (the renderer takes the texture's slot from the frame:
-            // RainLook::water_foam)
+            // FrameParams::water_foam)
             foam_texture: 0,
         }
     }

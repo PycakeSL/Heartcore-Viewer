@@ -50,7 +50,7 @@ const PASS_MASK_2S: u32 = 4u;
 const SKELETON_ANCHOR: u32 = 208u;
 const LIVE_MORPH_WEIGHTS: u32 = 256u;
 // vec4s of a draw record (types::DrawRecord) and where its parts start
-const RECORD_VEC4S: u32 = 19u;
+const RECORD_VEC4S: u32 = 18u;
 const RECORD_BASE_COLOR: u32 = 4u;
 const RECORD_EMISSIVE: u32 = 5u;
 const RECORD_UV_ST: u32 = 6u;

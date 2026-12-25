@@ -262,8 +262,8 @@ fn water_at(world: &World, p: Vec3) -> Option<f32> {
 }
 
 /// The prims near the water ground (`origin`, `extent`) that may shelter
-/// it: what stands still (`Scene::moves_for_shelter`, as for the rain's
-/// shelter map: a boat rides the sea, it must not calm it), neither an
+/// it: what stands still (`Scene::moves`: a boat rides the sea, it must not
+/// calm it), neither an
 /// attachment nor a HUD.
 fn shelter_boxes(scene: &Scene, world: &World, origin: Vec2, extent: f32) -> Vec<(usize, super::water_shelter::ShelterBox)> {
     let now = Instant::now();
@@ -288,9 +288,8 @@ fn shelter_boxes(scene: &Scene, world: &World, origin: Vec2, extent: f32) -> Vec
             return None;
         }
         let o = world.objects.get(i)?;
-        // what moves for the rain's shelter moves for the sea's: physical,
-        // drawn moving, or stepped by a script a while ago (shelter_hold.rs)
-        if o.is_attachment() || o.extra.reflection_probe.is_some() || Scene::moves_for_shelter(world, &scene.gpu, i, now) {
+        // (what a script steps is held out by the scans, `shelter_movers`)
+        if o.is_attachment() || o.extra.reflection_probe.is_some() || Scene::moves(world, i) {
             return None;
         }
         // A prim shelters as its box: a mesh over 64 m (a sim surround,

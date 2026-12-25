@@ -27,7 +27,8 @@ pub const SPECIAL: u8 = 2;
 pub const AVATAR: u8 = 4;
 /// A HUD attachment, with or without faces.
 pub const HUD: u8 = 8;
-/// System bodies and everything worn in world space, for portal cuts.
+/// System bodies and everything worn in world space
+/// (`Scene::focus_outfit`).
 pub const AVATAR_PART: u8 = 16;
 
 /// AURORA_LIST_INDEX.

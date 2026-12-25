@@ -1592,14 +1592,13 @@ mod tests {
             "terrain_color",
             "terrain_pbr_shaded",
             "water_particle_color",
-            "snow_cover",
         ] {
             let n = copies(&module, named(name).1, wave, &mut known);
             assert_eq!(n, 1, "`{name}` holds the waves' code {n} times");
         }
         // and so the fragments they shade: an opaque face, an impostor's
-        // card, the terrain, a particle, the sea's spray (above and under
-        // the surface) and the rain's wet ground with its snow
+        // card, the terrain, a particle and the sea's spray (above and under
+        // the surface)
         for name in [
             "fs_opaque",
             "fs_mask",
@@ -1609,8 +1608,6 @@ mod tests {
             "fs_particle",
             "fs_water_particle",
             "fs_water_particle_under",
-            "fs_rain_wet",
-            "fs_rain_wet_g",
         ] {
             let entry = module
                 .entry_points

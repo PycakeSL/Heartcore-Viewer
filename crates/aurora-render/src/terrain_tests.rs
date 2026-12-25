@@ -543,7 +543,6 @@ fn pbr_terrain_shadow_depth_and_paintmap_holes_agree_on_gpu() {
     let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).expect("terrain masks GPU");
     let common = crate::common_wgsl();
     let env = crate::env_wgsl();
-    let object = crate::object_wgsl();
     let structure = |source: &str, name: &str| {
         let start = source.find(&format!("struct {name} {{")).unwrap();
         let end = source[start..].find("};").unwrap() + start + 2;
@@ -594,7 +593,6 @@ fn shadow_surface(vi: u32, sample_index: u32) -> TerrainShadowOut {
         common[common.find("fn srgb_to_linear(").unwrap()..common.find("fn in_reflection_pass(").unwrap()].to_owned(),
         wgsl_function(env, "terrain_transform_tangent").to_owned(),
         env[env.find("const TERRAIN_ALPHA_RAMP:").unwrap()..env.find("fn terrain_color(").unwrap()].to_owned(),
-        wgsl_function(object, "portal_clip").to_owned(),
         wgsl_function(env, "terrain_shadow_mask").to_owned(),
         wgsl_function(env, "terrain_depth_mask").to_owned(),
         format!("@fragment {}", wgsl_function(env, "fs_shadow_terrain")),

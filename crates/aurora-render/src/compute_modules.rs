@@ -795,14 +795,8 @@ mod tests {
         (
             "shaders/env.wgsl",
             "for (var i = next_light(&lights); i >= 0; i = next_light(&lights))",
-            2,
-            "`next_light` (common.wgsl), as there",
-        ),
-        (
-            "shaders/env.wgsl",
-            "while (j > 0 && zs[j - 1] > gn.z)",
             1,
-            "an insertion sort's step: `j` goes down by one at each pass, to 0 at most",
+            "`next_light` (common.wgsl), as there",
         ),
         (
             "shaders/object.wgsl",
@@ -833,12 +827,6 @@ mod tests {
             "for (var left = n; left > 0u; left--)",
             1,
             "blend_cut_deep visits at most 42 slots, decreasing left to zero",
-        ),
-        (
-            "shaders/fog.wgsl",
-            "loop",
-            2,
-            "each leaves when `next_light` gives -1, which it does once the walk's 64 bits are cleared",
         ),
         (
             "shaders/oit_stochastic.wgsl",

@@ -136,7 +136,7 @@ struct Frame {
     screen: vec4<f32>,          // width, height, 1/w, 1/h
     misc: vec4<f32>,            // x ssao, y ssr, z water reflection texture, w reflection pass (2: mirrored)
     clip_plane: vec4<f32>,      // reflection passes: keep dot(n, p) + w >= 0
-    cam_right: vec4<f32>,       // camera right axis, w 1 when the distant rain is drawn (env.wgsl `rain_far_drawn`)
+    cam_right: vec4<f32>,       // camera right axis
     cam_up: vec4<f32>,          // camera up axis, camera-local macro waterline
     water_fog: vec4<f32>,       // linear fog color, w density (kd)
     water_params: vec4<f32>,    // x ks, y fresnel scale, z fresnel offset, w blur multiplier
@@ -171,7 +171,7 @@ struct Frame {
     // axes; w: catalogue (-1 none), Milky Way strength, 0
     sky_stars: array<vec4<f32>, 3>,
     sky_star_pass: vec4<f32>,   // this pass's target: width, height, 1/w, 1/h (0: frame.screen)
-    anim_clock: vec4<u32>,      // effects clock (rez, portals): x ms (wrapping), y sub-ms fraction (f32 bits); zw the same for texture animations (held while the world is frozen)
+    anim_clock: vec4<u32>,      // effects clock (rez): x ms (wrapping), y sub-ms fraction (f32 bits); zw the same for texture animations (held while the world is frozen)
     selection_color: vec4<f32>, // selected-face overlay, from the UI palette
     rez_gradient: array<vec4<f32>, 3>, // rez effect: the brand gradient (linear rgb), edge to trail; [0].w its look
     cascade_vp: array<mat4x4<f32>, 3>,
@@ -196,7 +196,7 @@ struct Frame {
     spot_lights: array<vec4<i32>, 4>,
     spot_fade: array<vec4<f32>, 4>,
     contact: vec4<f32>,         // x: 1 = the contact shadows' mask is read (main view), y: 1 = blended faces opaque to the eye cast it
-    features: vec4<u32>,        // x: FEATURE_* bits, in every pass (main view, reflections, probes); y: the rain's shelter map + 1 (0: none); z: FEATURE_FACE_SELECT_SLOT; w: 1 where the volumetric clouds replace the Legacy layer (main view)
+    features: vec4<u32>,        // x: FEATURE_* bits, in every pass (main view, reflections, probes); y unused; z: FEATURE_FACE_SELECT_SLOT; w: 1 where the volumetric clouds replace the Legacy layer (main view)
     // Motion vectors (main view; zero in the other passes), without the TAA
     // jitter: this frame's view-projection for positions relative to `eye`,
     // the last frame's for the same positions, and this frame's clip space
@@ -204,101 +204,11 @@ struct Frame {
     motion_vp: mat4x4<f32>,
     motion_prev_vp: mat4x4<f32>,
     motion_reproj: mat4x4<f32>,
-    rain: vec4<f32>,            // rain prototype: x how hard it rains (0..1)
-    rain_wet: vec4<f32>,        // wetness memory: corner xy, size z (0: none), w the rain that wetted
-    rain_wet_step: vec4<f32>,   // last corner xy, z time since (s, < 0: none), w soak of a new place
-    rain_look: vec4<f32>,       // x puddles (0/1), y how far the wet ground is drawn (m), z quality (0 low, 1 medium, 2 high), w snow (0/1)
-    rain_wind: vec4<f32>,       // xy how far the wind carried the drops (m), zw the wind now (m/s)
-    snow_cover: vec4<f32>,      // x how hard it snows, y the snow's depth on a new place, z flags (1 rain melts it, 2 the puddles may freeze, 4 deep snow, 8 lying snow hidden), w the detail texture's slot (0: none)
-    snow_trail: vec4<f32>,      // footprints: corner xy, size z (0: none), w how many stamps
-    snow_trail_step: vec4<f32>, // xy my avatar (the footprints' and deep snow's centre), zw unused
-    snow_stamps: array<vec4<f32>, 16>, // feet set down: x, y, heading (rad), half length (m)
-    lightning: vec4<f32>,       // the lightning's glow: xy the way to it, z its height (sine), w how bright
-    aurora: vec4<f32>,          // the aurora: x how bright (0: none), y its heading (rad, clockwise from north), z its foot's height (0..1), w colours (0 green, 1 violet, 2 red)
     photo: vec4<f32>,           // the main view of a photo tile: its part of the photo (left, top, width, height); zero otherwise
     tex_lod: vec4<f32>,         // x: the material textures' mip bias (FSR drawing the world smaller than the window, fsr.rs mip_bias); 0 otherwise. y: 1 = the objects fade at the draw distance (object.wgsl edge_gone; main view). zw: this frame's anti-aliasing jitter in pixels, x right and y down (frame_jitter)
     soft: vec4<f32>,            // x: 1 = the soft shadows' mask is read (main view), y: share of the light the sun's shadows let through (1 - intensity), z: projectors' light size in metres (0: the 5-tap filter), main view only; w: skip Ignore Object in the narrowed pick view
-    snow_stamp_z: array<vec4<f32>, 4>, // the soles' heights of snow_stamps (m), four to a vec4
-    snow_far: vec4<f32>,        // x how far the snow lying is drawn (m), whatever falls (while it snows and while it melts); y the rough snow texture's slot (0: none); zw the corner of deep snow's base map (snow_base)
     curvature: vec4<f32>,       // planet curvature (apply_curvature): xy the main camera (region m), z 1 / 2R (0: flat), w unused
-    // Aurora Weather's fog (fog.rs frame_terms; weather_fog): [0] x extinction
-    // at the ground (1/m), y the height it thins over (m), z the ground level
-    // away from the volume (m), w the share left high up; [1] rgb its colour
-    // (the light it scatters), w the scattering's lean (Henyey-Greenstein g);
-    // [2] x the volume's nearest depth, y its farthest (m), z its slices, w
-    // FOG_MODE_*; [3] x 1 / ln(far / near), yzw the camera's axis (depths);
-    // [4] the flow grid's corner (xyz, m) and a cell's side (w; 0: none),
-    // [5] its cells (main view); [6] the ground map's corner (xy, m) and
-    // side (z; 0: none)
-    fog_look: array<vec4<f32>, 7>,
-    // Aurora Weather's tint (types.rs WeatherTint::uniform): [0] the rain's
-    // linear colour and opacity (0..2), [1] the snow's, [2] x the liquid's
-    // thickness, y the gust (0 lulls, 1 gusts), z 1 when set (0: no tint);
-    // [3] x how fast what falls falls, y how far flakes swing (scales), z
-    // how much of what falls the camera sees (`fall_seen`, set with or
-    // without a tint)
-    weather_tint: array<vec4<f32>, 4>,
-    // Aurora Weather's debris pictures (bindless slots, 0 none): [0..2] the
-    // leaves', [2..4] the paper's (debris.wgsl)
-    debris_pictures: array<vec4<u32>, 4>,
-    // The footprints' map's depths (renderer.rs SnowTrail::base_uniform): x
-    // the snow fallen they are kept at, y the factor the snow fallen since
-    // scales them by (env.wgsl `snow_pressed`, `snow_bank`…); zw unused
-    snow_trail_base: vec4<f32>,
-    // The map carried over (env.wgsl `fs_snow_trail_carry`): xy the texel
-    // offset to the map before, z the factor its depths are scaled by
-    snow_trail_carry: vec4<f32>,
-    // The sand snakes' wind frame (types.rs WindFrame, RainLook::wind_frame;
-    // env.wgsl `sand_snakes`): xy its offset (m), z how far they have run
-    // along it (m), w the angle of the wind's steady way (rad)
-    wind_frame: vec4<f32>,
 };
-
-// How fast what falls falls, and how far flakes swing (1: as before).
-fn fall_speed_scale() -> f32 {
-    if (frame.weather_tint[2].z < 0.5) { return 1.0; }
-    return frame.weather_tint[3].x;
-}
-fn flutter_scale() -> f32 {
-    if (frame.weather_tint[2].z < 0.5) { return 1.0; }
-    return frame.weather_tint[3].y;
-}
-
-// How much of what falls the camera sees (types.rs `RainLook::fall_seen`):
-// 1 near my avatar, 0 far above it or far away.
-fn fall_seen() -> f32 {
-    return frame.weather_tint[3].z;
-}
-
-// The rain's colour and opacity: white and 1 when no tint is set.
-fn rain_tint() -> vec4<f32> {
-    if (frame.weather_tint[2].z < 0.5) { return vec4<f32>(1.0); }
-    return frame.weather_tint[0];
-}
-
-// The snow's colour and opacity: white and 1 when no tint is set.
-fn snow_tint() -> vec4<f32> {
-    if (frame.weather_tint[2].z < 0.5) { return vec4<f32>(1.0); }
-    return frame.weather_tint[1];
-}
-
-// How thick the rain's liquid is: 0 (clear water) when no tint is set.
-fn liquid_thickness() -> f32 {
-    return frame.weather_tint[2].x;
-}
-
-// Where the wind stands between its lulls (0) and its gusts (1).
-fn weather_gust() -> f32 {
-    return frame.weather_tint[2].y;
-}
-
-// How much sand blows (the debris' sand, 0..1): its drifts and snakes.
-fn sand_level() -> f32 {
-    return frame.weather_tint[2].w;
-}
-
-// Sand's colour (linear), its streaks, drifts and snakes alike.
-const SAND_COLOUR: vec3<f32> = vec3<f32>(0.62, 0.49, 0.32);
 
 // frame.features.x: "HDR and Emissive" off, the Legacy Viewer's G-buffer has
 // no emissive target (RenderEnableEmissiveBuffer, HAS_EMISSIVE): the PBR
@@ -358,18 +268,15 @@ const FOLD_LIGHT_MODE_Y: u32 = 0u;
 const FOLD_LIGHT_MODE_Z: u32 = 0u;
 const FOLD_PARAMS_Z: f32 = 0.0;
 const FOLD_FEATURES_X: u32 = 0u;
-const FOLD_FEATURES_Y: u32 = 0u;
-const FOLD_FOG_MODE: f32 = 0.0;
 const FOLD_SKY_OBJ_LIGHT_W: f32 = 0.0;
 const FOLD_TEX_LOD_X: f32 = 0.0;
 const FOLD_MIRROR_UNSET: u32 = 0u;
 const FOLD_PROBES_ENABLED: u32 = 0u;
-// No water or snow marked in any of this frame's joint palettes.
+// No water marked in any of this frame's joint palettes.
 const FOLD_AVATAR_DRY: bool = false;
 // The water's own, in its sets alone (pipeline_fold.rs `WaterSwitches`): the
-// eye is over the water, and no rain falls on it. Off, the uniforms are read.
+// eye is over the water. Off, the uniform is read.
 const FOLD_WATER_ABOVE: bool = false;
-const FOLD_WATER_DRY: bool = false;
 
 fn frame_light_mode_w() -> u32 {
     if (FOLD_FRAME) { return FOLD_LIGHT_MODE_W; }
@@ -427,8 +334,7 @@ fn frame_water_air() -> vec4<f32> {
 //   with the effects off.
 const MORE_MODES: u32 = 1u;     // light_mode.y, .z
 const MORE_SHADOWS: u32 = 2u;   // params.z
-const MORE_FEATURES: u32 = 4u;  // features.x, .y
-const MORE_FOG: u32 = 8u;       // fog_look[2].w
+const MORE_FEATURES: u32 = 4u;  // features.x
 const MORE_VALUES: u32 = 16u;   // sky_obj_light.w, tex_lod.x
 const MORE_MIRROR: u32 = 32u;   // whether mirror_plane holds a mirror
 const MORE_PROBES: u32 = 64u;   // probe_set.enabled
@@ -458,17 +364,6 @@ fn frame_params_z() -> f32 {
 fn frame_features_x() -> u32 {
     if ((FOLD_MORE & MORE_FEATURES) != 0u) { return FOLD_FEATURES_X; }
     return frame.features.x;
-}
-
-fn frame_features_y() -> u32 {
-    if ((FOLD_MORE & MORE_FEATURES) != 0u) { return FOLD_FEATURES_Y; }
-    return frame.features.y;
-}
-
-// (Aurora Weather's fog: FOG_MODE_*)
-fn frame_fog_mode() -> f32 {
-    if ((FOLD_MORE & MORE_FOG) != 0u) { return FOLD_FOG_MODE; }
-    return frame.fog_look[2].w;
 }
 
 fn frame_sky_obj_light_w() -> f32 {
@@ -562,13 +457,10 @@ struct DrawRecord {
     anim: vec4<u32>,          // texture animation: time origin (ms), start, length, rate (f32 bits)
     anim_xf: vec4<f32>,       // texture animation: texture entry parts it leaves alone (tex_anim.rs)
     rez: vec4<u32>,           // rez effect: x start (anim clock ms), y mode | line's length (ms) << 8 | own look << 20, z bottom, w height (f32 bits)
-    portal_clip: vec4<f32>,   // finite opening: center.xyz, diamond-coded entry normal
-    identity: vec4<u32>,      // x: stable per-face OIT tie-break (types.rs `oit_tie`); y: prim scene index + 1 for selection outlines (0 is background); z marks (FOLIAGE_MARK); w spare
+    identity: vec4<u32>,      // x: stable per-face OIT tie-break (types.rs `oit_tie`); y: prim scene index + 1 for selection outlines (0 is background); z a rigged face's product range; w its part in a change of detail
 };
 
 const FLAG_FULLBRIGHT: u32 = 1u;
-const FLAG_PORTAL_CLIP: u32 = 16384u;
-const FLAG_PORTAL_EFFECT: u32 = 32768u;
 const FLAG_WORLD_BLEND_PICK: u32 = 2147483648u; // flags.w, above texture animation
 const FLAG_OBJECT_MASK_PICK: u32 = 1073741824u; // flags.w, world/worn objects only
 const FLAG_IGNORE_OBJECT_PICK: u32 = 134217728u; // flags.w bit 27, Ignore Object click action
@@ -577,10 +469,6 @@ const LAYER_RANK_SHIFT: u32 = 24u;
 const LAYER_RANK_MAX: u32 = 7u;
 const LAYER_DEPTH_STEP: f32 = 9.5367431640625e-7; // 2^-20
 const FLAG_PICK_IGNORES_ALPHA: u32 = 268435456u; // flags.w bit 28, Alt-focus keeps clear texels (emissive mask mode)
-const FOLIAGE_MARK: u32 = 1u; // identity.z bit 0, Aurora Weather's foliage (fs_canopy)
-const PORTAL_HALF_WIDTH: f32 = 1.0;
-const PORTAL_HALF_HEIGHT: f32 = 1.5;
-const PORTAL_SURFACE_SCALE: f32 = 1.16;
 const FLAG_ALPHA_MASK: u32 = 2u;
 const FLAG_ALPHA_BLEND: u32 = 4u;
 const FLAG_PBR: u32 = 8u;
@@ -605,19 +493,14 @@ const FLAG_LIP_SYNC: u32 = 8192u;
 const SKELETON_ANCHOR: u32 = 208u;
 // the weights of a skeleton's live morphs, after its anchors (object.wgsl)
 const LIVE_MORPH_WEIGHTS: u32 = 256u;
-// the block of the snow on an avatar (object.wgsl avatar_snow), its
-// regions, and the entries per skeleton (types.rs AVATAR_SNOW,
-// AVATAR_SNOW_REGIONS, PALETTE_STRIDE)
-const AVATAR_SNOW: u32 = 260u;
-const AVATAR_SNOW_REGIONS: u32 = 26u;
-// its header written by the viewer with this as its last element (types.rs
-// AVATAR_WET_MARK): anything else there is no snow
-const AVATAR_WET_MARK: f32 = -2.0;
-// enhanced water on the avatar, the entry after the snow's block (types.rs
+// enhanced water on the avatar, the entry after them (types.rs
 // AVATAR_WATER: its water line and its block of wet memory, object.wgsl
-// avatar_water), marked as the snow's header
-const AVATAR_WATER: u32 = 276u;
-const PALETTE_STRIDE: u32 = 277u;
+// avatar_water), written by the viewer with the mark as its last element
+// (types.rs AVATAR_WET_MARK): anything else there is no water; and the
+// entries per skeleton (types.rs PALETTE_STRIDE)
+const AVATAR_WET_MARK: f32 = -2.0;
+const AVATAR_WATER: u32 = 260u;
+const PALETTE_STRIDE: u32 = 261u;
 
 @group(0) @binding(0) var<uniform> frame: Frame;
 // atlas of 2x2 tiles, cascade i in tile (i % 2, i / 2)
@@ -699,16 +582,6 @@ struct ProbeSet {
 // the sun's soft shadows (soft_shadows.wgsl): per pixel, the light let
 // through (10 bits) and the distance of the surface it was made for (an f16)
 @group(0) @binding(30) var soft_tex: texture_2d<u32>;
-// Aurora Weather's fog volume (fog.rs): per froxel, the light it scattered
-// toward the camera up to there (rgb) and what it lets through (a). A 1^3
-// texture of (0, 0, 0, 1) in the passes without one.
-@group(0) @binding(33) var fog_volume: texture_3d<f32>;
-// Its flow grid (fog.rs `Flow`): how open the air is, 0 sealed to 1 open.
-@group(0) @binding(34) var fog_flow_air: texture_3d<f32>;
-// The ground it lies on (fog_ground.rs): per cell x the terrain or the water,
-// y that smoothed (the level it pools on); 1 km around the camera.
-@group(0) @binding(35) var fog_land: texture_2d<f32>;
-
 @group(1) @binding(0) var<storage, read> records: array<DrawRecord>;
 @group(1) @binding(1) var<storage, read> palettes: array<mat4x4<f32>>;
 struct SkinBind {
@@ -1756,274 +1629,12 @@ fn apply_air_fog(col:vec3<f32>,world_pos:vec3<f32>)->vec3<f32> {
     if (frame_sky_ll().x < 0.5) {
         // a sky with a reflection probe ambiance: hazeF.glsl, as its surfaces
         // are lit by softenLightF's non-classic branch (env.rs)
-        return weather_fog(ll_haze(col, ll_atmos(world_pos - frame.camera_pos.xyz)), world_pos);
+        return ll_haze(col, ll_atmos(world_pos - frame.camera_pos.xyz));
     }
     let dist = distance(world_pos, frame.camera_pos.xyz);
     let height_factor = exp(-max(world_pos.z - frame.params.y, 0.0) * 0.004);
     let f = 1.0 - exp(-dist * frame.fog.w * height_factor);
-    return weather_fog(mix(col, frame.fog.rgb, clamp(f, 0.0, 1.0)), world_pos);
-}
-
-// ------------------------------------------------- Aurora Weather's fog
-// Fog that pools low, drifts and scatters the light (fog.rs, fog.wgsl): over
-// what the haze left, between the camera and a surface. FOG_MODE_HEIGHT
-// works it out here from its height alone; FOG_MODE_VOLUME (the main view)
-// reads the froxel volume fog.wgsl lit and integrated, then the height fog
-// past the volume's far end. Off, nothing: the image of before.
-const FOG_MODE_OFF: u32 = 0u;
-const FOG_MODE_HEIGHT: u32 = 1u;
-const FOG_MODE_VOLUME: u32 = 2u;
-
-// fog_look[2].w bit: the weather's shelter map is drawn and this view's
-// height fog reads it (the main view; the others' shadow atlas may lack it).
-const FOG_MODE_SHELTER: u32 = 4u;
-// What the fog keeps of its density under cover, and of the sky's light.
-// None of its density: a share of it showed in closed rooms under a thick
-// fog (8 % of a fog thick enough outside veiled a theater 10 m deep, on the
-// grid, 2026-11-22); a room is clear whatever the weather outside.
-const FOG_SHELTERED_DENSITY: f32 = 0.0;
-const FOG_SHELTERED_SKY: f32 = 0.25;
-
-fn fog_mode() -> u32 {
-    if (!WEATHER_PATH) { return FOG_MODE_OFF; }
-    return u32(frame_fog_mode()) & 3u;
-}
-
-fn fog_shelter_on() -> bool {
-    return (u32(frame_fog_mode()) & FOG_MODE_SHELTER) != 0u;
-}
-
-// How much a point is under cover (1 under a roof, 0 in the open), from the
-// weather's shelter map (env.wgsl `rain_sheltered`, one tap): fog does not
-// fill the houses, and the sky does not light it there. 0 where the map is
-// not drawn or does not reach.
-fn fog_sheltered(p: vec3<f32>) -> f32 {
-    if (frame_features_y() == 0u) { return 0.0; }
-    let slot = frame_features_y() - 1u;
-    let lp = frame.spot_vp[min(slot, 15u)] * vec4<f32>(p, 1.0);
-    if (lp.w < 0.5) { return 0.0; }
-    let ndc = lp.xyz / lp.w;
-    let uv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
-    if (any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0)) || ndc.z < 0.0 || ndc.z > 1.0) { return 0.0; }
-    // its square in the atlas: projector_shadows.rs `map_origin`, as
-    // env.wgsl `rain_shelter_tile`
-    let size = f32(textureDimensions(shadow_map).x) * 0.5;
-    let half = size * 0.5;
-    var tile: vec2<f32>;
-    if (slot < 4u) {
-        tile = vec2<f32>(size + f32(slot % 2u) * half, size + f32(slot / 2u) * half);
-    } else {
-        let k = slot - 4u;
-        tile = vec2<f32>(f32(k % 4u) * half, size * 2.0 + f32(k / 4u) * half);
-    }
-    let dims = vec2<f32>(textureDimensions(shadow_map));
-    let at = clamp(uv, vec2<f32>(0.5 / half), vec2<f32>(1.0 - 0.5 / half));
-    return 1.0 - textureSampleCompareLevel(shadow_map, shadow_sampler, (tile + at * half) / dims, ndc.z - 0.0005);
-}
-
-// The sky's light on the fog, from all around: the horizon's. Under a
-// classic sky, in the haze's own hue (calcAtmosphericVars' additive, its
-// sunlit part with an even glow), at the horizon's brightness: the fog and
-// the haze beyond it meet without a change of tint. (The haze's additive at
-// its own scale, its sunlit part left out for the volume to shadow, left
-// the fog nearly black: that sunlit part is most of the haze's light.)
-fn fog_sky_light() -> vec3<f32> {
-    let horizon = frame.sky_horizon.rgb;
-    if (!is_classic_sky()) { return horizon; }
-    let blue_density = frame.sky_blue_density.rgb;
-    let haze_density = frame.sky_blue_density.w;
-    let combined = max(blue_density + vec3<f32>(haze_density), vec3<f32>(1e-6));
-    let amb = frame.sky_ambient.rgb;
-    let cloud_shadow = frame.sky_sunlight.w;
-    let tmp_ambient = amb + (vec3<f32>(1.0) - amb) * cloud_shadow * 0.5;
-    let lit = frame.sky_obj_light.rgb * (1.0 - cloud_shadow) + tmp_ambient;
-    let additive = (frame.sky_blue_horizon.rgb * blue_density + vec3<f32>(frame.sky_blue_horizon.w * haze_density)) / combined * lit;
-    let hue = srgb_to_linear(clamp(additive, vec3<f32>(0.0), vec3<f32>(10.0)) * 2.0);
-    let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
-    return hue * (dot(horizon, luma) / max(dot(hue, luma), 1e-4));
-}
-
-// Henyey-Greenstein's phase function: the share of light scattered at an
-// angle of cosine `c` from where it was going, `g` its lean forward.
-fn fog_phase(c: f32, g: f32) -> f32 {
-    let g2 = g * g;
-    return (1.0 - g2) / (4.0 * PI * pow(max(1.0 + g2 - 2.0 * g * c, 1e-4), 1.5));
-}
-
-// What the fog's height leaves of its ground density at `z`, over ground
-// level `base` (1 at and below it, toward the high share far above).
-fn fog_height_share(z: f32, base: f32) -> f32 {
-    let high = frame.fog_look[0].w;
-    return high + (1.0 - high) * exp(-max(z - base, 0.0) / max(frame.fog_look[0].y, 0.1));
-}
-
-// The fog's optical depth along a straight segment of length `len` from
-// height `za` to `zb`, on ground level `base`: the share left high up all
-// along, plus the exponential's exact integral above the ground (and its
-// full value below it).
-fn fog_optical_depth(za: f32, zb: f32, len: f32, base: f32) -> f32 {
-    let f = frame.fog_look[0];
-    let lo = min(za, zb);
-    let hi = max(za, zb);
-    let dz = hi - lo;
-    var mean_exp: f32;
-    if (dz < 1e-3) {
-        mean_exp = exp(-max(lo - base, 0.0) / max(f.y, 0.1));
-    } else {
-        // the share below the ground (full density), then the exponential
-        // from where the segment leaves it (none when it never does)
-        let below = clamp((base - lo) / dz, 0.0, 1.0);
-        let a = max(lo, base);
-        let b = max(hi, base);
-        let h = max(f.y, 0.1);
-        mean_exp = below + h * (exp(-(a - base) / h) - exp(-(b - base) / h)) / dz;
-    }
-    return f.x * len * (f.w + (1.0 - f.w) * mean_exp);
-}
-
-// The sun's light on the fog `rel` metres from the camera, as the surfaces
-// there take it: a classic sky's is the Legacy sunlight (ll_sun_linear,
-// the radiance of a white face turned to it: pi times that is the
-// irradiance the others' sun_color is), the others' sun_color. At night
-// both are the moon's, as the surfaces take it (world/env.rs: the light of
-// `sun_dir` is the moon's while the sun is down); sun_color was once
-// scaled by the sun being up (`sun_dir.w`), which left the fog unlit, and
-// with no moon's rays, by night.
-fn fog_sun(rel: vec3<f32>) -> vec3<f32> {
-    if (is_classic_sky()) {
-        return ll_sun_linear(ll_atmos(rel)) * PI;
-    }
-    return frame.sun_color.rgb;
-}
-
-// The light the fog scatters toward the camera, per unit of it, looking
-// along `dir`: the sky's (all around; less of it the more `cover`, the share
-// of the way under cover) and the sun's, leaning toward it; unshadowed (the
-// volume shadows it).
-fn fog_light(dir: vec3<f32>, cover: f32) -> vec3<f32> {
-    let sun = fog_sun(dir * 100.0) * fog_phase(dot(dir, frame.sun_dir.xyz), frame.fog_look[1].w);
-    let sky = fog_sky_light() * mix(1.0, FOG_SHELTERED_SKY, cover);
-    return frame.fog_look[1].rgb * max(sky + sun, vec3<f32>(0.0));
-}
-
-// The smoothed ground the fog lies on under `xy` (bilinear between the map's
-// 4 m cells), or the camera's past the map.
-fn fog_ground_at(xy: vec2<f32>) -> f32 {
-    let r = frame.fog_look[6];
-    if (r.z <= 0.0) { return frame.fog_look[0].z; }
-    let uv = (xy - r.xy) / r.z;
-    if (any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0))) { return frame.fog_look[0].z; }
-    let size = i32(textureDimensions(fog_land).x);
-    let pos = clamp(uv * f32(size) - 0.5, vec2<f32>(0.0), vec2<f32>(f32(size - 1)));
-    let i = vec2<i32>(floor(pos));
-    let j = min(i + vec2<i32>(1), vec2<i32>(size - 1));
-    let f = fract(pos);
-    let a = textureLoad(fog_land, i, 0).y;
-    let b = textureLoad(fog_land, vec2<i32>(j.x, i.y), 0).y;
-    let c = textureLoad(fog_land, vec2<i32>(i.x, j.y), 0).y;
-    let d = textureLoad(fog_land, j, 0).y;
-    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-}
-
-// `col` seen through the height fog from `start` to `end`, `cover` the share
-// of the way under cover (its density thinned there). Each half of the way
-// lies on the ground under it (its ends' mean): far off, the fog climbs the
-// hills and fills the valleys as the volume does near, and seen from high
-// up it does not stop where the volume does.
-fn fog_segment(col: vec3<f32>, start: vec3<f32>, end: vec3<f32>, cover: f32) -> vec3<f32> {
-    let rel = end - start;
-    let len = length(rel);
-    if (len < 1e-3) { return col; }
-    let mid = (start + end) * 0.5;
-    let b0 = fog_ground_at(start.xy);
-    let bm = fog_ground_at(mid.xy);
-    let b1 = fog_ground_at(end.xy);
-    let od = fog_optical_depth(start.z, mid.z, len * 0.5, (b0 + bm) * 0.5)
-        + fog_optical_depth(mid.z, end.z, len * 0.5, (bm + b1) * 0.5);
-    let depth = od * mix(1.0, FOG_SHELTERED_DENSITY, cover);
-    let t = exp(-depth);
-    return col * t + fog_light(rel / len, cover) * (1.0 - t);
-}
-
-// The share of the way from the camera to `p` under cover, from three taps
-// of the shelter map (the camera, the middle, the point): a room keeps its
-// fog out, the open seen from it keeps its own. 0 without the map.
-fn fog_cover(p: vec3<f32>) -> f32 {
-    if (!fog_shelter_on()) { return 0.0; }
-    let cam = frame.camera_pos.xyz;
-    return (fog_sheltered(cam) + fog_sheltered(mix(cam, p, 0.5)) + fog_sheltered(p)) / 3.0;
-}
-
-// Where the volume holds a point: its uvw (w the slice coordinate), and
-// whether it is past the volume's far end (w > 1).
-fn fog_volume_uvw(world_pos: vec3<f32>) -> vec3<f32> {
-    let clip = frame.view_proj * vec4<f32>(world_pos, 1.0);
-    let uv = clip.xy / max(clip.w, 1e-4) * vec2<f32>(0.5, -0.5) + vec2<f32>(0.5);
-    let depth = dot(world_pos - frame.camera_pos.xyz, frame.fog_look[3].yzw);
-    let near = frame.fog_look[2].x;
-    let w = log(max(depth, near) / near) * frame.fog_look[3].x;
-    return vec3<f32>(uv, w);
-}
-
-// A premultiplied layer at `world_pos` (rgb times its cover, its cover)
-// laid over a scene already seen through the weather's fog: the layer's own
-// colour through it, so that the two together are as if fogged at once.
-fn weather_fog_layer(c: vec4<f32>, world_pos: vec3<f32>) -> vec4<f32> {
-    if (fog_mode() == FOG_MODE_OFF || c.a <= 1e-4) { return c; }
-    return vec4<f32>(weather_fog(c.rgb / c.a, world_pos) * c.a, c.a);
-}
-
-// How open the air at `p` is (the flow grid, read half a cell up as fog.wgsl
-// `fog_open` does); 1 where the grid does not reach.
-fn fog_air(p: vec3<f32>) -> f32 {
-    let cell = frame.fog_look[4].w;
-    if (cell <= 0.0) { return 1.0; }
-    let size = frame.fog_look[5].xyz * cell;
-    let c = (p + vec3<f32>(0.0, 0.0, cell * 0.5) - frame.fog_look[4].xyz) / size;
-    if (any(c <= vec3<f32>(0.0)) || any(c >= vec3<f32>(1.0))) { return 1.0; }
-    return textureSampleLevel(fog_flow_air, lin_clamp, c, 0.0).x;
-}
-
-// Interleaved gradient noise (Jimenez, "Next Generation Post Processing in
-// Call of Duty: Advanced Warfare", SIGGRAPH 2014): a different jitter for
-// neighbouring froxels.
-fn fog_ign(p: vec2<f32>) -> f32 {
-    return fract(52.9829189 * fract(dot(p, vec2<f32>(0.06711056, 0.00583715))));
-}
-
-// `col` of a surface at `world_pos` seen through the weather's fog.
-fn weather_fog(col_in: vec3<f32>, world_pos: vec3<f32>) -> vec3<f32> {
-    let mode = fog_mode();
-    if (mode == FOG_MODE_OFF) { return col_in; }
-    // (a surface's colour below zero, as the void sea's far off at night,
-    // would come out darker than the fog in front of it)
-    let col = max(col_in, vec3<f32>(0.0));
-    let cam = frame.camera_pos.xyz;
-    if (mode == FOG_MODE_HEIGHT) { return fog_segment(col, cam, world_pos, fog_cover(world_pos)); }
-    let uvw = fog_volume_uvw(world_pos);
-    let slices = frame.fog_look[2].z;
-    // the slice's far side holds what it integrated: a point inside the
-    // first slice takes its share of it. Read up to half a slice nearer or
-    // farther, by the pixel and the frame (the anti-aliasing averages it):
-    // the steps from one slice to the next showed as bands across the
-    // ground at a low angle
-    let pixel = uvw.xy * frame.screen.xy + vec2<f32>(f32((frame.anim_clock.x / 16u) % 64u) * 5.588238);
-    let k = uvw.z * slices + fog_ign(pixel) - 0.5;
-    let at = vec3<f32>(clamp(uvw.xy, vec2<f32>(0.0), vec2<f32>(1.0)), clamp((k - 0.5) / slices, 0.5 / slices, 1.0 - 0.5 / slices));
-    var v = textureSampleLevel(fog_volume, lin_clamp, at, 0.0);
-    if (k < 1.0) { v = mix(vec4<f32>(0.0, 0.0, 0.0, 1.0), v, max(k, 0.0)); }
-    if (uvw.z <= 1.0) {
-        // a surface seen from sealed air through sealed air (a closed room's
-        // walls from inside it) takes none: the volume's froxels, metres
-        // deep, reach past the walls and brought the fog outside in
-        let air = max(max(fog_air(cam), fog_air(mix(cam, world_pos, 0.5))), fog_air(world_pos));
-        return mix(col, col * v.a + v.rgb, smoothstep(0.0, 0.3, air));
-    }
-    // past its far end: the height fog from there on, behind the volume
-    let rel = world_pos - cam;
-    let depth = dot(rel, frame.fog_look[3].yzw);
-    let edge = cam + rel * (frame.fog_look[2].y / max(depth, 1e-3));
-    return fog_segment(col, edge, world_pos, 0.0) * v.a + v.rgb;
+    return mix(col, frame.fog.rgb, clamp(f, 0.0, 1.0));
 }
 
 // Whether a surface takes the water's fog in its own shading (apply_fog):
@@ -2077,21 +1688,6 @@ fn apply_fog_known(col: vec3<f32>, world_pos: vec3<f32>, in_water: bool) -> vec3
         return col*wf.transmission+wf.color;
     }
     return apply_air_fog(col,world_pos);
-}
-
-// `apply_fog` for an additive layer (additive particles). What it lands on
-// already holds the weather fog's light in front of it: the layer takes the
-// fog's transmittance only, not that light again, or every sprite shows as a
-// fog-coloured quad in thick fog. `weather_fog` is affine in its colour
-// (`col * T + L`), so its light is what it gives a black surface. The haze
-// and the water's fog stay as `apply_fog` has them.
-// `in_water`: `water_fogs_source` of the point, asked by the caller
-// (`apply_fog_known`).
-fn apply_fog_additive(col: vec3<f32>, world_pos: vec3<f32>, in_water: bool) -> vec3<f32> {
-    let fogged = apply_fog_known(col, world_pos, in_water);
-    let weather = !in_water || (!camera_underwater() && water_excluded(world_pos));
-    if (!weather || fog_mode() == FOG_MODE_OFF) { return fogged; }
-    return max(fogged - weather_fog(vec3<f32>(0.0), world_pos), vec3<f32>(0.0));
 }
 
 // ------------------------------------------------------------- shadows
@@ -2319,7 +1915,7 @@ fn cascade_shadow(world_pos: vec3<f32>, n: vec3<f32>, cascade: u32) -> f32 {
     let span = shadow_span(radius, texel);
     let taps = shadow_taps(span, texel);
     // On a flat face each texel is compared with its plane; on a round one,
-    // and where there is no face (the water, the snow, the wind's debris),
+    // and where there is no face (the water),
     // with the point's own depth, less two texels of the cascade along the
     // light and as much again per texel of slope. The depth range of a
     // cascade is its square plus CASCADE_DEPTH_PAD on each side (about 810 m
@@ -2643,7 +2239,7 @@ fn local_share(frag: vec2<f32>) -> vec3<f32> {
 
 // Whether `local_share` is traced at this pixel, the projectors' beams'
 // shadows with it (`projector_at`). On every face of the main view, a
-// blended one and the snow included: such a face, which the mask was not
+// blended one included: such a face, which the mask was not
 // traced for (`contact_share` 0), takes the share of the solid surface
 // behind it. Unshadowed, the hair and veils of an avatar in a closed room
 // took a lamp outside through the walls. The limit, chosen by the human
@@ -2728,7 +2324,6 @@ const SCREEN_PATH: bool = true;   // SSAO / GTAO, contact shadows, screen GI
 const PROBE_PATH: bool = true;    // reflection probes
 const MIRROR_PATH: bool = true;   // the planar mirror
 const WATER_FX_PATH: bool = true; // water effects (caustics, the light under it)
-const WEATHER_PATH: bool = true;  // Aurora Weather's fog
 const DEBUG_PATH: bool = true;    // debug views, light tile and NaN checks
 
 // The sun's soft shadow at a pixel of the main view (soft_shadows.wgsl): the
@@ -3056,7 +2651,7 @@ fn reflection_open() -> f32 {
 // the traced global illumination's probes see of the sky there (gi.rs; a
 // room, the shade of a roof or a tree), 1 without them and in reflection
 // passes (the HUD is fullbright). A face the indirect light's depth does
-// not hold (a translucent pane, the snow) takes the sky of what lies behind
+// not hold (a translucent pane) takes the sky of what lies behind
 // it, most often the same room. The light the surfaces around bounce stays the
 // traced indirect light's (`screen_indirect`), so that none is counted
 // twice. An Aurora difference, with the traced indirect light only: the
@@ -4128,12 +3723,6 @@ fn ll_local_diffuse(base: vec3<f32>, n: vec3<f32>, world_pos: vec3<f32>, frag: v
     return local * ll_local_scale();
 }
 
-// Diffuse lighting of a classic surface without specular or emissive (the
-// terrain): sun and sky with the final scale, plus the local lights.
-fn ll_classic_diffuse(base: vec3<f32>, n: vec3<f32>, world_pos: vec3<f32>, shadow: f32, frag: vec2<f32>, a: LLAtmos) -> vec3<f32> {
-    return ll_classic_sun_ambient(base, n, shadow, frag, a) * ll_final_scale() + ll_local_diffuse(base, n, world_pos, frag);
-}
-
 // calcDiffuseSpecular (deferredUtil.glsl): base x (1 - F0) x (1 - metallic).
 fn ll_pbr_diffuse_color(base: vec3<f32>, metallic: f32) -> vec3<f32> {
     return base * 0.96 * (1.0 - metallic);
@@ -4522,8 +4111,8 @@ fn water_fx_ocean_tap(q:vec2<f32>,row:i32)->vec4<f32> {
 // known here (a reflection, no water drawn at that pixel, a pixel the
 // water is kept out of, off the screen). The surface itself decides, to the
 // pixel: by the waves' shape worked out again here (water_fx_under_waves_noinline),
-// the shore just above a trough's waterline took the water's fog, dark
-// and without the weather's, and the bed just under it the weather's, a
+// the shore just above a trough's waterline took the water's fog, dark,
+// and the bed just under it none, a
 // pale band through the water, at every shore in a high sea (the human,
 // 2026-11-29). The water particles hide behind it the same way
 // (water_particle_unhidden).
@@ -4542,23 +4131,6 @@ fn water_drawn_over(world_pos: vec3<f32>) -> i32 {
     return select(0, 1, clip.w > water + 0.02);
 }
 
-// How far from the camera along the view `d` the frame's own water
-// surface lies at screen point `uv` (m), as drawn there (the nearest
-// water's depth, env.wgsl `fs_water_mask`); far away where none is drawn,
-// it is kept out, or in a reflection. For what is drawn over the whole
-// screen and must stop at the water (the distant rain, fs_rain_far).
-fn water_drawn_distance(uv: vec2<f32>, d: vec3<f32>) -> f32 {
-    if (in_reflection_pass()) { return 1e9; }
-    let size = vec2<i32>(textureDimensions(water_interface));
-    let pixel = clamp(vec2<i32>(uv * vec2<f32>(size)), vec2<i32>(0), size - vec2<i32>(1));
-    let first = textureLoad(water_interface, pixel, 0);
-    if (first <= 0.0 || textureLoad(water_exclusion_mask, pixel, 0).r < 0.5) { return 1e9; }
-    // (its distance along the view: water_interface_depth's 1/(1+w), w the
-    // view depth, a metre along `d` some `per` of it)
-    let per = world_clip(frame.camera_pos.xyz + d).w;
-    return (1.0 / first - 1.0) / max(per, 1e-4);
-}
-
 // Whether `world_pos` is under the wind's waves as they are drawn there
 // (water_fogs_source), not under the camera's water level: that is the
 // waves' height where the camera is, so as it rode a swell up and down,
@@ -4574,7 +4146,7 @@ fn water_drawn_distance(uv: vec2<f32>, d: vec3<f32>) -> f32 {
 // its cells metres across far off.
 // (By water_surface_z, damped in the shallows where the mesh is not, one
 // step back, or with no margin, a band or a seam of shore between the two
-// kept the water's fog and none of the weather's.)
+// kept the water's fog.)
 // (`_noinline`: our naga keeps it a call on Metal. Apple's shader compiler
 // crashed on some of the scene's fragments with this code in them.)
 fn water_fx_under_waves_noinline(world_pos: vec3<f32>) -> bool {

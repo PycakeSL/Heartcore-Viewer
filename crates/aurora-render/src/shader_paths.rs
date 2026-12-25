@@ -51,19 +51,17 @@ impl ShaderPaths {
     pub(crate) const MIRROR: Self = Self(1 << 4);
     /// The water effects (caustics, the light under the water).
     pub(crate) const WATER_FX: Self = Self(1 << 5);
-    /// Aurora Weather's fog.
-    pub(crate) const WEATHER: Self = Self(1 << 6);
     /// The debug views, the light tiles' and the NaN checks.
-    pub(crate) const DEBUG: Self = Self(1 << 7);
+    pub(crate) const DEBUG: Self = Self(1 << 6);
     /// The soft shadows' mask and the projectors' filter (renderer.rs
     /// `soft_path`).
-    pub(crate) const SOFT: Self = Self(1 << 8);
-    pub(crate) const ALL: Self = Self((1 << 9) - 1);
+    pub(crate) const SOFT: Self = Self(1 << 7);
+    pub(crate) const ALL: Self = Self((1 << 8) - 1);
     /// The paths only the settings decide, never the frames' use.
     pub(crate) const SETTINGS: Self = Self(Self::SOFT.0 | Self::SHADOW.0 | Self::TRACED.0);
 
     /// Each path, its constant in common.wgsl and its name in the log.
-    const PATHS: [(Self, &'static str, &'static str); 9] = [
+    const PATHS: [(Self, &'static str, &'static str); 8] = [
         (Self::SOFT, "SOFT_PATH", "soft"),
         (Self::SHADOW, "SHADOW_PATH", "shadow"),
         (Self::SCREEN, "SCREEN_PATH", "screen"),
@@ -71,7 +69,6 @@ impl ShaderPaths {
         (Self::PROBE, "PROBE_PATH", "probe"),
         (Self::MIRROR, "MIRROR_PATH", "mirror"),
         (Self::WATER_FX, "WATER_FX_PATH", "water_fx"),
-        (Self::WEATHER, "WEATHER_PATH", "weather"),
         (Self::DEBUG, "DEBUG_PATH", "debug"),
     ];
 
@@ -374,7 +371,7 @@ mod tests {
         assert!(s.contains("const SCREEN_PATH: bool = false;"));
         assert!(s.contains("const DEBUG_PATH: bool = false;"));
         assert!(!s.contains("if (!SHADOW_PATH)") && !s.contains("PROBE_PATH &&"));
-        assert!(s.contains("!SCREEN_PATH || ") && s.contains("if (!WEATHER_PATH)"));
+        assert!(s.contains("!SCREEN_PATH || "));
         assert!(lean.apply(&object).contains("SCREEN_PATH && "));
         let none = ShaderPaths::NONE.apply(&common);
         for (_, name, _) in ShaderPaths::PATHS {
@@ -400,7 +397,7 @@ mod tests {
     fn names() {
         assert_eq!(ShaderPaths::ALL.names(), "all");
         assert_eq!(ShaderPaths::NONE.names(), "none");
-        assert_eq!((ShaderPaths::SCREEN | ShaderPaths::WEATHER).names(), "screen, weather");
+        assert_eq!((ShaderPaths::SCREEN | ShaderPaths::MIRROR).names(), "screen, mirror");
         assert_eq!(ShaderPaths::SETTINGS.names(), "soft, shadow, traced");
     }
 

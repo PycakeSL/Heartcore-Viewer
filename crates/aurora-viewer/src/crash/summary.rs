@@ -4182,7 +4182,7 @@ mod tests {
         std::fs::write(dir.join(super::super::GPU_FAULT), "f2 1 1 9 0 0 0 0 3 0\n").unwrap();
         assert!(!build_at(&record, &dir, Some(10)).body.contains("GPU pass at the first loss"));
         // read after a loss: the pass and its token
-        std::fs::write(dir.join(super::super::GPU_FAULT), "f2 1 1 3 0 0 0 1 8 6\n").unwrap();
+        std::fs::write(dir.join(super::super::GPU_FAULT), "f2 1 1 3 0 0 0 1 8 5\n").unwrap();
         let body = build_at(&record, &dir, Some(10)).body;
         assert!(
             body.contains("| GPU pass at the first loss | the ray-traced passes [ray-traced] |"),

@@ -14,7 +14,7 @@ use std::collections::HashMap;
 
 // Bound the extra storage to 24 MiB for the current, previous and shadow
 // products and 1 MiB of jobs. A face without room still takes the original
-// vertex path. In identity.z, bit zero is the foliage marker, bits 1..19
+// vertex path. In identity.z, bit zero is unused, bits 1..19
 // hold the one-based offset and the high bits hold the joint count.
 const CAPACITY: u32 = 1 << 17;
 const JOBS_PER_GROUP: usize = 64 / 4;
@@ -214,7 +214,7 @@ impl Products {
                 self.dispatch.update(&r, false);
                 self.jobs.rewrite_unwatched(r).fill([0; 2]);
             });
-            rec.identity[2] &= DrawRecord::FOLIAGE;
+            rec.identity[2] = 0;
         }
     }
 
@@ -553,12 +553,6 @@ mod tests {
         records.set_if_changed(a, tinted);
         assert_eq!(records.rigged_coverage(a), RiggedCoverage::UniformHalf);
         tinted.tex[0] = 100;
-        records.set_if_changed(a, tinted);
-        assert_eq!(records.rigged_coverage(a), RiggedCoverage::Half);
-        tinted.flags[0] |= flags::PORTAL_EFFECT;
-        records.set_if_changed(a, tinted);
-        assert_eq!(records.rigged_coverage(a), RiggedCoverage::Opaque);
-        tinted.flags[0] &= !flags::PORTAL_EFFECT;
         records.set_if_changed(a, tinted);
         assert_eq!(records.rigged_coverage(a), RiggedCoverage::Half);
         assert_eq!(records.get(a).unwrap().identity[2], copy.identity[2]);

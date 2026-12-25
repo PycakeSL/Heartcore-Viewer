@@ -308,10 +308,10 @@ pub(crate) fn configure_main(
 /// (`device_lost.rs`, `hang_or_fault`). So the record waits for the device
 /// first ([`DeviceLost::wait`](crate::device_lost::DeviceLost::wait)):
 /// the same wait wgpu makes for a configuration it goes on with, which then
-/// finds nothing left, so it costs no GPU time. A poll after it, without waiting, finishes in the record what
-/// another thread submitted in between when wgpu's wait emptied the queue
-/// (a refusal for that work, `GpuWaitTimeout`, leaves it unfinished until
-/// later news). Neither reads a device already lost, and a device lost
+/// finds nothing left, so it costs no GPU time. A poll after it, without
+/// waiting, finishes in the record what another thread submitted in between
+/// when wgpu's wait emptied the queue (a refusal for that work,
+/// `GpuWaitTimeout`, leaves it unfinished until later news). Neither reads a device already lost, and a device lost
 /// before or during the wait (which marks it) is not configured: the
 /// device-lost flag stops every draw, and the surface is left to the
 /// recovery, as [`try_configure_main`] leaves it.

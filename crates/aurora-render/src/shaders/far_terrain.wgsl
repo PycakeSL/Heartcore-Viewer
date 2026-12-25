@@ -103,6 +103,13 @@ fn far_real_chunk(in: FarOut) -> bool {
     return (select(in.mask.x, in.mask.y, bit >= 32u) & (1u << (bit % 32u))) != 0u;
 }
 
+// Interleaved gradient noise (Jimenez, "Next Generation Post Processing in
+// Call of Duty: Advanced Warfare", SIGGRAPH 2014): a different step for
+// neighbouring pixels.
+fn far_ign(p: vec2<f32>) -> f32 {
+    return fract(52.9829189 * fract(dot(p, vec2<f32>(0.06711056, 0.00583715))));
+}
+
 // Whether this pixel is the far terrain's: not where the real terrain is (it
 // is drawn whole, however far), dithered out where this ends, nothing deep
 // under the sea.
@@ -110,7 +117,7 @@ fn far_kept(in: FarOut) -> bool {
     if (in.world_pos.z < far.sea.y || far_real_chunk(in)) { return false; }
     let d = distance(in.world_pos, far.eye.xyz);
     let keep = clamp((far.reach.z - d) / max(far.reach.w, 1e-3), 0.0, 1.0);
-    return keep > 0.0 && fract(fog_ign(in.clip.xy) + far.jitter.x) < keep;
+    return keep > 0.0 && fract(far_ign(in.clip.xy) + far.jitter.x) < keep;
 }
 
 struct FarShaded {
@@ -133,7 +140,7 @@ fn far_lit(albedo: vec3<f32>, n: vec3<f32>, world_pos: vec3<f32>, pixel: vec2<f3
         if (water_fogs_source(world_pos)) {
             out.color = apply_fog_known(lit, world_pos, true);
         } else {
-            out.color = weather_fog(lit, world_pos);
+            out.color = lit;
         }
     } else {
         let v = normalize(frame.camera_pos.xyz - world_pos);
@@ -224,7 +231,7 @@ fn far_block_kept(in: FarOut) -> bool {
         keep = clamp((d - far.jitter.y) / max(far.jitter.z, 1e-3), 0.0, 1.0);
     }
     keep = min(keep, clamp((far.reach.z - d) / max(far.reach.w, 1e-3), 0.0, 1.0));
-    return keep > 0.0 && fract(fog_ign(in.clip.xy) + far.jitter.x) < keep;
+    return keep > 0.0 && fract(far_ign(in.clip.xy) + far.jitter.x) < keep;
 }
 
 @fragment
@@ -310,7 +317,7 @@ fn far_model_kept(in: FarModelOut) -> bool {
     let d = distance(in.world_pos, far.eye.xyz);
     let there = select(in.color.a, 1.0, in.color.a > 0.95);
     let keep = there * clamp((far.reach.z - d) / max(far.reach.w, 1e-3), 0.0, 1.0);
-    return keep > 0.0 && fract(fog_ign(in.clip.xy) + far.jitter.x) < keep;
+    return keep > 0.0 && fract(far_ign(in.clip.xy) + far.jitter.x) < keep;
 }
 
 // A simplified mesh has no normals worth keeping: each triangle's own,

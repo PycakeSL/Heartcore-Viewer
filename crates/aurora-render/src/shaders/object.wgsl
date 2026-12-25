@@ -151,82 +151,6 @@ fn edge_alpha(record: u32) -> f32 {
     return select(1.0, 1.0 - f32(edge & EDGE_GONE) / f32(EDGE_GONE), (edge & EDGE_BLEND) != 0u);
 }
 
-// Evaluated after skinning/attachment placement, in every surface/depth pass.
-// Outside the actual ellipse, even geometry beyond the plane stays visible.
-fn portal_clip(rec: DrawRecord, position: vec3<f32>) {
-    if ((rec.flags.x & FLAG_PORTAL_CLIP) != 0u) {
-        let code = rec.portal_clip.w;
-        let y = select(code, sign(code) * (2.0 - abs(code)), abs(code) > 1.0);
-        let normal = normalize(vec2<f32>(1.0 - abs(code), y));
-        let local = position - rec.portal_clip.xyz;
-        if (dot(local.xy, normal) < -0.0001) {
-            let across = dot(local.xy, vec2<f32>(-normal.y, normal.x)) / PORTAL_HALF_WIDTH;
-            let height = local.z / PORTAL_HALF_HEIGHT;
-            if (across * across + height * height <= 1.0) { discard; }
-        }
-    }
-}
-
-// One analytically bounded Aurora surface, animated by the GPU clock. The
-// navy/indigo depth, violet currents and teal rim come from the resolved theme
-// in the record, not a baked image. Its outer corona is purely decorative.
-struct PortalSurface { color: vec3<f32>, alpha: f32, glow: f32 };
-
-fn portal_hash(p0: vec2<f32>) -> f32 {
-    var p = fract(p0 * vec2<f32>(123.34, 456.21));
-    p += vec2<f32>(dot(p, p + vec2<f32>(45.32)));
-    return fract(p.x * p.y);
-}
-
-fn portal_noise(p: vec2<f32>) -> f32 {
-    let cell = floor(p);
-    let f = fract(p);
-    let u = f * f * (vec2<f32>(3.0) - 2.0 * f);
-    return mix(mix(portal_hash(cell), portal_hash(cell + vec2<f32>(1.0, 0.0)), u.x),
-        mix(portal_hash(cell + vec2<f32>(0.0, 1.0)), portal_hash(cell + vec2<f32>(1.0)), u.x), u.y);
-}
-
-fn portal_surface(rec: DrawRecord, uv: vec2<f32>, aa: f32) -> PortalSurface {
-    let q = (uv * 2.0 - vec2<f32>(1.0)) * PORTAL_SURFACE_SCALE;
-    let r = length(q);
-    let angle = atan2(q.y, q.x);
-    let time = f32(frame.anim_clock.x) * 0.001 * rec.params.y;
-    let turn = r * 2.1 - time * 0.09;
-    let flow = mat2x2<f32>(vec2<f32>(cos(turn), sin(turn)), vec2<f32>(-sin(turn), cos(turn))) * q;
-    let drift = vec2<f32>(time * 0.045, -time * 0.028);
-    let cloud = portal_noise(flow * 3.4 + drift) * 0.55
-        + portal_noise(flow * 7.3 - drift * 1.5) * 0.3
-        + portal_noise(flow * 15.9 + drift * 0.6) * 0.15;
-    let depth = smoothstep(0.08, 0.9, r);
-    let mist = smoothstep(0.2, 0.88, cloud);
-    let current = pow(0.5 + 0.5 * sin(angle * 3.0 + r * 10.0 + cloud * 4.0 - time * 0.8), 8.0) * depth;
-    let braid = pow(0.5 + 0.5 * sin(angle * 5.0 - r * 14.0 + cloud * 5.0 + time * 0.5), 14.0) * depth;
-    let violet = srgb_to_linear(rec.base_color.rgb);
-    let teal = srgb_to_linear(rec.emissive.rgb);
-    let indigo = srgb_to_linear(rec.spec_color.rgb);
-    let navy = srgb_to_linear(rec.legacy.rgb);
-    let energy = rec.params.z;
-    var core = navy * (0.7 + 2.0 * mist) + mix(indigo, violet, cloud) * (0.035 + mist * 0.22);
-    core += (violet * current * 0.34 + teal * braid * 0.095) * energy;
-    let star_cell = floor(q * 42.0);
-    let star_distance = length(fract(q * 42.0) - vec2<f32>(0.5));
-    let stars = step(0.992, portal_hash(star_cell)) * (1.0 - smoothstep(0.025, 0.12 + aa * 42.0, star_distance))
-        * (0.55 + 0.45 * sin(time * 1.3 + portal_hash(star_cell) * 37.0));
-    core += mix(indigo, teal, 0.45) * stars * 1.2 * (1.0 - smoothstep(0.7, 0.96, r)) * energy;
-    let ripple = sin(angle * 11.0 - time * 1.7 + cloud * 3.0) * 0.003;
-    let rim = exp(-pow((r - 1.0 - ripple) / max(0.006, aa * 0.8), 2.0));
-    let inner = exp(-pow((r - 0.967) / 0.014, 2.0)) * 0.3;
-    let corona = exp(-pow((r - 1.0) / 0.075, 2.0)) * (1.0 - smoothstep(1.08, PORTAL_SURFACE_SCALE, r));
-    let arcs = pow(0.5 + 0.5 * sin(angle * 5.0 + time * 0.9 + cloud * 2.0), 12.0)
-        * exp(-pow((r - 1.035) / 0.024, 2.0));
-    let rim_color = mix(violet, teal, 0.5 + 0.5 * sin(angle * 2.0 - time * 0.6));
-    let coverage = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, r);
-    let color = mix(indigo * 0.12, core, coverage)
-        + rim_color * (rim * 0.85 + inner + corona * 0.24 + arcs * 0.6) * energy;
-    let alpha = clamp(coverage + corona * 0.32 + rim * 0.7 + arcs * 0.25, 0.0, 1.0);
-    return PortalSurface(color, alpha, clamp(rim * 0.22 + inner * 0.12 + corona * 0.04 + arcs * 0.08, 0.0, 1.0) * energy);
-}
-
 struct VsIn {
     @location(0) pos: vec3<f32>,
     @location(1) normal: vec4<f32>,
@@ -521,12 +445,6 @@ struct VsOut {
     // zero for the per-pixel one
     @location(9) tangent: vec3<f32>,
     @location(10) @interpolate(flat) tangent_sign: f32,
-    // Aurora Weather: how much snow lies on this point of the avatar
-    // wearing it (0..1): the memory of its body part's side (avatar_snow),
-    // and the point on the body its patches and crystals are laid out by
-    // (avatar_snow_at)
-    @location(11) snow: f32,
-    @location(12) snow_at: vec3<f32>,
     // enhanced water's wet look (avatar_wet_on): where the point sits on
     // the avatar at rest (xyz, m: a rigged mesh's bind pose, a worn prim's
     // place on its attachment point; the wet look's patches and beads stay
@@ -770,7 +688,6 @@ fn diffuse_uv(st: vec2<f32>, rec: DrawRecord, clock: vec2<u32>) -> vec2<f32> {
 fn vs_land_overlay(in: VsIn) -> VsOut {
     let rec = records[in.instance];
     var out: VsOut;
-    out.snow = 0.0;
     out.rest_wet = vec4<f32>(0.0);
     out.waterline = vec4<f32>(0.0);
     out.rest_down = vec3<f32>(0.0, 0.0, -1.0);
@@ -794,7 +711,7 @@ fn vs_main(in: VsIn) -> VsOut {
         return none;
     }
     let model = eye_model(rec, in);
-    // Share one sparse morph walk with the normal, wet memory and snow.
+    // Share one sparse morph walk with the normal and the wet memory.
     let morph = lip_delta(rec, in);
     let rest = vec4<f32>(in.pos + morph[0], 1.0);
     let ep = model * rest;
@@ -805,7 +722,7 @@ fn vs_main(in: VsIn) -> VsOut {
     out.world_pos = wp.xyz;
     out.normal = cofactor(model) * vertex_normal(rec, in, morph[1]);
     // enhanced water on avatars: the water line around it and its wet
-    // memory (avatar_water: the entry after the snow's block)
+    // memory (avatar_water)
     let water = avatar_water(rec);
     out.waterline = water[1];
     out.rest_wet = vec4<f32>(0.0);
@@ -829,14 +746,6 @@ fn vs_main(in: VsIn) -> VsOut {
         if (dot(down, down) > 1e-12) {
             out.rest_down = normalize(down);
         }
-    }
-    // snow on avatars, read by the facing just found (before it, the
-    // normal was zero: its up a NaN, and no snow ever showed)
-    out.snow = 0.0;
-    out.snow_at = vec3<f32>(0.0);
-    if (avatar_snowed(rec)) {
-        out.snow = avatar_snow(rec, in, out.normal);
-        out.snow_at = avatar_snow_at(rec, in, rest);
     }
     var st = face_st(in, rec);
     let animated = has_tex_anim(rec);
@@ -954,11 +863,6 @@ fn vs_depth(in: VsIn) -> DepthOut {
     return out;
 }
 
-@fragment
-fn fs_depth_portal(in: DepthOut) {
-    portal_clip(records[in.record], in.world_pos);
-}
-
 // The cutoff of a face the masked pipelines draw. An opaque one is there only
 // while it fades (edge_gone), and its record still holds a cutoff it never
 // uses: its texture's alpha must not cut it.
@@ -981,7 +885,6 @@ fn prepass_mask_alpha(rec: DrawRecord, uv: vec2<f32>) -> f32 {
 @fragment
 fn fs_depth_mask(in: VsOut) {
     let rec = records[in.record];
-    portal_clip(rec, in.world_pos);
     lod_fade_clip(rec, in.clip.xy);
     let a = prepass_mask_alpha(rec, in.uv);
     if (a < mask_cutoff(rec) || edge_out(in.record, in.clip.xy)) {
@@ -1027,7 +930,7 @@ fn vs_depth_normal(in: VsIn) -> DepthNormalOut {
     return out;
 }
 
-// What the masked, portal-clipped and contact faces of that prepass need:
+// What the masked and contact faces of that prepass need:
 // vs_depth_normal's, with the diffuse coordinates and the region position.
 struct DepthMaskOut {
     @invariant @builtin(position) clip: vec4<f32>,
@@ -1076,20 +979,10 @@ fn fs_depth_normal(in: DepthNormalOut, @builtin(front_facing) front: bool) -> @l
     return depth_normal(in.normal, front, in.motion_cur, in.motion_prev, in.composition);
 }
 
-// Only selected while an avatar intersects a portal. The ordinary normal
-// prepass keeps its compact vertex output without a record/position fetch.
-@fragment
-fn fs_depth_portal_normal(in: DepthMaskOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
-    let rec = records[in.record];
-    portal_clip(rec, in.world_pos);
-    return depth_normal(in.normal, front, in.motion_cur, in.motion_prev, normal_composition(rec));
-}
-
 // fs_depth_mask with the normal.
 @fragment
 fn fs_depth_mask_normal(in: DepthMaskOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let rec = records[in.record];
-    portal_clip(rec, in.world_pos);
     lod_fade_clip(rec, in.clip.xy);
     let a = prepass_mask_alpha(rec, in.uv);
     if (a < mask_cutoff(rec) || edge_out(in.record, in.clip.xy)) {
@@ -1118,12 +1011,11 @@ override DEPTH_FACE_CULL: bool = false;
 // (`fiber_guide_coverage` scales it by a share, `traced_fade_coverage`
 // takes the lesser of it and a limit). A face whose own opacity is under
 // DEPTH_CONTACT_ALPHA thus has every texel discarded: a veil, a pane of
-// tinted glass, the layers of a stack. Not the portal effect, which
-// `depth_contact` writes without reading its alpha.
+// tinted glass, the layers of a stack.
 // AURORA_DEPTH_FACE_CULL=off draws them all, as before: the same depth.
 fn depth_contact_none(rec: DrawRecord) -> bool {
     return DEPTH_FACE_CULL && (frame_light_mode_w() & DEPTH_FACE_CULL_OFF) == 0u
-        && (rec.flags.x & FLAG_PORTAL_EFFECT) == 0u && rec.base_color.a < DEPTH_CONTACT_ALPHA;
+        && rec.base_color.a < DEPTH_CONTACT_ALPHA;
 }
 
 fn uses_fiber_guide(rec: DrawRecord) -> bool {
@@ -1145,7 +1037,7 @@ fn texture_last_extent(slot: u32) -> vec2<u32> {
 // reverse Z. Leave a margin for filtering and decoding around the cutoff.
 fn depth_fiber_none(rec: DrawRecord) -> bool {
     if (!DEPTH_FACE_CULL || (frame_light_mode_w() & DEPTH_FACE_CULL_OFF) != 0u ||
-            (rec.flags.x & FLAG_PORTAL_EFFECT) != 0u || !uses_fiber_guide(rec)) {
+            !uses_fiber_guide(rec)) {
         return false;
     }
     if (any(texture_last_extent(rec.tex.x) != vec2<u32>(1u))) {
@@ -1387,7 +1279,7 @@ fn lying_share(here: f32, there: f32, turn: f32, mean: f32) -> f32 {
 // `risen_depth`).
 fn texel_lies(rec: DrawRecord, uv: vec2<f32>, clip: vec4<f32>, world_pos: vec3<f32>, normal: vec3<f32>) -> f32 {
     if (LAYER_BEHIND == 0u || (frame_light_mode_w() & LAYER_LYING_OFF) != 0u
-            || (rec.flags.x & (FLAG_SKINNED | FLAG_PORTAL_EFFECT)) != 0u) {
+            || (rec.flags.x & FLAG_SKINNED) != 0u) {
         return 0.0;
     }
     let px = vec2<i32>(clip.xy);
@@ -1436,13 +1328,6 @@ fn texel_lies(rec: DrawRecord, uv: vec2<f32>, clip: vec4<f32>, world_pos: vec3<f
 // (returns the texel's alpha)
 fn depth_contact(record: u32, uv: vec2<f32>, world_pos: vec3<f32>) -> f32 {
     let rec = records[record];
-    if ((rec.flags.x & FLAG_PORTAL_EFFECT) != 0u) {
-        // Its solid core occludes through the same opening; the decorative
-        // quad corners/corona must never add a rectangular occluder.
-        if (length((uv * 2.0 - vec2<f32>(1.0)) * PORTAL_SURFACE_SCALE) > 1.0) { discard; }
-        return 1.0;
-    }
-    portal_clip(rec, world_pos);
     water_clip(world_pos);
     var alpha = sample_tex(rec.tex.x, uv).a * rec.base_color.a;
     if (TRACE_RECEIVER_PASS) { alpha = receiver_coverage(rec, uv, alpha); }
@@ -1484,8 +1369,7 @@ const FAR_LAYER_ALPHA: f32 = 0.1;
 fn fs_sky_layer(in: DepthMaskOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let rec = records[in.record];
     if ((!front && (rec.flags.x & FLAG_DOUBLE_SIDED) == 0u) ||
-            (rec.flags.x & (FLAG_FULLBRIGHT | FLAG_PORTAL_EFFECT)) != 0u) { discard; }
-    portal_clip(rec, in.world_pos);
+            (rec.flags.x & FLAG_FULLBRIGHT) != 0u) { discard; }
     let face = cross(dpdy(in.world_pos), dpdx(in.world_pos));
     let raw = sample_tex(rec.tex.x, in.uv).a * rec.base_color.a;
     if (raw < 0.004 || ((rec.flags.x & FLAG_ALPHA_MASK) != 0u && raw < rec.params.w)) { discard; }
@@ -1599,7 +1483,6 @@ fn fs_depth_occlusion(in: VsOut, @builtin(front_facing) front: bool) -> @builtin
 fn fs_depth_opaque(in: VsOut, @builtin(front_facing) front: bool) {
     let rec = records[in.record];
     if (!front && (rec.flags.x & FLAG_DOUBLE_SIDED) == 0u) { discard; }
-    portal_clip(rec, in.world_pos);
     water_clip(in.world_pos);
     if (sample_tex(rec.tex.x, in.uv).a * rec.base_color.a < 0.95) {
         discard;
@@ -1664,7 +1547,7 @@ fn shadow_normal(m: Material) -> vec3<f32> {
 }
 
 // Enhanced water on the avatar a record belongs to (types.rs AVATAR_WATER,
-// the entry after its skeleton's snow block: its water line in the second
+// the entry after its skeleton's others: its water line in the second
 // column, its block of wet memory plus one in x of the third), a rigged
 // mesh's from its base, a worn prim's from its anchor's skeleton (palettes
 // are PALETTE_STRIDE apart); all zero for the rest. Only what the viewer
@@ -1676,8 +1559,7 @@ fn avatar_water(rec: DrawRecord) -> mat4x4<f32> {
     if ((rec.flags.x & (FLAG_SKINNED | FLAG_ANCHORED)) == 0u) {
         return mat4x4<f32>(vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0));
     }
-    // (the skeleton's first entry, as the snow finds it)
-    let m = palettes[avatar_snow_base(rec) + AVATAR_WATER];
+    let m = palettes[palette_base(rec) + AVATAR_WATER];
     if (m[3][3] != AVATAR_WET_MARK) {
         return mat4x4<f32>(vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0));
     }
@@ -2294,278 +2176,22 @@ fn avatar_wet_local_light(in: VsOut) -> vec3<f32> {
     return avatar_wet_local(in.world_pos, wet_view, in.clip.xy, w) * ll_local_scale() / ll_final_scale();
 }
 
-// Aurora Weather: the snow on avatars (the viewer's scene/avatar_snow.rs).
-// Each skeleton's palette holds a block of it from AVATAR_SNOW: a header
-// (the mark, the skeleton's rotation in its first three columns, the most
-// snow on any side in w of the first), the joint leading each region (two
-// to a float), the region of each palette entry (joints then anchors, four
-// to a float), then six amounts per region, one per side of its leading
-// joint's frame (+X, -X, +Y, -Y, +Z, -Z). What hangs from a mover (an
-// object that moves by itself, worn ones too) is anchored to a slot that is
-// no skeleton's: its header is cleared when the slot is taken for movers
-// (the viewer's anchors.rs), so it takes no snow here.
-
-// Float `f` of the snow block of the palette at `base`, counted through its
-// matrices columns first.
-fn snow_float(base: u32, f: u32) -> f32 {
-    return palettes[base + AVATAR_SNOW + f / 16u][(f % 16u) / 4u][f % 4u];
-}
-
-// The region of palette entry `j` (0: none).
-fn snow_region(base: u32, j: u32) -> u32 {
-    let packed = u32(snow_float(base, 32u + j / 4u));
-    return (packed >> (5u * (j % 4u))) & 31u;
-}
-
-// The snow on the sides of a region's frame facing `n` (skeleton space),
-// blended by the square of each axis's share (an ambient cube): a point
-// between the top and the front takes some of both.
-fn snow_on_joint(base: u32, j: u32, n_skel: vec3<f32>) -> f32 {
-    let r = snow_region(base, j);
-    if (r == 0u || r >= AVATAR_SNOW_REGIONS) { return 0.0; }
-    let lead = (u32(snow_float(base, 16u + r / 2u)) >> (8u * (r % 2u))) & 255u;
-    let f = palettes[base + lead];
-    // (a joint not posed yet, all zero, would give no frame: none)
-    if (min(min(dot(f[0].xyz, f[0].xyz), dot(f[1].xyz, f[1].xyz)), dot(f[2].xyz, f[2].xyz)) < 1e-12) { return 0.0; }
-    let axes = mat3x3<f32>(normalize(f[0].xyz), normalize(f[1].xyz), normalize(f[2].xyz));
-    let n = transpose(axes) * n_skel;
-    let o = 96u + r * 6u;
-    let x = select(snow_float(base, o + 1u), snow_float(base, o), n.x >= 0.0);
-    let y = select(snow_float(base, o + 3u), snow_float(base, o + 2u), n.y >= 0.0);
-    let z = select(snow_float(base, o + 5u), snow_float(base, o + 4u), n.z >= 0.0);
-    let n2 = n * n;
-    return (n2.x * x + n2.y * y + n2.z * z) / max(n2.x + n2.y + n2.z, 1e-6);
-}
-
-// The snow block of the skeleton a record belongs to, and whether the
-// viewer marked it with some snow on the avatar.
-fn avatar_snow_base(rec: DrawRecord) -> u32 {
+// The first palette entry of the skeleton a record belongs to.
+fn palette_base(rec: DrawRecord) -> u32 {
     if ((rec.flags.x & FLAG_SKINNED) != 0u) { return rec.flags.y; }
     return rec.flags.y - rec.flags.y % PALETTE_STRIDE;
 }
 
-fn avatar_snowed(rec: DrawRecord) -> bool {
-    if ((rec.flags.x & (FLAG_SKINNED | FLAG_ANCHORED)) == 0u) { return false; }
-    let head = palettes[avatar_snow_base(rec) + AVATAR_SNOW];
-    return head[3][3] == AVATAR_WET_MARK && head[0][3] > 0.0;
-}
-
-// Where a vertex is on the body, for the snow's patches and crystals: its
-// place in the frames of the joints it is skinned to at rest (the inverse
-// binds), weighted as its skinning; a worn prim's, relative to its point.
-// It moves with the body, and two meshes meeting at a seam (a top over a
-// body, its sleeve) agree there, where their UVs (the patches' place
-// before) are cut and laid out each their own way: a hard line across a
-// shoulder.
-fn avatar_snow_at(rec: DrawRecord, in: VsIn, pos: vec4<f32>) -> vec3<f32> {
-    if ((rec.flags.x & FLAG_SKINNED) == 0u) {
-        return (rec.model * pos).xyz;
-    }
-    var at = vec3<f32>(0.0);
-    var weight = 0.0;
-    for (var k = 0u; k < 4u; k++) {
-        let w = in.weights[k];
-        if (w > 0.0) {
-            at += w * (skin_binds[rec.flags.z + in.joints[k]].inverse_bind * pos).xyz;
-            weight += w;
-        }
-    }
-    return at / max(weight, 1e-4);
-}
-
-// How much snow lies on a vertex of an avatar (world normal `world_n`): a
-// rigged mesh's through the joints it is skinned to, weighted as its
-// skinning, a worn prim's through its attachment point; none for the rest
-// or a block the viewer did not mark (the identity a palette starts with
-// read as snow turned a car white).
-fn avatar_snow(rec: DrawRecord, in: VsIn, world_n: vec3<f32>) -> f32 {
-    let skinned = (rec.flags.x & FLAG_SKINNED) != 0u;
-    var base = rec.flags.y;
-    if (!skinned) {
-        if ((rec.flags.x & FLAG_ANCHORED) == 0u) { return 0.0; }
-        base = rec.flags.y - rec.flags.y % PALETTE_STRIDE;
-    }
-    let head = palettes[base + AVATAR_SNOW];
-    if (head[3][3] != AVATAR_WET_MARK || head[0][3] <= 0.0) { return 0.0; }
-    if (dot(world_n, world_n) < 1e-12) { return 0.0; }
-    let root = mat3x3<f32>(head[0].xyz, head[1].xyz, head[2].xyz);
-    let n_skel = transpose(root) * normalize(world_n);
-    if (!skinned) {
-        return clamp(snow_on_joint(base, rec.flags.y % PALETTE_STRIDE, n_skel), 0.0, 1.0);
-    }
-    var sum = 0.0;
-    var weight = 0.0;
-    for (var k = 0u; k < 4u; k++) {
-        let w = in.weights[k];
-        if (w > 0.0) {
-            sum += w * snow_on_joint(base, skin_binds[rec.flags.z + in.joints[k]].joint.x, n_skel);
-            weight += w;
-        }
-    }
-    return clamp(sum / max(weight, 1e-4), 0.0, 1.0);
-}
-
-// The glints of the snow on an avatar at this pixel (avatar_snow_on): sun
-// light the lighting adds times the sun's shadow (fs_main), so that none
-// sparkles in the shade.
-var<private> snow_glint: vec3<f32> = vec3<f32>(0.0);
-
-fn snow_hash(p: vec3<i32>) -> u32 {
-    var h = (bitcast<u32>(p.x) * 73856093u) ^ (bitcast<u32>(p.y) * 19349663u) ^ (bitcast<u32>(p.z) * 83492791u);
-    h = (h ^ (h >> 16u)) * 0x7feb352du;
-    h = (h ^ (h >> 15u)) * 0x846ca68bu;
-    return h ^ (h >> 16u);
-}
-
-fn snow_rand(h: u32) -> f32 {
-    return f32(h & 0xffffffu) / 16777215.0;
-}
-
-// Smooth value noise in 3D: its gradient (xyz) and value (w, 0..1).
-fn snow_noise3(p: vec3<f32>) -> vec4<f32> {
-    let i = vec3<i32>(floor(p));
-    let f = fract(p);
-    let u = f * f * (3.0 - 2.0 * f);
-    let du = 6.0 * f * (1.0 - f);
-    let a = snow_rand(snow_hash(i));
-    let b = snow_rand(snow_hash(i + vec3<i32>(1, 0, 0)));
-    let c = snow_rand(snow_hash(i + vec3<i32>(0, 1, 0)));
-    let d = snow_rand(snow_hash(i + vec3<i32>(1, 1, 0)));
-    let e = snow_rand(snow_hash(i + vec3<i32>(0, 0, 1)));
-    let g = snow_rand(snow_hash(i + vec3<i32>(1, 0, 1)));
-    let h = snow_rand(snow_hash(i + vec3<i32>(0, 1, 1)));
-    let o = snow_rand(snow_hash(i + vec3<i32>(1, 1, 1)));
-    let k1 = b - a;
-    let k2 = c - a;
-    let k3 = e - a;
-    let k4 = a - b - c + d;
-    let k5 = a - c - e + h;
-    let k6 = a - b - e + g;
-    let k7 = -a + b + c - d + e - g - h + o;
-    let v = a + k1 * u.x + k2 * u.y + k3 * u.z + k4 * u.x * u.y + k5 * u.y * u.z + k6 * u.z * u.x + k7 * u.x * u.y * u.z;
-    let grad = du * vec3<f32>(
-        k1 + k4 * u.y + k6 * u.z + k7 * u.y * u.z,
-        k2 + k5 * u.z + k4 * u.x + k7 * u.z * u.x,
-        k3 + k6 * u.x + k5 * u.y + k7 * u.x * u.y);
-    return vec4<f32>(grad, v);
-}
-
-// The screen derivatives the snow's relief needs, taken where every pixel
-// of the quad runs them (eval_material, before the snow's branches).
-struct SnowDerivs {
-    at_x: vec3<f32>,
-    at_y: vec3<f32>,
-    pos_x: vec3<f32>,
-    pos_y: vec3<f32>,
-};
-
-// Snow on an avatar's material: as much as its body part's side holds
-// (avatar_snow: it gathered there facing the sky, melts or slides off as
-// it turns away), in patches laid out on the body (avatar_snow_at: they
-// stay put as it moves, and run on across a seam), the more of it the more
-// snow. Fresh powder as the ground's (env.wgsl snow_cover_lit): about 0.92
-// white, a breath of blue, soft lumps, a soft sheen, and tiny ice facets
-// that glint toward the sun, each its own way, so they come and go as the
-// view or the body moves; far off, a soft shimmer rather than a flicker.
-fn avatar_snow_on(m_in: Material, in: VsOut, front: bool, d: SnowDerivs) -> Material {
-    var m = m_in;
-    snow_glint = vec3<f32>(0.0);
-    // (none on a two-sided face's back: the inside of a hood, under a brim
-    // or a skirt; its snow is the outside's, judged by the front's facing)
-    if (in.snow <= 0.001 || hud_pass || !front) { return m; }
-    let p = in.snow_at;
-    // where it lies: broad, gentle patches (about 20 cm; the
-    // stronger and smaller ones drew blotches), whole where there is
-    // enough of it...
-    let patches = 0.5 + (snow_noise3(p * 5.0).w * 0.7 + snow_noise3(p * 13.0 + vec3<f32>(3.1, 7.7, 1.3)).w * 0.3 - 0.5) * 0.6;
-    let level = in.snow * 1.25 - patches * 0.8;
-    let core = smoothstep(0.0, 0.3, level);
-    // ...and thinning out past their edge into a dusting of grains (about
-    // 2 cm), the fewer the farther out; where a pixel spans grains, an even
-    // thin veil instead (they would shimmer)
-    let reach = clamp((level + 0.25) / 0.4, 0.0, 1.0);
-    let grain = snow_noise3(p * 45.0 + vec3<f32>(11.0, 5.0, 2.0)).w;
-    let fine = 1.0 - smoothstep(0.5, 1.5, length(rez_fw) * 45.0);
-    let dust = mix(reach * 0.45, smoothstep(grain - 0.06, grain + 0.06, reach * 0.85) * 0.85, fine);
-    // the snow's tint (white by default, Aurora Weather's coloured snow),
-    // thinner as its opacity falls
-    let tint = snow_tint();
-    let cover = max(core, dust) * min(tint.a, 1.0);
-    if (cover <= 0.0) { return m; }
-    // soft lumps about 6 cm across, under a millimetre high: fresh powder
-    // lies smooth (a surface gradient over the face's own facing:
-    // Mikkelsen's bump mapping by the screen derivatives). Over the face's
-    // smooth facing, not its normal map: the snow buries the cloth's folds
-    // and the skin's pores (kept, they drew it wrinkled). None on hair or
-    // anything cut out by its alpha: over its many layers of cards the
-    // lumps drew a knit, popcorn
-    let lump = snow_noise3(p * 18.0);
-    let cards = (records[in.record].flags.x & (FLAG_ALPHA_MASK | FLAG_ALPHA_BLEND)) != 0u;
-    let slope = lump.xyz * 18.0 * 0.0007 * select(core, 0.0, cards);
-    var sn = m.geo_n;
-    let r1 = cross(d.pos_y, sn);
-    let r2 = cross(sn, d.pos_x);
-    let det = dot(d.pos_x, r1);
-    if (abs(det) > 1e-14) {
-        let grad = sign(det) * (dot(slope, d.at_x) * r1 + dot(slope, d.at_y) * r2);
-        sn = normalize(abs(det) * sn - grad);
-    }
-    let white = vec3<f32>(0.92, 0.94, 0.97) * (0.985 + 0.015 * lump.w) * tint.rgb;
-    m.color = vec4<f32>(mix(m.color.rgb, white, cover), m.color.a);
-    m.n = normalize(mix(m.n, sn, cover));
-    m.roughness = mix(m.roughness, 0.7, cover);
-    m.own_roughness = mix(m.own_roughness, 0.7, cover);
-    m.metallic *= 1.0 - cover;
-    // (a soft, broad sheen for a legacy face, as the roughness gives a PBR one)
-    m.legacy_spec = mix(m.legacy_spec, vec4<f32>(0.04, 0.04, 0.045, 0.35), cover);
-    m.legacy_env *= 1.0 - cover;
-    m.unlit *= 1.0 - cover;
-    m.emissive *= 1.0 - cover;
-    // and the wet look's local highlights, which shade_material adds later
-    wet_lobes.sheen *= 1.0 - cover;
-    wet_lobes.bead *= 1.0 - cover;
-    wet_lobes.meniscus *= 1.0 - cover;
-    // the glints: a point somewhere in a cell of 1.7 cm, in about one cell
-    // of five up close (the face cuts the cells: fewer meet a point than on
-    // the flat ground), no smaller than a pixel and as much light whatever
-    // its size; a facet turned its own way, lit over a narrow angle
-    let l = normalize(frame.sun_dir.xyz);
-    if (frame.sun_dir.w > 0.0 && dot(sn, l) > 0.0) {
-        let cells = p * 60.0;
-        let h = snow_hash(vec3<i32>(floor(cells)) + vec3<i32>(17, 31, 47));
-        let pixel = length(rez_fw) * 60.0;
-        let sharp = 1.0 - smoothstep(0.3, 1.5, pixel);
-        if (snow_rand(h) >= mix(0.97, 0.8, sharp)) {
-            let spot = vec3<f32>(snow_rand(h ^ 0x9e3779b9u), snow_rand(h ^ 0x7f4a7c15u), snow_rand(h ^ 0x2545f491u)) * 0.6 + vec3<f32>(0.2);
-            let radius = max(0.18, pixel * 0.7);
-            let point = (1.0 - smoothstep(radius * 0.5, radius, length(fract(cells) - spot))) * min(0.0324 / (radius * radius), 1.0);
-            let tilt = vec3<f32>(snow_rand(snow_hash(vec3<i32>(i32(h & 0xffffu), 5, 0))), snow_rand(snow_hash(vec3<i32>(i32(h >> 16u), 6, 0))), snow_rand(h ^ 0x68e31da4u)) - vec3<f32>(0.5);
-            let facet = normalize(sn + tilt * 0.7 * sharp);
-            let view = normalize(frame.camera_pos.xyz - in.world_pos);
-            let half_v = normalize(l + view);
-            let lobe = mix(40.0, 500.0, sharp);
-            let bright = mix(1.5, 4.0, sharp);
-            snow_glint = frame.sky_obj_light.rgb * frame.sun_dir.w * point * pow(max(dot(facet, half_v), 0.0), lobe) * bright * cover * tint.rgb;
-        }
-    }
-    return m;
-}
-
 fn eval_material(in: VsOut, front: bool) -> Material {
-    // Both effects return the base material when no uploaded palette
-    // carries either mark. snow_glint starts at zero for each fragment.
+    // (the base material when no uploaded palette carries the mark)
     if (FOLD_AVATAR_DRY) {
         return eval_material_base(in, front);
     }
-    // (the derivatives first, before the snow's own branches, which could
-    // not take them)
-    let d = SnowDerivs(dpdx(in.snow_at), dpdy(in.snow_at), dpdx(in.world_pos), dpdy(in.world_pos));
-    return avatar_snow_on(avatar_wet_on(eval_material_base(in, front), in), in, front, d);
+    return avatar_wet_on(eval_material_base(in, front), in);
 }
 
 fn eval_material_base(in: VsOut, front: bool) -> Material {
     set_shadow_surface(in.clip, in.world_pos, in.normal);
-    portal_clip(records[in.record], in.world_pos);
     rez_fw = fwidth(in.world_pos);
     let rec = records[in.record];
     var m: Material;
@@ -3399,8 +3025,6 @@ fn shade_material(in: VsOut, m_in: Material) -> Shaded {
                 + legacy_local_spec(m.legacy_spec, m.legacy_env, m.n, v, in.world_pos, in.clip.xy) * ll_local_scale();
         }
         col = (col + m.emissive) * ll_final_scale() + local;
-        // the snow's glints on an avatar, in the sun only (avatar_snow_on)
-        col += snow_glint * sh;
         // (ll_haze scales what it is given by a.atten, then adds its glow)
         own = (local + m.emissive * ll_final_scale()) * a.atten;
         col = ll_haze(col + caustic_light, a);
@@ -3431,8 +3055,7 @@ fn shade_material(in: VsOut, m_in: Material) -> Shaded {
             col += local_spec + m.emissive;
             own = m.emissive + shade_pbr_local * (1.0 - clamp(m.unlit, 0.0, 1.0)) * (1.0 - clamp(m.legacy_env, 0.0, 1.0)) + local_spec;
         }
-        // the snow's glints on an avatar, in the sun only (avatar_snow_on)
-        col += snow_glint * sh + caustic_light;
+        col += caustic_light;
     }
     if ((rec.flags.x & FLAG_HIGHLIGHT) != 0u) {
         col = mix(col, vec3<f32>(0.55, 0.36, 0.96), 0.35);
@@ -3444,10 +3067,8 @@ fn shade_material(in: VsOut, m_in: Material) -> Shaded {
     col = rez_apply(rec, in, m.n, col);
     let in_water = water_fogs_source(in.world_pos);
     if (!hazed || in_water) {
+        // (a classic sky's haze is ll_haze's)
         col = apply_fog_known(col, in.world_pos, in_water);
-    } else {
-        // a classic sky's haze is ll_haze's: the weather's fog over it
-        col = weather_fog(col, in.world_pos);
     }
     var s: Shaded;
     col = debug_view(col, in.world_pos, shadow_normal(m), in.view_depth, in.clip.xy);
@@ -3656,17 +3277,8 @@ fn fs_blend(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<
     // The batch mixes material sidedness: reject single-sided backs before
     // texture samples, keeping glTF doubleSided backs and their flipped normals.
     if (!front && (records[in.record].flags.x & FLAG_DOUBLE_SIDED) == 0u) { discard; }
-    let portal_aa = max(length(fwidth(in.uv)) * 2.0 * PORTAL_SURFACE_SCALE, 0.001);
-    if ((records[in.record].flags.x & FLAG_PORTAL_EFFECT) != 0u) {
-        let surface = portal_surface(records[in.record], in.uv, portal_aa);
-        if (surface.alpha < 0.004) { discard; }
-        let color = rain_veiled(apply_fog(surface.color * frame.sky_cloud_pd2.w, in.world_pos), in.world_pos);
-        return vec4<f32>(color * surface.alpha, surface.alpha);
-    }
-    // (not the portal surfaces above: they are not split by the water, and
-    // stay drawn whole after it, as before. The ban lines are clipped to the
-    // camera's side: the Legacy Viewer draws them after the scene, behind
-    // the water's depth)
+    // (the ban lines are clipped to the camera's side: the Legacy Viewer
+    // draws them after the scene, behind the water's depth)
     water_clip(in.world_pos);
     // RiggedBlendDepth::Split: the texels at least half covered, then the
     // fainter ones, by the alpha of fs_depth_contact; tested before the
@@ -3695,8 +3307,8 @@ fn fs_blend(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<
     if (c.a < 0.004) {
         discard;
     }
-    // premultiplied alpha, behind the distant rain's veil in front of it
-    return vec4<f32>(rain_veiled(c.rgb, in.world_pos) * c.a, c.a);
+    // premultiplied alpha
+    return vec4<f32>(c.rgb * c.a, c.a);
 }
 
 // ST_BEGIN
@@ -3801,13 +3413,12 @@ fn st_alpha(a: f32) -> f32 {
     return min(a, 1.0);
 }
 
-// eval_material's `color.a` alone, for the alpha-only passes: the portal
-// clip, then one fetch of the base texture (none for an emissive mask, whose
+// eval_material's `color.a` alone, for the alpha-only passes: one fetch of
+// the base texture (none for an emissive mask, whose
 // alpha is the face colour's). The normal, specular and emissive maps, the
 // normal perturbation and the specular anti-aliasing are left out: alpha
 // does not read them.
 fn st_material_alpha(rec: DrawRecord, in: VsOut) -> f32 {
-    portal_clip(rec, in.world_pos);
     if ((rec.flags.x & FLAG_EMISSIVE_MASK) != 0u) {
         return rec.base_color.a;
     }
@@ -3835,10 +3446,6 @@ fn glare_possible(rec: DrawRecord) -> bool {
 fn blend_alpha(in: VsOut, front: bool) -> f32 {
     if (!front && (records[in.record].flags.x & FLAG_DOUBLE_SIDED) == 0u) {
         return -1.0;
-    }
-    let portal_aa = max(length(fwidth(in.uv)) * 2.0 * PORTAL_SURFACE_SCALE, 0.001);
-    if ((records[in.record].flags.x & FLAG_PORTAL_EFFECT) != 0u) {
-        return st_alpha(portal_surface(records[in.record], in.uv, portal_aa).alpha);
     }
     if (water_clipped(in.world_pos)) {
         return -1.0;
@@ -4267,10 +3874,6 @@ fn blend_sample(idx: u32, uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f
 // gives 0).
 fn blend_glow(in: VsOut, dx: vec2<f32>, dy: vec2<f32>) -> f32 {
     let rec = records[in.record];
-    if ((rec.flags.x & FLAG_PORTAL_EFFECT) != 0u) {
-        let portal_aa = max(length(abs(dx) + abs(dy)) * 2.0 * PORTAL_SURFACE_SCALE, 0.001);
-        return max(portal_surface(rec, in.uv, portal_aa).glow, 0.0);
-    }
     var a = 0.0;
     if (rec.emissive.w > 0.0) {
         if ((rec.flags.x & FLAG_PBR) != 0u) {
@@ -4316,30 +3919,21 @@ fn fs_blend_once(in: VsOut, @builtin(front_facing) front: bool) -> BlendOnce {
     }
     // its material and its alpha, as fs_blend: an empty texel, which most
     // are, leaves here unless it may glare or glow
-    let portal = (rec.flags.x & FLAG_PORTAL_EFFECT) != 0u;
-    var m: Material;
-    var a: f32;
-    var glare = false;
     let rez = rez_alpha(rec, in);
-    if (portal) {
-        let portal_aa = max(length(abs(dx) + abs(dy)) * 2.0 * PORTAL_SURFACE_SCALE, 0.001);
-        a = portal_surface(rec, in.uv, portal_aa).alpha;
-    } else {
-        water_clip(in.world_pos);
-        m = eval_material(in, front);
-        if ((rec.flags.x & FLAG_ALPHA_MASK) != 0u && m.color.a < rec.params.w) {
-            discard;
-            return out;
-        }
-        a = m.color.a * rez;
-        glare = m.color.a < 0.004 && legacy_may_glare(rec, m, in.world_pos, in.clip.xy);
+    water_clip(in.world_pos);
+    let m = eval_material(in, front);
+    if ((rec.flags.x & FLAG_ALPHA_MASK) != 0u && m.color.a < rec.params.w) {
+        discard;
+        return out;
     }
+    let a = m.color.a * rez;
+    let glare = m.color.a < 0.004 && legacy_may_glare(rec, m, in.world_pos, in.clip.xy);
     var a8 = u32(clamp(a, 0.0, 1.0) * 255.0 + 0.5);
     let shows = (a >= 0.004 && a8 != 0u) || glare;
     // its glow (LLDrawPoolAlpha's emissives): what is in front of it dims
     // it, its own alpha does not
     var glow = 0.0;
-    if (rec.emissive.w > 0.0 || (rec.rez.y & 0xffu) != 0u || portal) {
+    if (rec.emissive.w > 0.0 || (rec.rez.y & 0xffu) != 0u) {
         glow = blend_finite1(blend_glow(in, dx, dy));
     }
     let glow8 = blend_glow_pack(glow);
@@ -4365,16 +3959,10 @@ fn fs_blend_once(in: VsOut, @builtin(front_facing) front: bool) -> BlendOnce {
     // what it covers too (the glare of a legacy material adds to it)
     var light = vec3<f32>(0.0);
     if (shows) {
-        if (portal) {
-            let portal_aa = max(length(abs(dx) + abs(dy)) * 2.0 * PORTAL_SURFACE_SCALE, 0.001);
-            let surface = portal_surface(rec, in.uv, portal_aa);
-            light = rain_veiled(apply_fog(surface.color * frame.sky_cloud_pd2.w, in.world_pos), in.world_pos) * surface.alpha;
-        } else {
-            let c = shade_material(in, m).color;
-            let lit = clamp(c.a * rez, 0.0, 1.0);
-            light = rain_veiled(c.rgb, in.world_pos) * lit;
-            a8 = u32(lit * 255.0 + 0.5);
-        }
+        let c = shade_material(in, m).color;
+        let lit = clamp(c.a * rez, 0.0, 1.0);
+        light = c.rgb * lit;
+        a8 = u32(lit * 255.0 + 0.5);
     }
     light = blend_finite(light);
     let cover = f32(a8) / 255.0;
@@ -4959,15 +4547,8 @@ fn fs_glow(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
 }
 
 fn glow_amount(in: VsOut, front: bool) -> f32 {
-    let portal_aa = max(length(fwidth(in.uv)) * 2.0 * PORTAL_SURFACE_SCALE, 0.001);
-    if ((records[in.record].flags.x & FLAG_PORTAL_EFFECT) != 0u) {
-        let surface = portal_surface(records[in.record], in.uv, portal_aa);
-        if (surface.glow <= 0.0) { discard; }
-        return surface.glow;
-    }
     rez_fw = fwidth(in.world_pos);
     let rec = records[in.record];
-    portal_clip(rec, in.world_pos);
     if (edge_out(in.record, in.clip.xy)) { discard; }
     // a change of level of detail: each level glows over the pixels its
     // fade keeps, as its colour does (the scene lists the old level's
@@ -5009,7 +4590,6 @@ override debug_b: f32 = 0.0;
 override debug_a: f32 = 0.35;
 
 fn debug_flat_color(in: VsOut) -> vec4<f32> {
-    portal_clip(records[in.record], in.world_pos);
     return vec4<f32>(debug_r, debug_g, debug_b, debug_a);
 }
 
@@ -5020,7 +4600,6 @@ fn fs_debug_flat(in: VsOut) -> @location(0) vec4<f32> {
 
 @fragment
 fn fs_hud_debug(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
-    portal_clip(records[in.record], in.world_pos);
     if (!front && (records[in.record].flags.x & FLAG_DOUBLE_SIDED) == 0u) { discard; }
     return vec4<f32>(debug_r, debug_g, debug_b, debug_a);
 }
@@ -5061,7 +4640,6 @@ fn fs_land_overlay(in: VsOut) -> @location(0) vec4<f32> {
 // masked texture holes but retain invisible faces for editing their TE.
 fn selection_coverage(in: VsOut, keep_invisible: bool) {
     let rec = records[in.record];
-    portal_clip(rec, in.world_pos);
     if ((rec.flags.x & FLAG_ALPHA_MASK) != 0u) {
         let alpha = sample_tex(rec.tex.x, in.uv).a * rec.base_color.a;
         if ((!keep_invisible || rec.base_color.a >= 0.004) && alpha < rec.params.w) { discard; }
@@ -5178,7 +4756,6 @@ fn selection_pattern(in: VsOut, front: bool) -> vec4<f32> {
     let px = max(length(dpdx(in.uv)), length(dpdy(in.uv)));
     let standin = face_select_standin(in.uv, px);
     let rec = records[in.record];
-    portal_clip(rec, in.world_pos);
     // LL draws it with back faces culled (renderGeomPostDeferred's
     // LLGLEnable cull); a double-sided face shows it on both sides
     if (!front && (rec.flags.x & FLAG_DOUBLE_SIDED) == 0u) { discard; }
@@ -5206,7 +4783,6 @@ fn fs_selection_pattern(in: VsOut, @builtin(front_facing) front: bool) -> @locat
 // is scaled by (1 - its alpha) before it adds its own (fs_glow).
 @fragment
 fn fs_glow_suppress(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
-    portal_clip(records[in.record], in.world_pos);
     let rec = records[in.record];
     if (!front && (rec.flags.x & FLAG_DOUBLE_SIDED) == 0u) {
         discard;
@@ -5252,7 +4828,6 @@ fn pick_clip(rec: DrawRecord, world_pos: vec3<f32>) {
     if (frame_soft().w != 0.0 && (rec.flags.w & FLAG_IGNORE_OBJECT_PICK) != 0u) {
         discard;
     }
-    portal_clip(rec, world_pos);
 }
 
 // The transparency overlay shows full triangles, independent of alpha.
@@ -5336,8 +4911,8 @@ struct ShadowOut {
 struct ShadowParams {
     vp: mat4x4<f32>,
     anim_clock: vec4<u32>,  // the animation clocks, as Frame's
-    // x: 1 for the rain prototype's shelter map; y: the shore map's lowest
-    // height (f32 bits, fs_shore); z: 1 where a one-sided face casts from
+    // x unused; y: the shore map's lowest height
+    // (f32 bits, fs_shore); z: 1 where a one-sided face casts from
     // its side turned to the light only (shadow_cull::path::SIDES); w: how
     // far a face with alpha is pushed away from the light, as a depth (f32
     // bits; 0 but in the sun's cascades: `layer_push`)
@@ -5413,23 +4988,9 @@ fn blend_casts(flags: vec4<u32>, tex_alpha: f32, alpha: f32, hole: bool) -> bool
 @fragment
 fn fs_shadow(in: ShadowOut, @builtin(front_facing) front: bool) {
     let rec = records[in.record];
-    portal_clip(rec, in.world_pos);
     // a change of level fades the shadow too, its dither still (the shadow
     // map's texels are filtered anyway)
     if (lod_fade_hides(rec, in.clip.xy, shadow_params.anim_clock.x, false)) { discard; }
-    // the rain's shelter map, seen from straight above (+Y up on the map,
-    // as on the ground: a face turned up keeps its winding, `front`): it
-    // holds what is seen from above, so a face turned down that the scene
-    // culls is left out. A ceiling whose roof is fully transparent (a
-    // skybox's painted sky, its top not drawn at all) lets the snow fall
-    // through it, as people asked; a visible roof, glass too, still keeps
-    // it off (its top faces up). Kept both ways: a two-sided face (seen
-    // from above whichever way it was modelled), and the faces with alpha,
-    // masked or blended (the usual mode of a texture with alpha): a tree's
-    // leaves are one-sided cards, half of them facing down, and without
-    // them the cover under a tree broke into bare texels
-    let both_ways = (rec.flags.x & (FLAG_DOUBLE_SIDED | FLAG_ALPHA_MASK | FLAG_ALPHA_BLEND)) != 0u;
-    if (shadow_params.kind.x == 1u && !both_ways && !front) { discard; }
     // the sun's, the moon's and the projectors' maps: a one-sided face
     // seen from behind casts nothing, as LLPipeline::renderShadow culls it
     // (GL_CULL_FACE; a double-sided material turns it off,
@@ -5437,15 +4998,9 @@ fn fs_shadow(in: ShadowOut, @builtin(front_facing) front: bool) {
     // backdrop whose faces look inwards (#3895). `front` is the winding
     // the map sees, a mirrored face's included, as the rasterizer's cull
     // of the depth-only casters.
-    if (shadow_params.kind.x == 0u && shadow_params.kind.z == 1u && !front && (rec.flags.x & FLAG_DOUBLE_SIDED) == 0u) { discard; }
+    if (shadow_params.kind.z == 1u && !front && (rec.flags.x & FLAG_DOUBLE_SIDED) == 0u) { discard; }
     let tex_alpha = sample_tex_unbiased(rec.tex.x, in.uv).a;
     let alpha = tex_alpha * rec.base_color.a;
-    // the rain's shelter map: any blended texel that is there at all keeps
-    // the rain off (glass); masked ones as they cast
-    if (shadow_params.kind.x == 1u && (rec.flags.x & FLAG_ALPHA_BLEND) != 0u) {
-        if (alpha < 0.02) { discard; }
-        return;
-    }
     if ((rec.flags.x & (FLAG_ALPHA_MASK | FLAG_ALPHA_BLEND)) != 0u) {
         if ((rec.flags.x & FLAG_ALPHA_BLEND) == 0u) {
             if (alpha < rec.params.w) { discard; }
@@ -5462,7 +5017,7 @@ fn fs_shadow(in: ShadowOut, @builtin(front_facing) front: bool) {
 // The view's near plane lies just under the water, so a solid that crosses
 // the water is seen from inside: its first face is its top, turned up.
 // Anything else is first seen by its underside, turned down. On the map's
-// xy (+Y up, as the rain's shelter map) a face turned up keeps its
+// xy (+Y up) a face turned up keeps its
 // winding: `front`. x the face's height over the map's lowest
 // (`shadow_params.kind.y`, as bits), y 1 turned up (inside), 0 down.
 // (Both faces drawn: a single-sided deck modelled facing up reads as
@@ -5470,7 +5025,6 @@ fn fs_shadow(in: ShadowOut, @builtin(front_facing) front: bool) {
 @fragment
 fn fs_shore(in: ShadowOut, @builtin(front_facing) front: bool) -> @location(0) vec2<f32> {
     let rec = records[in.record];
-    portal_clip(rec, in.world_pos);
     // what is not there stands for nothing: a masked texel under its cutoff,
     // a blended one nearly clear (glass stands in the water as any wall)
     if ((rec.flags.x & (FLAG_ALPHA_MASK | FLAG_ALPHA_BLEND)) != 0u) {
@@ -5481,82 +5035,12 @@ fn fs_shore(in: ShadowOut, @builtin(front_facing) front: bool) -> @location(0) v
     return vec2<f32>(in.world_pos.z - bitcast<f32>(shadow_params.kind.y), select(0.0, 1.0, front));
 }
 
-// ------------------------------------------------------ the fog's walls
-// Aurora Weather's fog flows (fog.rs `Flow`): the solid cells of a grid
-// around the camera, drawn with `vs_shadow` from above and from two sides
-// (each face is seen edge on from one of them at most): every texel of a
-// face marks its cell with this drawing's stamp (times two, plus 1 for an
-// opaque face: what stops the local lights' light in the fog too), so that
-// no clear is needed between two of them. A texel transparent enough to let
-// the light through lets the fog through; glass does not, but lets the
-// light through.
-struct FogVoxelGrid {
-    origin: vec4<f32>,  // xyz the grid's corner (m), w a cell's side (m)
-    dims: vec4<u32>,    // cells x, y, z; w this drawing's stamp
-};
-
-@group(3) @binding(2) var fog_voxels: texture_storage_3d<r32uint, write>;
-@group(3) @binding(3) var<uniform> fog_voxel_grid: FogVoxelGrid;
-
-@fragment
-fn fs_fog_voxel(in: ShadowOut) -> @location(0) vec4<f32> {
-    let rec = records[in.record];
-    portal_clip(rec, in.world_pos);
-    let alpha = sample_tex_unbiased(rec.tex.x, in.uv).a * rec.base_color.a;
-    if ((rec.flags.x & FLAG_ALPHA_BLEND) != 0u && alpha < 0.02) { discard; }
-    if ((rec.flags.x & FLAG_ALPHA_MASK) != 0u && alpha < rec.params.w) { discard; }
-    let c = (in.world_pos - fog_voxel_grid.origin.xyz) / fog_voxel_grid.origin.w;
-    let dims = vec3<f32>(fog_voxel_grid.dims.xyz);
-    if (any(c < vec3<f32>(0.0)) || any(c >= dims)) { discard; }
-    let opaque = (rec.flags.x & FLAG_ALPHA_BLEND) == 0u || alpha >= 0.9;
-    textureStore(fog_voxels, vec3<i32>(floor(c)), vec4<u32>(fog_voxel_grid.dims.w * 2u + select(0u, 1u, opaque), 0u, 0u, 0u));
-    // (the target is a stand-in, discarded with the pass)
-    return vec4<f32>(0.0);
-}
-
-// ---------------------------------------------------------- the canopy map
-// Aurora Weather's debris (debris.rs): the shelter map's foliage (a foliage
-// texture or a Linden tree, never a worn object) drawn from above again
-// into a small target with a depth of its own, so that each texel keeps
-// the top of the foliage over it: x 1 where there is foliage, y its top.
-// Leaves start just under it, and fall through it to the floor below.
-@fragment
-fn fs_canopy(in: ShadowOut) -> @location(0) vec4<f32> {
-    let rec = records[in.record];
-    portal_clip(rec, in.world_pos);
-    if (!canopy_leafy(rec)) { discard; }
-    let alpha = sample_tex_unbiased(rec.tex.x, in.uv).a * rec.base_color.a;
-    if ((rec.flags.x & FLAG_ALPHA_BLEND) != 0u && alpha < 0.02) { discard; }
-    if ((rec.flags.x & FLAG_ALPHA_MASK) != 0u && alpha < rec.params.w) { discard; }
-    return vec4<f32>(1.0, in.world_pos.z, 0.0, 0.0);
-}
-
-// Foliage for the canopy map: the flag, never on a worn object nor a
-// rigged mesh (hair on a mannequin).
-fn canopy_leafy(rec: DrawRecord) -> bool {
-    return (rec.identity.z & FOLIAGE_MARK) != 0u && (rec.flags.x & (FLAG_ANCHORED | FLAG_SKINNED)) == 0u;
-}
-
-// The floor under the foliage (debris_sim.wgsl `debris_floor`): the same
-// casters without the foliage, depth only (the terrain with the shelter's
-// own pipeline), the topmost of what is left.
-@fragment
-fn fs_canopy_floor(in: ShadowOut) {
-    let rec = records[in.record];
-    portal_clip(rec, in.world_pos);
-    if (canopy_leafy(rec)) { discard; }
-    let alpha = sample_tex_unbiased(rec.tex.x, in.uv).a * rec.base_color.a;
-    if ((rec.flags.x & FLAG_ALPHA_BLEND) != 0u && alpha < 0.02) { discard; }
-    if ((rec.flags.x & FLAG_ALPHA_MASK) != 0u && alpha < rec.params.w) { discard; }
-}
-
 // --------------------------------------------------------------- particles
 
 const PART_EMISSIVE: u32 = 1u;
 const PART_ADDITIVE: u32 = 2u;
 const PART_AXIS: u32 = 4u;
 const PART_FOLLOW_VELOCITY: u32 = 8u;
-const PART_LINE: u32 = 16u;
 const PART_RIBBON: u32 = 32u;
 
 struct PartIn {
@@ -5662,13 +5146,7 @@ fn fs_particle(in: PartOut) -> @location(0) vec4<f32> {
     // slot 0 is white: the default particle is a soft round dot
     let ts = sample_tex(in.texture, in.uv);
     var tex = vec4<f32>(srgb_to_linear(ts.rgb), ts.a);
-    if ((in.flags & PART_LINE) != 0u) {
-        // a line's segment: soft across, even along (its neighbours carry
-        // on). Lines are axis (AXIS) quads, whose v runs across and u
-        // along (vs_particle); faded by u, each segment was a bead.
-        let a = clamp(1.0 - abs(in.uv.y * 2.0 - 1.0), 0.0, 1.0);
-        tex = vec4<f32>(1.0, 1.0, 1.0, a * a);
-    } else if (in.texture == 0u) {
+    if (in.texture == 0u) {
         let d = length(in.uv * 2.0 - vec2<f32>(1.0));
         let a = clamp(1.0 - d, 0.0, 1.0);
         tex = vec4<f32>(1.0, 1.0, 1.0, a * a);
@@ -5690,7 +5168,7 @@ fn fs_particle(in: PartOut) -> @location(0) vec4<f32> {
     let additive = (in.flags & PART_ADDITIVE) != 0u;
     let in_water = water_fogs_source(in.world_pos);
     if (additive) {
-        col = apply_fog_additive(col, in.world_pos, in_water);
+        col = apply_fog_known(col, in.world_pos, in_water);
     } else {
         col = apply_fog_known(col, in.world_pos, in_water);
     }
@@ -5794,7 +5272,6 @@ fn impostor_color(in: SpriteOut) -> vec4<f32> {
     col*=select(vec3<f32>(1.0),water_scene_light(in.world_pos),in.fullbright==0u);
     let in_water=water_fogs_source(in.world_pos);
     if(!is_classic_sky() || in_water){col=apply_fog_known(col,in.world_pos,in_water);}
-    else{col=weather_fog(col,in.world_pos);}
     return vec4<f32>(col, 1.0);
 }
 

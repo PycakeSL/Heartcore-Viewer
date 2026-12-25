@@ -80,7 +80,7 @@ pub(crate) struct SceneGpu {
     /// Draw records, joint palettes and skin bindings (one bind group).
     pub records: wgpu::Buffer,
     pub palettes: wgpu::Buffer,
-    /// No skeleton in these palettes has a wet or snowy surface.
+    /// No skeleton in these palettes has a wet surface.
     pub dry_avatars: bool,
     pub skin_binds: wgpu::Buffer,
     pub skin_products: crate::skin_products::Frame,
@@ -147,10 +147,6 @@ pub(crate) struct FramePacket {
     pub present_gate: Option<Box<dyn crate::present_gate::PresentGate>>,
     /// Start the motion history again (`Renderer::cut_motion_history`).
     pub motion_cut: bool,
-    /// How far every position moved since the last frame (m, x and y): a
-    /// border crossing made them relative to another region
-    /// (`Renderer::shift_world`). The weather's memories move with them.
-    pub world_shift: [f32; 2],
     /// The faces the ray-traced shadows trace this frame (rt_shadows.rs;
     /// None when the device does not trace).
     pub rt: Option<std::sync::Arc<crate::rt_shadows::Faces>>,

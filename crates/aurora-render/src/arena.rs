@@ -1074,7 +1074,7 @@ impl RecordStore {
     }
 
     pub fn alloc(&mut self, mut rec: DrawRecord) -> u32 {
-        rec.identity[2] &= DrawRecord::FOLIAGE;
+        rec.identity[2] = 0;
         self.live += 1;
         if let Some(id) = self.free.pop() {
             self.set(id, rec);
@@ -1105,7 +1105,7 @@ impl RecordStore {
         };
         let placed_as_before = (slot.flags[0] ^ rec.flags[0]) & (ANCHORED | SKINNED) == 0 && slot.flags[1] == rec.flags[1];
         self.skin_products.detach(slot);
-        rec.identity[2] &= DrawRecord::FOLIAGE;
+        rec.identity[2] = 0;
         self.set(id, rec);
         self.faces.set(id as usize, CullFace::NONE);
         if !placed_as_before {
@@ -1145,7 +1145,7 @@ impl RecordStore {
             if slot.flags[1..3] != rec.flags[1..3] || rec.flags[0] & crate::types::flags::SKINNED == 0 {
                 self.skin_products.detach(slot);
             }
-            rec.identity[2] = (slot.identity[2] & !DrawRecord::FOLIAGE) | (rec.identity[2] & DrawRecord::FOLIAGE);
+            rec.identity[2] = slot.identity[2];
             self.coverage[id as usize] = RiggedCoverage::of(&rec);
             *slot = rec;
             self.mark(id as usize);
@@ -1208,20 +1208,6 @@ impl RecordStore {
         {
             slot.identity[3] = value;
             self.mark(id as usize);
-        }
-    }
-
-    /// Bodies and world attachments share one finite portal opening.
-    pub fn set_portal_clip(&mut self, id: u32, clip: Option<crate::PortalClip>) {
-        if let Some(slot) = self.mirror.get_mut(id as usize) {
-            let flags =
-                (slot.flags[0] & !crate::types::flags::PORTAL_CLIP) | if clip.is_some() { crate::types::flags::PORTAL_CLIP } else { 0 };
-            let data = clip.map_or([0.0; 4], |clip| clip.data);
-            if slot.portal_clip != data || slot.flags[0] != flags {
-                slot.portal_clip = data;
-                slot.flags[0] = flags;
-                self.mark(id as usize);
-            }
         }
     }
 

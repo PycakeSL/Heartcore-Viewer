@@ -140,9 +140,6 @@ pub mod flags {
     /// System avatar live morphs (lip sync, body physics, facial
     /// expressions, hand poses), evaluated before skinning.
     pub const LIP_SYNC: u32 = 8192;
-    pub const PORTAL_CLIP: u32 = 16384;
-    /// Procedural Aurora portal surface; uses the ordinary sorted blend/glow.
-    pub const PORTAL_EFFECT: u32 = 32768;
     /// Bit of flags[3], above texture animation: world and worn object
     /// geometry, excluding HUDs and the system avatar's masked body. The
     /// shadow maps also tell a rigged mesh from that body by it
@@ -166,56 +163,6 @@ pub mod flags {
     pub const IGNORE_OBJECT_PICK: u32 = 1 << 27;
 }
 
-pub const PORTAL_HALF_WIDTH: f32 = 1.0;
-pub const PORTAL_HALF_HEIGHT: f32 = 1.5;
-pub const PORTAL_SURFACE_SCALE: f32 = 1.16;
-
-/// One vector keeps the cut local without growing every world-face record:
-/// center.xyz, and the horizontal entry normal on a signed diamond perimeter.
-/// Decoding needs only normalization, no per-fragment trigonometry.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct PortalClip {
-    pub data: [f32; 4],
-}
-
-impl PortalClip {
-    pub fn new(center: Vec3, normal: Vec3) -> Option<Self> {
-        if !center.is_finite() || !normal.is_finite() || normal.z.abs() > 1e-5 {
-            return None;
-        }
-        let normal = normal.try_normalize()?;
-        let mut direction = normal.y / (normal.x.abs() + normal.y.abs());
-        if normal.x < 0.0 {
-            direction = if normal.y < 0.0 { -1.0 } else { 1.0 } * (2.0 - direction.abs());
-        }
-        Some(Self {
-            data: center.extend(direction).to_array(),
-        })
-    }
-
-    pub fn normal(self) -> Vec3 {
-        let code = self.data[3];
-        let y = if code.abs() > 1.0 {
-            code.signum() * (2.0 - code.abs())
-        } else {
-            code
-        };
-        Vec3::new(1.0 - code.abs(), y, 0.0).normalize()
-    }
-
-    /// CPU picking uses the same finite aperture as every GPU surface pass.
-    pub fn keeps_point(self, point: Vec3) -> bool {
-        let local = point - Vec3::from_slice(&self.data[..3]);
-        let normal = self.normal();
-        if local.dot(normal) >= -0.0001 {
-            return true;
-        }
-        let across = local.dot(Vec3::new(-normal.y, normal.x, 0.0)) / PORTAL_HALF_WIDTH;
-        let height = local.z / PORTAL_HALF_HEIGHT;
-        across * across + height * height > 1.0
-    }
-}
-
 /// Layout of a skeleton's palette in the palettes buffer: its joints (the
 /// 159 bones and collision volumes, the 47 body attachment points, which
 /// meshes are skinned to and animations turn as in the Legacy Viewer, and
@@ -227,24 +174,13 @@ pub const SKELETON_ANCHOR: u32 = 208;
 /// First matrix of the weights of a skeleton's live morphs, after its 48
 /// anchors: column `k` is `palettes[base + LIVE_MORPH_WEIGHTS + k / 16][k / 4 % 4][k % 4]`.
 pub const LIVE_MORPH_WEIGHTS: u32 = 256;
-/// The first palette entry after a skeleton's live morph weights (four
-/// matrices): the block holding the snow on the avatar (Aurora Weather;
-/// the viewer's `scene/avatar_snow.rs` says what each part holds).
-pub const AVATAR_SNOW: u32 = 260;
-/// Matrices of that block: a header, the regions' leading joints, the
-/// region of each palette entry, then six amounts per region.
-pub const AVATAR_SNOW_ENTRIES: u32 = 16;
-/// Regions of an avatar's snow, the first (0) taking none.
-pub const AVATAR_SNOW_REGIONS: u32 = 26;
-/// The palette entry after the snow block, holding enhanced water on the
-/// avatar (the viewer's `scene/avatar_wet.rs`): its second column the water
+/// The palette entry after a skeleton's live morph weights (four
+/// matrices), holding enhanced water on the avatar (the viewer's `scene/avatar_wet.rs`): its second column the water
 /// line around it (z = x + y·px + z·py over region coordinates, w the fully
 /// wet band above it, m; zero: no water near), x of its third column its
 /// block of wet memory in `AVATAR_WET` plus one (0: none), and the mark in
-/// its last element (`AVATAR_WET_MARK`) when the viewer wrote it. Apart
-/// from the snow's block: the snow's header turns with the avatar, the
-/// water line moves with the waves.
-pub const AVATAR_WATER: u32 = AVATAR_SNOW + AVATAR_SNOW_ENTRIES;
+/// its last element (`AVATAR_WET_MARK`) when the viewer wrote it.
+pub const AVATAR_WATER: u32 = 260;
 /// Blocks of wet memory: the avatars that can be wet at once.
 pub const AVATAR_WET_BLOCKS: usize = 32;
 /// Entries per block: one per palette entry of a skeleton up to its
@@ -253,11 +189,9 @@ pub const AVATAR_WET_BLOCKS: usize = 32;
 /// frame when it got wet (two snorm16 and one), and how far either way
 /// they reach (snorm16, half of it: m).
 pub const AVATAR_WET_JOINTS: usize = 256;
-/// What the snow entry holds in its last element (w of its last column)
+/// What the water's entry holds in its last element (w of its last column)
 /// when the viewer wrote it: anything else there (the identity a palette
-/// starts with, a joint's matrix, nothing written yet) is no snow. Read
-/// as snow, the identity's 1.0 whitened rigged meshes and animesh (cars)
-/// whose entry had not reached the GPU, whatever the weather.
+/// starts with, a joint's matrix, nothing written yet) is no water.
 pub const AVATAR_WET_MARK: f32 = -2.0;
 /// Palette entries per skeleton (the viewer's `anim::PALETTE_JOINTS`).
 pub const PALETTE_STRIDE: u32 = AVATAR_WATER + 1;
@@ -313,16 +247,12 @@ pub struct DrawRecord {
     /// its own in the 4 bits above (0: the frame's), z and w the world
     /// height of the object's bottom and its height (f32 bits).
     pub rez: [u32; 4],
-    /// Finite portal cut: center.xyz and encoded horizontal entry direction.
-    /// Only active with PORTAL_CLIP; zero is also a valid opening at the origin.
-    pub portal_clip: [f32; 4],
     /// x: the face's identity for the order-independent transparency
     /// ([`oit_tie`]: the object's full id and the face's index hashed, the
     /// same on every launch; the stochastic masks are seeded by it and the
     /// triangle, oit_stochastic.rs). y: the prim's scene index plus one,
     /// shared by all its faces in the selection outline (zero is background).
-    /// z: [`DrawRecord::FOLIAGE`] and a rigged face's product range
-    /// (skin_products.rs). w: its part in a change of its
+    /// z: a rigged face's product range (skin_products.rs). w: its part in a change of its
     /// object's level of detail ([`lod_fade_value`], 0: none).
     pub identity: [u32; 4],
 }
@@ -387,25 +317,11 @@ impl Default for DrawRecord {
             anim: [0; 4],
             anim_xf: [0.0; 4],
             rez: [0; 4],
-            portal_clip: [0.0; 4],
         }
     }
 }
 
 impl DrawRecord {
-    /// Bit of `identity[2]`: a foliage texture, a Linden tree or grass
-    /// (Aurora Weather's canopy map, object.wgsl `fs_canopy`; worn objects
-    /// never count).
-    pub const FOLIAGE: u32 = 1;
-
-    pub fn foliage(&self) -> bool {
-        self.identity[2] & Self::FOLIAGE != 0
-    }
-
-    pub fn set_foliage(&mut self, on: bool) {
-        self.identity[2] = (self.identity[2] & !Self::FOLIAGE) | if on { Self::FOLIAGE } else { 0 };
-    }
-
     /// [`lod_fade_value`] mode of the faces of an object's new level: shown
     /// where the dither is below the fade's progress.
     pub const LOD_FADE_IN: u32 = 1;
@@ -650,9 +566,7 @@ impl RiggedCoverage {
 
     pub(crate) fn of(record: &DrawRecord) -> Self {
         let alpha = record.base_color[3];
-        // depth_contact gives the solid core of a portal full coverage.
-        // fs_blend handles its surface before testing the split.
-        if record.flags[0] & flags::PORTAL_EFFECT != 0 || !alpha.is_finite() {
+        if !alpha.is_finite() {
             return Self::Opaque;
         }
         // UNORM texture alpha is at most one. Leave equality to the shader.
@@ -749,8 +663,6 @@ pub enum RiggedBlendDepth {
 /// Visible draws for a frame, built by the world.
 #[derive(Default)]
 pub struct DrawLists {
-    /// Select clipped depth/shadow variants only while an avatar is entering.
-    pub portal_clipping: bool,
     /// Invisible water exclusion surfaces, in the CPU culling fallback.
     pub water_exclusion: Vec<DrawCmd>,
     /// Own HUD attachments, drawn after post-processing with their own depth.
@@ -789,10 +701,6 @@ pub struct DrawLists {
     /// The Sea panel's Spray (1: as a real sea throws; 0: none): how much
     /// fuzz the breaking crests carry (water_effects.rs `crest_mist`).
     pub water_spray: f32,
-    /// Rain prototype: the terrain's heights around the camera.
-    pub rain_ground: crate::RainGround,
-    /// Aurora Weather's fog: the ground it pools on.
-    pub fog_ground: FogGround,
     /// Sorted back to front, the first `blend_depth` apart (below).
     pub blend: Vec<DrawCmd>,
     /// The blended faces under the water while the camera is above it, back
@@ -831,11 +739,6 @@ pub struct DrawLists {
     /// Per `blend_under_water` entry: the same sidedness rule before water.
     pub blend_under_double_sided: Vec<bool>,
     pub shadow_casters: Vec<ShadowCaster>,
-    /// Aurora Weather, CPU lists only: what the rain's shelter map takes in
-    /// its square around the camera, shadows or not: what stands still
-    /// (no avatar, worn, rigged or physical object), blended faces too (a
-    /// glass roof), as the GPU culling's shelter bin (cull.wgsl).
-    pub shelter_casters: Vec<ShadowCaster>,
     /// Terrain chunks casting shadows: drawn depth only like the opaque
     /// casters, else with the terrain's own alpha test (`fs_shadow_terrain`),
     /// never through `fs_shadow`.
@@ -1009,7 +912,6 @@ impl DrawLists {
         self.terrain.clone_from(&src.terrain);
         self.terrain_pbr.clone_from(&src.terrain_pbr);
         self.terrain_mask.clone_from(&src.terrain_mask);
-        self.portal_clipping = src.portal_clipping;
         self.opaque.clone_from(&src.opaque);
         self.creation_preview.clone_from(&src.creation_preview);
         self.physics_shapes.clone_from(&src.physics_shapes);
@@ -1030,7 +932,6 @@ impl DrawLists {
         self.blend_depth_runs.clone_from(&src.blend_depth_runs);
         self.blend_depth_quiet.clone_from(&src.blend_depth_quiet);
         self.shadow_casters.clone_from(&src.shadow_casters);
-        self.shelter_casters.clone_from(&src.shelter_casters);
         self.terrain_shadow_casters.clone_from(&src.terrain_shadow_casters);
         self.reflection.clone_from(&src.reflection);
         self.reflection_blend.clone_from(&src.reflection_blend);
@@ -1045,8 +946,6 @@ impl DrawLists {
         self.water_sea = src.water_sea;
         self.water_shore.clone_from(&src.water_shore);
         self.water_spray = src.water_spray;
-        self.rain_ground.clone_from(&src.rain_ground);
-        self.fog_ground.clone_from(&src.fog_ground);
         self.glow.clone_from(&src.glow);
         self.glow_alpha.clone_from(&src.glow_alpha);
         self.debug_red.clone_from(&src.debug_red);
@@ -1083,7 +982,6 @@ impl DrawLists {
         self.terrain.clear();
         self.terrain_pbr.clear();
         self.terrain_mask.clear();
-        self.portal_clipping = false;
         self.opaque.clear();
         self.creation_preview.clear();
         self.physics_shapes.clear();
@@ -1101,7 +999,6 @@ impl DrawLists {
         self.blend_depth_runs.clear();
         self.blend_depth_quiet.clear();
         self.shadow_casters.clear();
-        self.shelter_casters.clear();
         self.terrain_shadow_casters.clear();
         self.reflection.clear();
         self.reflection_blend.clear();
@@ -1114,8 +1011,6 @@ impl DrawLists {
         self.water_contacts.clear();
         self.water_ground = Default::default();
         self.water_shore = None;
-        self.rain_ground = Default::default();
-        self.fog_ground = Default::default();
         self.glow.clear();
         self.blend_glow.clear();
         self.blend_double_sided.clear();
@@ -1195,10 +1090,6 @@ pub mod particle_flags {
     pub const AXIS: u32 = 4;
     /// Velocity-oriented billboard: project its axis onto the viewing plane.
     pub const FOLLOW_VELOCITY: u32 = 8;
-    /// A segment of a line of light (the weather's lightning): with `AXIS`,
-    /// soft across its width only, so that segments end to end make one
-    /// unbroken line instead of a string of beads.
-    pub const LINE: u32 = 16;
     /// A ribbon's segment, flat in the world between the particle's end
     /// (`pos`, `axis`, `color`, `glow`) and its parent's (`prev_*`), as
     /// LLVOPartGroup::getGeometry draws it: it does not turn to the camera,
@@ -1433,9 +1324,7 @@ pub enum NormalPrecision {
 
 impl NormalPrecision {
     /// Whether the G-buffer keeps 16 bits per channel. `ssr`: the
-    /// reflections are on (a G-buffer the rain alone asks for wets the
-    /// ground and mirrors nothing: 8 bits); `traced`: they are traced on
-    /// this device.
+    /// reflections are on; `traced`: they are traced on this device.
     pub fn high(self, ssr: bool, traced: bool) -> bool {
         ssr && match self {
             NormalPrecision::Auto => traced,
@@ -1645,9 +1534,6 @@ pub struct RenderSettings {
     pub hdr: bool,
     /// Shadow map resolution per cascade (0 = shadows off).
     pub shadow_resolution: u32,
-    /// With the shadows off, the resolution the weather's shelter map is
-    /// made for (twice its side; 0: the smallest): deep snow is shaped by it.
-    pub shelter_resolution: u32,
     /// Maximum simultaneous projector shadow maps (0 disables them).
     pub projector_shadow_limit: u8,
     /// Screen-space ambient occlusion: 0 off, 1 low, 2 high.
@@ -1682,10 +1568,6 @@ pub struct RenderSettings {
     pub ray_tracing: RayTracing,
     /// The traced shadows' softness and lamps.
     pub rt_tuning: RtTuning,
-    /// Rain prototype: the G-buffer of the screen-space reflections is drawn
-    /// while it rains, even with them off, for the wet surfaces' smooth
-    /// facings and materials (the reflections themselves only with `ssr`).
-    pub rain_surfaces: bool,
     /// Anisotropic texture filtering (1 = off, 2, 4, 8, 16).
     pub anisotropy: u16,
     /// Reflection probe cube slots, the default probe included
@@ -1707,10 +1589,9 @@ pub struct RenderSettings {
 }
 
 impl RenderSettings {
-    /// The frame draws the G-buffer (normal, roughness, metallic) for SSR
-    /// or the rain.
+    /// The frame draws the G-buffer (normal, roughness, metallic) for SSR.
     pub fn gbuffer(&self) -> bool {
-        self.ssr || self.rain_surfaces
+        self.ssr
     }
 }
 
@@ -1730,7 +1611,6 @@ impl Default for RenderSettings {
             tonemapper: Tonemapper::KhronosNeutral,
             hdr: true,
             shadow_resolution: 2048,
-            shelter_resolution: 0,
             projector_shadow_limit: 2,
             ssao: 1,
             ao_method: AoMethod::Legacy,
@@ -1745,7 +1625,6 @@ impl Default for RenderSettings {
             normal_precision: NormalPrecision::default(),
             ray_tracing: RayTracing::default(),
             rt_tuning: RtTuning::default(),
-            rain_surfaces: false,
             anisotropy: 8,
             probe_slots: 32,
             occlusion: true,
@@ -1910,191 +1789,10 @@ impl Default for WaterParams {
     }
 }
 
-/// A planar mirror (reflection probe flagged as mirror, SL "hero probe").
-#[derive(Debug, Clone, Copy)]
-pub struct MirrorParams {
-    pub point: Vec3,
-    /// Plane normal (the probe's local +Z), facing the camera.
-    pub normal: Vec3,
-    /// World -> probe box local space ([-0.5, 0.5]^3 inside).
-    pub world_to_box: Mat4,
-}
-
-/// Camera and environment for one frame.
-#[repr(C)]
-#[derive(Debug, Clone, Copy, Pod, Zeroable)]
-pub struct OverlayEffect {
-    pub color: [f32; 4],
-    pub texture: [u32; 4],
-}
-
-/// Rain prototype: the weather settings the wet ground follows.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct RainLook {
-    /// Puddles gather on level ground; in snow, the snow settles.
-    pub puddles: bool,
-    /// How far the wet ground and its puddles are drawn (m); in snow, the
-    /// snow lying.
-    pub distance: f32,
-    /// The wind now (m/s): the drops' slant.
-    pub wind: [f32; 2],
-    /// How far the wind has carried the drops so far (m).
-    pub drift: [f32; 2],
-    /// How far the wind has blown along its own way so far (m: its speed
-    /// summed over time; the sand snakes drift by it).
-    pub run: f32,
-    /// The way the wind blows, steady (unit; zero: `wind`'s): without the
-    /// swing of its gusts, which turned the sand snakes about the region's
-    /// corner and swept them from side to side.
-    pub heading: [f32; 2],
-    /// The sand snakes' wind frame's offset (m, `WindFrame::step` along
-    /// `heading_angle`): one for every view (a second window),
-    /// turned about the one camera, so that they all draw the same sand.
-    pub wind_frame: [f32; 2],
-    /// How much of the weather is drawn: 0 low, 1 medium, 2 high (the
-    /// drops and splashes, the distant rain's layers, the puddles' ring
-    /// layers and their reflections).
-    pub quality: u32,
-    /// What falls is snow, with the flakes' size scale (0.5 to 2; 0: rain):
-    /// flakes instead of drops, nothing wets.
-    pub snow: f32,
-    /// The lying snow's detail texture (normal and height): its bindless
-    /// slot, 0 for none.
-    pub snow_detail: u32,
-    /// Enhanced water's foam texture (a lace and its thickness): its
-    /// bindless slot, 0 for none (the foam is then the procedural pattern).
-    pub water_foam: u32,
-    /// The broken snow round footprints (normal and height): its bindless
-    /// slot, 0 for none.
-    pub snow_rough: u32,
-    /// How far the weather lying on the ground is drawn at most (m): the
-    /// farther of the puddles' and the snow's distances. The wetness
-    /// memory's square covers it (128, 256 or 512 m).
-    pub memory_reach: f32,
-    /// How far the snow lying on the ground is drawn (m), whatever falls
-    /// now: while it snows and while it melts after (it was twice the
-    /// puddles' distance then, past what the memory covers: the snow
-    /// stopped in a line). `memory_reach` covers it while it settles.
-    pub snow_distance: f32,
-    /// Deep snow's reach around my avatar at High weather quality (m, 10 to
-    /// 40); Low and Medium keep their share of it (two thirds, 13/15).
-    pub deep_reach: f32,
-    /// How deep snow lies in the open at least (0..1): `AURORA_SNOW_LYING`'s
-    /// floor for demo captures, else 0.
-    pub snow_lying: f32,
-    /// Snow lying on the ground is drawn ("Snow settles"), whatever falls
-    /// now: off, none at once, nor while what lay melts after the weather
-    /// turned to rain or cleared (the memory keeps it, unseen).
-    pub snow_settles: bool,
-    /// Footprints are kept in the lying snow.
-    pub footprints: bool,
-    /// Their map: how wide (m, 32 to 64: the wider, the coarser) and where
-    /// its centre is (my avatar: a camera zoomed out keeps them).
-    pub trail_extent: f32,
-    pub trail_centre: [f32; 2],
-    /// Puddles freeze while it snows or snow lies (they neither drain nor
-    /// dry while frozen).
-    pub ice: bool,
-    /// Deep snow (experimental): the lying snow's surface traced with
-    /// parallax, its lumps and footprints standing up from what it lies on.
-    pub deep_snow: bool,
-    /// The lightning lighting the sky from where it struck: x, y the way to
-    /// it (unit), z the sine of the glow's height in the sky, w how bright
-    /// (0: none).
-    pub lightning: [f32; 4],
-    /// The aurora in the night sky (aurora_map.rs, env.wgsl `aurora_sky`): x
-    /// how bright (0: none, 1 a strong display), y the way it stands (rad,
-    /// clockwise from north), z the height of its foot (0 on the horizon, 1
-    /// overhead), w its colours (0 green, 1 green under violet, 2 green under
-    /// red, 3 the brand's teal under violet).
-    pub aurora: [f32; 4],
-    /// Feet set down this frame: x, y (m), the foot's heading (rad), its half
-    /// length (m); the first `snow_stamp_count`.
-    pub snow_stamps: [[f32; 4]; SNOW_STAMPS],
-    pub snow_stamp_count: u32,
-    /// The soles' heights (m), the stamps' order: a foot presses only
-    /// where it stands on the snow (a flying avatar's feet press nothing).
-    pub snow_stamp_z: [f32; SNOW_STAMPS],
-    /// This frame starts the weather's memory again: no snow lying, the
-    /// ground dry, no puddles (the Weather window's clean-up button).
-    pub clean: bool,
-    /// This frame starts it again full of snow: lying everywhere as deep as
-    /// a long snowfall leaves it (the snow-fill button).
-    pub fill: bool,
-    /// The colour of what falls, and of what it leaves (Aurora Weather's
-    /// tint): white and opaque draw what was drawn before it.
-    pub tint: WeatherTint,
-    /// Where the wind stands between its lulls (0) and its gusts (1): the
-    /// one gust curve the drops, the fog and the debris share.
-    pub gust: f32,
-    /// How fast what falls falls (1 as before; ash 0.6).
-    pub fall_speed: f32,
-    /// How far flakes swing as they fall (1 as before; ash 1.8).
-    pub flutter: f32,
-    /// The snow lying melts once the fall stops (off for ash).
-    pub fall_melts: bool,
-    /// Sand blowing (the debris' sand, 0..1): it gathers in drifts as snow
-    /// does (sand-coloured, the snow's tint), and snakes along the ground.
-    pub sand: f32,
-    /// How much of what falls the camera sees (0..1): 1 near my avatar,
-    /// fading to 0 as the camera goes far above it or far away (the
-    /// viewer's `weather::fall_seen`). The drops, the flakes and the
-    /// distant rain fade with it and are not drawn at 0; what lies on the
-    /// ground and the wetness memory go on as they were.
-    pub fall_seen: f32,
-}
-
-/// The colour and opacity of the rain and the snow (Aurora Weather's tint),
-/// linear RGB: the drops, the puddles and the wet ground they fill, the
-/// flakes, the lying snow and the snow on avatars.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct WeatherTint {
-    /// The rain's colour (linear) and opacity (0..2; 1 as before).
-    pub rain: [f32; 4],
-    /// How thick the rain's liquid is (0..1; 0 the clear water of before,
-    /// 1 as thick as paint: drops not seen through, puddles of its own
-    /// colour, hardly a mirror).
-    pub thickness: f32,
-    /// The snow's colour (linear) and opacity (0..2; 1 as before).
-    pub snow: [f32; 4],
-}
-
-impl WeatherTint {
-    /// Clear rain and white snow: what was drawn before the tint.
-    pub const NONE: WeatherTint = WeatherTint {
-        rain: [1.0; 4],
-        thickness: 0.0,
-        snow: [1.0; 4],
-    };
-
-    /// The frame uniform's `weather_tint` (common.wgsl): [0] the rain,
-    /// [1] the snow, [2] x the liquid's thickness, y the gust, z 1 (set: a
-    /// frame left zeroed, a preview's, takes no tint), w the sand blowing;
-    /// [3] x the fall's speed, y the flakes' flutter (scales, 1 as before).
-    pub fn uniform(&self, gust: f32, fall_speed: f32, flutter: f32, sand: f32) -> [[f32; 4]; 4] {
-        let clamp = |c: [f32; 4]| [c[0].max(0.0), c[1].max(0.0), c[2].max(0.0), c[3].clamp(0.0, 2.0)];
-        [
-            clamp(self.rain),
-            clamp(self.snow),
-            [self.thickness.clamp(0.0, 1.0), gust.clamp(0.0, 1.0), 1.0, sand.clamp(0.0, 1.0)],
-            [fall_speed.clamp(0.1, 3.0), flutter.clamp(0.0, 4.0), 0.0, 0.0],
-        ]
-    }
-}
-
-impl Default for WeatherTint {
-    fn default() -> Self {
-        WeatherTint::NONE
-    }
-}
-
-/// The most feet set down in the snow in one frame.
-pub const SNOW_STAMPS: usize = 16;
-
-/// A pattern drawn in the wind's own frame (stretched along it: the sand
-/// snakes, the sea's whitecap patches and foam streaks) lies at `R·p + c`,
-/// `R` turning a place `p` (m) into the wind's frame (along it, across it:
-/// `dir`, then `dir.perp()`). A turn of the wind turns it about the camera,
+/// A pattern drawn in the wind's own frame (stretched along it: the
+/// sea's whitecap patches and foam streaks) lies at `R·p + c`, `R` turning a
+/// place `p` (m) into the wind's frame (along it, across it: `dir`, then
+/// `dir.perp()`). A turn of the wind turns it about the camera,
 /// where it is seen, not about the region's corner, where a wind that kept
 /// turning swept it sideways by metres a second; the camera moving leaves it
 /// where it lies.
@@ -2127,179 +1825,23 @@ impl WindFrame {
     }
 }
 
-impl RainLook {
-    /// The angle of the wind's steady way (rad, from +x; `heading`, else
-    /// `wind`'s, else 0), as the frame's `weather_tint[3].w` gives it.
-    pub fn heading_angle(&self) -> f32 {
-        let pick = |v: [f32; 2]| {
-            let v = glam::Vec2::from(v);
-            (v.is_finite() && v.length_squared() > 1e-6).then(|| v.to_angle())
-        };
-        pick(self.heading).or_else(|| pick(self.wind)).unwrap_or(0.0)
-    }
+/// A planar mirror (reflection probe flagged as mirror, SL "hero probe").
+#[derive(Debug, Clone, Copy)]
+pub struct MirrorParams {
+    pub point: Vec3,
+    /// Plane normal (the probe's local +Z), facing the camera.
+    pub normal: Vec3,
+    /// World -> probe box local space ([-0.5, 0.5]^3 inside).
+    pub world_to_box: Mat4,
 }
 
-impl Default for RainLook {
-    fn default() -> Self {
-        Self {
-            puddles: true,
-            distance: 38.0,
-            wind: [0.0; 2],
-            drift: [0.0; 2],
-            run: 0.0,
-            heading: [0.0; 2],
-            wind_frame: [0.0; 2],
-            quality: 2,
-            snow: 0.0,
-            snow_detail: 0,
-            water_foam: 0,
-            snow_rough: 0,
-            memory_reach: 60.0,
-            snow_distance: 60.0,
-            deep_reach: 15.0,
-            snow_lying: 0.0,
-            snow_settles: true,
-            footprints: false,
-            trail_extent: 32.0,
-            trail_centre: [0.0; 2],
-            ice: false,
-            deep_snow: false,
-            lightning: [0.0; 4],
-            aurora: [0.0; 4],
-            snow_stamps: [[0.0; 4]; SNOW_STAMPS],
-            snow_stamp_count: 0,
-            snow_stamp_z: [0.0; SNOW_STAMPS],
-            clean: false,
-            fill: false,
-            tint: WeatherTint::NONE,
-            gust: 0.0,
-            fall_speed: 1.0,
-            flutter: 1.0,
-            fall_melts: true,
-            sand: 0.0,
-            fall_seen: 1.0,
-        }
-    }
+/// Camera and environment for one frame.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Pod, Zeroable)]
+pub struct OverlayEffect {
+    pub color: [f32; 4],
+    pub texture: [u32; 4],
 }
-
-/// What Aurora Weather's wind blows about (debris.rs): the user's choice,
-/// as the viewer cannot know the place (a forest, a city street, a desert).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum DebrisKind {
-    /// Leaves falling from the foliage around (canopy map).
-    #[default]
-    Leaves,
-    /// Sand streaming past near the ground.
-    Sand,
-    /// Paper and litter tumbling along a street.
-    Paper,
-    /// Embers rising and glowing.
-    Embers,
-    /// Dust motes hanging in the air, glinting in the sun.
-    Motes,
-}
-
-impl DebrisKind {
-    /// Its number in debris_sim.wgsl (`DK_*`; 0 is none).
-    pub fn index(self) -> u32 {
-        match self {
-            DebrisKind::Leaves => 1,
-            DebrisKind::Sand => 2,
-            DebrisKind::Paper => 3,
-            DebrisKind::Embers => 4,
-            DebrisKind::Motes => 5,
-        }
-    }
-}
-
-/// Aurora Weather's debris this frame (debris.rs).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct DebrisLook {
-    pub kind: DebrisKind,
-    /// How much of it (0..1): a share of the pool, more in the wind.
-    pub density: f32,
-    /// The pool's size: 0 low, 1 medium, 2 high (the weather's quality).
-    pub quality: u32,
-    /// Leaves with no foliage near: a thin stream from upwind (else none).
-    pub stream: bool,
-    /// Its size scale (0.5..2, 1 as made).
-    pub size: f32,
-    /// The user's own pictures (bindless slots, 0 for none; the leading
-    /// ones used): [0] for the leaves, [1] for the paper. With none, the
-    /// shapes drawn in the shader.
-    pub pictures: [[u32; 8]; 2],
-}
-
-impl Default for DebrisLook {
-    fn default() -> Self {
-        DebrisLook {
-            kind: DebrisKind::Leaves,
-            density: 0.5,
-            quality: 2,
-            stream: false,
-            size: 1.0,
-            pictures: [[0; 8]; 2],
-        }
-    }
-}
-
-/// How Aurora Weather's fog is drawn (fog.rs): its cost.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum FogTier {
-    /// Height fog worked out on each surface, no volume: nearly free.
-    Height,
-    /// The froxel volume, lit by the sun (its shadows: god rays) and the sky.
-    Volumetric,
-    /// The volume lit by the local lights too (neon through fog).
-    #[default]
-    VolumetricLights,
-}
-
-/// Aurora Weather's fog for a frame (fog.rs). `FrameParams::fog` None: no
-/// fog, nothing allocated nor run, the image of before.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct FogLook {
-    pub tier: FogTier,
-    /// The weather's quality (0 low, 1 medium, 2 high): the volume's
-    /// resolution and reach.
-    pub quality: u32,
-    /// How thick, 0..1 (the slider; fog.rs `base_extinction`).
-    pub density: f32,
-    /// The region's sky haze scales it: a hazy sky, a thicker fog.
-    pub from_sky: bool,
-    /// How fast it thins with height above the ground it pools on (m: the
-    /// height over which it falls to a third).
-    pub height: f32,
-    /// Its own colour (linear RGB, the light it scatters); None: white, the
-    /// sky's light alone colours it as it does the haze.
-    pub color: Option<[f32; 3]>,
-    /// The scattering's lean toward the light (Henyey-Greenstein g, 0
-    /// even to 0.9 a tight glow around each light).
-    pub anisotropy: f32,
-    /// How far the wind has carried it (m, world x and y).
-    pub drift: [f32; 2],
-    /// Seconds of the UTC day: the noise's slow change, the same for every
-    /// viewer at the same moment.
-    pub clock: f32,
-    /// The south-west corner of the camera's region on the grid (m): the
-    /// noise is anchored to the grid, the same wisps at the same place.
-    pub region_origin: [f64; 2],
-}
-
-/// Aurora Weather's fog: the ground it pools on, in a square around the
-/// camera (`FOG_GROUND_SIZE` cells a side, row by row from `origin`). Per
-/// cell: x the terrain (or the water above it), y that ground smoothed over
-/// tens of metres, the level the fog fills up to. Empty: none (the camera's
-/// ground level everywhere).
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct FogGround {
-    pub origin: [f32; 2],
-    pub extent: f32,
-    pub heights: std::sync::Arc<[[f32; 2]]>,
-}
-
-/// Cells a side of [`FogGround`].
-pub const FOG_GROUND_SIZE: u32 = 256;
 
 /// A photo drawn in tiles reads GTAO's depth of the whole photo beyond
 /// each tile: a tile drawn alone has no scene past its guard band, and near
@@ -2377,7 +1919,7 @@ pub struct FrameParams {
     pub far: f32,
     pub fov_y: f32,
     pub time: f32,
-    /// The instant the rez effects and the portal swirl are drawn at
+    /// The instant the rez effects are drawn at
     /// (`AnimClock`): held for a photo in tiles, else None for now.
     pub anim_at: Option<std::time::Instant>,
     /// The instant the animated textures are drawn at: held for a photo
@@ -2450,35 +1992,17 @@ pub struct FrameParams {
     pub dof: Option<DepthOfField>,
     /// Motion blur (motion_blur.rs, Aurora's own); None: off, at no cost.
     pub motion_blur: Option<MotionBlur>,
-    /// Rain prototype: how hard it rains, 0 (none) to 1 (a downpour).
-    pub rain: f32,
     /// The 3D drawing is paused (gaming mode, a window behind on a busy
     /// card or past the driver's memory budget: the viewer's busy_pause.rs):
-    /// nothing of the scene is drawn, so nothing falls and the weather's
-    /// memory holds still. What lies on the ground (wet, puddles, snow,
-    /// footprints) is kept as it was, not dried or melted, and goes on from
-    /// there once the drawing comes back (its steps' time is capped at a
-    /// second, `RainWet::advance`).
+    /// nothing of the scene is drawn.
     pub scene_paused: bool,
     /// The sun's shadows are on in the settings, and off in this frame only
     /// because the world is not on screen yet (the login and loading
     /// screens): the world's first frame turns them on.
     pub shadows_to_come: bool,
-    /// Aurora Weather: the footprints kept in the region, oldest first, each
-    /// x, y (m), heading (rad), half length (m), the sole's height (m), the
-    /// snow fallen when it was pressed (`snow_fallen`'s count), how hard it
-    /// presses, its width over its length. They are the last of the
-    /// `snow_prints_total` kept so far (only those after the ones already
-    /// drawn are drawn again); `snow_prints_epoch` changes when they all
-    /// go at once.
-    pub snow_prints: Option<std::sync::Arc<Vec<[f32; 8]>>>,
-    pub snow_prints_total: u64,
-    pub snow_prints_epoch: u64,
-    /// How much snow has fallen so far (seconds of falling, times how hard):
-    /// a print fills in as it grows.
-    pub snow_fallen: f32,
-    /// Rain prototype: the puddles and how far the wet ground is drawn.
-    pub rain_look: RainLook,
+    /// The bindless slot of enhanced water's foam texture (the viewer's
+    /// scene/water_foam.rs), 0 for none.
+    pub water_foam: u32,
     /// The sky's rendering type is hidden (the viewer's Advanced ›
     /// Rendering types): the view starts from `clear_color` instead.
     pub hide_sky: bool,
@@ -2487,10 +2011,6 @@ pub struct FrameParams {
     /// Volumetric clouds in the place of the Legacy Viewer's flat layer
     /// (clouds.rs); None: the Legacy layer, with nothing else running.
     pub clouds: Option<CloudsFrame>,
-    /// Aurora Weather's fog (fog.rs); None: none, at no cost.
-    pub fog: Option<FogLook>,
-    /// Aurora Weather's debris (debris.rs); None: none, at no cost.
-    pub debris: Option<DebrisLook>,
     /// Planet curvature (curvature.rs, Aurora's own): the planet's radius
     /// in metres; None: the flat regions, as the Legacy Viewer draws them.
     pub curvature: Option<f32>,
@@ -2795,9 +2315,6 @@ pub struct RenderStats {
     /// them or loads them from the viewer's cache: the interface says so.
     /// None when none is.
     pub shader_work: Option<ShaderWork>,
-    /// Aurora Weather: snow lies on the ground (local or the region's), as
-    /// the footprints' map and the snow cover read it.
-    pub snow_lying: bool,
     /// MetalFX drew this frame (a skipped frame: the last one that reached
     /// the upscale); false when FSR or another anti-aliasing did (the
     /// setting alone cannot tell: FSR stands in for a MetalFX that failed
@@ -2898,12 +2415,6 @@ pub struct RenderStats {
     /// the scene copy (with the cut-out pass and the submerged water
     /// particles), the SSR.
     pub gpu_effects: Option<[f32; 4]>,
-    /// GPU time of [`GpuElement::Weather`] in parts (ms): the shelter map,
-    /// the wetness and footprints memories, the wet ground (with the snow
-    /// lying), the drops and flakes with the distant layers and the debris
-    /// drawn, the fog's volume, the debris' canopy map and simulation, deep
-    /// snow's surface (its depth in the prepass and its colour).
-    pub gpu_weather: Option<[f32; 7]>,
     /// GPU times of the probe face of the frame measured last (None in a
     /// frame that captured none): part of the probe's effect time.
     pub gpu_probe: Option<ProbeFaceTimes>,
@@ -3081,25 +2592,19 @@ pub enum GpuElement {
     Water,
     /// Blended faces and particles.
     Transparent,
-    /// Aurora Weather: the shelter map, the memories, the wet ground and
-    /// the snow lying, the drops and flakes and the debris drawn, the fog's
-    /// volume, the debris' canopy map and simulation
-    /// (`RenderStats::gpu_weather`).
-    Weather,
     /// Glow, TAA, tone mapping, SMAA.
     Post,
 }
 
 impl GpuElement {
     /// In frame order.
-    pub const ALL: [GpuElement; 8] = [
+    pub const ALL: [GpuElement; 7] = [
         GpuElement::ShadowsDepth,
         GpuElement::Effects,
         GpuElement::TerrainSky,
         GpuElement::Objects,
         GpuElement::Water,
         GpuElement::Transparent,
-        GpuElement::Weather,
         GpuElement::Post,
     ];
 
@@ -3112,7 +2617,6 @@ impl GpuElement {
             GpuElement::Objects => "objects",
             GpuElement::Water => "water",
             GpuElement::Transparent => "transparent",
-            GpuElement::Weather => "weather",
             GpuElement::Post => "post",
         }
     }
@@ -3120,55 +2624,6 @@ impl GpuElement {
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn a_wind_frame_turns_about_the_camera_and_stays_put_as_it_moves() {
-        use super::WindFrame;
-        use glam::Vec2;
-        let place = |c: [f32; 2], dir: Vec2, p: Vec2| {
-            let dir = dir.normalize();
-            Vec2::new(p.dot(dir), p.dot(dir.perp())) + Vec2::from(c)
-        };
-        let mut frame = WindFrame::default();
-        let east = Vec2::new(1.0, 0.2);
-        let p = Vec2::new(200.0, 150.0);
-        let first = frame.step(Vec2::new(30.0, 40.0), east);
-        // the camera walks: the pattern stays where it lies
-        let walked = frame.step(Vec2::new(180.0, 120.0), east);
-        assert!((place(first, east, p) - place(walked, east, p)).length() < 1e-3);
-        // the wind turns a quarter round: the pattern under the camera
-        // stays, one 50 m off moves 50 m · the angle, not the region's
-        // corner's 220 m
-        let cam = Vec2::new(180.0, 120.0);
-        let north = east.perp();
-        let turned = frame.step(cam, north);
-        assert!((place(walked, east, cam) - place(turned, north, cam)).length() < 1e-3);
-        let near = cam + Vec2::new(30.0, 40.0);
-        let moved = (place(turned, north, near) - place(walked, east, near)).length();
-        assert!(moved < 50.0 * std::f32::consts::SQRT_2 + 1e-3, "{moved}");
-        // a camera that is not finite changes nothing
-        assert_eq!(frame.step(Vec2::NAN, north), turned);
-    }
-
-    #[test]
-    fn the_sand_snakes_follow_the_steady_wind_not_its_swing() {
-        use super::RainLook;
-        let look = |heading: [f32; 2], wind: [f32; 2]| {
-            RainLook {
-                heading,
-                wind,
-                ..RainLook::default()
-            }
-            .heading_angle()
-        };
-        let swung = glam::Vec2::from_angle(0.18).rotate(glam::Vec2::Y) * 12.0;
-        // the steady way, whatever the gust's swing
-        assert!((look([0.0, 1.0], swung.into()) - std::f32::consts::FRAC_PI_2).abs() < 1e-6);
-        // none known: the wind's own; nothing at all: along +x
-        assert!((look([0.0; 2], [-3.0, 0.0]) - std::f32::consts::PI).abs() < 1e-6);
-        assert_eq!(look([0.0; 2], [0.0; 2]), 0.0);
-        assert_eq!(look([f32::NAN, 1.0], [0.0; 2]), 0.0);
-    }
-
     /// The line of a long GPU wait names only what a frame did.
     #[test]
     fn memory_work_names_what_the_frame_did() {
@@ -3216,7 +2671,7 @@ mod tests {
         // the user's choice holds either way
         assert!(High.high(true, false) && High.high(true, true));
         assert!(!Standard.high(true, true) && !Standard.high(true, false));
-        // without the reflections (the G-buffer of the rain alone), 8 bits
+        // without the reflections, 8 bits
         for precision in [Auto, Standard, High] {
             assert!(!precision.high(false, true) && !precision.high(false, false), "{precision:?}");
         }
@@ -3547,12 +3002,11 @@ mod tests {
     /// matrix, then one 16-byte vector per field).
     #[test]
     fn draw_record_layout_matches_wgsl() {
-        assert_eq!(std::mem::size_of::<DrawRecord>(), 64 + 15 * 16);
+        assert_eq!(std::mem::size_of::<DrawRecord>(), 64 + 14 * 16);
         assert_eq!(std::mem::offset_of!(DrawRecord, anim), 64 + 10 * 16);
         assert_eq!(std::mem::offset_of!(DrawRecord, anim_xf), 64 + 11 * 16);
         assert_eq!(std::mem::offset_of!(DrawRecord, rez), 64 + 12 * 16);
-        assert_eq!(std::mem::offset_of!(DrawRecord, portal_clip), 64 + 13 * 16);
-        assert_eq!(std::mem::offset_of!(DrawRecord, identity), 64 + 14 * 16);
+        assert_eq!(std::mem::offset_of!(DrawRecord, identity), 64 + 13 * 16);
         let wgsl = crate::common_wgsl();
         let start = wgsl.find("struct DrawRecord {").expect("DrawRecord in common.wgsl");
         let body = &wgsl[start..start + wgsl[start..].find("};").expect("end of DrawRecord")];
@@ -3579,7 +3033,6 @@ mod tests {
                 "anim",
                 "anim_xf",
                 "rez",
-                "portal_clip",
                 "identity"
             ]
         );
@@ -3603,23 +3056,6 @@ mod tests {
         assert_ne!(low(oit_tie(a, 0)), low(oit_tie(a, 0x8000)));
     }
 
-    #[test]
-    fn portal_clipping_keeps_the_default_record_disabled_and_survives_frame_handoff() {
-        let record = DrawRecord::default();
-        assert_eq!(record.portal_clip, [0.0; 4]);
-        assert_eq!(record.flags[0] & flags::PORTAL_CLIP, 0);
-        assert!(crate::common_wgsl().contains(&format!("const FLAG_PORTAL_CLIP: u32 = {}u;", flags::PORTAL_CLIP)));
-        let source = DrawLists {
-            portal_clipping: true,
-            ..Default::default()
-        };
-        let mut destination = DrawLists::default();
-        destination.copy_from(&source);
-        assert!(destination.portal_clipping);
-        destination.clear();
-        assert!(!destination.portal_clipping);
-    }
-
     /// The order of the blended faces and its precision reach the frame
     /// that draws them; a cleared list is back to the defaults.
     #[test]
@@ -3640,40 +3076,6 @@ mod tests {
     }
 
     #[test]
-    fn portal_aperture_keeps_geometry_outside_the_oval_for_both_sides_and_rotated_centers() {
-        let wgsl = crate::common_wgsl();
-        assert!(wgsl.contains(&format!("const PORTAL_HALF_WIDTH: f32 = {PORTAL_HALF_WIDTH:.1};")));
-        assert!(wgsl.contains(&format!("const PORTAL_HALF_HEIGHT: f32 = {PORTAL_HALF_HEIGHT:.1};")));
-        assert!(wgsl.contains(&format!("const PORTAL_SURFACE_SCALE: f32 = {PORTAL_SURFACE_SCALE:.2};")));
-        assert!(wgsl.contains(&format!("const FLAG_PORTAL_EFFECT: u32 = {}u;", flags::PORTAL_EFFECT)));
-        for center in [Vec3::ZERO, Vec3::new(214.0, 185.0, 60.0)] {
-            for step in 0..32 {
-                let angle = step as f32 * std::f32::consts::TAU / 32.0;
-                let normal = Vec3::new(angle.cos(), angle.sin(), 0.0);
-                let across = Vec3::new(-normal.y, normal.x, 0.0);
-                for side in [-1.0, 1.0] {
-                    let clip = PortalClip::new(center, normal * side).unwrap();
-                    assert!(clip.normal().dot(normal * side) > 0.999999);
-                    let front = center + normal * side * 0.2;
-                    let back = center - normal * side * 0.2;
-                    assert!(clip.keeps_point(front));
-                    assert!(!clip.keeps_point(back));
-                    assert!(!clip.keeps_point(back + across * (PORTAL_HALF_WIDTH * 0.99)));
-                    assert!(clip.keeps_point(back + across * (PORTAL_HALF_WIDTH * 1.01)));
-                    assert!(clip.keeps_point(back + Vec3::Z * (PORTAL_HALF_HEIGHT * 1.01)));
-                    assert!(!clip.keeps_point(back + across * 0.5 + Vec3::Z * 0.5));
-                    // Inside the bounding rectangle, outside the ellipse.
-                    assert!(clip.keeps_point(back + across * 0.8 + Vec3::Z * (PORTAL_HALF_HEIGHT * 0.8)));
-                }
-            }
-        }
-        assert_eq!(PortalClip::new(Vec3::NAN, Vec3::X), None);
-        assert_eq!(PortalClip::new(Vec3::ZERO, Vec3::ZERO), None);
-        assert_eq!(PortalClip::new(Vec3::ZERO, Vec3::Z), None);
-        assert_eq!(PortalClip::new(Vec3::ZERO, Vec3::X).unwrap().data, [0.0; 4]);
-    }
-
-    #[test]
     fn anchored_flag_matches_wgsl_and_spares_skinned_records() {
         let wgsl = crate::common_wgsl();
         assert!(wgsl.contains(&format!("const FLAG_ANCHORED: u32 = {}u;", flags::ANCHORED)));
@@ -3691,9 +3093,6 @@ mod tests {
         // skeleton's
         assert!(wgsl.contains(&format!("const SKELETON_ANCHOR: u32 = {SKELETON_ANCHOR}u;")));
         assert!(wgsl.contains(&format!("const LIVE_MORPH_WEIGHTS: u32 = {LIVE_MORPH_WEIGHTS}u;")));
-        // the snow block's place and size, as the shaders read it
-        assert!(wgsl.contains(&format!("const AVATAR_SNOW: u32 = {AVATAR_SNOW}u;")));
-        assert!(wgsl.contains(&format!("const AVATAR_SNOW_REGIONS: u32 = {AVATAR_SNOW_REGIONS}u;")));
         assert!(wgsl.contains(&format!("const AVATAR_WATER: u32 = {AVATAR_WATER}u;")));
         assert!(wgsl.contains(&format!("const PALETTE_STRIDE: u32 = {PALETTE_STRIDE}u;")));
         let mut skinned = DrawRecord {
@@ -3949,5 +3348,34 @@ mod tests {
                      if ((frame_light_mode_z() & A) != 0u && (frame_light_mode_z() & 0xffu) == 1u) {}\n\
                      if ((frame_light_mode_z() & B) != 0u || (frame_light_mode_z() & C) != 0u) {}";
         assert_eq!(sharing_a_bit(&light_mode_flags(&[clash])), [("A", "B")]);
+    }
+
+    #[test]
+    fn a_wind_frame_turns_about_the_camera_and_stays_put_as_it_moves() {
+        use super::WindFrame;
+        use glam::Vec2;
+        let place = |c: [f32; 2], dir: Vec2, p: Vec2| {
+            let dir = dir.normalize();
+            Vec2::new(p.dot(dir), p.dot(dir.perp())) + Vec2::from(c)
+        };
+        let mut frame = WindFrame::default();
+        let east = Vec2::new(1.0, 0.2);
+        let p = Vec2::new(200.0, 150.0);
+        let first = frame.step(Vec2::new(30.0, 40.0), east);
+        // the camera walks: the pattern stays where it lies
+        let walked = frame.step(Vec2::new(180.0, 120.0), east);
+        assert!((place(first, east, p) - place(walked, east, p)).length() < 1e-3);
+        // the wind turns a quarter round: the pattern under the camera
+        // stays, one 50 m off moves 50 m · the angle, not the region's
+        // corner's 220 m
+        let cam = Vec2::new(180.0, 120.0);
+        let north = east.perp();
+        let turned = frame.step(cam, north);
+        assert!((place(walked, east, cam) - place(turned, north, cam)).length() < 1e-3);
+        let near = cam + Vec2::new(30.0, 40.0);
+        let moved = (place(turned, north, near) - place(walked, east, near)).length();
+        assert!(moved < 50.0 * std::f32::consts::SQRT_2 + 1e-3, "{moved}");
+        // a camera that is not finite changes nothing
+        assert_eq!(frame.step(Vec2::NAN, north), turned);
     }
 }

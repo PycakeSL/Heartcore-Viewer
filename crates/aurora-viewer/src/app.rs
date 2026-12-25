@@ -1772,10 +1772,10 @@ fn wanted_disable_glass(settings: &Settings) -> bool {
 /// soft shadows scenario, which shows them on at least at High, at the
 /// Preferences' softness. The switch follows the quality, as Preferences
 /// and the graphics presets keep it (`shadows = shadow_quality > 0`):
-/// `build_lists` lists no object or avatar shadow caster with the switch off
-/// (only the terrain, for the rain's shelter map), so a quality alone, over a
-/// settings file with Shadows off, drew no shadow. The quality is held to
-/// Ultra (4), as the settings file is (`Settings::sanitized`).
+/// `build_lists` lists no object or avatar shadow caster with the switch
+/// off, so a quality alone, over a settings file with Shadows off, drew no
+/// shadow. The quality is held to Ultra (4), as the settings file is
+/// (`Settings::sanitized`).
 fn shadow_overrides(settings: &mut Settings, quality: Option<&str>, soft_scenario: bool) {
     if let Some(v) = quality.and_then(|v| v.parse::<u8>().ok()).map(|v| v.min(4)) {
         settings.shadow_quality = v;
@@ -11705,10 +11705,6 @@ impl App {
             if let Some(ap) = &mut self.autopilot {
                 ap.shift(shift);
             }
-            // the renderer's memory of the ground (what enhanced water wets)
-            if let Some(gfx) = &mut self.gfx {
-                gfx.renderer.shift_world(shift);
-            }
         }
         self.world.poll_inventory_cache();
         let receipts = std::mem::take(&mut self.world.received_items.receipts);
@@ -12809,8 +12805,8 @@ impl App {
             // avatars still loading: clouds (Firestorm) and progress bars
             self.scene.update_loading(&self.world, effects_now());
             let t_part = self.scene.parts.lap(Part::ExtrasLoading, t_part);
-            // the rez effect of what appears (Preferences › Aurora;
-            // AURORA_REZ_EFFECT=0|1 overrides it): its grid stands for the
+            // the rez effect of what appears
+            // (AURORA_REZ_EFFECT=0|1 overrides it): its grid stands for the
             // clouds of the avatars it draws
             static REZ_ENV: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
             let rez_env = *REZ_ENV.get_or_init(|| std::env::var("AURORA_REZ_EFFECT").ok().map(|v| v.trim() != "0"));
@@ -13641,28 +13637,18 @@ impl App {
                 self.dof_frame(&mut gfx.renderer, dt, view)
             },
             motion_blur: crate::motion_blur::frame(crate::motion_blur::strength(&self.settings.motion_blur), dt),
-            rain: 0.0,
             scene_paused,
-            snow_prints: None,
-            snow_prints_total: 0,
-            snow_prints_epoch: 0,
-            snow_fallen: Default::default(),
-            rain_look: aurora_render::RainLook {
-                // (made at the first frame with enhanced water on, decoded
-                // on a worker: with it off nothing draws the foam)
-                water_foam: if self.settings.water_effects.enabled {
-                    self.scene.water_foam.slot(&mut gfx.renderer).unwrap_or(0)
-                } else {
-                    0
-                },
-                ..Default::default()
+            // (made at the first frame with enhanced water on, decoded on a
+            // worker: with it off nothing draws the foam)
+            water_foam: if self.settings.water_effects.enabled {
+                self.scene.water_foam.slot(&mut gfx.renderer).unwrap_or(0)
+            } else {
+                0
             },
             hide_sky: self.settings.debug.hidden_types.sky,
             hide_water: self.settings.debug.hidden_types.water,
             curvature: self.settings.planet_radius(),
             far_terrain,
-            debris: None,
-            fog: None,
             clouds: crate::world::env::clouds_frame(
                 self.settings.volumetric_clouds,
                 self.world.main_region,
@@ -21941,7 +21927,7 @@ impl App {
                 let guide_cookie = cookie
                     .as_ref()
                     .filter(|_| !self.demo && self.settings.grid != crate::settings::GridChoice::Custom);
-                // Aurora's window (Preferences › Aurora), else the page
+                // Aurora's window, else the page
                 let feed = self.destination_feed();
                 let native = feed.map(|source| ui::destinations::Native {
                     source,

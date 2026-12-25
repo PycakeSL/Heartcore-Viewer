@@ -271,8 +271,6 @@ const WEIGHT_MAX: f32 = 1.0e4;
 // the depth `scene_tex` was drawn with, when it is kept beside it
 // (`params.scene.w`); this frame's opaque prepass otherwise
 @group(0) @binding(21) var scene_depth_tex: texture_depth_2d;
-// the weather's memory, for the snow lying where a ray lands (rt_snow.wgsl)
-@group(0) @binding(30) var snow_memory: texture_2d<f32>;
 // last frame's picks (`Pick`): xyz the hit, w its rays and normal
 // (`pack_tail`); rgb the hit's light, a the pick's weight
 @group(0) @binding(14) var prev_hit: texture_2d<f32>;
@@ -1049,14 +1047,7 @@ fn gi_trace_pixel(id: vec3<u32>) {
         let hit = origin + dir * t;
         var one = vec3<f32>(0.0);
         var facing = vec3<f32>(0.0);
-        var before = seen_before(hit, dir);
-        // a hit the lying snow covers is lit here, on the screen or not
-        // (rt_snow.wgsl): the screen's colour lacks the flat snow (drawn
-        // after the copy) and holds deep snow, and brightening it by the
-        // snow's share over the hit's texture went up to 12 times
-        if (before.seen && snow_on_hit(params.lit, hit, before.normal) > 0.0) {
-            before.seen = false;
-        }
+        let before = seen_before(hit, dir);
         if (before.seen && params.scene.w < 0.5) {
             one = before.light;
             facing = before.normal;
@@ -1096,9 +1087,7 @@ fn gi_trace_pixel(id: vec3<u32>) {
                 let shadows = diag() != DIAG_NO_HIT_SHADOWS;
                 let lamps = Lamps(u32(params.lamps.x), params.lamps.y > 0.5 && shadows, chance(id.xy, frame, 40u + ray).x);
                 let reach = select(0.0, params.mode.x, shadows);
-                // (the snow lying there, on screen or not: rt_snow.wgsl)
-                let snow = snow_on_hit(params.lit, hit, s.normal);
-                let base = mix(base_color(s.record, s.uv, 2.0 + log2(1.0 + t)).rgb, snow_hit_albedo(params.lit), snow);
+                let base = base_color(s.record, s.uv, 2.0 + log2(1.0 + t)).rgb;
                 // Follow gi_read in place so the probe tests can use rq. Only
                 // the scene hides a probe, whereas avatars cast direct shadows too.
                 var gathered: GiRead;
@@ -1187,7 +1176,7 @@ fn gi_trace_pixel(id: vec3<u32>) {
                 }
                 let open = gi_sky_share(gathered);
                 let ambient = hemisphere(params.lit, s.normal) * open;
-                one = gi_shade_hit(params.lit, s, dir * t, base, snow, params.half.z, gathered, open, ambient, direct);
+                one = gi_shade_hit(params.lit, s, dir * t, base, params.half.z, gathered, open, ambient, direct);
             }
             facing = s.normal;
         }

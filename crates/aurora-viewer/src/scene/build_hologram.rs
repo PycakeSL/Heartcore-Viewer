@@ -135,7 +135,7 @@ impl Scene {
                     continue;
                 }
                 r.model = (ghost.placement * Mat4::from_cols_array_2d(&r.model)).to_cols_array_2d();
-                r.flags[0] &= !(flags::HIGHLIGHT | flags::PORTAL_CLIP);
+                r.flags[0] &= !flags::HIGHLIGHT;
                 r.rez = rez;
                 let record = if let Some(&record) = h.records.get(n) {
                     renderer.records.set_if_changed(record, r);

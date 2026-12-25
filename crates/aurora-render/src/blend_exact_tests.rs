@@ -406,11 +406,9 @@ fn shader_source() -> String {
     format!(
         r#"
 const FLAG_DOUBLE_SIDED:u32={double_sided}u;
-const FLAG_PORTAL_EFFECT:u32={portal}u;
 const FLAG_ALPHA_MASK:u32={mask}u;
 const LAYER_RANK_SHIFT:u32=24u;
 const LAYER_RANK_MAX:u32=7u;
-const PORTAL_SURFACE_SCALE:f32=1.16;
 const HDR_MAX:f32=65504.0;
 struct DrawRecord {{flags:vec4<u32>,tex:vec4<u32>,base_color:vec4<f32>,params:vec4<f32>,emissive:vec4<f32>,rez:vec4<u32>}};
 @group(0) @binding(0) var<storage,read> records:array<DrawRecord>;
@@ -429,11 +427,9 @@ struct VsOut {{@builtin(position) clip:vec4<f32>,@location(0) @interpolate(flat)
 struct Material {{color:vec4<f32>}};
 struct Shaded {{color:vec4<f32>}};
 struct Surface {{alpha:f32,color:vec3<f32>}};
-fn portal_surface(r:DrawRecord,uv:vec2<f32>,aa:f32)->Surface {{return Surface(1.0,vec3<f32>(1.0));}}
 fn apply_fog(c:vec3<f32>,p:vec3<f32>)->vec3<f32> {{return c;}}
 fn eval_material(v:VsOut,front:bool)->Material {{return Material(records[v.record].base_color);}}
 fn legacy_may_glare(r:DrawRecord,m:Material,p:vec3<f32>,at:vec2<f32>)->bool {{return false;}}
-fn rain_veiled(c:vec3<f32>,w:vec3<f32>)->vec3<f32> {{return c;}}
 fn shade_material(v:VsOut,m:Material)->Shaded {{return Shaded(m.color);}}
 fn rez_alpha(r:DrawRecord,v:VsOut)->f32 {{return 1.0;}}
 fn blend_glow(v:VsOut,dx:vec2<f32>,dy:vec2<f32>)->f32 {{return records[v.record].params.y;}}
@@ -454,7 +450,6 @@ fn once(v:VsOut,@builtin(front_facing) front:bool)->BlendOnce {{return fs_blend_
 @fragment fn glow(@builtin(position) at:vec4<f32>)->@location(0) vec4<f32> {{return fs_blend_glow(at);}}
 "#,
         double_sided = flags::DOUBLE_SIDED,
-        portal = flags::PORTAL_EFFECT,
         mask = flags::ALPHA_MASK,
     )
 }

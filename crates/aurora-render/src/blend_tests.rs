@@ -27,9 +27,7 @@ fn transparent_pbr_sidedness_matches_colour_and_depth_on_gpu() {
     let source = format!(
         r#"
 const FLAG_DOUBLE_SIDED:u32={double_sided}u;
-const FLAG_PORTAL_EFFECT:u32={portal}u;
 const FLAG_ALPHA_MASK:u32={mask}u;
-const PORTAL_SURFACE_SCALE:f32=1.16;
 const BLEND_EARLY_DISCARD:bool=true;
 const BLEND_SPLIT:u32=0u;
 const DEPTH_CONTACT_ALPHA:f32=0.5;
@@ -53,13 +51,10 @@ struct Surface {{alpha:f32,color:vec3<f32>}};
 struct DepthMaskOut {{clip:vec4<f32>,record:u32,uv:vec2<f32>,world_pos:vec3<f32>,normal:vec3<f32>,motion_cur:vec4<f32>,motion_prev:vec4<f32>}};
 // (no pipeline of this test measures a texel against the surface behind it)
 fn texel_lies(r:DrawRecord,uv:vec2<f32>,clip:vec4<f32>,p:vec3<f32>,n:vec3<f32>)->f32 {{return 0.0;}}
-fn portal_surface(r:DrawRecord,uv:vec2<f32>,aa:f32)->Surface {{return Surface(1.0,vec3<f32>(1.0));}}
 fn apply_fog(c:vec3<f32>,p:vec3<f32>)->vec3<f32> {{return c;}}
-fn portal_clip(r:DrawRecord,p:vec3<f32>) {{}}
 fn sample_tex(t:u32,uv:vec2<f32>)->vec4<f32> {{return vec4<f32>(1.0);}}
 fn eval_material(v:VsOut,front:bool)->Material {{return Material(records[v.record].base_color);}}
 fn legacy_may_glare(r:DrawRecord,m:Material,p:vec3<f32>,f:vec2<f32>)->bool {{return false;}}
-fn rain_veiled(c:vec3<f32>,w:vec3<f32>)->vec3<f32> {{return c;}}
 fn shade_material(v:VsOut,m:Material)->Material {{return m;}}
 fn rez_alpha(r:DrawRecord,v:VsOut)->f32 {{return 1.0;}}
 fn depth_normal(n:vec3<f32>,front:bool,cur:vec4<f32>,prev:vec4<f32>,c:f32)->vec4<f32> {{return vec4<f32>(1.0);}}
@@ -84,7 +79,6 @@ fn normal_composition(r:DrawRecord)->f32 {{return 0.0;}}
 }}
 "#,
         double_sided = flags::DOUBLE_SIDED,
-        portal = flags::PORTAL_EFFECT,
         mask = flags::ALPHA_MASK,
     );
     let _gpu = crate::test_gpu::lock();
@@ -261,7 +255,6 @@ struct DrawRecord {{flags:vec4<u32>,tex:vec4<u32>,base_color:vec4<f32>,params:ve
 @group(0) @binding(0) var<storage,read> records:array<DrawRecord>;
 struct PickOut {{@builtin(position) clip:vec4<f32>,@location(0) uv:vec2<f32>,
     @location(1) st:vec2<f32>,@location(2) @interpolate(flat) record:u32,@location(3) world_pos:vec3<f32>}};
-fn portal_clip(r:DrawRecord,p:vec3<f32>) {{}}
 fn sample_tex(t:u32,uv:vec2<f32>)->vec4<f32> {{return vec4<f32>(1.0,1.0,1.0,f32(t)/255.0);}}
 {fragments}
 @vertex fn vs(@builtin(vertex_index) v:u32,@builtin(instance_index) r:u32)->PickOut {{
@@ -1200,7 +1193,6 @@ fn the_occlusion_depth_leaves_out_only_the_faces_it_keeps_no_texel_of_on_gpu() {
     // what `rule` below repeats of depth_contact: the alpha it keeps a texel from
     let contact = body(&object, "depth_contact");
     for line in [
-        "if ((rec.flags.x & FLAG_PORTAL_EFFECT) != 0u) {",
         "var alpha = sample_tex(rec.tex.x, uv).a * rec.base_color.a;",
         "if (TRACE_RECEIVER_PASS) { alpha = receiver_coverage(rec, uv, alpha); }",
         "if (alpha < DEPTH_CONTACT_ALPHA) {\n        discard;",
@@ -1262,11 +1254,10 @@ fn the_occlusion_depth_leaves_out_only_the_faces_it_keeps_no_texel_of_on_gpu() {
     let extent = body(&object, "texture_last_extent");
     assert!(extent.contains("textureNumLevels(tex_pages[texture_page_index(loc)]) - 1u"));
     assert!(extent.contains("textureDimensions(tex_pages[texture_page_index(loc)], last)"));
-    // a face of the world, a rigged one (its strands guide the depth) and
-    // the portal effect, each with and without traced receivers
+    // a face of the world and a rigged one (its strands guide the depth),
+    // each with and without traced receivers
     const WORLD: u32 = 0;
     const SKIN: u32 = 1;
-    const PORTAL: u32 = 2;
     const TRACED: u32 = 4;
     // (AURORA_DEPTH_FACE_CULL=off: none is left out)
     const OFF: u32 = 8;
@@ -1280,7 +1271,6 @@ fn the_occlusion_depth_leaves_out_only_the_faces_it_keeps_no_texel_of_on_gpu() {
             "SCREEN_BLEND_ALPHA",
             "SCREEN_SOLID_ALPHA",
             "FLAG_SKINNED",
-            "FLAG_PORTAL_EFFECT",
             "TRACED_BLEND_DEPTH",
             "DEPTH_FACE_CULL_OFF",
         ],
@@ -1327,23 +1317,18 @@ fn rule(v:vec4<f32>)->f32 {{
     last_extent=vec2<u32>(select(1u,2u,(mode&{WIDE}u)!=0u),select(1u,2u,(mode&{TALL}u)!=0u));
     var flags=0u;
     if((mode&{SKIN}u)!=0u){{flags|=FLAG_SKINNED;}}
-    if((mode&{PORTAL}u)!=0u){{flags|=FLAG_PORTAL_EFFECT;}}
     let rec=DrawRecord(vec4<u32>(flags,0u,0u,0u),vec4<u32>(0u),vec4<f32>(1.0,1.0,1.0,v.y));
-    var kept=true;
-    var writes=true;
-    if((flags&FLAG_PORTAL_EFFECT)==0u){{
-        let alpha=v.x*v.y;
-        let coverage=receiver_coverage(rec,vec2<f32>(0.25),alpha);
-        // Comparisons alone would turn a NaN into a false decision.
-        if ((bitcast<u32>(coverage)&0x7f800000u)==0x7f800000u) {{ return -1.0; }}
-        kept=!(alpha<DEPTH_CONTACT_ALPHA)||!(coverage<DEPTH_CONTACT_ALPHA);
-        writes=coverage>=DEPTH_CONTACT_ALPHA;
-        if(DEPTH_CONTACT_ALPHA==0.5){{
-            // The strongest possible rise (no gap to the surface behind it).
-            let depth=risen_depth(vec4<f32>(0.0,0.0,0.5,1.0),0.5,coverage);
-            if ((bitcast<u32>(depth)&0x7f800000u)==0x7f800000u) {{ return -2.0; }}
-            writes=alpha>=DEPTH_CONTACT_ALPHA && depth>0.0;
-        }}
+    let alpha=v.x*v.y;
+    let coverage=receiver_coverage(rec,vec2<f32>(0.25),alpha);
+    // Comparisons alone would turn a NaN into a false decision.
+    if ((bitcast<u32>(coverage)&0x7f800000u)==0x7f800000u) {{ return -1.0; }}
+    let kept=!(alpha<DEPTH_CONTACT_ALPHA)||!(coverage<DEPTH_CONTACT_ALPHA);
+    var writes=coverage>=DEPTH_CONTACT_ALPHA;
+    if(DEPTH_CONTACT_ALPHA==0.5){{
+        // The strongest possible rise (no gap to the surface behind it).
+        let depth=risen_depth(vec4<f32>(0.0,0.0,0.5,1.0),0.5,coverage);
+        if ((bitcast<u32>(depth)&0x7f800000u)==0x7f800000u) {{ return -2.0; }}
+        writes=alpha>=DEPTH_CONTACT_ALPHA && depth>0.0;
     }}
     return select(0.0,1.0,kept)+select(0.0,2.0,depth_contact_none(rec))
         +select(0.0,4.0,writes)+select(0.0,8.0,depth_fiber_none(rec));
@@ -1360,24 +1345,14 @@ fn rule(v:vec4<f32>)->f32 {{
         for &texel in &texels {
             for &own in &owns {
                 for mean in [0.0, 0.5, 0.9, 0.96, 1.0] {
-                    for mode in [
-                        WORLD,
-                        1,
-                        PORTAL,
-                        TRACED | WORLD,
-                        TRACED | 1,
-                        TRACED | PORTAL,
-                        OFF | WORLD,
-                        OFF | TRACED | 1,
-                    ] {
+                    for mode in [WORLD, 1, TRACED | WORLD, TRACED | 1, OFF | WORLD, OFF | TRACED | 1] {
                         inputs.push([texel, own, mean, mode as f32]);
                     }
                 }
             }
         }
         // Probe the new cutoff and both depth cutoffs on either side of the
-        // raw alpha test. Include a portal on a rigged face and both axes of
-        // a last mip that still has more than one texel.
+        // raw alpha test. Include both axes of a last mip that still has more than one texel.
         let cutoff = 0.85_f32;
         for texel in [0.0, f32::from_bits(0.5_f32.to_bits() - 1), 0.5, 0.88, 0.95, 1.0] {
             for own in [0.5, 0.88, 0.95, 1.0] {
@@ -1396,7 +1371,6 @@ fn rule(v:vec4<f32>)->f32 {{
                     for mode in [
                         SKIN,
                         SKIN | TRACED,
-                        SKIN | PORTAL,
                         SKIN | NO_AO,
                         SKIN | NO_AO | TRACED,
                         SKIN | WIDE,
@@ -1430,12 +1404,8 @@ fn rule(v:vec4<f32>)->f32 {{
                 !(kept && out),
                 "limit {limit}: a face left out of which a texel is kept (texel {texel}, own {own}, mean {mean}, case {mode})"
             );
-            // the faces it leaves out: all those under the limit, but the portal effect
-            assert_eq!(
-                out,
-                own < limit && mode as u32 & PORTAL == 0 && mode as u32 & OFF == 0,
-                "limit {limit}, own {own}, case {mode}"
-            );
+            // the faces it leaves out: all those under the limit
+            assert_eq!(out, own < limit && mode as u32 & OFF == 0, "limit {limit}, own {own}, case {mode}");
             none += u32::from(out);
             let mode = mode as u32;
             let writes = *result as u32 & 4 != 0;
@@ -1444,7 +1414,7 @@ fn rule(v:vec4<f32>)->f32 {{
             let guide = mode & NO_AO == 0 || mode & TRACED != 0;
             assert_eq!(
                 fiber_out,
-                mode & (SKIN | PORTAL | OFF | WIDE | TALL) == SKIN && guide && mean < cutoff,
+                mode & (SKIN | OFF | WIDE | TALL) == SKIN && guide && mean < cutoff,
                 "limit {limit}, input {input:?}"
             );
         }
@@ -1592,7 +1562,6 @@ struct Material {{color:vec4<f32>}};
 struct Shaded {{color:vec4<f32>}};
 fn eval_material(v:VsOut,front:bool)->Material {{return Material(vec4<f32>(0.25,0.25,0.25,given.x));}}
 fn legacy_may_glare(r:DrawRecord,m:Material,p:vec3<f32>,f:vec2<f32>)->bool {{return given.y>0.5;}}
-fn rain_veiled(c:vec3<f32>,w:vec3<f32>)->vec3<f32> {{return c;}}
 fn shade_material(v:VsOut,m:Material)->Shaded {{
     lit+=1.0;
     return Shaded(vec4<f32>(m.color.rgb,max(m.color.a,select(0.0,given.z,given.y>0.5))));
@@ -1965,7 +1934,7 @@ fn the_lighting_depth_passes_leave_out_the_lying_texels() {
         lies.contains("(frame_light_mode_w() & LAYER_LYING_OFF) != 0u"),
         "the diagnosis's switch"
     );
-    assert!(lies.contains("FLAG_SKINNED | FLAG_PORTAL_EFFECT"), "not the rigged faces");
+    assert!(lies.contains("FLAG_SKINNED"), "not the rigged faces");
     assert!(lies.contains("lying_share("));
     let behind = body(&object, "behind_depth");
     assert!(behind.contains("textureLoad(depth_tex,") && behind.contains("textureLoad(solid_depth,"));

@@ -30,12 +30,12 @@
 //!   probes' captures, the shadows, a photo's tiles.
 //!
 //! The water's surface (scene pass B) has sets of its own ([`Folder::water`]),
-//! for the frame's switches and two more of its own ([`WaterSwitches`]): its
-//! fragment shader holds the view from under the water and the rain's rings,
-//! which most frames take neither of. Apart, so that the rain, or an eye that
-//! goes under, makes the one pipeline again and not the scene's set, and so
-//! that a driver which refuses the one's still draws the other's. A set is
-//! compiled only while the frame draws water.
+//! for the frame's switches and one more of its own ([`WaterSwitches`]): its
+//! fragment shader holds the view from under the water, which most frames do
+//! not take. Apart, so that an eye that goes under makes the one pipeline
+//! again and not the scene's set, and so that a driver which refuses the
+//! one's still draws the other's. A set is compiled only while the frame
+//! draws water.
 //! `AURORA_PIPELINE_FOLD_WATER=off` or `alt` is `AURORA_PIPELINE_FOLD`'s, for
 //! the water alone.
 //!
@@ -43,11 +43,11 @@
 //! measure it in one session ([`Mode`]).
 //!
 //! The frame's other switches are folded too, in groups ([`more`]): the
-//! other mode words, the shadows on or off, the fog's mode, a mirror or
-//! none, the probes. `AURORA_PIPELINE_FOLD_MORE` chooses the groups, or
-//! alternates them with the first folding alone ([`More`]). Three switches
-//! stay uniforms: folded, each was measured to slow `blend once` down
-//! (common.wgsl, above `MORE_MODES`).
+//! other mode words, the shadows on or off, a mirror or none, the probes.
+//! `AURORA_PIPELINE_FOLD_MORE` chooses the groups, or alternates them with
+//! the first folding alone ([`More`]). Three switches stay uniforms: folded,
+//! each was measured to slow `blend once` down (common.wgsl, above
+//! `MORE_MODES`).
 
 use super::pipeline_batch::{self, Resolve as _};
 use super::{PipeDesc, SidedPipelines};
@@ -158,17 +158,15 @@ pub(super) mod more {
     pub const MODES: u32 = 1;
     /// `params.z`: the sun's shadows are drawn.
     pub const SHADOWS: u32 = 2;
-    /// `features.x` and `.y`.
+    /// `features.x`.
     pub const FEATURES: u32 = 4;
-    /// `fog_look[2].w`: Aurora Weather's fog.
-    pub const FOG: u32 = 8;
     /// `sky_obj_light.w` and `tex_lod.x`.
     pub const VALUES: u32 = 16;
     /// Whether `mirror_plane` holds a mirror.
     pub const MIRROR: u32 = 32;
     /// The probes' set: `probe_set.enabled`.
     pub const PROBES: u32 = 64;
-    pub const ALL: u32 = 127;
+    pub const ALL: u32 = 119;
 }
 
 /// `AURORA_PIPELINE_FOLD_MORE`: the groups of [`more`] that are folded.
@@ -223,10 +221,7 @@ pub(super) struct Words {
     /// `light_mode.y` and `.z`.
     pub light_mode: [u32; 2],
     pub params_z: f32,
-    /// `features.x` and `.y`.
-    pub features: [u32; 2],
-    /// `fog_look[2].w`.
-    pub fog_mode: f32,
+    pub features_x: u32,
     pub sky_obj_light_w: f32,
     pub tex_lod_x: f32,
     /// `mirror_plane.xyz`.
@@ -258,13 +253,11 @@ const FLOATS: [(&str, fn(&Words) -> f32); 14] = [
 
 /// The constants of the groups of [`more`]: the name, the group, and whether
 /// the value is a float (its bits are kept) or a word.
-const EXTRA: [(&str, u32, bool); 10] = [
+const EXTRA: [(&str, u32, bool); 8] = [
     ("FOLD_LIGHT_MODE_Y", more::MODES, false),
     ("FOLD_LIGHT_MODE_Z", more::MODES, false),
     ("FOLD_PARAMS_Z", more::SHADOWS, true),
     ("FOLD_FEATURES_X", more::FEATURES, false),
-    ("FOLD_FEATURES_Y", more::FEATURES, false),
-    ("FOLD_FOG_MODE", more::FOG, true),
     ("FOLD_SKY_OBJ_LIGHT_W", more::VALUES, true),
     ("FOLD_TEX_LOD_X", more::VALUES, true),
     ("FOLD_MIRROR_UNSET", more::MIRROR, false),
@@ -278,10 +271,6 @@ pub(super) struct WaterWords {
     pub level: f32,
     /// `camera_pos.z`.
     pub eye: f32,
-    /// `rain.x`.
-    pub rain: f32,
-    /// `rain_look.w`.
-    pub rain_look_w: f32,
 }
 
 /// The water's own switches: what its surface's fragment stage is compiled
@@ -291,8 +280,6 @@ pub(super) struct WaterSwitches {
     /// The eye is over the water, past what a wake can raise it by: no
     /// `camera_underwater` (common.wgsl).
     above: bool,
-    /// No rain falls on it: no `rain_liquid` (env.wgsl).
-    dry: bool,
 }
 
 /// How far over the water the eye is above it (m): `camera_underwater` reads
@@ -310,14 +297,12 @@ impl WaterSwitches {
         let line = if was_above { WATER_ABOVE } else { WATER_ABOVE_AGAIN };
         Self {
             above: over.is_finite() && over > line,
-            // (env.wgsl `snowing`)
-            dry: words.rain <= 0.0 || (words.rain.is_finite() && words.rain_look_w > 0.25),
         }
     }
 }
 
-/// The constants of [`WaterSwitches`], off in the scene's sets.
-const WATER: [(&str, fn(&WaterSwitches) -> bool); 2] = [("FOLD_WATER_ABOVE", |w| w.above), ("FOLD_WATER_DRY", |w| w.dry)];
+/// The constant of [`WaterSwitches`], off in the scene's sets.
+const WATER: [(&str, fn(&WaterSwitches) -> bool); 1] = [("FOLD_WATER_ABOVE", |w| w.above)];
 
 /// The values of [`EXTRA`] for a frame with these words, none where the
 /// value cannot be folded: the group is then read from the uniforms.
@@ -340,9 +325,7 @@ fn extra_values(words: &Words) -> [Option<u32>; EXTRA.len()] {
         Some(words.light_mode[0]),
         Some(words.light_mode[1]),
         float(words.params_z),
-        Some(words.features[0]),
-        Some(words.features[1]),
-        float(words.fog_mode),
+        Some(words.features_x),
         float(words.sky_obj_light_w),
         float(words.tex_lod_x),
         mirror_unset,
@@ -1247,8 +1230,7 @@ mod tests {
             water_air: [1.0, 0.0, 0.0, 0.0],
             light_mode: [0, 0x8100_8402],
             params_z: 1.0,
-            features: [1, 2],
-            fog_mode: 3.0,
+            features_x: 1,
             sky_obj_light_w: 1.0,
             tex_lod_x: -0.5,
             mirror_normal: [0.0, 0.0, 1.0],
@@ -1359,8 +1341,6 @@ mod tests {
         assert_eq!(value("FOLD_LIGHT_MODE_Z"), f64::from(0x8100_8402_u32));
         assert_eq!(value("FOLD_PARAMS_Z"), 1.0);
         assert_eq!(value("FOLD_FEATURES_X"), 1.0);
-        assert_eq!(value("FOLD_FEATURES_Y"), 2.0);
-        assert_eq!(value("FOLD_FOG_MODE"), 3.0);
         assert_eq!(value("FOLD_SKY_OBJ_LIGHT_W"), 1.0);
         assert_eq!(value("FOLD_TEX_LOD_X"), -0.5);
         assert_eq!(value("FOLD_MIRROR_UNSET"), 0.0);
@@ -1375,41 +1355,9 @@ mod tests {
         assert_eq!(high[1], ("FOLD_LIGHT_MODE_W", 4_294_967_295.0));
     }
 
-    /// Dry weather, the eye two metres over the water.
+    /// The eye two metres over the water.
     fn water_words() -> WaterWords {
-        WaterWords {
-            level: 20.0,
-            eye: 22.0,
-            rain: 0.0,
-            rain_look_w: 0.0,
-        }
-    }
-
-    #[test]
-    fn the_water_is_folded_dry_only_where_no_rain_falls_on_it() {
-        let dry = |w: WaterWords| WaterSwitches::of(&w, true).dry;
-        assert!(dry(water_words()));
-        assert!(!dry(WaterWords {
-            rain: 0.01,
-            ..water_words()
-        }));
-        // what falls is snow: it wets nothing (env.wgsl `rain_liquid`)
-        let snow = WaterWords {
-            rain: 1.0,
-            rain_look_w: 0.5,
-            ..water_words()
-        };
-        assert!(dry(snow));
-        assert!(!dry(WaterWords { rain_look_w: 0.25, ..snow }));
-        // what is no number is left to the uniforms
-        assert!(!dry(WaterWords {
-            rain: f32::NAN,
-            ..water_words()
-        }));
-        assert!(!dry(WaterWords {
-            rain_look_w: f32::NAN,
-            ..snow
-        }));
+        WaterWords { level: 20.0, eye: 22.0 }
     }
 
     #[test]
@@ -1445,24 +1393,20 @@ mod tests {
         assert!(WaterSwitches::of(&water_words(), above).above, "well over it again");
     }
 
-    /// The frame the eye goes under, or the rain starts, is already drawn
-    /// by the generic pipeline, and back by the set kept.
+    /// The frame the eye goes under is already drawn by the generic
+    /// pipeline, and back by the set kept.
     #[test]
     fn a_frame_that_needs_the_code_left_out_never_draws_without_it() {
         let set = |w: WaterWords| of(&words()).expect("folds").with_water(WaterSwitches::of(&w, true));
-        let dry = water_words();
+        let above = water_words();
         let mut fold = Fold::<u32>::default();
         for _ in 0..HOLD_FRAMES {
-            fold.frame(Some(set(dry)), |_| made(1));
+            fold.frame(Some(set(above)), |_| made(1));
         }
-        assert_eq!(fold.frame(Some(set(dry)), |_| panic!("made")).as_deref(), Some(&1));
-        for wet in [
-            WaterWords { eye: 20.1, ..dry },
-            WaterWords { eye: 18.0, ..dry },
-            WaterWords { rain: 0.01, ..dry },
-        ] {
-            assert!(fold.frame(Some(set(wet)), |_| panic!("not held")).is_none(), "{wet:?}");
-            assert_eq!(fold.frame(Some(set(dry)), |_| panic!("kept")).as_deref(), Some(&1));
+        assert_eq!(fold.frame(Some(set(above)), |_| panic!("made")).as_deref(), Some(&1));
+        for under in [WaterWords { eye: 20.1, ..above }, WaterWords { eye: 18.0, ..above }] {
+            assert!(fold.frame(Some(set(under)), |_| panic!("not held")).is_none(), "{under:?}");
+            assert_eq!(fold.frame(Some(set(above)), |_| panic!("kept")).as_deref(), Some(&1));
         }
         assert_eq!(fold.sets(), 1);
     }
@@ -1527,15 +1471,13 @@ mod tests {
         assert_ne!(scene, water);
         for (switches, value) in [(scene, 0.0), (water, 1.0)] {
             let constants = switches.constants();
-            for name in ["FOLD_WATER_ABOVE", "FOLD_WATER_DRY"] {
-                assert!(constants.contains(&(name, value)), "{name}");
-            }
+            assert!(constants.contains(&("FOLD_WATER_ABOVE", value)));
         }
         // the rest is the frame's, as the scene's sets have it
         let rest = |s: Switches| -> Vec<_> {
             s.constants()
                 .into_iter()
-                .filter(|(name, _)| !name.starts_with("FOLD_WATER_ABOVE") && !name.starts_with("FOLD_WATER_DRY"))
+                .filter(|(name, _)| !name.starts_with("FOLD_WATER_ABOVE"))
                 .collect()
         };
         assert_eq!(rest(scene), rest(water));
@@ -1561,7 +1503,7 @@ mod tests {
     }
 
     #[test]
-    fn dry_scene_fragments_leave_out_both_avatar_effects() {
+    fn dry_scene_fragments_leave_out_the_water_on_the_avatars() {
         use crate::shader_prune::{functions_of, prune, prune_given};
         let source = super::super::scene_shader_source(crate::blend_exact::EARLY_TEST, super::super::ShaderPaths::ALL);
         let mut generic = naga::front::wgsl::parse_str(&source).unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));
@@ -1572,19 +1514,17 @@ mod tests {
             prune_given(&mut module, &constants);
             for entry in ["fs_opaque", "fs_mask_g", "fs_blend_once", "fs_blend"] {
                 let left = functions_of(&module, naga::ShaderStage::Fragment, entry, &constants);
-                for effect in ["avatar_snow_on", "avatar_wet_on"] {
-                    assert_eq!(left.iter().any(|f| f == effect), !dry_avatars, "{entry} {effect}");
-                }
+                assert_eq!(left.iter().any(|f| f == "avatar_wet_on"), !dry_avatars, "{entry}");
                 assert!(left.iter().any(|f| f == "eval_material_base"));
             }
         }
     }
 
-    /// The water's own fragment module, for a dry day seen from above: no
-    /// code of the rain's rings nor of the view from under the water is left
-    /// in it, and a set with neither switch keeps both.
+    /// The water's own fragment module, seen from above: no code of the view
+    /// from under the water is left in it, and a set without the switch keeps
+    /// it.
     #[test]
-    fn the_water_s_set_leaves_out_the_rain_and_the_view_from_below() {
+    fn the_water_s_set_leaves_out_the_view_from_below() {
         use crate::shader_prune::{functions_of, prune, prune_given};
         let source = super::super::scene_shader_source(wgpu::Features::empty(), super::super::ShaderPaths::ALL);
         let mut generic = naga::front::wgsl::parse_str(&source).unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));
@@ -1595,15 +1535,11 @@ mod tests {
             prune_given(&mut module, &constants);
             functions_of(&module, naga::ShaderStage::Fragment, "fs_water", &constants)
         };
-        const RAIN: &str = "rain_water_churn";
         const BELOW: &str = "water_underside";
-        let both = left(WaterSwitches { above: true, dry: true });
-        assert!(!both.iter().any(|f| f == RAIN || f == BELOW), "{both:?}");
-        let neither = left(WaterSwitches::default());
-        assert!(
-            neither.iter().any(|f| f == RAIN) && neither.iter().any(|f| f == BELOW),
-            "{neither:?}"
-        );
+        let above = left(WaterSwitches { above: true });
+        assert!(!above.iter().any(|f| f == BELOW), "{above:?}");
+        let either = left(WaterSwitches::default());
+        assert!(either.iter().any(|f| f == BELOW), "{either:?}");
     }
 
     #[test]
@@ -1710,7 +1646,7 @@ mod tests {
     #[test]
     fn a_group_that_is_not_folded_is_no_switch() {
         let w = words();
-        let mut changes: [(u32, Words); 10] = [(0, w); 10];
+        let mut changes: [(u32, Words); 8] = [(0, w); 8];
         changes[0] = (
             more::MODES,
             Words {
@@ -1733,12 +1669,10 @@ mod tests {
             },
         );
         changes[3] = (more::SHADOWS, Words { params_z: 0.0, ..w });
-        changes[4] = (more::FEATURES, Words { features: [0, 2], ..w });
-        changes[5] = (more::FEATURES, Words { features: [1, 0], ..w });
-        changes[6] = (more::FOG, Words { fog_mode: 0.0, ..w });
-        changes[7] = (more::VALUES, Words { sky_obj_light_w: 0.0, ..w });
-        changes[8] = (more::VALUES, Words { tex_lod_x: 0.0, ..w });
-        changes[9] = (more::PROBES, Words { probes_enabled: 0, ..w });
+        changes[4] = (more::FEATURES, Words { features_x: 0, ..w });
+        changes[5] = (more::VALUES, Words { sky_obj_light_w: 0.0, ..w });
+        changes[6] = (more::VALUES, Words { tex_lod_x: 0.0, ..w });
+        changes[7] = (more::PROBES, Words { probes_enabled: 0, ..w });
         for (n, (group, other)) in changes.iter().enumerate() {
             // folded: another set
             assert_ne!(Switches::of(other, more::ALL), Switches::of(&w, more::ALL), "change {n}");
@@ -1765,7 +1699,6 @@ mod tests {
         assert_eq!(groups(&w), more::ALL);
         for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
             assert_eq!(groups(&Words { params_z: bad, ..w }), more::ALL & !more::SHADOWS);
-            assert_eq!(groups(&Words { fog_mode: bad, ..w }), more::ALL & !more::FOG);
             assert_eq!(groups(&Words { sky_obj_light_w: bad, ..w }), more::ALL & !more::VALUES);
             assert_eq!(groups(&Words { tex_lod_x: bad, ..w }), more::ALL & !more::VALUES);
             let mirror = Words {
@@ -1790,7 +1723,7 @@ mod tests {
             assert_eq!(mirror(between), None, "{between:?}");
         }
         // -0 is the switch 0
-        assert_eq!(of(&Words { fog_mode: -0.0, ..w }), of(&Words { fog_mode: 0.0, ..w }));
+        assert_eq!(of(&Words { tex_lod_x: -0.0, ..w }), of(&Words { tex_lod_x: 0.0, ..w }));
     }
 
     #[test]
@@ -2292,8 +2225,6 @@ mod tests {
                 ("frame.light_mode.z", "frame_light_mode_z()"),
                 ("frame.params.z", "frame_params_z()"),
                 ("frame.features.x", "frame_features_x()"),
-                ("frame.features.y", "frame_features_y()"),
-                ("frame.fog_look[2].w", "frame_fog_mode()"),
                 ("frame.sky_obj_light.w", "frame_sky_obj_light_w()"),
                 ("frame.tex_lod.x", "frame_tex_lod_x()"),
                 ("frame.mirror_plane.xyz, frame.mirror_plane.xyz", "frame_mirror_unset()"),

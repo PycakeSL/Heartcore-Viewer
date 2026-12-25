@@ -33,7 +33,6 @@ pub mod adapter_choice;
 #[cfg(test)]
 mod alpha_mask_tests;
 pub mod arena;
-mod aurora_map;
 pub mod bc7;
 mod blend_exact;
 #[cfg(test)]
@@ -49,7 +48,6 @@ pub mod curvature;
 #[cfg(test)]
 mod shadow_plane_tests;
 // (Vulkan only: Metal textures stay with wgpu's allocator)
-mod debris;
 #[cfg_attr(target_os = "macos", path = "dedicated_none.rs")]
 mod dedicated;
 mod device_lost;
@@ -99,7 +97,6 @@ pub mod far_objects;
 pub mod far_survey;
 pub mod far_terrain;
 mod fg_labels;
-mod fog;
 mod frame_gen;
 mod frame_gen_present;
 pub mod frame_priority;
@@ -130,8 +127,6 @@ mod packet;
 pub mod panorama;
 mod pick;
 pub mod pipeline_cache;
-#[cfg(test)]
-mod portal_tests;
 pub mod present;
 pub mod present_gate;
 pub mod preview;
@@ -141,8 +136,6 @@ mod preview_mips;
 mod preview_veil;
 pub mod probes;
 pub mod projector_shadows;
-#[cfg(test)]
-mod puddle_tests;
 mod readback;
 mod render_thread;
 mod renderer;
@@ -204,7 +197,7 @@ pub use rt_shadows::LampQuality;
 pub use rt_shadows::ab_records_off;
 pub mod write_staging;
 pub mod writes;
-pub use water_effects::{RAIN_GROUND_SIZE, RainGround, WaterEffects, WaterEvent, WaterGround};
+pub use water_effects::{WaterEffects, WaterEvent, WaterGround};
 
 pub use arena::MeshAlloc;
 // What a tile of a photo draws around what it keeps, for the bloom, the
@@ -335,7 +328,7 @@ pub(crate) fn common_shader_text() -> std::borrow::Cow<'static, str> {
 }
 
 /// The common shader of the modules that compile every optional path
-/// (fog, the stochastic transparency's): without their tests, as before
+/// (the stochastic transparency's): without their tests, as before
 /// the paths (`ShaderPaths::apply`).
 pub(crate) fn common_shader_source() -> std::borrow::Cow<'static, str> {
     shader_paths::ShaderPaths::ALL.apply(&common_shader_text()).into()
@@ -359,11 +352,9 @@ pub(crate) fn object_shader_source(features: wgpu::Features) -> String {
     }
 }
 
-/// env.wgsl as the device takes it: without the early depth tests of deep
-/// snow's surface (`fs_snow_mesh`, which then runs for the pixels the depth
-/// would have ruled out, and writes the same) and of the water reflection's
-/// gate (`fs_water_seen`, whose pipeline such a device does not make:
-/// water_gate.rs) where the device does not know them, as
+/// env.wgsl as the device takes it: without the early depth test of the
+/// water reflection's gate (`fs_water_seen`, whose pipeline such a device
+/// does not make: water_gate.rs) where the device does not know it, as
 /// `object_shader_source` does for object.wgsl. Every module made from
 /// env.wgsl takes it from here.
 pub(crate) fn env_shader_source(features: wgpu::Features) -> String {
@@ -478,8 +469,6 @@ mod shader_tests {
     fn scene_shader_is_valid() {
         let src = format!("{}\n{}\n{}", crate::common_shader(), crate::object_wgsl(), crate::env_wgsl());
         validate(&src);
-        // and with the debris drawn as the scene module has them
-        validate(&format!("{src}\n{}", include_str!("shaders/debris.wgsl")));
     }
 
     /// Use the actual water projection/depth entry points with a constant
@@ -1283,7 +1272,7 @@ fn probe(@builtin(global_invocation_id) id:vec3<u32>) {{
         assert_eq!(prepass, scene);
         // the prepass that draws GTAO's mesh normals as well (#993)
         assert_eq!(position_steps(src, "vs_depth_normal"), scene);
-        // and its masked, portal-clipped and contact faces
+        // and its masked and contact faces
         assert_eq!(position_steps(src, "vs_depth_mask_normal"), scene);
         assert_eq!(position_steps(src, "vs_fiber_depth"), scene);
         assert_eq!(position_steps(src, "vs_fiber_depth_normal"), scene);
@@ -1406,11 +1395,6 @@ fn probe(@builtin(global_invocation_id) id:vec3<u32>) {{
             color_assignments.len(),
             4,
             "eval_material sets the colour elsewhere: {color_assignments:?}"
-        );
-        let snow = fn_lines(src, "avatar_snow_on");
-        assert!(
-            snow.iter().filter(|l| l.starts_with("m.color")).all(|l| l.ends_with("m.color.a);")),
-            "the snow must keep the material's alpha: {snow:?}"
         );
         // (fs_mask_g is the scene pass's shader when the G-buffer is drawn)
         for entry in ["fs_mask", "fs_mask_g"] {

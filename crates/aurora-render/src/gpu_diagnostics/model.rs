@@ -100,7 +100,6 @@ const MARKER_STATUSES: [MarkerStatus; 11] = [
 pub(crate) const PASSES: [(&str, &str); PASS_COUNT] = [
     ("frame-start", "the frame's start (uploads, motion vectors, GPU culling)"),
     ("shadows", "the shadow maps"),
-    ("weather-memory", "the weather's wetness and footprints"),
     ("depth", "the depth prepass and occlusion culling"),
     ("ssao", "ambient occlusion"),
     ("contact", "contact shadows"),
@@ -110,17 +109,15 @@ pub(crate) const PASSES: [(&str, &str); PASS_COUNT] = [
     ("probe", "the water's exterior view and the reflection probe"),
     ("impostors", "the impostor pictures"),
     ("msaa-depth", "the multisampled depth prepass"),
-    ("sky-maps", "the northern lights' map and the clouds"),
-    ("weather-volumes", "the debris and the fog volume"),
+    ("sky-maps", "the clouds"),
     ("scene-a", "scene pass A (sky, terrain, objects, far terrain)"),
-    ("snow", "deep snow's surface"),
     ("scene-copy", "the scene copy"),
     ("scene-b", "scene pass B (reflections, water, glow, blended faces, particles)"),
     ("upscaling", "the cursor's depth picks, then MetalFX upscaling"),
     ("bloom", "anti-aliasing, sun shafts and bloom"),
     ("post", "post-processing and the HUDs"),
 ];
-pub(crate) const PASS_COUNT: usize = 21;
+pub(crate) const PASS_COUNT: usize = 18;
 
 /// The index in [`PASSES`] of the pass of `token`; a token not there does
 /// not compile where it is used in a constant.
@@ -511,7 +508,7 @@ mod tests {
         // the tokens group reports: unique, and never renamed
         let tokens: std::collections::HashSet<_> = PASSES.iter().map(|p| p.0).collect();
         assert_eq!(tokens.len(), PASS_COUNT);
-        assert_eq!((PASSES[0].0, PASSES[14].0, PASSES[20].0), ("frame-start", "scene-a", "post"));
+        assert_eq!((PASSES[0].0, PASSES[12].0, PASSES[17].0), ("frame-start", "scene-a", "post"));
     }
 
     #[test]
@@ -547,9 +544,9 @@ mod tests {
         assert!(lost.after_loss());
         assert_eq!(report.at_loss(false).markers, MarkerStatus::Simulated);
         report.markers = MarkerStatus::InPass;
-        report.pass = 14;
+        report.pass = 12;
         let encoded = report.encode_public();
-        assert_eq!(encoded, "f2 1 1 9 0 0 0 0 8 14\n");
+        assert_eq!(encoded, "f2 1 1 9 0 0 0 0 8 12\n");
         assert_eq!(Report::decode_public(&encoded), Some(report.clone()));
         assert_eq!(
             report.pass_text().as_deref(),
@@ -566,7 +563,7 @@ mod tests {
             "f2 1 1 9 0 0 0 0 8",
             "f2 1 1 9 0 0 0 0 8 14 0",
             "f2 1 1 9 0 0 0 0 11 0",
-            "f2 1 1 9 0 0 0 0 8 21",
+            "f2 1 1 9 0 0 0 0 8 18",
             "f2 1 1 9 0 0 0 0 9 3",
             "f1 1 1 9 0 0 0 0 8 14",
             "f2 1 1 9 0 0 0 2 8 14",

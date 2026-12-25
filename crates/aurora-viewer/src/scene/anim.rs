@@ -60,9 +60,8 @@ pub const PALETTE_JOINTS: usize = AVATAR_WATER + 1;
 // the shaders find them as these (common.wgsl)
 /// The palette entry of enhanced water on the avatar (its water line and
 /// its block of wet memory, avatar_wet.rs `palette_entry`): after the live
-/// morphs' weights and the renderer's snow block, which nothing writes.
-pub const AVATAR_WATER: usize =
-    super::live_morphs::WEIGHTS + super::live_morphs::WEIGHT_MATRICES + aurora_render::AVATAR_SNOW_ENTRIES as usize;
+/// morphs' weights.
+pub const AVATAR_WATER: usize = super::live_morphs::WEIGHTS + super::live_morphs::WEIGHT_MATRICES;
 
 const _: () = assert!(AVATAR_WATER == aurora_render::AVATAR_WATER as usize);
 const _: () = assert!(PALETTE_JOINTS == aurora_render::PALETTE_STRIDE as usize);
@@ -1161,7 +1160,7 @@ impl Controller {
         (&self.rot, &self.pos_delta, self.pelvis_offset)
     }
 
-    /// Apply Preferences › Aurora › Animations without restarting live loops.
+    /// Apply Preferences › Avatars › the animation clock without restarting live loops.
     /// Enabling catches up to the known phase; disabling keeps the current phase
     /// and uses the Legacy Viewer clock for subsequent starts and pauses.
     pub fn set_synchronized(&mut self, synchronized: bool) {
