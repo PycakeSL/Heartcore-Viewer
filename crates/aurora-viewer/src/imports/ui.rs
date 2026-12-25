@@ -31,7 +31,6 @@ const IMPORT_POSITION: egui::Pos2 = egui::Pos2 { x: 48.0, y: 80.0 };
 mod animation_controls;
 mod inspector;
 pub(crate) mod launcher;
-mod live_card;
 pub(crate) mod local_status;
 mod preview_column;
 pub(in crate::imports) use preview_column::{lowest, remember_floor};
@@ -172,8 +171,6 @@ pub enum Action {
     TakeOff(Uuid),
     /// The preview anchor waiting for its click put back (Cancel, as Esc).
     CancelAnchor(Uuid),
-    /// Add a LiveMesh object to the queue, or ask Blender again (Try again).
-    AskLive(Uuid),
     MapFile(Uuid, usize),
     MapInventory(Uuid, usize),
     MapDrop(Uuid, usize, crate::ui::resource_drop::Target),

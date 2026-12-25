@@ -28,7 +28,7 @@ pub struct StandCheck {
 }
 impl StandCheck {
     pub fn ready(&mut self, set: Option<&Set>, mut get: impl FnMut(&Uuid) -> Option<Arc<BoundAnim>>) -> bool {
-        let Some(config) = set.and_then(|s| s.animation_config(State::Standing)) else {
+        let Some(config) = set.and_then(|s| s.states.get(&State::Standing)) else {
             return false;
         };
         let Some(reference) = get(&State::GroundSit.motion()) else {

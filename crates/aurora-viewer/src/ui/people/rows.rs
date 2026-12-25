@@ -201,7 +201,7 @@ pub(super) fn names(
     person_names(ui, p, rect, left, right, first, color, second, dot.map(SetMark::Dot), tag, None)
 }
 
-/// `names` for a resident: a member of the Aurora team or of Linden Lab
+/// `names` for a resident: a Linden Lab employee
 /// (`mark`) gets its tag right after the name, which is cut before the
 /// tag is (the tag is how the staff is recognized).
 #[allow(clippy::too_many_arguments)]

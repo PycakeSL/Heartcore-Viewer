@@ -3,8 +3,6 @@
     Parses every PowerShell script of scripts/ with the parser of Windows
     PowerShell 5.1, the one the humans run. PowerShell 7 does not always see
     a syntax error there (an unescaped apostrophe in a string, for example).
-    A batch file whose first line opens with "<# :" is a PowerShell script
-    under a batch header (aurora-dlss-updater.bat): it is parsed too.
 #>
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -20,9 +18,7 @@ if ($PSVersionTable.PSEdition -ne 'Desktop') {
 }
 $failed = 0
 $scriptsDir = Join-Path $root 'scripts'
-$hybrids = Get-ChildItem -LiteralPath $scriptsDir -Recurse -Filter *.bat |
-    Where-Object { "$(Get-Content -LiteralPath $_.FullName -TotalCount 1)" -like '<# :*' }
-foreach ($f in @(Get-ChildItem -LiteralPath $scriptsDir -Recurse -Filter *.ps1) + @($hybrids)) {
+foreach ($f in @(Get-ChildItem -LiteralPath $scriptsDir -Recurse -Filter *.ps1)) {
     $tokens = $null; $errors = $null
     [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$tokens, [ref]$errors)
     foreach ($e in $errors) {

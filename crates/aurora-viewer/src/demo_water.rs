@@ -34,16 +34,16 @@ pub fn mode() -> Option<&'static str> {
 /// <swell>,<chop>,<crests>,<foam>,<spray>` (scales: 1 is 100 %), its
 /// sliders set to those (on the preset, or on the default shape), to
 /// reproduce a sea someone tuned on the grid.
-fn sea_preset() -> Option<crate::weather::sea::SeaShape> {
+fn sea_preset() -> Option<crate::sea::SeaShape> {
     mode().filter(|m| m.contains("sea"))?;
     let preset = std::env::var("AURORA_DEMO_SEA_PRESET")
         .ok()
-        .and_then(|p| crate::weather::sea::preset(p.trim()));
+        .and_then(|p| crate::sea::preset(p.trim()));
     let shape = std::env::var("AURORA_DEMO_SEA_SHAPE").ok().map(|v| {
         let n: Vec<f32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
         let mut shape = preset.clone().unwrap_or_default();
         let at = |i: usize, or: f32| n.get(i).copied().filter(|x| x.is_finite()).unwrap_or(or);
-        shape.state = at(0, shape.state * crate::weather::sea::MAX_WIND) / crate::weather::sea::MAX_WIND;
+        shape.state = at(0, shape.state * crate::sea::MAX_WIND) / crate::sea::MAX_WIND;
         shape.swell = at(1, shape.swell);
         shape.chop = at(2, shape.chop);
         shape.choppiness = at(3, shape.choppiness);
@@ -55,7 +55,7 @@ fn sea_preset() -> Option<crate::weather::sea::SeaShape> {
 }
 
 /// Once: `AURORA_DEMO_SEA_PRESET` sets the sea (set here, that preset),
-/// and `sea-panel` opens the Aurora Weather window on its Sea section.
+/// and `sea-panel` opens the Sea window.
 /// Whether to open it now.
 pub fn sea_panel_setup(settings: &mut Settings) -> bool {
     static DONE: AtomicBool = AtomicBool::new(false);
@@ -63,7 +63,7 @@ pub fn sea_panel_setup(settings: &mut Settings) -> bool {
         return false;
     }
     if let Some(shape) = sea_preset() {
-        settings.sea.source = crate::weather::sea::SeaSource::Mine;
+        settings.sea.source = crate::sea::SeaSource::Mine;
         settings.sea.shape = shape;
     }
     mode().is_some_and(|m| m.contains("sea-panel"))
@@ -200,9 +200,7 @@ pub fn update(
         panels.minimap = false;
         panels.inventory = false;
         panels.appearance = false;
-        if !crate::ao::water_demo::mode().is_some_and(|m| m.starts_with("slots")) {
-            panels.ao = false;
-        }
+        panels.ao = false;
         settings.water_effects.enabled = mode.split(':').next() != Some("off");
         settings.water_effects.waves = !mode.contains("no-waves");
         // the fixtures' sea is the demo's wind as it is: what a `:sea-panel`
@@ -226,7 +224,7 @@ pub fn update(
             settings.water_effects.caustics = false;
         }
     }
-    if crate::ao::water_demo::mode().is_none() && camera.free().is_none() {
+    if camera.free().is_none() {
         let (eye, target) = if mode.contains("deep-lights") {
             // Looking down at the deep floor of the `deep-lights` set, 48 m
             // under the water line, its lamp in the middle.
@@ -247,15 +245,13 @@ pub fn update(
             // Under the lagoon, down at its sunny bed 2 to 4 m deep.
             (Vec3::new(28.0, 110.0, 19.2), Vec3::new(37.0, 119.0, 15.8))
         } else if mode.contains("puddles") {
-            // Down at the plaza's floor south of the arrival, 3 m away:
-            // with AURORA_RAIN its puddles, with AURORA_SNOW_AFTER their ice.
+            // Down at the plaza's floor south of the arrival, 3 m away.
             (Vec3::new(128.0, 118.0, 34.6), Vec3::new(132.0, 123.5, 32.0))
         } else if mode.contains("deck") {
             // Down at the low deck of the `deck` set from 5 m above it.
             (Vec3::new(36.5, 109.5, 25.0), Vec3::new(40.0, 114.0, 20.15))
         } else if mode.contains("rain-sea") {
-            // Across the lagoon from 2.5 m above it: with AURORA_RAIN, the
-            // rain on open water.
+            // Across the lagoon from 2.5 m above it.
             (Vec3::new(30.0, 104.0, 22.5), Vec3::new(50.0, 124.0, 19.5))
         } else if mode.contains("exclusion") {
             (Vec3::new(48.0, 111.0, 28.0), Vec3::new(48.0, 127.0, 19.0))
@@ -698,8 +694,7 @@ pub fn update(
         ),
     ] {
         if id == 99500
-            && (crate::ao::water_demo::mode().is_some()
-                || mode.contains("parts-")
+            && (mode.contains("parts-")
                 || mode.contains("waterline")
                 || mode.contains("deck")
                 || mode.contains("optics-")
@@ -1109,7 +1104,7 @@ fn wet_bather(time: f32) -> f32 {
 pub fn animation() -> aurora_assets::Animation {
     use aurora_assets::anim::{JointMotion, RotKey};
     let mut animation = super::idle_animation();
-    let running = mode().is_some_and(|m| m.contains("run")) || crate::ao::water_demo::mode() == Some("wade-run");
+    let running = mode().is_some_and(|m| m.contains("run"));
     animation.base_priority = 4;
     animation.duration = if running { 0.8 } else { 1.2 };
     animation.loop_in = 0.0;

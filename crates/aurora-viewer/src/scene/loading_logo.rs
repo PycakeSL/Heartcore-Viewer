@@ -177,7 +177,7 @@ mod tests {
 
     #[test]
     fn a_lost_logo_retries_the_shared_slot_with_the_existing_backoff() {
-        let image = image::load_from_memory(crate::app::logo_png()).expect("Aurora logo");
+        let image = image::load_from_memory(crate::app::logo_png()).expect("the logo");
         prepare(image.resize(384, 384, image::imageops::FilterType::Triangle).into_rgba8());
         let logos = LoadingLogos {
             slot: Some(41),

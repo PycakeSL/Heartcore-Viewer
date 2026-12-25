@@ -288,11 +288,7 @@ fn show_children(
             .unwrap_or_default();
         let icon = appearance.icon.as_deref().unwrap_or(&button.icon);
         let label = super::label(button);
-        let checked = if button.command == "location_bar" {
-            Some(crate::ui::bars::location_popup::is_open(ui.ctx()))
-        } else {
-            entry.checked
-        };
+        let checked = entry.checked;
         let response = if entry.group {
             menu::command_submenu(ui, p, icon, label, true, |ui| {
                 show_children(ui, p, toolbar, settings, catalogue, &button.command, visited);

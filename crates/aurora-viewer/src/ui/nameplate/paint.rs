@@ -99,11 +99,6 @@ impl<'a> Env<'a> {
             },
         }
     }
-
-    /// The icon `name`, from the skin or the viewer's own.
-    pub fn icon(&self, name: &str) -> Option<egui::TextureHandle> {
-        self.icons.get(name).cloned().or_else(|| crate::ui::icons::global(name))
-    }
 }
 
 /// The geometry of a plate, which stays the same from frame to frame while
@@ -193,16 +188,13 @@ pub(super) struct State {
     /// The level it is leaving, `progress` (0 to 1) of the way.
     pub from: Option<Level>,
     pub progress: f32,
-    /// How far its size has gone: `progress`, or past 1 and back for a
-    /// jiggly plate that grows (`fidget::overshoot`).
-    pub size_progress: f32,
     pub halo: Option<Halo>,
     /// 1: over the blurred world; 0: tinted only.
     pub glass: f32,
     /// 1 under the pointer: a lighter surface and border.
     pub hover: f32,
     /// Points the surface grows on each side, across and up, in its bounce
-    /// (`bounce_grow`) or its wobble (`fidget::Wobble`).
+    /// (`bounce_grow`).
     pub grow: Vec2,
     /// Preferences › "Reduce animations": a team member's light holds still.
     pub still: bool,
@@ -221,7 +213,7 @@ pub(super) struct Face {
     subs: [Option<Line>; 2],
     badges: Badges,
     dot: Option<Presence>,
-    /// A team member's "Aurora Team" tag, and the time of its light.
+    /// A Linden Lab employee's tag, and the time of its light.
     pub(super) staff: Option<(Arc<Galley>, Look, f32)>,
 }
 
@@ -402,9 +394,8 @@ fn readable_name(mut name: Color32, background: Color32, ink: Color32) -> Color3
     name
 }
 
-/// Draw the plate of `tag` and return its rectangle, and its surface as
-/// drawn (moved by its bounce).
-pub(super) fn plate(env: &Env<'_>, tag: &Tag<'_>, st: &State, cache: &mut Cache) -> (Rect, Rect, Option<Rect>) {
+/// Draw the plate of `tag` and return its rectangle.
+pub(super) fn plate(env: &Env<'_>, tag: &Tag<'_>, st: &State, cache: &mut Cache) -> (Rect, Option<Rect>) {
     let c = &tag.content;
     let t = aurora::time(env.now, st.still);
     let to = face(env, st.level, c, t);
@@ -412,7 +403,7 @@ pub(super) fn plate(env: &Env<'_>, tag: &Tag<'_>, st: &State, cache: &mut Cache)
     let far = |level: Level| if level == Level::Far { 1.0 } else { 0.0 };
     let (size, farness) = match &from {
         Some((level, f)) => (
-            f.layout.size + (to.layout.size - f.layout.size) * st.size_progress,
+            f.layout.size + (to.layout.size - f.layout.size) * st.progress,
             far(*level) + (far(st.level) - far(*level)) * st.progress,
         ),
         None => (to.layout.size, far(st.level)),
@@ -434,7 +425,7 @@ pub(super) fn plate(env: &Env<'_>, tag: &Tag<'_>, st: &State, cache: &mut Cache)
         env.painter.add(Shape::mesh(mesh));
     };
     if let Some(look) = look {
-        light(&|mesh| look.above(mesh, env.p, surface, ppp, t, alpha));
+        light(&|mesh| look.above(mesh, env.p, surface, t, alpha));
     }
     background(env, surface, st, alpha, farness, c, &mut cache.surface);
     if let Some(look) = look {
@@ -451,7 +442,7 @@ pub(super) fn plate(env: &Env<'_>, tag: &Tag<'_>, st: &State, cache: &mut Cache)
             contents(env, &painter, rect, &to, tag, alpha * st.progress, &mut cache.marks);
         }
     }
-    (rect, surface, marker_slot(st.level, c, &to, rect))
+    (rect, marker_slot(st.level, c, &to, rect))
 }
 
 /// Where a contact-set marker lands on a plate (`ui/contact_markers.rs`):

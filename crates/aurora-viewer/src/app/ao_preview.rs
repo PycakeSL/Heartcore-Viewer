@@ -20,7 +20,7 @@ const BODY_PARTS: std::time::Duration = std::time::Duration::from_millis(500);
 
 impl App {
     /// After the interface's pass: a frame that did not draw the AO window
-    /// (the interface hidden, a full-frame photo view, a Director playback)
+    /// (the interface hidden, a full-frame photo view)
     /// takes the copy away, as a closed window does.
     pub(super) fn ao_preview_unseen(&mut self) {
         if !std::mem::take(&mut self.ao_preview_seen) {
@@ -250,7 +250,7 @@ impl App {
             .map_or(Uuid::nil(), |a| a.selected);
         let set = catalog.selected(chosen);
         let animations = MeshPose::MOVES.map(|state| {
-            let Some(config) = set.and_then(|set| set.animation_config(state)) else {
+            let Some(config) = set.and_then(|set| set.states.get(&state)) else {
                 return Vec::new();
             };
             usable_animations(config, |slot| self.ao_runtime.index(state, slot))

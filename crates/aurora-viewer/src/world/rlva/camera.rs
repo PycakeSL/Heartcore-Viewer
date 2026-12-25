@@ -197,7 +197,7 @@ impl Rlva {
     /// avatar (@setcam_unlock: LLAgentCamera::updateCamera puts the focus
     /// back on the avatar every frame, indra/newview/llagentcamera.cpp).
     /// Aurora's own views that place the eye and the focus themselves (the
-    /// photo free camera, the Director's track and free switch) give way
+    /// photo free camera) give way
     /// then; under the other camera rules they stay, bounded as the avatar's
     /// view is (the distance and field of view limits apply to them in
     /// `Camera::update_moving`), as the Legacy Viewer's Alt-camera is. The
@@ -206,13 +206,14 @@ impl Rlva {
         self.camera_owner().is_some() || self.has("setcam_unlock")
     }
 
-    /// The second camera (Aurora's own, `camera/second.rs`) pauses while
-    /// RLVa holds the avatar's view in any way: the camera itself
+    /// A view of the world beside the main camera's (the turning model of an
+    /// inspected object, `object_stage`) pauses while RLVa holds the avatar's
+    /// view in any way: the camera itself
     /// (`camera_restricted`), its distances and zoom, what the view may show
     /// (spheres, overlays, textures) and whether our avatar may be seen.
-    /// A second camera would see around each of them; the Legacy Viewer has
-    /// no such view to compare with, so this is the strictest rule.
-    pub fn second_camera_blocked(&self) -> bool {
+    /// It would see around each of them; the Legacy Viewer has no such view
+    /// to compare with, so this is the strictest rule.
+    pub fn extra_view_blocked(&self) -> bool {
         self.camera_restricted()
             || [
                 "setcam",
@@ -548,14 +549,6 @@ impl Rlva {
 }
 
 impl super::super::World {
-    /// LLAgentCamera::changeCameraToCustomizeAvatar refuses appearance mode
-    /// only when the avatar may not stand (RlvActions::canStand,
-    /// indra/newview/rlvactions.cpp), as it stands the avatar up; no camera
-    /// rule refuses it and none bounds that view.
-    pub fn rlva_studio_refused(&self) -> bool {
-        self.rlva.enabled() && self.rlva.has("unsit") && self.agent.is_sitting()
-    }
-
     /// LLAgent::needsRenderAvatar/Head and own attachment visibility. HUDs
     /// stay visible; showselfhead uses the native attachment group, not names.
     pub fn rlva_object_visible(&self, index: usize) -> bool {

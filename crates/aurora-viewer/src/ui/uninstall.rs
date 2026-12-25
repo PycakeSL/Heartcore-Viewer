@@ -173,20 +173,10 @@ fn report_body(
             Done::Failed(_) => ("alert-triangle-filled", p.danger),
         };
         part_row(ui, p, part, icon, tint);
-        let mut notes = vec![crate::uninstall::done_label(done)];
-        if *part == Part::BlenderAddon {
-            notes.extend(
-                report
-                    .blender
-                    .iter()
-                    .flat_map(|b| b.removed.iter().map(|path| path.display().to_string())),
-            );
-        }
+        let note = crate::uninstall::done_label(done);
         ui.indent(("done", crate::uninstall::part_label(part)), |ui| {
-            for note in notes {
-                let color = if matches!(done, Done::Failed(_)) { p.danger } else { p.muted };
-                ui.add(egui::Label::new(RichText::new(note).size(11.5).color(color)).wrap());
-            }
+            let color = if matches!(done, Done::Failed(_)) { p.danger } else { p.muted };
+            ui.add(egui::Label::new(RichText::new(note).size(11.5).color(color)).wrap());
         });
         ui.add_space(2.0);
     }
@@ -228,10 +218,8 @@ mod tests {
                     Done::Removed,
                 ),
                 (Part::Secret(Secret::CacheKey), Done::Absent),
-                (Part::Secret(Secret::CrashReports), Done::Failed("store locked".into())),
-                (Part::BlenderAddon, Done::Removed),
+                (Part::Secret(Secret::Proxy), Done::Failed("store locked".into())),
             ],
-            blender: Vec::new(),
             remaining: (0..12)
                 .map(|i| Remaining {
                     kinds: vec![Kind::Settings, Kind::Logs],

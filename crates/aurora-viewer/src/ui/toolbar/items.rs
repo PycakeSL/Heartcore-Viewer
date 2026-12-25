@@ -448,7 +448,7 @@ pub(super) fn claim(ctx: &egui::Context) {
 }
 
 /// Whether the bars answer for the inventory item dragged, to take it or to
-/// refuse it: nothing of the world takes it there (a landmark's portal, an
+/// refuse it: nothing of the world takes it there (an
 /// avatar, an object's contents). The space around a bar is the world's to
 /// egui, and the bars' to a button dropped. The claim of the frame before
 /// holds too, for what reads the drag before the bars are drawn.

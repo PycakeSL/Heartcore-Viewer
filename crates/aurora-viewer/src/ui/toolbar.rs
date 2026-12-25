@@ -206,10 +206,6 @@ pub struct ToolbarSettings {
     /// keeps an empty toolbar.
     pub buttons: Option<Vec<ToolButton>>,
     pub locked: bool,
-    /// One-time discovery of the new command; later manual removal is retained.
-    pub vr_button_migrated: bool,
-    /// The same for the Director, placed next to the photo button.
-    pub director_button_migrated: bool,
     /// The quick import bar's block got its buttons, once (`drawers::ensure_import_bar`).
     pub import_bar_filled: bool,
     /// The same for its Ctrl+U.
@@ -294,26 +290,6 @@ impl ToolbarSettings {
         true
     }
 
-    pub fn show_address_bar(&mut self, visible: bool) {
-        self.address_visible = Some(visible);
-        if visible
-            && self.composed
-            && !self
-                .buttons
-                .iter()
-                .flatten()
-                .chain(&self.top)
-                .chain(&self.left)
-                .chain(&self.right)
-                .any(|button| button.command == "bar_navigation")
-            && self.drawer_of("bar_navigation").is_none()
-        {
-            if !self.top.is_empty() {
-                self.top.push(structure::separator(&uuid::Uuid::new_v4().to_string()));
-            }
-            self.top.push(crate::ui::bars::top::button("bar_navigation", "map-pin-filled"));
-        }
-    }
     /// Every bar's and block's gaps that follow one another made one
     /// (`structure::single_gaps`); a bottom bar still the skin's is left.
     pub fn single_gaps(&mut self) -> bool {
@@ -420,8 +396,8 @@ impl ToolbarSettings {
         changed
     }
 
-    pub fn set_bug_visible(&mut self, layout: &Layout, shown: bool) -> bool {
-        if self.placed("report_bug", layout) == shown {
+    pub fn set_rlva_visible(&mut self, layout: &Layout, shown: bool) -> bool {
+        if self.placed("rlva", layout) == shown {
             return false;
         }
         if shown {
@@ -431,8 +407,8 @@ impl ToolbarSettings {
                 .position(|button| button.command == "aurora_menu")
                 .map_or(0, |index| index + 1);
             let button = ToolButton {
-                command: "report_bug".into(),
-                icon: "bug-filled".into(),
+                command: "rlva".into(),
+                icon: "lock-square-rounded-filled".into(),
                 tooltip: String::new(),
             };
             if at > 0 {
@@ -445,75 +421,21 @@ impl ToolbarSettings {
                 }
             }
         } else {
-            if self.buttons(layout).iter().any(|button| button.command == "report_bug") {
+            if self.buttons(layout).iter().any(|button| button.command == "rlva") {
                 self.buttons = Some(
                     self.buttons(layout)
                         .iter()
-                        .filter(|button| button.command != "report_bug")
+                        .filter(|button| button.command != "rlva")
                         .cloned()
                         .collect(),
                 );
             }
             for buttons in [&mut self.top, &mut self.left, &mut self.right] {
-                buttons.retain(|button| button.command != "report_bug");
+                buttons.retain(|button| button.command != "rlva");
             }
             for drawer in self.drawers.values_mut() {
-                drawer.buttons.retain(|button| button.command != "report_bug");
+                drawer.buttons.retain(|button| button.command != "rlva");
             }
-        }
-        true
-    }
-    pub fn migrate_vr_button(&mut self) -> bool {
-        if self.vr_button_migrated {
-            return false;
-        }
-        self.vr_button_migrated = true;
-        #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-        if !self.left.iter().chain(&self.right).chain(&self.top).any(|b| b.command == "vr_view")
-            && let Some(buttons) = &mut self.buttons
-            && !buttons.is_empty()
-            && !buttons.iter().any(|b| b.command == "vr_view")
-        {
-            let at = buttons.iter().position(|b| b.command == "view").map_or(buttons.len(), |i| i + 1);
-            buttons.insert(
-                at,
-                ToolButton {
-                    command: "vr_view".into(),
-                    icon: "device-vision-pro-filled".into(),
-                    tooltip: String::new(),
-                },
-            );
-        }
-        true
-    }
-
-    /// One-time discovery of the Director (0.9.11): a bar the user arranged
-    /// gets its button right after the photo button, on whichever bar that
-    /// one stands, else at the end of the bottom bar. A bar that follows the
-    /// skin already has it (`Layout::default`); an emptied bottom bar, a
-    /// Director already placed or removed later are left alone.
-    pub fn migrate_director_button(&mut self) -> bool {
-        if self.director_button_migrated {
-            return false;
-        }
-        self.director_button_migrated = true;
-        let Some(bottom) = &mut self.buttons else {
-            return true;
-        };
-        if bottom.is_empty() || bottom.iter().chain(&self.left).chain(&self.right).any(|b| b.command == "director") {
-            return true;
-        }
-        let director = ToolButton {
-            command: "director".into(),
-            icon: "movie".into(),
-            tooltip: String::new(),
-        };
-        let bar = [bottom, &mut self.left, &mut self.right]
-            .into_iter()
-            .find_map(|bar| bar.iter().position(|b| b.command == "snapshot").map(|i| (bar, i + 1)));
-        match bar {
-            Some((bar, at)) => bar.insert(at, director),
-            None => self.buttons.get_or_insert_default().push(director),
         }
         true
     }
@@ -532,12 +454,11 @@ impl ToolbarSettings {
         }
     }
 
-    /// Build - Edit and Build - Create took the build window's icons
-    /// (2026-11-24): a button saved with the former ones, on any bar or in
-    /// a drawer, takes the new ones; an icon the user chose is in its
-    /// appearance and stays.
+    /// Build - Edit took the build window's icon (2026-11-24): a button
+    /// saved with the former one, on any bar or in a drawer, takes the new
+    /// one; an icon the user chose is in its appearance and stays.
     pub fn migrate_build_icons(&mut self) -> bool {
-        const FORMER: [(&str, &str); 2] = [("build_edit", "pencil-filled"), ("build_create", "circle-plus-filled")];
+        const FORMER: [(&str, &str); 1] = [("build_edit", "pencil-filled")];
         let mut changed = false;
         let drawers = self.drawers.values_mut().flat_map(|drawer| drawer.buttons.iter_mut());
         let bars = self
@@ -815,8 +736,6 @@ pub struct Shown {
     /// Camera, Move, Edit, Create and Land lit, in this order
     /// (BuildTool::lit; Aurora's commands).
     pub build_tools: [bool; 5],
-    /// Floater.IsOpen fs_poser.
-    pub poser: bool,
     /// Floater.IsOpen reporter.
     pub report_abuse: bool,
     /// Floater.IsOpen marketplace_listings.
@@ -831,12 +750,8 @@ impl Shown {
         Some(match command {
             "profile" => self.profile,
             "build" => self.build,
-            "build_focus" => self.build_tools[0],
-            "build_grab" => self.build_tools[1],
             "build_edit" => self.build_tools[2],
-            "build_create" => self.build_tools[3],
             "build_land" => self.build_tools[4],
-            "poser" => self.poser,
             "reporter" => self.report_abuse,
             "marketplacelistings" => self.marketplace_listings,
             "teleport_history" => self.teleport_history,
@@ -857,8 +772,6 @@ pub struct ToolbarUi {
     pub voice_options: bool,
     pub movelock_options: bool,
     pub movelock_active: bool,
-    pub movement_active: bool,
-    pub water_walk_active: bool,
     /// Our profile is shown on its Picks tab (Avatar.IsPicksTabOpen).
     pub picks_active: bool,
     /// The photo reel holds no photo (given by the app): its button is

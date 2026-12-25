@@ -1622,23 +1622,18 @@ fn queue_edge(ui: &mut egui::Ui, p: &Palette, full: egui::Rect, left: egui::Rect
 
 // ---------------------------------------------------------------- queue --
 
-/// A group of the queue: the objects live from Blender, a kit (the files of
-/// one folder), or the single files.
+/// A group of the queue: a kit (the files of one folder), or the single
+/// files.
 struct Group {
     label: String,
     extra: String,
-    live: bool,
     kit: bool,
     /// The local previews of their own: shown in this viewer, not uploaded.
     local: bool,
     rows: Vec<usize>,
-    /// The objects LiveMesh streams that no row holds yet (indices into
-    /// `Imports::live.streamed`): listed dimmed, with Add.
-    streamed: Vec<usize>,
 }
 
 fn groups(imports: &Imports) -> Vec<Group> {
-    let mut live = Vec::new();
     let mut kits: Vec<(String, Vec<usize>)> = Vec::new();
     let mut single = Vec::new();
     let mut local = Vec::new();
@@ -1646,8 +1641,6 @@ fn groups(imports: &Imports) -> Vec<Group> {
         let entry = &imports.entries[index];
         if entry.local {
             local.push(index);
-        } else if entry.from_live {
-            live.push(index);
         } else if let Some(folder) = entry.source_folders.first() {
             match kits.iter_mut().find(|(name, _)| name == folder) {
                 Some((_, rows)) => rows.push(index),
@@ -1658,39 +1651,13 @@ fn groups(imports: &Imports) -> Vec<Group> {
         }
     }
     let mut out = Vec::new();
-    let meshes_shown = Imports::type_index(Choice::Mesh).is_some_and(|i| imports.type_filters[i]);
-    let streamed: Vec<usize> = if meshes_shown {
-        imports
-            .live
-            .streamed
-            .iter()
-            .enumerate()
-            .filter(|(_, s)| imports.live_row(s.id).is_none())
-            .map(|(index, _)| index)
-            .collect()
-    } else {
-        Vec::new()
-    };
-    if !live.is_empty() || !streamed.is_empty() {
-        out.push(Group {
-            label: aurora_i18n::tr!("import-group-live").to_owned(),
-            extra: String::new(),
-            live: true,
-            kit: false,
-            local: false,
-            rows: live,
-            streamed,
-        });
-    }
     for (name, rows) in kits {
         out.push(Group {
             extra: aurora_i18n::tr!("import-group-kit-count", count = rows.len()),
             label: name,
-            live: false,
             kit: true,
             local: false,
             rows,
-            streamed: Vec::new(),
         });
     }
     if !single.is_empty() {
@@ -1703,11 +1670,9 @@ fn groups(imports: &Imports) -> Vec<Group> {
         out.push(Group {
             label: label.to_owned(),
             extra: String::new(),
-            live: false,
             kit: false,
             local: false,
             rows: single,
-            streamed: Vec::new(),
         });
     }
     // last: shown in the world in this viewer only, never paid for
@@ -1715,11 +1680,9 @@ fn groups(imports: &Imports) -> Vec<Group> {
         out.push(Group {
             label: aurora_i18n::tr!("import-group-local").to_owned(),
             extra: String::new(),
-            live: false,
             kit: false,
             local: true,
             rows: local,
-            streamed: Vec::new(),
         });
     }
     out
@@ -1778,125 +1741,8 @@ fn queue(ui: &mut egui::Ui, p: &Palette, imports: &mut Imports, prices: &Prices,
                     let shown = shown.contains(&imports.entries[index].id);
                     queue_row(ui, p, imports, index, prices, busy, rail, shown, actions);
                 }
-                for &index in &group.streamed {
-                    streamed_row(ui, p, imports, index, busy, rail, actions);
-                }
             }
         });
-}
-
-/// An object LiveMesh streams that is not in the queue (human design,
-/// 2026-12-04): dimmed, with Add, which asks Blender for its levels. It costs
-/// nothing until it is added and priced.
-fn streamed_row(ui: &mut egui::Ui, p: &Palette, imports: &Imports, index: usize, busy: bool, rail: bool, actions: &mut Vec<Action>) {
-    let Some(streamed) = imports.live.streamed.get(index) else { return };
-    let asking = imports.live.asking.is_some_and(|ask| ask.source == streamed.id) || imports.live.wanted.contains(&streamed.id);
-    if rail {
-        // on the rail the thumbnail is the Add button
-        let (rect, response) = ui.allocate_exact_size(
-            Vec2::new(ui.available_width(), 44.0),
-            if busy || asking {
-                egui::Sense::hover()
-            } else {
-                egui::Sense::click()
-            },
-        );
-        let response = response.on_hover_text(format!("{}\n{}", streamed.name, aurora_i18n::tr!("import-live-add-help")));
-        let radius = ui.visuals().widgets.inactive.corner_radius;
-        if response.hovered() {
-            ui.painter().rect_filled(rect, radius, p.raised.gamma_multiply(0.6));
-        }
-        let thumb = egui::Rect::from_center_size(rect.center(), Vec2::splat(32.0));
-        ui.painter().rect_stroke(
-            thumb,
-            radius,
-            crate::ui::widgets::border_stroke(p, egui::Stroke::new(1.0, p.teal.gamma_multiply(0.45))),
-            egui::StrokeKind::Inside,
-        );
-        if asking {
-            ui.put(thumb.shrink(8.0), egui::Spinner::new().size(14.0).color(p.teal));
-        } else {
-            paint_icon(ui, "plus", thumb.shrink(8.0), p.muted);
-        }
-        if response.clicked() {
-            actions.push(Action::AskLive(streamed.id));
-        }
-        return;
-    }
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 44.0), egui::Sense::hover());
-    let radius = ui.visuals().widgets.inactive.corner_radius;
-    if response.hovered() {
-        ui.painter().rect_filled(rect, radius, p.raised.gamma_multiply(0.6));
-    }
-    let thumb = egui::Rect::from_min_size(rect.left_center() + Vec2::new(8.0, -16.0), Vec2::splat(32.0));
-    ui.painter().rect_stroke(
-        thumb,
-        radius,
-        crate::ui::widgets::border_stroke(p, egui::Stroke::new(1.0, p.teal.gamma_multiply(0.45))),
-        egui::StrokeKind::Inside,
-    );
-    paint_icon(
-        ui,
-        "cube-3d-sphere",
-        egui::Rect::from_center_size(thumb.center(), Vec2::splat(17.0)),
-        p.muted,
-    );
-    // Add at the right end, or the spinner while Blender prepares it
-    let end = if asking {
-        let mark = egui::Rect::from_center_size(rect.right_center() - Vec2::new(16.0, 0.0), Vec2::splat(16.0));
-        ui.put(mark, egui::Spinner::new().size(12.0).color(p.teal));
-        mark.left()
-    } else {
-        let mut child = ui.new_child(
-            egui::UiBuilder::new()
-                .id_salt(("import_live_add", streamed.id))
-                .max_rect(rect.shrink2(Vec2::new(8.0, 9.0)))
-                .layout(egui::Layout::right_to_left(egui::Align::Center)),
-        );
-        let add = action_button_if(
-            &mut child,
-            p,
-            "plus",
-            aurora_i18n::tr!("import-live-add"),
-            ActionKind::Flat,
-            Vec2::new(0.0, 24.0),
-            !busy,
-        )
-        .on_hover_text(aurora_i18n::tr!("import-live-add-help"));
-        if add.clicked() {
-            actions.push(Action::AskLive(streamed.id));
-        }
-        add.rect.left()
-    };
-    let text_left = thumb.right() + 9.0;
-    let text_width = (end - 8.0 - text_left).max(10.0);
-    widgets::paint_elided(
-        ui,
-        &streamed.name,
-        egui::pos2(text_left, rect.center().y - 8.0),
-        text_width,
-        egui::FontId::proportional(13.0),
-        p.muted,
-    );
-    let kind = if streamed.rigged {
-        aurora_i18n::tr!("import-row-rigged")
-    } else {
-        aurora_i18n::tr!("import-row-static")
-    };
-    widgets::paint_elided(
-        ui,
-        &aurora_i18n::tr!(
-            "import-row-mesh",
-            kind = kind,
-            triangles = aurora_i18n::number(streamed.triangles as f64, 0)
-        ),
-        egui::pos2(text_left, rect.center().y + 9.0),
-        text_width,
-        egui::FontId::proportional(11.5),
-        p.muted_dim,
-    );
-    ui.ctx()
-        .data_mut(|data| data.insert_temp(egui::Id::unique(("import_live_row", streamed.id)), rect));
 }
 
 /// The rail's way in: Add files and Folder as two square buttons.
@@ -1944,9 +1790,7 @@ fn rail_heading(ui: &mut egui::Ui, p: &Palette, group: &Group) {
     let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 14.0), egui::Sense::hover());
     response.on_hover_text(&group.label);
     let mark = egui::Rect::from_center_size(rect.center(), Vec2::splat(12.0));
-    if group.live {
-        ui.painter().circle_filled(mark.center(), 3.5, p.teal);
-    } else if group.kit {
+    if group.kit {
         paint_icon(ui, "folder-filled", mark, p.amber);
     } else if group.local {
         paint_icon(ui, widgets::local_texture::ICON, mark, p.muted);
@@ -2259,15 +2103,12 @@ fn group_heading(ui: &mut egui::Ui, p: &Palette, group: &Group) {
     ui.add_space(6.0);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
-        let ink = if group.live { p.teal } else { p.muted };
-        if group.live {
-            widgets::status_dot(ui, p.teal);
-        } else if group.kit {
+        if group.kit {
             widgets::glyph(ui, "folder-filled", p.amber, 13.0);
         } else if group.local {
             widgets::glyph(ui, widgets::local_texture::ICON, p.muted, 13.0);
         }
-        ui.label(RichText::new(group.label.to_uppercase()).small().strong().color(ink));
+        ui.label(RichText::new(group.label.to_uppercase()).small().strong().color(p.muted));
         if !group.extra.is_empty() {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(RichText::new(&group.extra).size(12.0).color(p.muted));
@@ -2377,9 +2218,6 @@ fn queue_row(
                 );
             }
         }
-    }
-    if entry.from_live {
-        ui.painter().circle_filled(thumb.right_top() + Vec2::new(-4.0, 4.0), 3.5, p.teal);
     }
     // shown in the world in this viewer (Try it on): a violet dot
     if shown {
@@ -2502,7 +2340,7 @@ fn queue_row(
                 }
             });
         }
-        if crate::ui::menu::item(ui, p, "refresh", aurora_i18n::tr!("import-reload")) && !busy && !entry.from_live {
+        if crate::ui::menu::item(ui, p, "refresh", aurora_i18n::tr!("import-reload")) && !busy {
             actions.push(Action::Reload(id));
             ui.close();
         }
@@ -2715,15 +2553,6 @@ fn footer_bar(
 
                 if imports.folders.active() && !imports.folder_plan_ready(world) {
                     notes.push(aurora_i18n::tr!("import-folders-auto-create"));
-                }
-                // the LiveMesh snapshot: from here on, the rows no longer
-                // follow Blender (`imports::live`)
-                if imports
-                    .entries
-                    .iter()
-                    .any(|e| e.selected && e.live_source.is_some() && imports.choice.accepts(e))
-                {
-                    notes.push(aurora_i18n::tr!("import-confirm-live-snapshot"));
                 }
                 if !notes.is_empty() {
                     ui.label(RichText::new(notes.join(" ")).size(12.0).color(p.muted));

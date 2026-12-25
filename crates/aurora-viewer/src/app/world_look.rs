@@ -1,6 +1,6 @@
 //! The world's own filters (`snapshot::looks::WorldLook`): their window
 //! (`ui/world_look.rs`) driven, and their look on the 3D view outside the
-//! photo mode and the Director. Aurora's own.
+//! photo mode. Aurora's own.
 
 use super::*;
 use crate::snapshot::looks::{self, Placement};
@@ -14,7 +14,7 @@ impl App {
         let mut open = true;
         let before = self.settings.world_look.clone();
         let stars = self.settings.snapshot.look_favorites.len();
-        let photo_shown = self.panels.snapshot || self.panels.director;
+        let photo_shown = self.panels.snapshot;
         let mut actions = Vec::new();
         ui::world_look::show(
             ctx,
@@ -40,8 +40,8 @@ impl App {
 
     /// The world's filters on the whole 3D view of the `window` (pixels),
     /// with the look pointed at in their window tried
-    /// (`looks::world_stack`); None while the photo window or the Director
-    /// shows the photos' looks, or with no filter. `focus`: the depth of
+    /// (`looks::world_stack`); None while the photo window shows
+    /// the photos' looks, or with no filter. `focus`: the depth of
     /// field's, for the depth looks (None: the scene at the middle).
     pub(super) fn world_look(&mut self, window: (u32, u32), focus: Option<f32>) -> Option<aurora_render::looks::PhotoLook> {
         let ui = &self.snapshots.world_ui.looks;
@@ -50,7 +50,7 @@ impl App {
         } else {
             None
         };
-        let photo_shown = self.panels.snapshot || self.panels.director;
+        let photo_shown = self.panels.snapshot;
         let replace = ui.replace_target(self.settings.world_look.looks.len());
         let stack = looks::world_stack(&self.settings.world_look, pointed, replace, photo_shown);
         if stack.is_empty() {

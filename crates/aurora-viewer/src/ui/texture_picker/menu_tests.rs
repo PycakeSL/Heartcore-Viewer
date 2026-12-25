@@ -134,7 +134,6 @@ impl Bench {
             &crate::ui::icons::Icons::default(),
             &mut self.world,
             &mut self.main,
-            None,
             &mut self.prefs,
             &mut false,
             false,

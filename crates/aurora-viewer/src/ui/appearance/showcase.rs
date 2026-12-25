@@ -72,8 +72,6 @@ pub(super) enum Filter {
 #[derive(Default)]
 pub(super) struct State {
     pub(super) filter: Filter,
-    /// "N outfits have no picture yet" closed for this session.
-    banner_hidden: bool,
     cache: Option<Cache>,
     /// The item count of each outfit drawn, until the outfits change.
     counts: (u64, HashMap<Uuid, usize>),
@@ -88,9 +86,6 @@ struct Cache {
     outfits: Vec<Uuid>,
     favorites: usize,
     no_picture: usize,
-    /// The outfits of the collection shown (`outfits`) without a picture:
-    /// the banner's count when a folder is chosen.
-    no_picture_here: usize,
 }
 
 impl State {
@@ -124,9 +119,7 @@ impl State {
                     Filter::Folder(folder) => within(id, folder),
                 })
                 .collect();
-            let no_picture_here = outfits.iter().filter(|id| !pictured.contains(id)).count();
             self.cache = Some(Cache {
-                no_picture_here,
                 stamp,
                 shown: shown.to_vec(),
                 filter: self.filter,
@@ -225,17 +218,16 @@ pub(super) fn show(
     });
     let radius = ui.visuals().window_corner_radius;
     let face = p.field.gamma_multiply(0.65);
-    let (no_picture, favorites, outfits, no_picture_here) = {
+    let (no_picture, favorites, outfits) = {
         st.stamps.update(&world.inventory);
         let stamp = st.stamps.outfits();
         let mut state = std::mem::take(&mut st.showcase_state);
         let mut pictured = |id| !st.outfit_picture(&world.inventory, id).is_nil();
         let cache = state.outfits(&mut pictured, world, shown, stamp);
-        let out = (cache.no_picture, cache.favorites, cache.outfits.clone(), cache.no_picture_here);
+        let out = (cache.no_picture, cache.favorites, cache.outfits.clone());
         st.showcase_state = state;
         out
     };
-    let filter = st.showcase_state.filter;
     if let Some(rail) = rail {
         ui.painter().rect_filled(rail, radius, face);
         let mut r = ui.new_child(egui::UiBuilder::new().max_rect(rail.shrink(6.0)).id_salt("showcase_rail"));
@@ -250,32 +242,6 @@ pub(super) fn show(
         collection_menu(&mut g, p, world, st, entries, shown.len(), favorites, no_picture);
         g.add_space(6.0);
     }
-    // The batch portraits' window at any time (#5025): the banner below
-    // goes once no outfit lacks a picture or its cross is clicked, and the
-    // window takes pictures again too. Over our own outfits of the
-    // collection shown; a folder of My Outfits is named in the window.
-    let folder = match filter {
-        Filter::Folder(id) => Some(id),
-        _ => None,
-    };
-    g.horizontal(|ui| {
-        if widgets::action_button(
-            ui,
-            p,
-            "camera-filled",
-            aurora_i18n::tr!("ui-appearance-batch-title"),
-            widgets::ActionKind::Flat,
-            Vec2::new(ui.available_width(), 28.0),
-        )
-        .clicked()
-        {
-            let own = outfits.iter().copied().filter(|id| own_outfit(world, *id)).collect();
-            actions.push(Action::OutfitBatch(own, folder));
-        }
-    });
-    g.add_space(6.0);
-    let scope = banner_scope(filter, shown, &outfits, no_picture, no_picture_here);
-    banner(&mut g, p, world, st, scope, actions);
     crate::ui::scroll_area::ScrollArea::vertical()
         .id_salt("appearance_showcase")
         .auto_shrink([false, false])
@@ -438,60 +404,6 @@ fn collection_menu(
     });
 }
 
-/// What the banner counts and hands the batch portraits: with a folder of
-/// My Outfits chosen, its outfits (subfolders included) and the folder;
-/// otherwise every outfit shown.
-struct BannerScope<'a> {
-    outfits: &'a [Uuid],
-    no_picture: usize,
-    folder: Option<Uuid>,
-}
-
-fn banner_scope<'a>(filter: Filter, shown: &'a [Uuid], filtered: &'a [Uuid], no_picture: usize, no_picture_here: usize) -> BannerScope<'a> {
-    match filter {
-        Filter::Folder(folder) => BannerScope {
-            outfits: filtered,
-            no_picture: no_picture_here,
-            folder: Some(folder),
-        },
-        _ => BannerScope {
-            outfits: shown,
-            no_picture,
-            folder: None,
-        },
-    }
-}
-
-/// "N outfits have no picture yet", with Take the portraits (the batch
-/// portraits' window, over our own outfits of the scope); closed for the
-/// session by its cross.
-fn banner(ui: &mut egui::Ui, p: &Palette, world: &World, st: &mut AppearanceUi, scope: BannerScope, actions: &mut Vec<Action>) {
-    let state = &mut st.showcase_state;
-    let no_picture = scope.no_picture;
-    if no_picture == 0 || state.banner_hidden || state.filter == Filter::NoPicture {
-        return;
-    }
-    widgets::surface(ui, p, |ui| {
-        ui.set_width(ui.available_width());
-        ui.horizontal(|ui| {
-            super::icon(ui, "camera-filled", 16.0, p.violet_light);
-            let text = aurora_i18n::tr!("ui-appearance-showcase-missing", count = no_picture);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if super::icon_button(ui, p, "x", aurora_i18n::tr!("ui-appearance-showcase-dismiss")).clicked() {
-                    state.banner_hidden = true;
-                }
-                let take = aurora_i18n::tr!("ui-appearance-batch-open");
-                if widgets::flat_button(ui, p, take).clicked() {
-                    let own = scope.outfits.iter().copied().filter(|id| own_outfit(world, *id)).collect();
-                    actions.push(Action::OutfitBatch(own, scope.folder));
-                }
-                ui.add(egui::Label::new(egui::RichText::new(text).size(12.0).color(p.muted)).truncate());
-            });
-        });
-    });
-    ui.add_space(6.0);
-}
-
 /// The text under a card: its name and its item count.
 fn name_font(ui: &egui::Ui) -> egui::FontId {
     egui::FontId::new(13.5, fonts::semibold(ui.ctx()))
@@ -641,21 +553,6 @@ fn card_ui(
             actions.push(Action::Category(id, Update::Favorite(!favorite)));
         }
     }
-    if portrait && !hot {
-        let label = aurora_i18n::tr!("ui-appearance-portrait-auto");
-        let width = (widgets::action_button_fit(ui, "user-scan", label)).min(picture.width() - 16.0);
-        let at = Rect::from_center_size(
-            egui::pos2(picture.center().x, picture.center().y + picture.height() * 0.16),
-            Vec2::new(width, 30.0),
-        );
-        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(at).id_salt(("showcase_portrait", id)));
-        let enabled = st.pending.is_none();
-        if widgets::action_button_if(&mut child, p, "user-scan", label, widgets::ActionKind::Primary, at.size(), enabled).clicked()
-            && enabled
-        {
-            actions.push(Action::OutfitPortrait(id));
-        }
-    }
     if hot {
         hover_actions(ui, p, world, st, id, picture, actions);
     }
@@ -711,9 +608,8 @@ fn hover_actions(ui: &mut egui::Ui, p: &Palette, world: &World, st: &mut Appeara
     );
     child.spacing_mut().item_spacing.x = 6.0;
     let side = Vec2::splat(30.0);
-    // a new photo: the auto portrait (the quick snapshot of the view stays
-    // in the menu)
-    let new_photo = aurora_i18n::tr!("ui-appearance-portrait-new-photo");
+    // a new picture: a snapshot of the view, as the menu's
+    let new_photo = aurora_i18n::tr!("ui-inventory-thumbnail-take-snapshot");
     if child
         .add_enabled_ui(rules.folder, |ui| {
             widgets::glass_action_icon(ui, p, "camera-filled", new_photo, side, p.ink)
@@ -723,7 +619,7 @@ fn hover_actions(ui: &mut egui::Ui, p: &Palette, world: &World, st: &mut Appeara
         .clicked()
         && rules.folder
     {
-        actions.push(Action::OutfitPortrait(id));
+        actions.push(Action::OutfitSnapshot(id));
     }
     let add = aurora_i18n::tr!("ui-appearance-gallery-add-to-your-outfit");
     if child
@@ -775,20 +671,11 @@ fn preview_panel(
     let (picture, _) = ui.allocate_exact_size(Vec2::splat(side), Sense::hover());
     let radius = ui.visuals().window_corner_radius;
     ui.painter().rect_filled(picture, radius, p.panel);
-    // the outfit's paid HD picture once it has loaded (`outfit_hd`), else
-    // its picture; the cards keep the thumbnail
-    let hd = model::outfit_hd_picture(inv, id);
-    if ui.is_rect_visible(picture)
-        && let Some(hd) = hd
-    {
-        st.wanted_outfit_portrait = Some(hd);
-        st.wanted_images.insert(hd);
-    }
     let image = st.outfit_picture(inv, id);
     if !image.is_nil() {
         st.wanted_images.insert(image);
     }
-    if let Some(t) = hd.and_then(|hd| images.get(&hd)).or_else(|| images.get(&image)) {
+    if let Some(t) = images.get(&image) {
         let (image_rect, uv) = super::preview_rects(picture.shrink(2.0), t.size_vec2(), st.fill_previews);
         ui.painter().image(t.id(), image_rect, uv, widgets::PICTURE_TINT);
     } else {
@@ -837,8 +724,8 @@ fn preview_panel(
         ("photo-filled", aurora_i18n::tr!("common-image-2"), Action::OutfitImage(id)),
         (
             "camera-filled",
-            aurora_i18n::tr!("ui-appearance-portrait-photo-mode"),
-            Action::OutfitPhotoMode(id),
+            aurora_i18n::tr!("ui-inventory-thumbnail-take-snapshot"),
+            Action::OutfitSnapshot(id),
         ),
     ] {
         if child
@@ -850,12 +737,6 @@ fn preview_panel(
         {
             actions.push(action);
         }
-    }
-    let portrait = aurora_i18n::tr!("ui-appearance-portrait-auto");
-    let size = Vec2::new(child.available_width(), 36.0);
-    let enabled = own && st.pending.is_none();
-    if widgets::action_button_if(&mut child, p, "user-scan", portrait, widgets::ActionKind::Primary, size, enabled).clicked() && enabled {
-        actions.push(Action::OutfitPortrait(id));
     }
     ui.add_space(10.0);
     let parent = folder.info.parent;
@@ -1126,43 +1007,6 @@ mod tests {
         assert_eq!(st.showcase_state.filter, Filter::All);
     }
 
-    /// With a folder chosen, the banner counts and hands the batch only
-    /// that folder's outfits, its subfolders' included; otherwise every
-    /// outfit shown.
-    #[test]
-    fn the_banner_follows_the_folder_chosen() {
-        let (mut world, mut st) = grouped();
-        let (beach, beach_day, beach_night) = (Uuid::from_u128(741), Uuid::from_u128(746), Uuid::from_u128(747));
-        world.inventory.folders.get_mut(&beach_day).expect("Beach Day").info.thumbnail = Uuid::from_u128(9_000);
-        world.inventory.generation += 1;
-        let scope_of = |world: &World, st: &mut AppearanceUi, filter: Filter| {
-            st.showcase_state.filter = filter;
-            let shown = st.shown_outfits(&world.inventory);
-            st.stamps.update(&world.inventory);
-            let stamp = st.stamps.outfits();
-            let mut state = std::mem::take(&mut st.showcase_state);
-            let mut pictured = |id| !st.outfit_picture(&world.inventory, id).is_nil();
-            let cache = state.outfits(&mut pictured, world, &shown, stamp);
-            let scope = banner_scope(filter, &shown, &cache.outfits, cache.no_picture, cache.no_picture_here);
-            let out = (scope.outfits.to_vec(), scope.no_picture, scope.folder);
-            st.showcase_state = state;
-            out
-        };
-        let (outfits, missing, folder) = scope_of(&world, &mut st, Filter::Folder(beach));
-        assert_eq!(folder, Some(beach));
-        assert_eq!(outfits.len(), 2);
-        assert!(outfits.contains(&beach_night), "Night's outfit is in Beach");
-        assert_eq!(missing, 1, "Beach Day has a picture");
-        let (outfits, missing, folder) = scope_of(&world, &mut st, Filter::All);
-        assert_eq!((outfits.len(), missing, folder), (8, 7, None));
-        let (outfits, _, folder) = scope_of(&world, &mut st, Filter::Favorites);
-        assert_eq!(
-            (outfits.len(), folder),
-            (8, None),
-            "a collection that is not a folder keeps every outfit"
-        );
-    }
-
     /// Every text drawn, with where its galley starts.
     fn texts(shapes: &[egui::epaint::ClippedShape]) -> Vec<(String, egui::Pos2)> {
         fn collect(shape: &egui::Shape, out: &mut Vec<(String, egui::Pos2)>) {
@@ -1204,88 +1048,6 @@ mod tests {
             actions.extend(frame(ctx, world, st, vec![button]).0);
         }
         actions
-    }
-
-    /// The Outfit portraits button stays over the cards once every outfit
-    /// has a picture and the banner is closed (#5025), and opens the batch
-    /// over every outfit shown.
-    #[test]
-    fn batch_portraits_can_be_reopened_when_all_outfits_have_pictures() {
-        let (mut world, mut st) = grouped();
-        let (outfits, _, _) = collection(&world, &mut st, Filter::All);
-
-        for (index, id) in outfits.iter().enumerate() {
-            world.inventory.folders.get_mut(id).expect("outfit").info.thumbnail = Uuid::from_u128(9000 + index as u128);
-        }
-        world.inventory.generation += 1;
-
-        assert_eq!(collection(&world, &mut st, Filter::All).2, 0);
-        st.showcase_state.banner_hidden = true;
-
-        let ctx = egui::Context::default();
-        for _ in 0..4 {
-            draw(&ctx, &mut world, &mut st, None);
-        }
-
-        let (_, shown) = frame(&ctx, &mut world, &mut st, Vec::new());
-        let label = aurora_i18n::tr!("ui-appearance-batch-title");
-        let at = shown
-            .iter()
-            .find(|(text, _)| text == label)
-            .map(|(_, pos)| *pos + Vec2::new(4.0, 4.0))
-            .expect("permanent outfit portraits button");
-
-        let actions = click(&ctx, &mut world, &mut st, at);
-        assert!(actions.iter().any(|action| matches!(
-            action,
-            Action::OutfitBatch(ids, None)
-                if ids.len() == outfits.len()
-                    && outfits.iter().all(|id| ids.contains(id))
-        )));
-    }
-
-    /// The button hands the batch the outfits of the collection shown:
-    /// all, the favorites, those without a picture, or a folder of My
-    /// Outfits with its id.
-    #[test]
-    fn batch_portraits_respect_the_selected_collection() {
-        let (mut world, mut st) = grouped();
-        let ctx = egui::Context::default();
-        let folder = Uuid::from_u128(741);
-
-        let club_red = Uuid::from_u128(744);
-        world.inventory.folders.get_mut(&club_red).expect("Club Red").info.favorite = true;
-        world.inventory.folders.get_mut(&club_red).expect("Club Red").info.thumbnail = Uuid::from_u128(9000);
-        world.inventory.generation += 1;
-
-        for filter in [Filter::All, Filter::Favorites, Filter::Folder(folder), Filter::NoPicture] {
-            let (expected, _, _) = collection(&world, &mut st, filter);
-            let expected_folder = match filter {
-                Filter::Folder(id) => Some(id),
-                _ => None,
-            };
-
-            for _ in 0..4 {
-                draw(&ctx, &mut world, &mut st, None);
-            }
-
-            let (_, shown) = frame(&ctx, &mut world, &mut st, Vec::new());
-            let label = aurora_i18n::tr!("ui-appearance-batch-title");
-            let at = shown
-                .iter()
-                .find(|(text, _)| text == label)
-                .map(|(_, pos)| *pos + Vec2::new(4.0, 4.0))
-                .expect("permanent outfit portraits button");
-
-            let actions = click(&ctx, &mut world, &mut st, at);
-            assert!(actions.iter().any(|action| matches!(
-                action,
-                Action::OutfitBatch(ids, target)
-                    if *target == expected_folder
-                        && ids.len() == expected.len()
-                        && expected.iter().all(|id| ids.contains(id))
-            )));
-        }
     }
 
     /// The first time it shows, the showcase widens the window to its rail,

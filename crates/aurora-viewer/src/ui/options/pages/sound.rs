@@ -252,41 +252,6 @@ fn volumes(cx: &mut Cx) {
                 " s",
             );
         });
-        // Legacy Viewer › Sound & Media: ShowStreamMetadata,
-        // StreamMetadataAnnounceToChat / StreamMetadataAnnounceChannel
-        use crate::settings::StreamTitleShow;
-        cx.choice(
-            tr!("ui-options-stream-title"),
-            tr!("ui-options-stream-title-help"),
-            &field!(audio.stream_title),
-            &[
-                (StreamTitleShow::Off, tr!("ui-options-stream-title-off"), false),
-                (StreamTitleShow::Toast, tr!("ui-options-stream-title-toast"), false),
-                (StreamTitleShow::Chat, tr!("ui-options-stream-title-chat"), false),
-            ],
-        );
-        cx.toggle(
-            tr!("ui-options-stream-title-announce"),
-            tr!("ui-options-stream-title-announce-help"),
-            &field!(audio.stream_title_announce),
-        );
-        let off = !cx.s.audio.stream_title_announce;
-        cx.subs(off, |cx| {
-            cx.row(
-                tr!("ui-options-stream-title-channel"),
-                "",
-                &field!(audio.stream_title_channel),
-                |ui, s| {
-                    ui.add(
-                        egui::DragValue::new(&mut s.audio.stream_title_channel)
-                            .custom_parser(aurora_i18n::parse_number)
-                            .range(1..=16_777_216)
-                            .speed(1.0),
-                    )
-                    .changed()
-                },
-            );
-        });
         cx.toggle(
             tr!("ui-options-collision-sounds"),
             tr!("ui-options-collisions-between-objects-and-avatars-as-in-firestorm-enabled"),

@@ -101,8 +101,8 @@ impl World {
         }
     }
 
-    /// Avatars present that are neither us, our copies (the mirror, the Fit
-    /// lab's mannequins) nor friends leave the world.
+    /// Avatars present that are neither us, our copies (the AO and
+    /// import previews) nor friends leave the world.
     fn take_out_non_friends(&mut self) {
         let me = self.agent_id;
         let strangers: Vec<_> = self

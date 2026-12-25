@@ -9,7 +9,6 @@ struct Fake {
     /// (service, account) entries held.
     secrets: Vec<(String, String)>,
     secret_fail: Option<String>,
-    blender: Vec<AddonRemoval>,
     calls: Vec<String>,
 }
 
@@ -50,11 +49,6 @@ impl System for Fake {
         self.secrets.retain(|(s, a)| !(s == service && a == account));
         Ok(self.secrets.len() < before)
     }
-
-    fn remove_blender_addon(&mut self) -> Vec<AddonRemoval> {
-        self.calls.push("blender".into());
-        std::mem::take(&mut self.blender)
-    }
 }
 
 fn login(grid: &str, user: &str) -> Login {
@@ -92,9 +86,7 @@ fn the_plan_lists_only_what_is_ours_and_each_login_once() {
             Part::Secret(Secret::SecondFactor(login(AGNI, "Jane Resident"))),
             Part::Secret(Secret::Password(login(ADITI, "Jane Resident"))),
             Part::Secret(Secret::SecondFactor(login(ADITI, "Jane Resident"))),
-            Part::Secret(Secret::CrashReports),
             Part::Secret(Secret::Proxy),
-            Part::BlenderAddon,
         ]
     );
     assert!(fake.calls.is_empty(), "planning removes nothing");
@@ -105,7 +97,7 @@ fn another_programs_link_handler_is_never_planned() {
     // `links` lists only the classes that open this executable: none here
     let plan = plan(&Fake::default(), &[]);
     assert!(!plan.parts.iter().any(|p| matches!(p, Part::Links(_) | Part::NotificationId(_))));
-    let (steps, _) = run(&plan, &mut Fake::default());
+    let steps = run(&plan, &mut Fake::default());
     assert!(steps.iter().all(|(part, _)| !matches!(part, Part::Links(_))));
 }
 
@@ -115,12 +107,11 @@ fn the_store_entries_are_the_ones_the_viewer_writes() {
     let [password, mfa] = crate::credentials::store_entries(AGNI, "Jane Resident");
     assert_eq!(Secret::Password(jane.clone()).entry(), password);
     assert_eq!(Secret::SecondFactor(jane).entry(), mfa);
-    assert_eq!(password.0, "Aurora Viewer");
-    assert_eq!(mfa.0, "Aurora Viewer MFA");
+    assert_eq!(password.0, "Heartcore Viewer");
+    assert_eq!(mfa.0, "Heartcore Viewer MFA");
     assert_eq!(password.1, format!("{AGNI}|jane resident"));
-    assert_eq!(Secret::CacheKey.entry(), ("Aurora Viewer cache", "disk cache key v1".to_owned()));
-    assert_eq!(Secret::CrashReports.entry(), ("Aurora Viewer GitHub", "crash-reports".to_owned()));
-    assert_eq!(Secret::Proxy.entry(), ("Aurora Viewer Proxy", "SOCKS5".to_owned()));
+    assert_eq!(Secret::CacheKey.entry(), ("Heartcore Viewer cache", "disk cache key v1".to_owned()));
+    assert_eq!(Secret::Proxy.entry(), ("Heartcore Viewer Proxy", "SOCKS5".to_owned()));
 }
 
 #[test]
@@ -133,16 +124,10 @@ fn the_run_removes_every_part_and_reports_absent_and_failed_ones() {
         notification: Some("AppUserModelId".into()),
         secrets: vec![(password.0.to_owned(), password.1.clone())],
         secret_fail: Some("store locked".into()),
-        blender: vec![AddonRemoval {
-            executable: "blender".into(),
-            removed: vec!["profile/aurora_live_mesh".into()],
-            backups: None,
-            error: None,
-        }],
         ..Default::default()
     };
     let plan = plan(&fake, std::slice::from_ref(&jane));
-    let (steps, blender) = run(&plan, &mut fake);
+    let steps = run(&plan, &mut fake);
     let done: Vec<&Done> = steps.iter().map(|(_, d)| d).collect();
     assert_eq!(
         done,
@@ -152,35 +137,13 @@ fn the_run_removes_every_part_and_reports_absent_and_failed_ones() {
             &Done::Removed,
             &Done::Failed("store locked".into()),
             &Done::Removed,
-            // never saved: the cache key, the crash reports' and the
-            // proxy's credentials
+            // never saved: the cache key and the proxy's credentials
             &Done::Absent,
             &Done::Absent,
-            &Done::Absent,
-            &Done::Removed,
         ]
     );
-    assert_eq!(blender.len(), 1);
     assert!(fake.secrets.is_empty() && fake.notification.is_none());
     assert_eq!(fake.calls.first().map(String::as_str), Some("links"));
-    assert_eq!(fake.calls.last().map(String::as_str), Some("blender"));
-}
-
-#[test]
-fn the_addon_step_follows_the_blenders() {
-    let removal = |removed: bool, error: Option<&str>| AddonRemoval {
-        executable: "blender".into(),
-        removed: if removed { vec!["a".into()] } else { Vec::new() },
-        backups: None,
-        error: error.map(str::to_owned),
-    };
-    assert_eq!(addon_done(&[]), Done::Absent);
-    assert_eq!(addon_done(&[removal(true, None)]), Done::Removed);
-    assert_eq!(addon_done(&[removal(false, None)]), Done::Absent);
-    assert_eq!(
-        addon_done(&[removal(true, None), removal(false, Some("timed out"))]),
-        Done::Failed("blender: timed out".into())
-    );
 }
 
 #[test]
@@ -192,7 +155,7 @@ fn the_remaining_places_exist_and_nest_once() {
         // macOS: the logs and the media plugins live in the settings folder
         (Kind::Logs, root.join("support/logs")),
         (Kind::MediaPlugins, root.join("support/media-plugins")),
-        (Kind::ChosenCache, PathBuf::from("D:/cache/AuroraViewerCache")),
+        (Kind::ChosenCache, PathBuf::from("D:/cache/HeartcoreViewerCache")),
         (Kind::Transcripts, PathBuf::from("gone")),
         (Kind::Viewer, PathBuf::new()),
     ];
@@ -210,7 +173,7 @@ fn the_remaining_places_exist_and_nest_once() {
             },
             Remaining {
                 kinds: vec![Kind::ChosenCache],
-                path: PathBuf::from("D:/cache/AuroraViewerCache"),
+                path: PathBuf::from("D:/cache/HeartcoreViewerCache"),
             },
         ]
     );
@@ -243,8 +206,8 @@ fn a_file_opens_the_folder_that_holds_it() {
 #[test]
 fn the_viewer_is_its_bundle_on_macos() {
     assert_eq!(
-        viewer_location(Path::new("/Applications/Aurora Viewer.app/Contents/MacOS/aurora-viewer")),
-        PathBuf::from("/Applications/Aurora Viewer.app")
+        viewer_location(Path::new("/Applications/Heartcore Viewer.app/Contents/MacOS/aurora-viewer")),
+        PathBuf::from("/Applications/Heartcore Viewer.app")
     );
     assert_eq!(
         viewer_location(Path::new("viewers/aurora-viewer.exe")),
@@ -264,8 +227,8 @@ fn paths_are_shown_without_the_user_name() {
     let sep = std::path::MAIN_SEPARATOR;
     // the longest base wins
     assert_eq!(
-        shown(&local.join("Aurora").join("AuroraViewer"), &bases),
-        format!("%LOCALAPPDATA%{sep}{}", Path::new("Aurora").join("AuroraViewer").display())
+        shown(&local.join("Heartcore").join("HeartcoreViewer"), &bases),
+        format!("%LOCALAPPDATA%{sep}{}", Path::new("Heartcore").join("HeartcoreViewer").display())
     );
     assert_eq!(shown(&home.join("Desktop"), &bases), format!("%USERPROFILE%{sep}Desktop"));
     assert_eq!(shown(&home, &bases), "%USERPROFILE%");
@@ -283,10 +246,9 @@ fn the_printed_report_names_every_part_and_place() {
     let jane = login(AGNI, "Jane Resident");
     let mut fake = Fake::default();
     let plan = plan(&fake, std::slice::from_ref(&jane));
-    let (steps, blender) = run(&plan, &mut fake);
+    let steps = run(&plan, &mut fake);
     let report = Report {
         steps,
-        blender,
         remaining: vec![Remaining {
             kinds: vec![Kind::Settings, Kind::Logs],
             path: PathBuf::from("support"),
@@ -554,8 +516,7 @@ fn a_dlss_folder_other_than_the_default_is_never_listed() {
 
 #[test]
 fn every_folder_the_viewer_writes_in_its_data_folder_is_listed() {
-    // #5832: the ffmpeg pack, the LiveMesh secrets and the viewers' status
-    // files were left behind unlisted. Every folder the sources join to the
+    // #5832: the viewers' status files were left behind unlisted. Every folder the sources join to the
     // local data folder, or put beside the logs or the media plugins, has a
     // row here naming the helper its writer uses, and the list holds that
     // exact path: a folder added in the sources fails until it is listed.
@@ -576,19 +537,17 @@ fn every_folder_the_viewer_writes_in_its_data_folder_is_listed() {
     for file in files.iter().filter(|f| **f != this_file) {
         written.extend(data_folders_written(&std::fs::read_to_string(file).expect("source")));
     }
-    let writers: [(&str, Kind, Option<PathBuf>); 5] = [
+    let writers: [(&str, Kind, Option<PathBuf>); 3] = [
         ("logs", Kind::Logs, Some(crate::logging::logs_dir())),
         ("instances", Kind::Instances, Some(crate::instances::folder())),
         ("media-plugins", Kind::MediaPlugins, Some(crate::settings::media_plugins_dir())),
-        ("ffmpeg", Kind::FfmpegPack, Some(crate::director_ffmpeg::pack_root())),
-        ("blender-live", Kind::BlenderLive, crate::blender_live::token_folder()),
     ];
     let named: std::collections::BTreeSet<String> = writers.iter().map(|(name, ..)| (*name).to_owned()).collect();
     assert_eq!(
         written, named,
         "a folder the viewer writes needs its row here and its place in folder_candidates"
     );
-    let listed = folder_candidates(&[], &[], &[]);
+    let listed = folder_candidates(&[], &[]);
     for (name, kind, path) in writers {
         let path = path.expect("the user's data folder");
         assert_eq!(path.file_name().and_then(|n| n.to_str()), Some(name));

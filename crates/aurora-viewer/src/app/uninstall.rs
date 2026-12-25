@@ -1,8 +1,7 @@
 //! The app's side of the removal from this computer (`uninstall.rs`,
 //! `ui/uninstall.rs`): the plan when Preferences asks for it, the removal
-//! on a thread of its own (it may start each Blender found, for minutes),
-//! then the result window. `AURORA_DEMO_UNINSTALL` shows each step, as a dry
-//! run.
+//! on a thread of its own, then the result window. `AURORA_DEMO_UNINSTALL`
+//! shows each step, as a dry run.
 
 use super::App;
 use crate::ui::uninstall::{Action, UninstallUi};
@@ -98,11 +97,10 @@ impl App {
                 plan.parts.len(),
                 if system.dry_run() { " (dry run)" } else { "" }
             );
-            let (steps, blender) = uninstall::run(&plan, system.as_mut());
-            let remaining = uninstall::remaining(uninstall::folder_candidates(&chosen_cache, &transcripts, &blender), Path::exists);
+            let steps = uninstall::run(&plan, system.as_mut());
+            let remaining = uninstall::remaining(uninstall::folder_candidates(&chosen_cache, &transcripts), Path::exists);
             let _ = tx.send(Report {
                 steps,
-                blender,
                 remaining,
                 dry_run: system.dry_run(),
             });

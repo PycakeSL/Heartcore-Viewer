@@ -267,7 +267,6 @@ impl ToolbarUi {
             super::surface_drop::prepare(ctx);
             super::drop_preview::prepare(ctx, settings);
             super::blocks::prepare(ctx);
-            crate::ui::bars::location_popup::prepare(ctx, self.open);
         });
         let editing = self.open;
         // The Interfaces block closes as the editor opens, its "Customize

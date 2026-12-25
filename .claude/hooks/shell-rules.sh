@@ -107,8 +107,8 @@ refuse() {
     exit 3
 }
 
-# The search rules only hold where ripgrep is installed (aurora-tools,
-# "Repair / update"); without it the old commands are all there is.
+# The search rules only hold where ripgrep is installed; without it the old
+# commands are all there is.
 have_rg=
 rg_installed() {
     if [[ -z $have_rg ]]; then

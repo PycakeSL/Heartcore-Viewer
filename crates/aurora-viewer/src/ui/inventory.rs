@@ -357,15 +357,12 @@ pub enum InvAction {
         item: Uuid,
         input: thumbnail::Input,
     },
-    /// An action of the dual-panel layout's right pane (`DUAL_PANE`), or an
-    /// inventory change of a folder window (its id): the app answers in that
-    /// pane (messages, documents, created items).
+    /// An inventory change of a folder window (its id): the app answers in
+    /// that window (messages, documents, created items).
     Panel {
         editor: Uuid,
         action: Box<InvAction>,
     },
-    /// The window's dual-panel button: two panes side by side, or one.
-    DualPanel,
 }
 
 #[derive(Default)]
@@ -814,7 +811,7 @@ fn tag_window_edits(w: &InventoryWindow, actions: &mut [InvAction], range: std::
     }
     for action in &mut actions[range] {
         if matches!(action, InvAction::Edit(_)) {
-            let edit = std::mem::replace(action, InvAction::DualPanel);
+            let edit = std::mem::replace(action, InvAction::DefaultPermissions);
             *action = InvAction::Panel {
                 editor: w.id,
                 action: Box::new(edit),
@@ -854,30 +851,6 @@ const ADDITIONAL_WINDOW: Uuid = Uuid::from_u128(0x6b1f_2c4e_9a37_4d58_8e21_0f3c_
 
 /// Its button's icon: a second inventory briefcase.
 const ADDITIONAL_ICON: &str = "briefcase-2-filled";
-
-/// The id of the dual-panel layout's right pane (the left one is the main
-/// window, whose id is nil): the app sends that pane's answers back to it.
-pub const DUAL_PANE: Uuid = Uuid::from_u128(0x4455_414c_494e_5645_4e54_4f52_5901);
-
-/// The dual-panel button's icon, in the toolbar and in the window.
-pub const DUAL_ICON: &str = "columns-2-filled";
-
-/// The size the window takes when it turns to two panes: twice its width
-/// (each pane keeps the width of the single one), at least `DUAL_SIZE`;
-/// back to one pane, half of it. A size the user sets afterwards stays.
-/// A minimized window's is the size it expands to, not its title bar's.
-pub fn resize_for_dual(ctx: &egui::Context, dual: bool) {
-    let size = super::widgets::floater_expanded_size(ctx, "inventory").unwrap_or(DEFAULT_SIZE);
-    let size = if dual {
-        Vec2::new((size.x * 2.0).max(DUAL_SIZE.x), size.y.max(DUAL_SIZE.y))
-    } else {
-        Vec2::new((size.x * 0.5).max(DEFAULT_SIZE.x), size.y)
-    };
-    super::widgets::size_floater(ctx, "inventory", size);
-}
-
-const DUAL_SIZE: Vec2 = Vec2::new(900.0, 600.0);
-const DUAL_COMPACT_WIDTH: f32 = 520.0;
 
 /// A window made from a tab: an explorer at the medium width.
 const TORN_SIZE: Vec2 = Vec2::new(820.0, 560.0);
@@ -954,7 +927,7 @@ pub(crate) struct WorldDrag {
 pub(crate) fn world_drag(ctx: &egui::Context) -> Option<WorldDrag> {
     let item = egui::DragAndDrop::payload::<InvDrag>(ctx)
         .map(|cargo| cargo.0)
-        .or_else(|| egui::DragAndDrop::payload::<super::places::drag::PlaceDrag>(ctx).and_then(|cargo| cargo.target.item()))?;
+        .or_else(|| egui::DragAndDrop::payload::<super::places::drag::PlaceDrag>(ctx).map(|cargo| cargo.item))?;
     // (around a bar that takes the item as a button, the drop is the bar's:
     // `toolbar::items`)
     if !drag::over_world(ctx) || super::toolbar::items::claims(ctx) {
@@ -1252,12 +1225,6 @@ pub struct InventoryUi {
     /// The folder the explorer lists (Aurora's medium and wide widths),
     /// nil for the root.
     browse: Uuid,
-    /// The dual-panel layout's share of the width for the left pane.
-    dual_split: Option<f32>,
-    /// The main window shows the dual-panel layout this frame (its button
-    /// is lit); `dual_clicked` when that button was pressed.
-    dual_layout: bool,
-    dual_clicked: bool,
     /// The explorer's rows of `browse`: its folders never open in place.
     flat: rows::PlainTree,
     side: aurora::Sidebar,
@@ -1272,10 +1239,6 @@ pub struct InventoryUi {
     spawn_at: Option<egui::Pos2>,
     /// Its last tab went to another window: the window closes.
     tabs_emptied: bool,
-    /// In the split view (the dual-panel layout), the folder the other
-    /// pane's explorer shows: each pane is an explorer at any width, and
-    /// the menus offer Copy / Move to it.
-    other_pane: Option<Uuid>,
     /// The breadcrumb while a path is typed in it (`aurora::breadcrumb`).
     path_edit: Option<aurora::PathEdit>,
     counts: aurora::Counts,
@@ -1404,24 +1367,10 @@ impl InventoryUi {
         self.ui_id.is_nil()
     }
 
-    /// The dual-panel layout's right pane, with its id from the start: the
-    /// app tells the panes apart by it, shown or not.
-    pub fn dual_pane() -> Self {
-        Self {
-            ui_id: DUAL_PANE,
-            ..Self::default()
-        }
-    }
-
     /// A request from another window must not replace an inventory confirmation
     /// or race an inventory mutation already in flight.
     pub(crate) fn external_edit_ready(&self) -> bool {
         self.pending.is_none() && self.pending_delete.is_none() && self.detach_delete.is_none() && self.dialog.is_none()
-    }
-
-    /// A dialog of this pane that stays on screen with the window closed.
-    fn has_dialog(&self) -> bool {
-        self.dialog.is_some() || self.move_to.is_some() || self.thumbnail.item.is_some() || self.bulk_permissions.active()
     }
 
     pub(crate) fn additional_open(&self) -> bool {
@@ -1497,8 +1446,8 @@ impl InventoryUi {
     /// -split]`): the explorer in the demo folder, come from the root (Back
     /// and Up lit), with the path being typed or the menu of its empty space
     /// open (`-undo`: with its Undo and Redo entries,
-    /// `world::inventory::undo`), three tabs behind (`-tabs`), or the split
-    /// view with an item's menu (`-split`; the right pane in the subfolder).
+    /// `world::inventory::undo`), or three tabs
+    /// behind (`-tabs`).
     pub fn demo_explorer(&mut self, mode: &str) {
         // applied once the demo folder has arrived (`demo_explorer_now`)
         self.demo_explorer = Some(mode.to_owned());
@@ -1525,22 +1474,6 @@ impl InventoryUi {
                 let prefs = InventoryPreferences::default();
                 for folder in [Uuid::from_u128(8001), inv.root, Uuid::from_u128(8200)] {
                     aurora::tabs::open(self, &prefs, folder, false);
-                }
-            }
-            "aurora-explorer-split" => {
-                // the left pane's menu on an item: Copy / Move to the other
-                // pane
-                let item = Uuid::from_u128(8100);
-                self.selection = [item].into();
-                self.selected = Some(item);
-                self.row_menu = Some((item, egui::pos2(300.0, 300.0)));
-                self.background_menu = false;
-            }
-            "aurora-explorer-split-right" => {
-                let sub = Uuid::from_u128(8001);
-                if inv.folders.contains_key(&sub) {
-                    self.history.observe(aurora::Place { tab: 0, folder: sub });
-                    self.browse = sub;
                 }
             }
             "aurora-explorer-menu" | "aurora-explorer-undo" => {
@@ -3182,9 +3115,8 @@ fn status(
 }
 
 /// The main window's "Additional inventory window" button, beside "+" as
-/// the Legacy Viewer's `new_inv_btn`, lit while that window is open, then
-/// the dual-panel button, lit in that layout; the other windows have
-/// neither.
+/// the Legacy Viewer's `new_inv_btn`, lit while that window is open; the
+/// other windows have none.
 fn additional_button(ui: &mut egui::Ui, p: &Palette, st: &mut InventoryUi) {
     if !st.is_main() {
         return;
@@ -3201,17 +3133,6 @@ fn additional_button(ui: &mut egui::Ui, p: &Palette, st: &mut InventoryUi) {
     additional_button_drawn(ui, button.response.rect);
     if button.inner {
         st.toggle_additional_window(ui.ctx());
-    }
-    let dual = ui.scope(|ui| super::widgets::icon_toggle(ui, p, DUAL_ICON, aurora_i18n::tr!("inventory-dual-panel"), st.dual_layout));
-    dual_button_drawn(ui, dual.response.rect);
-    st.dual_clicked |= dual.inner;
-}
-
-/// Where the dual-panel button was drawn, for the tests to click.
-fn dual_button_drawn(ui: &egui::Ui, rect: egui::Rect) {
-    if cfg!(test) {
-        ui.ctx()
-            .data_mut(|data| data.insert_temp(egui::Id::unique("inventory_dual_button"), rect));
     }
 }
 
@@ -3647,7 +3568,7 @@ fn set_tab(st: &mut InventoryUi, prefs: &InventoryPreferences, tab: usize) {
 /// Viewer's All Items filter does not persist.
 ///
 /// A window writes only when its own Recent filters change, so two windows
-/// (dual pane, extra inventory windows) never overwrite each other every
+/// (extra inventory windows) never overwrite each other every
 /// frame: the last one edited wins, like the last panel closed in the Legacy
 /// Viewer. A tab never shown has nothing to write.
 fn remember_recent_filters(st: &mut InventoryUi, prefs: &mut InventoryPreferences) {
@@ -4158,26 +4079,12 @@ fn title_width_action<'a>(
     }
 }
 
-// Let each pane lay out its own content without increasing the split window's
-// minimum width. Its controls and scroll area belong to the allocated pane.
-fn fixed_dual_pane(ui: &mut egui::Ui, size: Vec2, body: impl FnOnce(&mut egui::Ui)) {
-    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-    let mut pane = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(rect)
-            .layout(egui::Layout::top_down(egui::Align::Min)),
-    );
-    pane.set_clip_rect(pane.clip_rect().intersect(rect));
-    body(&mut pane);
-}
-
 pub fn show(
     ctx: &egui::Context,
     p: &Palette,
     icons: &Icons,
     world: &mut World,
     st: &mut InventoryUi,
-    dual: Option<&mut InventoryUi>,
     prefs: &mut InventoryPreferences,
     open: &mut bool,
     appearance_busy: bool,
@@ -4190,20 +4097,6 @@ pub fn show(
     // the parts of the window's frame, named while profiling (`inv_*`)
     let timed = std::time::Instant::now();
     let mut actions = Vec::new();
-    let mut dual_actions = Vec::new();
-    st.dual_layout = dual.is_some();
-    if std::mem::take(&mut st.dual_clicked) {
-        actions.push(InvAction::DualPanel);
-    }
-    // The right pane costs nothing while the window is closed, unless one
-    // of its own dialogs is still open.
-    let mut dual = match dual {
-        Some(pane) if !*open && !pane.has_dialog() => {
-            pane.pending_delete = None;
-            None
-        }
-        pane => pane,
-    };
     // the texture picker's menu since the last pass: its clipboard and
     // actions, and its dialogs drawn below with the other windows'
     picker_menu::receive(ctx, &world.inventory, st, prefs, &mut actions);
@@ -4215,7 +4108,6 @@ pub fn show(
     // What is worn, the attachment points and the names are read for the
     // windows and dialogs that show them, not every frame while closed.
     let shown = *open
-        || dual.is_some()
         || st.dialog.is_some()
         || st.detach_delete.is_some()
         || st.move_to.is_some()
@@ -4256,16 +4148,10 @@ pub fn show(
         }
     }
     property_names(st, world, &mut facts);
-    if let Some(dual) = dual.as_deref() {
-        property_names(dual, world, &mut facts);
-    }
     // the give confirmation names its resident and shows their picture,
     // asked of the app (issue #1197)
     let mut wanted = Vec::new();
-    for state in std::iter::once(&*st)
-        .chain(st.windows.iter().map(|w| &*w.state))
-        .chain(dual.as_deref())
-    {
+    for state in std::iter::once(&*st).chain(st.windows.iter().map(|w| &*w.state)) {
         if let Some(EditDialog::Share(_, residents)) = &state.dialog {
             for resident in residents {
                 world.social.want_name(*resident);
@@ -4285,35 +4171,26 @@ pub fn show(
     st.wanted_pics.extend(wanted);
     // Aurora's details of the selection name its creator and owner.
     if !classic && *open {
-        for state in std::iter::once(&*st).chain(dual.as_deref()) {
-            let original = state
-                .selected
-                .and_then(|id| rules::original(&world.inventory, id))
-                .and_then(|id| world.inventory.items.get(&id))
-                .cloned();
-            if let Some(it) = original {
-                for resident in [it.owner, it.creator].into_iter().filter(|id| !id.is_nil()) {
-                    world.social.want_name(resident);
-                    facts
-                        .names
-                        .insert(resident, world.social.name_in(crate::world::names::NameScope::Roster, &resident));
-                }
-                hide_residents(world, &it, &mut facts.hidden_names);
+        let original = st
+            .selected
+            .and_then(|id| rules::original(&world.inventory, id))
+            .and_then(|id| world.inventory.items.get(&id))
+            .cloned();
+        if let Some(it) = original {
+            for resident in [it.owner, it.creator].into_iter().filter(|id| !id.is_nil()) {
+                world.social.want_name(resident);
+                facts
+                    .names
+                    .insert(resident, world.social.name_in(crate::world::names::NameScope::Roster, &resident));
             }
+            hide_residents(world, &it, &mut facts.hidden_names);
         }
     }
     // Advanced rules on Creator need the names too, whatever quick search is set to.
     let smart_creator = |f: &view::Filters| f.smart.as_ref().is_some_and(|q| q.uses(smart::Field::Creator));
     let quick_creator = matches!(prefs.search_field, view::SearchField::Creator | view::SearchField::All)
-        && (!st.search.trim().is_empty()
-            || st.windows.iter().any(|w| !w.state.search.trim().is_empty())
-            || dual.as_deref().is_some_and(|state| !state.search.trim().is_empty()));
-    if shown
-        && (quick_creator
-            || smart_creator(&st.filters)
-            || st.windows.iter().any(|w| smart_creator(&w.state.filters))
-            || dual.as_deref().is_some_and(|state| smart_creator(&state.filters)))
-    {
+        && (!st.search.trim().is_empty() || st.windows.iter().any(|w| !w.state.search.trim().is_empty()));
+    if shown && (quick_creator || smart_creator(&st.filters) || st.windows.iter().any(|w| smart_creator(&w.state.filters))) {
         if st.creator_generation != Some(world.inventory.generation) {
             st.creators = world
                 .inventory
@@ -4376,54 +4253,13 @@ pub fn show(
             st.sort_context = Some((view::SortContext::new(facts.creator_names.clone(), worn.clone()), worn));
         }
         let context = st.sort_context.as_ref().map(|(context, _)| context.clone()).unwrap_or_default();
-        for state in std::iter::once(&mut *st).chain(dual.as_deref_mut()) {
-            state.view.set_context(context.clone());
-            for window in &mut state.windows {
-                window.state.view.set_context(context.clone());
-            }
+        for window in &mut st.windows {
+            window.state.view.set_context(context.clone());
         }
+        st.view.set_context(context);
     }
     let timed = crate::frame_profile::step("inv_facts", timed);
     let inv = &mut world.inventory;
-    // the split view: each pane knows the other's folder (`other_pane`)
-    // (None while it lists Recent, Worn, Favorites or results: no folder
-    // to copy into there)
-    let shows_folder = |pane: &InventoryUi| pane.tab == 0 && !pane.result_view();
-    st.other_pane = dual
-        .as_deref()
-        .filter(|dual| !classic && shows_folder(dual))
-        .map(|dual| dual.browse);
-    if let Some(dual) = dual.as_deref_mut() {
-        dual.other_pane = (!classic && shows_folder(st)).then_some(st.browse);
-        if !classic {
-            clipboard::split_tab(ctx, st, dual);
-        }
-        if !*open {
-            dual.pending_delete = None;
-        }
-        debug_assert_eq!(dual.ui_id, DUAL_PANE, "the right pane comes from InventoryUi::dual_pane");
-        dual.visible.clear();
-        // Only the primary pane takes the automatic first-open focus. If both
-        // search fields request it in the same frame, egui leaves keyboard
-        // input in the right pane and makes the left appear unresponsive.
-        dual.focus_search = *open && dual.focus_search;
-        dual.clipboard.clone_from(&st.clipboard);
-        dual.cut = st.cut;
-        dual.clipboard_edited = false;
-        dual.pending = st.pending;
-        dual.progress.clone_from(&st.progress);
-        dual.copy_jobs.clone_from(&st.copy_jobs);
-        dual.notice.clone_from(&st.notice);
-        dual.contents_notice.clone_from(&st.contents_notice);
-        dual.thumbnail_notice.clone_from(&st.thumbnail_notice);
-        dual.merchant = st.merchant;
-        dual.marketplace_commands.clone_from(&st.marketplace_commands);
-        dual.plays.clone_from(&st.plays);
-        clipboard::prepare(dual);
-        context_catalog::process_deferred(inv, dual, prefs, &facts, &mut dual_actions);
-        bulk_permissions::show(ctx, p, inv, dual, world.agent_id, &mut dual_actions);
-        fetch_whole_inventory(inv, dual);
-    }
     context_catalog::process_deferred(inv, st, prefs, &facts, &mut actions);
     delete::finish_detach(inv, st, prefs, &facts, &mut actions);
     bulk_permissions::show(ctx, p, inv, st, world.agent_id, &mut actions);
@@ -4465,13 +4301,8 @@ pub fn show(
     }
     let timed = crate::frame_profile::step("inv_prepare", timed);
     let screen = ctx.content_rect();
-    let default_size = if dual.is_some() { DUAL_SIZE } else { DEFAULT_SIZE };
-    let default_position = if dual.is_some() {
-        egui::pos2(screen.center().x - default_size.x * 0.5, 56.0)
-    } else {
-        egui::pos2(screen.right() - DEFAULT_SIZE.x - 20.0, 56.0)
-    };
-    let mut floater = super::widgets::Floater::new("inventory", aurora_i18n::tr!("common-inventory"), default_position, default_size)
+    let default_position = egui::pos2(screen.right() - DEFAULT_SIZE.x - 20.0, 56.0);
+    let mut floater = super::widgets::Floater::new("inventory", aurora_i18n::tr!("common-inventory"), default_position, DEFAULT_SIZE)
         .compact_header()
         .help(aurora_i18n::tr!("ui-inventory-right-click-item-actions-ctrl-shift-multi-select"));
     let (mut widen, mut narrow) = (false, false);
@@ -4485,80 +4316,23 @@ pub fn show(
             let (dot, text) = aurora::sync_state(p, inv, st);
             floater = floater.title_state(dot, text);
         }
-        let button_layout = if dual.is_some() {
-            if widgets::floater_size(ctx, "inventory").is_some_and(|size| size.x <= DUAL_COMPACT_WIDTH) {
-                aurora::Layout::Compact
-            } else {
-                aurora::Layout::Medium
-            }
-        } else {
-            layout
-        };
-        floater = title_width_action(floater, button_layout, &mut widen, &mut narrow);
+        floater = title_width_action(floater, layout, &mut widen, &mut narrow);
     }
-    // Ctrl+W closes the focused pane's tab while it has others, the window
+    // Ctrl+W closes the shown tab while there are others, the window
     // with its last (Explorer's; `close_key` gives the key to the frontmost
     // window before the lists read their keys)
-    if !classic && !super::close_key::closes_every_window(ctx) {
-        let right = dual
-            .as_deref()
-            .is_some_and(|dual| ctx.memory(|m| m.has_focus(clipboard::focus_id(dual))));
-        let pane = match dual.as_deref_mut() {
-            Some(dual) if right => dual,
-            _ => &mut *st,
-        };
-        if pane.tabs.len() > 1 && super::close_key::take(ctx, egui::Id::unique("inventory")) {
-            aurora::tabs::close_shown(pane, prefs);
-        }
+    if !classic
+        && !super::close_key::closes_every_window(ctx)
+        && st.tabs.len() > 1
+        && super::close_key::take(ctx, egui::Id::unique("inventory"))
+    {
+        aurora::tabs::close_shown(st, prefs);
     }
     floater.show(ctx, p, open, |ui| {
         // in the window's own pass, which holds its input when it is
         // outside the viewer (`selection_input`)
         st.select_copied(selection_input(ui.ctx()));
-        if let Some(dual) = dual.as_deref_mut() {
-            let available = ui.available_size();
-            let separator_width = 8.0;
-            let usable_width = (available.x - separator_width).max(1.0);
-            let minimum_ratio = (220.0 / usable_width).min(0.45);
-            let ratio = st.dual_split.unwrap_or(0.5).clamp(minimum_ratio, 1.0 - minimum_ratio);
-            let left_width = usable_width * ratio;
-            let mut next_ratio = ratio;
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 0.0;
-                fixed_dual_pane(ui, Vec2::new(left_width, available.y), |ui| {
-                    ui.push_id(("inventory_pane", st.ui_id), |ui| {
-                        if classic {
-                            st.aurora = None;
-                            inventory_contents(ui, p, icons, inv, st, prefs, &facts, &mut actions);
-                        } else {
-                            aurora::contents(ui, p, icons, inv, st, prefs, &facts, images, &mut actions);
-                        }
-                    });
-                });
-                let (handle, response) = ui.allocate_exact_size(Vec2::new(separator_width, available.y), egui::Sense::drag());
-                let response = response.on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
-                if response.dragged() {
-                    next_ratio =
-                        (ratio + ui.input(|input| input.pointer.delta().x) / usable_width).clamp(minimum_ratio, 1.0 - minimum_ratio);
-                }
-                if ui.is_rect_visible(handle) {
-                    ui.painter()
-                        .vline(handle.center().x, handle.y_range(), super::widgets::divider_stroke(p));
-                }
-                let right_width = (usable_width - left_width).max(1.0);
-                fixed_dual_pane(ui, Vec2::new(right_width, available.y), |ui| {
-                    ui.push_id(("inventory_pane", dual.ui_id), |ui| {
-                        if classic {
-                            dual.aurora = None;
-                            inventory_contents(ui, p, icons, inv, dual, prefs, &facts, &mut dual_actions);
-                        } else {
-                            aurora::contents(ui, p, icons, inv, dual, prefs, &facts, images, &mut dual_actions);
-                        }
-                    });
-                });
-            });
-            st.dual_split = Some(next_ratio);
-        } else if classic {
+        if classic {
             st.aurora = None;
             inventory_contents(ui, p, icons, inv, st, prefs, &facts, &mut actions);
         } else {
@@ -4566,11 +4340,7 @@ pub fn show(
         }
     });
     crate::frame_profile::step("inv_window", timed);
-    if dual.is_some() && (widen || narrow) {
-        let height = widgets::floater_size(ctx, "inventory").map_or(DUAL_SIZE.y, |size| size.y);
-        let width = if narrow { DUAL_COMPACT_WIDTH } else { DUAL_SIZE.x };
-        widgets::size_floater(ctx, "inventory", Vec2::new(width, height));
-    } else if widen {
+    if widen {
         aurora::widen(ctx, "inventory");
     } else if narrow {
         aurora::narrow(ctx, "inventory");
@@ -4611,64 +4381,6 @@ pub fn show(
         && !residents.is_empty()
     {
         st.dialog = Some(EditDialog::Share(std::mem::take(&mut st.share_items), residents));
-    }
-    if let Some(dual) = dual.as_deref_mut() {
-        dual.hover
-            .show(p, &world.inventory, prefs, images, hover_images, &mut dual.wanted_hover_images);
-        dual.was_open = *open && !super::widgets::floater_minimized(ctx, "inventory");
-        controls::dialogs(ctx, p, dual, prefs);
-        folder_colors::show(ctx, p, &world.inventory, dual, prefs);
-        finish_hidden_rename(&world.inventory, dual, &mut dual_actions);
-        dialogs::show(ctx, p, icons, &world.inventory, dual, prefs, &facts, images, &mut dual_actions);
-        move_to::show(ctx, p, icons, &mut world.inventory, dual, prefs, &facts, &mut dual_actions);
-        dialogs::preview(
-            ctx,
-            p,
-            icons,
-            &world.inventory,
-            &world.inventory,
-            dual,
-            images,
-            prefs,
-            script_settings,
-            facts.god_level,
-            &mut dual_actions,
-        );
-        dual.thumbnail.show(
-            ctx,
-            p,
-            icons,
-            world,
-            prefs,
-            dual.ui_id,
-            images,
-            &mut dual.wanted_images,
-            st.pending.is_some(),
-            &mut dual_actions,
-        );
-        if let Some(residents) = dual.share_picker.show(ctx, p, world)
-            && !residents.is_empty()
-        {
-            dual.dialog = Some(EditDialog::Share(std::mem::take(&mut dual.share_items), residents));
-        }
-        st.wanted_images.extend(dual.wanted_images.drain());
-        st.wanted_hover_images.extend(dual.wanted_hover_images.drain());
-        st.preferences_dirty |= dual.preferences_dirty;
-        dual.preferences_dirty = false;
-        if dual.clipboard_edited {
-            st.clipboard.clone_from(&dual.clipboard);
-            st.cut = dual.cut;
-        }
-        st.consume_clipboard |= dual.consume_clipboard;
-        dual.consume_clipboard = false;
-        st.windows.append(&mut dual.windows);
-        dual.menu_editor.finish_inventory_frame(ctx, &mut prefs.context_menus);
-        remember_recent_filters(dual, prefs);
-        context_notecards::show(ctx, p, &mut world.inventory, dual, prefs, &mut dual_actions);
-        actions.extend(dual_actions.into_iter().map(|action| InvAction::Panel {
-            editor: dual.ui_id,
-            action: Box::new(action),
-        }));
     }
     let mut windows = std::mem::take(&mut st.windows);
     bring_forward_shown(ctx, &mut windows);
@@ -4891,7 +4603,6 @@ pub fn show(
     // tab left closes.
     if !classic {
         let mut panes: Vec<&mut InventoryUi> = std::iter::once(&mut *st)
-            .chain(dual)
             .chain(windows.iter_mut().filter(|w| w.open).map(|w| &mut *w.state))
             .collect();
         aurora::tabs::settle(ctx, &mut panes, prefs, &mut spawned);
@@ -8038,12 +7749,12 @@ mod tests {
         let mut st = InventoryUi::default();
         st.open_folder_window(Uuid::from_u128(20));
         let window = &st.windows[0];
-        let mut actions = vec![edit(), edit(), InvAction::DualPanel];
+        let mut actions = vec![edit(), edit(), InvAction::DefaultPermissions];
         tag_window_edits(window, &mut actions, 1..3);
         assert!(matches!(actions[0], InvAction::Edit(_)), "another window's change");
         assert!(matches!(&actions[1], InvAction::Panel { editor, action }
             if *editor == window.id && matches!(**action, InvAction::Edit(_))));
-        assert!(matches!(actions[2], InvAction::DualPanel), "only changes are tagged");
+        assert!(matches!(actions[2], InvAction::DefaultPermissions), "only changes are tagged");
         // the list windows answer for themselves, every other window lets the
         // main window answer (`InventoryWindow::lists_inventory`)
         let folder = st.windows.remove(0);
@@ -8123,7 +7834,6 @@ mod tests {
                 &icons,
                 &mut world,
                 &mut st,
-                None,
                 &mut prefs,
                 &mut false,
                 false,
@@ -8165,7 +7875,6 @@ mod tests {
                         &icons,
                         &mut world,
                         st,
-                        None,
                         &mut prefs,
                         &mut open,
                         false,
@@ -8234,7 +7943,6 @@ mod tests {
                         &icons,
                         &mut world,
                         st,
-                        None,
                         &mut prefs,
                         &mut open,
                         false,
@@ -8288,164 +7996,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn dual_inventory_tabs_respond_in_their_own_pane() {
-        use crate::ui::widgets::elide_tests::{Frames, painted};
-
-        let mut frames = Frames::new();
-        let theme = crate::theme::Theme::default();
-        theme.apply(&frames.ctx, 1.0);
-        let p = theme.palette();
-        let icons = Icons::default();
-        let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
-        world.inventory = tests::view_inventory(false);
-        let mut primary = InventoryUi::default();
-        let mut dual = InventoryUi::dual_pane();
-        let mut prefs = InventoryPreferences::default();
-        let mut open = true;
-        let images = std::collections::HashMap::new();
-        let scripts = Default::default();
-        let mut frame = |events| {
-            let texts = frames.run(events, |ui| {
-                let _ = show(
-                    ui.ctx(),
-                    &p,
-                    &icons,
-                    &mut world,
-                    &mut primary,
-                    Some(&mut dual),
-                    &mut prefs,
-                    &mut open,
-                    false,
-                    &images,
-                    &Default::default(),
-                    &Default::default(),
-                    &scripts,
-                    true,
-                );
-            });
-            (texts, primary.tab, dual.tab)
-        };
-        for _ in 0..3 {
-            frame(Vec::new());
-        }
-
-        let recent = aurora_i18n::tr!("common-recent").to_string();
-        let labels: Vec<_> = frame(Vec::new()).0.into_iter().filter(|text| text.source == recent).collect();
-        assert_eq!(labels.len(), 2, "each pane draws its own Recent tab");
-        let left = labels
-            .iter()
-            .min_by(|a, b| a.rect.center().x.total_cmp(&b.rect.center().x))
-            .unwrap()
-            .rect
-            .center();
-        let right = labels
-            .iter()
-            .max_by(|a, b| a.rect.center().x.total_cmp(&b.rect.center().x))
-            .unwrap()
-            .rect
-            .center();
-
-        let click = |frame: &mut dyn FnMut(Vec<egui::Event>) -> (Vec<crate::ui::widgets::elide_tests::Text>, usize, usize), pos| {
-            for pressed in [true, false] {
-                frame(vec![
-                    egui::Event::PointerMoved(pos),
-                    egui::Event::PointerButton {
-                        pos,
-                        button: egui::PointerButton::Primary,
-                        pressed,
-                        modifiers: Default::default(),
-                    },
-                ]);
-            }
-        };
-        click(&mut frame, left);
-        let (_, primary_tab, dual_tab) = frame(Vec::new());
-        assert_eq!(primary_tab, 2, "the left pane responds to its tab click");
-        assert_eq!(dual_tab, 0, "clicking the left pane leaves the right tab unchanged");
-        click(&mut frame, right);
-        let (texts, primary_tab, dual_tab) = frame(Vec::new());
-        assert_eq!(dual_tab, 2, "the right pane responds to its tab click");
-        assert_eq!(primary_tab, 2, "clicking the right pane leaves the left tab unchanged");
-        let _ = painted(&texts, &recent);
-    }
-
-    /// The dual-panel button of the main window, in both styles, asks the
-    /// app for the layout (`InvAction::DualPanel`) and is lit while the
-    /// layout shows; the right pane has no such button.
-    #[test]
-    fn the_main_window_button_switches_the_dual_panel_layout() {
-        use crate::ui::widgets::elide_tests::Frames;
-        let button_id = egui::Id::unique("inventory_dual_button");
-        for classic in [false, true] {
-            let mut frames = Frames::new();
-            let ctx = frames.ctx.clone();
-            let theme = crate::theme::Theme::default();
-            theme.apply(&ctx, 1.0);
-            let p = theme.palette();
-            let icons = Icons::load(&ctx, None);
-            let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
-            crate::world::appearance::seed_demo(&mut world.inventory, crate::demo::DEMO_AGENT);
-            let mut st = InventoryUi::default();
-            let mut dual = InventoryUi::dual_pane();
-            let mut prefs = InventoryPreferences::default();
-            let images = Default::default();
-            let scripts = Default::default();
-            let mut frame = |st: &mut InventoryUi, mut dual: Option<&mut InventoryUi>, events: Vec<egui::Event>| {
-                let mut actions = Vec::new();
-                frames.run(events, |ui| {
-                    actions = show(
-                        ui.ctx(),
-                        &p,
-                        &icons,
-                        &mut world,
-                        st,
-                        dual.as_deref_mut(),
-                        &mut prefs,
-                        &mut true,
-                        false,
-                        &images,
-                        &Default::default(),
-                        &Default::default(),
-                        &scripts,
-                        classic,
-                    );
-                });
-                actions
-            };
-            for _ in 0..3 {
-                frame(&mut st, None, Vec::new());
-            }
-            assert!(!st.dual_layout, "classic={classic}");
-            let pos = ctx
-                .data(|d| d.get_temp::<egui::Rect>(button_id))
-                .expect("the main window draws the button")
-                .center();
-            let mut asked = false;
-            for pressed in [true, false] {
-                let events = vec![
-                    egui::Event::PointerMoved(pos),
-                    egui::Event::PointerButton {
-                        pos,
-                        button: egui::PointerButton::Primary,
-                        pressed,
-                        modifiers: Default::default(),
-                    },
-                ];
-                asked |= frame(&mut st, None, events).iter().any(|a| matches!(a, InvAction::DualPanel));
-            }
-            asked |= frame(&mut st, None, Vec::new()).iter().any(|a| matches!(a, InvAction::DualPanel));
-            assert!(asked, "classic={classic}: the click asks for the layout");
-            let actions = frame(&mut st, Some(&mut dual), Vec::new());
-            assert!(st.dual_layout, "classic={classic}: lit in the layout");
-            assert!(
-                !actions.iter().any(|a| matches!(a, InvAction::DualPanel)),
-                "classic={classic}: asked once"
-            );
-            assert!(!dual.is_main(), "classic={classic}: the right pane has no button");
-        }
-    }
-
     /// #4735: "Show in a new window" and "Open in a new window" open their
     /// own windows, one per folder each, as the Legacy Viewer's
     /// fs_partial_inventory and LLPanelMainInventory::newFolderWindow; only
@@ -8476,7 +8026,6 @@ mod tests {
                         &icons,
                         &mut world,
                         st,
-                        None,
                         &mut prefs,
                         &mut true,
                         false,
@@ -8554,7 +8103,6 @@ mod tests {
                         &icons,
                         &mut world,
                         st,
-                        None,
                         &mut prefs,
                         &mut open,
                         false,
@@ -11289,65 +10837,8 @@ mod tests {
 }
 
 #[cfg(test)]
-mod dual_size_tests {
+mod emptied_window_tests {
     use super::*;
-    use crate::ui::widgets;
-
-    #[test]
-    fn a_wide_pane_row_cannot_grow_the_split_layout() {
-        let mut frames = widgets::elide_tests::Frames::new();
-        frames.run(Vec::new(), |ui| {
-            let row = ui.horizontal(|ui| {
-                fixed_dual_pane(ui, Vec2::new(240.0, 100.0), |pane| {
-                    pane.set_min_width(800.0);
-                });
-                fixed_dual_pane(ui, Vec2::new(240.0, 100.0), |pane| {
-                    pane.set_min_width(800.0);
-                });
-            });
-            assert!(row.response.rect.width() < 500.0, "{:?}", row.response.rect);
-        });
-    }
-
-    /// The dual-panel button on a minimized Inventory expands it at twice
-    /// the width it had expanded, and back to one pane at that width and
-    /// height again, not from its title bar's size.
-    #[test]
-    fn a_minimized_inventory_turns_dual_from_its_expanded_size() {
-        let mut frames = widgets::elide_tests::Frames::new();
-        let p = crate::theme::Theme::default().palette();
-        let ctx = frames.ctx.clone();
-        let mut open = true;
-        let draw = |frames: &mut widgets::elide_tests::Frames, open: &mut bool| {
-            frames.run(Vec::new(), |ui| {
-                widgets::Floater::new("inventory", "Inventory", egui::pos2(10.0, 10.0), Vec2::new(400.0, 500.0))
-                    .silent()
-                    .show(ui.ctx(), &p, open, |ui| {
-                        ui.label("body");
-                    });
-            });
-        };
-        draw(&mut frames, &mut open);
-        draw(&mut frames, &mut open);
-        let single = widgets::floater_size(&ctx, "inventory").expect("drawn");
-        for dual in [true, false] {
-            widgets::minimize_floater(&ctx, "inventory");
-            draw(&mut frames, &mut open);
-            assert!(widgets::floater_minimized(&ctx, "inventory"));
-            widgets::open_floater(&ctx, "inventory", &mut open);
-            resize_for_dual(&ctx, dual);
-            draw(&mut frames, &mut open);
-            draw(&mut frames, &mut open);
-            assert!(!widgets::floater_minimized(&ctx, "inventory"));
-            let size = widgets::floater_size(&ctx, "inventory").expect("drawn");
-            let want = if dual {
-                Vec2::new((single.x * 2.0).max(DUAL_SIZE.x), single.y.max(DUAL_SIZE.y))
-            } else {
-                Vec2::new((single.x * 2.0).max(DUAL_SIZE.x) * 0.5, single.y.max(DUAL_SIZE.y))
-            };
-            assert!((size - want).length() < 1.0, "dual {dual}: {size:?}, want {want:?}");
-        }
-    }
 
     /// A window closed as its last tab is dragged to another one is closed by
     /// the user: the additional one opens inside the next time.

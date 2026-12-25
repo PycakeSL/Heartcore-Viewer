@@ -299,7 +299,7 @@ struct AvatarWeather {
 
 impl AvatarWeather {
     fn write(&mut self, mats: &[[[f32; 4]; 4]], a: usize, b: usize) {
-        use crate::types::{AVATAR_SNOW, AVATAR_SNOW_MARK, AVATAR_WATER, PALETTE_STRIDE};
+        use crate::types::{AVATAR_SNOW, AVATAR_WATER, AVATAR_WET_MARK, PALETTE_STRIDE};
         let stride = PALETTE_STRIDE as usize;
         let end = b.div_ceil(stride);
         if self.marks.len() < end {
@@ -309,7 +309,7 @@ impl AvatarWeather {
             for (mark, offset) in marks.iter_mut().zip([AVATAR_SNOW, AVATAR_WATER]) {
                 let i = slot * stride + offset as usize;
                 if (a..b).contains(&i) {
-                    *mark = mats[i][3][3] == AVATAR_SNOW_MARK;
+                    *mark = mats[i][3][3] == AVATAR_WET_MARK;
                 }
             }
         }
@@ -363,9 +363,6 @@ pub struct Renderer {
     /// Right after the host: the device kept at the exit is decided once
     /// the render thread has left (`ExitDevice`).
     exit_device: ExitDevice,
-    vr: Arc<crate::vr_control::Control>,
-    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-    _xr_graphics: Option<crate::xr_device::Graphics>,
     pub device: wgpu::Device,
     pub info: GpuInfo,
     pub geometry: GeometryArena,
@@ -469,8 +466,6 @@ pub struct Renderer {
     /// thread with the next frame.
     drawn_forgotten: Vec<u64>,
     drawn_answers: Vec<crate::drawn_pick::DrawnAnswer>,
-    /// The poser's part pick read back last (`take_part_pick`).
-    part_pick: Option<(u32, [u32; 2])>,
     /// Frames handed over.
     frames: u64,
     /// The renderer's side of the last frame result, and whether it came
@@ -537,16 +532,6 @@ pub struct Renderer {
     /// `order_pending` of the frame `captured` shows: `last_stats` may be a
     /// later frame's when the picture came late (`CAPTURE_WAIT`).
     captured_order_pending: bool,
-    /// A frame of a film for the next frame (film_readback.rs): not waited
-    /// for, its pixels come in `films` with a later frame. A photo asked
-    /// meanwhile goes first.
-    pub film_request: Option<crate::FilmRequest>,
-    /// The film frames read back, in the order they were asked: the
-    /// caller takes them.
-    pub films: Vec<crate::FilmFrame>,
-    /// Film frames sent and answered, for `films_in_flight`.
-    films_sent: u64,
-    films_answered: u64,
     /// A photo for the next frame: it is drawn offscreen at its own size
     /// (see `frame_size`), waited for, and its image put in `snapshot`. A
     /// face of a 360° capture (`SnapshotSpec::cube`) is not waited for: it is
@@ -573,21 +558,12 @@ pub struct Renderer {
     pub histogram_request: Option<f32>,
     /// The last histogram counted, from black to white.
     pub histogram: Option<Box<[u32; crate::HISTOGRAM_BINS]>>,
-    /// A small picture of the next frame's 3D view without the interface,
-    /// tagged by the caller; it comes in `thumbnails` a few frames later
-    /// (thumbnail.rs), or never when it could not be made.
-    pub thumbnail_request: Option<u64>,
-    /// The small pictures made, until the caller takes them.
-    pub thumbnails: Vec<crate::Thumbnail>,
     /// The sea grid's shore maps made (`DrawLists::water_shore`), until the
     /// caller takes them.
     pub shore_maps: Vec<crate::water_shore::ShoreMap>,
     /// Slots whose texture writes the render thread could not make, until
     /// the caller takes them (`take_lost_textures`).
     lost_textures: Vec<u32>,
-    /// The second camera's view to draw after the next frame
-    /// (second_view.rs); asked again every frame the window is open.
-    pub second_view: Option<crate::second_view::SecondViewJob>,
     /// The window's present gate, for the next frame to take
     /// ([`Renderer::set_present_gate`]).
     present_gate: Option<Box<dyn crate::present_gate::PresentGate>>,
@@ -614,12 +590,6 @@ impl Renderer {
     /// `window` instead, dropped after the backend, or kept by a render
     /// thread left behind in the driver (`render_thread::KeepAlive`).
     ///
-    /// `xr`: open the GPU device through the VR runtime (OpenXR), which VR
-    /// needs from the start. Off, the runtime is never loaded: some load a
-    /// driver of their own that crashes the start on PCs that never use VR
-    /// (#2309: SteamVR's `vrclient` into AMD's `amdlvr64`). VR then asks
-    /// for a restart (`VrState::Unavailable`).
-    ///
     /// The device is opened with ray queries where the graphics card has
     /// them, whatever the settings ask (`GpuInfo::ray_tracing`): ray
     /// tracing turned on later needs no other device.
@@ -633,7 +603,6 @@ impl Renderer {
         height: u32,
         presentation: crate::present::Presentation,
         gpu: &str,
-        xr: bool,
         start: impl FnOnce(&GpuInfo) -> RenderSettings,
     ) -> Result<Renderer, RenderError>
     where
@@ -646,41 +615,9 @@ impl Renderer {
             desc.flags = gpu_instance_flags(std::env::var_os("AURORA_GPU_VALIDATION").as_deref());
             desc
         };
-        // the card opened through the VR runtime, watched by the viewer
-        // (`start_progress::VrStep`): over once the device is open and the
-        // runtime's eye size read, or as soon as the start goes on without
-        // the runtime
-        #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-        let mut vr_step = xr.then(crate::start_progress::VrStep::begin);
-        #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-        #[allow(unused_mut)] // reassigned only by the Windows AMD-layer fallback below
-        let mut xr_graphics = {
-            let demo_xr = std::env::var_os("AURORA_DEMO_XR_DEVICE").is_some() || std::env::var_os("AURORA_DEMO_XR_WORLD").is_some();
-            if !xr && !demo_xr {
-                log::info!("OpenXR not opened at start: VR is not set up at startup");
-                None
-            } else {
-                match crate::xr_device::Graphics::new(desc().flags) {
-                    Ok(graphics) => Some(graphics),
-                    Err(e) => {
-                        log::info!("OpenXR initialization unavailable: {e}");
-                        if demo_xr {
-                            return Err(RenderError::Device(e.to_string()));
-                        }
-                        vr_step = None;
-                        None
-                    }
-                }
-            }
-        };
         #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
         #[allow(unused_mut)] // reassigned only by the Windows enumeration retries below
-        let mut instance = xr_graphics.as_ref().map_or_else(
-            || crate::dlss::instance(&desc()).unwrap_or_else(|| wgpu::Instance::new(desc())),
-            |g| g.instance.clone(),
-        );
-        #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
-        let _ = xr; // no VR on the other systems
+        let mut instance = crate::dlss::instance(&desc()).unwrap_or_else(|| wgpu::Instance::new(desc()));
         #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
         #[allow(unused_mut)] // reassigned only by the Windows enumeration retries below
         let mut instance = wgpu::Instance::new(desc());
@@ -739,11 +676,8 @@ impl Renderer {
                         log::warn!("GPU: no Vulkan adapter without Dozen (Vulkan on Direct3D 12): trying again with it");
                     }
                 }
-                // Every retry uses a plain instance. OpenXR owns an instance
-                // and cannot later open an adapter from a different one.
+                // Every retry uses a plain instance.
                 drop(instance);
-                xr_graphics = None;
-                vr_step = None;
                 instance = wgpu::Instance::new(desc());
                 // a device from the plain instance has no DLSS extensions
                 crate::dlss::forget_instance();
@@ -835,9 +769,6 @@ impl Renderer {
         let mut failed: Vec<(usize, String)> = Vec::new();
         let mut failure = RenderError::NoAdapter("no native GPU adapter can present to the window".into());
         for (n, &i) in plan.order.iter().enumerate() {
-            #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-            let opened_device = open_device(&adapters[i], xr_graphics.as_ref());
-            #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
             let opened_device = open_device(&adapters[i]);
             match opened_device {
                 Ok(o) => {
@@ -899,15 +830,6 @@ impl Renderer {
             ray_tracing,
             fault_report,
         } = o;
-        // the runtime's own eye size, its last call of the VR step; the
-        // renderer's setup after it is not the runtime's
-        #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-        let xr_resolution = xr_graphics.as_ref().and_then(|g| {
-            let (runtime, system) = g.binding();
-            crate::xr_frame::default_resolution(&runtime, system, device.limits().max_texture_dimension_2d)
-        });
-        #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-        drop(vr_step);
         let adapters: Vec<String> = candidates.into_iter().filter(|c| c.surface).map(|c| c.name).collect();
         // The same error every frame (a write into a buffer that could not
         // be made) wrote millions of lines a minute: once, then a count.
@@ -980,8 +902,6 @@ impl Renderer {
             software,
             vulkan: vulkan_limits(&adapter),
             ray_tracing,
-            // (of this device: one opened before it for DLSS says nothing of
-            // a VR headset's opened without the DLSS extensions)
             dlss: crate::dlss::support_on(&device),
             dlss_folder: crate::dlss::folder_named(),
             metalfx: crate::metalfx::support_on(&device),
@@ -1035,14 +955,6 @@ impl Renderer {
         let pacing = std::env::var("AURORA_FRAME_PACING").ok();
         let gpu_frames = Arc::new(crate::pacing::GpuFrames::new(crate::pacing::wanted(pacing.as_deref())));
         let pace_gate = crate::pacing::Gate::new(crate::pacing::always(pacing.as_deref()));
-        #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-        let vr = Arc::new(crate::vr_control::Control::new(xr_graphics.is_some()));
-        #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
-        let vr = Arc::new(crate::vr_control::Control::new(false));
-        #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-        if xr_graphics.is_some() {
-            vr.set_default_resolution(xr_resolution);
-        }
         // the compiled pipelines of the earlier starts (pipeline_cache.rs),
         // before the first one is made
         crate::pipeline_cache::open(&device, &ainfo);
@@ -1060,7 +972,6 @@ impl Renderer {
         // alpha values in a partially populated table, even before replay.
         let missing_defaults = textures.size_of(crate::textures::MISSING) != Some((1, 1));
         let backend = Backend::new(BackendInit {
-            vr: vr.clone(),
             lost_fixed_alpha: Arc::new(missing_defaults.into()),
             gpu_frames: gpu_frames.clone(),
             small_mappable: mappable_mb.is_some_and(|mb| mb < crate::vram::SMALL_MAPPABLE_MB),
@@ -1070,8 +981,6 @@ impl Renderer {
             window: crate::present::WindowHandles::wayland(&instance, &*window),
             external: false,
             output_format: None,
-            #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-            xr: xr_graphics.as_ref().map(|g| g.binding()),
             adapter,
             width,
             height,
@@ -1122,9 +1031,6 @@ impl Renderer {
                 device: device.clone(),
                 at_exit: false,
             },
-            vr,
-            #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-            _xr_graphics: xr_graphics,
             device,
             info,
             geometry,
@@ -1181,7 +1087,6 @@ impl Renderer {
             drawn_requests: Vec::new(),
             drawn_forgotten: Vec::new(),
             drawn_answers: Vec::new(),
-            part_pick: None,
             frames: 0,
             last_stats: RenderStats::default(),
             fresh: false,
@@ -1209,10 +1114,6 @@ impl Renderer {
             capture_scene: false,
             captured: None,
             captured_order_pending: false,
-            film_request: None,
-            films: Vec::new(),
-            films_sent: 0,
-            films_answered: 0,
             snapshot_request: None,
             snapshot: None,
             equirect_request: None,
@@ -1221,11 +1122,8 @@ impl Renderer {
             snapshot_dropped: false,
             histogram_request: None,
             histogram: None,
-            thumbnail_request: None,
-            thumbnails: Vec::new(),
             shore_maps: Vec::new(),
             lost_textures: Vec::new(),
-            second_view: None,
             present_gate: None,
             lost,
             _fault_report: fault_report,
@@ -1678,12 +1576,6 @@ impl Renderer {
         self.settings = s;
     }
 
-    /// Rain prototype: keep the G-buffer while it rains (pipelines and
-    /// targets follow with a later frame, as with any setting).
-    pub fn set_rain_surfaces(&mut self, on: bool) {
-        self.settings.rain_surfaces = on;
-    }
-
     /// What the settings ask of the window's presentation, sent with the
     /// next frame.
     pub fn set_presentation(&mut self, presentation: crate::present::Presentation) {
@@ -1926,9 +1818,6 @@ impl Renderer {
         self.pick_answers.append(&mut r.picks);
         self.drawn_answers.append(&mut r.drawn);
         self.outside_events.append(&mut r.outside);
-        if let Some(joint) = r.part_pick {
-            self.part_pick = Some(joint);
-        }
         // (the answer of a click given up while it was in flight is never
         // taken: the next ones push it out)
         const KEPT: usize = 16;
@@ -1940,10 +1829,6 @@ impl Renderer {
         }
         self.cull.last = r.cull;
         // (a caller that stopped taking them keeps the last few only)
-        self.thumbnails.append(&mut r.thumbnails);
-        if self.thumbnails.len() > KEPT {
-            self.thumbnails.drain(..self.thumbnails.len() - KEPT);
-        }
         self.shore_maps.append(&mut r.shore_maps);
         if self.shore_maps.len() > KEPT {
             self.shore_maps.drain(..self.shore_maps.len() - KEPT);
@@ -1965,8 +1850,6 @@ impl Renderer {
             self.capture_request = false;
             self.capture_scene = false;
         }
-        self.films_answered += r.films.len() as u64;
-        self.films.append(&mut r.films);
         // (before the owners send them again: a texture given a layer of
         // its own by that frame shows the loading grey meanwhile, not what
         // an earlier texture left in the layer)
@@ -1981,12 +1864,6 @@ impl Renderer {
         if self.spare.len() < SPARE_PACKETS {
             self.spare.push(r.spent);
         }
-    }
-
-    /// Film frames asked (`film_request`) whose pixels have not come back:
-    /// a film asks for no more than a few at a time.
-    pub fn films_in_flight(&self) -> u64 {
-        self.films_sent.saturating_sub(self.films_answered) + u64::from(self.film_request.is_some())
     }
 
     fn fail(&mut self) {
@@ -2011,35 +1888,6 @@ impl Renderer {
     /// returns at once, with the statistics of that frame before; without,
     /// the frame is drawn here. A frame that carries a capture is waited
     /// for: `captured` holds it when this returns.
-    pub fn vr_default_resolution(&self) -> Option<[u32; 2]> {
-        self.vr.default_resolution()
-    }
-
-    pub fn vr_state(&self) -> crate::VrState {
-        self.vr.state()
-    }
-    pub fn vr_engaged(&self) -> bool {
-        self.vr.state().engaged()
-    }
-    /// Latest coherent head pose; None on focus loss, stale tracking or contention.
-    pub fn vr_head_pose(&self) -> Option<crate::HeadPose> {
-        self.vr.head_pose()
-    }
-    /// The VR runtime announced it is closing (SteamVR quit by the user): VR
-    /// is over for this renderer. The device was opened through the runtime,
-    /// which ends the process a few seconds later unless this renderer is
-    /// dropped by then: the viewer replaces it with one opened without the
-    /// runtime (aurora-viewer's `gpu_recovery.rs`).
-    pub fn vr_runtime_lost(&self) -> bool {
-        self.vr.runtime_lost()
-    }
-    pub fn vr_focused(&self) -> bool {
-        self.vr.focused()
-    }
-    pub fn set_vr_enabled(&self, on: bool) -> bool {
-        self.vr.request(on)
-    }
-
     pub fn render(&mut self, params: FrameParams, lists: &DrawLists, ui: Option<crate::EguiFrame>) -> RenderStats {
         self.render_with_texture_update(params, lists, ui, &mut |_| {})
     }
@@ -2126,7 +1974,7 @@ impl Renderer {
     /// Draw a frame into a caller-owned texture instead of presenting the window.
     /// The target must belong to this renderer's device and match its output size
     /// and format. The texture stays alive until the render worker has submitted
-    /// the frame; this call alone is not a GPU completion or OpenXR release fence.
+    /// the frame; this call alone is not a GPU completion fence.
     /// No egui shapes are drawn. World draw lists, including HUDs, are supplied
     /// by the caller. Each independent view needs its own rendering history;
     /// alternating eyes through this renderer would mix temporal state.
@@ -2306,27 +2154,7 @@ impl Renderer {
                 Some(crate::packet::Capture::Snapshot(s))
             }
             Some(s) => Some(crate::packet::Capture::Snapshot(s)),
-            // a film's frame next, sent and not waited for (film_readback.rs)
-            None => match self.film_request.take() {
-                Some(film) => {
-                    // (a sub-frame before a shutter's last is answered by
-                    // nothing: the last carries the frame)
-                    if film.shutter.is_none_or(|s| s.last()) {
-                        self.films_sent += 1;
-                    }
-                    let spec = film.size.map(|(width, height)| crate::SnapshotSpec {
-                        width,
-                        height,
-                        interface: false,
-                        huds: film.huds,
-                        photo: (width, height),
-                        cube: None,
-                        id: 0,
-                    });
-                    Some(crate::packet::Capture::Film(film.tag, spec, film.shutter))
-                }
-                None => capture_for(self.capture_scene, self.capture_request, self.can_capture),
-            },
+            None => capture_for(self.capture_scene, self.capture_request, self.can_capture),
         };
         self.last_inv_vp = (params.proj * params.view).inverse();
         self.last_view = params.view;
@@ -2411,8 +2239,6 @@ impl Renderer {
             memory_free,
             equirect: self.equirect_request.take(),
             histogram: self.histogram_request.take(),
-            thumbnail: self.thumbnail_request.take(),
-            second_view: self.second_view.take(),
             present_gate: self.present_gate.take(),
             motion_cut: std::mem::take(&mut self.motion_cut),
             world_shift: std::mem::take(&mut self.world_shift),
@@ -2469,9 +2295,7 @@ impl Renderer {
                     }
                     Err(_) => gone = true,
                 }
-                // (nor a film's frame: its pixels come back with a later frame)
-                let cube_face = matches!(capture, Some(crate::packet::Capture::Snapshot(s)) if s.cube.is_some())
-                    || matches!(capture, Some(crate::packet::Capture::Film(..)));
+                let cube_face = matches!(capture, Some(crate::packet::Capture::Snapshot(s)) if s.cube.is_some());
                 if capture.is_some() && !cube_face && !gone {
                     // the capture is read right after this call; a GPU that
                     // stops answering in it leaves it for a later frame
@@ -2797,15 +2621,6 @@ impl Renderer {
         Some(self.drawn_answers.swap_remove(i).1)
     }
 
-    /// The poser's part under the cursor read back since the last call
-    /// (part_pick.rs, asked with `FrameParams::part_pick`), with the window
-    /// pixel it was read at: 0 when nothing of the subject is there,
-    /// a part class otherwise.
-    pub fn take_part_pick(&mut self) -> Option<(u32, [u32; 2])> {
-        self.collect();
-        self.part_pick.take()
-    }
-
     /// Give up a [`Self::request_drawn`] nobody waits for any more: here,
     /// and on the render thread when it has left with a frame.
     pub fn forget_drawn(&mut self, ticket: u64) {
@@ -2926,15 +2741,14 @@ struct OpenedDevice {
     fault_report: std::sync::Arc<crate::gpu_diagnostics::Recorder>,
 }
 
-/// Whether a device ray-traces: `card` has ray queries, the device was
-/// `opened` with them, and it is the VR runtime's (`vr`).
-fn ray_tracing_support(card: bool, opened: bool, vr: bool) -> crate::RayTracingSupport {
+/// Whether a device ray-traces: `card` has ray queries, and the device was
+/// `opened` with them.
+fn ray_tracing_support(card: bool, opened: bool) -> crate::RayTracingSupport {
     use crate::RayTracingSupport as Support;
-    match (vr, card, opened) {
-        (true, ..) => Support::Vr,
-        (false, true, true) => Support::Ready,
-        (false, true, false) => Support::NotOpened,
-        (false, false, _) => Support::Unsupported,
+    match (card, opened) {
+        (true, true) => Support::Ready,
+        (true, false) => Support::NotOpened,
+        (false, _) => Support::Unsupported,
     }
 }
 
@@ -2955,10 +2769,7 @@ const MEMORY_BLOCK: u64 = 16 << 20;
 
 /// Open `adapter` with the features the renderer needs and the optional
 /// ones it has; an error when it lacks a needed one or the device fails.
-fn open_device(
-    adapter: &wgpu::Adapter,
-    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))] xr: Option<&crate::xr_device::Graphics>,
-) -> Result<OpenedDevice, RenderError> {
+fn open_device(adapter: &wgpu::Adapter) -> Result<OpenedDevice, RenderError> {
     let afeat = adapter.features();
     let alim = adapter.limits();
     let bindless_feats =
@@ -2989,14 +2800,10 @@ fn open_device(
             .message(),
         ));
     }
-    // ray tracing (rt_shadows.rs), not with VR: its ray queries from the
-    // start, so that turning it on needs no other device
-    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-    let vr = xr.is_some();
-    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
-    let vr = false;
+    // ray tracing (rt_shadows.rs): its ray queries from the start, so that
+    // turning it on needs no other device
     let ray_queries = afeat.contains(crate::rt_shadows::FEATURES);
-    if !vr && ray_queries && crate::rt_shadows::wanted_at_open() {
+    if ray_queries && crate::rt_shadows::wanted_at_open() {
         features |= crate::rt_shadows::FEATURES;
     }
     let timestamps = afeat.contains(wgpu::Features::TIMESTAMP_QUERY);
@@ -3150,16 +2957,7 @@ fn open_device(
         }
     };
     #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-    let (device, queue) = if let Some(xr) = xr {
-        // (with the DLSS extensions when DLSS is set up: xr_device.rs tells
-        // dlss.rs, as request_device does below)
-        // (refused with the fault report: without it before DLSS, xr_device.rs)
-        let graphics = xr
-            .open(adapter, &descriptor(asked), &mut fault)
-            .map_err(|e| RenderError::Device(e.to_string()))?;
-        log::info!("OpenXR-compatible viewer graphics device: {}", adapter.get_info().name);
-        graphics
-    } else if let Some(opened) = crate::dlss::request_device(adapter, &descriptor(asked), alim.clone(), &fault) {
+    let (device, queue) = if let Some(opened) = crate::dlss::request_device(adapter, &descriptor(asked), alim.clone(), &fault) {
         // (the instance carries the DLSS extensions, dlss.rs)
         opened
     } else {
@@ -3177,7 +2975,7 @@ fn open_device(
         timestamps,
         adapter_specific,
         max_textures,
-        ray_tracing: ray_tracing_support(ray_queries, features.contains(crate::rt_shadows::FEATURES), vr),
+        ray_tracing: ray_tracing_support(ray_queries, features.contains(crate::rt_shadows::FEATURES)),
         fault_report,
     })
 }
@@ -3381,6 +3179,7 @@ fn gpu_instance_flags(validation: Option<&std::ffi::OsStr>) -> wgpu::InstanceFla
 /// says what went unchecked instead of passing silently. It names that
 /// instance only: one that finds no GPU is dropped for a plain instance,
 /// which the layer does reach.
+#[cfg(any(test, all(feature = "dlss", windows, target_arch = "x86_64")))]
 pub(crate) fn validation_unreached(flags: wgpu::InstanceFlags, instance: &str, instead: &str) -> Option<String> {
     flags.contains(wgpu::InstanceFlags::VALIDATION).then(|| {
         format!(
@@ -3431,7 +3230,7 @@ mod tests {
 
     #[test]
     fn dry_avatars_follow_only_uploaded_headers_in_each_palette() {
-        use crate::types::{AVATAR_SNOW, AVATAR_SNOW_MARK, AVATAR_WATER, PALETTE_STRIDE};
+        use crate::types::{AVATAR_SNOW, AVATAR_WATER, AVATAR_WET_MARK, PALETTE_STRIDE};
         let stride = PALETTE_STRIDE as usize;
         let mut mats = vec![glam::Mat4::IDENTITY.to_cols_array_2d(); 3 * stride];
         let snow = AVATAR_SNOW as usize;
@@ -3439,8 +3238,8 @@ mod tests {
         let mut weather = AvatarWeather::default();
         weather.write(&mats, 0, mats.len());
         assert!(weather.dry());
-        mats[snow][3][3] = AVATAR_SNOW_MARK;
-        mats[water][3][3] = AVATAR_SNOW_MARK;
+        mats[snow][3][3] = AVATAR_WET_MARK;
+        mats[water][3][3] = AVATAR_WET_MARK;
         weather.write(&mats, 0, snow);
         assert!(weather.dry());
         weather.write(&mats, snow, water + 1);
@@ -3450,7 +3249,7 @@ mod tests {
         assert!(!weather.dry(), "another slot still carries snow");
         weather.write(&mats, snow, snow + 1);
         assert!(weather.dry());
-        mats[water][3][3] = AVATAR_SNOW_MARK;
+        mats[water][3][3] = AVATAR_WET_MARK;
         weather.write(&mats, water, water + 1);
         weather.write(&mats, stride, water);
         assert!(!weather.dry(), "a partial pose must keep the wet memory");
@@ -3518,18 +3317,18 @@ mod tests {
         let named = |value: Option<&str>| {
             validation_unreached(
                 gpu_instance_flags(value.map(AsRef::as_ref)),
-                "the VR runtime's Vulkan instance",
-                "start without VR",
+                "Streamline's Vulkan instance",
+                "start without DLSS",
             )
         };
         assert_eq!(named(None), None);
         for value in ["1", "gpu"] {
             let text = named(Some(value)).expect("validation asked for");
             assert!(
-                text.contains("the VR runtime's Vulkan instance is made without the validation layer"),
+                text.contains("Streamline's Vulkan instance is made without the validation layer"),
                 "{text}"
             );
-            assert!(text.ends_with("to validate, start without VR"), "{text}");
+            assert!(text.ends_with("to validate, start without DLSS"), "{text}");
         }
     }
 

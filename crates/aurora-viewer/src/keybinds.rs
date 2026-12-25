@@ -437,8 +437,6 @@ pub enum Action {
     AlwaysRun,
     /// Physical Movelock (Firestorm Ctrl+Alt+P).
     MoveLock,
-    MovementEnhancer,
-    PassWall,
     /// Sit on the ground, or stand up when sitting (menu_viewer.xml: "Sit
     /// Down" / "Stand Up", both shortcut="alt|shift|S").
     SitGround,
@@ -511,16 +509,10 @@ pub enum Action {
     WorldMap,
     /// World › Teleport history (Firestorm Alt+H).
     TeleportHistory,
-    /// Show the current SLURL, including when its address bar is hidden.
-    AddressBar,
     /// World › Teleport Home (the Legacy Viewer's Ctrl+Shift+H).
     TeleportHome,
     /// World › Region / Estate (Firestorm's "Region Details", Alt+R).
     RegionEstate,
-    /// The compact texture/material library (Ctrl+Space).
-    TextureLibrary,
-    /// Aurora's IK authoring panel (Ctrl+K).
-    IkEdit,
     /// "Search" (Firestorm Ctrl+F, menu_viewer.xml).
     Search,
     Performance,
@@ -869,8 +861,6 @@ pub fn sections() -> &'static Vec<(&'static str, Vec<(Action, &'static str)>)> {
                     (Action::FlyOverride, aurora_i18n::tr!("ui-bars-fly-override")),
                     (Action::AlwaysRun, aurora_i18n::tr!("keybinds-always-run")),
                     (Action::MoveLock, aurora_i18n::tr!("movelock-title")),
-                    (Action::MovementEnhancer, aurora_i18n::tr!("movement-title")),
-                    (Action::PassWall, aurora_i18n::tr!("movement-pass")),
                     (Action::SitGround, aurora_i18n::tr!("keybinds-sit-ground-stand")),
                 ],
             ),
@@ -939,13 +929,10 @@ pub fn sections() -> &'static Vec<(&'static str, Vec<(Action, &'static str)>)> {
                     (Action::Inventory, aurora_i18n::tr!("common-inventory")),
                     (Action::NewInventoryWindow, aurora_i18n::tr!("inventory-additional-window")),
                     (Action::Appearance, aurora_i18n::tr!("common-appearance")),
-                    (Action::TextureLibrary, aurora_i18n::tr!("texture-library-title")),
-                    (Action::IkEdit, aurora_i18n::tr!("ik-edit-title")),
                     (Action::Gestures, aurora_i18n::tr!("gesture-title")),
                     (Action::Minimap, aurora_i18n::tr!("common-mini-map")),
                     (Action::WorldMap, aurora_i18n::tr!("common-world-map")),
                     (Action::TeleportHistory, aurora_i18n::tr!("common-teleport-history")),
-                    (Action::AddressBar, aurora_i18n::tr!("toolbar-location-bar")),
                     (Action::TeleportHome, aurora_i18n::tr!("keybinds-teleport-home")),
                     (Action::RegionEstate, aurora_i18n::tr!("region-title")),
                     (Action::Search, aurora_i18n::tr!("search-title")),
@@ -1385,9 +1372,7 @@ impl KeyBindings {
             (Action::FlyOverride, [kalt(K::KeyV, true, false), None]),
             (Action::AlwaysRun, [kmod(K::KeyR, true, false), None]),
             (Action::MoveLock, [kalt(K::KeyP, true, false), None]),
-            (Action::MovementEnhancer, [kalt(K::KeyM, true, false), None]),
             // Ctrl + the current jump key is derived at use, including rebindings.
-            (Action::PassWall, [None, None]),
             // menu_viewer.xml: Sit Down / Stand Up, shortcut="alt|shift|S"
             (Action::SitGround, [kalt(K::KeyS, false, true), None]),
             (Action::Mouselook, [k(K::KeyM), None]),
@@ -1441,12 +1426,9 @@ impl KeyBindings {
             (Action::NewInventoryWindow, [kmod(K::KeyI, true, true), None]),
             (Action::Appearance, [kmod(K::KeyO, true, false), None]),
             (Action::Quit, [kmod(K::KeyQ, true, false), None]),
-            (Action::TextureLibrary, [kmod(K::Space, true, false), None]),
-            (Action::IkEdit, [kmod(K::KeyK, true, false), None]),
             (Action::Gestures, [kmod(K::KeyG, true, false), None]),
             (Action::Minimap, [kmod(K::KeyM, true, true), None]),
             (Action::WorldMap, [kmod(K::KeyM, true, false), None]),
-            (Action::AddressBar, [kmod(K::KeyL, true, false), None]),
             // World.TeleportHome, shortcut="control|shift|H" (menu_viewer.xml)
             (Action::TeleportHome, [kmod(K::KeyH, true, true), None]),
             (
@@ -2065,9 +2047,6 @@ impl HoldKey {
 impl KeyBindings {
     /// Fill actions missing from an older settings file with their defaults.
     pub fn sanitized(mut self) -> KeyBindings {
-        if self.get(Action::PassWall) == [kalt(KeyCode::KeyG, true, false), None] {
-            self.set(Action::PassWall, 0, None);
-        }
         let defaults = KeyBindings::default();
         let mut seen = HashSet::new();
         self.map.retain(|(a, _)| seen.insert(*a));
@@ -2345,29 +2324,6 @@ impl KeyBindings {
             down.remove(input);
         }
         command
-    }
-
-    /// Follow the actual jump bindings; explicit action or camera bindings win.
-    pub fn pass_wall_triggered(&self, input: &Input, m: Mods) -> bool {
-        if self.get(Action::PassWall).iter().any(Option::is_some) {
-            return self.triggered(input, m) == Some(Action::PassWall);
-        }
-        m.ctrl
-            && !m.alt
-            && !m.shift
-            && self.triggered(input, m).is_none()
-            && self
-                .get(Action::Up)
-                .iter()
-                .flatten()
-                .any(|b| &b.input == input && !b.ctrl && !b.alt && !b.shift)
-            && !self.map.iter().any(|(a, bs)| {
-                *a != Action::Up
-                    && *a != Action::HudDrag
-                    && !is_chat(*a)
-                    && !is_inventory(*a)
-                    && bs.iter().flatten().any(|b| &b.input == input && b.ctrl && !b.alt && !b.shift)
-            })
     }
 
     /// The held actions an input belongs to (double-tap running).
@@ -2817,17 +2773,6 @@ mod tests {
             old.triggered(&Input::key(KeyCode::Escape), m(false, true, false)),
             Some(Action::ResetCameraAngles)
         );
-    }
-
-    #[test]
-    fn address_bar_is_ctrl_l_and_available_while_editing_text() {
-        let kb = KeyBindings::default();
-        let control = Mods {
-            ctrl: true,
-            ..Default::default()
-        };
-        assert_eq!(kb.triggered(&Input::key(KeyCode::KeyL), control), Some(Action::AddressBar));
-        assert!(!text_field_keeps(KeyCode::KeyL, control));
     }
 
     #[test]
@@ -3508,26 +3453,6 @@ mod tests {
     }
 
     #[test]
-    fn ik_shortcut_is_added_to_existing_settings_and_can_be_rebound_or_cleared() {
-        let mut keys = KeyBindings::default();
-        keys.map.retain(|(action, _)| *action != Action::IkEdit);
-        let mut keys = keys.sanitized();
-        let ctrl = Mods {
-            ctrl: true,
-            ..Default::default()
-        };
-        let (ik, j) = (Input::key(letter(KeyCode::KeyK)), letter(KeyCode::KeyJ));
-        assert_eq!(keys.triggered(&ik, ctrl), Some(Action::IkEdit));
-        assert_eq!(keys.triggered(&ik, Mods::default()), None);
-        keys.set(Action::IkEdit, 0, kmod(j, true, false));
-        let mut keys = keys.sanitized();
-        assert_eq!(keys.triggered(&ik, ctrl), None);
-        assert_eq!(keys.triggered(&Input::key(j), ctrl), Some(Action::IkEdit));
-        keys.set(Action::IkEdit, 0, None);
-        assert_eq!(keys.sanitized().triggered(&Input::key(j), ctrl), None);
-    }
-
-    #[test]
     fn the_most_specific_held_binding_wins() {
         let kb = KeyBindings::default();
         let down: HashSet<Input> = [Input::key(KeyCode::ArrowUp)].into_iter().collect();
@@ -3595,7 +3520,6 @@ mod tests {
             (Action::NearbyChat, (true, false, false), [K::KeyH; 4]),
             (Action::Conversations, (true, false, false), [K::KeyT; 4]),
             (Action::Inventory, (true, false, false), [K::KeyI; 4]),
-            (Action::IkEdit, (true, false, false), [K::KeyK; 4]),
             (Action::Gestures, (true, false, false), [K::KeyG; 4]),
             (Action::TeleportHistory, (false, false, true), [K::KeyH; 4]),
             (Action::TeleportHome, (true, true, false), [K::KeyH; 4]),
@@ -3966,46 +3890,5 @@ mod tests {
         let bytes = serde_json::to_vec(&kb).expect("serialize bindings");
         let loaded: KeyBindings = serde_json::from_slice(&bytes).expect("read bindings");
         assert_eq!(loaded.sanitized(), kb);
-    }
-}
-
-#[cfg(test)]
-mod passage_tests {
-    use super::*;
-    #[test]
-    fn passage_follows_jump_rebindings_without_overriding_another_shortcut() {
-        let mut keys = KeyBindings::default();
-        let ctrl = Mods {
-            ctrl: true,
-            ..Default::default()
-        };
-        assert!(keys.pass_wall_triggered(&Input::key(KeyCode::PageUp), ctrl));
-        assert!(keys.pass_wall_triggered(&Input::key(KeyCode::KeyE), ctrl));
-        assert!(!keys.pass_wall_triggered(&Input::key(KeyCode::KeyE), Mods::default()));
-        keys.set(Action::Up, 0, k(KeyCode::Space));
-        keys.set(Action::Up, 1, None);
-        assert!(!keys.pass_wall_triggered(&Input::key(KeyCode::Space), ctrl));
-        assert_eq!(keys.triggered(&Input::key(KeyCode::Space), ctrl), Some(Action::TextureLibrary));
-        keys.set(Action::TextureLibrary, 0, None);
-        assert!(keys.pass_wall_triggered(&Input::key(KeyCode::Space), ctrl));
-        assert!(!keys.pass_wall_triggered(&Input::key(KeyCode::PageUp), ctrl));
-        keys.set(Action::Inventory, 0, kmod(KeyCode::Space, true, false));
-        assert!(!keys.pass_wall_triggered(&Input::key(KeyCode::Space), ctrl));
-        assert_eq!(keys.triggered(&Input::key(KeyCode::Space), ctrl), Some(Action::Inventory));
-    }
-    #[test]
-    fn passage_migrates_the_former_default_and_preserves_custom_bindings() {
-        let mut keys = KeyBindings::default();
-        keys.set(Action::PassWall, 0, kalt(KeyCode::KeyG, true, false));
-        assert_eq!(keys.sanitized().get(Action::PassWall), [None, None]);
-        let mut keys = KeyBindings::default();
-        keys.set(Action::PassWall, 0, kmod(KeyCode::KeyJ, true, false));
-        let keys = keys.sanitized();
-        let ctrl = Mods {
-            ctrl: true,
-            ..Default::default()
-        };
-        assert!(keys.pass_wall_triggered(&Input::key(KeyCode::KeyJ), ctrl));
-        assert!(!keys.pass_wall_triggered(&Input::key(KeyCode::KeyE), ctrl));
     }
 }

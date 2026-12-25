@@ -102,7 +102,6 @@ impl Migration {
         set.name = name;
         // Adding an explicit set must not change the existing native default.
         set.default = native.sets.is_empty();
-        super::completion::swimming(&mut set);
         inventory::create(inv, native, &set)
     }
 }

@@ -133,7 +133,7 @@ pub(crate) fn native_target(
     let response = ui.interact(rect, bars::tool_button_id(&button.command), egui::Sense::click_and_drag());
     let response = match button.command.as_str() {
         "aurora_menu" => ui.interact(rect, Id::unique("bars_island_menu"), egui::Sense::click_and_drag()),
-        "report_bug" => ui.interact(rect, Id::unique("bars_island_bug"), egui::Sense::click_and_drag()),
+        "rlva" => ui.interact(rect, Id::unique("bars_island_rlva"), egui::Sense::click_and_drag()),
         _ => response,
     };
     toolbar.button(&response, bar, style, button, p, locked);
@@ -182,7 +182,7 @@ pub fn cell(
     );
     let response = match button.command.as_str() {
         "aurora_menu" => ui.interact(response.rect, Id::unique("bars_island_menu"), egui::Sense::click_and_drag()),
-        "report_bug" => ui.interact(response.rect, Id::unique("bars_island_bug"), egui::Sense::click_and_drag()),
+        "rlva" => ui.interact(response.rect, Id::unique("bars_island_rlva"), egui::Sense::click_and_drag()),
         _ => response,
     };
     toolbar.button(&response, bar, style, button, p, locked);

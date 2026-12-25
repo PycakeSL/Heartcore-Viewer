@@ -59,10 +59,6 @@ fn folder(inv: &mut Inventory, parent: Uuid, id: Uuid, name: &str, kind: i32) {
     }
 }
 
-pub fn seed(inv: &mut Inventory, owner: Uuid) -> Uuid {
-    seed_options(inv, owner, false)
-}
-
 pub fn seed_firestorm(inv: &mut Inventory, owner: Uuid) -> Uuid {
     let selected = seed(inv, owner);
     let Some(brand) = inventory::child(inv, inv.root, "#Aurora") else {
@@ -176,13 +172,9 @@ pub fn inventory_services(world: &mut crate::world::World, ready: bool) {
     }
 }
 
-pub fn seed_movement_design(inv: &mut Inventory, owner: Uuid) -> Uuid {
-    seed_options(inv, owner, true)
-}
-
 /// An existing native AO and bridge directory under their previous names.
 pub fn seed_folder_names(inv: &mut Inventory, owner: Uuid) -> Uuid {
-    let selected = seed_movement_design(inv, owner);
+    let selected = seed(inv, owner);
     if let Some(brand) = inventory::child(inv, inv.root, "#Aurora") {
         if let Some(root) = inventory::child(inv, brand, inventory::FOLDER)
             && let Some(root) = inv.folders.get_mut(&root)
@@ -197,11 +189,7 @@ pub fn seed_folder_names(inv: &mut Inventory, owner: Uuid) -> Uuid {
 
 /// Explicit offline fixtures only; never add sample entries to a user's AO.
 pub fn seed_interface(inv: &mut Inventory, owner: Uuid, mode: &str) -> Uuid {
-    let id = if mode.starts_with("interface-swim") {
-        seed_movement_design(inv, owner)
-    } else {
-        seed(inv, owner)
-    };
+    let id = seed(inv, owner);
     let mut catalog = inventory::Catalog::default();
     catalog.refresh(inv);
     if mode == "interface-swim-missing"
@@ -251,22 +239,7 @@ pub fn seed_interface(inv: &mut Inventory, owner: Uuid, mode: &str) -> Uuid {
     id
 }
 
-pub fn seed_swimming_incomplete(inv: &mut Inventory, owner: Uuid) -> Uuid {
-    let selected = seed_movement_design(inv, owner);
-    let mut catalog = inventory::Catalog::default();
-    catalog.refresh(inv);
-    if let Some(folder) = catalog
-        .selected(selected)
-        .and_then(|s| s.states.get(&State::WaterEntry))
-        .map(|c| c.folder)
-        && let Ok(change) = inventory::remove(inv, folder)
-    {
-        let _ = crate::world::inventory::actions::demo_mutate(inv, owner, change);
-    }
-    selected
-}
-
-fn seed_options(inv: &mut Inventory, owner: Uuid, swimming: bool) -> Uuid {
+pub fn seed(inv: &mut Inventory, owner: Uuid) -> Uuid {
     if inv.root.is_nil() {
         inv.root = Uuid::from_u128(0xd0d0_a000_0000_0000_0000_0000_0000_1000);
     }
@@ -283,7 +256,7 @@ fn seed_options(inv: &mut Inventory, owner: Uuid, swimming: bool) -> Uuid {
     let originals = Uuid::from_u128(0xd0d0_a000_0000_0000_0000_0000_0000_1002);
     folder(inv, root, originals, aurora_i18n::tr!("ao-demo-folder"), -1);
     let mut animations = Vec::new();
-    let mut names: Vec<String> = [
+    let names: Vec<String> = [
         "Aurora Stand A",
         "Aurora Stand B",
         "Aurora Walk",
@@ -295,21 +268,13 @@ fn seed_options(inv: &mut Inventory, owner: Uuid, swimming: bool) -> Uuid {
     .into_iter()
     .map(str::to_owned)
     .collect();
-    if swimming {
-        names.extend(crate::movement::Style::ALL.into_iter().map(|style| style.name().to_owned()));
-        names.extend(crate::movement::strokes::WATER_CLIPS.into_iter().map(|(_, name)| name.to_owned()));
-    }
     for (index, name) in names.iter().enumerate() {
         let id = Uuid::from_u128(0xd0d0_a000_0000_0000_0000_0000_0000_2000 + index as u128);
         inv.add_items(vec![InvItem {
             id,
             parent: originals,
             name: name.clone(),
-            asset_id: if index < ASSETS.len() {
-                ASSETS[index]
-            } else {
-                crate::movement::strokes::local_id(index - ASSETS.len())
-            },
+            asset_id: ASSETS[index],
             asset_type: 20,
             inv_type: 19,
             owner,
@@ -347,13 +312,6 @@ fn seed_options(inv: &mut Inventory, owner: Uuid, swimming: bool) -> Uuid {
         let mut config = StateConfig::default();
         let indexes = match state {
             State::Standing => vec![0, 1],
-            State::Floating if swimming => vec![10],
-            State::SwimmingForward if swimming => vec![7],
-            State::SwimmingUp if swimming => vec![9],
-            State::SwimmingDown if swimming => vec![12],
-            State::UnderwaterFloating if swimming => vec![11],
-            State::WaterFlightExit if swimming => vec![9],
-            State::WaterEntry | State::WaterShoreExit if swimming => vec![12],
             _ => vec![index],
         };
         for index in indexes {

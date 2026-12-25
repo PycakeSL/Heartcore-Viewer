@@ -63,17 +63,13 @@ pub mod animesh_report;
 mod auto_hover;
 pub mod avatar;
 pub mod avatar_drip;
-pub mod avatar_snow;
-pub mod avatar_studio;
 pub mod avatar_wet;
 pub mod banlines;
 pub mod blend_order;
-mod blender_live;
 pub mod body_physics;
 pub mod build_hologram;
 pub mod complexity;
 pub mod creation_preview;
-pub mod debris_textures;
 pub(crate) mod default_motions;
 pub mod describe;
 pub mod draw_limits;
@@ -82,7 +78,6 @@ pub mod edge_fade;
 pub mod face_pattern;
 pub mod fetch_priority;
 pub(crate) mod flexible;
-mod fog_ground;
 mod foot_scope;
 mod foot_support;
 mod geometry_budget;
@@ -92,7 +87,6 @@ mod grounding;
 mod hand_ik;
 pub mod hover;
 pub mod hud;
-pub(crate) mod ik;
 pub mod impostors;
 pub mod inspect;
 pub mod jobs;
@@ -118,10 +112,7 @@ pub mod physics_shapes;
 pub(crate) mod pick_accel;
 pub mod picking;
 mod plants;
-pub mod portals;
 pub mod probes;
-mod rain_ground;
-pub mod rain_sound;
 pub mod render_types;
 pub mod rez;
 mod sculpt_watch;
@@ -131,20 +122,15 @@ pub mod shape;
 mod shelter_hold;
 mod shown_bakes;
 mod skin_binds;
-pub mod snow_detail;
-pub mod snow_trail;
 pub mod sound_occlusion;
 pub mod sound_reverb;
 pub mod sounds;
-pub mod spinning_cat;
 pub mod still_check;
 pub mod surface_area;
 mod sync_check;
 mod sync_plan;
 mod sync_slow;
-pub mod thunder;
 mod tree_detail;
-pub mod tumbleweeds;
 mod world_overlays;
 pub use sync_plan::LodInfo;
 pub mod sync_sets;
@@ -790,13 +776,6 @@ impl ObjGpu {
     }
 }
 
-/// Aurora Weather: a face whose base texture is in `slot` counts as foliage
-/// (the canopy map): its slot's verdict, never an opaque texture (a slot
-/// reused for one before its new verdict).
-fn leafy_slot(foliage: &[bool], alpha: &[AlphaKind], slot: u32) -> bool {
-    foliage.get(slot as usize).copied().unwrap_or(false) && alpha.get(slot as usize).is_some_and(|a| *a != AlphaKind::Opaque)
-}
-
 /// Pass of a face and whether its glow goes to LL's alpha pool, from the
 /// alpha class and alpha channel of its base texture. `maskable_object`:
 /// the face's object is neither rigged nor a HUD attachment
@@ -1093,17 +1072,11 @@ pub struct AvatarSample {
 }
 
 pub struct Scene {
-    /// Aurora Weather: the lying snow's detail texture.
-    pub snow_detail: snow_detail::SnowDetail,
     /// Enhanced water's foam texture (water_foam.rs).
     pub water_foam: water_foam::WaterFoam,
-    /// Aurora Weather: the snow gathered on the avatars near the camera.
-    pub avatar_snow: avatar_snow::AvatarSnow,
     /// Enhanced water: the avatars near the camera wet where they were in
     /// the water.
     pub avatar_wet: avatar_wet::AvatarWet,
-    /// Aurora Weather: the feet watched for footprints in the snow.
-    pub snow_trails: snow_trail::SnowTrails,
     auto_hover: auto_hover::AutoHover,
     remote_soles: auto_hover::RemoteSoles,
     foot_scope: foot_scope::Scope,
@@ -1137,27 +1110,14 @@ pub struct Scene {
     water_effects: water_effects::Effects,
     /// Ban lines of the parcel we may not enter.
     pub banlines: banlines::BanLines,
-    /// The easter egg's cat and its circle (`crate::oiia`).
-    pub spinning_cat: spinning_cat::SpinningCat,
-    pub portals: portals::Portals,
     pub particles: particles::ParticleManager,
-    /// Bundled swimming fallback for our own rendering only. Its private ID
-    /// is never sent in AgentAnimation; remote viewers receive a real asset.
-    pub movement_preview: Option<crate::world::PlayingAnimation>,
     /// Skeletons whose animations are paused while something they carry is
     /// selected (build/anim_pause.rs), set by the app each frame.
     pub paused_skeletons: HashSet<Uuid>,
     /// Every skeleton holds its pose: the photo mode's frozen world.
     pub pause_all_skeletons: bool,
-    pub ik_edit: ik::EditRequest,
-    /// The animation editor's requests on other avatars than ours: Person B
-    /// of its couple mode.
-    pub ik_edit_others: HashMap<Uuid, ik::EditRequest>,
-    pub poser: HashMap<Uuid, Arc<crate::ik_edit::poser::SubjectPose>>,
     /// Follow receipt clocks instead of the Legacy Viewer's activation / pause clock.
     pub synchronize_animations: bool,
-    /// LiveMesh's elbow and knee bend of our avatar (`anim::PreviewBend`).
-    pub preview_bend: anim::PreviewBend,
     /// Session-only keyframe animation rate for every avatar and animesh.
     pub animation_speed: f32,
     /// Session-only slow motion on our avatar (the Legacy Viewer's 0.2 factor).
@@ -1180,22 +1140,9 @@ pub struct Scene {
     pub too_complex: std::collections::HashSet<usize>,
     parcel_visibility_version: u64,
     photo_isolation_version: u64,
-    studio_visible: bool,
     /// The frame's water clock (FrameParams::time), for the camera's
     /// waterline the blended faces are split at (`build_lists`).
     pub water_clock: f32,
-    studio_roots: Vec<Uuid>,
-    pub studio_stage: avatar_studio::Stage,
-    /// Aurora Weather's tumbleweeds (their own meshes and records).
-    pub tumbleweeds: tumbleweeds::Tumbleweeds,
-    /// Aurora Weather's wind at the camera (m/s, as sheltered as we are),
-    /// None without it: the flexis feel it instead of the region's.
-    pub weather_wind: Option<Vec3>,
-    /// Aurora Weather's debris pictures (the user's image files).
-    pub debris_textures: debris_textures::DebrisTextures,
-    pub studio_pose: crate::avatar_studio::Pose,
-    pub studio_floor_offset: f32,
-    pub studio_hover_height: f32,
     /// The kinds of objects not drawn (Advanced › Rendering types), set by
     /// the app at each frame, and those the objects were last flagged for.
     pub hidden_types: render_types::Hidden,
@@ -1213,17 +1160,6 @@ pub struct Scene {
     /// The avatars and linksets chosen for the photo, every prim and
     /// attachment, outlined while choosing (`snapshot::isolate`).
     pub photo_marks: std::collections::HashSet<usize>,
-    /// The avatar whose part the poser shows (its object index): its body
-    /// and what it wears go to `part_faces`, the part kept on its skinned
-    /// faces by the frame's `part_joints`.
-    pub poser_part: Option<usize>,
-    /// LiveMesh's Fit lab clipping map: the avatars it is drawn on (object
-    /// indices) and the garments' objects; their faces go to `fit_garment`
-    /// and the other skinned faces of those avatars to `fit_body`.
-    pub fit_clip: Option<(HashSet<usize>, HashSet<usize>)>,
-    /// Whether the last lists drew any of that avatar's skinned faces (its
-    /// body or a rigged mesh): without, the poser keeps the bone outline.
-    pub poser_part_skinned: bool,
     /// The avatar an inventory drag would give to, and what it wears,
     /// outlined like the photo's (`mark_give_target`, #991).
     give_marks: (Option<usize>, std::collections::HashSet<usize>),
@@ -1249,9 +1185,6 @@ pub struct Scene {
     idle_geometry: geometry_cache::IdleGeometry,
     /// Geometries still being built or downloaded.
     geom_pending: usize,
-    retired_preview_meshes: HashSet<Uuid>,
-    preview_appearances: HashMap<Uuid, blender_live::Appearance>,
-    preview_images: HashMap<Uuid, blender_live::ImageSlot>,
     /// Objects by base texture slot of their faces, as (slot, object):
     /// faces are classified when built, and when a slot changes alpha
     /// class only the faces using it are classified again.
@@ -1323,11 +1256,6 @@ pub struct Scene {
     light_scratch: lights::Scratch,
     /// The projectors that cast shadows (`lights.rs`).
     spot_shadows: lights::SpotShadowSlots,
-    /// Rain prototype: the terrain's heights around the camera
-    /// (`rain_ground.rs`).
-    rain_ground: rain_ground::RainGroundCache,
-    /// Aurora Weather's fog: the ground it pools on (`fog_ground.rs`).
-    fog_ground: fog_ground::FogGroundCache,
     /// Objects flagged as mirrors by their last sync, for `find_mirror`: as
     /// for the lights, it may hold removed indices and readers check `mirror`.
     mirror_objects: std::collections::BTreeSet<usize>,
@@ -1520,7 +1448,7 @@ pub struct Scene {
     pub(crate) export_originals: textures::ExportOriginals,
     palette_slots: FastMap<Uuid, u32>,
     palette_free: Vec<u32>,
-    /// Once after a skeleton leaves, clear its weather marks if the
+    /// Once after a skeleton leaves, clear its wet mark if the
     /// slot has not already been taken by a new owner or mover.
     palette_retired: bool,
     /// Seed history on allocation and on the first animated pose. Movers
@@ -1591,9 +1519,6 @@ struct MeshNeed {
 #[derive(Clone, Copy)]
 pub struct CullView {
     pub planes: [Vec4; 6],
-    /// The second camera's frustum (app/second_camera.rs), when its window
-    /// shows our avatar: what either view sees is in view.
-    pub second: Option<[Vec4; 6]>,
     pub eye: Vec3,
     pub screen_height: f32,
     pub tan_half_fov: f32,
@@ -1613,7 +1538,6 @@ impl CullView {
     pub fn new(view_proj: Mat4, eye: Vec3, screen_height: f32, fov_y: f32) -> CullView {
         CullView {
             planes: Self::frustum_planes(view_proj),
-            second: None,
             eye,
             screen_height,
             tan_half_fov: (fov_y * 0.5).tan(),
@@ -1657,7 +1581,7 @@ impl CullView {
     #[inline]
     pub fn sphere_visible(&self, c: Vec3, r: f32) -> bool {
         let inside = |planes: &[Vec4; 6]| planes.iter().all(|p| p.truncate().dot(c) + p.w >= -r);
-        inside(&self.planes) || self.second.as_ref().is_some_and(inside)
+        inside(&self.planes)
     }
 
     /// Approximate projected diameter in pixels.
@@ -2158,14 +2082,6 @@ fn tex_anim_targets(anim_face: i8, fi: usize) -> bool {
     }
 }
 
-/// Move a displayed skeleton and its worn attachment anchors by `local`
-/// (skeleton space): the couple partner the animation editor placed.
-fn shift_display_pose(local: Mat4, out: &mut [[[f32; 4]; 4]]) {
-    for matrix in out.iter_mut().take(anim::ANCHOR_BASE) {
-        *matrix = (local * Mat4::from_cols_array_2d(matrix)).to_cols_array_2d();
-    }
-}
-
 impl Scene {
     /// At exit, as `ObjectStore::leak_at_exit`: lets go of what a long
     /// session gathers without freeing it block by block on the main thread
@@ -2412,11 +2328,8 @@ impl Scene {
         default_motions::register(&mut anims, &avatar_lib.rig);
         let physics_rig = body_physics::PhysicsRig::new(&avatar_lib.shape_params, &avatar_lib.rig).map(Arc::new);
         Scene {
-            snow_detail: Default::default(),
             water_foam: Default::default(),
-            avatar_snow: Default::default(),
             avatar_wet: Default::default(),
-            snow_trails: Default::default(),
             jobs,
             job_rx,
             sculpt_watch: sculpt_watch::SculptWatch::from_env(),
@@ -2437,17 +2350,10 @@ impl Scene {
             water: water::WaterGpu::default(),
             water_effects: Default::default(),
             banlines: banlines::BanLines::default(),
-            spinning_cat: Default::default(),
-            portals: portals::Portals::default(),
             particles: particles::ParticleManager::default(),
-            movement_preview: None,
             paused_skeletons: HashSet::new(),
             pause_all_skeletons: false,
-            ik_edit: ik::EditRequest::default(),
-            ik_edit_others: HashMap::new(),
-            poser: HashMap::new(),
             synchronize_animations: false,
-            preview_bend: anim::PreviewBend::default(),
             animation_speed: 1.0,
             slow_motion_animations: false,
             ground_avatar_feet: false,
@@ -2462,25 +2368,13 @@ impl Scene {
             too_complex: Default::default(),
             parcel_visibility_version: 0,
             photo_isolation_version: 0,
-            studio_visible: false,
             water_clock: 0.0,
-            studio_roots: Vec::new(),
-            studio_stage: Default::default(),
-            tumbleweeds: Default::default(),
-            weather_wind: None,
-            debris_textures: Default::default(),
-            studio_pose: Default::default(),
-            studio_floor_offset: 0.0,
-            studio_hover_height: 0.0,
             hidden_types: Default::default(),
             planet_radius: None,
             hidden_types_applied: Default::default(),
             objects_unloaded: false,
             held_at: None,
             photo_marks: Default::default(),
-            poser_part: None,
-            fit_clip: None,
-            poser_part_skinned: false,
             give_marks: Default::default(),
             rlva_silhouettes: Default::default(),
             sets: SyncSets::default(),
@@ -2494,9 +2388,6 @@ impl Scene {
             geom_zero: VecDeque::new(),
             idle_geometry: geometry_cache::IdleGeometry::new(),
             geom_pending: 0,
-            retired_preview_meshes: HashSet::new(),
-            preview_appearances: HashMap::new(),
-            preview_images: HashMap::new(),
             slot_users: Default::default(),
             alpha_changes_tmp: Vec::new(),
             reslotted_tmp: Vec::new(),
@@ -2522,8 +2413,6 @@ impl Scene {
             light_textures: HashMap::new(),
             light_scratch: Default::default(),
             spot_shadows: Default::default(),
-            rain_ground: Default::default(),
-            fog_ground: Default::default(),
             mirror_objects: Default::default(),
             shelter_holds: Default::default(),
             selection_wire: Default::default(),
@@ -2740,7 +2629,6 @@ impl Scene {
 
     fn geom_gc(&mut self, renderer: &mut Renderer) {
         self.cancel_superseded_meshes();
-        self.collect_preview_meshes(renderer);
         let now = Instant::now();
         let room = renderer.geometry.retry_room(now);
         self.collect_geometry(now, room, |face| renderer.free_mesh(face));
@@ -3486,9 +3374,7 @@ impl Scene {
         let mut left = self.textures.send_again(slots, renderer, refused, &mut 0);
         // (each of these holds two slots, lost together or not)
         self.banlines.texture_lost(&mut left, renderer);
-        self.snow_detail.texture_lost(&mut left, renderer, refused);
         self.water_foam.texture_lost(&mut left, renderer, refused);
-        self.spinning_cat.texture_lost(&mut left, renderer);
         self.loading_logos
             .texture_lost(&mut left, refused, |slot, levels| renderer.replace_texture(slot, levels));
         left.retain(|&slot| !self.land_overlays.texture_lost(slot));
@@ -3524,15 +3410,8 @@ impl Scene {
             r.surface.free(renderer, &mut self.textures);
         }
         self.water.clear(renderer);
-        self.studio_stage.clear(renderer);
         self.loading_logos.clear(renderer);
-        // (their meshes and records are this renderer's: a recovery or a
-        // relog makes them again)
-        self.tumbleweeds.clear(renderer);
-        self.debris_textures.clear(renderer);
         self.banlines.clear(renderer);
-        self.spinning_cat.clear(renderer);
-        self.portals.clear(renderer);
         self.creation_preview.clear(renderer);
         self.build_hologram.clear(renderer);
         self.physics_shapes.clear(renderer);
@@ -3551,7 +3430,7 @@ impl Scene {
         self.attachment_poses.clear();
         self.palette_free.extend(self.palette_slots.values().copied());
         self.palette_retired = true;
-        let headers = self.retire_weather(renderer);
+        let headers = self.retire_wet(renderer);
         if !headers.is_empty() && !renderer.device_lost() {
             renderer.clear_palette_headers(&self.palettes, &headers);
         }
@@ -3580,10 +3459,9 @@ impl Scene {
         for (_, (id, _)) in std::mem::take(&mut self.light_textures) {
             self.textures.release(&id);
         }
-        // the snow's and the water's own textures, made again on the new
-        // renderer (`clear` keeps them: a logout or a teleport keeps the
+        // the water's own texture, made again on the new renderer (`clear`
+        // keeps it: a logout or a teleport keeps the
         // renderer)
-        self.snow_detail.forget_gpu();
         self.water_foam.forget_gpu();
         self.clear(old);
         // every GpuGeom holds allocations of the lost device's arena. The
@@ -3615,8 +3493,6 @@ impl Scene {
         self.impostors = Default::default();
         self.far_avatars.clear();
         // Blender Live's images: installed again from its snapshot
-        self.preview_images.clear();
-        self.preview_appearances.clear();
         self.meshes.gpu_reset();
         // set again from the new renderer at the next `sync`
         self.staging = None;
@@ -4027,20 +3903,9 @@ impl Scene {
                 isolate::View::Gone => (true, false),
             }
         };
-        let studio_roots = if world.avatar_studio {
-            isolate::studio_roots(world)
-        } else {
-            Vec::new()
-        };
-        if self.photo_isolation_version != iso.version
-            || self.hidden_types_applied != types
-            || self.studio_visible != world.avatar_studio
-            || self.studio_roots != studio_roots
-        {
+        if self.photo_isolation_version != iso.version || self.hidden_types_applied != types {
             self.photo_isolation_version = iso.version;
             self.hidden_types_applied = types;
-            self.studio_visible = world.avatar_studio;
-            self.studio_roots = studio_roots;
             for (idx, g) in self.gpu.iter_mut().enumerate() {
                 let out = left_out(idx, g.hud);
                 if (g.hidden, g.unseen) != out {
@@ -4048,7 +3913,7 @@ impl Scene {
                     renderer.cull.objects.set(idx, g.cull_object(idx, self.anchors.of(idx)));
                 }
             }
-        } else if iso.hides() || types.any_object() || world.avatar_studio || preview {
+        } else if iso.hides() || types.any_object() || preview {
             for &idx in synced {
                 if let Some(g) = self.gpu.get_mut(idx) {
                     (g.hidden, g.unseen) = left_out(idx, g.hud);
@@ -4692,8 +4557,6 @@ impl Scene {
     fn reclassify_slots(&mut self, renderer: &mut Renderer, slots: &[u32]) {
         let alpha = &self.textures.alpha_by_slot;
         let channel = &self.textures.alpha_channel_by_slot;
-        // Aurora Weather's foliage (the canopy map): marked on the records
-        let foliage = &self.textures.foliage_by_slot;
         for &slot in slots {
             for &(_, idx) in self.slot_users.range((slot, 0)..=(slot, u32::MAX)) {
                 let idx = idx as usize;
@@ -4708,14 +4571,10 @@ impl Scene {
                         continue;
                     }
                     let (pass, pool) = face_mode(f, alpha, channel, neither_rigged_nor_hud);
-                    // Aurora Weather's foliage, set or cleared with the slot's
-                    // verdict (a reused slot's new texture may not be leaves)
-                    let leafy = leafy_slot(foliage, alpha, slot);
-                    let foliage_changed = renderer.records.get(f.record).is_some_and(|r| r.foliage() != leafy);
-                    if pass == f.pass && pool == f.glow_pool && !foliage_changed {
+                    if pass == f.pass && pool == f.glow_pool {
                         continue;
                     }
-                    any |= pass != f.pass || pool != f.glow_pool;
+                    any = true;
                     let before = f.record_flags();
                     f.pass = pass;
                     f.glow_pool = pool;
@@ -4726,14 +4585,13 @@ impl Scene {
                     // (a rank follows the pass: a rigged face's, and a
                     // blended face's of an object neither rigged nor a HUD)
                     let rank = face_layer_rank(f, neither_rigged_nor_hud);
-                    if (mode_changed || rank.is_some() || foliage_changed)
+                    if (mode_changed || rank.is_some())
                         && let Some(mut r) = renderer.records.get(record).copied()
                     {
                         r.flags[0] = (r.flags[0] & !(flags::ALPHA_BLEND | flags::ALPHA_MASK)) | mode;
                         if let Some(rank) = rank {
                             r.set_layer_rank(rank);
                         }
-                        r.set_foliage(leafy);
                         renderer.records.set(record, r);
                     }
                     renderer.records.set_face(record, face);
@@ -4759,7 +4617,6 @@ impl Scene {
         self.fresh_usage.insert(idx);
         let alpha = &self.textures.alpha_by_slot;
         let channel = &self.textures.alpha_channel_by_slot;
-        let foliage = &self.textures.foliage_by_slot;
         let mut last_slot = None;
         // (an object appearing keeps its rez effect through a rebuild)
         // (and its geometry may have been what it waited for)
@@ -4782,16 +4639,12 @@ impl Scene {
             let mode = f.record_flags();
             // (a new record has rank 0: only another one is written)
             let rank = face_layer_rank(f, neither_rigged_nor_hud).filter(|&rank| rank != 0);
-            let leafy = leafy_slot(foliage, alpha, f.base_slot);
-            if (mode != 0 || rank.is_some() || leafy)
+            if (mode != 0 || rank.is_some())
                 && let Some(mut r) = renderer.records.get(f.record).copied()
             {
                 r.flags[0] = (r.flags[0] & !(flags::ALPHA_BLEND | flags::ALPHA_MASK)) | mode;
                 if let Some(rank) = rank {
                     r.set_layer_rank(rank);
-                }
-                if leafy {
-                    r.set_foliage(true);
                 }
                 renderer.records.set(f.record, r);
             }
@@ -5815,12 +5668,6 @@ impl Scene {
                 g.tex_ids.push(base_tex);
             }
             rec.tex[0] = self.textures.acquire(renderer, base_tex, source);
-            // a Linden tree's or grass's texture is foliage, whatever the
-            // classifier says (what blows about falls through grass to the
-            // ground, as through a crown)
-            if (o.is_tree() || o.pcode == aurora_prim::params::LL_PCODE_LEGACY_GRASS) && !base_tex.is_nil() {
-                self.textures.force_foliage(base_tex, rec.tex[0]);
-            }
             let rigged = rigged_owner.is_some();
             if let Some((owner, _, binds)) = rigged_owner {
                 rec.flags[0] |= flags::SKINNED;
@@ -6404,15 +6251,7 @@ impl Scene {
                 renderer.records.set_placement(f.record, record_model, anchor);
             }
         }
-        // the couple partner the animation editor moved (or held while they
-        // walk in the world) is drawn away from their place: their body is
-        // checked against where it is drawn, or it would be culled there
-        let drawn = world
-            .avatar_models
-            .get(&o.full_id)
-            .and_then(|model| world.couple_shift(o.full_id, *model))
-            .map_or(pos, |shift| shift.transform_point3(pos));
-        let posed = self.posed_avatar_sphere(o.full_id, palette, system_binds, avatar_model, drawn);
+        let posed = self.posed_avatar_sphere(o.full_id, palette, system_binds, avatar_model, pos);
         let g = &mut self.gpu[idx];
         g.center = pos;
         g.radius = 1.2;
@@ -6546,12 +6385,6 @@ impl Scene {
     /// the agent region's), see `water::WaterGpu::void_height`.
     pub fn set_void_water(&mut self, height: Option<f32>) {
         self.water.void_height = height;
-    }
-
-    /// The void water's own height, when it is not the agent region's
-    /// (`set_void_water`).
-    pub fn void_water_height(&self) -> Option<f32> {
-        self.water.void_height
     }
 
     /// Where the void water lies at its own height, and that height
@@ -6712,7 +6545,6 @@ impl Scene {
         let t0 = Instant::now();
         self.lists.clear();
         self.lists.selection_occlusion = self.selection_occlusion;
-        self.lists.portal_clipping = !self.portals.planes.is_empty();
         self.last_cull = Some(*view);
         let gpu_mode = renderer.gpu_culling();
         let debug_alpha = self.debug_alpha;
@@ -6811,16 +6643,12 @@ impl Scene {
                 .collect()
         };
         avatars.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
-        let mut avatar_ok = self.full_avatars(&avatars, view);
-        for &index in self.portals.planes.keys() {
-            avatar_ok[index] = true;
-        }
+        let avatar_ok = self.full_avatars(&avatars, view);
         // (as when drawn in full, one still loading is a cloud until it is
         // complete, and one over the complexity limit is its silhouette)
         let imp_avatars: Vec<impostors::Far> = avatars
             .iter()
             .filter(|(_, index)| !avatar_ok.get(*index).copied().unwrap_or(false))
-            .filter(|(_, index)| !self.portals.planes.contains_key(index))
             .filter_map(|&(d, i)| {
                 let g = self.gpu.get(i)?;
                 let loading = self.loading.blocks(i, self.hide_loading);
@@ -6960,14 +6788,6 @@ impl Scene {
             let debug = debug_alpha.is_some() || pass_view;
             let selection = &self.selection_wire;
             let captured = |g: &ObjGpu, i: usize| !plan.capture.is_empty() && g.avatar(i).is_some_and(|a| plan.capture.contains_key(&a));
-            // the poser's hovered part: its avatar and what it wears
-            let posed = |g: &ObjGpu, i: usize| {
-                (self.poser_part.is_some() && g.avatar(i) == self.poser_part)
-                    || self
-                        .fit_clip
-                        .as_ref()
-                        .is_some_and(|(avatars, _)| g.avatar(i).is_some_and(|a| avatars.contains(&a)))
-            };
             if by_index {
                 let marked = selection
                     .keys()
@@ -6978,13 +6798,13 @@ impl Scene {
                     .chain(&self.give_marks.1)
                     .chain(&self.beacon_highlights)
                     .copied();
-                let inspect = !plan.capture.is_empty() || self.poser_part.is_some() || self.fit_clip.is_some();
+                let inspect = !plan.capture.is_empty();
                 self.list_index.visits(
                     usage_phase,
                     fresh.iter().copied(),
                     marked,
                     debug,
-                    inspect.then_some(|i: usize| self.gpu.get(i).is_some_and(|g| captured(g, i) || posed(g, i))),
+                    inspect.then_some(|i: usize| self.gpu.get(i).is_some_and(|g| captured(g, i))),
                     &mut visit,
                 );
             } else {
@@ -7003,7 +6823,6 @@ impl Scene {
                         || self.give_marks.1.contains(&i)
                         || self.beacon_highlights.contains(&i)
                         || captured(g, i)
-                        || posed(g, i)
                     {
                         visit.push((i, usage));
                     }
@@ -7045,8 +6864,6 @@ impl Scene {
         let pattern_faces = &self.pattern_faces;
         let selection_contours = &self.selection_contours;
         let photo_marks = &self.photo_marks;
-        let poser_part = self.poser_part;
-        let fit_clip = self.fit_clip.as_ref();
         let give_marks = &self.give_marks.1;
         // the water's plane while the camera is above it: the blended
         // faces under it are drawn before the water (blend_order::water_sides)
@@ -7057,15 +6874,11 @@ impl Scene {
         // the waves, the human, 2026-12-01)
         let water_settings = renderer.water_effects();
         let under_water_plane = self.water.height.filter(|h| {
-            !self.studio_visible
-                && view.eye.z
-                    >= self.lists.water_ground.camera_level(
-                        view.eye.truncate(),
-                        self.water_clock,
-                        water_settings,
-                        &self.lists.water_sea,
-                        *h,
-                    )
+            view.eye.z
+                >= self
+                    .lists
+                    .water_ground
+                    .camera_level(view.eye.truncate(), self.water_clock, water_settings, &self.lists.water_sea, *h)
         });
         // how far enhanced water's waves move its surface off the plane
         // (the highest crest the sea stacks), when they are drawn
@@ -7104,10 +6917,6 @@ impl Scene {
             select_outline_prims: OutlinePrims,
             select_faces: Vec<DrawCmd>,
             select_pattern: Vec<DrawCmd>,
-            part_faces: Vec<DrawCmd>,
-            fit_garment: Vec<DrawCmd>,
-            fit_body: Vec<DrawCmd>,
-            part_skinned: usize,
             debug_blue: Vec<DrawCmd>,
             debug_green: Vec<DrawCmd>,
             debug_yellow: Vec<DrawCmd>,
@@ -7139,10 +6948,6 @@ impl Scene {
             select_outline_prims: OutlinePrims::default(),
             select_faces: Vec::new(),
             select_pattern: Vec::new(),
-            part_faces: Vec::new(),
-            fit_garment: Vec::new(),
-            fit_body: Vec::new(),
-            part_skinned: 0,
             debug_blue: Vec::new(),
             debug_green: Vec::new(),
             debug_yellow: Vec::new(),
@@ -7396,26 +7201,6 @@ impl Scene {
                     if face_pattern::has_face(pattern_faces, idx, f.te_index) {
                         l.select_pattern.push(cmd);
                     }
-                    // the poser's hovered part: the subject's body and what it
-                    // wears (the shader keeps the part's own skinned
-                    // triangles; an unrigged worn object is coverage alone,
-                    // so the halo does not cross it)
-                    if poser_part.is_some() && avatar == poser_part && pass != Pass::Hidden {
-                        l.part_faces.push(cmd);
-                        l.part_skinned += usize::from(g.rigged || g.is_avatar);
-                    }
-                    // the Fit lab's map: the garment, and the bodies that
-                    // wear it (the system body and the rigged meshes worn)
-                    if let Some((avatars, garments)) = fit_clip
-                        && pass != Pass::Hidden
-                        && avatar.is_some_and(|a| avatars.contains(&a))
-                    {
-                        if garments.contains(&idx) {
-                            l.fit_garment.push(cmd);
-                        } else if g.rigged || g.is_avatar {
-                            l.fit_body.push(cmd);
-                        }
-                    }
                 }
                 if pass == Pass::Hidden {
                     // LLVolumeGeometryManager excludes attachments and rigged
@@ -7546,7 +7331,7 @@ impl Scene {
         let rest = parts.as_slice();
         // Grow the main vectors once before appending chunks in visit order.
         // Include the additional blended faces appended just after the join.
-        let extra_blend = self.banlines.cmds.len() + self.portals.cmds.len() + self.spinning_cat.cmds.len();
+        let extra_blend = self.banlines.cmds.len();
         result.opaque.reserve_exact(rest.iter().map(|p| p.opaque.len()).sum());
         result.opaque2.reserve_exact(rest.iter().map(|p| p.opaque2.len()).sum());
         result.mask.reserve_exact(rest.iter().map(|p| p.mask.len()).sum());
@@ -7586,10 +7371,6 @@ impl Scene {
             a.select_outline_prims.append(&mut b.select_outline_prims);
             a.select_faces.append(&mut b.select_faces);
             a.select_pattern.append(&mut b.select_pattern);
-            a.part_faces.append(&mut b.part_faces);
-            a.fit_garment.append(&mut b.fit_garment);
-            a.fit_body.append(&mut b.fit_body);
-            a.part_skinned += b.part_skinned;
             a.casters.append(&mut b.casters);
             a.shelter.append(&mut b.shelter);
             a.refl.append(&mut b.refl);
@@ -7614,28 +7395,24 @@ impl Scene {
         self.loading_logos.append(renderer, &mut self.lists, view, positions);
         self.blend_tmp = result.blend;
         self.blend_tmp.extend(
-            [
-                (self.banlines.cmds.as_slice(), false, false),
-                (self.portals.cmds.as_slice(), true, true),
-                (self.spinning_cat.cmds.as_slice(), true, true),
-            ]
-            .into_iter()
-            .flat_map(|(cmds, glow, double_sided)| {
-                cmds.iter().map(move |(point, c)| blend_order::BlendEntry {
-                    distance: if face_sort {
-                        (*point - view.eye).dot(alpha_forward)
-                    } else {
-                        view.eye.distance(*point)
-                    },
-                    cmd: *c,
-                    glow,
-                    double_sided,
-                    rigged: false,
-                    object: u32::MAX,
-                    face: 0,
-                    rig: None,
-                })
-            }),
+            [(self.banlines.cmds.as_slice(), false, false)]
+                .into_iter()
+                .flat_map(|(cmds, glow, double_sided)| {
+                    cmds.iter().map(move |(point, c)| blend_order::BlendEntry {
+                        distance: if face_sort {
+                            (*point - view.eye).dot(alpha_forward)
+                        } else {
+                            view.eye.distance(*point)
+                        },
+                        cmd: *c,
+                        glow,
+                        double_sided,
+                        rigged: false,
+                        object: u32::MAX,
+                        face: 0,
+                        rig: None,
+                    })
+                }),
         );
         self.lists.blend_depth = blend_order::sort(&mut self.blend_tmp, blend_order::rigged_apart());
         self.lists.blend_depth_mode = blend_order::depth_mode();
@@ -7676,10 +7453,6 @@ impl Scene {
         self.lists.glow = result.glow;
         self.lists.select_faces = result.select_faces;
         self.lists.select_pattern = result.select_pattern;
-        self.lists.part_faces = result.part_faces;
-        self.lists.fit_garment = result.fit_garment;
-        self.lists.fit_body = result.fit_body;
-        self.poser_part_skinned = result.part_skinned > 0;
         self.lists.glow_alpha = result.glow_alpha;
         for (slot, cmd) in result.impostor {
             if let Some(c) = plan.captures.get_mut(slot) {
@@ -8002,10 +7775,7 @@ impl Scene {
             // world is drawn again (Firestorm leaves an avatar it does not
             // draw, never ours, to a hidden update of its motions,
             // LLVOAvatar::updateCharacter).
-            let paused = self.pause_all_skeletons
-                || self.paused_skeletons.contains(&owner)
-                || (owner == world.agent_id && self.ik_edit.active)
-                || self.ik_edit_others.get(&owner).is_some_and(|edit| edit.active);
+            let paused = self.pause_all_skeletons || self.paused_skeletons.contains(&owner);
             if deferred || (owner != world.agent_id && !self.can_pose_remote(&owner, idx, eye)) {
                 // a pause that starts or ends while it is not posed (an Inspect
                 // window closed after the camera left it) takes effect now, so
@@ -8072,10 +7842,9 @@ impl Scene {
             if let Some(model) = model {
                 world.avatar_models.insert(owner, model);
             }
-            motions.poser = self.poser.get(&owner).zip(model).map(|(pose, model)| (pose.clone(), model));
             motions.sitting = !control && world.objects.get(idx).is_some_and(|o| o.parent_id != 0);
             // (the import window's copy follows its player's own clock)
-            let preview = if owner == world.agent_id && !self.ik_edit.active {
+            let preview = if owner == world.agent_id {
                 world.animation_preview_clock
             } else {
                 world.copy_clock(&owner)
@@ -8090,22 +7859,11 @@ impl Scene {
             // The static layer freezes the displayed pose, while normal motion
             // clocks keep running so Stop restores the current animation phase.
             motions.set_paused(paused, now);
-            motions.ik.edit = if owner == world.agent_id {
-                self.ik_edit.clone()
-            } else {
-                self.ik_edit_others.get(&owner).cloned().unwrap_or_default()
-            };
             motions.ground = self.grounding_frame(world, idx, now);
             motions.legacy_ground = self.legacy_grounding_frame(world, idx, now);
             motions.aurora_feet = self.ground_avatar_feet;
             motions.look_over_animations = photo_look;
             motions.look_glance = if photo_look { world.look_at.photo.glance } else { 0.0 };
-            // (LiveMesh's bend shows on the Fit lab's mannequins too)
-            motions.preview_bend = if owner == world.agent_id || world.is_mannequin(&owner) {
-                self.preview_bend
-            } else {
-                anim::PreviewBend::default()
-            };
             // Dynamic ground sit shapes everyone's ground sits (with or
             // without Aurora feet); our automatic ground hover sends our own
             // sit's height.
@@ -8141,17 +7899,7 @@ impl Scene {
                 let playing = self.object_signals.entry(owner).or_default().update(world, idx);
                 motions.sync(playing, now, |id| anims.get(id));
             } else {
-                let mut playing;
-                let signals = if owner == world.agent_id
-                    && world.animation_preview_clock.is_none()
-                    && let Some(preview) = self.movement_preview
-                {
-                    playing = world.animations_of(&owner).to_vec();
-                    playing.push(preview);
-                    playing.as_slice()
-                } else {
-                    world.animations_of(&owner)
-                };
+                let signals = world.animations_of(&owner);
                 let male = self.avatar_lib.shape_params.is_male(world.visual_params(&owner).unwrap_or(&[]));
                 let stopped = motions.sync_avatar(signals, male, pose_now, |id| anims.get(id));
                 if owner == world.agent_id {
@@ -8162,8 +7910,6 @@ impl Scene {
             // due (impostors.rs); its animations above still start and stop
             // on time
             if !every_frame
-                && motions.poser.is_none()
-                && !self.portals.planes.contains_key(&idx)
                 && owner != world.agent_id
                 && !self.watched.contains(&owner)
                 && world.avatar_poses.contains_key(&owner)
@@ -8251,24 +7997,7 @@ impl Scene {
             })
             .collect();
         let neutral_owner = (self.neutral_pose_test == Some(true)).then_some(world.agent_id);
-        let studio_pose = if world.avatar_studio {
-            self.studio_pose
-        } else {
-            crate::avatar_studio::Pose::Animated
-        };
-        let studio_ground = world
-            .avatar_models
-            .get(&world.agent_id)
-            .copied()
-            .map(|model| (model, model.transform_point3(world.avatar_lib.pelvis).z + self.studio_floor_offset));
         let physics_rig = self.physics_rig.clone();
-        // the animation editor's couple partner drawn where it moved them
-        // (`World::couple_shift`), in their skeleton's space
-        let couple_local = world.couple_partner.and_then(|id| {
-            let model = *world.avatar_models.get(&id)?;
-            let shift = world.couple_shift(id, model)?;
-            Some((id, model.inverse() * shift * model))
-        });
         let support_rays = hover::SupportRays::new(&self.pick, &self.gpu, self.anchors.members().len());
         frame_par::for_each_mut(
             &mut jobs,
@@ -8290,24 +8019,13 @@ impl Scene {
                     |point| frame.and_then(|frame| self.ground_surface(world, frame, point, now, &support_rays)),
                     |point| native_frame.and_then(|frame| self.legacy_ground_surface(world, frame, point)),
                 );
-                if motions.poser.is_none()
-                    && let (Some(job), Some(physics_rig)) = (physics, physics_rig.as_deref())
-                {
+                if let (Some(job), Some(physics_rig)) = (physics, physics_rig.as_deref()) {
                     job.run(physics_rig, &rig, now, chunk);
                 }
                 if neutral_owner == Some(*owner) {
                     let neutral = rig.world_with(&rig.local_rot, Vec3::ZERO, &base.local_pos, &base.scale);
                     for (dst, matrix) in chunk.iter_mut().zip(neutral) {
                         *dst = matrix.to_cols_array_2d();
-                    }
-                }
-                if let Some((_, local)) = couple_local.filter(|(id, _)| id == owner) {
-                    shift_display_pose(local, chunk);
-                }
-                if *owner == world.agent_id {
-                    avatar_studio::write_inspection_pose(&rig, base, studio_pose, studio_ground, chunk);
-                    if world.avatar_studio {
-                        avatar_studio::lift_display_pose(studio_ground.map(|(model, _)| model), self.studio_hover_height, chunk);
                     }
                 }
                 // After every correction, while this worker still has the
@@ -8325,9 +8043,6 @@ impl Scene {
         drop(chunks);
         self.palettes = pal;
         for (_, motions, _, owner, _, physics) in work.drain(..) {
-            if owner == world.agent_id {
-                world.ik_edit_base.clone_from(&motions.ik.edit_base);
-            }
             self.motions.insert(owner, motions);
             if let Some(job) = physics {
                 self.physics.insert(owner, job.state);
@@ -8365,10 +8080,6 @@ impl Scene {
             if matrices.is_empty() && !rig.default_world_inv.is_empty() {
                 continue;
             }
-            if owner == world.agent_id {
-                // the lift this stored pose carries, for the editors' `Frame`
-                world.avatar_studio_lift = if world.avatar_studio { self.studio_hover_height } else { 0.0 };
-            }
             let dst = world.avatar_poses.entry(owner).or_insert_with(|| {
                 // The allocation frame may already have uploaded the rest
                 // pose. Start motion history at the first evaluated pose.
@@ -8402,9 +8113,6 @@ pub struct Face {
 impl Scene {
     /// World position of an avatar's head as posed last frame.
     pub fn head_world(&self, world: &World, id: &Uuid, now: Instant) -> Option<Vec3> {
-        if world.avatar_studio && *id == world.agent_id && self.studio_pose != crate::avatar_studio::Pose::Animated {
-            return self.joint_world(world, id, "mHead", now);
-        }
         let idx = world.objects.index_of_uuid(id)?;
         let (p, r, _) = Self::object_transform(world, idx, now, 0)?;
         Some(match self.motions.get(id).and_then(|c| c.head_pos()) {
@@ -8418,16 +8126,6 @@ impl Scene {
         let head = self.head_world(world, id, now)?;
         let idx = world.objects.index_of_uuid(id)?;
         let (p, r, _) = Self::object_transform(world, idx, now, 0)?;
-        if world.avatar_studio && *id == world.agent_id && self.studio_pose != crate::avatar_studio::Pose::Animated {
-            let eyes = self
-                .joint_world(world, id, "mEyeLeft", now)
-                .zip(self.joint_world(world, id, "mEyeRight", now));
-            return Some(Face {
-                head,
-                forward: r * Vec3::X,
-                eyes,
-            });
-        }
         let motion = self.motions.get(id);
         let eyes = motion.and_then(|c| c.eyes_each()).map(|(left, right)| {
             let place = |e: Vec3| p + r * (e - world.avatar_lib.pelvis);
@@ -8440,13 +8138,6 @@ impl Scene {
     /// The point between an avatar's eyes, animated (`anim::Controller::eyes_pos`),
     /// else its head (`head_world`).
     pub fn eyes_world(&self, world: &World, id: &Uuid, now: Instant) -> Option<Vec3> {
-        if world.avatar_studio && *id == world.agent_id && self.studio_pose != crate::avatar_studio::Pose::Animated {
-            return self
-                .joint_world(world, id, "mEyeLeft", now)
-                .zip(self.joint_world(world, id, "mEyeRight", now))
-                .map(|(left, right)| (left + right) * 0.5)
-                .or_else(|| self.head_world(world, id, now));
-        }
         let idx = world.objects.index_of_uuid(id)?;
         let (p, r, _) = Self::object_transform(world, idx, now, 0)?;
         match self.motions.get(id).and_then(|c| c.eyes_pos()) {
@@ -10147,13 +9838,8 @@ mod tests {
                 }
             }
         };
-        world.avatar_studio = true;
-        scene.studio_pose = crate::avatar_studio::Pose::A;
-        scene.studio_hover_height = 0.25;
         frame(&mut scene, &mut world, 0, 10);
-        assert_eq!(world.avatar_studio_lift, 0.25);
         assert!(!world.avatar_poses.contains_key(&waiting));
-        world.avatar_studio = false;
 
         // Holding the first remote owner shifts the following jobs forward.
         let held = *scene.palette_slots.keys().find(|&&id| id != world.agent_id).unwrap();
@@ -10172,7 +9858,6 @@ mod tests {
             },
         );
         frame(&mut scene, &mut world, 16, 10);
-        assert_eq!(world.avatar_studio_lift, 0.0);
         if impostors::pose_every_frame() {
             assert_eq!(scene.stats.posed, 10);
         } else {
@@ -10369,91 +10054,6 @@ mod tests {
             let offset = scene.joint_offset(&world, &world.agent_id, name).expect("posed joint");
             assert!(offset.length() < 1e-4, "{name}: still avatar offset {offset}");
         }
-    }
-
-    #[test]
-    fn studio_pose_is_local_and_releasing_it_restores_the_running_animation() {
-        use crate::avatar_studio::Pose;
-        let lib = Arc::new(AvatarLibrary::load());
-        let rig = lib.rig.clone();
-        let mut world = World::new(lib.clone());
-        world.agent_id = crate::demo::DEMO_AGENT;
-        world.apply(NetEvent::MainRegionChanged { handle: 1 });
-        let mut other = crate::demo::action_avatar(false);
-        other.local_id = 9001;
-        other.full_id = crate::demo::DEMO_LOUP;
-        world.apply(NetEvent::ObjectUpdates {
-            handle: 1,
-            objects: vec![crate::demo::action_avatar(false), other],
-        });
-        let animation_id = Uuid::from_u128(0xaaaa1235);
-        let mut animation = crate::demo::deform::animation(&rig);
-        animation.joints = vec![aurora_assets::anim::JointMotion {
-            joint_name: "mPelvis".into(),
-            priority: 4,
-            rot_keys: Vec::new(),
-            pos_keys: vec![
-                aurora_assets::anim::PosKey {
-                    time: 0.0,
-                    position: Vec3::Z * 0.1,
-                },
-                aurora_assets::anim::PosKey {
-                    time: 2.0,
-                    position: Vec3::Z * 0.5,
-                },
-            ],
-        }];
-        animation.looping = true;
-        animation.ease_in = 0.0;
-        let mut scene = Scene::new(Default::default(), lib);
-        scene.anims.insert(animation_id, Arc::new(anim::BoundAnim::bind(animation, &rig)));
-        for avatar in [world.agent_id, crate::demo::DEMO_LOUP] {
-            scene.palette_base(avatar);
-            world.apply(NetEvent::AvatarAnimations {
-                sources: Vec::new(),
-                avatar,
-                anims: vec![(animation_id, 1)],
-            });
-        }
-        let now = Instant::now();
-        scene.update_poses(&mut world, Vec3::ZERO, now);
-        let signals = world.animations_of(&world.agent_id).to_vec();
-        let foot = rig.names["mFootLeft"];
-        let before = world.avatar_poses[&world.agent_id][foot];
-        let original_foot = scene.joint_world(&world, &world.agent_id, "mFootLeft", now).expect("foot");
-        let own_index = world.objects.index_of_uuid(&world.agent_id).expect("own avatar");
-        let root = Scene::object_transform(&world, own_index, now, 0).expect("root").0;
-        scene.studio_floor_offset = original_foot.z - crate::avatar_studio::SOLE_HEIGHT - root.z;
-        world.avatar_studio = true;
-        for (i, pose) in [Pose::T, Pose::A].into_iter().enumerate() {
-            scene.studio_pose = pose;
-            scene.update_poses(&mut world, Vec3::ZERO, now + std::time::Duration::from_millis(300 + i as u64 * 300));
-            let foot_now = scene.joint_world(&world, &world.agent_id, "mFootLeft", now).expect("posed foot");
-            assert!((foot_now.z - original_foot.z).abs() < 1e-5, "preset feet remain at the pedestal");
-            assert_eq!(
-                scene.head_world(&world, &world.agent_id, now),
-                scene.joint_world(&world, &world.agent_id, "mHead", now),
-                "photo autofocus follows the grounded preset head"
-            );
-            assert!(!world.avatar_poses[&crate::demo::DEMO_LOUP][foot].abs_diff_eq(world.avatar_poses[&world.agent_id][foot], 1e-4));
-            assert_eq!(world.animations_of(&world.agent_id), signals);
-        }
-        scene.studio_pose = Pose::Animated;
-        scene.update_poses(&mut world, Vec3::ZERO, now + std::time::Duration::from_millis(900));
-        let resumed = world.avatar_poses[&world.agent_id][foot];
-        assert!(resumed.abs_diff_eq(world.avatar_poses[&crate::demo::DEMO_LOUP][foot], 1e-5));
-        assert!(
-            !resumed.abs_diff_eq(before, 1e-4),
-            "animation progressed while the studio pose was displayed"
-        );
-        assert_eq!(world.animations_of(&world.agent_id), signals);
-        scene.studio_pose = Pose::T;
-        scene.update_poses(&mut world, Vec3::ZERO, now + std::time::Duration::from_millis(1200));
-        // Leaving releases the override even if the saved menu still says T.
-        world.avatar_studio = false;
-        scene.update_poses(&mut world, Vec3::ZERO, now + std::time::Duration::from_millis(1500));
-        assert!(world.avatar_poses[&world.agent_id][foot].abs_diff_eq(world.avatar_poses[&crate::demo::DEMO_LOUP][foot], 1e-5));
-        assert_eq!(world.animations_of(&world.agent_id), signals);
     }
 
     #[test]
@@ -10951,52 +10551,6 @@ mod tests {
         let pose = Mat4::from_rotation_translation(Quat::from_rotation_z(0.3), Vec3::new(0.02, 0.0, 0.05));
         world.avatar_poses.insert(avatar_id, vec![pose; lib.rig.len()]);
         (world, [avatar, hat, child])
-    }
-
-    #[test]
-    fn surface_float_moves_the_drawn_root_and_linked_attachments_without_moving_simulator_positions() {
-        let (mut world, ids) = posed_attachment();
-        let now = Instant::now();
-        let root = Scene::object_transform_unshifted(&world, ids[0], now).expect("avatar").0;
-        world.agent_id = world.objects.get(ids[0]).expect("avatar").full_id;
-        world.agent.position = root;
-        world.movement_complete = true;
-        let physical = (
-            world.agent.position,
-            world.agent.server_pos,
-            world.objects.get(ids[0]).expect("avatar").position,
-        );
-        let before: Vec<_> = ids
-            .iter()
-            .map(|&id| Scene::object_transform(&world, id, now, 0).expect("transform"))
-            .collect();
-        for frame in 0..60 {
-            world.water_float.update(1, root, frame as f32 / 60.0, 0.25, false);
-        }
-        let dz = world.water_float.offset();
-        assert!(dz > 0.249);
-        for (id, (position, rotation, hud)) in ids.into_iter().zip(before) {
-            let after = Scene::object_transform(&world, id, now, 0).expect("shifted transform");
-            assert!(after.0.abs_diff_eq(position + Vec3::Z * dz, 1e-4));
-            assert_eq!((after.1, after.2), (rotation, hud));
-        }
-        assert!(
-            Scene::object_transform_unshifted(&world, ids[0], now)
-                .expect("physical root")
-                .0
-                .abs_diff_eq(root, 1e-4)
-        );
-        assert_eq!(
-            (
-                world.agent.position,
-                world.agent.server_pos,
-                world.objects.get(ids[0]).expect("avatar").position
-            ),
-            physical
-        );
-        assert_eq!(world.water_visual_dz(&Uuid::nil()), 0.0);
-        world.agent.seated = true;
-        assert_eq!(world.water_visual_dz(&world.agent_id), 0.0);
     }
 
     /// HUD attachments are not placed again at each frame: what moves

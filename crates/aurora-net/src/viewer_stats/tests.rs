@@ -13,7 +13,7 @@ use super::*;
 
 fn viewer() -> ViewerSide {
     ViewerSide {
-        version: "Aurora Viewer 0.7.5.0".into(),
+        version: "Heartcore Viewer 0.7.5.0".into(),
         language: "fr".into(),
         run_time: 400.0,
         foreground_time: 200.0,
@@ -260,7 +260,7 @@ fn the_report_carries_the_values_it_was_given() {
     assert_eq!(at(&report, "agent.sim_fps").as_f64(), 61.5);
     assert_eq!(at(&report, "agent.ping").as_f64(), 87.0);
     assert_eq!(at(&report, "agent.regions_visited").as_i32(), 2);
-    assert_eq!(at(&report, "agent.version").as_str(), "Aurora Viewer 0.7.5.0");
+    assert_eq!(at(&report, "agent.version").as_str(), "Heartcore Viewer 0.7.5.0");
     assert_eq!(at(&report, "system.gpu").as_str(), "NVIDIA Class -1 NVIDIA NVIDIA GeForce RTX 4090");
     assert_eq!(at(&report, "system.gpu_vendor").as_str(), "NVIDIA");
     assert!(at(&report, "system.gl.is_nvidia").as_bool());

@@ -79,7 +79,7 @@ pub(crate) struct Load {
 
 /// Every preference an interface loaded writes besides the bars:
 /// `options::set_look` (Preferences › Aurora's looks, through
-/// `Preset::apply`), the chosen interface, the bug button and the
+/// `Preset::apply`), the chosen interface, the RLVa button and the
 /// conversations' thumbnails (`Preset::apply`), the bars' base
 /// (`profile::apply`) and the bars kept for "Previous interface"
 /// (`notice::answer`, `notice::restore`): undone, that button and its bars
@@ -145,7 +145,7 @@ loaded_fields!(
     synchronize_animations,
     colored_sky_ambient,
     toolbar_selection,
-    show_bug_report,
+    show_rlva_button,
     chat_thumbnails,
     toolbar_previous,
 );
@@ -417,25 +417,20 @@ impl History {
 
 /// The windows with a history of their own: Ctrl+Z is theirs while one is
 /// in front of the editor, or has the system's focus in its own window
-/// outside the viewer's. Not the Director: its keyboard follows the last
-/// click, not its place (`App::director_has_keys`, the `keys` of
-/// `track_history`), and one in front without it would leave Ctrl+Z to no
-/// history.
-const OWN_HISTORY: [&str; 7] = [
+/// outside the viewer's.
+const OWN_HISTORY: [&str; 5] = [
     crate::build::ui::INSPECTOR_ID,
     crate::build::ui::TOOL_WINDOWS[0],
     crate::build::ui::TOOL_WINDOWS[1],
     crate::build::ui::TOOL_WINDOWS[2],
     crate::build::ui::TOOL_WINDOWS[3],
-    crate::ik_edit::poser::FULL_WINDOW,
-    crate::ik_edit::poser::COMPACT_WINDOW,
 ];
 
 impl ToolbarUi {
     /// After the frame's edits (`commit_with_menus`, the shortcuts'
     /// fallback): the layout noted, and an undo or redo asked for, by the
     /// editor's title buttons or Ctrl+Z / Ctrl+Y, applied. `keys`: no web
-    /// page, media face or the Director has the keyboard, whose native keys
+    /// page or media face has the keyboard, whose native keys
     /// egui also holds. Returns whether the settings changed, to be saved;
     /// the preferences of an interface loaded are the app's to take back
     /// (`take_load_back`, then `load_taken_back`).
@@ -550,7 +545,7 @@ impl ToolbarUi {
 
     /// A press that the editor popped out in its own window hands on to the
     /// viewer's handling (no field of its own reads it) is its undo or
-    /// redo: kept from the animation timeline, the Director and the build
+    /// redo: kept from the animation timeline and the build
     /// tools behind it, which would undo an edit of their own with the same
     /// press (`outside_key` takes it in the editor's own pass). `from`: the
     /// window the press came from, which a frame's focus may not show yet.
@@ -558,8 +553,7 @@ impl ToolbarUi {
         self.open && from == crate::outside::viewport(egui::Id::unique(super::editor::WINDOW)) && EditHistory::from_key(key, mods).is_some()
     }
 
-    /// Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z, as the poser takes them
-    /// (`ik_edit::poser::ui`), not consumed yet: none while a field keeps
+    /// Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z, not consumed yet: none while a field keeps
     /// its own history, a menu or a dialog is open, a button is dragged, a
     /// shortcut is being recorded, or a window with a history of its own is
     /// in front.
@@ -675,8 +669,6 @@ fn layout_only(settings: &ToolbarSettings) -> ToolbarSettings {
 /// layout gives no shortcut shows, as `shortcuts::forget_removed` has it.
 pub(super) fn carry_live(restored: &mut ToolbarSettings, live: &ToolbarSettings) {
     restored.locked = live.locked;
-    restored.vr_button_migrated = live.vr_button_migrated;
-    restored.director_button_migrated = live.director_button_migrated;
     restored.import_bar_filled = live.import_bar_filled;
     restored.import_shortcut_given = live.import_shortcut_given;
     restored.composed = live.composed;
@@ -1526,7 +1518,7 @@ mod tests {
     }
 
     /// Undo or redo pressed in the editor popped out is its own: the
-    /// animation timeline, the Director or the build tools behind it, which
+    /// animation timeline or the build tools behind it, which
     /// the viewer's handling would also hand it to, keep theirs. The window
     /// the press came from decides.
     #[test]
@@ -1549,11 +1541,8 @@ mod tests {
             !toolbar.keeps_outside_key(editor, egui::Key::Delete, Mods::default()),
             "not a history key"
         );
-        let director = crate::outside::viewport(egui::Id::unique(crate::ui::director::WINDOW));
-        assert!(
-            !toolbar.keeps_outside_key(director, egui::Key::Z, ctrl),
-            "from another window outside"
-        );
+        let other = crate::outside::viewport(egui::Id::unique(crate::ui::phototools::WINDOW));
+        assert!(!toolbar.keeps_outside_key(other, egui::Key::Z, ctrl), "from another window outside");
         toolbar.open = false;
         assert!(!toolbar.keeps_outside_key(editor, egui::Key::Z, ctrl), "the editor closed");
     }

@@ -127,10 +127,7 @@ pub fn drawn_levels(settings: &crate::settings::Settings, light: &PhotoLight, op
 }
 
 /// The softness and the intensity of the sun's shadows the world is drawn
-/// with: the photo's while its window is `open`, else Preferences'. The
-/// photo's light is reset as the window closes, but not while the Director
-/// gives the sun (`App::photo_light`): closed, the photo's values would stay
-/// on the world until its track ended.
+/// with: the photo's while its window is `open`, else Preferences'.
 pub fn drawn_shadows(settings: &crate::settings::Settings, light: &PhotoLight, open: bool) -> (f32, f32) {
     let chosen = |value: Option<f32>| value.filter(|_| open);
     (
@@ -201,7 +198,7 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(drawn_shadows(&settings, &light, true), (2.0, 0.3));
-        // closed with the light not reset yet (the Director gives the sun)
+        // closed with the light not reset yet
         assert_eq!(drawn_shadows(&settings, &light, false), (0.25, 1.0));
         // one chosen, the other Preferences'
         let light = PhotoLight {

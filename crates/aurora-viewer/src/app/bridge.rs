@@ -45,17 +45,14 @@ impl App {
         if self.demo
             && self.frame_count == 300
             && (std::env::var_os("AURORA_DEMO_MOVELOCK").is_some()
-                || std::env::var_os("AURORA_DEMO_MOVEMENT").is_some()
                 || std::env::var_os("AURORA_DEMO_BRIDGE_QUERY").is_some()
-                || crate::ao::water_demo::mode().is_some()
                 || folder_names)
         {
             crate::world::bridge::demo::seed(&mut self.world);
             if self.ao_demo.is_none() {
                 crate::ao::demo::inventory_services(&mut self.world, true);
             }
-            self.movelock_ui.open =
-                crate::ao::water_demo::mode().is_none() && !folder_names && std::env::var_os("AURORA_DEMO_BRIDGE_QUERY").is_none();
+            self.movelock_ui.open = !folder_names && std::env::var_os("AURORA_DEMO_BRIDGE_QUERY").is_none();
             if std::env::var("AURORA_DEMO_BRIDGE_QUERY").is_ok_and(|m| m == "radar") {
                 crate::world::bridge::demo::seed_queries(&mut self.world);
                 self.panels.people = true;
@@ -91,9 +88,7 @@ impl App {
         let online = self.in_world()
             && (!self.demo
                 || std::env::var_os("AURORA_DEMO_MOVELOCK").is_some()
-                || std::env::var_os("AURORA_DEMO_MOVEMENT").is_some()
                 || std::env::var_os("AURORA_DEMO_BRIDGE_QUERY").is_some()
-                || crate::ao::water_demo::mode().is_some()
                 || folder_names);
         if !online {
             return;

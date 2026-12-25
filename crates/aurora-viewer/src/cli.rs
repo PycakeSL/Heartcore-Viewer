@@ -29,10 +29,6 @@ pub struct Cli {
     pub language: Option<String>,
     /// Additional cap for this process only, including captures and online tests.
     pub fps_limit: Option<u32>,
-    /// `--vr`: enter VR once the world shows (the restart that the VR
-    /// button offers when the headset came after startup passes it).
-    pub vr: bool,
-    pub vr_mode: crate::camera::VrView,
     /// `--grid <name>` or `--loginuri <uri>` (CmdLineGridChoice,
     /// CmdLineLoginURI): the grid the login screen starts on.
     pub grid: Option<Grid>,
@@ -47,11 +43,6 @@ pub struct Cli {
     /// `--uninstall`: remove what the viewer registered on this computer,
     /// print what it did and exit, without a window (`uninstall.rs`).
     pub uninstall: bool,
-    /// `--packaged`: what `AURORA_PACKAGED=1` says (`updater::packaged`),
-    /// for the link entry a packaged viewer registers (`url_scheme.rs`): a
-    /// link opened while Aurora is closed starts the executable, not the
-    /// package's launcher that sets the variable.
-    pub packaged: bool,
     /// `--safe`: start with the safe graphics (the Potato level), the
     /// settings before kept aside for the login screen to offer back
     /// (`app/safe_graphics.rs`): a way out of graphics that leave the window
@@ -133,18 +124,8 @@ fn parse(args: impl Iterator<Item = String>) -> Cli {
             cli.title = Some(v.to_owned());
         } else if a == "--title" {
             cli.title = args.next();
-        } else if a == "--vr" {
-            cli.vr = true;
-        } else if a == "--packaged" {
-            cli.packaged = true;
         } else if a == "--safe" {
             cli.safe = true;
-        } else if let Some(mode) = a.strip_prefix("--vr-mode=") {
-            cli.vr_mode = match mode {
-                "avatar" => crate::camera::VrView::Avatar,
-                "flycam" => crate::camera::VrView::Flycam,
-                _ => crate::camera::VrView::FirstPerson,
-            };
         } else if let Some(v) = a.strip_prefix("--fps-limit=") {
             cli.fps_limit = parse_fps_limit(v);
         } else if a == "--fps-limit" {
@@ -288,14 +269,13 @@ impl TitleParts<'_> {
 }
 
 /// The viewer's identity on the Linux desktop: Wayland app_id, X11
-/// WM_CLASS, and the name of `packaging/linux/aurora-viewer.desktop`, whose
+/// WM_CLASS, and the name of `packaging/linux/heartcore-viewer.desktop`, whose
 /// `StartupWMClass` repeats it. The panel and the dock match the window to
-/// that file (name, icon, pinning) only when the two agree. The executable's
-/// name, which X11 used by default: X11 desktops see no change. The Legacy
+/// that file (name, icon, pinning) only when the two agree. The Legacy
 /// Viewer's `com.secondlife.indra.viewer` is shared by every viewer of its
-/// family, so Aurora does not take it.
+/// family, so Heartcore does not take it.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-pub const DESKTOP_ID: &str = "aurora-viewer";
+pub const DESKTOP_ID: &str = "heartcore-viewer";
 
 /// Window attributes with the [`DESKTOP_ID`] on Linux; elsewhere unchanged.
 pub fn with_desktop_id(attrs: winit::window::WindowAttributes) -> winit::window::WindowAttributes {
@@ -319,7 +299,7 @@ pub(crate) fn title_with<'a>(custom: Option<&'a str>, profile_dir: &str, version
 }
 
 /// Label of a cargo profile from its target directory (`dev` builds into
-/// `debug`; `debugging` is aurora-tools' debug viewer).
+/// `debug`; `debugging` is the debug viewer of that profile).
 pub fn profile_label(dir: &str) -> Option<&'static str> {
     match dir {
         "release" => Some("Release"),
@@ -359,15 +339,11 @@ mod tests {
     }
 
     #[test]
-    fn packaged_is_a_flag_and_a_link_cannot_carry_it() {
-        assert!(parse(["--packaged", "-url", "secondlife://Region/1/2/3"].into_iter().map(String::from)).packaged);
+    fn safe_is_a_flag_and_a_link_cannot_carry_it() {
         assert!(parse(["--safe", "--title", "T"].into_iter().map(String::from)).safe);
         assert!(!parse(["--title", "T"].into_iter().map(String::from)).safe);
         // after a link, nothing is read
         assert!(!parse(["-url", "secondlife://Region/1/2/3", "--safe"].into_iter().map(String::from)).safe);
-        let cli = parse(["-url", "secondlife://Region/1/2/3", "--packaged"].into_iter().map(String::from));
-        assert!(!cli.packaged);
-        assert!(!parse(std::iter::empty()).packaged);
     }
 
     #[test]

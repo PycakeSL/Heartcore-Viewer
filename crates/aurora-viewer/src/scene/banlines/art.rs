@@ -119,6 +119,35 @@ pub struct Label {
     pub share: [f32; 2],
 }
 
+/// The fonts the words are drawn with: the interface's own (Inter, Noto
+/// Sans, bundled), then the system's for the scripts they lack (Japanese…).
+fn fonts() -> std::sync::Arc<usvg::fontdb::Database> {
+    static DB: std::sync::OnceLock<std::sync::Arc<usvg::fontdb::Database>> = std::sync::OnceLock::new();
+    DB.get_or_init(|| {
+        let mut db = usvg::fontdb::Database::new();
+        db.load_font_data(crate::ui::fonts::inter_semibold().to_vec());
+        db.load_font_data(crate::ui::fonts::noto_semibold().to_vec());
+        db.load_system_fonts();
+        std::sync::Arc::new(db)
+    })
+    .clone()
+}
+
+/// `text` as the characters of an SVG text element.
+fn escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            c if c.is_control() => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 /// Draw the label of a reason: its icon, then its words. `None` for words
 /// that draw nothing.
 pub fn label(icon: &[u8], words: &str) -> Option<Label> {
@@ -127,14 +156,14 @@ pub fn label(icon: &[u8], words: &str) -> Option<Label> {
     let full = tall as f32 / RIBBON_TALL;
     let font = FONT * full;
     let options = usvg::Options {
-        fontdb: crate::director_titles::fonts(),
+        fontdb: fonts(),
         font_family: "Inter".to_owned(),
         ..Default::default()
     };
     let source = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><text x=\"0\" y=\"0\" \
          font-family=\"Inter, Noto Sans, sans-serif\" font-weight=\"600\" font-size=\"{font:.1}\" fill=\"#ffffff\">{}</text></svg>",
-        crate::director_titles::escape(words)
+        escape(words)
     );
     let text = usvg::Tree::from_str(&source, &options).ok()?;
     let bounds = text.root().abs_stroke_bounding_box();

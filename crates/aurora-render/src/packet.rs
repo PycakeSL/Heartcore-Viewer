@@ -44,10 +44,6 @@ pub(crate) enum Capture {
     Full,
     /// The whole frame, drawn offscreen at the photo's size.
     Snapshot(crate::SnapshotSpec),
-    /// A film's frame, read back without waiting (film_readback.rs): the 3D
-    /// view of the window's frame, or (`Some`) the frame drawn offscreen at
-    /// the film's size, as a photo is.
-    Film(u64, Option<crate::SnapshotSpec>, Option<crate::Shutter>),
 }
 
 /// Which capture a frame carries: the scene alone wins over the whole
@@ -159,11 +155,6 @@ pub(crate) struct FramePacket {
     /// Count the luminance histogram of this frame shown at that exposure
     /// (the photo viewfinder; answered a few frames later).
     pub histogram: Option<f32>,
-    /// A small picture of this frame's 3D view, tagged (thumbnail.rs;
-    /// answered a few frames later, never waited for).
-    pub thumbnail: Option<u64>,
-    /// The second camera's view, drawn after this frame (second_view.rs).
-    pub second_view: Option<crate::second_view::SecondViewJob>,
     /// The window's present gate, sent once (present_gate.rs).
     pub present_gate: Option<Box<dyn crate::present_gate::PresentGate>>,
     /// Start the motion history again (`Renderer::cut_motion_history`).
@@ -190,9 +181,6 @@ pub(crate) struct FrameResult {
     pub picks: Vec<ClickAnswer>,
     /// What was drawn under the pixels asked, by ticket.
     pub drawn: Vec<DrawnAnswer>,
-    /// The poser's part pick read back since the last result (part_pick.rs):
-    /// the visible part class under the cursor, 0 for none of the subject.
-    pub part_pick: Option<(u32, [u32; 2])>,
     /// Last GPU culling counts read back.
     pub cull: CullCounts,
     /// The capture asked with this frame (width, height, RGBA8); None when
@@ -206,15 +194,11 @@ pub(crate) struct FrameResult {
     pub equirect: Option<crate::equirect::Answer>,
     /// The luminance histogram counted lately (`FramePacket::histogram`).
     pub histogram: Option<Box<[u32; crate::HISTOGRAM_BINS]>>,
-    /// The small pictures made since the last result (`FramePacket::thumbnail`).
-    pub thumbnails: Vec<crate::Thumbnail>,
     /// The sea grid's shore maps made since the last result
     /// (`DrawLists::water_shore`).
     pub shore_maps: Vec<crate::water_shore::ShoreMap>,
     /// What became of the windows outside since the last result.
     pub outside: Vec<crate::OutsideEvent>,
-    /// The film frames read back since the last result, in their order.
-    pub films: Vec<crate::film_readback::FilmFrame>,
     /// The ray tracer that drew this frame (`RtShadows::made`), 0 without
     /// one: turned off, or still being made.
     pub rt: u32,

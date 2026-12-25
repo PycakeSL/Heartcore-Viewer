@@ -142,9 +142,6 @@ pub mod far_objects;
 pub mod far_survey;
 pub mod far_terrain;
 mod fg_labels;
-mod film_readback;
-mod fit_clip;
-pub use fit_clip::FitClipParams;
 mod fog;
 mod frame_gen;
 mod frame_gen_present;
@@ -156,7 +153,6 @@ pub mod gpu_cull;
 pub mod gpu_diagnostics;
 pub mod gpu_outside;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-mod gpu_validation;
 mod gtao;
 mod helpers;
 mod histogram;
@@ -179,7 +175,6 @@ mod outside;
 pub mod pacing;
 mod packet;
 pub mod panorama;
-mod part_pick;
 mod pick;
 pub mod pipeline_cache;
 #[cfg(test)]
@@ -209,7 +204,6 @@ mod rt_light_changes;
 mod rt_lights_debug;
 mod rt_noise;
 mod rt_shadows;
-pub mod second_view;
 mod selection;
 mod setup_work;
 mod shader_paths;
@@ -217,7 +211,6 @@ pub mod shader_prune;
 pub mod shader_reload;
 pub mod shadow_cull;
 mod shadow_merge;
-mod shutter;
 mod skin_products;
 mod soft_shadows;
 #[cfg(test)]
@@ -225,7 +218,6 @@ mod specular_aa;
 pub mod spirv_fix;
 pub mod stars;
 pub mod start_progress;
-pub mod stereo_view;
 mod sun_shafts;
 #[cfg(test)]
 mod terrain_tests;
@@ -234,7 +226,6 @@ mod test_gpu;
 pub mod tex_anim;
 pub mod textures;
 pub mod thread_cpu;
-pub mod thumbnail;
 pub mod types;
 mod ui_blur;
 mod ui_frame;
@@ -243,7 +234,6 @@ pub mod ui_kept;
 mod ui_textures;
 mod ui_world;
 pub mod upload;
-mod vr_control;
 pub mod vram;
 pub mod vulkan_drivers;
 pub mod vulkan_layers;
@@ -259,28 +249,8 @@ pub mod water_shore;
 mod water_wake;
 pub use rt_shadows::LampQuality;
 pub use rt_shadows::ab_records_off;
-pub use thumbnail::{THUMBNAIL_MAX, Thumbnail};
-pub use vr_control::{HeadPose, VrState};
-/// Whether a VR headset is ready now (`xr_device::headset_ready`), for the
-/// restart that brings VR when the headset came after startup; not probed
-/// on macOS yet (its Metal path is unvalidated).
-pub fn vr_headset_ready() -> bool {
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
-    return xr_device::headset_ready();
-    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
-    false
-}
-#[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-mod vr_mirror;
 pub mod write_staging;
 pub mod writes;
-#[cfg(any(target_os = "linux", target_os = "windows"))]
-mod xr_device;
-#[cfg(target_os = "macos")]
-#[path = "xr_metal.rs"]
-mod xr_device;
-#[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-mod xr_frame;
 pub use water_effects::{RAIN_GROUND_SIZE, RainGround, WaterEffects, WaterEvent, WaterGround};
 
 pub use arena::MeshAlloc;
@@ -292,7 +262,6 @@ pub use contact_shadows::tile_reach as contact_tile_reach;
 pub use dof::tile_reach as dof_tile_reach;
 pub use drawn_pick::{Drawn, DrawnFace, DrawnMode};
 pub use equirect::{Answer as EquirectAnswer, CAPTURE_CAMERAS, CaptureCamera, EquirectJob, pixel_direction};
-pub use film_readback::{FilmFrame, FilmRequest, Shutter, overlay_rect};
 pub use gpu_cull::set_whole_chunk_uploads;
 pub use histogram::HISTOGRAM_BINS;
 pub use hud::HudView;
@@ -435,7 +404,7 @@ pub use soft_shadows::tile_reach as soft_shadow_tile_reach;
 pub use textures::{MASK_CUTOFF, MipLevel, alpha_coverage, build_mips, build_mips_alpha_weighted, preserve_alpha_coverage};
 pub use types::*;
 pub use ui_blur::{blurred_backdrop, set_ui_blur};
-pub use ui_frame::{EguiFrame, EguiHandOver, vr_hint_marker};
+pub use ui_frame::{EguiFrame, EguiHandOver};
 pub use ui_glass::{glass_diamond, glass_panel, glass_panel_faded, glass_panel_over, glass_region, scale_glass_radius};
 pub use ui_world::end_world_labels;
 pub use upload::{StagedMesh, StagedTexture, StagingPool, TexelFormat};
@@ -610,11 +579,6 @@ mod shader_tests {
         validate(include_str!("shaders/rlva.wgsl"));
         validate(include_str!("shaders/rlva_overlay.wgsl"));
         validate(include_str!("shaders/rlva_resolution.wgsl"));
-    }
-    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-    #[test]
-    fn headset_grade_shader_is_valid() {
-        validate(crate::vr_mirror::HEADSET_GRADE_SHADER);
     }
 
     fn validate(src: &str) {
@@ -1760,11 +1724,6 @@ fn probe(@builtin(global_invocation_id) id:vec3<u32>) {{
     #[test]
     fn exposure_shader_is_valid() {
         validate(include_str!("shaders/exposure.wgsl"));
-    }
-
-    #[test]
-    fn fit_clip_shader_is_valid() {
-        validate(include_str!("shaders/fit_clip.wgsl"));
     }
 
     #[test]

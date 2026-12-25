@@ -182,7 +182,6 @@ pub mod estate;
 pub mod experience_log;
 pub mod experiences;
 pub mod favorites;
-pub mod fit_poses;
 pub mod flying_at_exit;
 pub mod footprints;
 mod friend_join;
@@ -208,10 +207,8 @@ pub mod legacy_lists;
 pub mod lookat;
 pub mod lsl_syntax;
 pub mod lslbridge;
-pub mod mannequins;
 pub mod marketplace;
 pub mod maturity;
-pub mod mirror;
 pub mod motion;
 pub mod mutes;
 pub mod names;
@@ -235,8 +232,6 @@ pub mod payments;
 pub mod place_details;
 pub mod place_snapshots;
 pub mod pointat;
-pub mod portals;
-pub mod poser_consent;
 pub mod profiles;
 pub mod radar;
 pub mod received_items;
@@ -829,8 +824,6 @@ pub struct World {
     /// Animesh drawn pulled back toward their object or shrunk
     /// (`scene::draw_limits`), by root object id; the others have none.
     pub animesh_fixups: HashMap<Uuid, crate::scene::draw_limits::Fixup>,
-    /// Local water-wave heave of our drawn avatar, independent of physics/hover.
-    pub water_float: crate::movement::water_float::Follower,
     /// Floating objects drawn riding the wind's sea (scene/water_ride.rs).
     pub water_ride: crate::movement::water_ride::Rides,
     /// Drawn body orientation per standing avatar (LLVOAvatar::updateOrientation).
@@ -918,29 +911,11 @@ pub struct World {
     /// What the simulator killed while the photo mode held the world still
     /// (`freeze_motion`): each object's key and id, removed on thaw.
     held_kills: Vec<(ObjKey, Uuid)>,
-    /// The animation editor's Person B (couple mode), set by the app each
-    /// frame: when they teleport away or log off, they stay drawn as they
-    /// were, with what they wear, until couple mode ends (`hold_partner`).
-    pub couple_partner: Option<Uuid>,
-    /// Where the animation editor moved Person B on screen: a shift in the
-    /// region (metres) and a turn about their pelvis (radians). Their body
-    /// is drawn there; their animation and the simulator are untouched.
-    pub couple_place: (Vec3, f32),
-    /// Person B's skeleton model when couple mode took them: they stay
-    /// there while they walk, turn or sit in the world, `couple_place`
-    /// moving them from it.
-    couple_anchor: Option<(Uuid, glam::Mat4)>,
-    /// The partner's kills held meanwhile.
-    held_partner: Vec<(ObjKey, Uuid)>,
-    /// The stand-in Person B, a mirror of our avatar (mirror.rs).
-    mirror: Option<mirror::Mirror>,
     /// The AO window's preview copy of our avatar (ao_preview.rs).
     ao_preview: Option<ao_preview::AoPreview>,
     /// The import window's animation preview copy of our avatar
     /// (ao_preview.rs, `CopySlot::Import`).
     import_preview: Option<ao_preview::AoPreview>,
-    /// LiveMesh's Fit lab: mannequins dressed as our avatar (mannequins.rs).
-    fit_lab: mannequins::FitLab,
     /// Interface sounds to play (drained by the app).
     pub ui_sounds: Vec<UiSound>,
     /// Conversation messages received (their sound depends on the IM modes).
@@ -970,8 +945,6 @@ pub struct World {
     aliases_synced: u64,
     /// Block list (LLMuteList).
     pub mutes: mutes::MuteList,
-    pub poser_consent: poser_consent::State,
-    pub portals: portals::State,
     /// Firestorm LSL bridge messages kept out of nearby chat.
     pub lsl_bridge: lslbridge::LslBridge,
     pub rlva: rlva::Rlva,
@@ -1062,17 +1035,6 @@ pub struct World {
     /// others are hidden (Show HUDs off: the ones RLVa locks); None while
     /// every HUD shows. Set at each frame, read through `hud_put_away`.
     pub kept_huds: Option<Vec<Uuid>>,
-    /// Local dressing-room visibility; independent of photo choices.
-    pub avatar_studio: bool,
-    /// Avatar Studio's display-only hover height (metres) that our avatar's
-    /// entry of `avatar_poses` carries, as the scene last posed it.
-    pub avatar_studio_lift: f32,
-    /// Avatar Studio's Hover Height for the animation editor's Person B
-    /// (their own, or the user's when they follow it): `couple_shift`.
-    pub couple_hover: f32,
-    /// The base our avatar's IK edit session poses on, as the scene last
-    /// applied it (`scene::ik::EditBase`); `None` outside an edit session.
-    pub ik_edit_base: Option<std::sync::Arc<crate::scene::ik::EditBase>>,
     /// About Land: the selected parcel, covenant, group / experience names.
     pub land: land::Land,
     /// The Region / Estate window's region and estate.
@@ -1313,16 +1275,10 @@ impl World {
         }
     }
 
-    /// How far the water lifts the drawn avatar `id`: our own surface float
-    /// while swimming, and for anyone the deck of a riding boat it stands
-    /// on (scene/water_ride.rs).
+    /// How far the water lifts the drawn avatar `id`: the deck of a riding
+    /// boat it stands on (scene/water_ride.rs).
     pub fn water_visual_dz(&self, id: &Uuid) -> f32 {
-        let float = if *id == self.agent_id && !self.teleporting && self.movement_complete && !self.agent.is_sitting() {
-            self.water_float.offset()
-        } else {
-            0.0
-        };
-        float + self.water_ride.standing(id).z
+        self.water_ride.standing(id).z
     }
 
     /// `water_visual_dz`, and how far a riding boat's deck tilting under
@@ -1404,7 +1360,6 @@ impl World {
             avatar_models: HashMap::new(),
             avatar_shape_dz: HashMap::new(),
             animesh_fixups: HashMap::new(),
-            water_float: Default::default(),
             water_ride: Default::default(),
             bodies: HashMap::new(),
             seat_snaps: HashMap::new(),
@@ -1458,22 +1413,14 @@ impl World {
             frozen: false,
             god_level: 0,
             held_kills: Vec::new(),
-            couple_partner: None,
-            couple_place: (Vec3::ZERO, 0.0),
-            couple_anchor: None,
-            held_partner: Vec::new(),
-            mirror: None,
             ao_preview: None,
             import_preview: None,
-            fit_lab: Default::default(),
             social: social::Social::default(),
             contact_sets: Default::default(),
             avatar_marks: Default::default(),
             recent: Default::default(),
             aliases_synced: 0,
             mutes: mutes::MuteList::default(),
-            poser_consent: poser_consent::State::default(),
-            portals: portals::State::default(),
             lsl_bridge: lslbridge::LslBridge::default(),
             rlva: rlva::Rlva::default(),
             rlva_privacy: Default::default(),
@@ -1516,10 +1463,6 @@ impl World {
             photo_isolation: Default::default(),
             concealed_attachment: Uuid::nil(),
             kept_huds: None,
-            avatar_studio: false,
-            avatar_studio_lift: 0.0,
-            couple_hover: 0.0,
-            ik_edit_base: None,
             parcel: None,
             land: land::Land::default(),
             estate: estate::Estate::default(),
@@ -2388,17 +2331,6 @@ impl World {
         None
     }
 
-    /// The water height of the loaded region under a render-space position
-    /// (its own, as scene/water.rs draws it), None outside them.
-    pub fn water_height_at(&self, p: Vec3) -> Option<f32> {
-        self.regions.values().find_map(|r| {
-            let off = self.region_offset(r.handle)?;
-            let (lx, ly) = (p.x - off.x, p.y - off.y);
-            let inside = lx >= 0.0 && ly >= 0.0 && lx < r.heightmap.size_x as f32 && ly < r.heightmap.size_y as f32;
-            inside.then(|| r.info.as_ref().map(|i| i.water_height)).flatten()
-        })
-    }
-
     /// Lowest height the centre of an avatar can be drawn at, `local` being
     /// its position in its region: LLViewerObject::interpolateLinearMotion
     /// keeps an extrapolated avatar half its height above the land.
@@ -2565,118 +2497,6 @@ impl World {
             }
         }
         now
-    }
-
-    /// The kill of the couple partner's avatar is held: the animation
-    /// editor keeps posing them after they left (a teleport, a log-off),
-    /// as they were, standing still. Their consent still applies: a
-    /// withdrawal ends couple mode, which lets them go (`set_couple_partner`).
-    /// Returns the kills to apply now.
-    fn hold_partner(&mut self, handle: RegionHandle, local_ids: Vec<u32>) -> Vec<u32> {
-        let Some(partner) = self.couple_partner else { return local_ids };
-        let mut now = Vec::with_capacity(local_ids.len());
-        for id in local_ids {
-            let key = ObjKey {
-                region: handle,
-                local_id: id,
-            };
-            let held = self
-                .objects
-                .index_of(&key)
-                .filter(|idx| self.objects.get(*idx).is_some_and(|o| o.full_id == partner && o.is_avatar()));
-            match held {
-                Some(idx) => {
-                    if let Some(object) = self.objects.get_mut(idx) {
-                        object.velocity = Vec3::ZERO;
-                        object.acceleration = Vec3::ZERO;
-                        object.angular_velocity = Vec3::ZERO;
-                    }
-                    log::info!("couple partner left: kept drawn while the animation editor poses them");
-                    self.held_partner.push((key, partner));
-                }
-                None => now.push(id),
-            }
-        }
-        now
-    }
-
-    /// The region-space move of Person B's body, for a body whose skeleton
-    /// model is now `model`: back to where they stood when couple mode took
-    /// them, whatever they do in the world since, then by `couple_place`,
-    /// the turn about their pelvis. Avatar Studio's Hover Height lifts B
-    /// by `couple_hover` (the agent's own hover unless B has one). None for anyone else,
-    /// or when B is drawn where the world has them.
-    pub fn couple_shift(&self, id: Uuid, model: glam::Mat4) -> Option<glam::Mat4> {
-        let lift = if self.avatar_studio { self.couple_hover } else { 0.0 };
-        self.couple_shift_lifted(id, model, lift)
-    }
-
-    /// `couple_shift` without the Studio's display lift: where B stands
-    /// for the couple's placement note, which leaves A's lift out too.
-    pub fn couple_move(&self, id: Uuid, model: glam::Mat4) -> Option<glam::Mat4> {
-        self.couple_shift_lifted(id, model, 0.0)
-    }
-
-    fn couple_shift_lifted(&self, id: Uuid, model: glam::Mat4, lift: f32) -> Option<glam::Mat4> {
-        if self.couple_partner != Some(id) {
-            return None;
-        }
-        let (mut offset, yaw) = self.couple_place;
-        if lift.is_finite() {
-            offset.z += lift;
-        }
-        if !offset.is_finite() || !yaw.is_finite() || model.determinant().abs() <= 1e-8 {
-            return None;
-        }
-        let base = self.couple_base(id).unwrap_or(model);
-        let pelvis = base.transform_point3(self.avatar_lib.pelvis);
-        let placed =
-            glam::Mat4::from_translation(pelvis + offset) * glam::Mat4::from_rotation_z(yaw) * glam::Mat4::from_translation(-pelvis) * base;
-        // where the body is drawn, from where the world has it now
-        let shift = placed * model.inverse();
-        (shift.is_finite() && !shift.abs_diff_eq(glam::Mat4::IDENTITY, 1e-5)).then_some(shift)
-    }
-
-    /// Person B's body as couple mode holds it, before `couple_place`: the
-    /// skeleton model they had when they became B.
-    pub fn couple_base(&self, id: Uuid) -> Option<glam::Mat4> {
-        match self.couple_anchor {
-            Some((anchored, model)) if anchored == id && self.couple_partner == Some(id) => Some(model),
-            _ => self.avatar_models.get(&id).copied(),
-        }
-    }
-
-    /// The animation editor's couple partner, each frame. A partner whose
-    /// kill was held goes once they are no longer the partner, unless their
-    /// key went to another object since (they came back).
-    pub fn set_couple_partner(&mut self, partner: Option<Uuid>) {
-        self.couple_partner = partner;
-        // B is held where they stood when they became B (their model once
-        // the scene has one)
-        match partner {
-            Some(id) if self.couple_anchor.is_none_or(|(anchored, _)| anchored != id) => {
-                self.couple_anchor = self.avatar_models.get(&id).map(|model| (id, *model));
-            }
-            None => self.couple_anchor = None,
-            _ => {}
-        }
-        if self.held_partner.is_empty() {
-            return;
-        }
-        let (keep, release): (Vec<_>, Vec<_>) = std::mem::take(&mut self.held_partner)
-            .into_iter()
-            .partition(|(_, id)| Some(*id) == partner);
-        self.held_partner = keep;
-        for (key, id) in release {
-            if self
-                .objects
-                .index_of(&key)
-                .and_then(|i| self.objects.get(i))
-                .is_some_and(|o| o.full_id == id)
-            {
-                self.kill_objects(key.region, &[key.local_id]);
-            }
-        }
     }
 
     /// `idx` is `ancestor` or hangs from it (a prim of what an avatar wears).
@@ -3354,9 +3174,6 @@ impl World {
 
     /// Visual parameter values (shape) of an avatar's last appearance.
     pub fn visual_params(&self, avatar: &Uuid) -> Option<&[u8]> {
-        if let Some(values) = self.mannequin_params(avatar) {
-            return Some(values);
-        }
         let avatar = &self.appearance_of(avatar);
         if *avatar == self.agent_id
             && let Some(values) = &self.shape_preview
@@ -3671,11 +3488,6 @@ impl World {
     }
 
     pub fn appearance_generation(&self, avatar: &Uuid) -> u64 {
-        // a mannequin's moves with ours (mannequins.rs: its shape is made
-        // again from ours each time ours changes)
-        if let Some(generation) = self.mannequin_generation(avatar) {
-            return generation;
-        }
         let avatar = &self.appearance_of(avatar);
         self.shown_appearance(avatar).map(|(_, g)| *g).unwrap_or(0)
             + self.bake_refreshes.get(avatar).copied().unwrap_or(0)
@@ -3742,9 +3554,6 @@ impl World {
     /// as last sent, else the server's.
     pub fn worn_bake_texture(&self, avatar_idx: usize, te_index: usize) -> Option<Uuid> {
         let o = self.objects.get(avatar_idx)?;
-        if self.is_mirror(&o.full_id) {
-            return self.worn_bake_texture(self.objects.index_of_uuid(&self.agent_id)?, te_index);
-        }
         if o.full_id == self.agent_id
             && let Some(id) = self.local_bakes.get(&te_index)
         {
@@ -4289,7 +4098,6 @@ impl World {
                 Some(ev)
             }
             NetEvent::ObjectsKilled { handle, local_ids } => {
-                let local_ids = self.hold_partner(handle, local_ids);
                 let local_ids = self.hold_kills(handle, local_ids);
                 self.kill_objects(handle, &local_ids);
                 None
@@ -7639,9 +7447,6 @@ impl World {
     }
 
     pub fn animations_of(&self, owner: &Uuid) -> &[PlayingAnimation] {
-        if let Some(playing) = self.mannequin_animations(owner) {
-            return playing;
-        }
         if let Some(playing) = self.ao_preview_animations(owner) {
             return playing;
         }
@@ -8534,87 +8339,6 @@ mod motion_tests {
         assert!(world.take_teleport_began());
         world.freeze_motion(None);
         assert_eq!(held(&world), None, "drawn where the new region puts it");
-    }
-
-    #[test]
-    fn the_couple_partner_stays_where_couple_mode_took_them_while_they_walk() {
-        let mut world = World::new(Arc::new(AvatarLibrary::load()));
-        let partner = Uuid::from_u128(983);
-        let start = glam::Mat4::from_translation(Vec3::new(10.0, 20.0, 30.0));
-        world.avatar_models.insert(partner, start);
-        world.set_couple_partner(Some(partner));
-        assert!(world.couple_shift(partner, start).is_none(), "drawn where they stand");
-        // they walk off and turn in the world: drawn where they were
-        let walked = glam::Mat4::from_translation(Vec3::new(14.0, 18.0, 30.0)) * glam::Mat4::from_rotation_z(1.0);
-        world.avatar_models.insert(partner, walked);
-        world.set_couple_partner(Some(partner));
-        let shift = world.couple_shift(partner, walked).expect("held back");
-        assert!((shift * walked).abs_diff_eq(start, 1e-4));
-        // a move on screen goes from the held place
-        world.couple_place = (Vec3::new(0.0, 1.0, 0.0), 0.0);
-        let shift = world.couple_shift(partner, walked).expect("moved");
-        assert!((shift * walked).abs_diff_eq(glam::Mat4::from_translation(Vec3::new(0.0, 1.0, 0.0)) * start, 1e-4));
-        assert_eq!(world.couple_base(partner), Some(start));
-        // couple mode over: their own place again
-        world.set_couple_partner(None);
-        world.couple_place = (Vec3::ZERO, 0.0);
-        assert!(world.couple_shift(partner, walked).is_none());
-        assert_eq!(world.couple_base(partner), Some(walked));
-    }
-
-    #[test]
-    fn the_studio_hover_lifts_the_couple_partner_but_not_the_placement() {
-        let mut world = World::new(Arc::new(AvatarLibrary::load()));
-        let partner = Uuid::from_u128(981);
-        world.couple_partner = Some(partner);
-        let model = glam::Mat4::from_translation(Vec3::new(10.0, 20.0, 30.0));
-        assert!(world.couple_shift(partner, model).is_none(), "nothing to move");
-        world.avatar_studio = true;
-        world.avatar_studio_lift = 0.1;
-        world.couple_hover = 0.4;
-        let shift = world.couple_shift(partner, model).expect("B's hover lifts B");
-        assert!((shift.transform_point3(Vec3::ZERO) - Vec3::new(0.0, 0.0, 0.4)).length() < 1e-5);
-        assert!(world.couple_move(partner, model).is_none(), "the note leaves the lift out");
-        assert!(world.couple_shift(Uuid::from_u128(982), model).is_none(), "only the partner");
-        world.avatar_studio = false;
-        assert!(world.couple_shift(partner, model).is_none(), "no hover outside the Studio");
-    }
-
-    #[test]
-    fn the_couple_partner_stays_drawn_after_leaving_until_couple_mode_ends() {
-        let (mut world, me, handle) = fixture();
-        let mut partner = me.clone();
-        partner.full_id = Uuid::from_u128(980);
-        partner.local_id = 980;
-        partner.velocity = Vec3::new(1.0, 0.0, 0.0);
-        let mut other = partner.clone();
-        other.full_id = Uuid::from_u128(981);
-        other.local_id = 981;
-        world.apply(NetEvent::ObjectUpdates {
-            handle,
-            objects: vec![me.clone(), partner.clone(), other.clone()],
-        });
-        let present = |world: &World, id: u128| world.objects.index_of_uuid(&Uuid::from_u128(id)).is_some();
-        world.set_couple_partner(Some(partner.full_id));
-        world.apply(NetEvent::ObjectsKilled {
-            handle,
-            local_ids: vec![980, 981],
-        });
-        // Person B is kept, standing still; anyone else goes
-        assert!(present(&world, 980));
-        assert!(!present(&world, 981));
-        let held = world
-            .objects
-            .index_of_uuid(&partner.full_id)
-            .and_then(|i| world.objects.get(i))
-            .expect("held");
-        assert_eq!(held.velocity, Vec3::ZERO);
-        world.set_couple_partner(Some(partner.full_id));
-        assert!(present(&world, 980));
-        // couple mode ends: they go
-        world.set_couple_partner(None);
-        assert!(!present(&world, 980));
-        assert!(world.held_partner.is_empty());
     }
 
     #[test]
@@ -10834,48 +10558,6 @@ mod motion_tests {
         world.flush_arrival(t + Duration::from_secs(16));
         assert!(world.objects.index_of_uuid(&worn.full_id).is_some());
         assert_eq!(asked_again(&world).len(), 1);
-    }
-
-    #[test]
-    fn blender_live_preview_survives_arrival_cleanup_while_stale_grid_attachments_are_removed() {
-        let (mut world, avatar, worn, here, there) = worn_fixture();
-        let parent = world
-            .objects
-            .get(world.objects.index_of_uuid(&world.agent_id).expect("our avatar"))
-            .expect("avatar")
-            .key;
-        let mut preview = prim(&worn, 42, parent.local_id);
-        preview.state = 1u8.rotate_left(4);
-        let id = preview.full_id;
-        world.objects.insert_preview_attachment(parent, preview);
-        let now = Instant::now();
-        world.flush_arrival(now);
-        world.flush_arrival(now + std::time::Duration::from_secs(30));
-        assert!(
-            world.objects.index_of_uuid(&id).is_some(),
-            "a preview is not a missing simulator attachment"
-        );
-        world.apply(NetEvent::MainRegionChanged { handle: there });
-        world.apply(NetEvent::RegionRemoved { handle: here });
-        let mut destination = avatar;
-        destination.local_id = 7001;
-        world.apply(NetEvent::ObjectUpdates {
-            handle: there,
-            objects: vec![destination],
-        });
-        world.flush_arrival(now + std::time::Duration::from_secs(31));
-        world.flush_arrival(now + std::time::Duration::from_secs(47));
-        assert!(
-            world.objects.index_of_uuid(&worn.full_id).is_none(),
-            "normal stale attachment cleanup remains active"
-        );
-        world.flush_arrival(now + std::time::Duration::from_secs(120));
-        let preview = world
-            .objects
-            .get(world.objects.index_of_uuid(&id).expect("preview retained"))
-            .expect("preview");
-        assert_eq!(preview.parent_region, there);
-        assert!(preview.is_client_preview());
     }
 
     /// A region a teleport away from `here`.

@@ -3,8 +3,7 @@
 //! (Windows Credential Manager, macOS Keychain, Secret Service on Linux),
 //! outside the cache folder.
 //!
-//! When the store is unavailable (Linux without a Secret Service, the update
-//! test environment), the key is a file of the configuration folder, apart
+//! When the store is unavailable (Linux without a Secret Service), the key is a file of the configuration folder, apart
 //! from the cache all the same. A key lost (store reset, new account) costs
 //! the cache only: its files no longer open, so they are cache misses,
 //! downloaded and sealed again.
@@ -12,7 +11,7 @@
 use aurora_assets::sealed::Key;
 use std::path::Path;
 
-const SERVICE: &str = "Aurora Viewer cache";
+const SERVICE: &str = "Heartcore Viewer cache";
 const ACCOUNT: &str = "disk cache key v1";
 const FILE: &str = "cache.key";
 /// The credential store's entry of the key (service, account), for the
@@ -25,9 +24,7 @@ pub fn load() -> Key {
         return Key::random().unwrap_or_else(|| Key::from_bytes([0x5a; 32]));
     }
     let started = std::time::Instant::now();
-    if aurora_updater::test_environment().is_none()
-        && let Some(key) = from_store()
-    {
+    if let Some(key) = from_store() {
         log::info!("cache key: credential store ({} ms)", started.elapsed().as_millis());
         return key;
     }

@@ -3,7 +3,7 @@
 //! Compact style wraps them: the name and its tags lead the first row and the
 //! next rows come back under the name, using the whole width. The demo's
 //! long-named resident (`DEMO_LONG_NAME`) shouts (the SHOUTS tag), the
-//! resident of `DEMO_NOVA` (the Aurora team's mark with AURORA_DEMO_STAFF=1)
+//! resident of `DEMO_NOVA` (Linden Lab's mark with AURORA_DEMO_STAFF=1)
 //! says a paragraph, an emote and a short line, the long name a line with a
 //! long link and emoji, then a paragraph in Arabic (read from right to left:
 //! its rows come back under the name from the right edge), and an object a

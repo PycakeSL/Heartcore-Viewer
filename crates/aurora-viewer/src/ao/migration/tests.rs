@@ -18,6 +18,9 @@ use crate::ao::{State, bootstrap::Bootstrap, demo};
 use crate::world::inventory::actions;
 use std::collections::BTreeMap;
 
+/// AOSet::stateNames: the four swim slots.
+const SWIMMING: [State; 4] = [State::Floating, State::SwimmingForward, State::SwimmingUp, State::SwimmingDown];
+
 fn snapshot(inv: &Inventory, root: Uuid) -> BTreeMap<Uuid, String> {
     inv.folders
         .iter()
@@ -71,30 +74,7 @@ fn manual_migration_adds_only_the_chosen_set_and_never_restarts_automatic_copyin
     assert_eq!((new.sits, new.smart, new.mouselook), (old.sits, old.smart, old.mouselook));
     assert!(!new.default, "the native default is not replaced");
     assert!(native.sets.iter().any(|s| s.id == selected && s.default));
-    assert_eq!(new.swimming_slots(), State::SWIMMING.len());
-    assert!(
-        State::LEGACY_VIEWER_SWIMMING
-            .into_iter()
-            .all(|state| new.swimming_animation(state).is_some())
-    );
-    assert!(new.swimming_ready());
-    for (target, donor) in [
-        (State::UnderwaterFloating, State::Floating),
-        (State::UnderwaterSwimming, State::SwimmingForward),
-        (State::WaterFlightExit, State::FlyingUp),
-        (State::WaterShoreExit, State::Jumping),
-        (State::WaterDiveJump, State::Flying),
-        (State::WaterDiveEntry, State::SwimmingDown),
-        (State::WaterCannonball, State::Crouching),
-        (State::WaterEntry, State::Falling),
-    ] {
-        assert_eq!(new.states[&target].cycle, old.states[&donor].cycle);
-        assert_eq!(
-            new.swimming_animation(target).expect("completed").original,
-            old.states[&donor].steps[0].members[0].original
-        );
-        assert_ne!(new.states[&target].folder, old.states[&donor].folder);
-    }
+    assert!(SWIMMING.into_iter().all(|state| new.states.contains_key(&state)));
     for (state, config) in &old.states {
         let after = &new.states[state];
         assert_eq!(after.cycle, config.cycle);
@@ -120,31 +100,6 @@ fn manual_migration_adds_only_the_chosen_set_and_never_restarts_automatic_copyin
     }
     assert_eq!(snapshot(&inv, fs), untouched_fs);
     assert_eq!(native.sets.len(), 2);
-}
-
-#[test]
-fn missing_flight_ascent_keeps_the_migrated_swimming_gate_locked() {
-    let (mut inv, mut native, mut migration, owner, _) = fixture();
-    let source = migration.selected;
-    let folder = migration.source.sets.iter().find(|s| s.id == source).expect("source").states[&State::FlyingUp].folder;
-    inv.folders
-        .get_mut(&source)
-        .expect("source set")
-        .children
-        .retain(|id| *id != folder);
-    inv.generation = inv.generation.wrapping_add(1);
-    migration.refresh(&mut inv, true);
-    migration.name = "Partial migration".into();
-    let (change, id) = migration.plan(&inv, &native).expect("partial sets can migrate");
-    let reply = actions::demo_mutate(&mut inv, owner, change).expect("acknowledgement");
-    let id = reply.created.get(&id).copied().unwrap_or(id);
-    native.invalidate();
-    native.refresh(&mut inv);
-    let set = native.selected(id).expect("migrated");
-    assert_eq!(set.core_swimming_slots(), 7);
-    assert!(set.swimming_animation(State::SwimmingUp).is_some());
-    assert!(set.swimming_animation(State::WaterFlightExit).is_none());
-    assert!(!native.swimming_ready(id));
 }
 
 #[test]
@@ -204,12 +159,6 @@ fn alchemy_sets_migrate_from_their_root_folder_without_changing_it() {
     let old = old.clone();
     assert_eq!((migration.selected, migration.name.as_str()), (old.id, "Alchemy Dance Set"));
     assert!(old.default && old.states.contains_key(&State::Standing));
-    assert!(
-        old.states
-            .keys()
-            .all(|s| !s.swimming() || State::LEGACY_VIEWER_SWIMMING.contains(s)),
-        "only the four AOSet swim slots are read"
-    );
     let (plan, id) = migration.plan(&inv, &native).expect("explicit plan");
     assert!(inventory::editable(&inv, &plan, &Default::default()));
     let reply = actions::demo_mutate(&mut inv, owner, plan).expect("acknowledgement");
@@ -220,7 +169,6 @@ fn alchemy_sets_migrate_from_their_root_folder_without_changing_it() {
     assert_eq!(new.name, "Alchemy Dance Set");
     assert!(!new.default, "the native default is not replaced");
     assert!(native.sets.iter().any(|s| s.id == selected && s.default));
-    assert!(new.swimming_ready());
     for (state, config) in &old.states {
         assert_eq!(new.states[state].cycle, config.cycle);
         assert_eq!(

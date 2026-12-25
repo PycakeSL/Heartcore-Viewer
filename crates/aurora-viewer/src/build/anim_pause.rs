@@ -130,7 +130,7 @@ mod tests {
         let mut tool = BuildTool::default();
         assert!(paused_skeletons(&world, &tool.selection).is_empty());
         // the right click that opens the attachment's menu selects it
-        assert!(tool.select_for_menu(&mut world, &s, child));
+        assert!(tool.select_for_menu_near(&mut world, &s, child, false, false));
         assert_eq!(paused_skeletons(&world, &tool.selection), HashSet::from([world.agent_id]));
         // menu closed without editing: the selection goes, and the pause with it
         tool.release_menu_selection(&world);
@@ -143,7 +143,7 @@ mod tests {
         let root = local(&world, crate::demo::worn::ROOT);
         let s = BuildSettings::default();
         let mut tool = BuildTool::default();
-        tool.select_for_menu(&mut world, &s, root);
+        tool.select_for_menu_near(&mut world, &s, root, false, false);
         // "Edit": the build tools take the selection over
         tool.open = true;
         tool.release_menu_selection(&world);

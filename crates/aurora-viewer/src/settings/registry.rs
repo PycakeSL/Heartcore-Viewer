@@ -458,7 +458,7 @@ mod tests {
         let before = document(&s);
         assert!(set(&mut s, "show_huds", json!("yes")).is_err());
         assert!(set(&mut s, "camera.fov", json!("wide")).is_err());
-        assert!(set(&mut s, "update_mode", json!("not a mode")).is_err());
+        assert!(set(&mut s, "grid", json!("not a grid")).is_err());
         assert!(set(&mut s, "no.such.setting", json!(1)).is_err());
         assert_eq!(before, document(&s));
     }

@@ -122,7 +122,7 @@ pub fn show(ctx: &egui::Context, p: &Palette, shown: Buttons, bottom_top: f32) -
     // egui's is_pointer_over_egui skips a background area in the root's free
     // room, so the viewer would also click the avatar behind the button,
     // start steering and grab the cursor before the button saw its release
-    // (#4071, #3749). Same helper as the Director's timeline.
+    // (#4071, #3749).
     widgets::solid_background(ctx, id);
     egui::Area::new(id)
         .order(egui::Order::Background)

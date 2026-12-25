@@ -148,8 +148,8 @@ const TRUSTED: &[&str] = &[
     // viewers
     "firestormviewer.org",
     "phoenixviewer.com",
-    // the project's official domain; the former auroraviewer.com is no
-    // longer trusted (once released, anyone could own it)
+    // the viewer Heartcore is based on (About); the former
+    // auroraviewer.com is not trusted (once released, anyone could own it)
     "aurora-viewer.org",
     // OpenSimulator
     "opensimulator.org",

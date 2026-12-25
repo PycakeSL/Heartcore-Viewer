@@ -276,7 +276,7 @@ pub fn show<R>(ui: &mut Ui, id: Id, add: impl FnOnce(&mut Ui) -> R) -> R {
 /// layout). It is no area: nothing raises it. egui is told of it as large as
 /// the screen, as it knows the root's, so that `Context::layer_id_at` finds
 /// it under the pointer, and it stays right above the root's layer, under
-/// the other background areas (the chat lines, the Director), whatever order
+/// the other background areas (the chat lines), whatever order
 /// a saved layout gives.
 fn share_layer(ctx: &Context) -> LayerId {
     let layer = LayerId::new(Order::Background, Id::unique("bars_scaled"));

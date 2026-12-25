@@ -58,7 +58,7 @@ struct HitLight {
     haze_glow: vec4<f32>,
     // x: the sun's or moon's glow factor, y: the share of the sun's light
     // its shadows let through (common.wgsl `frame.soft.y`), z and w: the
-    // sky dome's offset and radius (w 0: no dome, a studio sky).
+    // sky dome's offset and radius (w 0: no dome).
     more: vec4<f32>,
     // The sky's colour along a direction (`sky_along`), the frame's
     // `sky_sunlight`, `sky_ambient`, `sky_blue_horizon` and

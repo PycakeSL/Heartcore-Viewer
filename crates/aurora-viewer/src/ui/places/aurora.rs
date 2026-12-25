@@ -994,14 +994,12 @@ impl PlacesUi {
             };
             widgets::reveal_search_selection(ui, &out.resp, selected);
             let visible = ui.is_rect_visible(out.resp.rect);
-            let target = match key {
-                Key::Visit(_) => place.global.map(super::drag::Target::History),
-                Key::Landmark(_) => place.item.map(super::drag::Target::Landmark),
-            };
-            if let Some(target) = target {
+            if let Key::Landmark(_) = key
+                && let Some(item) = place.item
+            {
                 super::drag::source(&out.resp, || super::drag::PlaceDrag {
-                    target,
-                    favorite: target.item().and(place.favorite),
+                    item,
+                    favorite: place.favorite,
                     name: place.name.clone(),
                     thumbnail: texture(c, snapshot).map(egui::TextureHandle::id),
                 });

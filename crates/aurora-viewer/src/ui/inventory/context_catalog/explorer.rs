@@ -26,8 +26,6 @@ pub(in super::super) enum ExplorerCommand {
     Pin(Uuid, bool),
     /// A folder in a new tab, shown.
     OpenTab(Uuid),
-    /// The selection to the other pane's folder: copied (true) or moved.
-    ToOtherPane(Vec<Uuid>, bool),
 }
 
 /// The entries of the folder's menu that its empty space keeps (with the
@@ -78,7 +76,6 @@ pub(super) fn build(
     id: Uuid,
     st: &InventoryUi,
     prefs: &InventoryPreferences,
-    facts: &Facts,
     all: bool,
     background: bool,
 ) {
@@ -122,12 +119,7 @@ pub(super) fn build(
             );
         }
         // the explorer's tabs, where it shows them
-        if all
-            || (single
-                && inv.folders.contains_key(&id)
-                && st
-                    .aurora
-                    .is_some_and(|f| f.layout != super::super::aurora::Layout::Compact || st.other_pane.is_some()))
+        if all || (single && inv.folders.contains_key(&id) && st.aurora.is_some_and(|f| f.layout != super::super::aurora::Layout::Compact))
         {
             c.add(
                 "open-tab",
@@ -136,33 +128,6 @@ pub(super) fn build(
                 aurora_i18n::tr!("inventory-open-in-new-tab"),
                 single && st.tabs.len() < super::super::aurora::tabs::LIMIT,
                 Command::Explorer(ExplorerCommand::OpenTab(id)),
-            );
-        }
-        // the split view: the other pane's folder, as a drop there would
-        let other = st.other_pane.filter(|folder| inv.folders.contains_key(folder));
-        if all || other.is_some() {
-            let ids = st.selected_ids(id);
-            let to = other.unwrap_or_default();
-            let allowed = other.is_some() && !ids.contains(&to) && ids.iter().all(|id| rules::parent(inv, *id) != Some(to));
-            // greyed when the drop's own plan refuses (a no-copy item's
-            // copy, a protected or worn entry's move), as the drag shows
-            let would = |mode| allowed && !all && super::super::drag::would_drop(inv, &ids, to, mode, prefs, facts);
-            let (copy, moves) = (would(super::super::drag::DropMode::Copy), would(super::super::drag::DropMode::Move));
-            c.add(
-                "copy-to-pane",
-                TEXT,
-                "copy-filled",
-                aurora_i18n::tr!("inventory-copy-to-other-pane"),
-                copy,
-                Command::Explorer(ExplorerCommand::ToOtherPane(ids.clone(), true)),
-            );
-            c.add(
-                "move-to-pane",
-                TEXT,
-                "arrow-right",
-                aurora_i18n::tr!("inventory-move-to-other-pane"),
-                moves,
-                Command::Explorer(ExplorerCommand::ToOtherPane(ids, false)),
             );
         }
     }
@@ -302,15 +267,7 @@ pub(super) fn build(
     }
 }
 
-pub(super) fn execute(
-    command: ExplorerCommand,
-    ui: &egui::Ui,
-    inv: &Inventory,
-    st: &mut InventoryUi,
-    prefs: &mut InventoryPreferences,
-    facts: &Facts,
-    actions: &mut Vec<InvAction>,
-) {
+pub(super) fn execute(command: ExplorerCommand, ui: &egui::Ui, inv: &Inventory, st: &mut InventoryUi, prefs: &mut InventoryPreferences) {
     match command {
         ExplorerCommand::View(view) => prefs.set_view_in(st.browse, view),
         ExplorerCommand::ByDate(by_date) => prefs.sort.set_by_date(by_date),
@@ -343,16 +300,6 @@ pub(super) fn execute(
         }
         ExplorerCommand::OpenTab(id) => {
             super::super::aurora::tabs::open(st, prefs, id, true);
-        }
-        ExplorerCommand::ToOtherPane(ids, copy) => {
-            if let Some(to) = st.other_pane.filter(|folder| inv.folders.contains_key(folder)) {
-                let mode = if copy {
-                    super::super::drag::DropMode::Copy
-                } else {
-                    super::super::drag::DropMode::Move
-                };
-                super::super::drag::drop_cargo(inv, &ids, to, mode, st, prefs, facts, actions);
-            }
         }
     }
 }

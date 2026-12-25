@@ -231,7 +231,7 @@ struct Who {
     avatar: uuid::Uuid,
     object: bool,
     logged: bool,
-    /// A member of the Aurora team or of Linden Lab (`world::staff`).
+    /// A Linden Lab employee (`world::staff`).
     mark: Option<crate::world::staff::Mark>,
 }
 

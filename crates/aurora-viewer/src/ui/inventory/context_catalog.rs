@@ -1106,7 +1106,7 @@ fn build_mode(
         c.slot("delete", 7);
     }
     extra::build(&mut c, inv, id, st, prefs, facts, all);
-    explorer::build(&mut c, inv, id, st, prefs, facts, all, background);
+    explorer::build(&mut c, inv, id, st, prefs, all, background);
     if !all {
         super::listings::restrict(&mut c, inv, id);
     }
@@ -1541,7 +1541,7 @@ pub(super) fn execute(
         }),
         Command::Worn(action) => crate::ui::context::request(ui.ctx(), action),
         Command::Marketplace(ids, copy) => submit(rules::marketplace(inv, &ids, copy, &prefs.protected, &facts.worn)),
-        Command::Explorer(command) => explorer::execute(command, ui, inv, st, prefs, facts, actions),
+        Command::Explorer(command) => explorer::execute(command, ui, inv, st, prefs),
     }
 }
 

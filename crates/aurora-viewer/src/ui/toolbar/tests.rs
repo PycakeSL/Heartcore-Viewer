@@ -25,10 +25,10 @@ pub(super) fn button(command: &str) -> ToolButton {
 }
 
 #[test]
-fn restore_defaults_reunites_information_and_separates_audio_without_an_slurl_toggle() {
+fn restore_defaults_reunites_information_and_separates_audio() {
     let mut settings = ToolbarSettings {
         composed: true,
-        top: vec![button("location_bar"), button("inventory")],
+        top: vec![button("teleport_history"), button("inventory")],
         ..Default::default()
     };
     let mut state = ToolbarUi {
@@ -46,7 +46,7 @@ fn restore_defaults_reunites_information_and_separates_audio_without_an_slurl_to
         groups,
         [
             vec!["aurora_menu"],
-            vec!["report_bug"],
+            vec!["rlva"],
             vec!["bar_navigation"],
             vec![
                 "bar_conversations",
@@ -61,7 +61,7 @@ fn restore_defaults_reunites_information_and_separates_audio_without_an_slurl_to
             vec!["bar_notifications"],
         ]
     );
-    assert!(!settings.top.iter().any(|button| button.command == "location_bar"));
+    assert!(!settings.top.iter().any(|button| button.command == "teleport_history"));
     let customized = settings.top.clone();
     assert!(!settings.compose_top());
     assert_eq!(settings.top, customized, "composition never regroups a saved layout");
@@ -641,7 +641,6 @@ fn moving_navigation_into_a_drawer_keeps_the_address_visible_and_does_not_duplic
     state.pending = Some(Edit::DrawerInsert(id, button("bar_navigation"), 0));
     assert!(state.commit(&layout(), &mut settings));
     assert_ne!(settings.address_visible, Some(false));
-    settings.show_address_bar(true);
     assert_eq!(settings.location("bar_navigation", &layout()), Some(Bar::Left));
     assert!(!settings.top.iter().any(|b| b.command == "bar_navigation"));
 }
@@ -656,7 +655,7 @@ fn drawer_contents_participate_in_live_menu_refresh_and_bug_visibility() {
     settings.drawers.insert(
         "drawer:tools".into(),
         drawers::Drawer {
-            buttons: vec![button("report_bug"), button("menu:common-build/blender-live-title")],
+            buttons: vec![button("rlva"), button("menu:common-build/entry-mountain-filled")],
             ..Default::default()
         },
     );
@@ -669,7 +668,7 @@ fn drawer_contents_participate_in_live_menu_refresh_and_bug_visibility() {
         &ctx,
         commands::Catalogue {
             entries: vec![commands::Entry {
-                button: button("menu:common-build/blender-live-title"),
+                button: button("menu:common-build/entry-mountain-filled"),
                 parent: String::new(),
                 group: false,
                 info: false,
@@ -683,9 +682,9 @@ fn drawer_contents_participate_in_live_menu_refresh_and_bug_visibility() {
     );
     assert!(!ToolbarUi::default().needs_commands(&ctx, Some(&ToolbarSettings::default())));
     assert!(ToolbarUi::default().needs_commands(&ctx, Some(&settings)));
-    assert!(settings.set_bug_visible(&layout(), false));
-    assert!(settings.location("report_bug", &layout()).is_none());
-    assert!(!settings.set_bug_visible(&layout(), false));
+    assert!(settings.set_rlva_visible(&layout(), false));
+    assert!(settings.location("rlva", &layout()).is_none());
+    assert!(!settings.set_rlva_visible(&layout(), false));
     assert_eq!(settings.drawers["drawer:tools"].buttons.len(), 1);
 }
 
@@ -800,26 +799,6 @@ fn aggregate_chrome_layouts_expand_in_place_once_and_preserve_existing_placement
     assert!(!settings.compose_top(), "a removed component stays removed");
 }
 
-#[test]
-fn the_address_shortcut_restores_removed_navigation_and_keeps_existing_placements() {
-    let layout = layout();
-    let mut settings = ToolbarSettings::default();
-    settings.compose_top();
-    let mut state = ToolbarUi {
-        pending: Some(Edit::Remove("bar_navigation".into())),
-        ..Default::default()
-    };
-    assert!(state.commit(&layout, &mut settings));
-    assert_eq!(settings.address_visible, Some(false));
-    settings.show_address_bar(true);
-    assert_eq!(settings.location("bar_navigation", &layout), Some(Bar::Top));
-    state.pending = Some(Edit::Insert(Bar::Bottom, button("bar_navigation"), 0));
-    assert!(state.commit(&layout, &mut settings));
-    settings.show_address_bar(false);
-    settings.show_address_bar(true);
-    assert_eq!(settings.location("bar_navigation", &layout), Some(Bar::Bottom));
-}
-
 fn layout() -> Layout {
     Layout {
         toolbar: vec![button("inventory"), button("people"), button("preferences")],
@@ -883,7 +862,7 @@ fn top_composition_migrates_once_and_keeps_custom_buttons_and_appearance() {
     assert_eq!(custom, ["inventory", "people"]);
     for command in [
         "aurora_menu",
-        "report_bug",
+        "rlva",
         "bar_navigation",
         "bar_status",
         "bar_balance",
@@ -1035,50 +1014,6 @@ fn toolbar_layout_and_lock_are_shared_across_accounts_after_restart() {
 }
 
 #[test]
-fn water_mode_toolbar_buttons_are_opt_in_and_preserve_saved_placements() {
-    let layout = Layout::default();
-    let mut toolbar = ToolbarSettings {
-        vr_button_migrated: true,
-        director_button_migrated: true,
-        ..Default::default()
-    };
-    let mut state = ToolbarUi::default();
-    for command in ["movement", "water_walk"] {
-        assert!(toolbar.location(command, &layout).is_none(), "absent from defaults: {command}");
-        assert!(
-            catalogue(&layout).iter().any(|b| b.command == command),
-            "available to add: {command}"
-        );
-    }
-    for (command, bar) in [("movement", Bar::Bottom), ("water_walk", Bar::Right)] {
-        state.pending = Some(Edit::Insert(bar, button(command), 0));
-        assert!(state.commit(&layout, &mut toolbar));
-    }
-    let mut saved = serde_json::to_value(crate::settings::Settings {
-        toolbar: Some(toolbar),
-        ..Default::default()
-    })
-    .expect("custom toolbar");
-    saved["toolbar_common"]["water_walk_button_added"] = true.into();
-    let mut restored: crate::settings::Settings = serde_json::from_value(saved).expect("retired upgrade flag is accepted");
-    assert!(
-        !restored.migrate_toolbar(uuid::Uuid::from_u128(101)),
-        "login keeps custom placements"
-    );
-    let toolbar = restored.toolbar.as_mut().expect("common toolbar");
-    assert_eq!(toolbar.location("movement", &layout), Some(Bar::Bottom));
-    assert_eq!(toolbar.location("water_walk", &layout), Some(Bar::Right));
-    state.pending = Some(Edit::Restore);
-    assert!(state.commit(&layout, toolbar));
-    for command in ["movement", "water_walk"] {
-        assert!(
-            toolbar.location(command, &layout).is_none(),
-            "restore keeps water controls optional: {command}"
-        );
-    }
-}
-
-#[test]
 fn toolbar_migration_uses_the_first_connected_accounts_layout_not_another_accounts() {
     let first = uuid::Uuid::from_u128(101);
     let second = uuid::Uuid::from_u128(102);
@@ -1109,11 +1044,7 @@ fn toolbar_migration_uses_the_first_connected_accounts_layout_not_another_accoun
     let common = restored.toolbar.as_ref().expect("migrated toolbar");
     assert_eq!(
         common.buttons(&layout()).iter().map(|b| b.command.as_str()).collect::<Vec<_>>(),
-        if cfg!(any(target_os = "linux", target_os = "windows", target_os = "macos")) {
-            vec!["inventory", "vr_view", "director"]
-        } else {
-            vec!["inventory", "director"]
-        }
+        vec!["inventory"]
     );
     assert!(common.locked);
     assert!(!restored.migrate_toolbar(first));
@@ -1959,18 +1890,17 @@ fn toolbar_catalogue_holds_firestorm_commands_and_runs_the_ready_ones() {
     let skin = Layout::default();
     let all = catalogue(&skin);
     // every command but bar_account and bar_system, which stay out of the catalogue
-    assert_eq!(all.len(), 129);
+    assert_eq!(all.len(), 107);
     assert!(
         !all.iter()
             .any(|button| matches!(button.command.as_str(), "bar_account" | "bar_system"))
     );
-    assert_eq!(COMMANDS.len(), 131);
+    assert_eq!(COMMANDS.len(), 109);
     let mut ids: Vec<_> = COMMANDS.iter().map(|c| c.id).collect();
     ids.sort_unstable();
     ids.dedup();
     assert_eq!(ids.len(), COMMANDS.len(), "each command once");
-    assert!(ready("texture_library"));
-    assert!(ready("movelock") && ready("move_lock") && ready("movement") && ready("water_walk"));
+    assert!(ready("movelock") && ready("move_lock"));
     assert_eq!(catalogue::find("move_lock").map(|c| c.id), Some("movelock"));
     assert_eq!(all.iter().filter(|b| b.command == "movelock").count(), 1);
     assert!(!all.iter().any(|b| b.command == "move_lock"));
@@ -1989,7 +1919,7 @@ fn toolbar_catalogue_holds_firestorm_commands_and_runs_the_ready_ones() {
         // "Floating block" and "Interfaces" become blocks where they are dropped
         if matches!(
             command.id,
-            "speak" | "favorites" | "aurora_menu" | "vr_view" | drawers::FLOATING | drawers::INTERFACES
+            "speak" | "favorites" | "aurora_menu" | drawers::FLOATING | drawers::INTERFACES
         ) || structure::is_separator(command.id)
             || structure::is_divider(command.id)
             || structure::is_block(command.id)
@@ -2002,7 +1932,6 @@ fn toolbar_catalogue_holds_firestorm_commands_and_runs_the_ready_ones() {
         let did = !matches!(action, bars::BarAction::None) || format!("{panels:?}") != before;
         assert_eq!(did, command.ready, "{}", command.id);
     }
-    assert!(!ready("flickr"));
     assert!(ready("a_skin_command"));
 }
 
@@ -2063,10 +1992,6 @@ fn toolbar_window_tiles_show_placed_and_missing_commands() {
     bench.pointer(radar.center(), true, false);
     bench.pointer(radar.center(), false, false);
     assert_eq!(bench.saves, 0);
-    let flickr = bench.tile_rect("flickr");
-    bench.pointer(flickr.center(), true, false);
-    bench.pointer(flickr.center(), false, false);
-    assert_eq!(bench.saves, 0, "not in Aurora yet");
     let build = bench.tile_rect("build");
     bench.pointer(build.center(), true, false);
     bench.pointer(build.center(), false, false);
@@ -2123,51 +2048,6 @@ fn toolbar_drop_anywhere_on_the_window_removes_the_button() {
         assert_eq!(bench.saves, 1, "islands {islands}");
         assert_eq!(bench.settings.location("people", &layout()), None);
     }
-}
-
-#[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-#[test]
-fn vr_toolbar_migration_preserves_customization_and_manual_removal() {
-    let mut settings = ToolbarSettings {
-        buttons: Some(vec![button("inventory"), button("view"), button("preferences")]),
-        ..Default::default()
-    };
-    assert!(settings.migrate_vr_button());
-    let commands: Vec<_> = settings
-        .buttons
-        .as_ref()
-        .expect("custom toolbar")
-        .iter()
-        .map(|b| b.command.as_str())
-        .collect();
-    assert_eq!(commands, ["inventory", "view", "vr_view", "preferences"]);
-    settings
-        .buttons
-        .as_mut()
-        .expect("custom toolbar")
-        .retain(|b| b.command != "vr_view");
-    assert!(!settings.migrate_vr_button());
-    assert!(
-        !settings
-            .buttons
-            .as_ref()
-            .expect("custom toolbar")
-            .iter()
-            .any(|b| b.command == "vr_view")
-    );
-    let mut empty = ToolbarSettings {
-        buttons: Some(vec![]),
-        ..Default::default()
-    };
-    empty.migrate_vr_button();
-    assert!(empty.buttons.expect("explicit empty toolbar").is_empty());
-    let mut side = ToolbarSettings {
-        buttons: Some(vec![button("view")]),
-        left: vec![button("vr_view")],
-        ..Default::default()
-    };
-    side.migrate_vr_button();
-    assert_eq!(side.buttons.expect("custom toolbar").len(), 1);
 }
 
 #[test]
@@ -2315,13 +2195,7 @@ fn menu_toolbar_stand_up_button_is_greyed_while_standing() {
 /// the prefix and shows their Ctrl+3/4/5 in its keys column.
 #[test]
 fn menu_toolbar_build_buttons_have_short_labels() {
-    for (id, label) in [
-        ("build_focus", "Build - Camera"),
-        ("build_grab", "Build - Move"),
-        ("build_edit", "Build - Edit"),
-        ("build_create", "Build - Create"),
-        ("build_land", "Build - Land"),
-    ] {
+    for (id, label) in [("build_edit", "Build - Edit"), ("build_land", "Build - Land")] {
         let command = catalogue::find(id).expect("menu command");
         assert_eq!(command.label_in("en"), label);
         let label = command.label();
@@ -2333,15 +2207,15 @@ fn menu_toolbar_build_buttons_have_short_labels() {
 /// command's of the catalogue.
 #[test]
 fn menu_toolbar_commands_have_icons_of_their_own() {
-    for id in ["movement_enhancer", "movelock_options", "avatar_studio"] {
+    for id in ["movelock_options", "build_land"] {
         let icon = catalogue::find(id).expect("menu command").icon;
         let others: Vec<_> = COMMANDS.iter().filter(|c| c.id != id && c.icon == icon).map(|c| c.id).collect();
         assert!(others.is_empty(), "{id}'s {icon} is also {others:?}'s");
     }
 }
 
-/// Build - Edit and Build - Create saved with their former icons take the
-/// build window's (pointer, wand) on every bar; another icon stays.
+/// Build - Edit saved with its former icon takes the build window's
+/// (pointer) on every bar; another icon stays.
 #[test]
 fn saved_build_buttons_take_the_build_window_icons() {
     let saved = |command: &str, icon: &str| ToolButton {
@@ -2351,7 +2225,7 @@ fn saved_build_buttons_take_the_build_window_icons() {
     };
     let mut settings = ToolbarSettings {
         buttons: Some(vec![saved("build_edit", "pencil-filled"), saved("inventory", "pencil-filled")]),
-        left: vec![saved("build_create", "circle-plus-filled")],
+        left: vec![saved("build_edit", "pencil-filled")],
         top: vec![saved("build_edit", "star-filled")],
         ..Default::default()
     };
@@ -2361,67 +2235,9 @@ fn saved_build_buttons_take_the_build_window_icons() {
         icons(settings.buttons.as_deref().expect("bottom bar")),
         ["pointer-filled", "pencil-filled"]
     );
-    assert_eq!(icons(&settings.left), ["wand"]);
+    assert_eq!(icons(&settings.left), ["pointer-filled"]);
     assert_eq!(icons(&settings.top), ["star-filled"]);
     assert!(!settings.migrate_build_icons(), "once");
-}
-
-#[test]
-fn director_button_is_added_next_to_the_photo_button_once() {
-    let commands = |bar: &[ToolButton]| bar.iter().map(|b| b.command.clone()).collect::<Vec<_>>();
-    // the default bar already has it, right after the photo button
-    let default = commands(&Layout::default().toolbar);
-    let photo = default.iter().position(|c| c == "snapshot").expect("photo button");
-    assert_eq!(default[photo + 1], "director");
-    // a bar that follows the skin is left as it is
-    let mut skin = ToolbarSettings::default();
-    assert!(skin.migrate_director_button());
-    assert!(skin.buttons.is_none());
-    // an arranged bottom bar: after the photo button, once
-    let mut settings = ToolbarSettings {
-        buttons: Some(vec![button("inventory"), button("snapshot"), button("preferences")]),
-        ..Default::default()
-    };
-    assert!(settings.migrate_director_button());
-    let bottom = settings.buttons.as_mut().expect("custom toolbar");
-    assert_eq!(commands(bottom), ["inventory", "snapshot", "director", "preferences"]);
-    bottom.retain(|b| b.command != "director");
-    assert!(!settings.migrate_director_button(), "a removed Director stays removed");
-    assert_eq!(
-        commands(settings.buttons.as_ref().expect("custom toolbar")),
-        ["inventory", "snapshot", "preferences"]
-    );
-    // the photo button on a side bar: the Director joins it there
-    let mut side = ToolbarSettings {
-        buttons: Some(vec![button("inventory")]),
-        right: vec![button("snapshot"), button("worldmap")],
-        ..Default::default()
-    };
-    side.migrate_director_button();
-    assert_eq!(commands(&side.right), ["snapshot", "director", "worldmap"]);
-    assert_eq!(commands(side.buttons.as_ref().expect("custom toolbar")), ["inventory"]);
-    // no photo button: at the end of the bottom bar
-    let mut none = ToolbarSettings {
-        buttons: Some(vec![button("inventory")]),
-        ..Default::default()
-    };
-    none.migrate_director_button();
-    assert_eq!(commands(none.buttons.as_ref().expect("custom toolbar")), ["inventory", "director"]);
-    // an emptied bottom bar and an already placed Director are left alone
-    let mut empty = ToolbarSettings {
-        buttons: Some(vec![]),
-        ..Default::default()
-    };
-    empty.migrate_director_button();
-    assert!(empty.buttons.expect("explicit empty toolbar").is_empty());
-    let mut placed = ToolbarSettings {
-        buttons: Some(vec![button("snapshot")]),
-        left: vec![button("director")],
-        ..Default::default()
-    };
-    placed.migrate_director_button();
-    assert_eq!(commands(placed.buttons.as_ref().expect("custom toolbar")), ["snapshot"]);
-    assert_eq!(commands(&placed.left), ["director"]);
 }
 
 /// Floating blocks (human request, 2026-11-25): the catalogue's entry makes

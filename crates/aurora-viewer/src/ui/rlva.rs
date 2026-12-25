@@ -43,6 +43,9 @@ pub enum Tab {
     Console,
 }
 
+/// The RLVa window's id.
+pub const WINDOW: &str = "rlva_tools";
+
 #[derive(Default)]
 pub struct Tools {
     pub open: bool,
@@ -293,7 +296,7 @@ impl Tools {
             return actions;
         }
         Floater::new(
-            "rlva_tools",
+            WINDOW,
             tr!("rlva-tools-title"),
             ctx.content_rect().center() - Vec2::new(360.0, 250.0),
             Vec2::new(720.0, 500.0),

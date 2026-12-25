@@ -30,7 +30,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
     match tab {
         0 => quality(cx),
         1 => light(cx),
-        // the weather's settings are all in the Aurora Weather window
         2 => environment(cx),
         3 => reflections_and_water(cx),
         4 => image(cx),
@@ -272,8 +271,7 @@ fn night_sky_rows(cx: &mut Cx) {
 
 /// Ray tracing (aurora-render's rt_shadows.rs): the sun's shadows, and
 /// behind their cog what else traces the scene they build. Greyed with the
-/// reason on a graphics card that cannot, in a run set up for VR, and
-/// without the shadows.
+/// reason on a graphics card that cannot, and without the shadows.
 fn ray_tracing(cx: &mut Cx) {
     use aurora_i18n::tr;
     use aurora_render::RayTracingSupport as Support;
@@ -281,7 +279,6 @@ fn ray_tracing(cx: &mut Cx) {
         let p = cx.p;
         let card = match cx.st.ray_tracing {
             Support::Unsupported => Some(tr!("ui-options-ray-tracing-unsupported")),
-            Support::Vr => Some(tr!("ui-options-ray-tracing-vr")),
             Support::Ready | Support::NotOpened => None,
         };
         if let Some(why) = card {
@@ -392,7 +389,6 @@ fn dlss_blocked(cx: &Cx) -> Option<Option<String>> {
         Support::Off => Some(tr!("ui-options-dlss-off").to_string()),
         Support::NoDevice => Some(tr!("ui-options-dlss-no-device").to_string()),
         Support::Failed => Some(tr!("ui-options-dlss-failed").to_string()),
-        Support::Vr => Some(tr!("ui-options-dlss-vr").to_string()),
         Support::Busy => Some(tr!("ui-options-dlss-busy").to_string()),
         Support::NoFiles => Some(tr!(
             "ui-options-dlss-not-installed",
@@ -2423,7 +2419,6 @@ fn refusal_why(why: Option<&aurora_render::DlssFgRefusal>) -> String {
     match why {
         Some(R::OldSlNgx) => tr!("ui-options-dlss-fg-why-old-sl-ngx").to_owned(),
         Some(R::NoQueue) => tr!("ui-options-dlss-fg-why-no-queue").to_owned(),
-        Some(R::SecondCamera) => tr!("ui-options-dlss-fg-why-second-camera").to_owned(),
         Some(R::Stalled) => tr!("ui-options-dlss-fg-why-stalled").to_owned(),
         Some(R::Failed(detail)) => tr!("ui-options-dlss-fg-why-failed", detail = detail.as_str()),
         // (said by a line of its own where it can happen)
@@ -2899,7 +2894,7 @@ mod reflex_note_tests {
         // the fallback, and the presenter whose Reflex call failed: Reflex
         // is off, so the list keeps Off free and shows what was chosen
         let fallback = DlssFgStatus {
-            shown: DlssFgShown::TwoPresents(Some(DlssFgRefusal::SecondCamera)),
+            shown: DlssFgShown::TwoPresents(Some(DlssFgRefusal::Stalled)),
             ..DlssFgStatus::default()
         };
         let failed = DlssFgStatus {
@@ -2954,9 +2949,8 @@ mod reflex_note_tests {
         );
         // (the running language's catalogue, any system language; what
         // the English message says, with `text_in`)
-        let camera = reflex_alone_line(Some(&A::Refused(DlssFgRefusal::SecondCamera))).unwrap_or_default();
-        let why = aurora_i18n::text("ui-options-dlss-fg-why-second-camera");
-        assert_eq!(camera, aurora_i18n::tr!("ui-options-dlss-reflex-refused", why = why));
-        assert!(aurora_i18n::text_in("en", "ui-options-dlss-fg-why-second-camera").contains("second camera"));
+        let queue = reflex_alone_line(Some(&A::Refused(DlssFgRefusal::NoQueue))).unwrap_or_default();
+        let why = aurora_i18n::text("ui-options-dlss-fg-why-no-queue");
+        assert_eq!(queue, aurora_i18n::tr!("ui-options-dlss-reflex-refused", why = why));
     }
 }

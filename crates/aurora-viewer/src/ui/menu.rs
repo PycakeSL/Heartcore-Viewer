@@ -1414,10 +1414,6 @@ pub fn toolbar_command(ui: &mut Ui, p: &Palette, id: &'static str) -> bool {
     catalogue_row(ui, p, id, None, true, End::None, "")
 }
 
-pub fn toolbar_command_keys(ui: &mut Ui, p: &Palette, id: &'static str, keys: &str) -> bool {
-    catalogue_row(ui, p, id, None, true, End::Keys(keys), "")
-}
-
 /// A catalogue command with its shortcut in the keys column, greyed out
 /// when `enabled` is false, under the menu's own `label`: the Build menu's
 /// modes do not repeat the "Build - " their buttons and the catalogue carry.

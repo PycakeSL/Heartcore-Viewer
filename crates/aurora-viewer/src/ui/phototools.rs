@@ -125,8 +125,6 @@ pub struct Env<'a> {
     pub light: &'a mut PhotoLight,
     /// The photo window is open: what the rows need to know of it.
     pub photo: Option<PhotoState>,
-    /// The Director's lens is shown, over both layers.
-    pub director_dof: bool,
 }
 
 /// What the window asks of the app.
@@ -156,8 +154,7 @@ pub struct PhototoolsUi {
     /// A setting changed and waits for the button to be released to be saved.
     unsaved: bool,
     /// The window shows over the full-frame photo view, whose controls
-    /// (guide, day, hints) sit above the windows: it goes up with them, as
-    /// the poser does (`ik_edit::Editor::over_viewfinder`).
+    /// (guide, day, hints) sit above the windows: it goes up with them.
     pub over_viewfinder: bool,
 }
 
@@ -408,9 +405,6 @@ impl PhototoolsUi {
             tr!("phototools-dof"),
             true,
             |ui| {
-                if env.director_dof {
-                    note(ui, p, tr!("phototools-director-lens"));
-                }
                 self.rows_of(ui, p, settings, env, out, PhotoSection::DepthOfField);
                 if env.photo.is_some_and(|state| state.viewfinder) {
                     note(ui, p, tr!("phototools-view-angle-viewfinder"));

@@ -64,7 +64,6 @@ fn double_click_opens_a_texture_preview_and_both_sources_drag_the_actual_item() 
                     &Icons::default(),
                     &mut world,
                     state,
-                    None,
                     &mut prefs,
                     &mut true,
                     false,
@@ -87,7 +86,6 @@ fn double_click_opens_a_texture_preview_and_both_sources_drag_the_actual_item() 
                     &mut scene,
                     &images,
                     &mut library_prefs,
-                    &mut false,
                 );
                 if let Some(drag) = world_drag(host.ctx())
                     && drag.released
@@ -216,7 +214,6 @@ fn rlva_viewtexture_leaves_an_open_texture_preview_and_refuses_a_new_one() {
                         &mut scene,
                         &images,
                         &mut library_prefs,
-                        &mut false,
                     );
                 },
             ));

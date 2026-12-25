@@ -1061,8 +1061,8 @@ impl App {
     /// RlvBehaviourToggleHandler<RLV_BHVR_SETENV> (rlvhandler.cpp) closes
     /// the environment floaters and keeps them from opening while
     /// `@setenv=n` holds: Personal Lighting (env_adjust_snapshot), the sky
-    /// and water editors, the day cycle editor and My Environments. Aurora
-    /// Weather lights the scene the same way, and goes with them.
+    /// and water editors, the day cycle editor and My Environments. The Sea
+    /// window changes the scene the same way, and goes with them.
     pub(super) fn rlva_environment_windows_locked(&self) -> bool {
         self.world.rlva.has("setenv")
     }
@@ -1072,7 +1072,7 @@ impl App {
             return;
         }
         self.panels.personal_lighting = false;
-        self.env_ui.weather_open = false;
+        self.env_ui.sea_open = false;
         if self.env_editor.open {
             self.env_editor.close();
             self.world.eep.clear_edit();
@@ -1425,21 +1425,6 @@ pub(super) fn rlva_environment_lookup(
     }
 }
 
-/// Aurora Weather lights and changes the scene (rain, snow, fog, the
-/// lightning), so @setenv holds it like the rest of the environment
-/// (RlvEnvironment, indra/newview/rlvenvironment.cpp: the scene stays the
-/// holder's): the weather in effect when the lock came stays, whatever the
-/// Weather window chooses meanwhile, and the choice applies at the release.
-pub(super) fn rlva_hold_weather(
-    now: &mut crate::weather::WeatherSettings,
-    chosen: crate::weather::WeatherSettings,
-    environment_locked: bool,
-) {
-    if !environment_locked {
-        *now = chosen;
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1592,18 +1577,6 @@ mod tests {
         assert_eq!(view_blocked_notice(7), aurora_i18n::tr!("rlva-blocked-view-notecard"));
         assert_eq!(view_blocked_notice(10), aurora_i18n::tr!("rlva-blocked-view-script"));
         assert_eq!(view_blocked_notice(0), aurora_i18n::tr!("rlva-blocked-view-texture"));
-    }
-
-    #[test]
-    fn rlva_setenv_holds_the_aurora_weather_in_effect() {
-        let before = crate::weather::WeatherSettings::default();
-        let mut chosen = before.clone();
-        chosen.thunder = !before.thunder;
-        let mut now = before.clone();
-        rlva_hold_weather(&mut now, chosen.clone(), true);
-        assert_eq!(now, before, "held: the window's choice waits");
-        rlva_hold_weather(&mut now, chosen.clone(), false);
-        assert_eq!(now, chosen, "released: the choice applies");
     }
 
     /// registerSetEnvFn (rlvenvironment.cpp) and

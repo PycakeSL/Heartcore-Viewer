@@ -205,9 +205,6 @@ async-io = "2.6.0"
 futures-lite = "2.6.1"
 
 [features]
-# The Khronos OpenXR loader built into the exe (needs CMake): the published
-# Windows viewer (release.yml); local builds load the runtime's loader.
-xr-static-loader = ["aurora-render/xr-static-loader"]
 # NVIDIA DLSS (aurora-render dlss.rs), from files the user installs (Linux,
 # Windows x86-64); off by default (docs/DLSS.md)
 dlss = ["aurora-render/dlss"]

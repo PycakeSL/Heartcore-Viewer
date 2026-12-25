@@ -10,9 +10,8 @@
 // See NOTICE.md.
 
 //! The AO window's preview: a client-only copy of our avatar and of what it
-//! wears (made as the animation editor's mirror is, mirror.rs; its worn
-//! copies give its skeleton our rigged meshes' joint positions, without
-//! their lights) that plays the animation the window previews. It is drawn
+//! wears (`copy_own_avatar`; its worn copies give its skeleton our rigged
+//! meshes' joint positions, without their lights) that plays the animation the window previews. It is drawn
 //! nowhere (the scene leaves it out of every view,
 //! `Scene::sync_photo_isolation`); its joints pose our outfit on the
 //! preview's stage, the 3D view of Inspect (`object_stage`,
@@ -28,6 +27,8 @@
 //! (LLFloaterBvhPreview).
 
 use super::*;
+use aurora_net::objects::ObjectUpdate;
+use objects::PREVIEW_REGION;
 
 /// Which of our two preview copies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,9 +40,8 @@ pub enum CopySlot {
 }
 
 impl CopySlot {
-    /// The copy's local ids, clear of the mirror's (0xFFF0_0000), the
-    /// mannequins' (0xFFF1_0000…), the avatar cache's (0xFFE0_0000…) and
-    /// each other's.
+    /// The copy's local ids, clear of the avatar cache's
+    /// (0xFFE0_0000…) and each other's.
     fn first_local(self) -> u32 {
         match self {
             Self::Ao => 0xFFF3_0000,
@@ -98,7 +98,124 @@ fn copy_id(slot: CopySlot, agent: Uuid) -> Uuid {
     Uuid::from_u128(agent.as_u128() ^ slot.salt())
 }
 
+/// A full update that makes `object` again, as a client-only copy.
+pub(super) fn copy_of(object: &objects::Object, full_id: Uuid, local_id: u32, parent_id: u32) -> ObjectUpdate {
+    ObjectUpdate {
+        local_id,
+        full_id,
+        parent_id,
+        pcode: object.pcode,
+        state: object.state,
+        crc: 0,
+        material: object.prim_material,
+        click_action: 0,
+        scale: object.scale,
+        position: object.position,
+        rotation: object.rotation,
+        velocity: Vec3::ZERO,
+        acceleration: Vec3::ZERO,
+        angular_velocity: Vec3::ZERO,
+        update_flags: 0,
+        owner_id: object.owner_id,
+        volume: object.volume,
+        texture_entry: object.te.clone(),
+        extra: object.extra.clone(),
+        name_values: object.name_values.clone(),
+        text: String::new(),
+        text_color: [0; 4],
+        media_url: String::new(),
+        tree_species: object.tree_species,
+        texture_anim: object.tex_anim,
+        foot_plane: None,
+        particles: aurora_net::objects::ParticleUpdate::Keep,
+        sound: Default::default(),
+    }
+}
+
 impl World {
+    /// Whose appearance `avatar` shows: ours for the previews' copies.
+    pub(crate) fn appearance_of(&self, avatar: &Uuid) -> Uuid {
+        if self.is_local_copy(avatar) { self.agent_id } else { *avatar }
+    }
+
+    /// A client-only copy of our avatar, for a preview. Lists of residents
+    /// (radar, minimap, contact markers…) leave them out.
+    pub fn is_local_copy(&self, id: &Uuid) -> bool {
+        self.is_ao_preview(id)
+    }
+
+    /// Whether an object is one of our copies, or worn by one. Not the
+    /// avatar cache's copies, which stand for what a resident wears.
+    pub fn on_local_copy(&self, idx: usize) -> bool {
+        crate::ui::context::wearer(self, idx)
+            .or_else(|| self.objects.get(idx).map(|o| o.full_id))
+            .is_some_and(|id| self.is_local_copy(&id))
+    }
+
+    /// Make a client-only copy of our avatar and of what it wears (not the
+    /// HUDs), as avatar `id` with local ids from `first_local`, its root at
+    /// `position` turned by `rotation`; without their lights, projectors and
+    /// reflection probes unless `lights`. The worn copies
+    /// give the skeleton our rigged meshes' joint positions. None while our avatar is not in
+    /// the world.
+    pub(super) fn copy_own_avatar(
+        &mut self,
+        id: Uuid,
+        first_local: u32,
+        position: Vec3,
+        rotation: glam::Quat,
+        lights: bool,
+    ) -> Option<ObjKey> {
+        let own = self.objects.index_of_uuid(&self.agent_id)?;
+        let avatar = self.objects.get(own)?;
+        let mut root = copy_of(avatar, id, first_local, 0);
+        // a root of its own, even when we sit
+        root.position = position;
+        root.rotation = rotation;
+        let mut copies = vec![(None, root)];
+        let mut locals = HashMap::new();
+        locals.insert(avatar.key, first_local);
+        let mut next = first_local + 1;
+        // what we wear, parents before their children; not the HUDs, which
+        // would show twice on the screen
+        for idx in self.objects.subtree(own).into_iter().skip(1) {
+            // (nor the copies drawn from the cache, which go when the
+            // region's objects come: the copy would keep them)
+            let Some(object) = self.objects.get(idx).filter(|o| !super::avatar_cache::is_copy(o.key)) else {
+                continue;
+            };
+            let Some(&parent) = object.parent_key().and_then(|key| locals.get(&key)) else {
+                continue;
+            };
+            if parent == first_local && (object.is_avatar() || (31..=38).contains(&object.attachment_point())) {
+                continue;
+            }
+            let full_id = Uuid::from_u128(id.as_u128() ^ object.full_id.as_u128().rotate_left(1));
+            let mut copy = copy_of(object, full_id, next, parent);
+            if !lights {
+                copy.extra.light = None;
+                copy.extra.light_image = None;
+                copy.extra.reflection_probe = None;
+            }
+            copies.push((
+                Some(ObjKey {
+                    region: PREVIEW_REGION,
+                    local_id: parent,
+                }),
+                copy,
+            ));
+            locals.insert(object.key, next);
+            next += 1;
+        }
+        for (parent, update) in copies {
+            self.objects.upsert_preview(parent, update);
+        }
+        Some(ObjKey {
+            region: PREVIEW_REGION,
+            local_id: first_local,
+        })
+    }
+
     fn copy(&self, slot: CopySlot) -> &Option<AoPreview> {
         match slot {
             CopySlot::Ao => &self.ao_preview,

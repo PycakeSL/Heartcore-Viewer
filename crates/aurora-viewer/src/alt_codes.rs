@@ -368,7 +368,7 @@ mod tests {
         assert_eq!(a.released_with(AltRight, None, table_char).as_deref(), Some("►"));
     }
 
-    /// An Alt press whose release was lost (focus elsewhere, the headset):
+    /// An Alt press whose release was lost (focus elsewhere):
     /// the next press of the same Alt starts clean, its old digits dropped.
     #[test]
     fn a_lost_release_leaves_nothing_for_the_next_code() {

@@ -84,8 +84,7 @@ fn card_with(
 
 /// The source of a level, as the Second Life viewer's lod_source combo lists it
 /// (floater_model_preview.xml): Load from file, Generate Auto / Precise /
-/// Sloppy / Reliable, Use LoD above (not for High). A LiveMesh level made
-/// in Blender reads "Blender".
+/// Sloppy / Reliable, Use LoD above (not for High).
 fn source_label(source: mesh::LodSource) -> &'static str {
     match source {
         mesh::LodSource::File => aurora_i18n::tr!("import-lod-from-file"),
@@ -144,7 +143,6 @@ pub(in crate::imports::ui) fn show(
     preparing: bool,
 ) {
     let id = entry.id;
-    let from_live = entry.from_live;
     let shaping = super::super::type_cards::shaping(entry);
     let Some(Source::Mesh(draft)) = &mut entry.source else { return };
     let old = draft.options.clone();
@@ -161,7 +159,7 @@ pub(in crate::imports::ui) fn show(
         aurora_i18n::tr!("import-lods"),
         aurora_i18n::tr!("import-lod-card-hint"),
         |ui| {
-            changed |= levels(ui, p, id, draft, actions, from_live, triangles);
+            changed |= levels(ui, p, id, draft, actions, triangles);
         },
     );
     model(ui, p, id, draft);
@@ -380,15 +378,7 @@ fn pill(ui: &mut egui::Ui, p: &Palette, rect: egui::Rect, id: egui::Id, text: &s
 /// limit), and the triangles it keeps, which a click turns into a field to
 /// type the limit in. The level that makes most of the download weight is
 /// lit in gold, as the Land impact card names it.
-fn levels(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    id: Uuid,
-    draft: &mut mesh::Draft,
-    actions: &mut Vec<Action>,
-    from_live: bool,
-    triangles: usize,
-) -> bool {
+fn levels(ui: &mut egui::Ui, p: &Palette, id: Uuid, draft: &mut mesh::Draft, actions: &mut Vec<Action>, triangles: usize) -> bool {
     use crate::ui::menu;
     let mut changed = false;
     let hot = super::impact::hot_level(draft);
@@ -438,14 +428,8 @@ fn levels(
             if shown { p.violet_pale } else { p.ink },
         );
         // the source and its menu
-        let lod = &draft.lods[level];
-        let blender = from_live && lod.source == mesh::LodSource::File && lod.path.is_none() && (level == 3 || lod.file.is_some());
         let source_rect = egui::Rect::from_min_size(egui::pos2(inner.left() + 74.0, middle_y - CONTROL * 0.5), Vec2::new(92.0, CONTROL));
-        let source_text = if blender {
-            aurora_i18n::tr!("blender-live-title")
-        } else {
-            source_short(lod.source)
-        };
+        let source_text = source_short(draft.lods[level].source);
         let source_button = pill(ui, p, source_rect, egui::Id::unique(("import_lod_source", id, level)), source_text);
         let mut picked = None;
         let mut edited = false;
@@ -520,16 +504,7 @@ fn levels(
             mesh::LodSource::File => {
                 ui.painter().rect_filled(middle, small, p.bar);
                 let name = middle.shrink2(Vec2::new(9.0, 0.0)).with_max_x(middle.right() - 30.0);
-                in_rect(ui, name, |ui| {
-                    if blender {
-                        // the row follows Blender until the confirmation
-                        // (imports::live): no longer a frozen snapshot here
-                        ui.add(egui::Label::new(RichText::new(aurora_i18n::tr!("import-live-level")).color(p.muted)).truncate())
-                            .on_hover_text(aurora_i18n::tr!("blender-live-levels-note"));
-                    } else {
-                        source_path(ui, p, draft.lods[level].path.as_deref());
-                    }
-                });
+                in_rect(ui, name, |ui| source_path(ui, p, draft.lods[level].path.as_deref()));
                 let browse = egui::Rect::from_min_max(egui::pos2(middle.right() - 28.0, middle.top()), middle.right_bottom());
                 if in_rect(ui, browse, |ui| {
                     widgets::icon_button(ui, p, "folder-open-filled", aurora_i18n::tr!("import-browse"), true)

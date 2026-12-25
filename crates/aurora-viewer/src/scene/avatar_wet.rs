@@ -394,7 +394,7 @@ impl AvatarWet {
 /// The avatar's water entry (`anim::AVATAR_WATER`, after the snow's block):
 /// the water line around it and its block of wet memory plus one
 /// (`AvatarWet::entry`), with the mark the shader needs to read it
-/// (`aurora_render::AVATAR_SNOW_MARK`). No water near and no wet memory is
+/// (`aurora_render::AVATAR_WET_MARK`). No water near and no wet memory is
 /// an empty entry without the mark: the shader leaves the mesh as it is.
 pub fn palette_entry(line: [f32; 4], wet_block: f32) -> [[f32; 4]; 4] {
     if line[3] <= 0.0 && wet_block <= 0.0 {
@@ -404,7 +404,7 @@ pub fn palette_entry(line: [f32; 4], wet_block: f32) -> [[f32; 4]; 4] {
         [0.0; 4],
         line,
         [wet_block.max(0.0), 0.0, 0.0, 0.0],
-        [0.0, 0.0, 0.0, aurora_render::AVATAR_SNOW_MARK],
+        [0.0, 0.0, 0.0, aurora_render::AVATAR_WET_MARK],
     ]
 }
 
@@ -418,13 +418,13 @@ mod tests {
     #[test]
     fn only_a_marked_entry_is_water() {
         let identity = Mat4::IDENTITY.to_cols_array_2d();
-        assert_ne!(identity[3][3], aurora_render::AVATAR_SNOW_MARK);
+        assert_ne!(identity[3][3], aurora_render::AVATAR_WET_MARK);
         let e = palette_entry([1.0, 0.0, 0.0, 0.3], 3.0);
-        assert_eq!(e[3][3], aurora_render::AVATAR_SNOW_MARK);
+        assert_eq!(e[3][3], aurora_render::AVATAR_WET_MARK);
         assert_eq!(e[1], [1.0, 0.0, 0.0, 0.3]);
         assert_eq!(e[2][0], 3.0);
         // no water near and no memory: unmarked, left alone
-        assert_ne!(palette_entry([0.0; 4], 0.0)[3][3], aurora_render::AVATAR_SNOW_MARK);
+        assert_ne!(palette_entry([0.0; 4], 0.0)[3][3], aurora_render::AVATAR_WET_MARK);
     }
 
     #[test]

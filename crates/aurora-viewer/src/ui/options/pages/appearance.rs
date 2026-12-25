@@ -467,11 +467,7 @@ fn font(cx: &mut Cx) {
             .below()
             .row(tr!("ui-options-preview"), "", &Nothing, |ui, _| {
                 ui.vertical(|ui| {
-                    ui.label(
-                        RichText::new(tr!("ui-options-the-violet-wolf-howls-under-the-northern-lights"))
-                            .size(15.0)
-                            .color(p.ink),
-                    );
+                    ui.label(RichText::new(tr!("ui-options-font-sample")).size(15.0).color(p.ink));
                     ui.label(RichText::new(tr!("font-sample")).size(12.0).color(p.muted));
                 });
                 false

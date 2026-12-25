@@ -1015,10 +1015,12 @@ fn rlva_overlay_touch_mask_keeps_transparent_holes_and_matches_the_reference_thr
 }
 
 #[test]
-fn rlva_is_explicitly_opt_in_and_disable_releases_everything() {
-    assert!(!crate::settings::Settings::default().rlva_enabled);
+fn rlva_is_on_by_default_and_disable_releases_everything() {
+    assert!(crate::settings::Settings::default().rlva_enabled);
     let decoded: crate::settings::Settings = serde_json::from_str("{}").expect("old settings");
-    assert!(!decoded.rlva_enabled);
+    assert!(decoded.rlva_enabled);
+    let off: crate::settings::Settings = serde_json::from_str(r#"{"rlva_enabled":false}"#).expect("switched off");
+    assert!(!off.rlva_enabled, "the user's choice is kept");
     let mut r = Rlva::default();
     assert!(!r.receive(&chat("@fly=n,version=123")));
     assert!(r.out.is_empty());
@@ -4841,7 +4843,7 @@ fn inventory_offer_receipts_preserve_the_share_restriction_and_its_resident_exce
 }
 
 #[test]
-fn the_second_camera_pauses_while_rlva_holds_the_view() {
+fn an_extra_view_pauses_while_rlva_holds_the_view() {
     for restriction in [
         "@setcam_unlock=n",
         "@camdistmax:2=n",
@@ -4853,16 +4855,16 @@ fn the_second_camera_pauses_while_rlva_holds_the_view() {
         "@showselfhead=n",
     ] {
         let mut r = enabled();
-        assert!(!r.second_camera_blocked(), "{restriction}");
+        assert!(!r.extra_view_blocked(), "{restriction}");
         command(&mut r, A, restriction);
-        assert!(r.second_camera_blocked(), "{restriction}");
+        assert!(r.extra_view_blocked(), "{restriction}");
         command(&mut r, A, "@clear");
-        assert!(!r.second_camera_blocked(), "{restriction} cleared");
+        assert!(!r.extra_view_blocked(), "{restriction} cleared");
     }
     // a restriction that does not touch the view leaves it alone
     let mut r = enabled();
     command(&mut r, A, "@tplm=n");
-    assert!(!r.second_camera_blocked());
+    assert!(!r.extra_view_blocked());
 }
 
 /// RlvHandler::isException (rlvhandler.cpp) for @recvimfrom, @sendimto,
@@ -5011,19 +5013,6 @@ fn rlva_camera_view_is_held_by_setcam_and_setcam_unlock_only() {
     assert!(r.camera_view_held());
     r.configure(false);
     assert!(!r.camera_view_held());
-}
-
-/// LLAgentCamera::changeCameraToCustomizeAvatar refuses only when the
-/// avatar may not stand up (RlvActions::canStand).
-#[test]
-fn rlva_avatar_studio_is_refused_only_while_seated_under_unsit() {
-    let mut world = environment_world();
-    environment_say(&mut world, A, "@setcam=n,setcam_avdistmax:1=n,unsit=n");
-    assert!(!world.rlva_studio_refused(), "standing: nothing refuses it");
-    world.agent.seated = true;
-    assert!(world.rlva_studio_refused());
-    environment_say(&mut world, A, "@unsit=y");
-    assert!(!world.rlva_studio_refused(), "the camera rules do not refuse it");
 }
 
 /// RlvBehaviourModifier::hasValue: under another object's `@setcam`, a held

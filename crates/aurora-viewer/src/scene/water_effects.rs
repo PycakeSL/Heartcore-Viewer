@@ -32,7 +32,6 @@ pub struct Effects {
     bed: super::water_bed::Bed,
     history: HashMap<(Uuid, u8), Contact>,
     events: Vec<WaterEvent>,
-    impacts: Vec<crate::movement::water_jump::Impact>,
     bodies: water_contacts::Bodies,
     visible: HashMap<Uuid, u32>,
     /// The wind's sea (aurora_render::water_sea): advanced once a frame,
@@ -589,42 +588,6 @@ impl Effects {
         }
     }
 
-    fn emit_impact(&mut self, impact: crate::movement::water_jump::Impact, time: f32, settings: WaterEffects) {
-        use crate::movement::water_jump::Kind;
-        if !impact.position.is_finite() || !impact.speed.is_finite() {
-            return;
-        }
-        let big = impact.kind == Kind::Cannonball;
-        let strength = (impact.speed * if big { 0.28 } else { 0.18 }).clamp(if big { 1.4 } else { 0.7 }, if big { 3.5 } else { 2.2 });
-        if settings.interactions {
-            self.events.push(WaterEvent {
-                position: impact.position.extend(time).to_array(),
-                motion: [0.0, 0.0, -impact.speed, strength],
-                params: [if big { 0.85 } else { 0.38 }, 6.0, impact.position.z, 0.0],
-            });
-        }
-        if settings.bubbles {
-            self.events.push(WaterEvent {
-                position: (impact.position - Vec3::Z * 0.22).extend(time).to_array(),
-                motion: [0.0, 0.0, 0.0, 0.18],
-                params: [0.06, 1.0, impact.position.z, 0.0],
-            });
-        }
-        if settings.splashes {
-            let packets = if big { 10 } else { 6 };
-            let arc = std::f32::consts::TAU / packets as f32;
-            for i in 0..packets {
-                let angle = i as f32 * arc;
-                let direction = Vec3::new(angle.cos(), angle.sin(), 0.0);
-                self.events.push(WaterEvent {
-                    position: impact.position.extend(time).to_array(),
-                    motion: direction.extend(strength).to_array(),
-                    params: [if big { 0.46 } else { 0.22 }, 5.0, impact.position.z, arc],
-                });
-            }
-        }
-    }
-
     fn emit(&mut self, id: (Uuid, u8), pos: Vec3, radius: f32, water: f32, time: f32, settings: WaterEffects) {
         if !pos.is_finite() || !water.is_finite() || !time.is_finite() || !radius.is_finite() {
             return;
@@ -1045,7 +1008,6 @@ impl Effects {
         }
         if settings.flags() & (4 | 16 | 64 | 128) == 0 {
             self.events.clear();
-            self.impacts.clear();
             self.history.clear();
             return (Vec::new(), Vec::new(), self.ground.clone());
         }
@@ -1190,9 +1152,6 @@ impl Effects {
                 }
             }
         }
-        for impact in std::mem::take(&mut self.impacts) {
-            self.emit_impact(impact, time, settings);
-        }
         self.history.retain(|_, contact| time - contact.time < 1.0);
         self.bodies.retain(time);
         self.retain_events(time, settings.quality, eye.truncate());
@@ -1201,30 +1160,6 @@ impl Effects {
 }
 
 impl Scene {
-    pub fn avatar_water_contact(&self, world: &World) -> Option<Vec3> {
-        let idx = world.objects.index_of_uuid(&world.agent_id)?;
-        let (p, r, _) = Self::object_transform(world, idx, Instant::now(), 0)?;
-        let base = *self.palette_slots.get(&world.agent_id)? as usize * anim::PALETTE_JOINTS;
-        let model = anchors::skeleton_model(world, &self.meshes, idx, p, r, 1.0);
-        ["mHead", "mFootLeft", "mFootRight", "mWristLeft", "mWristRight", "mPelvis"]
-            .into_iter()
-            .filter_map(|name| {
-                let j = self.avatar_lib.rig.names.get(name)?;
-                let matrix = self.palettes.get(base + j)?;
-                let contact = model.transform_point3(Mat4::from_cols_array_2d(matrix).w_axis.truncate()) - Vec3::Z * 0.08;
-                contact.is_finite().then_some(contact)
-            })
-            .min_by(|a, b| a.z.total_cmp(&b.z))
-    }
-
-    pub fn water_impact(&mut self, impact: crate::movement::water_jump::Impact) {
-        if self.water_effects.impacts.len() < 8 {
-            self.water_effects.impacts.push(impact);
-        }
-    }
-
-    /// `wind`: the wind over the water (m/s, blowing toward), which raises
-    /// the sea (`App::sea_wind`); `tune`: how the Sea panel shapes it.
     /// The water demo's reef (`demo::water::SEA_REEF_MESH`): a unit cube
     /// made a thin wall and turned 45°, so that it runs from corner to
     /// corner across its box and its box is nothing like its shape (the
@@ -1610,91 +1545,6 @@ mod tests {
             let expected = origin + (Vec2::new((i % 64) as f32, (i / 64) as f32) + Vec2::splat(0.5)) * 128.0 / 64.0;
             assert_eq!(*sample, [expected.x, expected.y], "sample {i}");
         }
-    }
-
-    #[test]
-    fn low_quality_keeps_entry_sheets_and_expires_spent_contact_impulses() {
-        use crate::movement::water_jump::{Impact, Kind};
-        let mut effects = Effects::default();
-        effects.emit_impact(
-            Impact {
-                position: Vec3::ZERO,
-                speed: 8.0,
-                kind: Kind::Cannonball,
-            },
-            1.0,
-            WaterEffects::default(),
-        );
-        for i in 0..150 {
-            effects.events.push(WaterEvent {
-                position: [0.0, 0.0, 0.0, 1.02 + i as f32 * 0.0001],
-                params: [0.3, 7.0, 0.0, 0.0],
-                ..Default::default()
-            });
-        }
-        effects.retain_events(1.1, 0, Vec2::ZERO);
-        assert_eq!(effects.events.len(), 64);
-        assert_eq!(effects.events.iter().filter(|e| e.params[1] == 5.0).count(), 10);
-        assert_eq!(effects.events.iter().filter(|e| e.params[1] == 6.0).count(), 1);
-        effects.events.push(WaterEvent {
-            position: [0.0, 0.0, 0.0, 1.0],
-            params: [0.3, 4.0, 0.0, 0.0],
-            ..Default::default()
-        });
-        effects.retain_events(1.4, 0, Vec2::ZERO);
-        assert!(!effects.events.iter().any(|e| e.params[1] == 4.0));
-        effects.retain_events(2.7, 0, Vec2::ZERO);
-        assert!(effects.events.iter().all(|e| e.params[1] == 1.0));
-    }
-
-    #[test]
-    fn intentional_water_entries_have_one_bounded_burst_and_independent_effect_switches() {
-        use crate::movement::water_jump::{Impact, Kind};
-        let impact = Impact {
-            position: Vec3::new(2.0, 3.0, 20.0),
-            speed: 8.0,
-            kind: Kind::Cannonball,
-        };
-        let mut effects = Effects::default();
-        effects.emit_impact(impact, 1.0, WaterEffects::default());
-        assert_eq!(effects.events.iter().filter(|e| e.params[1] == 5.0).count(), 10);
-        assert_eq!(effects.events.iter().filter(|e| e.params[1] == 6.0).count(), 1);
-        assert_eq!(effects.events.iter().filter(|e| e.params[1] == 1.0).count(), 1);
-        let mut settings = WaterEffects {
-            bubbles: false,
-            splashes: false,
-            ..Default::default()
-        };
-        effects.events.clear();
-        effects.emit_impact(impact, 2.0, settings);
-        assert_eq!(effects.events.len(), 1);
-        assert_eq!(effects.events[0].params[1], 6.0);
-        settings.interactions = false;
-        effects.events.clear();
-        effects.emit_impact(impact, 3.0, settings);
-        assert!(effects.events.is_empty());
-        effects.emit_impact(Impact { speed: f32::NAN, ..impact }, 3.0, WaterEffects::default());
-        assert!(effects.events.is_empty());
-        effects.emit_impact(
-            Impact {
-                kind: Kind::Dive,
-                ..impact
-            },
-            4.0,
-            WaterEffects::default(),
-        );
-        assert_eq!(effects.events.iter().filter(|e| e.params[1] == 5.0).count(), 6);
-        assert!(effects.events.iter().all(|e| e.motion[3] <= 3.5));
-        let dive: Vec<_> = effects.events.iter().filter(|e| e.params[1] == 5.0).collect();
-        let span: f32 = dive.iter().map(|e| e.params[3]).sum();
-        assert!(
-            (span - std::f32::consts::TAU).abs() < 0.001,
-            "one complete, non-overlapping entry sheet"
-        );
-        let mut cannonball = Effects::default();
-        cannonball.emit_impact(impact, 4.0, WaterEffects::default());
-        let big = cannonball.events.iter().find(|e| e.params[1] == 5.0).unwrap();
-        assert!(big.motion[3] > dive[0].motion[3] && big.params[0] > dive[0].params[0]);
     }
 
     #[test]

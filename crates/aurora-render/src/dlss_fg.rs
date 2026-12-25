@@ -115,9 +115,6 @@ pub enum FgRefusal {
     /// the device was opened without the presenter's queue (no second
     /// queue in the graphics family)
     NoQueue,
-    /// the second camera holds the window's surface (tried again once
-    /// it lets go)
-    SecondCamera,
     /// no frame handed over was released for [`STALLED_AFTER`], or not in
     /// time for the images to be made again at another size
     Stalled,

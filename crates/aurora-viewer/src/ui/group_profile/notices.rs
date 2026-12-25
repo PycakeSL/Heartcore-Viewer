@@ -200,7 +200,7 @@ fn attachment_hover(response: &egui::Response) -> Option<Uuid> {
     response
         .dnd_hover_payload::<InvDrag>()
         .map(|drag| drag.0)
-        .or_else(|| response.dnd_hover_payload::<PlaceDrag>().and_then(|drag| drag.target.item()))
+        .or_else(|| response.dnd_hover_payload::<PlaceDrag>().map(|drag| drag.item))
 }
 
 /// Take whichever supported payload is being dropped. Check its type before
@@ -210,7 +210,7 @@ fn attachment_release(response: &egui::Response) -> Option<Uuid> {
     if response.dnd_hover_payload::<InvDrag>().is_some() {
         response.dnd_release_payload::<InvDrag>().map(|drag| drag.0)
     } else if response.dnd_hover_payload::<PlaceDrag>().is_some() {
-        response.dnd_release_payload::<PlaceDrag>().and_then(|drag| drag.target.item())
+        response.dnd_release_payload::<PlaceDrag>().map(|drag| drag.item)
     } else {
         None
     }
@@ -902,7 +902,7 @@ fn copy_menu(
 #[cfg(test)]
 mod attachment_drag_tests {
     use super::*;
-    use crate::ui::places::drag::{PlaceDrag, Target};
+    use crate::ui::places::drag::PlaceDrag;
     use crate::world::inventory::actions::{COPY, TRANSFER};
     use aurora_net::inventory::InvItem;
     use egui::{Event, PointerButton, Pos2, RawInput, Rect, Sense, Vec2};
@@ -997,7 +997,7 @@ mod attachment_drag_tests {
         let draft = drop_place_drag(
             &world,
             PlaceDrag {
-                target: Target::Landmark(link),
+                item: link,
                 favorite: Some(link),
                 name: "Favorite landmark".into(),
                 thumbnail: None,
@@ -1013,7 +1013,7 @@ mod attachment_drag_tests {
         let draft = drop_place_drag(
             &world,
             PlaceDrag {
-                target: Target::Landmark(link),
+                item: link,
                 favorite: Some(link),
                 name: "Favorite landmark".into(),
                 thumbnail: None,

@@ -1,6 +1,9 @@
-# Aurora Viewer branding and interface
+# Heartcore Viewer branding and interface
 
-The Aurora interface is **clean, modern and slightly glassy**: dark, calm
+The interface rules are Aurora Viewer's, whose widgets and theme Heartcore
+keeps; the name and the logo are Heartcore's own.
+
+The interface is **clean, modern and slightly glassy**: dark, calm
 surfaces, a single strong accent colour (violet), readable text, crisp and
 consistent icons. Every screen must look polished and finished.
 
@@ -94,14 +97,14 @@ dragging a handle switch to `violet_light`, like any selection.
   its rows, so that its glass blurs the window and not the world behind it.
   Gradients are reserved for brand elements (login background, auroras,
   fill of the progress bar).
-- **Preferences › Aurora.** The page of what Aurora does differently from
+- **Preferences › Heartcore.** The page of what the viewer does differently from
   the Legacy Viewer carries the brand in two places only: its entry in the
   category list (edge mark and name in the aurora gradient, from `success`
   through `teal`, `indigo_light` and `violet_light` to `rose`) and the head
   of the page (the aurora over the `navy` sky, a hairline of the same
   gradient along its bottom edge). The settings below keep the cards and
-  controls of the other pages; the choices between Aurora's look and
-  the Legacy Viewer's are a `widgets::segmented` track, Aurora's segment lit in the
+  controls of the other pages; the choices between its look and
+  the Legacy Viewer's are a `widgets::segmented` track, its segment lit in the
   accent and the Legacy Viewer's in `raised`. It is not a precedent for the other
   pages (human's choice, 2026-10-14).
 - **Login screen.** It is the viewer's showcase. The window blur only
@@ -141,7 +144,7 @@ dragging a handle switch to `violet_light`, like any selection.
   (every 256 m cell of a var region, in the region's shape) with the
   arrival point, and the progress in figures; the progress itself
   is a luminous hairline with the brand gradient along the whole bottom
-  edge. The brand (wolf and name) stays discreet at the top left.
+  edge. The brand (logo and name) stays discreet at the top left.
 - **Discreet rounding.** Flat design, almost square corners. Buttons:
   radius 5; windows, cards and pills of the toolbar: radius 3, with corners
   close to those of the build tools, including when collapsed.
@@ -158,12 +161,7 @@ dragging a handle switch to `violet_light`, like any selection.
 - **Name plate.** The tag above an avatar (`ui/nameplate.rs`) is the
   **only exception** to the almost square corners: a glass plate with fully
   rounded ends. It is not a precedent: nothing else in the interface is
-  rounder, but for the residents' pictures and the payment card (below).
-- **Payment card.** The card of the Pay window's contactless terminal
-  (`ui/pay/terminal.rs`) and the place it is held on have the corners of a
-  payment card: the drawing of a thing, like a picture, not a surface of
-  the interface. The card is black under every skin, its colours declared
-  as content to the theme guard. The human's choice of 2026-11-28.
+  rounder, but for the residents' pictures (below).
 - **Residents' pictures.** The profile pictures of the residents are round:
   on the name plates, and in the Conversations window (bubbles, head of a
   conversation, list), drawn by `widgets::avatar_disc`, with their status
@@ -315,41 +313,15 @@ Files in [`assets/branding/`](../assets/branding/):
 
 | File | Use |
 |---|---|
-| `aurora-logo.svg` / `.png` (720 px) | full logo in colour, transparent background: README, window icon, login and loading screens, About, system notifications (`LOGO_PNG` of `app.rs`), the Linux desktop icon (`aurora-viewer.svg` of the archive) |
-| `aurora-logo-white.svg` / `.png` (4096 px) | white silhouette: the Aurora menu button of the toolbars (tinted with the palette), monochrome uses on a dark background |
-| `aurora-logo-black.svg` / `.png` (4096 px) | black silhouette: monochrome uses on a light background |
-| `aurora-logo-purple.png` / `aurora-logo-teal.png` (4096 px) | silhouette in violet or in turquoise |
-| `aurora-logo-bg.png` (4096 px) | full logo on a navy background (the only file with an opaque background): square icons that need one (website's Apple touch icon) |
-| `aurora.icns` | full logo on its navy background in Apple's rounded square (an 824 px body with 185 px corners on a 1024 px canvas, 16 to 1024 px, taken from `aurora-logo-bg.png`): icon of `Aurora Viewer.app` on macOS |
-| `aurora.ico` | full logo as a Windows icon (16 to 256 px, taken from `aurora-logo.png`): icon of `aurora-viewer.exe` (embedded by its `build.rs`), "Aurora Tools" and "Aurora PR" shortcuts |
+| `heartcore-logo.svg` / `.png` (720 px) | the logo in colour, transparent background: window icon, login and loading screens, About, system notifications (`LOGO_PNG` of `app.rs`), the Linux desktop icon |
+| `heartcore-logo-white.svg` | white silhouette: the main menu button of the toolbars (tinted with the palette) |
+| `heartcore.ico` | the logo as a Windows icon (16 to 256 px): icon of the executable (embedded by its `build.rs`) |
+| `heartcore.icns` | the logo as the macOS application's icon |
 
-The logo is a howling wolf's head in profile, facing up and to the right,
-its mane made of aurora ribbons, in a circle. Its colours: violet `#8B5CF6`
-and indigo `#4F46E5` for the head, turquoise `#5EEAD4` and a deeper
-turquoise `#56CAA9` for the ribbons. Do not distort it, recolour it or add
-an effect to it; the one-colour versions above are the only recolourings.
-One exception, the human's choice of 2026-11-28: the wolf engraved in the
-payment card of the Pay window (`ui/pay/terminal.rs`) is the white
-silhouette under a dark tint, tone on tone, and a band of light crosses it
-as the card moves to the reader. It is not a precedent.
-
-## README buttons
-
-The buttons of the README header and its "Soon" pill are small SVG files in
-[`docs/readme/`](readme/), drawn like the viewer's own: flat face, radius of
-4, a Tabler icon and Inter SemiBold.
-
-| File | Use |
-|---|---|
-| `button-download.svg` | main action (violet face, `on_accent` text): latest release |
-| `button-discord.svg` / `button-website.svg` | flat buttons (`raised` face, `ink` text): the Discord and website links of the login screen (`links.rs`) |
-| `pill-soon.svg` | marks a planned feature in a list (teal face, navy text), 18 px high |
-
-The text is live text, not outlines. Its `textLength` is the width of the
-label in Inter SemiBold at the file's font size, so that the layout holds
-with the fallback fonts of a machine without Inter. For another button, copy
-a file, change the icon paths, the label and that width, then the width of
-the `svg` and of its `rect` (18 + 20 + 9 + text + 18).
+The logo is a heart with a keyhole: the lock of RLVa. Its gradient goes from
+rose `#FF5C8A` to crimson `#8E1F63`. `scripts/generate-logo.py` draws every file; change
+it there. Aurora's wolf logo and name are never used as Heartcore's
+([TRADEMARKS.md](../TRADEMARKS.md)).
 
 ## Icons: Tabler
 

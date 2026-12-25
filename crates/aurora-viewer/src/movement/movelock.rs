@@ -29,7 +29,6 @@ pub enum Status {
     Moving,
     Seated,
     Suspended,
-    Water,
     Airborne,
     Travel,
     NeedsStand,
@@ -44,7 +43,7 @@ impl Status {
             Self::Off => "movelock-short-off",
             Self::Waiting => "movelock-short-waiting",
             Self::Moving => "movelock-short-moving",
-            Self::Seated | Self::Suspended | Self::Water | Self::Airborne | Self::Travel => "movelock-short-paused",
+            Self::Seated | Self::Suspended | Self::Airborne | Self::Travel => "movelock-short-paused",
             Self::NeedsStand => "movelock-short-ao",
             Self::Anchoring => "movelock-short-anchoring",
             Self::Anchored => "movelock-short-anchored",
@@ -59,7 +58,6 @@ impl Status {
             Self::Moving => "movelock-sit-moving",
             Self::Seated => "movelock-sit-seated",
             Self::Suspended => "movelock-sit-suspended",
-            Self::Water => "movelock-sit-water",
             Self::Airborne => "movelock-sit-airborne",
             Self::Travel => "movelock-sit-travel",
             Self::NeedsStand => "movelock-sit-needs-stand",
@@ -75,7 +73,6 @@ impl Status {
 pub enum Travel {
     #[default]
     Ready,
-    Water,
     Airborne,
     Other,
 }
@@ -85,8 +82,7 @@ impl Travel {
             // A confirmed ground sit is authoritative. Its changed physical
             // height or an old jump/fall animation cannot release the anchor.
             Self::Ready => Status::Waiting,
-            Self::Water | Self::Airborne if anchored => Status::Waiting,
-            Self::Water => Status::Water,
+            Self::Airborne if anchored => Status::Waiting,
             Self::Airborne => Status::Airborne,
             Self::Other => Status::Travel,
         }
@@ -200,7 +196,7 @@ mod tests {
             (false, false, false, Travel::Ready),
             (true, true, false, Travel::Ready),
             (false, false, true, Travel::Ready),
-            (false, false, false, Travel::Water),
+            (false, false, false, Travel::Airborne),
         ] {
             f.voluntary = voluntary;
             f.moving = moving;
@@ -312,17 +308,15 @@ mod tests {
     }
     #[test]
     fn movelock_sit_acquisition_checks_cannot_release_a_confirmed_sit() {
-        for travel in [Travel::Water, Travel::Airborne] {
-            let (mut c, mut f, now) = anchored();
-            f.travel = travel;
-            for i in 0..600 {
-                assert_eq!(c.update(f, now + Duration::from_millis(i * 16)), None);
-                assert_eq!(c.status, Status::Anchored);
-                assert!(c.owns_sit());
-            }
-            f.voluntary = true;
-            assert_eq!(c.update(f, now + RESPONSE * 3), Some(control::STAND_UP));
+        let (mut c, mut f, now) = anchored();
+        f.travel = Travel::Airborne;
+        for i in 0..600 {
+            assert_eq!(c.update(f, now + Duration::from_millis(i * 16)), None);
+            assert_eq!(c.status, Status::Anchored);
+            assert!(c.owns_sit());
         }
+        f.voluntary = true;
+        assert_eq!(c.update(f, now + RESPONSE * 3), Some(control::STAND_UP));
     }
     #[test]
     fn movelock_sit_landed_animation_rearms_at_activation_and_after_walking() {
@@ -398,11 +392,7 @@ mod tests {
     }
     #[test]
     fn movelock_sit_reports_the_actual_suspension_and_resumes_after_travel() {
-        for (travel, status) in [
-            (Travel::Water, Status::Water),
-            (Travel::Airborne, Status::Airborne),
-            (Travel::Other, Status::Travel),
-        ] {
+        for (travel, status) in [(Travel::Airborne, Status::Airborne), (Travel::Other, Status::Travel)] {
             let mut c = Controller::default();
             let mut f = frame();
             let now = Instant::now();

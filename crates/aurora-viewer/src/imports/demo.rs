@@ -146,13 +146,6 @@ pub fn start(imports: &mut Imports, jobs: &crate::scene::jobs::Jobs, ctx: &egui:
     if type_windows {
         mode = mode.trim_start_matches("type-").to_owned();
     }
-    // LiveMesh objects in the queue: no files, the objects come from
-    // AURORA_DEMO_BLENDER_LIVE (app/blender_live.rs, follow_live_rows)
-    if mode == "live" {
-        imports.demo_mode = mode;
-        imports.open = true;
-        return;
-    }
     if mode == "icon-bar" {
         imports.demo_mode = mode;
         imports.launcher_open = true;

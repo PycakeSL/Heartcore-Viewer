@@ -28,7 +28,6 @@ mod file_picker;
 pub mod files;
 pub mod folders;
 pub mod land_impact;
-mod live;
 pub mod local;
 pub mod maps;
 pub mod mesh;
@@ -533,14 +532,6 @@ pub struct Entry {
     pub load_choice: Option<Choice>,
     pub id: Uuid,
     pub path: PathBuf,
-    pub from_live: bool,
-    /// The LiveMesh object a row came from, and the digest of what Blender
-    /// sent for it when its levels were prepared: the row follows the object
-    /// until the price confirmation appears (`live::Follow`).
-    pub live_source: Option<Uuid>,
-    pub live_digest: u64,
-    /// Follow Blender: on by default; off, later changes stay out.
-    pub live_follow: bool,
     pub name: String,
     pub description: String,
     pub folder: Uuid,
@@ -763,10 +754,6 @@ impl Entry {
             load_choice: None,
             name: crate::text_validation::generated_name(&path.file_stem().unwrap_or_default().to_string_lossy(), 63),
             path,
-            from_live: false,
-            live_source: None,
-            live_digest: 0,
-            live_follow: true,
             description: String::new(),
             folder: Uuid::nil(),
             source_folders: Vec::new(),
@@ -844,10 +831,6 @@ pub(super) enum Worker {
     AnimationModel(u64, Option<Result<Arc<animation_model::Model>, String>>),
     Loaded(Uuid, Vec<Entry>),
     Reloaded(Uuid, Result<Vec<Entry>, String>),
-    /// A LiveMesh row's new levels, with the digest they were asked at.
-    /// A row's new levels from Blender: the row, the object, the levels,
-    /// their digest, and whether a person asked for them.
-    LiveUpdated(Uuid, Uuid, Box<Entry>, u64, bool),
     Encoded(Uuid, Result<Vec<u8>, stored::Unread>),
     Preview(Uuid, u64, egui::ColorImage, Option<egui::ColorImage>),
     /// A preview model made, with its floor as the worker measured it
@@ -1029,8 +1012,6 @@ pub struct Imports {
     pub demo_started: bool,
     pub demo_mode: String,
     pub demo_local_applied: bool,
-    /// `AURORA_DEMO_IMPORTS=live`: a streamed object was added.
-    pub demo_live_added: bool,
     pub demo_upload_started: bool,
     /// `bulk-failed` has answered its one failure.
     pub demo_upload_failed: bool,
@@ -1093,8 +1074,6 @@ pub struct Imports {
     /// The toolbar's local preview asked for files: the window asks for
     /// them as local previews when it is next drawn.
     pub pick_local: bool,
-    /// The objects LiveMesh streams and the levels asked of Blender.
-    pub live: live::Follow,
 }
 impl Default for Imports {
     fn default() -> Self {
@@ -1147,7 +1126,6 @@ impl Default for Imports {
             demo_started: false,
             demo_mode: String::new(),
             demo_local_applied: false,
-            demo_live_added: false,
             demo_upload_started: false,
             demo_upload_failed: false,
             demo_slow_upload: None,
@@ -1181,35 +1159,10 @@ impl Default for Imports {
             local_status: Default::default(),
             try_context: Default::default(),
             pick_local: false,
-            live: Default::default(),
         }
     }
 }
 impl Imports {
-    /// Stage a locally authored, already validated native file in the ordinary
-    /// inspector. Upload/payment still follows the existing explicit action.
-    pub fn authored_animation(
-        &mut self,
-        world: &crate::world::World,
-        prefs: &crate::ui::inventory::InventoryPreferences,
-        name: String,
-        bytes: Arc<Vec<u8>>,
-        animation: Arc<Animation>,
-    ) {
-        let mut entry = Entry::new(
-            PathBuf::from(format!("{name}.anim")),
-            Ok(Source::Animation {
-                bytes,
-                animation,
-                bvh: None,
-            }),
-            self.load_preferences.texture(),
-        );
-        entry.folder = Self::default_folder(world, prefs, Kind::Animation);
-        self.active = Some(entry.id);
-        self.entries.push(entry);
-        self.open(Choice::Animation);
-    }
     /// Import (Build › Import, its shortcut, the toolbar's "Import"): the
     /// import window. The quick import bar it could open is the import
     /// floating block now, with its own Ctrl+U (human request, 2026-11-25).
@@ -1294,7 +1247,7 @@ impl Imports {
     /// nor does the texture picker's Local tab's (no owner). The paid
     /// confirmation lives in the footer: closing is Not now, as the old
     /// dialog could not be left open behind it (a waiting confirmation holds
-    /// Live rows, Add to the upload and folders).
+    /// Add to the upload and folders).
     pub fn window_closed(&mut self) {
         self.preview_expanded = false;
         let quick = self.quick.as_ref().is_some_and(|quick| self.pending_files == Some(quick.request()));
@@ -1990,9 +1943,6 @@ impl Imports {
                             };
                         }
                     }
-                    if let Some(entry) = entries.iter().find(|e| e.from_live && self.choice.accepts(e)) {
-                        self.active = Some(entry.id);
-                    }
                     if self.active.is_none() {
                         self.active = entries.iter().find(|e| self.choice.accepts(e)).map(|e| e.id);
                     }
@@ -2009,25 +1959,6 @@ impl Imports {
                     if let Some(id) = failed {
                         self.open(Choice::Local);
                         self.active = Some(id);
-                    }
-                }
-                Worker::LiveUpdated(id, source, updated, digest, explicit) => {
-                    self.live.applying.remove(&source);
-                    let held = self.entries.iter().find(|e| e.id == id).is_some_and(|e| self.live_held(e));
-                    // Import in the LiveMesh window takes them even when
-                    // the row does not follow on its own; never a row now
-                    // detached from that object
-                    if let Some(entry) = self.entries.iter_mut().find(|e| e.id == id)
-                        && !held
-                        && entry.live_source == Some(source)
-                        && (entry.live_follow || explicit)
-                    {
-                        live::follow(entry, *updated, digest, &mut self.discarded_quotes, jobs);
-                    } else {
-                        // left: what these levels were read from is no
-                        // longer awaited for the row, nor held unverified
-                        self.live.awaiting.remove(&source);
-                        self.live.unverified.remove(&source);
                     }
                 }
                 Worker::Reloaded(id, result) => {
@@ -2440,13 +2371,6 @@ impl Imports {
                                     draft.clamp_scale();
                                     draft.images = images;
                                     entry.path = path;
-                                    entry.from_live = false;
-                                    // a file of the person's own for High: the row
-                                    // leaves its Blender object, so a stream or a
-                                    // reply already on its way never puts the
-                                    // object back over the file
-                                    entry.live_source = None;
-                                    entry.live_follow = false;
                                 } else if level < 4 {
                                     draft
                                         .inspector

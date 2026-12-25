@@ -1,8 +1,7 @@
-//! Responsive account sizes, keeping the right information column clear.
+//! Responsive account sizes.
 use egui::Rect;
 
 pub struct Layout {
-    pub sidebar: Option<f32>,
     pub main_width: f32,
     pub per_page: usize,
     pub paginated: bool,
@@ -17,8 +16,7 @@ pub struct Layout {
 
 impl Layout {
     pub fn new(screen: Rect, count: usize) -> Self {
-        let sidebar = (screen.width() >= 1440.0).then(|| (320.0 + (screen.width() - 1440.0) * 0.035).min(370.0));
-        let main_width = sidebar.map_or(screen.width() - 48.0, |width| screen.width() - 2.0 * (32.0 + width + 24.0));
+        let main_width = screen.width() - 48.0;
         let growth = (screen.width() / 1600.0).min(screen.height() / 900.0).max(1.0);
         let scale = (1.0 + (growth - 1.0) * 0.4).min(1.22);
         let gap = (16.0 * scale).min(24.0);
@@ -47,7 +45,6 @@ impl Layout {
             )
             .max(1.0);
         Self {
-            sidebar,
             main_width,
             per_page,
             paginated,
@@ -66,7 +63,7 @@ impl Layout {
 mod tests {
     use super::*;
     #[test]
-    fn cards_grow_and_pages_fit_without_touching_the_sidebar() {
+    fn cards_grow_and_pages_fit_the_screen() {
         let screen = |w, h| Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h));
         let normal = Layout::new(screen(1600.0, 900.0), 2);
         let large = Layout::new(screen(2560.0, 1440.0), 2);
@@ -94,9 +91,6 @@ mod tests {
                 assert_eq!(layout.paginated, count > layout.per_page);
                 assert!(layout.per_page <= 3);
                 assert_eq!(layout.peek > 0.0, layout.paginated);
-                if let Some(width) = layout.sidebar {
-                    assert!(size.0 / 2.0 + row / 2.0 + 24.0 <= size.0 - 32.0 - width + 0.1);
-                }
             }
         }
     }

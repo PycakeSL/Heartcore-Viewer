@@ -1175,8 +1175,8 @@ mod tests {
     }
 
     #[test]
-    fn only_scenery_outside_both_views_loses_download_rank() {
-        let mut view = crate::scene::CullView::new(Mat4::IDENTITY, Vec3::ZERO, 900., std::f32::consts::FRAC_PI_2);
+    fn only_scenery_outside_the_view_loses_download_rank() {
+        let view = crate::scene::CullView::new(Mat4::IDENTITY, Vec3::ZERO, 900., std::f32::consts::FRAC_PI_2);
         let outside = Vec3::new(8., 0., 0.);
         let rank = |view: &crate::scene::CullView, pos, r, worn| mesh_rank_pixels(view, pos, r, 3., 12., worn);
         let center = rank(&view, Vec3::ZERO, 1., false);
@@ -1186,8 +1186,6 @@ mod tests {
         // Keep a mesh at the frustum edge if either bound touches it.
         assert_eq!(rank(&view, Vec3::X * 4., 1., false), center);
         assert_eq!(rank(&view, outside, 7., false), center);
-        view.second = Some(crate::scene::CullView::frustum_planes(Mat4::from_translation(-outside)));
-        assert_eq!(rank(&view, outside, 1., false), center);
     }
 
     /// LLVOVolume::sculpt: the sphere placeholder only for a missing map,

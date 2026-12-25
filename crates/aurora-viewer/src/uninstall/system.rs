@@ -2,8 +2,7 @@
 //! dry run, which reads and removes nothing and only logs what a real run
 //! would do.
 
-use super::{AddonRemoval, Login, System};
-use std::path::PathBuf;
+use super::{Login, System};
 
 /// The system of this run: the dry run in demo mode and in unit tests,
 /// never the computer.
@@ -15,8 +14,7 @@ pub fn for_run() -> Box<dyn System> {
     }
 }
 
-/// The registry or desktop files, the credential store and the Blenders of
-/// this computer.
+/// The registry or desktop files and the credential store of this computer.
 struct Computer;
 
 impl System for Computer {
@@ -39,11 +37,6 @@ impl System for Computer {
     }
 
     fn delete_secret(&mut self, service: &str, account: &str) -> Result<bool, String> {
-        // the isolated update tests never reach the user's store
-        // (credentials.rs, cache_key.rs)
-        if aurora_updater::test_environment().is_some() {
-            return Ok(false);
-        }
         let entry = keyring::Entry::new(service, account).map_err(|e| e.to_string())?;
         match entry.delete_credential() {
             Ok(()) => {
@@ -53,10 +46,6 @@ impl System for Computer {
             Err(keyring::Error::NoEntry) => Ok(false),
             Err(e) => Err(e.to_string()),
         }
-    }
-
-    fn remove_blender_addon(&mut self) -> Vec<AddonRemoval> {
-        crate::blender_live::remove_addon_everywhere()
     }
 }
 
@@ -71,7 +60,7 @@ impl System for DryRun {
                 .to_vec()
         } else if cfg!(target_os = "linux") {
             vec![
-                "~/.local/share/applications/aurora-viewer-slurl.desktop".to_owned(),
+                "~/.local/share/applications/heartcore-viewer-slurl.desktop".to_owned(),
                 "~/.config/mimeapps.list (x-scheme-handler/secondlife)".to_owned(),
             ]
         } else {
@@ -85,7 +74,7 @@ impl System for DryRun {
     }
 
     fn notification_id(&self) -> Option<String> {
-        cfg!(windows).then(|| r"HKEY_CURRENT_USER\Software\Classes\AppUserModelId\Aurora.Viewer".to_owned())
+        cfg!(windows).then(|| r"HKEY_CURRENT_USER\Software\Classes\AppUserModelId\Heartcore.Viewer".to_owned())
     }
 
     fn remove_notification_id(&mut self) -> Result<(), String> {
@@ -96,23 +85,6 @@ impl System for DryRun {
     fn delete_secret(&mut self, service: &str, _account: &str) -> Result<bool, String> {
         log::info!("removal from this computer (dry run): credential store entry \"{service}\" would be deleted");
         Ok(true)
-    }
-
-    fn remove_blender_addon(&mut self) -> Vec<AddonRemoval> {
-        log::info!("removal from this computer (dry run): no Blender started, one made up");
-        let executable = if cfg!(windows) {
-            r"C:\Program Files\Blender Foundation\Blender 4.5\blender.exe"
-        } else if cfg!(target_os = "macos") {
-            "/Applications/Blender.app/Contents/MacOS/Blender"
-        } else {
-            "/usr/bin/blender"
-        };
-        vec![AddonRemoval {
-            executable: PathBuf::from(executable),
-            removed: vec![PathBuf::from("Blender/4.5/extensions/user_default/aurora_live_mesh")],
-            backups: None,
-            error: None,
-        }]
     }
 
     fn dry_run(&self) -> bool {

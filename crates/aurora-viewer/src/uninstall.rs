@@ -27,8 +27,7 @@
 //! - the credential store's entries, deleted without being read: the cache
 //!   key (`cache_key.rs`), each saved login's password hash and
 //!   second-factor authorization (`credentials.rs`), the crash reports'
-//!   GitHub authorization (`crash/github.rs`);
-//! - Aurora's add-on in each Blender that has it (`blender_live/installer.rs`).
+//!   GitHub authorization (`crash/github.rs`).
 //!
 //! The folders stay: the running viewer uses them, and deleting a folder
 //! after the exit would need a process outliving the viewer, deleting
@@ -57,16 +56,11 @@ pub trait System {
     /// Deletes one credential store entry, never reading it: false when
     /// there was none.
     fn delete_secret(&mut self, service: &str, account: &str) -> Result<bool, String>;
-    /// Removes Aurora's add-on from each Blender found that has it.
-    fn remove_blender_addon(&mut self) -> Vec<AddonRemoval>;
     /// Nothing is really removed (the demo).
     fn dry_run(&self) -> bool {
         false
     }
 }
-
-/// One Blender looked at (see `blender_live::installer::Removal`).
-pub(crate) use crate::blender_live::AddonRemoval;
 
 /// A saved login: its grid's login URI and its user name.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -81,7 +75,6 @@ pub enum Secret {
     CacheKey,
     Password(Login),
     SecondFactor(Login),
-    CrashReports,
     /// The SOCKS 5 proxy's user name and password.
     Proxy,
 }
@@ -91,7 +84,6 @@ impl Secret {
     fn entry(&self) -> (&'static str, String) {
         match self {
             Secret::CacheKey => (crate::cache_key::STORE_ENTRY.0, crate::cache_key::STORE_ENTRY.1.to_owned()),
-            Secret::CrashReports => (crate::crash::github::STORE_ENTRY.0, crate::crash::github::STORE_ENTRY.1.to_owned()),
             Secret::Proxy => {
                 let (service, account) = crate::credentials::proxy_store_entry();
                 (service, account.to_owned())
@@ -116,8 +108,6 @@ pub enum Part {
     /// Windows' notification identity, at this registry key.
     NotificationId(String),
     Secret(Secret),
-    /// Aurora's add-on in the Blenders found.
-    BlenderAddon,
 }
 
 /// What a removal will do, shown before it is confirmed.
@@ -130,8 +120,7 @@ pub struct Plan {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Done {
     Removed,
-    /// Nothing to remove (a credential never saved, no Blender with the
-    /// add-on).
+    /// Nothing to remove (a credential never saved).
     Absent,
     Failed(String),
 }
@@ -139,8 +128,6 @@ pub enum Done {
 #[derive(Clone, Debug)]
 pub struct Report {
     pub steps: Vec<(Part, Done)>,
-    /// The Blenders the add-on was removed from, or not.
-    pub blender: Vec<AddonRemoval>,
     /// What stays for the user to delete.
     pub remaining: Vec<Remaining>,
     pub dry_run: bool,
@@ -175,17 +162,13 @@ pub fn plan(system: &dyn System, logins: &[Login]) -> Plan {
         parts.push(Part::Secret(Secret::Password(login.clone())));
         parts.push(Part::Secret(Secret::SecondFactor(login.clone())));
     }
-    parts.push(Part::Secret(Secret::CrashReports));
     parts.push(Part::Secret(Secret::Proxy));
-    parts.push(Part::BlenderAddon);
     Plan { parts }
 }
 
 /// Carries the plan out, every part even after a failure.
-pub fn run(plan: &Plan, system: &mut dyn System) -> (Vec<(Part, Done)>, Vec<AddonRemoval>) {
-    let mut blender = Vec::new();
-    let steps = plan
-        .parts
+pub fn run(plan: &Plan, system: &mut dyn System) -> Vec<(Part, Done)> {
+    plan.parts
         .iter()
         .map(|part| {
             let done = match part {
@@ -199,36 +182,16 @@ pub fn run(plan: &Plan, system: &mut dyn System) -> (Vec<(Part, Done)>, Vec<Addo
                         Err(e) => Done::Failed(e),
                     }
                 }
-                Part::BlenderAddon => {
-                    blender = system.remove_blender_addon();
-                    addon_done(&blender)
-                }
             };
             (part.clone(), done)
         })
-        .collect();
-    (steps, blender)
+        .collect()
 }
 
 fn removed(result: Result<(), String>) -> Done {
     match result {
         Ok(()) => Done::Removed,
         Err(e) => Done::Failed(e),
-    }
-}
-
-/// The add-on's step: failed if one Blender failed, removed if one had it.
-fn addon_done(blender: &[AddonRemoval]) -> Done {
-    let errors: Vec<String> = blender
-        .iter()
-        .filter_map(|b| b.error.as_ref().map(|e| format!("{}: {e}", b.executable.display())))
-        .collect();
-    if !errors.is_empty() {
-        Done::Failed(errors.join("; "))
-    } else if blender.iter().any(|b| !b.removed.is_empty()) {
-        Done::Removed
-    } else {
-        Done::Absent
     }
 }
 
@@ -242,13 +205,7 @@ pub enum Kind {
     /// The running viewers' status files (`instances.rs`).
     Instances,
     MediaPlugins,
-    /// The ffmpeg pack the Director's recording downloads
-    /// (`director_ffmpeg::pack_root`).
-    FfmpegPack,
     Transcripts,
-    BlenderBackups,
-    /// The LiveMesh link's secret files (`blender_live::token`).
-    BlenderLive,
     /// The NVIDIA DLSS files Preferences installs (a `dlss` build only).
     Dlss,
     /// The desktop entry and icon a Linux user installed from the archive.
@@ -352,7 +309,7 @@ pub fn known_bases() -> Vec<(&'static str, PathBuf)> {
 /// Where the viewer keeps its files, from the path helpers the viewer
 /// itself uses (the demo's subfolders are inside them). `chosen_cache` and
 /// `transcripts`: the folders the user chose in the preferences.
-pub fn folder_candidates(chosen_cache: &[PathBuf], transcripts: &[PathBuf], blender: &[AddonRemoval]) -> Vec<(Kind, PathBuf)> {
+pub fn folder_candidates(chosen_cache: &[PathBuf], transcripts: &[PathBuf]) -> Vec<(Kind, PathBuf)> {
     let mut out = vec![
         (Kind::Settings, crate::settings::default_config_root()),
         (Kind::Cache, crate::settings::default_cache_root()),
@@ -361,21 +318,14 @@ pub fn folder_candidates(chosen_cache: &[PathBuf], transcripts: &[PathBuf], blen
     out.push((Kind::Logs, crate::logging::logs_dir()));
     out.push((Kind::Instances, crate::instances::folder()));
     out.push((Kind::MediaPlugins, crate::settings::media_plugins_dir()));
-    out.push((Kind::FfmpegPack, crate::director_ffmpeg::pack_root()));
     out.extend(transcripts.iter().cloned().map(|dir| (Kind::Transcripts, dir)));
-    out.extend(
-        blender
-            .iter()
-            .filter_map(|b| b.backups.clone().map(|dir| (Kind::BlenderBackups, dir))),
-    );
-    out.extend(crate::blender_live::token_folder().map(|dir| (Kind::BlenderLive, dir)));
     out.extend(dlss_listed(aurora_render::dlss_folder(), aurora_render::dlss_default_folder()).map(|dir| (Kind::Dlss, dir)));
     // docs/LINUX.md, "Start the viewer": installed by the user, from the archive
     if cfg!(target_os = "linux")
         && let Some(base) = directories::BaseDirs::new()
     {
         let data = base.data_dir();
-        out.push((Kind::MenuEntry, data.join("applications").join("aurora-viewer.desktop")));
+        out.push((Kind::MenuEntry, data.join("applications").join("heartcore-viewer.desktop")));
         out.push((Kind::MenuEntry, data.join("icons/hicolor/scalable/apps/aurora-viewer.svg")));
     }
     if let Ok(exe) = std::env::current_exe() {
@@ -411,7 +361,6 @@ pub fn part_label(part: &Part) -> String {
         Part::Links(_) => tr!("uninstall-links").to_owned(),
         Part::NotificationId(_) => tr!("uninstall-notification-id").to_owned(),
         Part::Secret(Secret::CacheKey) => tr!("uninstall-cache-key").to_owned(),
-        Part::Secret(Secret::CrashReports) => tr!("uninstall-crash-reports").to_owned(),
         Part::Secret(Secret::Proxy) => tr!("uninstall-proxy").to_owned(),
         Part::Secret(Secret::Password(login)) => {
             tr!("uninstall-password", user = login.user.clone(), grid = grid_label(&login.grid)).to_owned()
@@ -419,7 +368,6 @@ pub fn part_label(part: &Part) -> String {
         Part::Secret(Secret::SecondFactor(login)) => {
             tr!("uninstall-second-factor", user = login.user.clone(), grid = grid_label(&login.grid)).to_owned()
         }
-        Part::BlenderAddon => tr!("uninstall-blender").to_owned(),
     }
 }
 
@@ -450,10 +398,7 @@ pub fn kind_label(kind: Kind) -> &'static str {
         Kind::Logs => tr!("uninstall-kind-logs"),
         Kind::Instances => tr!("uninstall-kind-instances"),
         Kind::MediaPlugins => tr!("uninstall-kind-media-plugins"),
-        Kind::FfmpegPack => tr!("uninstall-kind-ffmpeg-pack"),
         Kind::Transcripts => tr!("uninstall-kind-transcripts"),
-        Kind::BlenderBackups => tr!("uninstall-kind-blender-backups"),
-        Kind::BlenderLive => tr!("uninstall-kind-blender-live"),
         Kind::Dlss => tr!("uninstall-kind-dlss"),
         Kind::MenuEntry => tr!("uninstall-kind-menu-entry"),
         Kind::Viewer => tr!("uninstall-kind-viewer"),
@@ -505,13 +450,12 @@ pub fn command_line() -> i32 {
         saved_logins(Some(current))
     };
     let plan = plan(system.as_ref(), &logins);
-    let (steps, blender) = run(&plan, system.as_mut());
+    let steps = run(&plan, system.as_mut());
     let chosen_cache: Vec<PathBuf> = crate::cache_location::root_for(&settings.cache_location).into_iter().collect();
     let transcripts = settings.chat_log_locations();
     let report = Report {
-        remaining: remaining(folder_candidates(&chosen_cache, &transcripts, &blender), Path::exists),
+        remaining: remaining(folder_candidates(&chosen_cache, &transcripts), Path::exists),
         steps,
-        blender,
         dry_run: system.dry_run(),
     };
     println!("{}", printed(&report));
@@ -530,13 +474,6 @@ pub fn printed(report: &Report) -> String {
         lines.push(format!("  {} — {}", part_label(part), done_label(done)));
         for place in part_places(part) {
             lines.push(format!("      {place}"));
-        }
-        if *part == Part::BlenderAddon {
-            for blender in &report.blender {
-                for path in &blender.removed {
-                    lines.push(format!("      {}", path.display()));
-                }
-            }
         }
     }
     lines.push(String::new());

@@ -45,7 +45,7 @@ use super::common::{check, combo, row, same, small, spin, swatch};
 use super::{Confirm, Env, FaceClip, PickTarget};
 use crate::build::materials::{GltfUpdate, MF_HAS_MEDIA};
 use crate::build::planar_align::{PlanarFace, Xform, aligned};
-use crate::build::{BuildSettings, BuildTool, Tool, texture_copy};
+use crate::build::{BuildSettings, BuildTool, texture_copy};
 use crate::scene::legacy_mat::{LegacyMaterial, alpha_mode};
 use crate::theme::Palette;
 use crate::ui::widgets::tabs;
@@ -153,31 +153,6 @@ pub fn convert_to_pbr(scale: [f32; 2], offset: [f32; 2], rotation: f32) -> Textu
 }
 
 impl BuildTool {
-    /// Faces targeted by a library click. Only the active Edit tool can
-    /// modify a selection; keep each prim's selected faces and real bounds.
-    pub fn inventory_surface_selection(&self, world: &World) -> Vec<(usize, Vec<u8>)> {
-        if !self.open || self.tool != Tool::Edit {
-            return Vec::new();
-        }
-        self.sel_prims(world)
-            .into_iter()
-            .filter(|idx| self.can_modify(world, *idx))
-            .filter_map(|idx| {
-                let object = world.objects.get(idx)?;
-                if object.is_avatar() || object.is_tree() {
-                    return None;
-                }
-                let te = object.te.as_ref()?;
-                let count = self.num_faces(world, idx).min(te.faces.len());
-                let mut faces = self.sel_faces(world, idx);
-                faces.retain(|face| (*face as usize) < count);
-                faces.sort_unstable();
-                faces.dedup();
-                (!faces.is_empty()).then_some((idx, faces))
-            })
-            .collect()
-    }
-
     /// Whether a texture dropped on `faces` of `idx` lands on one of them:
     /// a PBR face takes it into its override only when `override_ok` (copy
     /// and transfer, dropTextureOneFace), unless Alt removes the material or

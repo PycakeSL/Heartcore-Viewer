@@ -460,8 +460,6 @@ fn english_regional_locales_use_consistent_spelling() {
     for (key, american, regional) in [
         ("inventory-tab-favorites", "Favorites", "Favourites"),
         ("common-add-to-favorites", "Add to favorites", "Add to favourites"),
-        ("director-title-color", "Color", "Colour"),
-        ("director-title-centre", "Center", "Centre"),
         ("import-local-meters", "Assume units are meters", "Assume units are metres"),
         ("import-cancelled", "Canceled", "Cancelled"),
         ("shape-meters", "Meters", "Metres"),
@@ -838,4 +836,57 @@ fn english_regional_catalogs_cover_american_spellings() {
         "Missing British English spelling overrides:\n{}",
         missing.into_iter().collect::<Vec<_>>().join("\n")
     );
+}
+
+/// Every message the code asks for by name (`tr!("…")`) has its English text:
+/// a missing one shows its key to the user, and only a log line tells.
+#[test]
+fn every_message_the_code_asks_for_exists() {
+    fn sources(folder: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(folder).expect("a source folder").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                sources(&path, out);
+            } else if path.extension().is_some_and(|extension| extension == "rs") {
+                out.push(path);
+            }
+        }
+    }
+    let english = SOURCES.iter().find(|(language, _)| *language == "en").expect("English").1;
+    let known: BTreeSet<&str> = english
+        .lines()
+        .filter_map(|line| line.split_once('=').map(|(key, _)| key.trim_end()))
+        .filter(|key| key.starts_with(|c: char| c.is_ascii_alphabetic()))
+        .collect();
+    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(crates).expect("the crates folder").flatten() {
+        let folder = entry.path().join("src");
+        // (this crate's own examples name messages that do not exist)
+        if entry.file_name() != "aurora-i18n" && folder.is_dir() {
+            sources(&folder, &mut files);
+        }
+    }
+    assert!(files.len() > 500, "{} files", files.len());
+    let mut asked = 0;
+    let mut missing = BTreeSet::new();
+    for file in files {
+        let text = std::fs::read_to_string(&file).expect("a source file");
+        for (at, _) in text.match_indices("tr!(") {
+            // (`include_str!(` ends the same way)
+            if text[..at].ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_') {
+                continue;
+            }
+            let Some(rest) = text[at + 4..].trim_start().strip_prefix('"') else {
+                continue;
+            };
+            let Some((key, _)) = rest.split_once('"') else { continue };
+            asked += 1;
+            if !known.contains(key) {
+                missing.insert(format!("{key} ({})", file.display()));
+            }
+        }
+    }
+    assert!(asked > 5000, "{asked} calls");
+    assert!(missing.is_empty(), "no English text: {missing:#?}");
 }

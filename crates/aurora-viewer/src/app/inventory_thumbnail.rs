@@ -60,8 +60,6 @@ pub(super) struct ImageJobs {
     /// encoded or sent: a job of its own, that no image editor shows, so
     /// one the user has open on another item is left as it is.
     outfit: Option<Uuid>,
-    /// The outfit's paid HD picture (`outfit_hd`).
-    pub hd: super::outfit_hd::OutfitHd,
 }
 impl Default for ImageJobs {
     fn default() -> Self {
@@ -78,7 +76,6 @@ impl Default for ImageJobs {
             auto_capture_pending: false,
             photo: None,
             outfit: None,
-            hd: Default::default(),
         }
     }
 }
@@ -103,7 +100,7 @@ fn panel(st: &mut InventoryUi, request: Uuid) -> Option<&mut ThumbnailUi> {
     st.windows.iter_mut().find_map(|w| panel(&mut w.state, request))
 }
 fn inventory_panel(app: &mut App, request: Uuid) -> Option<&mut ThumbnailUi> {
-    panel(&mut app.inventory_ui, request).or_else(|| panel(&mut app.dual_inventory_ui, request))
+    panel(&mut app.inventory_ui, request)
 }
 fn inventory_state(st: &mut InventoryUi, request: Uuid) -> Option<&mut InventoryUi> {
     if st.thumbnail.pending == Some(request) {
@@ -112,7 +109,7 @@ fn inventory_state(st: &mut InventoryUi, request: Uuid) -> Option<&mut Inventory
     st.windows.iter_mut().find_map(|window| inventory_state(&mut window.state, request))
 }
 fn inventory_request_state(app: &mut App, request: Uuid) -> Option<&mut InventoryUi> {
-    inventory_state(&mut app.inventory_ui, request).or_else(|| inventory_state(&mut app.dual_inventory_ui, request))
+    inventory_state(&mut app.inventory_ui, request)
 }
 impl App {
     pub(super) fn demo_inventory_file_choices(&mut self, landscape: bool) {
@@ -274,27 +271,6 @@ impl App {
         self.inventory_images.outfit = Some(request);
         self.inventory_images.requests.insert(request, outfit);
         self.inventory_images.photo = Some((request, false));
-    }
-
-    /// The outfit's auto portrait, confirmed (`app::outfit_portrait`): its
-    /// pixels go the gallery snapshot's way, reduced to the free square
-    /// thumbnail. False when another is still on its way.
-    pub(super) fn outfit_photo_pixels(&mut self, outfit: Uuid, (w, h): (u32, u32), pixels: Vec<u8>) -> bool {
-        if self.inventory_images.outfit.is_some() {
-            self.appearance_ui.message = aurora_i18n::tr!("app-inventory-thumbnail-a-snapshot-is-already-in-progress").into();
-            return false;
-        }
-        let request = Uuid::new_v4();
-        self.appearance_ui.message.clear();
-        self.inventory_images.outfit = Some(request);
-        self.inventory_images.requests.insert(request, outfit);
-        self.prepare_inventory_photo(request, w, h, pixels);
-        true
-    }
-
-    /// An outfit's picture is still being drawn, encoded or sent.
-    pub(super) fn outfit_photo_busy(&self) -> bool {
-        self.inventory_images.outfit.is_some()
     }
 
     /// Every frame: the outfit's picture starts once no photo is being
@@ -501,7 +477,6 @@ impl App {
             }
         }
         poll(&mut self.inventory_ui, &self.world.inventory, &mut self.scene.anims);
-        poll(&mut self.dual_inventory_ui, &self.world.inventory, &mut self.scene.anims);
     }
 }
 
@@ -682,16 +657,16 @@ mod tests {
     #[test]
     fn thumbnail_callbacks_resolve_to_the_pane_that_started_the_request() {
         let mut primary = InventoryUi::default();
-        let mut dual = InventoryUi::default();
+        let mut other = InventoryUi::default();
         let primary_request = Uuid::from_u128(101);
-        let dual_request = Uuid::from_u128(202);
+        let other_request = Uuid::from_u128(202);
         primary.thumbnail.pending = Some(primary_request);
-        dual.thumbnail.pending = Some(dual_request);
+        other.thumbnail.pending = Some(other_request);
 
-        assert!(inventory_state(&mut primary, dual_request).is_none());
-        assert!(inventory_state(&mut dual, primary_request).is_none());
+        assert!(inventory_state(&mut primary, other_request).is_none());
+        assert!(inventory_state(&mut other, primary_request).is_none());
         assert!(inventory_state(&mut primary, primary_request).is_some());
-        assert!(inventory_state(&mut dual, dual_request).is_some());
+        assert!(inventory_state(&mut other, other_request).is_some());
     }
 
     #[test]

@@ -9,8 +9,9 @@ its sources of 24 December 2026) and follows
 Aurora's renderer and drops most of what Aurora added on top of a Second Life
 viewer.
 
-- **RLVa first**: on by default, with its own menu for the restrictions,
-  exceptions, locks and console. What is implemented: [docs/RLVA.md](docs/RLVA.md).
+- **RLVa first**: on by default, with its own button in the top bar and its own
+  menu for the restrictions, exceptions, locks and console. What is
+  implemented: [docs/RLVA.md](docs/RLVA.md).
 - **The picture stays**: ray tracing, DLSS, LOD fading, GPU culling, PBR.
 - **The rest is small**: one way to do each thing. What was kept, removed and
   why: [docs/SCOPE.md](docs/SCOPE.md).
@@ -30,10 +31,11 @@ cargo build --release -p aurora-viewer
 ./target/release/aurora-viewer.exe
 ```
 
-The crates and the executable keep the name `aurora-viewer`, so that fixes
-from Aurora can still be merged. The window, the login, the settings and the
-logs say Heartcore, and none of its files are shared with an Aurora installed
-on the same computer.
+The crates and the built executable keep the name `aurora-viewer`, so that
+fixes from Aurora can still be merged; `./scripts/package.ps1` makes a folder
+to keep or share, where it is called `heartcore-viewer.exe`. The window, the
+login, the settings and the logs say Heartcore, and none of its files are
+shared with an Aurora installed on the same computer.
 
 ### Try it without Second Life
 

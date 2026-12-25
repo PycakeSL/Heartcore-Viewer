@@ -1048,11 +1048,7 @@ impl Imports {
     /// (Reload, Refresh), or not (Reset settings).
     fn load_again(&mut self, id: Uuid, jobs: &crate::scene::jobs::Jobs, ctx: &egui::Context, keep: bool) -> bool {
         let busy = self.busy();
-        let Some(entry) = self
-            .entries
-            .iter_mut()
-            .find(|e| e.id == id && !e.reloading && !e.from_live && (e.local || !busy))
-        else {
+        let Some(entry) = self.entries.iter_mut().find(|e| e.id == id && !e.reloading && (e.local || !busy)) else {
             return false;
         };
         entry.material_map_requests = [None; 4];

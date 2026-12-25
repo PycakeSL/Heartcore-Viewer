@@ -1,5 +1,5 @@
-//! Actual Ctrl-selection and pointer drags in the offline texture library's
-//! inventory window; no grid data or OS input automation.
+//! Actual Ctrl-selection and pointer drags in the resource demo's inventory
+//! window; no grid data or OS input automation.
 use super::*;
 
 fn mode() -> Option<&'static str> {
@@ -26,9 +26,10 @@ fn far_folder(n: u128) -> Uuid {
 }
 
 pub fn setup(ctx: &egui::Context, inv: &mut Inventory, st: &mut InventoryUi) {
-    let Some(root) = crate::ui::texture_library::catalogue::root(inv) else {
+    let root = crate::demo::texture_library::root();
+    if !inv.folders.contains_key(&root) {
         return;
-    };
+    }
     let first = crate::demo::texture_library::first_texture();
     if mode() == Some("inventory-move-scroll") {
         inv.created_folders(

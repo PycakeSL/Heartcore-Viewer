@@ -365,7 +365,6 @@ impl App {
                 return;
             }
             self.release_native_movelock();
-            self.movement_runtime.cancel_water_exit();
             self.world.agent.flying = true;
         }
         let Some(ap) = self.autopilot.as_mut() else {

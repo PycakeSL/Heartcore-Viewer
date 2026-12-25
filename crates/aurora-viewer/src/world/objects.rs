@@ -217,9 +217,6 @@ impl Object {
     pub fn is_client_preview(&self) -> bool {
         self.key.region == PREVIEW_REGION
     }
-    pub fn is_editable_preview(&self) -> bool {
-        self.is_client_preview() && self.update_flags & crate::ui::context::flags::OBJECT_MOVE != 0
-    }
     pub fn local_appearance(&self, face: usize) -> Option<LocalAppearance> {
         self.render
             .local_appearance

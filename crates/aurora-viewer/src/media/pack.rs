@@ -1,4 +1,4 @@
-//! Aurora's own media plugins (SLPlugin, CEF, LibVLC): a pack downloaded once
+//! The media plugins (SLPlugin, CEF, LibVLC): a pack downloaded once
 //! into the user's data folder when no plugins are found, then used by every
 //! session. The state is owned by the UI thread; HTTP, hashing and extraction
 //! run on workers (`aurora_updater::media_pack`).
@@ -113,9 +113,8 @@ impl PluginPack {
             cancel: Cancel::default(),
             failures: 0,
             retry_at: None,
-            // the isolated update tests have their own local feed, and unit
-            // tests no network at all
-            automatic: !cfg!(test) && aurora_updater::test_environment().is_none(),
+            // unit tests have no network at all
+            automatic: !cfg!(test),
             consent,
             wanted: false,
             demo_card: false,

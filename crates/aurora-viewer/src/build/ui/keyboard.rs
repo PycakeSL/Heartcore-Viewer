@@ -362,12 +362,10 @@ mod tests {
         assert!(Shortcut::ToggleBuild.takes_gesture_key(false));
     }
 
-    /// Ctrl+L is Link while building and the address bar otherwise: the
-    /// build tools take the press while they are open, so that the viewer's
-    /// binding does not keep it from egui, where they read it (human
-    /// report, 2026-11-26).
+    /// Ctrl+L is Link while building and nothing otherwise: the build tools
+    /// take the press only while they are open.
     #[test]
-    fn ctrl_l_links_while_building_and_leaves_the_address_bar_otherwise() {
+    fn ctrl_l_links_while_building_and_does_nothing_otherwise() {
         let ctrl = Mods {
             ctrl: true,
             ..Default::default()
@@ -375,7 +373,7 @@ mod tests {
         let l = NativeKey::Character("l".into());
         assert_eq!(
             crate::keybinds::KeyBindings::default().triggered(&Input::key(KeyCode::KeyL), ctrl),
-            Some(crate::keybinds::Action::AddressBar)
+            None
         );
         assert!(Shortcut::takes_press(&l, KeyCode::KeyL, ctrl, true, true));
         assert!(!Shortcut::takes_press(&l, KeyCode::KeyL, ctrl, false, true), "build tools closed");

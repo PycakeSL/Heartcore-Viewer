@@ -72,10 +72,6 @@ impl App {
             return Err(super::graphics_start::demo_lacks(mode.trim())
                 .unwrap_or_else(|| aurora_render::RenderError::NoAdapter("AURORA_GPU_START_FAIL".into())));
         }
-        // the VR runtime only when VR is wanted from the start: `--vr` (the
-        // restart the VR button offers) or Preferences › Camera › VR (#2309);
-        // never again in a run whose runtime closed (`reopen_without_vr`)
-        self.vr_set_up = !self.vr_runtime_gone && (crate::cli::get().vr || self.settings.camera.vr_at_start);
         // DLSS frame generation and Reflex as the settings are now: on
         // Windows, Streamline loads them with the instance or not at all
         aurora_render::dlss_fg_at_start(self.settings.dlss_fg);
@@ -83,10 +79,10 @@ impl App {
         // (the device takes a second queue for frame generation's presents
         // only while it is on)
         aurora_render::set_fsr_fg_wanted(self.settings.fsr_fg);
-        let (presentation, vr) = (self.settings.presentation(), self.vr_set_up);
+        let presentation = self.settings.presentation();
         // AURORA_DEMO_CRASH=start-hang: a start that never shows its window
         crate::crash::demo_start_hang();
-        let renderer = Renderer::new(window.clone(), size.width, size.height, presentation, &gpu, vr, |info| {
+        let renderer = Renderer::new(window.clone(), size.width, size.height, presentation, &gpu, |info| {
             self.first_graphics_level(info);
             self.photo_render_settings()
         })?;
@@ -327,8 +323,6 @@ impl App {
     /// Before the lost renderer goes: what the scene and the app hold on it.
     fn forget_gpu_scene(&mut self, old: &mut Renderer) {
         self.scene.forget_gpu(old);
-        self.blender_live.forget_gpu();
-        self.director_cards_forget_gpu();
         self.probes.reset();
         self.forget_gpu_requests();
     }
@@ -377,9 +371,6 @@ impl App {
         }
         self.media.gpu_reset();
         self.lost_textures.clear();
-        // Blender Live's images first, while the new pool is empty: they are
-        // staged here, and no chunk comes back before the next frame
-        self.blender_live.gpu_reset(self.scene.textures.staging.clone());
         // the local images of the imports and the wearable editor
         self.republish_local_imports();
         self.wearable_ui.preview.gpu_reset();
@@ -421,35 +412,6 @@ impl App {
         true
     }
 
-    /// The VR runtime is closing (SteamVR quit by the user,
-    /// `Renderer::vr_runtime_lost`): the GPU device was opened through it,
-    /// and SteamVR ends the process a few seconds later while it is open.
-    /// The renderer is made again without the runtime, as after a device
-    /// loss, and the world goes on without VR until the next start. False
-    /// when no new renderer could be made: the caller closes.
-    pub(super) fn reopen_without_vr(&mut self, event_loop: &ActiveEventLoop) -> bool {
-        self.vr_runtime_gone = true;
-        let Some(started) = self.replace_renderer(event_loop, false) else {
-            return false;
-        };
-        log::warn!(
-            "VR runtime closed: new window and renderer without it in {} ms",
-            started.elapsed().as_millis()
-        );
-        self.world.notifications.push(
-            crate::world::notifications::Kind::Alert,
-            aurora_i18n::tr!("app-vr-runtime-closed-title"),
-            if self.settings.camera.vr_at_start {
-                aurora_i18n::tr!("app-vr-runtime-closed-at-start")
-            } else {
-                aurora_i18n::tr!("app-vr-runtime-closed")
-            }
-            .to_owned(),
-            crate::world::notifications::Data::None,
-        );
-        true
-    }
-
     /// The renderer after a loss. The card may still be resetting, and its
     /// new device lost again while the renderer starts (#4508: "loss 2:
     /// nothing submitted yet"): wgpu answers that with a panic in the first
@@ -462,8 +424,7 @@ impl App {
     /// window keeps one swapchain (the reason the recovery opens a new
     /// window at all). The failed window was never seen.
     /// None when no renderer could be made: the caller closes as before, and
-    /// reports the loss (`crash::gpu_lost`; for the VR reopen, when the new
-    /// device was lost).
+    /// reports the loss (`crash::gpu_lost`).
     ///
     /// The wait holds the event loop, as the whole recovery does (it made
     /// the new renderer in up to 11 s in the crash reports): on this path
@@ -518,8 +479,7 @@ impl App {
                     crate::crash::gpu_restart_failed(crate::crash::RestartFailure::Panicked, attempt == RESTART_ATTEMPTS);
                 }
             }
-            // a start that panicked may have no loss on record, and a reopen
-            // without the VR runtime that then succeeds records no recovery
+            // a start that panicked may have no loss on record
             crate::crash::new_device_lost();
             if attempt < RESTART_ATTEMPTS {
                 std::thread::sleep(RESTART_WAIT);

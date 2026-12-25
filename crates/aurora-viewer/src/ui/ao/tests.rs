@@ -26,8 +26,6 @@ struct Fixture {
     runtime: Runtime,
     account: Account,
     state: AoUi,
-    movement: super::super::movement::MovementUi,
-    movement_prefs: crate::movement::Preferences,
     quick: Option<quick::Quick>,
     manager_open: bool,
 }
@@ -52,8 +50,6 @@ impl Fixture {
                 ..Default::default()
             },
             state: AoUi::default(),
-            movement: Default::default(),
-            movement_prefs: Default::default(),
             quick: None,
             manager_open: true,
         };
@@ -85,7 +81,6 @@ impl Fixture {
                     &self.inv,
                     &mut self.runtime,
                     &mut self.account,
-                    &mut self.movement_prefs,
                     &mut self.manager_open,
                     false,
                 ));
@@ -97,7 +92,6 @@ impl Fixture {
                 &self.inv,
                 &mut self.runtime,
                 &mut self.account,
-                &mut self.movement_prefs,
                 &mut self.manager_open,
                 false,
             ));
@@ -110,9 +104,6 @@ impl Fixture {
                 &mut self.account,
                 &mut self.state,
                 &mut self.manager_open,
-                &mut self.movement,
-                &mut self.movement_prefs,
-                "",
             ));
         });
         output.textures_delta.clear();
@@ -526,9 +517,6 @@ fn ao_manager_keeps_its_size_across_frames() {
                 &mut f.account,
                 &mut f.state,
                 &mut f.manager_open,
-                &mut f.movement,
-                &mut f.movement_prefs,
-                "",
             );
         },
     );
@@ -702,41 +690,6 @@ fn open_animation_and_notecard_pickers_reorder_when_inventory_sort_changes() {
 }
 
 #[test]
-fn movement_tab_preserves_independent_preferences_without_enabling_ao() {
-    let mut f = Fixture::new();
-    f.click(aurora_i18n::tr!("ao-tab-movement-short"));
-    assert_eq!(f.state.tab, 1);
-    let actions = f.click(aurora_i18n::tr!("movement-running"));
-    assert!(f.movement_prefs.running);
-    assert!(!f.account.enabled);
-    assert!(matches!(actions.as_slice(), [Action::MovementPreferences]));
-    f.click(super::category::Category::General.label());
-    assert_eq!(f.state.tab, 0);
-    assert_eq!(f.state.state, State::Standing);
-}
-
-#[test]
-fn swimming_switch_requires_the_selected_set_to_have_all_eight_slots() {
-    let mut f = Fixture::new();
-    f.state.tab = 1;
-    f.settle();
-    f.click(aurora_i18n::tr!("movement-swimming"));
-    assert!(f.movement_prefs.swimming);
-    f.catalog
-        .sets
-        .iter_mut()
-        .find(|s| s.id == f.account.selected)
-        .expect("set")
-        .states
-        .remove(&State::WaterEntry);
-    f.settle();
-    assert!(!f.movement_prefs.swimming);
-    assert!(f.click(aurora_i18n::tr!("movement-swimming")).is_empty());
-    assert!(!f.movement_prefs.swimming, "a disabled switch cannot bypass the missing-slot guard");
-    assert_eq!(f.movement.swim_slots, 7);
-}
-
-#[test]
 fn selecting_another_set_cancels_an_open_animation_picker() {
     let mut f = Fixture::new();
     f.state.picker = Some(false);
@@ -745,7 +698,6 @@ fn selecting_another_set_cancels_an_open_animation_picker() {
     f.catalog.sets.push(empty);
     f.settle();
     assert!(f.state.picker.is_none());
-    assert!(!f.movement.swim_ready);
 }
 
 #[test]
@@ -849,9 +801,9 @@ fn native_animation_rows_choose_on_single_click_and_drag_through_inventory_ack()
 }
 
 #[test]
-fn both_water_states_use_the_normal_list_and_combination_editor() {
+fn the_water_states_use_the_normal_list_and_combination_editor() {
     let mut f = Fixture::new();
-    for state in [State::SwimmingForward, State::UnderwaterSwimming] {
+    for state in [State::SwimmingForward, State::Floating] {
         f.state.state = state;
         f.state.open_slots[super::category::Category::of(f.state.state).index()] = Some(f.state.state);
         f.state.combination = None;
@@ -861,85 +813,6 @@ fn both_water_states_use_the_normal_list_and_combination_editor() {
         assert!(f.click_icon("plus").is_empty());
         assert_eq!(f.state.combination.as_ref().expect("ordinary combination editor").state, state);
     }
-}
-
-#[test]
-fn swimming_rail_marks_only_required_slots_and_clears_the_warning_when_ready() {
-    fn text_rect(shape: &egui::Shape, label: &str) -> Option<egui::Rect> {
-        match shape {
-            egui::Shape::Text(t) if t.galley.text() == label => Some(egui::Rect::from_min_size(t.pos, t.galley.size())),
-            egui::Shape::Vec(shapes) => shapes.iter().find_map(|s| text_rect(s, label)),
-            _ => None,
-        }
-    }
-    fn icon_rects(shape: &egui::Shape, color: egui::Color32, out: &mut Vec<egui::Rect>) {
-        match shape {
-            egui::Shape::Mesh(mesh) if !mesh.vertices.is_empty() && mesh.vertices.iter().all(|v| v.color == color) => {
-                out.push(mesh.calc_bounds());
-            }
-            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| icon_rects(s, color, out)),
-            _ => {}
-        }
-    }
-    let mut f = Fixture::new();
-    f.inv = Inventory::default();
-    f.account.selected = crate::ao::demo::seed_movement_design(&mut f.inv, Uuid::from_u128(1));
-    f.catalog = Default::default();
-    f.catalog.refresh(&mut f.inv);
-    let set = f.catalog.sets.first_mut().expect("set");
-    let floating = set.states.remove(&State::Floating).expect("required slot");
-    set.states.remove(&State::UnderwaterSwimming).expect("optional slot");
-    f.state.state = State::SwimmingForward;
-    f.state.open_slots[super::category::Category::of(f.state.state).index()] = Some(f.state.state);
-    f.settle();
-    let palette = crate::theme::Theme::default().palette();
-    let shapes = f.draw(Vec::new()).1;
-    let row = |state: State| {
-        shapes
-            .iter()
-            .find_map(|s| text_rect(&s.shape, state.label()))
-            .expect("visible state")
-    };
-    let mut warning_icons = Vec::new();
-    let mut ready_icons = Vec::new();
-    for s in &shapes {
-        icon_rects(&s.shape, palette.warn, &mut warning_icons);
-        icon_rects(&s.shape, palette.success, &mut ready_icons);
-    }
-    // The slot's mark comes before its name.
-    let beside = |icon: &egui::Rect, row: egui::Rect| {
-        (icon.center().y - row.center().y).abs() < 2.0 && icon.right() <= row.left() && icon.right() > row.left() - 40.0
-    };
-    assert!(warning_icons.iter().any(|icon| beside(icon, row(State::Floating))));
-    assert!(ready_icons.iter().any(|icon| beside(icon, row(State::SwimmingForward))));
-    assert!(
-        !warning_icons
-            .iter()
-            .chain(&ready_icons)
-            .any(|icon| beside(icon, row(State::UnderwaterSwimming)))
-    );
-    assert!(
-        shapes
-            .iter()
-            .any(|s| text_rect(&s.shape, aurora_i18n::tr!("ao-swim-required")).is_some())
-    );
-    f.catalog.sets[0].states.insert(State::Floating, floating);
-    f.settle();
-    let shapes = f.draw(Vec::new()).1;
-    assert!(
-        f.catalog.swimming_ready(f.account.selected),
-        "the optional underwater clip cannot block swimming"
-    );
-    assert!(
-        !shapes
-            .iter()
-            .any(|s| text_rect(&s.shape, aurora_i18n::tr!("ao-swim-required")).is_some())
-    );
-    assert!(
-        shapes
-            .iter()
-            .any(|s| text_rect(&s.shape, aurora_i18n::tr!("ao-swim-ready")).is_some())
-    );
 }
 
 #[test]
@@ -1012,17 +885,9 @@ fn categories_keep_every_state_and_restore_the_previous_selection() {
         ],
         "flight states follow hovering, slow flight, flight, descent and ascent"
     );
-    assert_eq!(Category::of(State::UnderwaterSwimming), Category::Water);
-    let water: Vec<_> = Category::Water.states().collect();
-    assert!(water.windows(2).any(|pair| pair == [State::WaterFlightExit, State::WaterShoreExit]));
-    assert!(water.windows(2).any(|pair| pair == [State::WaterCannonball, State::WaterEntry]));
-    assert!(
-        Category::Water
-            .states()
-            .collect::<Vec<_>>()
-            .windows(2)
-            .any(|pair| { pair == [State::UnderwaterFloating, State::UnderwaterSwimming] }),
-        "underwater floating immediately precedes underwater swimming"
+    assert_eq!(
+        Category::Water.states().collect::<Vec<_>>(),
+        [State::Floating, State::SwimmingForward, State::SwimmingUp, State::SwimmingDown]
     );
     let mut f = Fixture::new();
     f.state.state = State::Walking;
@@ -1030,11 +895,11 @@ fn categories_keep_every_state_and_restore_the_previous_selection() {
     f.settle();
     f.click(aurora_i18n::tr!("ao-category-water"));
     assert_eq!(f.state.state, State::Floating);
-    f.click(State::UnderwaterSwimming.label());
+    f.click(State::SwimmingForward.label());
     f.click(Category::Ground.label());
     assert_eq!(f.state.state, State::Walking);
     f.click(aurora_i18n::tr!("ao-category-water"));
-    assert_eq!(f.state.state, State::UnderwaterSwimming);
+    assert_eq!(f.state.state, State::SwimmingForward);
     assert!(f.state.container.is_none());
     f.click(Category::Jumping.label());
     assert_eq!(f.state.state, State::Jumping);
@@ -1106,7 +971,7 @@ fn quick_fixture(ready: bool) -> Fixture {
     let mut f = Fixture::new();
     if ready {
         f.inv = Inventory::default();
-        f.account.selected = crate::ao::demo::seed_movement_design(&mut f.inv, Uuid::from_u128(1));
+        f.account.selected = crate::ao::demo::seed(&mut f.inv, Uuid::from_u128(1));
         f.catalog = Default::default();
         f.catalog.refresh(&mut f.inv);
     }
@@ -1121,19 +986,13 @@ fn quick_fixture(ready: bool) -> Fixture {
 }
 
 #[test]
-fn quick_controls_share_preferences_and_preserve_water_mode_exclusion() {
+fn quick_controls_share_preferences() {
     let mut f = quick_fixture(true);
     let generation = f.inv.generation;
     f.runtime.paused = true;
     f.runtime.stands = false;
     assert!(matches!(f.click_icon("power").as_slice(), [Action::Preferences]));
     assert!(f.account.enabled && !f.runtime.paused && f.runtime.stands);
-    f.click(aurora_i18n::tr!("ao-tile-swimming"));
-    assert!(f.movement_prefs.swimming && !f.movement_prefs.water_walk);
-    f.click(aurora_i18n::tr!("ao-tile-water-walk"));
-    assert!(f.movement_prefs.water_walk && !f.movement_prefs.swimming);
-    f.click(aurora_i18n::tr!("ao-tile-water-walk"));
-    assert!(!f.movement_prefs.water_walk && !f.movement_prefs.swimming);
     f.click_icon("settings-filled");
     assert!(f.manager_open);
     assert!(!f.quick.as_ref().expect("quick").open);
@@ -1147,14 +1006,14 @@ fn quick_popup_names_the_selected_animation_and_tracks_manual_steps() {
     f.account.enabled = true;
     f.runtime.current = Some(State::Standing);
     let set = f.catalog.selected(f.account.selected).expect("set").clone();
-    let selected_text = set.animation_config(State::Standing).expect("stands").steps[0].name.clone();
+    let selected_text = set.states[&State::Standing].steps[0].name.clone();
     let mut shapes = f.draw(Vec::new()).1;
     assert!(
         shapes.iter_mut().any(|shape| contains_text(&shape.shape, &selected_text)),
         "{selected_text}"
     );
     f.runtime.step(&set, State::Standing, true);
-    let next_text = set.animation_config(State::Standing).expect("stands").steps[1].name.clone();
+    let next_text = set.states[&State::Standing].steps[1].name.clone();
     let mut shapes = f.draw(Vec::new()).1;
     assert!(
         shapes.iter_mut().any(|shape| contains_text(&shape.shape, &next_text)),
@@ -1251,48 +1110,6 @@ fn mini_ao_shows_a_failed_sits_save_in_the_window() {
 }
 
 #[test]
-fn mini_ao_open_at_login_keeps_swimming_while_the_ao_loads() {
-    // The mini window stays open across logins: it is drawn before the AO
-    // folder arrives, and must not switch swimming off (and save that).
-    let mut f = Fixture::new();
-    f.account.mini_open = true;
-    f.movement_prefs.swimming = true;
-    f.catalog.loading = true;
-    let (actions, _) = f.draw(Vec::new());
-    assert!(f.movement_prefs.swimming, "swimming kept while the AO loads");
-    assert!(!actions.iter().any(|a| matches!(a, Action::MovementPreferences)), "nothing to save");
-    f.catalog.loading = false;
-    f.catalog.failed = true;
-    f.draw(Vec::new());
-    assert!(f.movement_prefs.swimming, "kept after a failed fetch too");
-    // loaded, without the swimming animations: off, as app/movement.rs does
-    f.catalog.failed = false;
-    f.catalog
-        .sets
-        .iter_mut()
-        .find(|s| s.id == f.account.selected)
-        .expect("set")
-        .states
-        .remove(&State::WaterEntry);
-    f.draw(Vec::new());
-    assert!(!f.movement_prefs.swimming);
-}
-
-#[test]
-fn mini_ao_movement_switches_emit_preference_changes() {
-    let mut f = quick_fixture(true);
-    f.quick = None;
-    f.account.mini_open = true;
-    f.settle();
-    assert!(
-        f.click_icon("swimming")
-            .iter()
-            .any(|action| matches!(action, Action::MovementPreferences))
-    );
-    assert!(f.movement_prefs.swimming);
-}
-
-#[test]
 fn mini_ao_can_toggle_sit_override_without_opening_the_manager() {
     let mut f = quick_fixture(true);
     f.quick = None;
@@ -1310,12 +1127,12 @@ fn mini_ao_shows_the_current_step_and_stays_open_after_outside_clicks() {
     f.account.mini_open = true;
     f.settle();
     let set = f.catalog.selected(f.account.selected).expect("set").clone();
-    let name = set.animation_config(State::Standing).expect("stands").steps[0].name.clone();
+    let name = set.states[&State::Standing].steps[0].name.clone();
     let text = name;
     let mut shapes = f.draw(Vec::new()).1;
     assert!(shapes.iter_mut().any(|shape| contains_text(&shape.shape, &text)), "{text}");
     f.runtime.step(&set, State::Standing, true);
-    let next = set.animation_config(State::Standing).expect("stands").steps[1].name.clone();
+    let next = set.states[&State::Standing].steps[1].name.clone();
     let next_text = next;
     let mut shapes = f.draw(Vec::new()).1;
     assert!(
@@ -1413,10 +1230,8 @@ fn quick_cycle_without_interval_arms_a_timer() {
 }
 
 #[test]
-fn quick_set_combo_stays_open_and_invalid_swimming_is_disabled() {
+fn quick_set_combo_stays_open() {
     let mut f = quick_fixture(true);
-    f.click(aurora_i18n::tr!("ao-tile-swimming"));
-    assert!(f.movement_prefs.swimming);
     let old_name = f.catalog.selected(f.account.selected).expect("set").name.clone();
     let other = Set::new("Other set".into());
     let other_id = other.id;
@@ -1425,13 +1240,9 @@ fn quick_set_combo_stays_open_and_invalid_swimming_is_disabled() {
     f.settle();
     let actions = f.click("Other set");
     assert!(actions.iter().any(|a| matches!(a, Action::Preferences)));
-    assert!(actions.iter().any(|a| matches!(a, Action::MovementPreferences)));
     assert_eq!(f.account.selected, other_id);
     f.settle();
     assert!(f.quick.as_ref().expect("quick").open, "child combo selection keeps its parent");
-    assert!(!f.movement_prefs.swimming);
-    assert!(f.click(aurora_i18n::tr!("ao-tile-swimming")).is_empty());
-    assert!(!f.movement_prefs.swimming);
     f.click("AO");
     assert!(!f.quick.as_ref().expect("quick").open, "second toolbar click dismisses the panel");
 }
@@ -1439,7 +1250,6 @@ fn quick_set_combo_stays_open_and_invalid_swimming_is_disabled() {
 #[test]
 fn quick_panel_dismisses_on_escape_and_outside_click_without_changing_preferences() {
     let mut f = quick_fixture(false);
-    let before = f.movement_prefs.clone();
     assert!(
         f.draw(vec![egui::Event::Key {
             key: egui::Key::Escape,
@@ -1471,7 +1281,6 @@ fn quick_panel_dismisses_on_escape_and_outside_click_without_changing_preference
         );
     }
     assert!(!f.quick.as_ref().expect("quick").open);
-    assert_eq!(f.movement_prefs, before);
 }
 
 /// A selection dragged from the inventory onto the AO's list

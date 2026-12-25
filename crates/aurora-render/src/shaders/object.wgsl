@@ -1683,7 +1683,7 @@ fn shadow_normal(m: Material) -> vec3<f32> {
 // column, its block of wet memory plus one in x of the third), a rigged
 // mesh's from its base, a worn prim's from its anchor's skeleton (palettes
 // are PALETTE_STRIDE apart); all zero for the rest. Only what the viewer
-// marked (AVATAR_SNOW_MARK): the identity a palette starts with is no
+// marked (AVATAR_WET_MARK): the identity a palette starts with is no
 // water. What hangs from a mover is anchored to a slot that is no
 // skeleton's: the entry is cleared when the slot is taken for movers (the
 // viewer's anchors.rs).
@@ -1693,7 +1693,7 @@ fn avatar_water(rec: DrawRecord) -> mat4x4<f32> {
     }
     // (the skeleton's first entry, as the snow finds it)
     let m = palettes[avatar_snow_base(rec) + AVATAR_WATER];
-    if (m[3][3] != AVATAR_SNOW_MARK) {
+    if (m[3][3] != AVATAR_WET_MARK) {
         return mat4x4<f32>(vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0));
     }
     return m;
@@ -2362,7 +2362,7 @@ fn avatar_snow_base(rec: DrawRecord) -> u32 {
 fn avatar_snowed(rec: DrawRecord) -> bool {
     if ((rec.flags.x & (FLAG_SKINNED | FLAG_ANCHORED)) == 0u) { return false; }
     let head = palettes[avatar_snow_base(rec) + AVATAR_SNOW];
-    return head[3][3] == AVATAR_SNOW_MARK && head[0][3] > 0.0;
+    return head[3][3] == AVATAR_WET_MARK && head[0][3] > 0.0;
 }
 
 // Where a vertex is on the body, for the snow's patches and crystals: its
@@ -2401,7 +2401,7 @@ fn avatar_snow(rec: DrawRecord, in: VsIn, world_n: vec3<f32>) -> f32 {
         base = rec.flags.y - rec.flags.y % PALETTE_STRIDE;
     }
     let head = palettes[base + AVATAR_SNOW];
-    if (head[3][3] != AVATAR_SNOW_MARK || head[0][3] <= 0.0) { return 0.0; }
+    if (head[3][3] != AVATAR_WET_MARK || head[0][3] <= 0.0) { return 0.0; }
     if (dot(world_n, world_n) < 1e-12) { return 0.0; }
     let root = mat3x3<f32>(head[0].xyz, head[1].xyz, head[2].xyz);
     let n_skel = transpose(root) * normalize(world_n);
@@ -3466,12 +3466,6 @@ fn shade_material(in: VsOut, m_in: Material) -> Shaded {
     }
     var s: Shaded;
     col = debug_view(col, in.world_pos, shadow_normal(m), in.view_depth, in.clip.xy);
-    // Studio isolation leaves the live avatar and attachments in this pass.
-    // Blend the final radiance, preserving material alpha/cutouts and never
-    // editing their records. HUDs use fs_hud and scenery carries its own bit.
-    let white = select(0.0, clamp(frame.studio_aurora[3].w, 0.0, 1.0),
-        frame.studio_aurora[3].w > 0.0 && (rec.flags.w & FLAG_STUDIO_STAGE) == 0u);
-    col = mix(col, vec3<f32>(1.0), white);
     // materialF.glsl (blend): al = max(diffuse alpha, glare) x vertex alpha,
     // the vertex alpha being the face color's (a fullbright face takes the
     // other branch and has no glare, as emissive_brightness 1 there)
@@ -3502,9 +3496,7 @@ fn shade_material(in: VsOut, m_in: Material) -> Shaded {
     if ((rec.flags.x & FLAG_FULLBRIGHT) != 0u) {
         s.roughness = 1.0;
     }
-    s.roughness = mix(s.roughness, 1.0, white);
-    s.metallic *= 1.0 - white;
-    g_albedo = mix(m.color.rgb, vec3<f32>(1.0), white);
+    g_albedo = m.color.rgb;
     return s;
 }
 
@@ -5227,170 +5219,6 @@ fn fs_selection_pattern(in: VsOut, @builtin(front_facing) front: bool) -> @locat
     var rgb = c.rgb;
     if (!HUD_SRGB_TARGET) { rgb = ll_linear_to_srgb(rgb); }
     return vec4<f32>(rgb, c.a);
-}
-
-// The poser's hovered part on the subject's skinned faces (Aurora's own):
-// each vertex's share of skinning weight on the part's palette joints
-// (`frame.part_joints`), graded across the mesh where the weights turn from
-// one part to the next. The position is vs_main's, so the depth test
-// against the scene matches.
-struct PoserPartOut {
-    @invariant @builtin(position) clip: vec4<f32>,
-    @location(0) world_pos: vec3<f32>,
-    @location(1) part: f32,
-    @location(2) uv: vec2<f32>,
-    @location(3) @interpolate(flat) record: u32,
-};
-
-// The diffuse coordinates as vs_main gives them, texture animation included,
-// for the part's alpha test.
-fn poser_part_uv(rec: DrawRecord, in: VsIn) -> vec2<f32> {
-    var st = face_st(in, rec);
-    let animated = has_tex_anim(rec);
-    if (animated) {
-        st = tex_anim_st(st, rec, frame.anim_clock.zw);
-    }
-    if (animated && (rec.flags.x & FLAG_PBR) == 0u) {
-        return vec2<f32>(st.x, 1.0 - st.y);
-    }
-    return te_uv(st, rec);
-}
-
-// What of a face the part shows and picks: an alpha-masked face as it is
-// cut out; a blended one where it can be seen (a hair card's or a fishnet's
-// clear texels are not the avatar); others whole.
-const POSER_PART_BLEND_ALPHA: f32 = 0.1;
-fn poser_part_texel_shown(rec: DrawRecord, uv: vec2<f32>, front: bool) -> bool {
-    // Match the colour/depth passes: only double-sided materials show backs.
-    if (!front && (rec.flags.x & FLAG_DOUBLE_SIDED) == 0u) { return false; }
-    let masked = (rec.flags.x & FLAG_ALPHA_MASK) != 0u;
-    let blended = (rec.flags.x & FLAG_ALPHA_BLEND) != 0u;
-    if (!masked && !blended) {
-        return true;
-    }
-    let alpha = sample_tex(rec.tex.x, uv).a * rec.base_color.a;
-    if (masked && rec.base_color.a >= 0.004 && alpha < rec.params.w) {
-        return false;
-    }
-    return !(blended && alpha < POSER_PART_BLEND_ALPHA);
-}
-
-fn in_poser_part(joint: u32) -> bool {
-    let word = frame.part_joints[(joint >> 7u) & 1u][(joint >> 5u) & 3u];
-    return joint < 256u && ((word >> (joint & 31u)) & 1u) != 0u;
-}
-
-@vertex
-fn vs_part_mask(in: VsIn) -> PoserPartOut {
-    let rec = records[in.instance];
-    let ep = eye_model(rec, in) * vec4<f32>(vertex_position(rec, in), 1.0);
-    var out: PoserPartOut;
-    out.clip = eye_clip(rec, ep);
-    out.world_pos = ep.xyz + frame.eye.xyz;
-    out.uv = poser_part_uv(rec, in);
-    out.record = in.instance;
-    out.part = 0.0;
-    if ((rec.flags.x & FLAG_SKINNED) != 0u) {
-        let w = in.weights;
-        var share = 0.0;
-        for (var k = 0u; k < 4u; k++) {
-            if (w[k] > 0.0 && in_poser_part(skin_binds[rec.flags.z + in.joints[k]].joint.x)) {
-                share += w[k];
-            }
-        }
-        out.part = share / max(w.x + w.y + w.z + w.w, 1e-4);
-    }
-    return out;
-}
-
-@fragment
-fn fs_part_mask(in: PoserPartOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
-    portal_clip(records[in.record], in.world_pos);
-    if (!poser_part_texel_shown(records[in.record], in.uv, front)) { discard; }
-    // the part's share, eased so the tint fades where the weights pass to
-    // the next part (Overlay::new_part); green: the subject is here
-    return vec4<f32>(smoothstep(0.15, 0.85, in.part), 1.0, 0.0, 1.0);
-}
-
-// LiveMesh's Fit lab (fit_clip.rs), on vs_part_mask's posed vertices: the
-// garment's outer surface (the front faces of a single-sided material, both
-// sides of a double-sided one) as a depth of its own, and the
-// body's visible pixels as a mask.
-@fragment
-fn fs_fit_garment(in: PoserPartOut, @builtin(front_facing) front: bool) {
-    portal_clip(records[in.record], in.world_pos);
-    // (a double-sided garment keeps both sides: its normals may face in)
-    if (!poser_part_texel_shown(records[in.record], in.uv, front)) { discard; }
-}
-
-@fragment
-fn fs_fit_body(in: PoserPartOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
-    portal_clip(records[in.record], in.world_pos);
-    if (!poser_part_texel_shown(records[in.record], in.uv, front)) { discard; }
-    return vec4<f32>(1.0, 0.0, 0.0, 1.0);
-}
-
-// The pick interpolates each part's summed skinning weights, as the mask
-// interpolates its share. A flat joint ID makes the first vertex decide
-// for the entire triangle and changes when a mesh reorders its indices.
-struct PoserPickOut {
-    @invariant @builtin(position) clip: vec4<f32>,
-    @location(0) world_pos: vec3<f32>,
-    @location(1) parts_lo: vec4<f32>,
-    @location(2) uv: vec2<f32>,
-    @location(3) @interpolate(flat) record: u32,
-    @location(4) parts_hi: vec4<f32>,
-};
-
-fn poser_pick_class(joint: u32) -> u32 {
-    if (joint >= 256u) { return 0u; }
-    let word = joint >> 3u;
-    return (frame.part_classes[word >> 2u][word & 3u] >> ((joint & 7u) * 4u)) & 15u;
-}
-
-@vertex
-fn vs_part_pick(in: VsIn) -> PoserPickOut {
-    let rec = records[in.instance];
-    let ep = eye_model(rec, in) * vec4<f32>(vertex_position(rec, in), 1.0);
-    var out: PoserPickOut;
-    out.clip = eye_clip(rec, ep);
-    out.world_pos = ep.xyz + frame.eye.xyz;
-    out.uv = poser_part_uv(rec, in);
-    out.record = in.instance;
-    out.parts_lo = vec4<f32>(0.0);
-    out.parts_hi = vec4<f32>(0.0);
-    let total = dot(in.weights, vec4<f32>(1.0));
-    if ((rec.flags.x & FLAG_SKINNED) != 0u && total > 1e-4) {
-        for (var k = 0u; k < 4u; k++) {
-            if (in.weights[k] <= 0.0) { continue; }
-            let part_id = poser_pick_class(skin_binds[rec.flags.z + in.joints[k]].joint.x);
-            let part = select(0u, part_id, part_id <= 6u);
-            let weight = in.weights[k] / total;
-            // FXC cannot address a dynamic component of an output struct's
-            // vector. Whole-vector additions keep the same per-part sums.
-            out.parts_lo += select(vec4<f32>(0.0), vec4<f32>(weight), vec4<u32>(part) == vec4<u32>(0u, 1u, 2u, 3u));
-            out.parts_hi += select(vec4<f32>(0.0), vec4<f32>(weight), vec4<u32>(part) == vec4<u32>(4u, 5u, 6u, 7u));
-        }
-    } else {
-        // Unrigged accessories still win depth and occlude the body.
-        out.parts_lo.x = 1.0;
-    }
-    return out;
-}
-
-@fragment
-fn fs_part_pick(in: PoserPickOut, @builtin(front_facing) front: bool) -> @location(0) vec4<u32> {
-    portal_clip(records[in.record], in.world_pos);
-    if (!poser_part_texel_shown(records[in.record], in.uv, front)) { discard; }
-    var best = 0u;
-    var weight = in.parts_lo.x;
-    for (var part = 1u; part <= 6u; part++) {
-        var share = 0.0;
-        if (part < 4u) { share = in.parts_lo[part]; }
-        else { share = in.parts_hi[part - 4u]; }
-        if (share > weight) { best = part; weight = share; }
-    }
-    return vec4<u32>(best, 0u, 0u, 0u);
 }
 
 // Glow suppression of a face LL draws in its alpha pool: the glow under it

@@ -752,12 +752,6 @@ pub(super) fn reveal_interfaces(ctx: &egui::Context, settings: &ToolbarSettings,
     }
 }
 
-pub fn reveal_navigation(ctx: &egui::Context, settings: &ToolbarSettings) {
-    if let Some(id) = settings.drawer_of("bar_navigation") {
-        set_open(ctx, id, true);
-    }
-}
-
 // Fixtures retain coverage for empty drawers loaded from older layouts.
 #[cfg(test)]
 pub(super) fn create(settings: &mut ToolbarSettings, bar: Bar, layout: &Layout) -> String {

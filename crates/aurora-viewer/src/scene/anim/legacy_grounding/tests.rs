@@ -235,12 +235,11 @@ fn aurora_owns_legs_even_without_support_or_during_movement_exclusions() {
 #[test]
 fn editing_preview_control_avatars_and_airborne_states_exclude_native_placement() {
     let f = Fixture::new();
-    for mode in 0..4 {
+    for mode in 0..3 {
         let mut controller = f.controller(&[(State::Standing.motion(), stand())]);
         match mode {
-            0 => controller.ik.edit.active = true,
-            1 => controller.set_preview_clock(Some((None, f.at))),
-            2 => controller.control = true,
+            0 => controller.set_preview_clock(Some((None, f.at))),
+            1 => controller.control = true,
             _ => {
                 let clip = Arc::new(BoundAnim::bind(stand(), &f.rig));
                 controller.sync(
@@ -271,9 +270,6 @@ fn paused_native_pose_keeps_its_correction_without_querying_or_baking_it() {
         let j = f.rig.names[name];
         assert!(before[j].abs_diff_eq(paused[j], 1e-5));
     }
-    controller.ik.edit.active = true;
-    let edited = f.render(&mut controller, 2.0, &no_support);
-    assert!(edited[f.rig.names["mAnkleLeft"]].w_axis.z < 0.15);
 }
 
 #[test]

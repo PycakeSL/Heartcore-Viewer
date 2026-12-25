@@ -4,7 +4,7 @@
 //! island as wide as its content), `rights` (the rights named), and one
 //! menu opened at frame 300: `menu` (the place), `options` (the place
 //! island's right click), `favorites`, `star`, `status`, `emoji` (the chat
-//! island's emoji picker); `nobug` / `bug`: the bug report button hidden /
+//! island's emoji picker); `norlva` / `rlva`: the RLVa button hidden /
 //! shown; `voice`: talking on the Speak button, its level at 62 %;
 //! `chatwide`: the chat island 560 px wide; `read`: no unread conversation
 //! counted. The favourites: `fav12` (the mockup's twelve), `nofav` (none),
@@ -78,7 +78,7 @@ pub struct DemoBars {
     pub classic: Option<bool>,
     pub stretch: Option<bool>,
     pub rights_text: Option<bool>,
-    pub bug: Option<bool>,
+    pub rlva: Option<bool>,
     pub open: Option<Open>,
     /// Talking, the level at 62 % (the mockup's voice state).
     pub voice: bool,
@@ -191,8 +191,8 @@ pub fn parse(value: &str) -> DemoBars {
             "stretch" => d.stretch = Some(true),
             "rights" => d.rights_text = Some(true),
             "icons" => d.rights_text = Some(false),
-            "bug" => d.bug = Some(true),
-            "nobug" => d.bug = Some(false),
+            "rlva" => d.rlva = Some(true),
+            "norlva" => d.rlva = Some(false),
             "menu" => d.open = Some(Open::Place),
             "options" => d.open = Some(Open::PlaceOptions),
             "favorites" => d.open = Some(Open::Favorites),
@@ -276,7 +276,7 @@ pub fn parse(value: &str) -> DemoBars {
     let islands_only = d.open.is_some()
         || d.stretch.is_some()
         || d.rights_text.is_some()
-        || d.bug.is_some()
+        || d.rlva.is_some()
         || d.voice
         || d.read
         || d.favorites.is_some()

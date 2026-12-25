@@ -61,32 +61,10 @@ pub(crate) struct Overlay {
     composite: wgpu::RenderPipeline,
     pub size: [u32; 2],
     output_srgb: bool,
-    /// Parts resolve their nearest coverage in private depth; selection
-    /// coverage continues to read the scene depth without changing it.
-    write_depth: bool,
 }
 
 impl Overlay {
     pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, size: [u32; 2]) -> Self {
-        Self::build(device, format, size, wgpu::TextureFormat::R8Unorm, "fs_composite")
-    }
-
-    /// The poser's hovered part (Aurora's own): its mask holds the part's
-    /// share in red, graded where the weights pass to another part (a
-    /// knuckle, the neck), and the subject's coverage in green. The tint
-    /// fades with the share on the subject; the halo is drawn only off it,
-    /// on the outer outline, never across the body at a part's seam.
-    pub fn new_part(device: &wgpu::Device, format: wgpu::TextureFormat, size: [u32; 2]) -> Self {
-        Self::build(device, format, size, wgpu::TextureFormat::Rg8Unorm, "fs_composite_part")
-    }
-
-    fn build(
-        device: &wgpu::Device,
-        format: wgpu::TextureFormat,
-        size: [u32; 2],
-        mask_format: wgpu::TextureFormat,
-        composite_entry: &str,
-    ) -> Self {
         let image = |label, format| {
             device
                 .create_texture(&wgpu::TextureDescriptor {
@@ -105,7 +83,7 @@ impl Overlay {
                 })
                 .create_view(&Default::default())
         };
-        let mask = image("selected face coverage", mask_format);
+        let mask = image("selected face coverage", wgpu::TextureFormat::R8Unorm);
         let horizontal = image("selected face horizontal halo", wgpu::TextureFormat::R8Unorm);
         let buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("selection overlay parameters"),
@@ -201,7 +179,7 @@ impl Overlay {
         let spread = pipeline("selection halo horizontal", "fs_spread", wgpu::TextureFormat::R8Unorm, None);
         let composite = pipeline(
             "selection halo composite",
-            composite_entry,
+            "fs_composite",
             format,
             Some(wgpu::BlendState::ALPHA_BLENDING),
         );
@@ -214,7 +192,6 @@ impl Overlay {
             composite,
             size,
             output_srgb: format.is_srgb(),
-            write_depth: mask_format == wgpu::TextureFormat::Rg8Unorm,
         }
     }
 
@@ -246,10 +223,7 @@ impl Overlay {
             })],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: depth,
-                depth_ops: self.write_depth.then_some(wgpu::Operations {
-                    load: wgpu::LoadOp::Load,
-                    store: wgpu::StoreOp::Store,
-                }),
+                depth_ops: None,
                 stencil_ops: None,
             }),
             timestamp_writes: None,

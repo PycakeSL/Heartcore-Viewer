@@ -279,11 +279,11 @@ impl QuickPrefsUi {
                 out.changed |= slot_row(ui, p, settings, Slot::Bandwidth);
                 out.changed |= complexity_row(ui, p, settings);
                 widgets::divider(ui, p);
-                // Aurora Weather after "Personal lighting", as in the
-                // Environment window (its window is drawn with that one's)
-                let mut weather_open = env.weather_open;
-                env.selector_body(ui, p, view, loading, None, LABEL_W, lighting, Some(&mut weather_open), &mut out.env);
-                env.weather_open = weather_open;
+                // the Sea window after "Personal lighting", as in the
+                // Environment window (it is drawn with that one)
+                let mut sea_open = env.sea_open;
+                env.selector_body(ui, p, view, loading, None, LABEL_W, lighting, Some(&mut sea_open), &mut out.env);
+                env.sea_open = sea_open;
             });
         // saved once the button is released, not at every frame of a drag
         self.unsaved |= out.changed;
@@ -620,11 +620,7 @@ mod tests {
                     bottom_texts = frames.run(Vec::new(), &mut draw);
                 }
                 let status = aurora_i18n::tr!("ui-environment-skies-waters-day-cycles", value0 = "0", value1 = "0", value2 = "0");
-                for label in [
-                    aurora_i18n::tr!("common-personal-lighting"),
-                    aurora_i18n::tr!("ui-weather-aurora"),
-                    &status,
-                ] {
+                for label in [aurora_i18n::tr!("common-personal-lighting"), aurora_i18n::tr!("ui-sea"), &status] {
                     let text = crate::ui::widgets::elide_tests::painted(&bottom_texts, label);
                     assert!(
                         !text.cut && window.contains_rect(text.rect),

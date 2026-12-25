@@ -106,7 +106,7 @@ impl Preset {
         toolbar.keep_interface_choices(settings.toolbar.as_ref());
         settings.toolbar = Some(toolbar);
         settings.toolbar_selection = Some(super::selection::Selection::builtin(self, skin));
-        settings.show_bug_report = true;
+        settings.show_rlva_button = true;
         settings.chat_thumbnails = crate::settings::ChatThumbnails::TopRight;
         true
     }
@@ -177,8 +177,8 @@ mod tests {
                 let top: Vec<_> = toolbar.top.iter().map(|button| button.command.as_str()).collect();
                 assert_eq!(
                     top[..3],
-                    ["aurora_menu", "report_bug", drawers::INTERFACES],
-                    "the Interfaces block right of Report a bug"
+                    ["aurora_menu", "rlva", drawers::INTERFACES],
+                    "the Interfaces block right of RLVa"
                 );
             }
             let all = Bar::ALL
@@ -262,25 +262,6 @@ mod tests {
             assert_eq!(preset.layout(&Layout::default()), bundled(text), "{preset:?}");
         }
         assert!(Preset::from_key("build").is_none());
-    }
-
-    /// Like the default bar (`ui::skin`), no built-in interface places the
-    /// texture library (human request, 2026-11-28): skins/default/toolbars.xml
-    /// has no such button, and the saved layouts the interfaces come from
-    /// carried it. Customize still offers it.
-    #[test]
-    fn no_built_in_interface_places_the_texture_library() {
-        let skin = Layout::default();
-        for preset in Preset::ALL {
-            let toolbar = preset.layout(&skin);
-            let on_bars = Bar::ALL.into_iter().flat_map(|bar| toolbar.bar(bar, &skin).to_vec());
-            let in_blocks = toolbar.drawers.values().flat_map(|drawer| drawer.buttons.clone());
-            assert!(
-                on_bars.chain(in_blocks).all(|button| button.command != "texture_library"),
-                "{preset:?}"
-            );
-        }
-        assert!(catalogue::find("texture_library").is_some_and(|command| command.ready));
     }
 
     #[test]

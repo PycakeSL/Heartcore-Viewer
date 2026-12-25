@@ -62,7 +62,7 @@ pub const COMMANDS: &[Command] = commands![
     "bar_notifications", "bell-filled", "toolbar-block-notifications", true;
     "bar_conversations", "messages-filled", "toolbar-block-conversations", true;
     "bar_chat", "message-filled", "toolbar-block-chat", true;
-    "report_bug", "bug-filled", "bug-title", true;
+    "rlva", "lock-square-rounded-filled", "ui-options-rlva", true;
     "import_texture", "photo-filled", "toolbar-import-textures", true;
     "import_sound", "file-music-filled", "toolbar-import-sounds", true;
     "import_animation", "run", "toolbar-import-animations", true;
@@ -73,23 +73,18 @@ pub const COMMANDS: &[Command] = commands![
     // request, 2026-11-25), with the bar's icons (imports/ui/launcher.rs)
     "import_advanced", "adjustments-filled", "toolbar-import-advanced", true;
     "import_settings", "settings-filled", "toolbar-import-settings", true;
-    "location_bar", "map-pin-filled", "toolbar-location-bar", true;
-    "aurora_menu", "wolf", "ui-bars-aurora-menu", true;
+    "aurora_menu", "heartcore", "ui-bars-aurora-menu", true;
     // Aurora's toolbar before PR 6
     "conversations", "Command_Chat_Icon", "common-conversations", true;
     "speak", "Command_Speak_Icon", "ui-skin-speak", true;
     "move", "Command_Move_Icon", "controls-movement-title", true;
     "view", "video-filled", "controls-camera-title", true;
-    "vr_view", "device-vision-pro-filled", "vr-view", cfg!(any(target_os = "linux", target_os = "windows", target_os = "macos"));
     "mouselook", "Command_View_Icon", "common-mouselook-m", true;
     "people", "Command_People_Icon", "common-people", true;
     "friends", "Command_People_Icon", "common-friends", true;
     "inventory", "Command_Inventory_Icon", "common-inventory", true;
-    "inventory_dual", "columns-2-filled", "inventory-dual-panel", true;
-    "texture_library", "stack-2-filled", "texture-library-title", true;
     "gestures", "Command_Gestures_Icon", "gesture-title", true;
     "appearance", "Command_Appearance_Icon", "common-appearance", true;
-    "avatar_studio", "accessible-filled", "avatar-studio-title", true;
     "search", "Command_Search_Icon", "search-title", true;
     "places", "Command_Places_Icon", "common-places", true;
     "snapshot", "Command_Snapshot_Icon", "photo-title", true;
@@ -99,7 +94,6 @@ pub const COMMANDS: &[Command] = commands![
     "sit", "groundsit", "extra-sit-on-ground-stand-up", true;
     "ao", "AO", "ao-title", true;
     "ao_mini", "app-window-filled", "toolbar-command-ao-mini", true;
-    "movement", "swimming", "movement-swimming", true;
     "preferences", "Command_Preferences_Icon", "common-preferences", true;
     "fly", "plane-tilt-filled", "extra-fly-land-f", true;
     "home", "home-filled", "common-go-home", true;
@@ -120,9 +114,6 @@ pub const COMMANDS: &[Command] = commands![
     "stop_animations", "player-stop-filled", "ui-context-stop-animations", true;
     "snapshot_to_disk", "device-floppy-filled", "toolbar-command-snapshot-to-disk", true;
     "beacons", "bulb-filled", "toolbar-command-beacons", true;
-    // the Legacy Viewer's Compass and its Face nearest avatar (FSAvatarAlignBase)
-    "avatar_align", "user-scan", "toolbar-command-avatar-align", true;
-    "face_nearest_avatar", "user-search", "toolbar-command-face-nearest", true;
     // Aurora's own: the interface hidden but the chat (#859)
     "immersive", "maximize", "ui-bars-immersive", true;
     "name_tags", "label-filled", "ui-bars-immersive-hide-tags", true;
@@ -133,18 +124,13 @@ pub const COMMANDS: &[Command] = commands![
     // Aurora's own: the photo reel's quick view, the session's photos
     "photo_roll", "carousel-horizontal-filled", "toolbar-command-photo-roll", true;
     // Build and Me menu commands that can be added directly to a toolbar.
-    "ik_edit", "bone-filled", "ik-edit-title", true;
     // the build window's five tools, "Build - " and its tool's name, with
     // the window's icons (build/ui/layout.rs)
-    "build_focus", "zoom-filled", "toolbar-command-build-tool-focus", true;
-    "build_grab", "hand-grab", "toolbar-command-build-tool-grab", true;
     "build_edit", "pointer-filled", "toolbar-command-build-tool-edit", true;
-    "build_create", "wand", "toolbar-command-build-tool-create", true;
     "build_land", "mountain-filled", "toolbar-command-build-tool-land", true;
     "edit_particles", "sparkles-filled", "ui-bars-edit-particles", true;
     // the quick import bar (human request, 2026-11-25: "Import bar")
     "import", "file-upload-filled", "import-menu", true;
-    "blender_live", "cube-3d-sphere", "blender-live-title", true;
     "buy_currency", "coin-filled", "currency-menu", true;
     "money_tracker", "receipt-filled", "money-tracker-title", true;
     "experiences", "flask-filled", "ui-experiences-title", true;
@@ -152,20 +138,12 @@ pub const COMMANDS: &[Command] = commands![
     "fly_override", "plane-departure-filled", "ui-bars-fly-override", true;
     "movelock_options", "lock-cog", "movelock-options", true;
     "quickjump", "arrow-big-up-lines-filled", "ui-bars-quickjump", true;
-    "movement_enhancer", "steering-wheel-filled", "movement-title", true;
-    // Aurora's own: the Director, a camera track to film with
-    "director", "movie", "toolbar-command-director", true;
-    // Aurora's own: our avatar seen by a camera of its own
-    "second_camera", "device-cctv-filled", "second-camera-title", true;
     // Aurora's own: the viewer steps back for a game (app/gaming_mode.rs)
     "gaming_mode", "device-gamepad-2-filled", "toolbar-command-gaming-mode", true;
     // Firestorm's, not in Aurora yet
     "avatar", "user-circle", "toolbar-command-avatar", true;
     "destinations", "map-2", "toolbar-command-destinations", true;
     "picks", "heart-filled", "toolbar-command-picks", true;
-    "poser", "wand", "toolbar-command-poser", true;
-    "flickr", "brand-flickr", "toolbar-command-flickr", false;
-    "primfeed", "rss", "toolbar-command-primfeed", false;
     "RFO", "user-check", "toolbar-command-friends-only", true;
     "gridstatus", "building-broadcast-tower-filled", "toolbar-command-grid-status", true;
     "voice", "Command_Voice_Icon", "toolbar-command-voice", true;
@@ -179,16 +157,13 @@ pub const COMMANDS: &[Command] = commands![
     "soundexplorer", "music", "toolbar-command-sound-explorer", true;
     "assetblacklist", "shield-off", "toolbar-command-asset-blacklist", true;
     "phototools", "camera-cog", "toolbar-command-phototools", true;
-    "phototools_view", "video-filled", "toolbar-command-phototools-camera", false;
     "pose_stand", "man-filled", "toolbar-command-pose-stand", true;
     "conversation_log", "file-text-filled", "toolbar-command-conversation-log", true;
     "movelock", "lock-filled", "movelock-title", true;
-    "water_walk", "walk", "movement-water-walk", true;
     "resync_animations", "refresh", "toolbar-command-resync-animations", true;
     "regiontracker", "location-filled", "toolbar-command-region-tracker", true;
     "group_titles", "tags-filled", "toolbar-command-group-titles", true;
     "wearable_favorites", "hanger-2-filled", "toolbar-command-wearable-favorites", true;
-    "discord", "brand-discord-filled", "toolbar-command-discord", false;
     "360capture", "panorama-horizontal-filled", "toolbar-command-360-snapshot", true;
     "omnifilter", "filter-filled", "toolbar-command-omnifilter", true;
 ];
@@ -209,11 +184,48 @@ impl Command {
 /// "Customize interface" alone, and its main menu entry's copy, are no
 /// button any more: the Interfaces block ends with it (human request,
 /// 2026-11-26; `drawers::migrate_interfaces` turns one on a bar into it).
-const RETIRED: &[&str] = &["howto", "edit_interface", "menu:toolbar-interface-edit"];
+const RETIRED: &[&str] = &[
+    "howto",
+    "edit_interface",
+    "menu:toolbar-interface-edit",
+    // Aurora's commands Heartcore does not have (docs/SCOPE.md)
+    "avatar_align",
+    "avatar_studio",
+    "blender_live",
+    "build_create",
+    "build_focus",
+    "build_grab",
+    "director",
+    "discord",
+    "face_nearest_avatar",
+    "flickr",
+    "ik_edit",
+    "inventory_dual",
+    "location_bar",
+    "movement",
+    "movement_enhancer",
+    "phototools_view",
+    "poser",
+    "primfeed",
+    "report_bug",
+    "second_camera",
+    "texture_library",
+    "vr_view",
+    "water_walk",
+    "weather",
+    "menu:common-build/avatar-studio-title",
+    "menu:common-build/blender-live-title",
+    "menu:common-build/ik-edit-title",
+    "menu:common-build/poser-title",
+    "menu:common-help/bug-title",
+    "menu:common-help/ui-bars-wiki",
+    "menu:common-help/update-check",
+    "menu:common-world/common-environment/ui-bars-aurora-weather",
+];
 
 /// Whether `id` names a command that no longer exists.
 pub fn retired(id: &str) -> bool {
-    RETIRED.contains(&id)
+    RETIRED.contains(&id) || id.starts_with("menu:vehicle-menu")
 }
 
 /// The catalogue's entry of a command.

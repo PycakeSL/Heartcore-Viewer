@@ -1,6 +1,6 @@
-//! Offline inventory and procedural PBR resources for the compact library.
+//! Offline inventory and procedural PBR resources for the resource previews.
 
-use crate::{scene::Scene, ui::texture_library::catalogue, world::inventory::Inventory};
+use crate::{scene::Scene, world::inventory::Inventory};
 use aurora_assets::PbrMaterial;
 use aurora_net::inventory::{InvFolder, InvItem};
 use uuid::Uuid;
@@ -9,6 +9,22 @@ const BASE: u128 = 0xde40_a170_0000_0000_0000_0000_0000_0000;
 fn id(n: u128) -> Uuid {
     Uuid::from_u128(BASE + n)
 }
+
+/// The folder that holds every resource of the demo.
+pub fn root() -> Uuid {
+    id(2)
+}
+
+const FOLDERS: [&str; 8] = [
+    "Textures",
+    "Materials",
+    "Objects",
+    "Animations",
+    "Sounds",
+    "Notecards",
+    "Landmarks",
+    "Scripts",
+];
 
 pub fn first_texture() -> Uuid {
     id(300)
@@ -163,45 +179,20 @@ pub fn inventory_drag_enabled() -> bool {
     })
 }
 
-pub fn seed(inv: &mut Inventory, scene: &mut Scene, agent: Uuid, empty: bool) {
-    let aurora = catalogue::child(inv, inv.root, catalogue::AURORA).unwrap_or(id(1));
-    let root = catalogue::root(inv).unwrap_or(id(2));
-    let objects = catalogue::child(inv, root, "Objects").unwrap_or(id(4));
-    inv.created_folders(vec![
-        InvFolder {
-            id: aurora,
-            parent: inv.root,
-            name: catalogue::AURORA.into(),
-            type_default: -1,
-            ..Default::default()
-        },
-        InvFolder {
-            id: root,
-            parent: aurora,
-            name: catalogue::LIBRARY.into(),
-            type_default: -1,
-            ..Default::default()
-        },
-        InvFolder {
-            id: objects,
-            parent: root,
-            name: "Objects".into(),
-            type_default: -1,
-            ..Default::default()
-        },
-        InvFolder {
-            id: id(3),
-            parent: inv.root,
-            name: aurora_i18n::tr!("texture-library-demo-sources").into(),
-            type_default: -1,
-            ..Default::default()
-        },
-    ]);
+pub fn seed(inv: &mut Inventory, scene: &mut Scene, agent: Uuid) {
+    let root = root();
+    let objects = id(32);
+    inv.created_folders(vec![InvFolder {
+        id: root,
+        parent: inv.root,
+        name: aurora_i18n::tr!("texture-library-demo-sources").into(),
+        type_default: -1,
+        ..Default::default()
+    }]);
     inv.created_folders(
-        catalogue::DEFAULT_FOLDERS
+        FOLDERS
             .into_iter()
             .enumerate()
-            .filter(|(_, name)| *name != "Objects")
             .map(|(n, name)| InvFolder {
                 id: id(30 + n as u128),
                 parent: root,
@@ -222,13 +213,7 @@ pub fn seed(inv: &mut Inventory, scene: &mut Scene, agent: Uuid, empty: bool) {
         let folder = id(10 + group as u128);
         inv.created_folders(vec![InvFolder {
             id: folder,
-            parent: if empty {
-                id(3)
-            } else if group < 2 {
-                root
-            } else {
-                objects
-            },
+            parent: if group < 2 { root } else { objects },
             name: (*label).into(),
             type_default: -1,
             ..Default::default()
@@ -279,8 +264,8 @@ pub fn seed(inv: &mut Inventory, scene: &mut Scene, agent: Uuid, empty: bool) {
     let folder = id(15);
     inv.created_folders(vec![InvFolder {
         id: folder,
-        parent: if empty { id(3) } else { objects },
-        name: aurora_i18n::tr!("texture-library-objects").into(),
+        parent: objects,
+        name: aurora_i18n::tr!("texture-library-demo-object-group").into(),
         type_default: -1,
         ..Default::default()
     }]);
@@ -295,7 +280,7 @@ pub fn seed(inv: &mut Inventory, scene: &mut Scene, agent: Uuid, empty: bool) {
     {
         items.push(InvItem {
             id: id(900 + n as u128),
-            parent: if n % 2 == 0 || empty { folder } else { root },
+            parent: if n % 2 == 0 { folder } else { root },
             asset_type: 6,
             inv_type: 6,
             name: format!("{} {label}", n + 1),
@@ -314,17 +299,12 @@ pub fn seed(inv: &mut Inventory, scene: &mut Scene, agent: Uuid, empty: bool) {
         });
     }
     for (n, kind) in [20, 1, 7, 3, 10].into_iter().enumerate() {
-        let folder = ["Animations", "Sounds", "Notecards", "Landmarks", "Scripts"][n];
         items.push(InvItem {
             id: id(950 + n as u128),
-            parent: if empty {
-                id(3)
-            } else {
-                catalogue::child(inv, root, folder).unwrap_or(root)
-            },
+            parent: id(33 + n as u128),
             asset_type: kind,
             inv_type: if kind == 20 { 19 } else { kind },
-            name: folder.into(),
+            name: FOLDERS[3 + n].into(),
             owner: agent,
             creator: agent,
             base_mask: 0x7fffffff,

@@ -65,9 +65,9 @@ pub(super) fn category(command: &str) -> Category {
     }
     if let Some(path) = command.strip_prefix(commands::PREFIX) {
         return match path.split('/').next().unwrap_or_default() {
-            "common-me" => Avatar,
+            "common-me" | "ui-options-rlva" => Avatar,
             "ui-bars-communicate" => Communication,
-            "common-world" | "vehicle-menu" => World,
+            "common-world" => World,
             "common-build" | "common-contents" => Creation,
             "common-advanced" => Advanced,
             "common-help" => Help,
@@ -75,75 +75,34 @@ pub(super) fn category(command: &str) -> Category {
         };
     }
     match command {
-        "move"
-        | "mouselook"
-        | "fly"
-        | "sit"
-        | "ao"
-        | "movement"
-        | "movelock"
-        | "move_lock"
-        | "water_walk"
-        | "resync_animations"
-        | "stop_animations"
-        | "appearance"
-        | "profile"
-        | "avatar"
-        | "avatar_studio"
-        | "picks"
-        | "poser"
-        | "pose_stand"
-        | "wearable_favorites"
-        | "avatar_align"
-        | "face_nearest_avatar"
-        | "ao_mini"
-        | "stand_up"
-        | "fly_override"
-        | "quickjump"
-        | "movelock_options"
-        | "movement_enhancer"
-        | "buy_currency"
-        | "money_tracker"
-        | "experiences"
-        | "gestures" => Avatar,
+        "move" | "mouselook" | "fly" | "sit" | "ao" | "rlva" | "movelock" | "move_lock" | "resync_animations" | "stop_animations"
+        | "appearance" | "profile" | "avatar" | "picks" | "pose_stand" | "wearable_favorites" | "ao_mini" | "stand_up" | "fly_override"
+        | "quickjump" | "movelock_options" | "buy_currency" | "money_tracker" | "experiences" | "gestures" => Avatar,
         "conversations" | "speak" | "people" | "friends" | "contact_sets" | "block_list" | "radar" | "group_titles" | "voice"
-        | "defaultchatbar" | "bar_chat" | "conversation_log" | "discord" => Communication,
-        "home" | "location_bar" | "places" | "favorites" | "worldmap" | "minimap" | "aboutland" | "regioninfo" | "teleport_history"
-        | "landmark_here" | "search" | "destinations" | "regiontracker" | "areasearch" | "webbrowser" => World,
+        | "defaultchatbar" | "bar_chat" | "conversation_log" => Communication,
+        "home" | "places" | "favorites" | "worldmap" | "minimap" | "aboutland" | "regioninfo" | "teleport_history" | "landmark_here"
+        | "search" | "destinations" | "regiontracker" | "areasearch" | "webbrowser" => World,
         "inventory"
-        | "texture_library"
         | "build"
         | "marketplacelistings"
         | "myenvironments"
         | "snapshot"
         | "snapshot_to_disk"
         | "photo_roll"
-        | "flickr"
-        | "primfeed"
         | "phototools"
-        | "phototools_view"
         | "360capture"
-        | "director"
-        | "second_camera"
-        | "inventory_dual"
-        | "build_focus"
-        | "build_grab"
         | "build_edit"
-        | "build_create"
         | "build_land"
         | "edit_particles"
-        | "ik_edit"
         | "import"
         | "import_advanced"
-        | "import_settings"
-        | "blender_live" => Creation,
+        | "import_settings" => Creation,
         "aurora_menu"
         | "preferences"
         | "graphics_preferences"
         | "quickprefs"
         | "immersive"
         | "view"
-        | "vr_view"
         | "name_tags"
         | "hide_interface"
         | "huds"
@@ -166,7 +125,7 @@ pub(super) fn category(command: &str) -> Category {
         | "bar_music"
         | "bar_volume" => Interface,
         "performance" | "beacons" | "settings_debug" | "statistics" | "soundexplorer" | "assetblacklist" | "omnifilter" | "RFO" => Advanced,
-        "report_bug" | "reporter" | "gridstatus" | "howto" => Help,
+        "reporter" | "gridstatus" | "howto" => Help,
         _ => Custom,
     }
 }
@@ -184,9 +143,6 @@ pub(super) fn alias(command: &str) -> Option<&'static str> {
         "menu:common-world/toolbar-command-area-search" => "areasearch",
         "menu:common-world/toolbar-command-region-tracker" => "regiontracker",
         "menu:common-world/toolbar-command-destinations" => "destinations",
-        "menu:common-build/avatar-studio-title" => "avatar_studio",
-        "menu:common-me/toolbar-command-avatar-align" => "avatar_align",
-        "menu:common-me/toolbar-command-face-nearest" => "face_nearest_avatar",
         "menu:common-world/toolbar-command-resync-animations" => "resync_animations",
         "menu:common-contents/common-inventory" => "inventory",
         "menu:common-contents/gesture-title" | "menu:ui-bars-communicate/gesture-title" => "gestures",
@@ -205,35 +161,25 @@ pub(super) fn alias(command: &str) -> Option<&'static str> {
         "menu:common-me/fly_override" => "fly_override",
         "menu:common-me/movelock-options" => "movelock_options",
         "menu:common-me/quickjump" => "quickjump",
-        "menu:common-me/movement-title" => "movement_enhancer",
         "menu:common-build/entry-box" => "build",
         "menu:common-build/entry-pencil-filled" => "build_edit",
-        "menu:common-build/entry-circle-plus-filled" => "build_create",
         "menu:common-build/entry-mountain-filled" => "build_land",
-        "menu:common-build/ik-edit-title" => "ik_edit",
         "menu:common-build/ui-bars-edit-particles" => "edit_particles",
         // an entry of earlier versions, kept for the bars that saved it
         "menu:common-build/import-menu" => "import",
         "menu:common-me/picks" => "picks",
-        "menu:common-me/movement" => "movement",
-        "menu:common-me/water_walk" => "water_walk",
         "menu:common-me/ao" => "ao",
         "menu:common-me/ao_mini" => "ao_mini",
         "menu:ui-bars-communicate/defaultchatbar" => "defaultchatbar",
         "menu:ui-bars-communicate/contact_sets" => "contact_sets",
         "menu:ui-bars-communicate/group_titles" => "group_titles",
         "menu:ui-bars-communicate/voice" => "voice",
-        "menu:common-world/location_bar" => "location_bar",
         "menu:common-world/snapshot_to_disk" => "snapshot_to_disk",
         "menu:common-world/360capture" => "360capture",
         "menu:common-world/photo_roll" => "photo_roll",
         "menu:common-advanced/quickprefs" => "quickprefs",
         "menu:common-advanced/gaming_mode" => "gaming_mode",
-        "menu:common-contents/inventory_dual" => "inventory_dual",
-        "menu:common-contents/texture_library" => "texture_library",
         "menu:common-contents/webbrowser" => "webbrowser",
-        "menu:common-build/build_focus" => "build_focus",
-        "menu:common-build/build_grab" => "build_grab",
         "menu:common-build/import-types/import-menu-textures" => "import_texture",
         "menu:common-build/import-types/import-menu-animations" => "import_animation",
         "menu:common-build/import-types/import-menu-sounds" => "import_sound",
@@ -242,9 +188,6 @@ pub(super) fn alias(command: &str) -> Option<&'static str> {
         "menu:common-build/import-types/toolbar-import-advanced" => "import_advanced",
         "menu:common-build/import-types/toolbar-import-local" => "import_local",
         "menu:common-build/import-types/import-menu-options" => "import_settings",
-        "menu:common-build/blender-live-title" => "blender_live",
-        "menu:common-build/poser-title" => "poser",
-        "menu:common-help/bug-title" => "report_bug",
         "menu:common-help/report-abuse-title" => "reporter",
         "menu:common-help/grid_status" => "gridstatus",
         "menu:common-advanced/debug-settings" => "settings_debug",
@@ -294,9 +237,8 @@ fn primary(command: &str) -> bool {
             | "defaultchatbar"
             | "bar_chat"
             | "immersive"
-            | "location_bar"
             | "aurora_menu"
-            | "report_bug"
+            | "rlva"
             | "performance"
             | "voice"
             | "group_titles"

@@ -228,7 +228,8 @@ impl App {
             show_usernames: self.settings.show_usernames,
             inventory_usable: !inventory.root.is_nil() && inventory.folders.contains_key(&inventory.root),
             position_snaps: self.world.agent.position_snaps(),
-            installs_updates: crate::updater::installs_updates(),
+            // Heartcore has no updater of its own
+            installs_updates: false,
         }
     }
 

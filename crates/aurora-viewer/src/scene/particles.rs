@@ -444,9 +444,7 @@ impl ParticleManager {
     /// systems, nothing is simulated nor listed, and the particles go on
     /// from where they were once the world is drawn again.
     /// `pixel_meter_ratio`: the camera's ([`pixel_meter_ratio`]), for the
-    /// sources' throttle by distance; `second`: the second camera's position
-    /// and ratio, while its window shows our avatar (it draws the same
-    /// particles).
+    /// sources' throttle by distance.
     #[allow(clippy::too_many_arguments)]
     pub fn update(
         &mut self,
@@ -457,7 +455,6 @@ impl ParticleManager {
         frozen: bool,
         paused: bool,
         eye: Vec3,
-        second: Option<(Vec3, f32)>,
         pixel_meter_ratio: f32,
         max_particles: usize,
         draw_distance: f32,
@@ -536,8 +533,7 @@ impl ParticleManager {
         // (no throttle by distance without a view: a minimised window would
         // otherwise stop every source)
         let camera = (pixel_meter_ratio.is_finite() && pixel_meter_ratio > 0.0).then_some((eye, pixel_meter_ratio));
-        let second = second.filter(|(_, ratio)| ratio.is_finite() && *ratio > 0.0);
-        let throttle = self.sim.throttle(camera, second);
+        let throttle = self.sim.throttle(camera);
         let mut walk = std::mem::take(&mut self.walk_tmp);
         walk.clear();
         walk.extend(self.sources.keys().copied());

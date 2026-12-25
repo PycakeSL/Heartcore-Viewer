@@ -84,8 +84,8 @@ impl LostTextures {
 impl App {
     /// Every frame: the slots the renderer could not stage are noted, and
     /// once their wait is over each owner sends its texture again (the
-    /// streamer's textures, the scene's own, media, the Director's cards,
-    /// the local imports).
+    /// streamer's textures, the scene's own, media, the local
+    /// imports).
     pub(super) fn send_lost_textures(&mut self, renderer: &mut Renderer) {
         let now = Instant::now();
         self.send_demo_pages(renderer, now);
@@ -107,12 +107,7 @@ impl App {
         if let Some(demo) = &mut self.stream_demo {
             demo.textures_lost();
         }
-        left.retain(|&slot| {
-            !(renderer.send_texture_again(slot)
-                || self.media.texture_lost(slot)
-                || self.director_card_lost(slot)
-                || self.local_texture_lost(slot))
-        });
+        left.retain(|&slot| !(renderer.send_texture_again(slot) || self.media.texture_lost(slot) || self.local_texture_lost(slot)));
         log::info!(
             "textures: {} sent again after video memory refused their staging buffer, {} no longer held{}",
             due.len() - left.len(),

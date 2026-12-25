@@ -62,9 +62,8 @@ impl App {
         3.0 * aurora_render::gpu_cull::edge_margin(self.scene.draw_distance)
     }
 
-    /// This frame's far terrain, None while it is off or hidden. `studio`:
-    /// the avatar studio's stage, which has no world around.
-    pub(super) fn far_terrain_frame(&mut self, renderer: &Renderer, studio: bool) -> Option<aurora_render::far_terrain::FarFrame> {
+    /// This frame's far terrain, None while it is off or hidden.
+    pub(super) fn far_terrain_frame(&mut self, renderer: &Renderer) -> Option<aurora_render::far_terrain::FarFrame> {
         let distance = far_terrain::wanted(&self.settings).filter(|_| self.in_world());
         let Some(distance) = distance else {
             self.scene.set_void_water(None);
@@ -76,7 +75,7 @@ impl App {
         // the map's pictures show the places around: under RLVa's rules for
         // the world map and the minimap (Aurora's own: nothing to compare
         // with in Firestorm, the strictest of the two)
-        let hidden = studio || self.settings.debug.hidden_types.terrain || !crate::ui::minimap::header_image_shown(&self.world);
+        let hidden = self.settings.debug.hidden_types.terrain || !crate::ui::minimap::header_image_shown(&self.world);
         if hidden {
             self.scene.set_void_water(None);
             return None;

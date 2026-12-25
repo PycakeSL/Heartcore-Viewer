@@ -20,7 +20,7 @@
 
 //! Aurora's top bar: glass islands laid over the world instead of a
 //! full-width band (variant A of the bars mockup the human validated). From
-//! the left: the Aurora menu, the bug report (when shown), the place
+//! the left: the Aurora menu, the RLVa button (when shown), the place
 //! (stretched to the account island,
 //! `place.rs`), the account (picture with the online status, balance), the
 //! system (SLT clock, latency, frame rate, Firestorm's traffic indicator,
@@ -334,8 +334,8 @@ pub fn top(
         right = thumbs.left() - MARGIN;
     }
     let left = screen.left() + MARGIN;
-    let main_button = super::top::button("aurora_menu", "wolf");
-    let bug_button = super::top::button("report_bug", "bug-filled");
+    let main_button = super::top::button("aurora_menu", "heartcore");
+    let rlva_button = super::top::button("rlva", "lock-square-rounded-filled");
     let minimum_place = if settings.address_visible.unwrap_or(true) {
         super::place::minimum_width(ui, st)
     } else {
@@ -343,23 +343,23 @@ pub fn top(
     };
     let native = [
         super::top::width(ui, settings, &main_button),
-        super::top::width(ui, settings, &bug_button),
+        super::top::width(ui, settings, &rlva_button),
     ];
-    let count = if st.show_bug_report { 2 } else { 1 };
+    let count = if st.show_rlva_button { 2 } else { 1 };
     let native_room = right - left - minimum_place - 36.0 - MARGIN * (count + 1) as f32 - PAD * 2.0 * count as f32;
     let widths = super::sizing::fit(&native[..count], crate::ui::toolbar::Sizing::Auto, true, native_room, MARGIN, SLOT);
     let menu_rect = row(screen, left, left + PAD * 2.0 + widths[0]);
-    // the bug report in an island of its own after the wolf's (the human's
+    // the RLVa button in an island of its own after the wolf's (the human's
     // request: in one island the two read as one button); hidden, the place
     // follows the wolf 8 px away
-    let bug_rect = st.show_bug_report.then(|| {
+    let rlva_rect = st.show_rlva_button.then(|| {
         row(
             screen,
             menu_rect.right() + MARGIN,
             menu_rect.right() + MARGIN + PAD * 2.0 + widths[1],
         )
     });
-    let span = row(screen, bug_rect.unwrap_or(menu_rect).right() + MARGIN, right);
+    let span = row(screen, rlva_rect.unwrap_or(menu_rect).right() + MARGIN, right);
     let span = super::top::reserve(ui, settings, span, minimum_place);
     let (place_rect, detail) = super::place::layout(ui, st, span);
 
@@ -409,7 +409,7 @@ pub fn top(
     );
     area(&ctx, p, "account", acc_rect, |ui| account(ui, p, st, acc_rect, &mut action));
     area(&ctx, p, "menu", menu_rect, |ui| {
-        // a right click on the island or its buttons: show the bug button
+        // a right click on the island or its buttons: show the RLVa button
         let back = ui.interact(menu_rect, Id::unique("bars_island_menu_back"), Sense::click());
         menu_options(&back, p, st, &mut action, toolbar, settings.locked);
         let wolf = menu_rect.shrink(PAD);
@@ -426,16 +426,15 @@ pub fn top(
             },
         );
     });
-    if let Some(bug_rect) = bug_rect {
-        area(&ctx, p, "bug", bug_rect, |ui| {
-            // Version copying is an explicit row in the shared right-click menu.
-            let back = ui.interact(bug_rect, Id::unique("bars_island_bug_back"), Sense::click());
-            let bug = bug_rect.shrink(PAD);
-            let resp = super::top::native(ui, p, icons, settings, &bug_button, bug, Id::unique("bars_island_bug"));
-            toolbar.source(&resp, p, &bug_button, settings.locked);
-            super::bug_menu(&resp, p, toolbar, settings.locked, &mut action, back.secondary_clicked());
+    if let Some(rlva_rect) = rlva_rect {
+        area(&ctx, p, "rlva", rlva_rect, |ui| {
+            let back = ui.interact(rlva_rect, Id::unique("bars_island_rlva_back"), Sense::click());
+            let face = rlva_rect.shrink(PAD);
+            let resp = super::top::native(ui, p, icons, settings, &rlva_button, face, Id::unique("bars_island_rlva"));
+            toolbar.source(&resp, p, &rlva_button, settings.locked);
+            super::rlva_menu(&resp, p, toolbar, settings.locked, &mut action, back.secondary_clicked());
             if resp.clicked() {
-                action = BarAction::ReportBug;
+                action = BarAction::RlvaWindow;
             }
         });
     }
@@ -460,9 +459,8 @@ pub fn top(
     (action, audio_action)
 }
 
-/// Right-click menu of the menu island: the bug report button, also in
-/// Preferences › Interface ("Report a bug in the top bar", on by default
-/// during the alpha).
+/// Right-click menu of the menu island: the RLVa button, also in
+/// Preferences › Interface ("RLVa in the top bar", on by default).
 pub(super) fn menu_options(
     resp: &egui::Response,
     p: &Palette,
@@ -472,9 +470,18 @@ pub(super) fn menu_options(
     locked: bool,
 ) {
     menu::context_menu_of_button(resp, p, |ui| {
-        let button = super::top::button("aurora_menu", "wolf");
-        if toolbar.open && menu::check(ui, p, "bug-filled", aurora_i18n::tr!("bug-toolbar"), st.show_bug_report, true) {
-            *action = BarAction::ShowBugButton(!st.show_bug_report);
+        let button = super::top::button("aurora_menu", "heartcore");
+        if toolbar.open
+            && menu::check(
+                ui,
+                p,
+                "lock-square-rounded-filled",
+                aurora_i18n::tr!("rlva-toolbar"),
+                st.show_rlva_button,
+                true,
+            )
+        {
+            *action = BarAction::ShowRlvaButton(!st.show_rlva_button);
         }
         // its own island, no block of a bar: no block settings
         // locked, its settings are gone (human request, 2026-11-29)
@@ -1461,10 +1468,10 @@ pub(crate) mod tests {
         assert_eq!(favorites_row_bottom(&ctx), None);
     }
 
-    pub(crate) fn status(stretch: bool, bug: bool) -> StatusInfo<'static> {
+    pub(crate) fn status(stretch: bool, rlva: bool) -> StatusInfo<'static> {
         StatusInfo {
             location_hidden: false,
-            show_bug_report: bug,
+            show_rlva_button: rlva,
             show_huds: true,
             hud_keys: String::new(),
             hud_zoom: 1.0,
@@ -1491,7 +1498,6 @@ pub(crate) mod tests {
             slurl: String::new(),
             status: Default::default(),
             ban_lines: 0,
-            vehicle_hud: Default::default(),
             parcel_icons: Vec::new(),
             local_env: false,
             env_keys: Default::default(),
@@ -1540,7 +1546,6 @@ pub(crate) mod tests {
             camera_preset: Default::default(),
             interface_hidden: false,
             interface_keys: String::new(),
-            ik_keys: String::new(),
             edit_particles: false,
             save_to_contents: false,
             build_options: Default::default(),
@@ -1562,7 +1567,7 @@ pub(crate) mod tests {
     fn frames(
         width: f32,
         stretch: bool,
-        bug: bool,
+        rlva: bool,
         pointer: Pos2,
     ) -> (egui::Context, impl Fn(&str) -> Rect, Vec<egui::epaint::ClippedShape>) {
         let ctx = egui::Context::default();
@@ -1573,7 +1578,7 @@ pub(crate) mod tests {
         let mut audio = settings.audio.clone();
         let mut audio_ui = crate::ui::audio::AudioUi::default();
         let mut notif = crate::ui::notifications::NotifUi::default();
-        let st = status(stretch, bug);
+        let st = status(stretch, rlva);
         let mut shapes = Vec::new();
         for _ in 0..2 {
             let input = egui::RawInput {
@@ -1595,7 +1600,7 @@ pub(crate) mod tests {
                     BellState::default(),
                     &mut crate::ui::toolbar::ToolbarUi::default(),
                     &crate::ui::toolbar::ToolbarSettings {
-                        top: vec![crate::ui::bars::top::button("location_bar", "map-pin-filled")],
+                        top: vec![crate::ui::bars::top::button("teleport_history", "history")],
                         ..Default::default()
                     },
                 );
@@ -1612,24 +1617,24 @@ pub(crate) mod tests {
     }
 
     /// The islands stand 8 px from the edges and from each other, with or
-    /// without the bug button (no hole where it was), at the three widths of
+    /// without the RLVa button (no hole where it was), at the three widths of
     /// the mockup; stretched, the place reaches the account island, and it
     /// follows the menu island 8 px away either way.
     #[test]
     fn the_islands_line_up_8_px_apart() {
         for width in [1280.0, 1536.0, 1920.0] {
-            for bug in [true, false] {
+            for rlva in [true, false] {
                 for stretch in [true, false] {
-                    let (ctx, rect, _) = frames(width, stretch, bug, Pos2::new(700.0, 400.0));
+                    let (ctx, rect, _) = frames(width, stretch, rlva, Pos2::new(700.0, 400.0));
                     let (menu, place, account, system, bell) = (rect("menu"), rect("place"), rect("account"), rect("system"), rect("bell"));
-                    let case = format!("{width} bug {bug} stretch {stretch}");
+                    let case = format!("{width} rlva {rlva} stretch {stretch}");
                     assert_eq!((menu.left(), menu.top(), menu.height()), (MARGIN, MARGIN, HEIGHT), "{case}");
                     assert_eq!(menu.width(), PAD * 2.0 + SLOT, "{case}");
                     assert_eq!(bell.right(), width - MARGIN, "{case}");
-                    // the bug's island between the wolf's and the place, or
+                    // RLVa's island between the wolf's and the place, or
                     // the place right after the wolf
-                    let before_place = if bug {
-                        let b = rect("bug");
+                    let before_place = if rlva {
+                        let b = rect("rlva");
                         assert_eq!((b.top(), b.height(), b.width()), (MARGIN, HEIGHT, PAD * 2.0 + SLOT), "{case}");
                         assert_eq!(b.left() - menu.right(), MARGIN, "{case}");
                         b
@@ -2151,20 +2156,20 @@ pub(crate) mod tests {
         assert!(!super::super::graphics::is_open(&frames.ctx), "leaving closes the card");
     }
 
-    /// Reporting stays on the left click; the right click offers version copying.
+    /// The left click opens the RLVa window; the right click offers its tabs.
     #[test]
-    fn the_bug_button_right_click_opens_options_and_can_copy_the_version() {
+    fn the_rlva_button_opens_its_window_and_its_right_click_the_tabs() {
         let ctx = egui::Context::default();
         let st = status(true, true);
         frame_at(&ctx, &st, 0.0, vec![]);
         frame_at(&ctx, &st, 0.1, vec![]);
-        let bug = ctx
-            .memory(|m| m.area_rect(Id::unique(("bars_island", "bug"))))
-            .expect("bug island")
+        let button = ctx
+            .memory(|m| m.area_rect(Id::unique(("bars_island", "rlva"))))
+            .expect("RLVa island")
             .center();
-        frame_at(&ctx, &st, 0.2, vec![egui::Event::PointerMoved(bug)]);
-        frame_at(&ctx, &st, 0.25, vec![press(bug, egui::PointerButton::Secondary, true)]);
-        let action = frame_at(&ctx, &st, 0.3, vec![press(bug, egui::PointerButton::Secondary, false)]);
+        frame_at(&ctx, &st, 0.2, vec![egui::Event::PointerMoved(button)]);
+        frame_at(&ctx, &st, 0.25, vec![press(button, egui::PointerButton::Secondary, true)]);
+        let action = frame_at(&ctx, &st, 0.3, vec![press(button, egui::PointerButton::Secondary, false)]);
         assert!(matches!(action, BarAction::None), "right click only opens its menu");
         frame_at(&ctx, &st, 0.35, vec![]);
         assert!(egui::Popup::is_any_open(&ctx));
@@ -2178,10 +2183,10 @@ pub(crate) mod tests {
         let shapes = ctx
             .data(|data| data.get_temp::<Vec<egui::epaint::ClippedShape>>(Id::unique("islands_test_shapes")))
             .expect("menu shapes");
-        let copy = shapes
+        let console = shapes
             .iter()
-            .find_map(|shape| text(&shape.shape, aurora_i18n::tr!("bug-copy-version")))
-            .expect("version action")
+            .find_map(|shape| text(&shape.shape, aurora_i18n::tr!("rlva-tools-console")))
+            .expect("console row")
             .center();
         assert!(
             shapes
@@ -2192,19 +2197,22 @@ pub(crate) mod tests {
             &ctx,
             &st,
             0.4,
-            vec![egui::Event::PointerMoved(copy), press(copy, egui::PointerButton::Primary, true)],
+            vec![
+                egui::Event::PointerMoved(console),
+                press(console, egui::PointerButton::Primary, true),
+            ],
         );
-        let action = frame_at(&ctx, &st, 0.45, vec![press(copy, egui::PointerButton::Primary, false)]);
-        assert!(matches!(action, BarAction::CopyVersion));
+        let action = frame_at(&ctx, &st, 0.45, vec![press(console, egui::PointerButton::Primary, false)]);
+        assert!(matches!(action, BarAction::RlvaTab(crate::ui::rlva::Tab::Console)));
         frame_at(&ctx, &st, 0.5, vec![]);
         frame_at(
             &ctx,
             &st,
             0.55,
-            vec![egui::Event::PointerMoved(bug), press(bug, egui::PointerButton::Primary, true)],
+            vec![egui::Event::PointerMoved(button), press(button, egui::PointerButton::Primary, true)],
         );
-        let action = frame_at(&ctx, &st, 0.6, vec![press(bug, egui::PointerButton::Primary, false)]);
-        assert!(matches!(action, BarAction::ReportBug));
+        let action = frame_at(&ctx, &st, 0.6, vec![press(button, egui::PointerButton::Primary, false)]);
+        assert!(matches!(action, BarAction::RlvaWindow));
     }
 
     /// The home button's right click offers Set Home to Here (instead of the
@@ -2489,60 +2497,5 @@ pub(crate) mod tests {
             frame(&ctx, &mut open);
         }
         assert_eq!(perf_rect(&ctx).width(), compact_w, "the frame rate opens the compact view");
-    }
-
-    /// LLLocationInputCtrl::changeLocationPresentation
-    /// (indra/newview/lllocationinputctrl.cpp): under @showloc the location
-    /// field still opens on the SLURL, "(Hidden region)" in it, and the
-    /// place menu copies it (LLStatusBar::onContextMenuItemClicked "copy").
-    #[test]
-    fn showloc_keeps_the_location_field_open_on_the_hidden_slurl() {
-        let ctx = egui::Context::default();
-        let p = crate::theme::Theme::default().palette();
-        let icons = Icons::default();
-        let skin = crate::ui::skin::Layout::default();
-        let settings = crate::settings::Settings::default();
-        let mut panels = Panels::from_settings(&settings);
-        let mut audio = settings.audio.clone();
-        let mut audio_ui = crate::ui::audio::AudioUi::default();
-        let mut notif = crate::ui::notifications::NotifUi::default();
-        let mut toolbar = crate::ui::toolbar::ToolbarUi::default();
-        let toolbar_settings = crate::ui::toolbar::ToolbarSettings::default();
-        let hidden = "http://maps.secondlife.com/secondlife/(Hidden region)".to_owned();
-        let mut st = status(false, false);
-        st.classic_bars = true;
-        st.location_hidden = true;
-        st.region = "(Hidden region)";
-        st.parcel = "(Hidden parcel)";
-        st.slurl = hidden.clone();
-        assert!(super::super::place::slurl_copy_enabled(&st), "the hidden SLURL is copied");
-        panels.nav_edit = Some(hidden.clone());
-        panels.nav_edit_new = true;
-        for frame in 0..4 {
-            let input = egui::RawInput {
-                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1536.0, 864.0))),
-                time: Some(0.1 * f64::from(frame)),
-                ..Default::default()
-            };
-            let mut out = ctx.run_ui(input, |ui| {
-                super::super::top_bars(
-                    ui,
-                    &p,
-                    &icons,
-                    &skin,
-                    &mut panels,
-                    &st,
-                    &mut audio,
-                    &mut audio_ui,
-                    Default::default(),
-                    &mut notif,
-                    BellState::default(),
-                    &mut toolbar,
-                    &toolbar_settings,
-                );
-            });
-            out.textures_delta.clear();
-        }
-        assert_eq!(panels.nav_edit.as_deref(), Some(hidden.as_str()), "the field stays open");
     }
 }

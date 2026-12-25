@@ -1803,8 +1803,7 @@ mod imp {
     static FAILED: AtomicBool = AtomicBool::new(false);
     /// [`FAILED`] stands for DLSS's refusal to start ([`refusal_shown`]),
     /// the device's, not a view's: then any view that makes a feature or
-    /// draws clears it (with VR drawing, only the eyes do, and they do not
-    /// report their own failures), not only the main view. Over when Streamline
+    /// draws clears it, not only the main view. Over when Streamline
     /// starts, or when the main view reports a failure of its own
     /// ([`failed`]): a view's failure is cleared only by that view.
     static REFUSAL: AtomicBool = AtomicBool::new(false);
@@ -1814,7 +1813,7 @@ mod imp {
     /// was left behind ([`LEFT_BEHIND`]). Nothing of Streamline is touched until
     /// another device opens.
     static BUSY: AtomicBool = AtomicBool::new(false);
-    /// A render thread was left behind, still in a GPU or OpenXR call,
+    /// A render thread was left behind, still in a GPU call,
     /// when its renderer closed ([`left_behind`]): its backend, and the
     /// DLSS in it, are not dropped while it is out, and it may still record and submit
     /// an evaluate when the call returns. Streamline's start on a device that
@@ -1838,23 +1837,14 @@ mod imp {
     /// (that instance has no DLSS extensions, so DLSS would read as the
     /// driver's refusal).
     static PROBE_BUSY: AtomicBool = AtomicBool::new(false);
-    /// The same for the VR headset's instance ([`xr_instance_extensions`]).
-    /// Apart from the window's: the two instances live side by side (the
-    /// window's stays while VR runs), so a headset probe that found Streamline
-    /// busy must not mark the window's next device, made from an instance
-    /// that has the DLSS extensions, and the reverse.
-    static XR_PROBE_BUSY: AtomicBool = AtomicBool::new(false);
-    /// Counts the devices opened (by [`request_device`], or for a headset,
-    /// [`opened_for_xr`]): what a refused start is kept for.
+    /// Counts the devices opened (by [`request_device`]): what a refused
+    /// start is kept for.
     static OPENS: AtomicU64 = AtomicU64::new(0);
     /// The [`OPENS`] at which Streamline refused to start (0: none). The same
     /// device refuses again, so asking at every target rebuild would only
     /// cost a start and an error in the log each time; a new device, or
     /// [`retry`], asks again.
     static REFUSED: AtomicU64 = AtomicU64::new(0);
-    /// The last device was opened for a VR headset (OpenXR picks its
-    /// extensions, not Streamline): DLSS is not offered until another opens.
-    static XR: AtomicBool = AtomicBool::new(false);
     /// Counts the user's asks to try DLSS again (Preferences' button):
     /// each renderer compares it with the one it last saw
     /// ([`retry_asked`]).
@@ -1880,8 +1870,7 @@ mod imp {
     /// that failed, the video memory): logged, and with `report` (the
     /// main view) [`FAILED`] for Preferences, a failure of its own, not
     /// Streamline's refusal any more ([`REFUSAL`]). Without `report` (an external
-    /// renderer, the second camera's or an eye of VR, or a snapshot's
-    /// targets) only the log: that renderer draws FSR alone, and what
+    /// renderer or a snapshot's targets) only the log: that renderer draws FSR alone, and what
     /// Preferences shows stays the main view's.
     ///
     /// The main view's frame generation runs on its DLSS: its feature goes
@@ -2674,16 +2663,13 @@ mod imp {
     }
 
     /// [`support`] for `device`, the one just opened: Ready only when it is
-    /// the device opened with the DLSS extensions, not merely when one was
-    /// (a VR headset's device opened as before has none).
+    /// the device opened with the DLSS extensions, not merely when one was.
     pub(crate) fn support_on(device: &wgpu::Device) -> crate::DlssSupport {
         support_of(opened().as_ref().is_some_and(|(_, d)| same(d, device)))
     }
 
     fn support_of(ours: bool) -> crate::DlssSupport {
         use crate::DlssSupport as S;
-        // (VR's reason only with the files there: without, setting them up
-        // is what Preferences says)
         let files = || folder().is_some_and(|dir| std::path::Path::new(dir).join(sl::SHIM).is_file());
         // (Windows: a start left on a lost device keeps DLSS off until the
         // viewer restarts, `fresh`, though the next device opens with the
@@ -2693,12 +2679,8 @@ mod imp {
         let busy = BUSY.load(Ordering::Relaxed) || GIVEN_UP.load(Ordering::Relaxed);
         #[cfg(not(windows))]
         let busy = BUSY.load(Ordering::Relaxed);
-        // (BUSY first: a VR headset's device opened without Streamline for that
-        // reason is not the headset's doing)
         if busy && forced() != Some(false) && files() {
             S::Busy
-        } else if XR.load(Ordering::Relaxed) && forced() != Some(false) && files() {
-            S::Vr
         } else if ours {
             if FAILED.load(Ordering::Relaxed) { S::Failed } else { S::Ready }
         } else if forced() == Some(false) {
@@ -3256,22 +3238,6 @@ mod imp {
         Some((extra, low_latency))
     }
 
-    /// The library's instance extensions, for the instance OpenXR makes
-    /// for a VR headset (xr_device.rs): None when DLSS is not set up or
-    /// the query failed (the log says why), and the instance is made as
-    /// before.
-    pub(crate) fn xr_instance_extensions(entry: &ash::Entry) -> Option<Vec<&'static CStr>> {
-        if forced() == Some(false) {
-            return None;
-        }
-        let held = idle(&XR_PROBE_BUSY)?;
-        let dir = folder()?;
-        let lib = sl::lib(dir)?;
-        instance_extensions(lib, &held, entry)
-            .map_err(|e| log::error!("DLSS: {e}, for the VR headset's instance: FSR draws"))
-            .ok()
-    }
-
     /// Streamline's lock, when Streamline may be called for a new instance's
     /// extensions: held by the caller across the query, so that no other
     /// thread enters Streamline beside it. None when a thread holds it longer
@@ -3280,7 +3246,7 @@ mod imp {
     /// a render thread left behind ([`kept_for_left_behind`]): Streamline is not
     /// called beside either, and the instance is made without it (FSR
     /// draws on its devices). `probe` keeps the answer for the devices of
-    /// that instance ([`PROBE_BUSY`], [`XR_PROBE_BUSY`]).
+    /// that instance ([`PROBE_BUSY`]).
     fn idle(probe: &AtomicBool) -> Option<std::sync::MutexGuard<'static, Option<Started>>> {
         static SAID: AtomicBool = AtomicBool::new(false);
         let Some(held) = super::lock_within(&STARTED, END_WAIT) else {
@@ -3311,42 +3277,22 @@ mod imp {
         LEFT_BEHIND.load(Ordering::Relaxed) && held.as_ref().is_some_and(|st| !st.lost.get())
     }
 
-    /// The library's device extensions, for the device OpenXR opens for a
-    /// VR headset (xr_device.rs), whose instance has its extensions: None
-    /// when the lock is busy or the query failed (the log says why), and
-    /// the device is opened as before.
-    pub(crate) fn xr_device_extensions(adapter: &wgpu::hal::vulkan::Adapter) -> Option<Vec<&'static CStr>> {
-        let dir = folder()?;
-        let lib = sl::lib(dir)?;
-        let Some(_held) = super::lock_within(&STARTED, END_WAIT) else {
-            log::error!("DLSS: Streamline still busy after {END_WAIT:?}, for the VR headset's device: FSR draws");
-            return None;
-        };
-        device_extensions(lib, adapter)
-            .map_err(|e| log::error!("DLSS: {e}, for the VR headset's device: FSR draws"))
-            .ok()
-    }
-
     /// A device is being opened: the one opened for DLSS before is
-    /// forgotten until the new one is known ([`request_device`],
-    /// [`opened_for_xr`]), and a start Streamline refused, or a failure shown,
+    /// forgotten until the new one is known ([`request_device`]), and a start Streamline refused, or a failure shown,
     /// is the new device's to find again. Streamline started on the previous
     /// device is let go ([`let_go`]): its renderer is gone (gpu_recovery.rs
-    /// drops it first), and a device left while it works, VR's after the
-    /// runtime closed, is not kept open by Streamline until DLSS starts again,
+    /// drops it first), and a device left while it works is not kept open by Streamline until DLSS starts again,
     /// which may be never. False when Streamline's lock could not be taken: the
     /// new device then opens without Streamline ([`BUSY`]), so that the recovery
-    /// finishes. `xr`: the VR headset's device, from its own instance.
-    pub(crate) fn opening_device(xr: bool) -> bool {
+    /// finishes.
+    fn opening_device() -> bool {
         let free = let_go(Ending::Moving);
         // (also when the start was not let go: its frame generation is the
         // previous device's)
         fg_forget();
         *opened() = None;
-        XR.store(false, Ordering::Relaxed);
         // Ray Reconstruction is forgotten with it: only [`request_device`]
-        // opens a device with its extensions (a VR headset's has OpenXR's
-        // and super resolution's), and a refusal belongs to the device
+        // opens a device with its extensions, and a refusal belongs to the device
         // Streamline gave it
         RR_DEVICE.store(false, Ordering::Relaxed);
         RR_KNOWN.store(false, Ordering::Relaxed);
@@ -3359,8 +3305,7 @@ mod imp {
         snapshot_rr().forget();
         FAILED.store(false, Ordering::Relaxed);
         REFUSAL.store(false, Ordering::Relaxed);
-        let probe = if xr { &XR_PROBE_BUSY } else { &PROBE_BUSY };
-        BUSY.store(!free || probe.load(Ordering::Relaxed), Ordering::Relaxed);
+        BUSY.store(!free || PROBE_BUSY.load(Ordering::Relaxed), Ordering::Relaxed);
         OPENS.fetch_add(1, Ordering::Relaxed);
         free
     }
@@ -3380,8 +3325,7 @@ mod imp {
     }
 
     /// The main renderer of `device` is closing for good on a device that
-    /// still works (renderer.rs, `Backend`'s drop: the viewer's exit, or a
-    /// switch to or from VR): Streamline is let go there now, as when the next
+    /// still works (renderer.rs, `Backend`'s drop: the viewer's exit): Streamline is let go there now, as when the next
     /// device opens, and the device is no longer held here, so the Vulkan
     /// device is destroyed with its renderer and Streamline shut down before
     /// it; at the exit, after frame generation and a window outside, or a
@@ -3476,34 +3420,11 @@ mod imp {
         }
     }
 
-    /// OpenXR opened `device` for a VR headset (xr_device.rs). `with_dlss`: with
-    /// the DLSS extensions on its instance and device, and then DLSS draws
-    /// there as on a device of [`request_device`]; without, DLSS is not
-    /// offered while the headset owns the device, and Preferences says why.
-    pub(crate) fn opened_for_xr(adapter: &wgpu::Adapter, device: &wgpu::Device, with_dlss: bool) {
-        // (with the interposer as the loader, `xr_entry`, Streamline
-        // attached to it either way)
-        #[cfg(windows)]
-        held_attached(device);
-        if with_dlss {
-            *opened() = Some((adapter.clone(), device.clone()));
-            log::info!(
-                "DLSS: VR headset's device opened with the DLSS extensions on {}",
-                adapter.get_info().name
-            );
-        } else {
-            *opened() = None;
-            XR.store(true, Ordering::Relaxed);
-            log::info!("DLSS: VR headset's device opened without the DLSS extensions: FSR draws");
-        }
-    }
-
     /// Streamline refused to start on the device open now ([`REFUSED`]): nothing
     /// but [`retry`] or another device asks it again. A refusal met here
     /// is [`FAILED`] for Preferences, with its Try again button, Streamline not
     /// asked, whichever view meets it: a refusal is the device's, not a
-    /// view's (with VR drawing, only the eyes ask, and neither reports
-    /// its own failures), and DLAA asks Streamline nothing before its feature,
+    /// view's, and DLAA asks Streamline nothing before its feature,
     /// so no other path would show it.
     pub(crate) fn refused_here() -> bool {
         let refused = super::refused(REFUSED.load(Ordering::Relaxed), OPENS.load(Ordering::Relaxed));
@@ -3878,32 +3799,6 @@ mod imp {
         Ok(())
     }
 
-    /// Windows: the Vulkan loader for the instance OpenXR makes for a VR
-    /// headset (xr_device.rs): the interposer, the library made ready, so
-    /// that Streamline sees that instance and its device made. None for
-    /// the system's loader (no DLSS in VR then: the log says why).
-    #[cfg(windows)]
-    pub(crate) fn xr_entry() -> Option<ash::Entry> {
-        if forced() == Some(false) {
-            return None;
-        }
-        let dir = folder()?;
-        if !let_go(Ending::Moving) {
-            return None;
-        }
-        let held = idle(&XR_PROBE_BUSY)?;
-        let lib = sl::lib(dir)?;
-        let ready = fresh(lib, &held).and_then(|()| ensure_init(lib));
-        drop(held);
-        match ready {
-            Ok(()) => Some(interposer_entry(lib)),
-            Err(e) => {
-                log::error!("DLSS: {e}, for the VR headset: FSR draws");
-                None
-            }
-        }
-    }
-
     /// The device opened with the DLSS extensions, when [`instance`] made the
     /// instance; `None` to open it the usual way (also when Streamline's way fails).
     pub(crate) fn request_device(
@@ -3915,7 +3810,7 @@ mod imp {
         // (what the last device had for the presenter is not this one's)
         #[cfg(target_os = "linux")]
         PRESENTER_DEVICE.store(0, Ordering::Relaxed);
-        if !opening_device(false) || !INSTANCE.load(Ordering::Relaxed) {
+        if !opening_device() || !INSTANCE.load(Ordering::Relaxed) {
             return None;
         }
         let dir = folder()?;
@@ -4217,7 +4112,7 @@ mod imp {
     const END_WAIT: std::time::Duration = std::time::Duration::from_secs(1);
 
     /// Ends DLSS on a device the renderer left for good while it still
-    /// works (VR's, after the runtime closed), when the next device opens
+    /// works, when the next device opens
     /// ([`opening_device`]) or else at the next start: its viewports freed
     /// once its last frames are done, then `slShutdown` (the library is
     /// initialised again when next needed). The wait is bounded
@@ -4287,10 +4182,7 @@ mod imp {
         // Streamline wants its shutdown before the device goes)
         shut_down(lib);
         match why {
-            Ending::Closing => log::info!(
-                "DLSS shut down with its device, at exit or a switch to or from VR ({} features freed)",
-                old.viewports.len()
-            ),
+            Ending::Closing => log::info!("DLSS shut down with its device, at exit ({} features freed)", old.viewports.len()),
             Ending::Moving => log::info!("DLSS ended on the previous device ({} features freed)", old.viewports.len()),
         }
         Some(held)
@@ -5890,8 +5782,7 @@ mod imp {
     /// A window being resized has a new size at every frame, and a feature
     /// takes ~35 ms to make (measured: 1.2 s over 30 sizes): asked before
     /// [`Dlss::new`], for a display size that is not the renderer's last
-    /// (`last`, each renderer its own: a second camera's window is resized
-    /// too; a snapshot's sizes are not asked, they would read as a resize
+    /// (`last`, each renderer its own; a snapshot's sizes are not asked, they would read as a resize
     /// at every frame). Some(when to try again) while the size moves:
     /// nothing of DLSS is made meanwhile (no textures, no pipelines, no
     /// feature), FSR draws, and the renderer makes DLSS once the size has
@@ -6371,7 +6262,7 @@ mod imp {
         /// `snapshot`: the targets of a photo or film frame, whose
         /// failures do not change what Preferences shows. `report`: the
         /// main view's, whose failures Preferences shows ([`failed`]); an
-        /// external renderer's (the second camera's, an eye of VR) falls
+        /// external renderer's falls
         /// back to FSR alone, with the reason in the log. `lost`: the
         /// renderer's view of the device's loss. Made with its feature or
         /// not at all: a resize asks [`resizing`] first, and nothing is
@@ -8458,29 +8349,6 @@ mod imp {
 
     pub(crate) fn left_behind() {}
 
-    #[cfg(windows)]
-    pub(crate) fn xr_entry() -> Option<ash::Entry> {
-        None
-    }
-
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
-    pub(crate) fn xr_instance_extensions(_: &ash::Entry) -> Option<Vec<&'static std::ffi::CStr>> {
-        None
-    }
-
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
-    pub(crate) fn xr_device_extensions(_: &wgpu::hal::vulkan::Adapter) -> Option<Vec<&'static std::ffi::CStr>> {
-        None
-    }
-
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
-    pub(crate) fn opening_device(_: bool) -> bool {
-        true
-    }
-
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
-    pub(crate) fn opened_for_xr(_: &wgpu::Adapter, _: &wgpu::Device, _: bool) {}
-
     pub(crate) fn folder_named() -> Option<String> {
         None
     }
@@ -9395,7 +9263,7 @@ pub(crate) struct Drawing {
     pub pixels: u64,
 }
 
-/// A photo or film under way, from its first frame to its last.
+/// A photo under way, from its first frame to its last.
 #[derive(Debug, Clone, Copy)]
 struct Job {
     /// its number (none: a 360° capture's faces)
@@ -9412,21 +9280,12 @@ impl Job {
     }
 }
 
-/// The photo, film or 360° capture under way, for the captures' Ray
+/// The photo or 360° capture under way, for the captures' Ray
 /// Reconstruction: what begins a new decision ([`snapshot_begins`]), what
 /// ends it ([`snapshot_ends`]), and what is drawn under it
 /// ([`snapshot_draws`]).
 #[derive(Default)]
-pub(crate) struct CaptureOpen(Option<OpenCapture>);
-
-struct OpenCapture {
-    /// the photo under way, the film's frames between its parts included
-    photo: Option<Job>,
-    /// the film, the window's frames and the photos between its own included
-    film: Option<Job>,
-    /// the one of the two drawn now
-    drawing: Drawing,
-}
+pub(crate) struct CaptureOpen(Option<Job>);
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum CaptureTurn {
@@ -9441,51 +9300,24 @@ impl CaptureOpen {
 
     /// What is drawn now, what a refusal counts by.
     pub(crate) fn drawing(&self) -> Option<Drawing> {
-        self.0.as_ref().map(|open| open.drawing)
+        self.0.as_ref().map(|job| job.drawing)
     }
 
     /// A frame, with `room` bytes of video memory free: `photo`, the photo
     /// under way (its job's number, none for a 360° capture's face, and the
-    /// pixels of its largest part), `film`, the pixels of the film's frame
-    /// it captures (neither: the window's), `film_job`, the number of the
-    /// film rendered to files.
-    ///
-    /// A photo or film that begins while another is under way shares its
-    /// decision, whatever its size: the other's parts all draw the same
-    /// way. One that begins as none is decides anew, with a window's frame
-    /// before it or none.
-    pub(crate) fn turn(
-        &mut self,
-        photo: Option<(Option<u64>, u64)>,
-        film: Option<u64>,
-        film_job: Option<u64>,
-        room: Option<i64>,
-    ) -> Option<CaptureTurn> {
+    /// pixels of its largest part), None for the window's.
+    pub(crate) fn turn(&mut self, photo: Option<(Option<u64>, u64)>, room: Option<i64>) -> Option<CaptureTurn> {
         let before = self.0.take();
-        let photo_before = before
-            .as_ref()
-            .and_then(|open| open.photo)
-            .filter(|job| photo.is_some_and(|(id, pixels)| job.is(id, Some(pixels))));
-        let film_before = before.as_ref().and_then(|open| open.film).filter(|job| job.is(film_job, film));
-        let goes_on = photo_before.is_some() || film_before.is_some();
-        let begins = |id, pixels| Job {
-            id,
-            drawing: Drawing { room, pixels },
-        };
-        let photo = photo.map(|(id, pixels)| photo_before.unwrap_or_else(|| begins(id, pixels)));
-        let frame = film.map(|pixels| film_before.unwrap_or_else(|| begins(film_job, pixels)));
-        // (the window's frame between two of the film's: nothing new drawn)
-        let drawn = frame.or(photo).map(|job| job.drawing);
-        let ended = before.is_some() && !goes_on;
-        let drawing = drawn.or_else(|| before.filter(|_| goes_on).map(|open| open.drawing));
-        self.0 = drawing.map(|drawing| OpenCapture {
-            photo,
-            film: frame.or(film_before),
-            drawing,
+        let goes_on = before.filter(|job| photo.is_some_and(|(id, pixels)| job.is(id, Some(pixels))));
+        self.0 = photo.map(|(id, pixels)| {
+            goes_on.unwrap_or(Job {
+                id,
+                drawing: Drawing { room, pixels },
+            })
         });
         match &self.0 {
-            Some(_) => (!goes_on).then_some(CaptureTurn::Begins),
-            None => ended.then_some(CaptureTurn::Ends),
+            Some(_) => goes_on.is_none().then_some(CaptureTurn::Begins),
+            None => before.is_some().then_some(CaptureTurn::Ends),
         }
     }
 }
@@ -9512,9 +9344,7 @@ pub(crate) use imp::{
 #[cfg(all(feature = "dlss", target_os = "linux"))]
 pub(crate) use imp::{Presenter, pause_presenter, present_pace, presenter_ever_started, reflex_sleep, update};
 #[cfg(windows)]
-pub(crate) use imp::{fg_ever_loaded, forget_instance, reflex_rest, swapchains_past_streamline, xr_entry};
-#[cfg(any(target_os = "linux", target_os = "windows"))]
-pub(crate) use imp::{opened_for_xr, opening_device, xr_device_extensions, xr_instance_extensions};
+pub(crate) use imp::{fg_ever_loaded, forget_instance, reflex_rest, swapchains_past_streamline};
 #[cfg(all(feature = "dlss", windows, target_arch = "x86_64"))]
 pub(crate) use imp::{win_reflex_sleep, win_simulation_end};
 
@@ -9906,9 +9736,9 @@ mod snapshot_rr_tests {
     }
 
     /// A frame with `mb` free: `photo`, the number and the size of the photo
-    /// under way, `film`, the size of the film's frame it captures.
-    fn turn(open: &mut CaptureOpen, photo: Option<(u64, u64)>, film: Option<u64>, film_job: Option<u64>, mb: i64) -> Option<CaptureTurn> {
-        open.turn(photo.map(|(id, pixels)| (Some(id), pixels)), film, film_job, Some(mb * MB))
+    /// under way.
+    fn turn(open: &mut CaptureOpen, photo: Option<(u64, u64)>, mb: i64) -> Option<CaptureTurn> {
+        open.turn(photo.map(|(id, pixels)| (Some(id), pixels)), Some(mb * MB))
     }
 
     fn drawing(mb: i64, pixels: u64) -> Drawing {
@@ -9918,65 +9748,7 @@ mod snapshot_rr_tests {
         }
     }
 
-    #[test]
-    fn a_photo_in_the_middle_of_a_film_decides_nothing() {
-        let mut open = CaptureOpen::default();
-        let film = Some(1);
-        assert_eq!(turn(&mut open, None, Some(PREVIEW), film, 0), Some(CaptureTurn::Begins));
-        // the window's frame, a larger photo, the film's next frame
-        assert_eq!(turn(&mut open, None, None, film, 0), None);
-        assert_eq!(turn(&mut open, Some((1, PHOTO)), None, film, 0), None);
-        assert_eq!(turn(&mut open, None, Some(PREVIEW), film, 0), None);
-        // the film over, it ends with the window's frame
-        assert_eq!(turn(&mut open, None, None, None, 0), Some(CaptureTurn::Ends));
-        assert!(!open.is_open());
-        assert_eq!(turn(&mut open, None, None, None, 0), None);
-    }
-
-    /// Refused at its own size, a smaller film drawn since does not end it.
-    #[test]
-    fn a_photo_refused_in_the_middle_of_a_film_counts_by_its_own_size() {
-        let now = Instant::now();
-        let mut open = CaptureOpen::default();
-        turn(&mut open, None, Some(PREVIEW), Some(1), 0);
-        assert_eq!(open.drawing().map(|d| d.pixels), Some(PREVIEW));
-        // a photo's preview, the photo itself, a smaller last part of it
-        // and the film's next frame
-        // (a photo's job gives its largest part with each of them)
-        for (photo, film, drawing) in [
-            (Some((1, PREVIEW)), None, PREVIEW),
-            (Some((2, PHOTO)), None, PHOTO),
-            (Some((2, PHOTO)), None, PHOTO),
-            (None, Some(PREVIEW), PREVIEW),
-        ] {
-            assert_eq!(turn(&mut open, photo, film, Some(1), 0), None);
-            assert_eq!(open.drawing().map(|d| d.pixels), Some(drawing));
-        }
-
-        let mut rr = SnapshotRr::NEW;
-        rr.begins(Some(8000 * MB), PREVIEW, false, now);
-        rr.drawn(PREVIEW);
-        rr.draws(drawing(7000, PHOTO));
-        assert!(rr.refuse(now));
-        rr.ends();
-        assert_eq!(rr.refused.map(|r| (r.pixels, r.room)), Some((PHOTO, Some(7000 * MB))));
-        // the next film draws with it, the photo's refusal stays
-        rr.begins(Some(8000 * MB), PREVIEW, false, now);
-        assert!(!rr.held);
-        rr.drawn(PREVIEW);
-        rr.ends();
-        assert!(rr.refused.is_some());
-        assert_eq!(rr.need(PHOTO, now), Some(7256 * MB));
-        // and a film's own refusal after its photo is the film's
-        let mut rr = SnapshotRr::NEW;
-        rr.begins(Some(8000 * MB), PREVIEW, false, now);
-        rr.draws(drawing(7000, PHOTO));
-        rr.draws(drawing(8000, PREVIEW));
-        assert!(rr.refuse(now));
-        assert_eq!(rr.refused.map(|r| (r.pixels, r.room)), Some((PREVIEW, Some(8000 * MB))));
-    }
-
-    /// A film that began long before its refusal: no minute has passed.
+    /// A photo that began long before its refusal: no minute has passed.
     #[test]
     fn the_minute_runs_from_the_refusal() {
         let began = Instant::now();
@@ -9994,27 +9766,10 @@ mod snapshot_rr_tests {
     fn a_larger_capture_decides_anew() {
         let mut open = CaptureOpen::default();
         // a photo saved as its preview ends, its parts, then the window
-        assert_eq!(turn(&mut open, Some((1, PREVIEW)), None, None, 0), Some(CaptureTurn::Begins));
-        assert_eq!(turn(&mut open, Some((2, PHOTO)), None, None, 0), Some(CaptureTurn::Begins));
-        assert_eq!(turn(&mut open, Some((2, PHOTO)), None, None, 0), None);
-        assert_eq!(turn(&mut open, None, None, None, 0), Some(CaptureTurn::Ends));
-        // a film, a larger photo in its middle, and another photo right
-        // after the film
-        assert_eq!(turn(&mut open, None, Some(PHOTO), Some(1), 0), Some(CaptureTurn::Begins));
-        assert_eq!(turn(&mut open, Some((3, PHOTO + 1)), None, Some(1), 0), None);
-        assert_eq!(turn(&mut open, Some((4, PHOTO + 1)), None, None, 0), Some(CaptureTurn::Begins));
-    }
-
-    /// A photo begun in a film's middle that outlasts it draws its next
-    /// parts as its first.
-    #[test]
-    fn a_photo_goes_on_past_its_films_end() {
-        let mut open = CaptureOpen::default();
-        turn(&mut open, None, Some(PREVIEW), Some(1), 3000);
-        assert_eq!(turn(&mut open, Some((1, PHOTO)), None, Some(1), 7000), None);
-        assert_eq!(turn(&mut open, Some((1, PHOTO)), None, None, 2000), None);
-        assert_eq!(open.drawing(), Some(drawing(7000, PHOTO)));
-        assert_eq!(turn(&mut open, None, None, None, 2000), Some(CaptureTurn::Ends));
+        assert_eq!(turn(&mut open, Some((1, PREVIEW)), 0), Some(CaptureTurn::Begins));
+        assert_eq!(turn(&mut open, Some((2, PHOTO)), 0), Some(CaptureTurn::Begins));
+        assert_eq!(turn(&mut open, Some((2, PHOTO)), 0), None);
+        assert_eq!(turn(&mut open, None, 0), Some(CaptureTurn::Ends));
     }
 
     /// The Photo window's preview refreshed as the one before it ends: the
@@ -10022,10 +9777,10 @@ mod snapshot_rr_tests {
     #[test]
     fn a_photo_of_the_same_size_right_after_another_decides_anew() {
         let mut open = CaptureOpen::default();
-        assert_eq!(turn(&mut open, Some((1, PREVIEW)), None, None, 300), Some(CaptureTurn::Begins));
-        assert_eq!(turn(&mut open, Some((1, PREVIEW)), None, None, 200), None);
+        assert_eq!(turn(&mut open, Some((1, PREVIEW)), 300), Some(CaptureTurn::Begins));
+        assert_eq!(turn(&mut open, Some((1, PREVIEW)), 200), None);
         assert_eq!(open.drawing(), Some(drawing(300, PREVIEW)));
-        assert_eq!(turn(&mut open, Some((2, PREVIEW)), None, None, 3000), Some(CaptureTurn::Begins));
+        assert_eq!(turn(&mut open, Some((2, PREVIEW)), 3000), Some(CaptureTurn::Begins));
         assert_eq!(open.drawing(), Some(drawing(3000, PREVIEW)));
     }
 
@@ -10035,107 +9790,12 @@ mod snapshot_rr_tests {
     fn the_faces_of_a_360_capture_go_on() {
         let mut open = CaptureOpen::default();
         let face = Some((None, PREVIEW));
-        assert_eq!(open.turn(face, None, None, Some(300 * MB)), Some(CaptureTurn::Begins));
+        assert_eq!(open.turn(face, Some(300 * MB)), Some(CaptureTurn::Begins));
         for _ in 0..5 {
-            assert_eq!(open.turn(face, None, None, Some(200 * MB)), None);
+            assert_eq!(open.turn(face, Some(200 * MB)), None);
         }
         assert_eq!(open.drawing(), Some(drawing(300, PREVIEW)));
-        assert_eq!(turn(&mut open, Some((1, PREVIEW)), None, None, 200), Some(CaptureTurn::Begins));
-    }
-
-    /// Each photo between two of a film's frames counts by its own size and
-    /// the video memory it began with, the smaller one after the larger and
-    /// one of the same size too, with the window's frame between them or
-    /// none.
-    #[test]
-    fn two_photos_between_a_films_frames_count_each_by_its_own() {
-        for window_between in [true, false] {
-            for (room, pixels) in [(310, PREVIEW), (6000, PHOTO)] {
-                let mut open = CaptureOpen::default();
-                turn(&mut open, None, Some(PREVIEW), Some(1), 300);
-                turn(&mut open, Some((1, PHOTO)), None, Some(1), 7000);
-                assert_eq!(open.drawing(), Some(drawing(7000, PHOTO)));
-                if window_between {
-                    turn(&mut open, None, None, Some(1), 400);
-                }
-                assert_eq!(turn(&mut open, Some((2, pixels)), None, Some(1), room), None);
-                assert_eq!(open.drawing(), Some(drawing(room, pixels)));
-            }
-        }
-    }
-
-    /// A film started between the parts of a photo draws as the photo does,
-    /// and counts by its own size and start; the photo's next parts count by
-    /// the photo's.
-    #[test]
-    fn a_film_started_during_a_photo_counts_by_its_own_size() {
-        for (photo, film) in [(PHOTO, PREVIEW), (PREVIEW, PHOTO)] {
-            let mut open = CaptureOpen::default();
-            let photo_job = Some((1, photo));
-            assert_eq!(turn(&mut open, photo_job, None, None, 7000), Some(CaptureTurn::Begins));
-            for _ in 0..2 {
-                assert_eq!(turn(&mut open, photo_job, Some(film), Some(1), 3000), None);
-                assert_eq!(open.drawing(), Some(drawing(3000, film)));
-                assert_eq!(turn(&mut open, photo_job, None, Some(1), 2000), None);
-                assert_eq!(open.drawing(), Some(drawing(7000, photo)));
-            }
-            // the photo over, the film's frames go on as they began
-            assert_eq!(turn(&mut open, None, None, Some(1), 5000), None);
-            assert_eq!(turn(&mut open, None, Some(film), Some(1), 5000), None);
-            assert_eq!(open.drawing(), Some(drawing(3000, film)));
-            assert_eq!(turn(&mut open, None, None, None, 0), Some(CaptureTurn::Ends));
-        }
-    }
-
-    /// Two films one after the other during one long photo, with a frame
-    /// between them or none: the second counts by the memory free as it
-    /// began.
-    #[test]
-    fn a_second_film_during_a_photo_counts_by_its_own_start() {
-        for frame_between in [true, false] {
-            let mut open = CaptureOpen::default();
-            let photo = Some((1, PHOTO));
-            turn(&mut open, photo, None, None, 7000);
-            turn(&mut open, photo, Some(PREVIEW), Some(1), 3000);
-            if frame_between {
-                assert_eq!(turn(&mut open, photo, None, None, 2000), None);
-            }
-            assert_eq!(turn(&mut open, photo, Some(PREVIEW), Some(2), 300), None);
-            assert_eq!(open.drawing(), Some(drawing(300, PREVIEW)));
-        }
-    }
-
-    /// What the renderer does with a frame's turn.
-    fn follow(rr: &mut SnapshotRr, open: &CaptureOpen, turn: Option<CaptureTurn>, now: Instant) {
-        match (turn, open.drawing()) {
-            (Some(CaptureTurn::Begins), Some(new)) => {
-                rr.begins(new.room, new.pixels, false, now);
-            }
-            (Some(CaptureTurn::Ends), _) => rr.ends(),
-            (None, Some(new)) => rr.draws(new),
-            _ => {}
-        }
-    }
-
-    /// A photo tried again, some of its parts drawn, then a larger film
-    /// started: the photo is not over, and a refusal in it is its second.
-    #[test]
-    fn a_larger_film_does_not_end_the_photo_under_way() {
-        let now = Instant::now();
-        let mut rr = refused_photo(Some(300), now);
-        let mut open = CaptureOpen::default();
-        let photo = Some((1, PHOTO));
-        let began = turn(&mut open, photo, None, None, 600);
-        follow(&mut rr, &open, began, now);
-        assert!(!rr.held);
-        rr.drawn(PHOTO);
-        let film = turn(&mut open, photo, Some(2 * PHOTO), Some(1), 500);
-        follow(&mut rr, &open, film, now);
-        assert!(!rr.held, "the photo's parts all draw the same way");
-        let next = turn(&mut open, photo, None, Some(1), 400);
-        follow(&mut rr, &open, next, now);
-        assert!(rr.refuse(now));
-        assert_eq!(rr.refused.map(|r| (r.times, r.pixels, r.room)), Some((2, PHOTO, Some(600 * MB))));
+        assert_eq!(turn(&mut open, Some((1, PREVIEW)), 200), Some(CaptureTurn::Begins));
     }
 }
 
@@ -10558,7 +10218,7 @@ mod tests {
         assert!(!refused(0, 3));
         // refused on the third device opened: kept for it
         assert!(refused(3, 3));
-        // a fourth device (a device loss, the headset's) asks again
+        // a fourth device (a device loss) asks again
         assert!(!refused(3, 4));
     }
 

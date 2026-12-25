@@ -949,10 +949,7 @@ fn center_card(
     if window {
         super::notifications::script_prompt_drawn(ui, n, inner.response.rect);
     }
-    // a new version of Aurora: the aurora's edge, read or not
-    if matches!(n.data, Data::Update { .. }) {
-        aurora::paint_edge(ui, p, inner.response.rect);
-    } else if !read {
+    if !read {
         let r = inner.response.rect;
         ui.painter().rect_filled(
             Rect::from_min_max(r.left_top(), egui::pos2(r.left() + 2.0, r.bottom())),
@@ -1217,7 +1214,6 @@ fn hhmm(secs: u64) -> String {
     super::chat::hhmm(at(secs))
 }
 
-pub mod aurora;
 pub mod presence;
 
 #[cfg(test)]

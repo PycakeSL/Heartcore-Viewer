@@ -70,11 +70,6 @@
         "tooltip": ""
       },
       {
-        "icon": "device-vision-pro-filled",
-        "command": "vr_view",
-        "tooltip": ""
-      },
-      {
         "icon": "separator-vertical",
         "command": "divider:aurora-camera-inventory",
         "tooltip": ""
@@ -140,11 +135,6 @@
         "tooltip": ""
       },
       {
-        "icon": "wand",
-        "command": "build_create",
-        "tooltip": ""
-      },
-      {
         "icon": "mountain-filled",
         "command": "build_land",
         "tooltip": ""
@@ -187,18 +177,8 @@
         "tooltip": ""
       },
       {
-        "icon": "movie",
-        "command": "director",
-        "tooltip": "Director"
-      },
-      {
         "icon": "separator-vertical",
         "command": "separator:d1db1259-7895-4421-abb8-8aefa9ec963c",
-        "tooltip": ""
-      },
-      {
-        "icon": "device-cctv-filled",
-        "command": "second_camera",
         "tooltip": ""
       }
     ],
@@ -219,7 +199,7 @@
     },
     "top": [
       {
-        "icon": "wolf",
+        "icon": "heartcore",
         "command": "aurora_menu",
         "tooltip": ""
       },
@@ -229,8 +209,8 @@
         "tooltip": ""
       },
       {
-        "icon": "bug-filled",
-        "command": "report_bug",
+        "icon": "lock-square-rounded-filled",
+        "command": "rlva",
         "tooltip": ""
       },
       {

@@ -13,6 +13,7 @@
 //! Inventory material editing follows LLMaterialEditor::{loadAsset,saveIfNeeded,
 //! onClickSaveAs,finishSaveAs} and panel_gltf_material.xml (Legacy Viewer).
 //! Drafts only feed the preview cache; world materials change after a save ack.
+use super::super::widgets::ActionKind;
 use super::*;
 use aurora_assets::{PbrMaterial, material::AlphaMode};
 use std::sync::Arc;

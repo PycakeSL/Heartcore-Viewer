@@ -185,8 +185,6 @@ pub struct Frame<'a> {
     /// would hold.
     pub presets: &'a [crate::camera::CameraShot],
     pub preset_object: Option<String>,
-    /// The poser's window shows over the viewfinder.
-    pub posing: bool,
     /// The session's photos (`ui::photo_reel`).
     pub reel: &'a crate::ui::photo_reel::ReelView<'a>,
 }
@@ -223,8 +221,6 @@ pub enum Out {
     Isolate(Isolate),
     /// The camera presets panel, or choosing its object in the scene.
     Preset(Preset),
-    /// The poser's window opened or closed (#1389).
-    Poser,
     /// The reel's stack or quick view.
     Reel(crate::ui::photo_reel::ReelAction),
     /// Out of the photo mode.
@@ -1871,11 +1867,6 @@ impl Viewfinder {
                             out.push(Out::Isolate(Isolate::Picking(false)));
                         }
                     }
-                    // the toolbar's Poser, the interface being hidden: pose
-                    // the avatar without leaving the shot
-                    if dock_button(ui, p, Face::Icon("wand"), aurora_i18n::tr!("photo-vf-poser-tip"), f.posing) {
-                        out.push(Out::Poser);
-                    }
                     if dock_button(ui, p, Face::Text("?"), aurora_i18n::tr!("photo-vf-help-tip"), self.help) {
                         self.help = !self.help;
                         self.menu = false;
@@ -2661,14 +2652,6 @@ fn tiles(s: &Settings, panel: &SnapshotUi, f: &Frame) -> Vec<(&'static str, Stri
         yes_no(s.look_at_camera),
         Box::new(|s, _| {
             s.look_at_camera = !s.look_at_camera;
-            None
-        }),
-    ));
-    v.push((
-        aurora_i18n::tr!("photo-look-others"),
-        yes_no(s.look_at_camera_others),
-        Box::new(|s, _| {
-            s.look_at_camera_others = !s.look_at_camera_others;
             None
         }),
     ));

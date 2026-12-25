@@ -77,15 +77,6 @@ impl MoveInput {
         (i32::from(self.turn_left) - i32::from(self.turn_right)) as f32 * TURN_RATE * yaw_rate(self.turn_held)
     }
 
-    pub(crate) fn vr_lateral_keys(&mut self, mouse_look: bool) {
-        let left = self.turn_left || self.strafe_left;
-        let right = self.turn_right || self.strafe_right;
-        self.turn_left = left && !mouse_look;
-        self.turn_right = right && !mouse_look;
-        self.strafe_left = left && mouse_look;
-        self.strafe_right = right && mouse_look;
-    }
-
     /// LLAgent::moveAt/moveLeft/moveUp/moveYaw (indra/newview/llagent.cpp):
     /// movement returns the camera to the avatar, except latched crouching.
     pub fn resets_camera(&self, crouch_latched: bool) -> bool {
@@ -981,22 +972,6 @@ mod tests {
     }
 
     use super::*;
-
-    #[test]
-    fn vr_lateral_keys_switch_between_turn_and_strafe() {
-        let mut keys = MoveInput {
-            strafe_left: true,
-            turn_held: 1.0,
-            up: true,
-            ..Default::default()
-        };
-        keys.vr_lateral_keys(false);
-        assert!(keys.turn_left && !keys.strafe_left && keys.up);
-        assert_eq!(keys.keyboard_yaw(), TURN_RATE);
-        keys.vr_lateral_keys(true);
-        assert!(!keys.turn_left && keys.strafe_left && keys.up);
-        assert_eq!(keys.keyboard_yaw(), 0.0);
-    }
 
     /// A script that took yaw outright leaves the heading where it is, for
     /// the keys and for the joystick out of mouselook. The yaw flag is still

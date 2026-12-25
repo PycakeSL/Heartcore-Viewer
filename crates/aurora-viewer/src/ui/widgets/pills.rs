@@ -567,21 +567,6 @@ pub fn search_scroll_to_row(
     }
 }
 
-pub fn search_scroll_to_column(
-    ui: &egui::Ui,
-    scroll: crate::ui::scroll_area::ScrollArea,
-    column: Option<usize>,
-    width: f32,
-) -> crate::ui::scroll_area::ScrollArea {
-    if search_cleared(ui)
-        && let Some(column) = column
-    {
-        scroll.animated(false).horizontal_scroll_offset(column as f32 * width)
-    } else {
-        scroll
-    }
-}
-
 /// The face of a field of the redrawn windows and menus: the search box's,
 /// the SLURL of the place menu.
 pub fn field_frame(ui: &egui::Ui, p: &Palette) -> egui::Frame {
@@ -844,14 +829,14 @@ mod search_tests {
             |ui| {
                 let before: Vec<_> = (0..150).filter(|i| format!("Item {i:03}").contains(query.as_str())).collect();
                 let field = search_text_edit(ui, &p, query, |edit| edit.id(egui::Id::unique("list_search")).desired_width(240.0));
-                let rows: Vec<_> = if kind >= 4 {
+                let rows: Vec<_> = if kind >= 3 {
                     before
                 } else {
                     (0..150).filter(|i| format!("Item {i:03}").contains(query.as_str())).collect()
                 };
-                let hierarchy = kind == 8;
+                let hierarchy = kind == 6;
                 let unfiltered = query.is_empty();
-                let kind = kind % 4;
+                let kind = kind % 3;
                 let index = rows.iter().position(|i| Some(*i) == *selected);
                 let mut selected_rect = None;
                 let mut clip = Rect::NOTHING;
@@ -868,7 +853,7 @@ mod search_tests {
                         reveal_search_selection(ui, &response, *selected == Some(i));
                     }
                 };
-                match if hierarchy { 4 } else { kind } {
+                match if hierarchy { 3 } else { kind } {
                     0 => {
                         crate::ui::scroll_area::ScrollArea::vertical().max_height(120.0).show(ui, |ui| {
                             for &i in &rows {
@@ -898,7 +883,7 @@ mod search_tests {
                                 }
                             });
                     }
-                    4 => {
+                    _ => {
                         let open = search_cleared(ui).then_some(true);
                         crate::ui::scroll_area::ScrollArea::vertical().max_height(120.0).show(ui, |ui| {
                             if unfiltered {
@@ -916,16 +901,6 @@ mod search_tests {
                             }
                         });
                     }
-                    _ => {
-                        ui.spacing_mut().item_spacing.x = 0.0;
-                        search_scroll_to_column(ui, crate::ui::scroll_area::ScrollArea::horizontal(), index, 48.0).show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                for &i in &rows {
-                                    row(ui, i);
-                                }
-                            });
-                        });
-                    }
                 }
                 result = Some(ListFrame {
                     field,
@@ -940,8 +915,8 @@ mod search_tests {
     }
 
     #[test]
-    fn clearing_search_reveals_the_chosen_row_in_lists_virtual_rows_grids_and_shelves() {
-        for kind in 0..9 {
+    fn clearing_search_reveals_the_chosen_row_in_lists_virtual_rows_and_grids() {
+        for kind in 0..7 {
             for method in 0..3 {
                 let ctx = egui::Context::default();
                 crate::theme::Theme::default().apply(&ctx, 1.0);

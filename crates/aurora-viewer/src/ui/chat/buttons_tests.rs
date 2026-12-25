@@ -2901,13 +2901,13 @@ fn inventory_drops_give_to_the_resident_in_every_conversation_style() {
 
 /// A landmark dragged from Places (or a favorite) is the inventory item of
 /// that landmark: dropped on a resident's conversation it is given, as in the
-/// Legacy Viewer (#4241). A place with no item (history, parcel) is not.
+/// Legacy Viewer (#4241).
 #[test]
 fn a_landmark_dragged_from_places_gives_to_the_resident() {
-    use crate::ui::places::drag::{PlaceDrag, Target};
+    use crate::ui::places::drag::PlaceDrag;
     const ITEM: Uuid = Uuid::from_u128(0x1A4);
-    let place = |target| PlaceDrag {
-        target,
+    let place = || PlaceDrag {
+        item: ITEM,
         favorite: None,
         name: "A place".into(),
         thumbnail: None,
@@ -2923,23 +2923,22 @@ fn a_landmark_dragged_from_places_gives_to_the_resident() {
         h.open(Some(JANE));
         let over = h.text_rect("hello from Jane").center();
         let away = egui::pos2(4.0, 4.0);
-        for (target, gives) in [(Target::Landmark(ITEM), true), (Target::Parcel(ITEM), false)] {
+        {
             h.take();
             h.frame(vec![egui::Event::PointerMoved(away), button(away, true)]);
-            egui::DragAndDrop::set_payload(&h.frames.ctx, place(target));
-            assert_eq!(crate::ui::inventory::drag::give_count(&h.frames.ctx), gives.then_some(1));
+            egui::DragAndDrop::set_payload(&h.frames.ctx, place());
+            assert_eq!(crate::ui::inventory::drag::give_count(&h.frames.ctx), Some(1));
             assert_eq!(crate::ui::inventory::drag::carried_count(&h.frames.ctx), None);
             h.frame(vec![egui::Event::PointerMoved(over)]);
             h.frame(vec![button(over, false)]);
             h.settle();
             let actions = h.take();
-            assert_eq!(
+            assert!(
                 has(
                     &actions,
                     |a| matches!(a, ConvAction::GiveItems { to, items } if *to == JANE && *items == [ITEM])
                 ),
-                gives,
-                "{style:?}: {target:?}"
+                "{style:?}"
             );
             egui::DragAndDrop::clear_payload(&h.frames.ctx);
         }

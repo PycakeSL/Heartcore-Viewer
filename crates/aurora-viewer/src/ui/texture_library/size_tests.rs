@@ -67,7 +67,6 @@ impl Fixture {
                     &mut self.scene,
                     &self.images,
                     &mut self.prefs,
-                    &mut false,
                 );
             },
         );
@@ -468,7 +467,7 @@ fn a_texture_preview_keeps_its_size_with_its_messages() {
             (f.resources, f.world, f.scene, f.prefs)
         },
         |(resources, world, scene, prefs), ctx, p| {
-            resources.show(ctx, p, world, scene, &images, prefs, &mut false);
+            resources.show(ctx, p, world, scene, &images, prefs);
         },
     );
 }

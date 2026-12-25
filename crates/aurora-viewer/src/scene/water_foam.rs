@@ -9,7 +9,7 @@
 //! with it off nothing draws the foam. Its 1024 by 1024 image and mip chain
 //! are decoded on a worker, so the main thread only sends them; the surface
 //! keeps its drawn foam pattern for the frame or two that takes
-//! (`water_foam_textured`). Like the snow's detail (snow_detail.rs), the
+//! (`water_foam_textured`). The
 //! chain stays in memory to be sent again when the staging refuses it, and
 //! a GPU loss makes the texture again on the new renderer: the lost
 //! renderer's slot number goes to another texture, which the foam then drew.

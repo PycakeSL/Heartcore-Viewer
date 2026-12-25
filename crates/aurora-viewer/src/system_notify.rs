@@ -338,10 +338,10 @@ mod freedesktop {
     const DEST: &str = "org.freedesktop.Notifications";
     const PATH: &str = "/org/freedesktop/Notifications";
     /// The application name the server groups the notices by.
-    const APP_NAME: &str = "Aurora Viewer";
-    /// The desktop entry's id (`aurora-viewer.desktop`), from which a server
+    const APP_NAME: &str = "Heartcore Viewer";
+    /// The desktop entry's id (`heartcore-viewer.desktop`), from which a server
     /// takes the name and icon it shows and its per-application rules.
-    const DESKTOP_ENTRY: &str = "aurora-viewer";
+    const DESKTOP_ENTRY: &str = "heartcore-viewer";
     /// Notices whose click is still awaited: the server's id, then ours. A
     /// server tells when one closes; the bound covers one that does not.
     const KEEP: usize = 32;
@@ -480,7 +480,7 @@ mod win {
     use windows::core::{HSTRING, IInspectable, PCWSTR, Ref};
 
     /// The application's identity for Windows' notifications.
-    const AUMID: &str = "Aurora.Viewer";
+    const AUMID: &str = "Heartcore.Viewer";
     /// Notifications kept alive for their click handler.
     const KEEP: usize = 32;
 
@@ -550,7 +550,7 @@ mod win {
     fn register() {
         let key = format!("Software\\Classes\\AppUserModelId\\{AUMID}");
         let icon = icon_file();
-        let mut values = vec![("DisplayName", "Aurora Viewer".to_owned())];
+        let mut values = vec![("DisplayName", "Heartcore Viewer".to_owned())];
         if let Some(icon) = icon {
             values.push(("IconUri", icon.display().to_string()));
         }

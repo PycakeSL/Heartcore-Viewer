@@ -348,8 +348,8 @@ pub enum Outcome {
     Failed(Failure),
 }
 
-/// A backend's reload ended. The first word of a request is kept (the VR
-/// eyes and a second view reload too, from the same files).
+/// A backend's reload ended. The first word of a request is kept (a
+/// second view reloads too, from the same files).
 pub(crate) fn report(generation: u64, outcome: Outcome) {
     static REPORTED: AtomicU64 = AtomicU64::new(0);
     if REPORTED.fetch_max(generation, Ordering::Relaxed) >= generation {

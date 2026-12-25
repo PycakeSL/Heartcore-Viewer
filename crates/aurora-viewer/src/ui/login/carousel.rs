@@ -18,7 +18,6 @@ use crate::settings::{GridChoice, Settings};
 use crate::theme::Palette;
 use crate::ui::{
     icons::Icons,
-    news::LoginInfo,
     widgets::{self, ActionKind},
 };
 use egui::epaint::RectShape;
@@ -163,16 +162,12 @@ pub fn show(
     logo: Option<&egui::TextureHandle>,
     settings: &mut Settings,
     form: &mut LoginForm,
-    info: &LoginInfo,
     progress: Option<(&str, f32)>,
 ) -> LoginAction {
     super::draw_background(ui, p);
     let ctx = ui.ctx().clone();
     let grids_open = crate::ui::grids::is_open(&ctx);
     let screen = ctx.content_rect();
-    if form.block_reason.is_some() && !form.busy {
-        form.transition = None;
-    }
     if let Some(mut transition) = form.transition.take() {
         // (out of the form while it draws: its Cancel writes to the form)
         let connect = transition.draw(&ctx, p, progress, form);
@@ -285,7 +280,12 @@ pub fn show(
                                     .fit_to_exact_size(Vec2::splat((if screen.height() < 800.0 { 32.0 } else { 64.0 }) * layout.scale)),
                             );
                         }
-                        ui.label(RichText::new("Aurora Viewer").size(28.0 * layout.text_scale).strong().color(p.ink));
+                        ui.label(
+                            RichText::new("Heartcore Viewer")
+                                .size(28.0 * layout.text_scale)
+                                .strong()
+                                .color(p.ink),
+                        );
                         ui.label(
                             RichText::new(crate::ui::login::client_tagline())
                                 .size(13.0 * layout.text_scale)
@@ -333,7 +333,6 @@ pub fn show(
                             && !grids_open
                             && !form.editing
                             && !form.managing
-                            && !form.show_info
                             && !form.busy
                             && form.pending_connect.is_none()
                             && !egui::Popup::is_any_open(&ctx);
@@ -444,7 +443,6 @@ pub fn show(
                                     let hovered = !form.busy
                                         && !form.editing
                                         && !form.managing
-                                        && !form.show_info
                                         && form.pending_connect.is_none()
                                         && !form.motion.is_dragging()
                                         && !egui::Popup::is_any_open(&ctx)
@@ -561,14 +559,13 @@ pub fn show(
                                                         aurora_i18n::tr!("ui-login-log-in"),
                                                         if selected { ActionKind::Primary } else { ActionKind::Flat },
                                                         Vec2::new(inner_width, 36.0 * layout.text_scale),
-                                                        form.block_reason.is_none(),
+                                                        true,
                                                     );
                                                     action_rect = response.rect;
                                                     if (top_response.clicked()
                                                         || avatar_response.clicked()
                                                         || place_response.clicked()
                                                         || response.clicked())
-                                                        && form.block_reason.is_none()
                                                         && !form.busy
                                                         && !form.motion.suppress_click
                                                     {
@@ -606,7 +603,6 @@ pub fn show(
                                                 if ui.response().clicked()
                                                     && !egui::Popup::is_any_open(ui.ctx())
                                                     && !ui.ctx().egui_wants_keyboard_input()
-                                                    && form.block_reason.is_none()
                                                     && !form.busy
                                                     && !form.motion.suppress_click
                                                 {
@@ -717,7 +713,6 @@ pub fn show(
         && !form.busy
         && !form.editing
         && !form.managing
-        && !form.show_info
         && form.pending_connect.is_none()
         && !egui::Popup::is_any_open(&ctx)
     {
@@ -740,7 +735,7 @@ pub fn show(
                 ctx.request_repaint();
             }
         }
-        if enter_shortcut && form.block_reason.is_none() {
+        if enter_shortcut {
             ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
             clicked = if paginated {
                 Some(centre_index(form, per_page, stride))
@@ -749,14 +744,7 @@ pub fn show(
             };
         }
     }
-    if let Some(width) = layout.sidebar
-        && card_rect.is_positive()
-        && super::chrome::sidebar(&ctx, p, icons, info, card_rect, width, screen.bottom() - 92.0)
-    {
-        // "All news": the whole list, in the news dialog
-        form.show_info = true;
-    }
-    let chrome_action = super::chrome::footer(&ctx, p, icons, info, layout.sidebar.is_some(), form);
+    let chrome_action = super::chrome::footer(&ctx, p, icons, form);
     if !matches!(chrome_action, LoginAction::None) {
         action = chrome_action;
     }
@@ -769,8 +757,7 @@ pub fn show(
             form.pending_connect = Some(index);
         } else if form.accounts.get(index).is_some_and(|a| a.uri != settings.login_uri()) {
             form.pending_connect = None;
-        } else if form.block_reason.is_none()
-            && (!form.password.is_empty() || form.stored.is_some())
+        } else if (!form.password.is_empty() || form.stored.is_some())
             // the 2FA authorization still read: the form says so, and logs
             // in once it is read or a code is typed
             && !form.mfa_waiting(&(settings.login_uri(), settings.username.trim().to_lowercase()))
@@ -910,7 +897,6 @@ fn wheel(ctx: &Context, settings: &mut Settings, form: &mut LoginForm, layout: &
         && !crate::ui::grids::is_open(ctx)
         && !form.editing
         && !form.managing
-        && !form.show_info
         && !form.busy
         && form.pending_connect.is_none()
         && !form.motion.is_dragging()
@@ -1024,16 +1010,7 @@ mod tests {
                 ..Default::default()
             },
             |ui| {
-                show(
-                    ui,
-                    &theme.palette(),
-                    &Icons::default(),
-                    None,
-                    settings,
-                    form,
-                    &LoginInfo::preview_release("0.3.0"),
-                    None,
-                );
+                show(ui, &theme.palette(), &Icons::default(), None, settings, form, None);
                 if let Some((manager, runtime)) = manager.as_mut() {
                     manager.show(ctx, &theme.palette(), settings, true, runtime);
                 }
@@ -2063,7 +2040,6 @@ mod tests {
         theme.apply(&ctx, 1.0);
         let p = theme.palette();
         let icons = Icons::default();
-        let info = LoginInfo::preview_release("0.3.0");
         let mut settings = Settings {
             username: "synthetic-3".into(),
             ..Default::default()
@@ -2099,7 +2075,7 @@ mod tests {
                         ..Default::default()
                     },
                     |ui| {
-                        show(ui, &p, &icons, None, settings, form, &info, None);
+                        show(ui, &p, &icons, None, settings, form, None);
                     },
                 ),
             );
@@ -2112,14 +2088,10 @@ mod tests {
         assert!(form.accounts[3].remember_password && form.accounts[3].remember_mfa);
         draw(Some(egui::Key::Enter), &mut form, &mut settings);
         assert_eq!(form.pending_connect, Some(4));
-        form.pending_connect = None;
-        form.block_reason = Some(aurora_i18n::tr!("update-login-required"));
-        draw(Some(egui::Key::Enter), &mut form, &mut settings);
-        assert!(form.pending_connect.is_none());
     }
 
     #[test]
-    fn wide_login_restores_information_and_keeps_actions_near_growing_cards() {
+    fn a_wide_login_keeps_its_actions_near_growing_cards() {
         let mut spacing = Vec::new();
         for size in [Vec2::new(1600.0, 900.0), Vec2::new(2560.0, 1440.0), Vec2::new(1440.0, 620.0)] {
             let ctx = Context::default();
@@ -2145,54 +2117,22 @@ mod tests {
                         ..Default::default()
                     },
                     |ui| {
-                        show(
-                            ui,
-                            &theme.palette(),
-                            &Icons::default(),
-                            None,
-                            &mut settings,
-                            &mut form,
-                            &LoginInfo::preview_release("0.3.0"),
-                            None,
-                        );
+                        show(ui, &theme.palette(), &Icons::default(), None, &mut settings, &mut form, None);
                     },
                 )));
             }
             let output = output.expect("synthetic frame");
-            for label in [
-                "Discord",
-                "GitHub",
-                aurora_i18n::tr!("ui-login-website"),
-                aurora_i18n::tr!("ui-login-join-the-community"),
-                aurora_i18n::tr!("ui-login-news"),
-                aurora_i18n::tr!("login-news-all"),
-                aurora_i18n::tr!("update-check"),
-                crate::ui::login::client_tagline(),
-            ] {
+            for label in [aurora_i18n::tr!("common-quit"), crate::ui::login::client_tagline()] {
                 assert!(text_rect(&output, label).is_some(), "missing {label}");
             }
             let area = |id| ctx.memory(|m| m.area_rect(egui::Id::unique(id))).expect("login area");
-            let news = area("login_news");
-            for id in ["login_settings", "login_accessibility"] {
-                assert!(area(id).bottom() < news.top(), "{size:?}: {id} overlaps the news");
-            }
-            // the version and its update state sit in the footer, beside or
-            // just above Check for updates and Quit, under the news
+            // the version at the left of the footer, Quit at its right
             let (buttons, version) = (area("login_quit"), area("login_footer_version"));
-            assert!(
-                news.bottom() < version.top().min(buttons.top()),
-                "{size:?}: the news reach the footer"
-            );
             assert!(!version.intersects(buttons), "{size:?}: the version covers the buttons");
             assert!(version.bottom() <= buttons.bottom() + 0.5);
             let alpha = text_rect(&output, "synthetic-alpha").expect("first card");
             let beta = text_rect(&output, "synthetic-beta").expect("second card");
             spacing.push(beta.left() - alpha.left());
-            let layout = super::super::layout::Layout::new(Rect::from_min_size(egui::Pos2::ZERO, size), 2);
-            assert!(
-                text_rect(&output, aurora_i18n::tr!("ui-login-news")).expect("news column").left()
-                    > beta.left() + layout.card_width - f32::from(layout.margin)
-            );
             let connect = text_rect(&output, aurora_i18n::tr!("ui-login-log-in")).expect("connect button");
             let add = text_rect(&output, aurora_i18n::tr!("login-accounts-add")).expect("add button");
             assert!(add.top() > connect.bottom() && add.top() - connect.bottom() < 100.0);
@@ -2207,7 +2147,6 @@ mod tests {
         theme.apply(&ctx, 1.0);
         let p = theme.palette();
         let icons = Icons::default();
-        let info = LoginInfo::preview_release("0.3.0");
         let logo = ctx.load_texture(
             "synthetic-logo",
             egui::ColorImage::filled([1, 1], p.violet),
@@ -2233,7 +2172,7 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    show(ui, &p, &icons, Some(&logo), &mut settings, &mut form, &info, None);
+                    show(ui, &p, &icons, Some(&logo), &mut settings, &mut form, None);
                 },
             )));
         }
@@ -2271,7 +2210,6 @@ mod tests {
         theme.apply(&ctx, 1.0);
         let p = theme.palette();
         let icons = Icons::default();
-        let info = LoginInfo::preview_release("0.3.0");
         let logo = ctx.load_texture(
             "synthetic-logo",
             egui::ColorImage::filled([1, 1], p.violet),
@@ -2295,7 +2233,7 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    show(ui, &p, &icons, Some(&logo), &mut settings, &mut form, &info, None);
+                    show(ui, &p, &icons, Some(&logo), &mut settings, &mut form, None);
                 },
             )));
         }
@@ -2318,7 +2256,6 @@ mod tests {
         theme.apply(&ctx, 1.0);
         let p = theme.palette();
         let icons = Icons::default();
-        let info = LoginInfo::preview_release("0.3.0");
         let (mut settings, mut form) = fixture(1);
         let mut frame = 0;
         let mut run = |settings: &mut Settings, form: &mut LoginForm| {
@@ -2331,7 +2268,7 @@ mod tests {
                         ..Default::default()
                     },
                     |ui| {
-                        show(ui, &p, &icons, None, settings, form, &info, None);
+                        show(ui, &p, &icons, None, settings, form, None);
                     },
                 ));
             }

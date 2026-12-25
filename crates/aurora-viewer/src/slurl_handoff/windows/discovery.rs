@@ -20,7 +20,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetPropW, GetWind
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::Window;
 
-const FOCUS: *const u16 = windows_sys::w!("Aurora.SLurl.Focus.2");
+const FOCUS: *const u16 = windows_sys::w!("Heartcore.SLurl.Focus.2");
 
 static PUBLISHED: Mutex<Option<Published>> = Mutex::new(None);
 

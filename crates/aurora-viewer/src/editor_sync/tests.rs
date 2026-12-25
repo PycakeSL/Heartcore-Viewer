@@ -30,7 +30,7 @@ fn free_port() -> u16 {
 
 fn hello() -> Hello {
     Hello {
-        viewer_name: "Aurora Viewer".into(),
+        viewer_name: "Heartcore Viewer".into(),
         viewer_version: "0.0.0".into(),
         agent_id: Uuid::from_u128(9),
         agent_name: "Test".into(),

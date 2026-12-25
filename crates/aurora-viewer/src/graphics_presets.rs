@@ -308,20 +308,7 @@ impl Preset {
             .write(s);
             crate::settings::autotune::Hold::chosen(s);
             s.graphics_saved_active = None;
-            // the weather's quality follows the level, but is not one of its
-            // values: choosing it in the Weather section keeps the level shown
-            s.weather.quality = self.weather_quality();
         });
-    }
-
-    /// The Weather quality a level sets.
-    pub fn weather_quality(self) -> crate::weather::WeatherQuality {
-        use crate::weather::WeatherQuality;
-        match self {
-            Preset::Potato | Preset::Low => WeatherQuality::Low,
-            Preset::Medium => WeatherQuality::Medium,
-            Preset::High | Preset::Deluxe => WeatherQuality::High,
-        }
     }
 
     /// The level whose settings are exactly those of `s`, if any.
@@ -496,7 +483,6 @@ fn apply_former_deluxe(s: &mut Settings) {
     .write(s);
     crate::settings::autotune::Hold::chosen(s);
     s.graphics_saved_active = None;
-    s.weather.quality = Preset::Deluxe.weather_quality();
 }
 
 /// The High of settings version 20: GTAO at Medium, none of the effects.
@@ -1208,20 +1194,6 @@ mod tests {
         assert_eq!(BlendMethod::Exact.order(BLEND_ORDER_STOCHASTIC), BLEND_ORDER_FULL);
         assert_eq!(BlendMethod::Standard.order(3), 0);
         assert_eq!(BlendMethod::Stochastic.order(3), BLEND_ORDER_STOCHASTIC);
-    }
-
-    #[test]
-    fn levels_set_the_weather_quality_and_choosing_it_keeps_the_level() {
-        use crate::weather::WeatherQuality;
-        let mut s = Settings::default();
-        Preset::Potato.apply(&mut s);
-        assert_eq!(s.weather.quality, WeatherQuality::Low);
-        s.weather.quality = WeatherQuality::High;
-        assert_eq!(Preset::matching(&s), Some(Preset::Potato));
-        Preset::Medium.apply(&mut s);
-        assert_eq!(s.weather.quality, WeatherQuality::Medium);
-        Preset::Deluxe.apply(&mut s);
-        assert_eq!(s.weather.quality, WeatherQuality::High);
     }
 
     #[test]

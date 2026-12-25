@@ -154,7 +154,7 @@ pub(crate) fn wanted_at_open() -> bool {
 
 /// What a renderer of `device` traces when the settings ask `asked`: nothing
 /// on a device opened without ray queries, and nothing in an `external`
-/// renderer (the second camera's, on the window's device): the scene traced
+/// renderer (one more, on the window's device): the scene traced
 /// is the window's renderer's, and a second one would build it all again.
 /// It keeps the shadow maps and the screen-space effects.
 pub(crate) fn traced(device: &wgpu::Device, external: bool, asked: crate::RayTracing) -> crate::RayTracing {

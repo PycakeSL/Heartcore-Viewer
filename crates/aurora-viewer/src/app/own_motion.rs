@@ -44,7 +44,7 @@ impl App {
     }
 
     /// What SetAlwaysRun carries (LLAgent::sendWalkRun): `running` or a
-    /// joystick run; `send_from` masks it while VR walking overrides it.
+    /// joystick run.
     pub(super) fn walk_run(&self) -> bool {
         self.running() || self.joystick.running
     }

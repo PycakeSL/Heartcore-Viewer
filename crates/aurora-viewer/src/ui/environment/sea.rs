@@ -1,26 +1,27 @@
-//! The Aurora Weather window's "Sea" page: which wind raises the waves of
-//! enhanced water, or a sea state set here, the presets, and how the sea is
-//! shaped (settings in `weather/sea.rs`), in cards as the Weather page's
-//! (weather_window.rs), under a profile of the sea drawn now. Aurora's own:
-//! the Legacy Viewer's water has no waves to set. Unlike the weather, the
-//! sea stays the user's whoever sets the weather. Enhanced water's own
-//! switch (Preferences › Graphics' too) heads the page, and the wet look on
+//! The Sea window: which wind raises the waves of enhanced water, or a sea
+//! state set here, the presets, and how the sea is shaped (settings in
+//! `sea.rs`), in cards (cards.rs) under a profile of the sea drawn now. The
+//! Legacy Viewer's water has no waves to set. Enhanced water's own switch
+//! (Preferences › Graphics' too) heads the window, and the wet look on
 //! avatars has its card here.
 
+use super::cards as card;
 use super::compass_point;
+use crate::sea::{self, SeaSettings, SeaSource, SeaStyle};
 use crate::settings::WaterEffectsSettings;
 use crate::theme::Palette;
-use crate::ui::weather_window as card;
 use crate::ui::widgets;
-use crate::weather::sea::{self, SeaSettings, SeaSource, SeaStyle};
 use aurora_render::water_sea::Sea;
 use egui::{Align, Layout, RichText, Vec2};
 
+/// The window's size when it first opens: two columns of cards.
+pub(super) const WINDOW_SIZE: Vec2 = Vec2::new(700.0, 760.0);
+/// The smallest it resizes to: one column of cards and the foot.
+pub(super) const WINDOW_MIN_SIZE: Vec2 = Vec2::new(360.0, 320.0);
+
 fn source_label(source: SeaSource) -> &'static str {
     match source {
-        SeaSource::Auto => aurora_i18n::tr!("ui-sea-source-auto"),
         SeaSource::Region => aurora_i18n::tr!("ui-sea-source-region"),
-        SeaSource::Weather => aurora_i18n::tr!("ui-sea-source-weather"),
         SeaSource::Mine => aurora_i18n::tr!("ui-sea-source-mine"),
     }
 }
@@ -36,7 +37,7 @@ fn preset_label(key: &str) -> &'static str {
 }
 
 /// The Beaufort number of a wind of `speed` m/s.
-pub(crate) fn beaufort(speed: f32) -> u32 {
+fn beaufort(speed: f32) -> u32 {
     const UPPER: [f32; 12] = [0.5, 1.5, 3.3, 5.5, 7.9, 10.7, 13.8, 17.1, 20.7, 24.4, 28.4, 32.6];
     UPPER.iter().position(|&u| speed < u).unwrap_or(12) as u32
 }
@@ -50,7 +51,7 @@ pub(super) fn body(ui: &mut egui::Ui, p: &Palette, s: &mut SeaSettings, water: &
     ui.add_space(4.0);
     now_card(ui, p, s, now);
     ui.add_space(4.0);
-    // two columns where the window has room for them, as the weather's
+    // two columns where the window has room for them
     let gap = ui.spacing().item_spacing.x;
     let room = ui.available_width();
     let two = card::column_count(room, gap, card::COLUMN_MIN_W * crate::ui::fonts::scale(ui.ctx())) >= 2;
@@ -97,7 +98,7 @@ pub(super) fn body(ui: &mut egui::Ui, p: &Palette, s: &mut SeaSettings, water: &
 
 /// "Enhanced water": Aurora's water on or off, the switch Preferences ›
 /// Graphics has too, so that the sea set here can be turned on from here.
-/// The page's foot, under its cards as the Weather page's: enhanced water's
+/// The window's foot, under its cards: enhanced water's
 /// quality (Preferences › Graphics' Effects quality, the same setting),
 /// greyed while enhanced water is off.
 pub(super) fn foot(ui: &mut egui::Ui, p: &Palette, water: &mut WaterEffectsSettings) {
@@ -269,13 +270,13 @@ fn wind_card(ui: &mut egui::Ui, p: &Palette, s: &mut SeaSettings) {
             ui,
             p,
             aurora_i18n::tr!("ui-sea-source"),
-            aurora_i18n::tr!("ui-sea-source-tip"),
+            aurora_i18n::tr!("ui-sea-source-choice-tip"),
             |ui, width| {
                 egui::ComboBox::from_id_salt("aurora_sea_source")
                     .width(width)
                     .selected_text(source_label(s.source))
                     .show_ui(ui, |ui| {
-                        for source in [SeaSource::Auto, SeaSource::Region, SeaSource::Weather, SeaSource::Mine] {
+                        for source in [SeaSource::Region, SeaSource::Mine] {
                             ui.selectable_value(&mut s.source, source, source_label(source));
                         }
                     });
@@ -286,8 +287,8 @@ fn wind_card(ui: &mut egui::Ui, p: &Palette, s: &mut SeaSettings) {
         ui.add_enabled_ui(mine, |ui| {
             let speed = s.shape.state * sea::MAX_WIND;
             let state = aurora_i18n::tr!("ui-sea-state-value", speed = format!("{speed:.0}"), force = beaufort(speed)).to_string();
-            // the Weather page's wind compass beside the sliders, the same
-            // way round: where the wind comes from, a click or a drag on it
+            // the wind's compass beside the sliders: where it comes from, a
+            // click or a drag on it
             let side = card::compass_side(ui.available_width());
             ui.horizontal_top(|ui| {
                 // (its direction in words is the slider's, beside it)

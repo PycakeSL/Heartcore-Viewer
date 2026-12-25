@@ -27,7 +27,6 @@ pub mod appearance;
 pub mod area_search;
 pub mod audio;
 pub mod aurora_bg;
-pub mod avatar_align;
 pub mod avatar_marks;
 pub mod avatar_picker;
 pub mod avatar_render_settings;
@@ -36,16 +35,12 @@ pub mod backdrop;
 pub mod balance_gains;
 pub mod bar_scale;
 pub mod bars;
+pub mod beacons;
+pub mod beams;
 pub mod bidi;
 pub mod blacklist;
 pub mod board;
 pub mod bumps;
-pub mod sound_explorer;
-pub mod voice_controls;
-// Bug report form (disabled, see main.rs):
-// pub mod bug_report;
-pub mod beacons;
-pub mod beams;
 pub mod buy_currency;
 pub mod buy_land;
 pub mod call_invite;
@@ -66,14 +61,6 @@ pub mod debug_overlay;
 pub mod debug_settings;
 pub mod destinations;
 pub mod dev_toolbox;
-pub mod director;
-pub mod director_capture;
-pub mod director_drag;
-pub mod director_key_rows;
-pub mod director_library;
-pub mod director_look;
-pub mod director_output;
-pub mod director_ruler;
 pub mod display_name;
 pub mod emoji;
 pub mod env_day_editor;
@@ -125,10 +112,8 @@ pub mod money_tracker;
 pub mod monitor;
 pub mod mouselook_combat;
 pub mod movelock;
-pub mod movement;
 pub mod nameplate;
 pub mod nearby_media;
-pub mod news;
 pub mod notification_center;
 pub mod notifications;
 pub(crate) mod numeric_drag;
@@ -149,7 +134,6 @@ pub mod physics;
 pub mod place_card;
 pub mod place_details;
 pub mod places;
-pub mod portals;
 pub mod pose_stand;
 pub mod presence;
 pub mod profile;
@@ -167,7 +151,6 @@ pub mod script_queue;
 pub mod scripts;
 pub mod scroll_area;
 pub mod search;
-pub mod second_camera;
 pub mod shader_notice;
 pub mod shape;
 pub mod sheet;
@@ -178,11 +161,10 @@ pub mod sky_beacons;
 pub mod snap;
 pub mod snapshot;
 pub mod sound_cues;
+pub mod sound_explorer;
 pub(crate) mod spelling;
-pub mod spinning_cat;
 pub mod staff;
 pub mod stand_fly;
-pub mod stream_title;
 pub mod surface_opacity;
 pub(crate) mod text_menu;
 pub mod texture_library;
@@ -191,12 +173,10 @@ pub mod texture_picker;
 mod theme_guard;
 pub mod toolbar;
 pub mod uninstall;
-pub mod update;
-pub mod vehicle_hud;
 pub mod viewfinder;
+pub mod voice_controls;
 pub mod voice_tag;
 pub mod wearable;
-pub mod weather_window;
 pub mod web_browser;
 pub mod web_view;
 pub mod widgets;
@@ -245,14 +225,8 @@ pub struct Panels {
     /// "Personal lighting" (LLFloaterEnvironmentAdjust).
     pub personal_lighting: bool,
     pub inventory: bool,
-    /// Inventory's dual-panel layout (`InventoryPreferences::dual_panel`,
-    /// saved by the app when it changes).
-    pub inventory_dual: bool,
-    pub texture_library: bool,
-    pub texture_library_presentation: texture_library::Presentation,
     pub gestures: bool,
     pub appearance: bool,
-    pub avatar_studio: bool,
     pub ao: bool,
     pub ao_mini: bool,
     pub people_tab: u8,
@@ -286,10 +260,6 @@ pub struct Panels {
     pub bumps: bool,
     /// "Grid status" (Help menu, toolbar): the grid's incidents.
     pub grid_status: bool,
-    /// The Compass (toolbar `avatar_align`, Me › Avatar alignment), in its
-    /// compact layout while `avatar_align_mini` (kept in the settings).
-    pub avatar_align: bool,
-    pub avatar_align_mini: bool,
     /// The built-in web browser (toolbar `webbrowser`).
     pub web_browser: bool,
     /// The Avatar Welcome Pack (toolbar `avatar`, Me › Avatar Welcome Pack…).
@@ -300,11 +270,6 @@ pub struct Panels {
     pub phototools: bool,
     /// "Quick preferences" (toolbar `quickprefs`).
     pub quick_prefs: bool,
-    /// The Director (toolbar `director`): its window and its timeline.
-    pub director: bool,
-    /// The second camera (View › Second camera, toolbar `second_camera`):
-    /// our avatar seen by a camera of its own (ui/second_camera.rs).
-    pub second_camera: bool,
     /// "Voice controls" (toolbar): who is in the voice channel and who speaks.
     pub voice_controls: bool,
     /// The pose stand (toolbar `pose_stand`).
@@ -317,10 +282,6 @@ pub struct Panels {
     /// "About Aurora Viewer" (Help menu): the version, the system
     /// information and the licences.
     pub about: bool,
-    /// World › Stream title (kept in `audio.stream_title_window`), and its
-    /// history.
-    pub stream_title: bool,
-    pub stream_title_history: bool,
     /// The Controls window on its Camera tab (Firestorm's camera window
     /// with Preferences › Aurora), and on its Movement tab (the movement
     /// window).
@@ -330,9 +291,6 @@ pub struct Panels {
     /// button (LLFloaterPreferenceViewAdvanced); not kept across sessions,
     /// like the Legacy Viewer's.
     pub camera_position: bool,
-    /// Navigation bar location being edited (text) and "just opened" (select all).
-    pub nav_edit: Option<String>,
-    pub nav_edit_new: bool,
 }
 
 impl Panels {
@@ -374,12 +332,8 @@ impl Panels {
             environment: false,
             personal_lighting: false,
             inventory: settings.show_inventory,
-            inventory_dual: settings.inventory.dual_panel,
-            texture_library: false,
-            texture_library_presentation: settings.texture_library.presentation,
             gestures: false,
             appearance: settings.show_appearance,
-            avatar_studio: false,
             ao: settings.show_ao,
             ao_mini: false,
             people_tab: settings.people_tab.min(1),
@@ -404,26 +358,18 @@ impl Panels {
             experiences: false,
             bumps: false,
             grid_status: false,
-            avatar_align: false,
-            avatar_align_mini: settings.avatar_align_mini,
             web_browser: false,
             avatar_welcome: false,
             destinations: false,
             phototools: false,
             quick_prefs: false,
-            director: false,
-            second_camera: false,
             voice_controls: false,
             pose_stand: false,
             omnifilter: false,
             conversation_log: false,
             about: false,
-            stream_title: settings.audio.stream_title_window,
-            stream_title_history: false,
             camera_controls: settings.show_camera_controls,
             movement_controls: settings.show_movement_controls,
-            nav_edit: None,
-            nav_edit_new: false,
         }
     }
 }

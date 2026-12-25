@@ -6,6 +6,7 @@ members = ["crates/*"]
 version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
+# where the crates come from; Heartcore has no public address yet
 repository = "https://github.com/Aurora-Viewer/Aurora-Viewer"
 publish = false
 
@@ -70,7 +71,7 @@ opt-level = 1
 [profile.ci.package.aurora-mesh]
 opt-level = 1
 
-# "Debug viewer" of aurora-tools.cmd (target\debugging): a console window,
+# A debug viewer (--profile debugging, target\debugging): a console window,
 # debug assertions and overflow checks, full debug info for Aurora's own
 # crates (line tables only for the dependencies, to keep it to a few GB).
 [profile.debugging]
@@ -83,8 +84,7 @@ overflow-checks = true
 opt-level = 3
 debug = "line-tables-only"
 
-# Releases (the Release and Nightly workflows, build-release.ps1, the DLSS
-# updater) and performance work. No LTO across crates: `lto = false` is
+# Releases and performance work. No LTO across crates: `lto = false` is
 # Cargo's default, which still runs ThinLTO between the codegen units of each
 # crate. With `lto = "thin"` the whole-program stage redid the optimisation
 # of every crate at each build, on one to three cores with the memory full:

@@ -25,10 +25,10 @@ fn text_position(shape: &egui::Shape, text: &str) -> Option<egui::Pos2> {
 }
 
 #[test]
-fn place_portal_drags_start_from_every_favorites_and_places_view_and_leave_reordering_to_the_list() {
+fn place_drags_start_from_every_favorites_and_places_view_and_leave_reordering_to_the_list() {
     let library = Arc::new(AvatarLibrary::load());
-    // Menu, row, grid, both Places looks and history with/without a landmark.
-    for mode in 0..16 {
+    // Menu, row, grid and both Places looks.
+    for mode in 0..11 {
         let ctx = egui::Context::default();
         let theme = crate::theme::Theme::default();
         theme.apply(&ctx, 1.0);
@@ -38,7 +38,7 @@ fn place_portal_drags_start_from_every_favorites_and_places_view_and_leave_reord
         world.inventory.root = Uuid::from_u128(1);
         let favorite = Uuid::from_u128(4);
         let landmark = Uuid::from_u128(5);
-        for (id, kind, item, name) in [(2, 23, favorite, "Portal favorite"), (3, 3, landmark, "Portal landmark")] {
+        for (id, kind, item, name) in [(2, 23, favorite, "Demo favorite"), (3, 3, landmark, "Demo landmark")] {
             let folder = InvFolder {
                 id: Uuid::from_u128(id),
                 parent: world.inventory.root,
@@ -73,7 +73,7 @@ fn place_portal_drags_start_from_every_favorites_and_places_view_and_leave_reord
             list: vec![favorites::Favorite {
                 item: favorite,
                 asset: favorite,
-                name: "Portal favorite".into(),
+                name: "Demo favorite".into(),
                 region: String::new(),
                 rating: "",
                 global: None,
@@ -83,42 +83,17 @@ fn place_portal_drags_start_from_every_favorites_and_places_view_and_leave_reord
             access,
             ..Default::default()
         };
-        let free_history = glam::DVec3::new(20_000.0, 30_000.0, 35.0);
-        let backed_history = glam::DVec3::new(701.0, 901.0, 32.0);
-        world
-            .landmarks
-            .on_data(landmark, Some(b"Landmark version 1\nposition 700 900 30\n"));
-        world.tp_storage.items = vec![
-            crate::world::tphistory::HistoryItem {
-                title: "Portal history".into(),
-                global: free_history,
-                date: 1.0,
-                slurl: String::new(),
-            },
-            crate::world::tphistory::HistoryItem {
-                title: "Portal landmark".into(),
-                global: backed_history,
-                date: 2.0,
-                slurl: String::new(),
-            },
-        ];
-        let tab = if mode >= 11 {
-            2
-        } else if mode % 2 == 0 {
-            0
-        } else {
-            1
-        };
+        let tab = usize::from(mode % 2 != 0);
         let mut places = PlacesUi::default();
         places.open_tab(tab);
-        if matches!(mode, 9 | 10 | 14) {
-            places.filter = "Portal".into();
+        if matches!(mode, 9 | 10) {
+            places.filter = "Demo".into();
         }
         crate::ui::widgets::place_floater(
             &ctx,
             "places",
             egui::pos2(20.0, 80.0),
-            egui::vec2(if matches!(mode, 7..=10 | 13..=15) { 960.0 } else { 400.0 }, 580.0),
+            egui::vec2(if matches!(mode, 7..=10) { 960.0 } else { 400.0 }, 580.0),
         );
         let mut emoji = crate::ui::emoji::Emoji::load();
         let images = HashMap::new();
@@ -126,7 +101,6 @@ fn place_portal_drags_start_from_every_favorites_and_places_view_and_leave_reord
         let mut wanted_images = HashSet::new();
         let mut groups = HashSet::new();
         let world_drop = RefCell::new(None);
-        let history_drop = RefCell::new(None);
         let reorder_expected = Cell::new(false);
         let reordered = Cell::new(false);
         let mut frame = |events| {
@@ -185,15 +159,7 @@ fn place_portal_drags_start_from_every_favorites_and_places_view_and_leave_reord
                             sort: Default::default(),
                             favorites: &[favorite],
                         };
-                        let actions = places.show(
-                            &ctx,
-                            &mut c,
-                            &mut true,
-                            false,
-                            false,
-                            (mode >= 5 && mode != 11).then_some(&env),
-                            None,
-                        );
+                        let actions = places.show(&ctx, &mut c, &mut true, false, false, (mode >= 5).then_some(&env), None);
                         if reorder_expected.get() {
                             reordered.set(actions.iter().any(|a| matches!(a, PlacesAction::MoveFavorite(..))));
                         } else {
@@ -207,7 +173,6 @@ fn place_portal_drags_start_from_every_favorites_and_places_view_and_leave_reord
                         }
                     }
                     world_drop.replace(crate::ui::inventory::world_drag(root.ctx()));
-                    history_drop.replace(location_world_drag(root.ctx()));
                     ghost(root.ctx(), &p);
                 },
             );
@@ -217,13 +182,7 @@ fn place_portal_drags_start_from_every_favorites_and_places_view_and_leave_reord
         for _ in 0..4 {
             frame(vec![]);
         }
-        let title = if mode >= 11 && mode != 15 {
-            "Portal history"
-        } else if mode < 3 || tab == 0 {
-            "Portal favorite"
-        } else {
-            "Portal landmark"
-        };
+        let title = if mode < 3 || tab == 0 { "Demo favorite" } else { "Demo landmark" };
         let output = frame(vec![]);
         let start = output
             .shapes
@@ -240,11 +199,6 @@ fn place_portal_drags_start_from_every_favorites_and_places_view_and_leave_reord
         frame(vec![egui::Event::PointerMoved(start + egui::vec2(16.0, 0.0))]);
         let cargo = egui::DragAndDrop::payload::<PlaceDrag>(&ctx).unwrap_or_else(|| panic!("drag started in mode {mode}"));
         assert_eq!(cargo.name, title);
-        let expected_history = if mode == 15 { backed_history } else { free_history };
-        if mode >= 11 {
-            assert_eq!(cargo.target, Target::History(expected_history));
-            assert_eq!(cargo.favorite, None);
-        }
         let destination = egui::pos2(1200.0, 820.0);
         frame(vec![egui::Event::PointerMoved(destination)]);
         let shift = egui::Modifiers {
@@ -252,22 +206,11 @@ fn place_portal_drags_start_from_every_favorites_and_places_view_and_leave_reord
             ..Default::default()
         };
         frame(vec![egui::Event::ModifiersChanged(shift), button(destination, false, shift)]);
-        if mode >= 11 {
-            let drop = history_drop
-                .borrow_mut()
-                .take()
-                .expect("history reaches the world without an inventory item");
-            assert_eq!(drop.target, Target::History(expected_history));
-            assert!(drop.released);
-            assert!(world_drop.borrow().is_none(), "history cannot be inserted or given as inventory");
-            assert_eq!(world.inventory.items.len(), 2);
-            continue;
-        }
         let drop = world_drop
             .borrow_mut()
             .take()
             .unwrap_or_else(|| panic!("world drop in mode {mode}"));
-        assert_eq!(drop.item, if title == "Portal favorite" { favorite } else { landmark });
+        assert_eq!(drop.item, if title == "Demo favorite" { favorite } else { landmark });
         assert!(drop.released && drop.shift && !drop.ctrl);
         assert_eq!(world.inventory.items.len(), 2, "dragging never consumes the landmark");
         if mode < 3 || mode == 6 || mode == 8 {

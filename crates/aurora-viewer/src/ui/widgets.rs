@@ -95,24 +95,20 @@ pub(crate) use modal_keys::{default_button, enter_pressed};
 pub use pills::{
     chip_row, clearable_search_box, clearable_search_box_with_id, dot_pill, dot_pill_width, filter_field, filter_pill, filter_pill_at,
     filter_pill_width, pill_tab, pill_tab_wide, reveal_search_selection, search_box, search_cleared, search_list_item,
-    search_scroll_to_column, search_scroll_to_row, search_text_edit, search_text_edit_with_margin, select_on_focus,
+    search_scroll_to_row, search_text_edit, search_text_edit_with_margin, select_on_focus,
 };
 pub use text_field::text_field;
-pub use tracks::{
-    TRACK_INSET, TrackFace, TrackLit, button_track, help_tag, icon_track, icon_track_inline, labelled_choice, paint_tile_button,
-    track_button, wide_button_track,
-};
+pub use tracks::{TRACK_INSET, TrackFace, TrackLit, icon_track, icon_track_inline};
 pub use unread::{CountSize, UnreadCount, unread_count};
 pub use volume::{VolumeScale, perceptual_override, set_perceptual_volume, volume_slider, volume_slider_with};
-pub use workspace::{
-    FORM_LABEL_W, FORM_SLIDER_W, Modal, ModalGround, NoticeKind, caret_room, collapsing, collapsing_forced, disclosure_caret,
-    experimental_mark, form_row, glyph, navigation, navigation_beside, navigation_wrapped, notice, paint_glyph, section_header, sort_caret,
-    stat, surface,
-};
 pub(crate) use workspace::{
     INVENTORY_LABEL_PADDING, finish_bar_glass, inventory_item_label, inventory_item_label_tagged, inventory_spacing, island, island_shape,
     organization_drag_preview, organization_drop_target, organization_header, organization_section, organization_source,
     organization_typography, overlay, overlay_frame, paint_world_label,
+};
+pub use workspace::{
+    Modal, ModalGround, NoticeKind, caret_room, collapsing, collapsing_forced, disclosure_caret, experimental_mark, glyph, navigation,
+    navigation_beside, navigation_wrapped, notice, paint_glyph, section_header, sort_caret, stat, surface,
 };
 
 /// Whether UI owns a world-pointer event at `pos` (logical points), decided
@@ -163,18 +159,6 @@ pub(crate) fn record_root_room(ui: &egui::Ui) {
 }
 
 /// The background areas that are panels of their own, by layer id.
-/// The body of a window of automatic height (`Floater::auto_height`) that
-/// scrolls once it is taller than `room`: then exactly `room` tall. Without
-/// the floor, a body taller than the room took the height egui's window
-/// had last frame, so a window squeezed once (the viewer's window made tiny,
-/// a tester's report of 2026-11-17) kept its small height for good.
-pub(crate) fn auto_height_body(room: f32) -> crate::ui::scroll_area::ScrollArea {
-    crate::ui::scroll_area::ScrollArea::vertical()
-        .max_height(room)
-        .min_scrolled_height(room)
-        .auto_shrink([false, true])
-}
-
 #[derive(Clone, Default)]
 struct SolidAreas(std::collections::HashSet<egui::Id>);
 
@@ -183,8 +167,7 @@ fn solid_areas_id() -> egui::Id {
 }
 
 /// The background area `id` (`Order::Background`, kept under the windows) is
-/// a panel of its own, the Director's timeline or a keyframe of it in the
-/// world: a press on it is its own, never the world's. egui leaves a press
+/// a panel of its own: a press on it is its own, never the world's. egui leaves a press
 /// on such an area to the world (`is_pointer_over_egui` only counts a
 /// background area outside the root's free room), and the world reads the
 /// press before egui's pass has seen it (`egui_wants_pointer_input` comes
@@ -1503,8 +1486,7 @@ impl<'a> Floater<'a> {
         // window had the frame before, and only ever grows past it: squeezed
         // once (the viewer's window made tiny), that room stayed small, and a
         // body that fits it (a scroll area, wrapped text) kept the window
-        // small for good (the Director's, Aurora Weather's: the human's
-        // reports of 2026-11-17 and 2026-11-21). It gets at least the room
+        // small for good (reports of 2026-11-17 and 2026-11-21). It gets at least the room
         // egui gives a window it opens, which changes nothing until a squeeze.
         if self.auto_height && !minimized {
             // `width_only`: the width the user left it at, or the one it is
@@ -2002,7 +1984,8 @@ impl<'a> Floater<'a> {
                     let above = ui.cursor().top() - ui.max_rect().top();
                     let room = (work.height() - above - BODY_CHROME).max(MIN_SCROLLED_BODY);
                     // exactly the room tall while it scrolls, not the
-                    // smaller room a squeeze left (`auto_height_body`)
+                    // smaller room a squeeze left (the viewer's window made
+                    // tiny, a tester's report of 2026-11-17)
                     let shown = crate::ui::scroll_area::ScrollArea::vertical()
                         .id_salt("floater_body")
                         .max_height(room)

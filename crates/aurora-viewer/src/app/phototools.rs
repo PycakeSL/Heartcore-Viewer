@@ -38,7 +38,6 @@ impl App {
             busy: self.photo_busy(),
             boost: self.settings.photo_held.is_some(),
         });
-        let director_dof = open && self.director_dof().is_some();
         let out = self.phototools_ui.show(
             ctx,
             p,
@@ -53,7 +52,6 @@ impl App {
                 lighting,
                 light: &mut self.snapshots.ui.light,
                 photo,
-                director_dof,
             },
         );
         self.panels.phototools = open;

@@ -63,18 +63,16 @@ words! {
         Profile = "profile",
         Postcard = "postcard",
         Outfit = "outfit",
-        Portrait = "portrait",
         /// The six faces of a 360° snapshot, then its panorama.
         Pano = "360",
         /// The photo window's preview.
         Preview = "preview",
-        PortraitPreview = "portrait-preview",
     }
 }
 
 impl Kind {
     fn preview(self) -> bool {
-        matches!(self, Kind::Preview | Kind::PortraitPreview)
+        matches!(self, Kind::Preview)
     }
 
     fn text(self) -> &'static str {
@@ -85,10 +83,8 @@ impl Kind {
             Kind::Profile => "photo to the profile",
             Kind::Postcard => "photo by e-mail",
             Kind::Outfit => "outfit picture",
-            Kind::Portrait => "outfit portrait",
             Kind::Pano => "360 snapshot",
             Kind::Preview => "the photo window's preview",
-            Kind::PortraitPreview => "the outfit portrait's preview",
         }
     }
 }

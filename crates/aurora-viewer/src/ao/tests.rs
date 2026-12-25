@@ -34,12 +34,7 @@ pub(super) fn frame(raw: &[PlayingAnimation]) -> Frame<'_> {
     Frame {
         raw,
         moving: false,
-        run_hold: None,
-        swim_hold: None,
-        water_walk_hold: None,
         anchor_hold: None,
-        swim_outro: false,
-        native_running: false,
         enabled: true,
         mouselook: false,
         on_object: false,
@@ -81,33 +76,11 @@ fn movement_defaults_stay_running_on_region_except_for_special_pose_owners() {
         assert!(runtime::stop_region_signal(state, &ordinary), "{state:?}");
     }
 
-    // Each special hold decides for itself: the water and anchor holds own
-    // the whole pose, the run hold only the fall it bridges, and the native
-    // running hand-off nothing.
-    let hold = signal(State::Walking, now);
-    let mut swim = frame(&raw);
-    swim.swim_hold = Some((State::SwimmingForward, hold));
-    let mut water_walk = frame(&raw);
-    water_walk.water_walk_hold = Some((State::Walking, hold));
-    let mut outro = frame(&raw);
-    outro.swim_outro = true;
+    // the anchor hold owns the whole pose
     let mut anchor = frame(&raw);
-    anchor.anchor_hold = Some(hold);
-    for special in [&swim, &water_walk, &outro, &anchor] {
-        for state in movement {
-            assert!(runtime::stop_region_signal(state, special), "{state:?}");
-        }
-    }
-    let mut run = frame(&raw);
-    run.run_hold = Some(signal(State::Running, now));
-    run.native_running = true;
+    anchor.anchor_hold = Some(signal(State::Walking, now));
     for state in movement {
-        assert_eq!(runtime::stop_region_signal(state, &run), state == State::Falling, "{state:?}");
-    }
-    let mut native = frame(&raw);
-    native.native_running = true;
-    for state in movement {
-        assert!(!runtime::stop_region_signal(state, &native), "{state:?}");
+        assert!(runtime::stop_region_signal(state, &anchor), "{state:?}");
     }
 }
 
@@ -452,300 +425,6 @@ fn native_movelock_preserves_the_stand_cycle_and_broadcasts_walk_before_stopping
     assert!(changes.contains(&(stand, false)));
     assert!(!pose.iter().any(|a| a.id == stand));
     assert!(pose.iter().any(|a| a.id == walk));
-}
-
-#[test]
-fn water_walk_uses_ordinary_ao_states_and_broadcasts_their_replacements() {
-    let (_, set) = fixture();
-    let now = Instant::now();
-    let mut r = Runtime::default();
-    for state in [State::Standing, State::Walking, State::Running, State::Crouching, State::CrouchWalk] {
-        let fall = signal(State::Falling, now);
-        let mut f = frame(std::slice::from_ref(&fall));
-        f.water_walk_hold = Some((state, signal(state, now)));
-        let (pose, commands) = r.update(Some(&set), f, now, |_| true, |_| 0);
-        // The demo stand list cycles on entry, just like an ordinary stand.
-        let asset = step(&set, state, if state == State::Standing { 1 } else { 0 });
-        assert_eq!(r.current, Some(state));
-        assert!(pose.iter().any(|a| a.id == asset));
-        assert!(!pose.contains(&fall));
-        assert!(commands.contains(&(asset, true)));
-    }
-}
-
-#[test]
-fn water_walk_without_ao_owns_stock_states_then_releases_them_immediately() {
-    let now = Instant::now();
-    for state in [
-        State::Standing,
-        State::Walking,
-        State::Running,
-        State::Crouching,
-        State::CrouchWalk,
-        State::Jumping,
-    ] {
-        let mut r = Runtime::default();
-        let fall = signal(State::Falling, now);
-        let stock = signal(state, now);
-        let mut f = frame(std::slice::from_ref(&fall));
-        f.enabled = false;
-        f.water_walk_hold = Some((state, stock));
-        let (pose, commands) = r.update(None, f, now, |_| true, |_| 0);
-        assert!(pose.iter().any(|a| a.id == stock.id));
-        assert!(!pose.contains(&fall));
-        assert!(commands.contains(&(stock.id, true)));
-        let mut f = frame(std::slice::from_ref(&stock));
-        f.enabled = false;
-        let (pose, commands) = r.update(None, f, now + Duration::from_millis(50), |_| true, |_| 0);
-        assert!(pose.contains(&stock), "normal simulator locomotion resumes immediately");
-        assert!(commands.contains(&(stock.id, false)));
-    }
-}
-
-#[test]
-fn water_walk_jump_fall_replacements_and_stock_fallback_release_native_signals() {
-    let (_, mut set) = fixture();
-    let now = Instant::now();
-    for state in [State::Jumping, State::Falling] {
-        // Give both airborne states an ordinary inventory replacement.
-        set.states.insert(state, set.states[&State::Running].clone());
-        for enabled in [false, true] {
-            let mut r = Runtime::default();
-            let raw = [signal(State::Walking, now)];
-            let mut f = frame(&raw);
-            f.enabled = enabled;
-            f.water_walk_hold = Some((state, signal(state, now)));
-            let (pose, commands) = r.update(Some(&set), f, now, |_| true, |_| 0);
-            let asset = if enabled { step(&set, state, 0) } else { state.motion() };
-            assert!(pose.iter().any(|a| a.id == asset));
-            assert!(commands.contains(&(asset, true)));
-            assert!(!pose.contains(&raw[0]));
-            let native = [signal(state, now + Duration::from_millis(50))];
-            let mut f = frame(&native);
-            f.enabled = false;
-            let (pose, commands) = r.update(None, f, now + Duration::from_millis(50), |_| true, |_| 0);
-            assert!(pose.contains(&native[0]), "{state:?} resumes after releasing the water hold");
-            assert!(commands.contains(&(asset, false)));
-        }
-    }
-}
-
-#[test]
-fn water_walk_jump_suppresses_native_fall_through_descent_and_releases_on_contact_or_disable() {
-    let (_, mut set) = fixture();
-    set.states.insert(State::Jumping, set.states[&State::Running].clone());
-    let now = Instant::now();
-    for enabled in [false, true] {
-        for land in [false, true] {
-            let mut movement = crate::movement::water_walk::Runtime::default();
-            let mut physical = crate::movement::Frame {
-                position: glam::Vec3::new(40.0, 124.0, 20.9),
-                velocity: glam::Vec3::ZERO,
-                height: 1.8,
-                water: Some(20.0),
-                water_contact: None,
-                ground: Some(16.0),
-                flying: false,
-                can_fly: false,
-                seated: false,
-                suspended: false,
-                locked: false,
-                bridge_ready: true,
-                running: false,
-                obstacle: false,
-                landing: None,
-                on_ground: false,
-                jumping: false,
-            };
-            let input = crate::agent::MoveInput {
-                up: true,
-                ..Default::default()
-            };
-            movement.update(true, &physical, &crate::agent::MoveInput::default(), now);
-            let mut ao = Runtime::default();
-            let asset = if enabled {
-                step(&set, State::Jumping, 0)
-            } else {
-                State::Jumping.motion()
-            };
-            for (ms, lift, velocity) in [
-                (0, 0.0, 8.0),
-                (125, 0.9, 6.4),
-                (625, 2.5, 0.0),
-                (1000, 1.6, -4.8),
-                (1125, 0.9, -6.4),
-            ] {
-                let time = now + Duration::from_millis(ms);
-                physical.position.z = 20.9 + lift;
-                physical.velocity.z = velocity;
-                movement.update(true, &physical, &input, time);
-                let hold = movement.signal(time).expect("jump owns the entire supported arc");
-                assert_eq!(hold.0, State::Jumping);
-                assert_eq!(hold.1.continuous_start, now);
-                // Repeated simulator fall signals must stay hidden locally
-                // and stopped for observers, including below the apex.
-                let raw = [signal(State::Falling, time)];
-                let mut f = frame(&raw);
-                f.enabled = enabled;
-                f.water_walk_hold = Some(hold);
-                let (pose, commands) = ao.update(Some(&set), f, time, |_| true, |_| 0);
-                let jump = pose.iter().find(|a| a.id == asset).expect("jump pose");
-                assert_eq!(jump.continuous_start, now);
-                assert!(!pose.contains(&raw[0]));
-                assert!(!commands.contains(&(raw[0].id, true)));
-                if ms == 0 {
-                    assert!(commands.contains(&(raw[0].id, false)));
-                }
-            }
-            let time = now + Duration::from_millis(1400);
-            if land {
-                physical.position.z = 20.9;
-                physical.velocity.z = 0.0;
-            }
-            movement.update(land, &physical, &input, time);
-            let hold = movement.signal(time);
-            assert_eq!(hold.map(|(s, _)| s), land.then_some(State::Standing));
-            let raw = [signal(State::Falling, time)];
-            let mut f = frame(&raw);
-            f.enabled = false;
-            f.water_walk_hold = hold;
-            let (pose, commands) = ao.update(Some(&set), f, time, |_| true, |_| 0);
-            assert!(!pose.iter().any(|a| a.id == asset));
-            assert!(commands.contains(&(asset, false)));
-            if land {
-                assert!(pose.iter().any(|a| a.id == State::Standing.motion()));
-                assert!(!pose.contains(&raw[0]));
-            } else {
-                assert!(pose.contains(&raw[0]), "ordinary falling resumes after disabling water support");
-                assert!(commands.contains(&(raw[0].id, true)));
-            }
-        }
-    }
-}
-
-#[test]
-fn a_standalone_cannonball_slot_works_with_regular_ao_and_swimming_disabled() {
-    let (_, mut set) = fixture();
-    let config = set.states[&State::Running].clone();
-    let asset = config.steps[0].members[0].asset;
-    set.states.clear();
-    set.states.insert(State::WaterCannonball, config);
-    assert!(!set.swimming_ready());
-    let now = Instant::now();
-    let fall = signal(State::Falling, now);
-    let mut f = frame(std::slice::from_ref(&fall));
-    f.enabled = false;
-    f.swim_hold = Some((State::WaterCannonball, signal(State::WaterCannonball, now)));
-    let (pose, commands) = Runtime::default().update(Some(&set), f, now, |_| true, |_| 0);
-    assert!(pose.iter().any(|a| a.id == asset));
-    assert!(!pose.contains(&fall));
-    assert!(commands.contains(&(asset, true)));
-}
-
-#[test]
-fn enhanced_run_keeps_the_selected_ao_course_across_brief_fall_signals() {
-    let (_, set) = fixture();
-    let now = Instant::now();
-    let run = signal(State::Running, now);
-    let raw = [run];
-    let mut runtime = Runtime::default();
-    let mut f = frame(&raw);
-    f.run_hold = Some(run);
-    runtime.update(Some(&set), f, now, |_| true, |_| 0);
-    let asset = step(&set, State::Running, 0);
-    let gesture = PlayingAnimation::from_signal(Uuid::from_u128(907), 1, now, None);
-    let fall = signal(State::Falling, now + Duration::from_millis(50));
-    let land = signal(State::Landing, now + Duration::from_millis(60));
-    let raw = [fall, land, gesture];
-    let mut f = frame(&raw);
-    f.run_hold = Some(run);
-    let (pose, commands) = runtime.update(Some(&set), f, now + Duration::from_millis(100), |_| true, |_| 0);
-    assert_eq!(runtime.current, Some(State::Running));
-    assert!(pose.iter().any(|a| a.id == asset));
-    assert!(!pose.iter().any(|a| a.id == fall.id));
-    assert!(pose.contains(&gesture));
-    assert!(pose.contains(&land), "landing must still finish simulator-controlled transitions");
-    assert!(!commands.contains(&(asset, false)));
-    assert_eq!(raw[0], fall, "the authoritative raw signals stay unchanged");
-    runtime.update(Some(&set), frame(&[fall]), now + Duration::from_millis(350), |_| true, |_| 0);
-    assert_eq!(runtime.current, Some(State::Falling));
-}
-
-#[test]
-fn enhanced_run_without_aurora_ao_broadcasts_the_standard_course_then_releases_it() {
-    let now = Instant::now();
-    let run = signal(State::Running, now);
-    let fall = signal(State::Falling, now);
-    let gesture = PlayingAnimation::from_signal(Uuid::from_u128(908), 1, now, None);
-    let raw = [fall, gesture];
-    let mut runtime = Runtime::default();
-    let mut f = frame(&raw);
-    f.enabled = false;
-    f.run_hold = Some(run);
-    let (pose, commands) = runtime.update(None, f, now, |_| true, |_| 0);
-    assert!(pose.iter().any(|a| a.id == run.id));
-    assert!(!pose.contains(&fall));
-    assert!(pose.contains(&gesture));
-    assert!(commands.contains(&(run.id, true)));
-    assert!(!commands.iter().any(|(id, _)| *id == gesture.id));
-    let mut f = frame(&raw);
-    f.enabled = false;
-    let (pose, commands) = runtime.update(None, f, now + Duration::from_millis(300), |_| true, |_| 0);
-    assert!(pose.contains(&fall));
-    assert!(commands.contains(&(run.id, false)));
-}
-
-#[test]
-fn disabling_the_boost_during_native_running_does_not_stop_its_stock_course() {
-    let now = Instant::now();
-    let run = signal(State::Running, now);
-    let raw = [run];
-    let mut runtime = Runtime::default();
-    let mut f = frame(&raw);
-    f.enabled = false;
-    f.run_hold = Some(run);
-    runtime.update(None, f, now, |_| true, |_| 0);
-    let mut f = frame(&raw);
-    f.enabled = false;
-    f.native_running = true;
-    let (pose, commands) = runtime.update(None, f, now + Duration::from_millis(100), |_| true, |_| 0);
-    assert!(pose.iter().any(|a| a.id == run.id));
-    assert!(!commands.contains(&(run.id, false)));
-    let mut f = frame(&[]);
-    f.enabled = false;
-    let (_, commands) = runtime.update(None, f, now + Duration::from_millis(200), |_| true, |_| 0);
-    assert!(commands.contains(&(run.id, false)));
-    let mut f = frame(&raw);
-    f.enabled = false;
-    f.native_running = true;
-    let (pose, commands) = runtime.update(None, f, now + Duration::from_millis(300), |_| true, |_| 0);
-    assert!(
-        pose.contains(&run),
-        "a later native run must not be mistaken for an old override echo"
-    );
-    assert!(commands.is_empty());
-}
-
-#[test]
-fn enhanced_run_uses_stock_fallback_until_the_ao_asset_loads_and_reasserts_only_on_a_new_fall() {
-    let (_, set) = fixture();
-    let now = Instant::now();
-    let run = signal(State::Running, now);
-    let asset = step(&set, State::Running, 0);
-    let mut runtime = Runtime::default();
-    let mut f = frame(&[]);
-    f.run_hold = Some(run);
-    let (pose, commands) = runtime.update(Some(&set), f, now, |id| *id == run.id, |_| 0);
-    assert!(pose.iter().any(|a| a.id == run.id));
-    assert!(commands.contains(&(run.id, true)));
-    let fall = signal(State::Falling, now + Duration::from_millis(80));
-    let raw = [fall];
-    let mut f = frame(&raw);
-    f.run_hold = Some(run);
-    let (pose, commands) = runtime.update(Some(&set), f, now + Duration::from_millis(100), |_| true, |_| 0);
-    assert!(pose.iter().any(|a| a.id == asset));
-    assert!(commands.contains(&(run.id, false)));
-    assert!(commands.contains(&(asset, true)));
 }
 
 fn fetched_folder(inv: &mut Inventory, parent: Uuid, id: Uuid, name: &str) {
@@ -1226,65 +905,6 @@ fn a_turn_goes_back_to_the_stopped_stand_after_a_pending_echo_or_a_walk() {
     }
 }
 
-#[test]
-fn ordinary_ground_run_with_the_run_hold_leaves_the_stock_run_on_the_region() {
-    // A normal run on supported ground: the movement enhancer's run hold and
-    // the native running hand-off are both set for the whole run.
-    let (_, set) = fixture();
-    let now = Instant::now();
-    let run = signal(State::Running, now);
-    let mut runtime = Runtime::default();
-    let mut raw = vec![run];
-    let mut stopped_default = false;
-    for elapsed in [0, 100, 1_000, 3_000] {
-        let at = now + Duration::from_millis(elapsed);
-        let mut f = frame(&raw);
-        f.run_hold = Some(run);
-        f.native_running = true;
-        let (pose, commands) = runtime.update(Some(&set), f, at, |_| true, |_| 0);
-        assert_eq!(runtime.current, Some(State::Running));
-        assert!(pose.iter().any(|animation| animation.id == step(&set, State::Running, 0)));
-        assert!(!pose.iter().any(|animation| animation.id == run.id), "the local AO masks stock RUN");
-        stopped_default |= commands.contains(&(run.id, false));
-        echo_simulator_commands(&mut raw, &commands, State::Running, at);
-    }
-    assert!(!stopped_default, "a STOP of RUN resets OpenSimulator to STAND");
-    assert!(raw.contains(&run), "observers keep the region's run");
-}
-
-#[test]
-fn a_flickering_run_hold_never_starts_the_stock_fall_again() {
-    // Bumpy ground: the run hold comes and goes while the region reports a
-    // fall. The fall the hold stopped is forgotten without a START.
-    let (_, set) = fixture();
-    let now = Instant::now();
-    let run = signal(State::Running, now);
-    let fall = signal(State::Falling, now + Duration::from_millis(50));
-    let mut runtime = Runtime::default();
-    let mut f = frame(std::slice::from_ref(&run));
-    f.run_hold = Some(run);
-    runtime.update(Some(&set), f, now, |_| true, |_| 0);
-    let mut raw = vec![fall];
-    let mut starts = 0;
-    let mut stops = 0;
-    for (i, hold) in [true, false, true, false, true].into_iter().enumerate() {
-        let at = now + Duration::from_millis(100 + 100 * i as u64);
-        let mut f = frame(&raw);
-        f.run_hold = hold.then_some(run);
-        let (_, commands) = runtime.update(Some(&set), f, at, |_| true, |_| 0);
-        starts += commands.iter().filter(|change| **change == (fall.id, true)).count();
-        stops += commands.iter().filter(|change| **change == (fall.id, false)).count();
-        // Second Life ends a stopped fall without a replacement default.
-        for (id, start) in &commands {
-            if !*start {
-                raw.retain(|animation| animation.id != *id);
-            }
-        }
-    }
-    assert_eq!(starts, 0, "no START of a stock motion");
-    assert_eq!(stops, 1, "one STOP, not a START / STOP pair per flicker");
-}
-
 fn echo_simulator_commands(raw: &mut Vec<PlayingAnimation>, commands: &[(Uuid, bool)], state: State, now: Instant) {
     for (id, start) in commands {
         if *start {
@@ -1354,7 +974,7 @@ fn sits_mouselook_swimming_and_transient_controls_follow_firestorm() {
     let mut f = frame(&raw);
     f.underwater = true;
     r.update(Some(&set), f, now, |_| true, |_| 0);
-    assert_eq!(r.current, Some(State::UnderwaterSwimming));
+    assert_eq!(r.current, Some(State::SwimmingForward));
 }
 
 #[test]
@@ -1480,7 +1100,7 @@ fn swimming_cycles_follow_the_remapped_state_without_reentering_each_frame() {
     let (_, mut set) = fixture();
     let mut swim = set.states[&State::Standing].clone();
     swim.cycle.seconds = 1.0;
-    set.states.insert(State::UnderwaterSwimming, swim);
+    set.states.insert(State::SwimmingForward, swim);
     let now = Instant::now();
     let raw = [signal(State::Flying, now)];
     let mut r = Runtime::default();
@@ -1496,7 +1116,7 @@ fn swimming_cycles_follow_the_remapped_state_without_reentering_each_frame() {
     f.underwater = true;
     let (_, commands) = r.update(Some(&set), f, now + Duration::from_secs(1), |_| true, |_| 0);
     assert!(commands.contains(&(first[0].id, false)));
-    assert!(commands.contains(&(step(&set, State::UnderwaterSwimming, 0), true)));
+    assert!(commands.contains(&(step(&set, State::SwimmingForward, 0), true)));
 }
 
 #[test]
@@ -1542,77 +1162,6 @@ fn locked_operation_targets_are_never_removed_but_stay_editable_like_the_legacy_
     let add = inventory::add(&inv, &set, State::Walking, a.original, None).expect("add");
     assert!(inventory::editable(&inv, &add, &std::collections::HashSet::from([a.original])));
     assert!(inventory::editable(&inv, &add, &std::collections::HashSet::from([set.id])));
-}
-
-#[test]
-fn swim_motor_uses_ao_selection_and_broadcasts_it_without_changing_raw_signals() {
-    let (_, set) = fixture();
-    let now = Instant::now();
-    let stand = signal(State::Standing, now);
-    let raw = [stand];
-    let swim = signal(State::SwimmingForward, now);
-    let mut f = frame(&raw);
-    f.swim_hold = Some((State::SwimmingForward, swim));
-    let mut runtime = Runtime::default();
-    let asset = step(&set, State::SwimmingForward, 0);
-    let (pose, commands) = runtime.update(Some(&set), f, now, |_| true, |_| 0);
-    assert_eq!(runtime.current, Some(State::SwimmingForward));
-    assert!(commands.contains(&(asset, true)));
-    assert!(pose.iter().any(|a| a.id == asset));
-    assert!(!pose.contains(&stand));
-    assert_eq!(raw, [stand]);
-    let mut f = frame(&raw);
-    f.swim_hold = Some((State::SwimmingForward, swim));
-    f.enabled = false;
-    let (pose, commands) = runtime.update(Some(&set), f, now + Duration::from_millis(100), |_| true, |_| 0);
-    assert!(commands.is_empty(), "the swimming owner survives ordinary AO disable");
-    assert!(pose.iter().any(|a| a.id == asset));
-    assert!(!pose.contains(&stand));
-}
-
-#[test]
-fn swimming_requires_all_eight_resolved_lists_in_the_selected_aurora_set() {
-    let (mut inv, set) = fixture();
-    let mut catalog = inventory::Catalog::default();
-    catalog.refresh(&mut inv);
-    assert!(catalog.swimming_ready(set.id));
-    for state in State::CORE_SWIMMING {
-        let mut incomplete = set.clone();
-        incomplete.states.remove(&state);
-        assert_eq!(incomplete.core_swimming_slots(), State::CORE_SWIMMING.len() - 1);
-        let mut broken = set.clone();
-        broken.states.get_mut(&state).expect("slot").steps[0].members[0].asset = Uuid::nil();
-        assert_eq!(broken.core_swimming_slots(), State::CORE_SWIMMING.len() - 1);
-    }
-    let empty = Set::new("No swimming".into());
-    let id = empty.id;
-    catalog.sets.push(empty);
-    assert!(!catalog.swimming_ready(id), "another complete set cannot unlock this selection");
-    catalog.loading = true;
-    assert!(!catalog.swimming_ready(set.id));
-    catalog.loading = false;
-    catalog.failed = true;
-    assert!(!catalog.swimming_ready(set.id));
-}
-
-#[test]
-fn adding_to_a_swimming_list_appends_without_replacing_links_or_originals() {
-    use crate::world::inventory::actions;
-    let (mut inv, set) = fixture();
-    let original = set.swimming_animation(State::SwimmingDown).expect("animation").original;
-    let old = set.states[&State::Floating].clone();
-    let before = format!("{:?}", inv.items[&original]);
-    let change = inventory::add(&inv, &set, State::Floating, original, None).expect("append");
-    assert!(inventory::editable(&inv, &change, &Default::default()));
-    actions::demo_mutate(&mut inv, Uuid::from_u128(1), change).expect("saved");
-    let mut catalog = inventory::Catalog::default();
-    catalog.refresh(&mut inv);
-    let after = catalog.selected(set.id).expect("set");
-    assert_eq!(after.states[&State::Floating].folder, old.folder);
-    assert_eq!(after.states[&State::Floating].steps.len(), old.steps.len() + 1);
-    assert_eq!(after.states[&State::Floating].steps[0], old.steps[0]);
-    assert_eq!(format!("{:?}", inv.items[&original]), before);
-    assert!(catalog.swimming_ready(set.id));
 }
 
 #[test]
@@ -1674,114 +1223,6 @@ fn adding_to_an_ordered_state_sends_only_the_link() {
     let rewritten = patches(&change.operations);
     assert_eq!(rewritten.len(), 2, "{rewritten:?}");
     assert!(rewritten.contains(&(group, "Together:OR1".into())));
-}
-
-#[test]
-fn every_swimming_context_broadcasts_its_selected_animation_and_hands_back_on_exit() {
-    let (_, mut set) = fixture();
-    for (index, state) in State::SWIMMING.into_iter().enumerate() {
-        set.states.get_mut(&state).expect("slot").steps[0].members[0].asset = Uuid::from_u128(0x123000 + index as u128);
-    }
-    let now = Instant::now();
-    let raw = [signal(State::Falling, now)];
-    let mut runtime = Runtime::default();
-    runtime.paused = true;
-    let mut previous = None;
-    for (index, state) in State::SWIMMING.into_iter().enumerate() {
-        let time = now + Duration::from_secs(index as u64);
-        let mut f = frame(&raw);
-        f.enabled = false;
-        f.swim_hold = Some((state, signal(state, time)));
-        let (pose, commands) = runtime.update(Some(&set), f, time, |_| true, |_| 0);
-        let asset = set.swimming_animation(state).expect("selected asset").asset;
-        assert!(commands.contains(&(asset, true)));
-        if let Some(previous) = previous {
-            assert!(commands.contains(&(previous, false)));
-        }
-        assert_eq!(pose.iter().map(|a| a.id).collect::<Vec<_>>(), vec![asset]);
-        previous = Some(asset);
-    }
-    let mut f = frame(&raw);
-    f.enabled = false;
-    let (pose, commands) = runtime.update(Some(&set), f, now + Duration::from_secs(10), |_| true, |_| 0);
-    assert!(commands.contains(&(previous.expect("last animation"), false)));
-    assert_eq!(pose, raw);
-}
-
-#[test]
-fn completed_water_transition_does_not_loop_with_regular_ao_off_and_replays_on_a_new_entry() {
-    let (_, set) = fixture();
-    let now = Instant::now();
-    let mut runtime = Runtime::default();
-    let asset = set.swimming_animation(State::WaterEntry).expect("entry animation").asset;
-    let mut f = frame(&[]);
-    f.enabled = false;
-    let start = signal(State::WaterEntry, now);
-    f.swim_hold = Some((State::WaterEntry, start));
-    assert!(runtime.update(Some(&set), f, now, |_| true, |_| 0).1.contains(&(asset, true)));
-    runtime.finished(asset);
-    let mut f = frame(&[]);
-    f.enabled = false;
-    f.swim_hold = Some((State::WaterEntry, start));
-    let (pose, commands) = runtime.update(Some(&set), f, now + Duration::from_millis(500), |_| true, |_| 0);
-    assert!(
-        commands.is_empty() && pose.is_empty(),
-        "a finished transition must not be replayed on the next frame"
-    );
-    let mut f = frame(&[]);
-    f.enabled = false;
-    runtime.update(Some(&set), f, now + Duration::from_secs(1), |_| true, |_| 0);
-    let mut f = frame(&[]);
-    f.enabled = false;
-    f.swim_hold = Some((State::WaterEntry, signal(State::WaterEntry, now + Duration::from_secs(2))));
-    assert!(
-        runtime
-            .update(Some(&set), f, now + Duration::from_secs(2), |_| true, |_| 0)
-            .1
-            .contains(&(asset, true))
-    );
-}
-
-#[test]
-fn optional_water_slots_preserve_old_sets_and_forward_fallbacks() {
-    let (_, mut set) = fixture();
-    for state in State::SWIMMING.into_iter().filter(|s| !State::CORE_SWIMMING.contains(s)) {
-        set.states.remove(&state);
-    }
-    assert!(set.swimming_ready());
-    assert_eq!(set.swimming_slots(), 8);
-    let now = Instant::now();
-    {
-        let state = State::UnderwaterSwimming;
-        let mut runtime = Runtime::default();
-        let mut f = frame(&[]);
-        f.enabled = false;
-        f.swim_hold = Some((state, signal(state, now)));
-        let (pose, commands) = runtime.update(Some(&set), f, now, |_| true, |_| 0);
-        let forward = step(&set, State::SwimmingForward, 0);
-        assert!(pose.iter().any(|a| a.id == forward));
-        assert!(commands.contains(&(forward, true)));
-    }
-    for state in State::SWIMMING.into_iter().chain(State::LEGACY_SWIMMING) {
-        assert_eq!(State::parse(state.name()), Some(state));
-    }
-}
-
-#[test]
-fn an_authored_water_recovery_stops_the_hold_without_starting_priority_six_swimming() {
-    let (_, set) = fixture();
-    let now = Instant::now();
-    let mut runtime = Runtime::default();
-    let mut f = frame(&[]);
-    f.swim_hold = Some((State::WaterDiveEntry, signal(State::WaterDiveEntry, now)));
-    runtime.update(Some(&set), f, now, |_| true, |_| 0);
-    let held = step(&set, State::WaterDiveEntry, 0);
-    let mut f = frame(&[]);
-    f.swim_outro = true;
-    f.swim_hold = Some((State::UnderwaterFloating, signal(State::UnderwaterFloating, now)));
-    let (_, commands) = runtime.update(Some(&set), f, now + Duration::from_millis(180), |_| true, |_| 0);
-    assert!(commands.contains(&(held, false)));
-    assert!(commands.iter().all(|(_, start)| !start));
 }
 
 /// Issue #2700: like the Legacy AO (LLVOAvatar::startMotion, then

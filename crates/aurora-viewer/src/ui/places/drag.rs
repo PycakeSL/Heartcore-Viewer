@@ -14,56 +14,15 @@
 //! This cargo keeps list reordering separate from inventory moves and gifts.
 
 use crate::{theme::Palette, ui::widgets};
-use glam::DVec3;
 use uuid::Uuid;
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Target {
-    Landmark(Uuid),
-    /// Snapshot the actual arrival, independent of history edits or landmarks.
-    History(DVec3),
-    /// Directory identity, retained while ParcelInfoReply supplies its arrival.
-    Parcel(Uuid),
-}
-
-impl Target {
-    pub(crate) fn item(self) -> Option<Uuid> {
-        match self {
-            Self::Landmark(item) => Some(item),
-            Self::History(_) | Self::Parcel(_) => None,
-        }
-    }
-}
 
 #[derive(Clone)]
 pub(crate) struct PlaceDrag {
-    pub target: Target,
+    /// The landmark's inventory item.
+    pub item: Uuid,
     pub favorite: Option<Uuid>,
     pub name: String,
     pub thumbnail: Option<egui::TextureId>,
-}
-
-pub(crate) struct LocationDrag {
-    pub target: Target,
-    pub position: egui::Pos2,
-    pub released: bool,
-}
-
-pub(crate) fn location_world_drag(ctx: &egui::Context) -> Option<LocationDrag> {
-    let target = egui::DragAndDrop::payload::<PlaceDrag>(ctx)?.target;
-    if matches!(target, Target::Landmark(_)) {
-        return None;
-    }
-    if !crate::ui::inventory::drag::over_world(ctx) {
-        return None;
-    }
-    ctx.input(|i| {
-        Some(LocationDrag {
-            target,
-            position: i.pointer.interact_pos()?,
-            released: i.pointer.button_released(egui::PointerButton::Primary),
-        })
-    })
 }
 
 pub(crate) fn source(response: &egui::Response, cargo: impl FnOnce() -> PlaceDrag) {

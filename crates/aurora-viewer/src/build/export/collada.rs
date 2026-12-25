@@ -282,7 +282,7 @@ mod tests {
     fn header() -> Header {
         Header {
             author: "Ann & Bob".into(),
-            tool: "Aurora Viewer 1.0".into(),
+            tool: "Heartcore Viewer 1.0".into(),
             date: "2026-11-14T10:00:00".into(),
         }
     }

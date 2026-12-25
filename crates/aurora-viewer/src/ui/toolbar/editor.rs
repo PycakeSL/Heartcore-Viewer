@@ -1003,7 +1003,7 @@ pub fn demo_settings(settings: &mut ToolbarSettings, layout: &Layout) {
         *settings = ToolbarSettings::default();
         settings.compose_top();
         settings.compose_chat(layout);
-        let button = crate::ui::bars::top::button("aurora_menu", "wolf");
+        let button = crate::ui::bars::top::button("aurora_menu", "heartcore");
         let mut transaction = ToolbarUi {
             pending: Some(Edit::Insert(proximity_bar(mode), button, usize::MAX)),
             ..Default::default()
@@ -1019,7 +1019,6 @@ pub fn demo_settings(settings: &mut ToolbarSettings, layout: &Layout) {
         || mode.starts_with("proximity-")
         || mode.starts_with("edge-groups-")
         || mode.starts_with("blocks-")
-        || mode.starts_with("slurl-")
     {
         let button = |id: &str| {
             let command = catalogue::find(id).expect("internal toolbar demo command");
@@ -1029,7 +1028,7 @@ pub fn demo_settings(settings: &mut ToolbarSettings, layout: &Layout) {
                 tooltip: String::new(),
             }
         };
-        settings.top = super::structure::top_buttons(&[button("location_bar"), button("snapshot")]);
+        settings.top = super::structure::top_buttons(&[button("teleport_history"), button("snapshot")]);
         settings.buttons = Some(vec![
             button("inventory"),
             super::structure::separator("demo-bottom"),
@@ -1097,12 +1096,12 @@ pub fn demo_settings(settings: &mut ToolbarSettings, layout: &Layout) {
             }
             return;
         }
-        if mode.starts_with("blocks-") || mode.starts_with("slurl-") {
+        if mode.starts_with("blocks-") {
             settings.top = vec![
                 button("aurora_menu"),
                 button("bar_navigation"),
                 super::structure::separator("demo-top"),
-                button("location_bar"),
+                button("teleport_history"),
                 button("snapshot"),
                 super::structure::divider("demo-top"),
                 button("preferences"),
@@ -1185,18 +1184,6 @@ pub fn demo_settings(settings: &mut ToolbarSettings, layout: &Layout) {
                         }
                     }
                 }
-            }
-            if mode.starts_with("slurl-") {
-                let bar = match mode {
-                    "slurl-bottom" => Bar::Bottom,
-                    "slurl-left" => Bar::Left,
-                    "slurl-right" => Bar::Right,
-                    _ => Bar::Top,
-                };
-                settings.top.retain(|button| button.command != "location_bar");
-                let mut list = settings.bar(bar, layout).to_vec();
-                list.push(button("location_bar"));
-                settings.set_bar(bar, list);
             }
         }
         if mode.starts_with("edge-groups-") {
@@ -1484,7 +1471,7 @@ pub fn demo_settings(settings: &mut ToolbarSettings, layout: &Layout) {
             })
         };
         settings.top = [
-            "location_bar",
+            "teleport_history",
             "menu:common-build/import-menu",
             "menu:common-world/common-environment",
         ]
@@ -1503,9 +1490,10 @@ pub fn demo_settings(settings: &mut ToolbarSettings, layout: &Layout) {
             .filter_map(button)
             .collect();
         settings.menu_layout.clear();
-        settings
-            .menu_layout
-            .insert(String::new(), vec!["menu:common-build/import-menu".into(), "location_bar".into()]);
+        settings.menu_layout.insert(
+            String::new(),
+            vec!["menu:common-build/import-menu".into(), "teleport_history".into()],
+        );
         settings.appearance.insert(
             "menu:common-build/import-menu".into(),
             super::appearance::Appearance {
@@ -1665,7 +1653,7 @@ pub fn demo_events(ctx: &egui::Context, frame: u64, state: &mut ToolbarUi) -> Ve
             state.open = editing;
         }
         let command = match target.trim_start_matches("edit-") {
-            "bug" => "report_bug",
+            "rlva" => "rlva",
             "menu" => "aurora_menu",
             "microphone" => "speak",
             "navigation" => "bar_navigation",
@@ -1767,7 +1755,7 @@ pub fn demo_events(ctx: &egui::Context, frame: u64, state: &mut ToolbarUi) -> Ve
         };
         if mode.starts_with("slurl-")
             && matches!(frame, 400 | 401)
-            && let Some(source) = ctx.read_response(crate::ui::bars::tool_button_id("location_bar"))
+            && let Some(source) = ctx.read_response(crate::ui::bars::tool_button_id("teleport_history"))
         {
             return pointer(source.rect.center(), Some(frame == 400));
         }
@@ -1780,7 +1768,7 @@ pub fn demo_events(ctx: &egui::Context, frame: u64, state: &mut ToolbarUi) -> Ve
                 "blocks-settings-bottom" => "inventory",
                 "blocks-settings-left" => "worldmap",
                 "blocks-settings-right" => "radar",
-                _ => "location_bar",
+                _ => "teleport_history",
             };
             if let Some(response) = ctx.read_response(crate::ui::bars::tool_button_id(command)) {
                 let pos = response.rect.center();
@@ -2191,7 +2179,7 @@ pub fn demo_events(ctx: &egui::Context, frame: u64, state: &mut ToolbarUi) -> Ve
         }
         if mode == "address"
             && matches!(frame, 300 | 301 | 500 | 501)
-            && let Some(response) = ctx.read_response(crate::ui::bars::tool_button_id("location_bar"))
+            && let Some(response) = ctx.read_response(crate::ui::bars::tool_button_id("teleport_history"))
         {
             let pos = response.rect.center();
             return vec![

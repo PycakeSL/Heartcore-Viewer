@@ -195,18 +195,7 @@ pub(crate) fn sky_rows(s: &SkyParams, shadow_lift: f32) -> SkyRows {
         air.extend(s.hdr_scale).to_array(),
         sun.extend(s.glow.x).to_array(),
         s.light_norm.extend(s.glow.z).to_array(),
-        // (a studio sky, common.wgsl `studio_sky_color`, is not the dome's:
-        // no dome, and the shader keeps to the hemisphere)
-        [
-            s.sun_moon_glow_factor,
-            shadow_lift,
-            s.dome_offset,
-            if s.studio_aurora[0][3] > 0.0 {
-                0.0
-            } else {
-                s.dome_radius.max(100.0)
-            },
-        ],
+        [s.sun_moon_glow_factor, shadow_lift, s.dome_offset, s.dome_radius.max(100.0)],
         s.sunlight.extend(s.cloud_shadow).to_array(),
         s.ambient.extend(s.density_multiplier).to_array(),
         s.blue_horizon.extend(s.haze_horizon).to_array(),
@@ -371,7 +360,7 @@ mod tests {
     }
 
     #[test]
-    fn the_rows_end_with_the_sky_of_the_dome_and_a_studio_sky_has_none() {
+    fn the_rows_end_with_the_sky_of_the_dome() {
         let mut s = sky();
         s.sunlight = Vec3::new(1.2, 1.1, 0.9);
         let rows = sky_rows(&s, 0.0);
@@ -380,7 +369,5 @@ mod tests {
         assert_eq!(rows[8], [0.25, 0.25, 0.25, s.density_multiplier]);
         assert_eq!(rows[9], [0.5, 0.6, 0.7, s.haze_horizon]);
         assert_eq!(rows[10], [0.24, 0.45, 0.76, s.haze_density]);
-        s.studio_aurora[0][3] = 1.0;
-        assert_eq!(sky_rows(&s, 0.0)[6][3], 0.0);
     }
 }

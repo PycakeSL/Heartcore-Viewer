@@ -575,7 +575,7 @@ impl App {
                     unique(self.settings.snapshot.folder().join(name))
                 });
                 let meta = Meta {
-                    software: format!("Aurora Viewer {}", aurora_version::version()),
+                    software: format!("Heartcore Viewer {}", aurora_version::version()),
                     width,
                     height,
                     heading: plan.heading,

@@ -740,12 +740,12 @@ mod tests {
             &TextureFiles::default(),
             &HashMap::new(),
             &Settings::default(),
-            "Aurora Viewer",
+            "Heartcore Viewer",
         )
         .expect("glb");
         let (doc, bin) = read(&glb);
         assert_eq!(doc["asset"]["version"], "2.0");
-        assert_eq!(doc["asset"]["generator"], "Aurora Viewer");
+        assert_eq!(doc["asset"]["generator"], "Heartcore Viewer");
         assert_eq!(doc["buffers"][0]["byteLength"].as_u64(), Some(bin.len() as u64));
         let root = &doc["nodes"][0];
         assert_eq!(root["children"], json!([1, 2]));

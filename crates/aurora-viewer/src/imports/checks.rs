@@ -378,9 +378,6 @@ pub fn chips(entry: &Entry) -> Vec<String> {
     let mut chips = Vec::new();
     match &entry.source {
         Some(Source::Mesh(draft)) => {
-            if entry.from_live {
-                chips.push(aurora_i18n::tr!("import-set-from-blender").to_owned());
-            }
             if draft.inspector.avatar.valid() && draft.options.skin {
                 chips.push(aurora_i18n::tr!("import-set-rigged").to_owned());
             }
@@ -388,8 +385,7 @@ pub fn chips(entry: &Entry) -> Vec<String> {
                 .iter()
                 .filter(|lod| lod.source == mesh::LodSource::File && lod.file.is_some())
                 .count();
-            // a LiveMesh row's levels come from Blender: "From Blender" says it
-            if files > 0 && !entry.from_live {
+            if files > 0 {
                 chips.push(aurora_i18n::tr!("import-set-level-files", count = files));
             }
         }

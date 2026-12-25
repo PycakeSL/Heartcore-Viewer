@@ -42,16 +42,8 @@ pub struct Frame<'a> {
     /// Our avatar still moves over the ground, on the simulator or on this
     /// screen (`World::own_motion_moving`).
     pub moving: bool,
-    /// Movement enhancer's bounded ground-contact grace; never changes raw signals.
-    pub run_hold: Option<PlayingAnimation>,
-    pub swim_hold: Option<(State, PlayingAnimation)>,
-    pub water_walk_hold: Option<(State, PlayingAnimation)>,
     /// Our native Movelock owns a real ground sit, with a verified standing AO.
     pub anchor_hold: Option<PlayingAnimation>,
-    /// An authored post-loop water recovery owns the pose until its tail ends.
-    pub swim_outro: bool,
-    /// Hands a stock run back to ordinary running without a stop/start flicker.
-    pub native_running: bool,
     pub enabled: bool,
     pub mouselook: bool,
     pub on_object: bool,
@@ -110,8 +102,6 @@ pub struct Runtime {
     selection: Vec<Uuid>,
     owned: HashMap<Uuid, Instant>,
     completed: HashSet<Uuid>,
-    run_transition: Option<Instant>,
-    run_asserted: Option<Instant>,
     assertions: HashMap<Uuid, Instant>,
     preload_key: Option<(Uuid, u64)>,
     preload: VecDeque<Uuid>,
@@ -135,12 +125,8 @@ pub struct Runtime {
 /// moved. A turn that ends without STAND goes back to the stand the AO
 /// stopped (see `update`). Its own choices on top: a replaced stand is
 /// stopped (the stock sit is not, see `steady` in `update`), and so is the
-/// movement a special hold owns:
-/// - swimming, water walking, a water recovery and the anchored ground sit
-///   own the whole pose, so their stock flight / walk is stopped;
-/// - the run hold bridges a brief loss of ground contact: only the stock fall
-///   it hides is stopped, its own run stays on the region;
-/// - the native running hand-off owns no stop at all.
+/// movement under the anchored ground sit of Movelock, which owns the whole
+/// pose.
 pub(super) fn stop_region_signal(state: State, frame: &Frame<'_>) -> bool {
     let movement = matches!(
         state,
@@ -157,18 +143,13 @@ pub(super) fn stop_region_signal(state: State, frame: &Frame<'_>) -> bool {
             | State::TurningLeft
             | State::TurningRight
     );
-    !movement
-        || frame.swim_hold.is_some()
-        || frame.water_walk_hold.is_some()
-        || frame.swim_outro
-        || frame.anchor_hold.is_some()
-        || (frame.run_hold.is_some() && state == State::Falling)
+    !movement || frame.anchor_hold.is_some()
 }
 
 /// Whether the set has an animation for a state. The catalogue keeps empty
 /// groups, and a nil asset never plays (`Runtime::state_assets`).
 fn replaces(set: Option<&Set>, state: State) -> bool {
-    set.and_then(|s| s.animation_config(state)).is_some_and(|c| {
+    set.and_then(|s| s.states.get(&state)).is_some_and(|c| {
         let steps = c.steps.iter().flat_map(|s| &s.members);
         let tracks = c.tracks.iter().flat_map(|t| &t.members);
         steps.chain(tracks).any(|a| !a.asset.is_nil())
@@ -190,8 +171,6 @@ impl Default for Runtime {
             selection: Vec::new(),
             owned: HashMap::new(),
             completed: HashSet::new(),
-            run_transition: None,
-            run_asserted: None,
             assertions: HashMap::new(),
             preload_key: None,
             preload: VecDeque::new(),
@@ -238,7 +217,7 @@ impl Runtime {
             if !cursor.choice_changed {
                 continue;
             }
-            let Some(config) = set.animation_config(*state) else { continue };
+            let Some(config) = set.states.get(state) else { continue };
             let id = if *slot == config.folder {
                 config.steps.get(cursor.index).map(|s| s.id)
             } else {
@@ -261,7 +240,7 @@ impl Runtime {
 
     fn restore_choices(&mut self, set: &Set) {
         for state in State::ALL {
-            let Some(config) = set.animation_config(state) else { continue };
+            let Some(config) = set.states.get(&state) else { continue };
             self.restore_slot(state, config.folder, config.steps.iter().map(|s| s.id));
             for track in &config.tracks {
                 self.restore_slot(state, track.id, track.members.iter().map(|a| a.link));
@@ -309,7 +288,7 @@ impl Runtime {
             let mut seen = HashSet::new();
             if let Some(set) = set {
                 for state in State::ALL {
-                    if let Some(config) = set.animation_config(state) {
+                    if let Some(config) = set.states.get(&state) {
                         self.preload.extend(
                             config
                                 .steps
@@ -327,19 +306,6 @@ impl Runtime {
             let Some(id) = self.preload.pop_front() else { break };
             load(&id);
         }
-    }
-
-    pub fn selected_animations<'a>(&'a self, set: &'a Set, state: State) -> impl Iterator<Item = &'a Animation> {
-        let config = set.animation_config(state);
-        let main = config
-            .and_then(|c| c.steps.get(self.index(state, c.folder)))
-            .into_iter()
-            .flat_map(|s| &s.members);
-        let tracks = config
-            .into_iter()
-            .flat_map(|c| &c.tracks)
-            .filter_map(move |t| t.members.get(self.index(state, t.id)));
-        main.chain(tracks).filter(|a| !a.asset.is_nil())
     }
 
     /// Repair a missing simulator echo only for an active looping clip. A
@@ -383,7 +349,7 @@ impl Runtime {
     /// `state` by hand, wrapping at both ends. Like its resetTimer, the
     /// state's automatic cycle restarts from the chosen animation.
     pub fn step(&mut self, set: &Set, state: State, forward: bool) -> bool {
-        let Some(config) = set.animation_config(state) else { return false };
+        let Some(config) = set.states.get(&state) else { return false };
         let len = config.steps.len();
         if len < 2 {
             return false;
@@ -448,7 +414,7 @@ impl Runtime {
     /// It only looks: the cursors move when the state starts (`pick`). What a
     /// random cycle will draw is not known, so there every entry must play.
     fn will_play(&self, set: Option<&Set>, state: State) -> bool {
-        let Some(config) = set.and_then(|s| s.animation_config(state)) else {
+        let Some(config) = set.and_then(|s| s.states.get(&state)) else {
             return false;
         };
         let entry_plays = |slot, cycle: &Cycle, len: usize, plays: &dyn Fn(usize) -> bool| {
@@ -522,7 +488,7 @@ impl Runtime {
         roll: &mut impl FnMut(usize) -> usize,
         desired: &mut Vec<Uuid>,
     ) {
-        let Some(config) = set.animation_config(state) else {
+        let Some(config) = set.states.get(&state) else {
             return;
         };
         if let Some((index, changed)) = self.pick(state, config.folder, config.steps.len(), &config.cycle, signal, now, roll) {
@@ -661,22 +627,12 @@ impl Runtime {
             .zip(primary)
             .map(|((turn, _), (walk, _))| (turn, walk))
             .filter(|(turn, walk)| turn != walk);
-        if let Some(signal) = frame.run_hold {
-            primary = Some((State::Running, signal));
-        }
-        if let Some((state, signal)) = frame.swim_hold {
-            // Swim states share stock UUIDs with flight; keep the explicit state.
-            primary = Some((state, signal));
-        }
-        if let Some(hold) = frame.water_walk_hold {
-            primary = Some(hold);
-        }
         if let Some(signal) = frame.anchor_hold {
             let signal = *self.anchor_signal.get_or_insert_with(|| {
                 // Keep an existing stand's cycle/phase when the anchor takes
                 // over. A new clock here used to cycle it at each sit echo.
                 let start = set
-                    .and_then(|s| s.animation_config(State::Standing))
+                    .and_then(|s| s.states.get(&State::Standing))
                     .and_then(|c| self.cursors.get(&(State::Standing, c.folder)))
                     .and_then(|c| c.signal)
                     .filter(|_| previous_state == Some(State::Standing))
@@ -691,22 +647,20 @@ impl Runtime {
         let mut desired = Vec::new();
         let mut remap = Vec::new();
         let mut states = HashSet::new();
-        let running = (frame.anchor_hold.is_some() || (frame.enabled && !self.paused)) && !frame.swim_outro;
+        let running = frame.anchor_hold.is_some() || (frame.enabled && !self.paused);
         if let Some(set) = set.filter(|_| running) {
             if let Some((base, a)) = primary {
                 let state = if frame.underwater {
+                    // AOEngine::mapSwimming (indra/newview/aoengine.cpp)
                     let swim = match base {
-                        State::Hovering => Some(State::UnderwaterFloating),
-                        State::Flying | State::FlyingSlow => Some(State::UnderwaterSwimming),
+                        State::Hovering => Some(State::Floating),
+                        State::Flying | State::FlyingSlow => Some(State::SwimmingForward),
                         State::FlyingUp => Some(State::SwimmingUp),
                         State::FlyingDown => Some(State::SwimmingDown),
                         _ => None,
                     };
-                    swim.filter(|s| {
-                        set.animation_config(*s)
-                            .is_some_and(|c| !c.steps.is_empty() || !c.tracks.is_empty())
-                    })
-                    .unwrap_or(base)
+                    swim.filter(|s| set.states.get(s).is_some_and(|c| !c.steps.is_empty() || !c.tracks.is_empty()))
+                        .unwrap_or(base)
                 } else {
                     base
                 };
@@ -748,63 +702,12 @@ impl Runtime {
             self.state_assets(set, State::Always, signal, now, &mut roll, &mut desired);
             states.insert(State::Always);
         }
-        if !running
-            && !frame.swim_outro
-            && let Some(set) = set
-            && let Some((state, signal)) = frame.swim_hold.filter(|(state, _)| state.swimming())
-        {
-            // Active swimming owns its slots even when the regular AO
-            // is off/paused. Broadcast through the same AgentAnimation owner.
-            self.state_assets(set, state, signal.continuous_start, now, &mut roll, &mut desired);
-            states.insert(state);
-            remap.push((state, desired.clone()));
-        }
-        let run_assets = remap
-            .iter()
-            .find(|(state, _)| *state == State::Running)
-            .map(|(_, assets)| assets.as_slice())
-            .unwrap_or_default();
-        if let Some((state, _)) = frame.water_walk_hold {
-            let replacement = remap.iter().find(|(base, _)| *base == state);
-            if !replacement.is_some_and(|(_, assets)| assets.iter().any(&mut ready)) {
-                desired.push(state.motion());
-            }
-        }
-        let handoff = frame.native_running && self.active.iter().any(|a| a.id == State::Running.motion());
-        let fallback_run = (frame.run_hold.is_some() || handoff) && !run_assets.iter().any(&mut ready);
-        if fallback_run {
-            // This belongs to the enhancer even when Aurora AO is disabled.
-            // AgentAnimation makes the standard run visible to other viewers.
-            desired.push(State::Running.motion());
-        }
-        let fall = frame
-            .raw
-            .iter()
-            .filter(|a| a.id == State::Falling.motion())
-            .map(|a| a.continuous_start)
-            .max();
-        let run_reassert = frame.run_hold.is_some()
-            && ((fall.is_some() && fall != self.run_transition)
-                || self
-                    .run_asserted
-                    .is_some_and(|last| now.saturating_duration_since(last) >= Duration::from_millis(500)));
-        self.run_transition = frame.run_hold.and(fall);
-        if frame.run_hold.is_none() {
-            self.run_asserted = None;
-        }
         let mut seen = HashSet::new();
         desired.retain(|id| seen.insert(*id) && !self.completed.contains(id));
         let water_loop = |state| {
             matches!(
                 state,
-                Some(
-                    State::Floating
-                        | State::SwimmingForward
-                        | State::UnderwaterSwimming
-                        | State::UnderwaterFloating
-                        | State::SwimmingUp
-                        | State::SwimmingDown
-                )
+                Some(State::Floating | State::SwimmingForward | State::SwimmingUp | State::SwimmingDown)
             )
         };
         let holding = same_set
@@ -834,7 +737,7 @@ impl Runtime {
             self.selection = state.flat_map(|(_, assets)| assets).copied().collect();
         }
         let manual_seat = frame.on_object || (frame.anchor_hold.is_none() && frame.raw.iter().any(|a| a.id == State::GroundSit.motion()));
-        let protect = frame.anchor_hold.is_some() || (running && !manual_seat && frame.swim_hold.is_none());
+        let protect = frame.anchor_hold.is_some() || (running && !manual_seat);
         if protect {
             let candidate = remap.first().map(|(_, ids)| ids.as_slice()).unwrap_or_default();
             let phase = if frame.anchor_hold.is_some() {
@@ -862,14 +765,9 @@ impl Runtime {
         let previous = std::mem::take(&mut self.active);
         for id in desired {
             let old = previous.iter().find(|a| a.id == id);
-            let is_run = frame.run_hold.is_some() && (run_assets.contains(&id) || (fallback_run && id == State::Running.motion()));
-            let missing_run = is_run && !frame.raw.iter().any(|a| a.id == id);
-            if old.is_none() || reassert || (is_run && run_reassert && (fall.is_some() || missing_run)) {
+            if old.is_none() || reassert {
                 commands.push((id, true));
                 self.assertions.insert(id, now);
-                if is_run {
-                    self.run_asserted = Some(now);
-                }
             }
             self.active.push(PlayingAnimation::from_signal(id, 0, now, old));
             self.owned.insert(id, now);
@@ -899,19 +797,6 @@ impl Runtime {
             }
         }
         let loaded: Vec<_> = self.active.iter().copied().filter(|a| ready(&a.id)).collect();
-        let held_pose = frame.run_hold.is_some() && loaded.iter().any(|a| run_assets.contains(&a.id) || a.id == State::Running.motion());
-        let walking_pose = frame.water_walk_hold.is_some_and(|(state, _)| {
-            loaded.iter().any(|a| a.id == state.motion())
-                || remap
-                    .iter()
-                    .any(|(base, ids)| *base == state && loaded.iter().any(|a| ids.contains(&a.id)))
-        });
-        let swimming_pose = (frame.swim_hold.is_some()
-            && ((holding && water_loop(self.current))
-                || remap
-                    .iter()
-                    .any(|(state, assets)| state.swimming() && loaded.iter().any(|a| assets.contains(&a.id)))))
-            || walking_pose;
         let mut pose: Vec<_> = frame
             .raw
             .iter()
@@ -931,24 +816,6 @@ impl Runtime {
                     return false;
                 }
                 let state = State::from_motion(a.id);
-                if held_pose
-                    && matches!(
-                        state,
-                        Some(State::Standing | State::Walking | State::Running | State::Falling | State::TurningLeft | State::TurningRight)
-                    )
-                {
-                    return false;
-                }
-                if swimming_pose
-                    && state.is_some_and(|state| {
-                        !matches!(
-                            state,
-                            State::Typing | State::Always | State::Sitting | State::GroundSit | State::Jumping
-                        ) && !state.transient()
-                    })
-                {
-                    return false;
-                }
                 // Preserve LL transition motions and their finish control flags.
                 // Retain the stock pose while the replacement is downloading.
                 // A replaced jump hides too: LLVOAvatar::startMotion never
@@ -999,13 +866,7 @@ impl Runtime {
         let overrides = |state| {
             let state = replaced.filter(|(turn, _)| *turn == state).map_or(state, |(_, walk)| walk);
             steady(state)
-                && (swimming_pose
-                    || (held_pose
-                        && matches!(
-                            state,
-                            State::Standing | State::Walking | State::Running | State::Falling | State::TurningLeft | State::TurningRight
-                        ))
-                    || (holding && previous_state == Some(state))
+                && ((holding && previous_state == Some(state))
                     || remap
                         .iter()
                         .any(|(base, assets)| *base == state && pose.iter().any(|a| assets.contains(&a.id))))
@@ -1070,9 +931,7 @@ impl Runtime {
         commands.sort_by_key(|(_, start)| *start);
         let mut unique_changes = HashSet::new();
         commands.retain(|change| unique_changes.insert(*change));
-        // Re-entering after an observed stop restarts its cycle. An active
-        // swim context must keep its cursor with the ordinary AO off too, so
-        // a finished non-looping entry/exit clip cannot restart every frame.
+        // Re-entering after an observed stop restarts its cycle.
         for ((state, _), cursor) in &mut self.cursors {
             if !states.contains(state) {
                 cursor.signal = None;

@@ -982,7 +982,7 @@ mod hud_tests {
         assert!(BuildTool::unit_of(&world, other, false).is_none());
         let s = BuildSettings::default();
         let mut tool = BuildTool::default();
-        assert!(tool.select_for_menu(&mut world, &s, child));
+        assert!(tool.select_for_menu_near(&mut world, &s, child, false, false));
         tool.open_build(Tool::Edit);
         world.agent.position = Vec3::splat(1000.0);
         tool.prune(
@@ -1697,10 +1697,7 @@ fn selectable_kind(world: &World, idx: usize) -> bool {
         let Some(o) = world.objects.get(i) else {
             return false;
         };
-        if (o.is_client_preview() && !o.is_editable_preview())
-            || o.is_avatar()
-            || o.pcode != aurora_prim::params::LL_PCODE_VOLUME && !o.is_tree()
-        {
+        if o.is_client_preview() || o.is_avatar() || o.pcode != aurora_prim::params::LL_PCODE_VOLUME && !o.is_tree() {
             return false;
         }
         if o.parent_id == 0 {
@@ -1913,28 +1910,6 @@ impl BuildTool {
         }
     }
 
-    /// Give object handles precedence over overlapping local pose handles.
-    /// Floaters still own their input; this only arbitrates the world overlays.
-    pub fn manipulator_at(&self, world: &World, settings: &BuildSettings, cursor: (f32, f32), mods: Mods) -> bool {
-        let mode = self.effective_mode(mods);
-        if !self.open
-            || self.tool != Tool::Edit
-            || !mode.is_manip()
-            || !manip::can_transform_selection(world, &self.selection, self.selection_linked, mode)
-        {
-            return false;
-        }
-        manip::frame(
-            world,
-            settings,
-            &self.selection,
-            self.selection_linked,
-            Instant::now(),
-            self.manip.grid_ref.as_ref(),
-        )
-        .is_some_and(|frame| self.manip.pick(&self.cam, &frame, mode, cursor).is_some())
-    }
-
     /// Opens the build tools on `tool`, which becomes the one in use: in
     /// the Aurora style the main window for Edit, the tool's own window
     /// for the others (tool_windows.rs); the Legacy style's single window.
@@ -2139,27 +2114,12 @@ impl BuildTool {
         self.selection = units;
     }
 
-    /// Right click on an object: select it like a click while the menu is
-    /// open (LLToolPie::handleRightClickPick -> LLToolSelect::handleObjectSelection
-    /// with temp_select). Returns whether something got selected.
-    pub fn select_for_menu(&mut self, world: &mut World, s: &BuildSettings, idx: usize) -> bool {
-        self.select_for_menu_with(world, s, idx, false)
-    }
-
     /// Whether a right click extends the selection: Shift alone or Ctrl
     /// alone, nothing else held (`pick.mKeyMask == MASK_SHIFT ||
     /// pick.mKeyMask == MASK_CONTROL` in
     /// LLToolSelect::handleObjectSelection).
     pub fn menu_extends(shift: bool, ctrl: bool, alt: bool) -> bool {
         shift != ctrl && !alt
-    }
-
-    /// As [`Self::select_for_menu`], with the click's modifiers: Shift or
-    /// Ctrl alone adds the object to the selection or takes it out
-    /// (`extend_select` in LLToolSelect::handleObjectSelection, which
-    /// LLToolPie::handleRightClickPick calls with the click's mask).
-    pub fn select_for_menu_with(&mut self, world: &mut World, s: &BuildSettings, idx: usize, extend: bool) -> bool {
-        self.select_for_menu_near(world, s, idx, extend, false)
     }
 
     /// Whether the right click's selection of `idx` can only be temporary:
@@ -2170,7 +2130,11 @@ impl BuildTool {
         !world.rlva_can_edit(idx) || !world.rlva_within_fartouch(idx)
     }
 
-    /// As [`Self::select_for_menu_with`], with `near`: the surface clicked
+    /// Right click on an object: select it like a click while the menu is
+    /// open (LLToolPie::handleRightClickPick -> LLToolSelect::handleObjectSelection
+    /// with temp_select). Returns whether something got selected. `extend`
+    /// (Shift or Ctrl alone, [`Self::menu_extends`]) adds the object to the
+    /// selection or takes it out. `near`: the surface clicked
     /// is within 1.5 m. The selection is temporary, so it takes what RLVa
     /// keeps from edits and, with `near`, what @fartouch finds too far
     /// (`menu_selectable`), once the build tools are closed (`menu_only`).

@@ -33,20 +33,7 @@ impl Category {
             State::Standing | State::Sitting | State::GroundSit | State::StandingUp | State::Typing | State::Always => Self::General,
             State::Landing | State::SoftLanding | State::Falling | State::Jumping | State::PreJumping => Self::Jumping,
             State::FlyingDown | State::FlyingUp | State::Flying | State::FlyingSlow | State::Hovering => Self::Flight,
-            State::Floating
-            | State::SwimmingForward
-            | State::UnderwaterSwimming
-            | State::SwimmingUp
-            | State::SwimmingDown
-            | State::UnderwaterFloating
-            | State::WaterFlightExit
-            | State::WaterEntry
-            | State::WaterShoreExit
-            | State::WaterDiveJump
-            | State::WaterDiveEntry
-            | State::WaterCannonball
-            | State::LegacySwimmingCrawl
-            | State::LegacySwimmingBackward => Self::Water,
+            State::Floating | State::SwimmingForward | State::SwimmingUp | State::SwimmingDown => Self::Water,
             State::Walking | State::Running | State::Crouching | State::CrouchWalk | State::TurningRight | State::TurningLeft => {
                 Self::Ground
             }
@@ -97,20 +84,7 @@ impl Category {
             State::FlyingDown,
             State::FlyingUp,
         ];
-        const WATER_STATES: &[State] = &[
-            State::Floating,
-            State::SwimmingForward,
-            State::UnderwaterFloating,
-            State::UnderwaterSwimming,
-            State::SwimmingUp,
-            State::SwimmingDown,
-            State::WaterFlightExit,
-            State::WaterShoreExit,
-            State::WaterDiveJump,
-            State::WaterDiveEntry,
-            State::WaterCannonball,
-            State::WaterEntry,
-        ];
+        const WATER_STATES: &[State] = &[State::Floating, State::SwimmingForward, State::SwimmingUp, State::SwimmingDown];
         let states = match self {
             Self::Ground => GROUND_STATES,
             Self::Jumping => JUMP_STATES,

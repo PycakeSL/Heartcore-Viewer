@@ -108,7 +108,7 @@ fn cannonball(scenario: &str) -> Option<aurora_assets::Animation> {
         .skip(1)
         .map(str::trim)
         .find(|s| *s == "cannonball" || s.starts_with("cannonball="))?;
-    let mut clip = aurora_assets::parse_animation(include_bytes!("../assets/animations/swimming/cannonball.anim")).ok()?;
+    let mut clip = aurora_assets::parse_animation(include_bytes!("../assets/animations/samples/cannonball.anim")).ok()?;
     clip.looping = true;
     clip.ends_after = None;
     clip.loop_in = 0.0;

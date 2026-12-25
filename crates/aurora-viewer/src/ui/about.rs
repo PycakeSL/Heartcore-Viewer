@@ -124,22 +124,11 @@ pub struct AboutUi {
     pub scroll_to_end: bool,
 }
 
-/// The release page of this version, for a published version only (a
-/// build between two tags has none).
-pub fn release_notes(version: &str) -> Option<String> {
-    let published = !version.is_empty() && !version.contains('+') && version != "0.0.0";
-    published.then(|| format!("{}/releases/tag/v{version}", crate::links::GITHUB))
-}
-
-/// The text "Copy" gives: the version, its release page, then
-/// a block per card, a line per value (LLFloaterAbout::getInfo's order,
+/// The text "Copy" gives: the version, then a block per card, a line per value (LLFloaterAbout::getInfo's order,
 /// its English labels).
 pub fn copy_text(sections: &[Section]) -> String {
     let version = aurora_version::version();
-    let mut out = format!("Aurora Viewer {version}\n");
-    if let Some(url) = release_notes(version) {
-        out.push_str(&format!("Release notes: {url}\n"));
-    }
+    let mut out = format!("Heartcore Viewer {version}\n");
     for section in sections {
         out.push('\n');
         for row in &section.rows {
@@ -279,7 +268,7 @@ fn hero(ui: &mut egui::Ui, p: &Palette, logo: Option<&egui::TextureHandle>) {
         }
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
-            ui.label(sheet::semibold(ui, "Aurora Viewer", 22.0, p.ink));
+            ui.label(sheet::semibold(ui, "Heartcore Viewer", 22.0, p.ink));
             ui.label(RichText::new(crate::ui::login::client_tagline()).size(12.0).color(p.violet_pale));
             ui.add(
                 egui::Label::new(
@@ -299,11 +288,13 @@ fn hero(ui: &mut egui::Ui, p: &Palette, logo: Option<&egui::TextureHandle>) {
             ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
-                if let Some(url) = release_notes(aurora_version::version()) {
-                    link(ui, p, "file-text-filled", aurora_i18n::tr!("about-release-notes"), &url);
-                }
-                link(ui, p, "brand-github-filled", "GitHub", crate::links::GITHUB);
-                link(ui, p, "world-filled", aurora_i18n::tr!("ui-login-website"), crate::links::WEBSITE);
+                link(
+                    ui,
+                    p,
+                    "brand-github-filled",
+                    aurora_i18n::tr!("about-based-on"),
+                    crate::links::AURORA,
+                );
             });
         });
     });
@@ -385,8 +376,8 @@ fn licences(ui: &mut egui::Ui, p: &Palette, to_end: bool) {
                     ui,
                     p,
                     "brand-github-filled",
-                    aurora_i18n::tr!("about-source-code"),
-                    crate::links::GITHUB,
+                    aurora_i18n::tr!("about-based-on"),
+                    crate::links::AURORA,
                 );
             });
             c.add_space(8.0);
@@ -545,16 +536,6 @@ mod tests {
     }
 
     #[test]
-    fn release_notes_only_for_a_published_version() {
-        assert_eq!(
-            release_notes("0.7.0").as_deref(),
-            Some("https://github.com/Aurora-Viewer/Aurora-Viewer/releases/tag/v0.7.0")
-        );
-        assert_eq!(release_notes("0.7.0+3.gabcdef123"), None);
-        assert_eq!(release_notes("0.0.0"), None);
-    }
-
-    #[test]
     fn the_copy_is_in_english_a_block_per_card() {
         let sections = vec![
             Section {
@@ -570,7 +551,7 @@ mod tests {
         ];
         let text = copy_text(&sections);
         let blocks: Vec<&str> = text.split("\n\n").collect();
-        assert!(blocks[0].starts_with(&format!("Aurora Viewer {}", aurora_version::version())));
+        assert!(blocks[0].starts_with(&format!("Heartcore Viewer {}", aurora_version::version())));
         assert_eq!(
             blocks[1],
             format!(

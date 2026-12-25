@@ -32,7 +32,6 @@ mod pages;
 /// The rows of the Phototools window, borrowed from the pages.
 mod phototools;
 /// Aurora's own marked in its gradient, outside Preferences too.
-pub(crate) use pages::aurora::{aurora_color, aurora_word};
 pub use phototools::{PhotoLayer, PhotoState, Section as PhotoSection};
 mod saved_graphics;
 mod scale;
@@ -105,7 +104,6 @@ pub enum Page {
     #[default]
     Graphics,
     Camera,
-    Vr,
     Avatars,
     Build,
     Chat,
@@ -126,15 +124,13 @@ pub enum Page {
     Commands,
     System,
     Network,
-    Fun,
 }
 
 impl Page {
-    pub const ALL: [Page; 25] = [
+    pub const ALL: [Page; 23] = [
         Page::Aurora,
         Page::Graphics,
         Page::Camera,
-        Page::Vr,
         Page::Avatars,
         Page::Build,
         Page::Chat,
@@ -155,7 +151,6 @@ impl Page {
         Page::Commands,
         Page::System,
         Page::Network,
-        Page::Fun,
     ];
 
     /// Its name in `AURORA_DEMO_OPTIONS`.
@@ -164,7 +159,6 @@ impl Page {
             Page::Aurora => "aurora",
             Page::Graphics => "graphics",
             Page::Camera => "camera",
-            Page::Vr => "vr",
             Page::Avatars => "avatars",
             Page::Build => "build",
             Page::Chat => "chat",
@@ -185,7 +179,6 @@ impl Page {
             Page::Commands => "commands",
             Page::System => "system",
             Page::Network => "network",
-            Page::Fun => "fun",
         }
     }
 
@@ -194,7 +187,6 @@ impl Page {
             Page::Aurora => aurora_i18n::tr!("ui-options-aurora"),
             Page::Graphics => aurora_i18n::tr!("ui-options-graphics"),
             Page::Camera => aurora_i18n::tr!("common-camera"),
-            Page::Vr => aurora_i18n::tr!("vr-preferences-title"),
             Page::Avatars => aurora_i18n::tr!("ui-options-avatars"),
             Page::Build => aurora_i18n::tr!("common-build"),
             Page::Chat => aurora_i18n::tr!("common-chat"),
@@ -215,7 +207,6 @@ impl Page {
             Page::Commands => aurora_i18n::tr!("ui-options-commands"),
             Page::System => aurora_i18n::tr!("ui-options-page-system"),
             Page::Network => aurora_i18n::tr!("ui-options-network-and-cache"),
-            Page::Fun => aurora_i18n::tr!("ui-options-fun"),
         }
     }
 
@@ -225,7 +216,6 @@ impl Page {
             Page::Aurora => aurora_i18n::tr!("ui-options-aurora-intro"),
             Page::Graphics => aurora_i18n::tr!("ui-options-about-graphics"),
             Page::Camera => aurora_i18n::tr!("ui-options-about-camera"),
-            Page::Vr => aurora_i18n::tr!("vr-preferences-about"),
             Page::Avatars => aurora_i18n::tr!("ui-options-about-avatars"),
             Page::Build => aurora_i18n::tr!("ui-options-about-build-page"),
             Page::Chat => aurora_i18n::tr!("ui-options-about-chat"),
@@ -246,7 +236,6 @@ impl Page {
             Page::Commands => aurora_i18n::tr!("ui-options-about-commands"),
             Page::System => aurora_i18n::tr!("ui-options-about-system"),
             Page::Network => aurora_i18n::tr!("ui-options-about-network"),
-            Page::Fun => aurora_i18n::tr!("ui-options-about-fun"),
         }
     }
 
@@ -255,7 +244,6 @@ impl Page {
             Page::Aurora => "sparkles-filled",
             Page::Graphics => "device-desktop-filled",
             Page::Camera => "camera-filled",
-            Page::Vr => "device-vision-pro-filled",
             Page::Avatars => "user-filled",
             // the build tools' icon (Command_Build_Icon)
             Page::Build => "box",
@@ -279,7 +267,6 @@ impl Page {
             Page::Commands => "square-rounded-chevron-right-filled",
             Page::System => "world-filled",
             Page::Network => "cloud-data-connection-filled",
-            Page::Fun => "confetti-filled",
         }
     }
 
@@ -298,7 +285,6 @@ impl Page {
             Page::Layout => Some(aurora_i18n::tr!("common-interface")),
             Page::Controls => Some(aurora_i18n::tr!("ui-options-controls")),
             Page::System => Some(aurora_i18n::tr!("ui-options-section-system")),
-            Page::Fun => Some(aurora_i18n::tr!("ui-options-section-extras")),
             _ => None,
         }
     }
@@ -505,7 +491,6 @@ pub struct OptionsUi {
     game_control_show_all: bool,
     /// Auto calibrate under way (sampled by the app).
     pub game_control_calibration: Option<pages::game_controls::Calibration>,
-    pub vr_default_resolution: Option<[u32; 2]>,
     pub flycam_active: bool,
     pub anti_spam_blocks: Vec<(crate::world::anti_spam::Queue, uuid::Uuid, String)>,
     pub anti_spam_version: u64,
@@ -1103,17 +1088,14 @@ fn path_label(ui: &mut egui::Ui, p: &Palette, dir: &std::path::Path, width: f32)
     .on_hover_text(&path);
 }
 
-/// Why Aurora's media plugins pack is not there yet.
+/// Why the media plugins pack is not there yet.
 fn media_pack_error(failure: aurora_updater::Failure) -> &'static str {
     use aurora_updater::Failure;
     match failure {
-        Failure::Network | Failure::Busy | Failure::Startup => aurora_i18n::tr!("media-plugins-error-network"),
+        Failure::Network | Failure::Busy => aurora_i18n::tr!("media-plugins-error-network"),
         Failure::Integrity | Failure::Package => aurora_i18n::tr!("media-plugins-error-integrity"),
-        // the media pack goes to the user's own data folder: `Protected`
-        // (a sandbox or another account's folder) never comes from it
-        Failure::Filesystem | Failure::Protected => aurora_i18n::tr!("media-plugins-error-filesystem"),
-        // the media pack goes to the data folder: never a drive root's
-        Failure::Unsupported | Failure::DriveRoot => aurora_i18n::tr!("media-plugins-error-unsupported"),
+        Failure::Filesystem => aurora_i18n::tr!("media-plugins-error-filesystem"),
+        Failure::Unsupported => aurora_i18n::tr!("media-plugins-error-unsupported"),
     }
 }
 
@@ -1406,7 +1388,7 @@ fn preset_choice(
     let current = Preset::matching(s);
     let options: Vec<(&str, bool)> = Preset::ALL.iter().map(|l| (l.label(), true)).collect();
     // Deluxe (RT) traces: out of reach where the Ray tracing tab is greyed
-    // (a card without ray queries, a run set up for VR), with its reason
+    // (a card without ray queries), with its reason
     let traced = deluxe_rt_blocked(rt);
     let disabled: Vec<Option<&str>> = Preset::ALL.iter().map(|l| traced.filter(|_| *l == Preset::Deluxe)).collect();
     let mut selected = current.and_then(|c| Preset::ALL.iter().position(|l| *l == c)).unwrap_or(usize::MAX);
@@ -1552,7 +1534,6 @@ fn deluxe_rt_blocked(rt: aurora_render::RayTracingSupport) -> Option<&'static st
     use aurora_render::RayTracingSupport as Support;
     match rt {
         Support::Unsupported => Some(aurora_i18n::tr!("ui-options-ray-tracing-unsupported")),
-        Support::Vr => Some(aurora_i18n::tr!("ui-options-ray-tracing-vr")),
         Support::Ready | Support::NotOpened => None,
     }
 }
@@ -2425,7 +2406,7 @@ pub fn show(ctx: &egui::Context, p: &Palette, icons: &Icons, s: &mut Settings, s
 /// logout) is found by the app's per-frame look at the window's state.
 ///
 /// The cross of their window outside the viewer's while their code does not
-/// run (the interface hidden by Ctrl+Alt+F1, the Director, the photo:
+/// run (the interface hidden by Ctrl+Alt+F1, the photo:
 /// `outside::keep`) closes that window at once, and their code hears of it
 /// only once it is drawn again: saved when their window closes, and not a
 /// second time when their code then runs the close.

@@ -56,8 +56,8 @@ pub(super) enum MarkerStatus {
     Off,
     /// Asked for; the driver does not offer `VK_AMD_buffer_marker`.
     NotOffered,
-    /// Asked for and offered; the device did not open with them (XR, or a
-    /// device that refused them).
+    /// Asked for and offered; the device did not open with them (it
+    /// refused them).
     NotOnDevice,
     /// On; no loss.
     Running,

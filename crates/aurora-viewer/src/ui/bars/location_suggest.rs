@@ -31,7 +31,6 @@ use crate::ui::menu;
 use crate::world::landmarks::Named;
 use crate::world::tphistory::TpEntry;
 use aurora_net::RegionHandle;
-use egui::{Rect, Vec2};
 use glam::Vec3;
 use std::cmp::Ordering;
 use uuid::Uuid;
@@ -333,27 +332,6 @@ pub fn rows(ui: &mut egui::Ui, p: &Palette, list: &[Suggestion], chosen: usize, 
             }
         });
     clicked
-}
-
-/// The rows in a list of their own under `field` (the Legacy bars' location
-/// field); the row clicked, if any.
-pub fn list_area(ui: &egui::Ui, p: &Palette, id: egui::Id, field: Rect, list: &[Suggestion], chosen: usize, moved: bool) -> Option<usize> {
-    crate::ui::bar_scale::mark_local(ui.ctx(), egui::LayerId::new(egui::Order::Foreground, id));
-    egui::Area::new(id)
-        .constrain_to(crate::ui::bar_scale::screen(ui.ctx()))
-        .fade_in(false)
-        .order(egui::Order::Foreground)
-        .pivot(egui::Align2::LEFT_TOP)
-        .fixed_pos(field.left_bottom() + Vec2::new(0.0, 4.0))
-        .show(ui.ctx(), |ui| {
-            crate::ui::widgets::overlay(ui, p, egui::Margin::same(4), |ui| {
-                ui.set_min_width(field.width().max(240.0));
-                ui.set_max_width(field.width().max(240.0));
-                rows(ui, p, list, chosen, moved)
-            })
-            .inner
-        })
-        .inner
 }
 
 #[cfg(test)]

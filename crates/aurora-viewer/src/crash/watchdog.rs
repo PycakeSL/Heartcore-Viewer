@@ -54,13 +54,11 @@ const THREADS: &[&str] = &["aurora-render"];
 /// A start that has shown no window for this long has its stacks saved
 /// (`START_STACKS`), then again every `RECAPTURE` while it stays: the
 /// reports of starts that never showed a window (#3351, #5177, #5529,
-/// #5923) said nothing of where they stood. As long as an update's helper
-/// waits for a sign of the start (aurora-updater's `START_STALL`). A slow
+/// #5923) said nothing of where they stood. A slow
 /// first start can still be making its pipelines then: the stacks are only
 /// published when the window never showed, and the last ones, read again
 /// while it waits, say where it stayed. The file is no record of the
-/// viewer's own (`super::own_record`): a start the helper ended stays
-/// unreported (`super::ended_by_update`).
+/// viewer's own (`super::own_record`).
 #[cfg(any(windows, target_os = "linux"))]
 const START_STACKS_AFTER: Duration = Duration::from_secs(90);
 /// The stacks of a start that showed no window, removed once it shows one:
@@ -215,7 +213,6 @@ pub const EFFECT_WORDS: &[&str] = &[
     "draw",
     "hdr",
     "photo",
-    "vr",
 ];
 
 /// The words of [`State::options`], before an optional number, grouped by
@@ -264,7 +261,6 @@ pub const OPTION_WORDS: &[&str] = &[
     "parcels-same-owner",
     "parcels-same-group",
     // Quality
-    "weather",
     "draw",
     "draw-stepping",
     "lod",

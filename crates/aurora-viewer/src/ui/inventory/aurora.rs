@@ -167,7 +167,6 @@ pub fn demo_place(ctx: &egui::Context, frame: u64) {
             | "aurora-explorer-band-selected"
             | "aurora-explorer-band-empty"
             | "aurora-explorer-tabs"
-            | "aurora-explorer-split"
             | "aurora-combination"
             | "aurora-worn-wide"
             | "aurora-sidebar-wide"
@@ -403,11 +402,7 @@ pub(super) fn contents(
     images: &std::collections::HashMap<Uuid, egui::TextureHandle>,
     actions: &mut Vec<InvAction>,
 ) {
-    // In the split view each pane is an explorer, without the column below
-    // the medium width (Dolphin's split view keeps its places panel aside).
-    let width = Layout::for_width(ui.available_width());
-    let narrow = st.other_pane.is_some() && width == Layout::Compact;
-    let layout = if narrow { Layout::Medium } else { width };
+    let layout = Layout::for_width(ui.available_width());
     st.aurora = Some(Frame {
         layout,
         rights: prefs.rights,
@@ -440,7 +435,7 @@ pub(super) fn contents(
     }
     match layout {
         Layout::Compact => compact(ui, p, icons, inv, st, prefs, facts, images, actions),
-        Layout::Medium | Layout::Wide => explorer(ui, p, icons, inv, st, prefs, facts, images, actions, layout, narrow),
+        Layout::Medium | Layout::Wide => explorer(ui, p, icons, inv, st, prefs, facts, images, actions, layout),
     }
     row_menu(ui, p, inv, st, prefs, facts, actions);
 }
@@ -626,7 +621,6 @@ fn explorer(
     images: &std::collections::HashMap<Uuid, egui::TextureHandle>,
     actions: &mut Vec<InvAction>,
     layout: Layout,
-    narrow: bool,
 ) {
     let window = ui.max_rect();
     history::input(ui, inv, st, prefs, actions, window);
@@ -639,22 +633,16 @@ fn explorer(
     let area = ui.available_rect_before_wrap();
     let pane_w = if layout == Layout::Wide && prefs.show_details { 300.0 } else { 0.0 };
     const GAP: f32 = 8.0;
-    let side_w = if narrow {
-        0.0
-    } else {
-        columns::sidebar(ui, p, area, pane_w, layout, &mut prefs.explorer)
-    };
+    let side_w = columns::sidebar(ui, p, area, pane_w, layout, &mut prefs.explorer);
     let side = Rect::from_min_size(area.min, egui::vec2(side_w, area.height()));
     let pane = Rect::from_min_max(egui::pos2(area.right() - pane_w, area.top()), area.max);
     let content = Rect::from_min_max(
-        egui::pos2(if narrow { area.left() } else { side.right() + GAP }, area.top()),
+        egui::pos2(side.right() + GAP, area.top()),
         egui::pos2(if pane_w > 0.0 { pane.left() - GAP } else { area.right() }, area.bottom()),
     );
-    if !narrow {
-        let mut side_ui = ui.new_child(egui::UiBuilder::new().max_rect(side).id_salt("aurora_inventory_side"));
-        side_ui.set_clip_rect(side.intersect(ui.clip_rect()));
-        sidebar::show(&mut side_ui, p, icons, inv, st, prefs, facts, actions);
-    }
+    let mut side_ui = ui.new_child(egui::UiBuilder::new().max_rect(side).id_salt("aurora_inventory_side"));
+    side_ui.set_clip_rect(side.intersect(ui.clip_rect()));
+    sidebar::show(&mut side_ui, p, icons, inv, st, prefs, facts, actions);
     let mut content_ui = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(content)

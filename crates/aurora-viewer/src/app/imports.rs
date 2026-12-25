@@ -744,7 +744,6 @@ impl App {
                         .stage_local_entry(id, &self.world, &self.settings.inventory, &self.settings.imports);
                     self.imports.release_pixels(&self.scene.jobs);
                 }
-                Action::AskLive(source) => self.imports.want_live(source),
                 Action::MapFile(id, slot) => self.imports.map_file(id, slot, &self.scene.jobs, ctx),
                 Action::Resume => {
                     let choice = self.imports.choice;
@@ -860,9 +859,6 @@ impl App {
         }
         self.imports.save_local_registry(false);
         self.show_local_appearance_status(ctx, palette);
-        if self.avatar_studio.active && self.avatar_studio.animation_editor && !self.imports.open {
-            self.ik_editor.resume_after_upload(&self.world);
-        }
     }
 
     fn stop_import_sound(&mut self) {

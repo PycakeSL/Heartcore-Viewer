@@ -17,7 +17,7 @@ fn menu_catalogue_collection_has_no_actions_and_contains_stable_distinct_command
     let ids: std::collections::HashSet<_> = entries.entries.iter().map(|entry| &entry.button.command).collect();
     assert_eq!(ids.len(), entries.entries.len());
     // the main menu is drawn from the entries: a row without a key of its
-    // own shared its menu's id and never showed (Aurora Weather… was one)
+    // own shared its menu's id and never showed
     assert!(entries.unnamed.is_empty(), "menu rows without a command key: {:?}", entries.unnamed);
     assert!(
         entries
@@ -30,11 +30,7 @@ fn menu_catalogue_collection_has_no_actions_and_contains_stable_distinct_command
     assert!(entries.find("menu:common-build/import-types").is_some());
     assert!(entries.find("menu:common-build/import-types/import-menu-textures").is_some());
     assert!(entries.find("menu:common-world/common-environment/time-of-day-2").is_some());
-    assert!(
-        entries
-            .find("menu:common-world/common-environment/ui-bars-aurora-weather")
-            .is_some()
-    );
+    assert!(entries.find("menu:common-world/common-environment/ui-bars-sea").is_some());
     assert!(!panels.inventory && !panels.settings && !panels.appearance);
     assert_eq!(panels.time_of_day, 0);
     assert!(crate::ui::context::take_requests(&ctx).is_empty());
@@ -396,7 +392,7 @@ fn top_toolbar_keeps_a_labelled_override_wide_beside_icon_only_buttons() {
         address_visible: Some(false),
         ..Default::default()
     };
-    settings.top = ["location_bar", "preferences", "home"]
+    settings.top = ["teleport_history", "preferences", "home"]
         .into_iter()
         .map(|id| {
             let command = toolbar::COMMANDS.iter().find(|command| command.id == id).expect("command");
@@ -474,7 +470,7 @@ fn top_toolbar_keeps_a_labelled_override_wide_beside_icon_only_buttons() {
     assert!(expected > islands::SLOT);
     assert!(response.rect.width() >= expected - 0.5, "{} < {expected}", response.rect.width());
     assert_eq!(
-        ctx.read_response(tool_button_id("location_bar"))
+        ctx.read_response(tool_button_id("teleport_history"))
             .expect("location button")
             .rect
             .width(),
@@ -539,7 +535,7 @@ fn a_crowded_top_toolbar_preserves_the_address_and_status_islands() {
     let top = ctx
         .data(|data| data.get_temp::<egui::Rect>(egui::Id::unique("custom_top_toolbar_rect")))
         .expect("toolbar");
-    assert!(rect("bug").right() + islands::MARGIN <= top.left() + 0.5);
+    assert!(rect("rlva").right() + islands::MARGIN <= top.left() + 0.5);
     assert!(top.right() + islands::MARGIN <= rect("place").left() + 0.5);
     assert!(rect("place").right() + islands::MARGIN <= rect("account").left() + 0.5);
     assert!(rect("place").width() + 0.5 >= minimum);
@@ -555,42 +551,30 @@ fn toolbar_only_commands_have_a_menu_row() {
     let st = super::islands::tests::status(true, true);
     let rows = [
         ("common-me", "picks"),
-        ("common-me", "movement"),
-        ("common-me", "water_walk"),
         ("common-me", "ao"),
         ("common-me", "ao_mini"),
         ("ui-bars-communicate", "defaultchatbar"),
         ("ui-bars-communicate", "contact_sets"),
         ("ui-bars-communicate", "group_titles"),
         ("ui-bars-communicate", "voice"),
-        ("common-world", "location_bar"),
         ("common-world", "snapshot_to_disk"),
         ("common-world", "360capture"),
         ("common-world", "photo_roll"),
         ("common-advanced", "quickprefs"),
         ("common-advanced", "gaming_mode"),
-        ("common-contents", "inventory_dual"),
-        ("common-contents", "texture_library"),
         ("common-contents", "webbrowser"),
-        ("common-build", "build_focus"),
-        ("common-build", "build_grab"),
     ];
     let mut action = BarAction::None;
     ctx.run_ui(Default::default(), |ui| {
         collect_menu(ui, &p, &mut panels, &st);
-        commands::request(ui.ctx(), "menu:common-me/water_walk");
+        commands::request(ui.ctx(), "menu:common-build/entry-mountain-filled");
         action = dispatch_menu(ui, &p, &mut panels, &st);
     })
     .textures_delta
     .clear();
-    assert!(matches!(action, BarAction::ToggleWaterWalk));
+    assert!(matches!(action, BarAction::Build(3)));
     let entries = commands::catalogue(&ctx);
     for (menu, command) in rows {
         assert!(entries.find(&format!("menu:{menu}/{command}")).is_some(), "{menu}: {command}");
     }
-    // the VR view is a sub-menu of its three modes, on the systems that have it
-    assert_eq!(
-        entries.find("menu:common-world/vr_view").is_some(),
-        crate::ui::toolbar::ready("vr_view")
-    );
 }

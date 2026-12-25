@@ -169,31 +169,28 @@ pub(super) fn show(ui: &mut egui::Ui, p: &Palette, imports: &mut Imports, id: Uu
             .layout(egui::Layout::right_to_left(egui::Align::Center)),
     );
     right.spacing_mut().item_spacing.x = 4.0;
-    // the file shown again each time it is saved (a LiveMesh row follows
-    // Blender already)
-    if !entry.from_live {
-        // a row of the queue has no watch until it is asked for
-        let on = entry.local_live && entry.watch.is_some();
-        let pressed = tool_lit(&mut right, p, false, "refresh", aurora_i18n::tr!("import-try-refresh"), on);
-        #[cfg(test)]
-        right
-            .ctx()
-            .data_mut(|data| data.insert_temp(egui::Id::unique("import_try_refresh"), right.min_rect()));
-        if pressed {
-            entry.local_live = !on;
-            if entry.local_live {
-                // its maps and level files too, as a local preview watches
-                // them, as its source reads them now
-                if entry.watch.is_none() {
-                    // from the stamps of its read, so a save made since
-                    // is loaded at the first check
-                    entry.watch = Some(crate::imports::local::Watch::new(
-                        crate::imports::files::watch_paths(entry),
-                        &entry.read_stamp,
-                    ));
-                } else {
-                    crate::imports::files::rewatch(entry, &Vec::new());
-                }
+    // the file shown again each time it is saved
+    // a row of the queue has no watch until it is asked for
+    let on = entry.local_live && entry.watch.is_some();
+    let pressed = tool_lit(&mut right, p, false, "refresh", aurora_i18n::tr!("import-try-refresh"), on);
+    #[cfg(test)]
+    right
+        .ctx()
+        .data_mut(|data| data.insert_temp(egui::Id::unique("import_try_refresh"), right.min_rect()));
+    if pressed {
+        entry.local_live = !on;
+        if entry.local_live {
+            // its maps and level files too, as a local preview watches
+            // them, as its source reads them now
+            if entry.watch.is_none() {
+                // from the stamps of its read, so a save made since
+                // is loaded at the first check
+                entry.watch = Some(crate::imports::local::Watch::new(
+                    crate::imports::files::watch_paths(entry),
+                    &entry.read_stamp,
+                ));
+            } else {
+                crate::imports::files::rewatch(entry, &Vec::new());
             }
         }
     }
@@ -378,8 +375,7 @@ pub(super) mod tests {
         }
     }
 
-    /// The import window around one row, driven by real clicks (shared with
-    /// the LiveMesh card's tests).
+    /// The import window around one row, driven by real clicks.
     pub(in crate::imports::ui) struct Fixture {
         ctx: egui::Context,
         theme: crate::theme::Theme,
@@ -440,15 +436,8 @@ pub(super) mod tests {
             (crate::ui::login::test_output(output), actions)
         }
 
-        /// The LiveMesh card's line, as last drawn.
         pub(in crate::imports::ui) fn ctx(&self) -> &egui::Context {
             &self.ctx
-        }
-
-        pub(in crate::imports::ui) fn ctx_line(&self) -> String {
-            self.ctx
-                .data(|data| data.get_temp::<String>(egui::Id::unique("import_live_card")))
-                .expect("the LiveMesh card")
         }
 
         fn status(&mut self) -> String {

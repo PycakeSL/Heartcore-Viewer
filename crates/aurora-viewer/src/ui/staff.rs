@@ -1,7 +1,6 @@
-//! The staff's tag after their name in the windows (`world::staff`): the
-//! Aurora team's "Aurora Team" and Linden Lab's "Linden Lab", in the
-//! People lists, the chat and the profile, with the light of their mark
-//! over the profile's banner. The plate's tag (`nameplate/mark.rs`) with
+//! The staff's tag after their name in the windows (`world::staff`): Linden
+//! Lab's "Linden Lab", in the People lists, the chat and the profile, with
+//! the light of their mark over the profile's banner. The plate's tag (`nameplate/mark.rs`) with
 //! the windows' corners: the plates' night tint, the mark's moving border,
 //! its icon and its letters.
 
@@ -33,11 +32,11 @@ fn time(ui: &egui::Ui) -> f32 {
 }
 
 /// The light of a staff member's mark over their profile's banner, inside
-/// it: the team's curtains rising from its bottom edge, Linden Lab's stars.
+/// it: Linden Lab's stars.
 pub fn banner_light(ui: &egui::Ui, p: &Palette, banner: Rect, mark: Option<Mark>) {
     let Some(mark) = mark else { return };
     let mut mesh = Mesh::default();
-    Look::new(mark).banner(&mut mesh, p, banner, ui.painter().pixels_per_point(), time(ui));
+    Look::new(mark).banner(&mut mesh, p, banner, time(ui));
     ui.painter().with_clip_rect(banner.intersect(ui.clip_rect())).add(Shape::mesh(mesh));
 }
 
@@ -98,7 +97,7 @@ impl Tag {
 
 /// Keep each animated letter in its own layout section. `LayoutJob::append`
 /// merges adjacent equal formats, which changes kerning and the measured
-/// width as the Aurora staff mark animates. Keeping the sections separate
+/// width as the mark animates. Keeping the sections separate
 /// preserves stable geometry for the chat row and nameplate.
 pub(crate) fn label_job(ctx: &egui::Context, p: &Palette, look: &Look, font: f32, t: f32) -> LayoutJob {
     let label = look.label();
@@ -162,29 +161,28 @@ mod tests {
         crate::theme::Theme::default().apply(&ctx, 1.0);
         ctx.all_styles_mut(|style| style.animation_time = 0.2);
         let p = crate::theme::Theme::default().palette();
-        for mark in [Mark::Linden, Mark::Aurora] {
-            let mut widths = Vec::new();
-            for step in 0..=2600 {
-                let t = step as f64 * 0.001;
-                let mut width = None;
-                let mut sections = None;
-                let mut output = ctx.run_ui(
-                    egui::RawInput {
-                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0))),
-                        time: Some(t),
-                        ..Default::default()
-                    },
-                    |ui| {
-                        let tag = Tag::new(ui, &p, mark, 14.0);
-                        width = Some(tag.size().x);
-                        sections = Some(tag.label.job.sections.len());
-                    },
-                );
-                output.textures_delta.clear();
-                assert_eq!(sections, Some(Look::new(mark).label().chars().count()), "{mark:?} at {t}");
-                widths.push(width.expect("tag was laid out"));
-            }
-            assert!(widths.iter().all(|width| *width == widths[0]), "{mark:?}: {widths:?}");
+        let mark = Mark::Linden;
+        let mut widths = Vec::new();
+        for step in 0..=2600 {
+            let t = step as f64 * 0.001;
+            let mut width = None;
+            let mut sections = None;
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0))),
+                    time: Some(t),
+                    ..Default::default()
+                },
+                |ui| {
+                    let tag = Tag::new(ui, &p, mark, 14.0);
+                    width = Some(tag.size().x);
+                    sections = Some(tag.label.job.sections.len());
+                },
+            );
+            output.textures_delta.clear();
+            assert_eq!(sections, Some(Look::new(mark).label().chars().count()), "{mark:?} at {t}");
+            widths.push(width.expect("tag was laid out"));
         }
+        assert!(widths.iter().all(|width| *width == widths[0]), "{mark:?}: {widths:?}");
     }
 }

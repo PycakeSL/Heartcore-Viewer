@@ -16,14 +16,13 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! Toolbar AO controls, reusing the manager's account and movement preferences.
+//! Toolbar AO controls, reusing the manager's account.
 //! The Legacy Viewer's small AO panel also shares its set selector with the
 //! manager and steps the current state's animations with its previous / next
 //! buttons (indra/newview/ao.cpp, panel_ao.xml `ao_*_small`); Aurora
 //! adds an auto-cycle button between them and the requested water controls.
 //! The run / flight boosts stay in Settings › Movement only.
 use super::*;
-use crate::movement::Preferences;
 
 /// Switching auto cycle on from the panel without an interval arms this one:
 /// at 0 s a stand would only change on its next entry, never while standing.
@@ -51,7 +50,7 @@ fn target(runtime: &Runtime) -> State {
 /// The name of the selected step in the state currently driven by the AO.
 pub(super) fn now_playing<'a>(set: Option<&'a Set>, runtime: &Runtime) -> Option<(State, &'a str)> {
     let state = runtime.current?;
-    let config = set?.animation_config(state)?;
+    let config = set?.states.get(&state)?;
     let index = runtime.index(state, config.folder);
     config.steps.get(index).map(|step| (state, step.name.as_str()))
 }
@@ -100,7 +99,7 @@ pub(super) fn cycle_buttons(
 ) {
     let state = target(runtime);
     let label = state.label();
-    let steps = set.and_then(|s| s.animation_config(state)).map_or(0, |c| c.steps.len());
+    let steps = set.and_then(|s| s.states.get(&state)).map_or(0, |c| c.steps.len());
     // Like AOEngine::cycle, stepping needs the AO on; it works with or
     // without auto cycle.
     let step = enabled && steps > 1;
@@ -177,7 +176,6 @@ pub(super) fn body(
     inv: &Inventory,
     runtime: &mut Runtime,
     account: &mut Account,
-    prefs: &mut Preferences,
     busy: bool,
     combo_id: &'static str,
     list_open: &mut bool,
@@ -214,11 +212,9 @@ pub(super) fn body(
         };
         cycle_buttons(ui, set, inv, runtime, account.enabled, busy, &mut draw, out);
     });
-    // the tiles
-    let ready = swimming_guard(catalog, account, prefs);
+    // Override sits
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = gap;
-        let size = Vec2::new((width - 2.0 * gap) / 3.0, 58.0);
+        let size = Vec2::new(width, 58.0);
         let sits = set.is_some_and(|s| s.sits);
         if tile(
             ui,
@@ -236,61 +232,14 @@ pub(super) fn body(
         {
             save_sits(ui, inv, set, !sits, message_id, out);
         }
-        let shown = prefs.swimming && ready;
-        let tip = if ready {
-            aurora_i18n::tr!("movement-swimming")
-        } else if catalog.failed {
-            aurora_i18n::tr!("ao-fetch-failed")
-        } else if catalog.loading {
-            aurora_i18n::tr!("ao-loading")
-        } else {
-            aurora_i18n::tr!("ao-swim-required")
-        };
-        let warn = !ready && !catalog.loading && !catalog.failed;
-        if tile(
-            ui,
-            p,
-            "swimming",
-            aurora_i18n::tr!("ao-tile-swimming"),
-            tip,
-            shown,
-            ready,
-            warn,
-            size,
-        )
-        .clicked()
-        {
-            prefs.set_water_mode(false, !shown, ready);
-        }
-        let walking = prefs.water_walk;
-        let label = aurora_i18n::tr!("ao-tile-water-walk");
-        if tile(
-            ui,
-            p,
-            "ripple",
-            label,
-            aurora_i18n::tr!("movement-water-walk"),
-            walking,
-            true,
-            false,
-            size,
-        )
-        .clicked()
-        {
-            prefs.set_water_mode(true, !walking, ready);
-        }
     });
     if let Some(message) = ui.data(|d| d.get_temp::<String>(message_id)) {
         ui.label(RichText::new(message).color(p.warn));
     }
-    if !ready {
-        if catalog.failed {
-            ui.label(RichText::new(aurora_i18n::tr!("ao-fetch-failed")).color(p.warn));
-        } else if catalog.loading {
-            ui.label(RichText::new(aurora_i18n::tr!("ao-loading")).color(p.muted));
-        } else {
-            super::swimming_warning(ui, p);
-        }
+    if catalog.failed {
+        ui.label(RichText::new(aurora_i18n::tr!("ao-fetch-failed")).color(p.warn));
+    } else if catalog.loading {
+        ui.label(RichText::new(aurora_i18n::tr!("ao-loading")).color(p.muted));
     }
 }
 
@@ -355,7 +304,7 @@ fn set_picker(
 fn playing_card(ui: &mut egui::Ui, p: &Palette, set: Option<&Set>, runtime: &Runtime, account: &Account) {
     let playing = now_playing(set, runtime).filter(|_| account.enabled);
     let state = target(runtime);
-    let config = set.and_then(|s| s.animation_config(state));
+    let config = set.and_then(|s| s.states.get(&state));
     let timed = config
         .filter(|c| account.enabled && c.cycle.cycle && c.cycle.seconds > 0.0)
         .map(|c| (c.cycle.seconds, runtime.next_switch(state, c.folder)));
@@ -573,19 +522,6 @@ pub(super) fn save_sits(ui: &egui::Ui, inv: &Inventory, set: &Set, sits: bool, m
     }
 }
 
-/// Whether the selected set can swim. app/movement.rs's rule: only an AO
-/// loaded without swimming animations turns swimming off. While it loads (at
-/// login, when the mini window is drawn before the AO folder arrives) or
-/// after a failed fetch, the setting stays: it was switched off and saved at
-/// every login.
-pub(super) fn swimming_guard(catalog: &inventory::Catalog, account: &Account, prefs: &mut Preferences) -> bool {
-    let ready = catalog.swimming_ready(account.selected);
-    if !ready && !catalog.loading && !catalog.failed {
-        prefs.swimming = false;
-    }
-    ready
-}
-
 #[derive(Default)]
 pub struct Quick {
     pub open: bool,
@@ -614,7 +550,6 @@ impl Quick {
         inv: &Inventory,
         runtime: &mut Runtime,
         account: &mut Account,
-        prefs: &mut Preferences,
         manager_open: &mut bool,
         busy: bool,
     ) -> Vec<Action> {
@@ -625,7 +560,6 @@ impl Quick {
             self.list_was_open = false;
             return out;
         }
-        let before = prefs.clone();
         let was_open = self.open;
         let mut list_open = false;
         let mut manager_requested = false;
@@ -678,7 +612,6 @@ impl Quick {
                         inv,
                         runtime,
                         account,
-                        prefs,
                         busy,
                         "ao_quick_set",
                         &mut set_list_open,
@@ -698,10 +631,6 @@ impl Quick {
             }
         }
         self.list_was_open = self.open && list_open;
-        prefs.sanitize();
-        if *prefs != before {
-            out.push(Action::MovementPreferences);
-        }
         out
     }
 }

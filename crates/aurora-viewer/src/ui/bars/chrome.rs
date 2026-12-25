@@ -266,7 +266,7 @@ pub fn register(ui: &mut egui::Ui, button: &ToolButton, row: &super::Row, size: 
         .ctx()
         .data(|data| data.get_temp::<Metrics>(metrics_id()))
         .is_some_and(|metrics| metrics.active);
-    if !structure::is_block(&button.command) && !(active && matches!(button.command.as_str(), "aurora_menu" | "report_bug")) {
+    if !structure::is_block(&button.command) && !(active && matches!(button.command.as_str(), "aurora_menu" | "rlva")) {
         return None;
     }
     if width(ui.ctx(), &button.command) == Some(0.0) {
@@ -766,20 +766,20 @@ pub fn show(
                     },
                 );
             }
-            "report_bug" => {
+            "rlva" => {
                 let response = super::top::native_styled(
                     &mut child,
                     p,
                     icons,
                     &slot.button,
                     slot.rect,
-                    Id::unique(if intercepting { "bars_preview_bug" } else { "bars_island_bug" }),
+                    Id::unique(if intercepting { "bars_preview_rlva" } else { "bars_island_rlva" }),
                     slot.style.mode,
                 );
                 toolbar.bar_source(&response, &slot.button, slot.bar, settings.locked);
-                super::bug_menu(&response, p, toolbar, settings.locked, &mut action, false);
+                super::rlva_menu(&response, p, toolbar, settings.locked, &mut action, false);
                 if response.clicked() {
-                    action = BarAction::ReportBug;
+                    action = BarAction::RlvaWindow;
                 }
             }
             _ => {}

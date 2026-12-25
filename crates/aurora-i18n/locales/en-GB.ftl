@@ -10,8 +10,6 @@
 
 language-name = English (UK)
 
-anim-couple-face-tip = Stand Person B half a metre in front of you, facing you.
-
 joystick-enable-gamepad-hint = Use a recognised controller for avatar movement and camera control.
 
 joystick-center-hint = Centre the controls and release all buttons after changing settings, switching modes or returning to this window.
@@ -33,50 +31,6 @@ toolbar-edit = Customise interface…
 toolbar-interface-edit = Customise interface
 
 build-create-center-on-prim = Centre on prim
-
-director-key-time-tip = Set when the camera reaches this keyframe. Changing this time moves only this keyframe, within the range set by its neighbours.
-
-director-lock-on-tip = Keep the target in the centre of the view wherever you move the camera, with no keyframe needed. A keyframe added while the view is locked is locked on this target, even if you choose another one afterwards; each keyframe keeps its own lock, set in its row of the Track tab.
-
-director-key-color = Background colour
-
-director-key-color-tip = Fill the empty background with one flat colour, green at first: a green screen, to key out when editing the film. Choose a colour the subject does not wear.
-
-director-shot-orbit-tip = Move the camera around the centre, looking at it, from where it is now.
-
-director-shot-dolly-zoom-tip = Move the camera closer to the centre (or farther away) while widening (or narrowing) the lens: the subject keeps its size, the background stretches or closes in. The vertigo effect.
-
-director-shot-crane-tip = Raise the camera straight up, still looking at the centre.
-
-director-shot-push-in-tip = Move the camera forward along the view, never past the centre.
-
-director-shot-fly-over-tip = Fly the camera over the centre and on to its other side, looking ahead and down.
-
-director-shot-arc-tip = Set how far around the centre the camera goes: 360° is one turn.
-
-director-shot-distance-tip = Set how many metres the camera travels.
-
-director-shot-rise-tip = Set how many metres the camera rises.
-
-director-shot-over-tip = Set how many metres the camera flies above the centre or above its current height if that is higher.
-
-director-shot-around = Centre
-
-director-shot-no-room = No room for this shot from here: the camera is on its centre, or the lens is already at its limit.
-
-director-shot-radius-tip = Set the orbit’s distance from the centre in metres. Live: the camera’s own distance, so that the orbit starts where it is.
-
-director-shot-height-tip = Set the orbit’s height over the centre in metres. Live: the camera’s own height.
-
-director-shot-climb-tip = Set how many metres the camera climbs (or comes down) from the orbit’s start to its end: a spiral.
-
-director-output-format-tip = Choose the format the film is written as. A format this ffmpeg does not support is greyed out.
-
-director-title-centre = Centre
-
-director-title-color = Colour
-
-director-title-color-tip = Change the title’s colour.
 
 login-accounts-confirm-mfa = Forget the 30-day 2FA authorisation for { $name }? A new code will be requested at the next login.
 
@@ -108,18 +62,6 @@ ao-invalid-note = This notecard contains no recognised animations. Put it in the
 
 notecard-markdown-help-code = Use a ```lsl block for the script editor’s colours. In Edit: Tab indents, Shift+Tab outdents, Enter keeps LSL indentation and closing braces align with their opener. Ctrl+K comments selected LSL lines; Ctrl+Shift+K toggles a block comment. Pasted text stays unchanged.
 
-bug-account-needed = A GitHub account is required. Authorisation takes place in your browser.
-
-bug-authorize-browser = Open authorisation page
-
-bug-cancel-auth = Cancel authorisation
-
-bug-github-denied = GitHub denied authorisation or access. Use the browser option or check the app’s installation.
-
-bug-github-expired = The authorisation code expired. Connect again.
-
-bug-github-unauthorized = The GitHub authorisation expired or was revoked. Connect again.
-
 ui-options-metalfx-fg-help = Use Apple MetalFX frame interpolation to show up to twice as many frames on screen: it makes one between each two the viewer draws. It adds about half a frame of delay, and fast motion or new particles can leave artefacts. Not used in VR or for photos.
 
 ui-options-fsr-fg-help = Use AMD FidelityFX frame interpolation to show up to twice as many frames on screen (with vertical synchronisation, the drawn frames settle at half the refresh rate). It adds about half a frame of delay, and fast motion or new particles can leave artefacts. Not used in VR or for photos.
@@ -148,10 +90,6 @@ favorites-row-unfold = Expand favourites bar
 
 favorites-no-match = No favourite matches the filter.
 
-bug-demo-title = Example: a texture stays grey
-
-bug-demo-actual = A panel stays grey. This is a sample report, not a real bug.
-
 language-file-help = Use a Fluent (.ftl) translation file in place of the selected language. The file must use the viewer’s catalogue format. The viewer loads it at startup and displays missing messages in English.
 
 common-add-to-favorites = Add to favourites
@@ -172,13 +110,13 @@ ui-options-dlss-install-help = Download DLSS from NVIDIA and set it up after you
 
 ui-options-dlss-install-fetching = Loading NVIDIA’s licence…
 
-ui-options-dlss-install-intro-windows = DLSS is made by NVIDIA and is not part of Aurora. The viewer downloads it from NVIDIA (about 58 MB) and sets it up. Read and accept NVIDIA’s licence first:
+ui-options-dlss-install-intro-windows = DLSS is made by NVIDIA and is not part of Heartcore. The viewer downloads it from NVIDIA (about 58 MB) and sets it up. Read and accept NVIDIA’s licence first:
 
-ui-options-dlss-install-intro-linux = DLSS is made by NVIDIA and is not part of Aurora. The viewer downloads it from NVIDIA (about 118 MB) and builds its library with g++. Read and accept NVIDIA’s licence first:
+ui-options-dlss-install-intro-linux = DLSS is made by NVIDIA and is not part of Heartcore. The viewer downloads it from NVIDIA (about 118 MB) and builds its library with g++. Read and accept NVIDIA’s licence first:
 
 ui-options-colored-sky-ambient = Coloured sky ambient
 
-ui-options-pbr-rendering-hint = Turn this off to save video memory. Aurora keeps the base colour and transparency (alpha) of objects and terrain and skips the secondary PBR texture maps.
+ui-options-pbr-rendering-hint = Turn this off to save video memory. Heartcore keeps the base colour and transparency (alpha) of objects and terrain and skips the secondary PBR texture maps.
 
 ui-options-colored-sky-ambient-help = Light with the sky’s ambient colour at full strength, as the first PBR viewers did, instead of a softened ambient that linear and HDR skies turn grey: warm or tinted skies colour the interiors again. Classic skies keep their colour either way and only get a little brighter. Differs from the Legacy Viewer.
 
@@ -194,9 +132,9 @@ ui-context-attach-cancelled = Attach cancelled.
 
 ui-options-above-this-limit-the-avatar-appears-as-a-gray = Above this limit, the avatar appears as a grey silhouette without attachments (as in the Legacy Viewer; far right: unlimited).
 
-app-aurora-viewer-unable-to-initialize-vulkan = { "Aurora Viewer: could not initialise Vulkan: " }{ $e }
+app-aurora-viewer-unable-to-initialize-vulkan = { "Heartcore Viewer: could not initialise Vulkan: " }{ $e }
 
-app-aurora-viewer-unable-to-initialize-metal = { "Aurora Viewer: could not initialise Metal: " }{ $e }
+app-aurora-viewer-unable-to-initialize-metal = { "Heartcore Viewer: could not initialise Metal: " }{ $e }
 
 demo-region-notecard-rules-text = Rules of the Aurora demo estate: build tidily, keep your scripts light, be kind to your neighbours.
 
@@ -238,7 +176,7 @@ demo-choose-a-color-for-the-water = Choose a colour for the water:
 
 ui-options-distance-in-name-tags-help = Show the distance after the name, in the colour of its range: within chat, within a shout, farther.
 
-ui-options-object-chat-bubbles-hint = Show what objects say nearby above them, for 24 seconds, in the Objects colour of Appearance › Messages. Aurora only.
+ui-options-object-chat-bubbles-hint = Show what objects say nearby above them, for 24 seconds, in the Objects colour of Appearance › Messages. Heartcore only.
 
 ui-options-names-by-distance = Names coloured by distance
 
@@ -289,9 +227,7 @@ ui-options-backup-part-settings = Settings, with the colours, shortcuts and bars
 
 uninstall-second-factor = Second-factor authorisation of { $user } ({ $grid }), in the credential store
 
-uninstall-crash-reports = GitHub authorisation of crash reports, in the credential store
-
-ui-options-toast-friends-seconds-aurora = For toasts in Legacy style (Preferences › Aurora › Notifications): Aurora’s notification centre keeps its own timing.
+ui-options-toast-friends-seconds-aurora = For toasts in Legacy style (Preferences › Heartcore › Notifications): Heartcore’s notification centre keeps its own timing.
 
 ui-options-ims-in-notification-center-hint = Keep message toasts in the notification centre until their conversation is read. Off, as in the Legacy Viewer: the Conversations window keeps them.
 
@@ -359,8 +295,6 @@ colorblind-mono = Achromatopsia (no colours)
 
 colorblind-mono-help = Everything in shades of grey, the meaningful colours at clearly different lightnesses.
 
-ui-appearance-portrait-grey = Grey
-
 ui-options-night-sky-brightness-help = How bright the real stars are, from half to four times the catalogue’s. Default is twice the catalogue’s brightness, so they show over a night sky that is not quite black.
 
 ui-options-probe-influence-turquoise-for-automatic-purple-for-manual-gray = Probe influence: turquoise for automatic, purple for manual, grey for not yet captured
@@ -368,7 +302,6 @@ ui-options-probe-influence-turquoise-for-automatic-purple-for-manual-gray = Prob
 build-ui-floaters-intersections-up-to-meters = Intersections up to (metres)
 
 build-mesh-behavior = Object LOD behaviour
-
 
 ui-bars-customize-bars = Customise interface
 
@@ -458,11 +391,7 @@ ui-options-about-camera = Viewpoint, movements, behaviour and mouselook.
 
 ui-options-about-appearance = Font, text size, colours and skin.
 
-ui-fun-cat-warning-body = What comes next flashes: the whole view changes colour and brightness very quickly, in time with music. It can trigger seizures in people with photosensitive epilepsy, even in someone who never had one.
-
 ui-options-color-and-sharpness = Colour and sharpness
-
-ui-options-crash-github-hint = Forgets the GitHub authorisation kept on this computer for crash reports. It can also be revoked on github.com, in Settings › Applications.
 
 ui-options-all-colors = Every colour
 
@@ -585,10 +514,6 @@ monitor-huds-help = Detaching the HUDs you are not using saves memory and can ma
 
 monitor-child-agents = + { $count } in neighbouring regions
 
-crash-github-waiting = Waiting for your authorisation on GitHub…
-
-bug-vsync = Vertical synchronisation
-
 script-external-started = External editor opened. Its saves are synchronised with the script.
 
 script-preferences-colors = Editor colours
@@ -617,7 +542,7 @@ ui-options-aurora-rez-effect-help = An object or avatar appearing while you watc
 
 ui-options-aurora-rez-effect-classic = Grey (Legacy)
 
-ui-options-aurora-ground-feet-help = Replace Legacy Viewer-style foot placement with Aurora’s adaptation to slopes and individual steps. Foot lifts and high-priority poses keep control. When off, native standing, crouching and recovery animations use the standard behaviour. The two corrections never accumulate.
+ui-options-aurora-ground-feet-help = Replace Legacy Viewer-style foot placement with Heartcore’s adaptation to slopes and individual steps. Foot lifts and high-priority poses keep control. When off, native standing, crouching and recovery animations use the standard behaviour. The two corrections never accumulate.
 
 ui-options-aurora-animation-clock-experimental = Experimental: synchronised playback is still being validated on the grid for avatars and Animesh. Legacy remains the default.
 
@@ -631,7 +556,7 @@ ui-options-plate-shift-click-help = Independent action with Shift held on someon
 
 ui-options-plate-ctrl-click-help = Independent action with Ctrl held on someone’s plate. Alt and Ctrl+Shift keep their usual behaviour.
 
-ui-options-chat-logs-legacy-append-only = Both First Last.txt and first_last.txt are recognised. Aurora adds new lines to the existing files and never rewrites or renames them.
+ui-options-chat-logs-legacy-append-only = Both First Last.txt and first_last.txt are recognised. Heartcore adds new lines to the existing files and never rewrites or renames them.
 
 ui-options-chat-logs-show-help = When a conversation opens, the end of its file is shown greyed above the new messages.
 
@@ -643,11 +568,9 @@ search-group-enrollment = Enrolment
 
 region-int-delay-cap = Other: from 15 seconds to 1 hour. The restart can be cancelled until the end, here or from the header’s pill.
 
-
 region-terrain-heights-desc = Low: highest point of texture 1. High: lowest point of texture 4. In metres.
 
 ui-land-manage-see-avatars = See and talk from the neighbouring parcels
-
 
 ui-group-create-cost-to-join-tip = Choose whether new members must pay an enrolment fee.
 
@@ -669,49 +592,15 @@ import-mesh-account-denied = This account is not authorised to upload meshes.
 
 shape-meters = Metres
 
-texture-library-manage = Organise in inventory
-
 voice-show-visualizers = Show voice visualisers
 
 voice-show-self = Show my own voice visualiser
 
-movement-pass-cancelled = Passage cancelled.
-
-bridge-disabled = The Aurora bridge is turned off in Preferences › Aurora › Behaviour.
+bridge-disabled = The Heartcore bridge is turned off in Preferences › Heartcore › Behaviour.
 
 water-effects-absorption = Depth colour and underwater haze
 
 import-collision-analyzing = Analysing…
-
-poser-bridge-disabled = Requests go through the Aurora bridge. The bridge is disabled in Preferences › Aurora › Behaviour.
-
-poser-hint-position = metres, avatar axes · the chain follows
-poser-hint-position-only = metres, avatar axes · this joint only
-
-poser-hint-scale = factors · centre cube = uniform
-
-poser-ball-scale = Cubes in-world: one axis · centre: uniform
-
-poser-bone-forehead-center = Forehead centre
-
-poser-bone-brow-center = Eyebrow centre
-
-poser-bone-nose-center = Nose centre
-
-poser-bone-lip-lower-center = Lower lip centre
-
-poser-bone-lip-upper-center = Upper lip centre
-
-poser-position = Local position (metres)
-
-poser-close-confirm = Closing stops the pose: its { $count ->
-    [one] { $count } edited joint is
-   *[other] { $count } edited joints are
-    } lost. Minimise the window to keep them.
-
-poser-close-minimize = Minimise
-
-anim-edit-pelvis-bound = Native animation positions must be finite and within -5 to 5 metres per axis.
 
 rlva-im-queries-hint = Recognise @version, @stopim, @list and @except from online residents. Listing restrictions asks for permission.
 
@@ -736,14 +625,6 @@ build-layout-organize = Organise options…
 
 build-layout-finish = Finish organising
 
-blender-shape-changed = The worn shape or its Modify permissions changed. Transfer cancelled.
-
-ui-pay-terminal-cancelled = Payment cancelled
-
-blender-live-upload-materials = Includes base colours and textures. Upload PBR materials separately.
-
-blender-live-invalid-color = Empty surface or invalid material colour.
-
 inventory-menu-favorites = Favourites
 
 inventory-menu-organize = Organise
@@ -751,8 +632,6 @@ inventory-menu-organize = Organise
 inventory-menu-finish = Finish organising
 
 scene-menu-customize = Customise this menu
-
-blender-live-warning-textures = Textures skipped, plain colour shown
 
 parcel-visibility-same-owner = Include neighbouring parcels with the same owner
 
@@ -767,8 +646,6 @@ parcel-visibility-always-visible-help = These parcels remain visible while filte
 demo-parcel-visibility-pinned = Always-visible neighbour
 
 demo-parcel-visibility-long = Aurora Observatory and Northern Gardens — Visitor Centre and Exhibition Pavilion
-
-portal-help = Opens four metres ahead for two minutes, for you alone: nobody else sees it. Walk through to travel. If it appears too close, move away first, then return.
 
 wearable-tint = Colour
 
@@ -796,7 +673,7 @@ wearable-param-715 = Nail polish colour
 
 about-tab-licences = Licences
 
-about-licence-title = Aurora Viewer’s licence
+about-licence-title = Heartcore Viewer’s licence
 about-credits-authors-intro = Aurora Viewer ports the code of the Second Life viewer, Firestorm and Alchemy. Those who wrote or changed the code it follows, as its licences credit them:
 
 particle-editor-start-color = Start colour
@@ -830,22 +707,6 @@ inventory-folder-color-custom = Custom colour
 inventory-folder-color-private = Only you see these colours.
 
 inventory-folder-color-none = Select a folder to colour it.
-
-ui-weather-northern-lights-colours = Colours
-
-ui-weather-fog-follow-sky = Colour of the sky’s light
-
-ui-weather-fog-follow-sky-tip = The fog takes the colour of the sky’s light, as the haze does; off, it takes its own colour.
-
-ui-weather-fog-colour-tip = The fog’s own colour.
-ui-weather-tint = Colour
-ui-weather-rain-colour = Rain colour
-ui-weather-snow-colour = Snow colour
-ui-weather-fall-colour-tip = The colour of what falls, and of what it leaves on the ground and on avatars. White is the plain rain or snow
-ui-weather-presets-tip = Sets the colour of what falls, how it falls, the puddles, the fog, the wind’s strength and the debris together; Plain puts them all back as they were at first
-ui-weather-thickness-tip = How thick the rain is: clear water is seen through and mirrors the sky; a thick liquid (blood, paint) is not seen through, and its puddles show its own colour, darker and duller
-ui-weather-fog-follows-fall = Fog takes this colour
-ui-weather-fog-follows-fall-tip = While it falls, the fog takes the colour of the rain or snow (not when it is white)
 
 ui-sea-preset-stylized = Stylised
 
@@ -886,10 +747,6 @@ photo-looks-not-in-360 = Not drawn in a 360° photo: only the colour filters are
 
 app-mac-minimize = Minimise
 
-vr-vibrancy = VR colour vibrancy
-
-vr-vibrancy-help = Adjust headset colour intensity. The default is 1.0.
-
 game-control-crosshair-hint = Draw a crosshair at the centre of the screen while flying the flycam.
 
 notecard-lsl-demo =
@@ -909,7 +766,6 @@ notecard-lsl-demo =
     { "}" }
     ```
 
-
 toolbar-title = Customise interface
 favorites-access-row = Favourites bar below the top bar
 ui-options-dlss-fg-help = DLSS makes a frame between each two the viewer draws and shows it, for smoother motion at the same cost of drawing. The screen paces the frames: the viewer draws at half its refresh rate and shows every refresh, with vertical synchronisation on and the frame rate limit set aside while it runs. Adds a little input latency. Experimental, off by default.
@@ -919,7 +775,6 @@ ui-options-dlss-fg-help-windows = DLSS makes a frame between each two the viewer
 ui-options-dlss-reflex-help = Enable NVIDIA Reflex to shorten the time between your input and the screen by keeping the graphics card from queueing up frames. On + Boost also keeps the card’s clocks up while the processor holds it back, using more power. Frame generation keeps Reflex at least On, as NVIDIA requires. On Windows, restart the viewer to apply the change when you enable Reflex from Off, unless frame generation was on at the start. On Linux, sl-ngx’s presenter runs it on a swapchain of its own, which presents under vertical synchronisation whatever that setting, with a copy of each frame. Experimental, off by default.
 ui-options-plates-friend-tint = Colour friends’ plate backgrounds
 ui-options-spelling-extra-hint = Words in these dictionaries are also recognised as correctly spelled.
-director-shot-ccw = Anticlockwise
 keybinds-orbit-counterclockwise = Orbit anticlockwise
 
 ui-options-mesh-optimization = Mesh optimisation
@@ -928,9 +783,9 @@ ui-options-lod-test-bar = Show the optimisations test bar
 
 ui-options-lod-test-bar-hint = A bar at the bottom of the screen to turn each optimisation on or off with one click, flash the objects it changes, and read what each combination costs (frame rate, graphics card time, triangles).
 
-ui-options-lod-repair-hint = A mesh whose distant versions are nearly empty (it collapses or vanishes a few metres away), have another shape than the close one, or are as heavy as it gets versions generated by Aurora instead, within about a pixel of the original. These versions are computed by the processor in the background, the first time a mesh is seen, then kept in the cache: the processor works harder when you arrive somewhere new.
+ui-options-lod-repair-hint = A mesh whose distant versions are nearly empty (it collapses or vanishes a few metres away), have another shape than the close one, or are as heavy as it gets versions generated by Heartcore instead, within about a pixel of the original. These versions are computed by the processor in the background, the first time a mesh is seen, then kept in the cache: the processor works harder when you arrive somewhere new.
 
-ui-options-lod-lighten-hint = A mesh with many triangles that does not fill the screen, and what an avatar wears from a few metres away, is drawn from a lighter version generated by Aurora, within about a pixel of the original. From up close it is drawn as uploaded. These versions are computed by the processor in the background, the first time a mesh is seen, then kept in the cache: the processor works harder when you arrive somewhere new.
+ui-options-lod-lighten-hint = A mesh with many triangles that does not fill the screen, and what an avatar wears from a few metres away, is drawn from a lighter version generated by Heartcore, within about a pixel of the original. From up close it is drawn as uploaded. These versions are computed by the processor in the background, the first time a mesh is seen, then kept in the cache: the processor works harder when you arrive somewhere new.
 import-tile-textures-off = plain colours only
 
 import-check-large-detail = It pays the larger fee. At 1024 it costs L$ { $saved } less and still looks sharp from a few metres.

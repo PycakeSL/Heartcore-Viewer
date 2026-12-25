@@ -30,7 +30,7 @@
 //!   was kept is matched: a copy is never of something it no longer wears.
 //!
 //! A copy is a client-only object (`objects::PREVIEW_REGION`, like the
-//! mirror and Blender Live's previews: never clicked, picked, selected or
+//! AO window's preview: never clicked, picked, selected or
 //! listed) under the real avatar, without the AttachItemID name-value, so
 //! that the outfit restore, RLVa and the attachment counts never take it
 //! for a worn object. It goes when the region's object is drawn (5 s at
@@ -68,7 +68,7 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::time::{Duration, Instant, SystemTime};
 use uuid::Uuid;
 
-/// The copies' local ids: below the mirror's (`mirror::FIRST_LOCAL`), far
+/// The copies' local ids: below the AO preview's, far
 /// above Blender Live's.
 const FIRST_LOCAL: u32 = 0xFFE0_0000;
 const LAST_LOCAL: u32 = 0xFFEF_FFFF;
@@ -292,7 +292,7 @@ pub fn is_copy(key: ObjKey) -> bool {
     key.region == PREVIEW_REGION && (FIRST_LOCAL..=LAST_LOCAL).contains(&key.local_id)
 }
 
-/// The id of the copy of the object `id`: fixed, like the mirror's.
+/// The id of the copy of the object `id`: fixed, from the object's own.
 pub fn copy_id(id: Uuid) -> Uuid {
     Uuid::from_u128(id.as_u128() ^ 0x776f_726e_0000_0000_0000_0000_0000_0001)
 }
@@ -357,7 +357,7 @@ impl World {
     }
 
     /// The avatars in the world a copy can hang from (not the viewer's own
-    /// previews, the mirror among them).
+    /// previews).
     fn avatar_cache_avatars(&self) -> Vec<(usize, Uuid, ObjKey)> {
         self.objects
             .avatars()

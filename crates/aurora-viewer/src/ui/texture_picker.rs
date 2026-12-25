@@ -157,7 +157,6 @@ pub struct TexturePicker {
     local_open: [bool; 2],
     source: usize,
     restore_source: bool,
-    library_lookup: Option<(u64, Uuid, Option<Uuid>)>,
     uuid_error: bool,
     footer_height: f32,
     local_row_height: f32,
@@ -656,17 +655,16 @@ impl TexturePicker {
         if std::mem::take(&mut self.restore_source)
             && let Some(source) = remembered_source
         {
-            self.source = if source == 1 && !self.allow_local { 0 } else { source.min(2) };
+            // (2 was a tab of its own once)
+            self.source = usize::from(source == 1 && self.allow_local);
         }
-        if remembered_source.is_none() && self.reveal_selection && self.source == 0 {
-            if self.allow_local && self.selected.is_some_and(|asset| world.local_assets.contains_key(&asset)) {
-                self.source = 1;
-            } else if self
-                .selected_item
-                .is_some_and(|id| super::texture_library::catalogue::contains(&world.inventory, id))
-            {
-                self.source = 2;
-            }
+        if remembered_source.is_none()
+            && self.reveal_selection
+            && self.source == 0
+            && self.allow_local
+            && self.selected.is_some_and(|asset| world.local_assets.contains_key(&asset))
+        {
+            self.source = 1;
         }
         let size = Vec2::new(320.0, 720.0);
         // Adopt the portrait default once for layouts saved by the wider picker.
@@ -827,7 +825,6 @@ impl TexturePicker {
                 &[
                     (aurora_i18n::tr!("picker-inventory-tab"), true),
                     (aurora_i18n::tr!("picker-local-tab"), self.allow_local),
-                    (aurora_i18n::tr!("picker-aurora-tab"), true),
                 ],
             );
             if self.source != before_source {
@@ -852,16 +849,7 @@ impl TexturePicker {
                     ctx.data_mut(|data| data.insert_persisted(sort_key, newest));
                 }
             }
-            let inv = &world.inventory;
-            if self.library_lookup.map(|(generation, root, _)| (generation, root)) != Some((inv.generation, inv.root)) {
-                self.library_lookup = Some((inv.generation, inv.root, super::texture_library::catalogue::root(inv)));
-            }
-            let library = self.library_lookup.and_then(|(_, _, root)| root);
-            let root = if self.source == 2 {
-                library.unwrap_or(Uuid::nil())
-            } else {
-                world.inventory.root
-            };
+            let root = world.inventory.root;
             let hint = if self.materials {
                 aurora_i18n::tr!("ui-texture-picker-filter-materials")
             } else {
@@ -1437,8 +1425,6 @@ impl TexturePicker {
                 .is_some_and(|id| !self.previewable(&world.inventory, world.agent_id, id))
             {
                 aurora_i18n::tr!("ui-texture-picker-confirm-no-copy")
-            } else if self.source == 2 && library.is_none() {
-                aurora_i18n::tr!("picker-empty-library")
             } else if self.tree.loading {
                 aurora_i18n::tr!("common-loading-2")
             } else {
@@ -3402,12 +3388,12 @@ pub(crate) mod tests {
     #[test]
     fn current_picker_item_is_visible_after_reopening_from_another_source() {
         for materials in [false, true] {
-            for source in [0, 2] {
+            {
                 let mut ui = PickerUi::new();
                 let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
                 world.inventory.root = Uuid::from_u128(1);
                 world.inventory.created_folders(
-                    [(1, 0, "Inventory"), (2, 1, "#Aurora"), (3, 2, "Aurora Library")]
+                    [(1, 0, "Inventory")]
                         .into_iter()
                         .map(|(id, parent, name)| aurora_net::inventory::InvFolder {
                             id: Uuid::from_u128(id),
@@ -3421,7 +3407,7 @@ pub(crate) mod tests {
                 for folder in world.inventory.folders.values_mut() {
                     folder.state = crate::world::inventory::FetchState::Fetched;
                 }
-                let parent = Uuid::from_u128(if source == 0 { 1 } else { 3 });
+                let parent = Uuid::from_u128(1);
                 world.inventory.add_items(
                     (0..100)
                         .map(|i| aurora_net::inventory::InvItem {
@@ -3450,7 +3436,7 @@ pub(crate) mod tests {
                     ui.settle(|ctx, p| {
                         assert_eq!(picker.show_live(ctx, p, &mut world, &HashMap::new()), None);
                     });
-                    assert_eq!(picker.source, source);
+                    assert_eq!(picker.source, 0);
                     assert_eq!(picker.selected_item, Some(Uuid::from_u128(100 + i)));
                     let (row, clip) = ui
                         .ctx
@@ -3466,19 +3452,17 @@ pub(crate) mod tests {
     #[test]
     fn clearing_picker_search_keeps_the_clicked_resource_visible() {
         for materials in [false, true] {
-            for source in [0, 1, 2] {
+            for source in [0, 1] {
                 for key in [Some(egui::Key::Delete), Some(egui::Key::Backspace), None] {
                     let mut ui = PickerUi::new();
                     let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
                     world.agent_id = Uuid::from_u128(0xa9e7);
                     world.inventory.owner = world.agent_id;
                     world.inventory.root = Uuid::from_u128(1);
-                    let parent = if source == 2 { 3 } else { 1 };
+                    let parent = 1;
                     world.inventory.created_folders(
                         [
                             (1, 0, "Inventory"),
-                            (2, 1, "#Aurora"),
-                            (3, 2, "Aurora Library"),
                             (4, parent, "Resources"),
                             (5, parent, "Unrelated"),
                             (6, 4, "Nested"),
@@ -3620,20 +3604,17 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn open_texture_and_material_selectors_follow_live_inventory_sort_in_search_and_aurora() {
+    fn open_texture_and_material_selectors_follow_live_inventory_sort_in_search() {
         use super::super::inventory::view::{Sort, set_picker_sort};
-        for (materials, source) in [false, true]
-            .into_iter()
-            .flat_map(|materials| [0, 2].map(move |source| (materials, source)))
-        {
+        for materials in [false, true] {
             let ctx = egui::Context::default();
             crate::theme::Theme::default().apply(&ctx, 1.0);
             let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
             let root = Uuid::from_u128(1);
             world.inventory.root = root;
-            let parent = if source == 0 { root } else { Uuid::from_u128(3) };
+            let parent = root;
             world.inventory.created_folders(
-                [(1, 0, "Inventory"), (2, 1, "#Aurora"), (3, 2, "Aurora Library")]
+                [(1, 0, "Inventory")]
                     .into_iter()
                     .map(|(id, parent, name)| aurora_net::inventory::InvFolder {
                         id: Uuid::from_u128(id),
@@ -3668,7 +3649,7 @@ pub(crate) mod tests {
             } else {
                 picker.open("Texture", Uuid::nil());
             }
-            picker.source = source;
+            picker.source = 0;
             // Exercise the same picker while open, both filtered and browsing.
             for (i, (by_date, query)) in [(false, ""), (true, ""), (true, "texture"), (false, "texture"), (true, "")]
                 .into_iter()

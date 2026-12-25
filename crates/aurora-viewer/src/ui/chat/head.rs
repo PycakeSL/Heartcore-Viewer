@@ -333,7 +333,7 @@ pub(super) fn show(
         rect.center().y - gap * 8.0 / LINE_GAP
     };
     let title_font = egui::FontId::new(14.0, crate::ui::fonts::semibold(ui.ctx()));
-    // a member of the Aurora team's tag after the name, cut before it
+    // a Linden Lab employee's tag after the name, cut before it
     let room = text_right - text_left;
     let mark = who.avatar.and_then(|id| crate::world::staff::mark(world, &id));
     let staff = crate::ui::staff::width(ui, p, mark, 14.0);

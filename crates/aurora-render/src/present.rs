@@ -515,7 +515,7 @@ fn checked(device: &wgpu::Device, lost: &crate::device_lost::DeviceLost, configu
 }
 
 /// [`configure`] for the main window's surface (the renderer's own; not the
-/// interface windows shown outside it nor the VR mirror): its size and
+/// interface windows shown outside it): its size and
 /// recreations are what frame generation's pacing thread checks before
 /// presenting on that swapchain (frame_gen_present.rs).
 pub(crate) fn configure_main(

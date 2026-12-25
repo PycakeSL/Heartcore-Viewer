@@ -34,7 +34,7 @@ pub(crate) struct Account {
     classic_bars: bool,
     /// The bug report button follows the bars (`profile::apply`).
     #[serde(default)]
-    show_bug_report: bool,
+    show_rlva_button: bool,
     toolbar: ToolbarSettings,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "selection::or_none")]
     selection: Option<Selection>,
@@ -47,7 +47,7 @@ impl Account {
     fn current(s: &Settings) -> Option<Self> {
         Some(Account {
             classic_bars: s.classic_bars,
-            show_bug_report: s.show_bug_report,
+            show_rlva_button: s.show_rlva_button,
             toolbar: s.toolbar.clone()?,
             selection: s.toolbar_selection.clone(),
             previous: s.toolbar_previous.clone(),
@@ -57,7 +57,7 @@ impl Account {
     /// The settings hold these very values: nothing to copy nor to write.
     fn held(&self, s: &Settings) -> bool {
         self.classic_bars == s.classic_bars
-            && self.show_bug_report == s.show_bug_report
+            && self.show_rlva_button == s.show_rlva_button
             && s.toolbar.as_ref() == Some(&self.toolbar)
             && self.selection == s.toolbar_selection
             && self.previous == s.toolbar_previous
@@ -65,7 +65,7 @@ impl Account {
 
     fn apply(self, s: &mut Settings) {
         s.classic_bars = self.classic_bars;
-        s.show_bug_report = self.show_bug_report;
+        s.show_rlva_button = self.show_rlva_button;
         s.toolbar = Some(self.toolbar);
         s.toolbar_selection = self.selection;
         s.toolbar_previous = self.previous;

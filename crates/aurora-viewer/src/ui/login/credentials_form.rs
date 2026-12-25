@@ -234,11 +234,7 @@ pub fn content(
             if let Some(error) = &form.error {
                 ui.label(RichText::new(error).color(p.danger));
             }
-            if let Some(reason) = form.block_reason {
-                ui.label(RichText::new(reason).color(p.warn));
-            }
-            form.block_reason.is_none()
-                && !settings.username.trim().is_empty()
+            !settings.username.trim().is_empty()
                 && !settings.login_uri().is_empty()
                 && (!form.password.is_empty() || form.stored.is_some())
                 && (!form.show_mfa || !form.mfa_token.trim().is_empty())

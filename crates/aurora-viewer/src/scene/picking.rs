@@ -28,7 +28,6 @@ use super::*;
 use crate::media::pick::{self, FaceTris};
 use aurora_net::TouchSurface;
 use glam::Vec2;
-use rayon::prelude::*;
 use std::sync::atomic::Ordering::Relaxed;
 
 pub struct PickFace {
@@ -182,22 +181,6 @@ pub(super) fn worn_unrigged_mesh(o: &Object, g: &super::ObjGpu) -> bool {
     !g.rigged && !g.is_avatar && g.owner_avatar.is_some() && o.visual_volume().is_mesh()
 }
 
-/// Where an avatar's click box stands: where its body is drawn. The
-/// animation editor's couple partner is drawn away from their place
-/// (`World::couple_shift`), and a click on them where they show picks them.
-fn avatar_center(world: &World, idx: usize, g: &ObjGpu) -> Vec3 {
-    world
-        .objects
-        .get(idx)
-        .and_then(|o| {
-            world
-                .avatar_models
-                .get(&o.full_id)
-                .and_then(|model| world.couple_shift(o.full_id, *model))
-        })
-        .map_or(g.center, |shift| shift.transform_point3(g.center))
-}
-
 pub fn ray_box(origin: Vec3, dir: Vec3, min: Vec3, max: Vec3) -> Option<f32> {
     let mut near = 0.0f32;
     let mut far = f32::INFINITY;
@@ -226,33 +209,6 @@ impl Scene {
             && o.update_flags & crate::build::edits::FLAGS_PHANTOM == 0
             && self.gpu.get(idx).is_some_and(|g| !g.hud && !g.rigged && g.owner_avatar.is_none())
     }
-    /// Veto cannonballs over a loaded solid deck before releasing native flight.
-    /// Five rays cover the body footprint, stopping at the water surface so
-    /// submerged floors are not mistaken for obstacles above the water.
-    pub fn cannonball_clear(&self, world: &World, frame: &crate::movement::Frame) -> bool {
-        let Some(water) = frame.water.filter(|water| water.is_finite()) else {
-            return false;
-        };
-        if !frame.position.is_finite() || !frame.height.is_finite() || frame.position.z <= water {
-            return false;
-        }
-        let radius = (frame.height * 0.16).clamp(0.18, 0.35);
-        let distance = frame.position.z - water;
-        let now = Instant::now();
-        let mut candidates = Vec::new();
-        for offset in [Vec3::ZERO, Vec3::X * radius, -Vec3::X * radius, Vec3::Y * radius, -Vec3::Y * radius] {
-            let ray = (frame.position + offset, -Vec3::Z);
-            candidates.clear();
-            self.pick.ray_candidates(ray, &mut candidates);
-            if candidates
-                .iter()
-                .any(|&idx| self.movement_solid(world, idx) && self.geometry_hit(world, idx, ray, now).is_some_and(|hit| hit.t <= distance))
-            {
-                return false;
-            }
-        }
-        true
-    }
     /// Independent support check for water exits when Falling/foot-plane
     /// messages lag. Only a nearby upward-facing solid top counts as land.
     pub fn movement_support(&self, world: &World, position: Vec3, height: f32) -> bool {
@@ -269,189 +225,6 @@ impl Scene {
                     .geometry_hit(world, idx, ray, now)
                     .is_some_and(|hit| hit.normal.z > 0.7 && (height * 0.35..=height * 0.6 + 0.12).contains(&hit.t))
         })
-    }
-    /// Presentation prediction only: reject known solid decks, walls and roofs
-    /// along the native jump arc. The simulator retains collision authority.
-    pub fn water_jump_clear(
-        &self,
-        world: &World,
-        frame: &crate::movement::Frame,
-        horizontal: Vec3,
-        landing: crate::movement::water_jump::Landing,
-    ) -> bool {
-        let now = Instant::now();
-        let mut candidates = Vec::new();
-        let mut clear_segment = |from: Vec3, to: Vec3| {
-            let delta = to - from;
-            let distance = delta.length();
-            if distance < 0.001 {
-                return true;
-            }
-            let ray = (from, delta / distance);
-            candidates.clear();
-            self.pick.ray_candidates(ray, &mut candidates);
-            !candidates
-                .iter()
-                .any(|&idx| self.movement_solid(world, idx) && self.geometry_hit(world, idx, ray, now).is_some_and(|hit| hit.t <= distance))
-        };
-        let up = if frame.on_ground { 4.5 } else { frame.velocity.z };
-        let mut previous = frame.position;
-        for i in 1..=8 {
-            let t = landing.seconds * i as f32 / 8.0;
-            let next = frame.position + horizontal.with_z(0.0) * t + Vec3::Z * (up * t - 4.905 * t * t);
-            for offset in [-frame.height * 0.35, 0.0, frame.height * 0.35] {
-                if !clear_segment(previous + Vec3::Z * offset, next + Vec3::Z * offset) {
-                    return false;
-                }
-            }
-            previous = next;
-        }
-        clear_segment(landing.position + Vec3::Z * 0.05, landing.position - Vec3::Z * (frame.height * 0.7))
-    }
-    /// A short forward probe for swimming. Uses rendered surface normals,
-    /// not height alone, so a shallow beach never triggers the exit jump.
-    pub fn movement_obstacle(&self, world: &World, origin: Vec3, direction: Vec3) -> bool {
-        let ray = (origin, direction);
-        let mut candidates = Vec::new();
-        self.pick.ray_candidates(ray, &mut candidates);
-        let now = Instant::now();
-        candidates.par_iter().any(|&idx| {
-            self.movement_solid(world, idx)
-                && self.gpu.get(idx).is_some_and(|g| ray_may_hit(g, ray))
-                && self
-                    .geometry_hit(world, idx, ray, now)
-                    .is_some_and(|h| h.t < 1.4 && h.normal.z.abs() < 0.55)
-        })
-    }
-    /// Find a nearby walkable top beyond a steep face, with room above it.
-    /// The server retains collision authority; this is only a bounded jump goal.
-    pub fn swim_landing(&self, world: &World, origin: Vec3, direction: Vec3, height: f32) -> Option<Vec3> {
-        let now = Instant::now();
-        let mut candidates = Vec::new();
-        self.pick.ray_candidates((origin, direction), &mut candidates);
-        let distance = candidates
-            .par_iter()
-            .filter_map(|&idx| {
-                if !self.movement_solid(world, idx) {
-                    return None;
-                }
-                let hit = self.geometry_hit(world, idx, (origin, direction), now)?;
-                (hit.t <= 1.4 && hit.normal.z.abs() < 0.55).then_some(hit.t)
-            })
-            .min_by(f32::total_cmp)?;
-        for ahead in [distance + 0.45, distance + 0.8, distance + 1.1] {
-            let top = origin + direction * ahead + Vec3::Z * 3.5;
-            let ray = (top, -Vec3::Z);
-            candidates.clear();
-            self.pick.ray_candidates(ray, &mut candidates);
-            let hit = candidates
-                .par_iter()
-                .filter_map(|&idx| {
-                    self.movement_solid(world, idx)
-                        .then(|| self.geometry_hit(world, idx, ray, now))
-                        .flatten()
-                })
-                .filter(|hit| hit.t <= 4.0 && hit.normal.z > 0.7)
-                .min_by(|a, b| a.t.total_cmp(&b.t));
-            let Some(hit) = hit else { continue };
-            let feet = top - Vec3::Z * hit.t;
-            let destination = feet + Vec3::Z * (height * 0.5 + 0.08);
-            let delta = destination - origin;
-            if !(0.1..=3.5).contains(&delta.z) || delta.length_squared() > 16.0 {
-                continue;
-            }
-            let head_ray = (feet + Vec3::Z * 0.12, Vec3::Z);
-            candidates.clear();
-            self.pick.ray_candidates(head_ray, &mut candidates);
-            let blocked = candidates.par_iter().any(|&idx| {
-                self.movement_solid(world, idx) && self.geometry_hit(world, idx, head_ray, now).is_some_and(|hit| hit.t < height + 0.4)
-            });
-            let occupied = self.gpu.iter().enumerate().any(|(idx, gpu)| {
-                gpu.is_avatar
-                    && world.objects.get(idx).is_some_and(|object| object.full_id != world.agent_id)
-                    && (gpu.center - destination).truncate().length() < 0.7
-                    && (gpu.center.z - destination.z).abs() < height
-            });
-            if !blocked && !occupied {
-                return Some(destination);
-            }
-        }
-        None
-    }
-    /// Conservative avatar-sized free space behind a nearby solid object,
-    /// with that object's index (whose rights the passage reads).
-    /// Visual geometry cannot reproduce Havok shapes; boxes deliberately
-    /// reject uncertain destinations before a bounded scripted physical passage.
-    pub fn movement_exit(&self, world: &World, origin: Vec3, direction: Vec3, height: f32) -> Option<(Vec3, usize)> {
-        let ray = (origin, direction);
-        let mut candidates = Vec::new();
-        self.pick.ray_candidates(ray, &mut candidates);
-        let now = Instant::now();
-        let (distance, idx) = candidates
-            .par_iter()
-            .filter_map(|&idx| {
-                if !self.movement_solid(world, idx) {
-                    return None;
-                }
-                let hit = self.geometry_hit(world, idx, ray, now)?;
-                // Allow activation before the avatar is pressed against it.
-                (hit.t <= 3.0).then_some((hit.t, idx))
-            })
-            .min_by(|a, b| a.0.total_cmp(&b.0))?;
-        let (center, size) = self.click_bounds(world, idx)?;
-        let (_, rotation, _) = Self::object_transform(world, idx, now, 0)?;
-        let local_dir = rotation.inverse() * direction;
-        let local_origin = rotation.inverse() * (origin - center);
-        let half = size.abs() * 0.5 + Vec3::splat(0.4);
-        // Backwards ray finds the far end of the same inflated box.
-        let far = 8.0;
-        let back = ray_box(local_origin + local_dir * far, -local_dir, -half, half)?;
-        // Together with the inflated box, leave 1 m beyond a perpendicular
-        // wall so the temporary anchor continues pulling until fully clear.
-        let travel = (far - back + 0.60).max(distance + 0.5);
-        if !(0.5..=8.0).contains(&travel) {
-            return None;
-        }
-        let mut destination = origin + direction * travel;
-        let region = world.main()?;
-        if destination.x < 0.4
-            || destination.y < 0.4
-            || destination.x > region.heightmap.size_x as f32 - 0.4
-            || destination.y > region.heightmap.size_y as f32 - 0.4
-        {
-            return None;
-        }
-        let ground = world.ground_height(destination)?;
-        destination.z = destination.z.max(ground + height * 0.5 + 0.1);
-        let occupied = self.gpu.par_iter().enumerate().any(|(idx, g)| {
-            if g.is_avatar
-                && let Some(object) = world.objects.get(idx)
-            {
-                if object.full_id == world.agent_id {
-                    return false;
-                }
-                let delta = g.center - destination;
-                return delta.truncate().length() < 0.7 && delta.z.abs() < (height + object.scale.z) * 0.5;
-            }
-            if !self.movement_solid(world, idx) {
-                return false;
-            }
-            let Some((center, size)) = self.click_bounds(world, idx) else {
-                return true;
-            };
-            if g.geom.is_none() {
-                return center.distance(destination) < g.radius + height;
-            }
-            let Some((_, rotation, _)) = Self::object_transform(world, idx, now, 0) else {
-                return true;
-            };
-            let local = (rotation.inverse() * (destination - center)).abs();
-            // Rotate the capsule's conservative world box into object space.
-            let inverse = glam::Mat3::from_quat(rotation.inverse());
-            let ext = inverse.x_axis.abs() * 0.35 + inverse.y_axis.abs() * 0.35 + inverse.z_axis.abs() * (height * 0.5);
-            local.cmple(size.abs() * 0.5 + ext).all()
-        });
-        (!occupied && destination.is_finite()).then_some((destination, idx))
     }
     /// LLToolPie::handleRightMouseDown / LLToolSelectRect::handleMouseDown:
     /// pick_transparent includes every volume surface, without requiring a
@@ -601,74 +374,6 @@ impl Scene {
         (point, target)
     }
 
-    /// Aurora Weather: something solid within `far` m straight above
-    /// `from` (a roof, a canopy, an umbrella held up): an object's face, not
-    /// an avatar's nor a rigged mesh.
-    pub fn covered_above(&self, world: &World, from: Vec3, far: f32) -> bool {
-        let ray = (from, Vec3::Z);
-        let mut candidates = Vec::new();
-        self.pick.ray_candidates(ray, &mut candidates);
-        let now = Instant::now();
-        candidates.iter().any(|&idx| {
-            let (Some(g), Some(o)) = (self.gpu.get(idx), world.objects.get(idx)) else {
-                return false;
-            };
-            if g.hud || g.rigged || o.pcode != aurora_prim::params::LL_PCODE_VOLUME || !ray_may_hit(g, ray) {
-                return false;
-            }
-            self.face_hit(world, idx, ray, now, false)
-                .is_some_and(|hit| hit.t.is_finite() && hit.t >= 0.0 && hit.t <= far)
-        })
-    }
-
-    /// Aurora Weather's tumbleweeds: something solid within `far` m of
-    /// `from` along `dir` (unit): a wall, a fence, a tree (not an avatar,
-    /// a rigged mesh, nor what is physical or moving).
-    pub fn obstacle_ahead(&self, world: &World, from: Vec3, dir: Vec3, far: f32) -> bool {
-        let ray = (from, dir);
-        let mut candidates = Vec::new();
-        self.pick.ray_candidates(ray, &mut candidates);
-        let now = Instant::now();
-        candidates.iter().any(|&idx| {
-            let (Some(g), Some(o)) = (self.gpu.get(idx), world.objects.get(idx)) else {
-                return false;
-            };
-            if g.hud || g.rigged || g.physical || g.is_avatar || o.pcode != aurora_prim::params::LL_PCODE_VOLUME || !ray_may_hit(g, ray) {
-                return false;
-            }
-            self.face_hit(world, idx, ray, now, false)
-                .is_some_and(|hit| hit.t.is_finite() && hit.t >= 0.0 && hit.t <= far)
-        })
-    }
-
-    /// Aurora Weather: the height of the ground within `far` m straight below
-    /// `from`: the terrain, or an object's face that does not move (not an
-    /// avatar, a rigged mesh, nor what is physical or moving).
-    pub fn ground_below(&self, world: &World, from: Vec3, far: f32) -> Option<f32> {
-        let ray = (from, -Vec3::Z);
-        let mut candidates = Vec::new();
-        self.pick.ray_candidates(ray, &mut candidates);
-        let now = Instant::now();
-        let mut best = world.ground_height(from).filter(|h| *h <= from.z && from.z - *h <= far);
-        for idx in candidates {
-            let (Some(g), Some(o)) = (self.gpu.get(idx), world.objects.get(idx)) else {
-                continue;
-            };
-            if g.hud || g.rigged || g.physical || g.is_avatar || o.pcode != aurora_prim::params::LL_PCODE_VOLUME || !ray_may_hit(g, ray) {
-                continue;
-            }
-            if let Some(hit) = self.face_hit(world, idx, ray, now, false)
-                && hit.t.is_finite()
-                && hit.t >= 0.0
-                && hit.t <= far
-            {
-                let z = from.z - hit.t;
-                best = Some(best.map_or(z, |b| b.max(z)));
-            }
-        }
-        best
-    }
-
     /// LLToolPipette: sample the texture entry tint of the nearest volume face,
     /// independent of lighting, texture pixels, selection and modify rights.
     /// Candidate bounds and rendered triangles avoid a GPU readback.
@@ -755,8 +460,8 @@ impl Scene {
                     ray_box(
                         ray.0,
                         ray.1,
-                        avatar_center(world, idx, g) - Vec3::new(0.35, 0.35, 1.0),
-                        avatar_center(world, idx, g) + Vec3::new(0.35, 0.35, 1.0),
+                        g.center - Vec3::new(0.35, 0.35, 1.0),
+                        g.center + Vec3::new(0.35, 0.35, 1.0),
                     )?,
                     None,
                 )
@@ -901,8 +606,8 @@ impl Scene {
                 ray_box(
                     ray.0,
                     ray.1,
-                    avatar_center(world, idx, g) - Vec3::new(0.35, 0.35, 1.0),
-                    avatar_center(world, idx, g) + Vec3::new(0.35, 0.35, 1.0),
+                    g.center - Vec3::new(0.35, 0.35, 1.0),
+                    g.center + Vec3::new(0.35, 0.35, 1.0),
                 )
             } else {
                 self.face_hit_mode(world, idx, ray, now, false, FacePick::Inventory).map(|h| h.t)
@@ -2011,8 +1716,8 @@ impl Scene {
                 ray_box(
                     ray.0,
                     ray.1,
-                    avatar_center(world, idx, g) - Vec3::new(0.35, 0.35, 1.0),
-                    avatar_center(world, idx, g) + Vec3::new(0.35, 0.35, 1.0),
+                    g.center - Vec3::new(0.35, 0.35, 1.0),
+                    g.center + Vec3::new(0.35, 0.35, 1.0),
                 )
             } else if mode == FacePick::Left {
                 self.face_hit_mode(world, idx, ray, now, false, mode).map(|h| h.t)
@@ -2097,8 +1802,8 @@ impl Scene {
                 ray_box(
                     ray.0,
                     ray.1,
-                    avatar_center(world, idx, g) - Vec3::new(0.35, 0.35, 1.0),
-                    avatar_center(world, idx, g) + Vec3::new(0.35, 0.35, 1.0),
+                    g.center - Vec3::new(0.35, 0.35, 1.0),
+                    g.center + Vec3::new(0.35, 0.35, 1.0),
                 )
             } else if ray_may_hit(g, ray) {
                 self.face_hit_mode(world, idx, ray, now, clicker, FacePick::Left).map(|h| h.t)
@@ -3101,100 +2806,6 @@ pub(crate) mod tests {
         assert!(ray_box(Vec3::new(-2.0, 3.0, 0.0), Vec3::X, -Vec3::ONE, Vec3::ONE).is_none());
         assert!(ray_box(Vec3::new(-2.0, 0.0, 0.0), -Vec3::X, -Vec3::ONE, Vec3::ONE).is_none());
     }
-    #[test]
-    fn movement_pass_finds_free_space_and_rejects_blocked_or_phantom_obstacles() {
-        let (mut world, mut scene, front, back) = scene_with_two_objects();
-        for (idx, x) in [(front, 129.0), (back, 137.0)] {
-            let object = world.objects.get_mut(idx).expect("object");
-            object.position = Vec3::new(x, 128.0, 50.0);
-            object.update_flags = 0;
-            scene.gpu[idx].center = object.position;
-            scene.gpu[idx].radius = 1.0;
-            scene.pick.set(idx, super::super::hover::PickEntry::of(&scene.gpu[idx]));
-        }
-        let origin = Vec3::new(128.0, 128.0, 50.0);
-        assert!(scene.movement_obstacle(&world, origin, Vec3::X));
-        let (exit, wall) = scene.movement_exit(&world, origin, Vec3::X, 1.7).expect("clear far side");
-        assert_eq!(wall, front, "the object passed through");
-        assert!(
-            exit.distance(Vec3::new(130.5, 128.0, 50.0)) < 0.0001,
-            "leave one metre beyond the wall's far face at x=129.5"
-        );
-        for distance in [1.6, 2.5, 3.0] {
-            let approach = origin.with_x(128.5 - distance);
-            let (farther_exit, _) = scene.movement_exit(&world, approach, Vec3::X, 1.7).expect("wall in approach range");
-            assert!(
-                farther_exit.distance(exit) < 0.0001,
-                "the approach distance must not move the exit farther away"
-            );
-        }
-        assert!(
-            scene.movement_exit(&world, origin.with_x(125.4), Vec3::X, 1.7).is_none(),
-            "wall beyond three metres"
-        );
-        world.objects.get_mut(back).expect("back").position.x = exit.x;
-        assert!(scene.movement_exit(&world, origin, Vec3::X, 1.7).is_none(), "occupied destination");
-        world.objects.get_mut(front).expect("front").update_flags |= crate::build::edits::FLAGS_PHANTOM;
-        assert!(!scene.movement_obstacle(&world, origin, Vec3::X));
-        assert!(
-            scene.movement_exit(&world, origin, Vec3::X, 1.7).is_some(),
-            "solid obstacle behind the phantom is now within reach"
-        );
-        world.objects.get_mut(back).expect("back").position.x = 137.0;
-        assert!(scene.movement_exit(&world, origin, Vec3::X, 1.7).is_none());
-    }
-    #[test]
-    fn swim_landing_finds_a_walkable_top_and_rejects_phantom_and_low_ceiling() {
-        for ceiling in [false, true] {
-            let (mut world, mut scene, front, back) = scene_with_two_objects();
-            for (idx, x) in [(front, 129.0), (back, 137.0)] {
-                let object = world.objects.get_mut(idx).expect("object");
-                object.position = Vec3::new(x, 128.0, 50.0);
-                object.update_flags = 0;
-                scene.gpu[idx].center = object.position;
-                scene.gpu[idx].radius = 2.0;
-                scene.pick.set(idx, super::super::hover::PickEntry::of(&scene.gpu[idx]));
-            }
-            let key = scene.gpu[front].geom.expect("geometry");
-            let GeomState::Ready(geometry) = &mut scene.geoms.get_mut(&key).expect("geometry").state else {
-                panic!("ready geometry");
-            };
-            // One solid front and its horizontal top; the optional low
-            // underside leaves insufficient avatar-sized landing room.
-            let mut vertices = vec![
-                [-0.5, -0.5, -0.5],
-                [-0.5, 0.5, -0.5],
-                [-0.5, 0.5, 0.5],
-                [-0.5, -0.5, 0.5],
-                [-0.5, -0.5, 0.5],
-                [0.5, -0.5, 0.5],
-                [0.5, 0.5, 0.5],
-                [-0.5, 0.5, 0.5],
-            ];
-            let mut indices = vec![0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7];
-            if ceiling {
-                vertices.extend([[-0.5, -0.5, 1.2], [0.5, -0.5, 1.2], [0.5, 0.5, 1.2], [-0.5, 0.5, 1.2]]);
-                indices.extend([8, 10, 9, 8, 11, 10]);
-            }
-            let uvs = vec![[0.0; 2]; vertices.len()];
-            let geometry = Arc::get_mut(geometry).expect("unshared test geometry");
-            geometry.max.z = if ceiling { 1.2 } else { 0.5 };
-            geometry.pick_faces[0] = Some(PickFace::new(vertices, uvs, indices));
-            let origin = Vec3::new(128.0, 128.0, 50.0);
-            assert!(scene.movement_obstacle(&world, origin, Vec3::X));
-            let landing = scene.swim_landing(&world, origin, Vec3::X, 1.7);
-            if ceiling {
-                assert!(landing.is_none(), "do not guide the avatar under a low ceiling");
-            } else {
-                let landing = landing.expect("clear top");
-                assert!((128.5..129.5).contains(&landing.x));
-                assert!((landing.z - 51.43).abs() < 0.01);
-                world.objects.get_mut(front).expect("front").update_flags |= crate::build::edits::FLAGS_PHANTOM;
-                assert!(!scene.movement_obstacle(&world, origin, Vec3::X));
-                assert!(scene.swim_landing(&world, origin, Vec3::X, 1.7).is_none());
-            }
-        }
-    }
 
     /// The ground clicked beside a mesh, inside the mesh's box but off its
     /// surface (a house, a fence run, landscaping): the right click is the
@@ -3750,104 +3361,6 @@ pub(crate) mod tests {
             scene.gpu[idx].faces.push(face);
         }
         (world, scene, front, back)
-    }
-
-    #[test]
-    fn cannonball_checks_the_body_footprint_above_water_and_platform_support() {
-        let (mut world, mut scene, front, back) = scene_with_two_objects();
-        for (idx, position) in [(front, Vec3::new(0.0, 0.0, 22.0)), (back, Vec3::new(10.0, 0.0, 22.0))] {
-            let object = world.objects.get_mut(idx).unwrap();
-            object.position = position;
-            object.rotation = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
-            object.update_flags = 0;
-            scene.gpu[idx].center = position;
-            scene.gpu[idx].radius = 1.0;
-            scene.pick.set(idx, super::super::hover::PickEntry::of(&scene.gpu[idx]));
-        }
-        let mut frame = crate::movement::Frame {
-            position: Vec3::new(0.0, 0.0, 26.0),
-            velocity: Vec3::ZERO,
-            height: 1.7,
-            water: Some(20.0),
-            water_contact: None,
-            ground: Some(16.0),
-            flying: true,
-            can_fly: true,
-            seated: false,
-            suspended: false,
-            locked: false,
-            bridge_ready: true,
-            running: false,
-            obstacle: false,
-            landing: None,
-            on_ground: false,
-            jumping: false,
-        };
-        assert!(!scene.cannonball_clear(&world, &frame), "solid pontoon below flight");
-        frame.position.x = 0.65;
-        assert!(
-            !scene.cannonball_clear(&world, &frame),
-            "body overlaps the deck edge despite a clear centre ray"
-        );
-        frame.position.x = 1.0;
-        assert!(scene.cannonball_clear(&world, &frame), "open water beside the deck");
-        frame.position = Vec3::new(0.0, 0.0, 23.35);
-        assert!(
-            scene.movement_support(&world, frame.position, frame.height),
-            "support independent of native Falling"
-        );
-        assert!(
-            !scene.movement_support(&world, frame.position + Vec3::Z, frame.height),
-            "hovering above a deck is not contact"
-        );
-        world.objects.get_mut(front).unwrap().update_flags = crate::build::edits::FLAGS_PHANTOM;
-        assert!(scene.cannonball_clear(&world, &frame));
-        assert!(!scene.movement_support(&world, frame.position, frame.height));
-        let object = world.objects.get_mut(front).unwrap();
-        object.update_flags = 0;
-        object.position.z = 18.0;
-        scene.gpu[front].center = object.position;
-        scene.pick.set(front, super::super::hover::PickEntry::of(&scene.gpu[front]));
-        assert!(scene.cannonball_clear(&world, &frame), "a submerged floor must not prevent entry");
-    }
-
-    #[test]
-    fn predicted_water_jump_rejects_a_solid_wall_but_ignores_phantoms() {
-        let (mut world, mut scene, front, back) = scene_with_two_objects();
-        for idx in [front, back] {
-            let object = world.objects.get_mut(idx).unwrap();
-            object.update_flags = 0;
-            object.scale = Vec3::new(1.0, 6.0, 12.0);
-            scene.gpu[idx].center = object.position;
-            scene.gpu[idx].radius = 8.0;
-            scene.pick.set(idx, super::super::hover::PickEntry::of(&scene.gpu[idx]));
-        }
-        let frame = crate::movement::Frame {
-            position: Vec3::new(0.0, 0.0, 50.0),
-            velocity: Vec3::new(4.0, 0.0, 4.5),
-            height: 1.8,
-            water: Some(46.0),
-            water_contact: None,
-            ground: Some(40.0),
-            flying: false,
-            can_fly: true,
-            seated: false,
-            suspended: false,
-            locked: false,
-            bridge_ready: true,
-            running: false,
-            obstacle: false,
-            landing: None,
-            on_ground: true,
-            jumping: true,
-        };
-        let horizontal = frame.velocity.with_z(0.0);
-        let landing = crate::movement::water_jump::predict(&frame, horizontal, |_| Some(40.0)).expect("deep water");
-        assert!(!scene.water_jump_clear(&world, &frame, horizontal, landing));
-        for idx in [front, back] {
-            world.objects.get_mut(idx).unwrap().update_flags = crate::build::edits::FLAGS_PHANTOM;
-        }
-        assert!(scene.water_jump_clear(&world, &frame, horizontal, landing));
     }
 
     #[test]
@@ -4612,20 +4125,6 @@ pub(crate) mod tests {
             .touch_surface(&world, front, (enlarged_ray.0 + Vec3::new(0.0, 0.1, 0.2), Vec3::X))
             .unwrap();
         assert!(shifted.position.abs_diff_eq(original.position, 1e-5));
-    }
-
-    #[test]
-    fn the_couple_partner_is_clicked_where_the_animation_editor_draws_them() {
-        let (mut world, mut scene, front, _) = scene_with_two_objects();
-        let id = world.objects.get(front).unwrap().full_id;
-        scene.gpu[front].is_avatar = true;
-        scene.gpu[front].center = Vec3::new(10.0, 10.0, 1.0);
-        world.avatar_models.insert(id, Mat4::from_translation(Vec3::new(10.0, 10.0, 0.0)));
-        assert_eq!(avatar_center(&world, front, &scene.gpu[front]), Vec3::new(10.0, 10.0, 1.0));
-        world.couple_partner = Some(id);
-        world.couple_place = (Vec3::new(0.0, 2.0, 0.0), 0.0);
-        let at = avatar_center(&world, front, &scene.gpu[front]);
-        assert!(at.abs_diff_eq(Vec3::new(10.0, 12.0, 1.0), 1e-4), "{at}");
     }
 
     #[test]

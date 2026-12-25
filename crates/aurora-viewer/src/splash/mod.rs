@@ -25,17 +25,8 @@
 //! `aurora_render::start_progress`) on its standard input; it closes when
 //! the viewer's window shows its first frame, or when the viewer is gone.
 //!
-//! An update shows the same window ([`UpdateWindow`]) from the updater's
-//! helper, from the old viewer's close until the new viewer's own splash is
-//! on screen: the switch (old process ending, folders swapped, a cache set
-//! aside, the antivirus reading the new executable) took several seconds
-//! with nothing of Aurora on screen. The new viewer's splash, once shown,
-//! tells the helper (`aurora_updater::install::acknowledge_splash`), which
-//! closes its window then.
-//!
 //! On macOS, where a second process would add a second icon to the Dock,
-//! the viewer shows the same card in a window of its own (`mac.rs`), and an
-//! update shows none.
+//! the viewer shows the same card in a window of its own (`mac.rs`).
 //!
 //! `AURORA_SPLASH=0` turns it off; automated captures (`AURORA_CAPTURE`)
 //! have none unless `AURORA_SPLASH=1` or `AURORA_SPLASH_CAPTURE` asks for
@@ -47,7 +38,7 @@ pub mod mac;
 pub mod progress;
 mod window;
 
-use progress::{Message, Step, UpdateStep, ViewerPhase};
+use progress::{Message, Step, ViewerPhase};
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -137,65 +128,6 @@ fn spawn(title: Option<&str>, language: Option<&str>, shown: bool) -> std::io::R
     command.spawn()
 }
 
-/// The updater helper's window over the switch to a new version
-/// (`aurora_updater::install::run_helper`, before anything else of `main`).
-/// Started at the first stage; gone when handed over or dropped.
-#[derive(Default)]
-pub struct UpdateWindow {
-    child: Option<std::process::Child>,
-    started: bool,
-}
-
-impl UpdateWindow {
-    pub fn stage(&mut self, version: &str, stage: aurora_updater::install::HelperStage) {
-        let Some(step) = UpdateStep::of(stage) else {
-            self.close();
-            return;
-        };
-        if !self.started {
-            self.started = true;
-            if cfg!(target_os = "macos") || !wanted_here() {
-                return;
-            }
-            // no log yet in the helper: a missing window only leaves the
-            // switch silent, as it was
-            self.child = spawn(None, None, false).ok();
-            self.send(&Message::Version(version.to_owned()));
-        }
-        self.send(&Message::Step(Step::Update(step)));
-    }
-
-    fn send(&mut self, message: &Message) {
-        let Some(child) = &mut self.child else { return };
-        let sent = child.stdin.as_mut().is_some_and(|input| {
-            input
-                .write_all(format!("{}\n", message.line()).as_bytes())
-                .and_then(|()| input.flush())
-                .is_ok()
-        });
-        if !sent {
-            self.close();
-        }
-    }
-
-    /// Its input closed: the window ends on its own (never waited for).
-    fn close(&mut self) {
-        if let Some(mut child) = self.child.take() {
-            if let Some(mut input) = child.stdin.take() {
-                let _ = input.write_all(format!("{}\n", Message::Done.line()).as_bytes());
-            }
-            // reaped by the system once the helper exits
-            drop(child);
-        }
-    }
-}
-
-impl Drop for UpdateWindow {
-    fn drop(&mut self) {
-        self.close();
-    }
-}
-
 /// Starts the splash, when wanted; never waits for it.
 pub fn start() {
     STARTED.get_or_init(Instant::now);
@@ -208,68 +140,6 @@ pub fn start() {
     if let Err(e) = std::thread::Builder::new().name("aurora-splash".into()).spawn(feed) {
         eprintln!("startup splash: no thread ({e})");
     }
-}
-
-/// Started by an update: the start's steps go to its helper too, which
-/// waits as long as they move on (`aurora_updater::install::report_start`),
-/// with or without the splash window.
-pub fn report_to_update() {
-    aurora_updater::install::report_start(|| {
-        let viewer = VIEWER.load(Ordering::Relaxed);
-        if viewer == ViewerPhase::Shown as u8 || CLOSE.load(Ordering::Relaxed) {
-            return None;
-        }
-        let render = aurora_render::start_progress::snapshot();
-        Some(
-            (u64::from(viewer) << 56)
-                | ((render.phase as u64) << 48)
-                | (u64::from(TEST_STEPS.load(Ordering::Relaxed)) << 32)
-                | u64::from(render.pipelines),
-        )
-    });
-}
-
-/// The seconds of a simulated slow start that moved on
-/// ([`test_slow_start`]).
-static TEST_STEPS: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
-
-/// `AURORA_UPDATE_TEST_SLOW_START=<seconds>[,stuck]`: the start waits that
-/// long before its renderer, one step a second for the helper, or none with
-/// `stuck`. Only in the builds of `scripts/test-update.ps1`, and only when
-/// an update started this viewer (the helper's wait, `install.rs`).
-pub fn test_slow_start() {
-    if !aurora_version::update_test_build() || !aurora_updater::install::started_by_update() {
-        return;
-    }
-    let Some((seconds, stuck)) = std::env::var("AURORA_UPDATE_TEST_SLOW_START")
-        .ok()
-        .as_deref()
-        .and_then(parse_slow_start)
-    else {
-        return;
-    };
-    log::info!("update test: a slow start of {seconds} s{}", if stuck { ", stuck" } else { "" });
-    for _ in 0..seconds {
-        std::thread::sleep(Duration::from_secs(1));
-        if !stuck {
-            TEST_STEPS.fetch_add(1, Ordering::Relaxed);
-        }
-    }
-}
-
-/// `<seconds>[,stuck]`, from 1 s to an hour.
-fn parse_slow_start(value: &str) -> Option<(u16, bool)> {
-    let (seconds, stuck) = match value.split_once(',') {
-        Some((s, mode)) if mode.trim() == "stuck" => (s, true),
-        Some(_) => return None,
-        None => (value, false),
-    };
-    seconds
-        .trim()
-        .parse::<u16>()
-        .ok()
-        .filter(|s| (1..=3600).contains(s))
-        .map(|s| (s, stuck))
 }
 
 /// The viewer reads its settings and caches (after the log is open).
@@ -322,8 +192,6 @@ fn feed() {
             for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
                 if line.trim() == "shown" {
                     on_screen();
-                    // started by an update: its helper's window can go now
-                    aurora_updater::install::acknowledge_splash();
                 }
             }
         });
@@ -365,17 +233,6 @@ fn feed() {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_slow_start_is_read_in_seconds_and_stuck_or_not() {
-        assert_eq!(parse_slow_start("150"), Some((150, false)));
-        assert_eq!(parse_slow_start("150,stuck"), Some((150, true)));
-        assert_eq!(parse_slow_start(" 150 , stuck"), Some((150, true)));
-        assert_eq!(parse_slow_start("0"), None);
-        assert_eq!(parse_slow_start("3601"), None);
-        assert_eq!(parse_slow_start("150,slow"), None);
-        assert_eq!(parse_slow_start("soon"), None);
-    }
 
     #[test]
     fn captures_have_no_splash_unless_they_capture_it() {

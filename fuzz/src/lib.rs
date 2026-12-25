@@ -224,8 +224,8 @@ fn anim(data: &[u8]) {
 }
 
 const SKELETON: &[u8] = include_bytes!("../../crates/aurora-viewer/assets/character/avatar_skeleton.xml");
-const CANNONBALL: &[u8] = include_bytes!("../../crates/aurora-viewer/assets/animations/swimming/cannonball.anim");
-const BVH: &[u8] = include_bytes!("../../crates/aurora-viewer/assets/animations/swimming/backstroke.bvh");
+const CANNONBALL: &[u8] = include_bytes!("../../crates/aurora-viewer/assets/animations/samples/cannonball.anim");
+const BVH: &[u8] = include_bytes!("../../crates/aurora-viewer/assets/animations/samples/backstroke.bvh");
 
 fn anim_seeds() -> Vec<Vec<u8>> {
     let mut out = vec![CANNONBALL.to_vec()];

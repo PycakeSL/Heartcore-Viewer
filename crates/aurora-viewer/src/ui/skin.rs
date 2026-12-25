@@ -55,8 +55,6 @@ impl Default for Layout {
                 tb("Command_Speak_Icon", "speak", aurora_i18n::tr!("ui-skin-speak")),
                 tb("Command_Move_Icon", "move", aurora_i18n::tr!("controls-movement-title")),
                 tb("video-filled", "view", aurora_i18n::tr!("controls-camera-title")),
-                #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-                tb("device-vision-pro-filled", "vr_view", aurora_i18n::tr!("vr-view")),
                 tb("Command_View_Icon", "mouselook", aurora_i18n::tr!("common-mouselook-m")),
                 tb("Command_People_Icon", "people", aurora_i18n::tr!("common-people")),
                 // The texture library stays in the catalogue (Customize) but is
@@ -68,7 +66,6 @@ impl Default for Layout {
                 tb("Command_Search_Icon", "search", aurora_i18n::tr!("search-title")),
                 tb("Command_Places_Icon", "places", aurora_i18n::tr!("common-places")),
                 tb("Command_Snapshot_Icon", "snapshot", aurora_i18n::tr!("photo-title")),
-                tb("movie", "director", aurora_i18n::tr!("toolbar-command-director")),
                 tb("Command_Map_Icon", "worldmap", aurora_i18n::tr!("common-world-map")),
                 tb("Command_MiniMap_Icon", "minimap", aurora_i18n::tr!("common-mini-map")),
                 tb("Command_Performance_Icon", "performance", aurora_i18n::tr!("common-performance")),
@@ -357,16 +354,5 @@ mod tests {
         let both = |dir: &Path| dir == skins || dir == other;
         let run_from = Path::new("/other/crates/aurora-viewer");
         assert_eq!(find_checkout_skins([run_from, exe], both).as_deref(), Some(other));
-    }
-
-    #[test]
-    fn the_default_bar_leaves_the_texture_library_to_the_catalogue() {
-        let bar = Layout::default().toolbar;
-        assert!(bar.iter().all(|b| b.command != "texture_library"));
-        assert!(bar.iter().any(|b| b.command == "inventory"));
-        assert!(
-            crate::ui::toolbar::command("texture_library").is_some_and(|c| c.ready),
-            "still offered in Customize"
-        );
     }
 }

@@ -1,5 +1,5 @@
-//! Public text of a crash report, built from the stopped session's files.
-//! It is meant for a public GitHub issue, so only values of a known shape
+//! Shareable text of a crash report, built from the stopped session's files.
+//! A resident may post it anywhere, so only values of a known shape
 //! are copied: module + offset frames, module identities, a source location,
 //! the number of an OS error a panic's message names and the closed log
 //! vocabulary of `privacy.rs`. Raw addresses, the text of panic messages,
@@ -21,8 +21,6 @@ const LOG_TAIL: u64 = 256 * 1024;
 pub struct Summary {
     pub title: String,
     pub body: String,
-    /// The graphics card and its driver, as the report gives them.
-    pub gpu: Option<String>,
 }
 
 pub fn build(record: &super::Record, dir: &Path) -> Summary {
@@ -440,9 +438,6 @@ fn build_at(record: &super::Record, dir: &Path, boot_unix: Option<u64>) -> Summa
                 .unwrap_or_else(|| "not collected: operating system collection unavailable".into()),
         ));
     }
-    if let Some(xr) = xr_runtime_in(&head, &tail) {
-        rows.push(("XR runtime", xr));
-    }
     // The panic's own stack when there is one, else the exception's, else
     // the render thread's held in the GPU, else the frozen threads' (the
     // main thread's first: the one the triage reads), else those of a
@@ -500,7 +495,7 @@ fn build_at(record: &super::Record, dir: &Path, boot_unix: Option<u64>) -> Summa
     }
 
     let mut body = format!(
-        "{MARKER}\nSent from the crash window of Aurora Viewer. Raw addresses, the text of messages, paths and the log stay on the tester's PC.\n\n| Field | Value |\n|---|---|\n"
+        "{MARKER}\nSent from the crash window of Heartcore Viewer. Raw addresses, the text of messages, paths and the log stay on the tester's PC.\n\n| Field | Value |\n|---|---|\n"
     );
     for (field, value) in rows {
         body.push_str(&format!("| {field} | {value} |\n"));
@@ -581,7 +576,7 @@ fn build_at(record: &super::Record, dir: &Path, boot_unix: Option<u64>) -> Summa
             "\n### Recent warnings and errors\n\nTime before the end of the log, level, Rust module and kind; the messages stay on the tester's PC.\n\n```text\n{excerpt}\n```\n"
         ));
     }
-    Summary { title, body, gpu }
+    Summary { title, body }
 }
 
 /// Public OS evidence uses fixed labels. Raw Linux kernel messages and local
@@ -805,8 +800,7 @@ fn gpu_recoveries(text: &str, started_unix: u64) -> Option<String> {
     Some(format!("{}: {}{more}", recoveries.len(), shown.join(", ")))
 }
 
-/// The starts of a new renderer that failed, after a GPU device loss or
-/// without the VR runtime (`gpu-restart-failed.txt`: `<unix> <word>
+/// The starts of a new renderer that failed, after a GPU device loss (`gpu-restart-failed.txt`: `<unix> <word>
 /// again|end` a line, `RestartFailure`; `<unix> retry` when the start after
 /// an `again` began), as numbers and fixed words: how many, how many of them
 /// ended the recovery (the viewer closes), and for the first ones when in
@@ -918,7 +912,7 @@ const STATE_ROWS: &[(&str, &str)] = &[
     ("loss_cause", "GPU loss: what the message is about"),
     ("loss_seen_by", "GPU loss: first seen by"),
     ("stall_ms", "GPU held the render thread past 2 s, longest (ms)"),
-    ("other_viewers", "Other Aurora viewers on this card (count / in front)"),
+    ("other_viewers", "Other Heartcore viewers on this card (count / in front)"),
     ("card_used_mb", "Card memory in use by all programs (MB)"),
     ("card_others_mb", "Card memory in use by other programs (MB)"),
     ("loading", "Still loading (textures in flight / awaiting upload / geometry)"),
@@ -935,29 +929,6 @@ fn vulkan_layers(text: &str) -> Option<String> {
     let layer =
         |token: &str| token.len() <= 48 && token.starts_with("VK_LAYER_") && token.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
     (text.len() <= 900 && text.split(',').all(layer)).then(|| text.to_owned())
-}
-
-/// The VR runtime of the session, from aurora-render xr_device.rs's lines,
-/// which give a fixed name only (the runtime's own name stays in the log).
-fn xr_runtime_in(head: &str, tail: &str) -> Option<String> {
-    const KNOWN: [&str; 5] = ["SteamVR", "Meta", "Virtual Desktop", "Monado", "Windows Mixed Reality"];
-    let runtime = [head, tail]
-        .into_iter()
-        .flat_map(str::lines)
-        .filter_map(|line| line.split_once(" OpenXR runtime loaded: ").map(|(_, name)| name))
-        .find(|name| KNOWN.contains(name) || *name == "other OpenXR runtime")?;
-    let created = [head, tail]
-        .into_iter()
-        .flat_map(str::lines)
-        .any(|line| line.ends_with(" OpenXR runtime created Vulkan device"));
-    Some(format!(
-        "{runtime}, {}",
-        if created {
-            "which created the Vulkan device"
-        } else {
-            "no Vulkan device of its own noted"
-        }
-    ))
 }
 
 /// The GPU errors wgpu handed to the viewer, first of each in the order they
@@ -2090,7 +2061,6 @@ mod tests {
             os: "Windows 11 Pro (26200, x86_64)".into(),
             cpu: "Intel(R) Core(TM) i9-14900KF (32 threads)".into(),
             pc_ram_mb: 65_441,
-            crash_reports: Default::default(),
         };
         (dir, record)
     }
@@ -2242,10 +2212,6 @@ mod tests {
         .unwrap();
         let summary = build(&record, &dir);
         assert_eq!(summary.title, "Crash: GPU device lost at startup (0.7.1+3.gabcdef)");
-        assert_eq!(
-            summary.gpu.as_deref(),
-            Some("Intel(R) Iris(R) Xe Graphics (Vulkan, driver Intel Corporation 101.7092)")
-        );
         for expected in [
             "| Crash | GPU device lost at startup |",
             "| GPU notice | no discrete GPU visible to Vulkan",
@@ -3051,7 +3017,7 @@ mod tests {
             "| GPU loss: first seen by | callback |",
             "| GPU held the render thread past 2 s, longest (ms) | 2300 |",
             "| Ambient occlusion / contact shadows of that frame (ms) | 20.5/2100.0 |",
-            "| Other Aurora viewers on this card (count / in front) | 2/1 |",
+            "| Other Heartcore viewers on this card (count / in front) | 2/1 |",
             "| Card memory in use by all programs (MB) | 6100 |",
             "| Card memory in use by other programs (MB) | 3200 |",
             "| Web page plugins running (count / seconds since the newest and the oldest started) | 2/12/185 |",
@@ -3837,16 +3803,6 @@ mod tests {
         assert_eq!(vulkan_layers("VK_LAYER_OBS_HOOK,Alice Resident"), None);
         assert_eq!(vulkan_layers(&["VK_LAYER_OBS_HOOK"; 60].join(",")), None);
         assert_eq!(vulkan_layers(" VK_LAYER_NV_present\n").as_deref(), Some("VK_LAYER_NV_present"));
-    }
-
-    #[test]
-    fn xr_runtime_rows_use_only_the_closed_runtime_vocabulary() {
-        let log = "[t INFO aurora_render::xr_device] OpenXR runtime loaded: SteamVR\n[t INFO aurora_render::xr_device] OpenXR runtime created Vulkan device\n";
-        assert_eq!(xr_runtime_in(log, "").as_deref(), Some("SteamVR, which created the Vulkan device"));
-        assert_eq!(
-            xr_runtime_in("[t INFO aurora_render::xr_device] OpenXR runtime loaded: /home/alice\n", ""),
-            None
-        );
     }
 
     /// How a wgpu error begins in the log (aurora-render main_thread.rs).

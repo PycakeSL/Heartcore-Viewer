@@ -265,7 +265,6 @@ const BEFORE: &[&str] = &[
     // Interface
     "language",
     "language_is_public",
-    "update_mode",
     "ui_scale",
     "bar_scale",
     "pointer.size",
@@ -281,7 +280,7 @@ const BEFORE: &[&str] = &[
     "windows_tear_off",
     "show_perf",
     "show_minimap",
-    "show_bug_report",
+    "show_rlva_button",
     "show_stand_fly_panel",
     "place_bar_stretch",
     "place_bar_rights_text",
@@ -589,29 +588,6 @@ fn a_setting_has_one_page() {
             .collect();
         assert!(elsewhere.is_empty(), "`{path}` of {page:?} is also on {elsewhere:?}");
     }
-}
-
-#[test]
-fn camera_and_vr_page_resets_are_independent() {
-    let mut s = Settings::default();
-    s.camera.vr.mouse_look = true;
-    s.camera.vr.resolution = Some([2560, 2560]);
-    s.camera.vr.gamma = 1.5;
-    s.camera.vr.vibrancy = 0.7;
-    s.camera.smoothing = 8.0;
-    reset_page_settings(Page::Camera, &mut s);
-    assert!(s.camera.vr.mouse_look);
-    assert_eq!(s.camera.vr.resolution, Some([2560, 2560]));
-    assert_eq!(s.camera.vr.gamma, 1.5);
-    assert_eq!(s.camera.vr.vibrancy, 0.7);
-    assert_eq!(s.camera.smoothing, Settings::default().camera.smoothing);
-    s.camera.smoothing = 8.0;
-    reset_page_settings(Page::Vr, &mut s);
-    assert!(!s.camera.vr.mouse_look);
-    assert_eq!(s.camera.vr.resolution, None);
-    assert_eq!(s.camera.vr.gamma, 1.0);
-    assert_eq!(s.camera.vr.vibrancy, 1.0);
-    assert_eq!(s.camera.smoothing, 8.0);
 }
 
 #[test]
@@ -2136,11 +2112,9 @@ fn the_ray_tracing_group_says_why_the_card_cannot_trace() {
     use aurora_render::RayTracingSupport as Support;
     let tab = 7;
     let unsupported = aurora_i18n::tr!("ui-options-ray-tracing-unsupported").to_string();
-    let vr = aurora_i18n::tr!("ui-options-ray-tracing-vr").to_string();
     let row = aurora_i18n::tr!("ui-options-ray-traced-shadows").to_string();
     for (support, shown) in [
         (Support::Unsupported, Some(&unsupported)),
-        (Support::Vr, Some(&vr)),
         (Support::NotOpened, None),
         (Support::Ready, None),
     ] {
@@ -2153,9 +2127,7 @@ fn the_ray_tracing_group_says_why_the_card_cannot_trace() {
         }
         let shows = |text: &str| texts.iter().any(|t| t.source == text);
         assert!(shows(&row), "the ray tracing row is on the Ray tracing tab with {support:?}");
-        for text in [&unsupported, &vr] {
-            assert_eq!(shows(text), shown == Some(text), "{text} with {support:?}");
-        }
+        assert_eq!(shows(&unsupported), shown.is_some(), "{unsupported} with {support:?}");
         // nothing traced by default, and nothing here changes it
         assert_eq!(s.ray_tracing, crate::settings::RayTracingSettings::OFF);
     }
@@ -2174,10 +2146,6 @@ fn deluxe_rt_says_why_the_card_cannot_take_it() {
     assert_eq!(
         super::deluxe_rt_blocked(Support::Unsupported),
         Some(aurora_i18n::tr!("ui-options-ray-tracing-unsupported"))
-    );
-    assert_eq!(
-        super::deluxe_rt_blocked(Support::Vr),
-        Some(aurora_i18n::tr!("ui-options-ray-tracing-vr"))
     );
     assert_eq!(super::deluxe_rt_blocked(Support::Ready), None);
     assert_eq!(super::deluxe_rt_blocked(Support::NotOpened), None);
@@ -2420,11 +2388,9 @@ fn the_confirmations_page_lists_every_question_and_warning() {
         tr!("ui-options-warn-before-external-links"),
         tr!("ui-options-group-snooze-ask"),
         tr!("ui-options-confirm-hide-interface"),
-        tr!("poser-confirm-close"),
         tr!("ui-options-debug-settings-warning"),
         tr!("ui-options-fly-override-caution"),
         tr!("ui-options-driver-warning"),
-        tr!("ui-options-skipped-update"),
         tr!("ui-options-warn-live-preview"),
         "32.0.15.6094",
     ] {
@@ -2473,15 +2439,6 @@ fn the_confirmations_page_lists_every_question_and_warning() {
     reset_page_settings(Page::Confirmations, &mut s);
     assert!(!s.debug_settings_warning_ignored && !s.fly_override_warned);
     assert!(!s.warn_external_links, "the link warning is reset with Protections");
-}
-
-#[test]
-fn the_weather_lives_in_its_own_window_only() {
-    // every weather setting is in the Aurora Weather window: Preferences
-    // has none of them, so that each is set in one place
-    let paths = collected();
-    let rows: Vec<_> = paths.iter().filter(|(_, p)| p.starts_with("weather.")).collect();
-    assert!(rows.is_empty(), "weather rows in Preferences: {rows:?}");
 }
 
 #[test]

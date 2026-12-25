@@ -142,8 +142,6 @@ fn notice_id() -> egui::Id {
 pub(crate) enum Kept {
     /// The full-frame photo view.
     Photo,
-    /// The Director's playback.
-    Director,
     /// "UI off".
     InterfaceOff,
 }
@@ -153,7 +151,6 @@ impl Kept {
     fn text(self) -> String {
         match self {
             Kept::Photo => aurora_i18n::tr!("common-window-paused-photo"),
-            Kept::Director => aurora_i18n::tr!("common-window-paused-director"),
             Kept::InterfaceOff => aurora_i18n::tr!("common-window-paused-interface"),
         }
         .to_string()
@@ -161,7 +158,7 @@ impl Kept {
 }
 
 /// The interface's windows are not drawn at this pass (the full-frame
-/// photo view, the Director's playback, "UI off"): those outside stay as
+/// photo view, "UI off"): those outside stay as
 /// they are, with the picture they have under a notice that says why
 /// (`notice`), until they are drawn again. They take no click and no key
 /// meanwhile; the cross of one closes it (`reconcile`). A window this pass drew in
@@ -1158,7 +1155,7 @@ impl Outside {
         }
     }
 
-    /// The renderer was replaced (a GPU recovery, the VR runtime closed):
+    /// The renderer was replaced (a GPU recovery):
     /// the new one has no surface, and none can be made on a window the
     /// lost device's surface is left on, which is why the viewer's own
     /// window is replaced too. The windows outside go; those of the
@@ -1187,7 +1184,7 @@ impl Outside {
 
     /// The window of the interface `window` (a floater's `egui::Id`) was
     /// closed by the cross of its window outside while its code does not
-    /// run (`keep`: the interface hidden, the Director, the photo): its
+    /// run (`keep`: the interface hidden, the photo): its
     /// window is gone, and its code hears of the close when it runs again.
     pub fn closed_while_kept(&self, window: egui::Id) -> bool {
         self.closed.contains(&window)
@@ -1882,7 +1879,7 @@ mod tests {
         assert_eq!(unseen(open.into_iter(), &[]).len(), 2);
     }
 
-    /// The full-frame photo view, the Director's playback and "UI off"
+    /// The full-frame photo view and "UI off"
     /// draw none of the interface's windows: those outside are left as
     /// they are for that pass, and only then show their last picture again
     /// when the system asks.
@@ -1975,10 +1972,10 @@ mod tests {
             keep(ctx, &p, Kept::Photo);
             assert!(!told(ctx), "a window this pass drew in is not left as it is");
             ctx.data_mut(|d| d.insert_temp(untold_id(), vec![left, live]));
-            keep(ctx, &p, Kept::Director);
+            keep(ctx, &p, Kept::InterfaceOff);
             assert!(told(ctx));
             // told once: the host names it again when its notice is to draw
-            keep(ctx, &p, Kept::Director);
+            keep(ctx, &p, Kept::InterfaceOff);
             assert!(!told(ctx));
         }));
     }

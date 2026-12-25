@@ -70,11 +70,6 @@
         "tooltip": ""
       },
       {
-        "icon": "device-vision-pro-filled",
-        "command": "vr_view",
-        "tooltip": ""
-      },
-      {
         "icon": "separator-vertical",
         "command": "divider:aurora-camera-inventory",
         "tooltip": ""
@@ -83,11 +78,6 @@
         "icon": "Command_Snapshot_Icon",
         "command": "snapshot",
         "tooltip": ""
-      },
-      {
-        "icon": "movie",
-        "command": "director",
-        "tooltip": "Director"
       },
       {
         "icon": "Command_Inventory_Icon",
@@ -150,11 +140,6 @@
         "tooltip": ""
       },
       {
-        "icon": "wand",
-        "command": "build_create",
-        "tooltip": ""
-      },
-      {
         "icon": "mountain-filled",
         "command": "build_land",
         "tooltip": ""
@@ -182,7 +167,7 @@
     },
     "top": [
       {
-        "icon": "wolf",
+        "icon": "heartcore",
         "command": "aurora_menu",
         "tooltip": ""
       },
@@ -192,8 +177,8 @@
         "tooltip": ""
       },
       {
-        "icon": "bug-filled",
-        "command": "report_bug",
+        "icon": "lock-square-rounded-filled",
+        "command": "rlva",
         "tooltip": ""
       },
       {

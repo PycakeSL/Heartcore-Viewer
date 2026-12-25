@@ -113,7 +113,6 @@ pub(super) fn icon(world: &World, line: &ChatLine) -> &'static str {
         Topic::Teleport => "plane-departure-filled",
         Topic::Items => "box",
         Topic::Region => "world-filled",
-        Topic::Media => "music",
         Topic::Call => "phone-filled",
         Topic::Warning => "alert-triangle-filled",
     }
@@ -610,7 +609,6 @@ pub(super) mod tests {
             (Topic::Teleport, "plane-departure-filled"),
             (Topic::Items, "box"),
             (Topic::Region, "world-filled"),
-            (Topic::Media, "music"),
             (Topic::Call, "phone-filled"),
             (Topic::Warning, "alert-triangle-filled"),
             (Topic::Info, "info-circle-filled"),

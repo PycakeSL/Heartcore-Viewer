@@ -38,7 +38,6 @@
 use super::{Action, Floater, inventory, quick, widgets};
 use crate::{
     ao::{Account, State, runtime::Runtime},
-    movement::Preferences,
     theme::Palette,
     world::inventory::Inventory,
 };
@@ -57,7 +56,7 @@ const GRIP: f32 = 12.0;
 const GAP: f32 = 3.0;
 const MARGIN: f32 = 4.0;
 /// The strip's width, from its parts; its height follows its line.
-const WIDTH: f32 = 2.0 * MARGIN + GRIP + FIELD.x + 8.0 * BUTTON.x + 11.0 * GAP + 6.0;
+const WIDTH: f32 = 2.0 * MARGIN + GRIP + FIELD.x + 6.0 * BUTTON.x + 9.0 * GAP + 6.0;
 
 #[allow(clippy::too_many_arguments)]
 pub fn show(
@@ -67,7 +66,6 @@ pub fn show(
     inv: &Inventory,
     runtime: &mut Runtime,
     account: &mut Account,
-    prefs: &mut Preferences,
     manager_open: &mut bool,
     busy: bool,
 ) -> Vec<Action> {
@@ -80,7 +78,6 @@ pub fn show(
     if widgets::floater_minimized(ctx, WINDOW) {
         widgets::unminimize_floater(ctx, WINDOW);
     }
-    let before = prefs.clone();
     let mut open = account.mini_open;
     let mut close = false;
     // no close button: its right-click menu, its set list and the toolbar
@@ -97,25 +94,9 @@ pub fn show(
     .margin(egui::Margin::same(MARGIN as i8));
     floater.closable = false;
     floater.show(ctx, p, &mut open, |ui| {
-        strip(
-            ui,
-            p,
-            catalog,
-            inv,
-            runtime,
-            account,
-            prefs,
-            manager_open,
-            busy,
-            &mut close,
-            &mut out,
-        );
+        strip(ui, p, catalog, inv, runtime, account, manager_open, busy, &mut close, &mut out);
     });
     account.mini_open = open && !close;
-    prefs.sanitize();
-    if *prefs != before {
-        out.push(Action::MovementPreferences);
-    }
     out
 }
 
@@ -127,7 +108,6 @@ fn strip(
     inv: &Inventory,
     runtime: &mut Runtime,
     account: &mut Account,
-    prefs: &mut Preferences,
     manager_open: &mut bool,
     busy: bool,
     close: &mut bool,
@@ -136,7 +116,6 @@ fn strip(
     // A failed save of Override sits stays shown under the strip, as the
     // manager shows its `state.message`, until a later save succeeds.
     let message_id = egui::Id::unique(("ao_mini_set", "message"));
-    let ready = quick::swimming_guard(catalog, account, prefs);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = GAP;
         // the grip, in the line's middle
@@ -163,23 +142,6 @@ fn strip(
             && let Some(set) = set
         {
             quick::save_sits(ui, inv, set, !sits, message_id, out);
-        }
-        let shown = prefs.swimming && ready;
-        // the reason swimming waits, as the toolbar panel says it
-        let tip = if ready {
-            aurora_i18n::tr!("movement-swimming")
-        } else if catalog.failed {
-            aurora_i18n::tr!("ao-fetch-failed")
-        } else if catalog.loading {
-            aurora_i18n::tr!("ao-loading")
-        } else {
-            aurora_i18n::tr!("ao-swim-required")
-        };
-        if toggle_button(ui, p, "swimming", tip, shown, ready).clicked() {
-            prefs.set_water_mode(false, !shown, ready);
-        }
-        if toggle_button(ui, p, "walk", aurora_i18n::tr!("movement-water-walk"), prefs.water_walk, true).clicked() {
-            prefs.set_water_mode(true, !prefs.water_walk, ready);
         }
         // Opens (or expands) the full AO window; the mini window stays
         // open, unlike FloaterAO::onClickMore (see the module comment).
@@ -258,7 +220,7 @@ fn now_playing(
         aurora_i18n::tr!("ao-status-off").to_owned()
     } else {
         let place = set
-            .and_then(|s| s.animation_config(state))
+            .and_then(|s| s.states.get(&state))
             .filter(|c| c.steps.len() > 1)
             .map(|c| format!(" {} / {}", runtime.index(state, c.folder).min(c.steps.len() - 1) + 1, c.steps.len()))
             .unwrap_or_default();
@@ -293,13 +255,7 @@ fn now_playing(
     let sets = account.ordered(&catalog.sets);
     super::super::menu::dropdown(&response, p, egui::PopupCloseBehavior::CloseOnClick, |ui| {
         for set in sets {
-            let tag = if set.default {
-                aurora_i18n::tr!("ao-loads-at-login")
-            } else if set.swimming_ready() {
-                aurora_i18n::tr!("ao-swim-ready-tag")
-            } else {
-                ""
-            };
+            let tag = if set.default { aurora_i18n::tr!("ao-loads-at-login") } else { "" };
             let icon = if set.id == account.selected { "check" } else { "" };
             if super::super::menu::item_tag(ui, p, icon, &set.name, tag) && account.selected != set.id {
                 account.selected = set.id;

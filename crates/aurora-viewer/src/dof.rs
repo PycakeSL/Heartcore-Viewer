@@ -186,9 +186,9 @@ pub struct FocusMarkInput {
     /// The setting (FSFocusPointRender).
     pub show: bool,
     /// The effect is on, outside the conditions that turn it off (edit
-    /// mode, the poser, not in the world).
+    /// mode, not in the world).
     pub lens_on: bool,
-    /// The lens is the Director's, the picture a 360° one, or the viewfinder
+    /// The picture is a 360° one, or the viewfinder
     /// focuses by itself: no point of this lens to mark.
     pub blocked: bool,
     /// Manual focus: a distance, no point.
@@ -630,10 +630,7 @@ mod tests {
             off(&|m| m.lens_on = false).is_none(),
             "no effect: off, edit mode, posing, not in the world"
         );
-        assert!(
-            off(&|m| m.blocked = true).is_none(),
-            "the Director's lens, a 360 picture, the viewfinder's AF"
-        );
+        assert!(off(&|m| m.blocked = true).is_none(), "a 360 picture, the viewfinder's AF");
         assert!(off(&|m| m.manual = true).is_none(), "a distance has no point");
         assert!(off(&|m| m.point = None).is_none(), "the pointer is over nothing yet");
     }

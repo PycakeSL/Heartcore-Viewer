@@ -29,11 +29,11 @@ const DRAWER_FIELDS: [&str; 9] = [
     "floating",
 ];
 const PROFILE_FIELDS: [&str; 7] = ["name", "look", "closes", "vertical", "hides_button", "close_button", "id"];
+/// The last two are Aurora's, for buttons Heartcore does not have: an
+/// interface saved there still opens here, and they are not read.
 const FIELDS: [&str; 27] = [
     "buttons",
     "locked",
-    "vr_button_migrated",
-    "director_button_migrated",
     "import_bar_filled",
     "import_shortcut_given",
     "left",
@@ -57,6 +57,8 @@ const FIELDS: [&str; 27] = [
     "address_visible",
     "composed",
     "chat_composed",
+    "vr_button_migrated",
+    "director_button_migrated",
 ];
 
 #[derive(Serialize, Deserialize)]
@@ -326,8 +328,6 @@ pub(crate) fn snapshot(settings: &ToolbarSettings, layout: &Layout, islands: boo
     toolbar.buttons = Some(toolbar.buttons(layout).to_vec());
     toolbar.sanitize();
     // This is a complete snapshot: discovery must not append a removed control.
-    toolbar.vr_button_migrated = true;
-    toolbar.director_button_migrated = true;
     toolbar.import_bar_filled = true;
     toolbar.import_shortcut_given = true;
     for (bar, style) in [
@@ -377,8 +377,6 @@ pub(crate) fn read(text: &str) -> Result<Profile, String> {
     if document.format != FORMAT || document.version != 2 || !valid(&document.toolbar) {
         return Err(invalid());
     }
-    document.toolbar.vr_button_migrated = true;
-    document.toolbar.director_button_migrated = true;
     document.toolbar.import_bar_filled = true;
     document.toolbar.import_shortcut_given = true;
     Ok(Profile {
@@ -390,7 +388,7 @@ pub(crate) fn read(text: &str) -> Result<Profile, String> {
 /// Restore the bars' base without changing unrelated window or graphics styles.
 pub(crate) fn apply(profile: Profile, settings: &mut crate::settings::Settings) {
     settings.classic_bars = profile.base == Base::Legacy;
-    settings.show_bug_report = profile.toolbar.placed("report_bug", &Layout::default());
+    settings.show_rlva_button = profile.toolbar.placed("rlva", &Layout::default());
     let mut toolbar = profile.toolbar;
     toolbar.migrate_build_icons();
     toolbar.migrate_interfaces();
@@ -511,7 +509,7 @@ mod tests {
             let text = write(&toolbar, &layout, islands).expect("portable interface");
             let profile = read(&text).expect("validated interface");
             assert_eq!(profile.base, Base::from_islands(islands));
-            let mut loaded = profile.toolbar;
+            let loaded = profile.toolbar;
             assert_eq!(loaded.item_names, toolbar.item_names);
             assert_eq!(loaded.item_places, toolbar.item_places);
             assert!(loaded.top.iter().any(|button| button.command == at));
@@ -527,7 +525,6 @@ mod tests {
             value = serde_json::from_str(&text).expect("json");
             value["toolbar"]["item_places"] = serde_json::json!({});
             assert!(read(&value.to_string()).is_err());
-            assert!(!loaded.migrate_vr_button(), "a snapshot retains deliberately absent controls");
             assert_eq!(loaded.appearance, toolbar.appearance);
             assert_eq!(loaded.drawers, toolbar.drawers);
             assert_eq!(loaded.menu_layout, toolbar.menu_layout);
@@ -559,12 +556,12 @@ mod tests {
             apply(profile, &mut settings);
             assert_eq!(settings.classic_bars, !islands);
             assert_eq!(settings.toolbar, Some(toolbar));
-            assert!(settings.show_bug_report);
+            assert!(settings.show_rlva_button);
             let mut after = serde_json::to_value(&settings).expect("settings");
             for value in [&mut before, &mut after] {
                 let object = value.as_object_mut().expect("settings object");
                 object.remove("toolbar_common");
-                object.remove("show_bug_report");
+                object.remove("show_rlva_button");
                 object.remove("classic_bars");
             }
             assert_eq!(before, after);

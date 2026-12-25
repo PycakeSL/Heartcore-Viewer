@@ -3,10 +3,9 @@
 //! twinkling above the plate, a shine running around its border over a
 //! soft halo, and the "Linden Lab" tag with the verified rosette. All in
 //! the Linden colour of Preferences › Colors (the colour of their names
-//! when names are coloured by relation, shared with the classic tags), so
-//! that it stays apart from the Aurora team's northern light.
+//! when names are coloured by relation, shared with the classic tags).
 //!
-//! Aurora's own: the Legacy Viewer only colours Linden names.
+//! The Legacy Viewer only colours Linden names.
 
 use super::aurora::light;
 use crate::theme::Palette;

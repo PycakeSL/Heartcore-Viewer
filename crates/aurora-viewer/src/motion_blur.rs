@@ -88,40 +88,6 @@ pub fn frame(strength: f32, dt: f32) -> Option<aurora_render::MotionBlur> {
     )
 }
 
-/// The Director's blur: a shutter of `angle` degrees at the film's `fps`,
-/// for a frame drawn `dt` seconds after the last one. Past 360° it stays
-/// open longer than a frame of the film (up to `SHUTTER_RANGE`'s end).
-pub fn shutter(angle: f32, fps: u32, dt: f32) -> Option<aurora_render::MotionBlur> {
-    let range = crate::director::SHUTTER_RANGE;
-    let angle = if angle.is_finite() {
-        angle.clamp(*range.start(), *range.end())
-    } else {
-        return None;
-    };
-    let turns = angle / 360.0;
-    open_for(
-        turns / fps.max(1) as f32,
-        dt,
-        (0.04 * turns * 2.0).clamp(0.02, 0.25),
-        (16.0 + 16.0 * turns).round() as u32,
-    )
-}
-
-/// The Director's render with a shutter of `angle` degrees at `fps`: the
-/// seconds it stays open from each frame's instant, and the sub-frames
-/// drawn over that time, more for a longer shutter so that its streaks
-/// stay smooth (12 at 180°, 48 at 720°).
-pub fn render_shutter(angle: f32, fps: u32) -> (f32, u32) {
-    let range = crate::director::SHUTTER_RANGE;
-    let angle = if angle.is_finite() {
-        angle.clamp(*range.start(), *range.end())
-    } else {
-        crate::director::DEFAULT_SHUTTER
-    };
-    let turns = angle / 360.0;
-    (turns / fps.max(1) as f32, ((turns * 24.0).ceil() as u32).clamp(4, 48))
-}
-
 /// A shutter open `exposure` seconds over a frame drawn `dt` seconds after
 /// the last one, its streaks held to `max_share` of the image's height.
 fn open_for(exposure: f32, dt: f32, max_share: f32, samples: u32) -> Option<aurora_render::MotionBlur> {
@@ -173,39 +139,6 @@ mod tests {
         assert!(strong.samples > weak.samples);
         assert_eq!(strong.samples, 32);
         assert_eq!(frame(2.0, 0.02), Some(strong));
-    }
-
-    #[test]
-    fn the_directors_shutter_follows_the_films_rate_and_goes_past_a_frame() {
-        // 180° at 30 frames a second: open a sixtieth of a second
-        let m = shutter(180.0, 30, 1.0 / 60.0).expect("on");
-        assert!((m.scale - 1.0).abs() < 1e-6, "{}", m.scale);
-        // 720°: two frames of the film, a longer streak, more samples
-        let wild = shutter(720.0, 30, 1.0 / 60.0).expect("on");
-        assert!((wild.scale - 4.0).abs() < 1e-5, "{}", wild.scale);
-        assert!(wild.max_share > m.max_share && wild.samples > m.samples);
-        assert_eq!(wild.max_share, 0.16);
-        assert_eq!(wild.samples, 48);
-        // held in its range
-        assert_eq!(shutter(5000.0, 30, 1.0 / 60.0), Some(wild));
-        assert_eq!(shutter(f32::NAN, 30, 1.0 / 60.0), None);
-        assert_eq!(shutter(180.0, 30, 0.0), None);
-        // a rate of 0 from a broken file is one frame a second, not a crash
-        assert!(shutter(180.0, 0, 1.0 / 60.0).is_some());
-    }
-
-    #[test]
-    fn the_render_shutter_stays_open_its_angle_and_takes_more_sub_frames_when_longer() {
-        let (open, count) = render_shutter(180.0, 30);
-        assert!((open - 1.0 / 60.0).abs() < 1e-7);
-        assert_eq!(count, 12);
-        let (open, count) = render_shutter(720.0, 24);
-        assert!((open - 2.0 / 24.0).abs() < 1e-7);
-        assert_eq!(count, 48);
-        assert_eq!(render_shutter(1.0, 30).1, 4);
-        assert_eq!(render_shutter(9000.0, 30), render_shutter(720.0, 30));
-        assert_eq!(render_shutter(f32::NAN, 30), render_shutter(180.0, 30));
-        assert!(render_shutter(180.0, 0).0.is_finite());
     }
 
     #[test]

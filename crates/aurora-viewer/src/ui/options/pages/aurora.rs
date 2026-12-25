@@ -118,7 +118,7 @@ fn aurora_strip(p: &Palette, r: Rect) -> Shape {
 }
 
 /// `text` in the aurora gradient, one letter after the other: the mark of
-/// what is Aurora's own (this page's entry, the Aurora Weather titles).
+/// what is Aurora's own (this page's entry).
 pub(crate) fn aurora_text(p: &Palette, text: &str, font: FontId) -> egui::text::LayoutJob {
     let count = text.chars().count().max(2) as f32 - 1.0;
     let mut job = egui::text::LayoutJob::default();
@@ -126,24 +126,6 @@ pub(crate) fn aurora_text(p: &Palette, text: &str, font: FontId) -> egui::text::
         let color = aurora_color(p, i as f32 / count);
         job.append(&ch.to_string(), 0.0, egui::TextFormat::simple(font.clone(), color));
     }
-    job
-}
-
-/// `text` with only the word "Aurora" in the aurora gradient, the rest in
-/// `ink`: an Aurora feature's title outside Preferences (Aurora Weather),
-/// whatever the word order of the language.
-pub(crate) fn aurora_word(p: &Palette, text: &str, font: FontId, ink: Color32) -> egui::text::LayoutJob {
-    let mut job = egui::text::LayoutJob::default();
-    let mut rest = text;
-    while let Some(at) = rest.find("Aurora") {
-        job.append(&rest[..at], 0.0, egui::TextFormat::simple(font.clone(), ink));
-        for (i, ch) in "Aurora".chars().enumerate() {
-            let color = aurora_color(p, i as f32 / 5.0);
-            job.append(&ch.to_string(), 0.0, egui::TextFormat::simple(font.clone(), color));
-        }
-        rest = &rest[at + "Aurora".len()..];
-    }
-    job.append(rest, 0.0, egui::TextFormat::simple(font, ink));
     job
 }
 
@@ -349,8 +331,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                 tr!("ui-options-aurora-pay-classic"),
                 &field!(classic_pay_window),
             );
-            // the Aurora window's contactless terminal is on the Just for
-            // fun page (`fun.rs`)
             look(
                 cx,
                 tr!("money-tracker-title"),

@@ -70,38 +70,11 @@ impl App {
                         .open_folders([Some(inv.root), brand, bridge].into_iter().flatten());
                     crate::ui::widgets::place_floater(&self.egui_ctx, "ao", egui::pos2(90.0, 80.0), egui::vec2(760.0, 710.0));
                 }
-                Some(mode @ ("migrate" | "migrate-done" | "migrate-swim" | "migrate-alchemy" | "migrate-alchemy-done")) => {
+                Some(mode @ ("migrate" | "migrate-done" | "migrate-alchemy" | "migrate-alchemy-done")) => {
                     self.panels.ao = true;
                     let mut migration = crate::ao::migration::Migration::default();
                     migration.set_alchemy(mode.starts_with("migrate-alchemy"));
                     self.ao_ui.migration = Some(migration);
-                }
-                Some("movement" | "swim-missing") => self.open_movement(),
-                Some("movement-rebound") => {
-                    use crate::keybinds::{Action as KeyAction, Binding, Input, Mods};
-                    use winit::keyboard::KeyCode;
-                    self.settings
-                        .keybinds
-                        .set(KeyAction::Up, 0, Some(Binding::captured(Input::key(KeyCode::F10), Mods::default())));
-                    self.settings.keybinds.set(
-                        KeyAction::Up,
-                        1,
-                        Some(Binding::captured(
-                            Input::Mouse("Back".into()),
-                            Mods {
-                                alt: true,
-                                ..Default::default()
-                            },
-                        )),
-                    );
-                    self.settings.keybinds.set(
-                        KeyAction::Down,
-                        0,
-                        Some(Binding::captured(Input::key(KeyCode::F11), Mods::default())),
-                    );
-                    self.settings.keybinds.set(KeyAction::Down, 1, None);
-                    self.open_movement();
-                    crate::ui::widgets::size_floater(&self.egui_ctx, "ao", egui::vec2(1240.0, 760.0));
                 }
                 Some(mode) if mode.starts_with("interface") => {
                     self.panels.ao = true;
@@ -132,61 +105,6 @@ impl App {
             }
         }
         self.ao_catalog.refresh(&mut self.world.inventory);
-        if self.demo
-            && crate::ao::water_demo::mode().is_some()
-            && let Some(selected) = crate::ao::water_demo::install(&mut self.scene, &mut self.ao_catalog)
-        {
-            self.settings.ao.accounts.insert(
-                self.world.agent_id,
-                crate::ao::Account {
-                    enabled: true,
-                    selected,
-                    ..Default::default()
-                },
-            );
-            if self.frame_count <= 720 {
-                let walking = crate::ao::water_demo::mode().is_some_and(|m| m.starts_with("water-"));
-                self.settings
-                    .movements
-                    .entry(self.world.agent_id)
-                    .or_default()
-                    .set_water_mode(walking, true, true);
-            }
-            // Inventory polling need not visit the exact rendered frame 720.
-            if matches!(crate::ao::water_demo::mode(), Some("water-walk-ui" | "swim-ui")) && (720..780).contains(&self.frame_count) {
-                self.open_movement();
-                crate::ui::widgets::open_floater(&self.egui_ctx, "ao", &mut self.panels.ao);
-                crate::ui::widgets::place_floater(&self.egui_ctx, "ao", egui::pos2(60.0, 80.0), egui::vec2(1240.0, 760.0));
-            }
-            if self.frame_count == 720 {
-                if let Some(index) = match crate::ao::water_demo::mode() {
-                    Some("swim-crawl") => Some(1),
-                    Some("swim-back") => Some(2),
-                    _ => None,
-                } {
-                    self.ao_runtime
-                        .choose(crate::ao::State::SwimmingForward, crate::ao::water_demo::asset(1), index);
-                }
-                self.settings.name_tag_distance = 0.0;
-                self.panels.chat = false;
-                self.panels.people = false;
-                self.panels.inventory = false;
-                self.panels.perf = false;
-                self.movelock_ui.open = false;
-                if crate::ao::water_demo::mode().is_some_and(|m| m.starts_with("slots")) {
-                    self.ao_ui.tab = 0;
-                    crate::ui::widgets::open_floater(&self.egui_ctx, "ao", &mut self.panels.ao);
-                    crate::ui::widgets::place_floater(&self.egui_ctx, "ao", egui::pos2(100.0, 80.0), egui::vec2(1240.0, 760.0));
-                    self.ao_ui.state = match crate::ao::water_demo::mode() {
-                        Some("slots-surface") => crate::ao::State::SwimmingForward,
-                        Some("slots-underwater") => crate::ao::State::UnderwaterSwimming,
-                        _ => crate::ao::State::WaterCannonball,
-                    };
-                    log::debug!("offline water editor: {:?}", self.ao_ui.state);
-                }
-            }
-        }
-
         let selected = self
             .settings
             .ao
@@ -195,7 +113,6 @@ impl App {
             .map_or(Uuid::nil(), |a| a.selected);
         let writable = crate::ao::bootstrap::Bootstrap::writable(&self.world);
         if !self.ao_ui.busy()
-            && !(self.demo && crate::ao::water_demo::mode().is_some())
             && let Some(result) = self
                 .ao_bootstrap
                 .poll(&mut self.world.inventory, &self.ao_catalog, selected, writable)
@@ -209,13 +126,7 @@ impl App {
         if let Some(migration) = self.ao_ui.migration.as_mut() {
             migration.refresh(&mut self.world.inventory, writable);
         }
-        if self.demo
-            && matches!(
-                self.ao_demo.as_deref(),
-                Some("migrate-done" | "migrate-swim" | "migrate-alchemy-done")
-            )
-            && self.frame_count == 720
-        {
+        if self.demo && matches!(self.ao_demo.as_deref(), Some("migrate-done" | "migrate-alchemy-done")) && self.frame_count == 720 {
             if let Some(migration) = self.ao_ui.migration.as_mut()
                 && let Some(id) = migration
                     .source
@@ -227,9 +138,6 @@ impl App {
                 migration.select(id);
             }
             self.apply_ao_action(Action::Migrate);
-        }
-        if self.demo && self.ao_demo.as_deref() == Some("migrate-swim") && self.frame_count == 900 {
-            self.ao_ui.state = crate::ao::State::UnderwaterFloating;
         }
         if !self.ao_default_applied && self.ao_catalog.root.is_some() && !self.ao_catalog.loading {
             if !self.ao_catalog.sets.iter().any(|s| s.id == selected)
@@ -278,6 +186,70 @@ impl App {
         }
     }
 
+    /// The AO windows: the toolbar's panel, the strip and the manager.
+    pub(super) fn ao_window(&mut self, ctx: &egui::Context, p: &Palette) {
+        self.ao_preview_stage(ctx);
+        let mut open = self.panels.ao;
+        let mut account = crate::ao::Account::default();
+        if let Some(saved) = self.settings.ao.accounts.get(&self.world.agent_id) {
+            account.enabled = saved.enabled;
+            account.selected = saved.selected;
+            account.mini_open = saved.mini_open;
+            account.set_order = saved.set_order.clone();
+        }
+        let prior_mini_open = account.mini_open;
+        let mut actions = self.toolbar_ui.ao_quick.show(
+            ctx,
+            p,
+            &self.ao_catalog,
+            &self.world.inventory,
+            &mut self.ao_runtime,
+            &mut account,
+            &mut open,
+            self.ao_ui.busy(),
+        );
+        let mini_actions = crate::ui::ao::mini::show(
+            ctx,
+            p,
+            &self.ao_catalog,
+            &self.world.inventory,
+            &mut self.ao_runtime,
+            &mut account,
+            &mut open,
+            self.ao_ui.busy(),
+        );
+        actions.extend(mini_actions);
+        actions.extend(crate::ui::ao::show(
+            ctx,
+            p,
+            &mut self.world.inventory,
+            &self.ao_catalog,
+            &mut self.ao_runtime,
+            &mut account,
+            &mut self.ao_ui,
+            &mut open,
+        ));
+        self.panels.ao = open;
+        self.panels.ao_mini = account.mini_open;
+        if actions.iter().any(|a| matches!(a, crate::ui::ao::Action::Preferences)) {
+            let saved = self.settings.ao.accounts.entry(self.world.agent_id).or_default();
+            saved.enabled = account.enabled;
+            saved.selected = account.selected;
+            // (the order "Your sets" was dragged into)
+            saved.set_order = account.set_order.clone();
+        }
+        if prior_mini_open != account.mini_open {
+            self.settings.ao.accounts.entry(self.world.agent_id).or_default().mini_open = account.mini_open;
+            if !self.demo {
+                self.settings.save();
+            }
+        }
+        for action in actions {
+            self.apply_ao_action(action);
+        }
+        self.save_ao_choices();
+    }
+
     pub(super) fn update_ao(&mut self, now: Instant) {
         self.scene.ground_feet_native_stand = false;
         self.scene.ground_feet_own_moving = false;
@@ -306,35 +278,12 @@ impl App {
             .and_then(|i| self.world.objects.get(i))
             .is_some_and(|o| o.parent_id != 0);
         let water = self.world.main_water_height();
-        let mut swim_input = self.input;
-        swim_input.run |= self.always_run;
-        if self.demo
-            && let Some(sample) = crate::ao::water_demo::trajectory_input(self.frame_count)
-        {
-            swim_input = sample;
-        }
-        if self.camera.mouselook() {
-            swim_input.strafe_left |= swim_input.turn_left;
-            swim_input.strafe_right |= swim_input.turn_right;
-        }
         let frame = runtime::Frame {
             raw,
             moving: self.world.own_motion_moving(),
-            run_hold: self
-                .movement_runtime
-                .run_start
-                .map(|start| crate::world::PlayingAnimation::from_signal(crate::ao::State::Running.motion(), 0, start, None)),
-            native_running: self.movement_runtime.native_running,
             enabled,
-            swim_hold: self.movement_runtime.swim_signal(now, &swim_input),
-            water_walk_hold: self
-                .movement_runtime
-                .water_walk
-                .signal(now)
-                .filter(|_| !self.world.agent.is_sitting() && !on_object),
             anchor_hold: anchor_hold
                 .map(|start| crate::world::PlayingAnimation::from_signal(crate::ao::State::Standing.motion(), 0, start, None)),
-            swim_outro: self.movement_runtime.water_jump.outro(),
             mouselook: self.camera.mouselook(),
             on_object,
             seat_animations: self.world.seat_has_animations(),
@@ -342,13 +291,10 @@ impl App {
             region: self.world.main_region,
         };
         let anims = &mut self.scene.anims;
-        self.ao_runtime.prefetch(
-            set.filter(|_| enabled || frame.swim_hold.is_some()),
-            self.world.inventory.generation,
-            |id| {
+        self.ao_runtime
+            .prefetch(set.filter(|_| enabled), self.world.inventory.generation, |id| {
                 anims.get(id);
-            },
-        );
+            });
         let (pose, mut commands) = {
             // The callbacks run sequentially. Borrow only around each streamer
             // lookup; easing is queried only while an anchor handover is active.
@@ -429,7 +375,7 @@ impl App {
 
     pub(super) fn apply_ao_action(&mut self, action: Action) {
         match action {
-            Action::Preferences | Action::MovementPreferences => {
+            Action::Preferences => {
                 if !self.demo {
                     self.settings.save();
                 }

@@ -30,8 +30,7 @@
 //! `all_popups`, over the ignore state of each LLNotifications template):
 //! the questions other pages own are shown here too (`Cx::borrow`, the same
 //! rows), and the warnings and notices with no page of their own (the
-//! Debug Settings warning, ConfirmHideUI, FirstUseFlyOverride, the poser's
-//! close question, the old graphics driver and the skipped update) can be
+//! Debug Settings warning, ConfirmHideUI, FirstUseFlyOverride, the old graphics driver and the skipped update) can be
 //! turned back on.
 
 use super::super::Page;
@@ -285,11 +284,6 @@ pub fn page(cx: &mut Cx) {
             tr!("ui-options-confirm-hide-interface-help"),
             &field!(confirm_hide_interface),
         );
-        cx.toggle(
-            tr!("poser-confirm-close"),
-            tr!("ui-options-poser-confirm-close-help"),
-            &field!(poser.confirm_close),
-        );
         cx.row(
             tr!("ui-options-debug-settings-warning"),
             tr!("ui-options-debug-settings-warning-help"),
@@ -307,12 +301,6 @@ pub fn page(cx: &mut Cx) {
             tr!("ui-options-driver-warning-help"),
             &field!(gpu_driver_dismissed),
             |ui, s| show_again(ui, &p, &mut s.gpu_driver_dismissed),
-        );
-        cx.row(
-            tr!("ui-options-skipped-update"),
-            tr!("ui-options-skipped-update-help"),
-            &field!(ignored_update),
-            |ui, s| show_again(ui, &p, &mut s.ignored_update),
         );
         cx.toggle(
             tr!("ui-options-warn-live-preview"),

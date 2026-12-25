@@ -17,7 +17,7 @@
 //!
 //! Deliberate differences: our windows keep Command-click, which picks
 //! several rows in their lists (the Legacy Viewer's use Control there), and
-//! so do the poser and the animation editor, and a HUD while Command is the
+//! so does a HUD while Command is the
 //! key that moves HUDs; Caps Lock and Fn do not turn the right click off.
 
 use super::App;
@@ -72,12 +72,10 @@ impl App {
     }
 
     /// Whether Command with the left button already has a use here: the
-    /// right button already held, the poser or the animation editor open
-    /// (anywhere on the world), a window under the pointer, a HUD while
+    /// right button already held, a window under the pointer, a HUD while
     /// Command is the key that moves HUDs.
     fn command_is_taken(&self) -> bool {
         self.right_drag
-            || self.ik_editor.open
             || self.ui_takes_pointer()
             || (self.hud_drag_requested() && self.huds_shown() && self.scene.hud_move_pick(&self.world, self.cursor_pos).is_some())
     }

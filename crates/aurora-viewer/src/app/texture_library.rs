@@ -11,14 +11,15 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! Library lifecycle and world drops. Behaviour follows Firestorm
+//! The texture and material previews, and the drops of inventory resources on
+//! the world. Behaviour follows Firestorm
 //! LLToolDragAndDrop::{dad3dApplyToObject,handleDropMaterialProtections,
 //! dropTextureOneFace,dropMaterialOneFace} (LGPL 2.1): Shift all faces,
 //! Ctrl contents, restricted assets retained in the object's inventory.
 
 use super::*;
 use crate::build::contents_drop;
-use crate::build::texture_copy::{requires_contents, selection_copy_denied};
+use crate::build::texture_copy::requires_contents;
 use crate::ui::texture_library::{self as library, catalogue};
 use crate::world::inventory::actions as rules;
 use aurora_net::build::BuildCmd;
@@ -121,30 +122,6 @@ fn no_copy_leaves(inv: &crate::world::inventory::Inventory, item: &aurora_net::i
 }
 
 impl App {
-    pub(super) fn record_library_use(&mut self, id: Uuid) {
-        if !self.demo && ui::texture_library::catalogue::contains(&self.world.inventory, id) {
-            self.settings.texture_library.activate(self.world.agent_id);
-            self.settings.texture_library.record(id);
-            self.settings.save();
-        }
-    }
-    pub(super) fn record_library_asset(&mut self, asset: Uuid, kind: i32) {
-        let inv = &self.world.inventory;
-        let matches = |item: &&aurora_net::inventory::InvItem| {
-            item.asset_type == kind && item.asset_id == asset && ui::texture_library::catalogue::contains(inv, item.id)
-        };
-        let item = self
-            .inventory_ui
-            .preview
-            .and_then(|id| inv.items.get(&id))
-            .filter(matches)
-            .map(|it| it.id)
-            .or_else(|| inv.items.values().filter(matches).map(|it| it.id).min());
-        if let Some(id) = item {
-            self.record_library_use(id);
-        }
-    }
-
     pub(super) fn texture_library_demo_input(&self, raw: &mut egui::RawInput) {
         let Ok(mode) = std::env::var("AURORA_DEMO_TEXTURE_LIBRARY") else {
             return;
@@ -193,31 +170,10 @@ impl App {
                     repeat: false,
                     modifiers: Default::default(),
                 }),
-                730 if mode.contains("ui") => {
-                    if let Some(point) = self
-                        .egui_ctx
-                        .data(|d| d.get_temp::<egui::Pos2>(egui::Id::unique("texture_library_first_card")))
-                    {
-                        raw.events.push(egui::Event::PointerMoved(point));
-                    }
-                }
                 _ => {}
             }
             if matches!(self.frame_count, 700 | 750) {
                 log::info!("demo face drop: mode={mode}, highlighted={:?}", self.library_drag.highlighted);
-            }
-            return;
-        }
-        if mode.starts_with("types") {
-            if let Some(point) = self
-                .egui_ctx
-                .data(|d| d.get_temp::<egui::Pos2>(egui::Id::unique("library_type_selector")))
-            {
-                match self.frame_count {
-                    650 => raw.events.extend([egui::Event::PointerMoved(point), button(point, true)]),
-                    651 => raw.events.push(button(point, false)),
-                    _ => {}
-                }
             }
             return;
         }
@@ -274,88 +230,20 @@ impl App {
             }
             return;
         }
-        if mode.starts_with("material-preview") {
-            let item = self
-                .egui_ctx
-                .data(|d| d.get_temp::<Uuid>(egui::Id::unique("texture_library_first_item")))
-                .unwrap_or_default();
-            if let Some(source) = self
-                .egui_ctx
-                .data(|d| d.get_temp::<egui::Pos2>(egui::Id::unique("texture_library_first_card")))
-            {
-                match self.frame_count {
-                    650 | 662 => raw.events.extend([egui::Event::PointerMoved(source), button(source, true)]),
-                    651 | 663 => raw.events.push(button(source, false)),
-                    _ => {}
-                }
-            }
-            if mode != "material-preview"
-                && let Some(rect) = self
-                    .egui_ctx
-                    .data(|d| d.get_temp::<egui::Rect>(egui::Id::unique(("resource_material_scene", item))))
-            {
-                let source = rect.center();
-                let rotated = source + egui::vec2(45.0, 18.0);
-                match self.frame_count {
-                    700 => raw.events.extend([egui::Event::PointerMoved(source), button(source, true)]),
-                    701..=703 => raw.events.push(egui::Event::PointerMoved(rotated)),
-                    704 => raw.events.push(button(rotated, false)),
-                    _ => {}
-                }
-            }
-            if mode == "material-preview-drag"
-                && let Some(rect) = self
-                    .egui_ctx
-                    .data(|d| d.get_temp::<egui::Rect>(egui::Id::unique(("resource_material_handle", item))))
-            {
-                let source = rect.center();
-                let target = egui::pos2(480.0, 430.0);
-                match self.frame_count {
-                    760 => raw.events.extend([egui::Event::PointerMoved(source), button(source, true)]),
-                    761 => raw.events.push(egui::Event::PointerMoved(source + egui::vec2(12.0, 0.0))),
-                    762..=764 => raw.events.push(egui::Event::PointerMoved(target)),
-                    765 => raw.events.push(button(target, false)),
-                    _ => {}
-                }
-            }
+        if !matches!(mode.as_str(), "preview" | "preview-drag" | "inventory-drag") {
             return;
         }
-        let inventory = matches!(mode.as_str(), "preview" | "preview-drag" | "inventory-drag");
-        if !inventory
-            && !matches!(
-                mode.as_str(),
-                "drop" | "apply" | "apply-pbr" | "objects-drop" | "objects-nocopy-drop"
-            )
+        let item = crate::demo::texture_library::first_texture();
+        let row = self
+            .egui_ctx
+            .data(|d| d.get_temp::<egui::Pos2>(egui::Id::unique(("clipboard_demo_row", self.inventory_ui.ui_id, item))));
+        if let Some(row) = row
+            && mode != "inventory-drag"
         {
-            return;
-        }
-        let item = if mode.starts_with("objects") {
-            crate::demo::texture_library::first_object()
-        } else {
-            crate::demo::texture_library::first_texture()
-        };
-        let source = if inventory {
-            self.egui_ctx
-                .data(|d| d.get_temp::<egui::Pos2>(egui::Id::unique(("clipboard_demo_row", self.inventory_ui.ui_id, item))))
-        } else {
-            self.egui_ctx
-                .data(|d| d.get_temp::<egui::Pos2>(egui::Id::unique("texture_library_first_card")))
-        };
-        if let Some(source) = source {
-            if matches!(mode.as_str(), "apply" | "apply-pbr") {
-                match self.frame_count {
-                    650 => raw.events.extend([egui::Event::PointerMoved(source), button(source, true)]),
-                    651 => raw.events.push(button(source, false)),
-                    _ => {}
-                }
-                return;
-            }
-            if matches!(mode.as_str(), "preview" | "preview-drag") {
-                match self.frame_count {
-                    650 | 662 => raw.events.extend([egui::Event::PointerMoved(source), button(source, true)]),
-                    651 | 663 => raw.events.push(button(source, false)),
-                    _ => {}
-                }
+            match self.frame_count {
+                650 | 662 => raw.events.extend([egui::Event::PointerMoved(row), button(row, true)]),
+                651 | 663 => raw.events.push(button(row, false)),
+                _ => {}
             }
         }
         let source = if mode == "preview-drag" {
@@ -363,29 +251,16 @@ impl App {
                 .data(|d| d.get_temp::<egui::Rect>(egui::Id::unique(("resource_texture_preview", item))))
                 .map(|r| r.center())
         } else {
-            source
+            row
         };
         let Some(source) = source else { return };
-        let start = if inventory { 720 } else { 650 };
-        let target = if mode.starts_with("objects") {
-            let point = self.world.agent.position + Vec3::new(5.0, 2.0, 0.0);
-            let Some(target) = self
-                .world
-                .ground_height(point)
-                .and_then(|z| self.build.cam.project(Vec3::new(point.x, point.y, z)))
-            else {
-                return;
-            };
-            target
-        } else {
-            egui::pos2(480.0, 430.0)
-        };
+        let target = egui::pos2(480.0, 430.0);
         if mode != "preview" {
-            match self.frame_count.saturating_sub(start) {
-                0 if self.frame_count >= start => raw.events.extend([egui::Event::PointerMoved(source), button(source, true)]),
-                1 => raw.events.push(egui::Event::PointerMoved(source + egui::vec2(12.0, 0.0))),
-                2..=4 => raw.events.push(egui::Event::PointerMoved(target)),
-                5 => raw.events.push(button(target, false)),
+            match self.frame_count {
+                720 => raw.events.extend([egui::Event::PointerMoved(source), button(source, true)]),
+                721 => raw.events.push(egui::Event::PointerMoved(source + egui::vec2(12.0, 0.0))),
+                722..=724 => raw.events.push(egui::Event::PointerMoved(target)),
+                725 => raw.events.push(button(target, false)),
                 _ => {}
             }
         }
@@ -398,7 +273,7 @@ impl App {
             && !self.world.inventory.root.is_nil()
             && let Ok(mode) = std::env::var("AURORA_DEMO_TEXTURE_LIBRARY")
         {
-            crate::demo::texture_library::seed(&mut self.world.inventory, &mut self.scene, self.world.agent_id, mode == "empty");
+            crate::demo::texture_library::seed(&mut self.world.inventory, &mut self.scene, self.world.agent_id);
             let objects: Vec<_> = self
                 .world
                 .objects
@@ -413,23 +288,11 @@ impl App {
                 }
             }
             self.library_demo_seeded = true;
-            self.settings.texture_library.presentation =
-                if matches!(mode.as_str(), "horizontal" | "objects-horizontal" | "types-horizontal") {
-                    library::Presentation::Horizontal
-                } else {
-                    library::Presentation::Vertical
-                };
-            self.panels.texture_library = !matches!(mode.as_str(), "baseline" | "preview" | "preview-drag" | "inventory-drag")
-                && !mode.starts_with("cascade")
-                && !mode.starts_with("panorama");
             self.panels.chat = false;
             self.panels.people = false;
             self.panels.perf = false;
             self.panels.minimap = false;
             self.panels.ao = false;
-            if matches!(mode.as_str(), "objects-drop" | "objects-nocopy-drop") && std::env::var_os("AURORA_DEMO_CAM").is_none() {
-                self.camera.demo_orbit(0.0, 0.6, Some(9.0), &self.settings.camera);
-            }
             let inventory_drag = crate::demo::texture_library::inventory_drag_enabled();
             self.panels.inventory = matches!(mode.as_str(), "inventory" | "objects-inventory") || inventory_drag;
             if mode == "objects-inventory" {
@@ -445,14 +308,13 @@ impl App {
                     egui::pos2(20.0, 60.0),
                     egui::vec2(360.0, 280.0),
                 );
-            } else if mode == "inventory"
-                && let Some(root) = catalogue::child(&self.world.inventory, self.world.inventory.root, catalogue::AURORA)
-            {
-                self.inventory_ui.show_folder(&self.world.inventory, root);
+            } else if mode == "inventory" {
+                self.inventory_ui
+                    .show_folder(&self.world.inventory, crate::demo::texture_library::root());
             }
             self.settings.texture_library.texture_preview_size = None;
             self.settings.texture_library.material_preview_size = None;
-            self.texture_library.demo(&mode, self.world.agent_id);
+            self.texture_library.demo(self.world.agent_id);
             if mode.starts_with("face-") || mode == "preview-controls-local-apply" {
                 if let Some(idx) = self.world.objects.index_of_uuid(&crate::demo::action_id(970)) {
                     let position = self.world.agent.position + Vec3::new(0.0, -2.0, 1.0);
@@ -474,7 +336,6 @@ impl App {
                 self.camera.demo_orbit(0.0, 0.15, Some(8.0), &self.settings.camera);
             }
             if ui::inventory::drag::demo::enabled() {
-                self.panels.texture_library = false;
                 self.panels.inventory = false;
                 ui::inventory::drag::demo::setup(ctx, &mut self.world.inventory, &mut self.inventory_ui);
             }
@@ -529,9 +390,6 @@ impl App {
             }
             if self.frame_count == 720 {
                 self.open_library_preview(ctx, items[0]);
-            }
-            if self.frame_count >= 760 && std::env::var("AURORA_DEMO_TEXTURE_LIBRARY").as_deref() == Ok("multi-preview-closed") {
-                self.panels.texture_library = false;
             }
         }
         // `panorama`: the Aurora 360° upload opens as a panorama; `-switch`:
@@ -590,7 +448,6 @@ impl App {
             && mode.starts_with("preview-controls")
             && matches!(self.frame_count, 620 | 700)
         {
-            self.panels.texture_library = false;
             self.settings.texture_library.texture_display = Default::default();
             let items = crate::demo::texture_library::preview_items();
             for (index, item) in [items[0], items[2]].into_iter().enumerate() {
@@ -648,9 +505,7 @@ impl App {
             &mut self.scene,
             &self.ui_images,
             &mut self.settings.texture_library,
-            &mut self.panels.texture_library,
         );
-        self.panels.texture_library_presentation = self.settings.texture_library.presentation;
         for action in actions {
             match action {
                 library::Action::Change(mut change) => {
@@ -662,21 +517,6 @@ impl App {
                     self.texture_library.pending = Some(request);
                     self.texture_library.pending_refresh.clone_from(&change.refresh);
                     self.send(NetCommand::EditInventory { request, change });
-                }
-                library::Action::Apply(id) => self.apply_texture_library_selection(id),
-                library::Action::Open(id) => {
-                    if let Some(item) = self.world.inventory.items.get(&id) {
-                        let action = if item.asset_type == 3 {
-                            ui::inventory::InvAction::AboutLandmark(id, item.asset_id)
-                        } else {
-                            ui::inventory::InvAction::Preview(id, None)
-                        };
-                        self.apply_inventory_action(action);
-                    }
-                }
-                library::Action::Reveal(id) => {
-                    self.inventory_ui.show_folder(&self.world.inventory, id);
-                    ui::widgets::open_floater(ctx, "inventory", &mut self.panels.inventory);
                 }
                 library::Action::SaveMaterial { item, material, name } => self.resource_material_save(item, material, name),
                 library::Action::RefreshTexture(asset) => {
@@ -1162,7 +1002,6 @@ impl App {
                 return;
             }
         }
-        let mut applied = false;
         for idx in drop_prims(&self.world, drop.object, drop.all && drop.linkset) {
             if self.world.objects.get(idx).is_none() {
                 continue;
@@ -1177,92 +1016,15 @@ impl App {
             } else {
                 vec![drop.face]
             };
-            applied |= self.apply_inventory_resource(&item, idx, &faces, drop.contents, drop.remove_pbr);
-        }
-        if applied && !drop.contents {
-            self.texture_resource_applied(item.id);
-        }
-        self.flush_build();
-    }
-
-    fn apply_texture_library_selection(&mut self, id: Uuid) {
-        if !self.build.open || self.build.tool != crate::build::Tool::Edit {
-            return;
-        }
-        let Some(item) = catalogue::resource(&self.world.inventory, id).cloned() else {
-            return;
-        };
-        // The expanded texture entry is not a geometry face count (notably
-        // on meshes). Refresh bounds before collecting the selected faces.
-        for idx in self.build.sel_prims(&self.world) {
-            let count = self
-                .media
-                .face_count(&self.world, &self.scene, idx)
-                .unwrap_or_else(|| self.build.num_faces(&self.world, idx));
-            self.build.set_face_count(&self.world, idx, count);
-        }
-        let targets = self.build.inventory_surface_selection(&self.world);
-        if targets.is_empty() {
-            return;
-        }
-        // LLSelectMgr::selectionSetImage refuses duplicating a no-copy item.
-        if selection_copy_denied(&item, self.world.agent_id, targets.len()) {
-            self.world.system_notice(
-                aurora_i18n::tr!("texture-library-no-copy-multiple"),
-                crate::world::notice_topics::Topic::Items,
-            );
-            return;
-        }
-        // Before the contents: what an attachment holds does not change its rule.
-        if targets.iter().any(|(idx, _)| contents_drop::worn_refused(&self.world, *idx, &item)) {
-            self.world.system_notice(
-                contents_drop::worn_refusal_text(&item, self.world.agent_id),
-                crate::world::notice_topics::Topic::Items,
-            );
-            return;
-        }
-        let mut waiting = false;
-        if requires_contents(&self.world.inventory, &item, self.world.agent_id) {
-            for (idx, _) in &targets {
-                let Some(object) = self.world.objects.get(*idx) else { continue };
-                let object_id = object.full_id;
-                self.build.request_contents(&self.world, *idx, false);
-                let inventory = self.build.contents.objects.get(&object_id);
-                if inventory.is_none_or(|inv| inv.loading || inv.requested.is_none()) {
-                    waiting = true;
-                } else if !inventory.is_some_and(|inv| {
-                    inv.items
-                        .iter()
-                        .any(|i| i.asset_id == item.asset_id && i.asset_type as i32 == item.asset_type)
-                }) && super::inventory_drag::target_allowed(&self.world, *idx, &item, true).is_err()
-                {
-                    self.world.system_notice(
-                        aurora_i18n::tr!("texture-library-locked"),
-                        crate::world::notice_topics::Topic::Items,
-                    );
-                    return;
-                }
-            }
-        }
-        if waiting {
-            self.world.system_notice(
-                aurora_i18n::tr!("texture-library-wait-selection"),
-                crate::world::notice_topics::Topic::Items,
-            );
-            return;
-        }
-        let mut applied = false;
-        for (idx, faces) in targets {
-            applied |= self.apply_inventory_resource(&item, idx, &faces, false, false);
-        }
-        if applied {
-            self.texture_resource_applied(item.id);
+            self.apply_inventory_resource(&item, idx, &faces, drop.contents, drop.remove_pbr);
         }
         self.flush_build();
     }
 
     /// The same inventory retention and surface edit path is used by preview
-    /// drags, inventory drags and clicks on the library's current selection.
+    /// drags and inventory drags. Nothing is posted: like
+    /// LLToolDragAndDrop::dropTextureOneFace / dropMaterialOneFace, only a
+    /// refusal or the no-copy confirmation speaks (ApplyInventoryToObject).
     fn apply_inventory_resource(
         &mut self,
         item: &aurora_net::inventory::InvItem,
@@ -1326,15 +1088,6 @@ impl App {
             );
         }
         true
-    }
-
-    /// The resource joins the library's recent ones. Nothing is posted: like
-    /// LLToolDragAndDrop::dropTextureOneFace / dropMaterialOneFace, only a
-    /// refusal or the no-copy confirmation speaks (ApplyInventoryToObject).
-    fn texture_resource_applied(&mut self, id: Uuid) {
-        self.settings.texture_library.activate(self.world.agent_id);
-        self.settings.texture_library.record(id);
-        self.settings.save();
     }
 }
 
@@ -1432,24 +1185,6 @@ mod tests {
             (false, false, true),
         ] {
             assert!(!linkset_drop(worn, ctrl, shift), "{worn} {ctrl} {shift}");
-        }
-    }
-    #[test]
-    fn texture_library_never_duplicates_a_no_copy_resource_across_selected_objects() {
-        let agent = Uuid::from_u128(90);
-        for kind in [0, 57] {
-            let mut item = InvItem {
-                owner: agent,
-                asset_type: kind,
-                owner_mask: rules::TRANSFER,
-                ..Default::default()
-            };
-            assert!(!selection_copy_denied(&item, agent, 1));
-            assert!(selection_copy_denied(&item, agent, 2));
-            item.owner_mask |= rules::COPY;
-            assert!(!selection_copy_denied(&item, agent, 2));
-            item.owner = Uuid::from_u128(91);
-            assert!(selection_copy_denied(&item, agent, 2));
         }
     }
     #[test]

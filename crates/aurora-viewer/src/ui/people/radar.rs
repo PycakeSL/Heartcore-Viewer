@@ -707,7 +707,7 @@ fn paint_row(
                     widgets::embolden(ui, &mut format);
                 }
                 let mut job = egui::text::LayoutJob::single_section(row.name.clone(), format);
-                // a member of the Aurora team's tag after the name, cut before it
+                // a Linden Lab employee's tag after the name, cut before it
                 // (none on an anonymous row: FSRadarEntry::onAvatarNameCache
                 // clears `mIsLinden` under RLVa's `@shownames`)
                 let mark = crate::world::staff::mark(world, &row.id).filter(|_| !row.anonymous);

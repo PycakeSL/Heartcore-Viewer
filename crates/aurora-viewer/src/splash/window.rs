@@ -201,11 +201,6 @@ impl ApplicationHandler<Input> for Splash {
                     self.next_repaint = Some(Instant::now());
                 }
             }
-            Input::Message(Message::Version(version)) => {
-                if self.card.set_version(version) {
-                    self.next_repaint = Some(Instant::now());
-                }
-            }
             Input::Message(Message::Done) | Input::Closed => self.close(event_loop),
         }
     }

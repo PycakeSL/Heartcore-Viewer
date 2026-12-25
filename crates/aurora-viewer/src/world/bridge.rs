@@ -215,21 +215,6 @@ impl Preferences {
     }
 }
 
-/// See [`Bridge::query_state`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum QueryState {
-    #[default]
-    Starting,
-    Ready,
-    /// Worn and answering, but its query script does not.
-    Silent,
-    Failed,
-    /// The wearer took the bridge off.
-    Detached,
-    /// Turned off in Preferences › Aurora.
-    Off,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 enum Phase {
     #[default]
@@ -359,9 +344,7 @@ pub struct Bridge {
     pending: Option<(Uuid, u32, (bool, bool, Motion))>,
     sent: Option<(bool, bool, Motion)>,
     lock_delivery: LockDelivery,
-    pub motion: Motion,
     last_send: Option<Instant>,
-    capture_sent: Option<Instant>,
     firestorm_poll: Option<Instant>,
     firestorm_detached: HashSet<Uuid>,
     /// Preferences › Aurora "Use the Aurora bridge" is off.
@@ -391,9 +374,6 @@ impl Bridge {
     pub fn item(&self) -> Uuid {
         self.item
     }
-    pub fn folder(&self) -> Uuid {
-        self.folder
-    }
     /// Whether the bridge makes `#Aurora` when it is missing: it runs for
     /// this account, on, worn, still looking for its folder, and the grid
     /// lets it write (`inventory_writable_with_ais`). What else keeps its
@@ -408,6 +388,7 @@ impl Bridge {
             && matches!(self.phase, Phase::Inventory | Phase::Folder)
             && (self.mutation.is_some() || world.inventory_writable_with_ais())
     }
+    #[cfg(test)]
     pub fn locked(&self) -> bool {
         self.phase == Phase::Ready && self.ack.locked && self.error.is_none()
     }
@@ -442,30 +423,6 @@ impl Bridge {
     }
     pub fn query_endpoint(&self) -> Option<Endpoint> {
         self.available().then(|| self.query.clone()).flatten()
-    }
-    /// Why the query service (posing requests, script information) is or is
-    /// not usable, so a waiting button can say what is wrong. A worn bridge
-    /// whose query script stays silent past SILENCE_CHECK (it stopped, or did
-    /// not compile as in bridge 1.34) is not "missing".
-    pub fn query_state(&self, now: Instant) -> QueryState {
-        if self.disabled {
-            QueryState::Off
-        } else if self.query_endpoint().is_some() {
-            QueryState::Ready
-        } else if self.user_detached {
-            QueryState::Detached
-        } else if self.error.is_some() {
-            QueryState::Failed
-        } else if self.available()
-            && self
-                .query_watch
-                .silent_since
-                .is_some_and(|since| now.duration_since(since) >= SILENCE_CHECK)
-        {
-            QueryState::Silent
-        } else {
-            QueryState::Starting
-        }
     }
     /// A failed read can reveal a replaced HTTP-in URL while movement is idle.
     /// Rediscovery is throttled and must not reset the motor or its pending ack.
@@ -520,28 +477,11 @@ impl Bridge {
         world.system_message(aurora_i18n::tr!("bridge-reinstalling"));
         self.retry(now);
     }
+    #[cfg(test)]
     pub fn diagnostic(&self) -> Option<&str> {
         self.error.as_deref().or_else(|| self.progress())
     }
-    pub fn motor_report(&self, now: Instant) -> Option<aurora_net::bridge::MotorReport> {
-        (self.available() && self.capture_sent.is_some_and(|at| now.duration_since(at) < Duration::from_secs(2)))
-            .then_some(self.ack.motor)
-            .flatten()
-    }
-    pub fn passage_report(&self) -> Option<aurora_net::bridge::PassageReport> {
-        self.ready().then_some(self.ack.passage).flatten()
-    }
-    fn acknowledge(&mut self, mut ack: Ack) {
-        // OwnerSay completion can arrive before the HTTP response generated
-        // at motor startup. Do not let that response erase a terminal result.
-        if let Some(previous) = self.ack.passage
-            && previous.finished()
-            && ack
-                .passage
-                .is_some_and(|report| report.action == previous.action && !report.finished())
-        {
-            ack.passage = Some(previous);
-        }
+    fn acknowledge(&mut self, ack: Ack) {
         // Mono's 64 KB includes the compiled script: record each new low
         // margin, so a grid log shows how close the bridge came to a collision.
         if let Some(free) = ack.free_memory
@@ -577,33 +517,6 @@ impl Bridge {
             Phase::Store => aurora_i18n::tr!("bridge-saving"),
             _ => aurora_i18n::tr!("bridge-preparing"),
         })
-    }
-    /// The acknowledged swimming mode captures native translation in LSL.
-    /// Stop forwarding vertical swim controls before its 1.5 s watchdog can
-    /// release that capture, even when HTTP replies are delayed or lost.
-    pub fn captures_motion(&self, now: Instant) -> bool {
-        self.available()
-            && !self.ack.seated
-            && matches!(self.motion.mode, 3 | 6 | 7 | 8 | 9 | 10 | 13)
-            // A confirmed surface capture remains valid while its dive/return
-            // command is in flight. Masking that first edge added an HTTP RTT.
-            && self.sent.is_some_and(|mode| matches!(mode.2.mode, 3 | 6 | 7 | 8 | 9 | 10 | 13))
-            && self.capture_sent.is_some_and(|at| now.duration_since(at) < Duration::from_secs(1))
-    }
-    /// The viewer asks the bridge to take the movement controls outright:
-    /// one of the modes bridge.lsl syncControls captures, not seated. The
-    /// simulator's ScriptControlChange for that capture arrives after this
-    /// is set (`ScriptControls::set_own_capture`). `seated` is the viewer's
-    /// own seating now, not the bridge's last acknowledgement: after standing
-    /// up over water a stale acknowledged seat would arm the tracking only
-    /// once the bridge's take had already arrived, and its hold would then
-    /// count as a script's (#3827).
-    pub fn capture_requested(&self, seated: bool) -> bool {
-        self.available() && !seated && Self::captures_in(self.motion.mode)
-    }
-    /// bridge.lsl syncControls' capture modes.
-    fn captures_in(mode: u8) -> bool {
-        matches!(mode, 3 | 4 | 6 | 7 | 8 | 9 | 10 | 13)
     }
     fn enter(&mut self, phase: Phase, now: Instant) {
         log::info!("Aurora bridge: {:?} -> {:?}", self.phase, phase);
@@ -656,7 +569,6 @@ impl Bridge {
         self.pending = None;
         self.sent = None;
         self.ack = Ack::default();
-        self.capture_sent = None;
         self.error = None;
         self.candidate = None;
         self.accepted = None;
@@ -767,7 +679,6 @@ impl Bridge {
         self.commands.clear();
         self.phase = Phase::Failed;
         self.ack = Ack::default();
-        self.capture_sent = None;
         Some(NetCommand::Bridge {
             request: Uuid::new_v4(),
             command: Command {
@@ -960,7 +871,6 @@ impl Bridge {
         self.pending = None;
         self.last_send = None;
         self.ack = Ack::default();
-        self.capture_sent = None;
         self.error = None;
         self.rejection = None;
         self.enter(Phase::Ready, now);
@@ -1056,7 +966,6 @@ impl Bridge {
             self.pending = None;
             self.sent = None;
             self.ack = Ack::default();
-            self.capture_sent = None;
             if self.candidate.is_none() && self.accepted_renewal {
                 // Only a hello that renewed a live endpoint can come from the
                 // new region. The one that made the bridge ready in the old
@@ -1117,7 +1026,6 @@ impl Bridge {
                 self.endpoint = None;
                 self.pending = None;
                 self.ack = Ack::default();
-                self.capture_sent = None;
                 self.attach(world, Phase::Attach, now);
             } else {
                 if self.query.is_none() {
@@ -1285,13 +1193,7 @@ impl Bridge {
                     .into_iter()
                     .flat_map(|f| f.items.iter())
                     .filter_map(|id| inv.items.get(id))
-                    .filter(|item| {
-                        item.owner == world.agent_id
-                            && ((item.asset_type == 6 && item.name == NAME)
-                                || (item.asset_type == 20
-                                    && (crate::movement::Style::ALL.iter().any(|style| item.name == style.name())
-                                        || crate::movement::strokes::WATER_CLIPS.iter().any(|(_, name)| item.name == *name))))
-                    })
+                    .filter(|item| item.owner == world.agent_id && item.asset_type == 6 && item.name == NAME)
                     .map(|item| item.id)
                     .collect();
                 if !old.is_empty() {
@@ -1451,31 +1353,16 @@ impl Bridge {
         if self.error.is_some() && self.last_send.is_some_and(|last| now.duration_since(last) < MODE_RETRY_INTERVAL) {
             return;
         }
-        let motion = if self.motion.valid() { self.motion } else { Motion::default() };
+        // Aurora's script has movement motors; Heartcore never runs one
+        let motion = Motion::default();
         let enabled = prefs.bridge_lock();
         let mode = (enabled, seated, motion);
-        // Release / lock / seat / one-shot action transitions must not sit
-        // behind a slow HTTP reply. A higher sequence supersedes the older
-        // command on the simulator; its late acknowledgement is ignored by
-        // the receive path.
-        let supersedes = self.pending.is_some_and(|(_, _, pending)| {
-            pending.0 != mode.0 || pending.1 != mode.1 || pending.2.mode != motion.mode || pending.2.action != motion.action
-        });
-        if supersedes {
+        // Release / lock / seat transitions must not sit behind a slow HTTP
+        // reply. A higher sequence supersedes the older command on the
+        // simulator; its late acknowledgement is ignored by the receive path.
+        if self.pending.is_some_and(|(_, _, pending)| pending != mode) {
             self.pending = None;
-        }
-        let interval = Duration::from_millis(500);
-        if self.pending.is_some()
-            || (!supersedes
-                && ((self
-                    .last_send
-                    .is_some_and(|last| now.duration_since(last) < Duration::from_millis(500))
-                    && self.sent.is_some_and(|last| {
-                        last.0 == mode.0 && last.1 == mode.1 && last.2.mode == mode.2.mode && last.2.action == motion.action
-                    }))
-                    || (self.sent == Some(mode)
-                        && (motion.mode == 0 || self.last_send.is_some_and(|last| now.duration_since(last) < interval)))))
-        {
+        } else if self.pending.is_some() || self.sent == Some(mode) {
             return;
         }
         self.queue_mode(enabled, seated, motion, now);
@@ -1543,19 +1430,6 @@ impl Bridge {
                             Err(_) => {}
                         }
                     } else if chat.source_id == self.object {
-                        if chat.message.starts_with("<auroraPose>")
-                            && self.available()
-                            && world
-                                .objects
-                                .index_of_uuid(&self.object)
-                                .and_then(|i| world.objects.get(i))
-                                .is_some_and(|o| Some(o.key.region) == world.main_region)
-                        {
-                            let mut consent = std::mem::take(&mut world.poser_consent);
-                            consent.sync(world, now);
-                            consent.receive(world, &chat.message, now);
-                            world.poser_consent = consent;
-                        }
                         if let Some(boot) = boot_status(&chat.message, self.folder)
                             && world
                                 .worn_attachment(&self.item)
@@ -1748,9 +1622,6 @@ impl Bridge {
                     match result {
                         Ok(ack) if ack.sequence == sequence && ack.enabled == mode.0 => {
                             self.acknowledge(*ack);
-                            // Use the send time as a conservative lower bound
-                            // for the script's motion watchdog, not response time.
-                            self.capture_sent = self.last_send;
                             self.sent = Some(mode);
                             self.error = None;
                         }
@@ -1761,7 +1632,6 @@ impl Bridge {
                             self.endpoint = None;
                             self.sent = None;
                             self.ack = Ack::default();
-                            self.capture_sent = None;
                             self.probe = None;
                             self.enter(Phase::Handshake, now);
                             self.relocated = true;

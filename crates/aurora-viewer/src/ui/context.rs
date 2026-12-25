@@ -198,9 +198,6 @@ impl ContextMenu {
 /// llviewermenu.cpp), worked out every frame while the menu is open.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ObjectFacts {
-    /// Local meshes use the ordinary object menu and build selection, with
-    /// only actions that can be carried out without a simulator identity.
-    pub local_preview: bool,
     /// The agent owns the rezzed linkset itself (`owns_rezzed`): "Show in
     /// inventory" is on its menu.
     pub owned: bool,

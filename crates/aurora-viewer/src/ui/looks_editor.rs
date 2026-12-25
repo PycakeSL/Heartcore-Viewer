@@ -1,6 +1,6 @@
 //! The photo's filters editor (issue #969, redesigned on 2026-11-17 from
 //! the mockup the human chose), in the viewfinder's filter panel and the
-//! photo window's Filters section, the Director's Filters tab and the
+//! photo window's Filters section and the
 //! World filters window (`ui/world_look.rs`, the world's own stack).
 //!
 //! The active effects are cards, the first one drawn first, each with its
@@ -62,7 +62,7 @@ impl<'a> Stack<'a> {
 const HEAD: f32 = 40.0;
 /// Space between two cards.
 const GAP: f32 = 4.0;
-/// Height of the catalogue's tabs (the poser's sliding track).
+/// Height of the catalogue's tabs.
 const TABS_H: f32 = 30.0;
 /// Tiles a row of the catalogue, and the space between them.
 const COLUMNS: usize = 3;
@@ -219,7 +219,7 @@ pub struct LooksUi {
     /// The photo window is in its 360° format (`Options::pano`).
     pano: bool,
     /// What this editor's ids are made from: the photo window's and the
-    /// Director's both show one, at the same time maybe.
+    /// World filters' both show one, at the same time maybe.
     scope: Option<egui::Id>,
     /// A tile was taken out of this editor's catalogue: it draws the card
     /// under the pointer (the other editor does not).
@@ -1636,8 +1636,7 @@ impl LooksUi {
         });
         // let go anywhere but over the cards: nothing changes (egui lets
         // the payload go at the end of the frame; clearing it here would
-        // take it from the other editor, the Director's or the photo
-        // window's, before it sees the drop)
+        // take it from the other editor, before it sees the drop)
     }
 }
 

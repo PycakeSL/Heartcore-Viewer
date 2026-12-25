@@ -123,11 +123,7 @@ mod platform {
             // it, files intact. A claim that cannot be written for another
             // reason hands it to nobody: reported as usual, below.
             Some(Err(error)) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-            _ if report
-                && !super::super::ended_by_update(dir, code, || {
-                    aurora_updater::install::ended_by_update(super::super::UPDATE_ROLLBACK_WAIT)
-                }) =>
-            {
+            _ if report => {
                 super::super::preserve(dir, code)?;
                 super::super::show_once(dir)?;
             }
@@ -147,7 +143,7 @@ mod platform {
     /// the `system-ending` marker keeps that from being reported.
     fn wait_for_exit(dir: &Path, process: &Process) -> bool {
         let _ = ENDING.set(dir.to_owned());
-        let class: Vec<u16> = "AuroraCrashWatch\0".encode_utf16().collect();
+        let class: Vec<u16> = "HeartcoreCrashWatch\0".encode_utf16().collect();
         // SAFETY: the class name lives until the end of this function, the
         // window procedure only touches static storage, and every message
         // structure is a local the calls fill.

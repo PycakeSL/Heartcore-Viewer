@@ -224,7 +224,7 @@ impl App {
         let crouch_sent = std::mem::take(&mut self.crouch_sent);
         self.world.hover_height.set_crouch_glide(self.settings.crouch_hover_glide);
         let agent = &self.world.agent;
-        let walking = !agent.flying && self.movement_runtime.state == crate::movement::State::Ground;
+        let walking = !agent.flying;
         let airborne = self.world.animations.get(&self.world.agent_id).is_some_and(|playing| {
             playing.iter().any(|a| {
                 matches!(

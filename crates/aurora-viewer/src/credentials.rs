@@ -25,8 +25,8 @@
 //! Second Life viewer, Firestorm and Alchemy read bin_conf.dat, which has no
 //! lock to wait for.
 
-const SERVICE: &str = "Aurora Viewer";
-const MFA_SERVICE: &str = "Aurora Viewer MFA";
+const SERVICE: &str = "Heartcore Viewer";
+const MFA_SERVICE: &str = "Heartcore Viewer MFA";
 const MFA_LIFETIME: u64 = 30 * 24 * 60 * 60;
 
 /// Firestorm LLLoginInstance::saveMFAHash: separate protected map per user/grid.
@@ -88,7 +88,7 @@ fn service_entry(service: &str, grid: &str, username: &str) -> Option<keyring::E
 /// does not start): a read then says the store refused, not that nothing
 /// is kept.
 fn service_entry_or_refused(service: &str, grid: &str, username: &str) -> Result<Option<keyring::Entry>, ()> {
-    if aurora_updater::test_environment().is_some() || username.trim().is_empty() {
+    if username.trim().is_empty() {
         return Ok(None);
     }
     keyring::Entry::new(service, &account(grid, username))
@@ -1828,7 +1828,7 @@ fn run(backend: &impl Backend, job: Job, now: u64) -> Option<Done> {
 /// (LLFloaterPreferenceProxy::onBtnOk): one entry of the credential store,
 /// never the settings file, the log or a report. With no store at hand
 /// nothing is kept, and the login says the credentials are missing.
-const PROXY_SERVICE: &str = "Aurora Viewer Proxy";
+const PROXY_SERVICE: &str = "Heartcore Viewer Proxy";
 const PROXY_ACCOUNT: &str = "SOCKS5";
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -1844,9 +1844,6 @@ pub fn proxy_store_entry() -> (&'static str, &'static str) {
 }
 
 fn proxy_entry() -> Option<keyring::Entry> {
-    if aurora_updater::test_environment().is_some() {
-        return None;
-    }
     keyring::Entry::new(PROXY_SERVICE, PROXY_ACCOUNT)
         .map_err(|_| log::warn!("credential store unavailable for the proxy"))
         .ok()
@@ -2049,7 +2046,7 @@ mod tests {
         assert_eq!(read.password, Some(Read::Refused));
         assert!(read.mfa.is_none());
         // one unlock dialog, not two
-        assert_eq!(*locked.calls.borrow(), ["get Aurora Viewer"]);
+        assert_eq!(*locked.calls.borrow(), ["get Heartcore Viewer"]);
         // the authorization alone (Remember password off) still asks once
         let read = login_read(&locked, false, true);
         assert_eq!((read.password, read.mfa), (None, Some(Read::Refused)));
@@ -2135,7 +2132,7 @@ mod tests {
         );
         store.calls.borrow_mut().clear();
         let read = login_read(&store, true, true);
-        assert_eq!(*store.calls.borrow(), ["get Aurora Viewer", "get Aurora Viewer MFA"]);
+        assert_eq!(*store.calls.borrow(), ["get Heartcore Viewer", "get Heartcore Viewer MFA"]);
         assert_eq!(read.password, Some(Read::Missing));
         assert!(matches!(read.mfa, Some(Read::Found(ref found)) if found.hash == "synthetic-mfa"));
         // something kept that is not a login hash is not used
@@ -2201,7 +2198,7 @@ mod tests {
                 Job::Store { .. } | Job::Write { .. } | Job::Resume => unreachable!(),
             })
             .collect();
-        assert_eq!(kept, ["remove Aurora Viewer", "remove Aurora Viewer MFA", "read 3"]);
+        assert_eq!(kept, ["remove Heartcore Viewer", "remove Heartcore Viewer MFA", "read 3"]);
         assert!(coalesce(Vec::new()).is_empty());
     }
 
@@ -2997,7 +2994,7 @@ mod tests {
 
     #[test]
     fn the_first_versions_file_is_read_with_its_removals_older_than_any_save() {
-        let first = br#"[{"service":"Aurora Viewer","grid":"test-grid","username":"synthetic.resident"}]"#;
+        let first = br#"[{"service":"Heartcore Viewer","grid":"test-grid","username":"synthetic.resident"}]"#;
         let mut journal = parse_journal(first).expect("parsed");
         assert_eq!(journal.removals, [removal(SERVICE, "synthetic.resident", 0)]);
         assert!(journal.last.is_empty());

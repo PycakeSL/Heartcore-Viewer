@@ -57,20 +57,16 @@ pub const FETCH_KIND_ANIM: u64 = 4 << 60;
 
 /// Palette entries reserved per skeleton instance: its joints, the anchors
 /// of the objects it wears (anchors.rs), the weights of its live morphs
-/// (live_morphs.rs), the snow on it (avatar_snow.rs), then enhanced water
-/// on it (avatar_wet.rs).
+/// (live_morphs.rs), then enhanced water on it (avatar_wet.rs).
 pub const PALETTE_JOINTS: usize = AVATAR_WATER + 1;
-
-/// The first palette entry of the snow on the avatar (a block of
-/// `avatar_snow::ENTRIES` matrices): after the live morphs' weights.
-pub const AVATAR_SNOW: usize = super::live_morphs::WEIGHTS + super::live_morphs::WEIGHT_MATRICES;
 
 // the shaders find them as these (common.wgsl)
 /// The palette entry of enhanced water on the avatar (its water line and
-/// its block of wet memory, avatar_wet.rs `palette_entry`): after the snow.
-pub const AVATAR_WATER: usize = AVATAR_SNOW + super::avatar_snow::ENTRIES;
+/// its block of wet memory, avatar_wet.rs `palette_entry`): after the live
+/// morphs' weights and the renderer's snow block, which nothing writes.
+pub const AVATAR_WATER: usize =
+    super::live_morphs::WEIGHTS + super::live_morphs::WEIGHT_MATRICES + aurora_render::AVATAR_SNOW_ENTRIES as usize;
 
-const _: () = assert!(AVATAR_SNOW == aurora_render::AVATAR_SNOW as usize);
 const _: () = assert!(AVATAR_WATER == aurora_render::AVATAR_WATER as usize);
 const _: () = assert!(PALETTE_JOINTS == aurora_render::PALETTE_STRIDE as usize);
 
@@ -767,55 +763,6 @@ impl Motion {
     }
 }
 
-/// LiveMesh's elbow and knee bend (Avatar tab): our avatar's elbows and
-/// knees turned on top of what it plays, or of its rest pose when `hold`,
-/// to check how a rigged mesh in progress deforms. Drawn here only: nothing
-/// is sent, animations and uploads are unchanged. The axes are those of the
-/// mesh importer's test bend (`imports/mesh/preview.rs`). Aurora's own.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct PreviewBend {
-    /// Degrees, 0..=150.
-    pub elbows: f32,
-    /// Degrees, 0..=150.
-    pub knees: f32,
-    /// The rest pose instead of the animations.
-    pub hold: bool,
-}
-
-impl PreviewBend {
-    /// The largest bend the sliders give, degrees.
-    pub const MAX: f32 = 150.0;
-
-    pub fn active(&self) -> bool {
-        self.hold || self.elbows > 0.0 || self.knees > 0.0
-    }
-
-    /// The local rotations bent, or `None` when there is nothing to bend.
-    pub fn apply(&self, rig: &Rig, rotations: &[Quat]) -> Option<Vec<Quat>> {
-        if !self.active() {
-            return None;
-        }
-        let mut out = if self.hold && rig.local_rot.len() == rotations.len() {
-            rig.local_rot.clone()
-        } else {
-            rotations.to_vec()
-        };
-        let elbows = self.elbows.clamp(0.0, Self::MAX).to_radians();
-        let knees = self.knees.clamp(0.0, Self::MAX).to_radians();
-        for (name, turn) in [
-            ("mElbowLeft", Quat::from_rotation_z(-elbows)),
-            ("mElbowRight", Quat::from_rotation_z(elbows)),
-            ("mKneeLeft", Quat::from_rotation_y(knees)),
-            ("mKneeRight", Quat::from_rotation_y(knees)),
-        ] {
-            if let Some(rotation) = rig.names.get(name).and_then(|&joint| out.get_mut(joint)) {
-                *rotation *= turn;
-            }
-        }
-        Some(out)
-    }
-}
-
 /// The change of a standing root's height when the joints of `base` move
 /// by `delta` (animated positions, as `Controller::pos_delta` holds them):
 /// the root sits half the body height minus the pelvis-to-foot length
@@ -837,8 +784,6 @@ fn animated_body_dz(rig: &Rig, base: &SkeletonBase, delta: &[Vec3]) -> f32 {
 /// Motions and held pose of one avatar (or animesh).
 #[derive(Default)]
 pub struct Controller {
-    pub(super) poser: Option<(Arc<crate::ik_edit::poser::SubjectPose>, Mat4)>,
-    pub(super) ik: super::ik::Pose,
     /// LLControlAvatar disables default head / eye motions.
     pub control: bool,
     pub(super) ground: Option<grounding::Frame>,
@@ -928,8 +873,6 @@ pub struct Controller {
     /// keeps the animation's and only the eyes look, a side glance; ½ a
     /// three-quarter turn. The photo window's "Look intensity" (1 − it).
     pub look_glance: f32,
-    /// LiveMesh's elbow and knee bend, on our avatar only.
-    pub preview_bend: PreviewBend,
     /// `look_over_animations` as last logged, with the head's strongest
     /// animation priority.
     look_over_logged: bool,
@@ -2062,7 +2005,7 @@ impl Controller {
         // (LLJointStateBlender::addJointState)
         let mut states = BLEND_STATES.take();
         states.resize_with(n, Vec::new);
-        let editing = self.control || self.preview_start.is_some() || self.ik.edit.active || self.poser.is_some();
+        let editing = self.control || self.preview_start.is_some();
         if let Some(frame) = self.legacy_ground.or(self.ground) {
             let origin = frame.to_world.w_axis.truncate();
             if self
@@ -2472,8 +2415,6 @@ impl Controller {
             let standing = frame.standing_anchor || planted_sit;
             self.aurora_feet
                 && !self.control
-                && !self.ik.edit.active
-                && self.poser.is_none()
                 && self.preview_start.is_none()
                 && (standing || frame.velocity_z.abs() < 0.5)
                 && !self
@@ -2531,17 +2472,6 @@ impl Controller {
             (pose.rotations.as_slice(), pelvis_offset + pose.pelvis)
         });
         let pelvis = pelvis + sit_pelvis;
-        // Explicit contacts and authored poses take precedence over automatic
-        // foot placement; keep all corrections out of the animation blend state.
-        if self.ik.edit.active {
-            self.ik.set_rest_positions(rest_pos);
-        }
-        let edited = self.ik.apply(rig, rotations, &local_pos, pelvis, scale, now, hold_pose);
-        let (rotations, positions) = edited.as_ref().map_or((rotations, local_pos.as_slice()), |p| {
-            (p.rotations.as_slice(), p.positions.as_slice())
-        });
-        let bent = self.preview_bend.apply(rig, rotations);
-        let rotations = bent.as_deref().unwrap_or(rotations);
         // Procedural motion needs the full skeleton even when the caller
         // requests only a prefix. A normal frame already has room for it.
         let mut full = Vec::new();
@@ -2551,15 +2481,9 @@ impl Controller {
         } else {
             &mut out[..n]
         };
-        if let Some((pose, model)) = &self.poser {
-            for (slot, matrix) in palette.iter_mut().zip(pose.matrices(rig, *model)) {
-                *slot = matrix.to_cols_array_2d();
-            }
-        } else {
-            rig.for_each_world_matrix(rotations, pelvis, positions, scale, |j, matrix| {
-                palette[j] = matrix.to_cols_array_2d()
-            });
-        }
+        rig.for_each_world_matrix(rotations, pelvis, &local_pos, scale, |j, matrix| {
+            palette[j] = matrix.to_cols_array_2d()
+        });
         // The procedural reference is the pose before the pelvis constraint.
         self.posed = lj.posed(palette);
         if n < rig.len() {
@@ -4365,50 +4289,6 @@ mod tests {
     /// "Look intensity": the share of the turn the head takes, the eyes
     /// doing the rest; a glance leaves the head straight on the neck while
     /// the eyes still turn to the target.
-    /// LiveMesh's bend turns the elbows and knees about the importer's test
-    /// bend axes, over the pose played or the rest pose, and nothing else.
-    #[test]
-    fn the_preview_bend_turns_only_the_elbows_and_knees() {
-        let rig = rig();
-        let played: Vec<Quat> = (0..rig.len()).map(|i| Quat::from_rotation_x(i as f32 * 0.01)).collect();
-        assert!(PreviewBend::default().apply(&rig, &played).is_none(), "nothing to bend");
-        let bend = PreviewBend {
-            elbows: 90.0,
-            knees: 40.0,
-            hold: false,
-        };
-        let bent = bend.apply(&rig, &played).expect("bent");
-        let joint = |name: &str| rig.names[name];
-        for (name, turn) in [
-            ("mElbowLeft", Quat::from_rotation_z(-90f32.to_radians())),
-            ("mElbowRight", Quat::from_rotation_z(90f32.to_radians())),
-            ("mKneeLeft", Quat::from_rotation_y(40f32.to_radians())),
-            ("mKneeRight", Quat::from_rotation_y(40f32.to_radians())),
-        ] {
-            assert!(bent[joint(name)].angle_between(played[joint(name)] * turn) < 1e-3, "{name}");
-        }
-        let untouched = ["mElbowLeft", "mElbowRight", "mKneeLeft", "mKneeRight"].map(joint);
-        for (index, (a, b)) in bent.iter().zip(&played).enumerate() {
-            if !untouched.contains(&index) {
-                assert_eq!(a, b, "joint {index} keeps the pose played");
-            }
-        }
-        // held: the rest pose, bent
-        let held = PreviewBend { hold: true, ..bend }.apply(&rig, &played).expect("held");
-        assert_eq!(held[joint("mTorso")], rig.local_rot[joint("mTorso")]);
-        let knee = joint("mKneeLeft");
-        assert!(held[knee].angle_between(rig.local_rot[knee] * Quat::from_rotation_y(40f32.to_radians())) < 1e-3);
-        // the sliders' range
-        let far = PreviewBend {
-            elbows: 400.0,
-            ..Default::default()
-        }
-        .apply(&rig, &played)
-        .expect("bent");
-        let elbow = joint("mElbowRight");
-        assert!(far[elbow].angle_between(played[elbow] * Quat::from_rotation_z(PreviewBend::MAX.to_radians())) < 1e-3);
-    }
-
     #[test]
     fn the_look_glance_leaves_the_turn_to_the_eyes() {
         let rig = rig();

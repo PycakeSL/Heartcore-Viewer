@@ -467,12 +467,10 @@ pub struct LookAts {
     pub photo: PhotoLook,
 }
 
-/// The avatars our viewer turns to the camera for a photo ("Look at
-/// camera", "Others look at camera"), whatever they send: their head and
-/// eyes take the camera over every animation (an AO stand), within a
+/// Our avatar turned to the camera for a photo ("Look at camera"): its
+/// head and eyes take the camera over every animation (an AO stand), within a
 /// natural reach (`scene::anim::Controller::look_over_animations`). Only
-/// our viewer draws it so; nothing is sent for the others, and what is
-/// sent for us still follows the privacy settings (`own`, `outgoing`).
+/// our viewer draws it so; what is sent for us still follows the privacy settings (`own`, `outgoing`).
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct PhotoLook {
     /// The camera, a global point; None: nobody looks.
@@ -480,8 +478,6 @@ pub struct PhotoLook {
     /// Our own avatar looks, even with "no look-at target, even for me":
     /// the switch is a choice made for the photo.
     pub own: bool,
-    /// The other avatars that look: those whose owners allowed posing.
-    pub others: std::collections::HashSet<Uuid>,
     /// How much of the turn is left to the eyes (0 the head faces the
     /// camera, 1 a side glance): 1 − the photo window's "Look intensity".
     pub glance: f32,
@@ -491,8 +487,7 @@ impl PhotoLook {
     /// The point `avatar` looks at for the photo, if it does (`me`: our
     /// own avatar).
     pub fn at(&self, avatar: Uuid, me: Uuid) -> Option<DVec3> {
-        let looks = if avatar == me { self.own } else { self.others.contains(&avatar) };
-        self.camera.filter(|_| looks)
+        self.camera.filter(|_| avatar == me && self.own)
     }
 }
 
@@ -662,9 +657,8 @@ mod tests {
         // ours, even with "no look-at target, even for me"
         l.photo.own = true;
         assert!(at_camera(l.gaze_of(me, me)));
-        // those who allowed posing, and nobody else
-        l.photo.others.insert(friend);
-        assert!(at_camera(l.gaze_of(friend, me)));
+        // and nobody else
+        assert_eq!(l.gaze_of(friend, me), (Some(sent), false));
         assert_eq!(l.gaze_of(stranger, me), (None, false));
         // the others still get nothing of ours
         assert_eq!(outgoing(l.own.target, me, true, true), None);

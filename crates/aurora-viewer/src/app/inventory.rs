@@ -285,17 +285,13 @@ impl App {
         self.inventory_ui.message = aurora_i18n::tr!("task-transfer-requested").into();
     }
 
-    /// The inventory pane an action came from: the right pane of the
-    /// dual-panel layout, an open folder or additional window by its id, or
-    /// the main window for everything else.
+    /// The inventory window an action came from: an open folder or additional
+    /// window by its id, or the main window for everything else.
     pub(super) fn inventory_pane(&mut self, editor: Uuid) -> &mut crate::ui::inventory::InventoryUi {
-        pane_of(&mut self.inventory_ui, &mut self.dual_inventory_ui, editor)
+        pane_of(&mut self.inventory_ui, editor)
     }
 
     pub(super) fn document_state(&mut self, editor: Uuid) -> Option<&mut crate::ui::inventory::InventoryUi> {
-        if editor == ui::inventory::DUAL_PANE {
-            return Some(&mut self.dual_inventory_ui);
-        }
         if self.inventory_ui.ui_id == editor {
             return Some(&mut self.inventory_ui);
         }
@@ -466,7 +462,7 @@ impl App {
         let (in_all, rename) = if places_folder.is_none() {
             (
                 std::mem::take(&mut self.inventory_pane(editor).new_folder_in_all),
-                take_new_folder(&mut self.inventory_ui, &mut self.dual_inventory_ui, editor, &change),
+                take_new_folder(&mut self.inventory_ui, editor, &change),
             )
         } else {
             (None, false)
@@ -574,7 +570,6 @@ impl App {
             }
         }
         if start {
-            self.record_library_asset(asset, 20);
             if local || self.demo {
                 self.world.preview_animation(asset, true);
             }
@@ -612,13 +607,6 @@ impl App {
         }
     }
 
-    /// The Inventory window's dual-panel button: the toolbar's
-    /// `inventory_dual` does the same (`ui::bars::run_command`).
-    fn toggle_dual_inventory(&mut self) {
-        self.panels.inventory_dual = !self.panels.inventory_dual;
-        ui::inventory::resize_for_dual(&self.egui_ctx, self.panels.inventory_dual);
-    }
-
     /// Demo: the Detach and Delete confirmation's button, then where `item`
     /// is at `log_frame` (worn or active, in the Trash, the wait, the message).
     pub(super) fn demo_detach_delete_steps(&mut self, label: &str, item: uuid::Uuid, confirm: bool, log: bool) {
@@ -649,24 +637,22 @@ impl App {
         self.apply_inventory_action_from(Uuid::nil(), action);
     }
 
-    /// `editor`: the pane the action came from (`ui::inventory::DUAL_PANE`
-    /// for the right pane of the dual-panel layout, a folder or additional
-    /// window's id for that window, nil for the main one).
+    /// `editor`: the window the action came from (a folder or additional
+    /// window's id, nil for the main one).
     pub(super) fn apply_inventory_action_from(&mut self, editor: Uuid, action: InvAction) {
         match action {
             InvAction::Panel { editor, action } => self.apply_inventory_action_from(editor, *action),
-            InvAction::DualPanel => self.toggle_dual_inventory(),
             InvAction::DefaultPermissions => self.inventory_ui.default_permissions_open = true,
             InvAction::ExportMenuNotecard { name, text } => {
                 let inv = &self.world.inventory;
-                let pane = pane_of(&mut self.inventory_ui, &mut self.dual_inventory_ui, editor);
+                let pane = pane_of(&mut self.inventory_ui, editor);
                 if let Some(command) = ui::inventory::context_notecards::export(pane, inv, name, text) {
                     self.send(command);
                 }
             }
             InvAction::LoadMenuNotecard(item) => {
                 let inv = &self.world.inventory;
-                let pane = pane_of(&mut self.inventory_ui, &mut self.dual_inventory_ui, editor);
+                let pane = pane_of(&mut self.inventory_ui, editor);
                 if let Some(command) = ui::inventory::context_notecards::load(pane, inv, item) {
                     self.send(command);
                 }
@@ -746,7 +732,6 @@ impl App {
                 self.play_preview_animation(asset, local, start);
             }
             InvAction::Sound(asset) => {
-                self.record_library_asset(asset, 1);
                 self.scene.sounds.want(asset);
                 self.scene.sounds.play_ui(self.audio_engine.as_ref(), asset);
             }
@@ -785,7 +770,6 @@ impl App {
                 }
             }
             InvAction::TriggerSound(asset) => {
-                self.record_library_asset(asset, 1);
                 self.send_sound_trigger(asset);
             }
             InvAction::WearCopy { item, replace } => self.wear_copy(item, replace),
@@ -814,9 +798,6 @@ impl App {
                     if Some(it.id) == crate::physics_editor::worn_physics(&self.world) {
                         self.open_physics_editor(it.id);
                         return;
-                    }
-                    if matches!(it.asset_type, 7 | 10) && rules::held(&self.world.inventory, &it) & rules::COPY != 0 {
-                        self.record_library_use(id);
                     }
                     if it.asset_type == 10 {
                         let pane = self.inventory_pane(editor);
@@ -865,7 +846,6 @@ impl App {
                 let allowed = crate::world::inventory::preview::can_edit(&self.world.inventory, item, self.world.god_level);
                 let kind = self.world.inventory.items.get(&item).map_or(-1, |it| it.asset_type);
                 let busy = self.inventory_ui.preview == Some(item) && self.inventory_ui.save_pending
-                    || self.dual_inventory_ui.preview == Some(item) && self.dual_inventory_ui.save_pending
                     || self
                         .inventory_ui
                         .windows
@@ -925,7 +905,7 @@ impl App {
             InvAction::Marketplace(item, command) => self.inventory_marketplace_command(item, command),
             InvAction::ShowMain(item) => {
                 let inv = &self.world.inventory;
-                let pane = pane_of(&mut self.inventory_ui, &mut self.dual_inventory_ui, editor);
+                let pane = pane_of(&mut self.inventory_ui, editor);
                 pane.show_original(inv, item);
                 ui::widgets::open_floater(&self.egui_ctx, "inventory", &mut self.panels.inventory);
             }
@@ -1031,7 +1011,6 @@ impl App {
             }
             InvAction::ThumbnailCopied { item, asset, clipboard } => {
                 self.inventory_ui.clear_clipboard();
-                self.dual_inventory_ui.clear_clipboard();
                 self.thumbnail_copied(item, asset, clipboard);
             }
             InvAction::Thumbnail { request, item, input } => self.inventory_image_action(request, item, input),
@@ -1069,7 +1048,7 @@ impl App {
                 self.world.inventory.apply(reply.contents.clone());
                 self.world.inventory.created_folders(reply.folders.clone());
                 let inv = &self.world.inventory;
-                let pane = pane_of(&mut self.inventory_ui, &mut self.dual_inventory_ui, editor);
+                let pane = pane_of(&mut self.inventory_ui, editor);
                 if let Some(id) = pane.created_selection.and_then(|id| reply.created.get(&id)) {
                     pane.show_created(inv, *id);
                 }
@@ -1081,11 +1060,7 @@ impl App {
             result => result,
         };
         self.inventory_ui.finish_bulk_permissions(result.as_ref().err().map(String::as_str));
-        self.dual_inventory_ui
-            .finish_bulk_permissions(result.as_ref().err().map(String::as_str));
         self.inventory_ui
-            .finish_delete(request, result.is_ok(), result.as_ref().is_ok_and(|reply| reply.moves_queued));
-        self.dual_inventory_ui
             .finish_delete(request, result.is_ok(), result.as_ref().is_ok_and(|reply| reply.moves_queued));
         self.inventory_ui.finish_mutation(result.is_ok());
         if result.as_ref().is_ok_and(|reply| reply.moves_queued) {
@@ -1137,7 +1112,7 @@ impl App {
             }
         }
         let places_folder = finish_inventory_feedback(
-            pane_of(&mut self.inventory_ui, &mut self.dual_inventory_ui, editor),
+            pane_of(&mut self.inventory_ui, editor),
             &mut self.places_ui,
             request,
             &self.world.inventory,
@@ -1150,11 +1125,8 @@ impl App {
         self.inventory_ui.consume_clipboard = false;
         self.inventory_ui.pending_refresh.clear();
         self.inventory_ui.created_selection = None;
-        self.dual_inventory_ui.created_selection = None;
         self.inventory_ui.created_in_all = false;
-        self.dual_inventory_ui.created_in_all = false;
         self.inventory_ui.created_rename = false;
-        self.dual_inventory_ui.created_rename = false;
         self.inventory_mutation_editor = None;
         for w in &mut self.inventory_ui.windows {
             // the folder window that made the change keeps its own message
@@ -1199,9 +1171,6 @@ impl App {
         if self.inventory_ui.preview == Some(item) {
             self.inventory_ui.load_document(kind, editable, &result);
         }
-        if self.dual_inventory_ui.preview == Some(item) {
-            self.dual_inventory_ui.load_document(kind, editable, &result);
-        }
         for window in &mut self.inventory_ui.windows {
             if window.state.preview == Some(item) {
                 window.state.load_document(kind, editable, &result);
@@ -1212,7 +1181,6 @@ impl App {
     pub(super) fn inventory_content_saved(&mut self, request: Uuid, item: Uuid, result: Result<aurora_net::inventory::InvItem, String>) {
         let error = result.as_ref().err().map(String::as_str);
         self.inventory_ui.finish_content_save(request, error);
-        self.dual_inventory_ui.finish_content_save(request, error);
         for w in &mut self.inventory_ui.windows {
             w.state.finish_content_save(request, error);
         }
@@ -1222,9 +1190,6 @@ impl App {
             if it.id != item {
                 if self.inventory_ui.preview == Some(item) {
                     self.inventory_ui.preview = Some(it.id);
-                }
-                if self.dual_inventory_ui.preview == Some(item) {
-                    self.dual_inventory_ui.preview = Some(it.id);
                 }
                 for w in &mut self.inventory_ui.windows {
                     if w.state.preview == Some(item) {
@@ -1415,18 +1380,6 @@ impl App {
                 self.outfit_snapshot(id);
                 return;
             }
-            crate::world::appearance::Action::OutfitPortrait(id) => {
-                self.open_outfit_portrait(id, super::outfit_portrait::Kind::Studio);
-                return;
-            }
-            crate::world::appearance::Action::OutfitPhotoMode(id) => {
-                self.open_outfit_portrait(id, super::outfit_portrait::Kind::Viewfinder);
-                return;
-            }
-            crate::world::appearance::Action::OutfitBatch(outfits, folder) => {
-                self.open_outfit_batch(outfits, folder);
-                return;
-            }
             _ => {}
         }
         if self.appearance_ui.pending.is_some() {
@@ -1547,14 +1500,7 @@ fn removed_items(action: &crate::world::appearance::Action) -> Vec<Uuid> {
 }
 
 /// `App::inventory_pane` for a caller that also borrows another field.
-fn pane_of<'a>(
-    main: &'a mut crate::ui::inventory::InventoryUi,
-    dual: &'a mut crate::ui::inventory::InventoryUi,
-    editor: Uuid,
-) -> &'a mut crate::ui::inventory::InventoryUi {
-    if editor == ui::inventory::DUAL_PANE {
-        return dual;
-    }
+fn pane_of(main: &mut crate::ui::inventory::InventoryUi, editor: Uuid) -> &mut crate::ui::inventory::InventoryUi {
     // An open list window (a folder's tree, the additional window) gets what
     // it asked for itself, such as the folder it created (#4700). A closed
     // one still drawing a dialog lets the main window answer, where its
@@ -1596,17 +1542,16 @@ fn finish_inventory_feedback(
 /// (`keep_windows`), still there if that window was opened again.
 fn take_new_folder(
     main: &mut crate::ui::inventory::InventoryUi,
-    dual: &mut crate::ui::inventory::InventoryUi,
     editor: Uuid,
     change: &aurora_net::inventory::operations::Mutation,
 ) -> bool {
-    pane_of(main, dual, editor).take_new_folder(change) || main.take_new_folder(change)
+    pane_of(main, editor).take_new_folder(change) || main.take_new_folder(change)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::inventory::{DUAL_PANE, InventoryUi};
+    use crate::ui::inventory::InventoryUi;
 
     #[test]
     fn places_folder_creation_feedback_does_not_change_inventory_selection_or_message() {
@@ -1683,7 +1628,6 @@ mod tests {
         };
         for case in ["open", "closed", "opened again"] {
             let mut main = InventoryUi::default();
-            let mut dual = InventoryUi::dual_pane();
             let mut state = InventoryUi::default();
             state.new_folders.insert(client);
             main.windows.push(InventoryWindow {
@@ -1709,38 +1653,32 @@ mod tests {
             main.windows = windows;
             if case == "open" {
                 // the mark is the open window's, not the main window's
-                assert!(
-                    !take_new_folder(&mut main, &mut dual, Uuid::nil(), &change),
-                    "the main window has none"
-                );
+                assert!(!take_new_folder(&mut main, Uuid::nil(), &change), "the main window has none");
             }
-            assert!(take_new_folder(&mut main, &mut dual, window, &change), "{case}");
-            assert!(!take_new_folder(&mut main, &mut dual, window, &change), "taken once, {case}");
+            assert!(take_new_folder(&mut main, window, &change), "{case}");
+            assert!(!take_new_folder(&mut main, window, &change), "taken once, {case}");
         }
     }
 
-    /// The main window's actions (nil editor) never reach the right pane,
-    /// even before it was ever drawn; the right pane's reach only it.
+    /// The main window's actions have the nil editor; a folder window's go
+    /// back to it while it is open.
     #[test]
     fn pane_actions_go_back_to_the_pane_that_sent_them() {
         let mut main = InventoryUi::default();
-        let mut dual = InventoryUi::dual_pane();
-        assert_ne!(main.ui_id, dual.ui_id, "the panes are told apart from the start");
-        pane_of(&mut main, &mut dual, Uuid::nil()).message = "main".into();
-        pane_of(&mut main, &mut dual, DUAL_PANE).message = "dual".into();
-        assert_eq!((main.message.as_str(), dual.message.as_str()), ("main", "dual"));
-        // an additional window's id is not the right pane's
-        pane_of(&mut main, &mut dual, Uuid::from_u128(7)).message = "window".into();
-        assert_eq!((main.message.as_str(), dual.message.as_str()), ("window", "dual"));
+        pane_of(&mut main, Uuid::nil()).message = "main".into();
+        assert_eq!(main.message, "main");
+        // the id of no open window: the main one answers
+        pane_of(&mut main, Uuid::from_u128(7)).message = "window".into();
+        assert_eq!(main.message, "window");
         // a folder window's change comes back to that window (#4700)
         main.open_folder_window(Uuid::from_u128(20));
         let folder_window = main.windows[0].id;
-        pane_of(&mut main, &mut dual, folder_window).message = "folder".into();
+        pane_of(&mut main, folder_window).message = "folder".into();
         assert_eq!(main.windows[0].state.message, "folder");
         assert_eq!(main.message, "window");
         // closed, it may still draw a dialog: the main window answers for it
         main.windows[0].open = false;
-        pane_of(&mut main, &mut dual, folder_window).message = "closed".into();
+        pane_of(&mut main, folder_window).message = "closed".into();
         assert_eq!(
             (main.message.as_str(), main.windows[0].state.message.as_str()),
             ("closed", "folder")

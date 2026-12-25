@@ -36,7 +36,7 @@ pub fn page(cx: &mut Cx, tab: usize) {
                         false
                     },
                 );
-                cx.toggle(tr!("bug-toolbar"), tr!("bug-toolbar-help"), &field!(show_bug_report));
+                cx.toggle(tr!("rlva-toolbar"), tr!("rlva-toolbar-help"), &field!(show_rlva_button));
                 // the Legacy Viewer's Stand / Stop flying panel
                 cx.toggle(
                     tr!("ui-options-stand-fly-panel"),
@@ -423,8 +423,8 @@ fn title_bars(cx: &mut Cx) {
         };
         let names: Vec<String> = kinds.iter().map(|k| name_of(k)).collect();
         for (kind, name) in kinds.into_iter().zip(names.iter()) {
-            // two kinds of one title (the poser's full and compact
-            // windows): told apart by their kind, each row its own
+            // two kinds of one title (a full and a compact
+            // window): told apart by their kind, each row its own
             let name = if names.iter().filter(|n| *n == name).count() > 1 {
                 format!("{name} ({kind})")
             } else {

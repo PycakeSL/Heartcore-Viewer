@@ -883,7 +883,7 @@ impl PlacesUi {
             }
             if row.folder.is_none() {
                 drag::source(&r.response, || drag::PlaceDrag {
-                    target: drag::Target::Landmark(row.id),
+                    item: row.id,
                     favorite: (self.tab == TAB_FAVORITES).then_some(row.id),
                     name: row.name.clone(),
                     thumbnail: None,
@@ -1451,12 +1451,6 @@ impl PlacesUi {
                     true,
                     1.0,
                 );
-                drag::source(&r.response, || drag::PlaceDrag {
-                    target: drag::Target::History(it.global),
-                    favorite: None,
-                    name: it.title.clone(),
-                    thumbnail: None,
-                });
                 if r.response.clicked() || r.response.secondary_clicked() {
                     self.selected = Some(Sel::History(i));
                 }

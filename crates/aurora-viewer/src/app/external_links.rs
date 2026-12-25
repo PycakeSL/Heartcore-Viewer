@@ -297,10 +297,6 @@ impl App {
         let Some(login) = self.external.login.take() else {
             return;
         };
-        if let Some(reason) = self.login_form.block_reason {
-            log::warn!("command line login: not possible ({reason})");
-            return;
-        }
         log::info!("command line login");
         // a single user name is "Name Resident" on the command line
         self.settings.username = if login.last.eq_ignore_ascii_case("resident") {
@@ -347,13 +343,8 @@ impl App {
         }
     }
 
-    /// The `--login` account's password was found: the login starts,
-    /// unless something blocks it since (an update, a test build).
+    /// The `--login` account's password was found: the login starts.
     fn start_command_line_login(&mut self) {
-        if let Some(reason) = self.login_form.block_reason {
-            log::warn!("command line login: not possible ({reason})");
-            return;
-        }
         self.start_login();
     }
 }

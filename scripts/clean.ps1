@@ -12,7 +12,7 @@
         have to rebuild everything), or only their incremental\ folders
         with -Incremental (three quarters of the space; the task's next
         build recompiles Aurora's own crates, not the dependencies);
-      - RELEASE\src\target (build-release.ps1), only with -IncludeRelease
+      - RELEASE\src\target, only with -IncludeRelease
         (the next release build will start from scratch).
     Refuses to work during a build or while a viewer is running.
 

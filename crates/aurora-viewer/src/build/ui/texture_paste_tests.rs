@@ -1,7 +1,7 @@
 //! Copy and Paste of the Texture tab through the shared texture copy rule.
 
 use super::*;
-use crate::build::BuildSettings;
+use crate::build::{BuildSettings, Tool};
 use crate::ui::context::flags::{OBJECT_COPY, OBJECT_MODIFY, OBJECT_MOVE, OBJECT_TRANSFER};
 use crate::world::inventory::actions as rules;
 use aurora_net::NetCommand;

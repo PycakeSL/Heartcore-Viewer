@@ -373,7 +373,7 @@ mod tests {
 
     fn meta() -> Meta {
         Meta {
-            software: "Aurora Viewer 0.5.0".into(),
+            software: "Heartcore Viewer 0.5.0".into(),
             width: 4096,
             height: 2048,
             heading: 90,

@@ -89,29 +89,11 @@ const RLVA_LOCKED: &str = "rlva-locked";
 
 fn reason_text(reason: &str) -> &'static str {
     match reason {
-        "portal-invalid" => aurora_i18n::tr!("portal-invalid"),
-        "portal-landmark-unavailable" => aurora_i18n::tr!("portal-landmark-unavailable"),
         "rez-task-single" => aurora_i18n::tr!("rez-task-single"),
         "rez-task-denied" => aurora_i18n::tr!("rez-task-denied"),
         "rez-notecard-unsaved" => aurora_i18n::tr!("rez-notecard-unsaved"),
         _ => contents_drop::reason_text(reason),
     }
-}
-
-fn portal_support(world: &World, surface: (Vec3, Option<usize>)) -> Result<(), &'static str> {
-    if let Some(idx) = surface.1 {
-        contents_drop::surface_allowed(world, idx)?;
-    }
-    let center = surface.0 + Vec3::Z * crate::world::portals::HEIGHT;
-    if !center.is_finite()
-        || !(0.0..=4096.0).contains(&center.z)
-        || world
-            .main()
-            .is_none_or(|region| !crate::world::portals::fits_region(center, [region.heightmap.size_x, region.heightmap.size_y]))
-    {
-        return Err("portal-invalid");
-    }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -445,10 +427,6 @@ impl App {
         if give.is_some() || !matches!(self.screen, Screen::World) || self.world.teleporting || self.exit_prompt.open {
             return Vec::new();
         }
-        if egui::DragAndDrop::payload::<ui::places::drag::PlaceDrag>(ctx).is_some_and(|cargo| cargo.target.item().is_none()) {
-            self.location_portal_input(ctx, renderer);
-            return Vec::new();
-        }
         if task_drag {
             self.task_drag_input(ctx, renderer).into_iter().collect()
         } else if notecard_drag {
@@ -697,48 +675,8 @@ impl App {
         contents_drop::linkset(&self.world, idx).map(|(root, _)| root)
     }
 
-    /// History and directory places carry locations, never items to rez or give.
-    fn location_portal_input(&mut self, ctx: &egui::Context, renderer: &Renderer) {
-        let Some(drag) = ui::places::drag::location_world_drag(ctx) else {
-            return;
-        };
-        let ppp = ctx.pixels_per_point();
-        let Some(ray) = renderer.cursor_ray(drag.position.x * ppp, drag.position.y * ppp) else {
-            return;
-        };
-        self.inventory_drag.refresh_surface(
-            &self.scene,
-            &self.world,
-            self.settings.draw_distance,
-            ray,
-            (drag.position.x * ppp, drag.position.y * ppp),
-            drag.released,
-        );
-        super::portals::landmark::preview(ctx, &self.palette, drag.position);
-        let result = self
-            .inventory_drag
-            .surface
-            .ok_or("rez-no-surface")
-            .and_then(|surface| portal_support(&self.world, surface).map(|()| surface.0));
-        self.inventory_drag.cursor = Some(if result.is_ok() {
-            egui::CursorIcon::Copy
-        } else {
-            egui::CursorIcon::NotAllowed
-        });
-        if drag.released {
-            egui::DragAndDrop::clear_payload(ctx);
-            match result {
-                Ok(point) => {
-                    self.queue_location_portal(drag.target, point);
-                    self.inventory_ui.release_world_drag_focus(ctx);
-                }
-                Err(reason) => self.portal_drop_notice(reason),
-            }
-        }
-    }
-
     /// One inventory item dragged over the world: rezzed, put into an
-    /// object's contents, or a landmark turned into a portal.
+    /// object's contents.
     fn item_drag_input(&mut self, ctx: &egui::Context, renderer: &Renderer) -> Option<InventoryDrop> {
         if egui::DragAndDrop::payload::<InvDrag>(ctx)
             .is_some_and(|drag| crate::ui::texture_library::catalogue::resource(&self.world.inventory, drag.0).is_some())
@@ -750,15 +688,7 @@ impl App {
         let ppp = ctx.pixels_per_point();
         let ray = renderer.cursor_ray(pos.x * ppp, pos.y * ppp)?;
         let started = Instant::now();
-        let landmark = !ctrl && super::portals::landmark::cargo(&self.world.inventory, drag.item).is_some();
-        if landmark {
-            super::portals::landmark::preview(ctx, &self.palette, pos);
-        }
-        let item = if landmark {
-            super::portals::landmark::cargo(&self.world.inventory, drag.item).ok_or("portal-landmark-unavailable")
-        } else {
-            cargo(&self.world, drag.item, true)
-        };
+        let item = cargo(&self.world, drag.item, true);
         if item.is_ok() {
             self.inventory_drag.refresh_surface(
                 &self.scene,
@@ -772,26 +702,18 @@ impl App {
         let mut outline = None;
         let result = item.and_then(|item| {
             let surface = self.inventory_drag.surface.ok_or("rez-no-surface")?;
-            let contents = !landmark && surface.1.is_some() && (ctrl || item.asset_type != 6);
+            let contents = surface.1.is_some() && (ctrl || item.asset_type != 6);
             // Avoid cloning inventory metadata in the frame loop.
             if let Some(idx) = surface.1 {
-                // a landmark's portal has its own rule (`portal_support`)
-                support_allowed(&self.world, idx, item, contents || landmark)?;
+                support_allowed(&self.world, idx, item, contents)?;
             }
             // LLToolDragAndDrop::dad3dRezObjectOnLand and
             // dad3dRezObjectOnObject: ACCEPT_NO_LOCKED, the drop is refused
             // without a sound or a message.
-            // A landmark dropped on the world rezzes its portal: the same test.
-            if (landmark || item.asset_type == 6) && !self.world.rlva_can_rez(surface.1.filter(|_| contents)) {
+            if item.asset_type == 6 && !self.world.rlva_can_rez(surface.1.filter(|_| contents)) {
                 return Err(RLVA_LOCKED);
             }
-            if landmark {
-                if item.asset_id.is_nil() {
-                    return Err("portal-landmark-unavailable");
-                }
-                portal_support(&self.world, surface)?;
-                Ok(egui::CursorIcon::Copy)
-            } else if let Some(idx) = surface.1.filter(|_| contents) {
+            if let Some(idx) = surface.1.filter(|_| contents) {
                 self.inventory_drag
                     .contents
                     .check(&self.world, &[drag.item], idx, ctrl, Target::World)?;
@@ -813,18 +735,6 @@ impl App {
         }
         egui::DragAndDrop::clear_payload(ctx);
         self.scene.mark_give_target(&self.world, None);
-        if landmark {
-            match result {
-                Ok(_) => {
-                    if let Some((point, _)) = self.inventory_drag.surface {
-                        self.queue_landmark_portal(drag.item, point);
-                        self.inventory_ui.release_world_drag_focus(ctx);
-                    }
-                }
-                Err(reason) => self.portal_drop_notice(reason),
-            }
-            return None;
-        }
         log::debug!(
             "inventory drop target: {:?}, ctrl={ctrl}",
             self.inventory_drag.surface.map(|(point, idx)| (
@@ -937,11 +847,7 @@ impl App {
                 self.build.expect_copies(&self.world, 1);
             }
         }
-        if let BuildCmd::RezInventory(item) = &drop.command {
-            self.record_library_use(item.item.id);
-        }
         if let BuildCmd::UpdateTaskInventory { item, .. } | BuildCmd::RezScript { item, .. } = &drop.command {
-            self.record_library_use(item.item_id);
             self.build.contents_changed(item.parent_id);
             if self.build.open {
                 self.build.tab = 4;
@@ -1041,39 +947,6 @@ mod tests {
         let request = rez(drop);
         assert!(!request.remove);
         assert_eq!(request.source_folder, item(8_300_001));
-    }
-
-    #[test]
-    fn library_object_cards_rez_the_actual_inventory_item_with_hidden_assets_and_group_flags() {
-        let mut w = world();
-        let mut scene = crate::scene::Scene::new(std::env::temp_dir(), w.avatar_lib.clone());
-        crate::demo::texture_library::seed(&mut w.inventory, &mut scene, w.agent_id, false);
-        let mut catalogue = crate::ui::texture_library::catalogue::Catalogue::default();
-        catalogue.prepare(&mut w.inventory);
-        let point = Vec3::new(140.0, 130.0, 32.0);
-        let eye = point + Vec3::Z * 4.0;
-        let objects: Vec<_> = catalogue.entries.iter().filter(|entry| entry.kind.object()).collect();
-        assert_eq!(objects.len(), 4);
-        for entry in objects {
-            assert!(crate::ui::texture_library::catalogue::resource(&w.inventory, entry.id).is_none());
-            for target in [None, Some(object(&w))] {
-                let drop = prepare(&w, entry.id, eye, (point, target), false, false, true).expect("library rez");
-                let item = &w.inventory.items[&entry.id];
-                assert_eq!(drop.consume, (item.owner_mask & rules::COPY == 0).then_some(item.id));
-                let request = rez(drop);
-                assert_eq!(request.item.id, entry.id);
-                assert_eq!(request.item.flags, item.flags);
-                assert_eq!(request.item.parent, item.parent);
-                assert_eq!(request.item.owner_mask, item.owner_mask);
-                assert_eq!(request.source_folder, item.parent);
-                assert!(request.item.asset_id.is_nil());
-                assert_eq!(request.ray_end, point);
-                assert_eq!(
-                    request.target,
-                    target.map_or(Uuid::nil(), |idx| w.objects.get(idx).unwrap().full_id)
-                );
-            }
-        }
     }
 
     #[test]
@@ -1425,7 +1298,6 @@ mod tests {
             let drop = prepare(&w, item(8102), eye, surface, ctrl, false, true).unwrap();
             assert!(matches!(drop.command, BuildCmd::RezScript { local_id, enabled, .. } if local_id == local && enabled != ctrl));
         }
-        assert_eq!(portal_support(&w, surface), Err("rez-no-surface"));
         // What is worn on the body still stands for its wearer.
         w.objects.get_mut(hud).unwrap().state = 1u8.rotate_left(4);
         for (ctrl, n) in [(true, 8100), (false, 8100), (true, 8103)] {

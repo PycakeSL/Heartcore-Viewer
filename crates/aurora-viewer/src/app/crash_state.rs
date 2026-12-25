@@ -266,8 +266,8 @@ impl Timeline {
 /// ambient occlusion the world is drawn with (the photo window's over
 /// Preferences', `App::photo_shadow_quality`).
 #[cfg(test)]
-pub(super) fn effects(settings: &crate::settings::Settings, drawn: (u8, u8), vr: bool) -> String {
-    effects_drawn(settings, drawn, vr, None)
+pub(super) fn effects(settings: &crate::settings::Settings, drawn: (u8, u8)) -> String {
+    effects_drawn(settings, drawn, None)
 }
 
 /// [`effects`], with what drew in FSR 3.1's place: `aa-dlss` (with FSR's
@@ -275,12 +275,7 @@ pub(super) fn effects(settings: &crate::settings::Settings, drawn: (u8, u8), vr:
 /// last frame, `aa-metalfx` when Apple MetalFX did on a Mac (with FSR's
 /// quality too), `aa-fsr` when FSR did (the setting is the same for all,
 /// and FSR stands in for a DLSS that failed or is still being made).
-pub(super) fn effects_drawn(
-    settings: &crate::settings::Settings,
-    drawn: (u8, u8),
-    vr: bool,
-    dlss: Option<aurora_render::DlssDrawing>,
-) -> String {
+pub(super) fn effects_drawn(settings: &crate::settings::Settings, drawn: (u8, u8), dlss: Option<aurora_render::DlssDrawing>) -> String {
     use std::fmt::Write;
     let mut out = String::new();
     let mut word = |on: bool, text: std::fmt::Arguments| {
@@ -345,7 +340,6 @@ pub(super) fn effects_drawn(
     word(true, format_args!("scale{}", settings.render_scale_percent));
     word(true, format_args!("draw{}", settings.draw_distance.round() as u32));
     word(settings.hdr_emissive, format_args!("hdr"));
-    word(vr, format_args!("vr"));
     out
 }
 
@@ -493,7 +487,6 @@ pub(super) fn options(settings: &crate::settings::Settings, gpu_cull: bool) -> S
     word(s.parcel_visibility.same_group, "parcels-same-group", None);
     // Quality
     // not on the page, which sets it with each preset level
-    word(s.weather.enabled, "weather", Some(s.weather.quality as u32));
     word(true, "draw", Some(whole(s.draw_distance)));
     word(s.draw_distance_stepping, "draw-stepping", None);
     word(true, "lod", Some(hundredths(s.lod_factor)));
@@ -827,7 +820,7 @@ impl App {
             ..Default::default()
         };
         let drawn = (self.photo_shadow_quality(), self.photo_ambient_occlusion());
-        state.effects = effects_drawn(&self.settings, drawn, renderer.vr_engaged(), renderer.dlss_drawing());
+        state.effects = effects_drawn(&self.settings, drawn, renderer.dlss_drawing());
         state.options = options(&self.settings, renderer.gpu_culling());
         live.apply(&mut state);
         state.window_state = if window.is_minimized().unwrap_or(false) {
@@ -1052,7 +1045,6 @@ mod tests {
         s.parcel_visibility.same_group = true;
         s.snapshot.quality = true;
         s.snapshot.quality_off_after_crash = true;
-        s.weather.enabled = true;
         s.water_effects = crate::settings::WaterEffectsSettings {
             enabled: true,
             quality: 3,
@@ -1264,7 +1256,7 @@ mod tests {
             far_terrain: true,
             ..Default::default()
         };
-        let list = effects(&settings, (settings.shadow_quality, settings.ssao), true);
+        let list = effects(&settings, (settings.shadow_quality, settings.ssao));
         for word in [
             "shadows3",
             "contact-shadows",
@@ -1275,24 +1267,22 @@ mod tests {
             "curvature",
             "far-terrain",
             "indirect-light",
-            "vr",
             "scale",
             "draw",
         ] {
             assert!(list.split(',').any(|w| w.starts_with(word)), "{word} missing in {list}");
         }
         // the photo window's shadows off: the report says what is drawn
-        let list = effects(&settings, (0, settings.ssao), false);
+        let list = effects(&settings, (0, settings.ssao));
         assert!(!list.split(',').any(|w| w.starts_with("shadows")), "{list}");
         // the contact shadows and the indirect light need what they ride on
         settings.shadow_quality = 0;
         settings.ssao = 0;
-        let list = effects(&settings, (settings.shadow_quality, settings.ssao), false);
+        let list = effects(&settings, (settings.shadow_quality, settings.ssao));
         assert!(
             !list.contains("contact-shadows") && !list.contains("indirect-light") && !list.contains("shadows"),
             "{list}"
         );
-        assert!(!list.contains("vr"), "{list}");
     }
 
     #[test]
@@ -1304,7 +1294,7 @@ mod tests {
             ..Default::default()
         };
         let drawn = (settings.shadow_quality, settings.ssao);
-        let words = |dlss| effects_drawn(&settings, drawn, false, dlss);
+        let words = |dlss| effects_drawn(&settings, drawn, dlss);
         let dlss = words(Some(aurora_render::DlssDrawing::Dlss));
         assert!(dlss.split(',').any(|w| w == "aa-dlss2") && !dlss.contains("aa-fsr"), "{dlss}");
         let dlaa = words(Some(aurora_render::DlssDrawing::Dlaa));
@@ -1326,7 +1316,7 @@ mod tests {
             ..Default::default()
         };
         let drawn = (settings.shadow_quality, settings.ssao);
-        let words = effects_drawn(&settings, drawn, false, Some(aurora_render::DlssDrawing::MetalFx));
+        let words = effects_drawn(&settings, drawn, Some(aurora_render::DlssDrawing::MetalFx));
         assert!(words.split(',').any(|w| w == "aa-metalfx1") && !words.contains("aa-fsr"), "{words}");
         assert!(crate::crash::summary_state_value(&words).is_some(), "{words}");
     }
@@ -1340,7 +1330,7 @@ mod tests {
             ..Default::default()
         };
         let drawn = (settings.shadow_quality, settings.ssao);
-        let rr = effects_drawn(&settings, drawn, false, Some(aurora_render::DlssDrawing::Rr));
+        let rr = effects_drawn(&settings, drawn, Some(aurora_render::DlssDrawing::Rr));
         assert!(rr.split(',').any(|w| w == "aa-dlss-rr3"), "{rr}");
         assert!(!rr.contains("aa-fsr") && !rr.split(',').any(|w| w == "aa-dlss3"), "{rr}");
         // the report keeps the word
@@ -1364,7 +1354,7 @@ mod tests {
             antialiasing: 3,
             ..Default::default()
         };
-        let mut list = effects(&settings, (settings.shadow_quality, settings.ssao), true);
+        let mut list = effects(&settings, (settings.shadow_quality, settings.ssao));
         add_photo(&mut list);
         assert!(crate::crash::summary_state_value(&list).is_some(), "{list}");
         for element in aurora_render::GpuElement::ALL {

@@ -168,7 +168,7 @@ pub fn events(ctx: &egui::Context, frame: u64) -> Vec<egui::Event> {
 /// (`top`) or of the bottom one, at the height of the row.
 fn island_gap(ctx: &egui::Context, top: bool) -> Option<egui::Pos2> {
     let screen = ctx.content_rect();
-    let names = ["menu", "bug", "place", "system", "account", "bell", "chat", "dock"];
+    let names = ["menu", "rlva", "place", "system", "account", "bell", "chat", "dock"];
     let mut row: Vec<egui::Rect> = names
         .iter()
         .filter_map(|name| ctx.memory(|m| m.area_rect(egui::Id::unique(("bars_island", *name)))))

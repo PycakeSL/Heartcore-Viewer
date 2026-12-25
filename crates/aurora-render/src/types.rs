@@ -156,9 +156,6 @@ pub mod flags {
     /// object.wgsl).
     pub const LAYER_RANK_SHIFT: u32 = 24;
     pub const LAYER_RANK_MAX: u32 = 7;
-    /// Bit of flags[3], above packed texture animation: local studio scenery
-    /// is excluded from the avatar's temporary white reveal.
-    pub const STUDIO_STAGE: u32 = 1 << 29;
     /// Bit of flags[3], above the layer rank: the visible-surface pick
     /// (Alt-focus, `fs_pick_visible`) keeps the face's clear texels. Set
     /// for a legacy material in emissive mask mode whatever the face's
@@ -244,7 +241,7 @@ pub const AVATAR_SNOW_REGIONS: u32 = 26;
 /// line around it (z = x + y·px + z·py over region coordinates, w the fully
 /// wet band above it, m; zero: no water near), x of its third column its
 /// block of wet memory in `AVATAR_WET` plus one (0: none), and the mark in
-/// its last element (`AVATAR_SNOW_MARK`) when the viewer wrote it. Apart
+/// its last element (`AVATAR_WET_MARK`) when the viewer wrote it. Apart
 /// from the snow's block: the snow's header turns with the avatar, the
 /// water line moves with the waves.
 pub const AVATAR_WATER: u32 = AVATAR_SNOW + AVATAR_SNOW_ENTRIES;
@@ -261,7 +258,7 @@ pub const AVATAR_WET_JOINTS: usize = 256;
 /// starts with, a joint's matrix, nothing written yet) is no snow. Read
 /// as snow, the identity's 1.0 whitened rigged meshes and animesh (cars)
 /// whose entry had not reached the GPU, whatever the weather.
-pub const AVATAR_SNOW_MARK: f32 = -2.0;
+pub const AVATAR_WET_MARK: f32 = -2.0;
 /// Palette entries per skeleton (the viewer's `anim::PALETTE_JOINTS`).
 pub const PALETTE_STRIDE: u32 = AVATAR_WATER + 1;
 
@@ -908,13 +905,6 @@ pub struct DrawLists {
     /// pattern laid along their texture mapping (LLFace::renderSelected).
     pub select_pattern: Vec<DrawCmd>,
     pub hud_select_pattern: Vec<DrawCmd>,
-    /// The poser subject's skinned faces, while a part is hovered: the part
-    /// is kept on them by its joints (`FrameParams::part_joints`).
-    pub part_faces: Vec<DrawCmd>,
-    /// LiveMesh's Fit lab (fit_clip.rs): the garment's faces, and the
-    /// faces of the bodies that wear it, on the avatars it is checked on.
-    pub fit_garment: Vec<DrawCmd>,
-    pub fit_body: Vec<DrawCmd>,
     /// Impostor pictures to take this frame (at most `IMPOSTOR_CAPTURES`).
     pub impostor_captures: Vec<ImpostorCapture>,
     /// Impostor cards to draw.
@@ -1007,9 +997,6 @@ impl DrawLists {
         self.hud_select_faces.clear();
         self.select_pattern.clear();
         self.hud_select_pattern.clear();
-        self.part_faces.clear();
-        self.fit_garment.clear();
-        self.fit_body.clear();
     }
     /// Make `self` a copy of `src`, keeping the memory `self` already has:
     /// the lists of a frame packet, filled again every frame.
@@ -1082,9 +1069,6 @@ impl DrawLists {
         self.hud_select_faces.clone_from(&src.hud_select_faces);
         self.select_pattern.clone_from(&src.select_pattern);
         self.hud_select_pattern.clone_from(&src.hud_select_pattern);
-        self.part_faces.clone_from(&src.part_faces);
-        self.fit_garment.clone_from(&src.fit_garment);
-        self.fit_body.clone_from(&src.fit_body);
         self.impostor_captures.clone_from(&src.impostor_captures);
         self.impostor_sprites.clone_from(&src.impostor_sprites);
         self.gpu = src.gpu;
@@ -1147,9 +1131,6 @@ impl DrawLists {
         self.hud_select_faces.clear();
         self.select_pattern.clear();
         self.hud_select_pattern.clear();
-        self.part_faces.clear();
-        self.fit_garment.clear();
-        self.fit_body.clear();
         self.impostor_captures.clear();
         self.impostor_sprites.clear();
         self.gpu = None;
@@ -1610,9 +1591,6 @@ pub enum RayTracingSupport {
     /// The graphics card has ray queries and the device was opened without
     /// them, for a launch that never traces (`AURORA_RT_SHADOWS=0`).
     NotOpened,
-    /// The device is the VR runtime's: no ray tracing in a run set up for
-    /// VR.
-    Vr,
     /// The graphics card or its driver has no ray queries.
     #[default]
     Unsupported,
@@ -1770,10 +1748,6 @@ pub enum DlssSupport {
     /// viewer runs ([`crate::dlss_support`]); Preferences' button tries
     /// again ([`crate::dlss_retry`]).
     Failed,
-    /// The user's files are there, but the VR headset's device was opened
-    /// without the DLSS extensions (Streamline's query failed for it): FSR draws
-    /// while the headset owns the device, and the log says why.
-    Vr,
     /// The user's files are there, but the device was opened after a
     /// device loss without Streamline: Streamline was still busy on the lost device, in
     /// a call that had not returned, and is not called beside it; or a
@@ -1829,10 +1803,6 @@ pub enum DlssDrawing {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RenderSettings {
-    /// Requested per-eye XR size, bounded by runtime limits.
-    pub vr_resolution: Option<[u32; 2]>,
-    pub vr_gamma: f32,
-    pub vr_vibrancy: f32,
     /// Percentage of the window resolution used by the world; UI stays native.
     pub render_scale_percent: u32,
     pub water_effects: crate::WaterEffects,
@@ -1935,8 +1905,7 @@ pub struct RenderSettings {
     pub oit: bool,
     /// The photo window is open: the shader paths its photo quality turns on
     /// stay compiled whether or not a frame uses them
-    /// (`ShaderPaths::kept_for_photo`), in the window's own renderer (not the
-    /// second camera's nor the VR eyes'). It changes nothing drawn.
+    /// (`ShaderPaths::kept_for_photo`), in the window's own renderer. It changes nothing drawn.
     pub photo_paths: bool,
 }
 
@@ -1978,9 +1947,6 @@ impl RenderSettings {
 impl Default for RenderSettings {
     fn default() -> Self {
         RenderSettings {
-            vr_resolution: None,
-            vr_gamma: 1.0,
-            vr_vibrancy: 1.0,
             render_scale_percent: 100,
             water_effects: crate::WaterEffects::default(),
             // the state `Renderer::new` makes its targets for (its
@@ -2094,9 +2060,6 @@ pub struct SkyParams {
     pub halo_texture: u32,
     /// Night sky: which stars and how they are turned (stars.rs).
     pub stars: crate::stars::StarFrame,
-    /// Session-local studio sky, zero outside Avatar Studio. sRGB navy /
-    /// teal / violet / indigo; w values: enabled / yaw / time / white reveal.
-    pub studio_aurora: [[f32; 4]; 4],
 }
 
 impl Default for SkyParams {
@@ -2145,7 +2108,6 @@ impl Default for SkyParams {
             rainbow_texture: 0,
             halo_texture: 0,
             stars: crate::stars::StarFrame::default(),
-            studio_aurora: [[0.0; 4]; 4],
         }
     }
 }
@@ -2222,7 +2184,7 @@ pub struct RainLook {
     /// corner and swept them from side to side.
     pub heading: [f32; 2],
     /// The sand snakes' wind frame's offset (m, `WindFrame::step` along
-    /// `heading_angle`): one for every view (the VR eyes, a second window),
+    /// `heading_angle`): one for every view (a second window),
     /// turned about the one camera, so that they all draw the same sand.
     pub wind_frame: [f32; 2],
     /// How much of the weather is drawn: 0 low, 1 medium, 2 high (the
@@ -2626,27 +2588,7 @@ pub struct FrameParams {
     /// IMG_FACE_SELECT) once it is loaded; 0 while it loads and offline,
     /// where the shader draws its procedural stand-in.
     pub face_select_texture: u32,
-    /// The poser's hovered part (Aurora's own): bit j for the skeleton's
-    /// palette joint j, drawn on `part_faces` in `part_color` (linear RGBA)
-    /// as a selection's halo with a light tint inside.
-    pub part_joints: [u32; 8],
-    pub part_color: [f32; 4],
-    /// LiveMesh's Fit lab clipping map on `fit_body` (fit_clip.rs): off
-    /// when None.
-    pub fit_clip: Option<crate::FitClipParams>,
-    /// Palette-joint part classes (0 occluder, 1 body, 2 face, 3/4 hands,
-    /// 5 wings, 6 tail), eight four-bit classes per word. The shader sums
-    /// each part's weights and interpolates them before picking a part.
-    pub part_classes: [u32; 32],
-    /// The pixel whose visible part of `part_faces` to read back
-    /// (part_pick.rs): the cursor while Ctrl hovers the subject.
-    pub part_pick: Option<[u32; 2]>,
     pub view: Mat4,
-    /// VR pivot policy; ignored by the desktop renderer.
-    pub vr_rig: crate::stereo_view::RigMode,
-    /// Region-local coordinate identity for feedback consumed by locomotion.
-    pub vr_origin: Option<u64>,
-    pub vr_revision: u64,
     pub proj: Mat4,
     /// A photo drawn in tiles: the part of it this frame draws, `proj`
     /// being this times the whole photo's projection (the viewer's
@@ -2666,11 +2608,6 @@ pub struct FrameParams {
     /// included: the renderer keeps the pipelines and the captures'
     /// Ray Reconstruction state it began with until it is over.
     pub photo_job: Option<PhotoJob>,
-    /// The Director renders a film offline, the window's frames between
-    /// the film's included: one capture from its first frame to its last
-    /// for the captures' Ray Reconstruction (`dlss::snapshot_begins`). Its
-    /// number, another for each film.
-    pub film_job: Option<u64>,
     pub camera_pos: Vec3,
     pub near: f32,
     pub far: f32,
@@ -2756,15 +2693,6 @@ pub struct FrameParams {
     /// what is drawn keeps its coverage, in the snapshot's alpha or over a
     /// checkerboard on the live view.
     pub cutout: bool,
-    /// The flat color (linear RGB) the live view of a cut-out frame shows
-    /// where nothing is drawn, instead of the checkerboard: a key color to
-    /// film against (the Director's green screen). A snapshot keeps its
-    /// alpha whatever this says.
-    pub cutout_key: Option<[f32; 3]>,
-    /// The live view of a cut-out frame keeps its coverage in its alpha, as
-    /// a snapshot does (straight color over black on the screen): a film
-    /// recorded from it has a transparent background.
-    pub cutout_alpha: bool,
     /// Rain prototype: how hard it rains, 0 (none) to 1 (a downpour).
     pub rain: f32,
     /// The 3D drawing is paused (gaming mode, a window behind on a busy
@@ -4166,15 +4094,8 @@ mod tests {
 
     #[test]
     fn draw_record_control_flags_do_not_overlap() {
-        assert_eq!(flags::STUDIO_STAGE & flags::OBJECT_MASK_PICK, 0);
-        assert_eq!(flags::STUDIO_STAGE & flags::WORLD_BLEND_PICK, 0);
         assert_eq!(flags::OBJECT_MASK_PICK & flags::WORLD_BLEND_PICK, 0);
-        assert_eq!(flags::STUDIO_STAGE & (flags::LAYER_RANK_MAX << flags::LAYER_RANK_SHIFT), 0);
-        let others = flags::STUDIO_STAGE
-            | flags::OBJECT_MASK_PICK
-            | flags::WORLD_BLEND_PICK
-            | (flags::LAYER_RANK_MAX << flags::LAYER_RANK_SHIFT)
-            | 0x00ff_ffff;
+        let others = flags::OBJECT_MASK_PICK | flags::WORLD_BLEND_PICK | (flags::LAYER_RANK_MAX << flags::LAYER_RANK_SHIFT) | 0x00ff_ffff;
         assert_eq!(flags::PICK_IGNORES_ALPHA & others, 0);
         assert_eq!(flags::IGNORE_OBJECT_PICK & (others | flags::PICK_IGNORES_ALPHA), 0);
         let common = crate::common_wgsl();

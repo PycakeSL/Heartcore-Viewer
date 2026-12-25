@@ -9,8 +9,8 @@
 use crate::{
     Cancel, Failure, Progress,
     feed::Source,
-    install::validate_tree,
     package::{Fetch, failure, parse_sha256, unpack_zip},
+    tree::validate_tree,
 };
 use anyhow::{Context, Result, ensure};
 use std::{
@@ -149,7 +149,7 @@ static HELD: std::sync::Mutex<Vec<(PathBuf, Locked)>> = std::sync::Mutex::new(Ve
 /// is not enough: the lock belongs to the open file (`flock`), and on Linux a
 /// program another thread is starting holds a copy of it until it runs, so
 /// the lock would stay for that moment and another claim would be refused.
-pub(crate) struct Locked(pub(crate) File);
+struct Locked(File);
 
 impl Drop for Locked {
     fn drop(&mut self) {

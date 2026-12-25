@@ -39,8 +39,7 @@ use egui::{RichText, Vec2};
 use glam::{Quat, Vec3};
 use uuid::Uuid;
 
-use crate::weather::WeatherSettings;
-
+mod cards;
 mod sea;
 
 /// What the window asks the app to do.
@@ -135,13 +134,6 @@ fn paint_selector_label(ui: &mut egui::Ui, p: &Palette, label: &str, tip: &str, 
 
 #[derive(Default)]
 pub struct EnvironmentUi {
-    /// The Weather window's clean-up button was pressed (taken by the app:
-    /// the snow lying, the wet ground and puddles, the footprints and the
-    /// snow on avatars go at once).
-    pub weather_clean: bool,
-    /// Its snow-fill button was pressed (taken by the app: the snow lies
-    /// everywhere as deep as a long snowfall leaves it).
-    pub weather_fill: bool,
     catalog: SettingsCatalog,
     /// Inventory generation, sort and A–Z choice the lists were built
     /// from, and when.
@@ -157,13 +149,10 @@ pub struct EnvironmentUi {
     /// Where the real night sky is seen from (kept by the app in the
     /// settings; `None` with the Legacy Viewer's stars).
     pub night: Option<NightSkyPick>,
-    /// The Aurora Weather window is open (from the Environment window).
-    pub weather_open: bool,
-    /// The name typed for a sea preset (its Sea section).
+    /// The Sea window is open (from the Environment window).
+    pub sea_open: bool,
+    /// The name typed for a sea preset (the Sea window's).
     sea_name: String,
-    /// The Aurora Weather window's page: 0 the weather, 1 the sea (one at a
-    /// time: both at once made the window taller than many screens).
-    weather_tab: usize,
     /// The parcel button (kept by the app).
     pub parcel_choice: ParcelChoice,
     /// Open this list's drop-down on the next frame (demo captures).
@@ -177,8 +166,6 @@ pub struct EnvironmentUi {
     /// (indra/newview/quickprefs.cpp). The Environment window has them
     /// greyed too, where the Legacy Viewer has no such window.
     pub rlva_locked: bool,
-    /// `AURORA_DEMO_WEATHER_WINDOW` was looked at (once, at the start).
-    demo_weather_done: bool,
 }
 
 impl EnvironmentUi {
@@ -210,8 +197,7 @@ impl EnvironmentUi {
         time_of_day: u8,
         open: &mut bool,
         lighting: &mut bool,
-        weather: &mut WeatherSettings,
-        sea: &mut crate::weather::sea::SeaSettings,
+        sea: &mut crate::sea::SeaSettings,
         water: &mut crate::settings::WaterEffectsSettings,
         sea_now: &aurora_render::water_sea::Sea,
     ) -> Vec<EnvAction> {
@@ -231,7 +217,7 @@ impl EnvironmentUi {
         .fixed()
         .help(aurora_i18n::tr!("ui-environment-choose-a-sky-water-or-day-cycle-from-your"))
         .show(ctx, p, open, |ui| {
-            let mut weather_open = self.weather_open;
+            let mut sea_open = self.sea_open;
             self.selector_body(
                 ui,
                 p,
@@ -240,39 +226,27 @@ impl EnvironmentUi {
                 Some(time_of_day),
                 LABEL_W,
                 lighting,
-                Some(&mut weather_open),
+                Some(&mut sea_open),
                 &mut out,
             );
-            self.weather_open = weather_open;
+            self.sea_open = sea_open;
         });
-        // Aurora Weather, its own window (opened from the Environment window
-        // or the Quick preferences, drawn here for both)
-        if !self.demo_weather_done {
-            self.demo_weather_done = true;
-            if let Some(mode) = crate::demo::env::weather_window() {
-                crate::demo::env::weather_scene(mode, weather);
-                self.weather_open = true;
-            }
-        }
-        let mut weather_open = self.weather_open;
-        self.show_weather(ctx, p, weather, sea, water, sea_now, &mut weather_open);
-        self.weather_open = weather_open;
+        // the Sea window (opened from the Environment window or the Quick
+        // preferences, drawn here for both)
+        let mut sea_open = self.sea_open;
+        self.show_sea(ctx, p, sea, water, sea_now, &mut sea_open);
+        self.sea_open = sea_open;
         out
     }
 
-    /// Show the Aurora Weather window's Sea page (the water demo's panel).
-    pub fn open_sea_page(&mut self) {
-        self.weather_tab = 1;
-    }
-
-    /// "Aurora Weather": the weather drawn for this viewer, beside the
-    /// Environment window (Aurora's own: the Legacy Viewer has none).
-    fn show_weather(
+    /// "Sea": the waves of enhanced water and the wet look, drawn for this
+    /// viewer only (the Legacy Viewer has none), resized by its edges, its
+    /// cards scrolling above the water's quality.
+    fn show_sea(
         &mut self,
         ctx: &egui::Context,
         p: &Palette,
-        weather: &mut WeatherSettings,
-        sea: &mut crate::weather::sea::SeaSettings,
+        sea: &mut crate::sea::SeaSettings,
         water: &mut crate::settings::WaterEffectsSettings,
         sea_now: &aurora_render::water_sea::Sea,
         open: &mut bool,
@@ -282,43 +256,20 @@ impl EnvironmentUi {
         }
         let screen = ctx.content_rect();
         // left of the Environment window, which it opens beside
-        let left = screen.right() - 750.0 - super::weather_window::WINDOW_SIZE.x;
+        let left = screen.right() - 750.0 - sea::WINDOW_SIZE.x;
         let pos = egui::pos2(left.max(screen.left() + 10.0), screen.top() + 90.0);
-        let actions = super::weather_window::floater(pos).show(ctx, p, open, |ui| {
-            // its two pages: the weather (weather_window.rs), and the sea of
-            // enhanced water (one at a time: both made it taller than many
-            // screens)
-            let mut tab = self.weather_tab.min(1);
-            widgets::segmented(
-                ui,
-                p,
-                &mut tab,
-                &[(aurora_i18n::tr!("ui-sea-tab-weather"), true), (aurora_i18n::tr!("ui-sea"), true)],
-            );
-            self.weather_tab = tab;
-            ui.add_space(6.0);
-            if tab == 1 {
-                // the sea: the user's whoever sets the weather (scrolling in
-                // the window's steady size), as the weather's cards, with the
-                // sea drawn now, and enhanced water's quality in a foot as
-                // the weather's (its own scope: the foot's height is kept
-                // apart from the Weather page's)
-                ui.push_id("aurora_weather_sea_page", |ui| {
-                    let (mut list, footer) = widgets::above_footer(ui);
-                    crate::ui::scroll_area::ScrollArea::vertical()
-                        .id_salt("aurora_weather_sea")
-                        .auto_shrink([false, false])
-                        .show(&mut list, |ui| sea::body(ui, p, sea, water, &mut self.sea_name, sea_now));
-                    footer.show(ui, |ui| sea::foot(ui, p, water));
-                });
-                return None;
-            }
-            Some(super::weather_window::body(ui, p, weather))
+        let mut floater = Floater::new("sea", aurora_i18n::tr!("ui-sea"), pos, sea::WINDOW_SIZE)
+            .help(aurora_i18n::tr!("ui-sea-window-help"))
+            .steady_size();
+        floater.min_size = sea::WINDOW_MIN_SIZE;
+        floater.show(ctx, p, open, |ui| {
+            let (mut list, footer) = widgets::above_footer(ui);
+            crate::ui::scroll_area::ScrollArea::vertical()
+                .id_salt("sea_cards")
+                .auto_shrink([false, false])
+                .show(&mut list, |ui| sea::body(ui, p, sea, water, &mut self.sea_name, sea_now));
+            footer.show(ui, |ui| sea::foot(ui, p, water));
         });
-        if let Some(actions) = actions.flatten() {
-            self.weather_clean |= actions.clean;
-            self.weather_fill |= actions.fill;
-        }
     }
 
     /// The lists, "Personal lighting…", the reset button and (with
@@ -335,7 +286,7 @@ impl EnvironmentUi {
         time_of_day: Option<u8>,
         label_w: f32,
         lighting: &mut bool,
-        weather_open: Option<&mut bool>,
+        sea_open: Option<&mut bool>,
         out: &mut Vec<EnvAction>,
     ) {
         ui.spacing_mut().item_spacing = Vec2::new(4.0, 6.0);
@@ -375,7 +326,7 @@ impl EnvironmentUi {
         ui.add_space(6.0);
         widgets::divider(ui, p);
         // Actions use the whole width, and wrap as the text grows (#3613).
-        // Indenting them by the labels' width clipped Aurora Weather.
+        // Indenting them by the labels' width clipped the last one.
         ui.horizontal_wrapped(|ui| {
             ui.add_enabled_ui(free, |ui| {
                 if widgets::flat_button(ui, p, aurora_i18n::tr!("common-personal-lighting"))
@@ -386,7 +337,7 @@ impl EnvironmentUi {
                 }
             });
             // each arrow right after its own button: this one the sky's,
-            // water's and day cycle's (it leaves my own weather alone)
+            // water's and day cycle's
             if widgets::icon_button(
                 ui,
                 p,
@@ -417,23 +368,18 @@ impl EnvironmentUi {
             ) {
                 out.push(EnvAction::SaveParcel);
             }
-            // Aurora Weather after them ("Aurora" in the aurora gradient):
-            // this viewer's own weather, nothing for a region to set
-            let Some(open) = weather_open else {
+            // the sea of enhanced water after them, nothing for a region to set
+            let Some(open) = sea_open else {
                 return;
             };
-            ui.add_space(12.0);
-            {
-                let font = widgets::control_font(ui, 12.0);
-                let label = crate::ui::options::aurora_word(p, aurora_i18n::tr!("ui-weather-aurora"), font, p.ink);
-                if ui
-                    .add_enabled(free, egui::Button::new(label).min_size(Vec2::new(0.0, 20.0)))
-                    .on_hover_text(aurora_i18n::tr!("ui-weather-window-tip"))
+            ui.add_enabled_ui(free, |ui| {
+                if widgets::flat_button(ui, p, aurora_i18n::tr!("ui-sea"))
+                    .on_hover_text(aurora_i18n::tr!("ui-sea-window-help"))
                     .clicked()
                 {
-                    widgets::toggle_floater(ui.ctx(), "aurora_weather", open);
+                    widgets::toggle_floater(ui.ctx(), "sea", open);
                 }
-            }
+            });
         });
         if let Some(time_of_day) = time_of_day {
             widgets::divider(ui, p);
@@ -1188,7 +1134,7 @@ pub fn rotation_from(azimuth: f32, elevation: f32) -> Quat {
 }
 
 /// The compass point nearest `degrees` (clockwise from north).
-pub(crate) fn compass_point(degrees: f32) -> String {
+fn compass_point(degrees: f32) -> String {
     let i = ((degrees.rem_euclid(360.0) + 22.5) / 45.0) as usize % 8;
     match i {
         0 => aurora_i18n::tr!("ui-weather-compass-n"),
@@ -1201,16 +1147,6 @@ pub(crate) fn compass_point(degrees: f32) -> String {
         _ => aurora_i18n::tr!("ui-weather-compass-nw"),
     }
     .to_string()
-}
-
-/// The names of the aurora's colours, in [`crate::weather::AuroraColours::ALL`] order.
-pub(crate) fn colour_names() -> [&'static str; 4] {
-    [
-        aurora_i18n::tr!("ui-weather-northern-lights-green"),
-        aurora_i18n::tr!("ui-weather-northern-lights-violet"),
-        aurora_i18n::tr!("ui-weather-northern-lights-red"),
-        aurora_i18n::tr!("ui-weather-northern-lights-aurora"),
-    ]
 }
 
 #[cfg(test)]

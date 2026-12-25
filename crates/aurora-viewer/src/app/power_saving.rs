@@ -11,8 +11,7 @@
 //! Autotune is given the held rate like any other cap (`held_to`): it does
 //! not take the lower frame rate for a slow card.
 //!
-//! Left alone: a headset that presents (the OpenXR frame waiter paces VR,
-//! as for the other caps), and a timed run (AURORA_CAPTURE, AURORA_PROFILE),
+//! Left alone: a timed run (AURORA_CAPTURE, AURORA_PROFILE),
 //! which follows only what the launch variables set
 //! (`power_state::current`).
 
@@ -71,8 +70,6 @@ pub(super) struct Frame {
     pub state: State,
     /// A run that counts or measures its frames.
     pub timed: bool,
-    /// A headset presents.
-    pub headset: bool,
     pub in_world: bool,
     pub now: Instant,
 }
@@ -107,11 +104,7 @@ impl PowerSaving {
         if !f.timed {
             self.last_hot = last_hot(f.state.thermal, self.last_hot, f.now);
         }
-        let asked = if f.headset {
-            None
-        } else {
-            limit(f.wants, f.state, cooling(f.state.thermal, self.last_hot, f.now))
-        };
+        let asked = limit(f.wants, f.state, cooling(f.state.thermal, self.last_hot, f.now));
         if self.limit != asked {
             match asked {
                 Some(Limit { fps, reason }) => log::info!("power saving: the frame rate is held to {fps} fps ({reason:?})"),
@@ -154,8 +147,8 @@ impl PowerSaving {
 impl App {
     /// The frame limiter's `cap` (0 = none) under power saving, `shown` the
     /// rate its frames are shown at (`Frame`). `timed`: a run that counts
-    /// or measures its frames; `headset`: one presents.
-    pub(super) fn power_saving_cap(&mut self, cap_fps: f32, shown: f32, timed: bool, headset: bool) -> f32 {
+    /// or measures its frames.
+    pub(super) fn power_saving_cap(&mut self, cap_fps: f32, shown: f32, timed: bool) -> f32 {
         let mut wants = Wants::of(&self.settings);
         if let Some(on) = heat_limit_forced() {
             wants.heat = on.then_some(self.settings.heat_fps_limit);
@@ -166,7 +159,6 @@ impl App {
             wants,
             state: crate::power_state::current(timed),
             timed,
-            headset,
             in_world: self.in_world(),
             now: Instant::now(),
         });
@@ -218,7 +210,6 @@ mod tests {
                 thermal: Thermal::Nominal,
             },
             timed: false,
-            headset: false,
             in_world: true,
             now: Instant::now(),
         }
@@ -379,23 +370,6 @@ mod tests {
                 ..hot
             })),
             (None, None)
-        );
-    }
-
-    #[test]
-    fn a_headset_that_presents_is_left_alone() {
-        let mut saving = PowerSaving::default();
-        let headset = Frame {
-            headset: true,
-            ..frame(90.0, 90.0)
-        };
-        assert_eq!(
-            saving.frame(headset),
-            Held {
-                cap: 90.0,
-                limit: None,
-                tell: None
-            }
         );
     }
 }

@@ -1213,8 +1213,7 @@ impl Scene {
                 }
                 continue;
             }
-            // the animation editor's mirror of us (or a Fit lab mannequin) is
-            // a copy made of what is
+            // a preview's copy of us is made of what is
             // already on the screen: no arrival grid or line over it (nor
             // over what it wears, which comes with it)
             if world.is_local_copy(&o.full_id) && !rez.avatars_seen.contains_key(&o.full_id) {

@@ -232,15 +232,3 @@ fn a_sit_still_loading_keeps_the_regions_own_sit() {
         assert!(pose.contains(&State::Sitting.motion()), "no sit at {ms} ms");
     }
 }
-
-#[test]
-fn a_swim_still_loading_keeps_the_regions_own_motion() {
-    let mut rig = Rig::new(three_stands(0.0));
-    let float = step(&rig.set, State::Floating, 0);
-    let swim = (State::Floating, signal(State::Floating, rig.start));
-    rig.region(0, Some(State::Hovering));
-    for ms in (0..5000).step_by(100) {
-        let pose = rig.update(ms, &[float], |frame| frame.swim_hold = Some(swim));
-        assert!(pose.contains(&State::Hovering.motion()), "nothing in the water at {ms} ms");
-    }
-}

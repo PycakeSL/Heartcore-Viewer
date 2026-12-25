@@ -514,18 +514,6 @@ pub enum DownloadConnections {
     Custom,
 }
 
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub enum CrashReports {
-    #[default]
-    Ask,
-    /// The crash window opens straight on the report to publish; it is still
-    /// sent only once the tester has typed a description and clicked to
-    /// publish it (`crash/window.rs`, `opens_on_preview`).
-    Always,
-    /// No sending from the window; the report stays on the PC.
-    Never,
-}
-
 /// The look of the world's hover tips (Preferences › Interface): a bubble
 /// next to the pointer, a card with the details and the actions (the
 /// default), or a fixed readout in a corner.
@@ -742,21 +730,7 @@ pub fn toast_gap(gap: f32) -> f32 {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    pub update_mode: crate::updater::Mode,
-    /// Stable releases only, or also the betas built every night
-    /// (Preferences › Language and updates).
-    pub update_channel: aurora_updater::feed::Channel,
-    /// How often a running viewer looks for a new version again, after the
-    /// check at launch (Preferences › Language and updates); a new one shows
-    /// a notice. Aurora only: the Legacy Viewer checks at launch.
-    pub update_check_interval: crate::updater::Interval,
-    pub ignored_update: String,
-    /// When this installation first saw the minimum supported version that
-    /// is above it: its grace period to sign in counts from there (#3014).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub update_grace: Option<crate::updater::GraceStart>,
     pub area_search: area_search::AreaSearch,
-    pub crash_reports: CrashReports,
     /// Firestorm Language: default follows the OS.
     pub language: String,
     /// Firestorm LanguageIsPublic, exposed through llGetAgentLanguage.
@@ -772,8 +746,8 @@ pub struct Settings {
     pub browser_home_page: String,
     /// PreferredBrowserBehavior (Preferences › Network and cache).
     pub browser_behavior: BrowserBehavior,
-    /// Alpha feedback shortcut; Help and login remain available.
-    pub show_bug_report: bool,
+    /// The top bar's RLVa button; the main menu keeps the same entries.
+    pub show_rlva_button: bool,
     /// The floating Stand / Stop flying / Flycam buttons over the world
     /// (Preferences › Layout; on by default, like the Legacy Viewer's
     /// panel). Off: the panel never shows, the menus still stand or land.
@@ -785,9 +759,6 @@ pub struct Settings {
     pub sun_beacon: bool,
     pub moon_beacon: bool,
     pub beacons: crate::world::beacons::Beacons,
-    /// The Director's recording: the film's format, quality and rate, and
-    /// the ffmpeg chosen by hand (`recorder.rs`).
-    pub director_record: crate::recorder::Options,
     pub world_overlays: crate::world::beacons::Overlays,
     /// Debug overlays (not saved).
     #[serde(skip)]
@@ -819,8 +790,6 @@ pub struct Settings {
     pub pending_legacy_gamepad: Option<crate::joystick::Settings>,
     /// Ground foot geometry after wearing/detaching a body attachment.
     pub auto_hover_height: bool,
-    /// What the second camera frames (View › Second camera, Aurora's own).
-    pub second_camera_framing: crate::camera::second::Framing,
     /// Fixed adjustment added to each automatic grounding estimate (metres).
     pub auto_hover_offset: f32,
     /// Seconds our avatar takes to glide between its standing and crouching
@@ -845,7 +814,6 @@ pub struct Settings {
     pub ao: crate::ao::Settings,
     /// Requested position lock and options, independent for each avatar.
     pub bridge: std::collections::HashMap<uuid::Uuid, crate::world::bridge::Preferences>,
-    pub movements: std::collections::HashMap<uuid::Uuid, crate::movement::Preferences>,
     /// Show Friends Only and keeping it after a teleport, for each account
     /// (FSRenderFriendsOnly, FSRenderFriendsOnlyPersistsTP: per-account settings).
     pub friends_only: std::collections::HashMap<uuid::Uuid, crate::world::friends_only::Preferences>,
@@ -951,14 +919,12 @@ pub struct Settings {
     /// Keep the local environment from one session to the next (Firestorm
     /// EnvironmentPersistAcrossLogin, on).
     pub env_persist: bool,
-    /// The weather of this viewer (the Environment window's "Weather").
-    pub weather: crate::weather::WeatherSettings,
     /// Sky, water and day cycle lists A–Z instead of the inventory's order
     /// (an Aurora switch on the lists, off: the order since #812; the
     /// Legacy Viewer's lists are always by name).
     pub env_lists_by_name: bool,
-    /// The waves of enhanced water (the Aurora Weather window's "Sea").
-    pub sea: crate::weather::sea::SeaSettings,
+    /// The waves of enhanced water (the Sea window).
+    pub sea: crate::sea::SeaSettings,
     /// Which stars the night sky shows: the real sky over Paris (Aurora's
     /// default) or the Legacy Viewer's random stars (world/night_sky.rs).
     pub night_sky: crate::world::night_sky::NightSky,
@@ -1664,7 +1630,6 @@ pub struct Settings {
     /// Global RLVa opt-in. Session restrictions are never persisted.
     pub rlva_enabled: bool,
     pub rlva: crate::world::rlva::preferences::Preferences,
-    pub poser: crate::ik_edit::poser::Config,
     /// The pose stand's lock and last pose (FSPoseStandLock,
     /// FSPoseStandLastSelectedPose).
     pub pose_stand: crate::pose_stand::Settings,
@@ -1716,14 +1681,6 @@ pub struct Settings {
     /// A name plate under the pointer shows full while it stays there (on
     /// by default).
     pub plates_hover_expand: bool,
-    /// Preferences › Just for fun (off by default, #1112): a plate wobbles
-    /// like a jelly each time the pointer reaches it, and overshoots when it
-    /// grows (`ui/nameplate/fidget.rs`).
-    pub plates_jiggle: bool,
-    /// Preferences › Just for fun (off by default, #1114): the clicks on
-    /// each plate are counted, and a combo shows a counter
-    /// (`ui/nameplate/combo.rs`).
-    pub plates_click_combo: bool,
     pub plate_click: PlateClick,
     pub plate_shift_click: PlateClick,
     pub plate_ctrl_click: PlateClick,
@@ -1736,13 +1693,6 @@ pub struct Settings {
     pub profile_rights: bool,
     /// Firestorm's Pay window (floater_pay.xml) instead of `ui/pay.rs`.
     pub classic_pay_window: bool,
-    /// The Aurora Pay window pays with its contactless terminal: the click
-    /// held on a card until its four lights are on, or its Pay button that
-    /// holds it in our place (`ui/pay/terminal.rs`); off, the Pay button
-    /// pays at the click. Aurora's own, under Preferences › Just for fun and
-    /// off by default (the human's choice, 2026-12-09; it was on under
-    /// Preferences › Aurora from 2026-11-28); the Legacy look never shows it.
-    pub pay_contactless: bool,
     /// The Legacy Viewer's money tracker (floater_fs_money_tracker.xml)
     /// instead of the Aurora look of `ui/money_tracker/aurora.rs`.
     pub legacy_money_tracker: bool,
@@ -1958,9 +1908,6 @@ pub struct Settings {
     /// tiles instead of Aurora's showcase: collections, large pictures and
     /// a preview of the chosen outfit (`ui/appearance/showcase.rs`).
     pub classic_outfit_gallery: bool,
-    /// The outfit portrait's choices, kept for the next one when asked
-    /// (`snapshot::portrait`).
-    pub outfit_portrait: crate::snapshot::portrait::PortraitSettings,
     /// "Places" as the Legacy Viewer's three tabs (`ui/places.rs`) instead
     /// of Aurora's list and preview (`ui/places/aurora.rs`).
     pub classic_places: bool,
@@ -2039,11 +1986,6 @@ pub struct Settings {
     /// FirstUseFlyOverride notification, once ever). The override itself is
     /// never saved (`World::fly_override`).
     pub fly_override_warned: bool,
-    /// The Compass opens in its compact layout (AvatarAlignMini, off).
-    pub avatar_align_mini: bool,
-    /// The vehicle instruments (wolf menu › Vehicles): the mode shown, none
-    /// by default, and what each shows.
-    pub vehicle_hud: crate::vehicle_hud::Prefs,
     /// A left click on an object whose click action is Sit does not sit
     /// (FSBlockClickSit, off); the menu's Sit still does.
     pub block_click_sit: bool,
@@ -2779,15 +2721,6 @@ pub fn audio_channels() -> [&'static str; 7] {
     ]
 }
 
-/// ShowStreamMetadata: 0 off, 1 toast, 2 nearby chat.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum StreamTitleShow {
-    Off,
-    Toast,
-    #[default]
-    Chat,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct AudioSettings {
@@ -2829,21 +2762,6 @@ pub struct AudioSettings {
     pub music_fade_out: f32,
     /// Play parcel media automatically.
     pub media_autoplay: bool,
-    /// Where the parcel music's title is told when it changes (the Legacy
-    /// Viewer's ShowStreamMetadata: nearby chat).
-    pub stream_title: StreamTitleShow,
-    /// Also say it on a script channel (StreamMetadataAnnounceToChat, off;
-    /// StreamMetadataAnnounceChannel, 362394).
-    pub stream_title_announce: bool,
-    pub stream_title_channel: i32,
-    /// World › Stream title shown, kept between sessions (the Legacy
-    /// Viewer's fs_streamtitle saves its visibility; off).
-    pub stream_title_window: bool,
-    /// Aurora: the stream title as its text alone, laid over the world and
-    /// moved anywhere, instead of the window (off).
-    pub stream_title_text_only: bool,
-    /// Titles kept in its history (FSStreamtitleHistoryLength, 10).
-    pub stream_title_history: u32,
     /// Cut every sound while the window is minimised (MuteWhenMinimized, off).
     pub mute_when_minimized: bool,
     /// Output device name (empty = system default).
@@ -2931,12 +2849,6 @@ impl Default for AudioSettings {
             music_fade_in: 3.0,
             music_fade_out: 2.0,
             media_autoplay: false,
-            stream_title: StreamTitleShow::Chat,
-            stream_title_announce: false,
-            stream_title_channel: 362394,
-            stream_title_window: false,
-            stream_title_text_only: false,
-            stream_title_history: 10,
             mute_when_minimized: false,
             output_device: String::new(),
             voice_output_device: String::new(),
@@ -3003,26 +2915,19 @@ impl AudioSettings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
-            update_mode: crate::updater::Mode::Ask,
-            update_check_interval: crate::updater::Interval::default(),
-            update_channel: aurora_updater::feed::Channel::Stable,
-            ignored_update: String::new(),
-            update_grace: None,
             area_search: Default::default(),
-            crash_reports: CrashReports::Ask,
             language: "default".into(),
             language_is_public: true,
             custom_language: false,
             custom_language_file: String::new(),
             browser_home_page: crate::ui::web_browser::DEFAULT_HOME.into(),
             browser_behavior: BrowserBehavior::default(),
-            show_bug_report: true,
+            show_rlva_button: true,
             show_stand_fly_panel: true,
             show_huds: true,
             sun_beacon: false,
             moon_beacon: false,
             beacons: Default::default(),
-            director_record: Default::default(),
             world_overlays: Default::default(),
             debug: DebugView::default(),
             dev_toolbox: None,
@@ -3035,7 +2940,6 @@ impl Default for Settings {
             game_control: Default::default(),
             pending_legacy_gamepad: None,
             auto_hover_height: false,
-            second_camera_framing: Default::default(),
             auto_hover_offset: 0.0,
             crouch_hover_glide: crate::world::hover_height::DEFAULT_CROUCH_GLIDE,
             hover_height_accounts: None,
@@ -3082,7 +2986,6 @@ impl Default for Settings {
             time_of_day: 0,
             env_manual_transition: 0.0,
             env_persist: true,
-            weather: Default::default(),
             env_lists_by_name: false,
             sea: Default::default(),
             night_sky: Default::default(),
@@ -3189,7 +3092,6 @@ impl Default for Settings {
             show_ao: false,
             ao: Default::default(),
             bridge: Default::default(),
-            movements: Default::default(),
             friends_only: Default::default(),
             parcel_music_accounts: Default::default(),
             snapshot: Default::default(),
@@ -3326,9 +3228,8 @@ impl Default for Settings {
             object_im_filter: Default::default(),
             omnifilter: Default::default(),
             anti_spam: Default::default(),
-            rlva_enabled: false,
+            rlva_enabled: true,
             rlva: Default::default(),
-            poser: Default::default(),
             pose_stand: Default::default(),
             autoresponse: Default::default(),
             autoresponse_imported: false,
@@ -3350,7 +3251,6 @@ impl Default for Settings {
             classic_profiles: false,
             profile_rights: true,
             classic_pay_window: false,
-            pay_contactless: false,
             legacy_money_tracker: false,
             classic_bars: false,
             place_bar_stretch: true,
@@ -3405,8 +3305,6 @@ impl Default for Settings {
             plates_friends_only_full: false,
             plates_friend_tint: true,
             plates_hover_expand: true,
-            plates_jiggle: false,
-            plates_click_combo: false,
             plate_click: PlateClick::Nothing,
             plate_shift_click: PlateClick::Nothing,
             plate_ctrl_click: PlateClick::Nothing,
@@ -3425,7 +3323,6 @@ impl Default for Settings {
             classic_region_estate: false,
             classic_inventory: false,
             classic_outfit_gallery: false,
-            outfit_portrait: Default::default(),
             classic_places: false,
             places_sort: PlacesSort::Visit,
             region_tracker_sort: RegionTrackerSort::default(),
@@ -3450,8 +3347,6 @@ impl Default for Settings {
             crouch_toggle: false,
             quickjump: false,
             fly_override_warned: false,
-            avatar_align_mini: false,
-            vehicle_hud: Default::default(),
             block_click_sit: false,
             rigged_click_animesh: true,
             rigged_click_own: false,
@@ -3680,9 +3575,6 @@ pub fn config_dir() -> PathBuf {
     if let Some(root) = unit_test_root() {
         return root.join("config");
     }
-    if let Some(test) = aurora_updater::test_environment() {
-        return test.root.join("profile");
-    }
     for_mode(default_config_root())
 }
 
@@ -3720,7 +3612,7 @@ fn finish_owed(owed: &crate::save_retry::OwedFiles, timeout: std::time::Duration
 
 /// The settings folder before the demo's subfolder.
 pub(crate) fn default_config_root() -> PathBuf {
-    directories::ProjectDirs::from("org", "Aurora", "AuroraViewer")
+    directories::ProjectDirs::from("org", "Heartcore", "HeartcoreViewer")
         .map(|d| d.config_dir().to_path_buf())
         .unwrap_or_else(|| PathBuf::from("."))
 }
@@ -3742,9 +3634,6 @@ pub fn cache_dir() -> PathBuf {
     if let Some(root) = unit_test_root() {
         return root.join("cache");
     }
-    if let Some(test) = aurora_updater::test_environment() {
-        return test.root.join("cache");
-    }
     // the folder chosen in the preferences, read at startup (cache_location.rs)
     if let Some(chosen) = crate::cache_location::chosen() {
         return for_mode(chosen.to_path_buf());
@@ -3762,7 +3651,7 @@ pub fn asset_cache_dir() -> PathBuf {
 }
 
 pub(crate) fn default_cache_root() -> PathBuf {
-    directories::ProjectDirs::from("org", "Aurora", "AuroraViewer")
+    directories::ProjectDirs::from("org", "Heartcore", "HeartcoreViewer")
         .map(|d| d.cache_dir().to_path_buf())
         .unwrap_or_else(|| PathBuf::from("cache"))
 }
@@ -3773,18 +3662,15 @@ pub fn default_cache_dirs() -> Vec<PathBuf> {
     vec![default_cache_root()]
 }
 
-/// Where Aurora's media plugins pack is installed: next to the logs, outside
-/// the cache (it survives a cache clear and the viewer's updates) and shared
+/// Where the media plugins pack is installed: next to the logs, outside
+/// the cache (it survives a cache clear and a new version of the viewer) and shared
 /// by the offline demo and the real sessions, several hundred MB being
 /// downloaded once.
 pub fn media_plugins_dir() -> PathBuf {
     if let Some(root) = unit_test_root() {
         return root.join("media-plugins");
     }
-    if let Some(test) = aurora_updater::test_environment() {
-        return test.root.join("media-plugins");
-    }
-    directories::ProjectDirs::from("org", "Aurora", "AuroraViewer")
+    directories::ProjectDirs::from("org", "Heartcore", "HeartcoreViewer")
         .map(|d| d.data_local_dir().join("media-plugins"))
         .unwrap_or_else(|| PathBuf::from("media-plugins"))
 }
@@ -4376,22 +4262,6 @@ impl Settings {
             // Preferences › Aurora keeps Instant as a choice
             self.predict_own_motion = false;
         }
-        if self.settings_version < 43 {
-            // Aurora Weather's main and card switches, off by default: an
-            // earlier file keeps on what it drew (none of its own where
-            // regions set the weather)
-            self.weather.upgrade_to_switches();
-        }
-        // (a migration of the weather that changes what a saved one means
-        // must also run on `weather.saved`)
-        self.weather.tidy_saved();
-        // only the migration above reads the former region switch
-        self.weather.former_region_weather = None;
-        if self.settings_version < 44 {
-            // the wind's defaults, a breeze: a wind off and left still
-            // takes them, so that switching it on blows
-            self.weather.upgrade_wind_defaults();
-        }
         if self.settings_version < 46 {
             // ray tracing is Deluxe (RT)'s alone (graphics_presets.rs):
             // an earlier file, which traced the shadows by default since
@@ -4430,12 +4300,6 @@ impl Settings {
             // earlier file takes the new default once, a choice made since
             // stays
             self.object_fade = true;
-        }
-        if self.settings_version < 51 {
-            // the Pay window's contactless terminal went to Just for fun,
-            // off by default: every earlier file wrote the former "on", so
-            // it goes off once, and a choice made since stays
-            self.pay_contactless = false;
         }
         if self.settings_version < 52 && self.colors.map_friend == hex(0x818CF8) {
             // new default: friends in gold on the maps; a colour chosen in
@@ -4786,8 +4650,6 @@ impl Settings {
             changed = true;
         }
         if let Some(toolbar) = &mut self.toolbar {
-            changed |= toolbar.migrate_vr_button();
-            changed |= toolbar.migrate_director_button();
             changed |= toolbar.migrate_build_icons();
         }
         if !self.legacy_toolbars.is_empty() {
@@ -5198,9 +5060,6 @@ impl Settings {
         let mut water_effects = self.water_effects.render();
         water_effects.particle_budget = self.max_particles;
         aurora_render::RenderSettings {
-            vr_gamma: self.camera.vr.gamma,
-            vr_vibrancy: self.camera.vr.vibrancy,
-            vr_resolution: self.camera.vr.resolution,
             render_scale_percent: self.render_scale_percent.clamp(50, 100),
             water_effects,
             aa: match self.antialiasing {
@@ -5247,14 +5106,7 @@ impl Settings {
             },
             hdr: self.hdr_emissive,
             shadow_resolution: self.shadow_params().0,
-            // (with the weather on: off, nothing of the snow is drawn, and
-            // the shadows' atlas, kept for the shelter map alone, was 16
-            // times its size for nothing)
-            shelter_resolution: if self.weather.deep_snow_wanted() && self.weather.in_effect().enabled {
-                2048
-            } else {
-                0
-            },
+            shelter_resolution: 0,
             projector_shadow_limit: if self.projector_shadows { self.projector_shadow_limit } else { 0 },
             ssao: self.ssao,
             ao_method: if self.ao_method == 1 {
@@ -5276,7 +5128,6 @@ impl Settings {
             normal_precision: self.normal_precision(),
             ray_tracing: self.ray_tracing.render(),
             rt_tuning: self.rt_tuning(),
-            // set each frame by the app while it rains
             rain_surfaces: false,
             anisotropy: self.anisotropy,
             occlusion: self.occlusion_culling,
@@ -7279,41 +7130,6 @@ mod tests {
         assert_eq!(loaded.inventory.received_sort, Settings::default().inventory.received_sort);
     }
 
-    /// A file from before Aurora Weather's switches turns on only the
-    /// weather it drew: with "Let regions set the weather" on, none of its
-    /// own, so the main switch stays off. A file from since keeps its
-    /// switch, whatever an older build wrote back.
-    #[test]
-    fn weather_from_before_the_switches_stays_off_where_regions_set_it() {
-        let read = |file: serde_json::Value| serde_json::from_value::<Settings>(file).expect("read settings").sanitized();
-        let own_weather = |regions: Option<bool>| {
-            let mut weather = serde_json::json!({ "amount": 0.6, "wind_max": 0.3, "aurora": true });
-            if let Some(on) = regions {
-                weather["region_weather"] = serde_json::json!(on);
-            }
-            weather
-        };
-        for version in [0, 41, 42] {
-            let regions = read(serde_json::json!({ "settings_version": version, "weather": own_weather(Some(true)) }));
-            assert!(!regions.weather.enabled, "version {version}");
-            assert!(regions.weather.precipitation_on && regions.weather.wind_on, "version {version}");
-            for regions in [None, Some(false)] {
-                let mine = read(serde_json::json!({ "settings_version": version, "weather": own_weather(regions) }));
-                assert!(mine.weather.enabled, "version {version}, {regions:?}");
-            }
-        }
-        let saved = serde_json::to_value(read(
-            serde_json::json!({ "settings_version": 42, "weather": own_weather(Some(true)) }),
-        ))
-        .expect("serialize");
-        assert!(saved["weather"].get("region_weather").is_none());
-        // switched on since: an older build's region switch changes nothing
-        let mut since = own_weather(Some(true));
-        since["enabled"] = serde_json::json!(true);
-        let kept = read(serde_json::json!({ "settings_version": SETTINGS_VERSION, "weather": since }));
-        assert!(kept.weather.enabled && kept.weather.former_region_weather.is_none());
-    }
-
     /// The objects' fade is on by default since version 50: an earlier file
     /// takes it once, one saved since keeps its choice.
     #[test]
@@ -7326,20 +7142,6 @@ mod tests {
         }
         let chosen = read(serde_json::json!({ "settings_version": SETTINGS_VERSION, "object_fade": false }));
         assert!(!chosen.object_fade);
-    }
-
-    /// The contactless terminal is off by default since version 51: an
-    /// earlier file turns it off once, one saved since keeps its choice.
-    #[test]
-    fn the_contactless_terminal_goes_off_once() {
-        let read = |file: serde_json::Value| serde_json::from_value::<Settings>(file).expect("read settings").sanitized();
-        assert!(!Settings::default().sanitized().pay_contactless);
-        for version in [0, 49, 50] {
-            let former = read(serde_json::json!({ "settings_version": version, "pay_contactless": true }));
-            assert!(!former.pay_contactless, "version {version}");
-        }
-        let chosen = read(serde_json::json!({ "settings_version": SETTINGS_VERSION, "pay_contactless": true }));
-        assert!(chosen.pay_contactless);
     }
 
     /// The world map's globe is on by default since version 55: an earlier

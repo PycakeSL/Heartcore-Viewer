@@ -1,51 +1,28 @@
-# The Aurora Viewer name and logo
+# Names and logos
 
-Aurora Viewer is free software under the GNU General Public License, version 3
-or later ([LICENSE](LICENSE), [NOTICE.md](NOTICE.md)). That licence covers
-copyright: anyone may study, change and share the code. It does not cover
-trademarks. This page says how the project's name and logo may be used, so
-that people always know which builds come from the Aurora Viewer team.
+## Aurora Viewer
 
-## The marks
+Heartcore Viewer is a modified version of
+[Aurora Viewer](https://github.com/Aurora-Viewer/Aurora-Viewer). The name
+"Aurora Viewer" and the Aurora wolf logo belong to the Aurora Viewer team.
+Heartcore does not use them as its own: it has its own name and its own icon,
+and it says that it is based on Aurora Viewer, as Aurora's rules for modified
+versions ask and as the GPLv3 requires (sections 4 and 5: the copyright and
+licence notices stay, the About window shows them, and [NOTICE.md](NOTICE.md)
+says that it was modified and when).
 
-- the name **Aurora Viewer**, and **Aurora** when it names this viewer;
-- the Aurora wolf logo and silhouette, in every colour and size
-  (`assets/branding/`).
+Heartcore is not an official build of Aurora Viewer, and the Aurora Viewer team
+neither makes, endorses nor supports it. Do not report Heartcore's problems to
+them.
 
-The logo files stay under the GPLv3 like the rest of the repository; this page
-only covers their use as the mark of a product.
+## Heartcore Viewer
 
-## Fine without asking
+Anyone may study, change and share Heartcore under the GNU General Public
+License, version 3 or later ([LICENSE](LICENSE)). A modified version that is
+distributed should take its own name and icon in turn, so that people know
+whose build they run, and must keep the notices of both projects.
 
-- Building and running Aurora Viewer from these sources for yourself.
-- Sharing unmodified builds of an official release under its name, or packages
-  for an operating system that only change what packaging needs.
-- Saying truthfully that a project is **based on**, **derived from** or
-  **compatible with** Aurora Viewer.
-- Talking about Aurora Viewer with its name and logo: articles, reviews,
-  tutorials, videos, links to the official downloads.
+## Others
 
-## Needs our written agreement
-
-- Distributing a modified version under the name Aurora Viewer, or with the
-  Aurora logo as its icon, splash screen or brand.
-- A name or logo close enough to Aurora Viewer's to be mistaken for it.
-- Presenting a project, a build or a service as official, endorsed by or
-  affiliated with Aurora Viewer when it is not.
-
-## Modified versions
-
-A modified version uses its own name and icon. As the GPLv3 requires, it keeps
-the copyright and licence notices of Aurora Viewer (section 4), including the
-notices shown in the About window (section 5(d)), and says that it was modified
-and when (section 5(a)).
-
-## Official downloads
-
-The only official builds are those linked from
-[aurora-viewer.org](https://aurora-viewer.org) and the
-[releases of this repository](https://github.com/Aurora-Viewer/Aurora-Viewer/releases).
-
-## Questions
-
-[contact@aurora-viewer.org](mailto:contact@aurora-viewer.org).
+Second Life® is a trademark of Linden Research, Inc. Firestorm is the viewer of
+The Phoenix Firestorm Project, Inc. Heartcore is not affiliated with either.

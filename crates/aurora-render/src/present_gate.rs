@@ -27,7 +27,7 @@
 //!
 //! Only in the window's own Fifo presents: Mesa takes that path for
 //! `FIFO_KHR` alone, and offers no `FIFO_RELAXED_KHR` on Wayland. Frame
-//! generation's presenters and the VR mirror present without it; the window
+//! generation's presenters present without it; the window
 //! present after one of them is not waited for.
 
 use std::time::{Duration, Instant};
@@ -215,8 +215,8 @@ impl<I> Gate<I> {
         }
     }
 
-    /// A present to the window without the gate (frame generation, the VR
-    /// mirror): the next is not waited for.
+    /// A present to the window without the gate (frame
+    /// generation): the next is not waited for.
     pub(crate) fn untracked(&mut self) {
         self.armed = false;
         if let Some(side) = self.side.as_deref_mut() {

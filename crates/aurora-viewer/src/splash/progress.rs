@@ -17,40 +17,6 @@ pub enum Step {
     Interface,
     /// The window showed its first frame.
     Ready,
-    /// An update, shown by the updater's helper (`aurora_updater::install`)
-    /// between the old viewer's window and the new one's splash.
-    Update(UpdateStep),
-}
-
-/// The steps of an update's switch, in order (`HelperStage`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum UpdateStep {
-    Closing,
-    Installing,
-    ClearingCache,
-    Launching,
-}
-
-impl UpdateStep {
-    pub fn of(stage: aurora_updater::install::HelperStage) -> Option<UpdateStep> {
-        use aurora_updater::install::HelperStage;
-        Some(match stage {
-            HelperStage::Closing => UpdateStep::Closing,
-            HelperStage::Installing => UpdateStep::Installing,
-            HelperStage::ClearingCache => UpdateStep::ClearingCache,
-            HelperStage::Launching => UpdateStep::Launching,
-            HelperStage::Handed => return None,
-        })
-    }
-
-    fn name(self) -> &'static str {
-        match self {
-            UpdateStep::Closing => "update-closing",
-            UpdateStep::Installing => "update-installing",
-            UpdateStep::ClearingCache => "update-cache",
-            UpdateStep::Launching => "update-launching",
-        }
-    }
 }
 
 /// Where the bar stands at each step; the pipelines take most of it, since
@@ -74,13 +40,6 @@ impl Step {
             }
             Step::Interface => INTERFACE,
             Step::Ready => 1.0,
-            // the switch's own bar; the new viewer's splash starts its own
-            Step::Update(step) => match step {
-                UpdateStep::Closing => 0.15,
-                UpdateStep::Installing => 0.40,
-                UpdateStep::ClearingCache => 0.60,
-                UpdateStep::Launching => 0.85,
-            },
         }
     }
 
@@ -102,10 +61,6 @@ impl Step {
             ),
             Step::Interface => aurora_i18n::tr_in!(language, "splash-interface").to_owned(),
             Step::Ready => aurora_i18n::tr_in!(language, "splash-ready").to_owned(),
-            Step::Update(UpdateStep::Closing) => aurora_i18n::tr_in!(language, "splash-update-closing").to_owned(),
-            Step::Update(UpdateStep::Installing) => aurora_i18n::tr_in!(language, "splash-update-installing").to_owned(),
-            Step::Update(UpdateStep::ClearingCache) => aurora_i18n::tr_in!(language, "splash-update-cache").to_owned(),
-            Step::Update(UpdateStep::Launching) => aurora_i18n::tr_in!(language, "splash-update-launching").to_owned(),
         }
     }
 
@@ -118,7 +73,6 @@ impl Step {
             Step::Shaders { done, total } => format!("step shaders {done} {total}"),
             Step::Interface => "step interface".into(),
             Step::Ready => "step ready".into(),
-            Step::Update(step) => format!("step {}", step.name()),
         }
     }
 
@@ -137,10 +91,6 @@ impl Step {
             }
             "interface" => Step::Interface,
             "ready" => Step::Ready,
-            "update-closing" => Step::Update(UpdateStep::Closing),
-            "update-installing" => Step::Update(UpdateStep::Installing),
-            "update-cache" => Step::Update(UpdateStep::ClearingCache),
-            "update-launching" => Step::Update(UpdateStep::Launching),
             _ => return None,
         };
         words.next().is_none().then_some(step)
@@ -151,21 +101,14 @@ impl Step {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Message {
     Step(Step),
-    /// The version under the title, when it is not this executable's: the
-    /// one an update installs (the helper runs the old executable).
-    Version(String),
     /// The viewer's window shows: close.
     Done,
 }
-
-/// Longest version line taken (`0.9.8-beta.20261112.1` is far shorter).
-const MAX_VERSION: usize = 64;
 
 impl Message {
     pub fn line(&self) -> String {
         match self {
             Message::Step(step) => step.line(),
-            Message::Version(version) => format!("version {version}"),
             Message::Done => "done".into(),
         }
     }
@@ -173,14 +116,7 @@ impl Message {
     pub fn parse(line: &str) -> Option<Message> {
         match line.trim() {
             "done" => Some(Message::Done),
-            other => {
-                if let Some(version) = other.strip_prefix("version ") {
-                    let version = version.trim();
-                    let plain = version.chars().all(|c| c.is_ascii_alphanumeric() || ".-+".contains(c));
-                    return (!version.is_empty() && version.len() <= MAX_VERSION && plain).then(|| Message::Version(version.to_owned()));
-                }
-                Step::parse(other.strip_prefix("step ")?).map(Message::Step)
-            }
+            other => Step::parse(other.strip_prefix("step ")?).map(Message::Step),
         }
     }
 }
@@ -273,25 +209,6 @@ mod tests {
     }
 
     #[test]
-    fn an_update_moves_forward_and_hands_over() {
-        use aurora_updater::install::HelperStage;
-        let steps: Vec<Step> = [
-            HelperStage::Closing,
-            HelperStage::Installing,
-            HelperStage::ClearingCache,
-            HelperStage::Launching,
-        ]
-        .into_iter()
-        .map(|s| Step::Update(UpdateStep::of(s).expect("a step of the switch")))
-        .collect();
-        let fractions: Vec<f32> = steps.iter().map(|s| s.fraction()).collect();
-        assert!(fractions.windows(2).all(|w| w[0] < w[1]), "{fractions:?}");
-        assert!(fractions.iter().all(|f| *f > 0.0 && *f < 1.0));
-        // handed to the new viewer: no step, the window closes
-        assert_eq!(UpdateStep::of(HelperStage::Handed), None);
-    }
-
-    #[test]
     fn the_viewer_and_the_renderer_make_the_step() {
         let render = |phase, pipelines, expected| Snapshot {
             phase,
@@ -318,18 +235,9 @@ mod tests {
             Message::Step(Step::Shaders { done: 23, total: 61 }),
             Message::Step(Step::Interface),
             Message::Step(Step::Ready),
-            Message::Step(Step::Update(UpdateStep::Closing)),
-            Message::Step(Step::Update(UpdateStep::Installing)),
-            Message::Step(Step::Update(UpdateStep::ClearingCache)),
-            Message::Step(Step::Update(UpdateStep::Launching)),
-            Message::Version("0.9.8-beta.20261112.1".into()),
             Message::Done,
         ] {
             assert_eq!(Message::parse(&message.line()), Some(message));
-        }
-        // a version line is a version, never text to show as it comes
-        for bad in ["version ", "version a b", "version <b>", &format!("version {}", "9".repeat(65))] {
-            assert_eq!(Message::parse(bad), None, "{bad:?}");
         }
         assert_eq!(Step::parse("shaders:23/61"), Some(Step::Shaders { done: 23, total: 61 }));
         for bad in [
@@ -349,17 +257,7 @@ mod tests {
     #[test]
     fn every_step_has_its_text_in_every_language() {
         for language in ["en", "fr", "ja"] {
-            for step in [
-                Step::Starting,
-                Step::Settings,
-                Step::Gpu,
-                Step::Interface,
-                Step::Ready,
-                Step::Update(UpdateStep::Closing),
-                Step::Update(UpdateStep::Installing),
-                Step::Update(UpdateStep::ClearingCache),
-                Step::Update(UpdateStep::Launching),
-            ] {
+            for step in [Step::Starting, Step::Settings, Step::Gpu, Step::Interface, Step::Ready] {
                 let text = step.status_in(language);
                 assert!(!text.is_empty() && !text.starts_with("splash-"), "{language} {step:?}: {text}");
             }

@@ -62,7 +62,6 @@ pub struct Command {
 /// between the initial 1 m jump and the ordinary avatar's roughly 4 m jump.
 /// Actual simulator motion still depends on the collision-aware motor.
 pub const WATER_WALK_JUMP_HEIGHT: f32 = 2.5;
-pub const WATER_WALK_JUMP_DURATION: f32 = 1.25;
 
 /// Motor configuration; LSL derives direction from its current control events.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -81,44 +80,6 @@ pub struct Motion {
     pub action: u32,
 }
 impl Motion {
-    pub const fn motor(mode: u8, speed: f32, height: f32) -> Self {
-        Self {
-            mode,
-            parameters: [speed, height, 0.0],
-            action: 0,
-        }
-    }
-    pub fn passage(offset: [f32; 3]) -> Option<Self> {
-        let motion = Self {
-            mode: 5,
-            parameters: offset,
-            action: ((Uuid::new_v4().as_u128() as u32) & i32::MAX as u32).max(1),
-        };
-        motion.valid().then_some(motion)
-    }
-    pub fn shore_jump(offset: [f32; 3]) -> Option<Self> {
-        let motion = Self {
-            mode: 9,
-            parameters: offset,
-            action: ((Uuid::new_v4().as_u128() as u32) & i32::MAX as u32).max(1),
-        };
-        motion.valid().then_some(motion)
-    }
-    pub fn water_jump(cannonball: bool, height: f32, action: u32) -> Option<Self> {
-        let motion = Self {
-            mode: if cannonball { 12 } else { 11 },
-            parameters: [0.0, height, 0.0],
-            action,
-        };
-        motion.valid().then_some(motion)
-    }
-    pub fn water_walk_jump(speed: f32, height: f32) -> Self {
-        Self {
-            mode: 13,
-            parameters: [speed, height, WATER_WALK_JUMP_HEIGHT],
-            action: ((Uuid::new_v4().as_u128() as u32) & i32::MAX as u32).max(1),
-        }
-    }
     pub fn valid(self) -> bool {
         let [speed, height, climb] = self.parameters;
         if !self.parameters.iter().all(|v| v.is_finite()) {
@@ -460,29 +421,6 @@ pub async fn send(command: Command) -> Result<Ack, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn water_jump_observers_are_bounded_and_cannot_carry_thrust() {
-        for cannonball in [false, true] {
-            let motion = Motion::water_jump(cannonball, 1.8, 37).expect("observer");
-            assert!(motion.valid());
-            assert_eq!(motion.parameters, [0.0, 1.8, 0.0]);
-            for action in [0, u32::MAX] {
-                assert!(Motion::water_jump(cannonball, 1.8, action).is_none());
-            }
-            for height in [0.0, 3.1, f32::NAN] {
-                assert!(Motion::water_jump(cannonball, height, 37).is_none());
-            }
-            for axis in [0, 2] {
-                let mut invalid = motion;
-                invalid.parameters[axis] = 1.0;
-                assert!(!invalid.valid());
-            }
-            for state in [12, 13, 14] {
-                let ack = Ack::parse(&format!("42|0|0|1|0|{}|{state}|400|0|0", motion.mode)).expect("observer feedback");
-                assert_eq!(ack.motor.unwrap().run_state, state);
-            }
-        }
-    }
 
     #[test]
     fn command_replies_distinguish_malformed_state_from_a_wrong_sequence() {
@@ -602,103 +540,6 @@ mod tests {
         assert_eq!(ack.passage, None);
         for bad in ["65537", "-1", "", "x"] {
             assert!(Ack::parse(&format!("{base}|{bad}")).is_none(), "{bad}");
-        }
-    }
-    #[test]
-    fn water_walking_jump_payload_requires_a_bounded_one_shot_action() {
-        let jump = Motion::water_walk_jump(5.13, 1.7);
-        assert!(jump.valid());
-        assert_eq!(jump.mode, 13);
-        assert_eq!(jump.parameters, [5.13, 1.7, 2.5]);
-        assert!((1..=i32::MAX as u32).contains(&jump.action));
-        for invalid in [
-            Motion { action: 0, ..jump },
-            Motion { action: u32::MAX, ..jump },
-            Motion {
-                parameters: [5.13, 1.7, 0.0],
-                ..jump
-            },
-            Motion {
-                parameters: [5.13, 1.7, 2.51],
-                ..jump
-            },
-            Motion {
-                parameters: [5.13, 1.7, 1.0],
-                ..jump
-            },
-            Motion {
-                parameters: [5.13, 1.7, f32::NAN],
-                ..jump
-            },
-            Motion::water_walk_jump(8.01, 1.7),
-            Motion::water_walk_jump(3.2, 3.01),
-        ] {
-            assert!(!invalid.valid(), "{invalid:?}");
-        }
-        assert!(Motion::motor(13, 3.2, 1.7).valid());
-    }
-    #[test]
-    fn motor_settings_and_physical_passage_have_distinct_bounded_payloads() {
-        for mode in [2, 3, 6, 13] {
-            assert!(Motion::motor(mode, 8.0, 1.7).valid());
-        }
-        for factor in [1.0, 2.0, 5.0] {
-            assert!(Motion::motor(1, factor, 1.7).valid());
-        }
-        for speed in [16.0 * 5.0, 22.87 * 5.0] {
-            assert!(Motion::motor(2, speed, 1.7).valid());
-        }
-        for speed in [0.9, 120.1, f32::NAN, f32::INFINITY] {
-            assert!(!Motion::motor(2, speed, 1.7).valid());
-        }
-        for mode in [3, 6] {
-            for offset in [-0.5, 0.0, 0.5] {
-                let mut motion = Motion::motor(mode, 2.0, 1.7);
-                motion.parameters[2] = offset;
-                assert!(motion.valid());
-            }
-            for offset in [-0.51, 0.51, f32::NAN] {
-                let mut motion = Motion::motor(mode, 2.0, 1.7);
-                motion.parameters[2] = offset;
-                assert!(!motion.valid());
-            }
-        }
-        assert!(Motion::passage([3.0, 0.0, 0.2]).is_some());
-        for offset in [[0.0; 3], [8.1, 0.0, 0.0], [1.0, 0.0, 2.0], [f32::NAN, 0.0, 0.0]] {
-            assert!(Motion::passage(offset).is_none());
-        }
-        for mode in [7, 8] {
-            let mut motion = Motion::motor(mode, 5.0, 1.7);
-            for offset in [-1.25, -0.45, 0.25] {
-                motion.parameters[2] = offset;
-                assert!(motion.valid());
-            }
-            motion.parameters[2] = 0.51;
-            assert!(!motion.valid());
-        }
-        let mut takeoff = Motion::motor(10, 5.0, 1.7);
-        takeoff.parameters[2] = 1.0;
-        assert!(takeoff.valid());
-        let mut deep_dive = Motion::motor(7, 5.0, 3.0);
-        deep_dive.parameters[2] = -2.6;
-        assert!(deep_dive.valid());
-        deep_dive.mode = 8;
-        assert!(!deep_dive.valid(), "the deeper allowance only belongs to descent");
-        for speed in [0.49, 8.01, f32::NAN] {
-            assert!(!Motion::motor(13, speed, 1.7).valid());
-        }
-        assert!(Motion::shore_jump([1.0, 0.0, 2.0]).is_some());
-        assert!(Motion::shore_jump([4.1, 0.0, 0.5]).is_none());
-        assert!(Motion::shore_jump([1.0, 0.0, 3.6]).is_none());
-        for motion in [
-            Motion::motor(11, 2.0, 1.7),
-            Motion::motor(1, f32::NAN, 1.7),
-            Motion::motor(1, 0.9, 1.7),
-            Motion::motor(1, 5.1, 1.7),
-            Motion::motor(2, 121.0, 1.7),
-            Motion::motor(3, 9.0, 1.7),
-        ] {
-            assert!(!motion.valid());
         }
     }
 

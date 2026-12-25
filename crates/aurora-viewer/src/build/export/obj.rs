@@ -141,7 +141,7 @@ mod tests {
 
     #[test]
     fn vertices_are_placed_from_the_root_y_up_and_numbered_across_prims() {
-        let text = write_obj(&model(), "chair.mtl", "Aurora Viewer");
+        let text = write_obj(&model(), "chair.mtl", "Heartcore Viewer");
         assert!(text.contains("mtllib chair.mtl"));
         let lines: Vec<&str> = text.lines().collect();
         let v: Vec<&str> = lines.iter().filter(|l| l.starts_with("v ")).copied().collect();

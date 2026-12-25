@@ -11,7 +11,6 @@ pub mod chat;
 pub mod commands;
 pub mod confirmations;
 pub mod controls;
-pub mod fun;
 pub mod game_controls;
 pub mod graphics;
 pub mod inventory;
@@ -27,7 +26,6 @@ pub mod shortcuts;
 pub mod sound;
 pub mod spelling;
 pub mod system;
-pub mod vr;
 
 use super::Page;
 use super::cx::Cx;
@@ -107,7 +105,6 @@ pub fn draw(cx: &mut Cx, page: Page, tab: usize) {
         Page::Aurora => aurora::page(cx, tab),
         Page::Graphics => graphics::page(cx, tab),
         Page::Camera => camera::page(cx, tab),
-        Page::Vr => vr::page(cx),
         Page::Avatars => avatars::page(cx, tab),
         Page::Build => build::page(cx, tab),
         Page::Chat => chat::page(cx, tab),
@@ -134,6 +131,5 @@ pub fn draw(cx: &mut Cx, page: Page, tab: usize) {
         Page::Commands => commands::page(cx),
         Page::System => system::page(cx),
         Page::Network => network::page(cx),
-        Page::Fun => fun::page(cx),
     }
 }

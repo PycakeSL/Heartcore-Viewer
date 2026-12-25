@@ -528,9 +528,9 @@ pub struct WorldLook {
     pub look_settings: Settings,
 }
 
-/// The world look's stack for this frame. The photo window and the
-/// Director (`photo_looks_shown`) draw their own stack, the one of the
-/// photos and films they take, so the world's is not drawn under it. Off,
+/// The world look's stack for this frame. The photo window
+/// (`photo_looks_shown`) draws its own stack, the one of the photos it
+/// takes, so the world's is not drawn under it. Off,
 /// nothing is drawn unless a look is pointed at in its window: the stack is
 /// then tried with it (`tried`), as when it is on, so that the list can be
 /// browsed before the look is switched on (the human's choice, 2026-11-21:
@@ -700,7 +700,7 @@ mod tests {
         };
         let ids = |stack: Vec<Layer>| stack.into_iter().map(|l| l.id).collect::<Vec<_>>();
         assert_eq!(ids(world_stack(&world, None, Some(0), false)), ["pack:czar-fenris/Noir"]);
-        // the photo window or the Director draws its own stack
+        // the photo window draws its own stack
         assert!(world_stack(&world, None, Some(0), true).is_empty());
         assert!(world_stack(&world, Some(Some("Sepia")), Some(0), true).is_empty());
         // a look pointed at in its window is tried, the stack unchanged

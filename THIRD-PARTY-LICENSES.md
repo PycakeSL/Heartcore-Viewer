@@ -1,6 +1,6 @@
 # Third-party licences
 
-The Rust crates built into Aurora Viewer, their licences and the notices
+The Rust crates built into Heartcore Viewer, their licences and the notices
 their authors ask to keep. This file is generated from `Cargo.lock` by
 `scripts/third-party-licenses.ps1` (cargo-about): do not edit it by hand.
 The other components (ported code, native libraries, assets) are in
@@ -189,7 +189,6 @@ The other components (ported code, native libraries, assets) are in
 | fdeflate 0.3.7 | MIT OR Apache-2.0 |
 | fearless_simd 0.4.1 | Apache-2.0 OR MIT |
 | fearless_simd 1.3.0 | Apache-2.0 OR MIT |
-| filetime 0.2.29 | MIT OR Apache-2.0 |
 | fixedbitset 0.5.7 | MIT OR Apache-2.0 |
 | flate2 1.1.11 | MIT OR Apache-2.0 |
 | float-cmp 0.9.0 | MIT |
@@ -286,7 +285,6 @@ The other components (ported code, native libraries, assets) are in
 | lazy_static 1.5.1 | MIT OR Apache-2.0 |
 | libc 0.2.191 | MIT OR Apache-2.0 |
 | libloading 0.8.9 | ISC |
-| libloading 0.9.0 | ISC |
 | libm 0.2.16 | MIT |
 | libmimalloc-sys 0.1.47 | MIT |
 | libudev-sys 0.1.4 | MIT |
@@ -360,8 +358,6 @@ The other components (ported code, native libraries, assets) are in
 | once_cell_polyfill 1.70.2 | MIT OR Apache-2.0 |
 | openjpeg-sys 1.0.12 | BSD-2-Clause |
 | openssl-probe 0.2.1 | MIT OR Apache-2.0 |
-| openxr 0.22.0 | MIT OR Apache-2.0 |
-| openxr-sys 0.14.0 | MIT OR Apache-2.0 |
 | option-ext 0.2.0 | MPL-2.0 |
 | ordered-float 5.5.0 | MIT |
 | ordered-stream 0.2.0 | MIT OR Apache-2.0 |
@@ -542,7 +538,6 @@ The other components (ported code, native libraries, assets) are in
 | synstructure 0.14.0 | MIT |
 | sys-locale 0.3.2 | MIT OR Apache-2.0 |
 | sysinfo 0.39.6 | MIT |
-| tar 0.4.46 | MIT OR Apache-2.0 |
 | tempfile 3.27.0 | MIT OR Apache-2.0 |
 | tendril 0.5.1 | MIT OR Apache-2.0 |
 | termcolor 1.4.1 | Unlicense OR MIT |
@@ -1770,7 +1765,7 @@ Used by: deranged 0.5.8
 
 ### Apache License 2.0
 
-Used by: as-raw-xcb-connection 1.0.1, cmov 0.5.4, ctutils 0.4.8, encoding_rs 0.8.44, kurbo 0.13.1, multiversion_no_op 1.0.0, nohash-hasher 0.2.0, openxr-sys 0.14.0, pnj2k 0.3.0, polycool 0.4.0, raw-window-metal 1.1.0, siphasher 1.0.4, spade 2.15.1, static_assertions 1.1.0, tinyvec 1.13.3, utf8_iter 1.0.4, x11rb-protocol 0.13.2, x11rb 0.13.2, zeroize 1.9.1, zeroize_derive 1.5.0
+Used by: as-raw-xcb-connection 1.0.1, cmov 0.5.4, ctutils 0.4.8, encoding_rs 0.8.44, kurbo 0.13.1, multiversion_no_op 1.0.0, nohash-hasher 0.2.0, pnj2k 0.3.0, polycool 0.4.0, raw-window-metal 1.1.0, siphasher 1.0.4, spade 2.15.1, static_assertions 1.1.0, tinyvec 1.13.3, utf8_iter 1.0.4, x11rb-protocol 0.13.2, x11rb 0.13.2, zeroize 1.9.1, zeroize_derive 1.5.0
 
 ````text
 
@@ -8961,7 +8956,7 @@ limitations under the License.
 
 ### Apache License 2.0
 
-Used by: ahash 0.8.12, arrayvec 0.7.8, asn1-rs-derive 0.5.1, asn1-rs-derive 0.6.0, asn1-rs 0.6.2, asn1-rs 0.7.2, async-channel 2.5.0, async-compression 0.4.50, async-executor 1.14.0, async-io 2.6.0, async-lock 3.4.2, async-process 2.5.0, async-signal 0.2.14, async-task 4.7.1, atomic-waker 1.1.2, base64 0.22.1, base64 0.23.1, bitflags 1.3.2, bitflags 2.13.2, blocking 1.7.0, bumpalo 3.20.3, cfg-if 1.0.5, compression-codecs 0.4.45, compression-core 0.4.33, concurrent-queue 2.5.0, core-foundation-sys 0.8.7, core-foundation 0.10.1, core-foundation 0.9.4, core-graphics-types 0.1.3, core-graphics 0.23.2, coreaudio-rs 0.14.2, crossbeam-channel 0.5.17, crossbeam-deque 0.8.8, crossbeam-epoch 0.9.21, crossbeam-utils 0.8.23, data-url 0.3.2, der-parser 10.0.0, der-parser 9.0.0, displaydoc 0.2.7, either 1.19.0, ena 0.14.4, equivalent 1.0.2, errno 0.3.14, euclid 0.22.14, event-listener-strategy 0.5.4, event-listener 5.4.2, fastrand 2.5.0, filetime 0.2.29, fixedbitset 0.5.7, flate2 1.1.11, form_urlencoded 1.2.3, futures-lite 2.7.0, gethostname 1.1.0, hash32 0.3.1, hashbrown 0.15.5, hashbrown 0.16.1, hashbrown 0.17.1, heapless 0.8.0, html5ever 0.40.1, httparse 1.10.1, hyper-rustls 0.27.10, idna 1.1.0, idna_adapter 1.2.2, indexmap 2.14.2, itertools 0.15.0, khronos-egl 6.0.0, lazy_static 1.5.1, linux-raw-sys 0.12.1, linux-raw-sys 0.4.15, linux-raw-sys 0.9.4, lock_api 0.4.14, lock_api 0.5.0, log 0.4.35, markup5ever 0.40.0, num-bigint 0.4.8, num-complex 0.4.6, num-derive 0.5.1, num-integer 0.1.47, num-iter 0.1.46, num-rational 0.4.2, num-traits 0.2.19, num 0.4.3, num_cpus 1.17.0, oid-registry 0.7.1, oid-registry 0.8.1, once_cell 1.21.4, openssl-probe 0.2.1, ordered-stream 0.2.0, parking 2.2.1, parking_lot 0.12.5, parking_lot 0.13.0, parking_lot_core 0.10.0, parking_lot_core 0.9.12, percent-encoding 2.3.2, petgraph 0.8.3, piper 0.2.5, png 0.18.1, polling 3.11.0, pollster 0.4.0, pollster 1.0.3, psl-types 2.0.11, publicsuffix 2.3.0, rayon-core 1.13.0, rayon 1.12.0, regex-automata 0.4.19, regex-lite 0.1.9, regex-syntax 0.8.12, regex 1.13.2, renderdoc-sys 1.1.0, ring 0.17.14, robust 1.2.0, ron 0.12.3, roxmltree 0.21.2, rtc 0.21.3, rtrb 0.4.1, rustc-hash 1.1.0, rusticata-macros 4.1.0, rustix 0.38.44, rustix 1.1.6, rustls-native-certs 0.8.4, rustls 0.23.48, sansio 1.0.1, scoped-tls 1.0.1, scopeguard 1.2.0, secret-service 5.2.0, security-framework-sys 2.17.0, security-framework 3.7.0, servo_arc 0.5.0, signal-hook-registry 1.4.8, simplecss 0.2.2, smallvec 1.16.2, smol_str 0.2.2, socket2 0.6.5, stable_deref_trait 1.2.1, string_cache 0.11.0, svgtypes 0.16.1, tar 0.4.46, tempfile 3.27.0, tendril 0.5.1, ttf-parser 0.25.1, tungstenite 0.30.0, unic-langid-impl 0.9.6, unic-langid 0.9.6, unicase 2.10.0, unicode-bidi-mirroring 0.4.0, unicode-bidi 0.3.18, unicode-properties 0.1.4, unicode-segmentation 1.13.3, unicode-vo 0.1.0, unicode-width 0.2.2, unicode-xid 0.2.6, url 2.5.9, uuid 1.29.3, web_atoms 0.3.0, webrtc 0.21.3, wl-clipboard-rs 0.9.4, x509-parser 0.16.0, x509-parser 0.18.1, yasna 0.6.0
+Used by: ahash 0.8.12, arrayvec 0.7.8, asn1-rs-derive 0.5.1, asn1-rs-derive 0.6.0, asn1-rs 0.6.2, asn1-rs 0.7.2, async-channel 2.5.0, async-compression 0.4.50, async-executor 1.14.0, async-io 2.6.0, async-lock 3.4.2, async-process 2.5.0, async-signal 0.2.14, async-task 4.7.1, atomic-waker 1.1.2, base64 0.22.1, base64 0.23.1, bitflags 1.3.2, bitflags 2.13.2, blocking 1.7.0, bumpalo 3.20.3, cfg-if 1.0.5, compression-codecs 0.4.45, compression-core 0.4.33, concurrent-queue 2.5.0, core-foundation-sys 0.8.7, core-foundation 0.10.1, core-foundation 0.9.4, core-graphics-types 0.1.3, core-graphics 0.23.2, coreaudio-rs 0.14.2, crossbeam-channel 0.5.17, crossbeam-deque 0.8.8, crossbeam-epoch 0.9.21, crossbeam-utils 0.8.23, data-url 0.3.2, der-parser 10.0.0, der-parser 9.0.0, displaydoc 0.2.7, either 1.19.0, ena 0.14.4, equivalent 1.0.2, errno 0.3.14, euclid 0.22.14, event-listener-strategy 0.5.4, event-listener 5.4.2, fastrand 2.5.0, fixedbitset 0.5.7, flate2 1.1.11, form_urlencoded 1.2.3, futures-lite 2.7.0, gethostname 1.1.0, hash32 0.3.1, hashbrown 0.15.5, hashbrown 0.16.1, hashbrown 0.17.1, heapless 0.8.0, html5ever 0.40.1, httparse 1.10.1, hyper-rustls 0.27.10, idna 1.1.0, idna_adapter 1.2.2, indexmap 2.14.2, itertools 0.15.0, khronos-egl 6.0.0, lazy_static 1.5.1, linux-raw-sys 0.12.1, linux-raw-sys 0.4.15, linux-raw-sys 0.9.4, lock_api 0.4.14, lock_api 0.5.0, log 0.4.35, markup5ever 0.40.0, num-bigint 0.4.8, num-complex 0.4.6, num-derive 0.5.1, num-integer 0.1.47, num-iter 0.1.46, num-rational 0.4.2, num-traits 0.2.19, num 0.4.3, num_cpus 1.17.0, oid-registry 0.7.1, oid-registry 0.8.1, once_cell 1.21.4, openssl-probe 0.2.1, ordered-stream 0.2.0, parking 2.2.1, parking_lot 0.12.5, parking_lot 0.13.0, parking_lot_core 0.10.0, parking_lot_core 0.9.12, percent-encoding 2.3.2, petgraph 0.8.3, piper 0.2.5, png 0.18.1, polling 3.11.0, pollster 0.4.0, pollster 1.0.3, psl-types 2.0.11, publicsuffix 2.3.0, rayon-core 1.13.0, rayon 1.12.0, regex-automata 0.4.19, regex-lite 0.1.9, regex-syntax 0.8.12, regex 1.13.2, renderdoc-sys 1.1.0, ring 0.17.14, robust 1.2.0, ron 0.12.3, roxmltree 0.21.2, rtc 0.21.3, rtrb 0.4.1, rustc-hash 1.1.0, rusticata-macros 4.1.0, rustix 0.38.44, rustix 1.1.6, rustls-native-certs 0.8.4, rustls 0.23.48, sansio 1.0.1, scoped-tls 1.0.1, scopeguard 1.2.0, secret-service 5.2.0, security-framework-sys 2.17.0, security-framework 3.7.0, servo_arc 0.5.0, signal-hook-registry 1.4.8, simplecss 0.2.2, smallvec 1.16.2, smol_str 0.2.2, socket2 0.6.5, stable_deref_trait 1.2.1, string_cache 0.11.0, svgtypes 0.16.1, tempfile 3.27.0, tendril 0.5.1, ttf-parser 0.25.1, tungstenite 0.30.0, unic-langid-impl 0.9.6, unic-langid 0.9.6, unicase 2.10.0, unicode-bidi-mirroring 0.4.0, unicode-bidi 0.3.18, unicode-properties 0.1.4, unicode-segmentation 1.13.3, unicode-vo 0.1.0, unicode-width 0.2.2, unicode-xid 0.2.6, url 2.5.9, uuid 1.29.3, web_atoms 0.3.0, webrtc 0.21.3, wl-clipboard-rs 0.9.4, x509-parser 0.16.0, x509-parser 0.18.1, yasna 0.6.0
 
 ````text
                               Apache License
@@ -11745,222 +11740,6 @@ limitations under the License.
 
 ### Apache License 2.0
 
-Used by: openxr-sys 0.14.0
-
-````text
-Apache License
-
-Version 2.0, January 2004
-
-http://www.apache.org/licenses/ TERMS AND CONDITIONS FOR USE, REPRODUCTION,
-AND DISTRIBUTION
-
-   1. Definitions.
-
-
-
-"License" shall mean the terms and conditions for use, reproduction, and distribution
-as defined by Sections 1 through 9 of this document.
-
-
-
-"Licensor" shall mean the copyright owner or entity authorized by the copyright
-owner that is granting the License.
-
-
-
-"Legal Entity" shall mean the union of the acting entity and all other entities
-that control, are controlled by, or are under common control with that entity.
-For the purposes of this definition, "control" means (i) the power, direct
-or indirect, to cause the direction or management of such entity, whether
-by contract or otherwise, or (ii) ownership of fifty percent (50%) or more
-of the outstanding shares, or (iii) beneficial ownership of such entity.
-
-
-
-"You" (or "Your") shall mean an individual or Legal Entity exercising permissions
-granted by this License.
-
-
-
-"Source" form shall mean the preferred form for making modifications, including
-but not limited to software source code, documentation source, and configuration
-files.
-
-
-
-"Object" form shall mean any form resulting from mechanical transformation
-or translation of a Source form, including but not limited to compiled object
-code, generated documentation, and conversions to other media types.
-
-
-
-"Work" shall mean the work of authorship, whether in Source or Object form,
-made available under the License, as indicated by a copyright notice that
-is included in or attached to the work (an example is provided in the Appendix
-below).
-
-
-
-"Derivative Works" shall mean any work, whether in Source or Object form,
-that is based on (or derived from) the Work and for which the editorial revisions,
-annotations, elaborations, or other modifications represent, as a whole, an
-original work of authorship. For the purposes of this License, Derivative
-Works shall not include works that remain separable from, or merely link (or
-bind by name) to the interfaces of, the Work and Derivative Works thereof.
-
-
-
-"Contribution" shall mean any work of authorship, including the original version
-of the Work and any modifications or additions to that Work or Derivative
-Works thereof, that is intentionally submitted to Licensor for inclusion in
-the Work by the copyright owner or by an individual or Legal Entity authorized
-to submit on behalf of the copyright owner. For the purposes of this definition,
-"submitted" means any form of electronic, verbal, or written communication
-sent to the Licensor or its representatives, including but not limited to
-communication on electronic mailing lists, source code control systems, and
-issue tracking systems that are managed by, or on behalf of, the Licensor
-for the purpose of discussing and improving the Work, but excluding communication
-that is conspicuously marked or otherwise designated in writing by the copyright
-owner as "Not a Contribution."
-
-
-
-"Contributor" shall mean Licensor and any individual or Legal Entity on behalf
-of whom a Contribution has been received by Licensor and subsequently incorporated
-within the Work.
-
-2. Grant of Copyright License. Subject to the terms and conditions of this
-License, each Contributor hereby grants to You a perpetual, worldwide, non-exclusive,
-no-charge, royalty-free, irrevocable copyright license to reproduce, prepare
-Derivative Works of, publicly display, publicly perform, sublicense, and distribute
-the Work and such Derivative Works in Source or Object form.
-
-3. Grant of Patent License. Subject to the terms and conditions of this License,
-each Contributor hereby grants to You a perpetual, worldwide, non-exclusive,
-no-charge, royalty-free, irrevocable (except as stated in this section) patent
-license to make, have made, use, offer to sell, sell, import, and otherwise
-transfer the Work, where such license applies only to those patent claims
-licensable by such Contributor that are necessarily infringed by their Contribution(s)
-alone or by combination of their Contribution(s) with the Work to which such
-Contribution(s) was submitted. If You institute patent litigation against
-any entity (including a cross-claim or counterclaim in a lawsuit) alleging
-that the Work or a Contribution incorporated within the Work constitutes direct
-or contributory patent infringement, then any patent licenses granted to You
-under this License for that Work shall terminate as of the date such litigation
-is filed.
-
-4. Redistribution. You may reproduce and distribute copies of the Work or
-Derivative Works thereof in any medium, with or without modifications, and
-in Source or Object form, provided that You meet the following conditions:
-
-(a) You must give any other recipients of the Work or Derivative Works a copy
-of this License; and
-
-(b) You must cause any modified files to carry prominent notices stating that
-You changed the files; and
-
-(c) You must retain, in the Source form of any Derivative Works that You distribute,
-all copyright, patent, trademark, and attribution notices from the Source
-form of the Work, excluding those notices that do not pertain to any part
-of the Derivative Works; and
-
-(d) If the Work includes a "NOTICE" text file as part of its distribution,
-then any Derivative Works that You distribute must include a readable copy
-of the attribution notices contained within such NOTICE file, excluding those
-notices that do not pertain to any part of the Derivative Works, in at least
-one of the following places: within a NOTICE text file distributed as part
-of the Derivative Works; within the Source form or documentation, if provided
-along with the Derivative Works; or, within a display generated by the Derivative
-Works, if and wherever such third-party notices normally appear. The contents
-of the NOTICE file are for informational purposes only and do not modify the
-License. You may add Your own attribution notices within Derivative Works
-that You distribute, alongside or as an addendum to the NOTICE text from the
-Work, provided that such additional attribution notices cannot be construed
-as modifying the License.
-
-You may add Your own copyright statement to Your modifications and may provide
-additional or different license terms and conditions for use, reproduction,
-or distribution of Your modifications, or for any such Derivative Works as
-a whole, provided Your use, reproduction, and distribution of the Work otherwise
-complies with the conditions stated in this License.
-
-5. Submission of Contributions. Unless You explicitly state otherwise, any
-Contribution intentionally submitted for inclusion in the Work by You to the
-Licensor shall be under the terms and conditions of this License, without
-any additional terms or conditions. Notwithstanding the above, nothing herein
-shall supersede or modify the terms of any separate license agreement you
-may have executed with Licensor regarding such Contributions.
-
-6. Trademarks. This License does not grant permission to use the trade names,
-trademarks, service marks, or product names of the Licensor, except as required
-for reasonable and customary use in describing the origin of the Work and
-reproducing the content of the NOTICE file.
-
-7. Disclaimer of Warranty. Unless required by applicable law or agreed to
-in writing, Licensor provides the Work (and each Contributor provides its
-Contributions) on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
-KIND, either express or implied, including, without limitation, any warranties
-or conditions of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR
-A PARTICULAR PURPOSE. You are solely responsible for determining the appropriateness
-of using or redistributing the Work and assume any risks associated with Your
-exercise of permissions under this License.
-
-8. Limitation of Liability. In no event and under no legal theory, whether
-in tort (including negligence), contract, or otherwise, unless required by
-applicable law (such as deliberate and grossly negligent acts) or agreed to
-in writing, shall any Contributor be liable to You for damages, including
-any direct, indirect, special, incidental, or consequential damages of any
-character arising as a result of this License or out of the use or inability
-to use the Work (including but not limited to damages for loss of goodwill,
-work stoppage, computer failure or malfunction, or any and all other commercial
-damages or losses), even if such Contributor has been advised of the possibility
-of such damages.
-
-9. Accepting Warranty or Additional Liability. While redistributing the Work
-or Derivative Works thereof, You may choose to offer, and charge a fee for,
-acceptance of support, warranty, indemnity, or other liability obligations
-and/or rights consistent with this License. However, in accepting such obligations,
-You may act only on Your own behalf and on Your sole responsibility, not on
-behalf of any other Contributor, and only if You agree to indemnify, defend,
-and hold each Contributor harmless for any liability incurred by, or claims
-asserted against, such Contributor by reason of your accepting any such warranty
-or additional liability. END OF TERMS AND CONDITIONS
-
-APPENDIX: How to apply the Apache License to your work.
-
-To apply the Apache License to your work, attach the following boilerplate
-notice, with the fields enclosed by brackets "[]" replaced with your own identifying
-information. (Don't include the brackets!) The text should be enclosed in
-the appropriate comment syntax for the file format. We also recommend that
-a file or class name and description of purpose be included on the same "printed
-page" as the copyright notice for easier identification within third-party
-archives.
-
-Copyright [yyyy] [name of copyright owner]
-
-Licensed under the Apache License, Version 2.0 (the "License");
-
-you may not use this file except in compliance with the License.
-
-You may obtain a copy of the License at
-
-http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-
-distributed under the License is distributed on an "AS IS" BASIS,
-
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-
-See the License for the specific language governing permissions and
-
-limitations under the License.
-
-````
-
-### Apache License 2.0
-
 Used by: glutin_wgl_sys 0.6.1, softbuffer 0.4.8
 
 ````text
@@ -12656,7 +12435,7 @@ limitations under the License.
 
 ### Apache License 2.0
 
-Used by: wgpu 30.0.2, naga-types 30.0.2, naga 30.0.2, wgpu-core-deps-apple 30.0.2, wgpu-core-deps-windows-linux-android 30.0.2, wgpu-core 30.0.2, wgpu-hal 30.0.2, wgpu-naga-bridge 30.0.2, wgpu-types 30.0.2, ab_glyph 0.2.32, ab_glyph_rasterizer 0.1.10, accesskit 0.25.1, allocator-api2 0.2.21, alsa 0.11.0, anyhow 1.0.105, arboard 3.7.0, asn1-rs-impl 0.2.0, async-trait 0.1.92, aws-lc-sys 0.45.0, color 0.3.3, constant_time_eq 0.6.1, crc32c 0.6.8, dasp_sample 0.11.0, directories 6.0.0, dirs-sys 0.5.0, dispatch2 0.3.1, document-features 0.2.12, dtoa 1.0.11, ecolor 0.37.0, egui-wgpu 0.37.0, egui-winit 0.37.0, egui 0.37.0, emath 0.37.0, enumn 0.1.14, epaint 0.37.0, epaint_default_fonts 0.37.0, fdeflate 0.3.7, fearless_simd 0.4.1, fearless_simd 1.3.0, fluent-langneg 0.13.1, gilrs-core 0.6.8, guillotiere 0.7.0, half 2.7.1, image-webp 0.2.4, image 0.25.10, intel_tex_2 0.5.0, intl_pluralrules 7.0.2, itoa 1.0.18, libc 0.2.191, linebender_resource_handle 0.1.1, litrs 1.0.0, mach2 0.4.3, mach2 0.6.0, md5 0.8.1, meshopt 0.7.0, miniz_oxide 0.8.9, miniz_oxide 0.9.1, num-conv 0.2.2, objc2-app-kit 0.3.2, objc2-audio-toolbox 0.3.2, objc2-core-audio-types 0.3.2, objc2-core-audio 0.3.2, objc2-core-foundation 0.3.2, objc2-core-graphics 0.3.2, objc2-io-kit 0.3.2, objc2-metal-fx 0.3.2, objc2-metal 0.3.2, objc2-quartz-core 0.3.2, openxr 0.22.0, owned_ttf_parser 0.25.1, parry3d 0.31.1, pin-project-lite 0.2.17, proc-macro2 1.0.107, profiling 1.0.18, quote 1.0.47, rand 0.10.3, range-alloc 0.1.5, raw-window-handle 0.6.2, rcgen 0.14.11, resvg 0.49.0, rstar 0.13.0, rtc-crypto 0.21.3, rtc-datachannel 0.21.3, rtc-dtls 0.21.3, rtc-ice 0.21.3, rtc-interceptor 0.21.3, rtc-mdns 0.21.3, rtc-media 0.21.3, rtc-rtcp 0.21.3, rtc-rtp 0.21.3, rtc-sctp 0.21.3, rtc-sdp 0.21.3, rtc-shared 0.21.3, rtc-srtp 0.21.3, rtc-stun 0.21.3, rtc-turn 0.21.3, rustc-hash 2.1.3, semver 1.0.28, serde 1.0.229, serde_core 1.0.229, serde_derive 1.0.229, serde_json 1.0.157, serde_path_to_error 0.1.20, serde_repr 0.1.21, simdutf8 0.1.5, spirv 0.4.0+sdk-1.4.341.0, syn 2.0.119, syn 3.0.6, sync_wrapper 1.0.2, thiserror-impl 1.0.69, thiserror-impl 2.0.21, thiserror 1.0.69, thiserror 2.0.21, time-core 0.1.9, time-macros 0.2.32, time 0.3.55, tiny-xlib 0.2.5, type-map 0.5.1, typed-path 0.13.0, typeid 1.0.3, unicode-ident 1.0.26, usvg 0.49.0, utf8parse 0.2.2, vello_common 0.2.0, vello_cpu 0.2.0
+Used by: wgpu 30.0.2, naga-types 30.0.2, naga 30.0.2, wgpu-core-deps-apple 30.0.2, wgpu-core-deps-windows-linux-android 30.0.2, wgpu-core 30.0.2, wgpu-hal 30.0.2, wgpu-naga-bridge 30.0.2, wgpu-types 30.0.2, ab_glyph 0.2.32, ab_glyph_rasterizer 0.1.10, accesskit 0.25.1, allocator-api2 0.2.21, alsa 0.11.0, anyhow 1.0.105, arboard 3.7.0, asn1-rs-impl 0.2.0, async-trait 0.1.92, aws-lc-sys 0.45.0, color 0.3.3, constant_time_eq 0.6.1, crc32c 0.6.8, dasp_sample 0.11.0, directories 6.0.0, dirs-sys 0.5.0, dispatch2 0.3.1, document-features 0.2.12, dtoa 1.0.11, ecolor 0.37.0, egui-wgpu 0.37.0, egui-winit 0.37.0, egui 0.37.0, emath 0.37.0, enumn 0.1.14, epaint 0.37.0, epaint_default_fonts 0.37.0, fdeflate 0.3.7, fearless_simd 0.4.1, fearless_simd 1.3.0, fluent-langneg 0.13.1, gilrs-core 0.6.8, guillotiere 0.7.0, half 2.7.1, image-webp 0.2.4, image 0.25.10, intel_tex_2 0.5.0, intl_pluralrules 7.0.2, itoa 1.0.18, libc 0.2.191, linebender_resource_handle 0.1.1, litrs 1.0.0, mach2 0.4.3, mach2 0.6.0, md5 0.8.1, meshopt 0.7.0, miniz_oxide 0.8.9, miniz_oxide 0.9.1, num-conv 0.2.2, objc2-app-kit 0.3.2, objc2-audio-toolbox 0.3.2, objc2-core-audio-types 0.3.2, objc2-core-audio 0.3.2, objc2-core-foundation 0.3.2, objc2-core-graphics 0.3.2, objc2-io-kit 0.3.2, objc2-metal-fx 0.3.2, objc2-metal 0.3.2, objc2-quartz-core 0.3.2, owned_ttf_parser 0.25.1, parry3d 0.31.1, pin-project-lite 0.2.17, proc-macro2 1.0.107, profiling 1.0.18, quote 1.0.47, rand 0.10.3, range-alloc 0.1.5, raw-window-handle 0.6.2, rcgen 0.14.11, resvg 0.49.0, rstar 0.13.0, rtc-crypto 0.21.3, rtc-datachannel 0.21.3, rtc-dtls 0.21.3, rtc-ice 0.21.3, rtc-interceptor 0.21.3, rtc-mdns 0.21.3, rtc-media 0.21.3, rtc-rtcp 0.21.3, rtc-rtp 0.21.3, rtc-sctp 0.21.3, rtc-sdp 0.21.3, rtc-shared 0.21.3, rtc-srtp 0.21.3, rtc-stun 0.21.3, rtc-turn 0.21.3, rustc-hash 2.1.3, semver 1.0.28, serde 1.0.229, serde_core 1.0.229, serde_derive 1.0.229, serde_json 1.0.157, serde_path_to_error 0.1.20, serde_repr 0.1.21, simdutf8 0.1.5, spirv 0.4.0+sdk-1.4.341.0, syn 2.0.119, syn 3.0.6, sync_wrapper 1.0.2, thiserror-impl 1.0.69, thiserror-impl 2.0.21, thiserror 1.0.69, thiserror 2.0.21, time-core 0.1.9, time-macros 0.2.32, time 0.3.55, tiny-xlib 0.2.5, type-map 0.5.1, typed-path 0.13.0, typeid 1.0.3, unicode-ident 1.0.26, usvg 0.49.0, utf8parse 0.2.2, vello_common 0.2.0, vello_cpu 0.2.0
 
 ````text
 Apache License
@@ -14735,7 +14514,7 @@ CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ### ISC License
 
-Used by: libloading 0.8.9, libloading 0.9.0
+Used by: libloading 0.8.9
 
 ````text
 Copyright © 2015, Simonas Kazlauskas

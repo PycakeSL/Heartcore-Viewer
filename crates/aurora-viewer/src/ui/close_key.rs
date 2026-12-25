@@ -270,7 +270,7 @@ pub fn begin(ctx: &egui::Context) {
     prompt_rects.retain(|id, _| prompts.iter().any(|(other, _, _)| other == id));
     note_presses(ctx, &mut state);
     // back to front: a window's own layer, Middle, or Foreground over the
-    // photo viewfinder (the poser)
+    // photo viewfinder
     let windows: Vec<Id> = ctx.memory(|m| {
         m.layer_ids()
             .filter_map(|layer| {

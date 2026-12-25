@@ -44,10 +44,6 @@ pub mod parcel_visibility;
 pub mod pointing;
 #[path = "demo_pose_stand.rs"]
 pub mod pose_stand;
-#[path = "demo_poser.rs"]
-pub mod poser;
-#[path = "demo_vehicle.rs"]
-pub mod vehicle;
 
 #[path = "demo_texture_library.rs"]
 pub mod texture_library;
@@ -97,9 +93,6 @@ pub mod attention;
 pub mod audio_system;
 #[path = "demo_auto_hover.rs"]
 pub mod auto_hover;
-/// Face nearest avatar and the Compass (AURORA_DEMO_AVATAR_ALIGN).
-#[path = "demo_avatar_align.rs"]
-pub mod avatar_align;
 /// AURORA_DEMO_AVATAR_CACHE: worn objects drawn from the cache while the
 /// region sends them.
 #[path = "demo_avatar_cache.rs"]
@@ -192,13 +185,6 @@ pub mod env;
 pub mod experience;
 #[path = "demo_floating_text.rs"]
 pub mod floating_text;
-/// AURORA_DEMO_FOG: Aurora Weather's fog under a fixed sky, with props.
-#[path = "demo_fog.rs"]
-pub mod fog;
-/// A trail of footprints in the snow, then Footprints turned off
-/// (AURORA_DEMO_FOOTPRINTS_OFF, #4019).
-#[path = "demo_footprints.rs"]
-pub mod footprints;
 /// A prop derezzed and particles started while the photo mode holds the
 /// world still (AURORA_DEMO_FREEZE_WORLD).
 #[path = "demo_freeze_world.rs"]
@@ -420,20 +406,6 @@ pub mod sky;
 /// (AURORA_DEMO_SLIDESHOW).
 #[path = "demo_slideshow.rs"]
 pub mod slideshow;
-/// AURORA_DEMO_SNOW_DRIFTS: a pitched roof and a wall in a west wind, where
-/// the snow piles up.
-#[path = "demo_snow_drifts.rs"]
-pub mod snow_drifts;
-/// AURORA_DEMO_SNOW_ROOF: canopies in the snow, one open at its top.
-#[path = "demo_snow_roof.rs"]
-pub mod snow_roof;
-/// AURORA_DEMO_SNOW_SPIN: turning boxes in lying snow (#3642).
-#[path = "demo_snow_spin.rs"]
-pub mod snow_spin;
-/// The lying snow on what the traced rays hit: a mirror, a shed and a wall
-/// in the snow (AURORA_DEMO_SNOW_TRACED).
-#[path = "demo_snow_traced.rs"]
-pub mod snow_traced;
 /// A resident's "Invite to group", "Add to contact set" and "Block
 /// particles" (AURORA_DEMO_SOCIAL_MENU).
 #[path = "demo_social_menu.rs"]
@@ -466,17 +438,13 @@ pub mod sound_reverb;
 /// The files the scenarios take from a folder, and which ones a build reads.
 #[path = "demo_source.rs"]
 pub mod source;
-/// The Aurora team's marks on demo residents (AURORA_DEMO_STAFF).
+/// Linden Lab's marks on demo residents (AURORA_DEMO_STAFF).
 #[path = "demo_staff.rs"]
 pub mod staff;
 /// Streaming hitch test: objects and textures arriving in waves
 /// (AURORA_DEMO_STREAM).
 #[path = "demo_stream.rs"]
 pub mod stream;
-/// The parcel radio's titles and the stream title window
-/// (AURORA_DEMO_STREAM_TITLE).
-#[path = "demo_stream_title.rs"]
-pub mod stream_title;
 /// Name plates in every state and at each distance (AURORA_DEMO_TAGS).
 #[path = "demo_tags.rs"]
 pub mod tags;
@@ -6123,10 +6091,6 @@ pub fn events() -> Vec<NetEvent> {
     // ordinary point light (fixed ids). The first lights the wall through
     // its image; the ground stays dark outside the frustums. `point`: the
     // projectors without their texture, as plain point lights, to compare.
-    // AURORA_DEMO_FOG: the fog scenario's props (demo_fog.rs)
-    for o in fog::objects() {
-        add(o);
-    }
     if let Ok(mode) = std::env::var("AURORA_DEMO_PROJECTOR") {
         let floor = height(cx, cy) + 0.35;
         let wall = [0.82, 0.82, 0.82, 1.0];
@@ -8322,7 +8286,6 @@ pub fn events() -> Vec<NetEvent> {
     ev.extend(soft_shadows::events());
     ev.extend(lamp_rows::events());
     ev.extend(reflect_edge::events());
-    ev.extend(snow_traced::events());
     ev.extend(thin_shadows::events());
     ev.extend(lamp_walk::events());
     ev.extend(veils::events());
@@ -9642,14 +9605,6 @@ pub fn away_teleport(frame: u64, world: &crate::world::World, kept: &mut Vec<(Uu
     ])
 }
 
-/// AURORA_DEMO_TP_AWAY=snow (#3664): the same trip over lying snow. The
-/// ground fills with snow at frame 300 in calm weather (the Weather window's
-/// snow-fill button), and the arrivals go through the app as from the
-/// network, which cleans the snow left behind.
-pub fn away_snow() -> bool {
-    std::env::var("AURORA_DEMO_TP_AWAY").is_ok_and(|v| v == "snow")
-}
-
 /// AURORA_DEMO_TEXTURES_CHURN=1: streaming churn on top of the stress test,
 /// as in a busy region where objects come and go. The cubes of
 /// `stress_churned` are removed at frame 300 (their textures are evicted a
@@ -10561,7 +10516,7 @@ pub fn sun_override() -> Option<Vec3> {
     static SUN: std::sync::OnceLock<Option<Vec3>> = std::sync::OnceLock::new();
     *SUN.get_or_init(|| match std::env::var("AURORA_DEMO_SUN").ok() {
         Some(v) => parse_sun(&v),
-        None => fog::sun().or_else(soft_shadows::sun),
+        None => soft_shadows::sun(),
     })
 }
 
@@ -10782,10 +10737,6 @@ pub fn projector_bench_done() -> bool {
 
 /// Fixed framing of the #1494 offline fixture, or a repeatable camera sweep.
 pub fn projector_camera(frame: u64) -> Option<(Vec3, Vec3)> {
-    // (AURORA_DEMO_FOG's camera, placed the same way)
-    if let Some(view) = fog::camera_at(frame) {
-        return Some(view);
-    }
     let mode = std::env::var("AURORA_DEMO_PROJECTOR").ok()?;
     if !mode.starts_with("cluster") {
         return None;

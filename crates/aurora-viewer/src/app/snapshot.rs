@@ -82,12 +82,6 @@ pub(super) enum Purpose {
     Postcard,
     /// An outfit's picture, for the image request (#2716).
     Outfit(Uuid),
-    /// The outfit's auto portrait or its square photo mode
-    /// (`app::outfit_portrait`): the window's small preview, or the photo
-    /// shown for confirmation.
-    Portrait {
-        preview: bool,
-    },
 }
 
 impl Purpose {
@@ -102,27 +96,23 @@ impl Purpose {
             Purpose::Profile => Kind::Profile,
             Purpose::Postcard => Kind::Postcard,
             Purpose::Outfit(_) => Kind::Outfit,
-            Purpose::Portrait { preview: false } => Kind::Portrait,
-            Purpose::Portrait { preview: true } => Kind::PortraitPreview,
         }
     }
 
     /// A preview, drawn again and again: not logged, not "busy".
     fn quiet(&self) -> bool {
-        matches!(self, Purpose::Preview | Purpose::Portrait { preview: true })
+        matches!(self, Purpose::Preview)
     }
 
     /// An outfit's picture: square, never the interface, the HUDs or the
     /// photo quality.
     fn outfit(&self) -> bool {
-        matches!(self, Purpose::Outfit(_) | Purpose::Portrait { .. })
+        matches!(self, Purpose::Outfit(_))
     }
 }
 
 /// The side of an outfit's picture as it is drawn, reduced to 256 afterwards.
 pub(super) const OUTFIT_PHOTO_SIDE: u32 = 512;
-/// The side of the auto portrait's live preview.
-const PORTRAIT_PREVIEW_SIDE: u32 = 256;
 
 /// A photo on its way to the inventory or the profile feed.
 enum Upload {
@@ -336,21 +326,14 @@ impl DrawFailure {
     }
 }
 
-/// The outfit's portrait shown for confirmation, the one portrait whose
-/// failure is told.
-const PORTRAIT: Purpose = Purpose::Portrait { preview: false };
-
 /// Why photos were given up, each kept for what it was asked for: a
-/// portrait's shutter, or a photo started meanwhile, does not clear the
-/// reason of an outfit's picture that failed before it was read. Previews
+/// photo started meanwhile does not clear the reason of an outfit's picture that failed before it was read. Previews
 /// keep none (drawn again and again, never told).
 #[derive(Default)]
 struct Failures(Vec<(Purpose, DrawFailure)>);
 
 impl Failures {
-    /// The last few: a reason is read within frames of its failure. The
-    /// portrait's is kept beyond them: an outfit batch reads it only once
-    /// its wait for the shot runs out (`outfit_batch::SHOT_LIMIT`).
+    /// The last few: a reason is read within frames of its failure.
     const KEPT: usize = 4;
 
     fn set(&mut self, purpose: Purpose, why: DrawFailure) {
@@ -359,11 +342,7 @@ impl Failures {
         }
         self.forget(&purpose);
         self.0.insert(0, (purpose, why));
-        if self.0.len() > Self::KEPT
-            && let Some(oldest) = self.0.iter().rposition(|(p, _)| *p != PORTRAIT)
-        {
-            self.0.remove(oldest);
-        }
+        self.0.truncate(Self::KEPT);
     }
 
     fn forget(&mut self, purpose: &Purpose) {
@@ -380,8 +359,6 @@ impl Failures {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Asker {
     Photo,
-    /// The Director's Filters tab.
-    Director,
     /// The World filters window.
     World,
 }
@@ -612,12 +589,6 @@ impl Snapshots {
         }
     }
 
-    /// A new portrait shot is asked for: the reason of the one before is
-    /// not its own.
-    pub(super) fn forget_portrait_failure(&mut self) {
-        self.draw_failures.forget(&PORTRAIT);
-    }
-
     /// The photo under way is given up, and why is said.
     fn give_up(&mut self, why: DrawFailure) {
         if let Some(job) = self.job.take() {
@@ -631,12 +602,6 @@ impl Snapshots {
     /// pixels.
     pub(super) fn failure_message(&self, purpose: &Purpose) -> String {
         self.draw_failures.of(purpose).unwrap_or(DrawFailure::NoPicture).message()
-    }
-
-    /// What to say of a batch's portrait that never came back: why it was
-    /// given up, or that it is late.
-    pub(super) fn late_shot_message(&self) -> String {
-        self.draw_failures.of(&PORTRAIT).unwrap_or(DrawFailure::Late).message()
     }
 }
 
@@ -828,8 +793,6 @@ struct DemoViewfinder {
     /// `tilt`, a quarter turn with `tilt90` (the level turns the other
     /// way, the AF frame keeps the head's size).
     tilt: f32,
-    /// The poser opened over the viewfinder (the dock's Poser, #1389).
-    poser: bool,
     /// The warning of a first "Photo quality" shown (`qualitywarn`).
     quality_warning: bool,
 }
@@ -1027,10 +990,6 @@ impl App {
     /// The world frozen by the photo mode shows its instant throughout,
     /// the photo's parts included.
     pub(super) fn photo_hold(&mut self, now: Instant) -> Option<snapshot::Hold> {
-        // (the Director's offline render keeps a clock of its own)
-        if let Some(hold) = self.director_render_hold(now) {
-            return Some(hold);
-        }
         let clock = self.start.elapsed().as_secs_f32();
         let frozen = self.photo_freeze_world(now, clock);
         let Some(job) = self.snapshots.job.as_mut() else {
@@ -1055,8 +1014,7 @@ impl App {
     fn photo_freeze_world(&mut self, now: Instant, clock: f32) -> Option<snapshot::Hold> {
         // (a start and its arrival handled in one frame still count)
         let teleport = self.world.take_teleport_began() || self.world.teleporting;
-        // (the Director's window has the switch too)
-        if !freeze_world_kept(self.panels.snapshot || self.panels.director, self.in_world(), teleport) {
+        if !freeze_world_kept(self.panels.snapshot, self.in_world(), teleport) {
             if self.snapshots.ui.freeze_world && teleport {
                 log::info!("world freeze ended by a teleport");
             }
@@ -1097,9 +1055,6 @@ impl App {
 
     /// Before a frame is laid out: the photo frame it carries, if any.
     pub(super) fn photo_frame(&mut self, renderer: &mut Renderer) -> Option<PhotoFrame> {
-        if let Some(frame) = self.director_render_photo_frame(renderer) {
-            return Some(frame);
-        }
         let textures = &self.scene.textures;
         // (the textures all at their last level wait as the pause does:
         // gaming mode ends for a photo, its textures load again, #4155)
@@ -1416,17 +1371,12 @@ impl App {
                 self.inventory_images.photo = None;
                 self.prepare_inventory_photo(request, job.size.0, job.size.1, job.pixels);
             }
-            Purpose::Portrait { preview } => self.outfit_portrait_drawn(preview, job.size, job.pixels, job.cutout),
         }
     }
 
     /// The size of the photo for the chosen destination: the disk's
     /// settings, or the inventory's size before it becomes a texture.
     pub(super) fn photo_size(&self, window: (u32, u32)) -> (u32, u32) {
-        // the outfit's photo mode: its square
-        if self.outfit_photo_mode() {
-            return (OUTFIT_PHOTO_SIDE, OUTFIT_PHOTO_SIDE);
-        }
         self.photo_size_for(self.snapshots.ui.destination, window)
     }
 
@@ -1730,10 +1680,7 @@ impl App {
         }
         let window = renderer.size();
         let outfit = purpose.outfit();
-        let full = if purpose == (Purpose::Portrait { preview: false }) {
-            // (the HD picture is chosen once the photo is shown)
-            (snapshot::portrait::SHOT_SIDE, snapshot::portrait::SHOT_SIDE)
-        } else if outfit {
+        let full = if outfit {
             (OUTFIT_PHOTO_SIDE, OUTFIT_PHOTO_SIDE)
         } else {
             self.photo_size(window)
@@ -1741,12 +1688,7 @@ impl App {
         let s = &self.settings.snapshot;
         let size = if purpose.quiet() {
             let (w, h) = full;
-            let side = if purpose == Purpose::Preview {
-                PREVIEW_SIDE
-            } else {
-                PORTRAIT_PREVIEW_SIDE
-            };
-            let scale = (side as f32 / w.max(h) as f32).min(1.0);
+            let scale = (PREVIEW_SIDE as f32 / w.max(h) as f32).min(1.0);
             (
                 ((w as f32 * scale).round() as u32).max(16),
                 ((h as f32 * scale).round() as u32).max(16),
@@ -1789,9 +1731,7 @@ impl App {
         let interface = !outfit && s.interface && snapshot::same_proportions(full, window);
         // (with the ambient occlusion on: GTAO may be forced over its method)
         let context = ContextPass::plan(size, tiles.len(), self.photo_ambient_occlusion() > 0);
-        // (the outfit's photo mode keeps the viewfinder's looks: the
-        // square shows them)
-        let looks = !outfit || (matches!(purpose, Purpose::Portrait { .. }) && self.outfit_photo_mode());
+        let looks = !outfit;
         let noted = crash_photo::Photo {
             size: (size.0 / supersample, size.1 / supersample),
             supersample,
@@ -1846,7 +1786,7 @@ impl App {
         let upscaler = photo_upscaler(renderer.dlss_drawing(), rr_refused);
         // (as many samples as the card has, at most those asked)
         let msaa = format!("aa-msaa{}", self.msaa_samples(renderer));
-        super::crash_state::effects_drawn(&self.settings, drawn, false, upscaler)
+        super::crash_state::effects_drawn(&self.settings, drawn, upscaler)
             .split(',')
             .map(|word| if word.starts_with("aa-msaa") { msaa.as_str() } else { word })
             .filter(|word| {
@@ -1902,11 +1842,7 @@ impl App {
     /// with the viewfinder's before / after line.
     pub(super) fn live_look(&mut self, window: (u32, u32), focus: Option<f32>) -> Option<aurora_render::looks::PhotoLook> {
         let (photo, frame) = self.look_frame(window)?;
-        // the look pointed in the photo window's editor, or in the Director's
-        let ui = match &self.snapshots.ui.looks.hover {
-            None if self.panels.director && self.director.looks.hover.is_some() => &self.director.looks,
-            _ => &self.snapshots.ui.looks,
-        };
+        let ui = &self.snapshots.ui.looks;
         let stack = looks::tried(
             &self.settings.snapshot.looks,
             ui.hover.as_ref().map(|h| h.as_deref()),
@@ -1924,39 +1860,16 @@ impl App {
     }
 
     /// The picture the looks are drawn on in the live view, in a `window`
-    /// of pixels: the photo's size and its frame on screen, or the
-    /// Director's while only its window is open (None: neither).
+    /// of pixels: the photo's size and its frame on screen (None:
+    /// the photo window is closed).
     fn look_frame(&self, window: (u32, u32)) -> Option<((u32, u32), egui::Rect)> {
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(window.0 as f32, window.1 as f32));
         if self.panels.snapshot {
             let photo = self.photo_size(window);
             Some((photo, crate::ui::snapshot::fit(screen, photo.0 as f32 / photo.1.max(1) as f32)))
-        } else if self.panels.director {
-            // the Director's Filters tab: the picture it films, between the
-            // bars of its format
-            let aspect = self.director.d.picture_aspect(window.0 as f32 / window.1.max(1) as f32);
-            let frame = crate::ui::snapshot::fit(screen, aspect);
-            Some((
-                (frame.width().round().max(1.0) as u32, frame.height().round().max(1.0) as u32),
-                frame,
-            ))
         } else {
             None
         }
-    }
-
-    /// The photo's looks on a frame of the Director's offline render, the
-    /// whole frame `size` (pixels) its picture.
-    pub(super) fn director_render_look(&mut self, size: (u32, u32)) -> Option<aurora_render::looks::PhotoLook> {
-        let stack = self.settings.snapshot.looks.clone();
-        let settings = self.settings.snapshot.look_settings.clone();
-        let layers = looks::resolve_stack(&stack, &settings, self.photo_luts());
-        let place = Placement {
-            origin: [0.0, 0.0],
-            photo: size,
-            scale: 1.0,
-        };
-        looks::frame_look(&layers, place, None, false, self.snapshots.look_focus)
     }
 
     /// The filters catalogue's pictures (`snapshot::look_thumbs`): while its
@@ -1969,14 +1882,10 @@ impl App {
         focus: Option<f32>,
     ) -> Option<aurora_render::look_thumbs::ThumbRequest> {
         use aurora_render::look_thumbs::{MAX_THUMBS, THUMB_SIZE, still_rect};
-        // the tiles the catalogues drew last frame, the photo window's, the
-        // Director's and the World filters window's (none: none is shown)
+        // the tiles the catalogues drew last frame, the photo window's and
+        // the World filters window's (none: none is shown)
         let mut shown = std::mem::take(&mut self.snapshots.ui.looks.shown);
-        let others = [
-            std::mem::take(&mut self.director.looks.shown),
-            std::mem::take(&mut self.snapshots.world_ui.looks.shown),
-        ];
-        for id in others.into_iter().flatten() {
+        for id in std::mem::take(&mut self.snapshots.world_ui.looks.shown) {
             if !shown.contains(&id) {
                 shown.push(id);
             }
@@ -2177,7 +2086,6 @@ impl App {
                 self.snapshots.vf.say_refusal(&text, now);
             }
             Asker::Photo => self.snapshots.say_refusal(text),
-            Asker::Director => self.director.looks.say_refusal(text),
             Asker::World => self.snapshots.world_ui.looks.say_refusal(text),
         }
     }
@@ -2214,7 +2122,6 @@ impl App {
                     self.snapshots.vf.unsay(&text, next, now);
                     self.snapshots.unrefuse(&text, next);
                 }
-                Asker::Director => self.director.looks.unrefuse(&text, next),
                 Asker::World => self.snapshots.world_ui.looks.unrefuse(&text, next),
             }
         }
@@ -2238,7 +2145,7 @@ impl App {
 
     /// `text` in the window `asker`: the Photo window's message line (the
     /// viewfinder's while it shows: its Filters panel draws no message), or
-    /// the note of the Director's or the World filters' looks editor.
+    /// the note of the World filters' looks editor.
     fn photo_say_to(&mut self, asker: Asker, text: String, error: bool) {
         match asker {
             Asker::Photo if self.viewfinder_on() => {
@@ -2246,7 +2153,6 @@ impl App {
                 self.snapshots.vf.say_outcome(&text, error, now);
             }
             Asker::Photo => self.snapshots.say_outcome(text, error),
-            Asker::Director => self.director.looks.say(text, error),
             Asker::World => self.snapshots.world_ui.looks.say(text, error),
         }
     }
@@ -2771,8 +2677,6 @@ impl App {
     pub(super) fn photo_action(&mut self, action: Action, renderer: &Renderer) {
         match action {
             Action::Refresh => self.snapshots.preview_wanted = true,
-            // the outfit's photo mode: its own photo, shown for confirmation
-            Action::Take if self.outfit_photo_mode() => self.outfit_portrait_shoot(),
             Action::Take => {
                 self.snapshots.quiet = false;
                 // the photo quality waits for the textures in view to load
@@ -2920,8 +2824,7 @@ impl App {
     }
 
     /// The LUTs' actions of the looks editor: import, remove, open their
-    /// folder (the Photo window's, the Director's Filters tab or the World
-    /// filters window: `asker`).
+    /// folder (the Photo window's or the World filters window's: `asker`).
     pub(super) fn photo_lut_action(&mut self, action: Action, asker: Asker) {
         match action {
             Action::ImportLut => {
@@ -2977,7 +2880,7 @@ impl App {
     /// the table chosen and said.
     fn photo_luts_update(&mut self) {
         // (the world's filters read a table of the library too)
-        let shown = self.panels.snapshot || self.panels.director || self.panels.world_look || self.settings.world_look.on;
+        let shown = self.panels.snapshot || self.panels.world_look || self.settings.world_look.on;
         if !self.snapshots.luts_followed(shown) {
             return;
         }
@@ -3049,11 +2952,10 @@ impl App {
                 );
                 world.on = true;
             } else {
-                let editor = match self.snapshots.lut_import_for {
-                    Asker::Director => &mut self.director.looks,
-                    _ => &mut self.snapshots.ui.looks,
-                };
-                editor.pick(&mut crate::ui::looks_editor::Stack::photo(&mut self.settings.snapshot), &id);
+                self.snapshots
+                    .ui
+                    .looks
+                    .pick(&mut crate::ui::looks_editor::Stack::photo(&mut self.settings.snapshot), &id);
             }
             self.settings.save();
             // the outcome is said in the window that asked, like a refusal
@@ -3254,11 +3156,6 @@ LUT_3D_SIZE {n}
     /// (AURORA_DEMO_SNAPSHOT=classic the Legacy floater, viewfinder… the
     /// viewfinder, any other scenario the panel).
     pub(super) fn photo_style(&self) -> crate::settings::PhotoWindowStyle {
-        // the outfit's photo mode is the viewfinder's square, whatever the
-        // window chosen
-        if self.outfit_photo_mode() {
-            return crate::settings::PhotoWindowStyle::Aurora;
-        }
         self.snapshots
             .demo
             .as_ref()
@@ -3408,7 +3305,6 @@ LUT_3D_SIZE {n}
             if !self.snapshots.reel.quick.is_open() {
                 self.viewfinder_ui(ctx, p, projector, renderer, &view);
             }
-            self.outfit_photo_mode_ui(ctx, p);
             drop(view);
             self.snapshots.folder_text = folder_text;
             self.env_ui = env_ui;
@@ -3648,7 +3544,7 @@ LUT_3D_SIZE {n}
             return true;
         }
         if self.camera.free().is_some() {
-            if crate::snapshot::viewfinder::escape_resets_camera(self.panels.snapshot, self.director.free) {
+            if crate::snapshot::viewfinder::escape_resets_camera(self.panels.snapshot) {
                 return false;
             }
             self.snapshots.ui.free.on = false;
@@ -3678,10 +3574,8 @@ LUT_3D_SIZE {n}
         // (`Rlva::camera_view_held`)
         if self.world.rlva.camera_view_held() {
             self.snapshots.ui.free.on = false;
-            self.director.free = false;
         }
-        // (the Director's window has the same switch, `director.free`)
-        let want = ((self.panels.snapshot && self.snapshots.ui.free.on) || self.director.free) && self.in_world();
+        let want = self.panels.snapshot && self.snapshots.ui.free.on && self.in_world();
         if want && !flying {
             let mouselook = self.camera.mouselook();
             self.camera.start_free(&mut self.world.agent, &self.settings.camera);
@@ -3706,7 +3600,6 @@ LUT_3D_SIZE {n}
     fn photo_free_finish(&mut self) {
         self.snapshots.free_flying = false;
         self.snapshots.ui.free.on = false;
-        self.director.free = false;
         if std::mem::take(&mut self.snapshots.free_opened_controls) {
             self.panels.camera_controls = false;
             self.panels.movement_controls = false;
@@ -3784,27 +3677,8 @@ LUT_3D_SIZE {n}
     /// The photo's quick light (`snapshot::light`) while the window is open;
     /// the user's own as soon as it closes.
     fn photo_light(&mut self) {
-        // the Director's keyframes give the sun while its track plays: over
-        // the photo's own light, on the local environment alone
-        if let Some(sun) = self.director_sun() {
-            let under = if self.panels.snapshot {
-                self.snapshots.ui.light.env
-            } else {
-                crate::world::eep_photo::PhotoChoice::default()
-            };
-            self.world
-                .eep
-                .set_photo(crate::world::eep_photo::PhotoChoice { sun: Some(sun), ..under });
-            return;
-        }
         if !self.panels.snapshot {
             self.snapshots.ui.light = self.snapshots.ui.light.closed();
-            // the outfit's auto portrait in its studio light
-            if let Some(studio) = self.outfit_portrait_light() {
-                self.world.eep.set_photo(studio);
-                self.scene.attached_lights = self.snapshots.ui.light.attached_lights;
-                return;
-            }
             // (the user's own fades back in)
             self.world.eep.close_photo();
         }
@@ -4261,7 +4135,6 @@ LUT_3D_SIZE {n}
                     } else {
                         0.0
                     },
-                    poser: has("poser"),
                     quality_warning: has("qualitywarn"),
                 }
             });
@@ -4392,11 +4265,6 @@ LUT_3D_SIZE {n}
                 vf.drawer = v.drawer;
                 vf.light = v.light;
                 vf.hinted = v.menu || v.help || v.drawer || vf.looks || v.light;
-                if v.poser && self.ik_editor.toggle_poser(&self.egui_ctx) {
-                    // the window in its mode (the compact one by default)
-                    let window = self.ik_editor.poser_window(&self.settings.poser);
-                    crate::ui::widgets::open_floater(&self.egui_ctx, window, &mut self.ik_editor.open);
-                }
                 self.snapshots.quality_ask = v.quality_warning;
             }
         }
@@ -4518,8 +4386,8 @@ fn photo_shortcut(open: bool, style: crate::settings::PhotoWindowStyle) -> Photo
     }
 }
 
-/// Whether "Freeze the world" stays on this frame: only while the Photo or
-/// Director window is open in-world, and never through a teleport.
+/// Whether "Freeze the world" stays on this frame: only while the Photo
+/// window is open in-world, and never through a teleport.
 /// LLAgent::setTeleportState (indra/newview/llagent.cpp, originally LGPL
 /// 2.1) hides the snapshot floater when a teleport starts or moves on while
 /// FreezeTime is on, and hiding it sets FreezeTime off
@@ -4676,17 +4544,9 @@ mod tests {
     #[test]
     fn failure_reasons_stay_with_their_request() {
         let outfit = Purpose::Outfit(Uuid::from_u128(1));
-        let portrait = Purpose::Portrait { preview: false };
         let mut s = Snapshots::default();
         s.draw_failures.set(outfit.clone(), DrawFailure::Memory);
-        s.forget_portrait_failure();
-        assert_eq!(s.draw_failures.of(&outfit), Some(DrawFailure::Memory));
-        s.draw_failures.set(portrait.clone(), DrawFailure::Lost);
-        assert_eq!(s.draw_failures.of(&outfit), Some(DrawFailure::Memory));
         assert_eq!(s.failure_message(&outfit), DrawFailure::Memory.message());
-        assert_eq!(s.late_shot_message(), DrawFailure::Lost.message());
-        s.forget_portrait_failure();
-        assert_eq!(s.late_shot_message(), DrawFailure::Late.message());
         assert_eq!(
             s.failure_message(&Purpose::Outfit(Uuid::from_u128(2))),
             DrawFailure::NoPicture.message()
@@ -4697,15 +4557,9 @@ mod tests {
             s.draw_failures.set(Purpose::Outfit(Uuid::from_u128(10 + i)), DrawFailure::Late);
         }
         assert_eq!(s.draw_failures.of(&outfit), None, "only the last few are kept");
-        s.draw_failures.set(portrait.clone(), DrawFailure::Memory);
         for i in 0..=Failures::KEPT as u128 {
             s.draw_failures.set(Purpose::Outfit(Uuid::from_u128(20 + i)), DrawFailure::Late);
         }
-        assert_eq!(
-            s.late_shot_message(),
-            DrawFailure::Memory.message(),
-            "the portrait's waits for its batch"
-        );
         assert_eq!(s.draw_failures.of(&Purpose::Outfit(Uuid::from_u128(20))), None);
         assert_eq!(
             s.draw_failures.of(&Purpose::Outfit(Uuid::from_u128(20 + Failures::KEPT as u128))),
@@ -4798,7 +4652,7 @@ mod tests {
     /// being read" waits for the reading.
     #[test]
     fn a_dialog_refusal_ends_with_the_dialog_and_a_reading_one_with_the_reading() {
-        let dialog = (Asker::Director, "Import LUTs is open".to_owned(), Until::Closed("Import LUTs"));
+        let dialog = (Asker::Photo, "Import LUTs is open".to_owned(), Until::Closed("Import LUTs"));
         let reading = (Asker::World, "Still reading".to_owned(), Until::Read);
         let both = || vec![dialog.clone(), reading.clone()];
         for open in [None, Some("Save as")] {
@@ -4814,11 +4668,11 @@ mod tests {
     /// both hears of the reading again, another window's refusal is not its.
     #[test]
     fn a_refusal_that_still_holds_follows_the_one_that_ended() {
-        let dialog = (Asker::Director, "Import LUTs is open".to_owned(), Until::Closed("Import LUTs"));
-        let reading = (Asker::Director, "Still reading".to_owned(), Until::Read);
+        let dialog = (Asker::World, "Import LUTs is open".to_owned(), Until::Closed("Import LUTs"));
+        let reading = (Asker::World, "Still reading".to_owned(), Until::Read);
         let (ended, kept) = refusals_ending(vec![reading, dialog.clone()], None, false);
         assert_eq!(ended, vec![dialog]);
-        assert_eq!(refusal_left(&kept, Asker::Director), Some("Still reading"));
+        assert_eq!(refusal_left(&kept, Asker::World), Some("Still reading"));
         assert_eq!(refusal_left(&kept, Asker::Photo), None);
     }
 
@@ -4827,7 +4681,7 @@ mod tests {
     #[test]
     fn a_reading_refusal_ends_with_the_reading_while_another_dialog_is_open() {
         let save_as = (Asker::Photo, "Save as is open".to_owned(), Until::Closed("Save as"));
-        let reading = (Asker::Director, "Still reading".to_owned(), Until::Read);
+        let reading = (Asker::World, "Still reading".to_owned(), Until::Read);
         let (ended, kept) = refusals_ending(vec![save_as.clone(), reading.clone()], Some("Save as"), true);
         assert_eq!(ended, vec![reading]);
         assert_eq!(kept, vec![save_as]);
@@ -4857,16 +4711,15 @@ mod tests {
         assert_eq!(s.lut_import_ask(Asker::Photo, None), Ok(()));
         assert_eq!(s.lut_import_for, Asker::Photo);
 
-        // the Director's import is open: the World filters' is refused
-        assert_eq!(s.lut_import_ask(Asker::Director, None), Ok(()));
+        // the photo window's import is open: the World filters' is refused
         assert_eq!(s.lut_import_ask(Asker::World, Some("Import LUTs")), Err(Some("Import LUTs")));
-        assert_eq!(s.lut_import_for, Asker::Director);
+        assert_eq!(s.lut_import_for, Asker::Photo);
         // its picker closed, its tables still being read: refused too, and
-        // the Director's tables still go to the Director
+        // the photo window's tables still go to the photos' stack
         let (_tx, rx) = crossbeam_channel::bounded(1);
         s.lut_import = Some(rx);
         assert_eq!(s.lut_import_ask(Asker::World, None), Err(None));
-        assert_eq!(s.lut_import_for, Asker::Director);
+        assert_eq!(s.lut_import_for, Asker::Photo);
         // (and are read to the end with every window that shows them closed)
         assert!(s.luts_followed(false));
         s.lut_import = None;
@@ -4888,8 +4741,8 @@ mod tests {
         assert_eq!(photo_shortcut(true, PhotoWindowStyle::Aurora), PhotoShortcut::Leave);
     }
 
-    /// "Freeze the world" holds only while the Photo or Director window is
-    /// open in-world, and a teleport switches it off (LLAgent::
+    /// "Freeze the world" holds only while the Photo window is open
+    /// in-world, and a teleport switches it off (LLAgent::
     /// setTeleportState hides the snapshot floater while FreezeTime is on).
     #[test]
     fn a_teleport_switches_the_frozen_world_off() {

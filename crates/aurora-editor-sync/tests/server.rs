@@ -18,7 +18,7 @@ const METHODS: &[&str] = &["script.list", "script.subscribe"];
 
 fn hello() -> Hello {
     Hello {
-        viewer_name: "Aurora Viewer".into(),
+        viewer_name: "Heartcore Viewer".into(),
         viewer_version: "0.0.0".into(),
         agent_id: Uuid::from_u128(42),
         agent_name: "tester".into(),
@@ -168,7 +168,7 @@ async fn an_editor_proves_itself_then_its_requests_reach_the_viewer() {
     send(&mut ws, json!({"jsonrpc": "2.0", "id": 1, "method": "system.getVersion"})).await;
     assert_eq!(
         next_json(&mut ws).await.expect("version")["result"],
-        json!({"client_name": "Aurora Viewer", "client_version": "0.0.0"})
+        json!({"client_name": "Heartcore Viewer", "client_version": "0.0.0"})
     );
     // unknown methods, viewer methods as notifications, bad JSON
     send(&mut ws, json!({"jsonrpc": "2.0", "id": 2, "method": "object.content.get"})).await;

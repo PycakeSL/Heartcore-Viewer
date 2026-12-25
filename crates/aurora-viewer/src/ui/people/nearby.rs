@@ -1082,7 +1082,7 @@ fn paint_seen(ui: &egui::Ui, p: &Palette, cell: Rect, seconds: f64, size: f32) {
     crate::ui::widgets::paint_row_text(ui.painter(), galley, left, cell.center().y, p.muted_dim);
 }
 
-/// Points a member of the Aurora team's tag takes after a name `font`
+/// Points a Linden Lab employee's tag takes after a name `font`
 /// points high in `width` (the gap included), or 0: the name is cut before
 /// the tag is, as in the other lists (`rows::person_names`).
 fn staff_room(ui: &egui::Ui, p: &Palette, mark: Option<crate::world::staff::Mark>, font: f32, width: f32) -> f32 {

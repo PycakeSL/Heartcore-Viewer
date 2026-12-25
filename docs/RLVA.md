@@ -1,9 +1,13 @@
 # RLVa implementation status
 
-The `rlva` task implements the Legacy Viewer's RLVa 2.4.2 command families,
-targeting RLV protocol 3.4.3, referenced by issue #687. Human grid validation
-is pending. Preferences > RLVa > Enable RLVa is
-off by default, including settings written before the option existed.
+RLVa is Heartcore's reason to exist. The code is Aurora Viewer's port of the
+Legacy Viewer's RLVa 2.4.2 command families, targeting RLV protocol 3.4.3 (the
+issue numbers below are Aurora's). Human grid validation in Heartcore is
+pending. Preferences > RLVa > Enable RLVa is **on by default**, where
+Firestorm has it off: a settings file written before the option existed has it on too.
+The restrictions, exceptions, modifiers, inventory locks and console are one
+click away: the RLVa button of the top bar (left click: the restrictions,
+right click: every window), and the RLVa entry of the main menu.
 RLVa starts when a login starts with it on, and once it runs it never stops
 before the viewer quits, as in the Legacy Viewer (RlvHandler::setEnabled at
 STATE_LOGIN_CLEANUP, RlvSettings::onChangedSettingMain;

@@ -599,11 +599,7 @@ impl Scene {
             let Some((idx, face)) = object else {
                 continue;
             };
-            if world
-                .objects
-                .get(idx)
-                .is_some_and(|o| o.is_client_preview() && !o.is_editable_preview())
-            {
+            if world.objects.get(idx).is_some_and(|o| o.is_client_preview()) {
                 continue;
             }
             if along(hit.point) <= limit && self.takes(world, gesture, idx, build_open) {

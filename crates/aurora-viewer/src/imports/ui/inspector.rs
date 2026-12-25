@@ -14,7 +14,6 @@ pub(super) fn details(
     actions: &mut Vec<Action>,
     busy: bool,
 ) {
-    let live = imports.active.and_then(|id| imports.live_status(id));
     let column = prefs.preview_column(imports.demo_started);
     let (play_request, possible) = (imports.play_request, imports.own_stage_possible);
     // the row whose bind is still running holds no request yet: Stop
@@ -74,12 +73,6 @@ pub(super) fn details(
             } else if matches!(entry.source, Some(Source::Material { .. })) {
                 material_panel::cards(ui, p, entry, prefs, actions);
             } else if matches!(entry.source, Some(Source::Mesh(_))) {
-                if let Some(status) = &live {
-                    live_card::show(ui, p, entry, status, actions);
-                } else if entry.from_live {
-                    ui.add(egui::Label::new(egui::RichText::new(aurora_i18n::tr!("blender-live-upload-materials")).small()).wrap());
-                    ui.add_space(6.0);
-                }
                 let preparing = entry.preview_pending || entry.preview_not_before.is_some();
                 // Reset settings replaces the draft: an edit or a file
                 // chosen meanwhile would go with it

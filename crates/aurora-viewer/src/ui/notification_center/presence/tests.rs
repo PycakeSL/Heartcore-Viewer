@@ -153,7 +153,7 @@ fn the_place_is_saved_and_defaults_to_the_top_right() {
 fn status(classic: bool) -> StatusInfo<'static> {
     StatusInfo {
         location_hidden: false,
-        show_bug_report: true,
+        show_rlva_button: true,
         show_huds: true,
         hud_keys: String::new(),
         hud_zoom: 1.0,
@@ -180,7 +180,6 @@ fn status(classic: bool) -> StatusInfo<'static> {
         slurl: String::new(),
         status: Default::default(),
         ban_lines: 0,
-        vehicle_hud: Default::default(),
         parcel_icons: Vec::new(),
         local_env: false,
         env_keys: Default::default(),
@@ -229,7 +228,6 @@ fn status(classic: bool) -> StatusInfo<'static> {
         camera_preset: Default::default(),
         interface_hidden: false,
         interface_keys: String::new(),
-        ik_keys: String::new(),
         edit_particles: false,
         save_to_contents: false,
         build_options: Default::default(),
@@ -407,7 +405,7 @@ fn frames_with(size: Vec2, classic: bool, at: PresencePosition, center: Center) 
         .filter_map(|id| egui::containers::panel::PanelState::load(&ctx, root.with(id)))
         .map(|s| s.outer_rect)
         .collect();
-    for name in ["menu", "bug", "place", "account", "system", "bell", "chat", "dock"] {
+    for name in ["menu", "rlva", "place", "account", "system", "bell", "chat", "dock"] {
         bars.extend(visible(LayerId::new(egui::Order::Middle, Id::unique(("bars_island", name)))));
     }
     Frame {

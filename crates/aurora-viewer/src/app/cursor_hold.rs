@@ -259,15 +259,7 @@ impl AltCursor {
 
 impl App {
     pub(super) fn mouselook_capture_enabled(&self) -> bool {
-        if self.vr_camera.is_some() {
-            self.settings.camera.vr.mouse_look
-                && matches!(
-                    self.vr_mode,
-                    Some(crate::camera::VrView::FirstPerson | crate::camera::VrView::Avatar)
-                )
-        } else {
-            self.camera.mouselook()
-        }
+        self.camera.mouselook()
     }
 
     /// Once a frame, before mouselook takes a cursor it does not hold: Alt

@@ -177,38 +177,16 @@ fn request_focus_ctx(ctx: &egui::Context, st: &mut InventoryUi) {
     st.list_focus_frame = Some(ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT));
     ctx.memory_mut(|m| {
         m.request_focus(focus_id(st));
-        m.set_focus_lock_filter(focus_id(st), list_filter(st));
+        m.set_focus_lock_filter(focus_id(st), list_filter());
     });
 }
 
-/// The keys the focused list keeps from egui's focus moves: the arrows, and
-/// Tab in the split view (`split_tab`).
-fn list_filter(st: &InventoryUi) -> egui::EventFilter {
+/// The keys the focused list keeps from egui's focus moves: the arrows.
+fn list_filter() -> egui::EventFilter {
     egui::EventFilter {
         vertical_arrows: true,
         horizontal_arrows: true,
-        tab: st.other_pane.is_some(),
         ..Default::default()
-    }
-}
-
-/// The split view: Tab (or Shift+Tab) in one pane's list gives the keyboard
-/// to the other's, as in Dolphin's split view and the two-panel file
-/// managers, rather than to the next widget.
-pub(super) fn split_tab(ctx: &egui::Context, a: &mut InventoryUi, b: &mut InventoryUi) {
-    let (fa, fb) = (focus_id(a), focus_id(b));
-    ctx.memory_mut(|m| {
-        m.set_focus_lock_filter(fa, list_filter(a));
-        m.set_focus_lock_filter(fb, list_filter(b));
-    });
-    let (in_a, in_b) = ctx.memory(|m| (m.has_focus(fa), m.has_focus(fb)));
-    if !(in_a || in_b) || a.rename.is_some() || b.rename.is_some() {
-        return;
-    }
-    let pressed =
-        ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Tab) | i.consume_key(egui::Modifiers::SHIFT, egui::Key::Tab));
-    if pressed {
-        request_focus_ctx(ctx, if in_a { b } else { a });
     }
 }
 
@@ -356,7 +334,7 @@ pub(super) fn list_focus(ui: &mut egui::Ui, st: &mut InventoryUi, height: f32) {
     let focused = response.has_focus();
     if focused {
         st.list_focus_frame = Some(now);
-        ui.memory_mut(|m| m.set_focus_lock_filter(focus_id(st), list_filter(st)));
+        ui.memory_mut(|m| m.set_focus_lock_filter(focus_id(st), list_filter()));
     }
     if (response.clicked() && !focused) || restore {
         request_focus(ui, st);
@@ -1261,7 +1239,6 @@ mod tests {
         ctx: egui::Context,
         world: World,
         st: InventoryUi,
-        dual: InventoryUi,
         prefs: InventoryPreferences,
         output: egui::FullOutput,
         time: f64,
@@ -1309,7 +1286,6 @@ mod tests {
                     expand_all: Some(true),
                     ..Default::default()
                 },
-                dual: InventoryUi::dual_pane(),
                 prefs: InventoryPreferences::default(),
                 output: Default::default(),
                 time: 0.0,
@@ -1354,7 +1330,6 @@ mod tests {
                     &Icons::default(),
                     &mut self.world,
                     &mut self.st,
-                    self.prefs.dual_panel.then_some(&mut self.dual),
                     &mut self.prefs,
                     &mut true,
                     false,
@@ -1752,8 +1727,7 @@ mod tests {
     /// Keys pressed in one frame act as when pressed one per frame, each
     /// after the one before it, as Firestorm handles each key in turn
     /// (`key_order`): what follows Enter acts in the folder Enter went
-    /// into, Enter after Delete answers its confirmation, and Tab after
-    /// Enter gives the other pane the keyboard once Enter has acted.
+    /// into, and Enter after Delete answers its confirmation.
     #[test]
     fn keys_in_one_frame_act_in_turn() {
         fn explorer(h: &mut Harness) {
@@ -1767,24 +1741,6 @@ mod tests {
                 h.frame(Vec::new());
             }
         }
-        // both panes of the split view in the right-click tests folder, its
-        // subfolder selected in each, the left one with the keyboard
-        fn split(h: &mut Harness) {
-            h.classic = false;
-            h.prefs.dual_panel = true;
-            super::super::super::widgets::place_floater(&h.ctx, "inventory", egui::pos2(10.0, 40.0), egui::vec2(1400.0, 900.0));
-            h.st.show_original(&h.world.inventory, id(8100));
-            h.dual.show_original(&h.world.inventory, id(8100));
-            for _ in 0..4 {
-                h.frame(Vec::new());
-            }
-            let row = h
-                .ctx
-                .data(|d| d.get_temp::<egui::Rect>(egui::Id::unique(("inventory_drag_row", h.dual.ui_id, id(8001)))))
-                .expect("right pane row");
-            h.click(row.left_center() + egui::vec2(80.0, 0.0), Default::default());
-            h.select(id(8001), false);
-        }
         fn state(h: &Harness, actions: &[InvAction]) -> String {
             let mut selection: Vec<_> = h.st.selection.iter().collect();
             selection.sort();
@@ -1792,11 +1748,7 @@ mod tests {
                 "{:?}",
                 (
                     (h.st.browse, h.st.selected, selection, h.st.plain.is_open(id(8000))),
-                    (h.dual.browse, h.dual.selected, h.dual.plain.is_open(id(8000))),
-                    (
-                        h.st.dialog.is_some(),
-                        h.ctx.memory(|m| (m.has_focus(focus_id(&h.st)), m.has_focus(focus_id(&h.dual))))
-                    ),
+                    (h.st.dialog.is_some(), h.ctx.memory(|m| m.has_focus(focus_id(&h.st)))),
                     actions.len(),
                 )
             )
@@ -1816,7 +1768,7 @@ mod tests {
             let h = Harness::new();
             rules::name(&h.world.inventory, id(8104)).chars().next().expect("named").to_string()
         };
-        let cases: [(&str, &dyn Fn(&mut Harness), Vec<Event>, &dyn Fn(&Harness, &[InvAction]) -> bool); 4] = [
+        let cases: [(&str, &dyn Fn(&mut Harness), Vec<Event>, &dyn Fn(&Harness, &[InvAction]) -> bool); 3] = [
             (
                 "explorer: Enter, a letter",
                 &enter_into,
@@ -1832,9 +1784,6 @@ mod tests {
                 vec![delete_key(Default::default()), enter_key()],
                 &|h, actions| h.st.dialog.is_none() && actions.len() == 1,
             ),
-            ("split: Enter, Tab", &split, vec![enter_key(), key(egui::Key::Tab)], &|h, _| {
-                h.st.browse == id(8001) && h.dual.browse == id(8000) && h.ctx.memory(|m| m.has_focus(focus_id(&h.dual)))
-            }),
         ];
         for (name, setup, keys, acted) in cases {
             // (a frame drawn after the click that gave the list its keyboard,
@@ -1924,90 +1873,6 @@ mod tests {
             h.frame(vec![arrow(true, false)]);
             assert_ne!(h.st.windows[0].state.selected, Some(id(8100)));
             assert_eq!(h.st.selected, Some(id(8100)));
-        }
-    }
-
-    #[test]
-    fn inventory_f2_uses_the_focused_dual_pane() {
-        for classic in [true, false] {
-            let mut h = Harness::new();
-            h.classic = classic;
-            h.prefs.dual_panel = true;
-            super::super::super::widgets::place_floater(&h.ctx, "inventory", egui::pos2(10.0, 40.0), egui::vec2(1400.0, 900.0));
-            h.dual.show_original(&h.world.inventory, id(8100));
-            h.dual.expand_all = Some(true);
-            for _ in 0..4 {
-                h.frame(Vec::new());
-            }
-            let row = h
-                .ctx
-                .data(|d| d.get_temp::<egui::Rect>(egui::Id::unique(("inventory_drag_row", h.dual.ui_id, id(8100)))))
-                .expect("right pane row");
-            h.click(row.left_center() + egui::vec2(80.0, 0.0), Default::default());
-            assert!(h.ctx.memory(|m| m.has_focus(focus_id(&h.dual))));
-            h.frame(vec![rename_key(egui::Key::F2)]);
-            assert!(h.st.rename.is_none());
-            assert_eq!(h.dual.rename.as_ref().map(|edit| edit.id), Some(id(8100)));
-            h.frame(vec![enter_key()]);
-            h.frame(Vec::new());
-            h.frame(vec![arrow(true, false)]);
-            assert_ne!(h.dual.selected, Some(id(8100)));
-            assert_eq!(h.st.selected, Some(id(8100)));
-        }
-    }
-
-    /// #4570: a Copy or Cut in the right pane of the dual layout reaches
-    /// the shared clipboard, so it survives the next frame and pastes in
-    /// either pane.
-    #[test]
-    fn dual_pane_copy_and_cut_reach_the_shared_clipboard() {
-        for cut in [false, true] {
-            let mut h = Harness::new();
-            h.prefs.dual_panel = true;
-            super::super::super::widgets::place_floater(&h.ctx, "inventory", egui::pos2(10.0, 40.0), egui::vec2(1400.0, 900.0));
-            h.dual.show_original(&h.world.inventory, id(8100));
-            h.dual.expand_all = Some(true);
-            for _ in 0..4 {
-                h.frame(Vec::new());
-            }
-            let row = h
-                .ctx
-                .data(|d| d.get_temp::<egui::Rect>(egui::Id::unique(("inventory_drag_row", h.dual.ui_id, id(8100)))))
-                .expect("right pane row");
-            h.click(row.left_center() + egui::vec2(80.0, 0.0), Default::default());
-            assert!(h.ctx.memory(|m| m.has_focus(focus_id(&h.dual))));
-            assert!(h.st.clipboard.is_empty());
-            h.frame(vec![if cut { Event::Cut } else { Event::Copy }]);
-            h.frame(Vec::new());
-            h.frame(Vec::new());
-            assert_eq!(h.st.clipboard, vec![id(8100)], "cut: {cut}");
-            assert_eq!(h.st.cut, cut);
-            assert_eq!(h.dual.clipboard, vec![id(8100)], "the right pane keeps it too");
-            assert_eq!(h.dual.cut, cut);
-            assert!(holds_marker(&h.st, &id(8100).to_string()), "Ctrl+V finds its marker");
-            h.st.show_original(&h.world.inventory, id(8001));
-            h.st.expand_all = Some(true);
-            for _ in 0..4 {
-                h.frame(Vec::new());
-            }
-            let dest = h
-                .ctx
-                .data(|d| d.get_temp::<egui::Rect>(egui::Id::unique(("inventory_drag_row", h.st.ui_id, id(8001)))))
-                .expect("left destination row");
-            h.click(dest.left_center() + egui::vec2(80.0, 0.0), Default::default());
-            assert!(h.ctx.memory(|m| m.has_focus(focus_id(&h.st))));
-            let actions = h.paste();
-            let [InvAction::Edit(change)] = &actions[..] else {
-                panic!("one paste in the left pane")
-            };
-            if cut {
-                assert!(change.copies.is_empty());
-                assert!(
-                    matches!(&change.operations[..], [aurora_net::inventory::operations::Operation::Patch { id: item, folder: false, body }] if *item == id(8100) && body["parent_id"].as_uuid() == id(8001))
-                );
-            } else {
-                assert!(change.copies.len() == 1 && change.copies[0].parent == id(8001));
-            }
         }
     }
 
@@ -2883,44 +2748,43 @@ mod tests {
     }
 
     #[test]
-    fn thumbnail_copy_clears_inventory_clipboard_in_both_panes_and_windows() {
+    fn thumbnail_copy_clears_inventory_clipboard_in_every_window() {
         let mut inv = Inventory::default();
         crate::world::inventory::demo::seed(&mut inv, id(2));
         let prefs = InventoryPreferences::default();
         let facts = Facts::default();
         let to = id(8001);
-        for mut st in [InventoryUi::default(), InventoryUi::dual_pane()] {
-            st.open_folder_window(id(8000));
-            st.windows[0].state.open_folder_window(to);
-            for cut in [false, true] {
-                fn seed(st: &mut InventoryUi, cut: bool) {
-                    st.clipboard = vec![id(8100)];
-                    st.cut = cut;
-                    st.consume_clipboard = cut;
-                    prepare(st);
-                    for window in &mut st.windows {
-                        seed(&mut window.state, cut);
-                    }
+        let mut st = InventoryUi::default();
+        st.open_folder_window(id(8000));
+        st.windows[0].state.open_folder_window(to);
+        for cut in [false, true] {
+            fn seed(st: &mut InventoryUi, cut: bool) {
+                st.clipboard = vec![id(8100)];
+                st.cut = cut;
+                st.consume_clipboard = cut;
+                prepare(st);
+                for window in &mut st.windows {
+                    seed(&mut window.state, cut);
                 }
-                fn check(inv: &Inventory, st: &InventoryUi, to: Uuid, prefs: &InventoryPreferences, facts: &Facts) {
-                    assert!(st.clipboard.is_empty());
-                    assert!(!st.cut);
-                    assert!(!st.consume_clipboard);
-                    assert!(st.cut_rows.roots.is_empty());
-                    assert!(st.clipboard_edited);
-                    assert!(!paste_allowed(inv, st, to, prefs, facts));
-                    for window in &st.windows {
-                        check(inv, &window.state, to, prefs, facts);
-                    }
-                }
-                seed(&mut st, cut);
-                assert!(paste_allowed(&inv, &st, to, &prefs, &facts));
-                st.clear_clipboard();
-                check(&inv, &st, to, &prefs, &facts);
-                let mut actions = Vec::new();
-                paste(&inv, to, false, &mut st, &prefs, &facts, &mut actions);
-                assert!(actions.is_empty());
             }
+            fn check(inv: &Inventory, st: &InventoryUi, to: Uuid, prefs: &InventoryPreferences, facts: &Facts) {
+                assert!(st.clipboard.is_empty());
+                assert!(!st.cut);
+                assert!(!st.consume_clipboard);
+                assert!(st.cut_rows.roots.is_empty());
+                assert!(st.clipboard_edited);
+                assert!(!paste_allowed(inv, st, to, prefs, facts));
+                for window in &st.windows {
+                    check(inv, &window.state, to, prefs, facts);
+                }
+            }
+            seed(&mut st, cut);
+            assert!(paste_allowed(&inv, &st, to, &prefs, &facts));
+            st.clear_clipboard();
+            check(&inv, &st, to, &prefs, &facts);
+            let mut actions = Vec::new();
+            paste(&inv, to, false, &mut st, &prefs, &facts, &mut actions);
+            assert!(actions.is_empty());
         }
     }
 

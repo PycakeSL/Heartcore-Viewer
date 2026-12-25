@@ -42,8 +42,6 @@ pub enum Topic {
     Items,
     /// The region: its restart, its alerts.
     Region,
-    /// The parcel's music.
-    Media,
     /// A call: its start, its end, its errors.
     Call,
     /// Something refused or that failed.

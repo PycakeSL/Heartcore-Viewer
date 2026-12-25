@@ -39,7 +39,6 @@ use egui::{RichText, Vec2};
 use model::Action;
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
-pub(crate) mod batch;
 mod clipboard;
 mod folders;
 mod gallery;
@@ -48,7 +47,6 @@ pub(crate) mod json;
 mod layers;
 #[cfg(test)]
 mod perf_tests;
-pub(crate) mod portrait;
 mod selection;
 mod showcase;
 mod stamp;
@@ -141,7 +139,6 @@ pub struct AppearanceUi {
     closed_groups: HashSet<Uuid>,
     closed_version: u64,
     pub wanted_images: HashSet<Uuid>,
-    pub wanted_outfit_portrait: Option<Uuid>,
     /// What `prepare` walked at the last inventory change.
     prepared: Option<Prepared>,
     /// The outfits shown, filtered and sorted, and what they came from.

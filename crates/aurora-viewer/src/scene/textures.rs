@@ -1733,16 +1733,6 @@ pub struct TextureStreamer {
     pub bc7_cache: bool,
     /// Alpha class by bindless slot (fast lookup during list building).
     pub alpha_by_slot: Vec<AlphaKind>,
-    /// Aurora Weather's foliage by slot (`jobs::classify_foliage`): leaves
-    /// fall from where the top of the canopy map is such a texture.
-    pub foliage_by_slot: Vec<bool>,
-    /// The classifier's verdicts, once per texture id.
-    foliage_by_id: HashMap<Uuid, bool>,
-    /// Textures never taken as foliage (the Weather settings' exclusion
-    /// list, for false positives).
-    foliage_excluded: std::collections::HashSet<Uuid>,
-    /// Textures always taken as foliage: the Linden trees'.
-    foliage_forced: std::collections::HashSet<Uuid>,
     pub(super) pick_masks: HashMap<Uuid, PickMask>,
     /// Per slot: the decoded image has an alpha channel (LL sends such
     /// faces to the alpha pool when rigged or glowing, even if opaque).
@@ -1876,8 +1866,6 @@ pub struct TextureStreamer {
     ui_permanent: std::collections::HashSet<Uuid>,
     /// When each of those was last asked for.
     ui_asked: HashMap<Uuid, Instant>,
-    /// Only the currently displayed large outfit portrait requests HD UI pixels.
-    outfit_portrait: Option<Uuid>,
     ui_ready: HashMap<Uuid, (u32, u32, Vec<u8>)>,
     ui_previews: super::texture_ui::Images,
     pub stats: TextureStats,
@@ -2324,10 +2312,6 @@ impl TextureStreamer {
             })
             .collect(),
             alpha_by_slot: builtin_alpha(),
-            foliage_by_slot: Vec::new(),
-            foliage_by_id: HashMap::new(),
-            foliage_excluded: std::collections::HashSet::new(),
-            foliage_forced: std::collections::HashSet::new(),
             alpha_channel_by_slot: Vec::new(),
             cache_dir: Arc::new(cache_dir),
             local_slots: HashMap::new(),
@@ -2379,7 +2363,6 @@ impl TextureStreamer {
             memory_waits: Default::default(),
             ui_permanent: Default::default(),
             ui_asked: HashMap::new(),
-            outfit_portrait: None,
             ui_ready: HashMap::new(),
             ui_previews: Default::default(),
             stats: TextureStats::default(),
@@ -3346,42 +3329,6 @@ impl TextureStreamer {
         }
     }
 
-    /// Aurora Weather: the textures never taken as foliage (the Weather
-    /// settings' exclusion list). One newly listed loses its mark at once,
-    /// its faces with it, not only when it is next uploaded.
-    pub fn set_foliage_excluded(&mut self, list: &[Uuid]) {
-        if self.foliage_excluded.len() == list.len() && list.iter().all(|id| self.foliage_excluded.contains(id)) {
-            return;
-        }
-        let new: Vec<Uuid> = list.iter().filter(|id| !self.foliage_excluded.contains(id)).copied().collect();
-        self.foliage_excluded = list.iter().copied().collect();
-        for id in new {
-            let Some(slot) = self.slot_of(&id) else { continue };
-            if self.foliage_by_slot.get(slot as usize).copied().unwrap_or(false) && !self.foliage_forced.contains(&id) {
-                self.foliage_by_slot[slot as usize] = false;
-                self.generation += 1;
-                self.alpha_changes.push(slot);
-            }
-        }
-    }
-
-    /// Aurora Weather: `id` (in `slot`) is foliage whatever the classifier
-    /// says (a Linden tree's texture); its faces are marked at once.
-    pub fn force_foliage(&mut self, id: Uuid, slot: u32) {
-        if !self.foliage_forced.insert(id) {
-            return;
-        }
-        let i = slot as usize;
-        if i >= self.foliage_by_slot.len() {
-            self.foliage_by_slot.resize(i + 1024, false);
-        }
-        if !self.foliage_by_slot[i] {
-            self.foliage_by_slot[i] = true;
-            self.generation += 1;
-            self.alpha_changes.push(slot);
-        }
-    }
-
     /// A texture drawn by the viewer itself (media): `acquire` returns its slot.
     pub fn register_local(&mut self, id: Uuid, slot: u32) {
         set_slot_alpha(
@@ -3503,7 +3450,7 @@ impl TextureStreamer {
         self.ui_permanent.insert(id);
         self.ui_asked.insert(id, Instant::now());
         self.take_ui_interest(renderer, id);
-        self.note_usage_fixed(&id, self.ui_side(&id) as f32);
+        self.note_usage_fixed(&id, 256.0);
     }
 
     /// Renews the interest in `id` and its UI size, if it has one: each
@@ -3513,7 +3460,7 @@ impl TextureStreamer {
         if !self.hold_ui_image(id) {
             return false;
         }
-        self.note_usage_fixed(id, self.ui_side(id) as f32);
+        self.note_usage_fixed(id, 256.0);
         true
     }
 
@@ -3562,9 +3509,9 @@ impl TextureStreamer {
         }
         if !self.ui_ready.contains_key(&id) {
             let source = self.preview_source(&id);
-            self.ui_previews.request(id, source, self.ui_side(&id), jobs);
+            self.ui_previews.request(id, source, 256, jobs);
         }
-        self.note_usage_fixed(&id, self.ui_side(&id) as f32);
+        self.note_usage_fixed(&id, 256.0);
     }
 
     /// The one streamer reference of the UI. True for an image that is not
@@ -3622,20 +3569,12 @@ impl TextureStreamer {
             return;
         }
         let source = self.preview_source(&id);
-        self.ui_previews.request(id, source, self.ui_side(&id), jobs);
+        self.ui_previews.request(id, source, 256, jobs);
     }
 
     pub fn take_ui_image(&mut self, id: &Uuid) -> Option<(u32, u32, Vec<u8>)> {
         self.ui_previews.poll(&mut self.ui_ready, &self.ui_wanted);
         self.ui_ready.remove(id)
-    }
-
-    pub fn show_outfit_portrait(&mut self, image: Option<Uuid>) {
-        self.outfit_portrait = image;
-    }
-
-    fn ui_side(&self, id: &Uuid) -> u32 {
-        if self.outfit_portrait == Some(*id) { 1024 } else { 256 }
     }
 
     /// Width of the finest UI copy of a texture (its full size halved until
@@ -3647,7 +3586,7 @@ impl TextureStreamer {
     /// Dimensions of the finest copy requested for an interface image.
     pub fn ui_image_size(&self, id: &Uuid) -> Option<(u32, u32)> {
         let (width, height) = self.full_size(id)?;
-        let discard = texture_cache::discard_for_side(width, height, self.ui_side(id));
+        let discard = texture_cache::discard_for_side(width, height, 256);
         Some(texture_cache::discard_size(width, height, discard))
     }
 
@@ -3662,7 +3601,7 @@ impl TextureStreamer {
 
     pub fn refine_ui_image_size(&mut self, id: Uuid, have: (u32, u32), jobs: &Jobs) {
         self.hold_ui_image(&id);
-        let side = self.ui_side(&id);
+        let side = 256;
         self.note_usage_fixed(&id, side as f32);
         if self.ui_ready.contains_key(&id) {
             return;
@@ -5182,7 +5121,6 @@ impl TextureStreamer {
                 Some(staged) => staged.bytes(),
                 None => u.mips.iter().map(|m| m.2.len() as u64).sum(),
             };
-            let preview_side = if self.outfit_portrait == Some(u.id) { 1024 } else { 256 };
             let (accepted, level0, levels) = match &u.staged {
                 _ if !placed => (false, None, 0),
                 Some(staged) => (
@@ -5191,7 +5129,7 @@ impl TextureStreamer {
                     staged.levels.len(),
                 ),
                 None => (
-                    renderer.replace_texture_streamed(e.slot, &mut u.mips, preview_side),
+                    renderer.replace_texture_streamed(e.slot, &mut u.mips, 256),
                     u.mips.first().map(|(w, h, _)| (*w, *h)),
                     u.mips.len(),
                 ),
@@ -5249,11 +5187,7 @@ impl TextureStreamer {
             e.gpu_format = u.staged.as_ref().map_or(TexelFormat::Rgba8, |staged| staged.format);
             if self.ui_wanted.contains(&u.id) {
                 // Reuse the mip already decoded for the upload.
-                let at = u
-                    .mips
-                    .iter()
-                    .position(|m| m.0.max(m.1) <= preview_side)
-                    .or(u.mips.len().checked_sub(1));
+                let at = u.mips.iter().position(|m| m.0.max(m.1) <= 256).or(u.mips.len().checked_sub(1));
                 if let Some((w, h, d)) = at.and_then(|i| u.mips.get_mut(i))
                     && self.ui_ready.get(&u.id).is_none_or(|r| r.0 < *w)
                 {
@@ -5287,31 +5221,7 @@ impl TextureStreamer {
                 e.slot,
                 u.alpha,
             );
-            // foliage: a Linden tree's texture, or one with holes in its
-            // alpha the classifier takes, judged once per id (from a level
-            // of 32 px or more; a smaller one is judged again later)
-            let foliage = self.foliage_forced.contains(&u.id)
-                || u.alpha != AlphaKind::Opaque
-                    && !self.foliage_excluded.contains(&u.id)
-                    && match self.foliage_by_id.get(&u.id) {
-                        Some(&known) => known,
-                        None => super::jobs::foliage_level(&u.mips).is_some_and(|(px, w, h)| {
-                            let leafy = super::jobs::classify_foliage(&px, w, h);
-                            if w.max(h) >= 32 {
-                                self.foliage_by_id.insert(u.id, leafy);
-                            }
-                            leafy
-                        }),
-                    };
             let slot = e.slot as usize;
-            if slot >= self.foliage_by_slot.len() {
-                self.foliage_by_slot.resize(slot + 1024, false);
-            }
-            if self.foliage_by_slot[slot] != foliage {
-                self.foliage_by_slot[slot] = foliage;
-                self.generation += 1;
-                self.alpha_changes.push(e.slot);
-            }
             if slot >= self.alpha_channel_by_slot.len() {
                 self.alpha_channel_by_slot.resize(slot + 1024, false);
             }
@@ -7433,9 +7343,6 @@ mod tests {
             streamer.recompute_wants();
         }
         assert!(streamer.entries[&image].fixed_px < 256.0, "unrenewed, it decays");
-        streamer.show_outfit_portrait(Some(image));
-        assert!(streamer.renew_ui_image(&image));
-        assert_eq!(streamer.entries[&image].fixed_px, 1024.0, "the large outfit portrait's own size");
     }
 
     #[test]

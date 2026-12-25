@@ -156,13 +156,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     "",
                 );
             });
-            cx.group(tr!("ui-options-camera-vr"), |cx| {
-                cx.toggle(
-                    tr!("ui-options-camera-vr-at-start"),
-                    tr!("ui-options-camera-vr-at-start-help"),
-                    &field!(camera.vr_at_start),
-                );
-            });
         }
         1 => {
             cx.group(tr!("common-behavior"), |cx| {
@@ -186,16 +179,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     tr!("ui-options-camera-click-my-avatar-keep-camera"),
                     tr!("ui-options-camera-clicking-your-avatar-does-not-return-the-camera-behind"),
                     &field!(camera.click_avatar_keeps_camera),
-                );
-                cx.toggle(
-                    tr!("ui-options-camera-frame-while-posing"),
-                    tr!("ui-options-camera-frame-while-posing-tip"),
-                    &field!(camera.frame_while_posing),
-                );
-                cx.toggle(
-                    tr!("ui-options-camera-still-while-posing"),
-                    tr!("ui-options-camera-still-while-posing-tip"),
-                    &field!(camera.still_while_posing),
                 );
                 cx.toggle(
                     tr!("ui-options-camera-follow-the-targeted-object"),
@@ -252,18 +235,9 @@ pub fn page(cx: &mut Cx, tab: usize) {
     // the rest of the camera's settings (written by its shortcuts, its
     // windows): the page's reset puts them back too, as "Reset camera" did
     cx.track(&Custom {
-        // Reset ownership excludes the independently tracked camera.vr group.
-        path: "camera.desktop",
-        modified: |s, d| {
-            let mut camera = s.camera.clone();
-            camera.vr = d.camera.vr.clone();
-            camera != d.camera
-        },
-        reset: |s, d| {
-            let vr = s.camera.vr.clone();
-            s.camera = d.camera.clone();
-            s.camera.vr = vr;
-        },
+        path: "camera",
+        modified: |s, d| s.camera != d.camera,
+        reset: |s, d| s.camera = d.camera.clone(),
     });
 }
 

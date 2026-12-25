@@ -142,9 +142,6 @@ pub(super) fn show(
     state: &mut AoUi,
     out: &mut Vec<Action>,
 ) {
-    if state.state.swimming() {
-        swimming_status(ui, p, set, state.state);
-    }
     let empty = StateConfig::default();
     let config = set.states.get(&state.state).unwrap_or(&empty);
     let mut editor = Editor {

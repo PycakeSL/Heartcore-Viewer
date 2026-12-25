@@ -210,7 +210,7 @@ pub fn to_disable(keep: Option<&str>, allow_overlays: bool, is_set: impl Fn(&str
 /// Empty without a Vulkan loader or on macOS.
 #[cfg(not(target_os = "macos"))]
 pub fn loaded_names() -> Vec<String> {
-    // SAFETY: loading the system's Vulkan library, as the XR start does.
+    // SAFETY: loading the system's Vulkan library, as wgpu does.
     let Ok(entry) = (unsafe { ash::Entry::load() }) else {
         return Vec::new();
     };
@@ -227,7 +227,7 @@ pub fn loaded_names() -> Vec<String> {
 /// without a Vulkan loader.
 #[cfg(not(target_os = "macos"))]
 pub fn installed(name: &str) -> bool {
-    // SAFETY: loading the system's Vulkan library, as the XR start does.
+    // SAFETY: loading the system's Vulkan library, as wgpu does.
     let Ok(entry) = (unsafe { ash::Entry::load() }) else {
         return false;
     };
@@ -244,7 +244,7 @@ pub fn installed(name: &str) -> bool {
 /// versions, for a startup log that can identify stale vendor layers.
 #[cfg(not(target_os = "macos"))]
 pub fn offered_descriptions() -> Vec<String> {
-    // SAFETY: loading the system's Vulkan library, as the XR start does.
+    // SAFETY: loading the system's Vulkan library, as wgpu does.
     let Ok(entry) = (unsafe { ash::Entry::load() }) else {
         return Vec::new();
     };

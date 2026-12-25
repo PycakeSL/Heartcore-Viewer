@@ -86,17 +86,8 @@ pub(super) fn description(state: State) -> &'static str {
         State::FlyingDown => "ao-line-flying-down",
         State::Floating => "ao-line-floating",
         State::SwimmingForward => "ao-line-swimming-forward",
-        State::UnderwaterSwimming => "ao-line-underwater-swimming",
         State::SwimmingUp => "ao-line-swimming-up",
         State::SwimmingDown => "ao-line-swimming-down",
-        State::UnderwaterFloating => "ao-line-underwater-floating",
-        State::WaterEntry => "ao-line-water-entry",
-        State::WaterFlightExit => "ao-line-water-flight-exit",
-        State::WaterShoreExit => "ao-line-water-shore-exit",
-        State::WaterDiveJump => "ao-line-water-dive-jump",
-        State::WaterDiveEntry => "ao-line-water-dive-entry",
-        State::WaterCannonball => "ao-line-water-cannonball",
-        State::LegacySwimmingCrawl | State::LegacySwimmingBackward => "ao-line-swimming-style",
     })
 }
 
@@ -108,8 +99,6 @@ pub(super) fn show(
     set: &Set,
     runtime: &mut Runtime,
     state: &mut AoUi,
-    prefs: &mut crate::movement::Preferences,
-    swim_ready: bool,
     out: &mut Vec<Action>,
 ) {
     let category = Category::of(state.state);
@@ -121,10 +110,6 @@ pub(super) fn show(
     }
     state.category_states[category.index()] = Some(state.state);
     ui.spacing_mut().item_spacing.y = 8.0;
-    movement_card(ui, p, category, prefs, swim_ready, out);
-    if category == Category::Water && !set.swimming_ready() {
-        swimming_warning(ui, p);
-    }
     ui.horizontal(|ui| {
         widgets::glyph(ui, "hand-finger", p.muted, 14.0);
         // wraps: a longer translation would widen the whole page past the
@@ -143,33 +128,6 @@ pub(super) fn show(
                 keyboard(ui, &header, &states, index, state);
             }
         });
-}
-
-/// The movement enhancement that goes with Ground, Flying or Swimming, in
-/// one line, with the way to its full settings.
-fn movement_card(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    category: Category,
-    prefs: &mut crate::movement::Preferences,
-    swim_ready: bool,
-    out: &mut Vec<Action>,
-) {
-    // (running and flying are the Movement page's alone)
-    let (icon, value, label, ready) = match category {
-        Category::Water => ("swimming", &mut prefs.swimming, aurora_i18n::tr!("ao-swimming-switch"), swim_ready),
-        _ => return,
-    };
-    widgets::surface(ui, p, |ui| {
-        ui.horizontal(|ui| {
-            widgets::glyph(ui, icon, p.violet_pale, 15.0);
-            let before = *value;
-            ui.add_enabled_ui(ready || *value, |ui| widgets::switch_labeled(ui, p, value, label));
-            if *value != before {
-                out.push(Action::MovementPreferences);
-            }
-        });
-    });
 }
 
 /// One slot: its title line, then what it holds (closed) or its editor (open).
@@ -334,13 +292,10 @@ fn header(ui: &mut egui::Ui, p: &Palette, runtime: &Runtime, item: State, count:
     let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), HEADER), egui::Sense::click());
     let inner = rect.shrink2(Vec2::new(10.0, 0.0));
     let y = inner.center().y;
-    let core_swim = State::CORE_SWIMMING.contains(&item);
-    let (icon, tint, tip) = if count > 0 {
-        ("circle-check-filled", p.success, None)
-    } else if core_swim {
-        ("alert-triangle-filled", p.warn, Some(aurora_i18n::tr!("ao-swim-required-missing")))
+    let (icon, tint) = if count > 0 {
+        ("circle-check-filled", p.success)
     } else {
-        ("circle-dashed", p.muted, None)
+        ("circle-dashed", p.muted)
     };
     widgets::paint_glyph(ui.painter(), icon, egui::pos2(inner.left() + 8.0, y), 16.0, tint);
     let name_font = egui::FontId::new(13.5, super::super::fonts::semibold(ui.ctx()));
@@ -378,10 +333,6 @@ fn header(ui: &mut egui::Ui, p: &Palette, runtime: &Runtime, item: State, count:
             p.muted,
         );
     }
-    let response = match tip {
-        Some(tip) => response.on_hover_text(tip),
-        None => response,
-    };
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, item.label()));
     response
 }
@@ -417,50 +368,4 @@ fn peek(ui: &mut egui::Ui, p: &Palette, set: &Set, item: State) {
         }
     });
     ui.add_space(4.0);
-}
-
-/// The EXPERIMENTAL tag, its right edge at `right` (vertically centred on
-/// it): small capitals in a thin border. `on`: on the accent. Returns its
-/// left edge.
-pub(super) fn experimental_tag(ui: &egui::Ui, p: &Palette, right: egui::Pos2, on: bool) -> f32 {
-    let ink = if on { p.on_accent } else { p.violet_pale };
-    let font = egui::FontId::new(10.0, super::super::fonts::semibold(ui.ctx()));
-    let galley = ui
-        .painter()
-        .layout_no_wrap(aurora_i18n::tr!("ao-experimental").to_uppercase(), font, ink);
-    let size = galley.size() + Vec2::new(12.0, 6.0);
-    let rect = egui::Rect::from_min_size(egui::pos2(right.x - size.x, right.y - size.y / 2.0), size);
-    ui.painter().rect_stroke(
-        rect,
-        ui.visuals().widgets.inactive.corner_radius,
-        egui::Stroke::new(1.0, ink.gamma_multiply(0.7)),
-        egui::StrokeKind::Inside,
-    );
-    widgets::paint_ink_centered(ui.painter(), galley, rect.center(), ink);
-    rect.left()
-}
-
-/// The Movement page: the experimental enhancements, apart from the AO.
-pub(super) fn movement(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    movement: &mut super::super::movement::MovementUi,
-    prefs: &mut crate::movement::Preferences,
-    status: &str,
-    out: &mut Vec<Action>,
-) {
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(aurora_i18n::tr!("ao-tab-movement-short")).size(22.0).strong());
-        let (tag, _) = ui.allocate_exact_size(Vec2::new(96.0, 22.0), egui::Sense::hover());
-        experimental_tag(ui, p, egui::pos2(tag.right() - 4.0, tag.center().y), false);
-    });
-    ui.label(RichText::new(aurora_i18n::tr!("ao-movement-intro")).color(p.muted));
-    let actions = crate::ui::scroll_area::ScrollArea::vertical()
-        .id_salt("ao_movement")
-        .auto_shrink([false, false])
-        .show(ui, |ui| movement.show(ui, p, prefs, status))
-        .inner;
-    if actions.changed {
-        out.push(Action::MovementPreferences);
-    }
 }

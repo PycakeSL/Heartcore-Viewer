@@ -78,15 +78,3 @@ fn fs_composite(@builtin(position) pixel: vec4<f32>) -> @location(0) vec4<f32> {
 // The poser's part (Overlay::new_part): on the subject (green), a tint that
 // fades with the part's share (red); off it, the halo of the part alone.
 @fragment
-fn fs_composite_part(@builtin(position) pixel: vec4<f32>) -> @location(0) vec4<f32> {
-    let p = vec2<i32>(pixel.xy);
-    let m = textureLoad(coverage, p, 0).rg;
-    if (m.g > 0.5) {
-        let a = m.r * params.pulse * params.color.a;
-        if (a <= 0.003) { discard; }
-        return vec4<f32>(output_color(params.color.rgb), a);
-    }
-    let halo = exterior_halo(p);
-    if (halo.a <= 0.0) { discard; }
-    return halo;
-}

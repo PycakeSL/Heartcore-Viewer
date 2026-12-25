@@ -64,7 +64,6 @@ pub enum Action {
     ShowInInventory(Uuid),
     Reload,
     Preferences,
-    MovementPreferences,
 }
 
 #[derive(Clone, Copy)]
@@ -175,7 +174,7 @@ impl AoUi {
         self.state = match mode {
             "interface-running" => State::Running,
             "interface-jumping" => State::Jumping,
-            "interface-swim" | "interface-swim-missing" => State::SwimmingForward,
+            "interface-swim" => State::SwimmingForward,
             "interface-flight" => State::Flying,
             "interface-sitting" => State::Sitting,
             _ => State::Standing,
@@ -338,15 +337,10 @@ pub fn show(
     account: &mut Account,
     state: &mut AoUi,
     open: &mut bool,
-    movement: &mut super::movement::MovementUi,
-    movement_prefs: &mut crate::movement::Preferences,
-    movement_status: &str,
 ) -> Vec<Action> {
     let mut out = Vec::new();
     let selected = state.edited(catalog, account);
     state.active_set = catalog.selected(account.selected).map_or(Uuid::nil(), |s| s.id);
-    movement.swim_ready = catalog.swimming_ready(account.selected);
-    movement.swim_slots = catalog.selected(account.selected).map_or(0, Set::core_swimming_slots);
     let selected_id = selected.map_or(Uuid::nil(), |s| s.id);
     if state.selected_set != selected_id {
         state.selected_set = selected_id;
@@ -385,11 +379,8 @@ pub fn show(
         });
         column(ui, "ao_page", middle, egui::Margin::symmetric(16, 12), |ui| {
             notices(ui, p, inv, catalog, state, &mut out);
-            if state.tab == 1 {
-                page::movement(ui, p, movement, movement_prefs, movement_status, &mut out);
-            } else if let Some(set) = selected {
-                let swim_ready = movement.swim_ready;
-                page::show(ui, p, inv, set, runtime, state, movement_prefs, swim_ready, &mut out);
+            if let Some(set) = selected {
+                page::show(ui, p, inv, set, runtime, state, &mut out);
             } else {
                 first_run::show(ui, p, inv, catalog, state, &mut out);
             }
@@ -575,27 +566,6 @@ fn notices(ui: &mut egui::Ui, p: &Palette, inv: &mut Inventory, catalog: &invent
             });
         });
     }
-}
-
-fn swimming_status(ui: &mut egui::Ui, p: &Palette, set: &Set, slot: State) {
-    if set.swimming_ready() {
-        ui.label(RichText::new(aurora_i18n::tr!("ao-swim-ready")).color(p.muted));
-    } else {
-        swimming_warning(ui, p);
-    }
-    if !State::CORE_SWIMMING.contains(&slot) {
-        ui.label(RichText::new(aurora_i18n::tr!("ao-swim-optional")).color(p.muted));
-    }
-    if slot == State::UnderwaterSwimming && set.swimming_animation(slot).is_none() {
-        ui.label(RichText::new(aurora_i18n::tr!("ao-underwater-swimming-fallback")).color(p.muted));
-    }
-}
-
-pub(super) fn swimming_warning(ui: &mut egui::Ui, p: &Palette) {
-    ui.horizontal_top(|ui| {
-        widgets::glyph(ui, "alert-triangle-filled", p.warn, 14.0);
-        ui.add(egui::Label::new(RichText::new(aurora_i18n::tr!("ao-swim-required")).color(p.warn)).wrap());
-    });
 }
 
 fn dialogs(ctx: &egui::Context, p: &Palette, inv: &mut Inventory, catalog: &inventory::Catalog, state: &mut AoUi, out: &mut Vec<Action>) {

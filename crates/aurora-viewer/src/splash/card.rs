@@ -25,8 +25,6 @@ pub struct Card {
     logo: Option<egui::TextureHandle>,
     step: Step,
     forced: bool,
-    /// Under the title: this executable's, or the one an update installs.
-    version: String,
     bar: Bar,
 }
 
@@ -51,7 +49,6 @@ impl Card {
             logo: None,
             step: forced.unwrap_or(Step::Starting),
             forced: forced.is_some(),
-            version: aurora_version::version().to_owned(),
             bar: Bar::default(),
         }
     }
@@ -66,13 +63,6 @@ impl Card {
         if changed {
             self.step = step;
         }
-        changed
-    }
-
-    /// The version under the title; whether the card is to be drawn again.
-    pub fn set_version(&mut self, version: String) -> bool {
-        let changed = version != self.version;
-        self.version = version;
         changed
     }
 
@@ -157,8 +147,8 @@ impl Card {
                     ui.add(egui::Image::new(logo).fit_to_exact_size(Vec2::splat(LOGO)));
                 }
                 ui.add_space(8.0);
-                ui.label(RichText::new("Aurora Viewer").size(19.0).strong().color(p.ink));
-                ui.label(RichText::new(&self.version).size(11.0).color(p.muted_dim));
+                ui.label(RichText::new("Heartcore Viewer").size(19.0).strong().color(p.ink));
+                ui.label(RichText::new(aurora_version::version()).size(11.0).color(p.muted_dim));
                 ui.add_space(18.0);
                 ui.allocate_ui(Vec2::new(BAR, 30.0), |ui| {
                     let text = format!("{{}} · {}", self.step.status());

@@ -159,10 +159,8 @@ fn uri_destinations_restore_on_explicit_open_and_stay_minimized_otherwise() {
                                 Destination::Pay => {
                                     let rules = pay::Rules {
                                         classic,
-                                        contactless: true,
                                         confirm: true,
                                         threshold: 0,
-                                        reduce_motion: false,
                                     };
                                     pay.show(ctx, &p, &world, (&HashMap::new(), &HashMap::new()), rules);
                                 }

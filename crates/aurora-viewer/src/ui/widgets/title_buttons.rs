@@ -606,7 +606,6 @@ mod tests {
     #[test]
     fn a_window_of_many_is_its_kind() {
         assert_eq!(window_kind("inventory"), "inventory");
-        assert_eq!(window_kind("poser-compact"), "poser-compact");
         assert_eq!(
             window_kind("script_editor_6a0b8c2e-1d2f-4a8b-9c3d-0e1f2a3b4c5d_00000000-0000-0000-0000-000000000007"),
             "script_editor"

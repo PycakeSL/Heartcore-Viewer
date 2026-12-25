@@ -49,7 +49,6 @@ pub mod dock;
 pub mod favorites;
 mod graphics;
 pub mod islands;
-pub(crate) mod location_popup;
 mod location_suggest;
 pub(crate) mod place;
 pub mod side;
@@ -81,12 +80,6 @@ pub enum AdminAction {
 
 #[derive(Default)]
 pub enum BarAction {
-    /// The wolf menu's Vehicles entry (`ui::vehicle_hud::submenu`).
-    VehicleHud(crate::vehicle_hud::Action),
-    ToggleAddressBar,
-    VrView(crate::camera::VrView),
-    IkEdit,
-    Poser,
     /// Build › Edit particles (Object.EditParticles).
     EditParticles,
     /// Build › Save back to object contents (Tools.SaveToObjectInventory).
@@ -96,12 +89,12 @@ pub enum BarAction {
     /// Build › Options › Default permissions (the Legacy Viewer's "Set
     /// Default Permissions...", Floater.ToggleOrBringToFront perms_default).
     DefaultPermissions,
-    Portals,
-    CheckUpdates,
-    ReportBug,
-    /// The bug button's right click: the viewer's version to the clipboard,
-    /// silently, for a report or a chat.
-    CopyVersion,
+    /// The top bar's RLVa button: its window opened or closed.
+    RlvaWindow,
+    /// The RLVa menu: the window on one of its tabs.
+    RlvaTab(super::rlva::Tab),
+    /// The RLVa menu: Preferences › RLVa.
+    RlvaPreferences,
     /// Help › Report Abuse (LLFloaterReporter::showFromMenu).
     ReportAbuse,
     /// Help › Server release notes (LLFloaterAbout's release notes link).
@@ -123,7 +116,6 @@ pub enum BarAction {
     /// Advanced › Media streams backup (Streamlist.xml_import / xml_export).
     ImportStreamList,
     ExportStreamList,
-    BlenderLive,
     ShowHuds(bool),
     HudZoom(f32),
     #[default]
@@ -174,9 +166,6 @@ pub enum BarAction {
     ToggleMoveLock,
     /// Me › Quickjump (Self.toggleIgnorePreJump, FSIgnoreFinishAnimation).
     ToggleQuickjump,
-    /// Toolbar `face_nearest_avatar`, Me › Face nearest avatar
-    /// (Avatar.FaceNearest).
-    FaceNearestAvatar,
     /// Advanced › Quiet photos (PlayModeUISndSnapshot).
     ToggleQuietSnapshots,
     /// Advanced › Animation Speed: global session-only keyframe rate.
@@ -188,11 +177,8 @@ pub enum BarAction {
     /// Advanced › Request Admin Status (true) / Leave Admin Status (false).
     AdminStatus(bool),
     Admin(AdminAction),
-    ToggleWaterWalk,
     ToggleAoMini,
-    ToggleSwimming,
     MoveLockOptions,
-    MovementEnhancer,
     ToggleMouselook,
     SitGround,
     StandUp,
@@ -229,10 +215,9 @@ pub enum BarAction {
     /// The toolbar's Profile: our profile, or closed when it is shown
     /// (Avatar.ToggleMyProfile, llviewermenu.cpp).
     ToggleMyProfile,
-    /// The toolbar's Poser, Report abuse and Marketplace listings: the
+    /// The toolbar's Report abuse and Marketplace listings: the
     /// window, or closed when it is shown (Floater.Toggle,
     /// Floater.ToggleOrBringToFront, Marketplace.Toggle; commands.xml).
-    TogglePoser,
     ToggleReportAbuse,
     ToggleMarketplaceListings,
     /// Communicate › Contacts: the Contacts tab of Conversations, or its
@@ -246,9 +231,8 @@ pub enum BarAction {
     /// World › Environment › New sky / water / day cycle (World.EnvPreset
     /// new_sky, new_water, new_day_cycle).
     NewEnvironment(crate::world::env_select::SettingsKind),
-    /// World › Environment › Aurora Weather: its window (testers looked
-    /// for the weather there, beside Personal lighting).
-    AuroraWeather,
+    /// World › Environment › Sea: the waves of enhanced water.
+    Sea,
     /// World › Teleport history (ToggleTeleportHistory, Alt+H).
     TeleportHistory,
     /// The balance, or Me › Buy L$ (LLStatusBar::onClickBuyCurrency).
@@ -272,8 +256,8 @@ pub enum BarAction {
         stretch: bool,
         rights_text: bool,
     },
-    /// The bug report button shown or hidden (the menu island's right click).
-    ShowBugButton(bool),
+    /// The RLVa button shown or hidden (the menu island's right click).
+    ShowRlvaButton(bool),
     /// A click in the favourites (`favorites.rs`).
     Favorite(favorites::FavAction),
     /// The system island's right click: what it shows, the traffic
@@ -330,7 +314,7 @@ pub struct IslandsLook {
 
 pub struct StatusInfo<'a> {
     pub location_hidden: bool,
-    pub show_bug_report: bool,
+    pub show_rlva_button: bool,
     pub show_huds: bool,
     /// The keys of World › HUDs › Show HUDs.
     pub hud_keys: String,
@@ -375,8 +359,6 @@ pub struct StatusInfo<'a> {
     pub status: crate::world::status::StatusModes,
     /// ShowBanLines mode (World › Ban lines).
     pub ban_lines: u8,
-    /// The vehicle instruments' choices (wolf menu › Vehicles).
-    pub vehicle_hud: crate::vehicle_hud::Prefs,
     /// Abilities of the current parcel (right end of the location field).
     pub parcel_icons: Vec<super::parcel_icons::ParcelIcon>,
     /// A local environment is shown (selector, preset, personal lighting).
@@ -471,7 +453,6 @@ pub struct StatusInfo<'a> {
     /// keys of its shortcut.
     pub interface_hidden: bool,
     pub interface_keys: String,
-    pub ik_keys: String,
     /// Build › Edit particles applies: an object we own is selected
     /// (Object.EnableEditParticles).
     pub edit_particles: bool,
@@ -504,8 +485,6 @@ pub struct StatusInfo<'a> {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct MenuToggles {
     pub picks: bool,
-    pub swimming: bool,
-    pub water_walk: bool,
     pub chat_bar: bool,
     pub gaming_mode: bool,
     pub photo_roll_empty: bool,
@@ -680,8 +659,49 @@ pub(super) fn balance_menu(ui: &mut egui::Ui, p: &Palette, st: &StatusInfo, acti
     super::toolbar::native_context::fallback(ui, p);
 }
 
-/// Copying the version is an explicit action in the common context menu.
-pub(super) fn bug_menu(
+/// The RLVa menu's rows, in the main menu and on a right click of the top
+/// bar's button: the tabs of the RLVa window, then its preferences.
+fn rlva_rows(ui: &mut egui::Ui, p: &Palette, action: &mut BarAction) {
+    use super::rlva::Tab;
+    for (key, icon, label, tab) in [
+        (
+            "rlva-tools-restrictions",
+            "lock-filled",
+            aurora_i18n::tr!("rlva-tools-restrictions"),
+            Tab::Restrictions,
+        ),
+        (
+            "rlva-tools-exceptions",
+            "circle-check-filled",
+            aurora_i18n::tr!("rlva-tools-exceptions"),
+            Tab::Exceptions,
+        ),
+        (
+            "rlva-tools-modifiers",
+            "adjustments-filled",
+            aurora_i18n::tr!("rlva-tools-modifiers"),
+            Tab::Modifiers,
+        ),
+        ("rlva-tools-locks", "shirt-filled", aurora_i18n::tr!("rlva-tools-locks"), Tab::Locks),
+        (
+            "rlva-tools-console",
+            "terminal-2",
+            aurora_i18n::tr!("rlva-tools-console"),
+            Tab::Console,
+        ),
+    ] {
+        if menu::command(ui, p, key).item(icon, label) {
+            *action = BarAction::RlvaTab(tab);
+        }
+    }
+    menu::separator(ui, p);
+    if menu::command(ui, p, "rlva-menu-preferences").item("settings-filled", aurora_i18n::tr!("rlva-menu-preferences")) {
+        *action = BarAction::RlvaPreferences;
+    }
+}
+
+/// Right-click menu of the top bar's RLVa button.
+pub(super) fn rlva_menu(
     resp: &egui::Response,
     p: &Palette,
     toolbar: &mut super::toolbar::ToolbarUi,
@@ -690,18 +710,16 @@ pub(super) fn bug_menu(
     also: bool,
 ) {
     menu::context_menu_also(resp, p, also, |ui| {
-        if menu::item(ui, p, "copy-filled", aurora_i18n::tr!("bug-copy-version")) {
-            *action = BarAction::CopyVersion;
-        }
+        rlva_rows(ui, p, action);
         // the menu island's: no block of a bar, no block settings
-        let button = top::button("report_bug", "bug-filled");
+        let button = top::button("rlva", "lock-square-rounded-filled");
         // locked, its settings are gone (human request, 2026-11-29)
         if !locked {
             super::toolbar::section(ui, p, aurora_i18n::tr!("toolbar-button-settings"));
             toolbar.button_edit_option(ui, p, &button, locked);
         }
         super::toolbar::native_context::start_group(ui, p);
-        toolbar.interface_edit_menu(ui, p, Some("report_bug"));
+        toolbar.interface_edit_menu(ui, p, Some("rlva"));
     });
 }
 
@@ -1126,30 +1144,6 @@ fn window_entry(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, action: &mu
     command_entry(ui, p, panels, action, id, Some(open));
 }
 
-/// World > VR view: the choices of the toolbar button's own menu.
-fn vr_view_menu(ui: &mut egui::Ui, p: &Palette, action: &mut BarAction) {
-    use crate::camera::VrView;
-    let Some(command) = super::toolbar::command("vr_view").filter(|command| command.ready) else {
-        return;
-    };
-    menu::command(ui, p, command.id).submenu(command.icon, command.label(), true, |ui| {
-        for (key, icon, mode, label) in [
-            (
-                "vr-first-person",
-                "eye-filled",
-                VrView::FirstPerson,
-                aurora_i18n::tr!("ui-options-camera-vr-view-first-person"),
-            ),
-            ("vr-avatar", "user-filled", VrView::Avatar, aurora_i18n::tr!("vr-mode-avatar")),
-            ("vr-flycam", "video-filled", VrView::Flycam, aurora_i18n::tr!("vr-mode-flycam")),
-        ] {
-            if menu::command(ui, p, key).item(icon, label) {
-                *action = BarAction::VrView(mode);
-            }
-        }
-    });
-}
-
 /// Viewer menus: the submenus of the wolf menu button of the navigation bar
 /// (without "Advanced" unless `advanced`). An entry carries the icon its
 /// function has in the bottom toolbar and in the world menus.
@@ -1262,25 +1256,6 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
         if menu::command(ui, p, "quickjump").toolbar_command_check("quickjump", st.quickjump) {
             *action = BarAction::ToggleQuickjump;
         }
-        // menu_viewer.xml: Avatar › Movement › Face nearest avatar and
-        // Avatar alignment (Avatar.FaceNearest, Avatar.AlignToggle), after
-        // Quickjump
-        if menu::command(ui, p, "toolbar-command-face-nearest").item("user-search", aurora_i18n::tr!("toolbar-command-face-nearest")) {
-            *action = BarAction::FaceNearestAvatar;
-        }
-        let align = aurora_i18n::tr!("toolbar-command-avatar-align");
-        if menu::command(ui, p, "toolbar-command-avatar-align").check("user-scan", align, panels.avatar_align, true) {
-            super::widgets::toggle_floater(
-                ui.ctx(),
-                super::avatar_align::window(panels.avatar_align_mini),
-                &mut panels.avatar_align,
-            );
-        }
-        if menu::command(ui, p, "movement-title").toolbar_command("movement_enhancer") {
-            *action = BarAction::MovementEnhancer;
-        }
-        command_entry(ui, p, panels, action, "movement", Some(st.toggles.swimming));
-        command_entry(ui, p, panels, action, "water_walk", Some(st.toggles.water_walk));
         let ao_open = panels.ao;
         command_entry(ui, p, panels, action, "ao", Some(ao_open));
         window_entry(ui, p, panels, action, "ao_mini");
@@ -1418,9 +1393,6 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
             }
         });
         // menu_viewer.xml: Teleport history (Alt+H), Places
-        if menu::command(ui, p, "portal-title").item("door-enter", aurora_i18n::tr!("portal-title")) {
-            *action = BarAction::Portals;
-        }
         let history = crate::keybinds::chord_label("KeyH", false, true, false);
         if menu::command(ui, p, "common-teleport-history").item_keys("history", aurora_i18n::tr!("common-teleport-history"), &history) {
             *action = BarAction::TeleportHistory;
@@ -1510,20 +1482,6 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
                 aurora_i18n::tr!("toolbar-command-region-tracker"),
                 super::region_tracker::WINDOW,
                 &mut panels.region_tracker,
-            )
-        });
-        let address = location_popup::is_open(ui.ctx());
-        command_entry(ui, p, panels, action, "location_bar", Some(address));
-        // menu_viewer.xml: Stream Title (its window keeps the history of
-        // the titles), then Landmark this Place, after the maps
-        menu::identified(ui, "ui-bars-stream-title", |ui| {
-            flip_window(
-                ui,
-                p,
-                "playlist-filled",
-                aurora_i18n::tr!("ui-bars-stream-title"),
-                super::stream_title::WINDOW,
-                &mut panels.stream_title,
             )
         });
         if menu::command(ui, p, "landmark-create-here").item("bookmark-filled", aurora_i18n::tr!("landmark-create-here")) {
@@ -1688,10 +1646,10 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
             ) {
                 super::widgets::open_floater(ui.ctx(), "personal_lighting", &mut panels.personal_lighting);
             }
-            // Aurora's own: the weather beside the lighting it rides on; it
-            // lights the scene, so @setenv holds it like the rest
-            if menu::command(ui, p, "ui-bars-aurora-weather").item_if("umbrella-filled", aurora_i18n::tr!("ui-bars-aurora-weather"), free) {
-                *action = BarAction::AuroraWeather;
+            // Aurora's own: the sea of enhanced water, held by @setenv like
+            // the rest of the scene
+            if menu::command(ui, p, "ui-bars-sea").item_if("ripple", aurora_i18n::tr!("ui-bars-sea"), free) {
+                *action = BarAction::Sea;
             }
             // Firestorm's Phototools "New preset" buttons (World.EnvPreset)
             menu::separator(ui, p);
@@ -1800,7 +1758,6 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
         if menu::command(ui, p, "ui-bars-reset-camera-esc").item("camera-filled", aurora_i18n::tr!("ui-bars-reset-camera-esc")) {
             *action = BarAction::ResetCamera;
         }
-        vr_view_menu(ui, p, action);
         let photo = crate::keybinds::chord_label("KeyS", true, false, true);
         if menu::command(ui, p, "photo-title").item_keys("photo-filled", aurora_i18n::tr!("photo-title"), &photo) {
             *action = BarAction::PhotoWindow;
@@ -1822,35 +1779,9 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
         ) {
             super::widgets::toggle_floater(ui.ctx(), super::phototools::WINDOW, &mut panels.phototools);
         }
-        // the Director (camera tracks and films), Aurora's own, beside the
-        // photo: it was only on the toolbar
-        if menu::command(ui, p, "toolbar-command-director").item("movie", aurora_i18n::tr!("toolbar-command-director")) {
-            super::widgets::toggle_floater(ui.ctx(), super::director::WINDOW, &mut panels.director);
-        }
-        // Aurora's own: our avatar seen by a camera of its own
-        if menu::command(ui, p, "second-camera-title").check(
-            "device-cctv-filled",
-            aurora_i18n::tr!("second-camera-title"),
-            panels.second_camera,
-            true,
-        ) {
-            super::widgets::toggle_floater(ui.ctx(), super::second_camera::WINDOW, &mut panels.second_camera);
-        }
     });
-    if let Some(chosen) = super::vehicle_hud::submenu(ui, p, &st.vehicle_hud) {
-        *action = BarAction::VehicleHud(chosen);
-    }
     menu::command(ui, p, "common-build").submenu("box", aurora_i18n::tr!("common-build"), true, |ui| {
-        build_menu(
-            ui,
-            p,
-            panels,
-            action,
-            &st.ik_keys,
-            st.edit_particles,
-            st.save_to_contents,
-            st.build_options,
-        );
+        build_menu(ui, p, action, st.edit_particles, st.save_to_contents, st.build_options);
     });
     menu::command(ui, p, "common-contents").submenu("briefcase-filled", aurora_i18n::tr!("common-contents"), true, |ui| {
         contents_menu(ui, p, panels, action, st.marketplace, st.motd);
@@ -1998,16 +1929,15 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
             }
         });
     }
+    menu::command(ui, p, "ui-options-rlva").submenu("lock-square-rounded-filled", aurora_i18n::tr!("ui-options-rlva"), true, |ui| {
+        rlva_rows(ui, p, action);
+    });
     menu::command(ui, p, "common-help").submenu("help-circle-filled", aurora_i18n::tr!("common-help"), true, |ui| {
-        // menu_viewer.xml: the viewer's wiki and the grid's help first, then
-        // Check Grid status before the reports. The wiki is the project's
-        // own, without the Legacy Viewer's F1 (the favourites' key here).
+        // menu_viewer.xml: the grid's help first, then Check Grid status
+        // before the reports.
         // The grid's help shows only when the grid info gives a help page
         // (update_grid_help, llviewermenu.cpp).
         use super::context::{CtxAction, request};
-        if menu::command(ui, p, "ui-bars-wiki").item("book-filled", aurora_i18n::tr!("ui-bars-wiki")) {
-            request(ui.ctx(), CtxAction::OpenUrl(crate::links::WIKI.into()));
-        }
         if let Some(help) = &st.grid_help
             && menu::command(ui, p, "ui-bars-knowledge-base").item_detail(
                 "article-filled",
@@ -2016,21 +1946,13 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
             )
         {
             request(ui.ctx(), CtxAction::OpenUrl(help.url.clone()));
+            menu::separator(ui, p);
         }
-        menu::separator(ui, p);
         let grid_status = aurora_i18n::tr!("toolbar-command-grid-status");
         let tower = "building-broadcast-tower-filled";
         menu::identified(ui, "grid_status", |ui| {
             flip_window(ui, p, tower, grid_status, super::grid_status::WINDOW, &mut panels.grid_status)
         });
-        if crate::updater::checks_enabled()
-            && menu::command(ui, p, "update-check").item("download-filled", aurora_i18n::tr!("update-check"))
-        {
-            *action = BarAction::CheckUpdates;
-        }
-        if menu::command(ui, p, "bug-title").item("bug-filled", aurora_i18n::tr!("bug-title")) {
-            *action = BarAction::ReportBug;
-        }
         if menu::command(ui, p, "report-abuse-title").item("flag-filled", aurora_i18n::tr!("report-abuse-title")) {
             *action = BarAction::ReportAbuse;
         }
@@ -2127,62 +2049,25 @@ fn health_menu(ui: &mut egui::Ui, p: &Palette, h: &HealthMenu) {
 fn build_menu(
     ui: &mut egui::Ui,
     p: &Palette,
-    panels: &mut Panels,
     action: &mut BarAction,
-    ik_keys: &str,
     edit_particles: bool,
     save_to_contents: bool,
     options: crate::build::MenuOptions,
 ) {
-    if menu::command(ui, p, "avatar-studio-title").check(
-        "accessible-filled",
-        aurora_i18n::tr!("avatar-studio-title"),
-        panels.avatar_studio,
-        true,
-    ) {
-        *action = run_command(ui.ctx(), "avatar_studio", panels);
-    }
-    if menu::command(ui, p, "poser-title").item("wand", aurora_i18n::tr!("poser-title")) {
-        *action = BarAction::Poser;
-    }
-    if menu::command(ui, p, "ik-edit-title").toolbar_command_keys("ik_edit", ik_keys) {
-        *action = BarAction::IkEdit;
-    }
     let locked = ui.ctx().data(|d| d.get_temp::<bool>(rlva_build_locked_id())).unwrap_or(false);
     if menu::command(ui, p, "entry-box").item_if("box", aurora_i18n::tr!("ui-bars-build-ctrl-b"), !locked) {
         *action = BarAction::Build(0);
     }
     // the shortcuts in the keys column, so that the toolbar buttons keep
-    // the short labels (menu_viewer.xml: Ctrl+1 to Ctrl+5); the menu
-    // keys stay those saved interfaces already name
+    // the short labels (menu_viewer.xml: Ctrl+3 and Ctrl+5); the camera,
+    // move and create modes are in the build window and on Ctrl+1, 2 and 4
     for (mode, entry, id, label, key) in [
-        (
-            4,
-            "build_focus",
-            "build_focus",
-            aurora_i18n::tr!("toolbar-command-build-focus"),
-            "Digit1",
-        ),
-        (
-            5,
-            "build_grab",
-            "build_grab",
-            aurora_i18n::tr!("toolbar-command-build-grab"),
-            "Digit2",
-        ),
         (
             1,
             "entry-pencil-filled",
             "build_edit",
             aurora_i18n::tr!("toolbar-command-build-edit"),
             "Digit3",
-        ),
-        (
-            2,
-            "entry-circle-plus-filled",
-            "build_create",
-            aurora_i18n::tr!("toolbar-command-build-create"),
-            "Digit4",
         ),
         (
             3,
@@ -2234,9 +2119,6 @@ fn build_menu(
     menu::command(ui, p, "import-types").submenu("file-upload-filled", aurora_i18n::tr!("import-menu"), true, |ui| {
         import_menu(ui, p, action);
     });
-    if menu::command(ui, p, "blender-live-title").toolbar_command("blender_live") {
-        *action = BarAction::BlenderLive;
-    }
 }
 
 /// Build › Import's entries, each its toolbar command.
@@ -2372,8 +2254,6 @@ fn contents_menu(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, action: &m
             &mut panels.inventory,
         )
     });
-    window_entry(ui, p, panels, action, "inventory_dual");
-    window_entry(ui, p, panels, action, "texture_library");
     let gestures = crate::keybinds::chord_label("KeyG", true, false, false);
     if menu::command(ui, p, "gesture-title").item_keys("hand-move", aurora_i18n::tr!("gesture-title"), &gestures) {
         super::widgets::toggle_floater(ui.ctx(), "gestures", &mut panels.gestures);
@@ -2654,177 +2534,72 @@ fn voice_light(ui: &mut egui::Ui, p: &Palette, icons: &Icons, light: crate::voic
         .clicked()
 }
 
-/// Location of the navigation bar (LLLocationInputCtrl): shows "Parcel,
-/// Region (x, y, z)"; a click turns it into the SLURL of the position,
-/// selected and ready to copy; typing or pasting a place then Enter
-/// teleports there; Escape or a click elsewhere restores the location.
-fn location_field(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusInfo, loc: &str, w: f32) -> Option<BarAction> {
-    location_field_scoped(ui, p, panels, st, loc, w, egui::Id::unique("nav_location_edit"))
-}
-
-#[allow(clippy::too_many_arguments)]
-fn location_field_scoped(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    panels: &mut Panels,
-    st: &StatusInfo,
-    loc: &str,
-    w: f32,
-    id: egui::Id,
-) -> Option<BarAction> {
-    let slurl = st.slurl.as_str();
-    let Some(text) = panels.nav_edit.as_mut() else {
-        // exactly the text width (truncated when too long): the maturity badge
-        // stays right after the location
-        let text_w = ui
-            .painter()
-            .layout_no_wrap(loc.to_owned(), egui::FontId::proportional(12.0), p.ink)
-            .size()
-            .x;
-        let lw = text_w.min(w).ceil();
-        // a web address in the parcel's name opens in the browser, as the
-        // Legacy Viewer's LLURLLineEditor links it (LLUrlRegistry)
-        let link_color = crate::ui::colors::text(crate::ui::colors::get().chat_urls);
-        let (resp, link_hovered, link_clicked) = ui
-            .allocate_ui_with_layout(Vec2::new(lw, 18.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                ui.set_max_width(lw);
-                let mut job = egui::text::LayoutJob::default();
-                let mut links = Vec::new();
-                let mut chars = 0;
-                for (run, url) in place::link_runs(loc) {
-                    let start = chars;
-                    chars += run.chars().count();
-                    let (color, underline) = match url {
-                        Some(_) => (link_color, egui::Stroke::new(1.0, link_color)),
-                        None => (p.ink, egui::Stroke::NONE),
-                    };
-                    job.append(
-                        run,
-                        0.0,
-                        egui::TextFormat {
-                            font_id: egui::FontId::proportional(12.0),
-                            color,
-                            underline,
-                            ..Default::default()
-                        },
-                    );
-                    if let Some(url) = url {
-                        links.push((start..chars, url.to_owned()));
+/// Location of the navigation bar (LLLocationInputCtrl): "Parcel, Region
+/// (x, y, z)", its web address a link. True when it is clicked outside of one:
+/// Heartcore has no address to edit there, the click opens About Land.
+fn location_label(ui: &mut egui::Ui, p: &Palette, loc: &str, w: f32) -> bool {
+    // exactly the text width (truncated when too long): the maturity badge
+    // stays right after the location
+    let text_w = ui
+        .painter()
+        .layout_no_wrap(loc.to_owned(), egui::FontId::proportional(12.0), p.ink)
+        .size()
+        .x;
+    let lw = text_w.min(w).ceil();
+    // a web address in the parcel's name opens in the browser, as the
+    // Legacy Viewer's LLURLLineEditor links it (LLUrlRegistry)
+    let link_color = crate::ui::colors::text(crate::ui::colors::get().chat_urls);
+    let (resp, link_clicked) = ui
+        .allocate_ui_with_layout(Vec2::new(lw, 18.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.set_max_width(lw);
+            let mut job = egui::text::LayoutJob::default();
+            let mut links = Vec::new();
+            let mut chars = 0;
+            for (run, url) in place::link_runs(loc) {
+                let start = chars;
+                chars += run.chars().count();
+                let (color, underline) = match url {
+                    Some(_) => (link_color, egui::Stroke::new(1.0, link_color)),
+                    None => (p.ink, egui::Stroke::NONE),
+                };
+                job.append(
+                    run,
+                    0.0,
+                    egui::TextFormat {
+                        font_id: egui::FontId::proportional(12.0),
+                        color,
+                        underline,
+                        ..Default::default()
+                    },
+                );
+                if let Some(url) = url {
+                    links.push((start..chars, url.to_owned()));
+                }
+            }
+            let (origin, galley, resp) = egui::Label::new(job).truncate().sense(egui::Sense::click()).layout_in_ui(ui);
+            if ui.is_rect_visible(resp.rect) {
+                ui.painter().add(egui::epaint::TextShape::new(origin, galley.clone(), p.ink));
+            }
+            let mut link_clicked = false;
+            for (i, (range, url)) in links.iter().enumerate() {
+                for (j, rect) in crate::ui::chat::range_rects(&galley, origin, range.clone()).into_iter().enumerate() {
+                    if rect.width() <= 0.5 {
+                        continue;
+                    }
+                    let link = ui.interact(rect, egui::Id::unique(("nav_location_link", i, j)), egui::Sense::click());
+                    if link.hovered() {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                    }
+                    if link.on_hover_text(url).clicked() {
+                        crate::ui::chat::open_web_link(ui.ctx(), url);
+                        link_clicked = true;
                     }
                 }
-                let (origin, galley, resp) = egui::Label::new(job).truncate().sense(egui::Sense::click()).layout_in_ui(ui);
-                if ui.is_rect_visible(resp.rect) {
-                    ui.painter().add(egui::epaint::TextShape::new(origin, galley.clone(), p.ink));
-                }
-                let mut link_hovered = false;
-                let mut link_clicked = false;
-                for (i, (range, url)) in links.iter().enumerate() {
-                    for (j, rect) in crate::ui::chat::range_rects(&galley, origin, range.clone()).into_iter().enumerate() {
-                        if rect.width() <= 0.5 {
-                            continue;
-                        }
-                        let link = ui.interact(rect, egui::Id::unique(("nav_location_link", i, j)), egui::Sense::click());
-                        if link.hovered() {
-                            link_hovered = true;
-                            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                        }
-                        if link.on_hover_text(url).clicked() {
-                            crate::ui::chat::open_web_link(ui.ctx(), url);
-                            link_clicked = true;
-                        }
-                    }
-                }
-                (resp, link_hovered, link_clicked)
-            })
-            .inner;
-        let resp = resp.on_hover_text(aurora_i18n::tr!(
-            "ui-bars-click-to-copy-the-slurl-or-enter-a-destination",
-            loc = loc.to_string()
-        ));
-        if resp.hovered() && !link_hovered {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
-        }
-        if resp.clicked() && !link_clicked {
-            panels.nav_edit = Some(slurl.to_owned());
-            panels.nav_edit_new = true;
-        }
-        // AURORA_DEMO_BARS=legacy,locations: a place being typed
-        if demo::get().locations && ui.ctx().cumulative_frame_nr_for(egui::ViewportId::ROOT) == location_suggest::DEMO_FRAME {
-            panels.nav_edit = Some(location_suggest::DEMO_TYPED.to_owned());
-            panels.nav_edit_new = true;
-        }
-        return None;
-    };
-    // the landmarks and places the typed text names: none for the SLURL
-    // the field opens with; @showloc keeps them, as
-    // LLLocationInputCtrl::rebuildLocationHistory has no RLVa test
-    let (list_id, picker_key) = (id.with("suggestions"), id.with("picker"));
-    let mut picker = location_suggest::Picker::load(ui.ctx(), picker_key);
-    picker.refresh(&st.landmarks, st.tp_session.items, text, *text != slurl);
-    // the arrows and Enter go to the list before the field takes them
-    let (mut take, moved) = if !panels.nav_edit_new && ui.memory(|m| m.has_focus(id)) {
-        picker.keys(ui, id)
-    } else {
-        (None, false)
-    };
-    let resp = ui.add(
-        egui::TextEdit::singleline(text)
-            .id(id)
-            .frame(egui::Frame::NONE.inner_margin(crate::ui::widgets::field_text_margin(ui.ctx(), &egui::FontId::proportional(12.0))))
-            .font(egui::FontId::proportional(12.0))
-            .text_color(p.ink)
-            .hint_text(aurora_i18n::tr!("ui-bars-slurl-region-x-y-z-or-region-name"))
-            .desired_width(w),
-    );
-    if panels.nav_edit_new {
-        // focus first; once focused, select everything (ready to copy, or to
-        // be replaced by typing / pasting)
-        resp.request_focus();
-        if resp.has_focus() {
-            let mut state = egui::text_edit::TextEditState::load(ui.ctx(), id).unwrap_or_default();
-            let n = text.chars().count();
-            state.cursor.set_char_range(Some(egui::text::CCursorRange::two(
-                egui::text::CCursor::new(0),
-                egui::text::CCursor::new(n),
-            )));
-            state.store(ui.ctx(), id);
-            panels.nav_edit_new = false;
-        }
-        ui.ctx().request_repaint();
-        return None;
-    }
-    picker.refresh(&st.landmarks, st.tp_session.items, text, *text != slurl);
-    if !picker.list().is_empty()
-        && let Some(i) = location_suggest::list_area(ui, p, list_id, resp.rect, picker.list(), picker.chosen(), moved)
-    {
-        take = picker.list().get(i).cloned();
-    }
-    let has_list = !picker.list().is_empty();
-    picker.store(ui.ctx(), picker_key);
-    if let Some(s) = take {
-        panels.nav_edit = None;
-        ui.memory_mut(|m| m.surrender_focus(id));
-        return Some(s.action());
-    }
-    // a press on the list takes the field's focus: the list stays until
-    // the click lands on a row
-    let on_list = has_list
-        && ui.ctx().pointer_interact_pos().and_then(|pos| ui.ctx().layer_id_at(pos))
-            == Some(egui::LayerId::new(egui::Order::Foreground, list_id));
-    let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-    let escape = ui.input(|i| i.key_pressed(egui::Key::Escape));
-    if enter {
-        let typed = std::mem::take(text);
-        panels.nav_edit = None;
-        if !typed.trim().is_empty() {
-            return Some(BarAction::TeleportTo(typed));
-        }
-    } else if escape || (!resp.has_focus() && !on_list) {
-        // Escape or a click elsewhere: back to the location as it was
-        panels.nav_edit = None;
-        ui.memory_mut(|m| m.surrender_focus(id));
-    }
-    None
+            }
+            (resp, link_clicked)
+        })
+        .inner;
+    resp.on_hover_text(loc).clicked() && !link_clicked
 }
 
 fn small(text: impl Into<String>, color: Color32) -> RichText {
@@ -2889,7 +2664,7 @@ pub fn top_bars(
                 ui.spacing_mut().item_spacing.x = 4.0;
                 ui.style_mut().visuals.button_frame = false;
                 // Aurora menu (white wolf): Me, Communicate, World, Build, Contents, Advanced, Help
-                let main_button = top::button("aurora_menu", "wolf");
+                let main_button = top::button("aurora_menu", "heartcore");
                 let width = top::width(ui, settings, &main_button);
                 let (rect, _) = ui.allocate_exact_size(Vec2::new(width, islands::SLOT), egui::Sense::hover());
                 let response = top::native(ui, p, icons, settings, &main_button, rect, egui::Id::unique("classic_main_menu"));
@@ -2911,12 +2686,19 @@ pub fn top_bars(
                     }
                 }
                 // online status (away, do not disturb, automatic responses)
-                if st.show_bug_report {
-                    let resp = icon_button_response(ui, p, icons, "bug-filled", aurora_i18n::tr!("bug-title"), TOP_ICON);
+                if st.show_rlva_button {
+                    let resp = icon_button_response(
+                        ui,
+                        p,
+                        icons,
+                        "lock-square-rounded-filled",
+                        aurora_i18n::tr!("ui-options-rlva"),
+                        TOP_ICON,
+                    );
                     if resp.clicked() {
-                        action = BarAction::ReportBug;
+                        action = BarAction::RlvaWindow;
                     }
-                    bug_menu(&resp, p, toolbar, settings.locked, &mut action, false);
+                    rlva_menu(&resp, p, toolbar, settings.locked, &mut action, false);
                 }
                 status_dot(ui, p, st.status, &mut action);
                 // back / forward through the teleport history, home (Firestorm navigation bar)
@@ -3081,16 +2863,10 @@ pub fn top_bars(
                                     field.x_range(),
                                     ui.max_rect().center().y - 10.0..=ui.max_rect().center().y + 10.0,
                                 );
-                                let bg = ui.interact(field, ui.scope_id().with("nav_location_area"), egui::Sense::click());
-                                if panels.nav_edit.is_none() {
-                                    if bg.hovered() {
-                                        ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
-                                    }
-                                    if bg.clicked() {
-                                        panels.nav_edit = Some(st.slurl.clone());
-                                        panels.nav_edit_new = true;
-                                    }
-                                }
+                                // a click on the location opens About Land, as its ⓘ does
+                                let mut about = ui
+                                    .interact(field, ui.scope_id().with("nav_location_area"), egui::Sense::click())
+                                    .clicked();
                                 let mut loc = String::new();
                                 if !st.parcel.is_empty() {
                                     loc.push_str(st.parcel);
@@ -3101,9 +2877,7 @@ pub fn top_bars(
                                     st.region, st.position.x, st.position.y, st.position.z
                                 ));
                                 // LLAgentUI::buildLocationString (llagentui.cpp): "(Hidden
-                                // parcel), (Hidden region)" under @showloc; the field still
-                                // opens on the SLURL, hidden in its turn
-                                // (LLLocationInputCtrl::changeLocationPresentation)
+                                // parcel), (Hidden region)" under @showloc
                                 if st.location_hidden {
                                     loc = format!("{}, {}", st.parcel, st.region);
                                 }
@@ -3111,10 +2885,7 @@ pub fn top_bars(
                                     loc.push_str(&format!(" - {}", st.maturity));
                                 }
                                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                                    if info_button(ui, p, icons) {
-                                        let id = super::land::window_id(panels.about_land_classic);
-                                        super::widgets::toggle_floater(ui.ctx(), id, &mut panels.about_land);
-                                    }
+                                    about |= info_button(ui, p, icons);
                                     // keep the maturity badge and the parcel icons visible when
                                     // the field is narrow; the icons go first in a very narrow
                                     // window (they would spill over the clock)
@@ -3134,9 +2905,7 @@ pub fn top_bars(
                                     };
                                     let w = (ui.available_width() - 24.0 - STAR_W - icons_w).max(40.0);
                                     ui.allocate_ui(Vec2::new(w, 18.0), |ui| {
-                                        if let Some(a) = location_field(ui, p, panels, st, &loc, w) {
-                                            action = a;
-                                        }
+                                        about |= location_label(ui, p, &loc, w);
                                     });
                                     super::widgets::maturity_badge(ui, p, st.maturity, 14.0);
                                     // parcel abilities then the landmark star, anchored to
@@ -3209,8 +2978,7 @@ pub fn run_command(ctx: &egui::Context, cmd: &str, panels: &mut Panels) -> BarAc
     // a window shown closes, a minimized one expands (LLFloaterReg::toggleInstance)
     let toggle = |id: &str, open: &mut bool| super::widgets::toggle_floater(ctx, id, open);
     match cmd {
-        "report_bug" => return BarAction::ReportBug,
-        "location_bar" => return BarAction::ToggleAddressBar,
+        "rlva" => return BarAction::RlvaWindow,
         "conversations" => toggle("conversations", &mut panels.chat),
         "people" => {
             toggle("people", &mut panels.people);
@@ -3221,15 +2989,8 @@ pub fn run_command(ctx: &egui::Context, cmd: &str, panels: &mut Panels) -> BarAc
             panels.people_tab = 1;
         }
         "inventory" => toggle("inventory", &mut panels.inventory),
-        "inventory_dual" => {
-            super::widgets::open_floater(ctx, "inventory", &mut panels.inventory);
-            panels.inventory_dual = !panels.inventory_dual;
-            super::inventory::resize_for_dual(ctx, panels.inventory_dual);
-        }
-        "texture_library" => toggle(panels.texture_library_presentation.window(), &mut panels.texture_library),
         "gestures" => toggle("gestures", &mut panels.gestures),
         "appearance" => toggle("appearance", &mut panels.appearance),
-        "avatar_studio" => panels.avatar_studio = !panels.avatar_studio,
         "ao" => toggle("ao", &mut panels.ao),
         "ao_mini" => return BarAction::ToggleAoMini,
         "minimap" => panels.minimap = !panels.minimap,
@@ -3275,10 +3036,6 @@ pub fn run_command(ctx: &egui::Context, cmd: &str, panels: &mut Panels) -> BarAc
         // Floater.Toggle quickprefs
         "quickprefs" => toggle(super::quick_prefs::WINDOW, &mut panels.quick_prefs),
         "graphics_preferences" => return BarAction::GraphicsPreferences,
-        // Aurora's own: the Director's window and its timeline
-        "director" => toggle(super::director::WINDOW, &mut panels.director),
-        // Aurora's own: the second camera's window
-        "second_camera" => toggle(super::second_camera::WINDOW, &mut panels.second_camera),
         // Floater.ToggleOrBringToFront settings_debug
         "settings_debug" => toggle(super::debug_settings::WINDOW, &mut panels.debug_settings),
         // Avatar.TogglePicks: our profile on its Picks tab
@@ -3307,8 +3064,6 @@ pub fn run_command(ctx: &egui::Context, cmd: &str, panels: &mut Panels) -> BarAc
         }
         "fly" => return BarAction::ToggleFly,
         "movelock" | "move_lock" => return BarAction::ToggleMoveLock,
-        "water_walk" => return BarAction::ToggleWaterWalk,
-        "movement" => return BarAction::ToggleSwimming,
         "mouselook" => return BarAction::ToggleMouselook,
         "sit" => return BarAction::SitGround,
         "home" => return BarAction::TeleportHome,
@@ -3331,17 +3086,12 @@ pub fn run_command(ctx: &egui::Context, cmd: &str, panels: &mut Panels) -> BarAc
             panels.people_tab = tab;
         }
         "build" => return BarAction::Build(0),
-        "ik_edit" => return BarAction::IkEdit,
         "build_edit" => return BarAction::BuildButton(1),
-        "build_create" => return BarAction::BuildButton(2),
         "build_land" => return BarAction::BuildButton(3),
-        "build_focus" => return BarAction::BuildButton(4),
-        "build_grab" => return BarAction::BuildButton(5),
         "edit_particles" => return BarAction::EditParticles,
         "import" => return BarAction::Import,
         "import_advanced" => return BarAction::ImportAdvanced,
         "import_settings" => return BarAction::ImportSettings,
-        "blender_live" => return BarAction::BlenderLive,
         "buy_currency" => return BarAction::BuyCurrency,
         "money_tracker" => super::money_tracker::toggle(ctx, &mut panels.money_tracker),
         "experiences" => toggle(super::experiences::WINDOW, &mut panels.experiences),
@@ -3349,8 +3099,6 @@ pub fn run_command(ctx: &egui::Context, cmd: &str, panels: &mut Panels) -> BarAc
         "fly_override" => return BarAction::ToggleFlyOverride,
         "movelock_options" => return BarAction::MoveLockOptions,
         "quickjump" => return BarAction::ToggleQuickjump,
-        "movement_enhancer" => return BarAction::MovementEnhancer,
-        "poser" => return BarAction::TogglePoser,
         "profile" => return BarAction::ToggleMyProfile,
         "reporter" => return BarAction::ToggleReportAbuse,
         "teleport_history" => return BarAction::TeleportHistory,
@@ -3359,9 +3107,6 @@ pub fn run_command(ctx: &egui::Context, cmd: &str, panels: &mut Panels) -> BarAc
         "stop_animations" => return BarAction::StopAnimations,
         "resync_animations" => return BarAction::ResyncAnimations,
         "immersive" => return BarAction::ToggleImmersive,
-        // Avatar.AlignToggle: the Compass in its saved layout
-        "avatar_align" => toggle(super::avatar_align::window(panels.avatar_align_mini), &mut panels.avatar_align),
-        "face_nearest_avatar" => return BarAction::FaceNearestAvatar,
         "gaming_mode" => return BarAction::ToggleGamingMode,
         _ => {}
     }
@@ -3379,13 +3124,10 @@ fn command_active(cmd: &str, panels: &Panels, flying: bool, seated: bool, mousel
         "regioninfo" => panels.region_estate,
         "myenvironments" => panels.environment,
         "inventory" => panels.inventory,
-        "inventory_dual" => panels.inventory_dual,
-        "texture_library" => panels.texture_library,
         "gestures" => panels.gestures,
         "appearance" => panels.appearance,
         "money_tracker" => panels.money_tracker,
         "experiences" => panels.experiences,
-        "avatar_studio" => panels.avatar_studio,
         "ao_mini" => panels.ao_mini,
         "minimap" => panels.minimap,
         "worldmap" => panels.world_map,
@@ -3399,7 +3141,6 @@ fn command_active(cmd: &str, panels: &Panels, flying: bool, seated: bool, mousel
         "wearable_favorites" => panels.wearable_favorites,
         "regiontracker" => panels.region_tracker,
         "gridstatus" => panels.grid_status,
-        "avatar_align" => panels.avatar_align,
         "webbrowser" => panels.web_browser,
         "avatar" => panels.avatar_welcome,
         "destinations" => panels.destinations,
@@ -3412,8 +3153,6 @@ fn command_active(cmd: &str, panels: &Panels, flying: bool, seated: bool, mousel
         "beacons" => panels.beacons,
         "phototools" => panels.phototools,
         "quickprefs" => panels.quick_prefs,
-        "director" => panels.director,
-        "second_camera" => panels.second_camera,
         "settings_debug" => panels.debug_settings,
         "preferences" => panels.settings,
         "move" => panels.movement_controls,
@@ -4316,8 +4055,6 @@ fn toolbar_row_dyn(
         }
         let active = if b.command.starts_with(super::toolbar::commands::PREFIX) {
             super::toolbar::commands::checked(ui.ctx(), &b.command)
-        } else if b.command == "location_bar" {
-            location_popup::is_open(ui.ctx())
         } else if b.command == "fly_override" {
             toolbar.fly_override_active
         } else if b.command == "quickjump" {
@@ -4326,10 +4063,6 @@ fn toolbar_row_dyn(
             row.ao_active || toolbar.ao_quick.open
         } else if matches!(b.command.as_str(), "movelock" | "move_lock") {
             toolbar.movelock_active
-        } else if b.command == "movement" {
-            toolbar.movement_active
-        } else if b.command == "water_walk" {
-            toolbar.water_walk_active
         } else if b.command == "picks" {
             toolbar.picks_active
         } else if b.command == "photo_roll" {
@@ -4346,10 +4079,6 @@ fn toolbar_row_dyn(
             toolbar.interface_hidden
         } else if b.command == "RFO" {
             toolbar.friends_only_active
-        } else if b.command == "vr_view" {
-            ui.ctx()
-                .data(|data| data.get_temp::<bool>(egui::Id::unique("vr-active")))
-                .unwrap_or(false)
         } else if let Some(lit) = toolbar.shown.lit(&b.command) {
             lit
         } else {
@@ -4441,10 +4170,7 @@ fn toolbar_row_dyn(
             || (b.command == "favorites" && ui.ctx().data(|d| d.get_temp::<bool>(grid_id)).unwrap_or(false))
             || (super::toolbar::drawers::is_drawer(&b.command) && super::toolbar::drawers::is_open(ui.ctx(), &b.command));
         let rlva_locked = (b.command == "sit" || b.command == "stand_up" && row.seated) && sit_locked
-            || matches!(
-                b.command.as_str(),
-                "build" | "build_focus" | "build_grab" | "build_edit" | "build_create" | "build_land"
-            ) && build_locked
+            || matches!(b.command.as_str(), "build" | "build_edit" | "build_land") && build_locked
             || b.command == "fly" && fly_locked
             || super::toolbar::items::locked(ui.ctx(), &b.command);
         let mut response = tool_button(
@@ -4493,11 +4219,6 @@ fn toolbar_row_dyn(
             continue;
         }
         toolbar.button_in(&response, row.bar, row.style, b, p, row.locked, row.floating);
-        if b.command == "location_bar" {
-            let settings = super::toolbar::appearance::settings(ui.ctx());
-            let bar = settings.location(&b.command, &super::skin::Layout::default()).unwrap_or(row.bar);
-            location_popup::register(&response, bar);
-        }
         if super::toolbar::drawers::is_drawer(&b.command) {
             super::toolbar::drawers::show(&response, p, icons, toolbar, panels, mic, row, b);
             // the import block's button shows and hides it like Ctrl+U
@@ -4546,36 +4267,11 @@ fn toolbar_row_dyn(
             }
             continue;
         }
-        if b.command == "vr_view" {
-            use crate::camera::VrView;
-            menu::dropdown_placed(
-                &response,
-                p,
-                egui::PopupCloseBehavior::CloseOnClickOutside,
-                Some((egui::RectAlign::TOP, 7.0)),
-                |ui| {
-                    for (mode, label) in [
-                        (VrView::FirstPerson, aurora_i18n::tr!("ui-options-camera-vr-view-first-person")),
-                        (VrView::Avatar, aurora_i18n::tr!("vr-mode-avatar")),
-                        (VrView::Flycam, aurora_i18n::tr!("vr-mode-flycam")),
-                    ] {
-                        if menu::item(ui, p, "", label) {
-                            *action = BarAction::VrView(mode);
-                        }
-                    }
-                },
-            );
-            continue;
-        }
         if b.command == "ao" {
             toolbar.ao_quick.anchor(&response, look(b).opens);
             continue;
         }
         if response.clicked() && !rlva_locked {
-            if b.command == "location_bar" {
-                location_popup::toggle(ui.ctx());
-                continue;
-            }
             if super::toolbar::items::is_item(&b.command) {
                 *action = BarAction::InventoryItem(b.command.clone());
                 continue;
@@ -5478,8 +5174,6 @@ mod tests {
             ("beacons", super::super::beacons::WINDOW, |p| p.beacons),
             ("phototools", super::super::phototools::WINDOW, |p| p.phototools),
             ("quickprefs", super::super::quick_prefs::WINDOW, |p| p.quick_prefs),
-            ("director", super::super::director::WINDOW, |p| p.director),
-            ("second_camera", super::super::second_camera::WINDOW, |p| p.second_camera),
             ("settings_debug", super::super::debug_settings::WINDOW, |p| p.debug_settings),
             ("statistics", "perf", |p| p.perf),
             ("voice", super::super::voice_controls::WINDOW, |p| p.voice_controls),
@@ -5525,49 +5219,6 @@ mod tests {
             run_command(&ctx, cmd, &mut panels);
             assert!(open(&panels), "{cmd}: a minimized window stays open, to expand");
             assert!(super::super::widgets::floater_expand_pending(&ctx, id), "{cmd} expands {id}");
-        }
-    }
-
-    #[test]
-    fn water_toolbar_buttons_dispatch_mode_toggles_without_opening_the_ao() {
-        let ctx = egui::Context::default();
-        let mut panels = Panels::from_settings(&crate::settings::Settings::default());
-        panels.ao = false;
-        assert!(matches!(run_command(&ctx, "movement", &mut panels), BarAction::ToggleSwimming));
-        assert!(matches!(run_command(&ctx, "water_walk", &mut panels), BarAction::ToggleWaterWalk));
-        assert!(!panels.ao);
-    }
-
-    #[test]
-    fn dual_inventory_toolbar_button_opens_inventory_and_toggles_its_layout() {
-        let ctx = egui::Context::default();
-        let mut panels = Panels::from_settings(&crate::settings::Settings::default());
-        panels.inventory = false;
-        assert!(!command_active("inventory_dual", &panels, false, false, false));
-        assert!(matches!(run_command(&ctx, "inventory_dual", &mut panels), BarAction::None));
-        assert!(panels.inventory);
-        assert!(panels.inventory_dual);
-        assert!(command_active("inventory_dual", &panels, false, false, false));
-        run_command(&ctx, "inventory_dual", &mut panels);
-        assert!(panels.inventory, "switching back to the single layout keeps the inventory open");
-        assert!(!panels.inventory_dual);
-    }
-
-    #[test]
-    fn avatar_studio_toolbar_toggles_and_lights_without_changing_windows() {
-        let ctx = egui::Context::default();
-        let mut panels = Panels::from_settings(&crate::settings::Settings::default());
-        let before = (panels.appearance, panels.inventory, panels.snapshot);
-        let command = super::super::toolbar::COMMANDS
-            .iter()
-            .find(|c| c.id == "avatar_studio")
-            .expect("configurable command");
-        assert!(command.ready);
-        assert_eq!(command.key, "avatar-studio-title");
-        for active in [true, false] {
-            run_command(&ctx, command.id, &mut panels);
-            assert_eq!(command_active(command.id, &panels, false, false, false), active);
-            assert_eq!((panels.appearance, panels.inventory, panels.snapshot), before);
         }
     }
 
@@ -5688,7 +5339,6 @@ mod tests {
         let ctx = egui::Context::default();
         let mut panels = Panels::from_settings(&crate::settings::Settings::default());
         assert!(matches!(run_command(&ctx, "profile", &mut panels), BarAction::ToggleMyProfile));
-        assert!(matches!(run_command(&ctx, "poser", &mut panels), BarAction::TogglePoser));
         assert!(matches!(run_command(&ctx, "reporter", &mut panels), BarAction::ToggleReportAbuse));
         assert!(matches!(
             run_command(&ctx, "marketplacelistings", &mut panels),
@@ -5701,7 +5351,7 @@ mod tests {
         assert!(matches!(run_command(&ctx, "build", &mut panels), BarAction::Build(0)));
         // World › Landmark this place is no toggle there either
         assert!(matches!(run_command(&ctx, "landmark_here", &mut panels), BarAction::CreateLandmark));
-        let commands = ["profile", "build", "poser", "reporter", "marketplacelistings", "teleport_history"];
+        let commands = ["profile", "build", "reporter", "marketplacelistings", "teleport_history"];
         let none = super::super::toolbar::Shown::default();
         for cmd in commands {
             assert!(super::super::toolbar::ready(cmd), "{cmd}");
@@ -5710,7 +5360,6 @@ mod tests {
         let all = super::super::toolbar::Shown {
             profile: true,
             build: true,
-            poser: true,
             report_abuse: true,
             marketplace_listings: true,
             teleport_history: true,
@@ -5720,13 +5369,7 @@ mod tests {
             assert_eq!(all.lit(cmd), Some(true), "{cmd}");
         }
         // the build window's modes: only the one it shows lights
-        for (cmd, lit) in [
-            ("build_edit", true),
-            ("build_create", false),
-            ("build_land", false),
-            ("build_focus", false),
-            ("build_grab", false),
-        ] {
+        for (cmd, lit) in [("build_edit", true), ("build_land", false)] {
             assert_eq!(none.lit(cmd), Some(false), "{cmd}");
             assert_eq!(all.lit(cmd), Some(lit), "{cmd}");
         }

@@ -75,7 +75,7 @@ static WANTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::ne
 
 /// A device is being opened: whatever it is, it has one queue until
 /// `open_with_present_queue` opens it with two (a GPU recovery with frame
-/// generation off, or a VR runtime's device, has one).
+/// generation off has one).
 pub(crate) fn device_opening() {
     OPENED.store(false, std::sync::atomic::Ordering::Relaxed);
 }
@@ -953,7 +953,7 @@ impl Pacer {
     /// sleeps, then the interval again).
     ///
     /// Not while a surface is being configured (`present::SWAPCHAIN` held:
-    /// the main window's, a window outside it, the VR mirror): wgpu waits
+    /// the main window's, a window outside it): wgpu waits
     /// for the whole device there, and NVIDIA's driver faulted once in a
     /// poll beside such work (renderer.rs `quiet_fsr_fg`). False once the
     /// device is lost, without polling it.

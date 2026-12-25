@@ -631,7 +631,7 @@ impl Scene {
             let Some(root) = world.objects.get(root_idx) else { continue };
             let point = root.attachment_point();
             let ap = self.avatar_lib.attach_points.get(&point);
-            // A Blender fitting preview must never change the hover value
+            // An import's fitting preview must never change the hover value
             // sent to the simulator or continuously invalidate calibration.
             if root.state == 0 || root.is_client_preview() {
                 continue;
@@ -2032,7 +2032,7 @@ mod tests {
     }
 
     #[test]
-    fn blender_live_shoes_do_not_change_hover_or_invalidate_manual_height() {
+    fn previewed_shoes_do_not_change_hover_or_invalidate_manual_height() {
         let (mut world, mut scene, now) = fixture();
         let lib = world.avatar_lib.clone();
         crate::demo::auto_hover::install_mesh(&lib, &mut scene).unwrap();

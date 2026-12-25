@@ -22,18 +22,6 @@ mod app;
 mod atomic_file;
 mod autopilot;
 mod autoreplace;
-mod avatar_align;
-mod avatar_studio;
-mod blender_live;
-#[cfg(any(windows, target_os = "linux"))]
-mod dlss_install;
-// Bug report form, disabled for now: "Report a bug" (login screen, top bar,
-// crash window) opens GitHub's issue chooser in the browser instead
-// (`links::NEW_ISSUE`). Its code stays in the tree, out of the build
-// (`bug_report/`, `ui/bug_report.rs`, `app/bug_report.rs`,
-// `crash/report.rs`): to bring it back, uncomment every line marked "Bug
-// report form (disabled, see main.rs)".
-// mod bug_report;
 mod build;
 mod cache;
 mod cache_key;
@@ -52,25 +40,16 @@ mod demo;
 mod desktop_entry;
 mod destination_guide;
 mod dev_toolbox;
-mod director;
-mod director_anim;
-mod director_capture;
-mod director_ffmpeg;
-mod director_keys;
-mod director_library;
-mod director_montage;
-mod director_render;
-mod director_thumbs;
-mod director_titles;
 mod disable_glass;
 mod disk_io;
+#[cfg(any(windows, target_os = "linux"))]
+mod dlss_install;
 mod dof;
 mod editor_sync;
 mod external_url;
 mod far_terrain;
 mod fast_hash;
 mod file_watch;
-mod film_sound;
 mod frame_par;
 mod frame_profile;
 mod game_control;
@@ -83,7 +62,6 @@ mod grid_status;
 mod grids;
 mod high_contrast;
 mod hover_tips;
-mod ik_edit;
 mod imports;
 mod instances;
 mod interaction;
@@ -115,7 +93,6 @@ mod natural_order;
 mod net_adapters;
 mod net_profile;
 mod object_stage;
-mod oiia;
 mod omnifilter;
 mod open_files;
 mod open_path;
@@ -129,7 +106,6 @@ mod power_state;
 mod present_gate;
 mod proxy;
 mod raw_mouse;
-mod recorder;
 mod report_abuse;
 mod save_retry;
 mod saves;
@@ -139,6 +115,7 @@ mod screen_info;
 mod screen_power;
 mod screen_rate;
 mod scroll_bars;
+mod sea;
 #[cfg(target_os = "linux")]
 mod session_lock;
 mod settings;
@@ -149,7 +126,6 @@ mod slurl_handoff;
 mod snapshot;
 mod spelling;
 mod splash;
-mod stream_title;
 mod sys_probe;
 mod system_info;
 mod system_notify;
@@ -160,14 +136,11 @@ mod ui;
 mod ui_sound;
 mod ui_steady;
 mod uninstall;
-mod updater;
 mod url_scheme;
-mod vehicle_hud;
 mod voice;
 #[cfg(target_os = "linux")]
 mod wayland_queue;
 mod wearable_editor;
-mod weather;
 #[cfg(any(windows, test))]
 mod wide_chars;
 mod window_display;
@@ -202,15 +175,7 @@ fn main() -> anyhow::Result<()> {
     let vulkan_layers_off = unsafe { aurora_render::vulkan_layers::disable(allow_overlays) };
     // SAFETY: as above, no other thread yet.
     let dozen_off = unsafe { aurora_render::vulkan_drivers::disable() };
-    // the switch to a new version shows the startup splash's window
-    // throughout (splash/), handed to the new viewer's own splash
-    let mut update_window = splash::UpdateWindow::default();
-    if aurora_updater::install::run_helper(&mut |version, stage| update_window.stage(version, stage))? {
-        return Ok(());
-    }
-    drop(update_window);
-    // a window and nothing else: before the checks of an isolated update
-    // test, as the update helper runs it from outside the test installation
+    // a window and nothing else
     if splash::helper()? {
         return Ok(());
     }
@@ -227,14 +192,6 @@ fn main() -> anyhow::Result<()> {
     if cli::get().uninstall {
         std::process::exit(uninstall::command_line());
     }
-    anyhow::ensure!(
-        std::env::var_os("AURORA_UPDATE_TEST_ROOT").is_none() || aurora_updater::test_environment().is_some(),
-        "invalid isolated update test installation"
-    );
-    anyhow::ensure!(
-        !aurora_version::update_test_build() || aurora_updater::test_environment().is_some(),
-        "update fixture binary requires an isolated test installation"
-    );
     if crash::helper()? {
         return Ok(());
     }
@@ -269,9 +226,6 @@ fn main() -> anyhow::Result<()> {
     splash::settings();
     #[cfg(target_os = "linux")]
     desktop_entry::report(desktop_entry);
-    // started by an update: its helper waits while the start moves on
-    splash::report_to_update();
-    splash::test_slow_start();
     // The loader scans the layer manifests (and may call their pre-instance
     // hooks): on a thread of its own, like the crash report's list of layers
     // (crash/mod.rs), so the window never waits for this log line
@@ -401,9 +355,6 @@ fn run_viewer() -> anyhow::Result<()> {
     raw_mouse::install(&mut event_loop);
     let event_loop = event_loop.build()?;
     event_loop.set_control_flow(winit::event_loop::ControlFlow::Poll);
-    // the cache clear an update could not do while the cache was held
-    // (aurora-updater user_data.rs), before anything opens it
-    aurora_updater::clear_deferred_cache();
     // the cache folder of this run, before anything uses it
     cache_location::init();
     // private browser profiles a crash left behind (search web tab)
@@ -440,16 +391,13 @@ fn run_viewer() -> anyhow::Result<()> {
     saves::wait(std::time::Duration::from_secs(5));
     // the browsers stop with the app; their private profiles are removed
     // once the plugins have ended (no wait without a private browser)
-    let restart_vr = app.requested_vr_restart();
     let restart = app.requested_restart();
     app.leak_session_at_exit();
     drop(app);
     media::private_profile::finish(std::time::Duration::from_secs(8));
     world::tphistory::finish_writes();
     result?;
-    if let Some(mode) = restart_vr {
-        app::restart_with_vr(mode);
-    } else if restart {
+    if restart {
         app::restart_plain();
     }
     Ok(())

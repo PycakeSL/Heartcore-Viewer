@@ -6,7 +6,7 @@
 //! The appearance and the worn geometry are resolved as the Shape editor
 //! resolves them (`shape_editor`). Nothing is asked of the network. The view
 //! draws only: it shows no asset id, saves and exports nothing, and is closed
-//! wherever RLVa limits what may be seen (`RlvaState::second_camera_blocked`).
+//! wherever RLVa limits what may be seen (`RlvaState::extra_view_blocked`).
 //!
 //! Every prim owns its bones, rigid ones included, so that moving and hiding
 //! are a new palette (`StageModel::pose`): the geometry is uploaded once.
@@ -172,7 +172,7 @@ impl Stage {
         ctx: &egui::Context,
         now: Instant,
     ) {
-        if world.rlva.second_camera_blocked() {
+        if world.rlva.extra_view_blocked() {
             if self.model.is_some() || self.absent != Absent::Refused {
                 self.clear(scene);
                 self.absent = Absent::Refused;

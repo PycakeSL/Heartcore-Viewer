@@ -1,8 +1,8 @@
-# Installing Aurora Viewer on Linux
+# Heartcore Viewer on Linux
 
-Every release of Aurora Viewer comes with a Linux build: an archive to
-extract and run, with nothing to install as root. It is tested on Arch Linux
-and CachyOS; other recent distributions work the same way.
+Heartcore publishes no Linux build: build it from its sources
+([below](#building-from-source)). The code is Aurora Viewer's, which is tested
+on Arch Linux and CachyOS; Heartcore's own changes are only tested on Windows.
 
 ## Requirements
 
@@ -46,36 +46,29 @@ responding, and the file picker when no desktop portal offers one. Without
 it, no box opens: the viewer keeps waiting for the card, and the window's
 close button still closes it.
 
-## 2. Download and extract
+## 2. Make the package
 
-From the [latest release](https://github.com/Aurora-Viewer/Aurora-Viewer/releases/latest),
-download `Aurora-Viewer-vX.Y.Z-linux-x64.tar.gz` and its `.sha256` file into
-the same folder, then:
+After the [build](#building-from-source), PowerShell 7 puts the viewer, its
+desktop entry and icon, its licences and the README in one folder:
 
 ```bash
-sha256sum -c Aurora-Viewer-vX.Y.Z-linux-x64.tar.gz.sha256
-tar -xzf Aurora-Viewer-vX.Y.Z-linux-x64.tar.gz
+pwsh ./scripts/package.ps1 -Exe target/release/aurora-viewer -Out ~/.local/opt/heartcore-viewer
 ```
-
-The archive holds one folder, `Aurora-Viewer-vX.Y.Z-linux-x64`, with the
-viewer (`aurora-viewer`), its desktop entry and icon, its licences and the
-README. Move it where you like, for example `~/.local/opt/aurora-viewer`.
 
 ## 3. Start the viewer
 
 ```bash
-cd Aurora-Viewer-vX.Y.Z-linux-x64
-./aurora-viewer
+~/.local/opt/heartcore-viewer/heartcore-viewer
 ```
 
 The first start puts the viewer in your desktop's menu, with its icon in
 the panel, the dock and the task switcher: it writes its desktop entry
-(`~/.local/share/applications/aurora-viewer.desktop`, with the viewer's
-path) and its icon (`~/.local/share/icons/hicolor/scalable/apps/aurora-viewer.svg`),
+(`~/.local/share/applications/heartcore-viewer.desktop`, with the viewer's
+path) and its icon (`~/.local/share/icons/hicolor/scalable/apps/heartcore-viewer.svg`),
 under `$XDG_DATA_HOME` instead of `~/.local/share` when you set that to an
 absolute path.
 If you move the folder, the next start points the entry to the new place,
-and a deleted or outdated icon is put back. An `aurora-viewer.desktop` you
+and a deleted or outdated icon is put back. An `heartcore-viewer.desktop` you
 installed yourself is left as it is (delete it to let the viewer manage
 it); when a distribution's package installed later brings its own entry,
 the viewer removes the one it wrote so the package's answers. Deleting the
@@ -87,26 +80,26 @@ viewer never touches:
 # the viewer ignores a relative XDG_DATA_HOME, as the XDG specification says
 case "${XDG_DATA_HOME-}" in /*) data="$XDG_DATA_HOME" ;; *) data="$HOME/.local/share" ;; esac
 mkdir -p "$data/applications"
-entry="$data/applications/aurora-viewer.desktop"
+entry="$data/applications/heartcore-viewer.desktop"
 # an entry of your own is kept: add Hidden=true to it instead. A link to a
 # missing file is yours too: remove the link and run this again
-if { [ -e "$entry" ] || [ -L "$entry" ]; } && ! grep -qsE '^[[:space:]]*X-Aurora-Managed=true[[:space:]]*$' "$entry"; then
+if { [ -e "$entry" ] || [ -L "$entry" ]; } && ! grep -qsE '^[[:space:]]*X-Heartcore-Managed=true[[:space:]]*$' "$entry"; then
   echo "Your own $entry is kept: add Hidden=true to it to hide the viewer (a broken link: remove the link and run this again)." >&2
 else
   # a new file takes its place: a link is replaced, not the file it points to
   new="$(mktemp "$entry.XXXXXX")" &&
-    printf '[Desktop Entry]\nType=Application\nName=Aurora Viewer\nHidden=true\n' > "$new" &&
+    printf '[Desktop Entry]\nType=Application\nName=Heartcore Viewer\nHidden=true\n' > "$new" &&
     chmod 644 "$new" && mv -fT "$new" "$entry"
 fi
 ```
 
 Avoid a `%` in the folder's path: GNOME and other GLib desktops refuse such
-an entry. The archive still holds `aurora-viewer.desktop` and
-`aurora-viewer.svg` for packagers. The window identifies itself as `aurora-viewer` (Wayland app_id and X11
+an entry. The archive still holds `heartcore-viewer.desktop` and
+`heartcore-viewer.svg` for packagers. The window identifies itself as `heartcore-viewer` (Wayland app_id and X11
 `WM_CLASS`), the name of the entry and its `StartupWMClass`: that is how
 the desktop puts the window under the entry's icon. Compositor rules can
-match it too (Hyprland: `class:^(aurora-viewer)$`; KDE: window class
-`aurora-viewer`).
+match it too (Hyprland: `class:^(heartcore-viewer)$`; KDE: window class
+`heartcore-viewer`).
 
 ## Web pages and video
 
@@ -114,7 +107,7 @@ The first time a web page or a video needs them, the viewer asks before it
 downloads the media plugins (about 200 MB), once; "Not now" leaves a
 Download button in Preferences › Sound and voice › Media and where the page
 would show, and the same row shows the progress. They go to
-`~/.local/share/auroraviewer/media-plugins`.
+`~/.local/share/heartcoreviewer/media-plugins`.
 
 - **Video does not play:** check that the GStreamer packages of step 1 are
   installed (`gst-libav` / `gstreamer1.0-libav` for H.264 and AAC).
@@ -122,62 +115,23 @@ would show, and the same row shows the progress. They go to
   are missing; install their packages.
 
   ```bash
-  ldd ~/.local/share/auroraviewer/media-plugins/*/llplugin/libcef.so | grep "not found"
+  ldd ~/.local/share/heartcoreviewer/media-plugins/*/llplugin/libcef.so | grep "not found"
   ```
 
 - The built-in browser runs without Chromium's sandbox, as in the Legacy
   Viewer, unless `chrome-sandbox` (in the same `llplugin` folder) belongs to
   root and has the setuid bit.
 
-## Updates
-
-The viewer tells you when a new version is out and installs it in place, as
-on Windows: "Install and restart Aurora" downloads the release's archive,
-checks its published SHA-256, then replaces the viewer's folder while the
-old instance closes. The previous version is kept until the new one has
-drawn a frame; if it stops before that, the old one is restored and
-restarted. Your settings, cache and logs are kept: they are not in the
-viewer's folder.
+## Files
 
 | What | Where |
 |---|---|
-| Settings | `~/.config/auroraviewer` |
-| Cache | `~/.cache/auroraviewer` |
-| Logs, media plugins | `~/.local/share/auroraviewer` |
+| Settings | `~/.config/heartcoreviewer` |
+| Cache | `~/.cache/heartcoreviewer` |
+| Logs, media plugins | `~/.local/share/heartcoreviewer` |
 
-The viewer must own its folder: it replaces it from the folder above, and
-only the package's own entries are moved, so your own files beside it stay
-where they are. A folder it cannot write to (a system-wide installation made
-by root) or a sandbox that mounts the package read-only (Flatpak, Snap,
-AppImage) is refused rather than forced: the update window says so as soon as
-it offers the new version, with no "Update" button, and links the release
-page, for the package manager or the bundle to update. The Automatic mode
-downloads nothing there. Aurora asks for no elevation, and an installation
-updated by such a tool keeps working: the viewer only offers the new version.
-
-**For packagers.** A distribution package whose package manager installs
-Aurora's updates can say so: its launcher sets `AURORA_PACKAGED=1`. Aurora
-then opens no update window for an ordinary release and checks no more while
-it runs, except once when the user changes the update channel; the sign-in screen still shows that a newer version exists. At
-launch it still checks for a release it needs to sign in (below the minimum
-supported version); the update window then says to update through the
-package manager, without a link to the release download. Once the release's
-grace period to sign in anyway is over, it offers only Quit until the
-package is updated. A **Check for updates** the user asks for still opens the
-window, with the same advice. The update channel stays in the Preferences:
-the launch check reads the minimum version from that channel's latest
-release. A link opened while Aurora is closed keeps the setting, when the
-user lets Aurora open them: the entry it registers passes `--packaged` to
-the viewer (on Windows, the link command too), an entry registered before
-the launcher set the variable gets it at the next launch, the rest of its
-line kept, and Restart in VR keeps it. A launch without the variable never
-removes it: turning the links off and on again in the Preferences does.
-
-These checks need the release's own version number: build with
-`--release` from the release's Git tag (`vX.Y.Z`), or, from a source archive
-without Git, set `AURORA_VERSION_TAG=vX.Y.Z` at build time. A build that
-identifies itself otherwise (`0.0.0+0.gunknown`, or a number with commits
-after the tag) checks nothing.
+None of them is shared with Aurora Viewer. Heartcore has no update check:
+build a new version and replace the folder.
 
 ## Saved passwords
 
@@ -196,12 +150,12 @@ again at the next login.
 ## Second Life links
 
 Preferences › Language and updates › "Open SLURL and Hypergrid links in
-Aurora" makes Aurora the handler of `secondlife://`, `hop://` and
+Heartcore" makes Heartcore the handler of `secondlife://`, `hop://` and
 `x-grid-location-info://` links for the current user. It writes a hidden
-desktop entry, `~/.local/share/applications/aurora-viewer-slurl.desktop`,
+desktop entry, `~/.local/share/applications/heartcore-viewer-slurl.desktop`,
 and makes it the default for the three schemes in `~/.config/mimeapps.list`;
 the rest of that file is kept. Turning it off removes both. A link opened
-while Aurora runs goes to that viewer over the session bus instead of
+while Heartcore runs goes to that viewer over the session bus instead of
 starting a second one. Wayland does not let it bring its window to the
 front, so the window stays where it is (X11 is not tested yet).
 
@@ -282,8 +236,7 @@ tested yet).
 ```bash
 sudo pacman -S --needed git base-devel rustup cmake clang pkgconf alsa-lib libxkbcommon wayland libx11 libxcursor libxrandr libxi vulkan-icd-loader
 rustup default stable
-git clone https://github.com/Aurora-Viewer/Aurora-Viewer aurora-viewer
-cd aurora-viewer
+cd Heartcore-Viewer   # your copy of the sources
 cargo build --release -p aurora-viewer
 ./target/release/aurora-viewer
 ```
@@ -292,46 +245,4 @@ On Debian and Ubuntu, the build packages are `build-essential cmake clang
 pkg-config libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev`, with
 Rust from [rustup.rs](https://rustup.rs).
 
-For a viewer with NVIDIA DLSS, `aurora-dlss-updater.sh` does all of this and
-keeps it up to date:
-[the DLSS Compiler/Updater](DLSS.md#the-dlss-compilerupdater).
-
-To work on the code with an AI agent, also install the search tools the
-agents are told to use ([AGENTS.md](../AGENTS.md), section 5, "Tools"):
-ripgrep (`rg`), `fd`, `jq` and `ast-grep`. They are optional; the Aurora
-tools' Repair installs them (below), or by hand:
-
-```bash
-sudo pacman -S --needed ripgrep fd jq ast-grep
-```
-
-On Debian and Ubuntu: `sudo apt install ripgrep fd-find jq` (`fd` is named
-`fdfind` there), and `cargo install ast-grep --locked`; Repair installs
-all but ast-grep there.
-
-### Development environment
-
-The Aurora tools run on Linux with PowerShell 7 (`pwsh`, needed first): the
-same menus as `aurora-tools.cmd`, explained in
-[the guide for humans](../HUMANS.md#the-aurora-tools-aurora-toolscmd). Clone the
-repository into a folder for the project, then run `aurora-tools.sh`:
-
-```bash
-git clone https://github.com/Aurora-Viewer/Aurora-Viewer aurora-viewer
-./aurora-viewer/aurora-tools.sh
-```
-
-Repair installs what is missing with `pacman` or `apt`, through `sudo`.
-
-## Reporting a problem
-
-See [Reporting bugs](BUG_REPORTING.md), and say that you are on Linux, with
-your distribution and graphics card.
-
-## Experimental VR scene viewing
-
-See the cross-platform [VR setup and limitations](VR.md) guide. Linux uses the
-native Vulkan/OpenXR path; start WiVRn and connect the headset before launching
-Aurora. Quest 3 / WiVRn 26.9 / RTX 3090 is the human-validated configuration.
-The guide covers toolbar entry, Esc restoration, recording, dependencies and
-viewing-only limitations, plus Windows and experimental macOS setup.
+For a viewer with NVIDIA DLSS, see [DLSS](DLSS.md).

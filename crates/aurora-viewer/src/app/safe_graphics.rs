@@ -15,8 +15,7 @@
 //! frozen: `crash::take_gpu_trouble`), the login screen offers to start
 //! with the Potato level. Nothing changes without the user's click: the
 //! settings it replaces are kept aside (`graphics-before-safe.json`: the
-//! level's values, and the Weather quality and saved profile a level
-//! changes too) and the same card then offers them back. The
+//! level's values, and the saved profile a level changes too) and the same card then offers them back. The
 //! Legacy Viewer's equivalent is its safe start (`--safe`:
 //! `LLFeatureManager::setSafe`, the "safe" feature mask applied in
 //! indra/newview/llfeaturemanager.cpp, and the DisplaySetToSafe notice of
@@ -143,16 +142,13 @@ fn queue_path() -> std::path::PathBuf {
 }
 
 /// What the Potato level replaces: its values, and what `Preset::apply`
-/// changes beside them (the Weather quality, the saved profile selected), so
-/// that Restore puts back all of it. A file written before these two holds
-/// the values alone: the Weather quality stays as it is then, and no profile
-/// is selected, as after the Potato level.
+/// changes beside them (the saved profile selected), so that Restore puts
+/// back all of it. A file that holds the values alone selects no profile, as
+/// after the Potato level.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Backup {
     #[serde(flatten)]
     values: Values,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    weather_quality: Option<crate::weather::WeatherQuality>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     saved_profile: Option<String>,
     /// The saved profile's entry then: profiles have no id but their name,
@@ -174,7 +170,6 @@ impl Backup {
         let saved_profile = s.graphics_saved_active.clone();
         Backup {
             values: Values::read(s),
-            weather_quality: Some(s.weather.quality),
             saved_profile_entry: saved_profile.as_ref().and_then(|name| s.graphics_saved.get(name)).cloned(),
             saved_profile,
         }
@@ -183,15 +178,11 @@ impl Backup {
     fn write(self, s: &mut crate::settings::Settings) {
         let Backup {
             values,
-            weather_quality,
             saved_profile,
             saved_profile_entry,
         } = self;
         s.choose(|s| {
             values.write(s);
-            if let Some(quality) = weather_quality {
-                s.weather.quality = quality;
-            }
             // the profile selected then, only if it is still that one: a
             // profile deleted since, another saved under its name, or the same
             // saved over since, is not selected (Preferences would show it
@@ -693,8 +684,8 @@ fn check_and_keep_aside(job_path: &std::path::Path, on_potato: bool, backup: &Ba
     let kept = found != Seen::None;
     see(job_path, found);
     // the Potato level changes nothing: what is kept stays (a level,
-    // Weather quality or saved profile chosen by hand since an earlier
-    // safe session makes it change something, and replaces it, so that
+    // or a saved profile chosen by hand since an earlier safe session
+    // makes it change something, and replaces it, so that
     // Restore gives back what was chosen last)
     if on_potato && kept {
         Forced::KeptAlready {
@@ -985,8 +976,7 @@ fn left_by_hand(kept: bool, level: Option<Preset>) -> bool {
 }
 
 /// Whether the Potato level would change nothing of what it replaces in `s`
-/// (`Preset::apply`): its values, the Weather quality and the saved profile
-/// selected, as the safe graphics left them. Compared exactly, on a copy the
+/// (`Preset::apply`): its values and the saved profile selected, as the safe graphics left them. Compared exactly, on a copy the
 /// level is applied to: `Preset::matching` rounds the values as the page
 /// shows them and leaves out those of an effect switched off, which the
 /// level still writes.
@@ -1468,10 +1458,8 @@ mod tests {
 
     #[test]
     fn the_settings_kept_aside_come_back_as_they_were() {
-        use crate::weather::WeatherQuality;
         let mut settings = crate::settings::Settings::default();
         Preset::Deluxe.apply(&mut settings);
-        settings.weather.quality = WeatherQuality::Medium;
         let profile = crate::graphics_presets::saved::Saved::capture(&settings);
         settings.graphics_saved.insert("Jane Doe's quality".into(), profile);
         settings.graphics_saved_active = Some("Jane Doe's quality".into());
@@ -1482,12 +1470,10 @@ mod tests {
         std::fs::write(&path, serde_json::to_vec(&before).unwrap()).unwrap();
         Preset::Potato.apply(&mut settings);
         assert_eq!(Preset::matching(&settings), Some(Preset::Potato));
-        assert_eq!(settings.weather.quality, WeatherQuality::Low);
         assert_eq!(settings.graphics_saved_active, None);
         read_backup(&path).expect("kept values").write(&mut settings);
         assert_eq!(Values::read(&settings), before.values);
         // what Potato changes beside the level's values comes back too
-        assert_eq!(settings.weather.quality, WeatherQuality::Medium);
         assert_eq!(settings.graphics_saved_active.as_deref(), Some("Jane Doe's quality"));
         // a profile deleted since is not selected again
         Preset::Potato.apply(&mut settings);
@@ -1517,23 +1503,20 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    /// A backup written before the Weather quality and the saved profile
-    /// were kept (the level's values alone) still restores the level, and
-    /// leaves those two as they are.
+    /// A backup of the level's values alone still restores the level, and
+    /// selects no saved profile.
     #[test]
     fn a_backup_of_the_values_alone_still_restores_them() {
-        use crate::weather::WeatherQuality;
         let mut settings = crate::settings::Settings::default();
         Preset::High.apply(&mut settings);
         let values = Values::read(&settings);
         let backup: Backup = serde_json::from_slice(&serde_json::to_vec(&values).unwrap()).expect("values alone");
         assert_eq!(backup.values, values);
-        assert_eq!((backup.weather_quality, backup.saved_profile.as_deref()), (None, None));
+        assert_eq!(backup.saved_profile, None);
         assert_eq!(backup.saved_profile_entry, None);
         Preset::Potato.apply(&mut settings);
         backup.write(&mut settings);
         assert_eq!(Preset::matching(&settings), Some(Preset::High));
-        assert_eq!(settings.weather.quality, WeatherQuality::Low, "not in the file: left as it is");
     }
 
     /// A launch with `AURORA_GRAPHICS_PRESET`: what the safe graphics keep
@@ -1642,12 +1625,10 @@ mod tests {
 
     /// The safe graphics forced (GPU losses, `--safe`) keep the settings
     /// aside unless the Potato level would change nothing of them: a level,
-    /// a Weather quality or a saved profile set by hand after an earlier
-    /// safe session replaces the settings kept then, so that Restore gives
+    /// or a saved profile set by hand after an earlier safe session replaces the settings kept then, so that Restore gives
     /// back what was chosen since, not the older one.
     #[test]
     fn forced_safe_graphics_keep_a_level_set_by_hand_aside() {
-        use crate::weather::WeatherQuality;
         let on_potato = |s: &crate::settings::Settings| !potato_changes_nothing(s);
         let mut settings = crate::settings::Settings::default();
         Preset::Potato.apply(&mut settings);
@@ -1657,10 +1638,6 @@ mod tests {
             level.apply(&mut settings);
             assert!(on_potato(&settings), "{level:?}");
         }
-        // only the Weather quality chosen since, on Potato
-        let mut weather = settings.clone();
-        weather.weather.quality = WeatherQuality::High;
-        assert!(on_potato(&weather), "a Weather quality set by hand");
         // a saved profile with the Potato level's values, selected since
         let mut profile = settings.clone();
         let saved = crate::graphics_presets::saved::Saved::capture(&profile);
@@ -1717,11 +1694,11 @@ mod tests {
         assert_eq!(Preset::matching(&settings), Some(Preset::Potato));
         assert_eq!(card, Some(SafeGraphics::Active));
         assert_eq!(read_backup(&path), Some(high.clone()));
-        // the scene of the finding: settings kept aside before, a Weather
-        // quality chosen on Potato, Use, then Medium in Preferences before
+        // the scene of the finding: settings kept aside before, the bloom's
+        // strength set on Potato, Use, then Medium in Preferences before
         // the answer: nothing applied, Medium stays, and the backup the Use
         // wrote stays too
-        settings.weather.quality = crate::weather::WeatherQuality::High;
+        settings.bloom_strength += 0.5;
         let at_click = Backup::read(&settings);
         let (mut job, mut card) = (Job::default(), Some(SafeGraphics::Offer));
         let go = hold(&queue);
@@ -2362,7 +2339,7 @@ mod tests {
         let go = hold(&queue);
         let (done, woke) = woken();
         restore(&mut job, &settings, &mut card, (&queue, &path), done);
-        settings.weather.quality = crate::weather::WeatherQuality::High;
+        settings.bloom_strength += 0.5;
         let changed = Backup::read(&settings);
         go.send(()).unwrap();
         woke.recv_timeout(Duration::from_secs(10)).expect("the frame is woken");
@@ -2823,9 +2800,9 @@ mod tests {
             change.apply(&mut settings);
             assert!(offered(true, potato_changes_nothing(&settings)), "{change:?}");
         }
-        let mut weather = settings.clone();
-        weather.weather.quality = crate::weather::WeatherQuality::High;
-        assert!(offered(true, potato_changes_nothing(&weather)), "a Weather quality set by hand");
+        let mut hidden = settings.clone();
+        hidden.bloom_strength += 0.5;
+        assert!(offered(true, potato_changes_nothing(&hidden)), "an effect's strength set by hand");
         assert_eq!(at_start(offered(true, false), false, false, false, None), Some(SafeGraphics::Offer));
         // no trouble: nothing offered either way
         assert!(!offered(false, false));
@@ -2850,8 +2827,8 @@ mod tests {
         assert_eq!(use_on_potato(true, true, false), Some(SafeGraphics::Asked));
         assert_eq!(use_on_potato(false, false, false), None, "nothing kept: no card");
         assert_eq!(use_on_potato(false, false, true), None, "no older word without a file");
-        // a Weather quality the level would change: Use goes on
-        settings.weather.quality = crate::weather::WeatherQuality::High;
+        // an effect's strength the level would change: Use goes on
+        settings.bloom_strength += 0.5;
         assert!(!potato_changes_nothing(&settings));
     }
 

@@ -12,11 +12,9 @@
 //! Crash recovery, independent of the viewer's event loop and GPU.
 //! Firestorm reference: llappviewer.cpp (errorCallback, marker files) and
 //! llcrashlogger.cpp (recovery on the next launch). Deliberate difference:
-//! a report is sent only as a public GitHub issue in the tester's name
-//! (`github.rs`), with the text they can read first (`summary.rs`), and
-//! asked for by default; the full diagnostics stay in the session folder.
+//! nothing is ever sent. The report (`summary.rs`, `public-report.md`) and
+//! the full diagnostics stay in the session folder.
 
-pub mod github;
 #[cfg(target_os = "linux")]
 mod linux;
 mod native;
@@ -24,8 +22,6 @@ mod open_files;
 mod os_events;
 pub mod photo;
 pub mod privacy;
-// Bug report form (disabled, see main.rs):
-// mod report;
 pub(crate) mod software;
 mod summary;
 mod threads;
@@ -79,9 +75,6 @@ pub struct Record {
     /// record from before it was kept.
     #[serde(default)]
     pub pc_ram_mb: u64,
-    /// The Preferences choice of the session that crashed.
-    #[serde(default)]
-    pub crash_reports: crate::settings::CrashReports,
 }
 
 struct Session {
@@ -189,8 +182,8 @@ fn helper_command(dir: &Path, mode: &str, demo: bool) -> std::io::Result<std::pr
     };
     let session_root = std::path::absolute(session_root)?;
     command.arg(mode).arg(id);
-    // An inherited installation working directory would block the updater's
-    // directory swap on Windows, even after the viewer itself has exited.
+    // An inherited working directory would keep the viewer's folder from being
+    // moved or deleted on Windows, even after the viewer itself has exited.
     command.current_dir(&session_root);
     if demo {
         // The helper's working directory differs from the viewer's: a
@@ -260,7 +253,6 @@ fn start_inner() -> anyhow::Result<()> {
         ),
         cpu: machine.cpu,
         pc_ram_mb: machine.ram_mb,
-        crash_reports: settings.crash_reports,
     };
     save(&dir, &record)?;
     if record.demo && crate::cli::get().title.as_deref().is_some_and(automation_title) {
@@ -333,7 +325,6 @@ pub fn update(theme: &crate::theme::Theme, settings: &crate::settings::Settings)
         record.language = aurora_i18n::language().into();
         record.font.clone_from(&settings.font);
         record.font_scale = settings.font_scale;
-        record.crash_reports = settings.crash_reports;
         if let Err(error) = save(&session.dir, &record) {
             log::warn!("cannot update crash session: {error}");
         }
@@ -625,8 +616,8 @@ pub fn gpu_recovered(ms: u128, safe: bool) {
     }
 }
 
-/// Why a new renderer could not be made after a GPU device loss, or without
-/// the VR runtime (app/gpu_recovery.rs `open_renderer_after_loss`). The
+/// Why a new renderer could not be made after a GPU device loss
+/// (app/gpu_recovery.rs `open_renderer_after_loss`). The
 /// report names these and nothing else: the error's own text, which may hold
 /// a card's name or a path, stays in the log.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -750,8 +741,7 @@ static GPU_LOST: OnceLock<Vec<u8>> = OnceLock::new();
 /// once on Windows too.
 static CARD_TROUBLED: AtomicBool = AtomicBool::new(false);
 
-/// The viewer closes because the graphics card is stalled or lost, or
-/// because no renderer could be made again without the VR runtime's device
+/// The viewer closes because the graphics card is stalled or lost
 /// (app/gpu_stall.rs), whether or not a loss was recorded first: the end of
 /// `main` skips the libraries' exit ([`end_process`]).
 pub fn closing_on_card_trouble() {
@@ -760,8 +750,7 @@ pub fn closing_on_card_trouble() {
 
 /// A new renderer's device was lost while it started, and the start is made
 /// again (app/gpu_recovery.rs): a start that panicked may have no loss on
-/// record (`aurora_render::ever_lost`), and a reopen without the VR runtime
-/// that then succeeds records no recovery, so the card is marked here.
+/// record (`aurora_render::ever_lost`), so the card is marked here.
 pub fn new_device_lost() {
     CARD_TROUBLED.store(true, Ordering::Relaxed);
 }
@@ -813,47 +802,6 @@ fn note_photo_quality(dir: &Path) {
 /// then the mark is gone. Read after [`start`], like [`take_gpu_trouble`].
 pub fn take_photo_quality_crash() -> bool {
     std::fs::remove_file(root().join(PHOTO_QUALITY_CRASH)).is_ok()
-}
-
-/// In the session folder while a renderer opens the graphics card
-/// through the VR runtime (`aurora_render::start_progress::on_vr_step`,
-/// app/vr_start.rs).
-const VR_START_ON: &str = "vr-start";
-/// Left in the crash root when a session ended there: the next launch
-/// starts without VR once ([`take_vr_start_crash`]). A runtime or a driver
-/// layer that crashes as it opens the card (SteamVR's `amdlvr64`, #6217)
-/// does it at every start, before the window shows, and Preferences is
-/// then out of reach.
-const VR_START_CRASH: &str = "vr-start-crash";
-
-/// A renderer opens the card through the VR runtime (`on`), or that is
-/// over, opened or not.
-pub fn vr_start(on: bool) {
-    if let Some(session) = SESSION.get() {
-        let path = session.dir.join(VR_START_ON);
-        if on {
-            let _ = std::fs::write(path, []);
-        } else {
-            let _ = std::fs::remove_file(path);
-        }
-    }
-}
-
-/// Once per session: the Windows watcher and the next start may both look
-/// at it, and only the one that moves the step's mark out writes the
-/// crash's, or a start that used it would be followed by another. One
-/// rename, so a start that looks meanwhile always finds one of the two.
-fn note_vr_start(dir: &Path) {
-    if let Some(root) = dir.parent() {
-        let _ = std::fs::rename(dir.join(VR_START_ON), root.join(VR_START_CRASH));
-    }
-}
-
-/// The last session that ended badly ended while the VR runtime opened the
-/// card: true once, then the mark is gone. Read after [`start`] and before
-/// the first renderer.
-pub fn take_vr_start_crash() -> bool {
-    std::fs::remove_file(root().join(VR_START_CRASH)).is_ok()
 }
 
 /// A known overlay hook arrived in the process (overlay_hooks.rs): its file
@@ -926,24 +874,6 @@ fn ending_in_gpu_trouble(dir: &Path) {
 /// whose watcher died with it.
 pub fn take_gpu_trouble() -> bool {
     std::fs::remove_file(root().join(GPU_TROUBLE)).is_ok()
-}
-
-/// How long the watcher of a viewer an update started waits for the
-/// update's helper to say it rolled the update back.
-#[cfg(windows)]
-const UPDATE_ROLLBACK_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
-
-/// A viewer an update's helper ended itself, when no first frame came within
-/// its wait: the helper then restores the previous version, which says that
-/// the update did not complete. That is no crash: nothing is reported. Only
-/// the helper's own end (`TerminateProcess` leaves exit code 1), with no
-/// record of the viewer's own ([`own_record`]), and `ended` (the helper's rollback
-/// note, `aurora_updater::install::ended_by_update`). The "ended from
-/// outside, window never shown, 90 s" reports were these. Windows only, as
-/// the helper is; the tests run it everywhere.
-#[cfg_attr(not(windows), allow(dead_code))]
-fn ended_by_update(dir: &Path, exit_code: u32, ended: impl FnOnce() -> bool) -> bool {
-    exit_code == 1 && !own_record(dir) && ended()
 }
 
 /// Left in the session of an offline demo started for an automated test (a
@@ -1172,7 +1102,6 @@ fn preserve(dir: &Path, exit_code: u32) -> anyhow::Result<()> {
     )?;
     note_gpu_trouble(dir);
     note_photo_quality(dir);
-    note_vr_start(dir);
     Ok(())
 }
 
@@ -1217,7 +1146,6 @@ fn recover_in(root: &Path, mut show: impl FnMut(&Path)) {
             // Its watcher died with it: nobody marked it at its end.
             note_gpu_trouble(&dir);
             note_photo_quality(&dir);
-            note_vr_start(&dir);
             show(&dir);
         }
     }
@@ -1246,7 +1174,7 @@ fn show_once(dir: &Path) -> anyhow::Result<()> {
         let _ = std::fs::write(dir.join("summary-error.txt"), error.to_string());
     }
     aurora_i18n::select(&record.language, None);
-    if let Err(error) = window::show(dir, record, summary) {
+    if let Err(error) = window::show(dir, record) {
         let _ = std::fs::write(dir.join("dialog-error.txt"), format!("{error:#}"));
         return Err(error);
     }
@@ -1492,8 +1420,7 @@ fn demo_end(code: u32) -> ! {
 /// On Windows the same once the graphics card was lost or stalled in this
 /// process ([`CARD_TROUBLED`], or a loss of any device the renderer opened,
 /// `aurora_render::ever_lost`, among them one the app did not handle, which
-/// [`finished`] reports, and one of a renderer replaced since, as the old
-/// device of a reopen without the VR runtime): after a GPU loss and a
+/// [`finished`] reports, and one of a renderer replaced since): after a GPU loss and a
 /// recovery that failed, the process faulted in NVIDIA's shader compiler
 /// (nvgpucomp64) below the C runtime's exit after `main` returned
 /// (`__scrt_common_main_seh`, then ucrtbase, kernel32 and ntdll; #6266), and
@@ -1833,7 +1760,6 @@ mod tests {
             os: String::new(),
             cpu: String::new(),
             pc_ram_mb: 0,
-            crash_reports: Default::default(),
         };
         save(&dir, &record).unwrap();
         record.language = "en".into();
@@ -1977,7 +1903,6 @@ mod tests {
             os: String::new(),
             cpu: String::new(),
             pc_ram_mb: 0,
-            crash_reports: Default::default(),
         };
         save(&dir, &record).unwrap();
         for marker in markers {
@@ -2158,39 +2083,6 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 
-    /// A session that ended while the VR runtime opened the card marks the
-    /// root once; one that got past it, or closed normally, does not (#6217).
-    #[cfg(any(windows, target_os = "linux"))]
-    #[test]
-    fn a_crash_while_the_vr_runtime_opens_the_card_is_marked_for_the_next_launch() {
-        let root = scratch_root();
-        let mark = root.join(VR_START_CRASH);
-        test_session(&root, std::process::id(), 1, &["normal", VR_START_ON]);
-        test_session(&root, std::process::id(), 1, &["failed"]);
-        recover_in(&root, |_| {});
-        assert!(!mark.exists());
-        test_session(&root, std::process::id(), 1, &[VR_START_ON]);
-        recover_in(&root, |_| {});
-        assert!(mark.exists());
-        // the Windows watcher's own note, at the end of the session
-        std::fs::remove_file(&mark).unwrap();
-        let watched = test_session(&root, std::process::id(), 1, &[VR_START_ON]);
-        preserve(&watched, 0xC0000005).unwrap();
-        assert!(mark.exists());
-        // the next start, after the watcher: the mark it used is not
-        // written again for the same session
-        std::fs::remove_file(&mark).unwrap();
-        recover_in(&root, |_| {});
-        assert!(!mark.exists());
-        // and the watcher after the next start (a fast relaunch)
-        let late = test_session(&root, std::process::id(), 1, &[VR_START_ON]);
-        recover_in(&root, |_| {});
-        std::fs::remove_file(&mark).unwrap();
-        preserve(&late, 0xC0000005).unwrap();
-        assert!(!mark.exists());
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
     /// Sessions written on Linux before the start time was recorded: the
     /// ones closed normally are removed, the others kept without a window,
     /// and one whose PID still runs is left alone.
@@ -2247,40 +2139,6 @@ mod tests {
         assert!(should_report(&dir, 0xC0000005));
         std::fs::write(dir.join("failed"), []).unwrap();
         assert!(should_report(&dir, 0));
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn only_an_update_helpers_own_end_is_kept_from_the_reports() {
-        let dir = std::env::temp_dir().join(format!("aurora-crash-test-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir(&dir).unwrap();
-        // ended by the helper, which rolled the update back
-        assert!(ended_by_update(&dir, 1, || true));
-        // the traces every session opens empty at start are no record
-        for name in ["panic.txt", "native.txt", "oom.txt"] {
-            std::fs::write(dir.join(name), []).unwrap();
-        }
-        assert!(ended_by_update(&dir, 1, || true), "the empty traces of a start");
-        // a start's stacks are no record of its own end: a start the
-        // helper waited out has them too (`watchdog::START_STACKS_AFTER`)
-        std::fs::write(dir.join(watchdog::START_STACKS), "Start: no window after 90 s\n").unwrap();
-        assert!(ended_by_update(&dir, 1, || true), "a start's stacks");
-        // no rollback said, or another exit code (a crash's exception)
-        assert!(!ended_by_update(&dir, 1, || false));
-        assert!(!ended_by_update(&dir, 0xC0000005, || true));
-        assert!(!ended_by_update(&dir, 0, || true));
-        // the viewer's own crash, panic, out-of-memory, GPU stall or freeze,
-        // even then: a trace with something in it, or the `failed` marker
-        for name in ["native.txt", "panic.txt", "oom.txt", "gpu-stall.txt", "freeze.txt"] {
-            std::fs::write(dir.join(name), b"trace").unwrap();
-            assert!(!ended_by_update(&dir, 1, || true), "{name}");
-            std::fs::write(dir.join(name), []).unwrap();
-        }
-        std::fs::write(dir.join("failed"), []).unwrap();
-        assert!(!ended_by_update(&dir, 1, || true), "failed");
-        std::fs::remove_file(dir.join("failed")).unwrap();
-        // the helper is not even asked when the exit already says no
-        assert!(!ended_by_update(&dir, 3, || panic!("not asked")));
         std::fs::remove_dir_all(dir).unwrap();
     }
 

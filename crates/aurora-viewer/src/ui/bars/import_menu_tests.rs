@@ -54,7 +54,7 @@ fn import_menu_is_in_build_and_lists_the_imports_in_its_submenu() {
             |ui| {
                 egui::MenuBar::new().ui(ui, |ui| {
                     ui.menu_button(aurora_i18n::tr!("common-build"), |ui| {
-                        build_menu(ui, &p, &mut panels, &mut action, "", false, false, Default::default())
+                        build_menu(ui, &p, &mut action, false, false, Default::default())
                     });
                     ui.menu_button(aurora_i18n::tr!("common-contents"), |ui| {
                         contents_menu(ui, &p, &mut panels, &mut action, true, false)
@@ -234,21 +234,15 @@ fn menu_toolbar_first_batch_dispatches_the_existing_actions_and_windows() {
     let ctx = egui::Context::default();
     let mut panels = Panels::from_settings(&crate::settings::Settings::default());
     for (id, expected) in [
-        ("ik_edit", BarAction::IkEdit),
         ("build_edit", BarAction::BuildButton(1)),
-        ("build_create", BarAction::BuildButton(2)),
         ("build_land", BarAction::BuildButton(3)),
-        ("build_focus", BarAction::BuildButton(4)),
-        ("build_grab", BarAction::BuildButton(5)),
         ("edit_particles", BarAction::EditParticles),
         ("import", BarAction::Import),
-        ("blender_live", BarAction::BlenderLive),
         ("buy_currency", BarAction::BuyCurrency),
         ("stand_up", BarAction::StandUp),
         ("fly_override", BarAction::ToggleFlyOverride),
         ("movelock_options", BarAction::MoveLockOptions),
         ("quickjump", BarAction::ToggleQuickjump),
-        ("movement_enhancer", BarAction::MovementEnhancer),
     ] {
         assert!(crate::ui::toolbar::command(id).unwrap().ready, "{id}");
         let actual = run_command(&ctx, id, &mut panels);

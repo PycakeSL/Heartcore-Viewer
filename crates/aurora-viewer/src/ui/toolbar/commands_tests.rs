@@ -205,7 +205,7 @@ fn stationary_right_click_closes_and_reopens_bar_contexts_without_executing_acti
             for source in [
                 "inventory",
                 "aurora_menu",
-                "report_bug",
+                "rlva",
                 "bar_clock",
                 "bar_volume",
                 "bar_notifications",
@@ -438,7 +438,7 @@ fn normal_native_contexts_share_one_customization_entry_and_select_the_clicked_c
             for command in [
                 "inventory",
                 "aurora_menu",
-                "report_bug",
+                "rlva",
                 "bar_navigation",
                 "bar_status",
                 "bar_balance",
@@ -537,12 +537,12 @@ fn normal_native_contexts_share_one_customization_entry_and_select_the_clicked_c
                         "{command}: {key}"
                     );
                 }
-                if matches!(command, "inventory" | "aurora_menu" | "report_bug") {
+                if matches!(command, "inventory" | "aurora_menu" | "rlva") {
                     let edit = menu_point(&bench, aurora_i18n::tr!("toolbar-button-edit"));
                     assert!(edit.y > button_heading.y && entries[0].1.top() > edit.y, "{command}");
                 }
                 // a bar's button and a bar's own control: its removal, then
-                // its block's type (the main menu's and the bug report's are
+                // its block's type (the main menu's and RLVa's are
                 // islands of their own in the Aurora style); the block's
                 // layout rows wait for "Customize interface" (human request,
                 // 2026-11-29)
@@ -586,8 +586,8 @@ fn normal_native_contexts_share_one_customization_entry_and_select_the_clicked_c
                         );
                     }
                 }
-                if command == "report_bug" {
-                    let copy = menu_point(&bench, aurora_i18n::tr!("bug-copy-version"));
+                if command == "rlva" {
+                    let copy = menu_point(&bench, aurora_i18n::tr!("rlva-tools-restrictions"));
                     assert!(copy.y < button_heading.y, "its own action first");
                 }
                 // the lock, the interface edited or not, just above the
@@ -600,7 +600,7 @@ fn normal_native_contexts_share_one_customization_entry_and_select_the_clicked_c
                     "ui-bars-show-clock",
                     "ui-bars-show-fps",
                     "ui-bars-show-media",
-                    "bug-toolbar",
+                    "rlva-toolbar",
                 ] {
                     assert!(
                         !bench.text.iter().any(|(text, _)| text == aurora_i18n::text(key)),
@@ -736,9 +736,9 @@ fn customize_interface_closes_the_right_click_and_the_next_one_has_its_customiza
 /// before the bars changes once a menu is open (the bell's id was automatic:
 /// its menu, keyed on it, was lost the next frame).
 #[test]
-fn bug_and_notification_context_actions_remain_explicit_and_functional() {
+fn rlva_and_notification_context_actions_remain_explicit_and_functional() {
     for (classic, menu_shifts_ids) in [(false, false), (true, false), (false, true), (true, true)] {
-        for (command, key) in [("report_bug", "bug-copy-version"), ("bar_notifications", "common-do-not-disturb")] {
+        for (command, key) in [("rlva", "rlva-tools-console"), ("bar_notifications", "common-do-not-disturb")] {
             let mut bench = Bench {
                 native_top: true,
                 menu_open: false,
@@ -780,7 +780,7 @@ fn bug_and_notification_context_actions_remain_explicit_and_functional() {
             bench.pointer(choice, Some(false));
             assert!(
                 match command {
-                    "report_bug" => matches!(bench.action, bars::BarAction::CopyVersion),
+                    "rlva" => matches!(bench.action, bars::BarAction::RlvaTab(crate::ui::rlva::Tab::Console)),
                     _ => matches!(bench.action, bars::BarAction::SetStatus(status) if status.dnd),
                 },
                 "explicit {key} still runs"
@@ -976,7 +976,7 @@ fn old_school_text_menus_open_the_native_groups_and_dispatch_build_import() {
         if menu.command == "menu:common-build" {
             let import = bench
                 .ctx
-                .data(|data| data.get_temp::<Rect>(Id::unique(("main_menu_entry", "menu:common-build/blender-live-title"))))
+                .data(|data| data.get_temp::<Rect>(Id::unique(("main_menu_entry", "menu:common-build/entry-mountain-filled"))))
                 .expect("native import action")
                 .center();
             bench.pointer(import, Some(true));
@@ -991,7 +991,7 @@ fn old_school_text_menus_open_the_native_groups_and_dispatch_build_import() {
             })
             .textures_delta
             .clear();
-            assert!(matches!(action, bars::BarAction::BlenderLive));
+            assert!(matches!(action, bars::BarAction::Build(3)));
             assert!(commands::take_request(&ctx).is_none(), "the native request is consumed once");
         }
     }
@@ -1016,8 +1016,6 @@ fn photographer_controls_render_and_personal_lighting_uses_the_native_handler() 
         "photo_roll",
         "360capture",
         "immersive",
-        "director",
-        "second_camera",
         "phototools",
         "quickprefs",
         "myenvironments",
@@ -1405,7 +1403,7 @@ fn customization_contexts_share_one_final_edit_interface_action_and_preserve_set
                     bench.frame(Vec::new());
                 }
                 let command = drawer.as_deref().unwrap_or(if source == "menu" {
-                    "menu:common-build/blender-live-title"
+                    "menu:common-build/entry-mountain-filled"
                 } else {
                     source
                 });
@@ -1619,68 +1617,6 @@ fn placed_button_drag_out_shows_removal_and_removes_while_catalogue_copies_cance
     }
 }
 
-#[test]
-fn slurl_button_popup_is_anchored_and_keeps_integrated_navigation_placement() {
-    for classic in [false, true] {
-        for bar in Bar::ALL {
-            let mut bench = Bench {
-                native_top: true,
-                classic,
-                screen: Vec2::new(1600.0, 900.0),
-                ..Default::default()
-            };
-            bench.settings.compose_top();
-            bench.state.pending = Some(Edit::Insert(bar, bars::top::button("location_bar", "map-pin-filled"), 0));
-            bench.state.commit(&Layout::default(), &mut bench.settings);
-            for _ in 0..4 {
-                bench.frame(Vec::new());
-            }
-            let before = bench.settings.clone();
-            let anchor = bench.ctx.read_response(bars::tool_button_id("location_bar")).expect("toggle").rect;
-            bench.pointer(anchor.center(), Some(true));
-            bench.pointer(anchor.center(), Some(false));
-            for _ in 0..3 {
-                bench.frame(Vec::new());
-            }
-            assert!(bars::location_popup::is_open(&bench.ctx), "{bar:?} classic={classic}");
-            assert_eq!(bench.settings, before);
-            assert!(
-                bench.panels.nav_edit.is_none(),
-                "popup editing does not activate the integrated field"
-            );
-            let field = bench
-                .ctx
-                .read_response(bars::location_popup::field_id())
-                .expect("independent SLURL field")
-                .rect;
-            assert!(
-                match bar {
-                    Bar::Top => field.top() > anchor.bottom(),
-                    Bar::Bottom => field.bottom() < anchor.top(),
-                    Bar::Left => field.left() > anchor.right(),
-                    Bar::Right => field.right() < anchor.left(),
-                },
-                "{bar:?}: {anchor:?}, {field:?}"
-            );
-            assert!(bench.ctx.content_rect().contains_rect(field));
-            bench.pointer(anchor.center(), Some(true));
-            bench.pointer(anchor.center(), Some(false));
-            assert!(!bars::location_popup::is_open(&bench.ctx));
-            assert_eq!(bench.settings, before);
-            bench.location_hidden = true;
-            bench.pointer(anchor.center(), Some(true));
-            bench.pointer(anchor.center(), Some(false));
-            for _ in 0..3 {
-                bench.frame(Vec::new());
-            }
-            // @showloc keeps the field, on the hidden SLURL, like the
-            // navigation bar's
-            assert!(bars::location_popup::is_open(&bench.ctx));
-            assert!(bench.ctx.read_response(bars::location_popup::field_id()).is_some());
-        }
-    }
-}
-
 fn drawer_target(classic: bool, bar: Bar, editing: bool, open: bool) -> (Bench, String) {
     let mut bench = Bench {
         native_top: true,
@@ -1783,7 +1719,7 @@ fn button_faces_create_drawers_with_the_targets_effective_display_on_every_edge(
 
 #[test]
 fn drawer_faces_and_grouping_accept_menu_sources_and_last_children() {
-    const IMPORT: &str = "menu:common-build/blender-live-title";
+    const IMPORT: &str = "menu:common-build/entry-mountain-filled";
     for group in [false, true] {
         for source in ["menu", "drawer", "catalogue"] {
             let (mut bench, id) = drawer_target(false, Bar::Right, false, false);
@@ -2346,7 +2282,7 @@ impl Default for Bench {
         crate::theme::Theme::default().apply(&ctx, 1.0);
         let settings = ToolbarSettings {
             top: Vec::new(),
-            menu_layout: [(String::new(), vec!["menu:common-build/blender-live-title".into()])].into(),
+            menu_layout: [(String::new(), vec!["menu:common-build/entry-mountain-filled".into()])].into(),
             ..Default::default()
         };
         Self {
@@ -2576,9 +2512,6 @@ impl Bench {
                         &mut self.state,
                         &self.settings,
                     );
-                }
-                if let Some(action) = bars::location_popup::show(ui, &p, &mut self.panels, &status) {
-                    self.action = action;
                 }
                 if !self.native_top {
                     menu::popup_at(
@@ -2827,15 +2760,7 @@ fn drawer_settings_put_own_properties_first_and_flip_the_icon_picker_beside_the_
 fn editing_intercepts_native_and_regular_buttons_without_executing_their_actions() {
     for classic in [false, true] {
         for bar in Bar::ALL {
-            for command in [
-                "bar_clock",
-                "bar_fps",
-                "bar_balance",
-                "bar_volume",
-                "report_bug",
-                "inventory",
-                "speak",
-            ] {
+            for command in ["bar_clock", "bar_fps", "bar_balance", "bar_volume", "rlva", "inventory", "speak"] {
                 let mut bench = Bench {
                     native_top: true,
                     classic,
@@ -4289,7 +4214,7 @@ fn moved_notification_bells_still_toggle_the_native_list() {
 
 #[test]
 fn composed_native_buttons_can_be_removed_by_dragging_back_to_the_editor() {
-    for (command, id) in [("aurora_menu", "bars_island_menu"), ("report_bug", "bars_island_bug")] {
+    for (command, id) in [("aurora_menu", "bars_island_menu"), ("rlva", "bars_island_rlva")] {
         let mut bench = Bench {
             native_top: true,
             screen: Vec2::new(1600.0, 900.0),
@@ -4320,7 +4245,7 @@ fn composed_native_buttons_can_be_removed_by_dragging_back_to_the_editor() {
 
 #[test]
 fn the_composed_top_accepts_a_command_dragged_from_the_native_aurora_menu() {
-    const IMPORT: &str = "menu:common-build/blender-live-title";
+    const IMPORT: &str = "menu:common-build/entry-mountain-filled";
     for classic in [false, true] {
         let mut bench = Bench {
             native_top: true,
@@ -4357,42 +4282,6 @@ fn the_composed_top_accepts_a_command_dragged_from_the_native_aurora_menu() {
         }
         bench.pointer(target, Some(false));
         assert_eq!(bench.settings.location(IMPORT, &Layout::default()), Some(Bar::Top));
-    }
-}
-
-#[test]
-fn folding_the_address_keeps_the_default_aurora_button_at_the_left() {
-    for classic in [false, true] {
-        let mut bench = Bench {
-            native_top: true,
-            classic,
-            screen: Vec2::new(1600.0, 900.0),
-            ..Default::default()
-        };
-        bench.settings.compose_top();
-        for _ in 0..4 {
-            bench.frame(Vec::new());
-        }
-        let left = bench
-            .ctx
-            .read_response(egui::Id::unique("bars_island_menu"))
-            .expect("Aurora button")
-            .rect
-            .left();
-        bench.settings.show_address_bar(false);
-        for _ in 0..4 {
-            bench.frame(Vec::new());
-        }
-        let folded = bench
-            .ctx
-            .read_response(egui::Id::unique("bars_island_menu"))
-            .expect("Aurora button")
-            .rect
-            .left();
-        assert!((folded - left).abs() < 0.5);
-        assert!(folded < 16.0);
-        bench.settings.top_style.align = Some(Align::End);
-        assert_eq!(bench.settings.top_style.resolve(Bar::Top, !classic).align, Align::End);
     }
 }
 
@@ -4434,7 +4323,7 @@ fn overflowing_top_blocks_keep_their_full_height_and_click_area() {
 
 #[test]
 fn a_real_menu_drag_places_the_command_on_each_edge_and_keeps_its_menu_source() {
-    const IMPORT: &str = "menu:common-build/blender-live-title";
+    const IMPORT: &str = "menu:common-build/entry-mountain-filled";
     for bar in Bar::ALL {
         let mut bench = Bench::default();
         for _ in 0..3 {
@@ -4479,7 +4368,7 @@ fn a_real_menu_drag_places_the_command_on_each_edge_and_keeps_its_menu_source() 
 
 #[test]
 fn native_aurora_menu_drags_append_beyond_existing_top_buttons() {
-    const IMPORT: &str = "menu:common-build/blender-live-title";
+    const IMPORT: &str = "menu:common-build/entry-mountain-filled";
     for classic in [false, true] {
         for (parent, command) in [("", IMPORT), ("menu:common-build", IMPORT), ("", "menu:common-world")] {
             let mut bench = Bench {
@@ -4487,7 +4376,7 @@ fn native_aurora_menu_drags_append_beyond_existing_top_buttons() {
                 classic,
                 ..Default::default()
             };
-            bench.settings.top = vec![bars::top::button("location_bar", "map-pin-filled")];
+            bench.settings.top = vec![bars::top::button("teleport_history", "history")];
             if !parent.is_empty() {
                 bench.settings.menu_layout.clear();
             }
@@ -4501,7 +4390,7 @@ fn native_aurora_menu_drags_append_beyond_existing_top_buttons() {
                 .rect;
             let original_button = bench
                 .ctx
-                .read_response(bars::tool_button_id("location_bar"))
+                .read_response(bars::tool_button_id("teleport_history"))
                 .expect("existing top button")
                 .rect;
             let target = if classic {
@@ -4549,7 +4438,7 @@ fn native_aurora_menu_drags_append_beyond_existing_top_buttons() {
             assert!(drop.rect.contains(target), "top destination must include the append position");
             let existing_button = bench
                 .ctx
-                .read_response(bars::tool_button_id("location_bar"))
+                .read_response(bars::tool_button_id("teleport_history"))
                 .expect("existing top button")
                 .rect;
             assert!(
@@ -4581,7 +4470,7 @@ fn locked_menu_rows_do_not_start_a_layout_drag() {
     }
     let source = bench
         .ctx
-        .data(|data| data.get_temp::<Rect>(egui::Id::unique(("main_menu_entry", "menu:common-build/blender-live-title"))))
+        .data(|data| data.get_temp::<Rect>(egui::Id::unique(("main_menu_entry", "menu:common-build/entry-mountain-filled"))))
         .expect("menu row")
         .center();
     bench.pointer(source, Some(true));
@@ -4591,7 +4480,7 @@ fn locked_menu_rows_do_not_start_a_layout_drag() {
 
 #[test]
 fn a_menu_entry_right_click_has_no_display_choices_and_no_label_tooltip() {
-    const IMPORT: &str = "menu:common-build/blender-live-title";
+    const IMPORT: &str = "menu:common-build/entry-mountain-filled";
     let mut bench = Bench::default();
     // a mode saved before the choice was removed is ignored
     bench.settings.appearance.insert(
@@ -4616,7 +4505,7 @@ fn a_menu_entry_right_click_has_no_display_choices_and_no_label_tooltip() {
     let labels = bench
         .text
         .iter()
-        .filter(|(text, _)| text == aurora_i18n::tr!("blender-live-title"))
+        .filter(|(text, _)| text == aurora_i18n::tr!("toolbar-command-build-land"))
         .count();
     assert_eq!(labels, 1, "the row shows its label and no tooltip repeats it");
     for pressed in [true, false] {
@@ -4651,12 +4540,12 @@ fn a_menu_entry_right_click_has_no_display_choices_and_no_label_tooltip() {
         bench.text.iter().any(|(text, _)| text == aurora_i18n::tr!("toolbar-button-edit")),
         "its icon stays editable, in its window"
     );
-    assert!(commands::take_request(&bench.ctx).is_none(), "customizing never activates LiveMesh");
+    assert!(commands::take_request(&bench.ctx).is_none(), "customizing never runs the command");
 }
 
 #[test]
 fn a_real_menu_drag_can_return_an_entry_to_another_submenu() {
-    const IMPORT: &str = "menu:common-build/blender-live-title";
+    const IMPORT: &str = "menu:common-build/entry-mountain-filled";
     let mut bench = Bench::default();
     for _ in 0..3 {
         bench.frame(Vec::new());
@@ -4674,7 +4563,7 @@ fn a_real_menu_drag_can_return_an_entry_to_another_submenu() {
     for _ in 0..6 {
         bench.pointer(build, None);
     }
-    let child = rect(&bench, "menu:common-build/poser-title").center_top() + Vec2::new(0.0, 3.0);
+    let child = rect(&bench, "menu:common-build/entry-box").center_top() + Vec2::new(0.0, 3.0);
     for _ in 0..3 {
         bench.pointer(child, None);
     }
@@ -4691,7 +4580,7 @@ fn a_real_menu_drag_can_return_an_entry_to_another_submenu() {
         .iter()
         .position(|entry| entry.button.command == IMPORT)
         .expect("moved Import");
-    assert_eq!(children[inserted + 1].button.command, "menu:common-build/poser-title");
+    assert_eq!(children[inserted + 1].button.command, "menu:common-build/entry-box");
 }
 
 #[test]
@@ -4737,14 +4626,14 @@ fn menu_row_right_click_adds_and_removes_its_toolbar_command_without_running_it(
     bench
         .settings
         .menu_layout
-        .insert(String::new(), vec!["menu:common-build/blender-live-title".into(), plain.into()]);
+        .insert(String::new(), vec!["menu:common-build/entry-mountain-filled".into(), plain.into()]);
     for _ in 0..4 {
         bench.frame(Vec::new());
     }
-    assert_eq!(bench.settings.location("blender_live", &layout), None);
+    assert_eq!(bench.settings.location("build_land", &layout), None);
     for remove in [false, true] {
         open_wolf(&mut bench);
-        let import = menu_point(&bench, aurora_i18n::tr!("blender-live-title"));
+        let import = menu_point(&bench, aurora_i18n::tr!("toolbar-command-build-land"));
         click(&mut bench, import, egui::PointerButton::Secondary);
         let (key, other) = if remove {
             ("toolbar-remove-from-menu", "toolbar-add-from-menu")
@@ -4754,22 +4643,22 @@ fn menu_row_right_click_adds_and_removes_its_toolbar_command_without_running_it(
         assert!(shown(&bench, key), "remove={remove}");
         assert!(!shown(&bench, other), "remove={remove}");
         assert!(
-            shown(&bench, "blender-live-title"),
+            shown(&bench, "toolbar-command-build-land"),
             "the wolf menu stays open behind its row's context, remove={remove}"
         );
         let entry = menu_point(&bench, aurora_i18n::text(key));
         click(&mut bench, entry, egui::PointerButton::Primary);
         assert!(!shown(&bench, key), "the context closes after its choice");
-        assert!(!shown(&bench, "blender-live-title"), "and the wolf menu with it");
-        assert_eq!(commands::take_request(&bench.ctx), None, "a toolbar edit never runs LiveMesh");
+        assert!(!shown(&bench, "toolbar-command-build-land"), "and the wolf menu with it");
+        assert_eq!(commands::take_request(&bench.ctx), None, "a toolbar edit never runs the command");
         assert!(matches!(bench.action, bars::BarAction::None));
         assert_eq!(
-            bench.settings.location("blender_live", &layout),
+            bench.settings.location("build_land", &layout),
             if remove { None } else { Some(Bar::Bottom) }
         );
         if !remove {
             let button = bench.settings.bar(Bar::Bottom, &layout).last().expect("added button");
-            assert_eq!(button.command, "blender_live", "the command, never its menu path");
+            assert_eq!(button.command, "build_land", "the command, never its menu path");
             assert!(button.tooltip.is_empty());
         }
     }
@@ -4783,19 +4672,19 @@ fn menu_row_right_click_adds_and_removes_its_toolbar_command_without_running_it(
     assert!(!shown(&bench, "toolbar-add-from-menu"));
     assert!(shown(&bench, "toolbar-button-edit"), "its context still opens");
     // hovering another row of the menu closes the context, the menu stays
-    let import = menu_point(&bench, aurora_i18n::tr!("blender-live-title"));
+    let import = menu_point(&bench, aurora_i18n::tr!("toolbar-command-build-land"));
     for _ in 0..3 {
         bench.frame(vec![egui::Event::PointerMoved(import)]);
     }
     assert!(!shown(&bench, "toolbar-button-edit"), "the context closes on another row");
-    assert!(shown(&bench, "blender-live-title"), "the wolf menu stays open");
+    assert!(shown(&bench, "toolbar-command-build-land"), "the wolf menu stays open");
     // locked, the entry is gone rather than greyed out (human request,
     // 2026-11-29)
     bench.settings.locked = true;
-    let import = menu_point(&bench, aurora_i18n::tr!("blender-live-title"));
+    let import = menu_point(&bench, aurora_i18n::tr!("toolbar-command-build-land"));
     click(&mut bench, import, egui::PointerButton::Secondary);
     assert!(!shown(&bench, "toolbar-add-from-menu"));
-    assert_eq!(bench.settings.location("blender_live", &layout), None);
+    assert_eq!(bench.settings.location("build_land", &layout), None);
 }
 
 /// A toolbar shortcut clicks its button where it is drawn: a drawer's

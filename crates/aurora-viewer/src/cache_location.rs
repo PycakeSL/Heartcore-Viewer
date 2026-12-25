@@ -30,7 +30,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The viewer's folder inside the chosen one.
-pub const ROOT_NAME: &str = "AuroraViewerCache";
+pub const ROOT_NAME: &str = "HeartcoreViewerCache";
 /// The cache used by the last run (in the settings folder).
 const MARKER: &str = "cache_location.txt";
 
@@ -236,7 +236,10 @@ mod tests {
 
     #[test]
     fn folders_read_without_the_verbatim_prefix() {
-        assert_eq!(display(Path::new(r"\\?\D:\Games\AuroraViewerCache")), r"D:\Games\AuroraViewerCache");
+        assert_eq!(
+            display(Path::new(r"\\?\D:\Games\HeartcoreViewerCache")),
+            r"D:\Games\HeartcoreViewerCache"
+        );
         assert_eq!(display(Path::new(r"\\?\UNC\server\share\cache")), r"\\server\share\cache");
         assert_eq!(display(Path::new(r"\\server\share")), r"\\server\share");
         assert_eq!(display(Path::new("/home/someone/cache")), "/home/someone/cache");

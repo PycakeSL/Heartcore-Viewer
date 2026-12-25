@@ -12,7 +12,7 @@ This page is the list the rules of [AGENTS.md](../AGENTS.md) refer to
 
 | Area | What |
 |---|---|
-| **RLVa** | everything Aurora ported from Firestorm, on by default, with its own menu |
+| **RLVa** | everything Aurora ported from Firestorm, on by default, with its own button in the top bar and its own entry in the main menu |
 | **Picture** | ray tracing, DLSS, global illumination, reflections, shadows, LOD fading, volumetric clouds, water, PBR, environments (EEP) |
 | **Speed** | GPU culling, texture memory management, auto-tune, impostors, frame limiter |
 | **Everyday Second Life** | chat, IM, groups, people, radar, contact sets, voice, inventory, outfits, appearance and shape, hover height, AO, gestures, notecards, search, places, map and mini-map, teleport history, parcels and region, media and parcel music, photos, profiles, money, marketplace listings |
@@ -28,11 +28,11 @@ drops its changes to them.
 |---|---|
 | Second camera window | the main camera, its presets and the flycam stay |
 | Director | the camera track, scenes and recording tools |
-| Aurora Weather | its rain, snow, wind, thunder and debris; region environments (EEP) stay |
+| Aurora Weather | its rain, snow, fog, thunder, debris and northern lights; region environments (EEP) stay, and so do the waves and the wind on the sea (Sea window). The renderer's shaders for them are still in `aurora-render`, never switched on: taking them out touches the shared environment shader and is worth a change of its own |
 | VR view | the headset renderer and its settings |
 | Stream title window | parcel music stays, with its title in the music controls |
-| Address bar | the place's name stays in the status bar; teleport by the map, search and links |
-| Portals | landmarks and teleports stay |
+| Address bar | the place's name stays in the status bar, whose menu has a field to teleport by region name or link |
+| Portals | landmarks and teleports stay; the portal clipping of the avatar shaders is still there, never switched on |
 | Vehicle instruments and menu | vehicles themselves work as in any viewer |
 | IK Edit and poser | animations, AO and pose stands stay |
 | Avatar studio | the ordinary appearance and shape windows stay |
@@ -42,9 +42,27 @@ drops its changes to them.
 | Compass and "Face nearest avatar" | |
 | Movement enhancer, swimming, water walk | walking, running and flying are the server's, as in Firestorm |
 | Focus, Move and Create entries of the Build menu | they are modes of the build window |
-| The hidden cat, jelly name tags, click counter | jokes |
-| Toolbar buttons that did nothing yet | Flickr, Primfeed, Discord, Phototools |
-| Aurora's update check, crash and bug reports, news feed | they belong to Aurora |
+| The "Just for fun" page | the hidden cat, jelly name tags, click counter, contactless payment card |
+| Automatic outfit pictures | the portrait taken by itself, the batch and the paid HD picture; a picture can still be given to an outfit |
+| Film recording | the Director's recorder, its sound and the ffmpeg download |
+| Badge of the Aurora team | the list of its avatars; Linden Lab's mark stays, it tells real employees from the others |
+| Toolbar buttons that did nothing yet | Flickr, Primfeed, Discord, Phototools' camera |
+| Aurora's update check, crash and bug reports, news feed | they belong to Aurora; the crash window stays, on this computer only |
+| Aurora's DLSS updater scripts | they build Aurora, not Heartcore; DLSS itself stays |
+
+## Left as Aurora has it
+
+- **The scripting bridge** (`world/bridge/*.lsl`) is Aurora's, unchanged: it
+  still answers the posing consent and the movement motors nothing here asks
+  for. A change of its script makes every resident's bridge be installed
+  again, for nothing they would see.
+- **The names of the grid folders** (`#Aurora`, `Aurora AO`, `Aurora Bridge`):
+  a resident who comes from Aurora finds their things, and nothing is made
+  twice.
+- **The web and media plugins** are downloaded, once and after a question,
+  from Aurora's releases, at a pinned size and SHA-256. It is the only thing
+  Heartcore fetches from Aurora; it needs its own copy before it is given to
+  others.
 
 ## Under discussion
 
@@ -60,3 +78,5 @@ Present today, and not needed by everyone. The human decides.
 | Interface editor | the toolbar can be arranged without it |
 | Destination guide, avatar welcome pack | Second Life web pages |
 | Developer toolbox | useful to debug Heartcore itself |
+| Two styles of the same window | many windows exist in Aurora's style and in Firestorm's; keeping one would halve that code |
+| Region tracker, omnifilter, avatar cache tools | rarely opened |

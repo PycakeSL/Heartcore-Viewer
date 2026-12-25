@@ -535,7 +535,7 @@ mod tests {
                     ui.add_space(180.0);
                     // Real font metrics move the row while text is resized.
                     if self.kind == Kind::Text {
-                        ui.label(aurora_i18n::tr!("ui-options-the-violet-wolf-howls-under-the-northern-lights"));
+                        ui.label(aurora_i18n::tr!("ui-options-font-sample"));
                     }
                     rect = ui
                         .horizontal(|ui| {

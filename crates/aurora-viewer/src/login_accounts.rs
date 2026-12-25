@@ -159,7 +159,7 @@ fn change_at(path: &Path, update: impl FnOnce(&mut Vec<Account>)) -> Result<Vec<
         // Rewriting would drop what a newer build saved there (as an
         // unreadable catalogue always was): shown, never overwritten.
         return Err(Failure::Refused(std::io::Error::other(
-            "account catalogue holds entries from a newer Aurora, not rewritten",
+            "account catalogue holds entries from a newer Heartcore, not rewritten",
         )));
     }
     update(&mut accounts);

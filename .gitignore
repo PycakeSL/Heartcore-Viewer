@@ -2,7 +2,7 @@
 /target/
 **/target/
 # The macOS bundle scripts/package-macos.ps1 builds (docs/MACOS.md)
-/Aurora Viewer.app/
+/Heartcore Viewer.app/
 
 # Agent worktrees, scratch space and release builds (they live outside the
 # repository, this is a safety net)

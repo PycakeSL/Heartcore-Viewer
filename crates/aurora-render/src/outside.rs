@@ -21,8 +21,7 @@
 //! compositor stops answering) is left alone for a while ([`REST`]).
 //!
 //! What the interface paints into a target of its own shows outside as it
-//! does inside: the previews (preview.rs, whose cache the windows share)
-//! and the second camera's picture. What it paints through the viewer's
+//! does inside: the previews (preview.rs, whose cache the windows share). What it paints through the viewer's
 //! frame (the glass, the labels in the world) has nothing to read here and
 //! is left out ([`drawable`]).
 
@@ -494,7 +493,6 @@ impl Surfaces {
 
     /// Draws and presents every window a frame waits for. The viewer's own
     /// frame is submitted: egui's buffers are free to be written again.
-    /// `second_view`: the second camera's picture, when it has one;
     /// `look_thumbs`: the photo filters' catalogue pictures.
     #[allow(clippy::too_many_arguments)]
     pub fn draw(
@@ -506,7 +504,6 @@ impl Surfaces {
         textures: &crate::ui_textures::UiTextures,
         previews: &mut crate::preview::Cache,
         kept: &mut crate::ui_kept::UiKept,
-        second_view: Option<egui::TextureId>,
         look_thumbs: Option<&crate::look_thumbs::LookThumbs>,
         index: u64,
     ) -> Drawn {
@@ -525,19 +522,7 @@ impl Surfaces {
                 continue;
             }
             entry.rest_until = None;
-            if entry.draw(
-                *key,
-                device,
-                queue,
-                lost,
-                egui,
-                textures,
-                previews,
-                kept,
-                second_view,
-                look_thumbs,
-                index,
-            ) {
+            if entry.draw(*key, device, queue, lost, egui, textures, previews, kept, look_thumbs, index) {
                 drawn.windows += 1;
             }
             let took = now.elapsed();
@@ -585,7 +570,6 @@ impl Entry {
         textures: &crate::ui_textures::UiTextures,
         previews: &mut crate::preview::Cache,
         kept: &mut crate::ui_kept::UiKept,
-        second_view: Option<egui::TextureId>,
         look_thumbs: Option<&crate::look_thumbs::LookThumbs>,
         index: u64,
     ) -> bool {
@@ -633,7 +617,6 @@ impl Entry {
             &mut encoder,
             egui,
             previews,
-            second_view,
             look_thumbs,
         );
         // a mini-map on a second screen: its objects from buffers of their
@@ -698,10 +681,8 @@ fn drawable(
     encoder: &mut wgpu::CommandEncoder,
     egui: &mut egui_wgpu::Renderer,
     previews: &mut crate::preview::Cache,
-    second_view: Option<egui::TextureId>,
     look_thumbs: Option<&crate::look_thumbs::LookThumbs>,
 ) {
-    crate::second_view::replace(primitives, second_view);
     previews.render(
         crate::preview::Shower::Outside(key),
         device,
@@ -719,8 +700,7 @@ fn drawable(
 /// picture. egui compares two paint callbacks by their address, and each
 /// pass makes new ones: a window that shows a preview would be drawn again
 /// at every frame. Two callbacks of one place are the same when they show
-/// the same preview; the second camera's picture never is (it changes with
-/// every frame of the viewer); and those a window outside does not draw
+/// the same preview, and those a window outside does not draw
 /// (`drawable`) are the same when they are of one kind.
 pub fn same_picture(a: &[egui::epaint::ClippedShape], b: &[egui::epaint::ClippedShape]) -> bool {
     a.len() == b.len()
@@ -738,11 +718,8 @@ fn same_shape(a: &egui::Shape, b: &egui::Shape) -> bool {
 }
 
 fn same_callback(a: &egui::PaintCallback, b: &egui::PaintCallback) -> bool {
-    if crate::second_view::is(a) || crate::second_view::is(b) {
-        return false;
-    }
     // (the catalogue's pictures are drawn again on a new still every few
-    // seconds, one a frame: a picture that moves, as the second camera's)
+    // seconds, one a frame: a picture that moves)
     if crate::look_thumbs::is(a) || crate::look_thumbs::is(b) {
         return false;
     }
@@ -1002,21 +979,6 @@ mod tests {
         assert!(!same_picture(&tiles(), &tiles()));
     }
 
-    #[test]
-    fn the_second_camera_is_never_the_same_picture() {
-        let ctx = egui::Context::default();
-        let live = || pass(&ctx, |ui| crate::second_view::paint(ui, TILE)).shapes;
-        assert!(!same_picture(&live(), &live()));
-        // and a preview is not the marker that stood there
-        let preview = pass(&ctx, |ui| {
-            crate::preview_mesh::paint(ui, egui::Id::unique("tile"), TILE, triangle())
-        })
-        .shapes;
-        let marked = pass(&ctx, |ui| marker(ui)).shapes;
-        assert!(!same_picture(&preview, &marked));
-        assert!(same_picture(&marked, &pass(&ctx, |ui| marker(ui)).shapes));
-    }
-
     /// The Build tools' shapes outside (#925): a preview is drawn in a
     /// window outside, kept while that window shows it whatever the viewer's
     /// own frames show, and let go with the window.
@@ -1050,7 +1012,6 @@ mod tests {
                 &mut encoder,
                 egui,
                 previews,
-                None,
                 None,
             );
             queue.submit([encoder.finish()]);

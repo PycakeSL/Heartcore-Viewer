@@ -263,8 +263,7 @@ pub struct OpenView {
     pub locked: bool,
     /// The object the avatar sits on now.
     pub seat: Option<uuid::Uuid>,
-    /// A temporary owner has the view: the joystick flycam, the Director,
-    /// Avatar Studio, an outfit's portrait, or RLVa.
+    /// A temporary owner has the view: the joystick flycam, or RLVa.
     pub owned: bool,
 }
 
@@ -289,12 +288,12 @@ impl OpenView {
     }
 }
 
-/// Escape with the photo window closed, and the Director not flying, is the
+/// Escape with the photo window closed is the
 /// normal camera reset. Spending that key to park a leftover free camera
 /// glided back to the last shot and the reset never ran (#5098). The open
-/// window still ends its own free camera, and the Director keeps its flight.
-pub fn escape_resets_camera(snapshot_open: bool, director_free: bool) -> bool {
-    !snapshot_open && !director_free
+/// window still ends its own free camera.
+pub fn escape_resets_camera(snapshot_open: bool) -> bool {
+    !snapshot_open
 }
 
 /// The tilt to take back at an opening: the one the viewfinder closed on
@@ -1355,9 +1354,8 @@ mod tests {
 
     #[test]
     fn issue_5098_escape_after_the_photo_window_closes_resets() {
-        assert!(escape_resets_camera(false, false));
-        assert!(!escape_resets_camera(true, false), "the open window still ends its free camera");
-        assert!(!escape_resets_camera(false, true), "the Director keeps its free camera");
+        assert!(escape_resets_camera(false));
+        assert!(!escape_resets_camera(true), "the open window still ends its free camera");
     }
 
     /// #6239 and #6185: restore the saved shot after ordinary camera
@@ -1453,7 +1451,7 @@ mod tests {
         assert!(!on_stand.held(), "a shot on a seat is recorded");
         assert!(OpenView { seat: None, ..on_stand }.held());
         assert!(OpenView { owned: true, ..on_stand }.held());
-        // a joystick flycam or the Director keeps its view on the seat too
+        // a joystick flycam keeps its view on the seat too
         let owned = OpenView { owned: true, ..on_stand };
         assert!(kept.restore(origin, avatar, 64.0, owned).is_none());
         // the vehicle drove off with us

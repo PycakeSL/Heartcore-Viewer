@@ -77,31 +77,14 @@ const FEATURE_FACE_SELECT_SLOT: usize = 2;
 /// Bit of `FrameU::features[0]`: a temporal anti-aliasing blends the frames
 /// (common.wgsl FEATURE_TEMPORAL_AA).
 pub(crate) const FEATURE_TEMPORAL_AA: u32 = 2;
-/// Tries at setting up the XR session for one VR request, and the wait
-/// between them (`render_xr`).
-#[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-const XR_RETRIES: u8 = 3;
-#[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-const XR_RETRY_DELAY: std::time::Duration = std::time::Duration::from_millis(750);
-/// `AURORA_DEMO_VR_CLOSED`: the frame the VR runtime is taken as closing at.
-#[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-fn demo_vr_closed() -> Option<u64> {
-    static AT: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
-    *AT.get_or_init(|| std::env::var("AURORA_DEMO_VR_CLOSED").ok()?.trim().parse().ok())
-}
-/// How often the runtime's events are read while no VR session runs: often
-/// enough to let a closing runtime go within its grace of a few seconds
-/// (`xr_frame::runtime_leaving`), one call to an in-process queue each time.
-#[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-const XR_IDLE_POLL: std::time::Duration = std::time::Duration::from_millis(250);
 /// How long a snapshot's DLSS set aside waits for the next film frame
 /// once the window's targets are back (`Backend::dlss_aside`): a film
 /// export asks for it again within a frame or two.
 const DLSS_ASIDE: std::time::Duration = std::time::Duration::from_secs(2);
 const HDR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 /// A frame this slow on this thread (`Backend::last_frame_ms`) means the
-/// GPU is already struggling: a whole renderer made on this thread (the
-/// second camera's first one, a remake) compiles every pipeline in a batch,
+/// GPU is already struggling: a whole renderer made on this thread
+/// (a remake) compiles every pipeline in a batch,
 /// and that batch is what hung the driver in #6856. Such builds wait for a
 /// frame under this, which the request retries next frame anyway.
 const SLOW_FRAME_MS: f32 = 50.0;
@@ -276,13 +259,8 @@ struct FrameU {
     /// 1/w, 1/h; 0: `screen`), for the reflections that keep the main
     /// view's `screen` but draw smaller.
     sky_star_pass: [f32; 4],
-    studio_aurora: [[f32; 4]; 4],
     anim_clock: [u32; 4],
     selection_color: [f32; 4],
-    /// The poser's hovered part: bit j for palette joint j (shaders'
-    /// `in_poser_part`).
-    part_joints: [[u32; 4]; 2],
-    part_classes: [[u32; 4]; 8],
     rez_gradient: [[f32; 4]; 3],
     cascade_vp: [[[f32; 4]; 4]; CASCADES],
     lights: [LightU; MAX_LIGHTS],
@@ -419,15 +397,12 @@ struct PostU {
     /// Written on the GPU by `Exposure::encode`; 1 until then.
     auto_exposure: f32,
     /// A cut-out photo (cutout.rs): 1 the snapshot, 2 the live view over
-    /// its checkerboard, 3 the live view over `cutout_key`.
+    /// its checkerboard.
     cutout: f32,
     /// One step of a color channel of the target ([`dither_step`]).
     dither: f32,
     /// The part of the photo the frame draws ([`photo_part`]).
     photo_part: [f32; 4],
-    /// The key color of a cut-out live view (`FrameParams::cutout_key`),
-    /// linear RGB.
-    cutout_key: [f32; 4],
 }
 
 /// One step of a color channel of `format`, for the noise the post pass
@@ -1882,14 +1857,6 @@ struct Pipelines {
     /// The face-select pattern over the selected world faces, blended into
     /// the HDR scene with the debug overlays (selection.rs).
     selection_pattern_hdr: wgpu::RenderPipeline,
-    /// The poser's hovered part on the subject's skinned faces.
-    part_mask: wgpu::RenderPipeline,
-    /// The visible part of the subject's faces (part_pick.rs).
-    part_pick: wgpu::RenderPipeline,
-    /// LiveMesh's Fit lab (fit_clip.rs): the garment's outer surface as a
-    /// depth, the body's visible faces as a mask.
-    fit_garment: wgpu::RenderPipeline,
-    fit_body: wgpu::RenderPipeline,
     ssr: Option<wgpu::RenderPipeline>,
     /// SSR's composite of the traced reflections (rt_shadows.rs), when they
     /// are on.
@@ -3113,9 +3080,6 @@ struct FrameGroups {
 
 /// What a frame draws into: the swapchain image, presented, or a photo's
 /// own texture (`Capture::Snapshot`), read back and dropped.
-/// `Backend::remake_surface`'s answer when another renderer holds the
-/// window's surface (the second camera's).
-const SURFACE_SHARED: &str = "the second camera holds the window";
 
 /// How long a frame handed to sl-ngx's presenter waits for the frame
 /// before it to be taken up, at most (less where one waited in vain just
@@ -3181,25 +3145,15 @@ pub(crate) struct Backend {
     config: wgpu::SurfaceConfiguration,
     external: bool,
     /// Whether this renderer's drop shuts Streamline down on its device (DLSS,
-    /// dlss.rs): the main renderer's, which goes with its device at exit or
-    /// a switch to or from VR. Not an external one (it shares the main
+    /// dlss.rs): the main renderer's, which goes with its device at exit.
+    /// Not an external one (it shares the main
     /// one's device), and not one `remake_refused` replaces or a try it
     /// refused: the device lives on, and Streamline on it holds the new
     /// renderer's feature.
     closes_ngx: bool,
-    /// What the second camera's renderer is made from (second_view.rs):
-    /// the window's start, kept (`seed` is let go once the start is over);
-    /// None for an external renderer, or once one could not be made.
-    second_seed: Option<Box<BackendInit>>,
-    /// The second camera's renderer and picture, while its window is open.
-    second: Option<Box<SecondView>>,
-    /// What the video memory lets the second camera's picture have
-    /// (`second_view::Budget`): kept through a remake, given back once the
-    /// view has idled (window closed or paused).
-    second_budget: crate::second_view::Budget,
     /// How long the last `render_frame` took on this thread, in ms: the
     /// renderer's own work, not the GPU's. A whole renderer made on this
-    /// thread (the second camera's first one, a remake) compiles every
+    /// thread (a remake) compiles every
     /// pipeline in a batch; made while frames already run slow, that batch
     /// is what hung the driver in #6856. `frame_slow` defers those builds
     /// until a frame comes back under `SLOW_FRAME_MS`.
@@ -3208,22 +3162,6 @@ pub(crate) struct Backend {
     /// (`shed_world`): a deferred remake keeps them reduced until it runs,
     /// instead of recreating them on every frame it waits.
     world_shed: bool,
-    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-    vr: Arc<crate::vr_control::Control>,
-    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-    xr_seed: Option<Box<BackendInit>>,
-    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-    xr_world: Option<Box<XrWorld>>,
-    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-    xr_finished: bool,
-    /// Failed session set-ups of the current VR request, and when the next
-    /// try may start (`XR_RETRIES`).
-    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-    xr_retry: (u8, Option<std::time::Instant>),
-    /// When the runtime's events were last read between VR sessions
-    /// (`XR_IDLE_POLL`).
-    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-    xr_polled: std::time::Instant,
     /// The window's size while a photo frame draws at its own size in
     /// `config` (`Capture::Snapshot`); put back by `result`.
     snapshot_window: Option<(u32, u32)>,
@@ -3275,13 +3213,6 @@ pub(crate) struct Backend {
     hud_transparent_prim_outlines: Option<crate::selection::PrimOutlines>,
     transparent_prim_outlines_idle: u32,
     hud_transparent_prim_outlines_idle: u32,
-    /// The poser's hovered part (`part_faces`), as the selection's halo.
-    part: Option<crate::selection::Overlay>,
-    /// LiveMesh's Fit lab clipping map (fit_clip.rs), while it is on.
-    fit_clip: Option<crate::fit_clip::FitClip>,
-    /// Seeded from post depth while hovering; part faces resolve their own
-    /// nearest surface here, including blended unrigged accessories.
-    part_depth: Option<wgpu::TextureView>,
     /// The coverage pass of cut-out photos (cutout.rs), made on first use.
     cutout: Option<crate::cutout::Cutout>,
     /// The 360° snapshot's panorama pass (equirect.rs), made on first use.
@@ -3290,15 +3221,6 @@ pub(crate) struct Backend {
     cube: Option<crate::equirect::CubeTarget>,
     /// The panoramas being read back, asked in order (equirect.rs).
     equirect_reads: crate::equirect::Readbacks,
-    /// The Director's film frames on their way back (film_readback.rs).
-    film_reads: crate::film_readback::FilmReads,
-    /// The Director's shutter (shutter.rs), made the first time a render
-    /// uses it.
-    shutter: Option<crate::shutter::ShutterAccum>,
-    /// This frame's sub-frame of an offline frame with a shutter.
-    shutter_now: Option<crate::Shutter>,
-    /// Frames drawn since the last film frame (`SHUTTER_KEPT_FRAMES`).
-    shutter_idle: u32,
     /// The six faces of a 360° capture are drawn one after the other: the
     /// snapshot size stays (the render targets are made once, not twice per
     /// face) from the first face to the frame after the last.
@@ -3398,8 +3320,6 @@ pub(crate) struct Backend {
     exposure: crate::exposure::Exposure,
     /// The photo viewfinder's luminance histogram (histogram.rs).
     histogram: crate::histogram::Histogram,
-    /// The small pictures of the view asked for (thumbnail.rs).
-    thumbnails: crate::thumbnail::Thumbnails,
     /// The sea grid's shore maps asked for (water_shore.rs).
     water_shore: crate::water_shore::ShoreMaps,
     /// The glow was drawn last frame: its image is there for the exposure.
@@ -3529,20 +3449,6 @@ pub(crate) struct Backend {
     depth_pick: crate::pick::DepthPick,
     /// Faces drawn under a clicked pixel (drawn_pick.rs).
     drawn_pick: crate::drawn_pick::DrawnPick,
-    /// The poser's part under the cursor (part_pick.rs), and this frame's
-    /// pixel to read; whether the part overlay draws this frame (a part is
-    /// lit: the subject's faces are also listed for the pick alone).
-    part_pick: crate::part_pick::PartPick,
-    part_pick_px: Option<([u32; 2], [u32; 2])>,
-    part_lit: bool,
-    /// Frames since a part was last lit: its overlay images go after
-    /// `OVERLAY_IDLE_FRAMES`.
-    part_idle: u32,
-    /// Frames without the Fit lab's map: its images go after
-    /// `OVERLAY_IDLE_FRAMES`, so a garment out of view a moment keeps them.
-    fit_idle: u32,
-    /// This frame draws the Fit lab's map: it has its parameters and faces.
-    fit_lit: bool,
     /// The world's labels, drawn behind what the scene has in front of
     /// them (label_depth.rs).
     label_depth: crate::label_depth::LabelDepth,
@@ -3613,10 +3519,8 @@ pub(crate) struct Backend {
     /// (`snapshot_rr_refused`). The model itself changes at once
     /// (`remodel_dlss`), as any setting does.
     rr_latched: bool,
-    /// The photo, film or 360° capture under way, a film's from its first
-    /// frame to its last, the window's between them included
-    /// (`FrameParams::film_job`): what decided its Ray Reconstruction
-    /// (`dlss::snapshot_begins`).
+    /// The photo or 360° capture under way: what decided its Ray
+    /// Reconstruction (`dlss::snapshot_begins`).
     capture_open: crate::dlss::CaptureOpen,
     /// When the last capture ended: one that begins within `DLSS_ASIDE`
     /// follows it, and keeps the super resolution it drew with
@@ -3704,7 +3608,7 @@ pub(crate) struct Backend {
     /// generation runs (dlss.rs `Presenter`), and why it last could not
     /// run or stopped: frame generation then presents the prototype's way
     /// (two presents a frame, dlss_fg.rs) until the setting is next off
-    /// (or, for the second camera, until it lets go of the surface; a
+    /// (a
     /// first stall, `FG_STALL_RETRY` later)
     #[cfg(all(feature = "dlss", target_os = "linux"))]
     fg_presenter: Option<crate::dlss::Presenter>,
@@ -3867,8 +3771,8 @@ impl Drop for Backend {
         // down: destroying a surface and the wait before its swapchain goes
         // still pass through its interposer on Windows
         drop(std::mem::take(&mut self.outside));
-        // the main renderer goes with its device (the viewer's exit, a
-        // switch to or from VR): Streamline is shut down on it, bounded, and lets
+        // the main renderer goes with its device (the viewer's exit):
+        // Streamline is shut down on it, bounded, and lets
         // go of it (an external renderer shares the main one's device)
         if self.closes_ngx {
             crate::dlss::closing(&self.device);
@@ -3897,27 +3801,6 @@ impl std::ops::DerefMut for EguiSlot {
     }
 }
 
-/// The second camera's renderer (second_view.rs): an external backend, as
-/// an eye of VR, and the texture egui shows its picture from.
-struct SecondView {
-    backend: Backend,
-    target: Option<crate::second_view::Target>,
-    /// When to try the picture's texture again at a size it refused (a
-    /// smaller size is tried at once).
-    target_backoff: crate::gpu_alloc::Backoff,
-    /// Frames since the last one that asked for the view.
-    idle: u32,
-}
-
-#[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-struct XrWorld {
-    backends: [Backend; 2],
-    mirror: crate::vr_mirror::Mirror,
-    grading: Option<crate::vr_mirror::HeadsetGrade>,
-    session: crate::xr_frame::Session,
-    runtime: openxr::Instance,
-}
-
 /// What the main thread's `Renderer` creates the backend from.
 #[derive(Clone)]
 pub(crate) struct BackendInit {
@@ -3931,10 +3814,7 @@ pub(crate) struct BackendInit {
     pub surface: Option<Arc<wgpu::Surface<'static>>>,
     pub window: Option<crate::present::WindowHandles>,
     pub external: bool,
-    pub vr: Arc<crate::vr_control::Control>,
     pub output_format: Option<wgpu::TextureFormat>,
-    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-    pub xr: Option<(openxr::Instance, openxr::SystemId)>,
     pub adapter: wgpu::Adapter,
     pub width: u32,
     pub height: u32,
@@ -4159,39 +4039,8 @@ fn sprite_layout() -> wgpu::VertexBufferLayout<'static> {
     }
 }
 
-/// The tint inside the poser's hovered part (the selection overlay's pulse,
-/// held): which part reads at once, its clothing still seen through it.
-const PART_TINT: f32 = 0.4;
-/// The part's halo against the selection's: a little wider, a soft glow
-/// around the body rather than a line (a game's hover outline on a
-/// character).
-const PART_HALO: f32 = 1.25;
-/// Frames an unused outline or posed-part target is retained (about 4 s at 60 fps).
+/// Frames an unused outline target is retained (about 4 s at 60 fps).
 const OVERLAY_IDLE_FRAMES: u32 = 240;
-/// Overlay depth tests against the scene's (`post_depth`): with an
-/// upscaler, that depth is the nearest render pixel's at the display's size,
-/// a little in front of a slanted surface's own pixels, which would fail one
-/// in two (a hatched tint, holes in the pick); a bias that grows with the
-/// slope covers that gap, the constant one the selection's.
-const OVERLAY_DEPTH_BIAS: wgpu::DepthBiasState = wgpu::DepthBiasState {
-    constant: 1,
-    slope_scale: 2.0,
-    clamp: 0.0,
-};
-
-// Posed-part masks and picks resolve their nearest surface in a private
-// copy of the post-processing depth.
-fn overlay_depth_desc(base: PipeDesc<'_>, format: wgpu::TextureFormat, write_mask: wgpu::ColorWrites) -> PipeDesc<'_> {
-    PipeDesc {
-        cull: None, // the fragments retain each material's sidedness
-        samples: 1,
-        format: Some(format),
-        depth_write: true,
-        write_mask,
-        depth_bias: OVERLAY_DEPTH_BIAS,
-        ..base
-    }
-}
 
 #[path = "depth_commands.rs"]
 mod depth_commands;
@@ -4276,10 +4125,6 @@ pub(crate) fn object_highlight_test_pipeline(
     });
     make_pipeline(device, module, &layout, object_highlight_desc(base, kind))
 }
-
-#[cfg(test)]
-#[path = "part_tests.rs"]
-mod part_tests;
 
 #[derive(Clone, Copy)]
 struct PipeDesc<'a> {
@@ -4485,7 +4330,7 @@ fn soft_path(s: &RenderSettings) -> bool {
 /// with a base colour beside it): `RenderSettings::rr_guides`, Streamline has not
 /// refused it on this device, and something is traced. Without a traced
 /// effect RR has nothing to denoise, and super resolution draws for less
-/// (the second camera never traces). Every traced effect rides on the
+/// (an external renderer never traces). Every traced effect rides on the
 /// traced sun shadows: the ray tracer is made only with them
 /// (`follow_ray_tracing`) and traces only on the frames that draw shadows
 /// (`rt_now`), so shadows off (`shadow_resolution` 0) is nothing traced,
@@ -4556,9 +4401,7 @@ fn start_paths(traced: RayTracing, s: &RenderSettings, external: bool) -> Shader
 /// The paths a renderer has its pipelines compiled with: those the frames
 /// `used`, those `s` draws with ([`paths_of`]), and those kept for the open
 /// photo window. The last for the window's own renderer only: an `external`
-/// one (the second camera's, a VR eye's) would compile a second set just
-/// after its first. A photo taken in VR, which the left eye's draws, has the
-/// mirror's path compiled back as one comes into the view, and waits for it.
+/// one would compile a second set just after its first.
 fn paths_kept(used: ShaderPaths, traced: RayTracing, s: &RenderSettings, external: bool) -> ShaderPaths {
     (used | paths_of(traced, s)).kept_for_photo(s.photo_paths && !external)
 }
@@ -5938,33 +5781,6 @@ fn motion_blur_targets(
     true
 }
 
-/// Frames without a film frame after which the shutter's sum is let go.
-const SHUTTER_KEPT_FRAMES: u32 = 600;
-
-/// The shutter's sum for `size` is made, checked: false while refused or
-/// waiting (the frame is its last sub-frame alone).
-fn shutter_target(
-    oom: &mut crate::gpu_alloc::Refusals,
-    accum: &mut Option<crate::shutter::ShutterAccum>,
-    device: &wgpu::Device,
-    size: (u32, u32),
-    lost: bool,
-) -> bool {
-    let a = accum.get_or_insert_with(|| crate::shutter::ShutterAccum::new(device));
-    if a.has_target(size) {
-        return true;
-    }
-    if !oom.extras_ready(Instant::now()) {
-        return false;
-    }
-    let (_, refused) = crate::gpu_alloc::scoped(device, || a.ensure_target(device, size));
-    if first_use(oom, "shutter", false, refused && !lost) {
-        a.release();
-        return false;
-    }
-    true
-}
-
 /// The depth of field's targets for `size` are made, checked: false while
 /// refused or waiting (the frame goes without the effect).
 fn dof_targets(
@@ -6880,9 +6696,6 @@ struct Ranges {
     select_outline_root: (u64, u32),
     select_outline_child: (u64, u32),
     select_pattern: (u64, u32),
-    part_faces: (u64, u32),
-    fit_garment: (u64, u32),
-    fit_body: (u64, u32),
     refl_water: (u64, u32),
     water_air: (u64, u32),
     water_air_terrain: (u64, u32),
@@ -6982,9 +6795,6 @@ impl Backend {
     fn make(init: BackendInit, egui_later: bool) -> Result<Backend, RenderError> {
         // (before any module: a reload that lands meanwhile is made again)
         let reload_seen = crate::shader_reload::promoted();
-        #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-        let xr_seed = init.xr.as_ref().map(|_| Self::seed_of(&init));
-        let second_seed = (!init.external).then(|| Self::seed_of(&init));
         let BackendInit {
             device,
             queue,
@@ -6992,13 +6802,7 @@ impl Backend {
             surface,
             window,
             external,
-            #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-            vr,
-            #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
-                vr: _,
             output_format,
-            #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-                xr: _,
             adapter,
             width,
             height,
@@ -7966,7 +7770,6 @@ impl Backend {
         });
         let depth_pick = crate::pick::DepthPick::new(&device);
         let drawn_pick = crate::drawn_pick::DrawnPick::new(&device, DEPTH_FORMAT);
-        let part_pick = crate::part_pick::PartPick::new(&device);
         let label_depth = crate::label_depth::LabelDepth::new(&device, format);
         let ui_kept = crate::ui_kept::UiKept::new(&device, format);
         lost_at_start(&lost, &surface)?;
@@ -7997,23 +7800,8 @@ impl Backend {
             config,
             external,
             closes_ngx: !external,
-            second_seed,
-            second: None,
-            second_budget: Default::default(),
             last_frame_ms: 0.0,
             world_shed: false,
-            #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-            vr,
-            #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-            xr_seed,
-            #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-            xr_world: None,
-            #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-            xr_finished: false,
-            #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-            xr_retry: (0, None),
-            #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-            xr_polled: std::time::Instant::now(),
             snapshot_window: None,
             snapshot_id: 0,
             target_bytes: None,
@@ -8035,10 +7823,6 @@ impl Backend {
             equirect: None,
             cube: None,
             equirect_reads: Default::default(),
-            film_reads: Default::default(),
-            shutter: None,
-            shutter_now: None,
-            shutter_idle: 0,
             cube_hold: false,
             cube_keep: false,
             cube_step: None,
@@ -8051,9 +7835,6 @@ impl Backend {
             hud_transparent_prim_outlines: None,
             transparent_prim_outlines_idle: 0,
             hud_transparent_prim_outlines_idle: 0,
-            part: None,
-            fit_clip: None,
-            part_depth: None,
             frame_layout,
             records_layout,
             tex_layout,
@@ -8100,7 +7881,6 @@ impl Backend {
             bloom,
             exposure,
             histogram,
-            thumbnails: crate::thumbnail::Thumbnails::new(),
             water_shore,
             glow_drawn: false,
             frame_buffer,
@@ -8168,12 +7948,6 @@ impl Backend {
             gpu_cull,
             depth_pick,
             drawn_pick,
-            part_pick,
-            part_pick_px: None,
-            part_lit: false,
-            part_idle: 0,
-            fit_idle: 0,
-            fit_lit: false,
             label_depth,
             ui_kept,
             impostors,
@@ -9766,39 +9540,6 @@ impl Backend {
             constants: &hud_constants,
             ..base("selected HUD face pattern", "vs_main", "fs_selection_pattern")
         });
-        // The poser's hovered part: the subject's skinned faces kept where
-        // their weights are the part's joints (`vs_part_mask`)
-        let part_mask = pipe(overlay_depth_desc(
-            base("poser part coverage", "vs_part_mask", "fs_part_mask"),
-            wgpu::TextureFormat::Rg8Unorm,
-            wgpu::ColorWrites::RED | wgpu::ColorWrites::GREEN,
-        ));
-        let part_pick = pipe(overlay_depth_desc(
-            base("poser part pick", "vs_part_pick", "fs_part_pick"),
-            crate::part_pick::FORMAT,
-            wgpu::ColorWrites::RED,
-        ));
-        // LiveMesh's Fit lab (fit_clip.rs), on the main pass's posed
-        // vertices: the garment's nearest outer surface in a depth of its
-        // own, then the body where it is the scene's visible surface (the
-        // scene's depth read only, with the part passes' bias)
-        let fit_garment = pipe(PipeDesc {
-            cull: None,
-            samples: 1,
-            format: None,
-            depth_write: true,
-            depth_compare: wgpu::CompareFunction::Greater,
-            ..base("fit lab garment depth", "vs_part_mask", "fs_fit_garment")
-        });
-        let fit_body = pipe(PipeDesc {
-            cull: None,
-            samples: 1,
-            format: Some(wgpu::TextureFormat::R8Unorm),
-            depth_write: false,
-            write_mask: wgpu::ColorWrites::RED,
-            depth_bias: OVERLAY_DEPTH_BIAS,
-            ..base("fit lab body coverage", "vs_part_mask", "fs_fit_body")
-        });
         let ssr_pipes = ssr_parts.as_ref().map(|(module, layout)| {
             let composite = |label: &'static str, fs: &'static str| {
                 batch.add(
@@ -10401,10 +10142,6 @@ impl Backend {
             transparent_prim_outlines: transparent_prim_outlines.resolve(&mut done),
             selection_pattern: selection_pattern.resolve(&mut done),
             selection_pattern_hdr: selection_pattern_hdr.resolve(&mut done),
-            part_mask: part_mask.resolve(&mut done),
-            part_pick: part_pick.resolve(&mut done),
-            fit_garment: fit_garment.resolve(&mut done),
-            fit_body: fit_body.resolve(&mut done),
             ssr: ssr_pipe.resolve(&mut done),
             ssr_rt: ssr_rt.resolve(&mut done),
             pre_opaque: pre_opaque.resolve(&mut done),
@@ -11916,7 +11653,6 @@ impl Backend {
         self.hud_prim_outlines = None;
         self.transparent_prim_outlines = None;
         self.hud_transparent_prim_outlines = None;
-        self.fit_clip = None;
         if let Some(dof) = &mut self.dof {
             dof.release();
         }
@@ -11925,9 +11661,6 @@ impl Backend {
         }
         self.prepass_motion = None;
         self.fg_depth = None;
-        if let Some(accum) = &mut self.shutter {
-            accum.release();
-        }
         if let Some(looks) = &mut self.looks {
             looks.release();
         }
@@ -12592,19 +12325,11 @@ impl Backend {
     }
 
     /// Take over `other`'s pipeline workers, to wait for them when this one
-    /// goes: a backend dropped while the viewer goes on (a remade renderer,
-    /// the VR eyes) must not hold the frame for them.
+    /// goes: a backend dropped while the viewer goes on (a remade renderer)
+    /// must not hold the frame for them.
     fn adopt_pipeline_workers(&mut self, other: &mut Backend) {
         self.pipeline_workers.retain(|w| !w.is_finished());
         self.pipeline_workers.append(&mut other.pipeline_workers);
-    }
-
-    /// The VR eye backends' workers, before the XR world is dropped.
-    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-    fn adopt_eye_workers(&mut self, world: &mut XrWorld) {
-        for eye in &mut world.backends {
-            self.adopt_pipeline_workers(eye);
-        }
     }
 
     /// Wait for the pipeline workers still compiling, as the renderer goes.
@@ -12762,7 +12487,7 @@ impl Backend {
         // another Ray Reconstruction model asks Streamline again after a refusal
         // (the pipelines follow at the next frame, `rr_wanted`): the
         // window's renderer alone, and not at its first apply, which a
-        // renderer made again or the second camera's makes from the
+        // renderer made again or an external one makes from the
         // defaults, so that neither forgets a refusal that stands
         if rr_model_changed && self.settings_applied && !self.external {
             crate::dlss::rr_retry();
@@ -12775,8 +12500,7 @@ impl Backend {
 
     /// Apple MetalFX takes FSR's place once its scaler for the targets'
     /// sizes is made (on its worker thread, `metalfx::Maker`): wanted with
-    /// FSR on a Mac, not for a snapshot's targets (FSR at its native size,
-    /// `second_view::picture_settings`), nor where DLSS draws. Built from
+    /// FSR on a Mac, not for a snapshot's targets (FSR at its native size), nor where DLSS draws. Built from
     /// the scaler kept, at once, when the targets are made anew at the
     /// same sizes.
     fn follow_metalfx(&mut self) {
@@ -13228,8 +12952,7 @@ impl Backend {
                                 &inputs,
                                 snapshot,
                                 // (what Preferences says of DLSS is the window's:
-                                // an external renderer, the second camera's or an
-                                // eye of VR, falls back to FSR alone)
+                                // an external renderer falls back to FSR alone)
                                 !self.external,
                             )?;
                             let bg = post_bg(dlss.output());
@@ -13408,13 +13131,9 @@ impl Backend {
     /// driver's commit timer, stale since the last Fifo, held the swapchain
     /// for as long as frame generation had been off). False, with nothing
     /// changed, when the surface cannot be let go: off Wayland, a lost
-    /// device, or the renderers of a VR session or of the second camera
-    /// holding it (its picture may be in this frame's interface).
+    /// device, or another renderer holding it.
     fn renew_surface(&mut self) -> bool {
-        if let Err(why) = self.remake_surface() {
-            if why == SURFACE_SHARED {
-                log::info!("presentation: the window's surface is shared (second camera), not made again for DLSS frame generation");
-            }
+        if self.remake_surface().is_err() {
             return false;
         }
         if self.configure_first() {
@@ -13432,12 +13151,8 @@ impl Backend {
         if self.lost.get() {
             return Err("the device is lost");
         }
-        #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-        if self.xr_world.is_some() {
-            return Err("a VR session holds the window");
-        }
         if Arc::strong_count(&self.surface) != 1 {
-            return Err(SURFACE_SHARED);
+            return Err("another renderer holds the window");
         }
         // (its swapchain may still hold the window: `fg_presenter_left`)
         #[cfg(all(feature = "dlss", target_os = "linux"))]
@@ -13570,12 +13285,6 @@ impl Backend {
         if !self.fg_presenter_left_ended() {
             return;
         }
-        // (nor while a VR start waits for the window it was given back for:
-        // taken again each frame, a window wgpu refuses would never be
-        // given up)
-        if self.fg_presenter.is_none() && self.vr_takes_window() {
-            return;
-        }
         // (nor on a window given up: the viewer closes, `configure_first`)
         if self.first_configuration.given_up() {
             return;
@@ -13597,11 +13306,8 @@ impl Backend {
         } else {
             "frame generation presents the prototype's way"
         };
-        // (the second camera's hold on the surface ends: tried again)
-        if !want || (self.fg_present_refused == Some(FgRefusal::SecondCamera) && Arc::strong_count(&self.surface) == 1) {
-            self.fg_present_refused = None;
-        }
         if !want {
+            self.fg_present_refused = None;
             self.fg_stalls = (0, None);
         }
         // (a first stall tried again once, a while later: a second keeps
@@ -13632,11 +13338,7 @@ impl Backend {
             return;
         }
         if let Err(why) = self.remake_surface() {
-            self.fg_present_refused = Some(if why == SURFACE_SHARED {
-                FgRefusal::SecondCamera
-            } else {
-                FgRefusal::Failed(why.to_string())
-            });
+            self.fg_present_refused = Some(FgRefusal::Failed(why.to_string()));
             log::info!("DLSS: sl-ngx's presenter cannot have the window ({why}): {fallback}");
             return;
         }
@@ -13657,17 +13359,6 @@ impl Backend {
                 self.configure_first();
             }
         }
-    }
-
-    /// Linux: a VR session is asked for and not made yet, with no try of it
-    /// put off (`xr_retry`): `render_xr` has the window given back for its
-    /// mirror.
-    #[cfg(all(feature = "dlss", target_os = "linux"))]
-    fn vr_takes_window(&self) -> bool {
-        self.vr.wanted()
-            && self.xr_world.is_none()
-            && self.xr_seed.as_ref().is_some_and(|seed| seed.xr.is_some())
-            && self.xr_retry.1.is_none_or(|at| Instant::now() >= at)
     }
 
     /// Linux: sl-ngx's presenter stopped (with the reason it failed, if
@@ -13948,7 +13639,7 @@ impl Backend {
         };
         #[cfg(not(all(feature = "dlss", target_os = "linux")))]
         let now = None;
-        // (a second camera's or an outside frame's renderer publishes
+        // (an outside frame's renderer publishes
         // nothing: the line is the window's)
         if !self.external && self.reflex_alone_shown.as_ref() != Some(&now) {
             crate::dlss_fg::set_reflex_alone(now.clone());
@@ -14132,11 +13823,6 @@ impl Backend {
         u.selection_color = f.selection_color;
         // (object.wgsl fs_selection_pattern; 0: its procedural stand-in)
         u.features[FEATURE_FACE_SELECT_SLOT] = f.face_select_texture;
-        u.part_joints = [
-            [f.part_joints[0], f.part_joints[1], f.part_joints[2], f.part_joints[3]],
-            [f.part_joints[4], f.part_joints[5], f.part_joints[6], f.part_joints[7]],
-        ];
-        u.part_classes = std::array::from_fn(|i| std::array::from_fn(|j| f.part_classes[i * 4 + j]));
         u.rez_gradient = f.rez_gradient;
         u.view_proj = vp.to_cols_array_2d();
         u.inv_view_proj = vp.inverse().to_cols_array_2d();
@@ -14240,7 +13926,6 @@ impl Backend {
         u.sky_optics_tex = [s.rainbow_texture, s.halo_texture, 0, 0];
         u.sky_stars = s.stars.uniform();
         u.sky_star_pass = [0.0; 4];
-        u.studio_aurora = s.studio_aurora;
         // (common.wgsl FEATURE_NO_EMISSIVE, FEATURE_TEMPORAL_AA: DLSS and
         // the other upscalers are under `Fsr`)
         let temporal_aa = matches!(self.settings.aa, AntiAliasing::Taa | AntiAliasing::Fsr(_));
@@ -14309,7 +13994,6 @@ impl Backend {
             crate::label_depth::skip(&mut ui.primitives);
             // the previews draw into targets of their own: they stay, and
             // egui-wgpu gets meshes, not callbacks it does not know
-            crate::second_view::replace(&mut ui.primitives, self.second_view_texture());
             self.previews.render(
                 crate::preview::Shower::Viewer,
                 &self.device,
@@ -14370,28 +14054,7 @@ impl Backend {
         let cube_face = std::mem::take(&mut self.cube_step).is_some();
         // (a face of a 360° capture is answered by nothing: it stays on the
         // GPU, and the main thread did not wait for it)
-        // (a film frame drawn at its size is no photo: its pixels come back
-        // in `films`, a later frame's result once the GPU is done)
-        let film = self.film_reads.end_frame();
-        // (nor is a sub-frame of a shutter: nothing answers it)
-        let sub_frame = self.shutter_now.take().is_some_and(|s| !s.last());
-        let snapshot = self.end_snapshot() && !cube_face && !film && !sub_frame;
-        // the shutter's sum goes some frames after the last render's
-        // (the window's own frames come between a render's sub-frames)
-        self.shutter_idle = if film || sub_frame {
-            0
-        } else {
-            self.shutter_idle.saturating_add(1)
-        };
-        if self.shutter_idle > SHUTTER_KEPT_FRAMES
-            && let Some(accum) = &mut self.shutter
-        {
-            accum.release();
-        }
-        if self.film_reads.busy() {
-            self.lost.poll(&self.device);
-        }
-        let films = self.film_reads.answers();
+        let snapshot = self.end_snapshot() && !cube_face;
         stats.unshown = self.present_gate.holds();
         FrameResult {
             index,
@@ -14399,17 +14062,14 @@ impl Backend {
             hover: self.depth_pick.latest(),
             picks: self.depth_pick.take_click_answers(),
             drawn: self.drawn_pick.take_answers(),
-            part_pick: self.part_pick.take_answer(),
             cull: self.cull.last,
             captured,
             snapshot,
             equirect: None,
             histogram: self.histogram.take(),
-            thumbnails: self.thumbnails.take(),
             shore_maps: self.water_shore.take(),
             // (`render` fills it once the windows outside are drawn)
             outside: Vec::new(),
-            films,
             rt: self.rt.as_ref().map_or(0, |rt| rt.made),
             lost_textures: std::mem::take(&mut self.lost_textures),
             spent,
@@ -14551,280 +14211,10 @@ impl Backend {
         uploads.after_submit();
         // (nothing was drawn for the pixel this frame began to answer)
         self.drawn_pick.abandon();
-        self.part_pick.abandon();
         self.result(index, stats, None, spent)
     }
 
     /// Render one frame from its packet.
-    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-    fn render_xr(&mut self, mut packet: FramePacket) -> Result<FrameResult, Box<FramePacket>> {
-        if self.xr_world.is_none() {
-            if self.xr_retry.1.is_some_and(|at| std::time::Instant::now() < at) {
-                return Err(Box::new(packet));
-            }
-            // (the mirror presents to the window: sl-ngx's presenter gives
-            // it back before a session is made, or the start waits for a
-            // frame that stops it, and for wgpu to take the window)
-            #[cfg(all(feature = "dlss", target_os = "linux"))]
-            if self.xr_seed.as_ref().is_some_and(|seed| seed.xr.is_some()) {
-                self.stop_fg_presenter(None);
-                if !self.fg_presenter_left_ended() || !self.first_configuration.configured() {
-                    return Err(Box::new(packet));
-                }
-            }
-            let Some(seed) = self.xr_seed.as_ref() else {
-                return Err(Box::new(packet));
-            };
-            let Some((runtime, system)) = seed.xr.as_ref() else {
-                return Err(Box::new(packet));
-            };
-            let created = (|| -> Result<XrWorld, Box<dyn std::error::Error>> {
-                let session = crate::xr_frame::Session::new(
-                    runtime,
-                    *system,
-                    &self.device,
-                    &self.queue,
-                    self.config.format,
-                    packet.settings.vr_resolution,
-                )?;
-                self.vr.set_default_resolution(Some(session.default_resolution));
-                let mut init = (**seed).clone();
-                init.surface = Some(Arc::clone(&self.surface));
-                init.external = true;
-                init.xr = None;
-                init.width = session.width;
-                init.height = session.height;
-                init.output_format = Some(self.config.format);
-                init.scene = packet.scene.clone();
-                // Eye backends own independent depth, visibility, exposure and temporal history.
-                // Scene geometry/textures and the frame's write/upload journal stay shared.
-                let left = Backend::new(init.clone())?;
-                let right = Backend::new(init)?;
-                Ok(XrWorld {
-                    backends: [left, right],
-                    mirror: crate::vr_mirror::Mirror::new(&self.device, &self.config, &self.present_modes),
-                    grading: ([packet.settings.vr_gamma, packet.settings.vr_vibrancy] != [1.0; 2] && !session.grades_on_submission())
-                        .then(|| crate::vr_mirror::HeadsetGrade::new(&self.device, session.output_template())),
-                    session,
-                    runtime: runtime.clone(),
-                })
-            })();
-            match created {
-                Ok(world) => {
-                    self.xr_world = Some(Box::new(world));
-                    self.xr_retry = (0, None);
-                    log::info!("XR world: independent eye renderers initialized");
-                }
-                // a runtime may refuse the first session while it wakes up
-                // (Virtual Desktop's on Windows, 2026-11-01): try again a
-                // little later before telling the user VR failed
-                Err(e) if self.xr_retry.0 + 1 < XR_RETRIES => {
-                    self.xr_retry = (self.xr_retry.0 + 1, Some(std::time::Instant::now() + XR_RETRY_DELAY));
-                    log::warn!("XR world initialization failed, try {} of {XR_RETRIES}: {e}", self.xr_retry.0);
-                    return Err(Box::new(packet));
-                }
-                Err(e) => {
-                    log::error!("XR world initialization failed: {e}");
-                    self.xr_retry = (0, None);
-                    self.vr.finish(true);
-                    return Err(Box::new(packet));
-                }
-            }
-        }
-        let Some(mut world) = self.xr_world.take() else {
-            return Err(Box::new(packet));
-        };
-        // a border crossing moves each renderer's weather memory once: both
-        // eyes' (each keeps its own) and the window's, idle while the
-        // headset draws and drawing again after it or on a frame the
-        // headset skips (the packet goes on without it, never applied twice)
-        let shift = std::mem::take(&mut packet.world_shift);
-        for eye in &mut world.backends {
-            eye.shift_weather(shift);
-        }
-        self.shift_weather(shift);
-        if !self.vr.wanted() {
-            world.session.request_stop();
-        }
-        let frame = world.session.begin(
-            &world.runtime,
-            packet.params.view,
-            packet.params.near,
-            packet.params.vr_rig,
-            packet.params.vr_revision,
-        );
-        let focused = world.session.focused
-            && frame
-                .as_ref()
-                .is_ok_and(|eyes| eyes.as_ref().is_some_and(|e| e.head_rotation.is_some()));
-        if !focused {
-            self.vr.set_focused(false);
-        }
-        let eyes = match frame {
-            Ok(Some(eyes)) => eyes,
-            Ok(None) => {
-                self.xr_world = Some(world);
-                return Err(Box::new(packet));
-            }
-            Err(e) => {
-                log::info!("XR world ended: {e}");
-                self.adopt_eye_workers(&mut world);
-                if world.session.runtime_lost {
-                    log::warn!("XR runtime closing: VR ends, the viewer goes on without it");
-                    self.vr.lose_runtime();
-                } else {
-                    self.vr.finish(false);
-                }
-                self.motion_cut = true;
-                self.configure_window();
-                return Err(Box::new(packet));
-            }
-        };
-        if let Some(rotation) = eyes.head_rotation {
-            self.vr.set_head_pose(crate::HeadPose {
-                rotation,
-                position: eyes.head_position,
-                rig_position: packet.params.view.inverse().w_axis.truncate(),
-                generation: self.vr.reference(eyes.reference_changed),
-                origin: packet.params.vr_origin,
-                revision: packet.params.vr_revision,
-                mode: packet.params.vr_rig,
-                sampled: std::time::Instant::now(),
-            });
-        }
-        self.vr.set_focused(focused);
-        self.vr.started();
-        // Keep the desktop egui texture atlas current, even though the headset has no UI.
-        let mirror_ui = packet.ui.take().map(|mut ui| {
-            self.ui_textures.apply(
-                &mut self.egui,
-                &self.device,
-                &self.queue,
-                &ui.textures_delta,
-                Instant::now(),
-                self.lost.get(),
-            );
-            ui.textures_delta.clear();
-            ui.retain_vr_hint();
-            let mut ui = ui.tessellate();
-            self.ui_textures.skip_missing(&self.egui, &mut ui.primitives);
-            ui
-        });
-        packet.lists.strip_viewer_overlays();
-        let mut other_lists = DrawLists::default();
-        other_lists.copy_from(&packet.lists);
-        let mut other = FramePacket {
-            output: None,
-            index: packet.index,
-            writes: Default::default(),
-            uploads: packet.uploads.empty_sibling(),
-            scene: packet.scene.clone(),
-            params: packet.params.clone(),
-            lists: other_lists,
-            ui: None,
-            outside: Default::default(),
-            surface: packet.surface,
-            settings: packet.settings,
-            hover: None,
-            picks: Vec::new(),
-            drawn: Vec::new(),
-            drawn_forgotten: Vec::new(),
-            capture: None,
-            memory_free: None,
-            equirect: None,
-            histogram: None,
-            thumbnail: None,
-            second_view: None,
-            present_gate: None,
-            motion_cut: packet.motion_cut,
-            // (moved above, every renderer once)
-            world_shift: [0.0; 2],
-            input_at: None,
-            rt: None,
-        };
-        let bounded = |value: f32, min: f32, max: f32| if value.is_finite() { value.clamp(min, max) } else { 1.0 };
-        let grade = [
-            bounded(packet.settings.vr_gamma, 0.5, 2.5),
-            bounded(packet.settings.vr_vibrancy, 0.0, 2.0),
-        ];
-        if grade == [1.0; 2] || world.session.grades_on_submission() {
-            world.grading = None;
-        }
-        let grading = (grade != [1.0; 2] && !world.session.grades_on_submission()).then(|| {
-            world
-                .grading
-                .get_or_insert_with(|| crate::vr_mirror::HeadsetGrade::new(&self.device, &eyes.textures[0]))
-        });
-        let sources = grading.as_ref().map_or(&eyes.textures, |grading| &grading.sources);
-        let apply = |p: &mut FramePacket, i: usize| {
-            let eye = eyes.cameras[i];
-            p.output = Some(sources[i].clone());
-            p.params.view = eye.view;
-            p.params.proj = eye.projection;
-            p.params.camera_pos = eye.position;
-            p.params.fov_y = 2.0 * (1.0 / eye.projection.y_axis.y).atan();
-            p.params.photo_tile = Mat4::IDENTITY;
-            p.params.photo_scale = 1.0;
-            p.params.photo_context = crate::types::PhotoContext::None;
-            p.params.photo_job = None;
-            p.params.film_job = None;
-            p.surface.width = world.session.width;
-            p.surface.height = world.session.height;
-            if let Some(gpu) = &mut p.lists.gpu {
-                gpu.planes = crate::gpu_cull::view_planes(eye.projection * eye.view);
-                gpu.eye = eye.position;
-                gpu.pixel_scale = world.session.height as f32 * eye.projection.y_axis.y;
-            }
-        };
-        // minimised, the mirror gets 0 x 0 and draws nothing: like the
-        // desktop frames, it must not recreate the swapchain at the old size
-        let desktop_size = if packet.surface.minimised {
-            (0, 0)
-        } else {
-            (packet.surface.width, packet.surface.height)
-        };
-        apply(&mut packet, 0);
-        apply(&mut other, 1);
-        packet.hover = None;
-        packet.picks.clear();
-        packet.drawn.clear();
-        let mirror_size = desktop_size;
-        let mut first = world.backends[0].render_view(packet);
-        let _second = world.backends[1].render_view(other);
-        if let Some(grading) = grading.as_ref() {
-            grading.encode(&self.device, &self.queue, &eyes.textures, grade);
-        }
-        // (the mirror configures the window's swapchain itself, and
-        // presents without the gate; an image kept from a frame the headset
-        // skipped is one of that swapchain's, which it then makes again)
-        if self.present_gate.holds() {
-            world.mirror.image_let_go();
-        }
-        self.present_gate.release();
-        first.stats.presented = world.mirror.present(
-            &self.device,
-            &self.queue,
-            &self.surface,
-            &sources[0],
-            (mirror_size.0, mirror_size.1),
-            &mut self.egui,
-            // (no interface on a device lost during the eyes' frames; the
-            // mirror checks again at its upload, #3844)
-            mirror_ui.as_ref().filter(|_| !self.lost.get()),
-            &self.lost,
-        );
-        if let Err(e) = world.session.end(grade) {
-            log::error!("XR world submission failed: {e}");
-            self.adopt_eye_workers(&mut world);
-            self.vr.finish(true);
-            self.motion_cut = true;
-            self.configure_window();
-        } else {
-            self.xr_world = Some(world);
-        }
-        Ok(first)
-    }
-
     pub fn render(&mut self, mut packet: FramePacket) -> FrameResult {
         // the 360° snapshot's panorama, before the frame: projected from the
         // cube the faces filled, its readback begun and answered by a later
@@ -14866,7 +14256,6 @@ impl Backend {
         }
         self.outside
             .take(&self.device, &self.st_init.adapter, self.config.format, &self.lost, packet);
-        let second_view = self.second_view_texture();
         let drawn = self.outside.draw(
             &self.device,
             &self.queue,
@@ -14875,7 +14264,6 @@ impl Backend {
             &self.ui_textures,
             &mut self.previews,
             &mut self.ui_kept,
-            second_view,
             self.look_thumbs.as_ref(),
             index,
         );
@@ -14886,237 +14274,14 @@ impl Backend {
 
     fn render_frame(&mut self, packet: FramePacket) -> FrameResult {
         self.poll_shader_reload();
-        #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-        if self.xr_world.is_none() && !self.vr.wanted() && self.vr.state() == crate::VrState::Stopping {
-            self.vr.finish(false);
-            self.motion_cut = true;
-        }
-
-        #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-        if !self.xr_finished && self.xr_seed.is_some() && packet.index >= 600 && std::env::var_os("AURORA_DEMO_XR_WORLD").is_some() {
-            self.xr_finished = true;
-            self.vr.request(true);
-        }
-        // AURORA_DEMO_VR_CLOSED=<frame>: as if the VR runtime announced its
-        // closing at that frame (the viewer's renderer only, not an eye's)
-        #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-        if !self.external && demo_vr_closed() == Some(packet.index) {
-            log::warn!("AURORA_DEMO_VR_CLOSED: the VR runtime is taken as closing");
-            self.vr.lose_runtime();
-        }
-        // between sessions, the runtime may announce it is closing
-        #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-        if self.xr_world.is_none()
-            && !self.vr.wanted()
-            && !self.vr.runtime_lost()
-            && self.xr_polled.elapsed() >= XR_IDLE_POLL
-            && let Some((runtime, _)) = self.xr_seed.as_ref().and_then(|seed| seed.xr.as_ref())
-        {
-            self.xr_polled = std::time::Instant::now();
-            if crate::xr_frame::runtime_leaving(runtime) {
-                log::warn!("XR runtime closing: the viewer goes on without it");
-                self.vr.lose_runtime();
-            }
-        }
-        // a new VR request starts its tries afresh
-        #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-        if !self.vr.wanted() && self.xr_world.is_none() {
-            self.xr_retry = (0, None);
-        }
-        // a lost device draws nothing until the app replaces the renderer
-        // (app/gpu_recovery.rs): the frame goes to `render_view`, which
-        // retires it as a skipped one, not to the headset's eyes and mirror
-        #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-        let packet = if !self.lost.get() && self.xr_seed.is_some() && (self.vr.wanted() || self.xr_world.is_some()) {
-            match self.render_xr(packet) {
-                Ok(result) => return result,
-                Err(packet) => *packet,
-            }
-        } else {
-            packet
-        };
-        let mut packet = packet;
-        let second = self.second_view_packet(&mut packet);
-        let result = self.render_view(packet);
-        self.render_second_view(second);
-        result
+        self.render_view(packet)
     }
 
-    /// The egui texture of the second camera's last picture.
-    fn second_view_texture(&self) -> Option<egui::TextureId> {
-        self.second.as_ref().and_then(|s| s.target.as_ref()).map(|t| t.id)
-    }
-
-    /// The second camera's copy of this frame (second_view.rs), when the
-    /// viewer asks for it. A photo, a film or a 360° face drawn offscreen,
-    /// and a frame drawn into a caller's texture, draw none.
-    fn second_view_packet(&mut self, packet: &mut FramePacket) -> Option<FramePacket> {
-        let job = packet.second_view.take()?;
-        let offscreen = packet.output.is_some() || matches!(packet.capture, Some(Capture::Snapshot(_) | Capture::Film(..)));
-        // (nor while the window's own targets are refused or its renderer
-        // waits to be made again: the second view's memory is theirs; it is
-        // let go once it has idled, `IDLE_FRAMES`)
-        let short = self.remake || self.oom.targets;
-        if offscreen || short || self.external || self.lost.get() || self.second_seed.is_none() || job.size.contains(&0) {
-            return None;
-        }
-        // (within what the video memory let the second view have)
-        let job = crate::second_view::SecondViewJob {
-            size: self.second_budget.within(job.size),
-            ..job
-        };
-        Some(crate::second_view::packet(packet, &job))
-    }
-
-    /// The video memory refused the second view (`what`) at `size`: its
-    /// picture is drawn smaller from the next frame.
-    fn second_view_refused(&mut self, what: &str, size: [u32; 2]) {
-        if self.second_budget.refused(size) {
-            log::warn!(
-                "second camera: {what} refused by the video memory at {}x{}, the picture drawn with at most {:.0} pixels",
-                size[0],
-                size[1],
-                self.second_budget.max_pixels
-            );
-        }
-    }
-
-    /// Draw the second camera's view after the window's frame, into its
-    /// texture: the renderer is made the first time (as VR's eyes are, on
-    /// this thread), and let go once the view is no longer asked for.
     /// The last frame took too long on this thread to make a whole renderer
     /// now: its pipeline batch is what hung the driver in #6856, made while
     /// frames already ran slow.
     fn frame_slow(&self) -> bool {
         frame_is_slow(self.last_frame_ms)
-    }
-
-    fn render_second_view(&mut self, packet: Option<FramePacket>) {
-        let Some(mut packet) = packet else {
-            if let Some(second) = &mut self.second {
-                second.idle += 1;
-                if second.idle >= crate::second_view::IDLE_FRAMES {
-                    self.drop_second_view();
-                    // (closed or paused: the next picture tries the whole
-                    // budget again, the memory may have been given back
-                    // since; not when it idled because the window's own
-                    // targets were refused, `second_view_packet`)
-                    if !(self.remake || self.oom.targets) {
-                        self.second_budget = Default::default();
-                    }
-                }
-            }
-            return;
-        };
-        if self.second.is_none() {
-            // (the first one compiles every pipeline on this thread: made
-            // while frames already run slow, that batch hung the driver in
-            // #6856. The picture is asked for again next frame.)
-            if self.frame_slow() {
-                log::debug!(
-                    "second camera: renderer not made yet, the last frame took {:.0} ms",
-                    self.last_frame_ms
-                );
-                return;
-            }
-            let Some(seed) = self.second_seed.as_ref() else {
-                return;
-            };
-            let mut init = (**seed).clone();
-            init.surface = Some(Arc::clone(&self.surface));
-            init.external = true;
-            #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-            {
-                init.xr = None;
-            }
-            init.width = packet.surface.width;
-            init.height = packet.surface.height;
-            init.output_format = Some(self.config.format);
-            init.scene = packet.scene.clone();
-            let started = Instant::now();
-            match Backend::new(init) {
-                Ok(backend) => {
-                    log::info!("second camera: renderer made ({} ms)", started.elapsed().as_millis());
-                    let refused = backend.oom.targets || backend.remake;
-                    self.second = Some(Box::new(SecondView {
-                        backend,
-                        target: None,
-                        target_backoff: Default::default(),
-                        idle: 0,
-                    }));
-                    if refused {
-                        let size = [packet.surface.width, packet.surface.height];
-                        self.second_view_refused("the renderer's targets", size);
-                    }
-                }
-                Err(e) => {
-                    // (not tried again every frame: the window stays empty)
-                    log::warn!("second camera: renderer could not be made: {e}");
-                    self.second_seed = None;
-                    return;
-                }
-            }
-        }
-        let Some(second) = self.second.as_mut() else {
-            return;
-        };
-        second.idle = 0;
-        let size = [packet.surface.width, packet.surface.height];
-        let now = Instant::now();
-        if second.target.as_ref().is_none_or(|t| t.size != size) {
-            // (the interface drawn with the old picture is already submitted)
-            if let Some(old) = second.target.take() {
-                self.egui.free_texture(&old.id);
-            }
-            if !self.second_budget.refused_size(size) || second.target_backoff.ready(now) {
-                match crate::second_view::Target::new(&self.device, &mut self.egui, self.config.format, size) {
-                    Ok(target) => {
-                        second.target = Some(target);
-                        second.target_backoff.succeeded();
-                    }
-                    Err(e) => {
-                        log::warn!("second camera: picture {}x{} refused: {e}", size[0], size[1]);
-                        second.target_backoff.failed_try(now);
-                        self.second_view_refused("its picture", size);
-                        return;
-                    }
-                }
-            }
-        }
-        let Some(second) = self.second.as_mut() else {
-            return;
-        };
-        // (no picture to draw into: nothing drawn, nothing shown)
-        let Some(output) = second.target.as_ref().map(|t| t.texture.clone()) else {
-            return;
-        };
-        packet.output = Some(output);
-        // the window's reflection probes, captured by this renderer: the
-        // second one's own stay empty, and without them the ambient light
-        // of everything in shade is black
-        if second.backend.probes.share_cubes(&self.probes) {
-            second.backend.remake_frame_groups();
-        }
-        let _ = second.backend.render_view(packet);
-        // (a renderer waiting to be made again has tried nothing: its
-        // refusal is not one more of this size)
-        if second.backend.oom.targets && !second.backend.remake {
-            self.second_view_refused("the renderer's targets", size);
-        } else {
-            self.second_budget.accepted();
-        }
-    }
-
-    /// The second camera's renderer let go, with its picture.
-    fn drop_second_view(&mut self) {
-        if let Some(mut second) = self.second.take() {
-            if let Some(target) = second.target.take() {
-                self.egui.free_texture(&target.id);
-            }
-            // (a pipeline set still compiling is this one's to wait for)
-            self.adopt_pipeline_workers(&mut second.backend);
-            log::info!("second camera: renderer let go");
-        }
     }
 
     /// The renderer made again, whole, from what it was first made from:
@@ -15155,9 +14320,7 @@ impl Backend {
         }
         // what this one holds for a world it no longer draws is let go
         // first: a card with room for one renderer but not two would
-        // otherwise refuse every try (the second camera's renderer too: it
-        // is made again for the new one)
-        self.drop_second_view();
+        // otherwise refuse every try
         self.shed_world();
         // (how long a try holds the frame: the render thread makes the
         // whole renderer, its pipelines included)
@@ -15185,9 +14348,6 @@ impl Backend {
                 fresh.adopt_pipeline_workers(self);
                 // (the device stays: its Streamline is the new one's)
                 self.closes_ngx = false;
-                // (the memory was full: the second camera's picture stays
-                // within what it was let have)
-                fresh.second_budget = self.second_budget.clone();
                 // (what was refused before stays remembered: the water's
                 // copy still waits on it, `Refusals::required_quiet`)
                 fresh.oom.keep_required(&self.oom);
@@ -15243,9 +14403,7 @@ impl Backend {
     }
 
     fn render_view(&mut self, packet: FramePacket) -> FrameResult {
-        // (timed here, not in `render`: the second camera's and the VR
-        // eyes' backends call this directly, and their `last_frame_ms` is
-        // what `frame_slow` reads for their own builds)
+        // (`last_frame_ms` is what `frame_slow` reads for the builds)
         let started = std::time::Instant::now();
         let result = self.render_view_inner(packet);
         self.last_frame_ms = started.elapsed().as_secs_f32() * 1000.0;
@@ -15253,11 +14411,8 @@ impl Backend {
     }
 
     fn render_view_inner(&mut self, packet: FramePacket) -> FrameResult {
-        // (here, not in `render`: the eyes' backends of VR are made, and
-        // can be refused, like the window's)
         // (the remake makes a whole renderer on this thread, pipelines
-        // included: while frames already run slow it waits, as the second
-        // camera's first one does, #6856)
+        // included: while frames already run slow it waits, #6856)
         if self.remake && self.oom.targets_due(Instant::now()) && !self.frame_slow() {
             self.remake_refused(&packet.scene, packet.settings);
         }
@@ -15284,9 +14439,6 @@ impl Backend {
             // (taken by `render` before the frame)
             equirect: _,
             histogram,
-            thumbnail,
-            // (taken by `render_frame` before the frame)
-            second_view: _,
             // (taken by `render` before the frame)
             present_gate: _,
             motion_cut,
@@ -15295,16 +14447,6 @@ impl Backend {
             rt: rt_faces,
         } = packet;
         let external_output = output.is_some();
-        // (a sub-frame before its shutter's last carries no film frame:
-        // only the last is read back, shutter.rs)
-        self.film_reads.begin(match wanted {
-            Some(Capture::Film(tag, _, shutter)) if shutter.is_none_or(|s| s.last()) => Some(tag),
-            _ => None,
-        });
-        self.shutter_now = match wanted {
-            Some(Capture::Film(_, Some(_), Some(shutter))) => Some(shutter),
-            _ => None,
-        };
         self.motion_cut |= motion_cut;
         self.shift_weather(world_shift);
         let mut stats = RenderStats::default();
@@ -15316,7 +14458,6 @@ impl Backend {
         self.depth_pick.harvest();
         self.depth_pick.harvest_clicks();
         self.drawn_pick.harvest();
-        self.part_pick.harvest();
         self.drawn_pick.ask(drawn, &drawn_forgotten);
         let previous_scene = self.scene_size();
         let picks = picks
@@ -15368,16 +14509,15 @@ impl Backend {
         self.capturing = cube_face
             || params.photo_job.is_some()
             || params.photo_context != crate::types::PhotoContext::None
-            || matches!(&wanted, Some(Capture::Snapshot(s) | Capture::Film(_, Some(s), _)) if s.width > 0 && s.height > 0);
+            || matches!(&wanted, Some(Capture::Snapshot(s)) if s.width > 0 && s.height > 0);
         let held = self.capturing || self.snapshot_window.is_some();
         // a capture's first frame decides for all of it whether a refused
         // Ray Reconstruction is tried again (an external renderer has none)
         if !self.external {
             let pixels = |s: &SnapshotSpec| Some(u64::from(s.width) * u64::from(s.height)).filter(|pixels| *pixels > 0);
-            let (drawn, film) = match &wanted {
-                Some(Capture::Snapshot(s)) => (pixels(s), None),
-                Some(Capture::Film(_, Some(s), _)) => (None, pixels(s)),
-                _ => (None, None),
+            let drawn = match &wanted {
+                Some(Capture::Snapshot(s)) => pixels(s),
+                _ => None,
             };
             // (a photo's job gives its largest part with each of its frames)
             let photo = params
@@ -15389,9 +14529,7 @@ impl Backend {
             let follows =
                 !self.rr_compiled || self.capture_open.is_open() || self.capture_ended.is_some_and(|at| at.elapsed() <= DLSS_ASIDE);
             let was = self.capture_open.drawing();
-            let turn = self
-                .capture_open
-                .turn(photo, film, params.film_job, memory_free.map(|(room, _)| room));
+            let turn = self.capture_open.turn(photo, memory_free.map(|(room, _)| room));
             let now = self.capture_open.drawing();
             match (turn, now) {
                 (Some(crate::dlss::CaptureTurn::Begins), Some(now)) => crate::dlss::snapshot_begins(memory_free, now.pixels, follows),
@@ -15450,7 +14588,7 @@ impl Backend {
             self.rebuild_targets();
         }
         let snapshot = match wanted {
-            Some(Capture::Snapshot(s) | Capture::Film(_, Some(s), _)) if s.width > 0 && s.height > 0 => Some(s),
+            Some(Capture::Snapshot(s)) if s.width > 0 && s.height > 0 => Some(s),
             _ => None,
         };
         if let Some(s) = snapshot {
@@ -15715,7 +14853,7 @@ impl Backend {
         } else if let Some(target) = {
             // FSR frame generation with the setting: while TAA or FSR writes
             // the motion vectors, in the window's own frames (not a photo,
-            // another output or VR), with the window in front (`fg_allowed`,
+            // another output), with the window in front (`fg_allowed`,
             // as DLSS frame generation), and not while the window is being
             // resized: each new size rebuilds its images and its pacing
             // thread (about 11 ms on top of the swapchain's own rebuild), on
@@ -15742,7 +14880,6 @@ impl Backend {
                     && (metalfx || self.taa.as_ref().is_some_and(|t| t.dlss.is_none()))
                     && !external_output
                     && !self.external
-                    && !self.vr.state().engaged()
                     && !surface.minimised
                     && crate::frame_gen::resize_settled(self.frame_gen_resized, std::time::Instant::now())
                     // (nor for a while after its pacing thread ended by itself)
@@ -15929,7 +15066,7 @@ impl Backend {
         let fg_on = self.fg_on();
         // (the window's own frames only: a photo's or a caller's frame,
         // drawn offscreen, leaves the window's frame generation as it is,
-        // its ring maybe still read by the presenter; the second camera
+        // its ring maybe still read by the presenter; an external one
         // never runs it, nor speaks for the window's frame cap)
         let fg_linux = cfg!(target_os = "linux") && fg_on && window_frame;
         // (sl-ngx's presenter for Reflex alone keeps its ring: `fg_presented`)
@@ -16089,102 +15226,6 @@ impl Backend {
             }
             if let Some(selection) = &self.selection {
                 selection.update(&self.queue, f.selection_color, f.selection_pulse, f.selection_scale);
-            }
-        }
-        // the subject's faces serve the pick (Ctrl over it) and the overlay
-        // (a part lit): the overlay only when a joint is set
-        self.part_lit = !lists.part_faces.is_empty() && f.part_joints != [0; 8];
-        // the cursor, in window pixels, on the target drawn at `post_size`
-        // (a lower render scale, RLVa's divisor); none on a photo frame,
-        // whose `config` is the photo's (the hover is skipped there too)
-        let (window_w, window_h) = (self.config.width.max(1), self.config.height.max(1));
-        self.part_pick_px = f
-            .part_pick
-            .filter(|_| !lists.part_faces.is_empty() && snapshot.is_none())
-            .map(|px| {
-                let at = crate::part_pick::target_pixel(px, [window_w, window_h], [post_size.0, post_size.1]);
-                (at, px)
-            });
-        // its target under the video memory guard, freed once idle
-        let pick_size = [post_size.0, post_size.1];
-        if self.part_pick_px.is_some() {
-            if self.part_pick.needs_target(pick_size) {
-                let texture = extra(&mut self.oom, &self.device, self.lost.get(), "poser part pick", |device| {
-                    crate::part_pick::PartPick::make_target(device, pick_size)
-                });
-                self.part_pick.set_target(texture, pick_size);
-            }
-        } else {
-            self.part_pick.idle();
-        }
-        // the part's overlay images go the same way once no part is lit
-        self.part_idle = if self.part_lit { 0 } else { self.part_idle.saturating_add(1) };
-        if self.part_idle > OVERLAY_IDLE_FRAMES {
-            self.part = None;
-            if self.part_pick_px.is_none() {
-                self.part_depth = None;
-            }
-        }
-        if self.part_lit || self.part_pick_px.is_some() {
-            let size = [post_size.0, post_size.1];
-            if self
-                .part_depth
-                .as_ref()
-                .is_none_or(|depth| depth.texture().width() != size[0] || depth.texture().height() != size[1])
-            {
-                self.part_depth = extra(&mut self.oom, &self.device, self.lost.get(), "poser part depth", |device| {
-                    make_view(
-                        device,
-                        "poser part depth",
-                        size[0],
-                        size[1],
-                        DEPTH_FORMAT,
-                        1,
-                        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST,
-                    )
-                    .1
-                });
-            }
-        }
-        if self.part_lit {
-            let size = [post_size.0, post_size.1];
-            if self.part.as_ref().is_none_or(|part| part.size != size) {
-                let format = self.config.format;
-                self.part = extra(&mut self.oom, &self.device, self.lost.get(), "poser part outline", |device| {
-                    crate::selection::Overlay::new_part(device, format, size)
-                });
-            }
-            if let Some(part) = &self.part {
-                // a steady tint inside, a wide halo outside
-                part.update(&self.queue, f.part_color, PART_TINT, f.selection_scale * PART_HALO);
-            }
-        }
-        // the Fit lab's map: its images while it is on and has a garment
-        // and a body in view
-        // (kept images are not drawn without this frame's parameters: a
-        // photo's frame has none, and another size)
-        let fit_params = f.fit_clip.filter(|_| !lists.fit_garment.is_empty() && !lists.fit_body.is_empty());
-        self.fit_lit = fit_params.is_some();
-        match fit_params {
-            Some(params) => {
-                self.fit_idle = 0;
-                let size = [post_size.0, post_size.1];
-                if self.fit_clip.as_ref().is_none_or(|fit| fit.size != size) {
-                    let format = self.config.format;
-                    self.fit_clip = extra(&mut self.oom, &self.device, self.lost.get(), "fit lab clipping", |device| {
-                        crate::fit_clip::FitClip::new(device, format, DEPTH_FORMAT, size)
-                    });
-                }
-                // (refused by a full video memory: nothing of the old size is left)
-                if let Some(fit) = &self.fit_clip {
-                    fit.update(&self.queue, &params, f.proj);
-                }
-            }
-            None => {
-                self.fit_idle = self.fit_idle.saturating_add(1);
-                if self.fit_idle > OVERLAY_IDLE_FRAMES {
-                    self.fit_clip = None;
-                }
             }
         }
         if !lists.hud_select_faces.is_empty() {
@@ -17343,11 +16384,10 @@ impl Backend {
                 f.tonemap_mix.clamp(0.0, 1.0)
             },
             auto_exposure: 1.0,
-            cutout: match (f.cutout, snapshot.is_some() || f.cutout_alpha, f.cutout_key) {
-                (false, ..) => 0.0,
-                (true, true, _) => 1.0,
-                (true, false, None) => 2.0,
-                (true, false, Some(_)) => 3.0,
+            cutout: match (f.cutout, snapshot.is_some()) {
+                (false, _) => 0.0,
+                (true, true) => 1.0,
+                (true, false) => 2.0,
             },
             dither: {
                 // AURORA_DITHER=0: the image as the target rounds it, to
@@ -17365,7 +16405,6 @@ impl Backend {
                 }
             },
             photo_part: photo_part(f.photo_tile),
-            cutout_key: f.cutout_key.map_or([0.0; 4], |[r, g, b]| [r, g, b, 1.0]),
         };
         self.queue.write_buffer(&self.post_buffer, 0, bytemuck::bytes_of(&post));
         if let (true, Some(t)) = (self.contact_now, &self.targets.contact) {
@@ -17724,9 +16763,6 @@ impl Backend {
             )
         });
         rg.select_pattern = push(cpu, &lists.select_pattern);
-        rg.part_faces = push(cpu, &lists.part_faces);
-        rg.fit_garment = push(cpu, &lists.fit_garment);
-        rg.fit_body = push(cpu, &lists.fit_body);
         let imp_ranges: Vec<((u64, u32), (u64, u32))> = imp_caps.iter().map(|c| (push(cpu, &c.opaque), push(cpu, &c.blend))).collect();
         // reflection passes: each culled to its own frustum
         if let Some(c) = &capture {
@@ -18185,8 +17221,7 @@ impl Backend {
         let marks_written = std::cell::Cell::new(0b11u64);
         // the GPU pass markers at the marks that end a pass, timer or not
         // (gpu_diagnostics, AURORA_GPU_MARKERS=1); the window's frames only,
-        // not photos, the second camera or the headset's eyes, which share
-        // the device
+        // not photos
         let pass_markers = if window_frame {
             self.lost.gpu_markers().and_then(|r| r.frame())
         } else {
@@ -19234,8 +18269,7 @@ impl Backend {
             .as_ref()
             .and_then(|taa| taa.dlss.as_ref())
             .is_some_and(|(dlss, _)| dlss.rr_on());
-        // (the window's: an external renderer, the second camera's or an
-        // eye of VR, may draw DLSS super resolution but traces nothing
+        // (the window's: an external renderer may draw DLSS super resolution but traces nothing
         // (`rt_shadows::traced`), so it never draws Ray Reconstruction nor
         // reads the raw traced passes, and its frames would undo the
         // window's between them)
@@ -22125,18 +21159,14 @@ impl Backend {
         let draws_solid_outlines = (rg.select_outline_root.1 > 0 || rg.select_outline_child.1 > 0) && self.prim_outlines.is_some();
         let draws_transparent_outlines = !world_outline_layers.is_empty() && self.transparent_prim_outlines.is_some();
         let draws_prim_outlines = draws_solid_outlines || draws_transparent_outlines;
-        let draws_part = rg.part_faces.1 > 0 && self.part_lit && self.part.is_some() && self.part_depth.is_some();
-        let draws_fit = self.fit_lit && rg.fit_garment.1 > 0 && rg.fit_body.1 > 0 && self.fit_clip.is_some();
         // ---- post (tonemap) to the swapchain
         {
             let ts = match (&self.timer, timer_slot) {
-                (Some(t), Some(_)) if !draw_huds && !draws_selection && !draws_prim_outlines && !draws_part && !draws_fit => {
-                    Some(wgpu::RenderPassTimestampWrites {
-                        query_set: &t.query_set,
-                        beginning_of_pass_write_index: None,
-                        end_of_pass_write_index: Some(1),
-                    })
-                }
+                (Some(t), Some(_)) if !draw_huds && !draws_selection && !draws_prim_outlines => Some(wgpu::RenderPassTimestampWrites {
+                    query_set: &t.query_set,
+                    beginning_of_pass_write_index: None,
+                    end_of_pass_write_index: Some(1),
+                }),
                 _ => None,
             };
             // with SMAA the post pass fills its gamma-encoded input image
@@ -22278,7 +21308,7 @@ impl Backend {
                 calls.set(calls.get() + 1);
             }
         };
-        let world_outlines_last = !draw_huds && !draws_selection && !draws_part && !draws_fit;
+        let world_outlines_last = !draw_huds && !draws_selection;
         let world_outline_depth = if lists.selection_occlusion {
             &self.targets.depth_ss
         } else {
@@ -22315,7 +21345,7 @@ impl Backend {
             draw(&mut pass, &self.pipelines.selection_mask, rg.select_faces);
             drop(pass);
             let timestamps = match (&self.timer, timer_slot) {
-                (Some(t), Some(_)) if !draw_huds && !draws_part && !draws_fit => Some(wgpu::RenderPassTimestampWrites {
+                (Some(t), Some(_)) if !draw_huds => Some(wgpu::RenderPassTimestampWrites {
                     query_set: &t.query_set,
                     beginning_of_pass_write_index: None,
                     end_of_pass_write_index: Some(1),
@@ -22324,97 +21354,6 @@ impl Backend {
             };
             selection.encode(&mut encoder, scene_target, timestamps);
             calls.set(calls.get() + 2);
-        }
-
-        // Resolve subject coverage against private depth. Without depth
-        // writes the last visited face wins, including the body behind a
-        // visible unrigged Blend attachment. The scene depth stays intact.
-        let part_depth = self.part_depth.as_ref().filter(|_| draws_part || self.part_pick_px.is_some());
-        if let Some(depth) = part_depth {
-            encoder.copy_texture_to_texture(
-                post_depth.texture().as_image_copy(),
-                depth.texture().as_image_copy(),
-                depth.texture().size(),
-            );
-        }
-        if rg.part_faces.1 > 0
-            && let Some(depth) = part_depth
-            && let Some((px, tag)) = self.part_pick_px
-            && let Some(view) = self.part_pick.begin([post_size.0, post_size.1], px, tag)
-        {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("poser part pick"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: depth,
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Load,
-                        store: wgpu::StoreOp::Store,
-                    }),
-                    stencil_ops: None,
-                }),
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            // the cursor's pixel alone is read: only it is rasterized
-            pass.set_scissor_rect(px[0], px[1], 1, 1);
-            bind_mesh(&mut pass, &self.groups.b);
-            draw(&mut pass, &self.pipelines.part_pick, rg.part_faces);
-            drop(pass);
-            self.part_pick.encode_copy(&mut encoder);
-            calls.set(calls.get() + 1);
-        }
-
-        if rg.part_faces.1 > 0
-            && self.part_lit
-            && let Some(depth) = part_depth
-            && let Some(part) = &self.part
-        {
-            let mut pass = part.begin_mask(&mut encoder, depth);
-            bind_mesh(&mut pass, &self.groups.b);
-            draw(&mut pass, &self.pipelines.part_mask, rg.part_faces);
-            drop(pass);
-            let timestamps = match (&self.timer, timer_slot) {
-                (Some(t), Some(_)) if !draw_huds && !draws_fit => Some(wgpu::RenderPassTimestampWrites {
-                    query_set: &t.query_set,
-                    beginning_of_pass_write_index: None,
-                    end_of_pass_write_index: Some(1),
-                }),
-                _ => None,
-            };
-            part.encode(&mut encoder, scene_target, timestamps);
-            calls.set(calls.get() + 2);
-        }
-
-        // LiveMesh's Fit lab: where the body pokes through the garment
-        if draws_fit && let Some(fit) = &self.fit_clip {
-            let mut pass = fit.begin_garment(&mut encoder);
-            bind_mesh(&mut pass, &self.groups.b);
-            draw(&mut pass, &self.pipelines.fit_garment, rg.fit_garment);
-            drop(pass);
-            let mut pass = fit.begin_body(&mut encoder, post_depth);
-            bind_mesh(&mut pass, &self.groups.b);
-            draw(&mut pass, &self.pipelines.fit_body, rg.fit_body);
-            drop(pass);
-            let timestamps = match (&self.timer, timer_slot) {
-                (Some(t), Some(_)) if !draw_huds => Some(wgpu::RenderPassTimestampWrites {
-                    query_set: &t.query_set,
-                    beginning_of_pass_write_index: None,
-                    end_of_pass_write_index: Some(1),
-                }),
-                _ => None,
-            };
-            fit.encode(&self.device, &mut encoder, scene_target, post_depth, timestamps);
-            calls.set(calls.get() + 3);
         }
 
         if let Some(effects) = &mut self.rlva_spheres {
@@ -22660,7 +21599,6 @@ impl Backend {
             } else {
                 crate::label_depth::skip(labels);
             }
-            crate::second_view::replace(&mut ui.primitives, self.second_view_texture());
             self.previews.render(
                 crate::preview::Shower::Viewer,
                 &self.device,
@@ -22769,24 +21707,6 @@ impl Backend {
         if wanted == Some(Capture::Scene) {
             let source = self.ui_blur.as_ref().map_or(surface_tex.texture(), |blur| &blur.source);
             capture = self.encode_capture(&mut encoder, source, false);
-        } else if matches!(wanted, Some(Capture::Film(_, None, _))) && self.config.usage.contains(wgpu::TextureUsages::COPY_SRC) {
-            // a live film's frame: the same view, read back without a wait
-            let source = self.ui_blur.as_ref().map_or(surface_tex.texture(), |blur| &blur.source);
-            let bgra = matches!(
-                source.format(),
-                wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb
-            );
-            self.film_reads.encode(&self.device, &mut encoder, source, bgra, f.cutout);
-        }
-        // the Director's keyframe thumbnail: the same view, read back later
-        if let Some(tag) = thumbnail
-            && snapshot.is_none()
-            && self.config.usage.contains(wgpu::TextureUsages::COPY_SRC)
-        {
-            let source = self.ui_blur.as_ref().map_or(surface_tex.texture(), |blur| &blur.source);
-            let (width, height, format) = (self.config.width, self.config.height, source.format());
-            self.thumbnails
-                .encode(&self.device, &mut encoder, source, width, height, format, tag);
         }
         // the sea grid's shore map, when asked for (water_shore.rs): the
         // meshes in the water seen from below, then its cells, read back
@@ -23016,36 +21936,6 @@ impl Backend {
             if let Some(cube) = &mut self.cube {
                 cube.add_face(&mut encoder, surface_tex.texture(), step);
             }
-        } else if let (Some(_), Some(shutter)) = (snapshot, self.shutter_now) {
-            // a sub-frame of an offline frame with a shutter: added to the
-            // sum; the last writes the average and is read back as below
-            let texture = surface_tex.texture();
-            if shutter_target(
-                &mut self.oom,
-                &mut self.shutter,
-                &self.device,
-                (texture.width(), texture.height()),
-                self.lost.get(),
-            ) {
-                let accum = self.shutter.as_mut().expect("made by shutter_target");
-                accum.encode(&self.device, &self.queue, &mut encoder, texture, shutter);
-            }
-            if shutter.last() {
-                let bgra = matches!(
-                    texture.format(),
-                    wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb
-                );
-                self.film_reads.encode(&self.device, &mut encoder, texture, bgra, f.cutout);
-            }
-        } else if snapshot.is_some() && self.film_reads.carried() {
-            // an offline render's frame, drawn at its size: read back
-            // without a wait, answered by a later frame
-            let texture = surface_tex.texture();
-            let bgra = matches!(
-                texture.format(),
-                wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb
-            );
-            self.film_reads.encode(&self.device, &mut encoder, texture, bgra, f.cutout);
         } else if snapshot.is_some() {
             capture = self.encode_capture(&mut encoder, surface_tex.texture(), true);
         }
@@ -23275,7 +22165,7 @@ impl Backend {
             }
         }
         prof.mark("finish");
-        // External XR images must return in the attachment layout even when
+        // External images must return in the attachment layout even when
         // a requested capture temporarily used COPY_SRC. Track this through wgpu.
         let output_transition = external_output.then(|| {
             let mut encoder = self.device.create_command_encoder(&Default::default());
@@ -23335,8 +22225,6 @@ impl Backend {
         let captured = capture
             .filter(|_| !(photo && (self.oom.targets || rejected)))
             .and_then(|capture| self.read_capture(capture, f.cutout));
-        // a film frame's copy is submitted: its mapping can begin
-        self.film_reads.map();
 
         // Metal: this frame's slot waits for the GPU to finish it; on
         // Vulkan its copy is in this submission
@@ -23379,7 +22267,6 @@ impl Backend {
         }
         self.exposure.after_submit();
         self.histogram.after_submit();
-        self.thumbnails.after_submit();
         self.water_shore.after_submit();
         if let Some(surveyor) = &mut self.far_survey {
             surveyor.after_submit();
@@ -23388,7 +22275,6 @@ impl Backend {
             fg.after_submit();
         }
         self.drawn_pick.after_submit();
-        self.part_pick.after_submit();
         prof.mark("submit");
         let encode_ms = t0.elapsed().as_secs_f32() * 1000.0;
         if fg_presented {
@@ -23509,7 +22395,6 @@ impl Backend {
         // a click answered by now goes back with this frame's result
         self.depth_pick.harvest_clicks();
         self.drawn_pick.harvest();
-        self.part_pick.harvest();
         prof.mark("poll");
         let phase = |step: &str| RENDER_PHASES.iter().position(|p| *p == step);
         stats.cpu_phases[0] = (t0 - t_acquire).as_secs_f32() * 1000.0;
@@ -24068,7 +22953,7 @@ mod tests {
         // one set, not one without the mirror's path then one with it (#6979)
         assert_eq!(start_paths(untraced, &open, false), paths_of(untraced, &open) | ShaderPaths::MIRROR);
         assert_eq!(start_paths(untraced, &closed, false), paths_of(untraced, &closed));
-        // the second camera's and the VR eyes': made from the settings the
+        // an external one: made from the settings the
         // window's renderer started with, not those of the moment
         assert_eq!(start_paths(untraced, &open, true), paths_of(untraced, &open));
     }

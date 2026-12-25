@@ -299,7 +299,7 @@ fn seated_linkset_selection_excludes_avatars_and_their_body_and_hud_attachments(
             assert_eq!(tool.selection, [root_key]);
             tool.deselect_all(&world);
         }
-        assert!(tool.select_for_menu(&mut world, &settings, root));
+        assert!(tool.select_for_menu_near(&mut world, &settings, root, false, false));
         tool.deselect_all(&world);
         for command in &tool.out {
             if let NetCommand::Build(BuildCmd::Select { local_ids, .. } | BuildCmd::Deselect { local_ids, .. }) = command {
@@ -1951,7 +1951,7 @@ fn select_only_my_objects_filters_clicks_lists_and_wheel_but_not_the_menu() {
     tool.cycle_under_cursor(&mut world, &settings, &[theirs, mine], -1);
     assert_eq!(selected(&tool), [mine_id], "the wheel skips what may not be selected");
     // the right-click menu's temporary selection ignores the filter (temp_select)
-    assert!(tool.select_for_menu(&mut world, &settings, theirs));
+    assert!(tool.select_for_menu_near(&mut world, &settings, theirs, false, false));
     assert_eq!(selected(&tool), [theirs_id]);
 }
 
@@ -2939,23 +2939,23 @@ fn right_click_in_edit_adds_and_removes_linksets() {
         object(&world, 99612),
         object(&world, 99614),
     );
-    assert!(tool.select_for_menu_with(&mut world, &settings, a, false));
-    assert!(tool.select_for_menu_with(&mut world, &settings, b, true));
-    assert!(tool.select_for_menu_with(&mut world, &settings, c, true));
+    assert!(tool.select_for_menu_near(&mut world, &settings, a, false, false));
+    assert!(tool.select_for_menu_near(&mut world, &settings, b, true, false));
+    assert!(tool.select_for_menu_near(&mut world, &settings, c, true, false));
     assert_eq!(selected(&tool), [99614, 99612, 99610]);
     // a plain right click on a selected object keeps the selection, and
     // the menu's entries take every selected linkset (derenderObject)
-    assert!(tool.select_for_menu_with(&mut world, &settings, b, false));
+    assert!(tool.select_for_menu_near(&mut world, &settings, b, false, false));
     assert_eq!(selected(&tool), [99612, 99614, 99610]);
     assert_eq!(tool.menu_roots(&world, b), [b, c, a]);
     // a child prim stands for its linkset
     assert_eq!(tool.menu_roots(&world, a2), [b, c, a]);
     // extending on a selected linkset takes it out
-    assert!(tool.select_for_menu_with(&mut world, &settings, a2, true));
+    assert!(tool.select_for_menu_near(&mut world, &settings, a2, true, false));
     assert_eq!(selected(&tool), [99612, 99614]);
     assert_eq!(tool.menu_roots(&world, a), [a]);
     // a plain right click elsewhere starts again from that object
-    assert!(tool.select_for_menu_with(&mut world, &settings, a, false));
+    assert!(tool.select_for_menu_near(&mut world, &settings, a, false, false));
     assert_eq!(selected(&tool), [99610]);
 }
 
@@ -2966,10 +2966,10 @@ fn right_click_outside_build_selects_one_object_at_a_time() {
     let (mut world, mut tool, settings) = fixture();
     tool.open = false;
     let (a, b) = (object(&world, 99610), object(&world, 99612));
-    assert!(tool.select_for_menu_with(&mut world, &settings, a, false));
+    assert!(tool.select_for_menu_near(&mut world, &settings, a, false, false));
     tool.release_menu_selection(&world);
     assert!(tool.selection.is_empty());
-    assert!(tool.select_for_menu_with(&mut world, &settings, b, true));
+    assert!(tool.select_for_menu_near(&mut world, &settings, b, true, false));
     assert_eq!(selected(&tool), [99612]);
     assert_eq!(tool.menu_roots(&world, b), [b]);
 }
@@ -3005,7 +3005,7 @@ fn photo_mode_releases_menu_selection_and_deselects_objects() {
     let (mut world, mut tool, settings) = fixture();
     tool.open = false;
     let a = object(&world, 99610);
-    assert!(tool.select_for_menu_with(&mut world, &settings, a, false));
+    assert!(tool.select_for_menu_near(&mut world, &settings, a, false, false));
     assert_eq!(selected(&tool), [99610]);
     // Entering photo mode or right-clicking/clicking/escaping in photo mode releases the selection
     tool.release_menu_selection(&world);

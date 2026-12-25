@@ -952,7 +952,7 @@ fn writers() -> &'static Arc<Writers> {
 }
 
 /// Called after the viewer window has closed. An orderly exit, including a
-/// restart into VR, waits for the final atomic publication for every account.
+/// restart, waits for the final atomic publication for every account.
 pub fn finish_writes() {
     writers().close();
 }

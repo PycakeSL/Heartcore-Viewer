@@ -311,7 +311,7 @@ fn card<'a>(
                 let (r, _) = ui.allocate_exact_size(galley.size(), egui::Sense::hover());
                 emoji.paint_galley(ui.painter(), r.min, galley, size, p.ink, 1.0);
                 names.push((r, first));
-                // a member of the Aurora team (objects never are)
+                // a Linden Lab employee (objects never are)
                 let author = if first.kind.is_own() { world.agent_id } else { first.source };
                 if !matches!(first.kind, ChatKind::Object(_) | ChatKind::ObjectIm) {
                     crate::ui::staff::after_name(ui, p, crate::world::staff::mark(world, &author), 9.5);

@@ -1,16 +1,14 @@
 ﻿<#
 .SYNOPSIS
     Puts the built viewer and its files in a folder ready to launch (or to
-    zip): exe, assets, licences. The GitHub release and build-release.ps1
-    both use it: their folders are identical. The Linux job of the release
-    runs it too (PowerShell 7), with the executable without extension.
-    aurora-dlss-updater.sh has the same list of files, for Linux PCs without
-    PowerShell: a change here goes there too.
+    zip): exe, assets, licences. Cargo builds aurora-viewer(.exe), the name
+    every merge from Aurora Viewer uses; the package calls it
+    heartcore-viewer(.exe), the name the user sees.
 
 .EXAMPLE
-    ./scripts/package.ps1 -Exe target/release/aurora-viewer.exe -Out Aurora-Viewer
+    ./scripts/package.ps1 -Exe target/release/aurora-viewer.exe -Out Heartcore-Viewer
 .EXAMPLE
-    ./scripts/package.ps1 -Exe target/release/aurora-viewer -Out Aurora-Viewer-v0.8.0-linux-x64
+    ./scripts/package.ps1 -Exe target/release/aurora-viewer -Out Heartcore-Viewer-linux-x64
 #>
 param(
     [Parameter(Mandatory)][string]$Exe,
@@ -24,9 +22,8 @@ param(
 )
 
 New-Item -ItemType Directory -Force -Path (Join-Path $Out 'assets/emoji') -ErrorAction Stop | Out-Null
-Copy-Item -LiteralPath $Exe -Destination $Out -ErrorAction Stop
-# The emoji font is inside the exe; its licence ships, and the assets folder
-# stays: the updater of the published versions refuses a package without it.
+Copy-Item -LiteralPath $Exe -Destination (Join-Path $Out "heartcore-viewer$([IO.Path]::GetExtension($Exe))") -ErrorAction Stop
+# The emoji font is inside the exe; its licence ships.
 Copy-Item -LiteralPath (Join-Path $Source 'assets/emoji/LICENSE-OFL.txt') -Destination (Join-Path $Out 'assets/emoji') -ErrorAction Stop
 # The interface fonts are inside the exe as well: their licences ship, with
 # their copyright lines (the OFL asks for them next to the fonts).
@@ -55,15 +52,15 @@ Copy-Item -LiteralPath $docs -Destination $Out -ErrorAction Stop
 # (macOS has its own bundle: package-macos.ps1; $IsMacOS is unset, so
 # false, in Windows PowerShell 5.1.)
 if (-not [IO.Path]::GetExtension($Exe) -and -not $IsMacOS) {
-    Copy-Item -LiteralPath (Join-Path $Source 'packaging/linux/aurora-viewer.desktop') -Destination $Out -ErrorAction Stop
-    Copy-Item -LiteralPath (Join-Path $Source 'assets/branding/aurora-logo.svg') -Destination (Join-Path $Out 'aurora-viewer.svg') -ErrorAction Stop
+    Copy-Item -LiteralPath (Join-Path $Source 'packaging/linux/heartcore-viewer.desktop') -Destination $Out -ErrorAction Stop
+    Copy-Item -LiteralPath (Join-Path $Source 'assets/branding/heartcore-logo.svg') -Destination (Join-Path $Out 'heartcore-viewer.svg') -ErrorAction Stop
 }
 if ($Dlss) {
     $setup = if ([IO.Path]::GetExtension($Exe) -eq '.exe') { 'dlss-setup.ps1' } else { 'dlss-setup.sh' }
     Copy-Item -LiteralPath (Join-Path $Source "scripts/$setup") -Destination $Out -ErrorAction Stop
 }
 $taskExePath = (Resolve-Path -LiteralPath $Exe).Path
-$taskVersion = (& $taskExePath --version --language=en | Out-String).Trim() -replace '^Aurora Viewer ', ''
+$taskVersion = (& $taskExePath --version --language=en | Out-String).Trim() -replace '^Heartcore Viewer ', ''
 if ($LASTEXITCODE -ne 0 -or $taskVersion -notmatch '^\d+\.\d+\.\d+([+-][0-9A-Za-z.+-]+)?$') { throw 'Invalid package version.' }
 $taskJson = @{ schema = 1; version = $taskVersion } | ConvertTo-Json
 $taskMetadataPath = Join-Path (Resolve-Path -LiteralPath $Out -ErrorAction Stop).Path 'aurora-install.json'

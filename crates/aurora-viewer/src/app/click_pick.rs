@@ -364,9 +364,6 @@ impl App {
             // the hidden cursor is the camera's: the crosshair, never a window (#1343)
             return false;
         }
-        if self.ik_editor.manipulator_owns_pointer() {
-            return true;
-        }
         ui::widgets::pointer_over_ui(&self.egui_ctx, self.cursor_points())
     }
 
@@ -387,9 +384,6 @@ impl App {
     /// A mouse button of the window, pressed or released: handled now, or
     /// in its turn behind the click that waits for its depth.
     pub(super) fn mouse_input(&mut self, button: MouseButton, pressed: bool, over_ui: bool) {
-        if self.studio_mouse(button, pressed, over_ui) {
-            return;
-        }
         // Capture the end of a drag even when its press is waiting for the GPU.
         if button == MouseButton::Left && !pressed {
             self.with_mouse_mods(Self::on_left_release);

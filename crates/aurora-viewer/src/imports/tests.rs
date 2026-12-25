@@ -553,61 +553,6 @@ fn restricted_text_uploads_clean_generated_labels_without_changing_local_paths()
     assert_eq!(imports.entries[1].path, PathBuf::from("桜.png"));
 }
 
-#[test]
-fn authored_native_animation_opens_the_normal_inspector_without_starting_or_charging_an_upload() {
-    let world = crate::world::World::new(Arc::new(crate::scene::avatar::AvatarLibrary::load()));
-    let animation = Animation {
-        base_priority: 3,
-        duration: 1.0,
-        emote_name: String::new(),
-        loop_in: 0.0,
-        loop_out: 1.0,
-        looping: true,
-        ends_after: None,
-        ease_in: 0.2,
-        ease_out: 0.3,
-        hand_pose: 0,
-        joints: vec![aurora_assets::anim::JointMotion {
-            joint_name: "mHead".into(),
-            priority: 5,
-            rot_keys: vec![aurora_assets::anim::RotKey {
-                time: 0.0,
-                rotation: glam::Quat::IDENTITY,
-            }],
-            pos_keys: Vec::new(),
-        }],
-    };
-    let bytes = Arc::new(aurora_assets::import_animation::encode(&animation).unwrap());
-    let animation = Arc::new(aurora_assets::anim::parse_animation_upload(&bytes).unwrap());
-    let mut imports = Imports::default();
-    imports.authored_animation(
-        &world,
-        &crate::ui::inventory::InventoryPreferences::default(),
-        "Authored".into(),
-        bytes.clone(),
-        animation,
-    );
-    assert!(imports.open);
-    assert_eq!(imports.choice, Choice::Bulk);
-    assert_eq!(imports.entries.len(), 1);
-    let entry = &imports.entries[0];
-    assert_eq!(imports.active, Some(entry.id));
-    assert!(matches!(entry.status, Status::Ready));
-    let Some(Source::Animation {
-        bytes: stored,
-        animation,
-        bvh: None,
-    }) = &entry.source
-    else {
-        panic!("native source")
-    };
-    assert_eq!(**stored, *bytes);
-    assert_eq!(animation.joints[0].priority, 5);
-    assert!(imports.queue.is_empty());
-    assert!(imports.current.is_none());
-    assert!(!imports.confirm);
-    assert_eq!(imports.spent, 0);
-}
 use std::time::{Duration, Instant};
 
 #[test]
@@ -1955,45 +1900,6 @@ fn triangle_budget_ignores_the_inactive_error_threshold_and_reduces_lods() {
     draft.lods[2].error_mode = true;
     let by_error = mesh::prepare(&draft).expect("error mode");
     assert_eq!(by_error.lods[0][2].as_ref().expect("medium").triangles(), high);
-}
-
-/// A disk file chosen for High on a Live from Blender row: the row leaves
-/// its object, and Blender's next update no longer replaces the file.
-#[test]
-fn a_high_file_chosen_on_a_live_row_detaches_it_from_blender() {
-    let draft = mesh_fixture();
-    let replacement = draft.scene.clone();
-    let mut entry = Entry::new("Blender object".into(), Ok(Source::Mesh(Box::new(draft))), Default::default());
-    entry.live_source = Some(Uuid::from_u128(77));
-    entry.live_follow = true;
-    entry.from_live = true;
-    let id = entry.id;
-    let mut imports = Imports {
-        entries: vec![entry],
-        ..Default::default()
-    };
-    imports
-        .tx
-        .send(Worker::MeshFile(
-            id,
-            3,
-            1,
-            Ok((replacement, HashMap::new(), "dress.dae".into(), Vec::new())),
-        ))
-        .expect("file result");
-    let world = crate::world::World::new(Arc::new(crate::scene::avatar::AvatarLibrary::load()));
-    let (jobs, _results) = crate::scene::jobs::Jobs::new();
-    imports.poll(
-        &egui::Context::default(),
-        &jobs,
-        &world,
-        &crate::ui::inventory::InventoryPreferences::default(),
-    );
-    let entry = &imports.entries[0];
-    assert_eq!(entry.path, std::path::PathBuf::from("dress.dae"));
-    assert_eq!(entry.live_source, None);
-    assert!(!entry.live_follow && !entry.from_live);
-    assert!(imports.live_row(Uuid::from_u128(77)).is_none(), "the object is listed as not added");
 }
 
 #[test]

@@ -1,19 +1,5 @@
 # NVIDIA DLSS (optional build feature)
 
-> **The simplest way: the DLSS Compiler/Updater.** It builds and installs
-> the viewer with DLSS, then keeps it up to date.
->
-> - **Windows:** [download `aurora-dlss-updater.bat`](https://github.com/Aurora-Viewer/Aurora-Viewer/raw/main/scripts/aurora-dlss-updater.bat)
->   (right-click › *Save link as…*), put it in a folder of its own and
->   double-click it.
-> - **Linux:** [download `aurora-dlss-updater.sh`](https://github.com/Aurora-Viewer/Aurora-Viewer/raw/main/scripts/aurora-dlss-updater.sh)
->   (right-click › *Save link as…*), put it in a folder of its own and run
->   `bash aurora-dlss-updater.sh` there, in a terminal.
->
-> It asks which version: **Stable**, the latest release, or **Dev**, `main`
-> with the newest changes, which **can be unstable**.
-> Details: [The DLSS Compiler/Updater](#the-dlss-compilerupdater).
-
 A viewer built with the `dlss` feature (off by default:
 `cargo build --features aurora-viewer/dlss`) can draw the world with NVIDIA
 DLSS super resolution. The viewer speaks only the public interface of
@@ -40,18 +26,13 @@ Where this guide, the viewer or the script itself says `dlss-setup.sh`, run
 
 ## Build it yourself
 
-DLSS is not in the published downloads. To use it, build the viewer with the
+DLSS is not in the default build. To use it, build the viewer with the
 `dlss` feature, for your own use. You need an NVIDIA RTX card (frame
 generation: RTX 40 or 50, experimental), Git, [Rust](https://rustup.rs) and,
 on Windows, the Visual Studio C++ build tools. On Linux, see first
-[Installing on Linux](LINUX.md#building-from-source).
-[The DLSS Compiler/Updater](#the-dlss-compilerupdater) does all of this for
-you, on Windows and on Linux.
+[Building on Linux](LINUX.md#building-from-source).
 
 ```powershell
-git clone https://github.com/Aurora-Viewer/Aurora-Viewer aurora-viewer
-cd aurora-viewer
-git checkout v0.9.15
 cargo build --release -p aurora-viewer --features aurora-viewer/dlss
 ./target/release/aurora-viewer.exe
 ```
@@ -62,69 +43,6 @@ On Linux the viewer is `./target/release/aurora-viewer`. Then choose
 
 - **Keep your build for yourself:** do not redistribute it. The licence
   permission needed to distribute a viewer with DLSS is not in place.
-- **Do not use the viewer's Update on your own build:** it installs the
-  official package, without DLSS. Take the new version's tag and build again.
-
-### The DLSS Compiler/Updater
-
-It does the steps above by itself, and nothing else is needed: no copy of
-the repository. There is one script for each system, and both do the same.
-
-**On Windows**, save
-[`aurora-dlss-updater.bat`](https://github.com/Aurora-Viewer/Aurora-Viewer/raw/main/scripts/aurora-dlss-updater.bat)
-in a folder of its own (for example `Aurora DLSS` on the Desktop, not the
-Desktop itself) and double-click it.
-
-**On Linux** (x86-64), save
-[`aurora-dlss-updater.sh`](https://github.com/Aurora-Viewer/Aurora-Viewer/raw/main/scripts/aurora-dlss-updater.sh)
-in a folder of its own and run it in a terminal, as yourself, without
-`sudo`:
-
-```bash
-mkdir -p ~/Aurora-DLSS && cd ~/Aurora-DLSS
-wget https://github.com/Aurora-Viewer/Aurora-Viewer/raw/main/scripts/aurora-dlss-updater.sh
-bash aurora-dlss-updater.sh
-```
-
-(Without `wget`: `curl -fLO` and the same address.)
-
-- **Which version:** it asks at each launch. **Stable** is the latest
-  release. **Dev** is the development version (`main` on GitHub), with the
-  newest changes: it is not tested as much and **can be unstable**. Enter
-  keeps the version installed.
-- **The tools:** it installs what the PC lacks, once you say yes. On
-  Windows: Git, the Visual Studio C++ tools, Rust and CMake, through winget.
-  On Linux: Git, the C++ tools, CMake, clang and the sound, window and
-  Vulkan libraries, through `pacman` (Arch and its relatives) or `apt`
-  (Debian, Ubuntu and theirs), with `sudo`, which asks for your password;
-  Rust comes from `pacman`, or from
-  [rustup.rs](https://rustup.rs) for your account. On another distribution
-  it lists what is missing, for you to install. A Rust your distribution
-  installed serves when it is recent enough.
-- **The build:** 20 min to 1 h the first time, usually 10 to 20 min for
-  an update. The disk space it takes, 15 to 25 GB on Windows and about 4 GB
-  on Linux, is in a `build` folder next to the script (safe to delete, or
-  use the clean option). The tools, and the `.cargo` and `.rustup` folders
-  Rust keeps in your account, come on top.
-- **The install:** the viewer goes in a `viewer` folder next to the script;
-  the version before stays in `viewer-previous`. Keep no files of yours in
-  these two: an update replaces them, and carries over a `skins` folder
-  only. Windows gets a shortcut, Linux an entry in the desktop's menu,
-  **Aurora Viewer (DLSS)**. Run the script again to update, and decline the
-  viewer's own update.
-- **NVIDIA's files** come from the viewer, as for any build (*Install*,
-  below): the script never touches them.
-- **Share the script, never the viewer it builds** (above).
-
-Its options, on the command line:
-
-| Windows | Linux | What it does |
-|---|---|---|
-| `-Stable`, `-Dev` | `--stable`, `--dev` | That version, without the question |
-| `-Check` | `--check` | Only says whether an update is there |
-| `-Force` | `--force` | Builds and installs again, even when up to date |
-| `-Clean` | `--clean` | Deletes the `build` folder; the next update builds everything again |
-| `-Demo` | `--demo` | Plays every step without downloading or building anything |
 
 ## Install
 

@@ -1662,16 +1662,6 @@ impl MeshStreamer {
         }
     }
 
-    /// Live snapshots can hold large CPU buffers too: release their last
-    /// allocation off the frame thread once geometry retirement is safe.
-    pub fn retire_local(&mut self, id: &Uuid, jobs: &Jobs) {
-        if let Some(entry) = self.entries.remove(id) {
-            self.forget_builds(&entry);
-            self.changed_meta.insert(*id);
-            jobs.discard(entry);
-        }
-    }
-
     pub fn insert_demo_skin(&mut self, id: Uuid, skin: SkinInfo) {
         self.changed_meta.insert(id);
         self.last_skin_revision += 1;

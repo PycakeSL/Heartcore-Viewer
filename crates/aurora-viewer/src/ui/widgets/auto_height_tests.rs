@@ -1,8 +1,7 @@
 //! A window sized by its content (`Floater::auto_height` or `fixed`) comes
 //! back to its size once the viewer's window, made tiny, is made large
-//! again, whatever its body: a scroll area of its own (the Director's), a
-//! plain tall body or a short one. (Aurora Weather's window, the other one
-//! found squeezed, now resizes by its edges.)
+//! again, whatever its body: a scroll area of its own, a plain tall body or
+//! a short one.
 
 use super::*;
 
@@ -16,8 +15,6 @@ enum Kind {
 
 #[derive(Clone, Copy, Debug)]
 enum Body {
-    /// `auto_height_body`, as the Director's
-    Helper(f32),
     /// a scroll area capped at the room with egui's own floor
     PlainScroll(f32),
     /// no scroll area: the floater scrolls it when it is too tall
@@ -40,11 +37,6 @@ fn pass(ctx: &egui::Context, p: &crate::theme::Palette, screen: Vec2, kind: Kind
                 Kind::Fixed => floater.fixed(),
             };
             floater.show(&ctx, p, &mut open, |ui| match body {
-                Body::Helper(content) => {
-                    auto_height_body(room).show(ui, |ui| {
-                        ui.allocate_exact_size(Vec2::new(300.0, content), Sense::hover());
-                    });
-                }
                 Body::PlainScroll(content) => {
                     crate::ui::scroll_area::ScrollArea::vertical().max_height(room).show(ui, |ui| {
                         ui.allocate_exact_size(Vec2::new(300.0, content), Sense::hover());
@@ -94,14 +86,14 @@ fn assert_same(kind: Kind, body: Body) -> egui::Rect {
 
 #[test]
 fn a_window_of_automatic_height_comes_back_after_a_tiny_viewer() {
-    let before = assert_same(Kind::AutoHeight, Body::Helper(1200.0));
+    let before = assert_same(Kind::AutoHeight, Body::Plain(1200.0));
     // the body is as tall as the room (900 - 230), with the title above
     assert!(before.height() > 670.0, "{before:?}");
 }
 
 #[test]
 fn a_short_body_keeps_its_own_height() {
-    let before = assert_same(Kind::AutoHeight, Body::Helper(100.0));
+    let before = assert_same(Kind::AutoHeight, Body::Plain(100.0));
     assert!(before.height() < 200.0, "{before:?}");
 }
 

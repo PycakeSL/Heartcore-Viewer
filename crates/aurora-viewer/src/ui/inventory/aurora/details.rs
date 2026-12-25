@@ -572,8 +572,7 @@ pub(super) fn pane(
 const PANE_TEXT_SETTLE: f64 = 0.25;
 
 /// Whether the notecard `id` has been the one this pane previews for
-/// `PANE_TEXT_SETTLE` (each pane its own: a folder window, the other side
-/// of the dual panel); until then a repaint is asked for that moment.
+/// `PANE_TEXT_SETTLE` (each window its own); until then a repaint is asked for that moment.
 fn settled(ui: &egui::Ui, id: Uuid) -> bool {
     let ctx = ui.ctx();
     let key = ui.scope_id().with("aurora_preview_settle");

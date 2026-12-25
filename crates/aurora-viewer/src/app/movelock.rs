@@ -6,6 +6,15 @@ use crate::{
 };
 
 impl App {
+    /// How tall our avatar stands, from its object's scale.
+    pub(super) fn body_height(&self) -> f32 {
+        self.world
+            .objects
+            .index_of_uuid(&self.world.agent_id)
+            .and_then(|i| self.world.objects.get(i))
+            .map_or(1.7, |o| o.scale.z.clamp(0.6, 3.0))
+    }
+
     pub(super) fn release_native_movelock(&mut self) {
         if let Some(flags) = self.native_anchor.release(self.world.agent.seated, Instant::now()) {
             let command = self.native_anchor.command(flags);
@@ -64,36 +73,28 @@ impl App {
             || input.joystick_pitch != 0.0
             || self.autopilot.is_some()
             || self.autopilot_flags != 0;
-        let water_modes = self
-            .settings
-            .movements
-            .get(&self.world.agent_id)
-            .is_some_and(|p| p.swimming || p.water_walk);
         let now = Instant::now();
-        let height = self.movement_height();
+        let height = self.body_height();
         let position = self.world.agent.server_pos;
-        let water = self.world.main_water_height();
-        let near_water = water_modes && position.z - height * 0.5 < water + 0.8;
         let raw = self.world.own_signals();
-        // Use physical contact, not the AO pose or visual prediction. A dry
-        // platform near water is not swimming, and a stale fall is not travel.
+        // Use physical contact, not the AO pose or visual prediction: a stale
+        // fall is not travel.
         let needs_support = requested
             && !(self.native_anchor.owns_sit() && self.world.agent.ground_sit)
-            && (near_water
-                || raw.iter().any(|a| {
-                    matches!(
-                        crate::ao::State::from_motion(a.id),
-                        Some(
-                            crate::ao::State::PreJumping
-                                | crate::ao::State::Jumping
-                                | crate::ao::State::Falling
-                                | crate::ao::State::Landing
-                                | crate::ao::State::SoftLanding
-                        )
+            && raw.iter().any(|a| {
+                matches!(
+                    crate::ao::State::from_motion(a.id),
+                    Some(
+                        crate::ao::State::PreJumping
+                            | crate::ao::State::Jumping
+                            | crate::ao::State::Falling
+                            | crate::ao::State::Landing
+                            | crate::ao::State::SoftLanding
                     )
-                }));
+                )
+            });
         let supported = needs_support
-            && (crate::movement::run::on_ground(
+            && (crate::movement::ground::on_ground(
                 position,
                 height,
                 self.world
@@ -108,10 +109,8 @@ impl App {
         let transient = movelock::airborne(raw, self.world.agent.flying, supported, self.world.agent.velocity.z, now, |id| {
             self.scene.anims.get(id).map(|a| Duration::from_secs_f32(a.anim.duration))
         });
-        let travel = if !self.movement_runtime.allows_idle_anchor() || self.autopilot.is_some() {
+        let travel = if self.autopilot.is_some() {
             Travel::Other
-        } else if near_water && !(supported && position.z - height * 0.5 >= water - 0.1) {
-            Travel::Water
         } else if transient {
             Travel::Airborne
         } else {

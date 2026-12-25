@@ -1,100 +1,21 @@
-//! Verify the SHA-256 the release signed (`signature`, checked by
-//! `feed::Source::check`) before extracting into an empty sibling.
-//! Archive names are validated for Windows even when the tests run elsewhere:
-//! a ZIP for the Windows package, a tar.gz for the Linux one.
+//! Download an archive, check its size and SHA-256, then extract it into an
+//! empty folder. Archive names are validated for Windows even when the tests
+//! run elsewhere.
 
-use crate::{
-    Cancel, Failure, Progress,
-    feed::{Release, Source},
-};
+use crate::{Cancel, Failure, Progress, feed::Source};
 use anyhow::{Context, Result, ensure};
-use flate2::read::GzDecoder;
 use sha2::{Digest, Sha256};
 use std::{
     collections::HashSet,
     fs::{self, File, OpenOptions},
     io::{Read, Write},
-    path::{Path, PathBuf},
+    path::Path,
 };
 
-/// Limits on what an archive may hold once expanded: a package of the
-/// viewer weighs some hundreds of MB, never more.
+/// Limits on what an archive may hold once expanded: a pack weighs some
+/// hundreds of MB, never more.
 const MAX_ENTRIES: usize = 50_000;
 const MAX_EXPANDED: u64 = 4 * 1024 * 1024 * 1024;
-
-/// The archive a package is published in, told by its file name: `.zip` on
-/// Windows, `.tar.gz` on Linux (`package.ps1` and the release workflow).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Format {
-    Zip,
-    TarGz,
-}
-
-impl Format {
-    /// The format of `name`, when it is one this viewer installs.
-    pub fn of(name: &str) -> Option<Self> {
-        let name = name.to_ascii_lowercase();
-        if name.ends_with(".zip") {
-            Some(Self::Zip)
-        } else if name.ends_with(".tar.gz") || name.ends_with(".tgz") {
-            Some(Self::TarGz)
-        } else {
-            None
-        }
-    }
-    /// The download's name in the transaction folder, which also tells
-    /// [`extract`] the format.
-    fn file(self) -> &'static str {
-        match self {
-            Self::Zip => "download.zip",
-            Self::TarGz => "download.tar.gz",
-        }
-    }
-    /// The folder the package's entries sit under.
-    fn root(self, tag: &str) -> String {
-        match self {
-            Self::Zip => format!("Aurora-Viewer-{tag}-windows-x64"),
-            Self::TarGz => format!("Aurora-Viewer-{tag}-linux-x64"),
-        }
-    }
-    /// The viewer's executable inside the package, which is not this
-    /// system's: the tests extract the packages of both on any system.
-    fn exe(self) -> &'static str {
-        match self {
-            Self::Zip => "aurora-viewer.exe",
-            Self::TarGz => "aurora-viewer",
-        }
-    }
-}
-
-pub async fn download(
-    source: &Source,
-    release: &Release,
-    work: &Path,
-    cancel: &Cancel,
-    progress: impl Fn(Progress) + Send + Sync + 'static,
-) -> std::result::Result<PathBuf, Failure> {
-    cancel.check().map_err(|_| Failure::Network)?;
-    let client = source.client().map_err(|e| failure(Failure::Network, e))?;
-    let archive = release.archive.as_ref().ok_or(Failure::Unsupported)?;
-    // signed: `Source::check` checked it against the release keys
-    let expected = release.sha256.ok_or(Failure::Unsupported)?;
-    let format = Format::of(&archive.name).ok_or(Failure::Unsupported)?;
-    let path = work.join(format.file());
-    let fetch = Fetch {
-        url: &archive.browser_download_url,
-        size: archive.size,
-        sha256: expected,
-    };
-    fetch.to_file(source, &client, &path, cancel, &progress).await?;
-    let root = work.join("prepared");
-    let cancel = cancel.clone();
-    let tag = release.tag.clone();
-    tokio::task::spawn_blocking(move || extract(&path, &root, &tag, &cancel))
-        .await
-        .map_err(|e| failure(Failure::Package, e.into()))?
-        .map_err(|e| failure(Failure::Package, e))
-}
 
 /// One archive to download: nothing is kept unless its size and SHA-256 match.
 pub(crate) struct Fetch<'a> {
@@ -159,20 +80,8 @@ impl Fetch<'_> {
 }
 
 pub(crate) fn failure(kind: Failure, error: anyhow::Error) -> Failure {
-    log::warn!("update {kind:?}: {error:#}");
+    log::warn!("media plugins {kind:?}: {error:#}");
     kind
-}
-
-/// The SHA-256 a `.sha256` file gives for `filename`: `<hex>  <name>`, as
-/// `Get-FileHash` and `sha256sum` write it.
-pub(crate) fn parse_checksum(bytes: &[u8], filename: &str) -> Result<[u8; 32]> {
-    let text = std::str::from_utf8(bytes)?;
-    let fields: Vec<&str> = text.split_whitespace().collect();
-    ensure!(
-        fields.len() == 2 && fields[1].trim_start_matches('*') == filename,
-        "invalid checksum sidecar"
-    );
-    parse_sha256(fields[0])
 }
 
 pub(crate) fn parse_sha256(hex: &str) -> Result<[u8; 32]> {
@@ -209,28 +118,6 @@ fn components(name: &str) -> Result<Vec<&str>> {
         parts.push(part);
     }
     Ok(parts)
-}
-
-/// Extract the downloaded package, of the format its file name gives, into
-/// the new directory `root`, without the folder it is wrapped in.
-pub fn extract(path: &Path, root: &Path, tag: &str, cancel: &Cancel) -> Result<PathBuf> {
-    let name = path.file_name().and_then(|n| n.to_str()).context("archive name")?;
-    let format = Format::of(name).context("unsupported archive format")?;
-    if format == Format::Zip {
-        unpack_zip(path, root, &format.root(tag), cancel)?;
-    } else {
-        unpack_tar_gz(path, root, &format.root(tag), cancel)?;
-    }
-    let manifest: InstallManifest = serde_json::from_slice(&fs::read(root.join("aurora-install.json"))?)?;
-    ensure!(
-        manifest.schema == 1 && manifest.version == tag.trim_start_matches('v'),
-        "package version mismatch"
-    );
-    ensure!(
-        root.join(format.exe()).is_file() && root.join("assets").is_dir() && root.join("LICENSE").is_file(),
-        "incomplete viewer package"
-    );
-    Ok(root.to_path_buf())
 }
 
 /// Extract an archive whose every entry sits under the folder `prefix` into
@@ -298,125 +185,9 @@ pub(crate) fn unpack_zip(path: &Path, root: &Path, prefix: &str, cancel: &Cancel
     Ok(())
 }
 
-/// The path of a tar entry, as text: the packages' names are ASCII.
-fn tar_path<R: Read>(entry: &tar::Entry<'_, R>) -> Result<String> {
-    Ok(std::str::from_utf8(&entry.path_bytes())?.to_owned())
-}
-
-/// Extract a tar.gz whose every entry sits under the folder `prefix` into the
-/// new directory `root`, without that folder.
-pub(crate) fn unpack_tar_gz(path: &Path, root: &Path, prefix: &str, cancel: &Cancel) -> Result<()> {
-    ensure!(!root.exists(), "staging directory already exists");
-    // Two passes, like the ZIP: nothing is written before every entry is known
-    // safe. The stream is decompressed twice, on a worker thread.
-    let mut count = 0_usize;
-    let mut names = HashSet::new();
-    let mut expanded = 0_u64;
-    for entry in tar::Archive::new(GzDecoder::new(File::open(path)?)).entries()? {
-        cancel.check()?;
-        let entry = entry?;
-        let name = tar_path(&entry)?;
-        let parts = components(&name)?;
-        // Only files and folders: a link, a device node or a sparse file
-        // would write outside the staging folder (the GNU tar of the release
-        // writes regular entries only).
-        ensure!(
-            parts[0] == prefix && matches!(entry.header().entry_type(), tar::EntryType::Regular | tar::EntryType::Directory),
-            "invalid package root or link"
-        );
-        ensure!(names.insert(name.trim_end_matches('/').to_lowercase()), "duplicate package path");
-        expanded = expanded.saturating_add(entry.size());
-        ensure!(expanded <= MAX_EXPANDED, "expanded package too large");
-        count += 1;
-        ensure!(count <= MAX_ENTRIES, "invalid package entry count");
-    }
-    ensure!(count > 0, "empty package");
-    fs::create_dir(root)?;
-    for entry in tar::Archive::new(GzDecoder::new(File::open(path)?)).entries()? {
-        cancel.check()?;
-        let mut entry = entry?;
-        let name = tar_path(&entry)?;
-        let parts = components(&name)?;
-        let target = parts.iter().skip(1).fold(root.to_path_buf(), |p, name| p.join(name));
-        if entry.header().entry_type() == tar::EntryType::Directory {
-            fs::create_dir_all(&target)?;
-            continue;
-        }
-        ensure!(parts.len() > 1, "package root is a file");
-        fs::create_dir_all(target.parent().context("package file parent")?)?;
-        let mut out = OpenOptions::new().write(true).create_new(true).open(target)?;
-        let expected = entry.size();
-        let mut buffer = [0_u8; 64 * 1024];
-        let mut size = 0_u64;
-        loop {
-            cancel.check()?;
-            let n = entry.read(&mut buffer)?;
-            if n == 0 {
-                break;
-            }
-            size += n as u64;
-            ensure!(size <= expected, "package size mismatch");
-            out.write_all(&buffer[..n])?;
-        }
-        ensure!(size == expected, "truncated package member");
-        // Unix: the viewer and the media plugins' launcher must stay
-        // executable; only the permission bits are kept, never setuid
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            out.set_permissions(fs::Permissions::from_mode(entry.header().mode()? & 0o755))?;
-        }
-        out.sync_all()?;
-    }
-    Ok(())
-}
-
-#[derive(serde::Deserialize)]
-pub struct InstallManifest {
-    pub schema: u32,
-    pub version: String,
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn checksum_known_vector_and_filename() {
-        let value = b"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad zip.zip\n";
-        assert_eq!(parse_checksum(value, "zip.zip").expect("hash"), Sha256::digest(b"abc").as_slice());
-        assert!(parse_checksum(value, "other.zip").is_err());
-        for text in [
-            "bad zip.zip",
-            "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff zip.zip extra",
-            "éééééééééééééééééééééééééééééééé zip.zip",
-        ] {
-            assert!(parse_checksum(text.as_bytes(), "zip.zip").is_err());
-        }
-    }
-    #[test]
-    fn an_archive_format_is_told_by_its_name() {
-        assert_eq!(Format::of("Aurora-Viewer-v0.9.0-windows-x64.zip"), Some(Format::Zip));
-        assert_eq!(Format::of("Aurora-Viewer-v0.9.0-linux-x64.tar.gz"), Some(Format::TarGz));
-        assert_eq!(Format::of("PACKAGE.TAR.GZ"), Some(Format::TarGz));
-        for name in [
-            "aurora-update-policy.json",
-            "Aurora-Viewer-v0.9.0-macos-universal.dmg",
-            "package.tar.xz",
-            "package",
-        ] {
-            assert_eq!(Format::of(name), None, "{name}");
-        }
-    }
-
-    #[test]
-    fn each_format_names_its_own_package_layout() {
-        assert_eq!(Format::Zip.root("v1.2.3"), "Aurora-Viewer-v1.2.3-windows-x64");
-        assert_eq!(Format::TarGz.root("v1.2.3"), "Aurora-Viewer-v1.2.3-linux-x64");
-        assert_eq!(Format::Zip.exe(), "aurora-viewer.exe");
-        assert_eq!(Format::TarGz.exe(), "aurora-viewer");
-        assert_eq!(Format::Zip.file(), "download.zip");
-        assert_eq!(Format::TarGz.file(), "download.tar.gz");
-    }
 
     #[test]
     fn windows_archive_paths() {

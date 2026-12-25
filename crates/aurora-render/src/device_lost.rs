@@ -129,11 +129,7 @@ pub fn start_guarded<T>(start: impl FnOnce() -> T) -> Result<T, String> {
             .cloned()
             .or_else(|| payload.downcast_ref::<&str>().map(|s| (*s).to_owned()));
         match message {
-            Some(message) if is_start_loss_panic(&message) => {
-                // the run goes on: a VR step this start left is over
-                crate::start_progress::vr_step_over();
-                message
-            }
+            Some(message) if is_start_loss_panic(&message) => message,
             _ => std::panic::resume_unwind(payload),
         }
     })
@@ -266,8 +262,8 @@ pub struct DeviceLost {
 /// The GPU work the render thread last gave the device and the last it saw
 /// finished: at a loss, [`DeviceLost::work_at_loss`] tells a hang from a
 /// fault, which the crash reports could not ([`hang_or_fault`]). Each
-/// submission has its own token: the eyes of an XR frame, or the journal's
-/// submits and the frame's own, share a frame number.
+/// submission has its own token: the journal's submits and the frame's own share a
+/// frame number.
 #[derive(Debug, Default)]
 struct Work {
     /// Tokens handed out.
@@ -608,8 +604,7 @@ pub(crate) fn gpu_errors() -> u64 {
 /// counted from before the call, as it was (a call that blocks across a
 /// reset is the hang's own time). The frame's submits go through it: the
 /// frame's, the journal's copies, a skipped frame's uploads. Some others
-/// do not (the depth pick's, XR's and the VR mirror's, the frame
-/// generation pacer's, DLSS's empty ones): the card finishing one of them
+/// do not (the depth pick's, the frame generation pacer's, DLSS's empty ones): the card finishing one of them
 /// is not seen, so a long one ahead of tracked work counts toward the
 /// stall. A submit with an error during it is no news of the work:
 /// wgpu-core 30 returns from a rejected one before it reads the GPU's
@@ -1300,23 +1295,22 @@ mod tests {
         assert!(lost.work_at_loss().ends_with(GPU_WORK_VERDICTS[0]));
     }
 
-    /// Two submissions of one frame (the eyes of an XR frame, the journal's
-    /// copies then the frame's own): the first one finishing does not mark
-    /// the second finished.
+    /// Two submissions of one frame (the journal's copies then the frame's
+    /// own): the first one finishing does not mark the second finished.
     #[test]
     fn submissions_of_one_frame_are_told_apart() {
         let lost = DeviceLost::default();
-        let left = lost.submitting(601);
-        let right = lost.submitting(601);
-        assert_ne!(left, right);
-        lost.finished(left);
+        let first = lost.submitting(601);
+        let second = lost.submitting(601);
+        assert_ne!(first, second);
+        lost.finished(first);
         let line = lost.work_at_loss();
         assert!(line.contains("not finished, frame 601 finished"), "{line}");
         assert!(line.ends_with(GPU_WORK_VERDICTS[2]), "{line}");
-        lost.finished(right);
+        lost.finished(second);
         assert!(lost.work_at_loss().ends_with(GPU_WORK_VERDICTS[0]));
-        // the first eye's late news does not undo the second's
-        lost.finished(left);
+        // the first one's late news does not undo the second's
+        lost.finished(first);
         assert!(lost.work_at_loss().ends_with(GPU_WORK_VERDICTS[0]));
     }
 

@@ -25,10 +25,7 @@ $env:AURORA_DEMO_MAP = "1"          # a scenario, if needed
 cargo run -p aurora-viewer -- --title "Test my-task"
 ```
 
-The logs are in `%LOCALAPPDATA%\Aurora\AuroraViewer\data\logs\`.
-
-The VR preferences can be inspected offline with `AURORA_DEMO_OPTIONS=vr`.
-Headset movement and resolution checks are listed in [VR.md](VR.md#movement-and-camera-preferences).
+The logs are in `%LOCALAPPDATA%\Heartcore\HeartcoreViewer\data\logs\`.
 
 For localisation, launch the same scenario with `--language en`, then
 `--language fr`. `AURORA_DEMO_OPTIONS=1` opens the interface preferences,
@@ -224,9 +221,6 @@ Actual grid login and teleporting are performed by the human.
 | `AURORA_DEMO=1` | Offline demo mode |
 | `AURORA_DEMO_AVATAR_RENDER_SETTINGS=1\|empty` | Open the avatar display-exceptions editor |
 | `AURORA_DEMO_POS="x,y"` | Start position |
-| `AURORA_DEMO_PORTALS=1\|near\|no-build\|return` | Open the portal creator with our portal ahead, on us, refused on land without building, or a return behind us |
-| `AURORA_DEMO_PORTALS=walk\|walk-chat` | Walk through our portal with the Forward key, with the scene or nearby chat focused |
-| `AURORA_PORTAL_CLIP=0` | Disable avatar portal clipping for before/after comparison |
 | `AURORA_DEMO_TOD=0..5` | Time of day (5: the legacy midday) |
 | `AURORA_DEMO_SUN=<azimuth>,<elevation>` | Sun direction for the lighting and the shadows, in degrees |
 | `AURORA_DEMO_ALTITUDE=<m>` | Puts the whole demo location at this altitude |
@@ -289,80 +283,6 @@ The demo shows no sample offer or dialog by default. The fountain menu,
 gift and teleport offer are restricted to `AURORA_DEMO_NOTIF=1`.
 `AURORA_DEMO_DIALOG` adds only the requested dialog;
 `AURORA_DEMO_INVENTORY=offer|offer-reject|offer-card…` adds only the received item.
-
-`AURORA_DEMO_PORTALS=1` opens World > Portals with our portal four metres
-ahead and its destination label. `near` opens it around our avatar: standing
-inside and moving across it before leaving the 1 m clearance must never
-teleport. `no-build` makes the plaza someone else's land without building:
-no aperture opens and the window says a portal opens only where you can
-build (the same land test as rezzing). `return` shows the return of a
-journey four metres behind the avatar, with a side view of the aperture.
-Apertures use world depth, so walls hide them and their labels.
-Portals are this viewer's own: nothing is sent to the region or read from
-it, no bridge is needed, and another viewer (Aurora included) sees nothing
-(Second Life's shared experience policy; AGENTS.md, "No data of our own in
-shared places"). Creation accepts a same-grid place link or region
-coordinates; our portal expires after two minutes, and a new one replaces it.
-Grid checks by the human: crossing from either side, closing, replacing and
-expiry, the return after arrival (also within one region), failed, refused or
-cancelled teleports (no return), and a second viewer next to us that sees no
-portal.
-
-`AURORA_DEMO_PORTALS=drop-landmark|drop-landmark-hover|drop-invalid|drop-focus`
-drags an inventory landmark over the world. Hover scenarios retain the cargo
-and show the "Open a portal here" hint; the others release it at frame 560:
-capture around 700 for the created portal or the unavailable-landmark
-notice. Use `AURORA_DEMO_POS=100,100` to avoid plaza props. The landmark
-stays in inventory. Ctrl insertion and other inventory drops retain their
-normal behavior.
-`drop-focus` keeps the inventory open with keyboard focus during the drag;
-after release it stays open and logs that keyboard focus returned to the scene.
-
-`drop-places|drop-places-hover|drop-favorites|drop-favorites-hover`
-uses the shared Places/Favorites landmark cargo with Places open. Hover modes
-show the floating place icon/name and the hint; released modes create a portal
-with its live remaining lifetime above the aperture. Pointer regressions cover
-starting drags in all three Favorites access modes and both Places layouts,
-including wide and filtered lists, without reordering on a world release.
-
-`drop-history|drop-history-hover` uses an actual arrival snapshot without
-creating or requiring a landmark. Check its portal destination and the
-unchanged left alignment of Landmarks and History rows; reorder grips remain
-in Favorites only. Pointer regressions also cover both History layouts,
-wide/filtered views and a visit near an owned landmark whose exact arrival
-differs from the landmark's saved point.
-
-`drop-search|drop-search-hover` opens Search on Places and drags a directory
-parcel without creating a landmark. Check the floating place preview and the
-portal destination. Pointer regressions start actual drags in both Search
-layouts (Places and Land) and All's Places section even before
-ParcelInfoReply arrives; people and groups remain ordinary rows. Resolver
-tests cover delayed parcel/map replies, immutable arrivals, variable regions,
-invalid coordinates and cancellation guards.
-
-`AURORA_DEMO_PORTALS=walk|walk-chat` opens our portal four metres ahead and
-holds the actual Forward arrow from frames 600 to 810. `walk-chat` keeps
-nearby-chat keyboard focus; `walk` leaves the scene focused. Use
-`AURORA_DEMO_POS=100,100` and capture frame 1100 for the completed arrival
-(frame 840 can still show the teleport transition). The avatar must teleport
-in both focus modes, and a return opens behind it at the arrival. Logs record
-focus, effective controls, position and the return journey.
-
-`AURORA_DEMO_PORTALS=slice-walk|slice-run|slice-fly|slice-still|slice-large|slice-reverse|slice-wide|slice-wide-reverse`
-adds an observed avatar with continuous locomotion animation, a skinned mesh
-and a long rigid hand attachment. The camera observes the portal obliquely
-(from the other side with `slice-reverse`). `slice-still` and `slice-large`
-keep the avatar root fixed: animated limbs and worn geometry must still be
-cut at the portal plane. Capture several animation phases; compare the same
-scenario with `AURORA_PORTAL_CLIP=0`. Traversal never pauses or restarts an
-animation. Portal clipping is visual and does not arm a teleport gate.
-Use `AURORA_DEMO_POS=100,100` for a clear patch away from the plaza exhibits.
-`slice-wide` and `slice-wide-reverse` keep the root still with a
-4.2 m rigid attachment: only the part inside the oval may disappear, never
-the parts above or beside it. The rim/corona is decorative and must not
-enlarge that mask. Check body, skinned and rigid worn geometry from both
-camera sides. Portals show theme-based Aurora currents, a dark indigo/navy
-core and a violet/teal rim with glow; reduced motion freezes their animation.
 
 `AURORA_TEST_NEUTRAL_POSE=1`: exposes "Neutral pose — local test" in
 Appearance › Hover Height, initially off. Our avatar starts with normal
@@ -696,10 +616,6 @@ rate.
 | `AURORA_CAPTURE_FRAMES=<n>` | Frame captured (240 by default), or a later one while the pipelines of the settings asked compile (Details, `AURORA_CAPTURE`) |
 | `AURORA_CAPTURE_EXIT=1` | Quits after the screenshot |
 | `AURORA_DEMO_RENDER_TEXTURE=1` | Captures the demo world through a caller-owned render target |
-| `AURORA_DEMO_XR_DEVICE=1` | Uses OpenXR-compatible Vulkan initialization for the Linux demo |
-| `AURORA_OPENXR_LOADER=<path>` | Explicit macOS OpenXR loader dylib for runtime tests |
-| `AURORA_DEMO_XR_WORLD=1` | Sends the native demo world to OpenXR for a short stereo test |
-| `AURORA_DEMO_VR_CLOSED=<frame>` | As if the VR software (SteamVR) closed at that frame: the renderer is made again without it |
 | `AURORA_CAPTURE_LAYOUT=1` | The screenshot reloads the saved layout (`ui_layout.ron`) |
 | `AURORA_DEMO_SNAPSHOT=<scenario>` | Photo viewfinder, photo window, full-frame view, a photo saved at its size, sent to the inventory, posted to the profile or sent by e-mail, the photo quality on a card short of video memory |
 | `AURORA_DEMO_SNAPSHOT_FRAME=<n>` | Frame the scenario's photo is taken (700 by default) |
@@ -1422,12 +1338,6 @@ when unfocused") is ignored during a screenshot.
 |---|---|
 | `AURORA_DEMO_CAM="yaw,pitch,dist"` | Places the camera around the avatar |
 | `AURORA_DEMO_CAMERA=<scenario>` | Camera scenario (see Details), including `head-follow`, `pelvis-follow` and `hand-follow` |
-| `AURORA_DEMO_DIRECTOR_SHUTTER=<degrees>` | With `AURORA_DEMO_DIRECTOR`, the Director's motion blur on at that shutter angle (1 to 720), its render with a true shutter (see Details) |
-| `AURORA_DEMO_DIRECTOR=1\|play\|lock\|green\|record\|record-alpha\|orbit\|capture\|anim\|montage\|titles\|render` | The Director open on a track of four keyframes around the avatar, that track playing, the view locked on the avatar's neck, the avatar alone on a green screen, a second of the track recorded, the track replaced by an orbit shot round the avatar, a path flown by hand made keyframes, keyframes with an animation, a lens and a time of day, a montage of two shots, fades and titles played, or a second rendered as PNG images (see Details) |
-| `AURORA_DEMO_DIRECTOR_FILM=<file>` | The Director's recording writes its raw frames to that file, with no encoder (see Details) |
-| `AURORA_DIRECTOR_FFMPEG=pack` | The Director looks for no ffmpeg but the project's pack, to try its download on a computer that has ffmpeg (see Details) |
-| `AURORA_DEMO_VEHICLE=boating\|flying\|driving[,live]` | The vehicle instruments of that mode, on made-up figures or on the demo's world (see Details) |
-| `AURORA_DEMO_SECOND_CAMERA=face\|body\|back[,w,h]` | The second camera's window open on that framing, at that size (see Details) |
 | `AURORA_DEMO_CROSSHAIR=dot\|cross\|circle\|legacy\|off\|image:<file>` | The mouselook crosshair in that shape for the session (see Details) |
 | `AURORA_DEMO_MOUSELOOK_COMBAT=1` | Mouselook combat aids and target markers on for the session (see Details) |
 | `AURORA_DEMO_HOVER_HEIGHT=<scenario>` | Manual/automatic avatar grounding and camera toggle |
@@ -1447,17 +1357,16 @@ when unfocused") is ignored during a screenshot.
 | `AURORA_DEMO_SIT_TP=local\|region\|ao-local\|ao-region` | Sits on the nearest prim, then teleports from the seat (`ao-*`: with the AO on) |
 | `AURORA_DEMO_STAND_FLY=ground\|object\|fly\|stand\|land\|locked\|fly-rlva` | Sits or flies for the floating Stand / Stop flying panel, then presses it |
 | `AURORA_DEMO_MMO="x,y[,flags]"` | Mouse steering and optional world walking with both buttons |
-| `AURORA_DEMO_DOUBLECLICK=walk\|run\|tp[,x,y]` or `menu` | Double click on the ground, its wolf menu entry |
+| `AURORA_DEMO_DOUBLECLICK=walk\|run\|tp[,x,y]` or `menu` | Double click on the ground, its main menu entry |
 | `AURORA_DEMO_TURN_SELECT=1` | The avatar turns to face an object selected while the camera is off it |
 | `AURORA_DEMO_FIDGET=1` | The stock stand signalled, so the standing avatar's variants start |
 | `AURORA_DEMO_URL_FLOATER=1` | The simulator asks for a web window (llOpenFloater) |
 | `AURORA_DEMO_AVATAR_TRAVEL=<mode>` | Avatar navigation menu, approach, persistent follow and automatic flight |
 | `AURORA_DEMO_NO_DIRECT_TELEPORT=1` | The region forbids direct teleport (the follow's teleport recovery is held unless we manage its estate) |
-| `AURORA_DEMO_AVATAR_ALIGN=nearest\|full\|mini` | Face nearest avatar and the Compass window turn the avatar (see Details) |
 | `AURORA_DEMO_RCLICK="x,y"` or `tag` | Right click (context menu) |
 | `AURORA_DEMO_PIE=1` | Right-click pie menu |
 | `AURORA_DEMO_TEXT_MENU=1` | Right-click menu of a text field (Cut, Copy, Paste…) |
-| `AURORA_DEMO_MENU_SEARCH=<query>` | Wolf menu filtered by its search field |
+| `AURORA_DEMO_MENU_SEARCH=<query>` | Main menu filtered by its search field |
 | `AURORA_DEMO_POINTER=<points>` | Moves, clicks or holds the pointer over the interface |
 | `AURORA_DEMO_HOVER=1` or `"x,y"` | Cursor swept, or resting on a pixel, on hover |
 | `AURORA_DEMO_CLICKS=<ms>` | Clicks on the world at a regular rate |
@@ -1470,157 +1379,6 @@ when unfocused") is ignored during a screenshot.
 
 ### Details
 
-- **`AURORA_DEMO_AVATAR_ALIGN=nearest|full|mini`**: every turn logs
-  `avatar align: bearing <before>° -> <after>°` (bearings from north,
-  clockwise); the steps come after the loading fade. `nearest`: the avatar
-  faces east at frame 650, then the toolbar's Face nearest avatar runs at
-  frame 800 (capture at 750 for the before, 1000 for the after): it turns,
-  at once and without a turn animation, to the nearest demo avatar within
-  20 m. `full` (or `1`): the Compass opens at frame 650, then turns east by
-  its ring (750), 45° to the left (810, bearing 45°), to the nearest
-  cardinal (870, unchanged) and to the nearest avatar by its button (930);
-  the yellow needle and the bearing under the compass follow. `mini`: the
-  compact Compass (its layout saved as its Mini button would) opens at
-  frame 650 and turns 1° to the right at 750.
-- **`AURORA_DEMO_VEHICLE=boating|flying|driving[,live]`**: the instruments
-  of that mode (wolf menu › Vehicles) over the plaza, on made-up figures
-  that move: a heeling boat over a shoal with another on a collision
-  course, a plane banking towards a hill, a drifting car. The saved choice
-  is not changed until the menu is used. With `live` they read the demo's
-  world: add `AURORA_DEMO_LINK=0,vehicle`, which drives our avatar about
-  from 4 s to 16 s. Look for tiles that do not overlap, each moved by a
-  drag, resized by its edges and hidden by its right-click menu; figures
-  inside their tile; red for shallow water, the land ahead and a collision
-  course.
-- **`AURORA_DEMO_SECOND_CAMERA=face|body|back`**: at frame 300, the second
-  camera's window (View › Second camera) opens on that framing, the main
-  camera staying behind our avatar (`second camera demo: Face` in the log,
-  then `second camera: renderer made (… ms)` with the first picture). Look
-  for the face, the whole body or the back in the window, with the colours
-  of the 3D view, its own shadows, and the hair's blended faces in front of
-  the face; hovered, the window shows its three framings over the bottom of
-  the picture. Closed, the log says `second camera: renderer let go` about
-  two seconds later.
-  With a size in points (`body,1400,900`), the window opens there, at the
-  top left of the work area: the picture stays sharp, drawn at the
-  window's pixel size up to 2560 x 1440 pixels, whatever the render scale
-  and the FSR or DLSS mode (the second renderer's `world resolution` line
-  in the log gives its size, `scale 100%`). With `AURORA_GPU_OOM=8,30,2`
-  the video memory refuses the picture: the log says `second camera:
-  picture … refused`, then `the picture drawn with at most … pixels`, and
-  the window shows a smaller picture a moment later, the 3D view never
-  black.
-- **`AURORA_DEMO_DIRECTOR=1|play|lock|green|record|record-alpha|orbit|capture|anim|montage|titles|render`**: at frame 620, the Director (toolbar
-  `director`) opens on a track of four keyframes around our avatar, 9 s
-  long, the third keyframe selected (`director demo: 4 keyframes over 9.0 s`
-  in the log). The window opens on the tab that shows what the scenario
-  sets: Camera for `lock`, `orbit` and `capture`, Look for `green` and
-  `titles`, Output for `record`, `record-alpha` and `render`, Library for
-  `montage`, Track otherwise (the Filters tab, the photo mode's looks, has
-  no scenario of its own: `AURORA_DEMO_SNAPSHOT` sets the looks it shows). Use `AURORA_FPS_LIMIT=60`: uncapped, the demo runs a
-  thousand frames a second and frame 700 is still under the loading fade.
-  With `1` and a capture at frame 900: the window on the right (Camera,
-  Lock, Keyframe 3 and Path open, Playback, Image, Isolate and Environment folded,
-  the body scrolling when the viewer's window is short),
-  the timeline strip above the bottom bar with four diamonds, the third
-  violet, the playhead on it and the camera's speed written on each segment
-  (`m/s`); in the world the turquoise path through four small cameras
-  numbered 1 to 4, each pointing at the avatar, a dot each second, the
-  selected camera violet with its two Bézier handles. `play` plays the
-  track at once without a start delay (`director: playing 4 keyframes`):
-  captures at frames 800 and 1000 show the world alone from two places of
-  the path, no bar, window, name tag or HUD; the
-  log says `director: playback ended at 9.0 s` once the last view has been
-  held a second, and the interface is back. `lock` turns the lock on, on our
-  avatar's neck (`director demo: view locked on our avatar's neck`): the
-  view turns so that the neck sits in the middle of the screen, under an
-  amber ring, wherever the camera stands; the second keyframe looks at the
-  neck and the third at the head, targets of their own (the Keyframe
-  section says `My avatar · Neck`, `My avatar · Head`; their cameras point
-  there), the fourth's target is cleared (`Where its camera is laid`), the
-  first follows the lock (`The lock's target: …`); the picture is 2.39:1 (the
-  frame outlined, what lies above and below it dimmed) with the rule of
-  thirds. `green` isolates our avatar (the photo mode's isolation, on "My
-  avatar") on an empty background filled with the key green
-  (`director demo: our avatar alone on a green screen`): the avatar alone,
-  no sky, ground, water nor other avatar, on one flat green (0, 177, 64)
-  right up to its outline, the Director's interface over it. `montage`
-  plays a montage of two shots, kept in memory (no file written): the
-  track, then the same track backwards, cut from the last view of the first
-  to the first view of the second without a start delay between them
-  (`director demo: a montage of 2 shots, 18.0 s`, then `director: montage
-  cut to shot 2 of 2` at 9 s and `director: montage ended` once the last
-  view was held a second); the track of four keyframes is back in the
-  window afterwards, and the Montage section lists `Demo A` and `Demo B`.
-  `record`
-  shortens the track to a second and records its playback at 24 frames a
-  second (`director: recording <w>x<h> at 24 frames a second`), through the
-  ffmpeg found (the film starts once it has answered, `director: ffmpeg at
-  <file>`, and goes to `<Videos>/Aurora Viewer`; with none, `director demo:
-  no ffmpeg to record with`) or, with `AURORA_DEMO_DIRECTOR_FILM=<file>`, as
-  raw RGBA frames one after the other in that file, with no encoder: the
-  file weighs the frames written times width times height times 4 (about 24
-  frames, the log says how many: `director: film of <n> frames written`),
-  each the 3D view alone. `record-alpha` does the same with our avatar
-  isolated on an empty background and the format with transparency: the
-  frames' alpha is 0 where nothing is drawn, 255 on the avatar. Every format
-  and quality through the computer's own ffmpeg, each film read back by it
-  (its frames, their size, their colors, the transparency):
-  `cargo test --workspace the_ffmpeg_found -- --ignored --nocapture`.
-  `AURORA_DIRECTOR_FFMPEG=pack` (with or without the demo) leaves out the
-  ffmpeg chosen by hand and those of the PATH and the usual folders
-  (`director: AURORA_DIRECTOR_FFMPEG=pack, only the ffmpeg pack is looked
-  for`): until the pack is installed, Output shows the help with "Download
-  ffmpeg", which asks first with the size, downloads the pack of this
-  system from the release `ffmpeg-<n>`, checks its size and SHA-256 and
-  installs it next to the media plugins (`director: ffmpeg pack installed,
-  <file>`); the next look finds it there.
-  `orbit` locks the view on our avatar's neck and replaces the track by
-  the Shots section's orbit (`director demo: an orbit of 25 keyframes round
-  our avatar, 10.0 s`): one turn 6 m away and 1 m above the neck, a
-  keyframe every 15°, each looking at the neck and travelling with the
-  avatar; in the world a turquoise circle of twenty-five small cameras round
-  the avatar, the first selected, its first and last segments eased (the
-  Keyframe section says `Ease in` on the second, `Ease out` on the last,
-  and "Travel with its target" is ticked). Played, the avatar stays in the
-  middle of the picture all the way round; walking while it plays, the
-  circle goes with it.
-  `capture` replaces the track with a path flown by hand around our avatar
-  (a circle that speeds up, the view on the avatar, a small shake), taken
-  twenty times a second and made keyframes as "Stop and make keyframes"
-  does (`director demo: a path taken by hand, <n> keyframes over 8.0 s`):
-  diamonds unevenly spaced on the timeline, the turquoise path following the
-  circle without the shake, the last keyframe selected. `anim` keeps the four keyframes: the first
-  starts the first animation of the inventory and the third stops it
-  (`director demo: the first keyframe starts <name>, the third stops it`;
-  with an empty inventory, `director demo: no animation in the inventory`),
-  and the second, selected, has a lens and a time of its own (f/2, focused
-  at 3 m, 18:30, in its "Lens and time of day" rows; the other keyframes'
-  rows say "Track’s value" and "Live"). Play it: our avatar plays the animation from
-  the first keyframe to the third and stops, the sun sinks toward the
-  evening around the second keyframe and comes back, the depth of field
-  narrows there, and the user's own sky and the track's lens are back once
-  the playback ends.
-  `titles` adds fades of a second in and out and two titles (`director
-  demo: fades of 1 s and two titles`), "Aurora Viewer / Director" in the
-  centre at the start and "A lower third" (amber, lower left) from 1 s to
-  4 s, then plays the track: captures at frames 640, 700 and 1150 show the
-  picture rising from black under the white title, the lower third fading
-  in, and the picture going to black at the end. `render` adds the same
-  fades and titles, shortens the track to a second and renders it offline
-  as PNG images at 1080p, 24 a second (`director: rendering 25 frames of
-  1920x1080 at 24 a second to <folder>`, then `director: render of 25
-  frames written to <folder>`): 25 files `Aurora_00000.png` to
-  `Aurora_00024.png` in a new `Aurora_<date>` folder of `<Videos>/Aurora
-  Viewer`, the first black, the title in the middle, the last black,
-  whatever the window's size; the Output section shows the progress
-  meanwhile. With `AURORA_DEMO_DIRECTOR_SHUTTER=<degrees>` (1 to 720) the
-  Director's motion blur is on at that shutter: its live view and live
-  films blur along the motion vectors, and `render` draws each frame as
-  sub-frames over the time the shutter stays open, averaged (the log adds
-  `shutter open 20.8 ms in 12 sub-frames` at 180°, 24 a second); the
-  orbiting camera and the walking avatars leave smooth streaks, with no
-  doubled images, and the render takes as many times longer.
 - **`AURORA_DEMO_CROSSHAIR=dot|cross|circle|legacy|off|image:<file>`**: the crosshair of
   Preferences › Camera › Mouselook › Crosshair in that shape for the
   session, nothing saved (`cross` and `circle` with their centre dot; `off`:
@@ -2262,7 +2020,7 @@ when unfocused") is ignored during a screenshot.
   menu state: a walked chord must never open a context menu, and an ordinary
   subsequent right click must still work. Interactive objects, HUDs, media,
   build tools, modified clicks and ground double-click actions retain priority.
-- **`AURORA_DEMO_MENU_SEARCH=<query>`**: the wolf menu is clicked at
+- **`AURORA_DEMO_MENU_SEARCH=<query>`**: the main menu is clicked at
   frames 540–541, wherever its button is (the islands or the Legacy bars),
   and `query` is typed into its search field at 560 (the field takes the
   keyboard when the menu opens). Capture frame
@@ -2282,7 +2040,7 @@ when unfocused") is ignored during a screenshot.
   With `AURORA_FPS_LIMIT=60`: capture frame 712 to see the destination
   mark (a teal dot) and the body turning toward it, 780 for the arrival or
   the teleport. The log says `demo double click: …` and `demo walk ended
-  (done|cancelled): …`. `menu` opens the wolf menu at frame 540, Me at 560
+  (done|cancelled): …`. `menu` opens the main menu at frame 540, Me at 560
   and its "Double-click on the ground" entry at 580 (`menu,y`: another
   height in points): capture frame 620.
 - **`AURORA_DEMO_TURN_SELECT=1`**: at frame 300 the camera looks down on
@@ -2552,7 +2310,6 @@ when unfocused") is ignored during a screenshot.
 | `AURORA_DEMO_LSL_BRIDGE=1` | Messages of the Firestorm LSL bridge (hidden) |
 | `AURORA_DEMO_MOVELOCK=<mode>` | Bridge lifecycle/lock and native sitting choice; see details below |
 | `AURORA_DEMO_BRIDGE_QUERY=radar\|scripts\|object\|error` | Bridge altitude correction, basic script and extended object-information reports |
-| `AURORA_DEMO_MOVEMENT=surface\|underwater\|breaststroke\|backstroke\|crawl\|independent\|float-low\|float-high\|off\|run-fall\|run-ao\|run-drop\|passage-blocked\|passage-reached\|passage-pending\|passage-refused` | Movement options, local swimming poses, synthetic passage feedback and a refused passage |
 | `AURORA_DEMO_FLEXIBLE=1\|missing-params` | Flexible prims: gravity, tension, wind, force, moving parent and default-parameter fallback |
 | `AURORA_DEMO_TEXREFRESH=1\|auto` | "Refresh textures" on a panel whose cached texture is stale |
 | `AURORA_DEMO_SCULPT_ZERO=1` | Subtype-zero sculpt classification beside torus and sphere controls |
@@ -2570,8 +2327,7 @@ when unfocused") is ignored during a screenshot.
 
 **UI rendering feature details.** `AURORA_DEMO_UI_FEATURE=off` unticks Advanced › Rendering features › UI at frame 600, as Ctrl+Alt+F1 (Ctrl+Shift+F1 on Linux) does: capture at frame 700 or later. Only the world is left: no bar, window, toast, chat line, name tag, floating text, beacon nor selection outline; the HUD attachments stay (with `AURORA_DEMO_HUDS=1`), and so does RLVa's overlay (`AURORA_DEMO_RLVA=overlay`). The clicks go to the world, and the shortcut brings everything back where it was, the hidden interface (Alt+Shift+U) or immersive mode included. `cycle` turns it back on at frame 900: capture at frame 1000 to see the interface again. The grid check compares Advanced › Rendering Features › UI of the Legacy Viewer in a busy region.
 
-**Release keys details.** `AURORA_DEMO_RELEASE_KEYS=1` makes a vehicle script take the arrow keys and Page Up / Down at frame 400 (taken, not passed on), as llTakeControls does. Advanced › Release keys is then enabled (it is greyed without the variable); choosing it sends ForceScriptControlRelease, the demo region answers with the releases and the entry is greyed again. With `AURORA_DEMO_MENU_SEARCH=` a word of the label in the interface's language (`release` in English, `touches` in French), `AURORA_FPS_LIMIT=60` and a capture at frame 640, the entry shows under Advanced in the wolf menu's search. From frame 400 the script has taken left/right outright, so those keys do not turn the avatar or the camera ([#3450](https://github.com/Aurora-Viewer/Aurora-Viewer/issues/3450)). Walking keys still move the avatar in this offline demo; on a grid the region is what stops them. Choosing Release keys restores turning.
-
+**Release keys details.** `AURORA_DEMO_RELEASE_KEYS=1` makes a vehicle script take the arrow keys and Page Up / Down at frame 400 (taken, not passed on), as llTakeControls does. Advanced › Release keys is then enabled (it is greyed without the variable); choosing it sends ForceScriptControlRelease, the demo region answers with the releases and the entry is greyed again. With `AURORA_DEMO_MENU_SEARCH=` a word of the label in the interface's language (`release` in English, `touches` in French), `AURORA_FPS_LIMIT=60` and a capture at frame 640, the entry shows under Advanced in the main menu's search. From frame 400 the script has taken left/right outright, so those keys do not turn the avatar or the camera ([#3450](https://github.com/Aurora-Viewer/Aurora-Viewer/issues/3450)). Walking keys still move the avatar in this offline demo; on a grid the region is what stops them. Choosing Release keys restores turning.
 
 ### Details
 
@@ -2597,7 +2353,7 @@ falls back, and `inject` also presses Inject at frame 760 (the window shows
 scale follow the interpolation flags, angles the pattern) and, with `1`, the
 prim's own particles hidden while the editor is open.
 
-`AURORA_DEMO_BUILD_OPTIONS` turns on Build › Options entries from the start: `hidden` (Show hidden selection: selection lines are visible through opaque objects), `light` (Show light radius for selection: three circles of the selected light's radius, in its colour), `probes` (Show reflection probe volumes: the box or sphere of every probe of the plaza, in teal), `locked` and `copyable` (the selection filters), `no-group` (Include group-owned objects off). With `AURORA_DEMO_BUILD=move,object:108` the teal lamp on a pillar of the plaza is selected and the camera looks at it from frame 700: look for its radius circles and the selection lines on the far side of the lamp; add `AURORA_DEMO_PROBES=1` for probes to outline. `AURORA_DEMO_MENU_SEARCH=` a word of an entry (`only`, `show`) lists the entries in the wolf menu's search.
+`AURORA_DEMO_BUILD_OPTIONS` turns on Build › Options entries from the start: `hidden` (Show hidden selection: selection lines are visible through opaque objects), `light` (Show light radius for selection: three circles of the selected light's radius, in its colour), `probes` (Show reflection probe volumes: the box or sphere of every probe of the plaza, in teal), `locked` and `copyable` (the selection filters), `no-group` (Include group-owned objects off). With `AURORA_DEMO_BUILD=move,object:108` the teal lamp on a pillar of the plaza is selected and the camera looks at it from frame 700: look for its radius circles and the selection lines on the far side of the lamp; add `AURORA_DEMO_PROBES=1` for probes to outline. `AURORA_DEMO_MENU_SEARCH=` a word of an entry (`only`, `show`) lists the entries in the main menu's search.
 
 `AURORA_DEMO_BUILD=physics,object:99621` selects an encoded ring mesh with a
 separate triangular collision surface. `physics-analysed` uses two convex
@@ -4183,25 +3939,15 @@ cannot be acknowledged by this viewer; this fixture tests known loaded clips.
 
 **`AURORA_DEMO_MOVELOCK=on|off|moving|seated|error|timeout|endpoint|halted`** — Aurora's bridge and position lock. The demo seeds the library object, runs the nested inventory creation/copy/attach/script-upload/save callbacks, opens the options and shows the requested activation immediately in the bottom toolbar (the bottom-left indicator is off by default; tick it in the options); provisioning remains a separate diagnostic. `moving` and `seated` change physical maintenance internally while the button, enabled label and indicator remain active; `error` simulates failed compilation; `timeout` withholds the first hello and reports the script-startup timeout after 60 seconds; `endpoint` supplies an untrusted address and must show a refused connection response without exposing its URL. `halted` stops the script once it is ready, as a Stack-Heap Collision does: every request then times out; about ten seconds later the viewer finds the script not running, says it is reinstalling the bridge, recompiles it and saves it again (detach/reattach), and Movelock returns without any action. After three automatic reinstalls in ten minutes it stops and leaves Repair to the user. The demo installs both scripts of the bridge (controller and read-only query service) and answers the discovery probe with both hellos. A real bridge also reports the controller's lowest free memory with each status: the log line `script memory low mark` shows the margin left in Mono's 64 KB. The normal fixture uses the current secondlife.io simulator domain. Click the lock icon or press Ctrl+Alt+P to toggle; its right-click menu opens the options. Settings are saved per avatar. The human must validate real LSL permissions, physical bump resistance, movement/sitting, relog and region changes. Confirm a single existing object is reused/moved into inventory root → `#Aurora` → `Aurora Bridge`, with `#Aurora` sorted above system folders. The stable object/script name remains `#Aurora Bridge v1.0`; the installed protocol is 1.8. The factory waits for the new script to respond before detaching, then five seconds after detachment before reattaching, without requiring an inventory asset UUID update. A lost hello is repeated until confirmed; a stopped script can be started once. Startup, movement permission, simulator connection, inventory save and rejected responses have distinct progress/timeout messages. HTTPS must use the same simulator TLS trust as the other capability requests; redirects remain disabled. on_rez must preserve the queued attach event. Readiness must follow the real TAKE_CONTROLS grant without a script-debug error. The visible enabled state follows the user selection even while physically moving, seated, being pushed, waiting for acknowledgements or encountering a connection error; diagnostics remain in the options. Physical convergence (within 0.35 m of the anchor and below 0.5 m/s) remains internal. The controller keeps no timer while it holds (bridge 1.45, as Firestorm's `movelockMe`): a bounded settle window reports the convergence and stops, and only the movement motors, an unpaired bridge and a URL retry keep a timer. Region changes keep activation enabled; the obsolete region-off option is ignored. Movelock has no timeout/keepalive: it must still resist pushes after a long gap without viewer HTTP, until explicitly disabled. LSL control events alone release/reanchor the hold; a sit or stand, which an attachment gets no event for, is sent by the viewer and confirmed against `AGENT_SITTING`. Movement always releases the hold through simulator control events and relocks at the new position on release; all movement/nudge keys remain available. Old hard-lock settings are ignored. Toggling from the toolbar, shortcut or options emits no dedicated Movelock sound. Detach it explicitly: Movelock turns off, enhanced movement pauses and the bridge stays detached for the current session until enabled, worn or repaired again. The internal installation save must still reattach after its delay. Check explicit unlock and cleanup at logout; no elapsed timer may disable Movelock. Demo validates lifecycle and UI; it does not execute simulator physics. The human validated Movelock on 2026-10-15; the new movement motors retain its hold/reanchor functions.
 
-**`AURORA_DEMO_MOVEMENT=surface|underwater|breaststroke|backstroke|crawl|independent|float-low|float-high|off|run-fall|run-ao|run-drop|passage-blocked|passage-reached|passage-pending|passage-refused`** — Enable the movement aids and raise synthetic water at frame 360; `underwater` raises it further, and the three named stroke modes show the contributed local poses. Ctrl+Alt+M opens the AO Movement tab: running and flight use x1..x5 factors, with native x1 as default. Passage requires its own switch and Ctrl plus the configured jump key. Native flight is disabled on swim entry and its previous state is restored on ordinary exit. Vertical controls reach LSL only after capture acknowledgement; fast-up stays absent during swimming/controlled exit. The ordinary AO owns swimming choices and broadcasts inventory animation assets; private local IDs must never be broadcast. The six bundled priority-4 loops remain available locally without upload. No pack uploader or automatic swim-state seeding remains. The ordinary AO uses inventory assets, while swimming assignments belong to Aurora’s own set.
-
 Water gestures (2026-10-17, bridge 1.23): use the configured ascent/descent actions (PageUp/PageDown by default). Tap descent at the surface: complete a physical dive after release and retain depth. Tap ascent underwater: return to the adjusted flotation height; holding/releasing that same press must never start flight or jump on arrival. Repeated ascent presses continue the return; descent cancels it. Current surface gesture: a single ascent press jumps, whether stationary or moving; at a solid shore with a safe landing it uses the rise-then-advance jump. A second distinct press within 400 ms requests higher flight when allowed; holding a key must not request flight. A no-fly parcel still allows a surface jump. Check the correct surface/underwater forward AO list across ascent and idle, short/tall avatars and float offsets from -0.5 to +0.5 m. Bridge 1.23 increases the surface return command to 3-5 m/s with stronger acceleration and braking near the goal; these are command limits, not measured Havok speeds. Inspect actual ascent duration and overshoot on the grid. Ceilings/occupied landings must stop the physical target; sitting, suspension, disable, bridge loss and timeout release pending phases. Check remapped keys, native/enhanced flight handover, shallow/deep water and automatic shore exits. Offline unit tests, LSL lint and prescribed native trajectories verify controls/animation continuity; they do not simulate Havok.
 
 Physical passage experiment (2026-10-16, bridge 1.16): human feedback confirms that 1.15 executes the action but fails at a wall (0.60 m progress, 1.31 m remaining, highest sampled speed 6.0 m/s, 11 impulse requests). At the maintainer's request, the new motor uses the accepted Movelock physics with its anchor at the bounded far-side target: SLED, linear/angular friction timescales 0.05 and MoveToTarget(target, 0.05). It changes no normal Movelock setting/anchor and does not capture keys. No impulse or velocity assignment is used. Verify whether this attraction crosses the same simple wall; record observed progress, remaining distance and sampled velocity, rather than command receipt. Impulse count is no longer displayed. Arrival or expiry must remove the temporary target/SLED, while enabling normal Movelock during the attempt must preserve the new normal anchor. Also check cancellation on disable, sitting, focus loss, region change and detachment; replay cannot retarget or renew the deadline. The server lifetime remains 1.2 s, viewer delivery allowance 1.5 s. The passage-blocked/reached/pending fixtures remain synthetic UI/protocol states; they do not simulate Havok or establish wall penetration. `passage-refused` makes the plaza someone else's land without building and reads the real land test on it: the AO Movement tab shows why the passage is not sent (only through objects you own or can edit, or where you can build on both sides).
 
 The target sensor/completion radius is 0.10 m so the avatar's conservative body clears the far side before release; the previous 0.35 m completion radius could stop inside the wall despite a nominally clear goal. Actual-LSL checks cover that premature-stop case, normal arrival/overshoot and arrival observed after the deadline. On the grid, ensure that an apparent crossing is not immediately pulled/pushed back by an overlapping capsule.
 
-Offline checks cover waterline hysteresis, diving without involuntary surfacing, shallow-water exit, blocked steep-edge jumps, cooldown, diagonal speed limits, animation stop/start, lock/sit/suspension release, stroke serialization and conservative physical-passage bounds and one-shot action lifetime. LSL static analysis can be run with [lslint](https://github.com/Makopo/lslint); this checks syntax and semantics, not Havok behavior. Later grid validation must cover actual bridge provisioning and physical target effectiveness, visibility of AO-selected inventory swimming animations to another resident, return to walking on a beach, underwater obstacles, steep exits and physical passage through thin obstacles and a blocked attempt against an impassable obstacle. Linden region water is detected; decorative prim water is not classified automatically. The human requested offline progress without their grid tests for now; these points remain unverified.
-
 Movement motor follow-up (2026-10-15): protocol 1.12 sends motor/height settings, not world-space thrust vectors. Verify running with quick turns/reversals and releasing keys, flight acceleration/idle braking (25 m/s default), surface entry without enabling flight, underwater idle/depth/up/down and a return to shore. Ctrl+Alt+G requests a bounded physical target beyond a nearby wall; no TeleportTo or local avatar relocation is sent. Check one passage only per press, stopping when blocked/expired and no replay on repeated HTTP requests. Offline checks cover payload limits, direction-independent motor settings, passage cancellation/lifetime, migration and the existing Movelock regressions; LSL lint does not execute Havok.
 
-Camera orientation follow-up (2026-10-15): run/swim/ordinary-flight steering uses camera yaw through llGetCameraRot; mouselook flight also uses camera pitch. TRACK_CAMERA is requested with TAKE_CONTROLS in one call and is optional for Movelock readiness. Check a camera heading different from the avatar, quick turns while holding forward, left/right/backward and diagonals, mouselook flight looking up/down, level swimming with a pitched camera, and shore/passage probes toward the viewed obstacle. A vertical camera must leave horizontal probes finite, using avatar heading. The viewer already sends camera axes in AgentUpdate, as Firestorm send_agent_update does; no HTTP camera updates are introduced. Offline regression tests cover native probe heading/pitch/vertical fallback; real LSL camera tracking and physics need human grid validation.
-
-Independent movement controls (2026-10-15): `independent` shows x3.5 running enabled with flight/swimming disabled; `float-low` / `float-high` show -0.35 / +0.35 m flotation. The three switches retain their own settings; turning off one must not turn on a different motor. x1 uses entirely native running without a scripted target; factors above x1 up to x5 boost only running, and no factor below x1 is accepted. The script uses nominal run speed rather than multiplying already boosted velocity; faster forward motion must not be braked. Flotation offsets range from -0.50 to +0.50 m in 1 cm steps, zero by default. Verify stable surface idle at both bounds, no involuntary dive/surface after an adjustment, diving/returning to the adjusted surface, and immediate release/animation stop when swimming is disabled during an exit pulse. Offline tests cover every switch combination, multiplier bounds/native x1, offset classification/payloads, cancellation, persistence/migration and protocol limits. Physical speeds/flotation still need human grid validation.
-
 Independent activation/grounded running (2026-10-15): the global activation row is absent. `off` keeps every enhancement and the toolbar indicator off; any individual enabled switch lights the toolbar even with the options closed or bridge replies missing. Old global-off preferences migrate to all off. `run-fall` supplies short raw falling signals while enhanced run remains selected, `run-ao` also loads the synthetic Aurora AO set, and `run-drop` supplies a marked/long fall that must release the run pose. These are animation/state fixtures, not Havok simulations. Running uses positive horizontal impulses with no altitude target and no impulse while airborne/jumping. Protocol 1.9 closes the requested velocity gap directly instead of limiting it to 30 m/s² per timer tick, and relies on native collisions without a look-ahead ray veto. Compare the measured simulator speed at x1, x2 and x5 on clear flat ground; a laggy ray budget must not disable the boost. On the grid check flat ground, slopes, raised prim platforms, stairs, releasing keys, a real jump and running off a ledge; no persistent run-in-air or hover. With Aurora AO, its chosen run/cycle should survive brief contact jitter. With Aurora AO disabled or no usable running clip, the standard run is broadcast; unrelated gestures/foreign assets and raw transition signals stay intact. A scripted third-party AO can still override that standard fallback. Landing/pre-jump finish controls remain available; no new LSL animation permission or persistent server animation override is used. Verify remote appearance with a second resident; only the human connects to the grid.
-
-Swim defaults follow-up (2026-10-15): fresh preferences use 5 m/s. Existing 2 m/s defaults become 5, custom speeds remain; changes made after migration survive another load. Native animation broadcasts remain enabled.
 
 Sustained run/feedback follow-up (2026-10-15): the human measured about 5.1 m/s at x1 and only occasional 5.4 at x5 with the v1.9 impulse motor. Protocol 1.10 replaces it with a bounded horizontal continuous-force regulator following the Firestorm flight-assist llSetForce/llGetMassMKS mechanism, with local velocity feedback and anti-windup. Verify x1/x2/x5 on clear level ground and compare the native measured speed with the new actual script report (received target, speed, run state and cumulative thrust updates). A received setting alone is not proof of physical acceleration. Check immediate force release on key-up, jump/fall/flight, sitting, Movelock, a mode switch, a lost command watchdog and explicit detach; no vertical hold or residual thrust. Offline function evaluation checks control flow/cleanup and a deterministic braking model, not Havok or its actual constants; the real grid effect remains unvalidated.
 
@@ -4429,7 +4175,6 @@ Capture with `AURORA_FPS_LIMIT=60` at frames 760 (menus), 780
 opens under `AURORA_DEMO_POINTER` (one point every 60 frames from frame
 300: the eighth point is at frame 720). Our attachments' menu (favorites,
 Drop, particle filters) is `AURORA_DEMO_WORN=menu`.
-
 
 ## HUDs
 
@@ -4750,14 +4495,7 @@ To check with these scenarios:
 | `AURORA_DEMO_GROUND_SIT=float\|sink\|kneel\|squat` | A custom ground sit baked too high or too low; append `-off` for the uncorrected pose |
 | `AURORA_DEMO_AO=<mode>` | Offline AO manager, compact toolbar controls and movement scenarios |
 | `AURORA_DEMO_ANIMESH=1` | Animated objects (animesh); `points`: a bar rigged to an attachment point the animation turns; `far`: an animesh carried far by its animation and one worn far from its point |
-| `AURORA_DEMO_BLENDER_LIVE=1\|objects\|static\|static-hud\|static-attached\|static-detached\|static-linked\|static-linked-child\|static-linked-hud\|static-linked-attached\|static-linked-detached\|static-derez-closed\|static-repaint\|warnings\|static-linked-menu\|static-linked-hud-menu\|upload\|lods\|sleeves\|fit-lab\|fit-lab-walk\|fit-lab-sit\|fit-lab-sit-stand\|fit-lab-clip\|fit-lab-range\|fit-lab-pose-<name>\|shape\|shape-readonly\|shape-apply\|plugins\|installer-choose\|installer-check\|installer-install\|installer-done\|installer-error` | Local Blender bridge, static object placement, LOD import, shape transfer and installer feedback |
-| `AURORA_DEMO_BLENDER_LIVE_TAB=avatar\|setup\|quick-look\|sweep` | Opens the LiveMesh window of the Blender demo on that tab, the selected row opened, or a row's update sweep |
-| `AURORA_DEMO_BLENDER_LIVE_PROGRAM=blender\|maya\|unnamed` | The LiveMesh demo's plug-in connected, naming Blender 4.5 or Maya 2025, or an older plug-in that names nothing |
-| `AURORA_DEMO_BLENDER_LIVE_SIZE=<width>,<height>` | The LiveMesh window of the Blender demo at that size, for the captures of a narrow or short window |
-| `AURORA_DEMO_BLENDER_PORT=<1024..65535>` | Private loopback port for the Blender demo; use the same `--port` in the native bridge script to avoid already-open Blender clients |
 | `AURORA_DEMO_ANIMESH_TRIS=<n>` | Triangles added to the demo's rigged mesh |
-| `AURORA_DEMO_IK_EDIT=<mode>` | Local pose and animation editor (IK Edit, Poser, native animation creation) |
-| `AURORA_DEMO_COUPLE=1\|leave\|clip\|hover\|mirror` | The animation editor's couple mode with a partner who accepts (see Details) |
 | `AURORA_DEMO_CLOUD=1` | Avatar loading clouds |
 | `AURORA_DEMO_CLASSIC=1` | Classic avatars: shapes and bakes with alpha |
 | `AURORA_DEMO_SHAPE_MORPH=1` | The Wolf and the crowd change shape every 200 frames, gliding over 0.65 s (see Details) |
@@ -4771,347 +4509,6 @@ To check with these scenarios:
 | `AURORA_DEMO_DISPLAYNAME_ERROR=<error_tag>` | Server error on the name change |
 
 ### Details
-
-`AURORA_DEMO_BLENDER_LIVE=1` opens the local bridge and places a purple shell
-on our animated avatar, through the production protocol and GPU skinning.
-`static` adds an editable unrigged green object on the terrain and selects it
-for the standard build tools. `static-linked` adds an orange child mesh beside
-the green root, sent child-first to verify order-independent parentage. The
-list shows both sources and their root relationship; editing the root selects
-the linked set. `static-linked-child` selects only the child with Edit linked.
-`static-linked-hud`, `static-linked-attached` and `static-linked-detached`
-exercise whole-family attachment or removal. `static-linked-menu` opens the
-native object menu on the child, preserving whole-linkset selection;
-`static-linked-hud-menu` exercises the worn local menu. `static-derez-closed` closes the window and turns the camera to the green object at frame 450, then derezzes it at frame 700 through the world menu's command: the object goes and the Undo toast shows over the world, above the toolbar; Undo brings it back. `static-repaint` gives the green object a base colour texture (its surface colour white, as the plug-in sends a textured surface), then at frame 600 Blender repaints that texture violet and changes nothing else: the object, its card's thumbnail and its "changed … ago" time follow, while the purple shell's card keeps its time. `warnings` sends the green object with a textures warning and names two objects Blender could not send (over the transfer limit, unsupported bones): the green card has an amber line with Blender's reason, and each unsent object has its own "Not in the preview" card. Check the single root,
-indented prim numbers and object/prim counts. The Edit linked checkbox belongs to
-the native build tools and context menu; it is absent from the LiveMesh
-window. `AURORA_DEMO_BLENDER_LIVE_TAB` opens the window on its Avatar or
-Setup tab instead of Objects (`plugins`, the old name, opens Setup);
-`quick-look` opens the selected object's row in place: its Quick look, where
-it is with its position, rotation and size (with `static-linked`, the
-selected root's placement), its figures and Import (`place` and `import`,
-the old tabs' names, do the same; with
-`AURORA_DEMO_BLENDER_LIVE=sleeves`, a rigged object of arm and leg tubes,
-and the Avatar tab's bend set to 90° elbows and 60° knees, so the bend shows
-on the avatar and in Quick look); `sweep` has
-Blender send the selected object again every eight frames from frame 400, as
-during a drag, so its row's update sweep keeps running.
-`AURORA_DEMO_BLENDER_LIVE_PROGRAM` marks the demo's preview as connected, as
-a plug-in's features control does: `blender` shows the Blender mark and
-"Blender 4.5 connected" on the summary card, `maya` the plug and "Maya 2025
-connected", `unnamed` the plug and "Plugin connected", for a plug-in older
-than Blender 0.17.1 or Maya 0.5.2, which does not name its program. Without
-it the demo's card says it waits for Blender or Maya.
-`AURORA_DEMO_BLENDER_LIVE_SIZE=360,760` opens the LiveMesh window at that size
-(no smaller than its 360 by 380 minimum), once, beside the Build window the
-`static` scenarios open: at 360 wide, with `static` and `quick-look`, the
-position, rotation and size labels stand above their fields, the values
-("X 133.789") show whole and Import stays in sight; on the Avatar tab the
-shape rows keep their text beside short Add and Apply buttons, and on the
-Setup tab the Maya row puts Save plugin under its text.
-`AURORA_DEMO_BLENDER_LIVE=fit-lab` sends the same sleeves and opens the Avatar
-tab with the Fit lab on: three mannequins (Slim, Curvy, Full figure) stand
-2.2 m in front of the avatar, facing it, each dressed as it is, sleeves
-included, in its own shape; `fit-lab-walk` has them walk in place;
-`fit-lab-sit` sit on the ground (the demo's stand-in for the stock
-sit_ground_constrained, which the grid's asset server gives), and
-`fit-lab-sit-stand` stand up again at frame 520, back at their full height;
-`fit-lab-range` has them take the range of motion's poses in turn (arms
-up, reach, arms crossed, squat, kneel, knee raised, twist, bend forward);
-`fit-lab-pose-<name>` holds one of them (`arms-up`, `reach`, `hug`, `squat`,
-`kneel`, `knee-up`, `twist`, `bend`);
-`fit-lab-clip` turns on the clipping map: red where an arm comes out of a
-sleeve (the Full figure's thicker arms), amber where skin and sleeve meet. Look for
-the sleeves following each body, the shared skin, and no name tag, radar or
-minimap entry for the mannequins. `static-hud` attaches it at HUD Center;
-`static-attached` attaches it to the right hand; `static-detached` removes its
-draw object while retaining the source row; these three show the Undo
-toast under the status line for 8 s. Check numeric/gizmo transforms,
-body/HUD menus, detach/rez, source visibility and geometry updates, with the
-rigged shell remaining on the avatar.
-The listener accepts the Blender extension on port 17655. Check that live
-retouches replace the shell, invalid data preserves the previous geometry,
-and Stop removes all preview objects. The demo log reports `ready_skinned`
-objects using our avatar's skeleton, and, for each revision the listener
-receives, when all its objects are drawn with their new geometry and textures
-(`demo Blender live: revision <n> drawn … ms, … frames after it arrived`): two
-frames at 60 fps when the uploads are not held back, with or without a textured
-object shown. See [LiveMesh](BLENDER_LIVE.md).
-
-The Maya plug-in's rules run without Maya: `python maya/tests/test_convert.py`
-(frames, binds, weights, packing, colour tables, and a fake viewer checking
-which optional controls it negotiates, LOD settings, palettes and slot mapping,
-shape checks, a fake MayaStar). Capture itself needs Maya: see
-[LiveMesh](BLENDER_LIVE.md#maya).
-
-Blender's synchronization-list linksets are exercised by
-`blender --background --factory-startup --python-exit-code 1 --python blender/tests/test_groups.py`.
-It covers unparented multi-add, active roots, plain/Ctrl/Shift row selection,
-range ordering and stable anchors, partial regrouping, whole-family root
-Ungroup, selective child Ungroup across multiple families, Blender parent
-overrides, root removal/promotion, paused and mixed rigged/static selections,
-stable source identities, coordinate units, save/load, Undo/Redo and
-automatic/manual update behavior. Check the native Blender list visually too:
-click names, Ctrl/Cmd-click two separate rows, Shift-click a displayed range,
-then Group only that selection. Ungroup a root alone and several children
-without the root. Selection highlights, the selected count, synchronization
-chain icons, root-first ordering and Group/Ungroup/Make root must remain usable
-in English and French without changing Blender's 3D selection.
-`objects` adds a belt and neck band, starts the belt hidden and the band
-removed. Toggle the belt and clear the objects (Setup › Connection › Remove
-meshes); no restore button should appear. Each row's menu and its opened
-row's Import button open that object's ordinary mesh importer. Check the
-truncated object names of the rows. `upload` opens the importer directly with
-a frozen shell draft. Setup holds the installation, the Maya plug-in, the
-manual ZIP and the folded Connection (port, Remove meshes). `plugins` opens
-the idle Setup tab.
-Check readable 16-point body/control text, including paths, hints, tabs and
-manual-install labels, in EN/FR/JA and narrow windows. Switching tabs or reopening
-must preserve the preview, selection and installer state. Port, address and
-start/stop can wrap at narrow widths. Each tab retains its own scroll position.
-Opening LiveMesh must not discover Blender installations or launch Blender probes.
-In Setup, Search for Blender explicitly detects installed executables on a worker
-and rescans on subsequent clicks. Check that paths and per-version plug-in
-statuses/actions are readable. Install in Blender opens an executable picker;
-choosing one file checks and installs only that executable, even without a prior
-search. Check the choosing/checking/installing states and spinner, then a success
-message naming the Blender version and its updated row. Completion and errors
-stay above the installation list, including after a search with many results.
-Existing rows must remain.
-Cancel must leave the list alone without an empty-search error. Unsupported
-versions, newer installed plug-ins and failures must show an error, not success.
-Manual ZIP export remains collapsed. A fresh Blender scene defaults to a 2-second
-automatic update interval; intervals already saved in `.blend` files are retained.
-Detection alone must not install or enable anything.
-`installer-choose`, `installer-check` and `installer-install` hold synthetic
-installer steps with their spinner and disabled controls. `installer-done`
-shows a successful Blender 5.2.1 installation and `installer-error` a failure.
-These fixtures never open the file picker, discover executables or change a
-Blender profile. Capture the steps and completion in English and French.
-`shape` seeds a synthetic editable shape and sends it once a capable Blender
-client connects; `shape-readonly` removes Modify and must send nothing. Neither
-mode uses account assets or a grid. Run `blender/tests/bridge_shape.py` with
-`-- --port <port>` against the offline viewer; it checks a native import and
-streams a reference part back. Add `--readonly` to verify no shape arrives.
-`shape-apply` sends the same synthetic shape as an Apply action; run the bridge
-with `--apply` to create/select a test rig, receive the shape on that same rig
-and return its weighted shirt. Connection starts with an empty sync list.
-Pass `--hold 45` to keep Blender connected while capturing the viewer's controls.
-Native shape tests accept a synthetic fixture: set `AURORA_TEST_SHAPE_OUTPUT`
-to its JSON path, run `cargo test --workspace blender_live_shape_payload`, then
-run Blender with `--background --factory-startup --python-exit-code 1 --python
-blender/tests/test_shape_transfer.py -- <fixture.json>`. Precreate isolated
-Blender user directories and use a private temporary directory for UI tests.
-No fee or upload request is sent automatically. Check skin weights, LODs,
-physics, the source snapshot notice and the separate-PBR-upload notice.
-
-`lods` waits for a real local client and requests its first source's prepared
-LOD bundle once. Run `blender/tests/bridge_lods.py -- --port <port> --hold 45`
-using Blender's isolated background arguments. It supplies a hidden, named
-Medium mesh and automatically reduces Low and Lowest using distinct budgets.
-The normal importer must open with four File levels, decreasing triangle counts
-and retained skin/UV/materials. Select each LOD and test the bend slider in the
-skinned preview. No cost request or upload is sent.
-`blender/tests/test_lods.py` covers manual priority, name matching, automatic
-budgets, hidden meshes, weight/material validation, original-data preservation
-and `.blend` persistence. An optional `-- <fixture.json>` saves its native
-four-level fixture; set `AURORA_TEST_LODS_OUTPUT` to that path and run
-`cargo test --workspace blender_lods_native_fixture -- --ignored --nocapture`
-to check the same bytes in Aurora's decoder and aligned scenes.
-
-The installer bridge can be exercised without a grid using system Python:
-`python blender/tests/test_installer_bridge.py <blender-executable> --extension-zip <extension.zip> --legacy-zip <legacy.zip> --work <new-temporary-directory>`.
-It creates every isolated user directory **before** launching Blender (older
-Blender can ignore a nonexistent configuration override when saving). It verifies
-fresh installation, upgrade, persistent activation, reactivation, backups,
-rollback after broken packages, downgrade refusal, classic-to-extension migration
-and preservation of an unrelated add-on/preference. It never saves a scene.
-To exercise Rust's actual bundled package/process path too, set
-`AURORA_TEST_BLENDER` to the executable and run
-`cargo test --workspace blender_live_installer_native -- --ignored --nocapture`.
-That ignored test creates and removes its own isolated profile.
-- **`AURORA_DEMO_IK_EDIT=poser|poser-face|poser-hands`**: open the standalone
-  local poser at frame 420 and turn the head at frame 450. The face/hand
-  variants select a corresponding Bento joint. Capture 620: grouped bone
-  list, parent-local numeric controls, markers and native save/load/import
-  actions. Prefer the dedicated `AURORA_DEMO_POSER` scenarios below. See [Poser](POSER.md).
-- **`AURORA_DEMO_COUPLE=1|leave|clip|hover|mirror`**: Nova stands beside you from frame 400
-  and accepts an Ask 1.5 s later, as a resident would. Open the animation
-  editor (Avatar Studio › Animate), Clip page: Ask Nova, then Use as B. The
-  timeline shows Person A (violet) and Person B (amber) lanes; a click on the
-  other person's name or lanes edits them, and each keeps their own keys and
-  undo. Save or Export BVH writes `<name> A`, `<name> B` and `<name>
-  placement.txt` in the folder chosen. `leave`: 10 s after Nova becomes
-  Person B her avatar is killed, as on a teleport; she must stay drawn and
-  posable until couple mode ends, then go.
-  `clip` and `hover`, with `AURORA_DEMO_AVATAR_STUDIO=animation-editor`, need
-  no clicks, for screenshots: Nova is asked from frame 860 and becomes Person
-  B face to face, with the Clip page and the timeline open (both people's
-  lanes, B's amber joint dots, the Move Person B fields); `hover` also gives
-  B a hover of their own and opens the Hover menu on Person B at frame 1300.
-  `mirror` presses Mirror yourself instead: a copy of your avatar, with what
-  you wear but not your HUDs, stands 1 m in front of you facing you as Person
-  B, with no name tag, and goes when couple mode ends. The scripted modes turn
-  the view to the side once B is there. Capture from frame 1400.
-- **`AURORA_DEMO_POSER=self|frame|connected|camera|scale|hands|face|together|misc|physics|library|settings|arm|bvh|bvh-move|close|square-head|shape-change|animesh|consent-accept|consent-refuse|consent-timeout|consent-withdraw|consent-reply|bridge-starting|bridge-silent|bridge-failed|bridge-off|compact|compact-invite|compact-accept|compact-long|compact-crowd|compact-wings|compact-tail|compact-sliders|compact-options|compact-save|compact-face|compact-together|compact-body`**:
-  the full handoff trial, with the real local pose layer and consent state
-  machine, on a standing avatar.
-  The additional `connected` mode restores a T-pose at 450 and moves the
-  left wrist down/inwards at 480; capture 620 shows the bent elbow and
-  connected wrist, with the position inspector in avatar coordinates.
-  `camera` views the same head rotation from a quarter-turn camera orbit;
-  compare the trackball axes with `self`. `frame` is `self` with Preferences ›
-  Camera › "Frame the avatar while posing" on for this launch only (the
-  saved settings untouched), its window on the left: a click selects the
-  left wrist at 540 and the camera frames it at the centre of the view, no
-  farther than 2.8 m; capture 620 and compare with `self`, where the camera
-  stays at the demo's view. `together` selects the left
-  eye, adds the right eye with Shift + click and turns the left eye at 450:
-  capture 620 shows both eyes looking the same way (not mirrored), both
-  markers ringed, and "+ 1 joint moves with it" under the joint's name.
-  `arm` turns the left shoulder by half a radian at 470, over the
-  animation that plays: capture 620 shows the arm turned from where the
-  animation holds it. `bvh` does the same with "Also .bvh" on for this launch
-  only (the saved settings untouched, #5275): capture 620 shows the head and
-  the arm as an export writes them, the turn alone on the rest skeleton (the
-  arm out from the T-pose, no longer from the animation), the rest of the
-  body still on its animation. `bvh-move` moves the left wrist a little at
-  470 instead, "Also .bvh" on the same way: capture 620 shows the whole
-  left arm as an export writes it (out from the T-pose, bent by the move
-  alone, where the animation held it down: it reaches past the left edge of
-  the demo's view, the wrist's handles with it), and X, Y and Z reading the
-  move alone (about 0.06, 0 and 0.08 m).
-  `scale` shows the head's local
-  scale handles; `physics` shows the collision volume scale handles. All
-  body-part scenarios display only the selected tab's joints and shafts.
-  Open at frame 420, edit at 450, capture 620. Animesh selects an
-  owned synthetic control skeleton. Consent fixtures request at 450, answer
-  or expire at 480, and optionally withdraw at 560 (the resident's Stop); the
-  question itself is our bridge's dialog on the resident's screen, which
-  only the grid shows. Accept/withdraw modes select the peer and edit its
-  head at 510. `close` asks to close the window at 700, the
-  head edited: capture 760 for the confirmation (Minimize, Close anyway,
-  Do not ask again). `square-head` sets our Head Shape slider to 100 at frame
-  300, which mirrors the forehead joints' scale on one axis (#1249): capture
-  620 must show the pose on (status "Posing", Stop button) and the head
-  turned, as in `self`. `shape-change` edits the head as in `self`, then
-  sets our Height slider (visual param 33) to 100 at frame 600 through
-  `world.preview_shape` (#2415): capture 620 must show the taller shape at
-  once, the head still turned and the pose on. Library widens the native window; settings and
-  the remaining modes select the corresponding controls. The other modes
-  count as a ready bridge; `bridge-*` modes open the subject menu at 440 with
-  the peer's Ask disabled and the matching hint (starting, query script
-  silent, failed, taken off), plus Repair for `silent` and `failed`. With
-  `AURORA_DEMO_SNAPSHOT=viewfinder`, `consent-withdraw` shows the ended
-  notice over the full-frame photo mode, above the poser window.
-  `consent-reply` asks nothing by itself: whoever the user
-  asks from the subject menu accepts two seconds later (with
-  `AURORA_DEMO_SNAPSHOT=viewfinder`, an Ask made in the photo mode).
-  The scenarios above show the full window; `compact*` show the compact one
-  (for the session only, the saved choice untouched), with the nearby peer,
-  who accepts an Ask of yours 1.5 s later. `compact-invite` opens the
-  subject menu at 440; `compact-accept` has the peer accept at 480 and
-  poses them at 490 (your own picture beside Stop); `compact-long` does the
-  same with the longest names (a 30-letter display name, a 41-letter
-  account) to check the cut names and the distance. `compact-crowd` puts
-  five residents around you, asks them at 450 and has them all accept at
-  480, then opens the subject menu at 500 (the head's pile of pictures and
-  its "+n"). `compact-wings` and `compact-tail` count as wearing a rigged
-  mesh that uses the wing and tail bones, or the tail alone, so those parts
-  are offered to Ctrl + click and listed in Other. `compact-sliders` opens
-  the selected joint's Fine-tune (Handles, Values, X / Y / Z).
-  `compact-options` opens the title bar gear's options. `compact-save`
-  types a name and opens Save's form at 490 (Save, Save as…).
-  `compact-together` is `together` in the compact window: both eyes
-  selected, "+ 1 joint moves with it" under the joint's row.
-  `compact-face` unselects the joint at 500 (as a click beside), then holds
-  Ctrl over the forehead from 560 while posing the Body: capture 640 shows
-  the head lit from the mesh and "Ctrl + click: Face" (seen from the demo
-  camera, behind the avatar; the system head is weighted to the head bone,
-  so the whole head lights). `compact-body` opens the Hands tab at 500 and
-  holds Ctrl over the chest from 560: the body lit from its mesh without
-  the head, a soft halo on its outline (the demo also moves the app's
-  cursor there, for the GPU part pick).
-  For mesh-pick regression checks, hold Ctrl over a neck/wrist seam at
-  several LODs, a one-sided attachment seen from its back, and an unrigged
-  blended accessory in front of the body. The offered part must match the
-  lit surface; visible accessories block the body behind them in either
-  attachment order, while clear alpha texels do not. Repeat with reduced
-  render scale and FSR, then close the poser with Ctrl held and take a
-  photo: no part tint may remain in the photo. The GPU regression tests
-  also cover triangle index rotation and out-of-order readback slots.
-  Synthetic events
-  do not validate real LSL delivery: two human-controlled grid clients must
-  check bridge 1.34 provisioning and the complete consent round trip.
-- **`AURORA_DEMO_IK_EDIT=1|move|release|gizmo|gizmo-local|gizmo-rotate`**: open
-  IK Edit on our standing avatar at frame 420 and select the left wrist's palm
-  point. `move` moves and turns it; `release` closes the editor at frame 720,
-  restoring animation playback. Capture 620 for the visible skeleton and
-  fields; capture 800 for restored playback. `gizmo` shows world-axis
-  arrows and planes, `gizmo-local` uses the wrist's axes, and `gizmo-rotate`
-  shows world-axis rotation rings. The tab strip shows Pose, Animations and
-  Display; the Options footer (World/Local, Symmetry, Reset pose and the four
-  limb switches) stays under every tab, outside the scrolling content.
-  `shortcut` dispatches Ctrl+K through the configurable command table at
-  frames 420 and 520; capture 620 and check both logged opens. On the human
-  viewer, Ctrl+K opens or restores the panel without discarding current
-  edits; the focused script editor keeps its line-comment command.
-  Translation arrows and planes appear without a modifier. Hold Shift to drag
-  a point freely, or Ctrl for rotation rings; Ctrl takes precedence. A
-  grabbed ring keeps rotating after releasing Ctrl, until mouse-up. Combine
-  with `AURORA_DEMO_OPTIONS=0` to cover the skeleton with Preferences: bones
-  and handles must stay behind the window.
-  `rig` enables four hand/ankle goals with explicit elbow/knee poles;
-  `rig-poles` swivels all four bend planes by 0.65 radians while keeping
-  effector positions fixed; `rig-symmetry` mirrors a left-hand adjustment.
-  `rig-elbow` / `rig-knee` select a bend diamond: rotation rings must be
-  centred on the actual elbow/knee. Only enabled limbs show effector and bend
-  markers. `rig-disabled` switches all four off at frame 520; capture 620 to
-  inspect their independent switches. `rig-body` advances both hands beyond
-  the local arm reach: the torso and chest must take part while both foot
-  goals stay active, without stretching segments. `rig-released` disables all
-  four at frame 520, then moves and turns the right ankle at 560: Detach stays
-  unchecked and its own limb switch comes back on. `rig-groups` hides every
-  set except arms; only arm segments, handles and poles remain, while the four
-  goals keep applying. `torso` moves and turns mTorso with Detach unchecked
-  and segment lengths preserved. `human` opens Display with the default Human
-  preset: no wings, tail, hind legs or duplicate mSpine pivots.
-  `pose-hierarchy` rotates the head before the neck, then the left collar,
-  shoulder, foot and toe; the neck rotation rings are shown at frame 620, and
-  `pose-toes` shows the toe rings after the same sequence. Children keep their
-  local edits and follow their parent, without ancestor jumps or new limb
-  pins. `segments` highlights the upper-arm shaft belonging to mShoulderLeft;
-  `segments-toe` highlights the terminal mToeLeft tip. Click a shaft away
-  from either endpoint: the upper arm selects the shoulder and the forearm the
-  elbow; point, effector, pole and gizmo hits keep priority.
-  `animations` shows two inventory-style layers at different frames;
-  `animations-reordered` reverses equal-priority order, `animations-frame`
-  changes the first sample and disables the second, and `animations-neutral`
-  excludes live inputs with both layers disabled. Capture 620 to inspect the
-  Animations tab and its independent frame sliders and numeric fields.
-  `animations-release` closes at 720; capture 800 for resumed playback. These
-  samples neither upload animations nor send animation-stop messages.
-  `clip` opens native animation creation with head/pelvis keys at 0/30/60,
-  displayed at frame 15, in the Animation editor's own window on its Joint
-  page, with the timeline window beside it. `clip-frame` shows 45,
-  `clip-priority` shows per-bone priority/track switches on Tracks,
-  `clip-settings` shows native timing on Clip, and `clip-crop`
-  trims to 15–45. `clip-channels` adds a location-only head key at 45 (its
-  Location row also shows the rest location the track starts from, at 0) and
-  a rotation-only pelvis key at 75, expands both bones into their Rotation
-  and Location rows and sets the keying choice (beside Key) to Location: a
-  joint then moves alone, out of its IK chain, and the IK choice is greyed
-  out. `clip-import` stages native bytes in the ordinary inspector
-  without uploading. `clip-release` closes at 720 (capture 800 for restoration).
-  On Joint, the skeleton picker shows Body, Hands and Face: hover a joint to
-  enlarge it and see its name, click it to select the bone (teal); bones keyed
-  at the frame carry a violet ring, and the avatar's left side is on the
-  right. Close the timeline and reopen it with **Timeline** in the editor.
-  Lower Poser settings' **Sensitivity** and drag a move axis, rotation ring,
-  scale axis and uniform scale handle: each should move proportionally less;
-  at the default 0.5, transforms retain their existing response. Close and
-  reopen Poser settings to confirm the chosen value persists. See
-  [ANIMATION_CREATION.md](ANIMATION_CREATION.md) and [IK_EDIT.md](IK_EDIT.md).
 
 `AURORA_DEMO_GROUNDING` places our avatar on a solid ramp (`slope`) or
 different-height steps (`steps`). `landing` starts with a synthetic standing-up
@@ -5247,10 +4644,6 @@ Switch categories, return to a previous state and
 use Up/Down in the state rail; all original states remain accessible, including
 Typing and Always under General. Animation lists/groups/tracks keep their existing edits.
 
-AO readiness and legacy swim migration validation (2026-10-18): full `scripts/check.ps1` green, 3,569 passed, zero failures, 26 ignored; scripts, formatting and Clippy clean. Regression tests check actual rail marker placement and disappearance of the missing warning, optional underwater swimming, alias fetching, preserved original targets/cycles and read-only legacy sources. Built the default dev viewer. Inspected `.scratch/ao-readiness-{ready-fr,missing-fr,ground-fr,missing-en,quick-fr,movement-fr,migrate-fr,migrated-fr}.png`; the English incomplete-set capture uses 1024x768, the others 1440x900. Shared warning glyphs and text fit, optional states are unmarked, Ground order is correct, and manual migration acknowledges a new selected set while retaining the native default. The previous `.scratch/ao-readiness-before-fr.png` provides the comparison. Last-five profile medians: before/complete/missing FR all 60 FPS, UI 1.09/0.71/0.72 ms and GPU 1.91/2.01/2.67 ms; scene motion and shared desktop/compilation load differ, so these are regression observations, not an isolated speed comparison. Scoped logs have zero errors/panics and only the same baseline synthetic missing-outfit warning. Human acceptance of the native UI and a real inventory migration remains required before PR. Suggested Aurora-only fallback mappings are a proposal, not automatic assignments.
-
-Swimming activation and approved migration completion (2026-10-18): the gate checks eight populated states in the selected, fetched native set. Each state needs at least one resolved inventory animation in a main entry, simultaneous group or independent track; eight distinct assets are not required. The gate remains global even when the user does not use the exit transitions. An incomplete selection disables swimming. Active swimming owns its AO contexts even when ordinary AO overrides are off or paused.
-
 | Required state | Movement context |
 |---|---|
 | Float at the surface | Surface idle |
@@ -5277,17 +4670,9 @@ Swimming underwater, Dive jump, Dive entry and Cannonball are optional. An empty
 
 Copies preserve main lists, groups and independent track cycles through new native folder/link identities. Existing populated targets win, absent/unresolved donors leave explicit gaps, and the four original legacy swimming slots are never guessed from ordinary flight. No asset upload, source edit, automatic swimming enable or repair of an already existing native set occurs. The resulting fields are independent and remain editable; Cannonball/Crouching is a provisional pose until a dedicated animation is assigned. In `migrate-swim`, inspect the copied Underwater floating list, other water mappings, readiness and original native default after acknowledgement. Unit and integration tests cover exact mappings, idempotence, authored targets, track-only donors, unchanged source originals and a missing Flying up donor keeping the gate at seven of eight.
 
-Approved AO completion validation (2026-10-18): full `scripts/check.ps1` green, 3,573 passed, zero failures, 26 ignored; scripts/formatting/Clippy clean. Built the default dev viewer and inspected `.scratch/ao-completion-migrate-fr.png`, `ao-completion-swim-fr.png` and `ao-completion-swim-en.png` (EN at 1024x768), compared with `ao-completion-before-fr.png`. The acknowledged migrated selection shows the copied Underwater floating list, required green checks and the complete-state message; the new migration help fits. Exact mappings, cycle/group/track preservation, source immutability, authored-target precedence, idempotence, both migration paths and the missing-donor activation guard pass offline. Last-five profile medians for before/migration/completed FR: 60 FPS throughout, UI 0.68/0.66/0.66 ms and GPU 1.65/2.27/2.47 ms; scene motion, background compilation and desktop load vary, so this is not an isolated speed comparison. Owned logs show zero errors/panics and the same single synthetic missing-outfit warning as the baseline. Human validation of a real source set remains required before PR.
-
-Water control help (2026-10-18): Movement shows one short gesture per row for surface descent, underwater ascent, surface shore jump, double-tap flight exit, jump/descend dive, cannonball and leaving water walking. Keycaps read both current Up/Down bindings, including modifiers, keyboard layout and mouse buttons; no default Page key is assumed. Unassigned actions are labelled explicitly, and the detailed dive tooltip interpolates the current descent bindings. The dense water/AO paragraphs and the swimming-animation navigation button are removed. `movement` previews default keys; `movement-rebound` supplies offline F10 / Alt+mouse-back ascent and F11 descent, with no secondary descent. Compare FR/EN at 1440x900 and EN at 1024x768: alternatives, double-tap and sequential gestures must fit, and rebinding must update every row immediately. Test secondary-only and unbound controls too. The native regression reads the actual rendered keycap labels before/after changing keyboard, modifiers, mouse and unassigned slots. These explicit demo bindings never alter a real user's settings; movement input and physics remain unchanged.
-
 Water controls validation (2026-10-18): final `scripts/check.ps1` green, 3,573 passed, zero failures, 26 ignored; scripts/formatting/Clippy clean. The rendered regression updates default Up/Down controls to modified keyboard and secondary mouse bindings, then to a new primary binding and unassigned descent, checking that stale keys disappear immediately. Built the default dev viewer. Inspected `.scratch/ao-water-controls-compact-fr.png`, `ao-water-controls-rebound-compact-fr.png`, `ao-water-controls-compact-en.png` and `ao-water-controls-compact-small-en.png` (last at 1024x768, others 1440x900), compared with `ao-water-controls-before-fr.png`. Read-only hint rows use body text height, not button height: all water controls fit the normal window, and the smaller viewport keeps ordinary vertical scrolling. Double-tap and sequential gestures, modifiers, alternatives and mouse buttons remain readable; the old animation-navigation button and AO implementation paragraph are gone. Last-five medians for before/default/rebound FR: 60 FPS throughout, UI 0.59/0.65/0.63 ms and GPU 1.66/1.65/1.65 ms; shared desktop load and scene motion vary, so this is a regression observation, not an isolated speed comparison. Owned logs have zero errors/panics and only the same single synthetic missing-outfit warning as the baseline. Human acceptance remains required before PR.
 
-Passage / water-walk layout: in Movement, obstacle passage occupies the left column and water walking the right, directly below the run/flight boosts. Passage has a short explanation and the current shortcut; its result feedback remains full width below the columns. Water walking keeps its current descent keycaps and disables swimming when enabled. Check both water toggles, default/rebound keys, FR/EN and a 1024x768 viewport; swimming and dive controls must remain accessible below the paired settings.
-
 Movement presentation follow-up (2026-10-19): the passage column reserves two theme-spacing units inside its right edge, so wrapped prose stays clear of water-walk controls without shifting their alignment with flight boosts. Passage and the dive tooltip use the same keycaps as water controls, with current primary/secondary, modified, mouse and unassigned bindings; the old inline passage shortcut string is removed. Surface hints are consecutive (submerge, leap, double ascent for flight), followed by underwater ascent. Remove "automatically" from the shore-jump label in EN/FR; input and behavior remain unchanged. The explicit offline `movement-rebound` fixture now requests a 520-pixel manager width. Inspect default/rebound FR and narrow EN layouts, including long custom chords.
-
-Optional water controls (2026-10-19): built-in and restored toolbar defaults omit swimming (`movement`) and water walking (`water_walk`). Both remain in the customization catalogue and AO quick controls. Login no longer inserts water walking into existing customized bars; saved placements remain authoritative, and the retired upgrade flag is accepted as an unknown field. The Movement pane adds one theme-spacing unit above the shore-jump option and above dive/cannonball options, keeping each group's key hints close to its checkbox. Inspect the bottom bar and both vertical gaps in default FR and narrow EN demo captures; explicit custom toolbar additions must survive save/login, and Restore defaults must remove both again.
 
 Further gesture spacing (2026-10-19): both gaps above shore-jump and dive/cannonball options now use two theme-spacing units. Keep the associated key hints close to each option and verify small-viewport scrolling.
 
@@ -5295,10 +4680,7 @@ Optional water controls validation (2026-10-19): full `scripts/check.ps1` green,
 
 Movement presentation validation (2026-10-19): final `scripts/check.ps1` green, 3,575 passed, zero failures, 26 ignored; scripts/formatting/Clippy clean. The pure passage-binding regression covers derived Ctrl chords, modifier filtering, secondary-only explicit mouse bindings and unassigned controls; the existing rendered regression also checks standalone modifier keycaps. Built the default dev viewer and inspected `.scratch/ao-movement-presentation-fr.png`, `ao-movement-presentation-narrow-fr.png` and `ao-movement-presentation-narrow-en.png` (last at 1024x768), compared with `water-crouch-controls-fr.png`. The inner child scope preserves the gutter even though the parent columns have fixed minimum widths. Surface/underwater order, shared keycaps, switch alignment, custom mouse alternatives and small-viewport scrolling are correct. Last-five before/default/rebound FR medians: 60 FPS and UI 0.66 ms throughout; GPU 2.05/1.83/1.84 ms. These are shared-desktop regression observations, not an isolated performance comparison. Owned logs contain no errors/panics and only the baseline synthetic missing-outfit warning. Human acceptance remains required before PR.
 
-Passage / water-walk validation (2026-10-18): full `scripts/check.ps1` green, 3,573 passed, zero failures, 26 ignored; scripts/formatting/Clippy clean. Built the default dev viewer and inspected `.scratch/ao-passage-layout-fr.png`, `ao-passage-layout-rebound-fr.png` and `ao-passage-layout-small-en.png`, compared with `ao-passage-layout-before-fr.png`. Both switches align beneath the run/flight boosts, concise passage text fits its column, default/rebound hints remain current, and swimming controls remain accessible at both viewport sizes. Last-five before/after FR medians: 60 FPS, UI 0.72/0.69 ms and GPU 2.04/2.09 ms; shared desktop load varies, so these are regression observations. Owned logs contain zero errors/panics and only the same synthetic missing-outfit warning. Human acceptance remains required before PR.
-
 Other existing AO modes: interface, interface-group, interface-track, interface-combine, interface-sets, interface-essentials, interface-swim, interface-swim-missing, folder-names, folder-names-wait, 1, transitions, off, movement, movement-rebound, swim, swim-missing, firestorm, firestorm-wait, migrate, migrate-done, migrate-swim, migrate-alchemy, migrate-alchemy-done, empty, unavailable.
-
 
 - **`AURORA_DEMO_PELVIS_CONSTRAINT=1`**: the plaza's avatars that play the
   idle animation play a loop of 8 s with a pelvis constraint active from its
@@ -5368,7 +4750,6 @@ Other existing AO modes: interface, interface-group, interface-track, interface-
   animation names must leave their removal buttons visible.
   In `interface-group` / `interface-track`, return to the state list and check the two-line group / track summary.
   With `interface` and `AURORA_TEXT_SIZE=2`, scroll the details to the bottom: Apply must remain fully visible.
-- **`AURORA_DEMO_AO=movement|movement-rebound|swim`**: test the actual integrated AO window. `movement` opens its persistent Movement (EXPERIMENTAL) tab, with a matching experimental heading and menu/toolbar/keybinding labels; `swim` opens the selected generic swimming list with synthetic contributed inventory links and expands only this owned offline window so the lists and cycle controls can be inspected; normal users retain their saved window size and scrolling. `swim-missing` opens Movement with one slot absent: swimming must remain unavailable with the shared warning triangle and missing-animation message. Confirm independent run/flight/swim/passage toggles, run and flight multipliers starting at x1, the active toolbar indicator, swim-state navigation, AO enable/pause, and animation choice/cycles. Ctrl+Alt+M and the movement toolbar open this same manager. Passage uses Ctrl plus the current jump keys (default E / Page Up); it requires its own switch, leaves text/media focus alone, and yields to explicit shortcut conflicts. Rebind Jump and confirm the displayed chord follows. Disable passage during its pulse to cancel it. In a normal human-driven grid session, assign all eight swimming slots in the selected set, enable swimming and verify another viewer sees the matching idle, movement, cushioned-entry and separate flight/shore exit animations. Ordinary AO disable/pause must not stop active swimming animations. Removing a slot or selecting an incomplete set must stop swimming; a different complete set cannot unlock that selection. No import-pack button or automatic fill/upload prompt may appear. Capture around frame 850.
 - **`AURORA_DEMO_ANIMESH=1|churn|alpha|alpha-cycle|points|far`**: animated root mesh, linked mesh flagged
   by a child and worn animesh, with independent skeletons of their own and
   alpha shadows. `churn`: the animesh on the ground (orange) also changes its
@@ -5605,45 +4986,12 @@ both open states and the selection count. Capture at frame 620.
 | `AURORA_DEMO_ENV_SELECT=<mode>` | Environment picker |
 | `AURORA_DEMO_ENV_EDITOR=<mode>` | Sky, water and day cycle editors |
 | `AURORA_DEMO_ENV_KEYS=u\|y\|n\|x\|j[:hdr][:<frame>]` | World › Environment shortcut pressed (Ctrl+Shift + the letter); `hdr`: the presets' skies lit by the reflection probes |
-| `AURORA_DEMO_WEATHER_WINDOW=rain\|snow\|night` | Aurora Weather window open on a weather of its own |
 | `AURORA_DEMO_DOF=<f>:<m>[:debug]` | Depth of field at this aperture and focus distance |
 | `AURORA_DEMO_WINDOW_SIZE_SWITCH=<frame>:<w>x<h>[,…]` | The window resized at these frames (logical pixels) |
 | `AURORA_DEMO_AA_SWITCH=<frame>:<mode>[,…]` | Anti-aliasing (or frame generation) changed at these frames, as Preferences would |
 | `AURORA_DEMO_BLEND_ORDER_SWITCH=<frame>:<order>[,…]` | Order of transparent surfaces changed at these frames, as Preferences would: the log gives the longest frame |
-| `AURORA_RAIN=<0..1>` | Rain of this strength until the Aurora Weather window is used |
-| `AURORA_SNOW=<0..1>` | Snow of this strength until the Aurora Weather window is used |
-| `AURORA_SNOW_LYING=<0..1>` | Snow held at least this deep on the ground |
-| `AURORA_SNOW_AFTER=<s>` | `AURORA_SNOW` starts this many seconds after the weather is first drawn, `AURORA_RAIN` falling until then |
-| `AURORA_SNOW_DEEP=0\|1` | Deep snow off or on until the Aurora Weather window is used |
-| `AURORA_SNOW_FOOTPRINTS_REACH=<m>` | The footprints' distance (32 to 64 m) until the Aurora Weather window is used |
-| `AURORA_SNOW_DEEP_REACH=<m>` | Deep snow's reach (10 to 40 m) until the Aurora Weather window is used |
-| `AURORA_SNOW_DEPTH=0\|alt` | Deep snow left out of the depth prepass, as it was drawn before (`alt`: in and out every two seconds) |
 | `AURORA_SNOW_TRAIL_FULL=1\|alt` | The footprints' map drawn afresh whenever its prints change, as before #6118 (`alt`: ten seconds each way) |
-| `AURORA_RT_SNOW=0\|alt` | The lying snow left off what the traced reflections and bounced light hit, as before (`alt`: ten seconds each way) |
-| `AURORA_AVATAR_SNOW_RATE=<x>` | Snow on avatars gathers, melts and slides off x times as fast |
-| `AURORA_DEMO_SNOW_ROOF=1` | Four canopies in the snow: plain, open at the top, glass, leaves |
-| `AURORA_DEMO_SNOW_DRIFTS=1\|above\|ridge\|ridge-high` | A pitched roof and a wall in a west wind, where the snow piles up |
-| `AURORA_DEMO_SNOW_SPIN=1\|settles-off` | Boxes turning slowly, fast and by a script's steps in the lying snow |
-| `AURORA_DEMO_SNOW_SPIN=timer` | The same, the script's box stepped every 10 s (a move's hold between steps) |
-| `AURORA_DEMO_FOOTPRINTS_OFF=<frame>` | A trail of footprints in the snow, then Footprints turned off at this frame, for the run only |
-| `AURORA_DEMO_WEATHER_OFF=<frame>` | The same trail, then the weather's main switch turned off at this frame, for the run only |
-| `AURORA_DEMO_FALLING_OFF=<frame>` | The same trail, then only the Falling card turned off at this frame, for the run only |
-| `AURORA_DEMO_SNOW_WALKERS=<n>[,<laid>[,wide]]` | n walkers circling in the snow about the arrival, after older prints: the footprints of a busy place |
-| `AURORA_WEATHER_QUALITY=low\|medium\|high` | The weather's quality until the Aurora Weather window is used |
 | `AURORA_DEMO_STEEP_HILL=1` | A 10 m mound north-east of the plaza, its sides past 45° |
-| `AURORA_RAIN_DEBUG=1` | Rain's wetness memory drawn in colours over the ground (`=snow`: why the snow lies or not; `=deep`: deep snow tinted) |
-| `AURORA_THUNDER_AT=<s>[:<m>]` | A lightning strike this many seconds after the start, 1 km away or `<m>` metres |
-| `AURORA_THUNDER_HOLD=<flash>` | The lightning's light on the world held at this brightness |
-| `AURORA_NORTHERN_LIGHTS=off\|<0..1>[,<deg>[,<colours>[,<height>]]]` | The northern lights off, or at this brightness, until the Aurora Weather window is used |
-| `AURORA_FOG=<0..1>\|off` | Fog of this thickness (or none, in a fog demo scene) until the Aurora Weather window is used |
-| `AURORA_FOG_TIER=height\|volumetric\|lights` | How the fog is drawn until the Aurora Weather window is used |
-| `AURORA_FOG_COLOUR=sky\|<r>,<g>,<b>` | The fog's colour (the sky's light, or its own in sRGB 0..1) until the Aurora Weather window is used |
-| `AURORA_WEATHER_PRESET=<name>` | An Aurora Weather preset (colour, fall, fog, wind) until the window is used |
-| `AURORA_DEBRIS=<kind>[,stream]` | Aurora Weather's debris (leaves, sand, paper, embers or dust motes) on until the window is used |
-| `AURORA_DEBRIS_PICTURES=<file>[;<file>…]` | Image files as the debris leaves' and paper's pictures until the window is used |
-| `AURORA_DEMO_TUMBLEWEEDS=1` | Aurora Weather's tumbleweeds start in view, 10 m ahead (demo only) |
-| `AURORA_DEMO_FOG=sunset\|neon\|indoor\|underwater\|shelter\|aerial\|ground` | Fog under a fixed sky with props and a placed camera |
-| `AURORA_DEMO_FOG_SWING=<degrees>` | The fog scene's camera swings side to side, through its view at full speed every 100 frames |
 | `AURORA_SUN_RAYS=<0..1>\|off` | The sun's and the moon's shafts at this strength, or none, whatever Preferences say (see Details) |
 
 ### Details
@@ -5663,62 +5011,6 @@ both open states and the selection count. Capture at frame 620.
   soon as the avatar turns back (the trees keep the Second Life viewer's
   thresholds, without that margin); with `AURORA_LOD_FADE=0` they pop at
   once, as in Firestorm.
-- **Fog (`AURORA_FOG`, `AURORA_FOG_TIER`, `AURORA_DEMO_FOG`)**: the Fog card
-  of the Aurora Weather window, for this viewer only. `AURORA_FOG=<0..1>`
-  turns it on at that thickness, `AURORA_FOG_TIER` chooses height fog, the
-  volume, or the volume lit by the local lights, both until the window is
-  touched. `AURORA_DEMO_FOG` (demo mode) turns it on (0.45 without
-  `AURORA_FOG`), answers the region's environment with a fixed sky, adds
-  props and places the camera, the interface hidden: `sunset` (the sun low
-  in the west behind posts and the torus: a warm glow, the posts' and the
-  torus's shadows darker shafts in the fog toward the camera), `neon` (a
-  street at night between dark blocks, neon signs with their lights: each
-  lights the air around it in its colour, the street's end lost in a
-  violet haze), `indoor` (inside a closed room looking out of its doorway:
-  the room clear, the fog outside) and `underwater` (under the lagoon: the
-  water's fog alone, as without the fog) and `shelter` (from outside: the
-  room's doorway with a tongue of fog a few metres in, an open porch on
-  posts with fog under it, a closed glass box clear inside: the fog flowing
-  around the walls, Volume looks only) and `aerial` (60 m up over the
-  region: the fog lies on the hill and the sea to the horizon, with no line
-  where the volume ends 160 m away) and `ground` (4 m over the ground,
-  looking across it: the fog even, no bands at the slices' distances). `AURORA_PROFILE=1` gives its GPU
-  time as `g_fog` (none drawn: 0). A capture without fog for comparison:
-  the same command with `AURORA_FOG=off` (the scene, no fog at all, even
-  with the Fog card on in the saved settings) or
-  `AURORA_FOG=0` (a faint mist). `AURORA_DEMO_FOG_SWING=<degrees>` swings
-  the scene's camera side to side every 200 frames, through its view at
-  full speed at frames 100, 200, 300…: a capture there against one without
-  the variable shows the fog while the camera turns (the same brightness,
-  the wisps in place). With `AURORA_FOG_COLOUR=sky`, `AURORA_RAIN=0`
-  and `AURORA_FOG_TIER`, a capture does not depend on the Fog card's
-  saved colour nor on the rain left on in the profile (the shared settings:
-  AGENTS.md section 4). Under a classic sky the fog is lit by the haze's
-  own colour (its ambient part), so that the fog and the haze beyond it
-  meet without a seam; under the height fog, a room under a roof stays
-  clear (the shelter map, three taps along each view).
-
-  `AURORA_WEATHER_PRESET=plain|blood-rain|ash|acid-rain|dust-storm|autumn`
-  sets what that preset of the Aurora Weather window's Presets box sets
-  (the colour and opacity of the rain or snow and of their puddles and
-  snow lying, the fall's speed and flutter, the fog and the wind) until the
-  window is used. With `AURORA_RAIN` or `AURORA_SNOW` it shows the tinted
-  drops, puddles or snow at once; `plain` draws what the weather drew
-  before the tint (the defaults), for a before / after comparison.
-
-  `AURORA_DEBRIS=leaves|sand|paper|embers|motes` turns the Debris card on with
-  that kind until the window is used; `,stream` (leaves) lets leaves come
-  on the wind where no foliage is near. Debris moves with the weather's
-  wind, so give it one (`AURORA_WEATHER_PRESET=autumn` or `dust-storm`);
-  with `AURORA_FOG=off` the saved fog does not hide it. Leaves streaming
-  from upwind take ten to twenty seconds to reach the plaza
-  (`AURORA_CAPTURE_FRAMES=1800`). `AURORA_PROFILE=1` gives its GPU time
-  in `g_weather`. With `AURORA_DEMO_PLANTS=dense` the leaves fall from the
-  trees (the canopy map). Tumbleweeds come with the Dust storm preset; they
-  start upwind out of view, so `AURORA_DEMO_TUMBLEWEEDS=1` starts them 10 m
-  ahead of the camera instead, rolling across the view (the log says
-  `tumbleweeds: one starts…` and `…goes`).
-
 - **Sun and moon rays (`AURORA_SUN_RAYS`)**: Preferences › Graphics ›
   "Sun and moon rays" for this launch only: `<0..1>` their strength, `off`
   (or `0`) none. A post process (`sun_shafts.rs`): the sky around the sun
@@ -5730,174 +5022,6 @@ both open states and the selection count. Capture at frame 620.
   low sun's light, the ground beside them as without) against
   `AURORA_SUN_RAYS=off`. `AURORA_PROFILE=1` counts their GPU time in
   `g_bloom`.
-- **Weather (`AURORA_RAIN`, `AURORA_SNOW*`, `AURORA_THUNDER_*`)**: the
-  weather of the Aurora Weather window is drawn for
-  this viewer only. `AURORA_RAIN=<0..1>` sets the rain (0 none, 1 a
-  downpour) for captures and stays until the window is touched in that
-  session; `AURORA_SNOW=<0..1>` sets snow the same way (it wins over
-  `AURORA_RAIN`), and `AURORA_SNOW_LYING=<0..1>` holds at least that much
-  snow on the ground for the whole session, never melting below it ("Snow
-  settles" off still hides it; without the variable it builds over minutes:
-  a dusting, then a white cover on what faces up, none on walls or steep
-  roofs).
-  `AURORA_SNOW_AFTER=<s>` (with `AURORA_SNOW` and `AURORA_RAIN`) lets the
-  rain fall for that many seconds (from the weather's first frame), then
-  stops it and starts the snow: the
-  puddles the rain left freeze, for captures of the ice
-  (`AURORA_RAIN=1 AURORA_SNOW=0.3 AURORA_SNOW_AFTER=35
-  AURORA_DEMO_WATER=high:puddles`, captured after 45 s or so). The ice must
-  look milky and frosted, the frost thickest at each puddle's rim and in
-  fine streaks gathered in drifts, never in white blots.
-  `AURORA_SNOW_DEEP`, `AURORA_SNOW_DEEP_REACH` (metres) and `AURORA_WEATHER_QUALITY` set deep snow, its reach and the
-  quality the same way, to measure each with `AURORA_PROFILE`. The wind,
-  the puddles and the thunder come from the settings.
-  The lying snow is lit as fresh powder: its shaded sides and its hollows
-  and trenches a little blue, not grey; the edge between sunlit and shaded
-  snow soft; close up a fine grain; glints that come and go as the camera
-  moves, without flickering far off. Deep snow ends at a roof's or a
-  ledge's edge in a rounded shoulder, lit as one: never in terraces.
-  `AURORA_AVATAR_SNOW_RATE=<x>` (with `AURORA_SNOW`) runs the snow on
-  avatars x times as fast: with `20` an avatar standing in the open is
-  white on its head, shoulders and the tops of its feet within a few
-  seconds (about a minute at its own pace), never on its face (a Bento
-  head's `mFace…` joints: warm skin melts it). Each body part remembers
-  its own snow: a pose that turns the back up for a moment (bending over,
-  sitting) leaves it clean, lying down lets the front or back gather from
-  nothing, and standing up again lets what faced the sky slide off over
-  some seconds instead of vanishing at once.
-  `AURORA_DEMO_SNOW_ROOF=1` (with `AURORA_SNOW` and `AURORA_SNOW_LYING`)
-  sets four canopies 3 m above the plaza, north of the arrival, and looks
-  at them from the side: a plain one (snow on it, bare ground under it),
-  one whose top face is fully transparent while its underside still shows
-  (a skybox's painted ceiling: the snow falls through it onto the ground
-  under it), a glass one at 30 % (bare ground under it; the snow on
-  blended faces is not drawn), and leaves: the same open top over a
-  blended underside at 70 %, as a tree's cards facing down (bare ground
-  under it). The rain's shelter map holds what is seen from above: a face
-  turned down is left out, unless it is two-sided or has alpha (masked or
-  blended).
-  `AURORA_DEMO_SNOW_DRIFTS=1` (with `AURORA_SNOW`, `AURORA_SNOW_LYING` and
-  `AURORA_SNOW_DEEP=1`) sets a pitched roof at 35° north of the arrival
-  (its ridge 4 m up, its eaves 2.6 m, nothing under it) and a 3 m wall west
-  of it, in a steady west wind (the weather drawn, never the settings), and
-  looks at them from the south-east at frame 61: the ground under the roof
-  is bare, and the snow stands as a bank along it, deepest just outside the
-  eaves, where what slides off the roof piles up; the wind drops a drift
-  east of the wall (env.wgsl `snow_pile`). `above` looks straight down on
-  both instead: with `AURORA_RAIN_DEBUG=snow` and `AURORA_SNOW_DEEP=0`, the
-  deeper the snow, the brighter its green, a bright strip along the eaves.
-  `ridge` looks up the south plane at the ridge from a little under it,
-  `ridge-high` along the ridge from its height; with `AURORA_DEMO_POS`, my
-  avatar nearer or farther, deep snow's cells there are finer or coarser.
-  `AURORA_DEMO_STEEP_HILL=1` raises a 10 m mound in the terrain north-east
-  of the plaza (centred on 160, 152), its sides past 45°, for the snow on a
-  steep hill (with `AURORA_DEMO_POS=160,141` at its foot): with
-  `AURORA_RAIN_DEBUG=snow`, no blue strips ("off the surface") along the
-  terrain's triangles.
-  `AURORA_DEMO_SNOW_SPIN=1` (with `AURORA_SNOW` and `AURORA_SNOW_LYING`)
-  sets three flat red boxes in a row 6 m north of the arrival from frame
-  60: one turning at 0.005 rad/s, one at 0.3 rad/s, and one turned 15°
-  each second by plain updates with no motion reported, as a script's
-  llSetRot on a timer. What moves stays out of the rain's shelter map, so
-  none of them takes the ground's snow: no white squares on their tops or
-  sides, and none appearing or vanishing as they turn. `timer` steps the
-  third box every 600 frames instead (10 s with `AURORA_FPS_LIMIT=60`),
-  longer than a single move's hold: from its second step on it must stay
-  bare between its steps (capture around frame 2300, between the fourth
-  and the fifth). `settles-off` turns the weather drawn to rain with "Snow settles"
-  off at frame 700 (that run only, never the settings): the snow lying
-  goes at once instead of melting away in view. Capture both with the
-  shadows on and off (the shelter map is redrawn once a second with them
-  off). `AURORA_DEMO_FOOTPRINTS_OFF=<frame>` (with `AURORA_SNOW` and
-  `AURORA_SNOW_LYING`) presses a trail of sixteen steps in the snow north
-  of the arrival at frame 300 and looks at it from above, then turns
-  Footprints off at that frame, for that run only (never the settings):
-  the trail must go at once, none left frozen on the ground (#4019).
-  Capture before and after that frame (`=500`: frames 450 and 650).
-  `AURORA_DEMO_WEATHER_OFF=<frame>` presses the same trail, then turns
-  the Weather window's main switch off at that frame, for that run only
-  (never the settings): the trail, the lying snow and the wet ground must
-  go at once, not melt away (`AURORA_SNOW_LYING` no longer holds it).
-  Capture before and after that frame (`=500`: frames 450 and 650).
-  `AURORA_DEMO_FALLING_OFF=<frame>` presses the same trail, then turns
-  only the Falling card off at that frame, for that run only, and drops
-  `AURORA_SNOW_LYING`'s floor with it: the snow must stay and melt slowly
-  (the same for about 5 minutes, nearly bare after 15), not go at once.
-  Capture some minutes apart.
-  `AURORA_RAIN_DEBUG=1` colours the
-  ground by its wetness memory: yellow, outside the memory; red, only
-  assumed open (seen beyond the shelter map); green, wet; blue, dry under
-  cover; brighter, the wetter. `AURORA_RAIN_DEBUG=snow` colours it by why
-  the snow lies or not: white, deep snow's own surface; red, no snow in the
-  memory there; yellow, too steep by the surface's facing; blue, off the
-  surface the shelter map has there (under cover, or not in the map),
-  purple the same beyond the near map; green, lying (darker beyond the
-  near map). `AURORA_RAIN_DEBUG=deep` tints deep snow instead, leaving
-  the rest as it is drawn: green where it lies on its surface, red its
-  lower surface's snow carried on into what stands over it at an edge,
-  yellow its upper surface's snow at that edge (cut pixel by pixel where
-  the surface ends); white snow is the flat snow on an object's own
-  surface. Yellow or green hanging in the air means deep snow took
-  something for ground that is not. `AURORA_SNOW_DEPTH=0` draws deep
-  snow as it was before it entered the depth prepass: whole in one pass
-  after the scene copy, so that the occlusion, the contact shadows, the
-  traced sun, lamps and indirect light and the motion read the surface it
-  buries (feet and slabs under the snow show through it under traced
-  lamps; with MSAA the buried ground's flat snow lies over it). `alt`
-  switches between the two every two seconds in one session, to compare
-  them in place; neither is saved. With `AURORA_PROFILE=1`,
-  `g_deep_snow` is the GPU time of its two passes (the depth and the
-  colour); it reads 0 with `AURORA_SNOW_DEPTH=0`, whose single pass is
-  counted with the scene. `AURORA_DEMO_SNOW_WALKERS=<n>[,<laid>[,wide]]`
-  (with `AURORA_SNOW` and `AURORA_SNOW_LYING`) lays `laid` prints (8,000
-  by default) along the circles of n walkers about the arrival at frame
-  300, then the walkers step on at walking pace, each on frames of its own
-  (frame-timed: run it with `AURORA_FPS_LIMIT=60`); `wide` makes every
-  print a moving prim's widest, 2 m round, as moving linksets near the
-  ground press. `40,16000,wide` is the load of #6118: with
-  `AURORA_PROFILE=1`, `g_weather_memory` was 16 ms on an RTX 5090 when
-  every print was drawn again each frame, about 0.13 ms since each is
-  drawn once. `AURORA_SNOW_TRAIL_FULL=1` draws the footprints' map afresh
-  whenever its prints, its square or the shelter map change and every
-  half second, as before #6118 (the picture is the same, the cost is
-  not); `alt` switches every ten seconds in one session and logs each
-  switch (`snow footprints: drawn afresh on every change on|off`), to
-  compare the two's `g_weather_memory` in place. Neither is saved.
-  `AURORA_RT_SNOW=0` leaves the lying snow off what the traced rays hit
-  (rt_snow.wgsl): a mirror shows the snow it sees bare, and the bounced
-  light takes none of its light, as before; `alt` switches every ten
-  seconds and logs each switch (`traced snow: on|off`). The snow's code is
-  in a pipeline of its own, compiled the first frame with snow (the plain
-  one draws until then): without snow the rays cost what they did before
-  it (`g_traced`, `AURORA_PROFILE=1`). `AURORA_DEMO_SNOW_TRACED` is its
-  scene. `AURORA_THUNDER_AT=<s>` makes one strike
-  1 km away, `s` seconds after the start, whether Thunder is on or not: its
-  flash at once and, for most strikes, a bolt in the sky in its direction,
-  then its thunder as sound travels, about 3 s later (heard only with
-  `AURORA_DEMO_SOUND` in demo mode). `AURORA_THUNDER_AT=<s>:<m>` strikes `m`
-  metres away instead (300 to 6000): under 700 m it cracks, its sharpest
-  highs softened (`4:400`, heard about 1.2 s later), farther it rolls
-  (`4:2000`); with Preferences › Sound's 3D sound it comes from its side of
-  the sky as you turn. Indoors (the falling rain in sight tells indoors from
-  out, measured while thunder is on its way, with or without rain) only a
-  muffled rumble comes through, and the room's reverb carries it; both
-  follow as you walk in or out while it rolls.
-  `AURORA_THUNDER_HOLD=<flash>` holds the lightning's light on
-  the world at this brightness (about 1 for a strike a kilometre away, up to
-  1.6 for the nearest), to capture the lit sky and scene; it does not hold
-  the bolt. A capture of the bolt itself: `AURORA_THUNDER_AT` with
-  `AURORA_CAPTURE_FRAMES` set to land within a tenth of a second of it.
-  `AURORA_NORTHERN_LIGHTS=<0..1>[,<deg>[,<colours>[,<height>]]]` turns the
-  northern lights on at that brightness, toward `deg` (compass, 0 north;
-  default 0) with `colours` 0 green, 1 violet, 2 red or 3 the brand's
-  (default 0), their foot `height` up the sky from 0 (the horizon) to 1
-  (overhead; default the settings'), until the window is touched; they
-  show only at night: with `AURORA_DEMO_NIGHT_SKY=real:<azimuth>,20`
-  looking their way, soft folded curtains, rayed in places, brightest at
-  a green lower edge (pink along it above 0.6), the colours chosen toward
-  the top, thinning out into the sky, drifting, pulsing and flickering.
-  `1,0,0,0.95` with `real:0,75` looks up into an overhead display.
-  `AURORA_WEATHER_QUALITY=low|medium` shows the same curtains, coarser. `off` turns them off whatever the settings say.
 - **`AURORA_DEMO_TERRAIN_CROSSING=1`** seeds a neighbouring region's terrain
   at frame 60, then changes the main region at frames 600 and 900 while
   preserving the global position at each transition. Capture frames `590,601,605,610`:
@@ -6576,29 +5700,6 @@ both open states and the selection count. Capture at frame 620.
   not how dark a real night is: the stale ambient light itself (a dark,
   shadowed look for up to two seconds after a real night sky gives way to
   a day sky) is checked on the grid.
-- **`AURORA_DEMO_WEATHER_WINDOW=rain|snow|night`**: the Aurora Weather
-  window opens at the start (`demo_env.rs`, `ui/weather_window.rs`) on a
-  weather it sets as the window does (the weather variables no longer
-  apply): `rain` a thunderstorm with puddles and a west wind (the summary
-  says "Thunderstorm", with the wind, lightning, puddles and northern
-  lights chips), `snow` a snowfall that settles, with footprints (the
-  ground card lists the snow's rows, the thunder card is greyed), `night`
-  a clear sky with green northern lights (their preview shows the curtain
-  a little east of north). Click or drag on the wind's compass: the dot
-  goes where the pointer is, the arrow the other way, and "Wind from"
-  follows in steps of 5°. Its switches are on (Precipitation off in
-  `night`): turn the main switch on the summary's right off and every card
-  greys, the summary says "Weather off" and only Clean up stays usable;
-  the Precipitation or Wind switch greys its own card (Precipitation
-  greys On the ground and Thunder too). Capture after frame 300 at `AURORA_TEXT_SIZE=1`
-  and `1.5`, with `--language fr`, `en` and `ja`: no label runs under its
-  switch or value. Resize the window by its edges and corners: the summary
-  stays on top and Quality, Clean up and Fill with snow at the bottom, the
-  cards scrolling between them; narrowed, the right columns go under the
-  left ones down to one (360 × 320 at least), the summary compacts and the
-  foot's buttons take a row of their own when they no longer fit beside
-  Quality; widened, up to five columns. The window follows the pointer both
-  ways, at 127 % too, and never holds a width or a height of its own.
 - **`AURORA_DEMO_ENV_EDITOR=sky|clouds|clouds-picker|sun|beacons|water|item|item-save|day|day-play|day-edit|day-notrans|parcel|region|custom|custom-follow`**: sky,
   water and day cycle editors (`app/env_editor.rs`, `app/env_day_editor.rs`).
   `day`: the day cycle editor opens on the user's "my day cycle" (frame
@@ -6709,7 +5810,6 @@ both open states and the selection count. Capture at frame 620.
 | `AURORA_DEMO_LAMP_ROWS=1` | 64 small lamps in an 8 × 8 grid over a pale plate with seven low walls, ahead of the start view and seen from above it: a still, mostly shadowed floor that about twenty traced lamps reach |
 | `AURORA_DEMO_LAMP_WALK=1`, `wide`, `crease`, `crease-low`, `slats`, `ring`, `back` or `beam` | A wall along the walk of `AURORA_DEMO_RT_WALK`, three street lamps (or one large lamp close by) and four posts: the lamps' traced shadows of the avatar that walks and of the posts that stand; or two balls 2 mm apart seen close: a lamp's shadow in a tight crease; or a ring of lamps about the avatar's blended hair and clothes, or one lamp or projector behind them |
 | `AURORA_DEMO_REFLECT_EDGE=1`, `edge`, `turn` or `up` | A pillar and a cube before a mirror laid on the ground, in an open place: what a traced reflection and the indirect light show of a face must not change as it leaves the screen |
-| `AURORA_DEMO_SNOW_TRACED=1` | A tilted mirror, a shed and a pale wall on a plate in the lying snow: the snow in a traced reflection and the light it bounces, on and off the screen, and none under a roof |
 | `AURORA_DEMO_THIN_SHADOWS=1\|turn\|slit\|shade\|bars[,turn]` | Thin rods and wire loops over a pale slab ahead of the start view, for the shadows of parts thinner than a pixel; `turn` turns the view from side to side over them; `slit`: two sheets a hairline apart, for a line of sunlight as thin; `shade` and `bars`: a roof of slats, for the shade little of the sun reaches |
 | `AURORA_DEMO_SKIRT=1[,plain\|solid\|worn\|pale\|onesided\|sway\|clearance=<m>\|strand=<m>]` | Two long skirts with fringed hems on a pale floor, for the traced indirect light on the ground under a hem |
 | `AURORA_DEMO_PROBES=1` | Two manual reflection probes on the plaza (a box and a sphere), and a yard of about 700 stacked prims, lamps and six manual probes around (108, 104), for profiling the probes' cost (`AURORA_PROBE_REFRESH`, `AURORA_PROFILE`); start at `AURORA_DEMO_POS="100,100"` |
@@ -7775,22 +6875,6 @@ both open states and the selection count. Capture at frame 620.
   - `up`: the view is level, the mirror under the screen. The pillar's own
     colour must be the one of `1`: its indirect light comes from the
     mirror and the plate, which the view shows in `1` and not here.
-- **`AURORA_DEMO_SNOW_TRACED=1`** (`demo_snow_traced.rs`): 11 m along the
-  start view from 80,100 (`AURORA_DEMO_POS="x,y"` moves it), seen looking
-  back, the low sun behind the camera: a pale plate level whatever the
-  terrain, on it a mirror of polished metal 4 m by 2.8 m tilted 10° down,
-  so that its upper half shows the plate behind the camera (off the
-  screen) and its lower half the plate before it (on the screen); behind
-  the camera a shed (a roof 2.6 m high on a back wall); beside the mirror a
-  pale wall. The camera is held until the capture (`AURORA_DEMO_CAM`
-  replaces it). With `AURORA_SNOW=0.2 AURORA_SNOW_LYING=1
-  AURORA_RT_SHADOWS=1 AURORA_RT_GI=1 AURORA_RT_REFLECTIONS=1`: the mirror
-  is white all over, with no seam between its halves, the shed's floor in
-  it stays bare (as dark as its back wall), and the wall is lit from the
-  snow below it. `AURORA_RT_SNOW=0` is the picture before: the mirror and
-  the wall as without snow. The traced rays do not meet the demo's own
-  terrain yet, hence the plate; deep snow lies on terrain only, so this
-  scene cannot show it.
 - **`AURORA_DEMO_THIN_SHADOWS=1|turn|slit|shade|bars[,turn]`** (`demo_thin_shadows.rs`): 7 m
   ahead of the start view, a pale slab of 9 × 12 m level whatever the
   terrain, with dark parts over it: four rods 12 cm up, 2, 4, 8 and 16 mm
@@ -8489,12 +7573,12 @@ dock must be invisible while nearby chat remains available (#1631).
 `menu-add` / `menu-remove` test the menu command context popup (#2341).
 Use `AURORA_DEMO_BARS=islands` and `AURORA_DEMO_MENU_SEARCH=Import`
 (or the translated Import label, such as `Importer` with `--language fr`).
-The existing search scenario opens the wolf menu and types the query; the
+The existing search scenario opens the main menu and types the query; the
 new scenario right-clicks the Import result at frames 650–651. `menu-add`
 starts without its button, `menu-remove` includes it in the bottom bar.
 Capture frames 620 and 660: the filtered result, then the row's right-click
 menu with Add (or Remove) to the toolbar above its appearance entries, the
-wolf menu still open behind it. The fixture's layout changes are temporary
+main menu still open behind it. The fixture's layout changes are temporary
 and do not alter saved toolbars.
 
 Combine the face modes below with `AURORA_DEMO_ACTIONS=face-drops`, which
@@ -8716,18 +7800,14 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | `AURORA_LOGIN_SNOW=1\|0` | December snow over the login sky, forced on or off whatever the date (see Details) |
 | `AURORA_DEMO_REMEMBER_REFUSED=1` | The credential store refuses the password at login |
 | `AURORA_DEMO_SIGNUP=1\|<page>` | The sign-up window of "Create an account" open over the login screen (see Details) |
-| `AURORA_NEWS_URL=<url>` | Login news read from somewhere other than `main` |
 | `AURORA_DEMO_CRASH=<mode>` | Offline crash and recovery window, a frozen viewer ended from outside, a viewer ended as hung just after it answered again, out of memory, stack overflow or a critical thread's death |
 | `AURORA_DEMO_CRASH_DIR=<folder>` | Isolates the crash reports of offline tests |
-| `AURORA_DEMO_CRASH_SEND=<options>` | Crash report sending with a simulated GitHub |
 | `AURORA_CRASH_CAPTURE=<file.png>` | Screenshot of the recovery window in demo |
 | `AURORA_CRASH_CAPTURE_EXIT=1` | Closes the window after its screenshot in demo |
 | `AURORA_SPLASH=0\|1` | No startup splash, or one even with `AURORA_CAPTURE` |
 | `AURORA_DEMO_SPLASH=<step>` | The startup splash stays on that step (`shaders:23/61`, `update-cache`) in demo |
 | `AURORA_DEMO_SPLASH_HOLD=<seconds>` | The startup splash stays open at least that long in demo |
 | `AURORA_SPLASH_CAPTURE=<file.png>` | Screenshot of the startup splash as it closes |
-| `AURORA_DEMO_UPDATE=<mode>` | Interactive update mock-up on the login screen |
-| `AURORA_DEMO_UPDATE_NOTICE=1\|ready` | The notice of a new version in the world, or of one downloaded |
 | `AURORA_DEMO_GPU_DRIVER=old\|old-linux\|aged` | Out of date graphics driver warning on the login screen |
 | `AURORA_DEMO_GPU_STALL=<frame>[:<seconds>]` | The render thread holds a frame as a graphics card that stopped answering would |
 | `AURORA_DEMO_GPU_SETUP=<frame>[:<seconds>]` | The render thread holds a frame in setup, as DLSS's first start after a driver update does: no "not responding" box |
@@ -8741,15 +7821,8 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | `AURORA_DEMO_OVERLAY_HOOK=<file>` | An overlay hook DLL counts as loaded in the viewer (Discord, Steam…) |
 | `AURORA_DEMO_SAFE_GRAPHICS=offer\|active\|asked\|older\|unread\|not-kept` | The safe graphics card on the login screen |
 | `AURORA_DEMO_PHOTO_QUALITY_CRASH=1` | The "Photo quality is off" card on the login screen |
-| `AURORA_DEMO_VR_START_CRASH=1` | With `--vr`: a start that dies where the VR runtime opens the graphics card, then the next start without VR |
 | `AURORA_DEMO_CAMERA_LIMITS=1` | The "Camera limits are back on" card on the login screen |
 | `AURORA_DEMO_SOFTWARE_GPU=<case>` | As if a software renderer drew: its login card, Preferences › Graphics note and stall box (`failed`, `cannot-present`, `gone`, `none`, `chosen`) |
-| `AURORA_DEMO_UPDATE_MAINTENANCE=<mode>` | Announces a cache invalidation and/or a reset |
-| `AURORA_UPDATE_TEST_ROOT=<folder>` | Throwaway installation served by a local feed |
-| `AURORA_UPDATE_TEST_VERSION=<tag>` | Dev build with a synthetic version for this test |
-| `AURORA_UPDATE_TEST_SLOW_START=<seconds>[,stuck]` | The updated viewer of this test starts slowly, moving on or stuck |
-| `AURORA_PACKAGED=1` | A distribution package's launcher: its package manager installs the updates |
-| `AURORA_DEMO_BUG_REPORT=<mode>` | Public bug report with demo data, nothing sent (no effect while the form is disabled) |
 | `AURORA_DEMO_REPORT_ABUSE=<mode>` | Report Abuse window, its checks and its sending, nothing sent |
 | `AURORA_DEMO_MAP=1`, `mini`, `mini,names`, `mini,marks`, `mini,marks,voice`, `mini,prims`, `mini,prims,surround`, `mini,zoom:<px>` or words among `search:<text>`, `drawer:<tab>`, `landmarks`, `friend`, `legacy`, `globe[-terminator]`, `globe-zoom:<zoom>`, `keep-place`, `scale:<px>`, `switch`, `show-on-map`, `show-link`, `minimized`, `coordinates`, `beacon[-click|-offscreen]` | Maps, search, drawer, landmarks, followed friend, side panel layout, layout switched with the map open, Show on map, a minimized map expanded by Show on map, coordinate entry and clickable 3D beacon |
 | `AURORA_DEMO_NOTIF=1`, `AURORA_DEMO_STATUSMENU=1` or `invisible`, `AURORA_DEMO_MICMENU=1`, `AURORA_DEMO_NAVEDIT=1` | Notification list, status menu, microphone panel, location field |
@@ -8758,7 +7831,6 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | `AURORA_DEMO_TOASTS=1\|bell\|click\|minimized\|emote` | Friend online/offline and IM toasts, unread pill, Conversations button flash, click on an IM card, emotes |
 | `AURORA_DEMO_CONV_BUTTON=1\|mute\|still\|menu` | The Conversations button flashing for nearby chat and an IM, nearby chat left out, Reduce motion, its right-click menu |
 | `AURORA_DEMO_CONV_OPTIONS=aurora\|compact\|bubbles\|legacy[:on][:group\|nova]` | The conversation options of Preferences › Chat: tabs ordered by type, tab names, group moderators, "(You)", system messages in brackets, faded history, opening on offline messages |
-| `AURORA_DEMO_OIIA=<seconds>` | The spinning cat's show, started without its warning from that second of its music, without the video |
 | `AURORA_DEMO_ATTENTION=1\|front\|capture` | Taskbar flashes and system notifications for messages, mentions and offers arriving in the background |
 | `AURORA_DEMO_BUSY_PAUSE=<frame>` | From that frame, the window counts as behind on a busy card: the Render pauses, with its notice and window title, until a click |
 | `AURORA_DEMO_GAMING_MODE=<frame>[,<end>]` | From that frame, gaming mode is on as from its toolbar button: the Render pauses, the loop slows, with its notice and window title, until the window comes back in front or the `<end>` frame |
@@ -8774,7 +7846,7 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | `AURORA_DEMO_SIM_VERSION=1\|on` | The region's simulator version changes during the run: no notice by default, one with `on` |
 | `AURORA_DEMO_OBJECT_IM=off\|region\|parcel\|strict[,returns]` | Objects' messages from near and far, with the filter of Preferences › Privacy set for this run; an object returned, its message hidden with `,returns` |
 | `AURORA_DEMO_OMNIFILTER=1` | The Omnifilter on with demo rules (never saved): chat, an IM and script dialogs hidden, replaced or answered; the Rules Editor open |
-| `AURORA_DEMO_ABOUT=info\|credits\|licences\|libraries[:end]` | Help › About Aurora Viewer opens on its Info, Credits, Licences or Libraries tab |
+| `AURORA_DEMO_ABOUT=info\|credits\|licences\|libraries[:end]` | Help › About Heartcore Viewer opens on its Info, Credits, Licences or Libraries tab |
 | `AURORA_DEMO_SYSINFO=1` | "Send system information" chosen in the friend's conversation: its confirmation |
 | `AURORA_DEMO_VOICE_CONTROLS=1` | The toolbar's Voice controls window opens (frame 600) on the nearby channel with three demo residents; with `AURORA_DEMO_CALL=conference` on the call's channel |
 | `AURORA_DEMO_COLLISIONS=1\|chat` | Residents bump, push and hit the agent; the "Bumps, pushes & hits" window opens on the list |
@@ -8843,7 +7915,6 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | `AURORA_DEMO_FEED=<url>` | Profile "Feed" tab on this page |
 | `AURORA_DEMO_APPEARANCE=<mode>` | Appearance window and outfits |
 | `AURORA_DEMO_WEARABLE_FAVORITES=1\|evening\|recent\|custom\|create\|import\|import-done` | Favorite Wearables window on the Appearance demo's favorites |
-| `AURORA_DEMO_AVATAR_STUDIO=1|white|reveal|cycle|pedestal|t-pose|a-pose|grounding|hover-height|hover-menu|environment|pose-cycle|pose-menu|lighting-menu|animation-editor|animation-editor-hover|animation-jump` | Studio backdrop, transitions, grounded poses, display hover height, lighting, menu previews and the native animation editor |
 | `AURORA_DEMO_OUTFITS=<count>[,closed][,scroll][,locate][,newest][,oldest][,favorites][,images]` | A large wardrobe in the Appearance demo: generated outfits, the window closed, scrolled or located on the current outfit, sorted by date, favorites or images |
 | `AURORA_DEMO_APPEARANCE_SIZE=<width>,<height>` | Size of the Appearance window in the Appearance demo |
 | `AURORA_DEMO_OUTFIT_RESTORE=warm\|cold` | The outfit's attachments restored at login against a region that puts part of it back by itself |
@@ -9698,7 +8769,6 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
   only extracts materials, mesh only loads geometry, both extracts both, neither
   skips GLB/glTF files. A typed button's picker always uses its own type.
 
-
 ### Import inspector layout
 
 Picker cancellation: in demo mode, open Add files (or Add folder), return to
@@ -10445,24 +9515,6 @@ Viewer's upload window.
   conversation at frame 780.
   `AURORA_DEMO_OPTIONS=chat:conversation-options` or `chat:history-fade`
   opens Preferences on the rows. Capture at `800` or later.
-- **`AURORA_DEMO_OIIA=<seconds>`**: the spinning cat (`crate::oiia`, an
-  easter egg) starts by itself at frame 300, without
-  its warning, in front of the avatar and a little to its right. It follows
-  the timings of the video the show plays its music from, from that second
-  of the show, on the clock and without the video, its window or its sound.
-  The first drop's four looks: 4 (a tint per beat), 10 (the colours turning,
-  blocks on the kicks), 17 (duotones), 23 (glowing outlines swelling on the
-  kicks). Then 35: the cat sways in a soft glow; 46: the silence, the cat
-  looking around; 51.5: a hit of bass, the cat jumps and a wave of outlines
-  spreads; 60: the climb, as outlines; 75: the wait before the second drop;
-  80: the second drop and the other cats; 97: the finale; 101: the cat
-  leaves. The show flashes: do not watch it if you are photosensitive. To
-  look for: the cat faces the avatar at rest and its spin ends on whole
-  turns; with Reduce motion (Preferences › Accessibility) the view only
-  takes a tint per bar by a slow fade, with no split of the colours, no
-  bulge, no outlines and no flash. In a normal run the show
-  only starts from its key sequence (`oiia/konami.rs`) and its warning, and
-  Stop or Escape ends it.
 - **`AURORA_DEMO_DELIVERY=1|several|open|history`**: the Marketplace inbox
   (Received items) appears at frame 600 with an earlier purchase, which is
   not announced; at 700 a new delivery lands in it the way the server's
@@ -11707,16 +10759,6 @@ Viewer's upload window.
   "Send a crash report" opens the preview of the issue to publish
   (docs/BUG_REPORTING.md); it is absent when Preferences › Privacy says
   Never.
-- **`AURORA_DEMO_CRASH_SEND=ask|always|never[,connected][,preview][,authorize][,sent][,fail]`**,
-  with `AURORA_DEMO_CRASH`: the crash window with a simulated GitHub (no
-  network, no credential store). The first word replaces the Preferences
-  choice; `connected` starts with an authorization, `preview` opens on the
-  preview, `authorize` also starts the connection (code `DEMO-1234`, then
-  authorized after three seconds), `sent` shows a report already sent as
-  issue 4242, `fail` makes the creation fail. `always` opens straight on
-  the preview and, like every mode, publishes only once a few words are
-  written in "What were you doing". A real authorization and a real issue are only tested
-  by the human, outside the demo.
 - **`AURORA_SPLASH=0|1`**: the startup splash (`splash/`) is the small
   window a launch shows before the renderer: the logo, a progress bar and
   the step (`Starting…`, `Loading the settings…`, `Preparing the graphics
@@ -11751,31 +10793,12 @@ Viewer's upload window.
   aurora-viewer --splash --language en < /dev/null` (Git Bash; on
   macOS the splash has no process of its own: the same variables on a
   demo launch).
-- **`AURORA_DEMO_BUG_REPORT=1|details|image|image-ui|direct`**: no effect
-  while the built-in bug report form is disabled ("Report a bug" opens
-  GitHub's issue chooser, see [BUG_REPORTING.md](BUG_REPORTING.md)); what
-  follows describes the form once enabled. Opens the
-  report after loading (frame 550). `1` shows the description,
-  `details` the information with the location unchecked and the diagnostics
-  filtered, `image` captures the scene alone, `image-ui` keeps the interface,
-  `direct` selects direct sending. In all these modes, sending stays local and
-  opens neither GitHub nor the browser. See [BUG_REPORTING.md](BUG_REPORTING.md).
-  Regression modes: `refresh` takes a screenshot then enables the interface
-  at frame 700 and disables it at frame 900; `language` switches the open
-  form to English at frame 700, then to French at frame 900. Take screenshots
-  at frames `650,850,1050` to compare. To test the language choice in
-  Preferences, do not pass the `--language` argument.
-  Human validation of real sending, without demo mode: authorise GitHub,
-  select an image, then send. The issue must hold the reviewed text only,
-  and the report's `public` folder must open so the picture can be dragged
-  into the issue.
 - **`AURORA_DEMO_LOGIN=cards|cards2|cards8|derez|mfa`**: synthetic account carousel with three, two or eight accounts and generated landscape thumbnails; `derez` starts the shortened fragment transition and holds synthetic connection progress inside the selected card, while `mfa` opens the two-factor challenge. No grid connection, saved-scene reads or credential-store access. Other card-mode clicks report that demo mode cannot connect. Cards keep their own grid/start selectors without password controls or a choice heading/count. Add account remains outside the carousel; arrows appear only above three accounts; smaller catalogues remain in a fixed row even in narrow windows. Check 800 × 733 and 1280 × 720 layouts, vertical scrolling at 800 × 560, and the 30-day checkbox in the MFA dialog.
 
 - **`AURORA_DEMO_LOGIN_LAST=<n>`** (`ui/login/carousel.rs`), with `AURORA_DEMO_LOGIN=cards|cards2|cards8`: the demo account number `n` (from 1) is the one of the last login, the second one by default (the only one with `cards1`). The cards select it when the screen opens, whatever account was added last and however many accounts there are: with `cards` and `n=1` or `3` the first or the third card has the violet Log in button, with `cards8` and `n=6` "Example 6" is centred. Enter starts the login of that account (the unit tests check it, since the demo sends no key). Without the variable the second card is selected (`cards8` centres "Example 2").
 - **`AURORA_DEMO_LOGIN_FAVORITES=1|open|pick`** (`login_favorites.rs`), with `AURORA_DEMO_LOGIN=cards`: a memory-only store gives the selected (middle) demo account five favorite landmarks and the third one, while the first (never logged in here) keeps Last location, Home and Region only. `1` shows them under a "Favorites" caption at the end of each card's Start menu (hover a favorite: its region and position); `open` opens the selected card's Start menu once, for a capture (`AURORA_CAPTURE_FRAMES=60`); `pick` chooses the selected account's second favorite, so the menu shows its name and `AURORA_DEMO_LOGIN_SUBMIT=<frame>` writes `demo login: start at the favourite … (uri:<region>&60&200&22)` to the log. Choosing Last, Home or Region again, or another card's favorite, replaces the choice; the choice is never saved. The session side runs in demo too, without `AURORA_DEMO_LOGIN`: `AURORA_DEMO_EXIT=logout AURORA_DEMO_LOGIN_FAVORITES=open` logs out at frame 800 and opens the login form's Start menu, which lists the demo inventory's two favorites (capture frame 1000; the log says `login favourites: 2 stored for this account`; nothing is written to disk in demo). An empty list there is the stale demo inventory cache: delete `cache\demo\inventory\<agent>.inv` first.
 - **`AURORA_DEMO_REMEMBER_REFUSED=1`**, with `remember_password` on in the demo profile: the login behaves as if the credential store had refused the password (Linux with no Secret Service, for example). The nearby chat shows the notice and the login form's "Remember password" is off after a logout (`AURORA_DEMO_EXIT=logout`). The store itself is not touched; the switch stays off in the demo profile until it is turned on again.
 - **`AURORA_DEMO_LOGIN=connecting|first-connecting|add-connecting`**: synthetic waiting state in the selected card, inline first-account form, or Add form. Capture early and late frames (`AURORA_CAPTURE_FRAMES=20|40|90`) to check the brief animation, status/bar placement and persistent Aurora background. No black progress screen and no grid request. Confirm that inputs remain read-only while pending; a real error/MFA/terms challenge must restore the form, and successful authentication must switch to region loading.
-- **`AURORA_DEMO_LOGIN=news`**: the three cards of `cards` with the news reader open, as "All news" opens it under the news feed: as wide and as tall as the window leaves (at most 680 × 640 points of list), each news with its date, a large title, its whole summary and "Read the article" when it has a page; the list scrolls. Check 1600 × 900, and 800 × 600 where it must stay inside the window.
 - **`AURORA_DEMO_LOGIN=cards1|derez1`**: a single saved account; `derez1` starts its validation. With no neighbour card to shatter, a faint echo of the chosen card breaks apart towards both sides from under it. Capture `AURORA_CAPTURE_FRAMES=30|36|42` and compare with `derez` (three cards).
 - **`AURORA_DEMO_SIGNUP=1|<page>`** (#3796, `ui/signup.rs`): opens the sign-up window of the login screen's "Create an account" once, at the first frame of the login screen. `1` loads Second Life's sign-up page (join.secondlife.com, so the network and the media plugins are needed); any other value is the address of a page shown in its place (an `https://` or `file:///` page), for a capture without the network. That page's `secondlife:///app/floaterjoin/close`, `tos`, `tc` and `privacy` work as on the real page (close the window, open the Terms of Service, the Terms and Conditions or the Privacy Policy over it); `join/<name>/<password>` is refused from any page that is not https on secondlife.com, as outside the demo, so it never fills the form from a test page. The log says `sign-up: opening …`, `sign-up: the page asks …` (the command, never the name or password) and `sign-up: window closed`. Never type real details into the sign-up form in a test: the account would be created on the grid.
 - **`AURORA_LOGIN_SNOW=1|0`** (`ui/aurora_bg/snow.rs`): the aurora sky of the login screen and of the loading screens snows from the 1st to the 31st of December (local date); `1` (or `on`) makes it snow on any date, `0` (or `off`) stops it in December. It works with a normal launch too, not only in the demo. Look for three depths of flakes (small and slow behind the far ridgeline, middle ones between the ridges, large quick ones in front), one slow wind that rises and dies down, a light frosting on the high crests, and through the login cards' glass only blurred blobs at the place of the flakes outside. "Reduce animations" (Preferences › Accessibility) always stops it. Use it with `AURORA_DEMO_LOGIN=empty` or `cards`, and `AURORA_CAPTURE` for a still.
@@ -11810,64 +10833,6 @@ Human grid validation: remember MFA for account A and B, restart the viewer, the
   field (no access to a grid or to the credential vault).
   The news there is the one built into the viewer (`news/<language>.md`),
   in the language of `--language`.
-- **`AURORA_NEWS_URL=<folder url>`**, outside demo: the viewer downloads
-  `<url>/<language>.md` instead of the `news/` folder of `main`. Two forms are
-  accepted, any other is ignored with a warning in the log:
-  a server on this machine (`http://127.0.0.1:<port>/`, `localhost` or
-  `[::1]`), for example `python -m http.server 8123 --bind 127.0.0.1` run
-  in the `news/` folder of the worktree; or another branch of the repository
-  (`https://raw.githubusercontent.com/Aurora-Viewer/Aurora-Viewer/<branch>/news/`),
-  to review a news item before merging its PR. What is downloaded
-  this way is not kept in the cache. The panel first shows the news
-  already known, then that of the file as soon as it is received; changing
-  the language in the preferences reloads the news of that language. If the
-  download fails (offline, missing file, file with no news item), the log
-  says `Login news not updated` and the panel does not change: last
-  download (`news-<language>.json` in the cache folder) or, failing that,
-  the files built into the viewer. The demo and the update test
-  installation never download the news, even with this
-  variable.
-- **`AURORA_DEMO_UPDATE=1|progress|ready|ignored|beta|grace|protected|packaged`**, with `AURORA_DEMO=1`: offer
-  of a synthetic version, download at 42% or download finished; `beta`
-  offers a nightly beta (`0.7.7-beta.20261025.1`), as a viewer on the Beta
-  channel sees it, with its notes since a nightly has no news (the other
-  modes take the newest built-in news as the release's own: its summary
-  and date); `grace` is the offer below a new minimum version during
-  its grace period (12 h left): "Log in anyway" and "Update", no "Skip".
-  `protected` is the offer on an installation that cannot replace itself
-  (a folder this account cannot write, a sandbox): the reason in red and
-  "Open the release page" instead of "Update" (here it only closes the
-  window); `packaged` is the one of a package manager's installation
-  (`AURORA_PACKAGED`): "update through your package manager", "Skip this
-  version" and "Later" only.
-  "Update" animates a simulated progress; "Cancel" goes back to the
-  offer. No download and no file replacement. Log in
-  is inert and the login preferences stay intact.
-  After "Skip this version" or "Later", the "Check for
-  updates" button of the login screen's footer, bottom right beside Quit,
-  reopens the offer. The `ignored` mode
-  starts directly with the dialog closed to try this flow.
-  In a small window, the button stays in the footer, the version just above
-  it.
-  `AURORA_DEMO_UPDATE_MAINTENANCE=cache|settings|both` shows the forced effects;
-  when absent, the dialog announces the usual preservation and migrations.
-- **`AURORA_PACKAGED=1`**: set by a distribution package's launcher, whose
-  package manager installs Aurora's updates (`docs/LINUX.md`, *Updates*).
-  The viewer still checks at launch: a release it needs to sign in opens
-  the update window, which says to update through the package manager,
-  with no "Update" and no link to the download. No other release opens the
-  window or a notice, no periodic check runs (changing the channel checks
-  once), the Automatic mode downloads
-  nothing, and Preferences › Language and updates shows a note instead of
-  the update mode and interval (the channel stays). A manual "Check for updates" still shows what is
-  out. `0` or an empty value is the same as unset. To try it on a real
-  release check, run `scripts/test-update-linux.py --packaged`.
-- **`AURORA_DEMO_UPDATE_NOTICE=1|ready`**, with `AURORA_DEMO=1`: the notice a
-  periodic update check shows in the world (made-up version 9.9.9), at frame
-  700; `ready` is the one of a version already downloaded (Automatic mode).
-  In Aurora's notification center the card has the aurora's edge and title
-  (still with Reduce motion); the Legacy notifications show a plain card. Its
-  buttons only close it: the demo checks for nothing.
 - **`AURORA_DEMO_GPU_DRIVER=old|old-linux|aged`**, with `AURORA_DEMO=1`: the
   driver check (`gpu_driver.rs`) reads a made-up card instead of the real one:
   `old` a GeForce GTX 1060 on NVIDIA 546.33 (under the 572.16 minimum),
@@ -12134,86 +11099,6 @@ Human grid validation: remember MFA for account A and B, restart the viewer, the
   left by a failed session whose folder held `photo-quality` (written while
   the boost is on) and consumed at start, when Preferences › Graphics ›
   "Disable photo quality after a crash" is on (default).
-- **`AURORA_DEMO_VR_START_CRASH=1`**, with `AURORA_DEMO=1`, `--vr`,
-  `AURORA_DEMO_LOGIN=cards` (to see the card) and
-  `AURORA_DEMO_CRASH_DIR=<empty folder>`: the start ends (abort) just after the
-  session folder took its `vr-start` mark, where the renderer starts
-  opening the graphics card through the VR runtime (#6217: SteamVR's
-  `amdlvr64` crashed there at every start). Launch the same command again: the crash
-  root's `vr-start-crash` mark makes this start open without VR (the log
-  says "this start opens without VR"), and the login screen shows the
-  "Started without VR" card; the crash window of the first start may open
-  beside it. A demo run never turns "Set up VR at startup"
-  off and its "Set up VR at startup" button changes nothing; a real one turns
-  the setting off when it is on, and the button puts it back. Logged in to
-  the demo world, the VR button opens "Restart in VR?" at once (no headset
-  is looked for, no "OpenXR" line in the log). Windows and
-  Linux only: on macOS no start reads a crashed session's marks (no crash
-  watcher, and a start cannot tell a dead viewer from a running one), so the
-  second start ends too. `--vr` keeps the test away from the shared settings.
-- **Isolated real installation**: `scripts/test-update.ps1` prepares packages
-  0.2.100 and 0.2.101 in `.scratch`, serves the second on loopback and
-  launches the first.
-  The server slows the ZIP down to test Cancel. Build in the ordinary
-  `target` of the worktree, dev profile, then restoration of the normal binary
-  at its Git version; no tag or release published. `AURORA_UPDATE_TEST_ROOT` is
-  only accepted for an exe in its `install` subfolder, with an
-  `aurora-update-test.json` marker defining a loopback HTTP feed and the
-  public half of a key the script makes for the run: its releases are signed
-  like the real ones (`scripts/sign-release.ps1`, openssl from Git for
-  Windows), and the loopback feed trusts that key only, never GitHub's
-  feed. Settings,
-  cache and logs are isolated under this root; login and credential vault inert.
-  `AURORA_UPDATE_TEST_VERSION` is reserved for these binaries and refused in
-  release or with `AURORA_VERSION_TAG`. The synthetic binaries refuse any normal
-  launch. Test Skip → Check, Update → Cancel, then Install and
-  restart: the title must go from 0.2.100 to 0.2.101. Close the viewer and stop
-  the displayed server PID before cleaning up. The title, language and
-  FPS limit arguments given to the script are kept after the restart.
-  `-Beta` serves `0.2.101-beta.20261025.1` as a GitHub pre-release and starts
-  the isolated profile on the Beta channel: the offer shows; Preferences ›
-  Language and updates › Versions › Stable hides it, Beta brings it back.
-  `-Unsigned` publishes 0.2.101 as a release made by hand on GitHub, without
-  its signatures: Check for updates must answer "up to date", and the log
-  says `update v0.2.101: not offered, … signature is missing`.
-  The script needs PowerShell 7 (`pwsh`).
-  Add `-ClearCache` and/or `-ResetSettings` to the script to test the
-  publishing choices. The dialog must announce the effects before download
-  and restart. After the new viewer is closed, `cache/update-marker.txt`
-  must be gone if the cache was to be cleared; `profile/settings.json`
-  must be back to the default values if requested (initial test distance:
-  300 m), and `profile/update-marker.txt` must stay present in all cases.
-  Add `-Required` to impose the next version: no Skip or
-  Later choice, Esc does not close the dialog, and the login button stays
-  disabled with the blocking reason even if the fields are filled. In
-  any isolated installation, a label indicates that login to a grid
-  is disabled; only enter synthetic values for this test.
-  The helper ends the new viewer after 90 s without a step of its start
-  (`start-progress` in the transaction folder: a pipeline made, the next
-  step), 15 min at most. To see it, set
-  `AURORA_UPDATE_TEST_SLOW_START=<seconds>` before the script: the viewer
-  the update starts (and only it, and only in these binaries) waits that
-  long before its renderer, one step a second, and must come up after the
-  wait (`150`: past the old fixed 90 s). With `,stuck` it takes no step:
-  at 90 s the helper ends it and 0.2.100 comes back with "The new version
-  did not start correctly". The log of the new viewer says
-  `update test: a slow start of <s> s`.
-  On Linux, `scripts/test-update-linux.py`
-  (`python3 scripts/test-update-linux.py`) prepares the same two packages as
-  `Aurora-Viewer-vX.Y.Z-linux-x64.tar.gz` in `.scratch` and serves the
-  tarball on loopback: the same checks, with `--beta`, `--clear-cache`,
-  `--reset-settings`, `--required` and `--unsigned` in place of the switches, and no
-  server PID to stop: the feed runs inside the script, which keeps serving
-  while the viewer it launched, or the one the update restarted, runs and
-  stops three seconds after the last of them is closed — a Check for updates
-  made after the restart therefore answers "up to date", as on a real
-  installation. Keep the viewer's folder path plain and writable: that is
-  what lets it replace itself. To see the refusal of a protected folder, copy
-  the package into a folder root owns (`sudo cp -r`) and run it from there:
-  the update window says the folder belongs to a sandbox or another account,
-  links the release page, and nothing is downloaded or replaced.
-  `AURORA_UPDATE_ACK` and `AURORA_UPDATE_ROLLBACK` are internal signals between
-  processes, not scenarios to set by hand.
 - **`AURORA_DEMO_CHAT_LINES=1|legacy|volumes|emoji[:lines]`**: nearby chat said at the arrival,
   shown above the chat bar with the Conversations window closed: two lines
   of one resident, an emote, an object's line, a long line with a link, a
@@ -14241,193 +13126,6 @@ hand would (log: `demo physics edit: sliders at the lively layer`); the
 of `other` keep bouncing. Save stores the asset and applies it as the
 appearance, as a simulator bake would.
 
-**Avatar Studio.** `AURORA_DEMO_AVATAR_STUDIO=1` opens the studio at frame 640.
-Shared seating: on the grid, sit on furniture before entering Studio. Its whole
-linkset and other avatars seated on its root or child prims should appear,
-including their body attachments. Other furniture, standing bystanders and
-other residents' HUDs stay hidden. Have a companion join, stand and change seats
-while Studio is open; visibility must update. Stand yourself to return to the
-ordinary own-avatar view. Check a rotated seat, a multi-prim sofa, a low avatar
-detail limit and Photo mode. The podium should be below the furniture's base
-at entry. No object or avatar should move in the simulator because of Studio.
-Rotate the seat by 180 degrees, including a seat on a rotated child prim,
-and reopen Studio: its initial view must face the avatar's front using the
-avatar's full world rotation. A standing avatar's entry view must stay unchanged.
-Use an off-centre seat on a sofa with offset linked parts: the podium must be
-centred under the whole furniture, independent of the sitter's position or worn
-attachments. Move/rotate the furniture or change seats within it: its centre
-must stay on the podium. Camera focus and panning remain avatar-relative.
-Combine with `AURORA_DEMO_LOOKAT=targets`: no look-at dots/crosshairs, names
-or lines should appear in Studio, even for included companions. Combine with
-Studio's `cycle` mode to check that they return on exit with the same preferences.
-For an offline seated-object capture, combine Studio `1` with
-`AURORA_DEMO_CAMERA=sit`, `AURORA_FPS_LIMIT=30` and capture frame 690:
-the demo seat appears at frame 250, our avatar sits at 300 and Studio opens
-at 640. Capture before the existing seat scenario stands our avatar at 700.
-Capture after frame 850. Inspect the circular podium, neutrally lit avatar,
-surrounding water, stars and animated aurora in the login screen's colours.
-Entry and exit fade to black before switching the scene, then uncover it:
-120 ms out, a covered switch, 180 ms in. The entering avatar initially has
-fullbright white radiance, preserving alpha/cutouts, holds white through
-the fade plus 80 ms, then blends linearly into its normal appearance over
-850 ms. A single small burst of sparks drifts away and fades within 1.2 s.
-`white` and `reveal` hold the visual effect at 0.22 and 0.65 seconds for
-captures at frame 850; the actual scene transition still runs normally.
-`cycle` also leaves the studio at frame 960; capture after frame 1050 to
-check the restored world. Reduced motion skips white/particles, while the
-short black fade remains; a particle budget of zero also suppresses sparks.
-Toggle quickly during either fade, press Escape during entry, and repeat
-at 30/120 FPS: no uncovered camera cut, stuck black frame or repeated burst.
-Avatar and attachment animations must continue, and HUD textures must retain
-their normal colours throughout the reveal. No worn material is modified.
-The controls overlay uses the top bars' glass island surface and 36-point height,
-with smaller mouse diagrams, inline captions and subtle dividers. Pose and
-Lighting dropdowns precede Reset/Exit studio on the right. The
-wheel diagram also has scroll arrows. Hover each hint for the full instruction.
-Inspect English, French and Japanese: captions should align, remain readable
-at ordinary UI scale, and avoid the avatar's head.
-Pose defaults to AO / In-world. T-Pose uses the shaped rest skeleton; A-Pose
-lowers both straight arms 45 degrees. `t-pose` and `a-pose` show those states;
-`pose-cycle` selects T until frame 800, A until frame 960, then returns to the
-current animation. Its clock, signals and worn attachments must keep working.
-Both presets normalize the displayed feet to the fixed podium, including mesh
-pelvis offsets. `grounding` puts the entry floor 1.25 m lower before selecting
-A-Pose: the avatar must still stand on the podium. The camera and podium remain
-fixed while switching poses. The bar keeps 10-point side padding, the top bars'
-vertical inset, and an optically centred title.
-`hover-height` raises only the displayed avatar 0.35 m above the fixed podium;
-use the toolbar's Hover control to adjust or reset the offset. This does not
-change animation keys or the avatar's world transform.
-`animation-editor-hover` opens the looping wave editor at frame 800 with the
-same 0.35 m display-only lift for combined UI testing.
-`hover-menu`, `pose-menu` and `lighting-menu` open those menus at frame 800 for
-captures. The Hover panel should stay compact around its wrapped hint, slider
-and Reset button; it must not grow to fill the available screen height.
-`animation-editor` opens the native clip editor with a looping right-arm wave
-sampled from the current rig. The seeded preview is five seconds; a new editor
-project starts at 30 seconds and can be extended to the 60-second Second Life
-animation limit at every supported FPS; changing FPS preserves elapsed time.
-  `animation-jump` opens the Joint page at the mPelvis track's jump apex with the
-  timeline window closed so the Root height slider is visible. Check the slider,
-  then reopen **Timeline** from the Studio toolbar or the editor and play the
-  takeoff/apex/landing keys to confirm the entire avatar rises and returns smoothly.
-Before opening it, set the Poser to Scale. In animation mode the Joint page
-should offer rotation and position only; return to posing and confirm Scale is
-selected again.
-Use the timeline zoom buttons to inspect adjacent keys, pan to later frames,
-and Fit to restore the complete clip range; the vertical playhead should cross
-all tracks and follow playback. Hover a key marker to check its highlight,
-frame tooltip and grab cursor; drag it and confirm the cursor changes to
-grabbing and the preview marker follows it.
-Resize the timeline to a narrow width and short height; scroll over its body to
-reach every control and bone track, including when the toolbar wraps. Change
-the auto-key Step from 0.5 s to 1.5 s, apply it to existing keys, and confirm
-the key times spread by the same 3× ratio, the timeline grows as needed, and
-Undo restores the previous timing. Also try a step that would exceed 60 seconds
-or collapse keys at the current FPS; the retime should be rejected without
-partially changing the animation. Resize the viewer through narrow and wide
-widths and try 1.25×–1.5× UI zoom; the bottom timeline must stay inside the
-window, with its controls reachable and track rows usable.
-Scrub and pause it in the bottom timeline,
-inspect the keyed shoulder, elbow, wrist and five Bento finger-root tracks,
-capture a key and drag a single marker; only that bone track should move while
-sibling tracks stay put,
-and the playhead should track the pointer during the drag. Copy/paste a pose,
-delete a selected bone key and whole-frame keys separately, toggle auto-key and
-pose a bone to confirm one key is
-recorded on drag release, and try undo/redo, FPS and every interpolation mode.
-Try Space to play/pause, Home to return to the start, Ctrl+Z/Y to undo/redo,
-Ctrl+C/V to copy/paste a pose, Delete for the selected bone key and Ctrl+S to
-save the project. Focus the animation-name or numeric fields first; their text
-editing must receive those keys without triggering timeline actions.
-Select Curve on a track, drag both Bézier handles and change their numeric
-values; scrubbing should reflect the easing immediately, and the curve should
-survive save/reopen. Older project files without curve values should load with
-the default straight curve.
-Build a short looping walk with a pelvis bob and opposing hip swings, then
-export and re-import it to compare its native playback with the editor preview.
-Add a head turn and a Bento finger track to the same project and verify both
-remain present after export/import.
-Open compatible `.anim` and `.bvh` files as editable tracks (BVH import uses
-the avatar's native skeleton and rejects unmapped joints instead of dropping
-them; zero-duration ANIM poses should open as a one-frame clip), then save and
-reopen an `.auroraanim` project to verify editor settings and keys survive.
-Prepare an upload and confirm it opens Aurora's normal upload inspector for
-explicit review. Dense project round-trip coverage includes a 60-second clip
-with more than 16 MiB of key data. In the Studio toolbar, choose Reset, cancel the
-confirmation once, then confirm it and verify the avatar returns to its
-default pose; use Undo to
-restore the previous keys. Close the editor and verify that Studio returns to its previous pose;
-leave Studio to confirm the preview is released. This demo does not upload or
-contact a grid.
-Lighting defaults to Studio. `environment` instead uses the current sky,
-sun/moon, ambient and water settings, without the studio lights or aurora.
-Combine with `AURORA_DEMO_SKY=midday` to inspect a region environment. On the
-grid, the human checks that local overrides and Shared environment are both
-respected, including later changes while Studio stays open. The selector must
-not alter the saved environment, and returning to Studio restores its backdrop.
-Studio framing has no avatar-height focus bounds, pan radius or framing zoom
-limits. Drag above/below the avatar, pan several body lengths, and zoom beyond
-the initial distance or in closer than 35 cm. Reset must restore the composition
-while retaining the selected pose and lighting. Only finite camera values and
-a numerical eye/target separation are required.
-Opening Photo mode / the viewfinder hands its camera the current Studio view.
-Its autofocus clicks, right-drag/Alt framing, wheel lens/exposure controls,
-camera pad, depth of field and shutter take priority. The Studio guide hides
-while the viewfinder shows; the ocean/stage, pose and lighting choices remain.
-Closing Photo mode restores Studio's controls and the saved world camera/aim;
-the temporary photo camera is not sent to the simulator. Combine `grounding`
-with `AURORA_DEMO_SNAPSHOT=viewfinder-focus` and
-`AURORA_DEMO_SNAPSHOT_FRAME=1000`, then capture after frame 1100: the AF face
-marker should follow the grounded preset head. The human checks native photo
-capture, tilt, lens/aperture/exposure changes, free-camera controls, Photo-mode
-exit, and subsequent Studio framing/Reset with their live avatar.
-The water should reflect the sky; distant ridgelines stay near the horizon.
-`pedestal` lowers the focus to the feet and zooms in one wheel step for a
-repeatable close-up; capture at frame 850. Rounded upper/lower shoulders should catch
-the studio lights with a satin-metal finish, and the underside must be closed.
-The pedestal also participates in planar water reflection/refraction captures;
-its near wall must occlude reflections of the soles rather than showing the
-avatar through the plinth. Check GPU culling and `AURORA_CPU_CULL=1` at
-high and low focal heights, and compare planar reflections enabled/disabled.
-Region terrain must appear neither directly nor through water reflections or
-refraction, including classic and PBR terrain outside the main camera view.
-Right-click the avatar and its attachments: the normal menus, including skeleton
-reset and attachment edit/detach, must remain available. Small pointer jitter
-under 10 UI points must neither move focus nor suppress the menu. Right-drag
-beyond that threshold must adjust focus and never open a menu on release,
-including after returning to the starting point. Release a drag over a window:
-it stops without opening a menu. Select Edit on an attachment, then select and
-drag its build handles: editing must own the left button without rotating Studio.
-Close the editor: left-drag orbits again. Photo mode keeps its native controls.
-For offline menu captures, keep the viewer focused (focus loss cancels Studio
-gestures) and combine `AURORA_DEMO_AVATAR_STUDIO=a-pose` with
-`AURORA_DEMO_CLICKS=1000,800,300,menu` at 1600 × 1000. A mesh-head shape
-fixture (`AURORA_DEMO_SHAPE=mesh-head`) also exercises the attachment target.
-Reduced motion holds the aurora still. Left-drag the exposed view horizontally to turn. Right-drag up/down
-to move the focus vertically through the avatar's centre; horizontal motion
-must not move that height control sideways. Hold the middle mouse button and
-drag horizontally/vertically to pan in the current viewing plane: eye and
-focus translate together, without rotation or zoom. Orbit after panning;
-the avatar should retain its screen position. Release over an editor/HUD
-and move the pointer again: panning must stop. Starting over UI/HUDs must
-leave their controls usable; losing window focus must cancel the drag.
-Reset restores avatar-centred framing and clears pan. Wheel zoom must ease in/out about that
-focus even with the pointer over the sky or water, and must not change its height.
-Compare 30 and 120 FPS for the same smooth response. Reset restores full-body framing; Exit
-studio, Escape and the toolbar toggle restore the ordinary world. Add Avatar
-Studio through Toolbar buttons and verify its active indication and removal
-from any of the three bars. Wolf menu > Build > Avatar Studio appears before
-Poser and IK Edit, toggles the same mode, and is checked while open. Use
-`AURORA_DEMO_MENU_SEARCH=Avatar Studio` to capture its Build path without
-entering the studio. Combine with `AURORA_DEMO_SHAPE=body|mesh-head`
-and `AURORA_DEMO_APPEARANCE=worn`: the windows remain usable, edits appear
-on the studio avatar and Cancel restores the draft. Compare the ordinary
-scene before and after leaving, including SMAA and MSAA. Human grid checks:
-a worn mesh body/head, rigid and flexible attachments, creator HUD clicks,
-shape edits and outfit changes. The stage is local; no teleport, rezzed object,
-agent relocation or inspection-driven heading change should occur.
-
 **`AURORA_DEMO_SHAPE=body|head|eyes|ears|nose|mouth|chin|torso|legs|male|readonly|nocopy|dirty|save-as|saving|save-feedback|mesh-head|static-head|pbr-head|mesh-drag|layered-head|t-pose`**
 opens the editor with a synthetic worn shape, without reading a real inventory or
 connecting to a grid. Category modes select the corresponding controls; `male`
@@ -15031,7 +13729,7 @@ highlighted since they share no further letter; Down at frame 600 writes
 650. Tab keeps the trigger and closes the list, Enter says it, Escape
 closes the list; Preferences › Chat › "Complete gestures in nearby chat"
 turns both the list and the inline completion off.
-`communicate` starts with the gesture manager closed, clicks the wolf menu
+`communicate` starts with the gesture manager closed, clicks the main menu
 at frame 540 and hovers Communicate at frame 560: capture frame 620 to see
 the Gestures entry below Conversations, with Ctrl+G in the shortcut column.
 `communicate-open` also
@@ -15669,7 +14367,6 @@ What the inventory must show with these scenarios:
 | `AURORA_DEMO_MEDIA_PACK=consent`, `declined`, `downloading`, `installing` or `failed` | The download's consent card, or a fixed state of the media plugins download |
 | `AURORA_MEDIA_PACK_FEED=http://127.0.0.1:<port>/` | Media plugins pack taken from a local test server |
 | `AURORA_DEMO_MUSIC=<url>`, `1` or `fade` | Music of the demo parcel |
-| `AURORA_DEMO_STREAM_TITLE=[window\|history\|text][,stop]` | Stream title window with changing titles and their history |
 | `AURORA_DEMO_MEDIA_FILTER=ask`, `first`, `data`, `script`, `music`, `list`, `worn` or `hud` | Media filter question or list; media on our own worn items |
 | `AURORA_DEMO_SOUND=1`, `ui`, `hud` or `parcel-open\|parcel-local\|parcel-source` | World/HUD chime or parcel sound isolation; interface and media sounds audible (`ui`: with no chime) |
 | `AURORA_DEMO_AUDIO_SYSTEM=stuck`, `no-mic` or `no-output`, then `:<seconds>` | The PC's audio system answering nothing, without a microphone or without an output, for 20 s from the start or that long (see Details) |
@@ -15703,9 +14400,6 @@ What the inventory must show with these scenarios:
 | `AURORA_DEMO_NAME_TAGS=<mode>` | Offline self/friend/other tag visibility and temporary-mode scenarios |
 | `AURORA_DEMO_PLATE_HOVER=x,y[,click]` | Pointer held at x, y for the name plates, and a click there at frame 700 |
 | `AURORA_DEMO_PLATE_CLICK=profile`, `im`, `tp` or `menu` | "Click on a plate" for this run, without saving it |
-| `AURORA_DEMO_PLATE_JIGGLE=1` | "Jiggly name plates" for this run, the hover pointer going in and out of its plate |
-| `AURORA_DEMO_PLATE_COMBO=<clicks>` | "Click combo counter" for this run, and that many clicks on the hovered plate |
-
 ### Details
 
 - **`AURORA_DEMO_MINIMIZED_MUTE=1|off`**: overrides the Sound preference
@@ -16070,7 +14764,7 @@ What the inventory must show with these scenarios:
   web and media support?", answered once per settings file, the demo's
   included; a PC that already has a pack is not asked), then downloads it
   once from the Aurora release `media-plugins-<n>` into
-  `%LOCALAPPDATA%\Aurora\AuroraViewer\data\media-plugins\<n>`; every later
+  `%LOCALAPPDATA%\Heartcore\HeartcoreViewer\data\media-plugins\<n>`; every later
   run and every worktree reuses it. The media wait for it
   and start by themselves; the log says `media: downloading the plugins
   pack` then `media: plugins in …`. An installed Firestorm is no longer
@@ -16207,16 +14901,6 @@ What the inventory must show with these scenarios:
   motion as an Animation row, held in memory only. Grid validation still
   needs real pose balls, HUDs and a relog for the saved blacklist.
 
-- **`AURORA_DEMO_STREAM_TITLE=[window|history|text][,stop]`**: the demo
-  parcel's radio changes title every 6 seconds, one title too long for the
-  window (it slides to show its end, waits, comes back), after five titles
-  played during the loading, so the history is filled. At frame 600
-  World › Stream title opens: the window (`window`, the default), the
-  window and its history (`history`: newest first, Ctrl / Shift to choose,
-  Clear, Maximum entries, Copy), or the title alone over the
-  world (`text`: drag it anywhere, right click for the history, the copy
-  and the window). `stop` ends the stream after the last title: "No
-  stream playing", the history kept. No sound is played.
 - **`AURORA_DEMO_SOUND=1|ui|hud|parcel-open|parcel-local|parcel-source`**: world sounds (looping chime) and interface
   sounds; `ui`: the interface sounds alone, with no chime in the world (in a development build, taken from the sound cache of grid
   sessions if it holds them; otherwise, and in a `--release` build, a brief
@@ -20389,14 +19073,6 @@ packet into GPU work while the main thread is already on the next frame.
 With `AURORA_RENDER_THREAD=0`, everything that follows runs on the main
 thread.
 
-The weather's cost, feature by feature: `scripts/weather-profile.py` runs
-the release viewer in demo mode once per scene (no weather, light and heavy
-rain at each quality, a held strike, snow falling, lying and deep, a night
-with and without the northern lights), 20 s each with `AURORA_PROFILE=1`,
-and prints a Markdown table of the medians: frame, GPU, `g_weather` and its
-parts, against the scene without weather. `--scenes` picks some,
-`--parse-only` reads the last runs' logs again.
-
 - `fps`, `frame` (average time of a frame, in ms), `p95`, `max` and `slow`:
   the number of frames beyond 1.5 × the median of that second (the hitches
   shown by the frame graph). The frame is that of the main thread: the time
@@ -21099,7 +19775,7 @@ cached textures (read-only), per size class, on one thread then on as many
 threads as the background tasks:
 
 ```powershell
-cargo run --release -p aurora-assets --example j2k_bench -- "$env:LOCALAPPDATA\Aurora\AuroraViewer\cache\tex"
+cargo run --release -p aurora-assets --example j2k_bench -- "$env:LOCALAPPDATA\Heartcore\HeartcoreViewer\cache\tex"
 ```
 
 Options: `--sample <n>` (2000 textures by default), `--threads <n>`,
@@ -21110,7 +19786,7 @@ pass the quality check, video memory with and without it, cost of encoding
 against decoding), opaque textures and textures with alpha apart:
 
 ```powershell
-cargo run --release -p aurora-render --example bc7_check -- "$env:LOCALAPPDATA\Aurora\AuroraViewer\cache\tex"
+cargo run --release -p aurora-render --example bc7_check -- "$env:LOCALAPPDATA\Heartcore\HeartcoreViewer\cache\tex"
 ```
 
 Options: `--sample <n>` (1000 by default), `--discard <n>` (decoded level,
@@ -21122,38 +19798,21 @@ The bridge no longer announces its HTTP-in URL every two seconds until acknowled
 
 Human follow-up, after Aurora has installed script 1.17: normal startup/region changes must reconnect, and leaving the attachment worn on another viewer must not produce the old repeated discovery messages or detach it. A script 1.15/1.16 still worn from before this update retains its old behavior until Aurora upgrades it. The 1.16 remote-anchor passage was reported unsuccessful by the human (0.19 m progress, 1.21 m remaining, 4.6 m/s highest sampled speed); 1.17 changes discovery only and does not claim to fix physical wall penetration.
 
-The first 1.17 viewer incorrectly sent ChatFromViewer on that negative channel. The simulator rejects it; the revised offline receiver now rejects it too. The corrected viewer uses ScriptDialogReply as Firestorm does, with the existing compatible 1.17 LSL source. For diagnostics, combine AURORA_DEMO_MOVEMENT=surface with AURORA_DEMO_MOVELOCK=error|timeout|endpoint: AO Movement must show the synthetic compilation failure or actual startup stage. HTTP cause propagation and recovery are covered separately by unit tests. These remain synthetic errors. Real HTTP errors expose only a safe timeout/network/status/format/sequence cause, never raw request errors, private URLs or response bodies. A passage refused before sending is labelled as such; its stored result is separate from current bridge availability.
-
 The maintainer confirmed successful wall passage with the corrected discovery transport and script 1.17 on 2026-10-16. The follow-up viewer extends obstacle selection from 1.5 m to 3 m measured from the avatar centre. The existing geometry regression checks approaches at 1.6, 2.5 and 3 m, an identical far-side exit, rejection beyond 3 m and the retained occupied/phantom rejection. Human follow-up is triggering from farther away; the physical motor and maximum 8 m travel are unchanged.
 
-Bridge 1.18 tightens only the passage anchor response from 50 ms to 45 ms at the maintainer's request for a small traction increase. Actual-LSL evaluation checks the passage response against the documented 2/45 s lower bound, the unchanged normal Movelock response/vehicle parameters, fixed goals/replays, completion/deadlines, cleanup and ownership. This does not simulate Havok or establish an exact force gain. The existing 3 m obstacle reach, 8 m travel and 1.2 s server lifetime stay unchanged. Human follow-up is reliability on the same obstacle with the upgraded 1.18 script.
-
 The farther-goal follow-up adds 0.45 m to passage travel: the 1 m cube centred at x=129 now yields x=130.5, one metre beyond its far face at x=129.5, rather than x=130.05. The existing geometry regression asserts this destination from near and 1.6/2.5/3 m approach positions, rejection of an occupied destination and obstacles beyond reach, and phantom handling. Detection (3 m), maximum travel (8 m) and the compatible 1.18 motor are unchanged. Human follow-up is checking whether the farther anchor improves consistent clearance on the same wall.
-
-Water-entry regressions now cover a fast fall sampled first near the waterline and then several metres below it: automatic ascent persists until the configured flotation height, produces the AO SwimmingUp signal and hands back to surface buoyancy without native flight. Test all flotation offsets (-0.50/0/+0.50 m), descent held on entry or pressed during ascent, persistent voluntary depth after release, unreachable-target expiry, disabled/sitting/suspended/missing-bridge/shallow/missing-water cleanup, and normal Movelock precedence. The existing tap-to-dive and tap/hold ascent cases remain separate. Offline bridge motor checks cover the unchanged bounded mode 8 goals and watchdog; they do not simulate Havok. Human follow-up: fall into deep water with swimming enabled and no vertical input, verify return to flotation without exiting into flight, then verify a deliberate dive still stays underwater.
 
 Surface-return follow-up: regressions compare automatic entry with an actual underwater up-tap goal; sample a fall through the exact flotation height before a further 20 m descent and a slow ascent lasting over 30 seconds. The mode must remain Surface return until flotation is reached at low vertical speed. Fresh up/down interruptions, release without replay, a later restart, held-up flight, entry after a shore exit, blocked-target expiry and lifecycle cancellation remain covered. The source budget is renewed by observed movement, not elapsed time alone. Human follow-up is the same fall that previously stopped early, plus up/down interruption before arrival. No LSL version change is required.
 
 Gentler surface-return follow-up (bridge 1.19): actual-LSL evaluation covers command caps at selected speeds 0.5/1/2/5/8 m/s, the 1.5 m/s-per-second vertical command ramp, smaller goals near flotation, bounded goals that still converge, and release/mode-switch/Movelock resets. Its deterministic position tracker is not Havok and cannot establish real acceleration or smoothness. Existing water/gesture/watchdog/ownership, accepted run, remote-anchor and quiet discovery checks remain covered. Human follow-up is the same fall and short underwater ascent tap: the lift should start gently and slow before reaching the configured flotation height; up/down interruption remains available. The viewer must install the compatible 1.19 script into the existing bridge.
 
-
 **`AURORA_DEMO_BRIDGE_QUERY=radar|scripts|object|error`** — authenticated read-only bridge services (1.21). Set `AURORA_DEMO=1` and use the usual automated-window title/border. The scenario provisions the real offline factory; all BridgeQuery commands receive synthetic replies without using a network endpoint. `radar` adds Sky Visitor with an unknown coarse altitude (1020 m), opens People / Nearby and returns 2048 m through the bridge service; its displayed distance must become approximately 2 km. Known native/coarse heights remain authoritative and are not queried. The demo opens the real radar options to inspect the simple correction toggle without diagnostic counters. `scripts` asks for a demo object at frame 700; local chat must show 12/17 running scripts, 1088 KiB allocated memory, 1.250 ms CPU and 0.200 ms pathfinding (localized decimal separators). `object` dispatches the real Object information context action at frame 700 and reports the basic script summary followed by all extended object fields (three prims, land impact two, nineteen inventory items, four-metre distance, identity links, UTC timestamps and attachment status), without changing a preference. `error` produces a safe missing/unavailable-object report rather than a raw HTTP body or private address. Capture at frame 1050 or later, after the factory save/reattach delay. These fixtures cover UI and dispatch, not the real LSL runtime.
 
 Read-only bridge unit coverage includes batch/rate limits and fair coverage of a 320-avatar crowd, partial/empty results, strict requested-UUID/numeric/name decoding, known-position priority, fourteen-second expiry, region/session/teleport cleanup, disabled correction, inspection priority/provisioning/timeouts and stale replies. A failed current query triggers only quiet throttled discovery, preserving the confirmed lock and in-flight motor command; obsolete replies cannot initiate recovery. The actual shipped LSL query/auth control flow is also evaluated with deterministic API stubs for bounded requests, token rejection, unavailable targets, unusual names and metric units, asserting no writes to motor globals, sequencing or watchdog. Existing run/water/passage/discovery regression evaluators still apply; this is not a simulator/Havok test.
 
-Human grid validation: let the existing bridge upgrade to 1.20 in `#Aurora/Aurora Bridge`. In People / Nearby, check an unloaded avatar above the coarse altitude limit, toggle the radar's bridge-correction option, then change region to verify stale corrections disappear. An inaccessible avatar must keep an unknown distance. Right-click a scripted object (including a child prim) / Object / Script information and compare its root's running/total counts, allocated memory and CPU with Legacy Viewer; repeat with a zero-script object, an attachment and an object that disappears. Results appear locally and must not send ordinary/public chat. Confirm Movelock, flight/swimming/run and quiet idle bridge behavior remain unchanged during queries. Real grid validation remains the human's responsibility; do not automate login or inspect their online session/logs.
-
-
 Read-only bridge validation (2026-10-16): 2,843 workspace tests pass, 24 ignored, with the known unrelated GPU transparency test skipped. Script parsing, formatting, Clippy and LSL lint pass; the default dev viewer embeds the full 1.20 source byte-for-byte. Inspected `.scratch/bridge-query-radar-fr.png` (Sky Visitor: 2015.2 m from the demo avatar at about 33 m, using the bridge's 2048 m altitude), `bridge-query-scripts-fr.png`, `bridge-query-scripts-en.png` and `bridge-query-error-fr.png`. Reports are readable with localized metrics and safe failure text; their dedicated offline logs contain no panic/error. These checks do not validate real simulator queries or Havok. Human grid follow-up above remains pending.
 
-
-Cleanup regressions (2026-10-16): verify known native/coarse heights never issue a bridge query, cached/late replies cannot override a newly known 250 m height, and an unloaded avatar with missing coarse height becomes a 2480 m range from a 20 m observer after a 2500 m bridge reply. Parent-chain coverage retains missing direct/indirect seat ancestors, a rotated complete chain and cyclic parents. Nil IDs must not invalidate a batch containing a valid missing-height target. The speculative stale/native verification scenarios and status-counter UI were removed at the maintainer's request after they clarified that the actual target altitude was 250 m, not 2500 m. The approximately 235 m real-region case and script information were confirmed by the maintainer; real-grid lookup above the coarse altitude limit remains unconfirmed. LSL and physical motors are unchanged. Cleanup validation: 2,848 workspace tests pass, zero failures, 24 ignored, with the known unrelated GPU transparency test skipped. Scripts, formatting, final Clippy and the default dev build pass. Inspected .scratch/bridge-query-radar-fr.png and bridge-query-radar-en.png: both menus retain the simple default-on toggle without counters, and the missing-height target shows a distance of about 2 km. Dedicated radar demo logs have no panic/error. The unchanged complete LSL 1.20 source is embedded byte-for-byte; source hashes confirm the read-only protocol, physical motors and swimming routing are unchanged. The normal test viewer was relaunched as Test aurora-bridge-movelock radar cleanup 1.20, without automatic login.
-
 **`AURORA_DEMO_AO=firestorm|empty`** — AO startup reconstruction. `firestorm` seeds a synthetic Legacy Viewer catalogue and an empty shared Aurora parent; the real bootstrap and inventory-mutation callbacks must create #Aurora/Aurora AO, preserve sets/links/options and the four actual legacy swim mappings and select the remapped set without changing any #Firestorm folder or item. Floating, Swimming Forward, Swimming Up and Swimming Down (including their Swim.H/N/U/D aliases) must be fetched and copied when present; The approved completion copies available donor configurations into Aurora-only slots. A missing donor for a required slot must keep swimming unavailable; copying the set must not enable the swimming preference. `empty` opens an AO without either source and must create no AO data or upload prompt. `swim` remains the visual check that the old import-pack button is gone in English/French. All scenarios are offline and never log into a grid.
-
-AO startup regressions cover existing (including empty) Aurora-folder precedence, complete Firestorm set/group/track/cycle reconstruction, original-link preservation, saved selection remapping, missing source/legacy swim items, incomplete fetches and missing original items, interrupted staging without duplicate replay, and shared-parent creation coordination. A bridge factory regression provisions and updates its script without an AO or enabled Movelock. Human grid validation remains required for first-login AIS behavior, a second login with existing Aurora data, absent source data, and animation visibility from another viewer.
-
-AO startup validation (2026-10-16): 2,854 workspace tests pass, zero failures, 24 ignored, with the known unrelated GPU transparency test skipped. Scripts, formatting, final Clippy and default dev build succeed. Inspected .scratch/ao-startup-swim-fr.png and ao-startup-swim-en.png (ordinary swimming inventory editor, no pack-import button), ao-startup-firestorm-fr.png (reconstructed catalogue, saved set and working cycle) and ao-startup-empty-fr.png (no set and no upload prompt). Their dedicated offline logs have no panic/error. Source hashes confirm the bridge factory, full LSL 1.20, physical motors and AO animation runtime are unchanged; the executable embeds that full script and no longer contains the removed pack action/description. Normal viewer relaunched as Test aurora-bridge-movelock AO startup 1.20, without automatic login. Real-grid first-login reconstruction remains for human validation.
 
 **`AURORA_DEMO_AO=firestorm-wait`** — cached inventory with delayed write/readback services. Seeds a synthetic MonSet with Standing:CT15.00:CY:RN under #Firestorm/#AO and no native AO. Before frame 720, the ordinary AO window must show loading and no new AO folder. At frame 720 both synthetic capabilities become available through the same writable gate as production; the real bootstrap must reconstruct exactly one #Aurora/Aurora AO/MonSet, preserve the standing options, the four actual swim mappings and the original source. Capture at 620 (waiting) and 1000 (saved); offline only.
 
@@ -21177,43 +19836,12 @@ child-colored outlines, one whole-object selection and consistent bounds.
 Compare linked-prim navigation with script-side link numbers, especially for
 pre-existing linksets; UDP ObjectUpdate carries ParentID but no link number.
 
-
 ### Interactive water
-
-
-Anatomical contacts: append `:parts-feet`, `:parts-feet-run`, `:parts-hands` or `:parts-head` to
-a water quality, with `AURORA_DEMO_WATER_ACTIONS` unset. Each isolates one
-native avatar: stepping feet, arms stirring while the root stays still, or
-head immersion/emergence. Shore foam, caustics, the moving hull and the fixture's
-system skirt are omitted to expose the local contact; macro waves stay enabled.
-There must be separate foot/hand traces,
-no automatic torso-wide V, no trails from dry parts, and only sparse head air.
-Foot slaps occur once per lifted foot's descent into water: a short low sheet,
-scattered small droplets and a restrained ring. Running produces stronger,
-quicker contacts; dragging a submerged foot and waves passing an idle foot
-must not manufacture new slaps. An ankle-deep lifted heel can slap even when
-the whole sole does not clear the surface. The fixture closes restored demo
-floaters and reasserts its camera after loading, keeping the contacts visible.
-Continuous furrows should be gentle at low
-speed and small limbs must not displace a torso-sized volume of water.
-Combine the ordinary `swim`, `swim-turn` and `wade-run` action fixtures for the
-supplied clips and translating avatar. Recheck each effect/quality, actual
-underwater transmission, dive/cannonball entry and dry/hidden body regions.
-The fitting uses animated collision volumes and visible skin influences;
-custom meshes and per-texel alpha cutouts remain approximate, so the human
-checks their actual outfit and animations on the grid. No supplied animation
-is imported or modified. Tests cover material-point motion, independent parts,
-fast crossings, head entry/exit, visibility ancestry, teleports, 30/60/144 fps,
-particle independence and sparse per-head air. The GPU atlas regression also
-checks a small vertical strike and CPU contact height against the actual
-rendered Gerstner spectrum at all qualities and several depths.
 
 | Variable | Purpose |
 |---|---|
 | `AURORA_DEMO_WATER=medium` | Offline coast, moving hull, pillars, wading and submerged avatars |
 | `AURORA_DEMO_WATER=off:exclusion` | Invisible water exclusion above/below the surface; use `medium` for enhanced water |
-| `AURORA_DEMO_WATER_ACTIONS=dive` | Local native water animation and jump/entry preview |
-| `AURORA_DEMO_WATER_ANIMS=<folder>` | Read-only folder containing the twelve native water clips |
 | `AURORA_DEMO_WATER_SHADERS=1` | Load water shader sources for offline material iteration |
 | `AURORA_WET_DEBUG=1` | Wet avatars tinted by how their material takes water: red soaks it up, green sealed, blue see-through (hair, fur), white where beads sit (demo and grid) |
 | `AURORA_DEMO_WATER=high:wet` | Wet avatars: five bathers in different outfits soak in the lagoon, walk up the beach and dry (`:wet-close` frames the sealed suit, `:wet-line` the bathers chest deep in the water for the water line, `:wet-lamp` a lamp on the beach before them, for the look at night, `:no-wet` turns the look off, `:no-line` the water line where the water meets avatars and objects) |
@@ -21249,7 +19877,6 @@ Wind-driven sea (`:sea`): the camera looks from the dunes over the lagoon, and a
 With `AURORA_DEMO_WATER_SHADERS=1`, an offline viewer loads common/spectrum, scene object/environment, water simulation, swept-wake and caustics WGSL from the source checkout the viewer was built in (the one `cargo run` started it from, else the first checkout above the executable; never the working directory's) when pipelines are created, and names it in the log (`demo water shaders: WGSL from …`); an executable outside its checkout keeps the baked shaders. Restart the demo after editing shaders, or reload them in place with Dev Toolbox T2 (development builds, `AURORA_SHADER_RELOAD` in the rendering table); no build is needed for each visual comparison. This switch is ignored without `AURORA_DEMO`; normal viewers and final acceptance runs use baked shaders. Missing source files fall back to the baked version.
 
 Water contact checks: foam must have continuous torn edges without a regular dotted pore pattern, including close views and low quality. Static terrain must not acquire object-contact foam. Walking/running and surface swimming must leave a visible short wake and modest bow spray even with a pose without foot downstrokes. Individual shallow downstrokes add droplets; deeply submerged bodies/limbs create no spray through the surface. Only the head releases air while immersed and moving/entering, at most one packet every 1.25 seconds: two small bubbles at low quality, three at medium, four at high/ultra. The water underside must show the exterior crossbar and sky through a wave-distorted window, with submerged-scene reflection toward grazing angles. Moving a target farther along the same ray after its exit into air must not add underwater fog. Idle avatars emit none. Ripples can remain active with spray and bubbles disabled; switching particle effects must not change displacement. The GPU packs particle emitters separately from particle-free events and honours the shared particle budget.
-
 
 Water performance A/B (2026-10-19): compare `AURORA_DEMO_WATER=off:shore`
 with `medium:shore`, then `off:underwater` with `medium:underwater`, in the
@@ -21288,45 +19915,6 @@ Shared-desktop load and animated-scene variation remain visible in the ranges;
 this small local scene is not a prediction for a busy grid region or another
 water quality. No production code or human grid session changed.
 
-Offline water actions (2026-10-17): combine `AURORA_DEMO=1`,
-`AURORA_DEMO_WATER=high`, `AURORA_DEMO_WATER_ACTIONS=dive` and
-`AURORA_DEMO_WATER_ANIMS=<folder>`. The folder must contain the twelve numbered
-`.anim` files listed in `ao/water_demo.rs`. They are decoded once into memory;
-no inventory item, upload or animation import is created. The thirteenth clip
-is the authored `assets/animations/swimming/cannonball.anim`, also demo-only.
-The ephemeral AO catalogue disappears on exit, and demo settings are not saved.
-`dive` jumps and presses descent at 0.20 s to engage the deliberate plunge;
-`jump` follows the same trajectory without descent and must retain its ordinary
-jump/fall animations, with no intentional entry burst. A second descent press
-after an engaged dive switches to the cannonball. The early gesture window is
-450 ms from the observed jump signal; a later press remains a cannonball.
-`cannonball` presses the resolved descend control once in midair;
-`cannonball-flight` starts in flight above deep water, with no jump or predicted
-dive, leaves flight, then taps descent while falling to tuck. A descent tap
-while still flying only flies down and never starts a cannonball (#4476). `water-walk` and `water-run`
-hold the synthetic root with its feet at the native waterline, choose an
-ordinary AO gait and highlight the bottom-toolbar walking toggle. Raw falling
-signals deliberately exercise local/observer suppression. These paths are
-prescribed animation fixtures, not a Havok or bridge physics simulation.
-`water-crouch` holds Descend at rest; `water-crouch-walk` holds it while moving
-at the 1.2 m/s crouch target. Both keep the native waterline root and use
-ephemeral local crouch clips through the ordinary AO owner. Inspect the pose,
-wave following and AO command trace; no cannonball or swim transition should
-occur. These modes do not change inventory or simulate bridge physics.
-`water-jump`, `water-jump-run` and `water-jump-hold` add a prescribed 2.5-metre,
-1.25-second arc from the waterline, respectively stationary, running and with
-ascent held after landing. Capture frames 765/810/840 to inspect ascent,
-descent and restored surface support. These are animation/command fixtures,
-with the jump camera pulled back to keep the entire increased arc in view,
-not a Havok simulation. For simulator regression checks with bridge 1.32: enable
-walking on water, tap the configured ascent key at rest, while walking,
-running and crouching, then hold it through landing. Expect one jump, ordinary
-AO jump animation retained through descent and a return onto the water without entering flight
-or swimming. Repeat in a no-fly parcel, with remapped keys and AO off; check
-ceilings/walls, mode disable, seating and bridge loss during the jump.
-In particular, Falling must stay hidden before water contact, while disabling
-water walking in midair must restore ordinary falling.
-
 Water-walk jump validation (2026-10-23): bridge 1.32 targets 2.5 m / 1.25 s,
 selected by the human after simulator tests. Movement keeps the same Jumping
 signal and animation clock through descent until actual water contact.
@@ -21351,127 +19939,6 @@ height and real animation continuity in the normal-mode test viewer and
 authorized merge on 2026-10-23. Earlier FR/EN Movement captures also verified
 the translated jump hints and configured-key display.
 
-`water-walk-ui` and `swim-ui` also open the Movement tab for EN/FR control
-inspection, with only their corresponding water mode active.
-`cannonball-late` presses it shortly before contact and checks that even a
-pre-loop tuck keeps its complete recovery; `cancel`
-switches to flight before impact, `dry` rejects shallow/dry landing and
-`missing` omits the optional jump clips while retaining the eight-slot swim gate.
-`slots` opens the native AO on the new optional cannonball slot.
-`wade` previews a shallow walking gait; `swim` previews the supplied breaststroke
-near the surface. `wade-run` raises the shallow trajectory's speed;
-`swim-turn` follows a curved path with tangent-facing orientation, and
-`swim-cycle` cycles the surface list through the supplied breaststroke, crawl
-and backstroke clips without selecting a separate locomotion style.
-`swim-submerged` starts below the surface and selects the independent underwater
-forward state. `swim-depth` swims at the surface, descends after 1.5 seconds,
-swims underwater, then begins a prescribed 0.7-second ascent after 4.5 seconds
-using the ordinary resolved descend/ascend controls. `swim-depth-hold` keeps
-ascent held after arrival: the pose must switch to surface forward swimming
-and remain there, without flight or a release jump. Vertical velocity matches
-this synthetic path; its timing is not a measurement of the bridge physics. Inspect local continuity and the offline AO command
-trace; actual observer visibility still requires a human grid test.
-`slots-surface` and `slots-underwater` show the generic AO list editor for the
-two visible swimming states (Add, Combine, tracks and cycle controls).
-Former crawl/backstroke assignments are consolidated only through the normal
-acknowledged inventory edit path. Original animation items, foreign contents and
-source folders are preserved. Verify groups/tracks/cycles in both water lists,
-surface-list fallback when underwater is empty, AO disable/pause, scripted
-seats, teleports and another viewer observing the selected clips, including
-clips whose priority is lower than the original system animation.
-For ground-like water crouching (bridge 1.27), let the viewer complete its
-ordinary bridge update, enable water walking and hold the configured Descend
-key: idle must crouch and forward/back/strafe must crouch-walk without losing
-support. Always-run must stay slower while crouched. Releasing Descend restores
-the ordinary gait; ascent still jumps, and the toolbar toggle still disables
-the mode. Test with an active AO set's crouch slots, disabled AO and missing
-slots (standard fallbacks), a nearby observer, waves, shallow shores, a deck,
-seats, flight, focus changes and bridge detach/reconnect. The simulator still
-owns collision geometry: this adds supported poses, not a physical water floor.
-Offline validation (2026-10-18): full `scripts/check.ps1` green, 3,574 passed,
-zero failures, 26 ignored; scripts/formatting/Clippy clean. Built the default dev
-viewer. Inspected `.scratch/water-crouch-idle-fr.png`, `water-crouch-walk-fr.png`,
-`water-crouch-controls-fr.png` and `water-crouch-controls-small-en.png`, compared
-with `water-crouch-before-walk.png`. Distinct synthetic crouch assets start in
-the AO trace without a water impact, and the new hints fit both locales. The
-offline poses are basic stand-ins; real authored animations and simulator
-physics still require the human online test. Last-five before/idle/moving
-medians: 60 FPS, agent-camera 0.10/0.10/0.09 ms, UI 0.51/0.44/0.46 ms and GPU
-2.68/2.66/2.63 ms; shared load and pose changes prevent an isolated speed claim.
-Owned logs contain zero errors/panics, no action-fixture warnings and only the
-baseline synthetic outfit warning in the two UI captures.
-`swim-stop` stops at 1.5 seconds so the old wake must spread/settle without a
-new trail. `swim-float` holds the physical root still and selects the supplied
-surface-floating clip: inspect the local visual heave through a crest and
-trough, including Low and the effect-switch cycle. `swim-float-offset` and
-`swim-offset` shift the synthetic simulator root 40 cm above its target after
-one second, without moving that target: both idle floating and translating
-breaststroke must keep following waves. This reproduces the former 30 cm
-activation cut-off. `swim-crawl` and `swim-back` choose entries in the same surface list;
-fast/backward input does not create separate AO style states. The body, attachments and
-following camera should share the smooth height change; camera inspection
-must not stop it. The saved float height stays additive. Disabling waves and
-leaving the surface settle the offset; diving, seating, teleporting and
-arrival changes must not keep a stale offset. Wave-carried motion alone must
-not generate splash or bubble streams. `water_contacts=trace` also records
-offline physical height, sampled wave displacement and filtered visual heave.
-It includes the resolved AO swim intent; root drift, unavailable terrain or
-motor readiness and measured speed must not veto an established surface pose.
-Add `:no-wake` to the water quality for the matching interaction-off
-performance/visual comparison. All use the same ordinary contact/GPU paths.
-The original `wade` and `swim` modes move the local avatar along a repeatable nine-second
-path, without a jump. Compare the direction of the low lateral splash fans,
-the small detached droplets, and the separate local trails extending behind
-the immersed limbs: a smoother central depression, expanding lateral crests,
-secondary ripples and thin broken foam rather than a painted white carpet.
-Turns must preserve the previous path; stops must let the depression refill
-and the waves decay. Repeat with spray/bubbles and contact foam off: water
-relief/reflection/refraction must remain, including with ambient waves off.
-The GPU atlas regression executes the production shader and checks the
-negative trough, positive outgoing shoulders, finite bounded slopes, no foam
-when disabled, and clearing for interaction-off, dry land or mismatched water
-height. Swept-contact tests compare path length at 30/60/144 fps and guard
-turn/stop lifetimes. Stationary
-turnarounds must not produce a fountain. The anatomical contact emitters remain
-active with flat custom poses, while deep limbs cannot throw surface spray.
-Horizontal joint centers just below water still displace the surface with
-depth attenuation; fully dry or deeply submerged poses produce no body wake.
-The synthetic jump begins at frame 750 and repeats every 540 frames. Its path
-is a local trajectory fixture, not a Havok simulation. Native AO selection,
-AgentAnimation messages, bridge acknowledgements, skeletal sampling and GPU
-water events use their ordinary paths. Inspect the held air pose, a single
-body-contact splash, the P5 entry hold and its full 2.4 s recovery, and the
-return to swimming. Missing clips or cancelling must not make a large splash.
-The bridge observer reports armed/airborne/water contact without taking over
-native jump controls or applying force. Simulator collision and other-viewer
-visibility still require later human grid validation.
-
-The twelve supplied clips are surface idle, breaststroke, crawl, backstroke,
-underwater idle, down, up, inertial entry, flight exit, shore exit, dive jump
-and dive entry. Cannonball is an additional optional clip. The supplied strokes are entries
-in one surface list; underwater forward swimming has a separate list. Existing
-eight-state sets use their surface list until underwater clips are assigned. A fresh
-PageDown (or the rebound descend key) during a jump above known deep native
-region water requests a cannonball. Held crouch on the ground, typing, flight,
-locked/seated avatars, teleports and unknown/shallow landings cannot trigger it.
-No generic prim/mesh water detection is inferred.
-
-Cannonball rendering uses ten radial packets; dives use six smaller packets.
-Each spends two instances on connected, torn water-sheet patches and leaves
-quality-scaled remaining droplets even at Low quality. Thin sheets refract the
-background, reflect the sky and break up along their foamy rim. An expanding
-foam ring follows the falling crown; one small air packet accompanies entry.
-Walking and swimming add low directed fans rather than radial fountains.
-All reuse the water particle pipeline and shared
-particle budget; no texture, extra binding, render pass or CPU fluid solver is
-added. Splashes, bubbles and displacement remain independently switchable.
-Completed displacement impulses expire after 0.3 s; ordinary droplets/fans
-after 0.8 s; entry sheets/rings after 1.6 s; bubbles after 3 s. At the quality
-event cap, active entry sheets/rings take priority over ordinary contacts.
-Low quality must preserve a complete crown while reducing detached droplets.
-The rough underwater reflection fallback now stays continuous when micro-normals
-turn a ray back toward the underside; scene-buffer coverage remains approximate.
-
 Offline acceptance (2026-10-17): full `check.ps1` passes (3,416 passed, 26 ignored),
 with clean scripts, formatting and workspace/all-target Clippy. LSL lint has zero
 errors/warnings; native WGSL specialization and the nine final action/UI captures
@@ -21490,64 +19957,6 @@ work is 0.09/0.10 ms. These simple-scene intervals are illustrative only, and th
 water-pass marker excludes compute/opaque caustics. No online test, import or
 upload was performed. All twelve source hashes remain unchanged.
 
-Water walking / airborne cannonball acceptance (2026-10-17): enable the small
-walking icon in the bottom bar, then walk/run from shore onto water and stop.
-Its violet active state must match the Movement switch. With Aurora AO active,
-verify ordinary Standing/Walking/Running selections, groups and cycles; with AO
-disabled or an empty slot, verify stock motions. Repeat with an observing viewer.
-Descent leaves water walking without enabling swimming. A tap of ascent
-underwater with swimming enabled must return promptly and settle into
-the surface swim state; held ascent begun underwater must stay in that state.
-In flight above water, tap descent without any preceding jump: flight must
-release, the optional assigned cannonball clip must play and actual water
-contact must produce one entry splash. Repeat from a long fall, with no dive
-slots assigned, with AO disabled and with the cannonball slot absent. Resuming
-flight, sitting, teleporting or bridge loss must cancel. Keep ordinary shore
-walking, land running, platform collisions and Movelock behavior intact. These
-physical/remote checks require human grid validation; no automatic login.
-
-Offline verification: full `scripts/check.ps1` green (3,517 passed, zero failures,
-26 ignored); LSL lint clean. Native water walking/running, flight tuck/contact,
-the EN/FR Movement tab and adjacent wading captures inspected without warning,
-error or panic. The flight fixture starts without a jump and emits exactly one
-actual-contact burst. At 1440 x 900 High/SMAA/GTAO High, final reference/updated
-wading intervals both sustain 60 FPS; CPU agent/camera is 0.12–0.18/0.10 ms,
-GPU 2.30–2.38/2.14–2.21 ms and updated water pass 0.288–0.299 ms. Earlier
-shared-desktop GPU intervals varied up to 6.46 ms: do not infer a speedup from
-these samples. No added render pass or shader. Native trajectories are prescribed;
-real bridge responsiveness, collisions and remote playback remain human checks.
-
-Bridge 1.25 response checks: after its confirmed surface capture, tap descent
-briefly while stationary and moving. It must begin descending with the animation
-without the extra HTTP round trip, keep its depth after release and accept ascent
-as cancellation. Repeat while a periodic bridge refresh is pending and with
-Movelock enabled. With bridge 1.26, tap ascent once in surface mode to jump
-toward a reachable platform, whether stationary or moving. The feet must clear its lip before
-crossing, and flight must clear on contact with its top, including after a slow
-crossing or stale native Falling/foot-plane updates. Repeat when swimming began
-in flight. Holding that same press on land must not enable AutomaticFly;
-release and a fresh ground press retain the ordinary flight gesture. Two distinct
-surface ascent presses within 400 ms request flight with feet about 1.25 m above
-native water. The second must replace the first jump motor and its landing target,
-even during its Leaving phase. Repeat while stationary and moving. Holding one
-press, key repeat, a second press after the window, descent, seating, suspension,
-bridge loss or returning from underwater must not accidentally start flight.
-Respect no-fly parcels; underwater ascent remains surface return even when held
-through arrival. Jump from dry land
-toward water, then press descent early to dive; jumping alone must not select the dive automatically.
-Keep the independent cannonball available from later jumps and from flight.
-
-Bridge 1.26 acceptance: try a cannonball while hovering over a solid pontoon,
-including overlapping its edge: it must not tuck or turn flight off. Move clear
-over the water and tap descent again: tuck and the real-contact splash return.
-Phantom decorations and fully submerged floors do not block arming. Toggle the
-swim and water-walk toolbar icons in both orders; an inactive click enables only
-that mode, an active click leaves both off. Repeat through the Movement switches,
-with run/flight assistance enabled (those must not light the swim icon), and with
-an incomplete selected swim AO (swim stays off and the working water-walk mode
-is preserved). Explicit Fly after an exit must remain available. These are human
-grid checks: local tests use rendered geometry, not the simulator's collision mesh.
-
 Response follow-up offline validation: full `scripts/check.ps1` green (3,524
 passed, zero failures, 26 ignored); LSL lint clean. The actual scalar LSL native
 edge and stale-refresh guard pass with mocked native calls, including the
@@ -21560,26 +19969,6 @@ and water 0.379/0.358 ms. These are shared-desktop samples with animated phases,
 not isolated performance gains or a Havok latency measurement. The human tests
 real onset and platform arrival on the grid; no automated login or animation upload.
 
-
-Water ledges / exclusive-mode offline validation (2026-10-17): full
-`scripts/check.ps1` green, 3,529 passed, zero failures, 26 ignored; LSL lint
-clean. Geometry tests include a pontoon edge under the body, clear water beside
-it, phantom exclusion, submerged floors and support independent of native Falling.
-Movement tests cover immediate surface key edges, underwater hold continuity,
-slow crossing, repeated stale flight flags after arrival, low platform tops for
-small avatars, explicit Fly and fresh ground AutomaticFly, both-off mode toggles
-and the core AO gate. Extracted actual LSL shore goal selection passes vertical
-clearance, horizontal crossing, settling and release; an ideal first-order motor
-reaches the fixture in 1.20 s, which does not establish Havok timing. Native
-French water-walk and English swim controls, adjacent depth motion and flight
-cannonball captures inspected without warning/error/panic. The cannonball
-fixture produces one intentional contact burst. At 1440 x 900 High/SMAA/GTAO
-High, reference/updated depth intervals both sustain 60 FPS; GPU 2.11/2.11 ms,
-water 0.370/0.362 ms, agent-camera 0.15/0.10 ms. Shared desktop load and pose/wave
-phase vary: these samples do not establish a speedup. No renderer change. Real
-collisions, arrival flight state and remote playback remain human grid checks.
-
-
 Single/double surface ascent follow-up (2026-10-17): full `scripts/check.ps1`
 green, 3,530 passed, zero failures, 26 ignored; formatting and Clippy clean.
 Regressions cover a stationary single ledge jump, the second tap replacing an
@@ -21589,7 +19978,6 @@ underwater return continuity and native/enhanced flight handover. Flight retains
 the higher existing exit target. The script/protocol remain at bridge 1.26; this
 change only classifies viewer input. Repeat the surface gesture at rest and
 while moving on the grid; the human performs collision and observer validation.
-
 
 Underwater camera immersion (2026-10-18): the existing absorption control
 (Preferences > Aurora > Water, depth colour and underwater haze) now enables
@@ -21824,38 +20212,6 @@ alongside it. Online validation is done by the human: check returned objects,
 startup orphan retrieval and ordinary script attachments remaining in Objects or
 their original folder. No credentials or grid actions are automated.
 
-`AURORA_DEMO_XR_DEVICE`: Linux/Windows/macOS offline demo only. With the active OpenXR runtime running and the headset connected, initializes the actual viewer graphics device through OpenXR Vulkan-enable2, requesting Aurora's normal bindless and rendering features. Desktop output remains on the window; combine with `AURORA_DEMO_RENDER_TEXTURE=1` and a capture to validate the full world-rendering output. This does not start an XR session or send the world to the headset. Runtime initialization errors fail this explicit experiment rather than silently testing another device.
-
-`AURORA_DEMO_VR_CLOSED=<frame>`: at that frame of the first renderer, takes the VR runtime as closing, as SteamVR announces it when the user quits it (`xr_frame::runtime_leaving`). No runtime or headset is needed. The viewer makes a new window and renderer without the runtime, as after a GPU recovery, and shows the "VR software closed" notice; the log says `VR runtime closed: new window and renderer without it in … ms`. The text of the notice also names Preferences › Camera › VR › Set up VR at startup when that setting is on. Only one replacement per run.
-
-`AURORA_DEMO_XR_WORLD`: Linux/Windows/macOS offline experiment only, with an OpenXR runtime running and
-the headset connected. Implies the compatible XR device path. After frame 600,
-creates independent eye renderers and sends the actual demo scene to the headset
-for 15 seconds, then returns to desktop rendering. Eye dimensions are capped at
-1600 pixels per axis for bring-up. Geometry, textures and asset uploads are
-shared; eye depth, visibility, exposure and temporal state are independent. CPU
-frustum rejection is disabled in this scenario so turning away from the desktop
-camera does not discard those lists; per-eye GPU culling remains active. The
-desktop mirror follows the left eye at up to 30 FPS during headset rendering. Manual VR entry uses the bottom-toolbar headset button and Escape exits. This
-automatic scenario retains its timed stop for regression testing. Late runtime attachment and production disconnect recovery remain pending. Run with a distinct test title; omit capture
-exit while visually inspecting the headset.
-
-VR horizon regression: start with the desktop camera pitched down and the
-headset resting tilted, then wear it and look physically level. The view must
-face the horizon; looking up/down and rolling the head must still work. Escape
-restores the original desktop pitch. Verify the desktop mirror follows the eye
-without stretching, exposes no viewer UI, and returns to the normal interface on
-exit. Repeat after resizing the desktop window. The mirror is capped at 30 FPS
-and does not render a separate spectator camera.
-
-`AURORA_OPENXR_LOADER`: macOS only. Optional absolute path to the installed
-Khronos `libopenxr_loader.dylib`; otherwise standard dynamic-loader discovery is
-used. The loader and headset runtime are installed separately. Runtime selection
-is still performed by OpenXR (`XR_RUNTIME_JSON` may select a development manifest).
-This is also accepted during normal viewer startup; no loader is downloaded or
-bundled. See [VR setup](VR.md) for platform requirements and validation status.
-
-
 `AURORA_DEMO_BUILD=link,0,0` selects two synthetic prims with
 different owner availability in ObjectUpdate, receives their full selection
 properties and links them with the last selected as root. `link-ready,0,0` stops
@@ -21863,7 +20219,6 @@ before linking, for manual Ctrl+L and button checks. `link-denied,0,0` leaves on
 prim without Modify and attempts the same link: the refusal dialog must appear
 and both prims stay separate. Use `AURORA_DEMO_BUILD_STYLE=aurora|legacy` to
 compare the layouts and capture at frame 720 or later. These use no grid assets.
-
 
 ### Large PBR material imports (#4211)
 

@@ -4,11 +4,9 @@
 //! waiting for slow frames: the user said why), the loop runs at
 //! `VISIBLE_FPS` while the window can be seen and `HIDDEN_FPS` once it is
 //! minimised or covered, and the in-world media stop drawing (Hidden
-//! priority, media/update.rs). The weather stops with the drawing: nothing
-//! falls, no lightning, no fog, debris nor volumetric clouds, no shadows,
-//! and what lies on the ground holds still until the world is drawn again
-//! (`FrameParams::scene_paused`, as for every pause of the drawing); its
-//! rain, wind and thunder fall silent over the game. The network, the chat,
+//! priority, media/update.rs), with no shadows nor volumetric clouds
+//! (`FrameParams::scene_paused`, as for every pause of the drawing). The
+//! network, the chat,
 //! the world's sounds and the notifications go on: with fewer frames, each
 //! one may apply more of the network's events (`event_budget`). Back in
 //! front, it ends by itself (`gaming_mode_leave_on_focus`), or with the
@@ -16,10 +14,7 @@
 //! the interface outside the viewer's (outside.rs) does not end it: one
 //! answers a message on another screen while the game keeps the card. The
 //! world stays paused, and the loop runs at `OUTSIDE_FPS` while such a
-//! window has the focus, for the typing. A headset that
-//! presents ends it too: the OpenXR frame waiter paces VR, and a world that
-//! stops drawing in front of the eyes is not a pause (busy_pause.rs leaves
-//! VR alone the same way).
+//! window has the focus, for the typing.
 //!
 //! Memory goes back too, so that the game gets it: the textures' video
 //! memory a second in, at the next computation of the textures' wants
@@ -201,14 +196,8 @@ impl App {
         self.gaming_mode.on && !self.snapshots.drawing()
     }
 
-    /// Every frame, after the render: a headset presenting ends gaming mode
-    /// (`vr`), then the demo scenario.
-    pub(super) fn gaming_mode_frame(&mut self, vr: bool) {
-        if vr && self.gaming_mode.on {
-            log::info!("gaming mode ends: a headset presents");
-            self.set_gaming_mode(false);
-            return;
-        }
+    /// Every frame, after the render: the memory given back, the demo scenario.
+    pub(super) fn gaming_mode_frame(&mut self) {
         if due(self.gaming_mode.release_at, Instant::now()) && self.gaming_mode_pauses() {
             self.gaming_mode.release_at = None;
             self.release_memory();

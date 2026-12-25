@@ -412,54 +412,6 @@ pub(crate) fn organization_drop_target(ui: &egui::Ui, p: &Palette, rect: egui::R
     }
 }
 
-/// The width of a form row's label column ([`form_row`]).
-pub const FORM_LABEL_W: f32 = 112.0;
-/// The width of a form row's slider, before its value box.
-pub const FORM_SLIDER_W: f32 = 120.0;
-
-/// A label and its controls on one row, the label column [`FORM_LABEL_W`]
-/// wide (wider for a long label). When the row is too narrow for a slider
-/// and its value box at the active text size, the controls go under the
-/// label: the Director's form, shared by the tool windows built like it.
-pub fn form_row<R>(ui: &mut egui::Ui, p: &Palette, label: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    let mut out = None;
-    form_row_dyn(ui, p, label, &mut super::dyn_body(add, &mut out));
-    out.expect("form_row_dyn draws the controls on every path")
-}
-
-/// `form_row` for every row: one copy, not one per control
-/// (`widgets::dyn_body`).
-fn form_row_dyn(ui: &mut egui::Ui, p: &Palette, label: &str, add: &mut dyn FnMut(&mut egui::Ui)) {
-    let font = super::control_font(ui, 12.5);
-    let label_width = ui
-        .painter()
-        .layout_no_wrap(label.to_owned(), font.clone(), p.ink)
-        .size()
-        .x
-        .max(FORM_LABEL_W);
-    // Leave a slider and its editable value room at the active text size.
-    // Shorter fields use the same breakpoint, keeping the form consistent.
-    let value_width = ui
-        .painter()
-        .layout_no_wrap("000.0".to_owned(), egui::TextStyle::Button.resolve(ui.style()), p.ink)
-        .size()
-        .x
-        + ui.spacing().button_padding.x * 2.0;
-    let field_width = FORM_SLIDER_W + ui.spacing().item_spacing.x + value_width;
-    let label = egui::Label::new(RichText::new(label).font(font).color(p.ink)).wrap();
-    if label_width + ui.spacing().item_spacing.x + field_width > ui.available_width() {
-        ui.vertical(|ui| {
-            ui.add(label);
-            ui.horizontal_wrapped(add);
-        });
-    } else {
-        ui.horizontal_top(|ui| {
-            ui.add_sized(Vec2::new(label_width, 0.0), label);
-            add(ui);
-        });
-    }
-}
-
 pub fn section_header(ui: &mut egui::Ui, p: &Palette, icon: &str, title: &str) {
     ui.horizontal(|ui| {
         glyph(ui, icon, p.violet_light, 17.0);
@@ -611,13 +563,6 @@ pub fn stat(ui: &mut egui::Ui, p: &Palette, label: &str, value: &str) {
 /// toolbar and the menus. A window opened by another one (a picker, a tool of
 /// the script editor) is named after its owner: its own function comes first.
 pub(super) fn window_icon(id: &str) -> &'static str {
-    // both poser windows, the compact one included
-    if id == "poser" || id == "poser-compact" {
-        return "wand";
-    }
-    if id.starts_with("poser-") {
-        return "adjustments-filled";
-    }
     if id.contains("avatar_picker") || id.starts_with("inventory_share") {
         return "users-group";
     }
@@ -633,10 +578,10 @@ pub(super) fn window_icon(id: &str) -> &'static str {
     if id.starts_with("profile") {
         return "user-filled";
     }
-    if id.starts_with("bug_report") {
-        return "bug-filled";
+    if id.starts_with("rlva_") {
+        return "lock-square-rounded-filled";
     }
-    if id.starts_with("texture_library") || id.starts_with("resource_preview_") {
+    if id.starts_with("resource_preview_") {
         return "stack-2-filled";
     }
     if id.contains("texture") || id.contains("thumbnail") || id == "link_preview_image" {
@@ -714,8 +659,6 @@ pub(super) fn window_icon(id: &str) -> &'static str {
         "perf" | "performance" => "gauge-filled",
         "photo" | "photo_classic" => "camera-filled",
         "controls" | "camera_controls" | "camera_controls_small" => "video-filled",
-        "director" => "movie",
-        "second_camera" => "device-cctv-filled",
         "movement_controls" => "walk",
         "camera_position" => "adjustments-horizontal-filled",
         "display_name" => "id-filled",
@@ -734,9 +677,6 @@ pub(super) fn window_icon(id: &str) -> &'static str {
         "import_animations" => "run",
         "import_materials" => "droplet-filled",
         "import_meshes" => "cube-3d-sphere",
-        // LiveMesh: its toolbar button's icon, never the Blender mark (that
-        // one is for a Blender connection)
-        "blender_live" => "cube-3d-sphere",
         "import_local" => "eye-filled",
         "import_settings" => "settings-filled",
         "toolbar_editor" => "layout-bottombar-filled",
@@ -1256,11 +1196,6 @@ mod tests {
         let item = uuid::Uuid::from_u128(0xb2);
         assert_eq!(window_icon(&format!("task_item_props_{object}_{item}")), "file-info-filled");
         assert_eq!(window_icon("task_item_props"), "file-info-filled");
-        assert_eq!(
-            window_icon("blender_live"),
-            "cube-3d-sphere",
-            "LiveMesh keeps its toolbar icon, never the Blender mark"
-        );
     }
 
     #[test]
