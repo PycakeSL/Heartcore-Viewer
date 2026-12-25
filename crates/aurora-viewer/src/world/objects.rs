@@ -1328,16 +1328,6 @@ impl ObjectStore {
                 )
             };
             let Some(o) = self.get_mut_untracked(idx) else { continue };
-            if super::object_motion_trace::contains(idx) {
-                log::info!(
-                    "object motion trace: step slot={idx} dt={dt:.6} k={k:.6} fresh={} selected={is_selected} matches={matches} visible={} distance2={:.6} before_gap={:?} after_gap={:?} active={active}",
-                    correction.fresh,
-                    visible.visible,
-                    visible.distance_squared,
-                    (drawn.0 - target.0).to_array(),
-                    (position - target.0).to_array(),
-                );
-            }
             if active {
                 if let Some(c) = &mut o.correction {
                     c.drawable = Some((position, rotation));
@@ -1485,7 +1475,6 @@ impl ObjectStore {
             return;
         };
         let drawn = (!snap_hud).then(|| o.predicted(now, visual_clock));
-        let previous = (o.position, o.rotation);
         let continuing = o.continuing_damping(now);
         if snap_hud {
             // A terse update can move a still-resizing body attachment onto the HUD.
@@ -1498,21 +1487,6 @@ impl ObjectStore {
             o.keep_sent(sent);
         }
         let active = o.stamp_motion(clock, visual_clock, now, drawn, continuing);
-        if o.pcode == aurora_prim::params::LL_PCODE_VOLUME
-            && (previous != (o.position, o.rotation) || continuing)
-            && super::object_motion_trace::watch(idx)
-        {
-            log::info!(
-                "object motion trace: report slot={idx} kind=terse delta={:?} turn={:.6} velocity={:?} acceleration={:?} omega={:?} parent={} hud_snap={snap_hud} continuing={continuing} correction={active} raw_drawn_gap={:?}",
-                (o.position - previous.0).to_array(),
-                previous.1.angle_between(o.rotation),
-                o.velocity.to_array(),
-                o.acceleration.to_array(),
-                o.angular_velocity.to_array(),
-                o.parent_id != 0,
-                drawn.map(|p| (o.position - p.0).to_array()),
-            );
-        }
         if !active && !o.is_avatar() && !o.seat_damping() {
             o.scale_correction = None;
         }
@@ -1555,7 +1529,6 @@ impl ObjectStore {
             return;
         };
         let mut drawn = (!moved_frame && !snap_hud).then(|| o.predicted(now, visual_clock));
-        let previous = (o.position, o.rotation, o.scale);
         let continuing = o.continuing_damping(now);
         let drawn_scale = o.scale_correction.map_or(o.scale, |c| c.sample(o.scale, now));
         let angular_rotation = if o.full_id == u.full_id {
@@ -1581,22 +1554,6 @@ impl ObjectStore {
             (smooth_scale && drawn_scale != o.scale).then(|| ScaleCorrection::drawable(drawn_scale, o.scale, now))
         };
         let pose_active = o.stamp_motion(clock, visual_clock, now, drawn, continuing);
-        if o.pcode == aurora_prim::params::LL_PCODE_VOLUME
-            && (previous != (o.position, o.rotation, o.scale) || continuing)
-            && super::object_motion_trace::watch(idx)
-        {
-            log::info!(
-                "object motion trace: report slot={idx} kind=full delta={:?} turn={:.6} size_delta={:?} velocity={:?} acceleration={:?} omega={:?} parent={} reparent={moved_frame} hud_snap={snap_hud} continuing={continuing} correction={pose_active} raw_drawn_gap={:?}",
-                (o.position - previous.0).to_array(),
-                previous.1.angle_between(o.rotation),
-                (o.scale - previous.2).to_array(),
-                o.velocity.to_array(),
-                o.acceleration.to_array(),
-                o.angular_velocity.to_array(),
-                o.parent_id != 0,
-                drawn.map(|p| (o.position - p.0).to_array()),
-            );
-        }
         if (pose_active || o.scale_correction.is_some()) && !self.correcting.contains(&idx) {
             self.correcting.push(idx);
         }
@@ -2124,11 +2081,6 @@ impl ObjectStore {
         }
     }
 
-    /// Objects whose local id another one took (`displace`).
-    pub fn displaced(&self) -> u32 {
-        self.displaced
-    }
-
     /// Insert or update from a full update. Returns the slot index.
     #[cfg(test)]
     pub fn upsert(&mut self, region: RegionHandle, u: ObjectUpdate) -> usize {
@@ -2195,18 +2147,6 @@ impl ObjectStore {
             obj.motion_time = self.report_clock(region, received);
         }
         let idx = self.insert(obj);
-        if let Some(o) = self.get(idx)
-            && o.pcode == aurora_prim::params::LL_PCODE_VOLUME
-            && super::object_motion_trace::watch(idx)
-        {
-            log::info!(
-                "object motion trace: arrival slot={idx} parent={} velocity={:?} acceleration={:?} omega={:?}",
-                o.parent_id != 0,
-                o.velocity.to_array(),
-                o.acceleration.to_array(),
-                o.angular_velocity.to_array(),
-            );
-        }
         self.apply_local_duplicates(idx, true);
         idx
     }

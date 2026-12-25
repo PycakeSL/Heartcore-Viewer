@@ -148,7 +148,6 @@ pub mod avatar_marks;
 pub mod blocking;
 pub mod body;
 pub mod calling_cards;
-pub mod object_motion_trace;
 pub mod shape_tween;
 
 pub mod ao_preview;
@@ -2238,7 +2237,6 @@ impl World {
         view: impl Fn(usize) -> Option<motion::DampingView>,
     ) {
         let dt = now.saturating_duration_since(self.motion_tick).as_secs_f64();
-        object_motion_trace::poll();
         self.motion_tick = now;
         for &handle in self.regions.keys() {
             let rate = sims

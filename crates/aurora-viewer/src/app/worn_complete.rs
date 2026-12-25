@@ -131,10 +131,8 @@ const HUD_POINTS: std::ops::RangeInclusive<u8> = 31..=38;
 pub(super) struct Around {
     pub(super) id: Uuid,
     pub(super) region: RegionHandle,
-    pub(super) listed: usize,
     /// Listed objects that do not hang from it, with their points.
     pub(super) missing: Vec<(Uuid, u8)>,
-    pub(super) pos: glam::Vec3,
     pub(super) distance: f32,
     /// Beyond the draw distance: not drawn, nothing to ask for.
     pub(super) beyond: bool,
@@ -714,7 +712,6 @@ impl App {
             if o.full_id == self.world.agent_id || self.world.is_local_copy(&o.full_id) {
                 continue;
             }
-            let listed = self.world.listed_attachments(&o.full_id).len();
             let Some(worn) = self.world.worn_vs_listed(idx) else { continue };
             let Some((pos, _, _)) = Scene::object_transform(&self.world, idx, now, 0) else {
                 continue;
@@ -724,9 +721,7 @@ impl App {
             out.push(Around {
                 id: o.full_id,
                 region: o.key.region,
-                listed,
                 missing: worn.missing.into_iter().filter(|(_, p)| !HUD_POINTS.contains(p)).collect(),
-                pos,
                 distance,
                 beyond: distance.is_nan() || distance > self.settings.draw_distance,
             });

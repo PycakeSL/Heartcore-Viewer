@@ -591,15 +591,6 @@ pub struct Anchors {
     /// check can give a rigged mesh a new local centre even when its
     /// record stays the same. The rest of the outfit keeps its own.
     placed_centres: Vec<bool>,
-    /// AURORA_SYNC_CHECK: centres left as they were, and those of them not
-    /// where their anchor puts them (must stay 0).
-    pub kept_centres: (u64, u64),
-    /// AURORA_SYNC_CHECK: anchors left as they were, and those of them not
-    /// what the wearer's pose and place give (must stay 0).
-    pub kept_anchors: (u64, u64),
-    /// AURORA_SYNC_CHECK: objects placed from a mover, and those of them
-    /// the GPU puts elsewhere than the sync would (must stay 0).
-    pub mover_placed: (u64, u64),
 }
 
 impl Anchors {
@@ -875,7 +866,7 @@ impl Scene {
     /// placed them at): write the anchors in use, upload them with the
     /// palettes posed in this frame, and bring the centre of every anchored
     /// object up to date for what the CPU does with it (hover index too).
-    pub(super) fn update_anchors(&mut self, renderer: &mut Renderer, world: &mut World, now: Instant, verify: bool) {
+    pub(super) fn update_anchors(&mut self, renderer: &mut Renderer, world: &mut World, now: Instant) {
         let lib = self.avatar_lib.clone();
         let mut posed = std::mem::take(&mut self.posed_slots);
         posed.sort_unstable();
@@ -883,16 +874,12 @@ impl Scene {
         let mut moved: Vec<std::ops::Range<usize>> = Vec::new();
         self.update_movers(world, now, &mut moved);
         moved.extend(self.retire_wet(renderer).into_iter().map(|i| i..i + 1));
-        let (kept_anchors, wrong_anchors) = {
-            let k = &mut self.anchors.kept_anchors;
-            (&mut k.0, &mut k.1)
-        };
         // (the seconds of AURORA_IMPOSTOR_POSES=every or alt that pose every
         // impostor are the old way here too)
         let every_centre = every_centre() || super::impostors::pose_every_frame();
         // The point definitions are shared by all wearers. In the absence
         // of a pose, so is the point's local frame. Both caches last only
-        // for this pass, including when checking a kept pose.
+        // for this pass.
         let mut points = [None; ANCHORS];
         let mut rest = [None; ANCHORS];
         for (&widx, w) in &mut self.anchors.wearers {
@@ -919,9 +906,9 @@ impl Scene {
             let fixup = world.animesh_fixups.get(&w.id).copied().unwrap_or_default();
             let written = Some((pp, pr, base, w.used, fixup));
             // not posed in this frame and not moved: its anchors are those
-            // already written (computed anyway to check them)
+            // already written
             let kept = w.changed == 0 && w.written == written && posed.binary_search(&(slot as usize)).is_err();
-            if kept && !verify {
+            if kept {
                 continue;
             }
             w.written = written;
@@ -948,13 +935,6 @@ impl Scene {
                     None => skeleton_model(world, &self.meshes, widx as usize, pp, pr, 1.0),
                 }
                 .to_cols_array_2d();
-                if kept {
-                    *kept_anchors += 1;
-                    if *m != anchor {
-                        *wrong_anchors += 1;
-                    }
-                    continue;
-                }
                 if *m != anchor {
                     *m = anchor;
                     lo = lo.min(s);
@@ -1063,8 +1043,6 @@ impl Scene {
             members,
             refs,
             placed_centres,
-            kept_centres,
-            mover_placed,
             ..
         } = &mut self.anchors;
         let mut run: Option<Run> = None;
@@ -1089,27 +1067,6 @@ impl Scene {
                     continue;
                 };
                 i += 1;
-                if verify {
-                    // where the GPU puts its first face (mover × relative),
-                    // against where the sync would (a rezzed rigged mesh,
-                    // whose bind shape is undone in its model, is left out)
-                    let skinned = |g: &super::ObjGpu| matches!(g.geom, Some(GeomKey::Mesh { id, .. }) if self.meshes.skin(&id).is_some());
-                    if let Some(g) = self.gpu.get(idx).filter(|g| !skinned(g))
-                        && let Some(record) = g.faces.first().and_then(|f| renderer.records.get(f.record))
-                        && let Some(mat) = self.palettes.get(a.matrix as usize)
-                        && let Some((p, r, _)) = Self::object_transform_in(world, idx, now, 0, Some(&self.xf_cache))
-                    {
-                        let gpu = Mat4::from_cols_array_2d(mat) * Mat4::from_cols_array_2d(&record.model);
-                        let (_, gr, gp) = gpu.to_scale_rotation_translation();
-                        mover_placed.0 += 1;
-                        // (the angle from the quaternion between them, not
-                        // `angle_between`: its acos is blind under 1e-3)
-                        let turn = 2.0 * (gr * r.inverse()).xyz().length();
-                        if gp.distance(p) > 1e-3 || turn > 1e-4 {
-                            mover_placed.1 += 1;
-                        }
-                    }
-                }
                 if (m.refresh || m.changed || every_centre)
                     && let (Some(mat), Some(g)) = (self.palettes.get(a.matrix as usize), self.gpu.get_mut(idx))
                 {
@@ -1153,16 +1110,6 @@ impl Scene {
             }
             if keep_centre(run.changed, placed_centres, idx, a.slot) {
                 // (its anchor did not move: its centre is still right)
-                if verify && let (Some(m), Some(g)) = (self.palettes.get(a.matrix as usize), self.gpu.get(idx)) {
-                    let centre = Mat4::from_cols_array_2d(m).transform_point3(g.local_center);
-                    let wide = g.posed.map(|_| (run.at, run.extent));
-                    kept_centres.0 += 1;
-                    if centre.distance(g.center) > 1e-4
-                        || wide.is_some_and(|w| g.wide.is_none_or(|g| g.0.distance(w.0) > 1e-4 || g.1 != w.1))
-                    {
-                        kept_centres.1 += 1;
-                    }
-                }
                 continue;
             }
             // The moving attachments of one wearer are usually consecutive

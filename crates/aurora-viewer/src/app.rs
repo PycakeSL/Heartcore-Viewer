@@ -367,7 +367,6 @@ mod wearable_favorites;
 mod world_click_demo;
 mod worn_complete;
 mod worn_demo;
-mod worn_trace;
 
 enum Screen {
     Login,
@@ -1020,8 +1019,6 @@ pub struct App {
     area_search_feed: area_search::Feed,
     /// What the regions send (app/interest_list.rs).
     interest_list: interest_list::InterestList,
-    /// AURORA_WORN_TRACE (app/worn_trace.rs).
-    worn_trace: worn_trace::WornTraceLog,
     /// Avatars left without what they wear (app/worn_complete.rs).
     worn_complete: worn_complete::WornComplete,
     /// "Asset blacklist" (World menu).
@@ -2413,7 +2410,6 @@ impl App {
             avatar_render_settings_ui: Default::default(),
             area_search_feed: Default::default(),
             interest_list: Default::default(),
-            worn_trace: Default::default(),
             worn_complete: Default::default(),
             blacklist_ui: Default::default(),
             group_titles_ui: Default::default(),
@@ -11571,7 +11567,6 @@ impl App {
         // part of it this frame draws, the height its details are chosen for
         self.worn_complete_frame();
         self.interest_list_frame();
-        self.worn_trace_frame();
         self.photo_update(&mut gfx.renderer);
         let photo = self.photo_frame(&mut gfx.renderer);
         let window_aspect = w as f32 / h.max(1) as f32;
@@ -11845,14 +11840,6 @@ impl App {
         let camera_fast = self.texture_motion.update(self.camera.position, self.camera.forward(), dt);
         let mut cull =
             CullView::new(vp, render_eye, lod_height as f32, render_fov).with_texture_camera(self.camera.forward(), aspect, camera_fast);
-        if let Some(still) = &mut self.scene.still {
-            still.frame(crate::scene::still_check::View {
-                camera: self.camera.position,
-                target: self.camera.target,
-                fov_y: self.camera.fov_y,
-                agent: self.world.agent.position,
-            });
-        }
         self.frame_profile.lap(Lap::AgentCamera);
         // ---- scene
         let in_world = self.in_world();

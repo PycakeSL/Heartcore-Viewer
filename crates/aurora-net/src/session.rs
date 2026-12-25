@@ -2041,9 +2041,6 @@ impl Session<'_> {
         let mut holders = self.sims.iter().filter(|(other, sim)| **other != addr && sim.handle == handle);
         let Some((&holder, _)) = holders.next() else {
             emit(self.sh, NetEvent::RegionRemoved { handle });
-            if crate::worn_trace::enabled() {
-                self.sh.stats.worn.lock().region_gone(handle);
-            }
             return;
         };
         if self.shadows_main(addr, handle) {
@@ -2439,11 +2436,7 @@ impl Session<'_> {
             a.far = self.far.far(c.far.clamp(32.0, 1024.0), now);
             a.control_flags = c.control_flags;
             a.flags = c.flags;
-            let far = a.far;
             self.send_main(&m, false);
-            if crate::worn_trace::enabled() {
-                self.sh.stats.worn.lock().camera(&c, far, now);
-            }
             self.one_shot = 0;
         }
     }
@@ -4974,7 +4967,6 @@ impl Session<'_> {
     fn note_rejected_full(&mut self, from: SocketAddr, b: &aurora_msg::msgs::object_update::ObjectData) {
         let size = b.object_data.len();
         self.sh.stats.objects_unread.fetch_add(1, Ordering::Relaxed);
-        self.trace_unread(from, crate::worn_trace::Form::Full, b.full_id, b.id);
         if self.rejected_full.insert((from, size)) {
             log::warn!(
                 "ObjectUpdate block not read: ObjectData of {size} bytes (object {}, local id {}, pcode {}, parent {}, attach state {}) \
@@ -4993,33 +4985,14 @@ impl Session<'_> {
     /// #1858): warned for the first ones, then counted.
     fn note_rejected_compressed(&mut self, from: SocketAddr, data: &[u8], update_flags: u32) {
         let n = self.sh.stats.objects_unread.fetch_add(1, Ordering::Relaxed);
-        let ids = objects::compressed_ids(data);
-        if let Some((id, local_id)) = ids {
-            self.trace_unread(from, crate::worn_trace::Form::Compressed, id, local_id);
-        }
         if n < 20 {
+            let ids = objects::compressed_ids(data);
             log::warn!(
                 "ObjectUpdateCompressed block not read: {} bytes, flags {update_flags:#x} ({}) from region {}",
                 data.len(),
                 ids.map_or("no id".to_string(), |(id, local_id)| format!("object {id}, local id {local_id}")),
                 transition::grid(self.handle_of(from)),
             );
-        }
-    }
-
-    /// AURORA_WORN_TRACE (worn_trace.rs): objects read from a message, and
-    /// one that could not be.
-    fn trace_read(&self, from: SocketAddr, form: crate::worn_trace::Form, objects: &[objects::ObjectUpdate]) {
-        if crate::worn_trace::enabled() && !objects.is_empty() {
-            let handle = self.handle_of(from);
-            self.sh.stats.worn.lock().read(handle, form, objects, Instant::now());
-        }
-    }
-
-    fn trace_unread(&self, from: SocketAddr, form: crate::worn_trace::Form, id: Uuid, local_id: u32) {
-        if crate::worn_trace::enabled() {
-            let handle = self.handle_of(from);
-            self.sh.stats.worn.lock().unread(handle, form, id, local_id, Instant::now());
         }
     }
 
@@ -5549,7 +5522,6 @@ impl Session<'_> {
                 .observe(objects.iter().map(|o| o.name_values.as_str()), Instant::now());
             self.sh.stats.note_objects_full(self.handle_of(from), objects.len() as u64);
             crate::probe::objects(crate::probe::ObjectKind::Full, objects.len());
-            self.trace_read(from, crate::worn_trace::Form::Full, &objects);
             if !objects.is_empty() {
                 emit(
                     self.sh,
@@ -5590,7 +5562,6 @@ impl Session<'_> {
             for b in unread {
                 self.note_rejected_compressed(from, &b.data, b.update_flags);
             }
-            self.trace_read(from, crate::worn_trace::Form::Compressed, &objects);
             if !objects.is_empty() {
                 emit(
                     self.sh,
@@ -5605,10 +5576,6 @@ impl Session<'_> {
             self.set_time_dilation(from, m.region_data.time_dilation);
             let updates: Vec<_> = m.object_data.iter().filter_map(objects::parse_terse).collect();
             crate::probe::objects(crate::probe::ObjectKind::Terse, updates.len());
-            if crate::worn_trace::enabled() {
-                let handle = self.handle_of(from);
-                self.sh.stats.worn.lock().moved(handle, updates.iter().map(|t| t.local_id));
-            }
             if !updates.is_empty() {
                 emit(
                     self.sh,
@@ -5653,11 +5620,6 @@ impl Session<'_> {
             self.attach_queue
                 .observe(hits.iter().map(|o| o.name_values.as_str()), Instant::now());
             crate::probe::objects(crate::probe::ObjectKind::CacheMiss, misses.len());
-            self.trace_read(from, crate::worn_trace::Form::Cached, &hits);
-            if crate::worn_trace::enabled() {
-                let handle = self.handle_of(from);
-                self.sh.stats.worn.lock().asked(handle, &misses, Instant::now());
-            }
             if !hits.is_empty() {
                 emit(
                     self.sh,
@@ -5725,11 +5687,6 @@ impl Session<'_> {
             // (LLViewerRegion::killCacheEntry, #4994)
             if let Some(c) = self.object_cache.get_mut(from) {
                 c.kill(&local_ids);
-            }
-            if crate::worn_trace::enabled() {
-                let handle = self.handle_of(from);
-                let ids = m.object_data.iter().map(|o| o.id);
-                self.sh.stats.worn.lock().killed(handle, ids, Instant::now());
             }
             emit(
                 self.sh,

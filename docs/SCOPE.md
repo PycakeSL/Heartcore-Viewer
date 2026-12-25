@@ -66,6 +66,7 @@ drops its changes to them.
 | 3D sound for headphones and reverb | world sounds are panned between the ears, as in Firestorm; the Doppler shift, and sounds muffled behind walls (off by default), stay |
 | Other grids (OpenSim, Hypergrid, the grid manager) | Second Life and its beta grid, Aditi, stay; with the avatar baking, region settings, currencies and suitcase only the other grids have. An account saved for one of them is kept in the file, not shown |
 | Developer toolbox | with its debug drawings and copied diagnostics; "Show transparency", the rendering types, the Performance window and, in development builds, the RLVa self-test (main menu › RLVa) stay |
+| Debug traces of the scene and of worn objects | `AURORA_STILL_CHECK`, `AURORA_SYNC_CHECK`, `AURORA_SYNC_SLOW`, `AURORA_WORN_TRACE`, `AURORA_OBJECT_MOTION_TRACE` and the reports of the light probes' walk; `AURORA_PROFILE` stays |
 | Mini AO window | the AO's toolbar panel and its full window stay |
 | Far terrain | the land drawn past the draw distance, its light objects and its Saved regions window; past the draw distance there is fog, as in Firestorm. Planet curvature stays |
 | Commands typed in the chat bar | teleport, draw distance, dice… : menus and shortcuts do them |

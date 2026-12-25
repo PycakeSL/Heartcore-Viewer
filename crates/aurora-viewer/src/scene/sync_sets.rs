@@ -36,7 +36,6 @@
 //!   budget ([`Arrivals`]).
 
 use super::lod_watch::LodWatch;
-use super::sync_check::Sources;
 use crate::world::objects::{Object, ObjectStore};
 use glam::{Quat, Vec3};
 use uuid::Uuid;
@@ -325,10 +324,6 @@ pub fn depth(objects: &ObjectStore, mut idx: usize) -> u8 {
 #[derive(Default)]
 pub struct FrameList {
     pub items: Vec<(usize, u8)>,
-    /// How many of them each set listed (AURORA_SYNC_CHECK).
-    pub sources: Sources,
-    /// Objects the detail level check looked at.
-    pub lod_checked: usize,
 }
 
 impl FrameList {
@@ -725,7 +720,6 @@ impl SyncSets {
                 }
             }
         }
-        list.sources.moving = list.items.len();
         for idx in self.dirty.take() {
             let Some(o) = objects.get(idx) else {
                 continue;
@@ -744,8 +738,6 @@ impl SyncSets {
                 self.push_one(objects, idx, &mut list);
             }
         }
-        list.sources.dirty = list.items.len() - list.sources.moving;
-        let before_pending = list.items.len();
         // parked objects asked about again in turn, all of them every
         // PARKED_SECONDS (with the slice, back in the round at once: the
         // way before)
@@ -808,8 +800,6 @@ impl SyncSets {
             i += 1;
         }
         self.pending_next = i;
-        list.sources.pending = list.items.len() - before_pending;
-        let before_lod = list.items.len();
         while let Some(idx) = self.outfit_checks.pop() {
             self.push_check(objects, agent, idx, &mut list, state);
         }
@@ -858,7 +848,6 @@ impl SyncSets {
                 }
             }
         }
-        list.sources.lod = list.items.len() - before_lod;
         list
     }
 
@@ -874,7 +863,6 @@ impl SyncSets {
         if moves_by_itself(o, agent, state.rigged(idx)) {
             self.own_moving.insert(idx);
         }
-        list.lod_checked += 1;
         if self.listed.mark(idx) {
             self.checked.mark(idx);
             list.items.push((idx, depth(objects, idx)));

@@ -89,8 +89,6 @@ pub struct NetStats {
     /// know) and ObjectUpdateCompressed ones cut short: those objects never
     /// show (issue #2747).
     pub objects_unread: AtomicU64,
-    /// What came of the worn objects (AURORA_WORN_TRACE, worn_trace.rs).
-    pub worn: Mutex<crate::worn_trace::WornTrace>,
     /// Provisional sequence holes, and those filled before their deadline.
     /// These are diagnostics, not confirmed losses.
     pub seq_gaps: AtomicU64,

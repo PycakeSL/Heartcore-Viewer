@@ -581,7 +581,8 @@ impl SyncCtx<'_> {
     /// The geometry the object's place and the camera ask for at this
     /// moment (what a check of its detail level would want); None when it
     /// cannot be placed.
-    pub(super) fn wanted_now(&self, idx: usize, o: &Object) -> Option<Option<GeomKey>> {
+    #[cfg(test)]
+    fn wanted_now(&self, idx: usize, o: &Object) -> Option<Option<GeomKey>> {
         if !self.world.parcel_object_visible(idx) {
             return Some(None);
         }

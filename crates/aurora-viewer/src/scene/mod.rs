@@ -118,12 +118,9 @@ mod shown_bakes;
 mod skin_binds;
 pub mod sound_occlusion;
 pub mod sounds;
-pub mod still_check;
 pub mod surface_area;
-mod sync_check;
 mod sync_plan;
 pub mod sync_sets;
-mod sync_slow;
 mod tangent_cache;
 pub mod tangents;
 mod terrain_surface;
@@ -1234,9 +1231,6 @@ pub struct Scene {
     pub drawing_paused: bool,
     /// The skeletons posed in this frame, by object index.
     posed_now: FastSet<usize>,
-    /// AURORA_SYNC_CHECK: impostor pictures taken, and those taken with a
-    /// pose of an earlier frame (must stay 0), logged every 10 s.
-    picture_check: (u64, u64, Option<Instant>),
     /// Avatars still loading (clouds).
     loading: loading::Loading,
     loading_logos: loading_logo::LoadingLogos,
@@ -1319,12 +1313,6 @@ pub struct Scene {
     pub build_hologram: build_hologram::BuildHologram,
     pub physics_shapes: physics_shapes::PhysicsShapes,
     pub stats: SceneStats,
-    /// AURORA_STILL_CHECK: what changes while the picture should stand still.
-    pub still: Option<still_check::StillCheck>,
-    /// AURORA_SYNC_CHECK: what the sync visits, and what comes of it.
-    sync_check: Option<sync_check::SyncCheck>,
-    /// AURORA_SYNC_SLOW: the limit above which a frame's sync is detailed.
-    sync_slow: Option<f32>,
     /// HUD attachments of our avatar and what places them besides their
     /// own updates (screen aspect, local zoom and offset): they are placed
     /// again when it changes, not at each frame.
@@ -2298,7 +2286,6 @@ impl Scene {
             watched: HashSet::new(),
             drawing_paused: false,
             posed_now: Default::default(),
-            picture_check: (0, 0, None),
             loading: Default::default(),
             loading_logos: Default::default(),
             rez: Default::default(),
@@ -2338,9 +2325,6 @@ impl Scene {
             build_hologram: build_hologram::BuildHologram::default(),
             physics_shapes: physics_shapes::PhysicsShapes::default(),
             stats: SceneStats::default(),
-            still: still_check::StillCheck::from_env(),
-            sync_check: sync_check::SyncCheck::from_env(),
-            sync_slow: sync_slow::SlowSync::limit_from_env(),
             hud_roots: Default::default(),
             hud_roots_tmp: Vec::new(),
             last_sync: None,
@@ -3923,22 +3907,14 @@ impl Scene {
         self.rebuild_reslotted(world);
         use crate::frame_profile::Part;
         let t0 = Instant::now();
-        let mut slow = self.sync_slow.map(|limit| sync_slow::SlowSync::new(limit, t0));
-        let step = |slow: &mut Option<sync_slow::SlowSync>, name| {
-            if let Some(s) = slow {
-                s.step(name);
-            }
-        };
         self.frame = self.frame.wrapping_add(1);
         self.ensure_avatar_parts(renderer);
-        step(&mut slow, "parts");
         // (the derez of what was killed first: it looks for walls in the world)
         let kills = std::mem::take(&mut world.objects.killed);
         if !kills.is_empty() {
             self.note_kills(renderer, world, kills, Instant::now());
         }
         self.collect_garbage(renderer, &mut world.objects, self.sync_budget / 2);
-        step(&mut slow, "garbage");
         // Classify our own bakes before the first acquire at login.
         self.textures.set_agent(&world.agent_id);
         self.update_shown_bakes(world);
@@ -3958,11 +3934,9 @@ impl Scene {
             self.water.clear(renderer);
         }
 
-        step(&mut slow, "origin");
         self.sync_terrain(renderer, world, view.eye);
         self.water
             .sync(renderer, world, view.eye, self.planet_radius, self.water_effects.geometry.is_some());
-        step(&mut slow, "terrain");
 
         if self.gpu.len() < world.objects.slots.len() {
             self.gpu.resize_with(world.objects.slots.len(), ObjGpu::default);
@@ -3999,7 +3973,6 @@ impl Scene {
         touched.clear();
         self.touched_tmp = touched;
         self.sync_parcel_crossings(world);
-        step(&mut slow, "touched");
         // a new material generation: the faces using materials are rebuilt
         let mat_gen = self.materials.generation;
         if mat_gen != self.sets.seen_mat_gen {
@@ -4054,12 +4027,7 @@ impl Scene {
         };
         self.stats.synced = list.items.len();
         self.stats.rebuilt = 0;
-        let mut check = self.sync_check.take();
-        if let Some(c) = &mut check {
-            c.listed(list.sources, list.lod_checked);
-        }
         let t_part = self.parts.lap(Part::SyncList, t0);
-        step(&mut slow, "list");
 
         // (the animated objects' boxes first: their rigged meshes' level)
         self.update_anim_boxes(world, now);
@@ -4090,12 +4058,10 @@ impl Scene {
             }
         }
         let t_part = self.parts.lap(Part::SyncPlan, t_part);
-        step(&mut slow, "plan");
         // what the avatars' attachments show of their bakes, for those the
         // loop below syncs in full and that need it looked at again
         self.bom_ready = self.bom_masks_due(world, &plans);
         let t_part = self.parts.lap(Part::SyncMasks, t_part);
-        step(&mut slow, "masks");
         let mut synced: Vec<usize> = plans.iter().map(|(idx, _)| *idx).collect();
         // Moves and avatars are applied whatever they cost. The other full
         // syncs (new objects, geometry bound, faces rebuilt) only while the
@@ -4104,29 +4070,8 @@ impl Scene {
         // following it.
         let mut budget = FullSyncBudget::new(self.sync_budget);
         for (idx, plan) in plans {
-            let kind = check.as_ref().and_then(|_| {
-                world
-                    .objects
-                    .get(idx)
-                    .map(|o| sync_check::Kind::of(world, idx, o, self.gpu.get(idx), self.anchors.of(idx)))
-            });
-            let mut note = |outcome| {
-                if let (Some(c), Some(kind)) = (&mut check, kind) {
-                    c.visited(kind, outcome);
-                }
-            };
             match plan {
-                Plan::Move(m) => {
-                    note(if m.changed {
-                        sync_check::Outcome::Moved
-                    } else {
-                        sync_check::Outcome::Checked
-                    });
-                    if let Some(s) = &mut slow {
-                        s.moved();
-                    }
-                    self.apply_move(renderer, world, idx, m)
-                }
+                Plan::Move(m) => self.apply_move(renderer, world, idx, m),
                 Plan::Full { xf, interim } => {
                     let avatar = self.gpu.get(idx).is_some_and(|g| g.is_avatar) || world.objects.get(idx).is_some_and(|o| o.is_avatar());
                     // (without a transform the sync only notes that the
@@ -4135,11 +4080,9 @@ impl Scene {
                     if !now_or_never && self.sets.arrivals.contains(idx) {
                         // listed with its parent: its turn comes with the
                         // other new objects
-                        note(sync_check::Outcome::Waiting);
                         continue;
                     }
                     if now_or_never || (self.sets.backlog.is_empty() && budget.allows()) {
-                        note(sync_check::Outcome::Full);
                         let started = Instant::now();
                         self.sets.backlog.remove(idx);
                         self.sync_object(renderer, world, idx, now, view, xf);
@@ -4147,15 +4090,10 @@ impl Scene {
                         if avatar {
                             self.parts.add(Part::SyncAvatars, started.elapsed().as_secs_f32() * 1000.0);
                         }
-                        if let Some(s) = &mut slow {
-                            let kind = if avatar { sync_slow::Full::Avatar } else { sync_slow::Full::Listed };
-                            s.full(kind, idx, started);
-                        }
                         if !now_or_never {
                             budget.spend(started.elapsed());
                         }
                     } else {
-                        note(sync_check::Outcome::Waiting);
                         if let Some(m) = interim {
                             self.apply_move(renderer, world, idx, m);
                         }
@@ -4171,14 +4109,8 @@ impl Scene {
         // ask for (a geometry to build, a mesh to download) takes the
         // longest to come, and the objects already waiting for their faces
         // keep the other half.
-        step(&mut slow, "apply");
         let reserve = budget.left() / 2;
-        let (before, started) = (synced.len(), Instant::now());
         self.sync_arrivals(renderer, world, now, view, mat_gen, &mut budget, reserve, &mut synced);
-        if let Some(s) = &mut slow {
-            s.fulls(sync_slow::Full::Arrival, synced.len() - before, started);
-        }
-        step(&mut slow, "arrivals");
         while budget.allows() {
             let Some(idx) = self.sets.backlog.pop() else {
                 break;
@@ -4187,13 +4119,8 @@ impl Scene {
             self.sync_object(renderer, world, idx, now, view, None);
             self.after_full_sync(world, idx, mat_gen);
             synced.push(idx);
-            if let Some(s) = &mut slow {
-                s.full(sync_slow::Full::Backlog, idx, started);
-            }
             budget.spend(started.elapsed());
         }
-        step(&mut slow, "backlog");
-        let (before, started) = (synced.len(), Instant::now());
         self.sync_arrivals(
             renderer,
             world,
@@ -4204,29 +4131,13 @@ impl Scene {
             std::time::Duration::ZERO,
             &mut synced,
         );
-        if let Some(s) = &mut slow {
-            s.fulls(sync_slow::Full::Arrival, synced.len() - before, started);
-        }
-        step(&mut slow, "arrivals");
         self.stats.sync_backlog = self.sets.backlog.len() + self.sets.arrivals.len();
-        if let Some(c) = &mut check {
-            let range = c.sweep_range(self.gpu.len());
-            let end = range.end >= self.gpu.len();
-            c.swept(self.lod_behind(world, &renderer.records, view.eye, now, range), end);
-            if c.frame() {
-                c.write();
-            }
-        }
-        self.sync_check = check;
-        step(&mut slow, "check");
         let t_part = self.parts.lap(Part::SyncApply, t_part);
-        self.update_anchors(renderer, world, now, self.sync_check.is_some());
+        self.update_anchors(renderer, world, now);
         let t_part = self.parts.lap(Part::SyncAnchors, t_part);
-        step(&mut slow, "anchors");
         self.sync_flexibles(renderer, world, &synced, now, view);
         self.sync_grass_ground(renderer, world, now, &mut synced);
         let t_part = self.parts.lap(Part::SyncFlexibles, t_part);
-        step(&mut slow, "flexibles");
         self.sync_left_out(renderer, world, &synced);
         // GPU object table: bounds and flags of what was synced (unchanged
         // entries are not uploaded); the same bounds for the hover search,
@@ -4247,46 +4158,9 @@ impl Scene {
                 renderer.cull.objects.set(idx, g.cull_object(idx, self.anchors.of(idx)));
             }
         }
-        for idx in crate::world::object_motion_trace::slots() {
-            let Some(o) = world.objects.get(idx) else { continue };
-            let Some(gpu) = self.gpu.get(idx) else { continue };
-            let Some(expected) = Self::object_transform(world, idx, now, 0) else {
-                continue;
-            };
-            let local = world.objects.predicted(o, now);
-            let model = gpu.faces.first().and_then(|f| renderer.records.get(f.record)).map(|r| {
-                let local = Mat4::from_cols_array_2d(&r.model);
-                // The vertex shader also applies the moving object's or
-                // attachment's palette anchor. Compare the final matrix,
-                // as update_anchors' mover verification does.
-                self.anchors
-                    .of(idx)
-                    .and_then(|a| self.palettes.get(a.matrix as usize))
-                    .map_or(local, |anchor| Mat4::from_cols_array_2d(anchor) * local)
-            });
-            let damping_view = self.drawable_damping_view(idx);
-            log::info!(
-                "object motion trace: render slot={idx} cpu_raw_gap={:?} model_cpu_gap={:?} turn_gap={:?} raw_size={:?} shown_size={:?} faces={} built_faces={} hidden={} parcel_hidden={} anchor={} visible={:?} distance2={:?} parent_slot={:?}",
-                (local.0 - o.position).to_array(),
-                model.map(|m| (m.w_axis.truncate() - expected.0).to_array()),
-                model.map(|m| m.to_scale_rotation_translation().1.angle_between(expected.1)),
-                o.scale.to_array(),
-                o.visual_scale().to_array(),
-                gpu.faces.len(),
-                gpu.built_faces,
-                gpu.hidden,
-                gpu.parcel_hidden,
-                self.anchors.of(idx).is_some(),
-                damping_view.map(|v| v.visible),
-                damping_view.map(|v| v.distance_squared),
-                world.objects.parent_of(o),
-            );
-        }
-        step(&mut slow, "tables");
 
         self.geom_gc(renderer);
         let t_part = self.parts.lap(Part::SyncApply, t_part);
-        step(&mut slow, "geom_gc");
         self.stats.objects = world.objects.len();
         self.stats.geometries = self.geoms.len();
         self.stats.geom_pending = self.geom_pending;
@@ -4308,21 +4182,6 @@ impl Scene {
         }
         self.alpha_changes_tmp = changed;
         self.parts.lap(Part::SyncAlpha, t_part);
-        if let Some(mut s) = slow {
-            s.step("alpha");
-            let gpu = &self.gpu;
-            let name = |idx: usize| match world.objects.get(idx) {
-                Some(o) => {
-                    let kind = sync_check::Kind::of(world, idx, o, gpu.get(idx), self.anchors.of(idx));
-                    let faces = gpu.get(idx).map_or(0, |g| g.faces.len());
-                    format!("{kind:?} {} ({faces} faces)", o.key.local_id)
-                }
-                None => format!("removed slot {idx}"),
-            };
-            if let Some(line) = s.line(name) {
-                log::info!("{line}");
-            }
-        }
     }
 
     /// Textures given a slot after a full table, or rebound to/from local
@@ -4514,16 +4373,6 @@ impl Scene {
         g.radius = m.radius;
         g.local_center = m.local_center;
         if m.changed {
-            if let Some(still) = &mut self.still
-                && !g.hud
-                && let Some(old) = g.faces.first().and_then(|f| renderer.records.get(f.record))
-                // (same space: not a record passing to or from an anchor)
-                && old.anchor() == m.anchor.map(|a| a.matrix)
-                && let Some(o) = world.objects.get(idx)
-            {
-                let moved = Vec3::from_slice(&old.model[3][..3]).distance(Vec3::from_slice(&m.model[3][..3]));
-                still.moved(o.full_id, m.owner_avatar.is_some(), moved, || still_check::describe(o, g.lod));
-            }
             for f in &g.faces {
                 if g.hud {
                     renderer.records.set_hud_model(f.record, m.model, world.hud_scale(idx));
@@ -4568,58 +4417,6 @@ impl Scene {
             }
             self.sets.lod.watch(idx, slack);
         }
-    }
-
-    /// AURORA_SYNC_CHECK: a look at the objects of `range` (the frame's
-    /// slice of the check's pass over every object). Those at rest whose
-    /// detail level could be judged and those whose wanted geometry is not
-    /// what their distance asks for at this moment, then the same for the
-    /// objects the GPU places from an avatar. New objects and those whose
-    /// full sync waits for its turn are left out.
-    fn lod_behind(
-        &self,
-        world: &World,
-        records: &aurora_render::arena::RecordStore,
-        eye: Vec3,
-        now: Instant,
-        range: std::ops::Range<usize>,
-    ) -> [usize; 4] {
-        let ctx = self.sync_ctx(world, records, eye, now);
-        let mut out = [0; 4];
-        for (idx, g) in self.gpu.iter().enumerate().take(range.end).skip(range.start) {
-            let Some(o) = world.objects.get(idx) else {
-                continue;
-            };
-            if g.is_avatar || o.is_avatar() || g.hud || g.wanted_geom.is_none() {
-                continue;
-            }
-            if self.sets.arrivals.contains(idx) || self.sets.backlog.contains(idx) || self.sets.follows_motion(idx) {
-                continue;
-            }
-            let Some(wanted) = ctx.wanted_now(idx, o) else {
-                continue;
-            };
-            let at = if self.anchors.of(idx).is_some() { 2 } else { 0 };
-            out[at] += 1;
-            if wanted != g.wanted_geom {
-                let detail = |key: GeomKey| match key {
-                    GeomKey::Mesh { lod, alt, .. } => Some((lod, alt)),
-                    _ => key.level().map(|lod| (lod, 0)),
-                };
-                log::debug!(
-                    target: "aurora_viewer::scene::sync_check",
-                    "detail change during sweep: frame={} slot={idx} anchor={:?} mesh={} rigged={} requested={:?} previous_request={:?}",
-                    self.frame,
-                    self.anchors.of(idx).map(|a| (a.wearer, a.slot)),
-                    o.visual_volume().is_mesh(),
-                    g.rigged,
-                    wanted.and_then(detail),
-                    g.wanted_geom.and_then(detail),
-                );
-                out[at + 1] += 1;
-            }
-        }
-        out
     }
 
     /// HUD attachments of our avatar are not placed again at each frame
@@ -4903,7 +4700,6 @@ impl Scene {
         {
             sculpt_wait = Some(s.texture);
         }
-        let previous_geom = self.gpu[idx].geom;
         let mut bind_new = None;
         let mut stand_in = None;
         if let Some(k @ GeomKey::Grass { .. }) = wanted {
@@ -5010,35 +4806,19 @@ impl Scene {
             .sync_ctx(world, &renderer.records, view.eye, now)
             .placement(idx, o, (pos, rot, hud), geom_key, &geom);
 
-        let why = still_check::RebuildWhy {
-            material: o.material_dirty,
-            skeleton: self.gpu[idx].skeleton_owner != skeleton_owner.map(|p| p.0),
-            rigged: self.gpu[idx].rigged != rigged,
-            shape: o.shape_dirty,
+        let g = &self.gpu[idx];
+        let full_rebuild = o.material_dirty
+            || o.shape_dirty
+            || bind_new.is_some()
+            || g.skeleton_owner != skeleton_owner.map(|p| p.0)
+            || g.rigged != rigged
             // compared with the faces built, not drawn: fully transparent
             // faces get no record and made this rebuild every frame
-            faces: self.gpu[idx].built_faces != geom.faces.iter().filter(|f| f.is_some()).count(),
-            geometry: bind_new.is_some(),
-            material_generation: self.mat_changes.stale(
-                &self.gpu[idx].material_ids,
-                self.gpu[idx].mat_generation,
-                self.materials.generation,
-            ),
-        };
-        let full_rebuild = why.any();
+            || g.built_faces != geom.faces.iter().filter(|f| f.is_some()).count()
+            || self.mat_changes.stale(&g.material_ids, g.mat_generation, self.materials.generation);
 
         if full_rebuild {
             self.stats.rebuilt += 1;
-            if let Some(still) = &mut self.still {
-                still.rebuilt(o.full_id, why, || {
-                    format!(
-                        "{}, was {:?}, {:.2} m away",
-                        still_check::describe(o, lod),
-                        previous_geom,
-                        pos.distance(view.eye)
-                    )
-                });
-            }
             self.rebuild_faces(renderer, world, idx, &geom, model, anchor);
             if !hud {
                 let model = model.to_cols_array_2d();
@@ -6181,21 +5961,6 @@ impl Scene {
         let mut plan = self.impostors.plan(&imp_avatars, view.eye, Instant::now());
         self.far_avatars.clear();
         self.far_avatars.extend(imp_avatars.iter().map(|a| (a.idx, *a)));
-        if self.sync_check.is_some() {
-            let (taken, stale, since) = &mut self.picture_check;
-            *taken += plan.capture.len() as u64;
-            *stale += plan.capture.keys().filter(|i| !self.posed_now.contains(i)).count() as u64;
-            let since = since.get_or_insert_with(Instant::now);
-            if since.elapsed().as_secs() >= 10 {
-                let (kept, wrong) = std::mem::take(&mut self.anchors.kept_centres);
-                let (anchors, wrong_anchors) = std::mem::take(&mut self.anchors.kept_anchors);
-                let (moved, wrong_moved) = std::mem::take(&mut self.anchors.mover_placed);
-                log::info!(
-                    "impostor pictures: {taken} taken, {stale} with the pose of an earlier frame | anchored centres kept: {kept}, {wrong} not where their anchor puts them | anchors kept: {anchors}, {wrong_anchors} not what their wearer gives | placed from a mover: {moved}, {wrong_moved} not where the sync would put them"
-                );
-                self.picture_check = (0, 0, Some(Instant::now()));
-            }
-        }
         self.stats.avatars_hidden = imp_avatars.len();
         // (sorted by distance, ours first at -1)
         let within = |radius: f32| {

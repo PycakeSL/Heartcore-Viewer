@@ -156,18 +156,13 @@ impl Path {
 struct Walk {
     /// Falls of [`FLASH`] or more in a tick, per point seen and per minute.
     flashes_per_minute: f32,
-    /// The largest fall in a tick.
-    worst: f32,
     /// The mean local share.
     share: f32,
-    /// Probes waiting for a first capture: the most, and on average.
+    /// Probes waiting for a first capture: the most.
     waiting_max: usize,
-    waiting_mean: f32,
     /// Frames with a probe waiting to be captured again though it was shown
     /// (its bounds moved).
     redrawn: usize,
-    /// Seconds to the first capture of every probe that has a slot.
-    warm_up: f32,
 }
 
 fn walk(scene: &Scene, world: &World, samples: &[Vec3], slots: u32, fps: f32, path: Path) -> Walk {
@@ -193,17 +188,14 @@ fn walk(scene: &Scene, world: &World, samples: &[Vec3], slots: u32, fps: f32, pa
     // walking: the share of each point at each tick
     let mut before: Vec<Option<f32>> = vec![None; samples.len()];
     let (mut t, mut next_tick) = (0.0, 0.0);
-    let (mut flashes, mut seen, mut worst, mut total) = (0u64, 0u64, 0.0f32, 0.0f64);
-    let (mut waiting_max, mut waiting_sum, mut frames, mut redrawn) = (0, 0usize, 0usize, 0usize);
+    let (mut flashes, mut seen, mut total) = (0u64, 0u64, 0.0f64);
+    let (mut waiting_max, mut redrawn) = (0, 0usize);
     while t < WALK_SECONDS {
         let eye = path.eye(t);
         let frame = m.update(scene, world, eye, 0.0, now, now);
         now += step;
         t += 1.0 / fps;
-        let w = waiting(&m);
-        waiting_max = waiting_max.max(w);
-        waiting_sum += w;
-        frames += 1;
+        waiting_max = waiting_max.max(waiting(&m));
         redrawn += usize::from(m.probes.values().any(|p| p.complete && p.last_update.is_none()));
         if t < next_tick {
             continue;
@@ -217,9 +209,7 @@ fn walk(scene: &Scene, world: &World, samples: &[Vec3], slots: u32, fps: f32, pa
             }
             let share = local_share(&frame.probes, *p);
             if let Some(was) = *was {
-                let fall = was - share;
-                worst = worst.max(fall);
-                flashes += u64::from(fall >= FLASH);
+                flashes += u64::from(was - share >= FLASH);
             }
             seen += 1;
             total += f64::from(share);
@@ -228,173 +218,9 @@ fn walk(scene: &Scene, world: &World, samples: &[Vec3], slots: u32, fps: f32, pa
     }
     Walk {
         flashes_per_minute: flashes as f32 / (seen as f32 * TICK / 60.0).max(1.0),
-        worst,
         share: (total / seen.max(1) as f64) as f32,
         waiting_max,
-        waiting_mean: waiting_sum as f32 / frames.max(1) as f32,
         redrawn,
-        warm_up,
-    }
-}
-
-/// `cargo test --workspace walk_report -- --ignored --nocapture`
-#[test]
-#[ignore = "a report for reading, a minute or more"]
-fn walk_report() {
-    let (scene, world, samples) = forest();
-    println!("slots fps path     flashes/min worst share waiting(max mean) warm_up");
-    for slots in [32, 64, 128, 256] {
-        for fps in [60.0, 20.0, 12.0] {
-            for path in [Path::Straight, Path::Shuttle] {
-                let w = walk(&scene, &world, &samples, slots, fps, path);
-                println!(
-                    "{slots:5} {fps:3.0} {:8} {:11.3} {:5.2} {:5.2} {:7} {:9.1} {:7.1}",
-                    path.name(),
-                    w.flashes_per_minute,
-                    w.worst,
-                    w.share,
-                    w.waiting_max,
-                    w.waiting_mean,
-                    w.warm_up,
-                );
-            }
-        }
-    }
-}
-
-/// Why a probe's weight fell between two ticks.
-fn reason(now: Option<&Probe>, then: &Probe, edge_now: f32, edge_then: f32) -> &'static str {
-    let Some(p) = now else {
-        return "gone from the candidates";
-    };
-    if p.slot.is_none() {
-        return if then.distance <= 0.0 {
-            "lost its slot, around the camera"
-        } else {
-            "lost its slot, outside"
-        };
-    }
-    if !p.complete {
-        return "capture dropped";
-    }
-    if p.retired.is_some() {
-        return "retired";
-    }
-    if edge_fade(p.distance, edge_now) < edge_fade(then.distance, edge_then) - 0.01 {
-        return if edge_now < edge_then {
-            "edge moved in"
-        } else {
-            "walked towards the edge"
-        };
-    }
-    "other"
-}
-
-/// `cargo test --workspace walk_why -- --ignored --nocapture`
-#[test]
-#[ignore = "a report for reading"]
-fn walk_why() {
-    let (scene, world, samples) = forest();
-    for (slots, fps, path) in [
-        (64, 60.0, Path::Shuttle),
-        (64, 60.0, Path::Straight),
-        (128, 20.0, Path::Straight),
-        (128, 12.0, Path::Straight),
-    ] {
-        let step = Duration::from_secs_f32(1.0 / fps);
-        let mut m = ProbeManager {
-            slots,
-            range: RANGE,
-            ..Default::default()
-        };
-        let mut now = Instant::now();
-        for _ in 0..(fps * 60.0) as u32 {
-            m.update(&scene, &world, path.eye(0.0), 0.0, now, now);
-            now += step;
-        }
-        let snapshot = |m: &ProbeManager| -> HashMap<Key, Probe> {
-            m.probes
-                .iter()
-                .map(|(k, p)| {
-                    (
-                        *k,
-                        Probe {
-                            origin: p.origin,
-                            radius: p.radius,
-                            kind: p.kind,
-                            box_inv: p.box_inv,
-                            ambiance: p.ambiance,
-                            near: p.near,
-                            slot: p.slot,
-                            complete: p.complete,
-                            last_update: p.last_update,
-                            fade: p.fade,
-                            distance: p.distance,
-                            retired: p.retired,
-                        },
-                    )
-                })
-                .collect()
-        };
-        let weight = |p: &Probe, edge: f32, at: Vec3| {
-            if !p.complete || p.slot.is_none() {
-                return 0.0;
-            }
-            let d = at.distance(p.origin).max(0.001);
-            if d > p.radius {
-                return 0.0;
-            }
-            let r1 = p.radius * 0.5;
-            p.fade * edge_fade(p.distance, edge) / d * (1.0 - (d - r1).max(0.0) / (p.radius - r1).max(0.001))
-        };
-        let mut before: Vec<Option<f32>> = vec![None; samples.len()];
-        let (mut was, mut was_edge) = (snapshot(&m), m.edge.unwrap_or(RANGE));
-        let (mut t, mut next_tick) = (0.0, 0.0);
-        let mut why: HashMap<&'static str, u32> = HashMap::new();
-        let (mut held_edge, mut flashes) = (Vec::new(), 0u32);
-        while t < WALK_SECONDS {
-            let eye = path.eye(t);
-            let frame = m.update(&scene, &world, eye, 0.0, now, now);
-            now += step;
-            t += 1.0 / fps;
-            if t < next_tick {
-                continue;
-            }
-            next_tick += TICK;
-            let edge = m.edge.unwrap_or(RANGE);
-            for (s, last) in samples.iter().zip(before.iter_mut()) {
-                if s.distance(eye) > RANGE {
-                    *last = None;
-                    continue;
-                }
-                let share = local_share(&frame.probes, *s);
-                if last.is_some_and(|l| l - share >= FLASH) {
-                    flashes += 1;
-                    let top = was
-                        .iter()
-                        .map(|(k, p)| {
-                            let after = m.probes.get(k).map_or(0.0, |n| weight(n, edge, *s));
-                            (k, p, weight(p, was_edge, *s) - after)
-                        })
-                        .max_by(|a, b| a.2.total_cmp(&b.2));
-                    if let Some((k, p, _)) = top {
-                        *why.entry(reason(m.probes.get(k), p, edge, was_edge)).or_default() += 1;
-                    }
-                    held_edge.push(edge);
-                }
-                *last = Some(share);
-            }
-            was = snapshot(&m);
-            was_edge = edge;
-        }
-        let mut list: Vec<_> = why.into_iter().collect();
-        list.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
-        held_edge.sort_by(f32::total_cmp);
-        println!(
-            "{slots} slots {fps} fps {}: {flashes} flashes, edge at flash median {:.1}, {list:?}",
-            path.name(),
-            held_edge.get(held_edge.len() / 2).copied().unwrap_or(0.0),
-        );
     }
 }
 
