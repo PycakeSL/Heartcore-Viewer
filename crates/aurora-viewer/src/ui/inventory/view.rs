@@ -2289,7 +2289,7 @@ fn compare(a: &Entry, b: &Entry, sort: Sort) -> Ordering {
     // including in date order, as for Firestorm's support folder. #RLV
     // joins them like the Legacy Viewer's FT_RLV (LLFolderBridge::getSortGroup
     // with FSSortFSFoldersToTop, llinventorybridge.cpp).
-    let support = |e: &Entry| e.folder && !e.library && matches!(e.name.as_str(), "#aurora" | "#firestorm" | "#rlv");
+    let support = |e: &Entry| e.folder && !e.library && matches!(e.name.as_str(), "#heartcore" | "#aurora" | "#firestorm" | "#rlv");
     let pinned = support(b).cmp(&support(a));
     if pinned != Ordering::Equal {
         return pinned;

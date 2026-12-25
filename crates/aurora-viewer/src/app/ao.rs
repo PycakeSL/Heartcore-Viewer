@@ -105,7 +105,7 @@ impl App {
                     .source
                     .sets
                     .iter()
-                    .find(|s| ["Firestorm Walk Set", "Alchemy Dance Set"].contains(&s.name.as_str()))
+                    .find(|s| ["Old Walk Set", "Alchemy Dance Set"].contains(&s.name.as_str()))
                     .map(|s| s.id)
             {
                 migration.select(id);

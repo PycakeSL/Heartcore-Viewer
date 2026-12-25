@@ -216,9 +216,17 @@ fn wear(world: &mut crate::world::World, scene: &mut crate::scene::Scene, outfit
 /// The body's bakes made invisible in our appearance, as an alpha layer
 /// gives them.
 fn hide_body(world: &mut crate::world::World) {
-    let Some(mut look) = world.server_appearance().cloned() else {
-        return;
-    };
+    let own = world.objects.index_of_uuid(&world.agent_id).and_then(|i| world.objects.get(i));
+    // before our appearance came, the bakes are the object's own
+    let mut look = world.server_appearance().cloned().unwrap_or_else(|| aurora_net::AvatarAppearance {
+        avatar_id: world.agent_id,
+        texture_entry: own.and_then(|o| o.te.clone()),
+        visual_params: Vec::new(),
+        cof_version: 0,
+        appearance_version: 1,
+        hover_height: 0.0,
+        attachments: Vec::new(),
+    });
     let mut te = look.texture_entry.as_deref().cloned().unwrap_or_default();
     for slot in HIDDEN {
         if let Some(face) = te.faces.get_mut(slot) {

@@ -60,19 +60,24 @@ impl Bootstrap {
             self.finished = true;
             return None;
         }
-        let source = if self.no_aurora { Source::Legacy } else { Source::Aurora };
-        self.source.refresh_source(inv, source);
-        if self.source.failed {
-            self.finished = true;
-            return Some(Err(aurora_i18n::tr!("ao-fetch-failed").into()));
-        }
-        if self.source.loading || !self.source.missing.is_empty() {
-            return None;
-        }
-        if self.source.sets.is_empty() {
-            self.finished = self.no_aurora;
+        loop {
+            let source = if self.no_aurora { Source::Legacy } else { Source::Aurora };
+            self.source.refresh_source(inv, source);
+            if self.source.failed {
+                self.finished = true;
+                return Some(Err(aurora_i18n::tr!("ao-fetch-failed").into()));
+            }
+            if self.source.loading || !self.source.missing.is_empty() {
+                return None;
+            }
+            if !self.source.sets.is_empty() {
+                break;
+            }
+            if self.no_aurora {
+                self.finished = true;
+                return None;
+            }
             self.no_aurora = true;
-            return None;
         }
         if !writable {
             return None;

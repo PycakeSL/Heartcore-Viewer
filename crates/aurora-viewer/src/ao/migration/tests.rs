@@ -56,7 +56,7 @@ fn manual_migration_adds_only_the_chosen_set_and_never_restarts_automatic_copyin
         .source
         .sets
         .iter()
-        .find(|s| s.name == "Firestorm Walk Set")
+        .find(|s| s.name == "Old Walk Set")
         .expect("choice")
         .clone();
     migration.select(old.id);
@@ -106,9 +106,9 @@ fn manual_migration_adds_only_the_chosen_set_and_never_restarts_automatic_copyin
 fn manual_migration_requires_a_distinct_valid_name_and_ready_services() {
     let (mut inv, native, mut migration, _, _) = fixture();
     let generation = inv.generation;
-    assert_eq!(migration.name, "Aurora AO");
+    assert_eq!(migration.name, "Heartcore AO");
     assert!(migration.plan(&inv, &native).is_err(), "a collision cannot overwrite native data");
-    for name in ["", "Bad:name", "  Aurora AO  "] {
+    for name in ["", "Bad:name", "  Heartcore AO  "] {
         migration.name = name.into();
         assert!(migration.plan(&inv, &native).is_err());
     }

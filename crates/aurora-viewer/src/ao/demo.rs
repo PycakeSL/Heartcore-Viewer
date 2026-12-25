@@ -25,7 +25,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 pub const NOTECARD: Uuid = Uuid::from_u128(0xd0d0_a000_0000_0000_0000_0000_0000_0010);
-pub const NOTECARD_TEXT: &str = "# Heartcore AO\n[ Standing ]Demo Stand A|Demo Stand B\n[ Walking ]Demo Walk\n[ Running ]Aurora Run\n[ Sitting ]Aurora Sit\n[ Hovering ]Aurora Fly\n[ Typing ]Aurora Type\n";
+pub const NOTECARD_TEXT: &str = "# Heartcore AO\n[ Standing ]Demo Stand A|Demo Stand B\n[ Walking ]Demo Walk\n[ Running ]Demo Run\n[ Sitting ]Demo Sit\n[ Hovering ]Demo Fly\n[ Typing ]Demo Type\n";
 const ASSETS: [Uuid; 7] = [
     Uuid::from_u128(0xd0d0_a000_0000_0000_0000_0000_0000_0001),
     Uuid::from_u128(0xd0d0_a000_0000_0000_0000_0000_0000_0002),
@@ -110,7 +110,7 @@ pub fn seed_migration(inv: &mut Inventory, owner: Uuid) -> Uuid {
     let Some(mut set) = source.sets.first().cloned() else {
         return Uuid::nil();
     };
-    set.name = "Firestorm Walk Set".into();
+    set.name = "Old Walk Set".into();
     set.default = false;
     // Fixture construction only: production mutations always use the native
     // catalogue, and editable rejects destinations under #Firestorm.
@@ -233,10 +233,10 @@ pub fn seed(inv: &mut Inventory, owner: Uuid) -> Uuid {
         "Demo Stand A",
         "Demo Stand B",
         "Demo Walk",
-        "Aurora Run",
-        "Aurora Sit",
-        "Aurora Fly",
-        "Aurora Type",
+        "Demo Run",
+        "Demo Sit",
+        "Demo Fly",
+        "Demo Type",
     ]
     .into_iter()
     .map(str::to_owned)

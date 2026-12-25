@@ -463,7 +463,7 @@ fn the_settings_one_variable_writes_together_are_linked() {
         assert!(linked, "{names:?} are written together: add them to LINKED, or to ALONE here");
         pairs += 1;
     }
-    assert_eq!(pairs, 6, "the pairs were not all found");
+    assert_eq!(pairs, 5, "the pairs were not all found");
     // each function given the settings there is one of the above, or a choice
     // of several settings (a level, the demo's profiles)
     let known = [

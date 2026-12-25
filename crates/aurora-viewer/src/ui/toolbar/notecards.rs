@@ -772,10 +772,7 @@ mod tests {
     }
 
     fn folder(inv: &mut Inventory) -> Uuid {
-        let library::Path::Ready(folder) = library::resolve(inv).expect("path") else {
-            panic!("folder")
-        };
-        folder
+        demo_folder(inv, ACCOUNT).expect("folder")
     }
 
     /// A notecard named `name` in `#Aurora/Aurora Interfaces`.

@@ -9,7 +9,8 @@
 //! projection around a middle (`cap`). Directions and distances from that
 //! middle stay true; further out, shapes widen across (by θ / sin θ). Seen
 //! whole, the middle is [`GRID_CENTER`], where the mainland keeps its shapes
-//! and the far side is ocean. A flight to a place past the tiles' reach brings the middle along, and so does a pan
+//! and the far side is ocean. A flight to a place past the tiles' reach
+//! brings the middle along, and so does a pan
 //! fully zoomed in, where the middle is out of sight, so no region is ever
 //! out of reach. Turned by hand on the globe (a drag, the wheel), it turns
 //! about its middle, as far as most of the far side: a ball, whose land
@@ -1020,9 +1021,8 @@ mod tests {
     }
 
     #[test]
-    fn a_grid_far_from_the_mainland_square_is_seen_whole_and_reached() {
-        // land near 10000, 10000: the globe opens around it
-        let here = DVec2::new(10000.5, 10000.5);
+    fn a_place_past_the_tiles_reach_is_seen_whole_and_reached() {
+        let here = GRID_CENTER;
         let mut g = Globe::new(here, true);
         let whole = min_zoom(rect());
         let v = g.view(rect(), whole);
@@ -1031,7 +1031,7 @@ mod tests {
         assert!(at.distance(rect().center()) < 1e-3);
         // a place 8000 regions away: the flight lands on it, the middle
         // following, and it is drawn true up close
-        let far = DVec2::new(2000.5, 10000.5);
+        let far = DVec2::new(here.x + 8000.0, here.y);
         let zoom = zoom_for(64.0);
         g.turn_to(far, zoom);
         let mut z = zoom;

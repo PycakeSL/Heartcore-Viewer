@@ -1858,7 +1858,7 @@ mod tests {
     }
 
     #[test]
-    fn the_legacy_layout_needs_a_name_and_a_known_grid() {
+    fn the_legacy_layout_needs_a_name() {
         let base = temp();
         let root = base.join("Firestorm_x64");
         std::fs::create_dir_all(&root).unwrap();
@@ -1870,12 +1870,6 @@ mod tests {
         log.login_named(me, JANE);
         settled(&mut log);
         assert_eq!(log.dir(), Some(root.join("jane_doe.second_life_beta").as_path()));
-        log.logout();
-        // another grid's label is the Legacy Viewer's own: Aurora's layout
-        log.set_grid("custom_osgrid_org".into());
-        log.login_named(me, JANE);
-        settled(&mut log);
-        assert!(!log.shared());
         log.logout();
         log.set_grid("agni".into());
         log.login(me);

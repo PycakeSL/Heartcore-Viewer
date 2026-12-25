@@ -232,7 +232,7 @@ fn no_source_does_nothing_even_when_old_swim_items_exist() {
     inv.add_items(vec![InvItem {
         id: Uuid::new_v4(),
         parent: root,
-        name: "Aurora Swim Breaststroke".into(),
+        name: "Demo Swim Breaststroke".into(),
         asset_id: Uuid::new_v4(),
         asset_type: 20,
         inv_type: 19,

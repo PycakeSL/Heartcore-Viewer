@@ -450,7 +450,7 @@ fn removing_a_set_or_a_group_asks_first() {
         .find(|id| f.inv.folders.contains_key(id))
         .expect("the group is a folder");
     // the stack's row shows its member
-    let member = "Aurora Stand A";
+    let member = "Demo Stand A";
     for round in 0..2 {
         f.settle();
         let bin = row_bin(&mut f, member);
@@ -557,7 +557,7 @@ fn firestorm_migration_is_explicit_cancellable_and_keeps_native_selection_until_
         f.click(aurora_i18n::tr!("ao-migrate-confirm")).is_empty(),
         "duplicate name is disabled"
     );
-    assert!(f.click("Firestorm Walk Set").is_empty());
+    assert!(f.click("Old Walk Set").is_empty());
     f.settle();
     assert!(matches!(
         f.click(aurora_i18n::tr!("ao-migrate-confirm")).as_slice(),
@@ -633,7 +633,7 @@ fn animation_picker_links_into_selected_state_and_import_blocks_edits() {
     assert_eq!(f.state.picker, Some(false));
     f.state.filter = "Type".into();
     f.settle();
-    let out = f.click("Aurora Type");
+    let out = f.click("Demo Type");
     assert!(matches!(&out[..], [Action::Edit(change, None)] if change.operations.iter().any(|op|
         matches!(op, Operation::Links { parent, links } if *parent == folder && links.len() == 1))));
     assert!(f.state.picker.is_none());
@@ -716,7 +716,7 @@ fn guided_combinations_are_cancellable_and_wait_for_acknowledgement() {
     let mut f = Fixture::new();
     let generation = f.inv.generation;
     // an entry's right-click menu makes a stack with it, in the guided dialog
-    click_with(&mut f, "Aurora Stand A", egui::PointerButton::Secondary, Default::default());
+    click_with(&mut f, "Demo Stand A", egui::PointerButton::Secondary, Default::default());
     assert!(f.click(aurora_i18n::tr!("ao-make-stack")).is_empty());
     let first = f.catalog.selected(f.account.selected).expect("set").states[&State::Standing].steps[0].id;
     assert!(
@@ -726,7 +726,7 @@ fn guided_combinations_are_cancellable_and_wait_for_acknowledgement() {
     assert!(f.click(aurora_i18n::tr!("common-cancel")).is_empty());
     assert!(f.state.combination.is_none());
     assert_eq!(f.inv.generation, generation);
-    click_with(&mut f, "Aurora Stand A", egui::PointerButton::Secondary, Default::default());
+    click_with(&mut f, "Demo Stand A", egui::PointerButton::Secondary, Default::default());
     f.click(aurora_i18n::tr!("ao-make-stack"));
     let chosen = f.catalog.selected(f.account.selected).expect("set").states[&State::Standing].steps[0].id;
     let dialog = f.state.combination.as_mut().expect("dialog");
@@ -749,14 +749,14 @@ fn native_animation_rows_choose_on_single_click_and_drag_through_inventory_ack()
     let c = &f.catalog.selected(f.account.selected).expect("set").states[&State::Standing];
     let (folder, second) = (c.folder, c.steps[1].id);
     // a click previews; Shift+click plays it in the world
-    assert!(f.click("Aurora Stand B").is_empty());
+    assert!(f.click("Demo Stand B").is_empty());
     assert_eq!(f.runtime.index(State::Standing, folder), 0, "a click only previews");
     assert!(f.state.preview.previews(None, 1));
     let shift = egui::Modifiers {
         shift: true,
         ..Default::default()
     };
-    assert!(click_with(&mut f, "Aurora Stand B", egui::PointerButton::Primary, shift).is_empty());
+    assert!(click_with(&mut f, "Demo Stand B", egui::PointerButton::Primary, shift).is_empty());
     assert_eq!(f.runtime.index(State::Standing, folder), 1, "Shift+click plays it in the world");
     fn locate(shape: &egui::Shape, name: &str) -> Option<egui::Pos2> {
         match shape {
@@ -766,8 +766,8 @@ fn native_animation_rows_choose_on_single_click_and_drag_through_inventory_ack()
         }
     }
     let shapes = f.draw(Vec::new()).1;
-    let from = shapes.iter().find_map(|s| locate(&s.shape, "Aurora Stand B")).expect("source");
-    let to = shapes.iter().find_map(|s| locate(&s.shape, "Aurora Stand A")).expect("destination");
+    let from = shapes.iter().find_map(|s| locate(&s.shape, "Demo Stand B")).expect("source");
+    let to = shapes.iter().find_map(|s| locate(&s.shape, "Demo Stand A")).expect("destination");
     let press = |pos, pressed| egui::Event::PointerButton {
         pos,
         button: egui::PointerButton::Primary,
@@ -1193,7 +1193,7 @@ fn a_selection_dragged_from_the_inventory_adds_every_animation_at_once() {
     };
     let release = |f: &mut Fixture, ids: Vec<Uuid>| {
         let shapes = f.draw(Vec::new()).1;
-        let over = shapes.iter().find_map(|s| locate(&s.shape, "Aurora Stand A")).expect("list");
+        let over = shapes.iter().find_map(|s| locate(&s.shape, "Demo Stand A")).expect("list");
         let away = egui::pos2(4.0, 4.0);
         f.draw(vec![egui::Event::PointerMoved(away), press(away, true)]);
         crate::ui::inventory::drag::demo_carry(&f.ctx, ids);
@@ -1310,7 +1310,7 @@ fn adding_to_a_stack_does_not_send_later_animations_into_it() {
     let stack = steps_of(&f).into_iter().find(|id| f.inv.folders.contains_key(id)).expect("stack");
     f.settle();
     // the stack's right-click menu
-    click_with(&mut f, "Aurora Stand A", egui::PointerButton::Secondary, Default::default());
+    click_with(&mut f, "Demo Stand A", egui::PointerButton::Secondary, Default::default());
     f.click(aurora_i18n::tr!("ao-add-to-stack"));
     assert_eq!(f.state.picker, Some(false));
     assert_eq!(f.state.pick_into, Some(stack));
@@ -1320,7 +1320,7 @@ fn adding_to_a_stack_does_not_send_later_animations_into_it() {
     // the picker's row, over the page (its Typing slot shows the same name)
     let mut rows = Vec::new();
     for shape in f.draw(Vec::new()).1 {
-        text_rects(&shape.shape, "Aurora Type", &mut rows);
+        text_rects(&shape.shape, "Demo Type", &mut rows);
     }
     let out = f.click_at(rows.last().expect("the picker's row").center());
     assert!(matches!(&out[..], [Action::Edit(change, None)] if change.operations.iter().any(|op|
@@ -1390,7 +1390,7 @@ fn a_folded_slot_unfolds_from_anywhere_on_its_card() {
     f.settle();
     let mut chips = Vec::new();
     for shape in f.draw(Vec::new()).1 {
-        text_rects(&shape.shape, "Aurora Sit", &mut chips);
+        text_rects(&shape.shape, "Demo Sit", &mut chips);
     }
     let chip = chips.iter().min_by(|a, b| a.top().total_cmp(&b.top())).expect("Sitting's chip");
     // beside the chip, under the title: no widget of its own there
@@ -1501,13 +1501,13 @@ fn playing_an_entry_of_another_set_puts_it_in_use() {
     // double-click does, and the entry waits for its state
     f.runtime.current = Some(State::Walking);
     f.settle();
-    click_with(&mut f, "Aurora Stand B", egui::PointerButton::Secondary, Default::default());
+    click_with(&mut f, "Demo Stand B", egui::PointerButton::Secondary, Default::default());
     assert!(f.click(aurora_i18n::tr!("ao-play-in-world")).is_empty());
     assert_eq!(f.account.selected, in_use, "not for another state");
     // standing: the set goes in use with the entry
     f.runtime.current = Some(State::Standing);
     f.settle();
-    click_with(&mut f, "Aurora Stand B", egui::PointerButton::Secondary, Default::default());
+    click_with(&mut f, "Demo Stand B", egui::PointerButton::Secondary, Default::default());
     let out = f.click(aurora_i18n::tr!("ao-play-in-world"));
     assert!(matches!(&out[..], [Action::Preferences]));
     assert_eq!(f.account.selected, other.id);
@@ -1589,7 +1589,7 @@ fn a_dropped_entry_stays_put_and_a_move_during_a_save_waits() {
         out.extend(f.draw(vec![press(to, false)]).0);
         out
     };
-    let out = drag(&mut f, "Aurora Stand B", "Aurora Stand A");
+    let out = drag(&mut f, "Demo Stand B", "Demo Stand A");
     let [Action::Edit(first, None)] = out.as_slice() else {
         panic!("one edit sent")
     };
@@ -1604,11 +1604,11 @@ fn a_dropped_entry_stays_put_and_a_move_during_a_save_waits() {
         f.draw(Vec::new());
     }
     assert!(
-        top(&mut f, "Aurora Stand B") < top(&mut f, "Aurora Stand A"),
+        top(&mut f, "Demo Stand B") < top(&mut f, "Demo Stand A"),
         "shown where it was dropped"
     );
     // another move while it saves: nothing sent yet
-    let out = drag(&mut f, "Aurora Stand A", "Aurora Stand B");
+    let out = drag(&mut f, "Demo Stand A", "Demo Stand B");
     assert!(out.is_empty(), "waits its turn");
     for _ in 0..20 {
         assert!(f.draw(Vec::new()).0.is_empty());
@@ -1664,8 +1664,8 @@ fn a_moved_entry_keeps_its_place_after_its_save() {
         }
         rects.iter().copied().min_by(|a, b| a.left().total_cmp(&b.left())).expect(name)
     };
-    let from = row(&mut f, "Aurora Stand A").center();
-    let to = row(&mut f, "Aurora Stand E").center() + egui::vec2(0.0, 4.0);
+    let from = row(&mut f, "Demo Stand A").center();
+    let to = row(&mut f, "Demo Stand E").center() + egui::vec2(0.0, 4.0);
     let press = |pos, pressed| egui::Event::PointerButton {
         pos,
         button: egui::PointerButton::Primary,
@@ -1707,8 +1707,8 @@ fn a_moved_entry_keeps_its_place_after_its_save() {
         let more = f.draw(Vec::new()).0;
         assert!(more.is_empty(), "nothing sent after the save: {}", more.len());
     }
-    assert_eq!(names(&f)[4], "Aurora Stand A", "saved in the fifth place: {:?}", names(&f));
-    let shown_a = row(&mut f, "Aurora Stand A").top();
-    let shown_e = row(&mut f, "Aurora Stand E").top();
+    assert_eq!(names(&f)[4], "Demo Stand A", "saved in the fifth place: {:?}", names(&f));
+    let shown_a = row(&mut f, "Demo Stand A").top();
+    let shown_e = row(&mut f, "Demo Stand E").top();
     assert!(shown_a > shown_e, "shown in its new place after the save");
 }
