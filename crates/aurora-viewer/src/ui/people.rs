@@ -124,6 +124,13 @@ pub enum PeopleAction {
     Unblock(Uuid, String),
     /// Block an object by its name (LLFloaterGetBlockedObjectName).
     BlockByName(String),
+    /// Block (true) or stop blocking one part of a resident, whichever of
+    /// the block list and the local blocks holds it (`world::partial_blocks`).
+    PartBlock {
+        id: Uuid,
+        part: crate::world::partial_blocks::Part,
+        on: bool,
+    },
     /// Mute (true) / unmute one property of an entry (mutes::flag).
     BlockFlag {
         id: Uuid,
@@ -688,7 +695,7 @@ fn aurora_tabs(ui: &mut egui::Ui, p: &Palette, world: &World, radar: &RadarData,
             TAB_FRIENDS => Some(world.social.friends.len()),
             TAB_GROUPS => Some(world.groups.groups.len()),
             TAB_RECENT => Some(world.recent.len()),
-            TAB_BLOCKED => Some(world.mutes.entries().len()),
+            TAB_BLOCKED => Some(world.blocked_count()),
             _ => None,
         }
     };
