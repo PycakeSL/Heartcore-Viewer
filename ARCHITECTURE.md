@@ -1976,7 +1976,7 @@ with FSPanelFace's filters) and applies it like the picker. The shared compact t
 strip preserves the theme at inspector density. Face repeats, sync, planar
 alignment and mapping form the footer.
 Contents keeps its three-column action strip. The five editing sections share a full-width
-folding transform area and an editable footer; `build/ui/second_tab.rs` shows a
+folding transform area and the options above them; `build/ui/second_tab.rs` shows a
 second section beside the active one in a window widened for two.
 The Aurora main window is the Edit tool's: Camera, Move, Create and Land each
 have a window of their own (`build/ui/tool_floaters.rs`), opened and closed
@@ -1989,15 +1989,9 @@ windows step aside for as long as the button is held and come back as they
 were (`build/ui/held.rs`, LLViewerWindow::updateLayout), through
 `widgets::hide_this_frame`.
 `build/face_buttons.rs` holds the face buttons, Invert / All and the face step
-shared by the arrows and the Ctrl+, / Ctrl+. keys. `build/layout.rs` owns the saved
-item order/destinations and the versioned, validated notecard profile, excluding
-object properties/transforms. `build/ui/layout.rs` renders the same controls in
-the footer or the bottom-aligned side settings. Organization captures whole rows,
-toolbars and navigation icons without changing option values; a temporary hidden
-storage accepts removed items. `build/ui/notecards.rs` routes profile downloads
-and acknowledgements. Explicit exports create a real inventory notecard through the matching
-CreateInventoryItem callback and UpdateNotecardAgentInventory; malformed profiles
-never partially apply. Ruler controls are shared with the native settings path.
+shared by the arrows and the Ctrl+, / Ctrl+. keys. `build/layout.rs` lists what
+the window shows, in its order; `build/ui/layout.rs` draws the option columns, the
+two button bars and the bottom-aligned side settings. Ruler controls are shared with the native settings path.
 Selection, permission checks, drafts and simulator commands remain in the existing
 panels. `build/ui/common.rs` applies a local 12/11/13-point hierarchy
 while retaining theme fonts and global scaling.
@@ -3671,7 +3665,7 @@ with the application (`app/color_picker.rs`).
 `ui/widgets/workspace.rs` shares the navigation, the detail panels, the
 dialogs and the rows of the user inventory and of object contents
 (density, hover, selection and name style). `build/ui/compact.rs` arranges
-building in five sections in a compact inspector: General includes identity, group/share/deed, everyone/next-owner permissions before Click to, sale and search. Two button bars (top and bottom) take any of the five section and five tool buttons, each shown by its icon, its label or both (its right-click menu). `build/ui/detach.rs` takes a section or the transform block out into a window of its own (Alt+drag a bar button or the block, `BuildSettings::detached`): the button then shows or hides that window, which follows the build window, opens at a size fitted to its block, and goes back in when dragged onto the build window; the transform block's window has no title bar (`Floater::headless`, a small close box outside its edge) and `build/ui/object.rs` lays its X / Y / Z out by width, down to one under the other. Inventory held over a section button, the PBR / Blinn-Phong tabs or the inventory's tabs opens it after 0.2 s (`drag_navigation::tab_held_over`). Its visible rows set the minimum window height; the rail never uses a scrollbar, and short screens constrain the independently scrollable editing panels first. Position/size/rotation and their independent copy/paste controls occupy a full-width folding area; three reference icons and the settings gear sit in its right strip or folded bar. Option rows and whole manipulation/action toolbars can move between footer, side settings and hidden storage; rail icons can move between the rail and hidden storage. Organization disables ordinary control actions without changing their geometry. Layout and fold state are local preferences shared by every account in the global settings file. Versioned notecards export only construction settings and layout. Existing command permissions, drafts, material updates and object history remain authoritative. The object inventory fills the remaining section viewport. Native regressions cover pointer organization, checkbox row geometry, profile validation/roundtrip and existing material/content keyboard interactions.
+building in five sections in a compact inspector: General includes identity, group/share/deed, everyone/next-owner permissions before Click to, sale and search. Two button bars hold the five section buttons (top) and the five tool buttons (bottom); `build/ui/object.rs` lays the transform block's X / Y / Z out by width. Inventory held over a section button, the PBR / Blinn-Phong tabs or the inventory's tabs opens it after 0.2 s (`drag_navigation::tab_held_over`). Its visible rows set the minimum window height; the rail never uses a scrollbar, and short screens constrain the independently scrollable editing panels first. Position/size/rotation and their independent copy/paste controls occupy a full-width folding area; three reference icons and the settings gear sit in its right strip or folded bar. The fold state is a local preference shared by every account in the global settings file. Existing command permissions, drafts, material updates and object history remain authoritative. The object inventory fills the remaining section viewport. Native regressions cover the checkbox row geometry and the material/content keyboard interactions.
 World / Local / Reference use three persistent icon buttons: vertical at the
 top of the expanded transform strip, horizontal in its folded bar, with a violet
 face for the active mode and muted inactive icons. Rez-under-land-group is in

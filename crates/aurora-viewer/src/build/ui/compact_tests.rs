@@ -1913,7 +1913,7 @@ fn material_tab_clicks_switch_the_selected_objects_local_render_mode() {
 }
 
 #[test]
-fn navigation_sets_the_resize_floor_and_settings_glyph_stays_square() {
+fn the_bars_set_the_resize_floor_and_settings_glyph_stays_square() {
     use crate::build::layout::Panel;
     let mut inspector = Inspector::new();
     inspector.screen.y = 1400.0;
@@ -1922,15 +1922,6 @@ fn navigation_sets_the_resize_floor_and_settings_glyph_stays_square() {
         let (window, _) = resize_inspector(&mut inspector, vec2(350.0, 420.0));
         let minimum = minimum_size(&inspector.tool, &inspector.settings);
         assert!((window.height() - minimum.y).abs() < 1.0, "{window:?}, {minimum:?}");
-        let zones: Vec<_> = inspector
-            .tool
-            .ui
-            .layout
-            .zones
-            .iter()
-            .filter(|(panel, _)| *panel == Panel::Navigation)
-            .map(|(_, rect)| *rect)
-            .collect();
         let viewports = [false, true].map(|tools| {
             inspector
                 .ctx
@@ -1943,13 +1934,9 @@ fn navigation_sets_the_resize_floor_and_settings_glyph_stays_square() {
             .layout
             .targets
             .iter()
-            .filter(|(_, panel, _)| *panel == Panel::Navigation)
+            .filter(|(_, panel, _)| *panel == Panel::Sections)
         {
-            assert!(
-                zones.iter().any(|zone| zone.contains_rect(*row))
-                    && viewports.iter().any(|viewport| viewport.contains_rect(*row))
-                    && window.contains_rect(*row)
-            );
+            assert!(viewports.iter().any(|viewport| viewport.contains_rect(*row)) && window.contains_rect(*row));
         }
         let glyph = inspector
             .ctx
@@ -1958,21 +1945,6 @@ fn navigation_sets_the_resize_floor_and_settings_glyph_stays_square() {
         assert_eq!(glyph.width(), glyph.height());
         assert!(window.contains_rect(glyph));
     }
-    let before = minimum_size(&inspector.tool, &inspector.settings).y;
-    for item in inspector.settings.layout.in_panel(Panel::Navigation).into_iter().take(3) {
-        inspector.settings.layout.place(item, Panel::Hidden, None, false);
-    }
-    let after = minimum_size(&inspector.tool, &inspector.settings).y;
-    assert_eq!(before, after, "Partially hiding a group keeps both navigation rows");
-    for item in inspector.settings.layout.in_panel(Panel::Navigation) {
-        if layout::section(item).is_some() {
-            inspector.settings.layout.place(item, Panel::Hidden, None, false);
-        }
-    }
-    let after = minimum_size(&inspector.tool, &inspector.settings).y;
-    assert_eq!(before - after, 44.0, "Hiding all sections releases the top navigation row");
-    let (window, _) = resize_inspector(&mut inspector, vec2(350.0, 420.0));
-    assert!((window.height() - after).abs() < 1.0);
 }
 
 /// An inventory texture released on a slot of the Texture tab applies to
@@ -2945,14 +2917,9 @@ fn inspector_resize_fills_the_chosen_size_and_preserves_it_across_sections_and_t
         "Height must follow the corner drag: {original:?} -> {expanded:?}"
     );
     let actions = inspector
-        .tool
-        .ui
-        .layout
-        .targets
-        .iter()
-        .find(|(item, panel, _)| *item == crate::build::layout::Item::Actions && *panel == crate::build::layout::Panel::Footer)
-        .unwrap()
-        .2;
+        .ctx
+        .data(|d| d.get_temp::<egui::Rect>(egui::Id::unique("build_action_row")))
+        .unwrap();
     let sections_viewport = inspector
         .ctx
         .data(|d| d.get_temp::<egui::Rect>(egui::Id::unique(("build_navigation_viewport", false))))
@@ -3008,7 +2975,7 @@ fn inspector_resize_fills_the_chosen_size_and_preserves_it_across_sections_and_t
                 .layout
                 .targets
                 .iter()
-                .any(|(item, panel, _)| { *item == crate::build::layout::Item::Actions && *panel == crate::build::layout::Panel::Footer }),
+                .any(|(item, panel, _)| { *item == crate::build::layout::Item::Linked && *panel == crate::build::layout::Panel::Options }),
             "the options show with every tool, so the bars under them stay in place: {tool:?}"
         );
         assert!(

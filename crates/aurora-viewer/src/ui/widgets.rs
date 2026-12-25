@@ -106,8 +106,8 @@ pub use workspace::{
     navigation_wrapped, notice, paint_glyph, section_header, sort_caret, surface,
 };
 pub(crate) use workspace::{
-    inventory_item_label, inventory_spacing, island, island_shape, organization_drag_preview, organization_drop_target,
-    organization_header, organization_section, organization_source, organization_typography, overlay, overlay_frame, paint_world_label,
+    inventory_item_label, inventory_spacing, island, island_shape, organization_header, organization_section, organization_typography,
+    overlay, overlay_frame, paint_world_label,
 };
 
 /// Whether UI owns a world-pointer event at `pos` (logical points), decided
@@ -884,9 +884,6 @@ pub struct Floater<'a> {
     /// Its layer: the windows' own (`Middle`), or `Foreground` over an
     /// overlay whose controls sit there.
     pub order: egui::Order,
-    /// No title bar: its close cross in a small box against its right edge
-    /// (see `headless`).
-    pub headless: bool,
     /// A window without a title bar shows no close cross, and Ctrl+W passes
     /// over it (`without_close`).
     pub closable: bool,
@@ -935,7 +932,6 @@ impl<'a> Floater<'a> {
             steady_size: false,
             aspect: None,
             order: egui::Order::Middle,
-            headless: false,
             closable: true,
             backdrop: false,
             cascade: None,
@@ -1111,15 +1107,6 @@ impl<'a> Floater<'a> {
         self
     }
 
-    /// No title bar, only a close cross in a small box against the window's
-    /// right edge, at its top, outside it (the build window's transform
-    /// block taken out): the window is moved by its background, as any
-    /// window by the room its widgets leave, and it cannot be minimized.
-    pub fn headless(mut self) -> Self {
-        self.headless = true;
-        self
-    }
-
     /// Mark the minimized bar while `waiting` (unread messages inside).
     pub fn attention(mut self, waiting: bool) -> Self {
         self.attention = waiting;
@@ -1146,7 +1133,7 @@ impl<'a> Floater<'a> {
         let window_id = egui::Id::unique(self.id);
         let role = if self.chat { HideKeep::Chat } else { HideKeep::None };
         // (stepped aside for this frame, unless minimised: `hide_this_frame`)
-        let stepped_aside = hidden_this_frame(ctx, window_id) && !(!self.headless && floater_minimized(ctx, self.id));
+        let stepped_aside = hidden_this_frame(ctx, window_id) && !floater_minimized(ctx, self.id);
         let hidden = window_hidden(ctx, egui::Id::unique(self.id), *open, role) || stepped_aside;
         // A window of a group closed before it took its own reset opens as
         // a new one, after the others and at the rect its group remembers:
@@ -1209,8 +1196,7 @@ impl<'a> Floater<'a> {
             }
         }
         // persisted with the UI layout (ui_layout.ron)
-        // a window without a title bar has no bar to be minimized to
-        let minimized = !self.headless && ctx.data_mut(|d| d.get_persisted::<bool>(min_id)).unwrap_or(false);
+        let minimized = ctx.data_mut(|d| d.get_persisted::<bool>(min_id)).unwrap_or(false);
         // minimized with its compact body: sized by that body
         let compact = minimized && self.compact_minimized.is_some();
         if !self.silent {
@@ -1235,12 +1221,6 @@ impl<'a> Floater<'a> {
             })
             .inner_margin(if self.framed_header.is_some() {
                 egui::Margin::ZERO
-            } else if self.headless {
-                egui::Margin {
-                    top: 8,
-                    bottom: 8,
-                    ..FLOATER_MARGIN
-                }
             } else if self.flush_body {
                 egui::Margin {
                     left: 0,
@@ -1519,14 +1499,6 @@ impl<'a> Floater<'a> {
             // each restoration even though Resize remembered the right size.
             if resizable && !self.width_only || (restore && !self.auto_height) {
                 ui.set_min_size(ui.available_size());
-            }
-            if self.headless {
-                // the body alone: the cross is in its box outside the window
-                body(ui);
-                if let Some(rect) = held {
-                    outer.advance_cursor_after_rect(rect);
-                }
-                return;
             }
             // title bar
             let mut buttons_left = f32::INFINITY;
@@ -1832,9 +1804,6 @@ impl<'a> Floater<'a> {
                 ctx.data_mut(|d| d.insert_temp(scroll_id, too_tall));
             }
             slot.shown(ctx, response.response.rect, minimized);
-            if self.headless && self.closable && headless_close(ctx, p, window_id, &response.response, fill, opacity, self.order) {
-                close = true;
-            }
             if self.cascade.is_some() {
                 cascade::shown(ctx, window_id, response.response.rect, minimized, close);
             }
@@ -2900,49 +2869,6 @@ fn minimize_title_icon(compact: bool, minimized: bool) -> &'static str {
         (false, true) => "square",
         (false, false) => "minus",
     }
-}
-
-/// Title bar button with a Tabler icon (drawn by hand if it is missing).
-/// The close cross of a window without a title bar (`Floater::headless`):
-/// a small box of the window's surface against its right edge, at its top,
-/// drawn just above the window; true when it is clicked.
-fn headless_close(
-    ctx: &egui::Context,
-    p: &Palette,
-    window: egui::Id,
-    shown: &egui::Response,
-    fill: Color32,
-    opacity: f32,
-    order: egui::Order,
-) -> bool {
-    const SIZE: f32 = 22.0;
-    // its left border lies on the window's right border
-    let pos = egui::pos2(shown.rect.right() - FLOATER_STROKE, shown.rect.top());
-    let area = egui::Area::new(window.with("headless_close"))
-        .order(order)
-        .fixed_pos(pos)
-        .movable(false)
-        .constrain(false)
-        .fade_in(false)
-        .show(ctx, |ui| {
-            let glass = ui.painter().add(egui::Shape::Noop);
-            let (rect, response) = ui.allocate_exact_size(Vec2::splat(SIZE), Sense::click());
-            let radius = ctx.global_style().visuals.window_corner_radius;
-            // square against the window, rounded like it outside
-            let corners = egui::CornerRadius { nw: 0, sw: 0, ..radius };
-            ui.painter().rect(
-                rect,
-                corners,
-                fill,
-                border_stroke(p, Stroke::new(FLOATER_STROKE, p.muted_dim.gamma_multiply(0.6))),
-                egui::StrokeKind::Inside,
-            );
-            workspace::finish_glass_faded(ui.painter(), glass, rect, p, f32::from(radius.ne), opacity);
-            paint_title_button(ui, p, "x", &response);
-            response.on_hover_text(aurora_i18n::tr!("common-close")).clicked()
-        });
-    ctx.set_sublayer(shown.layer_id, area.response.layer_id);
-    area.inner
 }
 
 /// A title bar as every window shows it with `choices` (Preferences ›

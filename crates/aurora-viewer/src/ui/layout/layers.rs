@@ -12,7 +12,7 @@
 //!
 //! What is kept: the layers under the popups (`Order::Background` and
 //! `Order::Middle`: the panels, the bars' areas, the windows), the windows
-//! Aurora places whatever their order (`Windows::placed`, `parked`), and
+//! Aurora places whatever their order (`Windows::placed`), and
 //! whatever was shown in the last frame. A tooltip or popup not shown loses
 //! its place and size, which egui measures again the next time it opens,
 //! unseen for one frame, as at its first opening.
@@ -167,7 +167,7 @@ fn prune_transforms<S: BuildHasher>(to_global: &mut HashMap<LayerId, TSTransform
 
 /// The windows Aurora places, by `Id::value`.
 fn window_ids(windows: &super::Windows) -> BTreeSet<u64> {
-    windows.placed.keys().chain(&windows.parked).copied().collect()
+    windows.placed.keys().copied().collect()
 }
 
 /// The saved layout `saved`, restored as `memory`, without the layers that

@@ -2004,8 +2004,7 @@ fn group_owned_objects_leave_only_the_rectangle_and_the_menu_round_trips() {
 }
 
 #[test]
-fn selection_filters_persist_and_use_the_current_settings_defaults() {
-    use layout::{Item, Layout, Panel};
+fn selection_filters_persist_and_are_off_by_default() {
     let mut settings = BuildSettings::default();
     assert!(!settings.select_owned_only && !settings.select_movable_only);
     settings.select_owned_only = true;
@@ -2014,48 +2013,6 @@ fn selection_filters_persist_and_use_the_current_settings_defaults() {
     assert!(restored.select_owned_only && restored.select_movable_only);
     let old: BuildSettings = serde_json::from_str("{}").unwrap();
     assert!(!old.select_owned_only && !old.select_movable_only);
-    // Missing filters return to Settings without losing the other entries' order.
-    let mut saved = Layout::default();
-    saved.place(Item::Probes, Panel::Settings, Some(Item::FollowEdit), true);
-    let existing: Vec<_> = saved
-        .in_panel(Panel::Settings)
-        .into_iter()
-        .filter(|item| !matches!(item, Item::OwnedOnly | Item::MovableOnly))
-        .collect();
-    saved.order.retain(|item| !matches!(item, Item::OwnedOnly | Item::MovableOnly));
-    saved.locations.remove(&Item::OwnedOnly);
-    saved.locations.remove(&Item::MovableOnly);
-    saved.normalize();
-    let panel = saved.in_panel(Panel::Settings);
-    assert_eq!(panel[..2], [Item::OwnedOnly, Item::MovableOnly]);
-    assert_eq!(
-        panel
-            .into_iter()
-            .filter(|item| !matches!(item, Item::OwnedOnly | Item::MovableOnly))
-            .collect::<Vec<_>>(),
-        existing
-    );
-    assert_eq!(
-        Layout::default().in_panel(Panel::Settings)[..7],
-        [
-            Item::OwnedOnly,
-            Item::MovableOnly,
-            Item::Surrounding,
-            Item::ShowDetailedSelection,
-            Item::OccludeSelection,
-            Item::LandGroup,
-            Item::FollowEdit
-        ]
-    );
-    // notecards exported before them still load, with the filters off
-    let (_, tool, _) = fixture();
-    let mut profile = serde_json::to_value(layout::Profile::capture(&tool, &settings)).unwrap();
-    let options = profile["options"].as_object_mut().unwrap();
-    assert_eq!(options["ownedOnly"], true);
-    options.remove("ownedOnly");
-    options.remove("movableOnly");
-    let read = layout::Profile::read(&profile.to_string()).unwrap();
-    assert!(!read.options.owned_only && !read.options.movable_only);
 }
 
 /// A camera 10 m in front of `target`, on an 800 × 800 viewport.
@@ -2644,12 +2601,6 @@ fn select_by_surrounding_is_saved_and_on_when_a_profile_lacks_it() {
     assert!(!restored.select_surrounding, "persisted, as RectangleSelectInclusive");
     let restored: BuildSettings = serde_json::from_str("{}").unwrap();
     assert!(restored.select_surrounding);
-    let tool = BuildTool::default();
-    let mut text = serde_json::to_value(layout::Profile::capture(&tool, &settings)).unwrap();
-    assert_eq!(text["options"]["surrounding"], false);
-    text["options"].as_object_mut().unwrap().remove("surrounding");
-    let profile = layout::Profile::read(&text.to_string()).unwrap();
-    assert!(profile.options.surrounding, "a notecard from before the option keeps the default");
 }
 
 #[test]

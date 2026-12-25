@@ -5174,15 +5174,12 @@ mod tests {
     }
 
     #[test]
-    fn construction_layout_is_saved_locally_and_shared_between_accounts() {
-        use crate::build::layout::{Item, Panel};
+    fn construction_settings_are_saved_locally_and_shared_between_accounts() {
         let path = scratch_settings_file();
         let first = uuid::Uuid::from_u128(101);
         let second = uuid::Uuid::from_u128(102);
         let mut settings = Settings::default();
         settings.select_hover_account(first);
-        settings.build.layout.place(Item::Actions, Panel::Settings, Some(Item::Snap), false);
-        settings.build.layout.place(Item::Shape, Panel::Hidden, None, false);
         settings.build.transform_expanded = false;
         settings.build.grid_resolution = 1.25;
         let expected = settings.build.clone();
@@ -5190,7 +5187,6 @@ mod tests {
         let mut other = Settings::load_from(&path);
         other.select_hover_account(second);
         assert_eq!(other.build, expected);
-        other.build.layout.place(Item::Shape, Panel::Navigation, Some(Item::General), true);
         other.build.snap = false;
         let expected = other.build.clone();
         other.save_to(&path);
@@ -5199,7 +5195,7 @@ mod tests {
         assert_eq!(reopened.build, expected);
         let written: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
         assert!(
-            written["build"]["layout"].is_object(),
+            written["build"]["grid_resolution"].is_number(),
             "Construction uses the global preference object"
         );
     }

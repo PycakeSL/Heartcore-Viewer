@@ -229,12 +229,7 @@ impl CtrlRightClick {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct BuildSettings {
-    /// Personal compact inspector arrangement, independent of edited objects.
-    pub layout: layout::Layout,
     pub transform_expanded: bool,
-    /// Blocks taken out of the Aurora build window, and whether their own
-    /// window is shown (it comes back with the build window).
-    pub detached: std::collections::BTreeMap<layout::Block, bool>,
     /// Firestorm's ApplyColorImmediately and 32 saved color palette slots.
     pub color_picker: crate::ui::color_picker::Preferences,
     /// GridResolution (m).
@@ -1051,9 +1046,7 @@ mod hud_tests {
 impl Default for BuildSettings {
     fn default() -> Self {
         BuildSettings {
-            layout: layout::Layout::default(),
             transform_expanded: true,
-            detached: Default::default(),
             color_picker: crate::ui::color_picker::Preferences::default(),
             grid_resolution: 0.5,
             grid_draw_size: 12.0,

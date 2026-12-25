@@ -14,7 +14,8 @@
 //! Compact Aurora build workspace. Five sections reorganize the
 //! LLFloaterTools / LLPanelObject controls without changing their commands.
 
-use super::{Env, common, contents, detach, features, general, layout, object, texture, tools};
+use super::{Env, common, contents, features, general, layout, object, texture, tools};
+use crate::build::layout::Panel;
 use crate::build::{BuildSettings, BuildTool, EditMode, Mods, Tool};
 use crate::theme::Palette;
 use crate::ui::icons;
@@ -209,25 +210,6 @@ pub(super) fn selection_summary(p: &Palette, tool: &BuildTool, world: &World) ->
     summary
 }
 
-pub(super) fn manipulation(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut World, s: &mut BuildSettings, mods: Mods) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.0;
-        for mode in [EditMode::Move, EditMode::Rotate, EditMode::Stretch, EditMode::Align] {
-            let width = ((ui.max_rect().width() - 12.0) / 4.0).max(24.0);
-            manipulation_choice(
-                ui,
-                p,
-                tool,
-                world,
-                s,
-                mods,
-                mode,
-                Vec2::new(width, crate::ui::widgets::TEXT_BUTTON_HEIGHT),
-            );
-        }
-    });
-}
-
 pub(super) fn manipulation_choice(
     ui: &mut egui::Ui,
     p: &Palette,
@@ -270,58 +252,27 @@ pub(super) fn manipulation_choice(
     }
 }
 
-/// The width a bar button would like: its icon, its label or both.
-pub(super) fn navigation_button_width(ui: &egui::Ui, label: &str, display: crate::build::layout::ButtonDisplay) -> f32 {
-    use crate::build::layout::ButtonDisplay;
-    let text = || {
-        ui.painter()
-            .layout_no_wrap(
-                label.to_owned(),
-                egui::FontId::proportional(common::BODY),
-                egui::Color32::PLACEHOLDER,
-            )
-            .size()
-            .x
-    };
-    match display {
-        ButtonDisplay::Icon => 34.0,
-        ButtonDisplay::Label => text() + 18.0,
-        ButtonDisplay::Both => text() + 18.0 + NAV_GLYPH + NAV_GLYPH_GAP,
-    }
-}
-
-const NAV_GLYPH: f32 = 16.0;
-const NAV_GLYPH_GAP: f32 = 5.0;
-
-/// A rail button showing its icon, its `label` or both (`display`), with
-/// `tip` on hover; `underline_only` marks it lit by its underline alone (a
-/// section shown in a window of its own), the active tab being also tinted;
-/// `half` lights it at half (the second section, second_tab.rs).
-#[allow(clippy::too_many_arguments)]
-pub(super) fn navigation_button_marked(
+/// A bar button showing its icon, with its `title` on hover; `half` lights
+/// it at half (the second section, second_tab.rs).
+pub(super) fn navigation_button(
     ui: &mut egui::Ui,
     p: &Palette,
     icon: &str,
-    label: &str,
     title: &str,
-    display: crate::build::layout::ButtonDisplay,
     active: bool,
-    underline_only: bool,
     half: bool,
     height: f32,
 ) -> egui::Response {
-    use crate::build::layout::ButtonDisplay;
     let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), height), egui::Sense::click());
-    let tinted = active && !underline_only;
     let strength = if half { 0.5 } else { 1.0 };
-    if tinted && response.hovered() && half {
+    if active && response.hovered() && half {
         ui.painter().rect_filled(rect, ui.visuals().window_corner_radius, p.raised);
     }
-    if tinted || response.hovered() {
+    if active || response.hovered() {
         ui.painter().rect_filled(
             rect,
             ui.visuals().window_corner_radius,
-            if tinted {
+            if active {
                 p.violet.gamma_multiply(0.3 * strength)
             } else {
                 p.raised
@@ -332,43 +283,14 @@ pub(super) fn navigation_button_marked(
         ui.painter()
             .hline(rect.x_range(), rect.bottom(), Stroke::new(2.0, p.violet.gamma_multiply(strength)));
     }
-    let color = if tinted && !half {
+    let color = if active && !half {
         p.violet_light
-    } else if tinted {
+    } else if active {
         p.violet_light.lerp_to_gamma(p.muted, 0.5)
     } else {
         p.muted
     };
-    if display == ButtonDisplay::Icon {
-        glyph(ui, egui::Rect::from_center_size(rect.center(), Vec2::splat(18.0)), icon, color);
-    } else {
-        // the label (after the icon) centred, cut at the button's edges
-        // when the bar is too narrow for every label
-        let painter = ui
-            .painter()
-            .with_clip_rect(rect.shrink2(egui::vec2(3.0, 0.0)).intersect(ui.clip_rect()));
-        let galley = painter.layout_no_wrap(label.to_owned(), egui::FontId::proportional(common::BODY), color);
-        let lead = if display == ButtonDisplay::Both {
-            NAV_GLYPH + NAV_GLYPH_GAP
-        } else {
-            0.0
-        };
-        let width = lead + galley.size().x;
-        let left = if width + 8.0 <= rect.width() {
-            rect.center().x - width / 2.0
-        } else {
-            rect.left() + 4.0
-        };
-        if display == ButtonDisplay::Both {
-            glyph(
-                ui,
-                egui::Rect::from_center_size(egui::pos2(left + NAV_GLYPH / 2.0, rect.center().y), Vec2::splat(NAV_GLYPH)),
-                icon,
-                color,
-            );
-        }
-        painter.galley(egui::pos2(left + lead, rect.center().y - galley.size().y / 2.0), galley, color);
-    }
+    glyph(ui, egui::Rect::from_center_size(rect.center(), Vec2::splat(18.0)), icon, color);
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), active, title));
     #[cfg(test)]
     ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(("build-rail", title)), rect));
@@ -465,64 +387,38 @@ pub(super) fn action_row(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, w
 
 pub(super) fn footer(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut World, s: &mut BuildSettings, mods: Mods) {
     let start = ui.cursor().min.y;
-    layout::panel(ui, p, tool, world, s, mods, crate::build::layout::Panel::Footer);
-    ui.add_enabled_ui(!tool.ui.layout.organizing, |ui| {
-        // the face selector, Invert and All, then Global / Local /
-        // Reference; the link number is in "Edit linked parts" (the human's
-        // trial, 2026-11-22)
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 3.0;
-            let buttons = 5.0 * (layout::FOOTER_BUTTON + ui.spacing().item_spacing.x);
-            let face_width = (ui.available_width() - buttons).clamp(1.0, layout::FACE_SELECTOR);
-            layout::face_navigation(ui, p, tool, world, s.edit_linked, mods, face_width);
-            layout::face_actions(ui, p, tool, world, Vec2::splat(layout::FOOTER_BUTTON));
-            // the references at the right edge, as before
-            let references = 3.0 * layout::FOOTER_BUTTON + 3.0 * ui.spacing().item_spacing.x;
-            ui.add_space((ui.available_width() - references).max(0.0));
-            for mode in 0..3 {
-                grid_mode_button(ui, p, tool, world, s, mode);
-            }
-        });
+    layout::options(ui, p, tool, world, s, mods);
+    // the face selector, Invert and All, then Global / Local /
+    // Reference; the link number is in "Edit linked parts" (the human's
+    // trial, 2026-11-22)
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 3.0;
+        let buttons = 5.0 * (layout::FOOTER_BUTTON + ui.spacing().item_spacing.x);
+        let face_width = (ui.available_width() - buttons).clamp(1.0, layout::FACE_SELECTOR);
+        layout::face_navigation(ui, p, tool, world, s.edit_linked, mods, face_width);
+        layout::face_actions(ui, p, tool, world, Vec2::splat(layout::FOOTER_BUTTON));
+        // the references at the right edge, as before
+        let references = 3.0 * layout::FOOTER_BUTTON + 3.0 * ui.spacing().item_spacing.x;
+        ui.add_space((ui.available_width() - references).max(0.0));
+        for mode in 0..3 {
+            grid_mode_button(ui, p, tool, world, s, mode);
+        }
     });
     tool.ui.layout.footer_height = Some(ui.cursor().min.y - start + 12.0);
 }
 
-fn navigation_height(tool: &BuildTool, s: &BuildSettings, tools: bool) -> f32 {
-    // One bar above the editor, one below all shared controls; an empty one
-    // opens while a button is carried, to take it.
-    use crate::build::layout::Panel;
-    if layout::bar_drop_open(tool, s, if tools { Panel::Tools } else { Panel::Navigation }) {
-        44.0
-    } else {
-        0.0
-    }
-}
-
+/// The options' height and the transform block's.
 fn shared_heights(tool: &BuildTool, s: &BuildSettings) -> (f32, f32) {
-    use crate::build::layout::{FooterRow, Item};
-    // the main window is the Edit tool's: its shared controls always show
-    let shared = true;
     let footer = tool.ui.layout.footer_height.unwrap_or_else(|| {
-        // Count packed rows until measurement, so a saved window does not
-        // grow on restore just because it contains two columns of options.
-        s.layout
-            .footer_rows()
-            .iter()
-            .map(|row| match row {
-                FooterRow::Full(Item::Actions) => crate::ui::widgets::TEXT_BUTTON_HEIGHT + ACTION_GAP + 1.0,
-                FooterRow::Full(_) => 31.0,
-                FooterRow::Cells(_) => crate::ui::widgets::TEXT_BUTTON_HEIGHT + 1.0,
-            })
-            .sum::<f32>()
-            + 27.0
-            + 12.0
+        // Count the rows until measurement, so a saved window does not grow
+        // on restore.
+        let row = crate::ui::widgets::TEXT_BUTTON_HEIGHT + 1.0;
+        (crate::build::layout::OPTIONS.len() + 1) as f32 * row + ACTION_GAP + 27.0 + 12.0
     });
     (
         // the options stay in every tool, so the bars under them do not move
         footer.max(42.0),
-        if !shared {
-            0.0
-        } else if s.transform_expanded && !detach::is_detached(s, crate::build::layout::Block::Transform) {
+        if s.transform_expanded {
             tool.ui.transform_height.unwrap_or(190.0)
         } else {
             34.0
@@ -537,10 +433,7 @@ pub(super) fn minimum_size(tool: &BuildTool, s: &BuildSettings) -> Vec2 {
     let selection = 18.0;
     // Reserve the title/status, both navigation rows and shared controls.
     // The editing panels scroll independently on shorter screens.
-    super::workspace::MIN_SIZE.max(Vec2::new(
-        0.0,
-        selection + navigation_height(tool, s, false) + navigation_height(tool, s, true) + footer + values + 80.0,
-    ))
+    super::workspace::MIN_SIZE.max(Vec2::new(0.0, selection + 2.0 * layout::BAR_HEIGHT + footer + values + 80.0))
 }
 
 fn pane(ui: &mut egui::Ui, rect: egui::Rect, salt: &str) -> egui::Ui {
@@ -557,32 +450,6 @@ fn pane(ui: &mut egui::Ui, rect: egui::Rect, salt: &str) -> egui::Ui {
 }
 
 fn transform(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut World, s: &mut BuildSettings, mods: Mods) {
-    use crate::build::layout::Block;
-    if detach::is_detached(s, Block::Transform) {
-        let shown = s.detached.get(&Block::Transform).copied().unwrap_or(false);
-        let hint = detach::toggle_hint(Block::Transform, shown);
-        ui.horizontal(|ui| {
-            let mut clicked = crate::ui::widgets::icon_toggle(ui, p, "app-window-filled", &hint, shown);
-            let width = ui.available_width().max(1.0);
-            clicked |= ui
-                .add_sized(
-                    [width, 26.0],
-                    egui::Label::new(
-                        RichText::new(aurora_i18n::tr!("build-layout-transform"))
-                            .size(common::BODY)
-                            .color(if shown { p.ink } else { p.muted }),
-                    )
-                    .truncate()
-                    .sense(egui::Sense::click()),
-                )
-                .on_hover_text(&hint)
-                .clicked();
-            if clicked {
-                detach::toggle(tool, s, Block::Transform);
-            }
-        });
-        return;
-    }
     if !s.transform_expanded {
         ui.horizontal(|ui| {
             if icon_button(ui, p, "caret-right-filled", aurora_i18n::tr!("build-layout-transform"), true).clicked() {
@@ -610,11 +477,10 @@ fn transform(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut W
     let rect = ui.available_rect_before_wrap();
     let mut values = pane(ui, rect, "shared-values");
     let top = values.cursor().min.y;
-    // arranged by its width, as in a window of its own (the human's
-    // request, 2026-11-23): the build window widened for two sections
-    // gives it fewer lines
+    // arranged by its width (the human's request, 2026-11-23): the build
+    // window widened for two sections gives it fewer lines
     let arrange = object::TransformArrange::for_width(values.available_width());
-    object::show_transform_arranged(&mut values, p, tool, world, s, mods, arrange, true);
+    object::show_transform_arranged(&mut values, p, tool, world, s, mods, arrange);
     if !tool.selection.is_empty() {
         tool.ui.transform_height = Some(values.cursor().min.y - top + 8.0);
     }
@@ -626,11 +492,8 @@ pub fn body(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut Wo
     }
     let size = ui.available_size().max(egui::vec2(1.0, 1.0));
     let rect = ui.allocate_exact_size(size, egui::Sense::hover()).0;
-    let shared = true;
     let (_, desired_values) = shared_heights(tool, s);
-    let sections_height = navigation_height(tool, s, false);
-    let tools_height = navigation_height(tool, s, true);
-    let controls_bottom = rect.bottom() - tools_height;
+    let controls_bottom = rect.bottom() - layout::BAR_HEIGHT;
     {
         // Measure the complete controls group at its natural height: columns,
         // actions and part/reference row. It never becomes a scroll area.
@@ -644,15 +507,8 @@ pub fn body(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut Wo
     }
     let footer_height = tool.ui.layout.footer_height.unwrap_or(42.0);
     let options_bottom = rect.top() + footer_height;
-    let primary_top = options_bottom + sections_height;
-    let sectionless = detach::sectionless(tool, s);
-    let primary_bottom = if sectionless {
-        primary_top
-    } else {
-        (controls_bottom - desired_values).max(primary_top.min(controls_bottom))
-    };
-    tool.ui.body_height = Some(rect.height());
-    tool.ui.sectionless_body = Some(footer_height + sections_height + desired_values + tools_height);
+    let primary_top = options_bottom + layout::BAR_HEIGHT;
+    let primary_bottom = (controls_bottom - desired_values).max(primary_top.min(controls_bottom));
     #[cfg(test)]
     ui.ctx().data_mut(|data| {
         data.insert_temp(
@@ -660,7 +516,7 @@ pub fn body(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut Wo
             egui::Rect::from_min_max(rect.min, egui::pos2(rect.right(), options_bottom)),
         )
     });
-    if sections_height > 0.0 {
+    {
         let mut navigation = pane(
             ui,
             egui::Rect::from_min_max(egui::pos2(rect.left(), options_bottom), egui::pos2(rect.right(), primary_top)),
@@ -670,13 +526,13 @@ pub fn body(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut Wo
         ui.ctx()
             .data_mut(|d| d.insert_temp(egui::Id::unique(("build_navigation_viewport", false)), navigation.clip_rect()));
         band(&mut navigation, p.bar.gamma_multiply(0.82), 5, 5, |ui| {
-            layout::navigation(ui, p, tool, world, s, mods, false);
+            layout::bar(ui, p, tool, world, s, mods, Panel::Sections);
         });
     }
     let primary = egui::Rect::from_min_max(egui::pos2(rect.left(), primary_top), egui::pos2(rect.right(), primary_bottom));
     // a second section in the right half (second_tab.rs)
     let mut columns = vec![(tool.tab, primary)];
-    if let Some(tab) = super::second_tab::shown(tool).filter(|_| !sectionless) {
+    if let Some(tab) = super::second_tab::shown(tool) {
         let middle = primary.center().x.round();
         columns = vec![
             (
@@ -701,34 +557,19 @@ pub fn body(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut Wo
         #[cfg(test)]
         ui.ctx()
             .data_mut(|d| d.insert_temp(egui::Id::unique(("build_section_column", column)), (tab, area)));
-        if !sectionless {
-            section_column(&mut main, p, tool, world, s, mods, env, tab, (area.height() - 16.0).max(1.0));
-        }
-        if !detach::tab_detached(s, tab)
-            && let Some(block) = crate::build::layout::Block::of_tab(tab)
-        {
-            detach::source(ui, p, tool, block, "content", area);
-        }
+        section_column(&mut main, p, tool, world, s, mods, env, tab, (area.height() - 16.0).max(1.0));
     }
-    if shared {
-        let values_bottom = if sectionless {
-            (primary_bottom + desired_values).min(controls_bottom)
-        } else {
-            controls_bottom
-        };
-        let values_rect = egui::Rect::from_min_max(egui::pos2(rect.left(), primary_bottom), egui::pos2(rect.right(), values_bottom));
+    {
+        let values_rect = egui::Rect::from_min_max(egui::pos2(rect.left(), primary_bottom), egui::pos2(rect.right(), controls_bottom));
         let mut values = pane(ui, values_rect.shrink2(egui::vec2(8.0, 4.0)), "construction-transform");
         #[cfg(test)]
         ui.ctx()
             .data_mut(|data| data.insert_temp(egui::Id::unique("build-transform-viewport"), values.clip_rect()));
         transform(&mut values, p, tool, world, s, mods);
-        if !detach::is_detached(s, crate::build::layout::Block::Transform) {
-            detach::source(ui, p, tool, crate::build::layout::Block::Transform, "content", values_rect);
-        }
         ui.painter()
             .hline(rect.x_range(), primary_bottom, crate::ui::widgets::divider_stroke(p));
     }
-    if tools_height > 0.0 {
+    {
         let mut navigation = pane(
             ui,
             egui::Rect::from_min_max(egui::pos2(rect.left(), controls_bottom), rect.max),
@@ -738,7 +579,7 @@ pub fn body(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut Wo
         ui.ctx()
             .data_mut(|d| d.insert_temp(egui::Id::unique(("build_navigation_viewport", true)), navigation.clip_rect()));
         band(&mut navigation, p.bar.gamma_multiply(0.82), 5, 5, |ui| {
-            layout::navigation(ui, p, tool, world, s, mods, true);
+            layout::bar(ui, p, tool, world, s, mods, Panel::Tools);
         });
     }
 }
@@ -769,9 +610,7 @@ fn section_column(
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.set_max_width(width);
-                if detach::tab_detached(s, tab) {
-                    // Every section is in a window of its own.
-                } else if !tool.selection.is_empty() || matches!(tab, 3 | 5) {
+                if !tool.selection.is_empty() || matches!(tab, 3 | 5) {
                     section_tab(ui, p, tool, world, s, mods, env, tab);
                 }
             });

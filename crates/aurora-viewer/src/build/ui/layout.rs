@@ -1,10 +1,9 @@
-//! The side settings share their exact controls with the footer. Organization
-//! changes only destinations/order; underlying option values are untouched.
+//! The build window's options, side settings and button bars.
 
-use super::{common, compact, floaters, notecards};
+use super::{common, compact, floaters};
 use crate::build::{
     BuildSettings, BuildTool, EditMode, Mods, Tool,
-    layout::{FooterColumn, FooterRow, Item, Panel},
+    layout::{Item, OPTIONS, Panel, SECTIONS, SETTINGS, TOOLS},
 };
 use crate::theme::Palette;
 use crate::ui::widgets;
@@ -13,66 +12,22 @@ use egui::{Rect, RichText, Vec2};
 
 #[derive(Default)]
 pub struct State {
+    /// The side settings are shown.
     pub open: bool,
-    pub organizing: bool,
-    pub drag: Option<Item>,
-    pub targets: Vec<(Item, Panel, Rect)>,
-    pub zones: Vec<(Panel, Rect)>,
-    pub footer_cells: Vec<FooterDropCell>,
-    /// Measured at the current width, including wrapped two-column options.
+    /// The options' height, measured at the current width with its wrapped
+    /// labels.
     pub footer_height: Option<f32>,
-}
-
-#[derive(Clone, Copy)]
-pub struct FooterDropCell {
-    pub rect: Rect,
-    pub column: FooterColumn,
-    pub row: FooterRow,
-    append: Option<(Option<Item>, bool)>,
-    actions_only: bool,
-}
-
-impl FooterDropCell {
-    fn accepts(self, item: Item) -> bool {
-        item.accepts(Panel::Footer) && (item == Item::Actions) == self.actions_only
-    }
-
-    fn destination(self, item: Item, pos: egui::Pos2) -> (Option<Item>, bool) {
-        if self.actions_only {
-            return self.append.unwrap_or((None, false));
-        }
-        if item.footer_column_item()
-            && let Some(destination) = self.append
-        {
-            return destination;
-        }
-        let after = pos.y >= self.rect.center().y;
-        let column = self.column;
-        match self.row {
-            FooterRow::Full(target) => (Some(target), after),
-            FooterRow::Cells(cells) if item.footer_column_item() => {
-                if let Some(target) = cells[column.index()] {
-                    (Some(target), after)
-                } else {
-                    (cells[1 - column.index()], true)
-                }
-            }
-            FooterRow::Cells(cells) => {
-                let mut items = cells.into_iter().flatten().filter(|target| *target != item);
-                (if after { items.next_back() } else { items.next() }, after)
-            }
-        }
-    }
+    /// Where each item was drawn this frame.
+    #[cfg(test)]
+    pub targets: Vec<(Item, Panel, Rect)>,
 }
 
 pub(super) fn title(item: Item) -> &'static str {
     match item {
-        Item::Manipulators => aurora_i18n::tr!("build-layout-manipulators"),
         Item::MoveMode => aurora_i18n::tr!("build-compact-mode-move"),
         Item::RotateMode => aurora_i18n::tr!("build-compact-mode-rotate"),
         Item::StretchMode => aurora_i18n::tr!("build-compact-mode-stretch"),
         Item::AlignMode => aurora_i18n::tr!("build-compact-mode-align"),
-        Item::Actions => aurora_i18n::tr!("build-layout-actions"),
         Item::Face => aurora_i18n::tr!("build-compact-select-face"),
         Item::StretchTextures => aurora_i18n::tr!("build-compact-stretch-textures"),
         Item::Linked => aurora_i18n::tr!("build-compact-linked"),
@@ -152,15 +107,27 @@ pub(super) fn icon(item: Item) -> &'static str {
 /// Aurora window's header.
 pub(super) fn toggle_settings(tool: &mut BuildTool) {
     tool.ui.layout.open = !tool.ui.layout.open;
-    if !tool.ui.layout.open {
-        tool.ui.layout.organizing = false;
-        tool.ui.layout.drag = None;
-    }
 }
 
-/// Disabled descendants retain their normal appearance while a single row
-/// interaction owns pointer and keyboard input. Clicking cannot change options.
-pub(super) fn row(
+/// A line of its own height, cut at its edges.
+fn line(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::Debug, height: f32) -> (egui::Ui, Rect) {
+    let rect = ui
+        .allocate_exact_size(Vec2::new(ui.available_width(), height), egui::Sense::hover())
+        .0;
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .id_salt(("layout-row", salt))
+            .max_rect(rect)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    child.set_clip_rect(ui.clip_rect().intersect(rect));
+    child.spacing_mut().item_spacing.x = 3.0;
+    (child, rect)
+}
+
+/// The option `item` on its line, in the option columns or the side settings.
+#[allow(clippy::too_many_arguments)]
+fn row(
     ui: &mut egui::Ui,
     p: &Palette,
     tool: &mut BuildTool,
@@ -170,463 +137,74 @@ pub(super) fn row(
     item: Item,
     panel: Panel,
 ) {
-    let organizing = tool.ui.layout.organizing;
-    let height = if item == Item::Snap {
+    let height = if panel == Panel::Settings {
+        24.0
+    } else if item == Item::Snap {
         widgets::TEXT_BUTTON_HEIGHT
-    } else if panel == Panel::Footer && !matches!(item, Item::Manipulators | Item::Actions | Item::Snap) {
-        let width = ui.available_width();
+    } else {
         let padding = ui.spacing().icon_width + ui.spacing().icon_spacing;
-        let width = (width - padding).max(1.0);
+        let width = (ui.available_width() - padding).max(1.0);
         let text = RichText::new(title(item)).size(common::BODY);
         let height = egui::WidgetText::from(text)
             .into_galley(ui, Some(egui::TextWrapMode::Wrap), width, egui::TextStyle::Button)
             .size()
             .y;
         height.max(widgets::TEXT_BUTTON_HEIGHT)
-    } else if item.navigation() {
-        34.0
-    } else if manipulation_mode(item).is_some() || (item == Item::Actions) {
-        widgets::TEXT_BUTTON_HEIGHT
-    } else if matches!(item, Item::Manipulators | Item::Actions) {
-        28.0
-    } else if item == Item::Snap && !organizing && s.snap_mode() == crate::build::SnapMode::Objects {
-        SNAP_ROWS_HEIGHT
-    } else {
-        24.0
     };
-    let rect = ui
-        .allocate_exact_size(Vec2::new(ui.available_width(), height), egui::Sense::hover())
-        .0;
-    let mut child = ui.new_child(
-        egui::UiBuilder::new()
-            .id_salt(("layout-row", item))
-            .max_rect(rect)
-            .layout(egui::Layout::left_to_right(egui::Align::Center)),
-    );
-    child.set_clip_rect(ui.clip_rect().intersect(rect));
-    if panel == Panel::Footer {
+    let (mut child, _rect) = line(ui, item, height);
+    if panel == Panel::Options {
         child.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-    }
-    child.spacing_mut().item_spacing.x = 3.0;
-    child.spacing_mut().interact_size.y = if panel == Panel::Footer || manipulation_mode(item).is_some() || item == Item::Snap {
-        widgets::TEXT_BUTTON_HEIGHT
+        child.spacing_mut().interact_size.y = widgets::TEXT_BUTTON_HEIGHT;
     } else {
-        22.0
-    };
-    if organizing {
-        child.visuals_mut().disabled_alpha = 1.0;
-        child.disable();
+        child.spacing_mut().interact_size.y = 22.0;
     }
-    if item.navigation() {
-        if panel.bar() {
-            let block = crate::build::layout::Block::of_item(item);
-            let detached = block.filter(|block| super::detach::is_detached(s, *block));
-            let (active, tip) = match detached {
-                Some(block) => {
-                    let shown = tool.main_tool() == Some(Tool::Edit) && s.detached.get(&block).copied().unwrap_or(false);
-                    (shown, super::detach::toggle_hint(block, shown))
-                }
-                None => (
-                    section(item).is_some_and(|tab| tool.main_tool() == Some(Tool::Edit) && tool.tab == tab)
-                        // the Aurora style's Camera, Move, Create and Land:
-                        // their window is shown; Edit: the tool in use
-                        || mode(item).is_some_and(|mode| {
-                            if mode == Tool::Edit {
-                                tool.tool == mode
-                            } else {
-                                tool.tool_window_open(mode)
-                            }
-                        }),
-                    title(item).to_owned(),
-                ),
-            };
-            // the second section, lit at half (second_tab.rs)
-            let second = detached.is_none() && section(item).is_some_and(|tab| super::second_tab::shown(tool) == Some(tab));
-            let response = compact::navigation_button_marked(
-                &mut child,
-                p,
-                icon(item),
-                title(item),
-                &tip,
-                s.layout.display(item),
-                active || second,
-                detached.is_some(),
-                second,
-                height,
-            );
-            display_menu(&response, p, s, item);
-            if detached.is_some() {
-                super::detach::mark(ui, p, rect);
-            }
-            if response.clicked() && child.is_enabled() {
-                if let Some(block) = detached {
-                    super::detach::toggle(tool, s, block);
-                } else if let Some(tab) = section(item) {
-                    if tool.tool != Tool::Edit {
-                        tool.set_tool(Tool::Edit);
-                    }
-                    super::second_tab::click(tool, tab, mods.shift);
-                } else if let Some(mode) = mode(item) {
-                    if mode == Tool::Edit {
-                        tool.activate(mode);
-                    } else {
-                        // a window of its own, opened or closed
-                        let can_build = world.rlva_can_build();
-                        tool.bar_click(Some(mode), true, can_build, world, s);
-                    }
-                }
-            }
-            // Inventory held over a section's button opens that section,
-            // unless it is in a window of its own (the build floater's
-            // open_tabs_on_drag_and_drop, floater_tools.xml).
-            if let Some(tab) = section(item)
-                && crate::ui::inventory::drag::navigation::tab_held_over(
-                    &child,
-                    response.rect,
-                    egui::Id::unique("build-drag-open").with(tab),
-                )
-                && detached.is_none()
-                && child.is_enabled()
-            {
-                if tool.tool != Tool::Edit {
-                    tool.set_tool(Tool::Edit);
-                }
-                tool.tab = tab;
-            }
-            if let Some(block) = block
-                && detached.is_none()
-            {
-                super::detach::source(ui, p, tool, block, "rail", rect);
-            }
-        } else {
-            widgets::glyph(&mut child, icon(item), p.muted, 18.0);
-            common::label(&mut child, p, title(item));
-        }
-    } else {
-        control(&mut child, p, tool, world, s, mods, item, panel);
-    }
-    let visible = rect.intersect(ui.clip_rect());
-    if visible.is_positive() {
-        tool.ui.layout.targets.push((item, panel, visible));
-    }
-    if organizing {
-        let response = ui
-            .interact(
-                rect,
-                egui::Id::unique(("build-layout-organize", item)),
-                egui::Sense::click_and_drag(),
-            )
-            .on_hover_cursor(egui::CursorIcon::Grab);
-        let response = if tool.ui.layout.drag.is_none() {
-            response.on_hover_text(aurora_i18n::tr!("build-layout-drag-hint"))
-        } else {
-            response
-        };
-        widgets::organization_source(
-            ui,
-            p,
-            rect,
-            item.footer_column_item() && (item != Item::Snap || (panel == Panel::Footer)),
-            tool.ui.layout.drag == Some(item) || (tool.ui.layout.drag.is_none() && (response.hovered() || response.has_focus())),
-        );
-        if response.drag_started() {
-            tool.ui.layout.drag = Some(item);
-        }
-        if response.clicked() {
-            response.request_focus();
-        }
-        if response.clicked() || response.has_focus() {
-            ui.memory_mut(|memory| {
-                memory.set_focus_lock_filter(
-                    response.id,
-                    egui::EventFilter {
-                        vertical_arrows: true,
-                        horizontal_arrows: panel.bar() || (panel == Panel::Footer && item.footer_column_item()),
-                        ..Default::default()
-                    },
-                );
-            });
-        }
-        if response.has_focus() {
-            if panel == Panel::Footer && item.footer_column_item() {
-                let column = ui.input_mut(|i| {
-                    if i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowLeft) {
-                        Some(FooterColumn::Left)
-                    } else if i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowRight) {
-                        Some(FooterColumn::Right)
-                    } else {
-                        None
-                    }
-                });
-                if let Some(column) = column {
-                    s.layout.place_in_footer(item, column, Some(item), false);
-                    // egui queues directional focus before the row consumes
-                    // its first arrow event, before its focus filter is active.
-                    ui.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
-                }
-            }
-            let direction = ui.input_mut(|i| {
-                if i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)
-                    || (panel.bar() && i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowLeft))
-                {
-                    -1
-                } else if i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown)
-                    || (panel.bar() && i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowRight))
-                {
-                    1
-                } else {
-                    0
-                }
-            });
-            let items: Vec<_> = s
-                .layout
-                .in_panel(panel)
-                .into_iter()
-                .filter(|other| {
-                    panel != Panel::Footer
-                        || !item.footer_column_item()
-                        || !other.footer_column_item()
-                        || s.layout.footer_columns.get(other) == s.layout.footer_columns.get(&item)
-                })
-                .collect();
-            if direction != 0 {
-                ui.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
-            }
-            if direction != 0 && panel == Panel::Footer && item == Item::Actions {
-                let columns: Vec<_> = items.iter().copied().filter(|item| item.footer_column_item()).collect();
-                let target = if direction < 0 { columns.first() } else { columns.last() };
-                if let Some(target) = target {
-                    s.layout.place(item, panel, Some(*target), direction > 0);
-                }
-            } else if direction != 0
-                && let Some(index) = items.iter().position(|key| *key == item)
-                && let Some(target) = items.get(index.wrapping_add_signed(direction))
-            {
-                s.layout.place(item, panel, Some(*target), direction > 0);
-            }
-            if ui.input_mut(|i| {
-                i.consume_key(egui::Modifiers::NONE, egui::Key::Enter) || i.consume_key(egui::Modifiers::NONE, egui::Key::Space)
-            }) {
-                let next = if item.navigation() {
-                    if panel == Panel::Hidden {
-                        item.default_panel()
-                    } else {
-                        Panel::Hidden
-                    }
-                } else {
-                    match panel {
-                        Panel::Footer => Panel::Settings,
-                        Panel::Settings => Panel::Hidden,
-                        _ => Panel::Footer,
-                    }
-                };
-                s.layout.place(item, next, None, false);
-            }
-        }
-        if panel != Panel::Footer
-            && let Some(drag) = tool.ui.layout.drag.filter(|drag| *drag != item && drag.accepts(panel))
-        {
-            let _ = drag;
-            let pos = ui.ctx().pointer_interact_pos().filter(|pos| rect.contains(*pos));
-            widgets::organization_drop_target(
-                ui,
-                p,
-                rect.shrink(0.5),
-                None,
-                if panel.bar() {
-                    None
-                } else {
-                    pos.map(|pos| pos.y >= rect.center().y)
-                },
-            );
-            if panel.bar()
-                && let Some(pos) = pos
-            {
-                let x = if pos.x < rect.center().x { rect.left() } else { rect.right() };
-                ui.painter().vline(x, rect.y_range(), egui::Stroke::new(2.0, p.violet_light));
-            }
-        }
-    }
+    control(&mut child, p, tool, world, s, mods, item, panel);
+    #[cfg(test)]
+    tool.ui.layout.targets.push((item, panel, _rect.intersect(ui.clip_rect())));
 }
 
-/// Full-width controls and an entirely empty footer expose both column targets.
-fn footer_drop_row(ui: &egui::Ui, p: &Palette, tool: &mut BuildTool, start: egui::Pos2, row: FooterRow, actions_top: bool) {
-    let rect = Rect::from_min_max(start, egui::pos2(ui.max_rect().right(), ui.cursor().min.y));
-    for column in [FooterColumn::Left, FooterColumn::Right] {
-        let mut half = rect;
-        if column == FooterColumn::Left {
-            half.max.x = rect.center().x;
-        } else {
-            half.min.x = rect.center().x;
-        }
-        let cell = FooterDropCell {
-            rect: half.intersect(ui.clip_rect()),
-            column,
-            row,
-            append: (row == FooterRow::Full(Item::Actions)).then_some((Some(Item::Actions), actions_top)),
-            actions_only: false,
-        };
-        footer_drop_cell(ui, p, tool, cell);
-    }
-}
-
-fn footer_drop_cell(ui: &egui::Ui, p: &Palette, tool: &mut BuildTool, mut cell: FooterDropCell) {
-    cell.rect = cell.rect.intersect(ui.clip_rect());
-    if !cell.rect.is_positive() {
-        return;
-    }
-    if tool.ui.layout.drag.is_some_and(|item| !cell.accepts(item)) {
-        return;
-    }
-    tool.ui.layout.footer_cells.push(cell);
-    if !tool.ui.layout.organizing {
-        return;
-    }
-    let Some(drag) = tool.ui.layout.drag.filter(|item| item.accepts(Panel::Footer)) else {
-        return;
-    };
-    let empty = matches!(cell.row, FooterRow::Cells(cells) if cells[cell.column.index()].is_none());
-    let hovered = ui.ctx().pointer_interact_pos().filter(|pos| cell.rect.contains(*pos));
-    let insertion = hovered.map(|pos| cell.destination(drag, pos).1);
-    let preview = if hovered.is_some() && !drag.footer_column_item() {
-        Rect::from_min_max(
-            egui::pos2(ui.max_rect().left(), cell.rect.top()),
-            egui::pos2(ui.max_rect().right(), cell.rect.bottom()),
-        )
-    } else {
-        cell.rect
-    };
-    widgets::organization_drop_target(
-        ui,
-        p,
-        preview.shrink2(egui::vec2(ui.spacing().item_spacing.x * 0.25, 1.0)),
-        empty.then(|| aurora_i18n::tr!("build-layout-drop-here")),
-        insertion,
-    );
-}
-
-/// The action bar can only bracket the complete options block. These strips
-/// reuse its existing top/bottom edges and never allocate another row.
-fn footer_action_targets(ui: &egui::Ui, p: &Palette, tool: &mut BuildTool, s: &BuildSettings, empty: Rect) {
-    tool.ui.layout.footer_cells.clear();
-    let bounds = tool
-        .ui
-        .layout
-        .targets
-        .iter()
-        .filter(|(item, panel, _)| *panel == Panel::Footer && item.footer_column_item())
-        .map(|(_, _, rect)| *rect)
-        .reduce(|a, b| a.union(b));
-    let columns: Vec<_> = s
-        .layout
-        .in_panel(Panel::Footer)
-        .into_iter()
-        .filter(|item| item.footer_column_item())
-        .collect();
-    if let (Some(bounds), Some(&first), Some(&last)) = (bounds, columns.first(), columns.last()) {
-        for (target, after, top, bottom) in [
-            (first, false, bounds.top() - 2.0, bounds.top() + 8.0),
-            (last, true, bounds.bottom() - 8.0, bounds.bottom() + 2.0),
-        ] {
-            footer_drop_cell(
-                ui,
-                p,
-                tool,
-                FooterDropCell {
-                    rect: Rect::from_min_max(egui::pos2(ui.max_rect().left(), top), egui::pos2(ui.max_rect().right(), bottom)),
-                    column: FooterColumn::Left,
-                    row: FooterRow::Full(target),
-                    append: Some((Some(target), after)),
-                    actions_only: true,
-                },
-            );
-        }
-    } else if s.layout.in_panel(Panel::Footer).is_empty() {
-        footer_drop_cell(
-            ui,
-            p,
-            tool,
-            FooterDropCell {
-                rect: empty,
-                column: FooterColumn::Left,
-                row: FooterRow::Cells([None; 2]),
-                append: Some((None, false)),
-                actions_only: true,
-            },
-        );
-    }
-}
-
-/// Each column owns its vertical stack. A wrapped label or insertion in one
-/// column must not add a spacer or change the positions in its neighbour.
-fn footer_columns(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    tool: &mut BuildTool,
-    world: &mut World,
-    s: &mut BuildSettings,
-    mods: Mods,
-    rows: &[[Option<Item>; 2]],
-    before: Option<Item>,
-) {
-    let bounds = ui.max_rect();
-    let mut ends = [ui.cursor().min.y; 2];
-    let mut last = [None; 2];
-    let mut targets = Vec::new();
-    ui.columns(2, |columns| {
-        for (index, column) in columns.iter_mut().enumerate() {
-            let side = if index == 0 { FooterColumn::Left } else { FooterColumn::Right };
-            let x = if index == 0 {
-                bounds.left()..=bounds.center().x
+/// The button `item` of a bar: a section, or a tool.
+fn bar_button(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut World, s: &mut BuildSettings, mods: Mods, item: Item) {
+    let active = section(item).is_some_and(|tab| tool.main_tool() == Some(Tool::Edit) && tool.tab == tab)
+        // Camera, Move, Create and Land: their window is shown; Edit: the
+        // tool in use
+        || mode(item).is_some_and(|mode| {
+            if mode == Tool::Edit {
+                tool.tool == mode
             } else {
-                bounds.center().x..=bounds.right()
-            };
-            for &cells in rows {
-                if let Some(item) = cells[index] {
-                    let top = column.cursor().min.y;
-                    row(column, p, tool, world, s, mods, item, Panel::Footer);
-                    targets.push(FooterDropCell {
-                        rect: Rect::from_min_max(egui::pos2(*x.start(), top), egui::pos2(*x.end(), column.cursor().min.y)),
-                        column: side,
-                        row: FooterRow::Cells(cells),
-                        append: None,
-                        actions_only: false,
-                    });
-                    last[index] = Some(item);
-                }
+                tool.tool_window_open(mode)
             }
-            ends[index] = column.cursor().min.y;
-        }
-    });
-    let bottom = ui.cursor().min.y;
-    for (index, column) in [FooterColumn::Left, FooterColumn::Right].into_iter().enumerate() {
-        if bottom - ends[index] > 1.0 {
-            let mut cells = [None; 2];
-            cells[1 - index] = last[1 - index];
-            let (left, right) = if index == 0 {
-                (bounds.left(), bounds.center().x)
+        });
+    // the second section, lit at half (second_tab.rs)
+    let second = section(item).is_some_and(|tab| super::second_tab::shown(tool) == Some(tab));
+    let response = compact::navigation_button(ui, p, icon(item), title(item), active || second, second, BAR_BUTTON);
+    if response.clicked() {
+        if let Some(tab) = section(item) {
+            if tool.tool != Tool::Edit {
+                tool.set_tool(Tool::Edit);
+            }
+            super::second_tab::click(tool, tab, mods.shift);
+        } else if let Some(mode) = mode(item) {
+            if mode == Tool::Edit {
+                tool.activate(mode);
             } else {
-                (bounds.center().x, bounds.right())
-            };
-            targets.push(FooterDropCell {
-                rect: Rect::from_min_max(egui::pos2(left, ends[index]), egui::pos2(right, bottom)),
-                column,
-                row: FooterRow::Cells(cells),
-                // An empty tail appends to this column's own last item, or
-                // before its following full-width row when the column is empty.
-                append: Some(last[index].map_or((before, false), |item| (Some(item), true))),
-                actions_only: false,
-            });
+                // a window of its own, opened or closed
+                let can_build = world.rlva_can_build();
+                tool.bar_click(Some(mode), true, can_build, world, s);
+            }
         }
     }
-    for cell in targets {
-        footer_drop_cell(ui, p, tool, cell);
+    // Inventory held over a section's button opens that section (the build
+    // floater's open_tabs_on_drag_and_drop, floater_tools.xml).
+    if let Some(tab) = section(item)
+        && crate::ui::inventory::drag::navigation::tab_held_over(ui, response.rect, egui::Id::unique("build-drag-open").with(tab))
+    {
+        if tool.tool != Tool::Edit {
+            tool.set_tool(Tool::Edit);
+        }
+        tool.tab = tab;
     }
 }
-
-/// The Snap item's three lines in Objects mode, Place on surface and its
-/// rotation under the choice in Legacy settings (`snap_mode`).
-const SNAP_ROWS_HEIGHT: f32 = 84.0;
 
 fn compact_snap(ui: &mut egui::Ui, p: &Palette, s: &mut BuildSettings) {
     use crate::build::SnapMode;
@@ -732,7 +310,8 @@ fn snap_placement(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &
     );
 }
 
-pub(super) fn control(
+#[allow(clippy::too_many_arguments)]
+fn control(
     ui: &mut egui::Ui,
     p: &Palette,
     tool: &mut BuildTool,
@@ -747,17 +326,8 @@ pub(super) fn control(
         compact::manipulation_choice(ui, p, tool, world, s, mods, mode, size);
         return;
     }
-    if item == Item::Manipulators {
-        compact::manipulation(ui, p, tool, world, s, mods);
-        return;
-    }
-    if item == Item::Actions {
-        compact::action_row(ui, p, tool, world, s);
-        return;
-    }
     if item == Item::Snap {
         compact_snap(ui, p, s);
-
         return;
     }
     let mut value = match item {
@@ -778,7 +348,7 @@ pub(super) fn control(
         Item::WheelOnHover => s.wheel_on_hover,
         _ => return,
     };
-    let compact_footer = panel == Panel::Footer;
+    let compact_footer = panel == Panel::Options;
     let width = ui.available_width();
     let height = if compact_footer {
         ui.available_height().max(widgets::TEXT_BUTTON_HEIGHT)
@@ -973,185 +543,54 @@ pub(super) fn face_actions(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool,
     }
 }
 
-/// The right-click menu of a bar button: its icon, its label or both.
-fn display_menu(response: &egui::Response, p: &Palette, s: &mut BuildSettings, item: Item) {
-    use crate::build::layout::ButtonDisplay;
-    crate::ui::menu::context_menu(response, p, |ui| {
-        let current = s.layout.display(item);
-        for (display, glyph, label) in [
-            (ButtonDisplay::Icon, "photo-filled", aurora_i18n::tr!("build-layout-button-icon")),
-            (ButtonDisplay::Label, "typography", aurora_i18n::tr!("build-layout-button-label")),
-            (
-                ButtonDisplay::Both,
-                "list-details-filled",
-                aurora_i18n::tr!("build-layout-button-both"),
-            ),
-        ] {
-            if crate::ui::menu::check(ui, p, glyph, label, current == display, true) {
-                s.layout.set_display(item, display);
+/// A bar's height with its margins, and its buttons'.
+pub(super) const BAR_HEIGHT: f32 = 44.0;
+const BAR_BUTTON: f32 = 34.0;
+
+/// The buttons of a bar (`Panel::Sections` or `Panel::Tools`), of equal
+/// widths.
+pub(super) fn bar(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut World, s: &mut BuildSettings, mods: Mods, bar: Panel) {
+    let items = if bar == Panel::Tools { TOOLS } else { SECTIONS };
+    let gap = ui.spacing().item_spacing.x;
+    let count = items.len() as f32;
+    let width = ((ui.available_width() - gap * (count - 1.0)) / count).max(1.0);
+    let (line, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), BAR_BUTTON), egui::Sense::hover());
+    for (index, item) in items.into_iter().enumerate() {
+        let cell = Rect::from_min_size(
+            egui::pos2(line.left() + index as f32 * (width + gap), line.top()),
+            Vec2::new(width, line.height()),
+        );
+        let mut column = ui.new_child(
+            egui::UiBuilder::new()
+                .id_salt(("build-bar-button", item))
+                .max_rect(cell)
+                .layout(egui::Layout::top_down(egui::Align::Min)),
+        );
+        column.set_clip_rect(ui.clip_rect().intersect(cell));
+        bar_button(&mut column, p, tool, world, s, mods, item);
+        #[cfg(test)]
+        tool.ui.layout.targets.push((item, bar, cell.intersect(ui.clip_rect())));
+    }
+}
+
+/// The two option columns and the actions under them. Each column owns its
+/// vertical stack: a wrapped label in one does not move the other.
+pub(super) fn options(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut World, s: &mut BuildSettings, mods: Mods) {
+    ui.spacing_mut().item_spacing.y = 1.0;
+    ui.columns(2, |columns| {
+        for (index, column) in columns.iter_mut().enumerate() {
+            for items in OPTIONS {
+                row(column, p, tool, world, s, mods, items[index], Panel::Options);
             }
         }
     });
-}
-
-pub(super) fn navigation(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    tool: &mut BuildTool,
-    world: &mut World,
-    s: &mut BuildSettings,
-    mods: Mods,
-    tools: bool,
-) {
-    let bar = if tools { Panel::Tools } else { Panel::Navigation };
-    let items = s.layout.in_panel(bar);
-    let start = ui.cursor().min;
-    if items.is_empty() {
-        // An empty bar shows only while a button is carried, as the place
-        // it can be dropped.
-        if !bar_drop_open(tool, s, bar) {
-            return;
-        }
-        let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), egui::Sense::hover());
-        widgets::organization_drop_target(ui, p, rect.shrink(1.0), None, None);
-        ui.painter().text(
-            rect.center(),
-            egui::Align2::CENTER_CENTER,
-            aurora_i18n::tr!("build-layout-drop-here"),
-            egui::FontId::proportional(common::SMALL),
-            p.muted,
-        );
-    } else {
-        // Each button takes the room its icon or label wants; what is left
-        // is shared evenly (icons alone: equal columns, as before), and a
-        // bar too narrow for its labels narrows each button in proportion.
-        let gap = ui.spacing().item_spacing.x;
-        let wants: Vec<f32> = items
-            .iter()
-            .map(|item| compact::navigation_button_width(ui, title(*item), s.layout.display(*item)))
-            .collect();
-        let room = (ui.available_width() - gap * (items.len() as f32 - 1.0)).max(1.0);
-        let total: f32 = wants.iter().sum();
-        let widths: Vec<f32> = if total >= room {
-            wants.iter().map(|want| want * room / total).collect()
-        } else {
-            let extra = (room - total) / items.len() as f32;
-            wants.iter().map(|want| want + extra).collect()
-        };
-        let (line, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), egui::Sense::hover());
-        let mut left = line.left();
-        for (item, width) in items.into_iter().zip(widths) {
-            let cell = Rect::from_min_size(egui::pos2(left, line.top()), Vec2::new(width, line.height()));
-            let mut column = ui.new_child(
-                egui::UiBuilder::new()
-                    .id_salt(("build-bar-button", item))
-                    .max_rect(cell)
-                    .layout(egui::Layout::top_down(egui::Align::Min)),
-            );
-            row(&mut column, p, tool, world, s, mods, item, bar);
-            left += width + gap;
-        }
-    }
-    let end = ui.cursor().min.y.max(start.y + 30.0);
-    tool.ui
-        .layout
-        .zones
-        .push((bar, Rect::from_min_max(start, egui::pos2(ui.max_rect().right(), end))));
-}
-
-/// Whether the bar `bar` is drawn: it has buttons, or one is carried while
-/// the window is being organized and it would take it.
-pub(super) fn bar_drop_open(tool: &BuildTool, s: &BuildSettings, bar: Panel) -> bool {
-    !s.layout.in_panel(bar).is_empty()
-        || (tool.ui.layout.organizing && tool.ui.layout.drag.is_some_and(|item| item.navigation() && item.accepts(bar)))
-}
-
-pub(super) fn panel(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    tool: &mut BuildTool,
-    world: &mut World,
-    s: &mut BuildSettings,
-    mods: Mods,
-    panel: Panel,
-) {
-    if panel.bar() {
-        navigation(ui, p, tool, world, s, mods, panel == Panel::Tools);
-        return;
-    }
-    let start = ui.cursor().min;
-    if panel == Panel::Hidden && s.layout.in_panel(panel).is_empty() {
-        let hint = if tool.ui.layout.drag.is_some_and(|item| item.accepts(panel)) {
-            aurora_i18n::tr!("build-layout-drop-hidden")
-        } else {
-            ""
-        };
-        ui.add_sized(
-            [ui.available_width(), 30.0],
-            egui::Label::new(egui::RichText::new(hint).size(common::SMALL).color(p.muted)),
-        );
-    }
-    let items = s.layout.in_panel(panel);
-    if panel == Panel::Footer {
-        ui.spacing_mut().item_spacing.y = 1.0;
-        tool.ui.layout.footer_cells.clear();
-        let rows = s.layout.footer_rows();
-        // An empty footer still needs a destination, but a populated footer
-        // uses its existing cells and row edges without a trailing blank row.
-        if tool.ui.layout.organizing && rows.is_empty() {
-            let top = ui.cursor().min;
-            ui.allocate_space(Vec2::new(ui.available_width(), widgets::TEXT_BUTTON_HEIGHT));
-            footer_drop_row(ui, p, tool, top, FooterRow::Cells([None; 2]), s.layout.footer_actions_top());
-        }
-        let mut columns = Vec::new();
-        for footer_row in rows {
-            match footer_row {
-                FooterRow::Full(item) => {
-                    if !columns.is_empty() {
-                        footer_columns(ui, p, tool, world, s, mods, &columns, Some(item));
-                        columns.clear();
-                    }
-                    if item == Item::Actions {
-                        ui.add_space(compact::ACTION_GAP);
-                    }
-                    let top = ui.cursor().min;
-                    row(ui, p, tool, world, s, mods, item, panel);
-                    footer_drop_row(ui, p, tool, top, footer_row, s.layout.footer_actions_top());
-                }
-                FooterRow::Cells(cells) => columns.push(cells),
-            }
-        }
-        if !columns.is_empty() {
-            footer_columns(ui, p, tool, world, s, mods, &columns, None);
-        }
-        tool.ui.layout.footer_height = Some(ui.cursor().min.y - start.y + 12.0);
-    } else {
-        for &item in &items {
-            row(ui, p, tool, world, s, mods, item, panel);
-        }
-    }
-    let end = ui.cursor().min.y.max(start.y + 30.0);
-    let rect = Rect::from_min_max(start, egui::pos2(ui.max_rect().right(), end));
-    if tool.ui.layout.organizing && tool.ui.layout.drag == Some(Item::Actions) && panel == Panel::Footer {
-        footer_action_targets(ui, p, tool, s, rect);
-    }
-    if tool.ui.layout.organizing
-        && panel != Panel::Footer
-        && items.is_empty()
-        && tool.ui.layout.drag.is_some_and(|item| item.accepts(panel))
-    {
-        widgets::organization_drop_target(
-            ui,
-            p,
-            rect.shrink(1.0),
-            (panel != Panel::Hidden).then(|| aurora_i18n::tr!("build-layout-drop-here")),
-            None,
-        );
-    }
-    if tool.ui.layout.organizing && panel == Panel::Settings && s.layout.in_panel(panel).is_empty() {
-        ui.allocate_space(Vec2::new(rect.width(), 30.0));
-    }
-    tool.ui.layout.zones.push((panel, rect));
+    ui.add_space(compact::ACTION_GAP);
+    let (mut child, _rect) = line(ui, "actions", widgets::TEXT_BUTTON_HEIGHT);
+    child.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+    child.spacing_mut().interact_size.y = widgets::TEXT_BUTTON_HEIGHT;
+    compact::action_row(&mut child, p, tool, world, s);
+    #[cfg(test)]
+    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("build_action_row"), _rect));
 }
 
 /// The settings panel's width where it has the room.
@@ -1183,8 +622,7 @@ pub(super) fn settings(ctx: &egui::Context, p: &Palette, tool: &mut BuildTool, w
         .movable(false);
     area.show(ctx, |ui| {
         ui.set_width(width);
-        // Area remembers its measured height. Let the scroll area grow when
-        // organizing adds controls instead of keeping its previous short size.
+        // Area remembers its measured height: let the scroll area grow back.
         ui.set_max_height((bottom - work.top()).max(104.0));
         widgets::overlay(ui, p, egui::Margin::same(12), |ui| {
             common::typography(ui);
@@ -1195,210 +633,32 @@ pub(super) fn settings(ctx: &egui::Context, p: &Palette, tool: &mut BuildTool, w
                 .max_height((bottom - work.top() - 24.0).max(80.0))
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
-                    let heading = if tool.ui.layout.organizing {
-                        "build-layout-hidden"
-                    } else {
-                        "build-layout-settings"
-                    };
-                    if widgets::organization_header(ui, p, aurora_i18n::text(heading)).clicked() {
+                    if widgets::organization_header(ui, p, aurora_i18n::tr!("build-layout-settings")).clicked() {
                         tool.ui.layout.open = false;
-                        tool.ui.layout.organizing = false;
-                        tool.ui.layout.drag = None;
                     }
-
-                    if tool.ui.layout.organizing {
-                        widgets::surface(ui, p, |ui| {
-                            panel(ui, p, tool, world, s, mods, Panel::Hidden);
-                        });
-                        for (mode, icon, text) in [
-                            (
-                                notecards::Mode::Export,
-                                "clipboard-text-filled",
-                                aurora_i18n::tr!("build-layout-export-notecard"),
-                            ),
-                            (
-                                notecards::Mode::Load,
-                                "folder-filled",
-                                aurora_i18n::tr!("build-layout-load-notecard"),
-                            ),
-                        ] {
-                            if widgets::action_button(ui, p, icon, text, widgets::ActionKind::Flat, Vec2::new(ui.available_width(), 28.0))
-                                .clicked()
-                            {
-                                if mode == notecards::Mode::Load {
-                                    let folders: Vec<_> = world
-                                        .inventory
-                                        .folders
-                                        .values()
-                                        .filter(|folder| !folder.library && folder.info.type_default == 7)
-                                        .map(|folder| folder.info.id)
-                                        .collect();
-                                    for folder in folders {
-                                        world.inventory.request(folder);
-                                    }
-                                }
-                                tool.ui.notecards.open = Some(mode);
-                                tool.ui.notecards.name = aurora_i18n::tr!("build-layout-notecard-name").into();
-                                tool.ui.notecards.message.clear();
-                            }
-                        }
-                        if widgets::action_button(
-                            ui,
-                            p,
-                            "restore",
-                            aurora_i18n::tr!("ui-options-reset-all"),
-                            widgets::ActionKind::Flat,
-                            Vec2::new(ui.available_width(), 28.0),
-                        )
-                        .clicked()
-                        {
-                            s.layout = Default::default();
-                            tool.ui.layout.drag = None;
-                            tool.ui.layout.footer_height = None;
-                            tool.ui.notecards.pending_load = None;
-                            tool.ui.notecards.message.clear();
-                        }
-                        widgets::divider(ui, p);
-                        common::section(ui, p, aurora_i18n::tr!("build-layout-settings"));
-                    }
-                    panel(ui, p, tool, world, s, mods, Panel::Settings);
-                    let title = if tool.ui.layout.organizing {
-                        "build-layout-finish"
-                    } else {
-                        "build-layout-organize"
-                    };
-                    if widgets::action_button(
-                        ui,
-                        p,
-                        "adjustments-filled",
-                        aurora_i18n::text(title),
-                        widgets::ActionKind::Flat,
-                        Vec2::new(ui.available_width(), 28.0),
-                    )
-                    .clicked()
-                    {
-                        tool.ui.layout.organizing = !tool.ui.layout.organizing;
+                    for item in SETTINGS {
+                        row(ui, p, tool, world, s, mods, item, Panel::Settings);
                     }
                     // Surface placement stays available in settings without
                     // changing the compact Snap row in the editable columns.
                     if s.snap_mode() == crate::build::SnapMode::Objects {
                         widgets::divider(ui, p);
                         common::section(ui, p, aurora_i18n::tr!("build-snap-placement-settings"));
-                        ui.scope(|ui| {
-                            if tool.ui.layout.organizing {
-                                ui.disable();
-                            }
-                            snap_placement(ui, p, tool, world, s);
-                        });
+                        snap_placement(ui, p, tool, world, s);
                     }
                     widgets::divider(ui, p);
                     common::section(ui, p, aurora_i18n::tr!("build-layout-ruler"));
-                    ui.scope(|ui| {
-                        if tool.ui.layout.organizing {
-                            ui.visuals_mut().disabled_alpha = 1.0;
-                            ui.disable();
-                        }
-                        floaters::ruler_controls(ui, p, s);
-                    });
+                    floaters::ruler_controls(ui, p, s);
                     widgets::divider(ui, p);
                     common::section(ui, p, aurora_i18n::tr!("build-layout-distances"));
-                    ui.scope(|ui| {
-                        if tool.ui.layout.organizing {
-                            ui.visuals_mut().disabled_alpha = 1.0;
-                            ui.disable();
-                        }
-                        floaters::distance_controls(ui, p, s);
-                    });
+                    floaters::distance_controls(ui, p, s);
                     widgets::divider(ui, p);
                     common::section(ui, p, aurora_i18n::tr!("build-layout-handles"));
-                    ui.scope(|ui| {
-                        if tool.ui.layout.organizing {
-                            ui.visuals_mut().disabled_alpha = 1.0;
-                            ui.disable();
-                        }
-                        floaters::handle_controls(ui, p, s);
-                    });
+                    floaters::handle_controls(ui, p, s);
                     widgets::divider(ui, p);
                     common::section(ui, p, aurora_i18n::tr!("build-layout-clicks"));
-                    ui.scope(|ui| {
-                        if tool.ui.layout.organizing {
-                            ui.visuals_mut().disabled_alpha = 1.0;
-                            ui.disable();
-                        }
-                        floaters::click_controls(ui, p, s);
-                    });
-                    if !tool.ui.notecards.message.is_empty() {
-                        common::small(ui, p, &tool.ui.notecards.message);
-                    }
+                    floaters::click_controls(ui, p, s);
                 });
         });
     });
-}
-
-pub(super) fn finish(ctx: &egui::Context, p: &Palette, tool: &mut BuildTool, s: &mut BuildSettings) {
-    if let Some(item) = tool.ui.layout.drag {
-        let demo_hold = ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT) >= 700
-            && ctx.data(|data| data.get_temp::<Item>(egui::Id::unique("build-demo-layout-drag"))) == Some(item);
-        ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
-        if let Some(pos) = ctx.pointer_interact_pos() {
-            widgets::organization_drag_preview(ctx, p, egui::Id::unique("build-layout-drag"), title(item));
-            if item == Item::Actions
-                && tool
-                    .ui
-                    .layout
-                    .zones
-                    .iter()
-                    .any(|(panel, rect)| *panel == Panel::Footer && rect.contains(pos))
-                && !tool
-                    .ui
-                    .layout
-                    .footer_cells
-                    .iter()
-                    .any(|cell| cell.accepts(item) && cell.rect.contains(pos))
-            {
-                ctx.set_cursor_icon(egui::CursorIcon::NotAllowed);
-            }
-            if !demo_hold && ctx.input(|i| i.pointer.any_released()) {
-                if let Some(cell) = tool
-                    .ui
-                    .layout
-                    .footer_cells
-                    .iter()
-                    .find(|cell| cell.accepts(item) && cell.rect.contains(pos))
-                    .copied()
-                {
-                    let (target, after) = cell.destination(item, pos);
-                    s.layout.place_in_footer(item, cell.column, target, after);
-                } else if let Some((target, panel, rect)) = tool
-                    .ui
-                    .layout
-                    .targets
-                    .iter()
-                    .rev()
-                    .find(|(target, panel, rect)| *panel != Panel::Footer && *target != item && item.accepts(*panel) && rect.contains(pos))
-                    .copied()
-                {
-                    let after = if panel.bar() {
-                        pos.x >= rect.center().x
-                    } else {
-                        pos.y >= rect.center().y
-                    };
-                    s.layout.place(item, panel, Some(target), after);
-                } else if let Some((panel, _)) = tool
-                    .ui
-                    .layout
-                    .zones
-                    .iter()
-                    .rev()
-                    .find(|(panel, rect)| *panel != Panel::Footer && item.accepts(*panel) && rect.contains(pos))
-                {
-                    s.layout.place(item, *panel, None, false);
-                }
-                tool.ui.layout.drag = None;
-            }
-        }
-        if !demo_hold && !ctx.input(|i| i.pointer.primary_down()) {
-            tool.ui.layout.drag = None;
-        }
-    }
 }

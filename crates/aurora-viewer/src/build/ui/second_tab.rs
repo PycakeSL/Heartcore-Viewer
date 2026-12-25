@@ -22,7 +22,7 @@
 //!   swap).
 //! - Narrowed below two sections' width, the window closes the second;
 //!   widened past it, it opens one by itself.
-use super::{BuildSettings, BuildTool, Tool, detach, layout};
+use super::{BuildTool, Tool, layout};
 
 /// Under this width two sections do not fit side by side: twice the build
 /// window's narrowest.
@@ -52,29 +52,30 @@ pub struct State {
     pending: Option<(f32, u8)>,
 }
 
-/// The sections of the build window, in their bar's order: those not in a
-/// window of their own.
-fn sections(s: &BuildSettings) -> Vec<usize> {
-    s.layout
-        .in_bars()
-        .iter()
-        .filter_map(|item| layout::section(*item))
-        .filter(|tab| !detach::tab_detached(s, *tab))
-        .collect()
+impl BuildTool {
+    /// Whether the section of `tab` is on screen this frame.
+    pub fn section_visible(&self, tab: usize) -> bool {
+        self.tab == tab || self.ui.second.shown == Some(tab)
+    }
+}
+
+/// The sections of the build window, in their bar's order.
+fn sections() -> Vec<usize> {
+    crate::build::layout::SECTIONS.into_iter().filter_map(layout::section).collect()
 }
 
 /// Once a frame before the window is drawn, with its `width`: the second
-/// section drops when it is no longer in the window or the window is too
-/// narrow, and opens when the window is widened past two sections' width.
-pub(super) fn update(tool: &mut BuildTool, s: &BuildSettings, width: f32) {
-    let sections = sections(s);
+/// section drops when it is the active one or the window is too narrow, and
+/// opens when the window is widened past two sections' width.
+pub(super) fn update(tool: &mut BuildTool, width: f32) {
+    let sections = sections();
     let active = tool.tab;
     let st = &mut tool.ui.second;
     st.shown = None;
     st.width = width;
     let was = st.last_width.replace(width).unwrap_or(0.0);
 
-    if st.tab.is_some_and(|tab| tab == active || !sections.contains(&tab)) {
+    if st.tab == Some(active) {
         st.tab = None;
     }
     if let Some((target, frames)) = st.pending {
@@ -93,10 +94,7 @@ pub(super) fn update(tool: &mut BuildTool, s: &BuildSettings, width: f32) {
             .iter()
             .position(|tab| *tab == active)
             .map(|at| sections[(at + 1) % sections.len()]);
-        st.tab = st
-            .last
-            .filter(|tab| *tab != active && sections.contains(tab))
-            .or(next.filter(|tab| *tab != active));
+        st.tab = st.last.filter(|tab| *tab != active).or(next.filter(|tab| *tab != active));
     }
     if st.tab.is_none() && st.single_width.is_none() {
         st.single_width = Some(width);
@@ -172,19 +170,19 @@ fn close(st: &mut State) {
 mod tests {
     use super::*;
 
-    fn tool() -> (BuildTool, BuildSettings) {
+    fn tool() -> BuildTool {
         let mut tool = BuildTool {
             tab: 6,
             ..Default::default()
         };
         tool.open_build(Tool::Edit);
-        (tool, BuildSettings::default())
+        tool
     }
 
     /// One frame at `width`, with the width asked applied as the window
     /// would.
-    fn frame(tool: &mut BuildTool, s: &BuildSettings, width: &mut f32) {
-        update(tool, s, *width);
+    fn frame(tool: &mut BuildTool, width: &mut f32) {
+        update(tool, *width);
         if let Some(asked) = take_request(tool) {
             *width = asked;
         }
@@ -192,15 +190,15 @@ mod tests {
 
     #[test]
     fn shift_click_opens_a_second_section_and_widens_then_gives_the_width_back() {
-        let (mut tool, s) = tool();
+        let mut tool = tool();
         let mut width = 350.0;
-        frame(&mut tool, &s, &mut width);
+        frame(&mut tool, &mut width);
         assert_eq!(tool.ui.second.tab, None);
         click(&mut tool, 3, true);
-        frame(&mut tool, &s, &mut width);
+        frame(&mut tool, &mut width);
         assert_eq!((tool.tab, tool.ui.second.tab, width), (6, Some(3), 700.0));
         assert_eq!(shown(&tool), Some(3));
-        frame(&mut tool, &s, &mut width);
+        frame(&mut tool, &mut width);
         assert_eq!(tool.ui.second.tab, Some(3), "the width in place keeps it");
         // a click replaces the left one; on the second's button they swap
         click(&mut tool, 2, false);
@@ -212,23 +210,23 @@ mod tests {
         assert_eq!((tool.tab, tool.ui.second.tab), (3, Some(4)));
         // Shift+click on the second closes it, the width given back
         click(&mut tool, 4, true);
-        frame(&mut tool, &s, &mut width);
+        frame(&mut tool, &mut width);
         assert_eq!((tool.tab, tool.ui.second.tab, width), (3, None, 350.0));
-        frame(&mut tool, &s, &mut width);
+        frame(&mut tool, &mut width);
         assert_eq!(tool.ui.second.tab, None);
     }
 
     #[test]
     fn shift_click_on_the_active_section_closes_it_and_keeps_the_second() {
-        let (mut tool, s) = tool();
+        let mut tool = tool();
         let mut width = 400.0;
-        frame(&mut tool, &s, &mut width);
+        frame(&mut tool, &mut width);
         click(&mut tool, 5, true);
-        frame(&mut tool, &s, &mut width);
-        frame(&mut tool, &s, &mut width);
+        frame(&mut tool, &mut width);
+        frame(&mut tool, &mut width);
         assert_eq!(width, 800.0);
         click(&mut tool, 6, true);
-        frame(&mut tool, &s, &mut width);
+        frame(&mut tool, &mut width);
         assert_eq!((tool.tab, tool.ui.second.tab, width), (5, None, 400.0));
         // alone, Shift+click on the active section does nothing
         click(&mut tool, 5, true);
@@ -237,35 +235,35 @@ mod tests {
 
     #[test]
     fn the_window_narrowed_closes_the_second_and_widened_opens_one() {
-        let (mut tool, s) = tool();
+        let mut tool = tool();
         let mut width = 350.0;
-        frame(&mut tool, &s, &mut width);
+        frame(&mut tool, &mut width);
         click(&mut tool, 2, true);
-        frame(&mut tool, &s, &mut width);
-        frame(&mut tool, &s, &mut width);
+        frame(&mut tool, &mut width);
+        frame(&mut tool, &mut width);
         assert_eq!(tool.ui.second.tab, Some(2));
         width = 600.0;
-        frame(&mut tool, &s, &mut width);
+        frame(&mut tool, &mut width);
         assert_eq!(tool.ui.second.tab, None, "too narrow for two");
         width = 720.0;
-        frame(&mut tool, &s, &mut width);
+        frame(&mut tool, &mut width);
         assert_eq!(tool.ui.second.tab, Some(2), "the last one comes back");
         // without a last one, the next section in the bar
         tool.ui.second.last = None;
         width = 500.0;
-        frame(&mut tool, &s, &mut width);
+        frame(&mut tool, &mut width);
         tool.ui.second.last = None;
         width = 900.0;
-        frame(&mut tool, &s, &mut width);
-        let bar = sections(&s);
+        frame(&mut tool, &mut width);
+        let bar = sections();
         let after = bar[(bar.iter().position(|tab| *tab == 6).unwrap() + 1) % bar.len()];
         assert_eq!(tool.ui.second.tab, Some(after));
         // a window left wide with one section stays so: only a widening
         // opens the second
         tool.ui.second.single_width = Some(900.0);
         click(&mut tool, after, true);
-        frame(&mut tool, &s, &mut width);
-        frame(&mut tool, &s, &mut width);
+        frame(&mut tool, &mut width);
+        frame(&mut tool, &mut width);
         assert_eq!((tool.ui.second.tab, width), (None, 900.0));
     }
 }

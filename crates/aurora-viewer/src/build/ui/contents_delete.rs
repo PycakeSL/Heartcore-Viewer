@@ -157,8 +157,8 @@ pub fn delete_open_now(
     Ok(true)
 }
 
-/// Drops a question whose window is gone: Build › Contents (its section,
-/// second section or detached window) no longer showing that object's
+/// Drops a question whose window is gone: Build › Contents (its section or
+/// second section) no longer showing that object's
 /// contents, or the Open window closed or opened on another object
 /// (`open_window`: the object the Open window lists, if it is open).
 /// Firestorm's DeleteItems answers through its folder view's handle and

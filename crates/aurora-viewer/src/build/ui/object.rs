@@ -540,7 +540,7 @@ pub enum TransformArrange {
 }
 
 impl TransformArrange {
-    /// The block in a window of its own: the wider, the fewer lines.
+    /// The wider the block, the fewer lines.
     pub fn for_width(width: f32) -> Self {
         if width >= 1100.0 {
             Self::Single
@@ -562,11 +562,10 @@ pub fn show_transform(
     s: &mut BuildSettings,
     mods: crate::build::Mods,
 ) {
-    show_transform_arranged(ui, p, tool, world, s, mods, TransformArrange::Stacked, true);
+    show_transform_arranged(ui, p, tool, world, s, mods, TransformArrange::Stacked);
 }
 
-/// The block laid out as `arrange` says; `foldable` shows its fold arrow
-/// (the build window's block, not the detached one).
+/// The block laid out as `arrange` says.
 #[allow(clippy::too_many_arguments)]
 pub fn show_transform_arranged(
     ui: &mut egui::Ui,
@@ -576,7 +575,6 @@ pub fn show_transform_arranged(
     s: &mut BuildSettings,
     _mods: crate::build::Mods,
     arrange: TransformArrange,
-    foldable: bool,
 ) {
     let Some(key) = tool.selection.first().copied() else { return };
     let Some(idx) = world.objects.index_of(&key) else { return };
@@ -655,7 +653,7 @@ pub fn show_transform_arranged(
         decimals,
         can_move,
         mixed[0],
-        (foldable && !inline).then_some(&mut s.transform_expanded),
+        (!inline).then_some(&mut s.transform_expanded),
         inline,
         vertical,
     );
@@ -1319,7 +1317,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_detached_transform_block_takes_fewer_lines_the_wider_it_is() {
+    fn the_transform_block_takes_fewer_lines_the_wider_it_is() {
         assert_eq!(TransformArrange::for_width(150.0), TransformArrange::Vertical);
         assert_eq!(TransformArrange::for_width(249.9), TransformArrange::Vertical);
         assert_eq!(TransformArrange::for_width(250.0), TransformArrange::Stacked);

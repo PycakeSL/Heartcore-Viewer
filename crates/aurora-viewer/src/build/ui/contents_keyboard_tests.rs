@@ -335,65 +335,45 @@ fn contents_delete_asks_first_and_removes_the_items_only_once_confirmed() {
     assert_no_object_delete(&inspector);
 }
 
-/// Escape under the question is its Cancel: the build window (and a
-/// detached Contents window) stays open with its selection, and Enter then
-/// confirms (DeleteItems' default button), in the tab and the detached
-/// window alike.
+/// Escape under the question is its Cancel: the build window stays open
+/// with its selection, and Enter then confirms (DeleteItems' default button).
 #[test]
 fn contents_delete_escape_cancels_the_question_and_keeps_the_build_window() {
-    for detached in [false, true] {
-        let (mut inspector, object, ids) = fixture();
-        inspector.tool.confirm_contents_delete = true;
-        inspector.contents_delete_dialog = true;
-        if detached {
-            inspector.settings.detached.insert(crate::build::layout::Block::Contents, true);
-            inspector.tool.tab = 1;
-            for _ in 0..4 {
-                inspector.show(vec![]);
-            }
-            assert!(!inspector.tool.ui.detached_shown.is_empty(), "Contents is in its own window");
-        }
-        click(&mut inspector, 0, egui::Modifiers::NONE);
-        click(&mut inspector, 2, egui::Modifiers::CTRL);
-        key(&mut inspector, egui::Key::Delete, egui::Modifiers::NONE);
-        assert!(
-            inspector.tool.ui.contents_delete.is_some(),
-            "the question is asked (detached: {detached})"
-        );
-        inspector.show(vec![]);
-        key(&mut inspector, egui::Key::Escape, egui::Modifiers::NONE);
-        assert!(
-            inspector.tool.ui.contents_delete.is_none(),
-            "Escape answers the question (detached: {detached})"
-        );
-        assert!(inspector.tool.open, "Escape does not close the build window (detached: {detached})");
-        assert_eq!(inspector.tool.ui.detached_shown.is_empty(), !detached, "the detached window stays");
-        assert!(removed(&inspector).is_empty(), "Escape is Cancel: nothing removed");
-        assert_eq!(
-            inspector.tool.ui.contents_selection.items,
-            HashSet::from([ids[0], ids[2]]),
-            "Cancel keeps the selection"
-        );
-        // the list gets the keyboard back (once egui no longer holds the
-        // closed dialog as the top modal), so Delete asks again
-        inspector.show(vec![]);
-        inspector.show(vec![]);
-        assert_eq!(
-            inspector.ctx.memory(|m| m.focused()),
-            Some(super::super::super::contents_selection::focus_id(object)),
-            "detached: {detached}"
-        );
-        // asked again, Enter clicks Delete
-        key(&mut inspector, egui::Key::Delete, egui::Modifiers::NONE);
-        assert!(inspector.tool.ui.contents_delete.is_some());
-        inspector.show(vec![]);
-        key(&mut inspector, egui::Key::Enter, egui::Modifiers::NONE);
-        assert!(inspector.tool.ui.contents_delete.is_none(), "Enter answers (detached: {detached})");
-        assert_eq!(removed(&inspector), [ids[0], ids[2]], "detached: {detached}");
-        assert!(inspector.tool.open);
-        assert!(inspector.tool.contents.objects[&object].items.iter().all(|it| it.item_id != ids[0]));
-        assert_no_object_delete(&inspector);
-    }
+    let (mut inspector, object, ids) = fixture();
+    inspector.tool.confirm_contents_delete = true;
+    inspector.contents_delete_dialog = true;
+    click(&mut inspector, 0, egui::Modifiers::NONE);
+    click(&mut inspector, 2, egui::Modifiers::CTRL);
+    key(&mut inspector, egui::Key::Delete, egui::Modifiers::NONE);
+    assert!(inspector.tool.ui.contents_delete.is_some(), "the question is asked");
+    inspector.show(vec![]);
+    key(&mut inspector, egui::Key::Escape, egui::Modifiers::NONE);
+    assert!(inspector.tool.ui.contents_delete.is_none(), "Escape answers the question");
+    assert!(inspector.tool.open, "Escape does not close the build window");
+    assert!(removed(&inspector).is_empty(), "Escape is Cancel: nothing removed");
+    assert_eq!(
+        inspector.tool.ui.contents_selection.items,
+        HashSet::from([ids[0], ids[2]]),
+        "Cancel keeps the selection"
+    );
+    // the list gets the keyboard back (once egui no longer holds the
+    // closed dialog as the top modal), so Delete asks again
+    inspector.show(vec![]);
+    inspector.show(vec![]);
+    assert_eq!(
+        inspector.ctx.memory(|m| m.focused()),
+        Some(super::super::super::contents_selection::focus_id(object))
+    );
+    // asked again, Enter clicks Delete
+    key(&mut inspector, egui::Key::Delete, egui::Modifiers::NONE);
+    assert!(inspector.tool.ui.contents_delete.is_some());
+    inspector.show(vec![]);
+    key(&mut inspector, egui::Key::Enter, egui::Modifiers::NONE);
+    assert!(inspector.tool.ui.contents_delete.is_none(), "Enter answers");
+    assert_eq!(removed(&inspector), [ids[0], ids[2]]);
+    assert!(inspector.tool.open);
+    assert!(inspector.tool.contents.objects[&object].items.iter().all(|it| it.item_id != ids[0]));
+    assert_no_object_delete(&inspector);
 }
 
 /// Right after Cancel the list does not hold the keyboard yet (egui still
@@ -437,26 +417,19 @@ fn contents_delete_key_right_after_cancel_never_deletes_the_object() {
     assert_no_object_delete(&inspector);
 }
 
-/// The Aurora main window shows Edit's sections, and a detached Contents
-/// window with them, while Camera is the tool in use from its own window
-/// (`BuildTool::main_tool`): the list's Delete asks there too, and the
-/// question stays over the shown list.
+/// The Aurora main window shows Edit's sections while Camera is the tool in
+/// use from its own window (`BuildTool::main_tool`): the list's Delete asks
+/// there too, and the question stays over the shown list.
 #[test]
-fn contents_delete_asks_in_a_detached_contents_window_while_camera_is_in_use() {
+fn contents_delete_asks_in_the_main_window_while_camera_is_in_use() {
     let (mut inspector, object, ids) = fixture();
     inspector.tool.confirm_contents_delete = true;
     inspector.contents_delete_dialog = true;
-    inspector.settings.detached.insert(crate::build::layout::Block::Contents, true);
-    inspector.tool.tab = 1;
-    for _ in 0..4 {
-        inspector.show(vec![]);
-    }
     click(&mut inspector, 1, egui::Modifiers::NONE);
     inspector.tool.open_build(Tool::Focus);
     inspector.show(vec![]);
     assert_eq!(inspector.tool.tool, Tool::Focus);
     assert_eq!(inspector.tool.main_tool(), Some(Tool::Edit));
-    assert!(!inspector.tool.ui.detached_shown.is_empty(), "Contents is still in its own window");
     key(&mut inspector, egui::Key::Delete, egui::Modifiers::NONE);
     inspector.show(vec![]);
     inspector.show(vec![]);
@@ -470,26 +443,16 @@ fn contents_delete_asks_in_a_detached_contents_window_while_camera_is_in_use() {
 /// tab no longer showing Contents, drops it without deleting anything.
 #[test]
 fn contents_delete_question_does_not_outlive_its_window() {
-    for how in ["build closed", "another tab", "detached window hidden"] {
+    for how in ["build closed", "another tab"] {
         let (mut inspector, _, _) = fixture();
         inspector.tool.confirm_contents_delete = true;
         inspector.contents_delete_dialog = true;
-        if how == "detached window hidden" {
-            inspector.settings.detached.insert(crate::build::layout::Block::Contents, true);
-            inspector.tool.tab = 1;
-            for _ in 0..4 {
-                inspector.show(vec![]);
-            }
-        }
         click(&mut inspector, 1, egui::Modifiers::NONE);
         key(&mut inspector, egui::Key::Delete, egui::Modifiers::NONE);
         assert!(inspector.tool.ui.contents_delete.is_some(), "Case: {how}");
         match how {
             "build closed" => inspector.tool.open = false,
-            "another tab" => inspector.tool.tab = 1,
-            _ => {
-                inspector.settings.detached.insert(crate::build::layout::Block::Contents, false);
-            }
+            _ => inspector.tool.tab = 1,
         }
         inspector.show(vec![]);
         assert!(inspector.tool.ui.contents_delete.is_none(), "Case: {how}");
@@ -734,34 +697,13 @@ fn contents_refresh_when_the_listing_changes_while_the_editor_is_open() {
     assert!(!texts.iter().any(|(t, _)| t.starts_with("Entry ")), "the old listing is gone");
 }
 
-#[test]
-fn contents_delete_works_in_the_detached_contents_window() {
-    let (mut inspector, object, ids) = fixture();
-    inspector.settings.detached.insert(crate::build::layout::Block::Contents, true);
-    inspector.tool.tab = 1;
-    for _ in 0..4 {
-        inspector.show(vec![]);
-    }
-    assert!(!inspector.tool.ui.detached_shown.is_empty(), "Contents is in its own window");
-    click(&mut inspector, 1, egui::Modifiers::NONE);
-    key(&mut inspector, egui::Key::Delete, egui::Modifiers::NONE);
-    assert_eq!(removed(&inspector), [ids[1]]);
-    assert!(!inspector.tool.contents.objects[&object].items.iter().any(|it| it.item_id == ids[1]));
-    assert_no_object_delete(&inspector);
-}
-
-/// The detached window asks the same rights as the tab: the object's modify
+/// The list's Delete asks the object's modify
 /// right (#3701), so no Delete on a no-modify object nor on someone else's
 /// object we may not modify, and Delete on someone else's object we may.
 #[test]
-fn detached_contents_delete_keeps_the_object_rights() {
+fn contents_delete_keeps_the_object_rights() {
     for case in ["no modify", "someone else's, not modifiable", "someone else's, modifiable"] {
         let (mut inspector, object, ids) = fixture();
-        inspector.settings.detached.insert(crate::build::layout::Block::Contents, true);
-        inspector.tool.tab = 1;
-        for _ in 0..4 {
-            inspector.show(vec![]);
-        }
         click(&mut inspector, 0, egui::Modifiers::NONE);
         let idx = inspector.world.objects.index_of_uuid(&object).unwrap();
         match case {
@@ -788,27 +730,4 @@ fn detached_contents_delete_keeps_the_object_rights() {
         }
         assert_no_object_delete(&inspector);
     }
-}
-
-/// Ctrl+A and F2 reach the list in the detached window too.
-#[test]
-fn detached_contents_select_all_and_rename_work() {
-    let (mut inspector, _, ids) = fixture();
-    inspector.settings.detached.insert(crate::build::layout::Block::Contents, true);
-    inspector.tool.tab = 1;
-    for _ in 0..4 {
-        inspector.show(vec![]);
-    }
-    click(&mut inspector, 0, egui::Modifiers::NONE);
-    key(&mut inspector, egui::Key::A, egui::Modifiers::CTRL);
-    assert_eq!(inspector.tool.ui.contents_selection.items.len(), ids.len());
-    click(&mut inspector, 2, egui::Modifiers::NONE);
-    key(&mut inspector, egui::Key::F2, egui::Modifiers::NONE);
-    assert_eq!(inspector.tool.ui.rename.as_ref().map(|edit| edit.item), Some(ids[2]));
-    inspector.show(vec![egui::Event::Text("Renamed here".into())]);
-    key(&mut inspector, egui::Key::Enter, egui::Modifiers::NONE);
-    let sent = renamed(&inspector);
-    assert_eq!(sent.len(), 1);
-    assert_eq!((sent[0].item_id, sent[0].name.as_str()), (ids[2], "Renamed here"));
-    assert_no_object_delete(&inspector);
 }

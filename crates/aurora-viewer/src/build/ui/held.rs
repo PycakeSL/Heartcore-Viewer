@@ -74,8 +74,7 @@
 //! object weights, the particle editor, notecards) stay, as there. A window
 //! sent outside the viewer's stays as well: it covers nothing of the world.
 
-use super::{BuildTool, EditMode, INSPECTOR_ID, Tool, detach, tool_floaters};
-use crate::build::layout::Block;
+use super::{BuildTool, EditMode, INSPECTOR_ID, Tool, tool_floaters};
 
 /// What the mouse is doing in the world this frame, read by the app.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -135,12 +134,9 @@ pub fn hides(tool: Tool, mode: EditMode, manip_drag: bool, create_selects: bool,
             })
 }
 
-/// Every build window that steps aside: the main one, its sections in
-/// windows of their own and the tool windows.
+/// Every build window that steps aside: the main one and the tool windows.
 fn window_ids() -> impl Iterator<Item = &'static str> {
-    std::iter::once(INSPECTOR_ID)
-        .chain(Block::ALL.into_iter().map(detach::floater_id))
-        .chain(tool_floaters::TOOL_WINDOWS)
+    std::iter::once(INSPECTOR_ID).chain(tool_floaters::TOOL_WINDOWS)
 }
 
 /// Keep the build windows off screen this frame when the world holds the
@@ -254,8 +250,7 @@ mod tests {
     fn every_build_window_steps_aside_together() {
         let ids: Vec<_> = window_ids().collect();
         assert!(ids.contains(&INSPECTOR_ID));
-        assert!(ids.contains(&"build_detached_transform"));
         assert!(ids.contains(&"build_tool_create"));
-        assert_eq!(ids.len(), 1 + Block::ALL.len() + tool_floaters::TOOL_WINDOWS.len());
+        assert_eq!(ids.len(), 1 + tool_floaters::TOOL_WINDOWS.len());
     }
 }

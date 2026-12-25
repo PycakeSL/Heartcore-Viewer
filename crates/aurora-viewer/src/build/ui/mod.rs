@@ -48,7 +48,6 @@ pub(crate) mod contents;
 pub(crate) mod contents_delete;
 pub(crate) mod contents_permissions;
 mod contents_selection;
-mod detach;
 pub(crate) mod export;
 mod features;
 mod floaters;
@@ -57,8 +56,6 @@ pub(crate) mod held;
 mod item_properties;
 mod keyboard;
 mod layout;
-mod notecards;
-pub use notecards::{loaded as layout_notecard_loaded, saved as layout_notecard_saved};
 mod mesh;
 mod name_focus;
 mod object;
@@ -104,11 +101,6 @@ pub struct Env<'a> {
 /// Something the floater asks the app to do.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Request {
-    ExportLayoutNotecard {
-        name: String,
-        text: String,
-    },
-    LoadLayoutNotecard(Uuid),
     CopyContents {
         object: Uuid,
         items: Vec<aurora_net::build::TaskItem>,
@@ -257,7 +249,6 @@ pub struct FloaterState {
     transform_height: Option<f32>,
     status_notice: Option<(String, f64)>,
     pub layout: layout::State,
-    pub notecards: notecards::State,
     mesh_inspection: mesh::Inspection,
     material_previews: crate::ui::texture_library::previews::Previews,
     pub color_picker: crate::ui::color_picker::ColorPicker,
@@ -265,24 +256,8 @@ pub struct FloaterState {
     color_focused: bool,
     /// Texture tab: 0 Classic (Blinn-Phong), 1 PBR, 2 Media.
     pub tex_tab: usize,
-    /// A block being dragged out of the build window with Alt.
-    pub detach_drag: Option<crate::build::layout::Block>,
-    /// Each detached window's rect when the button went down, to tell a
-    /// move by its title (put back when dropped on the build window).
-    detach_press: std::collections::BTreeMap<crate::build::layout::Block, egui::Rect>,
     /// The section shown beside the active one (Aurora style).
     pub second: second_tab::State,
-    /// Section tabs taken out of the build window (shown or not).
-    pub detached_tabs: Vec<usize>,
-    /// Section tabs shown this frame in a window of their own.
-    pub detached_shown: Vec<usize>,
-    /// The build window's body height last frame, and the height its shared
-    /// controls need without any section (`detach::fit_window`).
-    body_height: Option<f32>,
-    sectionless_body: Option<f32>,
-    /// Windows just taken out, fitting their height to their content for
-    /// these many more frames.
-    detach_fit: std::collections::BTreeMap<crate::build::layout::Block, u8>,
     /// "Save material as": the name being typed, and what Save will store.
     pub material_save: Option<MaterialSaveDraft>,
     /// PBR transform channel (All, Color, Normal, (O)RM, Emissive).
@@ -499,16 +474,6 @@ pub fn shortcuts(ctx: &egui::Context, tool: &mut BuildTool, world: &mut World, s
             });
         });
     }
-    if tool.ui.layout.organizing || tool.ui.notecards.open.is_some() {
-        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
-            if tool.ui.notecards.open.is_some() {
-                tool.ui.notecards.open = None;
-            } else if tool.ui.layout.drag.take().is_none() {
-                tool.ui.layout.organizing = false;
-            }
-        }
-        return;
-    }
     if contents_selection::shortcuts(ctx, tool, world) {
         return;
     }
@@ -593,10 +558,6 @@ pub fn show(
         tool.cancel_color_picker(world);
         tool.commit_color_edit();
         tool.ui.layout.open = false;
-        tool.ui.layout.organizing = false;
-        tool.ui.layout.drag = None;
-        detach::hide(tool);
-        detach::park(ctx, s);
         return false;
     }
     // Off screen, still open, while a world tool holds the mouse (held.rs).
@@ -655,15 +616,6 @@ pub fn show(
     }
     let demo_notice = egui::Id::unique("build-demo-notice");
     if env.demo
-        && let Some(item) = ctx.data(|data| data.get_temp::<crate::build::layout::Item>(egui::Id::unique("build-demo-layout-drag")))
-    {
-        tool.ui.layout.open = true;
-        tool.ui.layout.organizing = true;
-        if ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT) >= 700 {
-            tool.ui.layout.drag = Some(item);
-        }
-    }
-    if env.demo
         && ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT) >= 700
         && ctx.data(|data| data.get_temp::<bool>(demo_notice)) == Some(false)
     {
@@ -674,31 +626,15 @@ pub fn show(
         .and_then(|state| state.size)
         .unwrap_or(workspace::DEFAULT_SIZE)
         .x;
-    s.layout.normalize();
     // Aurora uses the floater's standard minimize/restore button.
     s.expanded = true;
 
-    if matches!(tool.tab, 0 | 1) {
+    if !matches!(tool.tab, 2..=6) {
         tool.tab = 6;
     }
-    if detach::tab_detached(s, tool.tab) || !s.layout.in_bars().iter().any(|item| layout::section(*item) == Some(tool.tab)) {
-        // A section in a window of its own leaves the build window to the
-        // next one still in it (none: the build window shows no section).
-        let navigation = s.layout.in_bars();
-        let mut tabs = navigation.iter().filter_map(|item| layout::section(*item));
-        tool.tab = tabs
-            .clone()
-            .find(|tab| !detach::tab_detached(s, *tab))
-            .or_else(|| detach::tab_detached(s, tool.tab).then_some(tool.tab))
-            .or_else(|| tabs.next())
-            .unwrap_or(6);
-    }
-    second_tab::update(tool, s, width);
-    detach::prepare(tool, s);
-    detach::park(ctx, s);
+    second_tab::update(tool, width);
+    #[cfg(test)]
     tool.ui.layout.targets.clear();
-    tool.ui.layout.zones.clear();
-    tool.ui.layout.footer_cells.clear();
     let mut open = true;
     let mut copy_uuid: Option<egui::Rect> = None;
     let mut summary_clicked = false;
@@ -730,10 +666,6 @@ pub fn show(
     // the floater (shape fields and Legacy Texture slots); it must not shove
     // the window wider or taller on its own.
     floater.min_size = compact::minimum_size(tool, s);
-    if detach::sectionless(tool, s) {
-        // Its height is set to its shared controls (detach::fit_window).
-        floater.min_size.y = 100.0;
-    }
     if !s.expanded {
         floater.default_size.x = ctx
             .data(|d| d.get_temp::<Vec2>(egui::Id::unique(INSPECTOR_ID).with("sections_expanded_size")))
@@ -742,12 +674,11 @@ pub fn show(
     }
     let uuid_feedback = egui::Id::unique(INSPECTOR_ID).with("copy_uuid");
     // The Aurora main window may be closed while tool windows stay open
-    // (tool_floaters.rs): its sections, their detached windows and the
-    // settings panel beside it go with it.
+    // (tool_floaters.rs): its sections and the settings panel beside it go
+    // with it.
     let main_shown = tool.main_open;
     if !main_shown {
         tool.ui.layout.open = false;
-        detach::hide(tool);
     }
     if main_shown {
         floater.show(ctx, p, &mut open, |ui| {
@@ -760,7 +691,6 @@ pub fn show(
         name_focus::apply(ctx);
     }
     if main_shown {
-        detach::fit_window(ctx, tool, s);
         // the main window pressed: its tool, Edit, is the one in use
         if tool_floaters::pressed_in(ctx, INSPECTOR_ID) {
             tool.activate(Tool::Edit);
@@ -798,28 +728,16 @@ pub fn show(
             widgets::show_copied(ctx, uuid_feedback, anchor, copied_keys_label(count));
         }
     }
-    if !tool.ui.layout.open {
-        tool.ui.layout.organizing = false;
-        tool.ui.layout.drag = None;
-    }
     if tool.ui.grid_options_open {
         tool.ui.layout.open = true;
         tool.ui.grid_options_open = false;
     }
-    if main_shown {
-        detach::finish(ctx, p, tool, s);
-        detach::windows(ctx, p, tool, world, s, mods, env);
-    }
     tool_floaters::show(ctx, p, tool, world, s, mods, env);
 
-    if main_shown {
-        // (beside the window: it steps aside with it)
-        if !stepped_aside {
-            layout::settings(ctx, p, tool, world, s, mods);
-        }
-        layout::finish(ctx, p, tool, s);
+    // (beside the window: it steps aside with it)
+    if main_shown && !stepped_aside {
+        layout::settings(ctx, p, tool, world, s, mods);
     }
-    notecards::show(ctx, p, tool, world, s);
     contents_selection::finish_if_hidden_or_blurred(ctx, tool, world);
     floaters::secondary(ctx, p, tool, world, s, env);
     if env.demo

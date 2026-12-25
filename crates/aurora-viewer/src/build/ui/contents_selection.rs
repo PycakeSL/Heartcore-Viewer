@@ -103,8 +103,7 @@ fn contents_tool_shown(tool: &BuildTool) -> bool {
 
 /// Whether Build › Contents shows `object`'s contents this frame: the build
 /// window open on a panel that has the Contents section, that section on
-/// screen (the build window's own, its second section or a detached
-/// Contents window) and listing that object.
+/// screen (the build window's own or its second section) and listing that object.
 pub(super) fn contents_shown(tool: &BuildTool, world: &World, object: Uuid) -> bool {
     contents_tool_shown(tool)
         && tool.section_visible(4)
@@ -224,8 +223,7 @@ pub(super) fn delete_selected(tool: &mut BuildTool, world: &World) {
 pub(super) fn shortcuts(ctx: &egui::Context, tool: &mut BuildTool, world: &World) -> bool {
     finish_if_hidden_or_blurred(ctx, tool, world);
     if !contents_tool_shown(tool)
-        // The build window's section, its second section or a detached
-        // Contents window (#4506): section_visible covers all three.
+        // the build window's section or its second one (#4506)
         || !tool.section_visible(4)
         || ctx.text_edit_focused()
     {

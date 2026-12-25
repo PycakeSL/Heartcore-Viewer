@@ -4297,12 +4297,6 @@ impl App {
                 }
                 return;
             }
-            if crate::build::ui::layout_notecard_saved(&mut self.build, request, &result) {
-                if let Ok(item) = result {
-                    self.world.inventory.add_items(vec![item]);
-                }
-                return;
-            }
             if self.texture_library.material_save_pending(request) {
                 self.resource_material_saved(request, result);
                 return;
@@ -4426,9 +4420,6 @@ impl App {
         }
         if let NetEvent::InventoryPreview { item, asset, result } = ev {
             self.toolbar_notecard_preview(item, asset, &result);
-            if crate::build::ui::layout_notecard_loaded(&mut self.build, &mut self.world, &mut self.settings.build, item, &result) {
-                self.settings.save();
-            }
             if self.wearable_ui.loaded(&mut self.world, item, asset, &result) {
                 return;
             }
@@ -8432,57 +8423,6 @@ impl App {
     fn on_build_request(&mut self, r: crate::build::ui::Request) {
         use crate::build::ui::Request;
         match r {
-            Request::ExportLayoutNotecard { name, text } => {
-                let profile = crate::build::layout::Profile::read(&text);
-                let data = aurora_net::inventory::notecard::Notecard::decode(text.as_bytes()).and_then(|note| note.encode(&text));
-                if let Err(reason) = profile.map(|_| ()).and(data.as_ref().map(|_| ()).map_err(Clone::clone)) {
-                    self.build.ui.notecards.message = reason;
-                } else if let Ok(data) = data {
-                    let parent = self
-                        .world
-                        .inventory
-                        .folders
-                        .values()
-                        .find(|folder| !folder.library && folder.info.type_default == 7)
-                        .map_or(self.world.inventory.root, |folder| folder.info.id);
-                    if !parent.is_nil() && self.build.ui.notecards.pending_save.is_none() {
-                        let request = uuid::Uuid::new_v4();
-                        self.build.ui.notecards.pending_save = Some(request);
-                        self.build.ui.notecards.message = aurora_i18n::tr!("notecard-saving").into();
-                        self.send(NetCommand::CreateNotecardItem {
-                            request,
-                            parent,
-                            name,
-                            data,
-                            permissions: None,
-                        });
-                    } else {
-                        self.build.ui.notecards.message = aurora_i18n::tr!("session-saving-is-unavailable-in-this-region").into();
-                    }
-                }
-            }
-            Request::LoadLayoutNotecard(id) => {
-                if self.world.inventory.can_preview(7)
-                    && self.build.ui.notecards.pending_load.is_none()
-                    && let Some(item) = self
-                        .world
-                        .inventory
-                        .items
-                        .get(&id)
-                        .filter(|item| {
-                            item.asset_type == 7
-                                && crate::world::inventory::actions::held(&self.world.inventory, item)
-                                    & crate::world::inventory::actions::COPY
-                                    != 0
-                                && !self.world.inventory.in_folder_type(id, 14)
-                        })
-                        .cloned()
-                {
-                    self.build.ui.notecards.pending_load = Some(id);
-                    self.build.ui.notecards.message = aurora_i18n::tr!("build-layout-loading").into();
-                    self.send(NetCommand::PreviewInventoryItem(item));
-                }
-            }
             Request::CopyContents { object, items } => self.copy_selected_contents(object, items),
             Request::ZoomFraction(f) => self.camera.set_zoom_fraction(f),
             Request::AboutLand => self.open_about_land(),

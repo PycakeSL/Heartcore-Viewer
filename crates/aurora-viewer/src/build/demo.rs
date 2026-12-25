@@ -268,10 +268,6 @@ pub fn apply_tab(tool: &mut BuildTool) {
         match extra.trim() {
             "weights" => tool.ui.weights_open = true,
             "settings" => tool.ui.layout.open = true,
-            "organize" => {
-                tool.ui.layout.open = true;
-                tool.ui.layout.organizing = true;
-            }
             "grid" => tool.ui.grid_options_open = true,
             "media" => tool.ui.media_settings = Some(super::ui::MediaSettingsState::new(None)),
             "permissions" => tool.ui.bulk_perms_open = true,

@@ -337,77 +337,6 @@ pub(crate) fn organization_header(ui: &mut egui::Ui, p: &Palette, title: &str) -
     .inner
 }
 
-pub(crate) fn organization_drag_preview(ctx: &egui::Context, p: &Palette, id: egui::Id, title: &str) {
-    ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
-    if let Some(pos) = ctx.pointer_interact_pos() {
-        egui::Area::new(id)
-            .order(egui::Order::Tooltip)
-            .fixed_pos(pos + egui::vec2(12.0, 12.0))
-            .interactable(false)
-            .show(ctx, |ui| {
-                // This Area is reused for different commands. Its previous
-                // short label must not constrain the next label's wrapping.
-                ui.set_max_width(ui.spacing().tooltip_width.min(ctx.content_rect().width()));
-                overlay(ui, p, egui::Margin::same(6), |ui| {
-                    ui.add(egui::Label::new(RichText::new(title).size(12.0).color(p.muted)).wrap());
-                });
-            });
-    }
-}
-
-/// A drag grip and outline painted over the existing control geometry.
-pub(crate) fn organization_source(ui: &egui::Ui, p: &Palette, rect: egui::Rect, leading: bool, hot: bool) {
-    let color = if hot { p.violet_light } else { p.muted_dim };
-    ui.painter().rect_stroke(
-        rect.shrink(0.5),
-        ui.visuals().widgets.inactive.corner_radius,
-        Stroke::new(1.0, color),
-        egui::StrokeKind::Inside,
-    );
-    let center = egui::pos2(if leading { rect.left() + 8.0 } else { rect.right() - 8.0 }, rect.center().y);
-    let grip = egui::Rect::from_center_size(center, egui::vec2(15.0, 16.0));
-    ui.painter()
-        .rect_filled(grip, ui.visuals().widgets.inactive.corner_radius, p.raised);
-    super::paint_glyph(
-        ui.painter(),
-        "grip-vertical",
-        center,
-        12.0,
-        if hot { p.violet_light } else { p.muted },
-    );
-}
-
-/// Every compatible destination stays visible throughout a layout drag.
-pub(crate) fn organization_drop_target(ui: &egui::Ui, p: &Palette, rect: egui::Rect, label: Option<&str>, insertion: Option<bool>) {
-    let color = p.violet_light;
-    if insertion.is_some() {
-        ui.painter()
-            .rect_filled(rect, ui.visuals().widgets.inactive.corner_radius, p.violet.gamma_multiply(0.25));
-    }
-    ui.painter().rect_stroke(
-        rect,
-        ui.visuals().widgets.inactive.corner_radius,
-        Stroke::new(1.0, color),
-        egui::StrokeKind::Inside,
-    );
-    if let Some(label) = label {
-        ui.painter().text(
-            rect.center(),
-            egui::Align2::CENTER_CENTER,
-            label,
-            egui::FontId::proportional(11.0),
-            color,
-        );
-    }
-    if let Some(after) = insertion {
-        ui.painter().hline(
-            rect.x_range(),
-            if after { rect.bottom() } else { rect.top() },
-            Stroke::new(2.0, color),
-        );
-    }
-}
-
 pub fn section_header(ui: &mut egui::Ui, p: &Palette, icon: &str, title: &str) {
     ui.horizontal(|ui| {
         glyph(ui, icon, p.violet_light, 17.0);
@@ -959,50 +888,6 @@ mod tests {
         assert_eq!(window_icon(&format!("group_profile-{group}")), "users-group");
         assert_eq!(window_icon("group_profile"), "users-group");
         assert_eq!(window_icon(&format!("group_invite-{group}")), "user-plus");
-    }
-
-    #[test]
-    fn organization_drag_preview_grows_after_short_labels_and_stays_on_screen() {
-        fn text<'a>(shape: &'a egui::Shape, title: &str) -> Option<&'a egui::epaint::TextShape> {
-            match shape {
-                egui::Shape::Text(text) if text.galley.text() == title => Some(text),
-                egui::Shape::Vec(shapes) => shapes.iter().find_map(|shape| text(shape, title)),
-                _ => None,
-            }
-        }
-        for x in [40.0, 390.0] {
-            let ctx = egui::Context::default();
-            let theme = crate::theme::Theme::default();
-            theme.apply(&ctx, 1.0);
-            let p = theme.palette();
-            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(400.0, 300.0));
-            for title in [
-                "x",
-                "Attacher au HUD",
-                "Copier l’UUID de l’objet",
-                "x",
-                "Créer un dossier avec la sélection",
-            ] {
-                let mut output = None;
-                for _ in 0..6 {
-                    output = Some(crate::ui::login::test_output(ctx.run_ui(
-                        egui::RawInput {
-                            screen_rect: Some(screen),
-                            events: vec![egui::Event::PointerMoved(egui::pos2(x, 100.0))],
-                            ..Default::default()
-                        },
-                        |_ui| organization_drag_preview(&ctx, &p, egui::Id::unique("changing_drag_title"), title),
-                    )));
-                }
-                let output = output.unwrap();
-                let drawn = output.shapes.iter().find_map(|shape| text(&shape.shape, title)).unwrap();
-                assert_eq!(drawn.galley.rows.len(), 1, "short previous labels must not squeeze {title:?}");
-                let natural = ctx.fonts_mut(|fonts| fonts.layout_no_wrap(title.into(), egui::FontId::proportional(12.0), p.muted));
-                assert!((drawn.galley.size().x - natural.size().x).abs() < 1.0);
-                let rect = egui::Rect::from_min_size(drawn.pos, drawn.galley.size());
-                assert!(screen.expand(1.0).contains_rect(rect), "preview text left the viewport: {rect:?}");
-            }
-        }
     }
 
     #[test]
