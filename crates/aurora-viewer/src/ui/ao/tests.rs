@@ -85,16 +85,6 @@ impl Fixture {
                     false,
                 ));
             }
-            actions.extend(mini::show(
-                ui.ctx(),
-                &crate::theme::Theme::default().palette(),
-                &self.catalog,
-                &self.inv,
-                &mut self.runtime,
-                &mut self.account,
-                &mut self.manager_open,
-                false,
-            ));
             actions.extend(show(
                 ui.ctx(),
                 &crate::theme::Theme::default().palette(),
@@ -1021,126 +1011,9 @@ fn quick_popup_names_the_selected_animation_and_tracks_manual_steps() {
     );
 }
 
-#[test]
-fn quick_pin_opens_the_persistent_mini_window() {
-    let mut f = quick_fixture(true);
-    assert!(!f.account.mini_open);
-    f.click_icon("pin-filled");
-    assert!(f.account.mini_open);
-    assert!(!f.quick.as_ref().expect("quick").open);
-}
-
 fn shows_text(f: &mut Fixture, text: &str) -> bool {
     let mut shapes = f.draw(Vec::new()).1;
     shapes.iter_mut().any(|shape| contains_text(&shape.shape, text))
-}
-
-/// The panel's pin opens the mini window (LLFloaterReg::showInstance); lit
-/// while the strip is shown, it closes it. The strip cannot be folded: a
-/// mini window left minimized by an older layout comes back whole.
-#[test]
-fn quick_pin_opens_and_closes_the_mini_window_and_an_old_minimized_strip_expands() {
-    let mut f = quick_fixture(true);
-    f.click_icon("pin-filled");
-    assert!(f.account.mini_open);
-    f.settle();
-    super::super::widgets::minimize_floater(&f.ctx, mini::WINDOW);
-    f.settle();
-    assert!(
-        !super::super::widgets::floater_minimized(&f.ctx, mini::WINDOW),
-        "the strip expands itself"
-    );
-    f.click("AO");
-    f.settle();
-    assert!(f.quick.as_ref().is_some_and(|q| q.open));
-    // the panel's pin, at the right of its header (the strip has its own
-    // buttons, none of them a pin)
-    f.click_icon("pin-filled");
-    assert!(!f.account.mini_open, "the lit pin closes the strip");
-}
-
-/// The strip has no close button: its right-click menu closes it.
-#[test]
-fn the_mini_strip_closes_from_its_menu() {
-    let mut f = Fixture::new();
-    f.account.mini_open = true;
-    f.manager_open = false;
-    f.settle();
-    let name = f.catalog.selected(f.account.selected).expect("set").name.to_uppercase();
-    click_with(&mut f, &name, egui::PointerButton::Secondary, Default::default());
-    f.click(aurora_i18n::tr!("ao-mini-close"));
-    assert!(!f.account.mini_open);
-}
-
-/// Unlike FloaterAO::onClickMore, which turns its one floater into the full
-/// AO, the mini window's Settings button opens the manager beside it.
-#[test]
-fn mini_ao_settings_opens_the_manager_and_keeps_the_mini_window_open() {
-    let mut f = quick_fixture(true);
-    f.quick = None;
-    f.account.mini_open = true;
-    f.settle();
-    assert!(!f.manager_open);
-    f.click_icon("settings-filled");
-    f.settle();
-    assert!(f.manager_open, "Settings opens the full AO window");
-    assert!(f.account.mini_open, "the mini window stays open");
-}
-
-/// A Sits switch whose save is refused says why in the window, as the
-/// manager does with `state.message`, until a later save succeeds.
-#[test]
-fn mini_ao_shows_a_failed_sits_save_in_the_window() {
-    let mut f = quick_fixture(true);
-    f.quick = None;
-    f.account.mini_open = true;
-    let selected = f.account.selected;
-    let set = f.catalog.sets.iter_mut().find(|s| s.id == selected).expect("set");
-    let name = std::mem::replace(&mut set.name, "bad:name".into());
-    let reason = inventory::save_set(&f.inv, set).expect_err("a name with ':' is refused");
-    let reason = reason.as_str();
-    f.settle();
-    assert!(!shows_text(&mut f, reason));
-    let actions = f.click_icon("armchair");
-    assert!(!actions.iter().any(|a| matches!(a, Action::Edit(..))), "nothing to send");
-    assert!(shows_text(&mut f, reason), "the refusal is shown in the window");
-    f.catalog.sets.iter_mut().find(|s| s.id == selected).expect("set").name = name;
-    assert!(matches!(f.click_icon("armchair").as_slice(), [Action::Edit(_, None)]));
-    assert!(!shows_text(&mut f, reason), "a saved switch clears the message");
-}
-
-#[test]
-fn mini_ao_can_toggle_sit_override_without_opening_the_manager() {
-    let mut f = quick_fixture(true);
-    f.quick = None;
-    f.account.mini_open = true;
-    f.settle();
-    assert!(matches!(f.click_icon("armchair").as_slice(), [Action::Edit(_, None)]));
-}
-
-#[test]
-fn mini_ao_shows_the_current_step_and_stays_open_after_outside_clicks() {
-    let mut f = quick_fixture(true);
-    f.quick = None;
-    f.account.enabled = true;
-    f.runtime.current = Some(State::Standing);
-    f.account.mini_open = true;
-    f.settle();
-    let set = f.catalog.selected(f.account.selected).expect("set").clone();
-    let name = set.states[&State::Standing].steps[0].name.clone();
-    let text = name;
-    let mut shapes = f.draw(Vec::new()).1;
-    assert!(shapes.iter_mut().any(|shape| contains_text(&shape.shape, &text)), "{text}");
-    f.runtime.step(&set, State::Standing, true);
-    let next = set.states[&State::Standing].steps[1].name.clone();
-    let next_text = next;
-    let mut shapes = f.draw(Vec::new()).1;
-    assert!(
-        shapes.iter_mut().any(|shape| contains_text(&shape.shape, &next_text)),
-        "{next_text}"
-    );
-    f.click_at(egui::pos2(20.0, 20.0));
-    assert!(f.account.mini_open, "world clicks do not dismiss the persistent window");
 }
 
 fn contains_text(shape: &egui::Shape, text: &str) -> bool {
@@ -1838,25 +1711,4 @@ fn a_moved_entry_keeps_its_place_after_its_save() {
     let shown_a = row(&mut f, "Aurora Stand A").top();
     let shown_e = row(&mut f, "Aurora Stand E").top();
     assert!(shown_a > shown_e, "shown in its new place after the save");
-}
-
-/// A click on the strip's field lists the sets (its right-click menu, on
-/// the same field, keeps an id of its own), and a set picked there is used.
-#[test]
-fn the_mini_strip_lists_the_sets_on_a_click() {
-    let mut f = Fixture::new();
-    let mut other = f.catalog.selected(f.account.selected).expect("set").clone();
-    other.id = Uuid::from_u128(0x0e90);
-    other.name = "Other set".into();
-    other.default = false;
-    f.catalog.sets.push(other.clone());
-    f.account.mini_open = true;
-    f.manager_open = false;
-    f.settle();
-    let name = f.catalog.selected(f.account.selected).expect("set").name.to_uppercase();
-    f.click(&name);
-    f.settle();
-    let out = f.click("Other set");
-    assert!(out.iter().any(|a| matches!(a, Action::Preferences)));
-    assert_eq!(f.account.selected, other.id);
 }

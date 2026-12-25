@@ -885,11 +885,6 @@ pub struct Floater<'a> {
     /// No title bar: its close cross in a small box against its right edge
     /// (see `headless`).
     pub headless: bool,
-    /// Its glass tinted as the toolbars' (`Palette::bar`) instead of the
-    /// windows' (the mini AO strip, laid over the world like a bar).
-    pub bar_glass: bool,
-    /// Its body's margins in place of the floater's own (`margin`).
-    pub margin: Option<egui::Margin>,
     /// A window without a title bar shows no close cross, and Ctrl+W passes
     /// over it (`without_close`).
     pub closable: bool,
@@ -938,8 +933,6 @@ impl<'a> Floater<'a> {
             aspect: None,
             order: egui::Order::Middle,
             headless: false,
-            bar_glass: false,
-            margin: None,
             closable: true,
             backdrop: false,
             cascade: None,
@@ -1116,20 +1109,6 @@ impl<'a> Floater<'a> {
         self
     }
 
-    /// The toolbars' glass (`bar_glass`).
-    pub fn bar_glass(mut self) -> Self {
-        self.bar_glass = true;
-        self
-    }
-
-    /// Its body's margins, in place of the floater's own: a small window
-    /// without a title bar laid out to the pixel (the Classic style's small
-    /// camera window).
-    pub fn margin(mut self, margin: egui::Margin) -> Self {
-        self.margin = Some(margin);
-        self
-    }
-
     /// Mark the minimized bar while `waiting` (unread messages inside).
     pub fn attention(mut self, waiting: bool) -> Self {
         self.attention = waiting;
@@ -1202,34 +1181,15 @@ impl<'a> Floater<'a> {
         if !self.silent {
             super::sound_cues::floater_shown(ctx, egui::Id::unique(self.id));
         }
-        // (one dressed as a bar fades as the bars do, not as a window)
-        let opacity = if self.bar_glass {
-            super::surface_opacity::bars()
-        } else {
-            super::surface_opacity::window(ctx, self.id, self.chat)
-        };
+        let opacity = super::surface_opacity::window(ctx, self.id, self.chat);
         let shadow = ctx.global_style().visuals.window_shadow;
-        // (the toolbar islands' glass for one laid over the world like a bar)
-        let glass_palette = if self.bar_glass {
-            Palette {
-                panel: p.bar,
-                panel_alpha: workspace::island_alpha(p),
-                ..*p
-            }
-        } else {
-            *p
-        };
-        let tint = glass_palette.panel;
+        let tint = p.panel;
         let fill = super::surface_opacity::frame_fill(
-            &glass_palette,
-            Color32::from_rgba_unmultiplied(tint.r(), tint.g(), tint.b(), glass_palette.panel_alpha),
+            p,
+            Color32::from_rgba_unmultiplied(tint.r(), tint.g(), tint.b(), p.panel_alpha),
             opacity,
         );
-        let border = if self.bar_glass {
-            workspace::island_border(p)
-        } else {
-            border_stroke(p, Stroke::new(FLOATER_STROKE, p.muted_dim.gamma_multiply(0.6)))
-        };
+        let border = border_stroke(p, Stroke::new(FLOATER_STROKE, p.muted_dim.gamma_multiply(0.6)));
         let frame = egui::Frame::new()
             .fill(fill)
             .stroke(border)
@@ -1238,9 +1198,7 @@ impl<'a> Floater<'a> {
                 color: shadow.color.gamma_multiply(opacity),
                 ..shadow
             })
-            .inner_margin(if let Some(margin) = self.margin {
-                margin
-            } else if self.framed_header.is_some() {
+            .inner_margin(if self.framed_header.is_some() {
                 egui::Margin::ZERO
             } else if self.headless {
                 egui::Margin {
@@ -1858,7 +1816,7 @@ impl<'a> Floater<'a> {
                     &painter.with_clip_rect(response.response.rect),
                     slot,
                     response.response.rect,
-                    &glass_palette,
+                    p,
                     radius,
                     opacity,
                 );
@@ -2469,13 +2427,6 @@ pub fn take_floater_resize(ctx: &egui::Context, id: &str) -> Option<Vec2> {
 pub fn minimize_floater(ctx: &egui::Context, id: &str) {
     ctx.data_mut(|d| d.insert_persisted(egui::Id::unique((id, "minimized")), true));
     cascade::minimized(ctx, egui::Id::unique(id), true);
-}
-
-/// Undoes `minimize_floater` at once, for a window without a title bar that
-/// an older layout left minimized (the mini AO strip).
-pub fn unminimize_floater(ctx: &egui::Context, id: &str) {
-    ctx.data_mut(|d| d.insert_persisted(egui::Id::unique((id, "minimized")), false));
-    cascade::minimized(ctx, egui::Id::unique(id), false);
 }
 
 /// The accent that says something waits behind `rect`: a violet wash of

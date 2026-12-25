@@ -57,6 +57,7 @@ drops its changes to them.
 | Photo reel | the photos are in their folder, and the window lists the latest |
 | "Look at camera", "Turn to camera" and the photo's isolation | |
 | GIF picker | link previews stay |
+| Mini AO window | the AO's toolbar panel and its full window stay |
 | Commands typed in the chat bar | teleport, draw distance, dice… : menus and shortcuts do them |
 | Chat bubbles over the heads and above objects | the chat stays in its window and above the chat bar |
 | Contact set markers | the shapes over the heads of a set's members; the set's colours and badges on the name plates stay |

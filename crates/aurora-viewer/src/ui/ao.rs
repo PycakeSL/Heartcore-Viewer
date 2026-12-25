@@ -43,7 +43,6 @@ mod category;
 mod combinations;
 mod first_run;
 mod migration;
-pub mod mini;
 mod page;
 mod preview;
 pub mod quick;

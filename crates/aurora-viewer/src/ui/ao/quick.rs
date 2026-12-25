@@ -55,7 +55,7 @@ pub(super) fn now_playing<'a>(set: Option<&'a Set>, runtime: &Runtime) -> Option
 }
 
 /// An icon button bare on the glass, a face under the pointer and the
-/// accent's face while `on` (the mini strip). Its name in its tooltip.
+/// accent's face while `on`. Its name in its tooltip.
 pub(super) fn icon_toggle(ui: &mut egui::Ui, p: &Palette, icon: &str, tip: &str, on: bool, enabled: bool, size: Vec2) -> egui::Response {
     let sense = if enabled { egui::Sense::click() } else { egui::Sense::hover() };
     let (rect, response) = ui.allocate_exact_size(size, sense);
@@ -576,8 +576,7 @@ impl Quick {
                 widgets::overlay(ui, p, egui::Margin::same(10), |ui| {
                     ui.set_width(PANEL_WIDTH);
                     ui.spacing_mut().item_spacing.y = 8.0;
-                    // its title, the mini window's pin and Settings in its
-                    // header (the mockup's toolbar panel)
+                    // its title, and Settings in its header
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 2.0;
                         ui.label(RichText::new(aurora_i18n::tr!("ao-title")).strong());
@@ -587,19 +586,6 @@ impl Quick {
                                 manager_requested = true;
                                 widgets::open_floater(ctx, "ao", manager_open);
                                 ui.close();
-                            }
-                            // lit while the mini window is shown: a click
-                            // then closes it; on a minimized one it expands it
-                            // (LLFloaterReg::showInstance)
-                            let mini_shown = account.mini_open && !widgets::floater_minimized(ctx, mini::WINDOW);
-                            let tip = aurora_i18n::text(if mini_shown { "ao-mini-close" } else { "ao-quick-pin" });
-                            if icon_toggle(ui, p, "pin-filled", tip, mini_shown, true, size).clicked() {
-                                if mini_shown {
-                                    account.mini_open = false;
-                                } else {
-                                    widgets::open_floater(ctx, mini::WINDOW, &mut account.mini_open);
-                                    ui.close();
-                                }
                             }
                         });
                     });

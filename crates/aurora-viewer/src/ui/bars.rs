@@ -175,7 +175,6 @@ pub enum BarAction {
     /// Advanced › Request Admin Status (true) / Leave Admin Status (false).
     AdminStatus(bool),
     Admin(AdminAction),
-    ToggleAoMini,
     MoveLockOptions,
     ToggleMouselook,
     SitGround,
@@ -1148,7 +1147,6 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
         }
         let ao_open = panels.ao;
         command_entry(ui, p, panels, action, "ao", Some(ao_open));
-        window_entry(ui, p, panels, action, "ao_mini");
         // Firestorm keeps its double-click teleport beside its movement
         // entries (Avatar › Movement): the four choices of the preference
         menu::command(ui, p, "ui-options-double-click-ground").submenu(
@@ -2283,7 +2281,6 @@ pub fn run_command(ctx: &egui::Context, cmd: &str, panels: &mut Panels) -> BarAc
         "gestures" => toggle("gestures", &mut panels.gestures),
         "appearance" => toggle("appearance", &mut panels.appearance),
         "ao" => toggle("ao", &mut panels.ao),
-        "ao_mini" => return BarAction::ToggleAoMini,
         "minimap" => panels.minimap = !panels.minimap,
         "worldmap" => toggle("worldmap", &mut panels.world_map),
         "places" => toggle("places", &mut panels.places),
@@ -2415,7 +2412,6 @@ fn command_active(cmd: &str, panels: &Panels, flying: bool, seated: bool, mousel
         "gestures" => panels.gestures,
         "appearance" => panels.appearance,
         "experiences" => panels.experiences,
-        "ao_mini" => panels.ao_mini,
         "minimap" => panels.minimap,
         "worldmap" => panels.world_map,
         "places" => panels.places,
@@ -4066,16 +4062,6 @@ mod tests {
         ctx.data_mut(|d| d.insert_persisted(egui::Id::unique(("conversations", "minimized")), false));
         run_command(&ctx, "conversations", &mut panels);
         assert!(!panels.chat);
-    }
-
-    #[test]
-    fn mini_ao_toolbar_command_is_account_action_and_lights_when_open() {
-        let ctx = egui::Context::default();
-        let mut panels = Panels::from_settings(&crate::settings::Settings::default());
-        assert!(matches!(run_command(&ctx, "ao_mini", &mut panels), BarAction::ToggleAoMini));
-        assert!(!command_active("ao_mini", &panels, false, false, false));
-        panels.ao_mini = true;
-        assert!(command_active("ao_mini", &panels, false, false, false));
     }
 
     /// The toolbar's Photo button is left to the app, which toggles the

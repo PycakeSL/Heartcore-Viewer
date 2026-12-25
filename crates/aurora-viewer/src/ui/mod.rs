@@ -214,7 +214,6 @@ pub struct Panels {
     pub gestures: bool,
     pub appearance: bool,
     pub ao: bool,
-    pub ao_mini: bool,
     pub people_tab: u8,
     /// The torn-off Contacts window (ContactsTornOff).
     pub contacts: bool,
@@ -308,7 +307,6 @@ impl Panels {
             gestures: false,
             appearance: settings.show_appearance,
             ao: settings.show_ao,
-            ao_mini: false,
             people_tab: settings.people_tab.min(1),
             // FSFloaterContacts::onOpen: torn off, Contacts is its own window
             // (ContactsTornOff). Closing that window puts the flag back to

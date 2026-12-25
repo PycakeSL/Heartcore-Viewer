@@ -39,8 +39,6 @@ impl App {
         }
         if self.demo && self.frame_count == 360 {
             match self.ao_demo.as_deref() {
-                // the Mini AO window alone, without the manager
-                Some("mini") => self.panels.ao = false,
                 Some(mode) if mode.starts_with("quick") => {
                     self.panels.ao = false;
                     self.toolbar_ui.ao_quick.open = true;
@@ -175,7 +173,7 @@ impl App {
         }
     }
 
-    /// The AO windows: the toolbar's panel, the strip and the manager.
+    /// The AO windows: the toolbar's panel and the manager.
     pub(super) fn ao_window(&mut self, ctx: &egui::Context, p: &Palette) {
         self.ao_preview_stage(ctx);
         let mut open = self.panels.ao;
@@ -183,10 +181,8 @@ impl App {
         if let Some(saved) = self.settings.ao.accounts.get(&self.world.agent_id) {
             account.enabled = saved.enabled;
             account.selected = saved.selected;
-            account.mini_open = saved.mini_open;
             account.set_order = saved.set_order.clone();
         }
-        let prior_mini_open = account.mini_open;
         let mut actions = self.toolbar_ui.ao_quick.show(
             ctx,
             p,
@@ -197,17 +193,6 @@ impl App {
             &mut open,
             self.ao_ui.busy(),
         );
-        let mini_actions = crate::ui::ao::mini::show(
-            ctx,
-            p,
-            &self.ao_catalog,
-            &self.world.inventory,
-            &mut self.ao_runtime,
-            &mut account,
-            &mut open,
-            self.ao_ui.busy(),
-        );
-        actions.extend(mini_actions);
         actions.extend(crate::ui::ao::show(
             ctx,
             p,
@@ -219,19 +204,12 @@ impl App {
             &mut open,
         ));
         self.panels.ao = open;
-        self.panels.ao_mini = account.mini_open;
         if actions.iter().any(|a| matches!(a, crate::ui::ao::Action::Preferences)) {
             let saved = self.settings.ao.accounts.entry(self.world.agent_id).or_default();
             saved.enabled = account.enabled;
             saved.selected = account.selected;
             // (the order "Your sets" was dragged into)
             saved.set_order = account.set_order.clone();
-        }
-        if prior_mini_open != account.mini_open {
-            self.settings.ao.accounts.entry(self.world.agent_id).or_default().mini_open = account.mini_open;
-            if !self.demo {
-                self.settings.save();
-            }
         }
         for action in actions {
             self.apply_ao_action(action);

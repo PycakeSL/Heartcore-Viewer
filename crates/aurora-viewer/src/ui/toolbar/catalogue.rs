@@ -93,7 +93,6 @@ pub const COMMANDS: &[Command] = commands![
     "performance", "Command_Performance_Icon", "common-performance", true;
     "sit", "groundsit", "extra-sit-on-ground-stand-up", true;
     "ao", "AO", "ao-title", true;
-    "ao_mini", "app-window-filled", "toolbar-command-ao-mini", true;
     "preferences", "Command_Preferences_Icon", "common-preferences", true;
     "fly", "plane-tilt-filled", "extra-fly-land-f", true;
     "home", "home-filled", "common-go-home", true;
@@ -186,6 +185,7 @@ const RETIRED: &[&str] = &[
     "edit_interface",
     "menu:toolbar-interface-edit",
     // Aurora's commands Heartcore does not have (docs/SCOPE.md)
+    "ao_mini",
     "avatar_align",
     "avatar_studio",
     "blender_live",
@@ -213,6 +213,7 @@ const RETIRED: &[&str] = &[
     "vr_view",
     "water_walk",
     "weather",
+    "menu:common-me/ao_mini",
     "menu:common-build/avatar-studio-title",
     "menu:common-build/blender-live-title",
     "menu:common-build/ik-edit-title",

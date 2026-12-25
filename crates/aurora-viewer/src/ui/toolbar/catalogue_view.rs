@@ -76,7 +76,7 @@ pub(super) fn category(command: &str) -> Category {
     }
     match command {
         "move" | "mouselook" | "fly" | "sit" | "ao" | "rlva" | "movelock" | "move_lock" | "resync_animations" | "stop_animations"
-        | "appearance" | "profile" | "avatar" | "picks" | "pose_stand" | "wearable_favorites" | "ao_mini" | "stand_up" | "fly_override"
+        | "appearance" | "profile" | "avatar" | "picks" | "pose_stand" | "wearable_favorites" | "stand_up" | "fly_override"
         | "quickjump" | "movelock_options" | "buy_currency" | "experiences" | "gestures" => Avatar,
         "conversations" | "speak" | "people" | "friends" | "contact_sets" | "block_list" | "radar" | "group_titles" | "voice"
         | "defaultchatbar" | "bar_chat" | "conversation_log" => Communication,
@@ -166,7 +166,6 @@ pub(super) fn alias(command: &str) -> Option<&'static str> {
         "menu:common-build/import-menu" => "import",
         "menu:common-me/picks" => "picks",
         "menu:common-me/ao" => "ao",
-        "menu:common-me/ao_mini" => "ao_mini",
         "menu:ui-bars-communicate/defaultchatbar" => "defaultchatbar",
         "menu:ui-bars-communicate/contact_sets" => "contact_sets",
         "menu:ui-bars-communicate/group_titles" => "group_titles",

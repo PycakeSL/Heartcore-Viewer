@@ -4800,14 +4800,7 @@ window's pin (lit while the strip is shown, a click then closes it) and
 Settings, the set as a wide picker beside the AO's power, what plays with its
 countdown, previous / cycle / next, and a tile for Override sits, editing the
 same account preferences as the manager. Its set list
-keeps the panel open; Escape/outside clicks dismiss it. The popup and the
-persistent `ui/ao/mini.rs` window share the transport and the sit override save
-(`quick::cycle_buttons`, `save_sits`). The mini window is a one-line strip without a title bar or
-close button, on the toolbar islands' glass and height (`Floater::bar_glass`,
-`widgets::island_alpha` / `island_border`): what plays now (a click opens the
-set list, a right click its menu with Close), then icon buttons with
-tooltips. It can be pinned from the popup, toggled from the toolbar, and is
-remembered per account; its Settings button opens the manager beside it.
+keeps the panel open; Escape/outside clicks dismiss it.
 `ui/ao/category.rs` partitions every state
 into General, Ground, Jumping, Flying and Swimming, in that order. General
 contains Standing, Sitting, Sitting on ground, Standing up, Typing and Always,

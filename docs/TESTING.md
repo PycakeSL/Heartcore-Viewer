@@ -3962,26 +3962,13 @@ To check with these scenarios:
 
 AO quick controls: `AURORA_DEMO_AO=quick` opens the compact panel above the
 bottom AO button. `quick-empty` shows the empty catalogue. The panel
-is a card: its title with the pin (opens the mini window; lit while it is
-shown, a click then closes it) and Settings, the set picker (the login set
+is a card: its title and Settings, the set picker (the login set
 starred; picking a set keeps the panel open) beside the power button, what
 plays (live dot, state and place, the name, and on a timer "Switches every …"
 with the time left on a track), previous / cycle (its time in a word: Off,
 Automatic or the seconds) / next, and the Override sits tile. Inspect
 English/French/Japanese. Check Escape, click-away and repeated toolbar clicks.
 The full manager must reflect the same choices. The other menus/commands still open the full manager directly.
-
-Mini AO window: `AURORA_DEMO_AO=mini` seeds the same set
-with the Mini AO window open, as after a relog with it open, and closes the
-full manager at frame 360. Capture around frame 600. The mini window is a
-one-line strip without a title bar or close button, as tall as the toolbar
-dock and on the toolbar islands' glass (moved by its background). Check the
-"now playing" area (set, state and place, the animation's name; a click lists
-the sets, "Manage sets…" and "Close mini AO"; a right click shows AO settings
-and Close mini AO), then the icon buttons and their tooltips: AO on / off,
-previous / auto cycle / next, Override sits and Settings (the full AO window
-opens and the mini window stays open). The AO popup's pin is lit while the
-strip is shown; a strip left minimized by an older layout comes back whole.
 
 For #1394 on the grid, turn automatic cycling off, choose a non-first stand
 from the manager and then from the quick arrows, and check it after logout/login
