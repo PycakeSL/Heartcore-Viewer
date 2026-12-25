@@ -1,6 +1,6 @@
 // Original copyright notices of the code this file ports or follows, from the
 // Second Life viewer and Firestorm sources (indra/):
-//   newview/llavataractions.cpp, newview/llavataractions.h,
+//   [Firestorm] newview/llavataractions.cpp, newview/llavataractions.h,
 //   llmessage/llavatarname.cpp, llmessage/llavatarname.h,
 //   llmessage/llcachename.cpp, llmessage/llcachename.h, llui/llfloater.cpp,
 //   llui/llfloater.h, newview/llfloaterprofile.cpp,
@@ -16,13 +16,16 @@
 //     originally LGPL 2.1 only
 //     with changes by Nicky Dasmijn (FS:ND, text paste truncation) and
 //     PanteraPolnocy (FS:PP, contact sets in profiles)
-//   newview/skins/default/xui/en/panel_profile_pick.xml
+//   [Second Life viewer] newview/skins/default/xui/en/floater_profile.xml
 //     Copyright (C) Linden Research, Inc. and The Phoenix Firestorm Project, Inc.
 //     originally the sources' LICENSE (LGPL 2.1)
-//   newview/rlvactions.cpp, newview/rlvactions.h
+//   [Firestorm] newview/skins/default/xui/en/panel_profile_pick.xml
+//     Copyright (C) Linden Research, Inc. and The Phoenix Firestorm Project, Inc.
+//     originally the sources' LICENSE (LGPL 2.1)
+//   [Firestorm] newview/rlvactions.cpp, newview/rlvactions.h
 //     Copyright (c) 2009-2020, Kitty Barnett
 //     originally LGPL 2.1
-//   newview/rlvhandler.cpp
+//   [Firestorm] newview/rlvhandler.cpp
 //     Copyright (c) 2009-2018, Kitty Barnett
 //     originally LGPL 2.1
 // Firestorm's changes to these sources: Copyright (C) The Phoenix Firestorm
@@ -750,6 +753,16 @@ impl ProfileUi {
                     let pos = ctx.content_rect().center() - size * 0.5;
                     widgets::place_floater(ctx, &aurora::window_id(id), pos, size);
                 }
+                // the narrowest window that keeps the full header (just
+                // above `COMPACT_W`), where the header's status line has to
+                // go under the birth date (#6729)
+                "narrow" => {
+                    let size = Vec2::new(660.0, 640.0);
+                    let pos = ctx.content_rect().center() - size * 0.5;
+                    widgets::place_floater(ctx, &aurora::window_id(id), pos, size);
+                }
+                // the app opens the other demo residents too (#6658)
+                "stack" => {}
                 tab => w.tab = tab.parse::<usize>().unwrap_or(TAB_SL).min(TAB_NOTES),
             }
         }
@@ -796,8 +809,10 @@ impl ProfileUi {
     ) -> Vec<ProfileAction> {
         let mut actions = Vec::new();
         let mut pick_picture: Option<(PictureSlot, Uuid)> = None;
-        for (i, w) in self.windows.iter_mut().enumerate() {
+        for w in self.windows.iter_mut() {
             if !world.rlva_shows_name(w.scope, w.id) {
+                // back where it was once the restriction lifts
+                widgets::floater_held(ctx, &aurora::window_id(w.id));
                 continue;
             }
             // Done and the close confirmation also work from other tabs. Merge
@@ -844,7 +859,7 @@ impl ProfileUi {
                 pick_picture: &mut pick_picture,
                 friend_rights,
             };
-            let open = aurora::window(ctx, &mut env, w, i);
+            let open = aurora::window(ctx, &mut env, w);
             photo_window(ctx, p, world, pics, images, w);
             close_or_confirm(w, open);
         }
