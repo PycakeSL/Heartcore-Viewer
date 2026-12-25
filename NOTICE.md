@@ -68,13 +68,6 @@ The `character/bake/` subdirectory contains the same sources' TGA skin,
 clothing and visibility masks, used by the local wearable preview (see
 "Second Life viewer artwork" below for these images and the avatar meshes).
 
-The settings table `docs/legacy-settings.csv` lists the settings of
-Firestorm's `indra/newview/app_settings/settings.xml` and quotes, in its
-`legacy_comment` column, each one's description as that file words it
-(Copyright © Linden Research, Inc. and The Phoenix Firestorm Project, Inc.,
-written by the authors of each setting; originally LGPL 2.1, distributed here
-under GPL-3.0-or-later as described above).
-
 The terrain alpha ramp (`crates/aurora-render/src/terrain_alpha_ramp.r8`) is the
 decoded 256-square linear grayscale image from Firestorm's
 `indra/newview/skins/default/textures/alpha_gradient_2d.j2c` (source revision

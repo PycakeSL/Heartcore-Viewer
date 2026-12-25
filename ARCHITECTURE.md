@@ -2050,7 +2050,7 @@ Heartcore-Viewer/               git repository; `upstream` is Aurora Viewer, rea
 │  ├─ branding/                 Heartcore's logo (SVG, PNG, ico, icns), drawn by `scripts/generate-logo.py`
 │  ├─ models/                   a GLB the import tests load
 │  ├─ stars/                    night sky stars and Milky Way map (Tycho-2, BSD-2-Clause; `scripts/generate-star-catalog.py`)
-│  ├─ tabler-icons/             full Tabler library (SVG: outline, filled)
+│  ├─ tabler-icons/             Tabler icons of the inventory (links, folder symbols)
 │  └─ emoji/                    Noto Color Emoji font and its licence (built into the exe)
 ├─ crates/                      the code (see below)
 ├─ docs/                        SCOPE.md (what Heartcore has and refuses), RLVA.md, BRANDING.md, TESTING.md (`AURORA_*` test options, profiling)

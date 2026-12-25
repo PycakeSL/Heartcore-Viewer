@@ -333,13 +333,13 @@ All the icons of the interface are [Tabler Icons](https://tabler.io/icons)
 (MIT), drawn in white then tinted with the palette.
 Do not mix them with another icon set.
 
-- The full library (version 3.49.0) is in
-  [`assets/tabler-icons/`](../assets/tabler-icons/): `outline/` (5,184
-  outline icons) and `filled/` (1,054 filled icons). This is where an icon
-  is chosen; the Tabler site lets you search by keyword.
-- Only the icons in use are embedded in the viewer:
+- An icon is chosen on the Tabler site, which lets you search by keyword
+  (the icons here are those of version 3.49.0).
+- Only the icons in use are in the repository, embedded in the viewer:
   `crates/aurora-viewer/assets/icons/tabler/outline/<name>.svg` and
   `…/tabler/filled/<name>.svg`.
+- [`assets/tabler-icons/`](../assets/tabler-icons/) keeps the inventory's
+  link icons and the symbols `scripts/generate-inventory-icons.py` combines.
 - In the code, an icon bears its Tabler name: `eye-off` for the outline
   version, `eye-filled` for the filled version.
 
@@ -393,10 +393,10 @@ already in use before adding one.
 
 **Adding an icon:**
 
-1. Choose the name in `assets/tabler-icons/filled/`, otherwise in
-   `assets/tabler-icons/outline/` (e.g. `microphone.svg`).
-2. Copy it into `crates/aurora-viewer/assets/icons/tabler/filled/` (or
-   `outline/`).
+1. Choose the name on <https://tabler.io/icons>, among the filled icons
+   first (e.g. `microphone`).
+2. Save its SVG as `crates/aurora-viewer/assets/icons/tabler/filled/<name>.svg`
+   (or `outline/`).
 3. Add its name to the `FILLED` (or `OUTLINE`) list of
    `crates/aurora-viewer/src/ui/icons.rs`.
 4. Use it with `icons.get("microphone-filled")` (or `icons.get("volume")`

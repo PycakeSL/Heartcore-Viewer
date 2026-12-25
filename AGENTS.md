@@ -226,7 +226,7 @@ corners. The ones that fail a test:
   `widgets::Modal`, a panel through `widgets::overlay`.
 - The widgets of `ui/widgets.rs` and the rows of `ui/menu.rs`, never the raw
   egui ones (`ui/theme_guard.rs` checks it).
-- Icons: `assets/tabler-icons/` only, the filled version first; one function,
+- Icons: [Tabler](https://tabler.io/icons) only, the filled version first; one function,
   one icon.
 - Every text goes through `aurora_i18n::tr!`, with its English, French and
   Japanese versions. A key you remove leaves every catalogue.
