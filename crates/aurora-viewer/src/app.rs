@@ -24758,7 +24758,6 @@ impl ApplicationHandler for App {
                         | "aurora-explorer-band-selected"
                         | "aurora-explorer-band-empty"
                         | "aurora-explorer-undo"
-                        | "aurora-explorer-tabs"
                 );
                 if configured_view {
                     crate::world::inventory::demo::seed_view(

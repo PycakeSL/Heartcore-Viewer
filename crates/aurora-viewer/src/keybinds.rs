@@ -649,12 +649,6 @@ pub enum Action {
     /// (`world::inventory::undo`); Ctrl+Shift+Z redoes too, as Dolphin's.
     InvUndo,
     InvRedo,
-    /// The explorer's tabs (`ui::inventory::aurora::tabs`), as Explorer's
-    /// and Dolphin's: Ctrl+T, Ctrl+W, Ctrl+Tab and Ctrl+Shift+Tab.
-    InvNewTab,
-    InvCloseTab,
-    InvNextTab,
-    InvPreviousTab,
 }
 
 /// The inventory lists' shortcuts: matched on the list's key events and
@@ -688,10 +682,6 @@ pub fn is_inventory(a: Action) -> bool {
             | Action::InvPurge
             | Action::InvUndo
             | Action::InvRedo
-            | Action::InvNewTab
-            | Action::InvCloseTab
-            | Action::InvNextTab
-            | Action::InvPreviousTab
     )
 }
 
@@ -974,10 +964,6 @@ pub fn sections() -> &'static Vec<(&'static str, Vec<(Action, &'static str)>)> {
                     (Action::InvPurge, aurora_i18n::tr!("keybinds-inventory-purge")),
                     (Action::InvUndo, aurora_i18n::tr!("inventory-undo")),
                     (Action::InvRedo, aurora_i18n::tr!("inventory-redo")),
-                    (Action::InvNewTab, aurora_i18n::tr!("inventory-new-tab")),
-                    (Action::InvCloseTab, aurora_i18n::tr!("inventory-close-tab")),
-                    (Action::InvNextTab, aurora_i18n::tr!("inventory-next-tab")),
-                    (Action::InvPreviousTab, aurora_i18n::tr!("inventory-previous-tab")),
                 ],
             ),
             (
@@ -1276,33 +1262,6 @@ fn inventory_defaults(mac: bool) -> Vec<(Action, [Option<Binding>; 2])> {
             } else {
                 [kmod(K::KeyY, true, false), kmod(K::KeyZ, true, true)]
             },
-        ),
-        // Explorer's, Dolphin's and Finder's (Cmd+T, Cmd+W; Finder and
-        // Safari go from tab to tab with Cmd+Shift+] / [, as Ctrl+Tab
-        // elsewhere)
-        (Action::InvNewTab, [kmod(K::KeyT, true, false), None]),
-        (Action::InvCloseTab, [kmod(K::KeyW, true, false), None]),
-        (
-            Action::InvNextTab,
-            [
-                if mac {
-                    kmod(K::BracketRight, true, true)
-                } else {
-                    kmod(K::Tab, true, false)
-                },
-                None,
-            ],
-        ),
-        (
-            Action::InvPreviousTab,
-            [
-                if mac {
-                    kmod(K::BracketLeft, true, true)
-                } else {
-                    kmod(K::Tab, true, true)
-                },
-                None,
-            ],
         ),
     ]
 }

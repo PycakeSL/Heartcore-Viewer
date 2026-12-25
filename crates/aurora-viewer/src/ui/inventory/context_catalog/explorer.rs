@@ -3,11 +3,7 @@
 //! explorer's empty space (Windows Explorer's and Dolphin's background
 //! menu): View, Sort by, Select all, Invert selection, Undo and Redo
 //! (`world::inventory::undo`), with the folder's own New, Paste, Paste as
-//! link, Reload and Properties. On a folder, "Open in new tab"
-//! (`aurora::tabs`); in the split view, Copy and Move to the other pane, as
-//! Dolphin's "Copy to Other View" and "Move to Other View". Aurora
-//! difference:
-//! the Legacy Viewer's single folder mode has no menu on its empty space
+//! link, Reload and Properties. Aurora difference: the Legacy Viewer's single folder mode has no menu on its empty space
 //! and no path to copy.
 
 use super::super::view::ExplorerView;
@@ -24,8 +20,6 @@ pub(in super::super) enum ExplorerCommand {
     ShowInFolder(Uuid),
     /// A folder in or out of the column's Quick access.
     Pin(Uuid, bool),
-    /// A folder in a new tab, shown.
-    OpenTab(Uuid),
 }
 
 /// The entries of the folder's menu that its empty space keeps (with the
@@ -104,17 +98,6 @@ pub(super) fn build(c: &mut Catalog, inv: &Inventory, id: Uuid, st: &InventoryUi
                 },
                 single && id != inv.root,
                 Command::Explorer(ExplorerCommand::Pin(id, !pinned)),
-            );
-        }
-        // the explorer's tabs, where it shows them
-        if single && inv.folders.contains_key(&id) && st.aurora.layout != super::super::aurora::Layout::Compact {
-            c.add(
-                "open-tab",
-                TEXT,
-                "app-window-filled",
-                aurora_i18n::tr!("inventory-open-in-new-tab"),
-                single && st.tabs.len() < super::super::aurora::tabs::LIMIT,
-                Command::Explorer(ExplorerCommand::OpenTab(id)),
             );
         }
     }
@@ -284,9 +267,6 @@ pub(super) fn execute(command: ExplorerCommand, ui: &egui::Ui, inv: &Inventory, 
             if pin {
                 prefs.pinned.push(id);
             }
-        }
-        ExplorerCommand::OpenTab(id) => {
-            super::super::aurora::tabs::open(st, prefs, id, true);
         }
     }
 }

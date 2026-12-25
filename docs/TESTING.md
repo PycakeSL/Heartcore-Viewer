@@ -8280,17 +8280,7 @@ Viewer's upload window.
   for one whose folder is gone; the Delete permanently and Empty Trash confirmations say
   "This cannot be undone." Wearing an item then undoing the change that
   made it is refused with the reason, the step kept.
-- **`AURORA_DEMO_INVENTORY=aurora-explorer-tabs|aurora-explorer-split`**:
-  `-tabs` opens the explorer in the right-click tests folder with three
-  tabs behind it (its subfolder, the top, a personal folder), the strip
-  above the toolbar. By hand: a click on a tab, Ctrl+Tab / Ctrl+Shift+Tab,
-  Ctrl+T, Ctrl+W, a middle click on a tab or its cross; a middle click on a
-  folder (a tab at the end, behind) and its menu's Open in new tab; each tab
-  keeps its own Back / Forward and selection; an item dragged onto a tab
-  goes into its folder, held there the tab shows. A tab dragged along the
-  strip moves (a violet line marks where); dragged away from the strip it
-  opens as a window of its own there; that window's tab dragged onto the
-  main window's strip goes back, and the window closes. In any
+- **`AURORA_DEMO_INVENTORY=aurora-explorer`**: the explorer. In any
   explorer: Ctrl-drag of an item copies it (a log line `inventory drop:`
   names the mode and the keys held); a right-click in the empty space of a
   folder, Recent, Worn or Favorites opens New at the side (in Recent, Worn

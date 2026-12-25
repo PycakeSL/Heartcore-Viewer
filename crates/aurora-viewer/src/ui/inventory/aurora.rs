@@ -34,7 +34,6 @@ pub(crate) mod marquee;
 mod rights;
 pub(super) mod rows;
 mod sidebar;
-pub(super) mod tabs;
 mod toolbar;
 
 pub(super) use breadcrumb::{PathEdit, SEPARATOR as PATH_SEPARATOR, path_text};
@@ -43,7 +42,6 @@ pub(super) use history::{History, Place};
 pub(super) use marquee::Marquee;
 pub(super) use rights::button as rights_button;
 pub(super) use sidebar::Sidebar;
-pub(super) use tabs::Tabs;
 
 use super::permissions::Rights;
 use super::*;
@@ -161,7 +159,6 @@ pub fn demo_place(ctx: &egui::Context, frame: u64) {
             | "aurora-explorer-band"
             | "aurora-explorer-band-selected"
             | "aurora-explorer-band-empty"
-            | "aurora-explorer-tabs"
             | "aurora-combination"
             | "aurora-worn-wide"
             | "aurora-sidebar-wide"
@@ -418,7 +415,6 @@ pub(super) fn contents(
     if layout != Layout::Compact {
         st.demo_explorer_now(inv);
         st.history.retain(|id| inv.folders.contains_key(&id));
-        tabs::retain(st, prefs, inv);
         if st.history.observe(history::Place::of(st)) {
             // the keyboard's place and a typed path belong to the folder left
             st.focus = None;
@@ -618,10 +614,6 @@ fn explorer(
 ) {
     let window = ui.max_rect();
     history::input(ui, inv, st, prefs, actions, window);
-    if clipboard::list_has_focus(ui, st) && !ui.ctx().text_edit_focused() {
-        tabs::input(ui, st, prefs);
-    }
-    tabs::strip(ui, p, inv, st, prefs, facts, actions);
     toolbar::explorer_row(ui, p, inv, st, prefs, facts, layout, actions);
     ui.add_space(8.0);
     let area = ui.available_rect_before_wrap();

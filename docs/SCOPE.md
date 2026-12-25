@@ -38,6 +38,7 @@ drops its changes to them.
 | Avatar studio | the ordinary appearance and shape windows stay |
 | LiveMesh (Blender and Maya) | mesh upload stays |
 | Dual-panel inventory | the ordinary inventory stays |
+| Folder tabs of the inventory | with the windows dragged out of them; All, Recent, Worn and the other lists stay, and a folder still opens in a new window |
 | Quick Library window (Ctrl+Space) | the Library folder of the inventory stays |
 | Compass and "Face nearest avatar" | |
 | Movement enhancer, swimming, water walk | walking, running and flying are the server's, as in Firestorm |

@@ -815,18 +815,12 @@ pub(in super::super) fn folder(
     ui.set_opacity(opacity);
     let r = folder_response(ui, p, inv, id, r, lead, open, st, prefs, facts, actions);
     if frame.explorer {
-        // Explorer's and Dolphin's middle click opens a tab behind: the
-        // folder takes the press before an auto-scroll of Preferences ›
-        // Accessibility › Scrolling starts
-        crate::ui::scroll_area::claim_middle(ui, &r);
         // The explorer goes into a folder (a double-click, or cargo held
         // over it) instead of opening it in place.
         if r.double_clicked() || (*open && !was_open) {
             st.browse = id;
             st.selection.clear();
             st.selected = None;
-        } else if r.middle_clicked() {
-            super::tabs::open(st, prefs, id, false);
         }
         *open = false;
     } else if r.double_clicked() && branches {

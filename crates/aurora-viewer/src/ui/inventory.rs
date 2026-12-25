@@ -754,13 +754,12 @@ fn bring_forward_shown(ctx: &egui::Context, windows: &mut Vec<InventoryWindow>) 
 impl InventoryWindow {
     /// A window that lists inventory rows of its own, where a change it asks
     /// for is answered (#4700): a folder's tree ("Show in a new window"),
-    /// a single folder ("Open in a new window"), the additional window or
-    /// an explorer tab dragged out to a window of its own (`torn_off`).
+    /// a single folder ("Open in a new window") or the additional window.
     /// Every other window (a document, a properties or confirmation
     /// window, a hosted panel) lets the main window answer. A new kind of
     /// list window is added here.
     fn lists_inventory(&self) -> bool {
-        !self.hosted() && (!self.root.is_nil() || self.additional || self.state.torn_off || self.state.single_folder)
+        !self.hosted() && (!self.root.is_nil() || self.additional || self.state.single_folder)
     }
 
     /// The state of a list another window draws (`hosted_panel`): never a
@@ -833,21 +832,8 @@ const ADDITIONAL_WINDOW: Uuid = Uuid::from_u128(0x6b1f_2c4e_9a37_4d58_8e21_0f3c_
 /// Its button's icon: a second inventory briefcase.
 const ADDITIONAL_ICON: &str = "briefcase-2-filled";
 
-/// A window made from a tab: an explorer at the medium width.
-const TORN_SIZE: Vec2 = Vec2::new(820.0, 560.0);
-
 fn floater_id(id: Uuid) -> String {
     format!("inventory_{id}")
-}
-
-/// Closes the windows whose last tab the user dragged to another one
-/// (`aurora::tabs::settle`).
-fn close_emptied(windows: &mut [InventoryWindow]) {
-    for w in windows {
-        if std::mem::take(&mut w.state.tabs_emptied) {
-            w.open = false;
-        }
-    }
 }
 
 /// A key the focused inventory list handles itself (its bindings,
@@ -1196,15 +1182,6 @@ pub struct InventoryUi {
     side: aurora::Sidebar,
     /// Where the explorer has been: Back, Forward (`aurora::history`).
     history: aurora::History,
-    /// The explorer's tabs (`aurora::tabs`).
-    tabs: aurora::Tabs,
-    /// A window made from a tab dragged out of a strip (`aurora::tabs`):
-    /// the whole inventory, as the additional window, as many as made.
-    torn_off: bool,
-    /// Where such a window opens: where its tab was dropped.
-    spawn_at: Option<egui::Pos2>,
-    /// Its last tab went to another window: the window closes.
-    tabs_emptied: bool,
     /// The breadcrumb while a path is typed in it (`aurora::breadcrumb`).
     path_edit: Option<aurora::PathEdit>,
     counts: aurora::Counts,
@@ -1380,13 +1357,8 @@ impl InventoryUi {
     /// the single folder windows of "Open in a new window", run every frame
     /// so that none opens while it holds. Like the Legacy Viewer, the trees
     /// of "Show in a new window" (fs_partial_inventory) are left alone.
-    /// The windows made from tabs show the whole inventory: they close too.
     pub fn close_showinv_windows(&mut self) {
-        for w in self
-            .windows
-            .iter_mut()
-            .filter(|w| w.additional || w.state.torn_off || w.state.single_folder)
-        {
+        for w in self.windows.iter_mut().filter(|w| w.additional || w.state.single_folder) {
             w.open = false;
         }
     }
@@ -1402,12 +1374,10 @@ impl InventoryUi {
         self.rename = Some(InlineRename { id, name, focus: true });
         self.message.clear();
     }
-    /// Demo (`AURORA_DEMO_INVENTORY=aurora-explorer[-path|-menu|-undo|-tabs|
-    /// -split]`): the explorer in the demo folder, come from the root (Back
+    /// Demo (`AURORA_DEMO_INVENTORY=aurora-explorer[-path|-menu|-undo]`): the explorer in the demo folder, come from the root (Back
     /// and Up lit), with the path being typed or the menu of its empty space
     /// open (`-undo`: with its Undo and Redo entries,
-    /// `world::inventory::undo`), or three tabs
-    /// behind (`-tabs`).
+    /// `world::inventory::undo`).
     pub fn demo_explorer(&mut self, mode: &str) {
         // applied once the demo folder has arrived (`demo_explorer_now`)
         self.demo_explorer = Some(mode.to_owned());
@@ -1428,13 +1398,6 @@ impl InventoryUi {
                 let mut text = aurora::path_text(inv, base, base);
                 text.push(aurora::PATH_SEPARATOR);
                 self.path_edit = Some(aurora::PathEdit::new(text));
-            }
-            "aurora-explorer-tabs" => {
-                // three tabs behind the one shown
-                let prefs = InventoryPreferences::default();
-                for folder in [Uuid::from_u128(8001), inv.root, Uuid::from_u128(8200)] {
-                    aurora::tabs::open(self, &prefs, folder, false);
-                }
             }
             "aurora-explorer-menu" | "aurora-explorer-undo" => {
                 self.selection.clear();
@@ -1603,7 +1566,7 @@ impl InventoryUi {
             .windows
             .iter()
             .enumerate()
-            .filter(|(_, w)| w.open && (w.additional || w.state.torn_off))
+            .filter(|(_, w)| w.open && w.additional)
             .map(|(i, w)| (egui::Id::unique(floater_id(w.id).as_str()), i))
             .collect();
         ctx.memory(|m| {
@@ -3810,12 +3773,6 @@ pub fn show(
     }
     floater = title_width_action(floater, layout, &mut widen, &mut narrow);
 
-    // Ctrl+W closes the shown tab while there are others, the window
-    // with its last (Explorer's; `close_key` gives the key to the frontmost
-    // window before the lists read their keys)
-    if !super::close_key::closes_every_window(ctx) && st.tabs.len() > 1 && super::close_key::take(ctx, egui::Id::unique("inventory")) {
-        aurora::tabs::close_shown(st, prefs);
-    }
     floater.show(ctx, p, open, |ui| {
         // in the window's own pass, which holds its input when it is
         // outside the viewer (`selection_input`)
@@ -3917,11 +3874,6 @@ pub fn show(
                 additional_window_pos(ctx, screen),
                 DEFAULT_SIZE,
             )
-        } else if w.state.torn_off {
-            // a tab dragged out: an explorer where it was let go
-            fetch_whole_inventory(&mut world.inventory, &mut w.state);
-            let at = w.state.spawn_at.unwrap_or(screen.center() - TORN_SIZE * 0.5);
-            super::widgets::Floater::new(&window_id, aurora_i18n::tr!("common-inventory"), at, TORN_SIZE)
         } else if w.state.single_folder {
             // updateTitle: a single folder window is named after its folder.
             // The Aurora style opens on its explorer, the single folder mode.
@@ -3947,7 +3899,7 @@ pub fn show(
         let (mut widen, mut narrow) = (false, false);
         let layout = aurora::Layout::of_window(ctx, &window_id);
         let mut floater = floater;
-        if w.additional || w.state.torn_off {
+        if w.additional {
             floater = floater
                 .title_note(aurora::item_count(&world.inventory, layout))
                 .title_note_tooltip(count_tooltip(&world.inventory));
@@ -3955,14 +3907,6 @@ pub fn show(
                 let (dot, text) = aurora::sync_state(p, &world.inventory, &w.state);
                 floater = floater.title_state(dot, text);
             }
-        }
-        // Ctrl+W closes the tab shown while there are others, the
-        // window with its last (Explorer's)
-        if w.state.tabs.len() > 1
-            && !super::close_key::closes_every_window(ctx)
-            && super::close_key::take(ctx, egui::Id::unique(window_id.as_str()))
-        {
-            aurora::tabs::close_shown(&mut w.state, prefs);
         }
         let floater = title_width_action(floater, layout, &mut widen, &mut narrow);
         floater.show(ctx, p, &mut w.open, |ui| {
@@ -4052,14 +3996,6 @@ pub fn show(
     for (index, range) in window_actions {
         tag_window_edits(&windows[index], &mut actions, range);
     }
-    // A tab let go this frame: along its strip, to another window, or out
-    // to a window of its own (`aurora::tabs::settle`); a window whose last
-    // tab left closes.
-    let mut panes: Vec<&mut InventoryUi> = std::iter::once(&mut *st)
-        .chain(windows.iter_mut().filter(|w| w.open).map(|w| &mut *w.state))
-        .collect();
-    aurora::tabs::settle(ctx, &mut panes, prefs, &mut spawned);
-    close_emptied(&mut windows);
 
     // Documents and confirmations outlive the inventory window which opened
     // them, just like the main inventory's auxiliary floaters.
@@ -7019,21 +6955,6 @@ mod tests {
         let mut actions = vec![edit()];
         tag_window_edits(&single, &mut actions, 0..1);
         assert!(matches!(&actions[0], InvAction::Panel { editor, .. } if *editor == single.id));
-        // an explorer tab dragged out to a window of its own (#4341)
-        let torn = InventoryWindow {
-            id: Uuid::from_u128(32),
-            root: Uuid::nil(),
-            additional: false,
-            state: Box::new(InventoryUi {
-                torn_off: true,
-                ..Default::default()
-            }),
-            open: true,
-        };
-        assert!(torn.lists_inventory(), "a torn-off tab");
-        let mut actions = vec![edit()];
-        tag_window_edits(&torn, &mut actions, 0..1);
-        assert!(matches!(&actions[0], InvAction::Panel { editor, .. } if *editor == torn.id));
     }
 
     /// A folder window closed while its New Folder waits (on the Marketplace
@@ -9674,29 +9595,5 @@ mod tests {
         assert!(frame(pos, vec![]).is_none(), "no duplicate drop next frame");
         egui::DragAndDrop::set_payload(&ctx, InvDrag(id));
         assert!(frame(pos, vec![key(egui::Key::Escape)]).is_none());
-    }
-}
-
-#[cfg(test)]
-mod emptied_window_tests {
-    use super::*;
-
-    /// A window whose last tab was dragged to another one closes.
-    #[test]
-    fn a_window_left_without_tabs_closes() {
-        let window = |id, tabs_emptied| InventoryWindow {
-            id,
-            root: Uuid::nil(),
-            additional: id == ADDITIONAL_WINDOW,
-            state: Box::new(InventoryUi {
-                tabs_emptied,
-                ..Default::default()
-            }),
-            open: true,
-        };
-        let other = Uuid::from_u128(7);
-        let mut windows = [window(ADDITIONAL_WINDOW, true), window(other, false)];
-        close_emptied(&mut windows);
-        assert_eq!(windows.each_ref().map(|w| w.open), [false, true]);
     }
 }
