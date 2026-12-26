@@ -3,9 +3,6 @@
 //! - `AURORA_DEMO_FREEZE=<seconds>` (`1`: 30 s): at frame 660 Nova freezes
 //!   the avatar (ViewerFrozenMessage and its AvatarFrozenDuration alert),
 //!   and releases it after that many seconds at 60 fps.
-//! - `AURORA_DEMO_SIM_CONSOLE=1`: the region gives the console
-//!   (SimConsoleAsync) and answers `help`, `stats` and the rest; `open`
-//!   also opens it at frame 600 with `help` and `stats` typed.
 //! - `AURORA_DEMO_VOICE_MODERATION=1`: the avatar manages the estate, whose
 //!   voice channel the parcel uses, so the voice row of a resident's menu
 //!   offers the moderator's entries; the demo applies them. `self`: a
@@ -52,16 +49,6 @@ pub fn freeze_events(frame: u64) -> Vec<NetEvent> {
     }
 }
 
-fn console() -> bool {
-    std::env::var("AURORA_DEMO_SIM_CONSOLE").is_ok_and(|v| matches!(v.trim(), "1" | "open"))
-}
-
-/// AURORA_DEMO_SIM_CONSOLE=open: the console opened at frame 600, `help`
-/// and `stats` typed.
-pub fn console_open() -> bool {
-    std::env::var("AURORA_DEMO_SIM_CONSOLE").is_ok_and(|v| v.trim() == "open")
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Moderation {
     /// We moderate the others.
@@ -91,24 +78,10 @@ pub fn estate_voice() -> bool {
 /// The capabilities the scenarios add to the demo region.
 pub fn caps() -> Vec<(String, String)> {
     let mut caps = Vec::new();
-    if console() {
-        caps.push(("SimConsoleAsync".to_owned(), "demo://console".to_owned()));
-    }
     if moderation().is_some() {
         caps.push(("SpatialVoiceModerationRequest".to_owned(), "demo://voice-moderation".to_owned()));
     }
     caps
-}
-
-/// The console's output for a command line (SimConsoleResponse).
-pub fn console_reply(command: &str) -> NetEvent {
-    let text = match command.trim() {
-        "help" => "Commands:\n  help   this list\n  stats  simulator statistics\n  time   the simulator's clock".to_owned(),
-        "stats" => "Agents: 3\nPrimitives: 2,140 / 15,000\nScript time: 1.82 ms\nFrame time: 22.20 ms".to_owned(),
-        "time" => "2026-10-21 12:00:00 SLT".to_owned(),
-        other => format!("Unknown command: {other}"),
-    };
-    NetEvent::SimConsoleReply(Ok(text))
 }
 
 /// Who the demo's moderator muted, by resident.
@@ -142,23 +115,4 @@ pub fn nearby_moderated(frame: u64, me: Uuid, peers: impl Iterator<Item = Uuid>)
     let self_muted = mode == Moderation::MutedByModerator && (700..1300).contains(&frame);
     out.insert(me, self_muted);
     Some(out)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_console_answers_every_command() {
-        for (command, expected) in [
-            ("help", "Commands:"),
-            (" stats ", "Agents: 3"),
-            ("reboot", "Unknown command: reboot"),
-        ] {
-            match console_reply(command) {
-                NetEvent::SimConsoleReply(Ok(text)) => assert!(text.starts_with(expected), "{command}: {text}"),
-                other => panic!("{other:?}"),
-            }
-        }
-    }
 }

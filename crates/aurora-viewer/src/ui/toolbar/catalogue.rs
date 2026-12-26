@@ -182,6 +182,7 @@ const RETIRED: &[&str] = &[
     "vr_view",
     "water_walk",
     "weather",
+    "menu:common-advanced/console",
     "menu:common-advanced/perf",
     // the menu keeps its entry: only the button is gone
     "menu:common-me/ao_mini",

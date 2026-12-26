@@ -137,7 +137,6 @@ pub mod shader_notice;
 pub mod shape;
 pub mod sheet;
 pub mod signup;
-pub mod sim_console;
 pub mod skin;
 pub mod sky_beacons;
 pub mod snapshot;
@@ -168,8 +167,6 @@ pub mod worldmap;
 pub struct Panels {
     pub chat: bool,
     pub debug_settings: bool,
-    /// Advanced › Region console (SimConsoleAsync, estate managers).
-    pub sim_console: bool,
     /// Group titles (FSFloaterGroupTitles): the toolbar's command and
     /// Contacts › Groups › Titles.
     pub group_titles: bool,
@@ -259,7 +256,6 @@ impl Panels {
         Panels {
             chat: false,
             debug_settings: false,
-            sim_console: false,
             group_titles: false,
             wearable_favorites: false,
             snapshot: false,

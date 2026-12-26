@@ -190,8 +190,7 @@ pub const REQUESTED_CAPS: &[&str] = &[
     // Help › Server release notes (LLFloaterAbout::startFetchServerReleaseNotes)
     "ServerReleaseNotes",
     "SetDisplayName",
-    // the region console of estate managers (LLFloaterRegionDebugConsole)
-    "SimConsoleAsync",
+    "SimConsoleAsync", // asked like the Second Life viewer, unused
     "SimulatorFeatures",
     // nearby voice moderation by estate managers and parcel owners
     // (LLNearbyVoiceModeration)
@@ -347,8 +346,8 @@ mod language_tests {
     }
 
     /// The minor capabilities of llviewerregion.cpp buildCapabilityNames
-    /// (#660): without them the console, the voice moderation,
-    /// the server keywords and the release notes have no URL.
+    /// (#660): without them the voice moderation, the server keywords and
+    /// the release notes have no URL.
     #[test]
     fn the_minor_simulator_capabilities_are_requested() {
         for cap in [

@@ -63,7 +63,6 @@ pub mod script_controls;
 pub mod scripts;
 pub mod search;
 mod session;
-pub mod sim_console;
 mod sim_tls;
 pub mod slm;
 pub mod social;

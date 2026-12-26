@@ -141,7 +141,6 @@ fn status() -> StatusInfo<'static> {
         can_go_home: true,
         home_entry: true,
         release_notes: false,
-        region_console: false,
         islands: IslandsLook { stretch: true },
         own_name: "Aurora Demo",
         own_pic: None,

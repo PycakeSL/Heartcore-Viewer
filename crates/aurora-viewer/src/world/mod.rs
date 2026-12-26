@@ -237,7 +237,6 @@ pub mod script_debug;
 pub mod script_dialog_limit;
 pub mod search;
 pub mod session_echo;
-pub mod sim_console;
 pub mod social;
 pub mod social_history;
 pub mod sound_parcels;
@@ -990,8 +989,6 @@ pub struct World {
     pub set_home: home::SetHome,
     /// Preferences › Privacy's account settings kept by the grid.
     pub user_info: user_info::UserInfoState,
-    /// The region console of estate managers (SimConsoleAsync).
-    pub sim_console: sim_console::SimConsole,
     /// The LSL syntax ids already asked for this session (lsl_syntax.rs).
     lsl_syntax_asked: HashSet<Uuid>,
     /// Experiences: details, questions waiting for them, permissions.
@@ -1339,7 +1336,6 @@ impl World {
             teleport_access: Default::default(),
             set_home: home::SetHome::default(),
             user_info: user_info::UserInfoState::default(),
-            sim_console: sim_console::SimConsole::default(),
             lsl_syntax_asked: HashSet::new(),
             experiences: experiences::Experiences::default(),
             profiles: profiles::Profiles::default(),
@@ -3405,10 +3401,6 @@ impl World {
             }
             NetEvent::LslSyntax { id, keywords, lua } => {
                 self.on_lsl_syntax(id, keywords, lua);
-                None
-            }
-            NetEvent::SimConsoleReply(reply) => {
-                self.sim_console.reply(reply);
                 None
             }
             NetEvent::VoiceModerationFailed { everyone } => {

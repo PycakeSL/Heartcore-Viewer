@@ -788,9 +788,6 @@ pub enum NetEvent {
     /// Help › Server release notes: the page to open, or why there is none
     /// (`NetCommand::ServerReleaseNotes`, release_notes.rs).
     ServerReleaseNotes(Result<String, String>),
-    /// The region console's output (`SimConsoleResponse`), or Err when the
-    /// command did not reach the simulator (sim_console.rs).
-    SimConsoleReply(Result<String, String>),
     /// The LSL keywords of a syntax id (`NetCommand::FetchLslSyntax`).
     LslSyntax {
         id: Uuid,
@@ -1811,9 +1808,6 @@ pub enum NetCommand {
     /// Fetch the page of the region's ServerReleaseNotes capability,
     /// answered by `NetEvent::ServerReleaseNotes`.
     ServerReleaseNotes,
-    /// One command line for the region console (SimConsoleAsync); the
-    /// output comes as `NetEvent::SimConsoleReply`.
-    SimConsole(String),
     /// The LSL keywords of the syntax `id`, from the cache folder or the
     /// region's LSLSyntax capability; answered by `NetEvent::LslSyntax`.
     FetchLslSyntax {

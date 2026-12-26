@@ -356,10 +356,8 @@ pub struct StatusInfo<'a> {
     /// under either @tplm or @tploc.
     pub home_entry: bool,
     /// The agent's region has a ServerReleaseNotes page (Help › Server
-    /// release notes) and a SimConsoleAsync console (Advanced › Region
-    /// console, estate managers).
+    /// release notes).
     pub release_notes: bool,
-    pub region_console: bool,
     pub islands: IslandsLook,
     /// Our name and profile picture (the account island).
     pub own_name: &'a str,
@@ -1565,21 +1563,6 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
                     *action = BarAction::ToggleUiFeature;
                 }
             });
-            // Develop › Consoles › Region Debug Console, for those the
-            // region gives the console to
-            if st.region_console {
-                let console = aurora_i18n::tr!("sim-console-menu");
-                menu::identified(ui, "console", |ui| {
-                    flip_window(
-                        ui,
-                        p,
-                        "terminal-2",
-                        console,
-                        crate::ui::sim_console::WINDOW,
-                        &mut panels.sim_console,
-                    )
-                });
-            }
             // Advanced › Quiet Snapshots (PlayModeUISndSnapshot)
             let quiet = aurora_i18n::tr!("photo-quiet-snapshots");
             if menu::command(ui, p, "quiet").check("camera-off", quiet, st.quiet_snapshots, true) {

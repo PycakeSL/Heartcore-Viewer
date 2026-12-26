@@ -876,8 +876,6 @@ pub struct App {
     /// Movement keys held since, and the server position then (stuck agent).
     stuck_watch: Option<(Instant, Vec3)>,
     stuck_logged: Option<Instant>,
-    /// The region console's command line (Advanced › Region console).
-    sim_console_input: ui::sim_console::ConsoleInput,
     loading_frac: f32,
     loading_target: f32,
     frame_count: u64,
@@ -2200,7 +2198,6 @@ impl App {
             sea_saved: Default::default(),
             stuck_watch: None,
             stuck_logged: None,
-            sim_console_input: Default::default(),
             loading_frac: 0.0,
             loading_target: 0.0,
             frame_count: 0,
@@ -2684,14 +2681,7 @@ impl App {
             }
             return;
         }
-        // AURORA_DEMO_SIM_CONSOLE / AURORA_DEMO_VOICE_MODERATION: the
-        // region's answers
-        if self.demo
-            && let NetCommand::SimConsole(command) = &cmd
-        {
-            self.world.apply(crate::demo::sim_extras::console_reply(command));
-            return;
-        }
+        // AURORA_DEMO_VOICE_MODERATION: the region's answer
         if self.demo
             && let NetCommand::ModerateVoice { target, mute } = cmd
         {
@@ -10035,10 +10025,6 @@ impl App {
         for c in self.world.user_info.take_commands() {
             self.send(c);
         }
-        // the region console's command lines
-        for c in self.world.sim_console.take_commands() {
-            self.send(c);
-        }
         // Group titles: the window's lists, the arrival's title
         self.group_titles_tick();
         // the script editor's keywords follow the region's LSL syntax
@@ -10296,12 +10282,6 @@ impl App {
         // AURORA_DEMO_GROUP_TITLES: the Group titles window
         if self.demo && self.frame_count == 600 && crate::demo::group_titles::on() {
             self.panels.group_titles = true;
-        }
-        // AURORA_DEMO_SIM_CONSOLE=open: the console and two commands
-        if self.demo && self.frame_count == 600 && crate::demo::sim_extras::console_open() {
-            self.panels.sim_console = true;
-            self.world.sim_console.send("help");
-            self.world.sim_console.send("stats");
         }
         // AURORA_DEMO_FREEZE: frozen by Nova, released later
         if self.demo {
@@ -17951,7 +17931,6 @@ impl App {
                     can_go_home: self.world.rlva_home_button_enabled(),
                     home_entry: self.world.rlva_home_entry_enabled(),
                     release_notes: self.world.main_has_cap("ServerReleaseNotes"),
-                    region_console: self.world.main_has_cap("SimConsoleAsync"),
                     marketplace: self.marketplace_home().is_some()
                         || (self.demo && crate::world::marketplace::demo::Mode::from_env().is_some()),
                     avatar_welcome: avatar_welcome_page.is_some(),
@@ -19883,8 +19862,6 @@ impl App {
                 self.rlva_selftest_window(&ctx, &p);
                 self.about_window(&ctx, &p, renderer);
                 self.sysinfo_window(&ctx, &p, renderer);
-                let region = self.world.rlva_region_label();
-                let available = self.world.main_has_cap("SimConsoleAsync");
                 let rlva_actions = self.options_ui.rlva_tools.show(&ctx, &p, &self.world);
                 if rlva_actions.console_closed {
                     self.world.rlva.close_console(self.world.agent_id);
@@ -19899,15 +19876,6 @@ impl App {
                     self.rlva_sync_settings();
                     self.world.rlva_console_input(&input);
                 }
-                ui::sim_console::show(
-                    &ctx,
-                    &p,
-                    &mut self.panels.sim_console,
-                    &region,
-                    available,
-                    &mut self.world.sim_console,
-                    &mut self.sim_console_input,
-                );
                 // environment selector (Firestorm's quick preferences lists)
                 if self.panels.environment || self.panels.quick_prefs || self.panels.phototools {
                     if !self.env_scan {
