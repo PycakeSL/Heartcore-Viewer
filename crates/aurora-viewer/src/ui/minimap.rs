@@ -73,6 +73,8 @@ pub(crate) fn default_rect(work: Rect) -> Rect {
     Rect::from_min_size(pos2(work.right() - gap - column - 200.0, work.top() + gap), Vec2::splat(200.0))
 }
 
+/// How solid the background is, out of 255: FSMiniMapOpacity (0.66).
+const BACKGROUND: u8 = 168;
 pub const MAP_SCALE_MIN: f32 = 32.0;
 pub const MAP_SCALE_MAX: f32 = 4096.0;
 const MAP_SCALE_FAR: f32 = 32.0;
@@ -1397,19 +1399,10 @@ impl MiniMap {
         let id = egui::Id::unique("minimap");
         super::sound_cues::floater_shown(ctx, id);
         // floater_map.xml: no header nor border, DkGray background at
-        // FSMiniMapOpacity (0.66); dragged anywhere, resized by its corner
+        // BACKGROUND; dragged anywhere, resized by its corner
         let default = default_rect(super::layout::work_area(ctx));
-        // its shadow lies under the whole map: it fades with the background
-        let opacity = super::surface_opacity::minimap();
-        let mut frame = super::widgets::overlay_frame(ctx, p);
-        frame.shadow.color = frame.shadow.color.gamma_multiply(opacity / super::surface_opacity::MINIMAP);
-        let frame = frame
-            .fill(Color32::from_rgba_unmultiplied(
-                p.panel.r(),
-                p.panel.g(),
-                p.panel.b(),
-                (opacity * 255.0).round() as u8,
-            ))
+        let frame = super::widgets::overlay_frame(ctx, p)
+            .fill(Color32::from_rgba_unmultiplied(p.panel.r(), p.panel.g(), p.panel.b(), BACKGROUND))
             .inner_margin(egui::Margin::same(2));
         // like the floaters, it keeps its corner when the viewer window
         // changes size and snaps to the other windows

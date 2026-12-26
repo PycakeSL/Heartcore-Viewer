@@ -193,12 +193,6 @@ pub(crate) fn pointer_on_floater_edge(ctx: &egui::Context, pos: egui::Pos2) -> b
     resize::contains_pointer(ctx, pos)
 }
 
-/// The window whose edge or corner grip holds `pos`, its part outside the
-/// window included (LLResizeBar / LLResizeHandle).
-pub(crate) fn floater_edge_owner_at(ctx: &egui::Context, pos: egui::Pos2) -> Option<egui::LayerId> {
-    resize::owner_at(ctx, pos)
-}
-
 /// Any floater/bare window is moving or resizing, independently of drawing
 /// order. The move ID starts dragging only after the window's click tolerance,
 /// so pointer jitter, child controls and text selection keep their behavior.
@@ -1166,23 +1160,14 @@ impl<'a> Floater<'a> {
         if !self.silent {
             super::sound_cues::floater_shown(ctx, egui::Id::unique(self.id));
         }
-        let opacity = super::surface_opacity::window(ctx, self.id);
-        let shadow = ctx.global_style().visuals.window_shadow;
         let tint = p.panel;
-        let fill = super::surface_opacity::frame_fill(
-            p,
-            Color32::from_rgba_unmultiplied(tint.r(), tint.g(), tint.b(), p.panel_alpha),
-            opacity,
-        );
+        let fill = Color32::from_rgba_unmultiplied(tint.r(), tint.g(), tint.b(), p.panel_alpha);
         let border = border_stroke(p, Stroke::new(FLOATER_STROKE, p.muted_dim.gamma_multiply(0.6)));
         let frame = egui::Frame::new()
             .fill(fill)
             .stroke(border)
             .corner_radius(ctx.global_style().visuals.window_corner_radius)
-            .shadow(egui::Shadow {
-                color: shadow.color.gamma_multiply(opacity),
-                ..shadow
-            })
+            .shadow(ctx.global_style().visuals.window_shadow)
             .inner_margin(if self.framed_header.is_some() {
                 egui::Margin::ZERO
             } else if self.flush_body {
@@ -1736,14 +1721,12 @@ impl<'a> Floater<'a> {
             }
             if let Some((painter, slot)) = glass_slot {
                 let radius = f32::from(ctx.global_style().visuals.window_corner_radius.nw);
-                super::surface_opacity::fade_after(ctx, painter.layer_id(), slot, p, opacity);
-                workspace::finish_glass_faded(
+                workspace::finish_glass(
                     &painter.with_clip_rect(response.response.rect),
                     slot,
                     response.response.rect,
                     p,
                     radius,
-                    opacity,
                 );
             }
             if !minimized {

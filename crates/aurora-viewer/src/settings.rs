@@ -783,8 +783,6 @@ pub struct Settings {
     /// A "> " before "… is typing" in the tab of a conversation with one
     /// resident (FSTypingChevronPrefix, off).
     pub typing_chevron: bool,
-    /// Opacity of the name tags' background (ChatBubbleOpacity, 0.5).
-    pub chat_bubble_opacity: f32,
     /// The objects' floating texts (llSetText) fade from this far from the
     /// camera (FSHudTextFadeDistance, 8 m) over this range
     /// (FSHudTextFadeRange, 4 m).
@@ -797,28 +795,6 @@ pub struct Settings {
     /// The hovered object's text in front of everything, opaque and unfaded
     /// (FSHudTextUseHoverHighlight, off).
     pub floating_text_hover_highlight: bool,
-    /// Opacity of the background of the window with the focus
-    /// (ActiveFloaterTransparency, 1), `ui::surface_opacity`.
-    pub window_opacity_active: f32,
-    /// Opacity of the background of the other windows
-    /// (InactiveFloaterTransparency; 1 here where the Legacy Viewer has 0.95:
-    /// Aurora's windows are glass already).
-    pub window_opacity_inactive: f32,
-    /// Opacity of the Conversations window while not focused (FSIMOpacity, 1; there the lower of it and the
-    /// inactive windows').
-    pub conversations_opacity: f32,
-    /// Conversations takes the active window's opacity while it has the
-    /// focus (FSImActiveOpacityOverride, off).
-    pub conversations_active_opacity_override: bool,
-    /// Opacity of the background of the bars (Aurora's own, 1).
-    pub bar_opacity: f32,
-    /// Opacity of the menus' background (FSMenuBackgroundAlpha, 1).
-    pub menu_opacity: f32,
-    /// Opacity of the chat cards over the world (ConsoleBackgroundOpacity;
-    /// 0.75 here where the Legacy Viewer has 0.5: Aurora's cards always had it).
-    pub console_opacity: f32,
-    /// Opacity of the mini-map's background (FSMiniMapOpacity, 0.66).
-    pub minimap_opacity: f32,
     /// The Conversations button flashes when an IM, a group chat or a
     /// conference message arrives while the window is closed, then stays
     /// lit until it is opened; minimized, its bar flashes instead
@@ -2123,20 +2099,11 @@ impl Default for Settings {
             type_during_emote: false,
             typing_in_name_tags: true,
             typing_chevron: false,
-            chat_bubble_opacity: 0.5,
             floating_text_fade_distance: 8.0,
             floating_text_fade_range: 4.0,
             floating_text_background: FloatingTextBackground::Off,
             floating_text_background_opacity: 0.75,
             floating_text_hover_highlight: false,
-            window_opacity_active: 1.0,
-            window_opacity_inactive: 1.0,
-            conversations_opacity: 1.0,
-            conversations_active_opacity_override: false,
-            bar_opacity: 1.0,
-            menu_opacity: 1.0,
-            console_opacity: crate::ui::surface_opacity::CONSOLE,
-            minimap_opacity: crate::ui::surface_opacity::MINIMAP,
             flash_conversations_button: true,
             flash_conversations_nearby: true,
             unread_ims_in_window_title: false,
@@ -2961,31 +2928,11 @@ impl Settings {
         };
         self.chat_toast_seconds = self.chat_toast_seconds.clamp(0.0, 60.0);
         self.chat_console_max_lines = self.chat_console_max_lines.min(50);
-        self.chat_bubble_opacity = if self.chat_bubble_opacity.is_finite() {
-            self.chat_bubble_opacity.clamp(0.0, 1.0)
-        } else {
-            0.5
-        };
         // the ranges of the Legacy Viewer's spinners (panel_preferences_UI.xml)
         let finite = |v: f32, lo: f32, hi: f32, default: f32| if v.is_finite() { v.clamp(lo, hi) } else { default };
         self.floating_text_fade_distance = finite(self.floating_text_fade_distance, 0.0, 64.0, 8.0);
         self.floating_text_fade_range = finite(self.floating_text_fade_range, 0.25, 32.0, 4.0);
         self.floating_text_background_opacity = finite(self.floating_text_background_opacity, 0.0, 1.0, 0.75);
-        for opacity in [
-            &mut self.window_opacity_active,
-            &mut self.window_opacity_inactive,
-            &mut self.conversations_opacity,
-            &mut self.bar_opacity,
-            &mut self.menu_opacity,
-        ] {
-            *opacity = if opacity.is_finite() { opacity.clamp(0.0, 1.0) } else { 1.0 };
-        }
-        for (opacity, default) in [
-            (&mut self.console_opacity, crate::ui::surface_opacity::CONSOLE),
-            (&mut self.minimap_opacity, crate::ui::surface_opacity::MINIMAP),
-        ] {
-            *opacity = if opacity.is_finite() { opacity.clamp(0.0, 1.0) } else { default };
-        }
         self.im_toast_seconds = self.im_toast_seconds.clamp(3.0, 60.0);
         if !self.notification_width.is_finite() || self.notification_width < 0.0 {
             self.notification_width = 0.0;

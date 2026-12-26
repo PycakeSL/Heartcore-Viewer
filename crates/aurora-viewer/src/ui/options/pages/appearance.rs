@@ -29,85 +29,8 @@ pub fn page(cx: &mut Cx, tab: usize) {
     match tab {
         0 => font(cx),
         1 => colors(cx),
-        _ => {
-            interface_colors(cx);
-            opacity(cx);
-        }
+        _ => interface_colors(cx),
     }
-}
-
-/// How much of the world shows through (`ui::surface_opacity`); the Legacy
-/// Viewer's Colors › Floater Opacity, and the bars. Greyed in high contrast
-/// and when Disable glass is on, which keep every surface opaque.
-fn opacity(cx: &mut Cx) {
-    use aurora_i18n::tr;
-    cx.group(tr!("ui-options-opacity"), |cx| {
-        cx.note(tr!("ui-options-opacity-help"));
-        cx.greyed(crate::high_contrast::current() || crate::disable_glass::current());
-        cx.slider(
-            tr!("ui-options-opacity-active"),
-            tr!("ui-options-opacity-active-hint"),
-            &field!(window_opacity_active),
-            0.0..=1.0,
-            "",
-        );
-        cx.slider(
-            tr!("ui-options-opacity-inactive"),
-            tr!("ui-options-opacity-inactive-hint"),
-            &field!(window_opacity_inactive),
-            0.0..=1.0,
-            "",
-        );
-        cx.slider(
-            tr!("ui-options-opacity-conversations"),
-            tr!("ui-options-opacity-conversations-hint"),
-            &field!(conversations_opacity),
-            0.0..=1.0,
-            "",
-        );
-        cx.toggle(
-            tr!("ui-options-opacity-conversations-override"),
-            "",
-            &field!(conversations_active_opacity_override),
-        );
-        cx.slider(
-            tr!("ui-options-opacity-bars"),
-            tr!("ui-options-opacity-bars-hint"),
-            &field!(bar_opacity),
-            0.0..=1.0,
-            "",
-        );
-        cx.slider(
-            tr!("ui-options-opacity-console"),
-            tr!("ui-options-opacity-console-hint"),
-            &field!(console_opacity),
-            0.0..=1.0,
-            "",
-        );
-        cx.slider(
-            tr!("ui-options-opacity-minimap"),
-            tr!("ui-options-opacity-minimap-hint"),
-            &field!(minimap_opacity),
-            0.0..=1.0,
-            "",
-        );
-        cx.slider(
-            tr!("ui-options-opacity-menus"),
-            tr!("ui-options-opacity-menus-hint"),
-            &field!(menu_opacity),
-            0.0..=1.0,
-            "",
-        );
-        // ChatBubbleOpacity: Firestorm's setting for its tags too
-        cx.slider(
-            tr!("ui-options-chat-bubble-opacity"),
-            "",
-            &field!(chat_bubble_opacity),
-            0.0..=1.0,
-            "",
-        );
-        cx.greyed(false);
-    });
 }
 
 /// The accent, background and text of the interface, the rest following

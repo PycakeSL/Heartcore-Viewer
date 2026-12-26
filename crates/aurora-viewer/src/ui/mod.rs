@@ -146,7 +146,6 @@ pub mod sound_explorer;
 pub(crate) mod spelling;
 pub mod staff;
 pub mod stand_fly;
-pub mod surface_opacity;
 pub(crate) mod text_menu;
 pub mod texture_library;
 pub mod texture_picker;

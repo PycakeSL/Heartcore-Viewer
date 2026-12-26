@@ -1658,26 +1658,6 @@ fn clouds_choice(mode: Option<&str>, demo_scenario: bool, setting: bool) -> bool
     }
 }
 
-/// The see-through windows and bars: the preferences', or in demo mode
-/// `AURORA_DEMO_OPACITY` over them (a capture's, never saved).
-fn wanted_opacity(settings: &Settings) -> ui::surface_opacity::Opacity {
-    let opacity = ui::surface_opacity::Opacity {
-        active: settings.window_opacity_active,
-        inactive: settings.window_opacity_inactive,
-        conversations: settings.conversations_opacity,
-        conversations_active_override: settings.conversations_active_opacity_override,
-        bars: settings.bar_opacity,
-        menus: settings.menu_opacity,
-        console: settings.console_opacity,
-        name_tags: settings.chat_bubble_opacity,
-        minimap: settings.minimap_opacity,
-    };
-    if std::env::var_os("AURORA_DEMO").is_some() {
-        return ui::surface_opacity::demo_override(opacity);
-    }
-    opacity
-}
-
 /// The settings of this launch's test variables, at start: through
 /// `Settings::for_this_launch`, so that none of them reaches the user's file.
 fn test_variables_at_start(settings: &mut Settings) {
@@ -1984,7 +1964,6 @@ impl App {
         crate::interface_colors::set(wanted_interface_colors(&settings));
         crate::scroll_bars::set(wanted_scroll_bars(&settings));
         ui::object_stage::set_camera_buttons(settings.preview_camera_buttons);
-        ui::surface_opacity::set(wanted_opacity(&settings));
         let skin = Skin::new(&egui_ctx, text_scale(&settings));
         apply_chat_text_scale(&egui_ctx, &settings);
         crate::crash::update(&skin.theme, &settings);
@@ -13038,7 +13017,6 @@ impl App {
             // before the theme, which takes the scroll bars from there
             crate::scroll_bars::set(wanted_scroll_bars(&self.settings));
             ui::object_stage::set_camera_buttons(self.settings.preview_camera_buttons);
-            ui::surface_opacity::set(wanted_opacity(&self.settings));
             self.skin.theme.apply(&self.egui_ctx, text_scale(&self.settings));
             // the theme replaced the whole style: Reduce motion again before
             // the next pass, or a scroll started there would glide

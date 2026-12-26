@@ -313,7 +313,6 @@ fn frame_border(p: &Palette) -> Color32 {
 /// matched by colour, that part is the fade. The panels drawn with
 /// `widgets::overlay` have another border and bring their own glass.
 fn stock_frame(shape: &egui::Shape, tint: Color32, border: Color32) -> Option<(egui::Rect, f32, f32)> {
-    use crate::ui::surface_opacity::same_colour;
     match shape {
         egui::Shape::Rect(r) if same_colour(r.fill, tint) && same_colour(r.stroke.color, border) => {
             let full = if r.fill.a() <= tint.a() { tint.a() } else { u8::MAX };
@@ -323,6 +322,21 @@ fn stock_frame(shape: &egui::Shape, tint: Color32, border: Color32) -> Option<(e
         egui::Shape::Vec(shapes) => shapes.iter().find_map(|s| stock_frame(s, tint, border)),
         _ => None,
     }
+}
+
+/// Whether `a` and `b` are the same colour whatever their alpha (one faded,
+/// the other not), within what rounding to 8 bits loses at `a`'s alpha.
+fn same_colour(a: Color32, b: Color32) -> bool {
+    let alpha = a.a();
+    if alpha == 0 {
+        return false;
+    }
+    let margin = 2 + 128 / i32::from(alpha);
+    let [ar, ag, ab, _] = a.to_srgba_unmultiplied();
+    let [br, bg, bb, _] = b.to_srgba_unmultiplied();
+    (i32::from(ar) - i32::from(br)).abs() <= margin
+        && (i32::from(ag) - i32::from(bg)).abs() <= margin
+        && (i32::from(ab) - i32::from(bb)).abs() <= margin
 }
 
 /// How much of the menus' tint a menu over a window keeps: a touch glassier
@@ -354,9 +368,7 @@ pub fn glaze(ctx: &egui::Context, p: &Palette) {
         .map(|(_, layers)| layers)
         .unwrap_or_default();
     let over = over_windows(ctx);
-    // FSMenuBackgroundAlpha (LLMenuGL::draw), `ui::surface_opacity`
-    let opacity = crate::ui::surface_opacity::menus();
-    if p.panel_alpha == 255 && distinct.is_empty() && opacity >= 1.0 {
+    if p.panel_alpha == 255 && distinct.is_empty() {
         return;
     }
     let tint = Color32::from_rgba_unmultiplied(p.panel.r(), p.panel.g(), p.panel.b(), p.panel_alpha);
@@ -365,11 +377,6 @@ pub fn glaze(ctx: &egui::Context, p: &Palette) {
         .into_iter()
         .filter(|layer| layer.order == egui::Order::Foreground)
         .collect();
-    let (blur, tint_alpha) = crate::ui::surface_opacity::glass(p.panel_alpha, opacity);
-    let faded_tint = Color32::from_rgba_unmultiplied(p.panel.r(), p.panel.g(), p.panel.b(), tint_alpha);
-    for layer in &layers {
-        crate::ui::surface_opacity::fade_after(ctx, *layer, egui::layers::ShapeIdx(0), p, opacity);
-    }
     ctx.graphics_mut(|graphics| {
         for layer in layers {
             let Some(list) = graphics.get_mut(layer) else {
@@ -381,9 +388,6 @@ pub fn glaze(ctx: &egui::Context, p: &Palette) {
             list.mutate_shape(egui::layers::ShapeIdx(0), |first| {
                 if let Some((rect, radius, fade)) = stock_frame(&first.shape, tint, frame_border(p)) {
                     let mut frame = std::mem::replace(&mut first.shape, egui::Shape::Noop);
-                    if opacity < 1.0 {
-                        crate::ui::surface_opacity::fade_shape(&mut frame, &[p.panel, p.bar], opacity);
-                    }
                     // (its blur takes what is drawn under it: not the menu's
                     // own face, which the tint lays again over the glass)
                     if p.panel_alpha < 255 && over.contains(&layer) {
@@ -393,14 +397,9 @@ pub fn glaze(ctx: &egui::Context, p: &Palette) {
                     if p.panel_alpha < 255 {
                         // (a menu over a surface of its colour stays dense)
                         let tint = if distinct.contains(&layer) {
-                            Color32::from_rgba_unmultiplied(
-                                p.bar.r(),
-                                p.bar.g(),
-                                p.bar.b(),
-                                crate::ui::surface_opacity::glass(p.panel_alpha.max(245), opacity).1,
-                            )
+                            Color32::from_rgba_unmultiplied(p.bar.r(), p.bar.g(), p.bar.b(), p.panel_alpha.max(245))
                         } else {
-                            faded_tint
+                            tint
                         };
                         let tint = if over.contains(&layer) {
                             tint.gamma_multiply(OVER_TINT)
@@ -413,12 +412,12 @@ pub fn glaze(ctx: &egui::Context, p: &Palette) {
                         // report, 2026-12-14, the import window's Add files
                         // menu)
                         let (inner, radius) = (rect.shrink(1.0), (radius - 1.0).max(0.0));
-                        let (tint, blur) = (tint.gamma_multiply(fade), blur.unwrap_or(0.0) * fade);
+                        let tint = tint.gamma_multiply(fade);
                         shapes.push(if over.contains(&layer) {
-                            let face = p.panel.to_opaque().gamma_multiply(fade * opacity);
-                            aurora_render::glass_panel_over(inner, radius, tint, blur, face)
+                            let face = p.panel.to_opaque().gamma_multiply(fade);
+                            aurora_render::glass_panel_over(inner, radius, tint, fade, face)
                         } else {
-                            aurora_render::glass_panel_faded(inner, radius, tint, blur)
+                            aurora_render::glass_panel_faded(inner, radius, tint, fade)
                         });
                     }
                     let edge = if distinct.contains(&layer) {

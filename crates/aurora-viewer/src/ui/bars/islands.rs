@@ -277,11 +277,9 @@ pub(crate) fn area<R>(ctx: &egui::Context, p: &Palette, name: &'static str, rect
         .constrain(false)
         .fade_in(false)
         .show(ctx, |ui| {
-            let surface = ui.painter().add(crate::ui::widgets::island_shape(ui.ctx(), p, rect));
+            ui.painter().add(crate::ui::widgets::island_shape(ui.ctx(), p, rect));
             ui.set_min_size(rect.size());
-            let out = body(ui);
-            crate::ui::surface_opacity::fade_after(ui.ctx(), ui.layer_id(), surface, p, crate::ui::surface_opacity::bars());
-            out
+            body(ui)
         })
         .inner
 }
