@@ -39,8 +39,11 @@ pub(crate) mod text;
 const PIC: f32 = 32.0;
 /// Characters of a message shown on its card (the rest is in the conversation).
 const MESSAGE_CHARS: usize = 160;
-/// Between the rows inside a toast's card. The gap between two cards is
-/// ToastGap (`ToastEnv::toast_gap`), and does not reach inside them.
+/// Points between two stacked toasts, the cards under the bell and the
+/// friends' toasts (ToastGap's default, settings.xml).
+pub(crate) const TOAST_GAP: f32 = 7.0;
+/// Between the rows inside a toast's card. The gap between two cards
+/// (`TOAST_GAP`) does not reach inside them.
 pub(crate) const CARD_ROW_SPACING: f32 = 6.0;
 
 #[derive(Default)]
@@ -98,9 +101,6 @@ pub struct ToastEnv<'a> {
     pub scripts_in_view: bool,
     /// Seconds a message toast stays (NotificationToastLifeTime).
     pub message_seconds: f64,
-    /// Points between two stacked toasts (ToastGap, `settings::toast_gap`),
-    /// the cards under the bell and the friends' toasts.
-    pub toast_gap: f32,
     /// The region restart counting down: its card in Aurora's center shows
     /// the live count (`ui::region_restart::bell_card`).
     pub restart: Option<super::region_restart::BellInfo>,
@@ -1090,7 +1090,6 @@ mod tests {
                         scripts_in_view: false,
                         message_seconds: 30.0,
                         presence_at: Default::default(),
-                        toast_gap: crate::settings::TOAST_GAP,
                         restart: None,
                     };
                     let draw = super::super::notification_center::show;

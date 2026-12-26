@@ -19802,7 +19802,6 @@ impl App {
                     message_seconds: f64::from(self.settings.im_toast_seconds),
                     restart,
                     presence_at,
-                    toast_gap: crate::settings::toast_gap(self.settings.toast_gap),
                 };
                 // the cards read the world for their links' names (#898): the
                 // lists leave it while they are drawn, then come back

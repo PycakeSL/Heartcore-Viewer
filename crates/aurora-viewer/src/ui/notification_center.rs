@@ -617,7 +617,7 @@ fn rolled_out(
     answers: &mut Vec<(u64, Response)>,
 ) {
     // ToastGap, as between the Legacy toasts
-    ui.spacing_mut().item_spacing.y = env.toast_gap;
+    ui.spacing_mut().item_spacing.y = crate::ui::notifications::TOAST_GAP;
     let (shown, behind) = visible(&nui.center);
     // newest on top
     for peek in shown.iter().rev() {
@@ -1007,7 +1007,7 @@ fn presence_toasts(
         .collect();
     let avoid: Vec<Rect> = chat_lines(ctx).into_iter().chain(beside).collect();
     let only: Vec<Vec2> = sizes.iter().map(|(s, _)| *s).collect();
-    let rects = presence::stack(room, env.presence_at, &only, &avoid, env.toast_gap);
+    let rects = presence::stack(room, env.presence_at, &only, &avoid);
     let Some(min) = rects.iter().flatten().map(|r| r.min).reduce(|a, b| a.min(b)) else {
         return;
     };

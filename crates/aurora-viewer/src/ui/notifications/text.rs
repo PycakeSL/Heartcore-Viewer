@@ -411,7 +411,6 @@ mod tests {
                             scripts_in_view: false,
                             message_seconds: 30.0,
                             presence_at: Default::default(),
-                            toast_gap: crate::settings::TOAST_GAP,
                             restart: None,
                         };
                         answer = person_card(ui, &p, &icons, &world, &mut env, &mut wanted, &list.list[0]);

@@ -58,10 +58,10 @@ pub fn room(work_area: Rect) -> Rect {
 
 /// Where each toast of `sizes` (oldest first) stands at `at` in `room`,
 /// above the rectangles of `avoid` that stand across their column; `None`
-/// for those that do not fit (the oldest go first). `gap` (ToastGap,
-/// `settings::toast_gap`) stands between two toasts, and between the
-/// toasts and the chat lines.
-pub fn stack(room: Rect, at: PresencePosition, sizes: &[Vec2], avoid: &[Rect], gap: f32) -> Vec<Option<Rect>> {
+/// for those that do not fit (the oldest go first). `TOAST_GAP` stands
+/// between two toasts, and between the toasts and the chat lines.
+pub fn stack(room: Rect, at: PresencePosition, sizes: &[Vec2], avoid: &[Rect]) -> Vec<Option<Rect>> {
+    let gap = crate::ui::notifications::TOAST_GAP;
     let x_of = |w: f32| match at {
         PresencePosition::TopLeft | PresencePosition::BottomLeft => room.left(),
         PresencePosition::TopRight | PresencePosition::BottomRight => room.right() - w,

@@ -416,21 +416,6 @@ pub const PROBE_REFRESH_MIN: u32 = 5;
 pub const PROBE_REFRESH_MAX: u32 = 60;
 pub const PROBE_REFRESH_DEFAULT: u32 = 60;
 
-/// ToastGap's default (settings.xml) and its slider's top
-/// (panel_preferences_UI.xml).
-pub const TOAST_GAP: f32 = 7.0;
-pub const TOAST_GAP_MAX: f32 = 30.0;
-
-/// A gap between toasts as the toasts use it: whole points, 0 to 30, the
-/// default for a value that is not a number.
-pub fn toast_gap(gap: f32) -> f32 {
-    if gap.is_finite() {
-        gap.round().clamp(0.0, TOAST_GAP_MAX)
-    } else {
-        TOAST_GAP
-    }
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -1023,9 +1008,6 @@ pub struct Settings {
     pub ims_in_notification_center: bool,
     /// Seconds a message toast stays (NotificationToastLifeTime, 30).
     pub im_toast_seconds: f32,
-    /// Points between two stacked toasts, in both notification styles
-    /// (ToastGap, 7, its slider 0–30; LLScreenChannel::redrawToasts).
-    pub toast_gap: f32,
     /// Width of Aurora's notification center (px, 0 = its default: the
     /// width of the system and bell islands, or 360 under the Legacy
     /// bars), dragged on its left edge (`ui::notification_center`).
@@ -2364,7 +2346,6 @@ impl Default for Settings {
             toast_group_im: false,
             ims_in_notification_center: false,
             im_toast_seconds: 30.0,
-            toast_gap: TOAST_GAP,
             notification_width: 0.0,
             log_im: true,
             log_nearby: false,
@@ -3246,7 +3227,6 @@ impl Settings {
             *opacity = if opacity.is_finite() { opacity.clamp(0.0, 1.0) } else { default };
         }
         self.im_toast_seconds = self.im_toast_seconds.clamp(3.0, 60.0);
-        self.toast_gap = toast_gap(self.toast_gap);
         if !self.notification_width.is_finite() || self.notification_width < 0.0 {
             self.notification_width = 0.0;
         }
@@ -4279,23 +4259,6 @@ mod tests {
             assert_eq!(s.planet_radius_km, kept, "{asked} km");
             assert_eq!(s.planet_radius(), Some(kept * 1000.0));
         }
-    }
-
-    #[test]
-    fn the_toast_gap_starts_at_the_legacy_seven_and_stays_on_its_slider() {
-        // ToastGap: 7 px by default, whole pixels from 0 to 30
-        assert_eq!(super::Settings::default().toast_gap, 7.0);
-        for (asked, kept) in [(-4.0, 0.0), (0.0, 0.0), (12.4, 12.0), (30.0, 30.0), (99.0, 30.0), (f32::NAN, 7.0)] {
-            let s = super::Settings {
-                toast_gap: asked,
-                ..Default::default()
-            }
-            .sanitized();
-            assert_eq!(s.toast_gap, kept, "{asked} px");
-        }
-        // preferences saved before the setting existed take the default
-        let old: super::Settings = serde_json::from_str("{}").expect("empty settings");
-        assert_eq!(old.toast_gap, 7.0);
     }
 
     #[test]
