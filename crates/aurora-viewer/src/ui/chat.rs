@@ -328,9 +328,6 @@ pub struct ChatUi {
     snooze: Option<snooze::Prompt>,
     /// The conversations in their own windows (`popout.rs`).
     popped: popout::Popped,
-    /// The conversations asked for open in their own window (Preferences ›
-    /// Chat, off), given every frame by the app.
-    pub own_windows: bool,
     /// The Conversations window was open last frame.
     main_open: bool,
     main_was_minimized: bool,
@@ -3860,7 +3857,7 @@ pub fn show(
     let opening_conversation = world.social.focus_im.is_some();
     if let Some(f) = world.social.focus_im {
         let conversation = (!f.is_nil()).then_some(f);
-        let own_window = popout::opens_in_own_window(&st.popped, conversation, st.own_windows);
+        let own_window = st.popped.contains(conversation);
         // a request for the Conversations window waits while it is closed:
         // the app may open it next (a new call opens it), and consuming the
         // request now would let the "window opened" rule below take the

@@ -1527,8 +1527,6 @@ pub enum ConvView {
 pub enum Popout {
     /// The friend's IM and the Aurora Builders group popped out by hand.
     Hand,
-    /// The option on, and the group opened as from a notification.
-    Option,
     /// Nearby chat alone, before any private or group conversation opens.
     Nearby,
     /// The same nearby chat detached into its own window.
@@ -1537,7 +1535,6 @@ pub enum Popout {
 
 pub fn popout_scenario() -> Option<Popout> {
     match std::env::var("AURORA_DEMO_CONV_POPOUT").ok()?.trim() {
-        "option" => Some(Popout::Option),
         "nearby" => Some(Popout::Nearby),
         "nearby-out" => Some(Popout::NearbyOut),
         "" | "0" => None,

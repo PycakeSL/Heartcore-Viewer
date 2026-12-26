@@ -19637,11 +19637,9 @@ impl App {
                     .flatten()
                     .unwrap_or(self.settings.conversation_unread_mark);
                 self.chat_ui.follow_column_setting(self.settings.chat_column_collapsed);
-                self.chat_ui.own_windows = self.settings.conversations_own_windows
-                    || (self.demo && crate::demo::popout_scenario() == Some(crate::demo::Popout::Option));
                 // AURORA_DEMO_CONV_POPOUT: at frame 640, the friend's IM and
-                // the group popped out, or the group opened with the option
-                // on, their windows at the left of the Conversations window
+                // the group popped out, their windows at the left of the
+                // Conversations window
                 if self.demo
                     && self.frame_count == 640
                     && let Some(mode) = crate::demo::popout_scenario()
@@ -19653,10 +19651,6 @@ impl App {
                             self.chat_ui
                                 .demo_pop_out(&ctx, Some(crate::demo::DEMO_FRIEND), egui::pos2(40.0, 60.0), size);
                             self.chat_ui.demo_pop_out(&ctx, group, egui::pos2(40.0, 420.0), size);
-                        }
-                        crate::demo::Popout::Option => {
-                            self.world.social.focus_im = group;
-                            ui::chat::demo_place_window(&ctx, group, egui::pos2(40.0, 60.0), size);
                         }
                         crate::demo::Popout::Nearby | crate::demo::Popout::NearbyOut => {
                             self.world.social.ims.clear();

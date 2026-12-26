@@ -410,14 +410,6 @@ pub(super) fn floater_id(conversation: Option<Uuid>) -> String {
     }
 }
 
-/// Where a conversation asked for (`Social::focus_im`: a name's menu, a
-/// toast, the bell, a call) shows: in its window when it has one, in a new
-/// window of its own with the option on (the nearby chat excepted), in the
-/// Conversations window otherwise.
-pub(super) fn opens_in_own_window(popped: &Popped, conversation: Option<Uuid>, own_windows: bool) -> bool {
-    popped.contains(conversation) || (own_windows && conversation.is_some())
-}
-
 /// What the Conversations window shows, given `selected` and the order of
 /// its entries: never a conversation in its own window. The next entry
 /// that has none; None when every conversation is detached.
@@ -1530,19 +1522,6 @@ mod tests {
         popped.set_hidden(None, true);
         popped.pop_out(None, false, false, false);
         assert!(popped.shown(None));
-    }
-
-    #[test]
-    fn the_option_opens_conversations_in_their_own_window_but_not_the_nearby_chat() {
-        let mut popped = Popped::default();
-        assert!(!opens_in_own_window(&popped, id(1), false));
-        assert!(opens_in_own_window(&popped, id(1), true));
-        assert!(!opens_in_own_window(&popped, None, true));
-        // a conversation with its window shows there whatever the option
-        popped.pop_out(id(2), false, false, false);
-        popped.pop_out(None, false, false, false);
-        assert!(opens_in_own_window(&popped, id(2), false));
-        assert!(opens_in_own_window(&popped, None, false));
     }
 
     #[test]

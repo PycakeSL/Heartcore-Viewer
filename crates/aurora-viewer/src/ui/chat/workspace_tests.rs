@@ -3376,15 +3376,19 @@ fn a_conference_made_from_a_p2p_chat_takes_the_keyboard() {
 fn a_voice_conference_takes_focus_once_and_keeps_its_draft_after_switching_chats() {
     for detached in [false, true] {
         let mut h = Harness::new(ChatStyle::Aurora);
-        h.st.own_windows = detached;
         h.world.calls.voice_enabled = true;
         h.world.start_conference(vec![JANE, BOB]);
         let temp = h.world.social.focus_im.expect("outgoing voice conference");
+        if detached {
+            h.st.popped.pop_out(Some(temp), false, false, false);
+        }
         h.settle();
         let field = |c| egui::Id::unique(("conv_input", Some(c)));
         assert!(h.frames.ctx.memory(|m| m.has_focus(field(temp))));
         h.frame(vec![egui::Event::Text("conference draft".into())]);
         h.world.focus_conversation(JANE, true);
+        // (the app opens the Conversations window for it)
+        h.open = true;
         h.settle();
         h.frame(vec![egui::Event::Text("to Jane".into())]);
         assert!(h.frames.ctx.memory(|m| m.has_focus(field(JANE))));

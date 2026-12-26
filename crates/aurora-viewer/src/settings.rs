@@ -1044,11 +1044,6 @@ pub struct Settings {
     /// `@` in a chat field lists the residents of the conversation to mention
     /// (FSUseChatMentionAutoComplete, on).
     pub chat_mention_autocomplete: bool,
-    /// The conversations asked for (a name's menu, a toast, the bell, a
-    /// call) open in their own window instead of the Conversations window,
-    /// the nearby chat excepted (#717; the Legacy Viewer's separate IM
-    /// windows, FSChatWindow 0; off, its tabbed window by default).
-    pub conversations_own_windows: bool,
     /// Tell the resident of a conversation that we are typing
     /// (FSSendTypingState, on by default; Preferences > Chat).
     pub send_typing_state: bool,
@@ -2530,7 +2525,6 @@ impl Default for Settings {
             colon_emote: false,
             auto_close_ooc: false,
             chat_mention_autocomplete: true,
-            conversations_own_windows: false,
             send_typing_state: true,
             play_typing_anim: true,
             play_chat_anim: true,
