@@ -3053,14 +3053,11 @@ its mesh and record allocations. Selected invisible meshes temporarily
 retain draw records for their wireframe; manipulation keeps the selection
 outlines visible.
 
-`scene/build_hologram.rs` draws the build tools' holograms in that same
-HOLOGRAM mode: through the creation hologram's list, copies of the
-selection's own faces (their draw records copied, placed where "Place on
-surface" would put it, `build/place.rs`, or where a move began); and, for
-"Hologram while moving" (Preferences › Build), the dragged prims' own
-records set to the mode until the drag ends, then given the rez effect's
-value back. No geometry is uploaded; rigged and worn faces (placed by the
-GPU) are left out.
+`scene/build_hologram.rs` draws "Place on surface"'s hologram in that same
+HOLOGRAM mode, through the creation hologram's list: copies of the
+selection's own faces (their draw records copied, placed where
+`build/place.rs` would put it). No geometry is uploaded; rigged and worn
+faces (placed by the GPU) are left out.
 
 ## Life of a frame
 

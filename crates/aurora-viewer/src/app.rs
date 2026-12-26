@@ -11692,25 +11692,11 @@ impl App {
                     .and_then(|asset| self.scene.meshes.view(&asset));
                 self.scene.creation_preview.update(&mut gfx.renderer, preview, mesh);
                 self.scene.creation_preview.append(&mut self.scene.lists);
-                // the build tools' holograms: where Place on surface would put
-                // the selection, or a move's (scene/build_hologram.rs)
-                {
-                    use crate::build::MoveHologram;
-                    use crate::scene::build_hologram::Ghost;
-                    let landing = (!bare && self.build.place.active).then_some(self.build.place.preview).flatten();
-                    let moving = self.build.move_hologram(&self.world, &self.settings.build).filter(|_| !bare);
-                    let now = moving.as_ref().map(|(_, m)| crate::build::Bounds {
-                        center: m.start.center + m.delta,
-                        ..m.start
-                    });
-                    let (copies, in_place) = match (&landing, &moving, &now) {
-                        (Some(l), _, _) => (Some((self.build.place.moving.as_slice(), Ghost::landing(l))), None),
-                        (None, Some((MoveHologram::Start, m)), _) => (Some((m.prims.as_slice(), Ghost::start(&m.start, m.delta))), None),
-                        (None, Some((_, m)), Some(now)) => (None, Some((m.prims.as_slice(), now))),
-                        _ => (None, None),
-                    };
-                    self.scene.update_build_hologram(&mut gfx.renderer, copies, in_place);
-                }
+                // the selection's hologram where Place on surface would put it
+                // (scene/build_hologram.rs)
+                let landing = (!bare && self.build.place.active).then_some(self.build.place.preview).flatten();
+                let copies = landing.map(|l| (self.build.place.moving.as_slice(), crate::scene::build_hologram::Ghost::landing(&l)));
+                self.scene.update_build_hologram(&mut gfx.renderer, copies);
                 self.scene.build_hologram.append(&mut self.scene.lists);
                 let physics = if bare {
                     Vec::new()

@@ -448,30 +448,3 @@ fn collected_again_a_prim_that_has_not_moved_is_not_read_again() {
     // and with nothing before, nothing is assumed
     assert_eq!(count(&object_snap::collect(&w, Some(&scene), &none, &around, now, None)), 0);
 }
-
-/// The move hologram is off by default (a move looks as the Legacy
-/// Viewer's), and once a move has started it has the prims moved, the box
-/// where it began and how far it went.
-#[test]
-fn a_move_gives_its_hologram_what_it_moves_and_from_where() {
-    let s = BuildSettings::default();
-    assert_eq!(s.move_hologram, super::super::MoveHologram::Off);
-    assert_eq!(serde_json::to_string(&super::super::MoveHologram::Start).unwrap(), "\"start\"");
-    let mut w = world(None);
-    let (blue, sel) = key(&w, BLUE);
-    let start = w.objects.get(blue).unwrap().position;
-    let cam = camera(start);
-    let mut manip = Manip::default();
-    assert!(manip.move_ghost().is_none(), "no move");
-    let Some(_) = grab(&mut manip, &mut w, &s, &cam, sel, Part::Arrow(0)) else {
-        panic!("the X arrow is in view");
-    };
-    let cursor = along(&cam, &manip, Vec3::X * 1.5);
-    drag(&mut manip, &mut w, &s, &cam, sel, cursor);
-    let ghost = manip.move_ghost().expect("a move under way");
-    assert_eq!(ghost.prims, vec![blue]);
-    assert!(ghost.start.center.abs_diff_eq(start, 1e-4), "the box where it began");
-    let now = w.objects.get(blue).unwrap().position;
-    assert!((now - start).abs_diff_eq(ghost.delta, 1e-4), "how far it went");
-    assert!(ghost.delta.x > 1.0);
-}
