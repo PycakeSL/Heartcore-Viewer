@@ -2347,8 +2347,6 @@ ui-options-toast-friends-online = Amigos online / offline
 ui-options-toast-friends-online-hint = Uma notificação pop-up quando um amigo inicia ou termina sessão
 ui-options-friends-online-in-chat = Amigos online / offline no chat local
 ui-options-friends-online-in-chat-hint = Escrever também uma linha no chat local quando um amigo inicia ou termina sessão
-ui-options-toast-friends-position = Posição das notificações pop-up online / offline
-ui-options-toast-friends-position-hint = Ao lado das barras, nunca por cima delas; em cima à direita, esperam enquanto os cartões ou a lista do sino estiverem abertos
 ui-options-friend-request-prompt = Ofertas de amizade no meio do ecrã
 ui-options-friend-request-prompt-hint = Um cartão grande com a imagem do residente em vez de uma notificação pop-up; Mais tarde deixa a oferta sob o sino
 ui-friend-prompt-wants = quer ser seu amigo
@@ -2369,12 +2367,6 @@ ui-region-message-prompt-more =
         [one] Está à espera mais uma mensagem de região
        *[other] Estão à espera mais { $count } mensagens de região
     }
-ui-options-position-top-left = Em cima à esquerda
-ui-options-position-top-center = Em cima ao centro
-ui-options-position-top-right = Em cima à direita
-ui-options-position-bottom-left = Em baixo à esquerda
-ui-options-position-bottom-center = Em baixo ao centro
-ui-options-position-bottom-right = Em baixo à direita
 ui-options-toast-im = Mensagens instantâneas
 ui-options-toast-im-hint = Uma notificação pop-up quando chega uma mensagem numa conversa que não está à vista
 ui-options-toast-group-im = Mensagens de chat de grupo

@@ -2732,8 +2732,6 @@ ui-options-toast-friends-online = Friends online / offline
 ui-options-toast-friends-online-hint = Show a toast when a friend logs in or out.
 ui-options-friends-online-in-chat = Friends online / offline in nearby chat
 ui-options-friends-online-in-chat-hint = Also write a line in nearby chat when a friend logs in or out.
-ui-options-toast-friends-position = Place of the online / offline toasts
-ui-options-toast-friends-position-hint = Place the toasts beside the bars, never over them; at the top right they wait while the bell’s cards or list are open.
 ui-options-friend-request-prompt = Friendship offers in the middle of the screen
 ui-options-friend-request-prompt-hint = Show a large card with the resident’s image instead of a toast; Later leaves the offer under the bell.
 ui-friend-prompt-wants = wants to be your friend
@@ -2752,12 +2750,6 @@ ui-region-message-prompt-more = { $count ->
     [one] One more region message is waiting
    *[other] { $count } more region messages are waiting
     }
-ui-options-position-top-left = Top left
-ui-options-position-top-center = Top middle
-ui-options-position-top-right = Top right
-ui-options-position-bottom-left = Bottom left
-ui-options-position-bottom-center = Bottom middle
-ui-options-position-bottom-right = Bottom right
 ui-options-toast-im = IMs
 ui-options-toast-im-hint = Show a toast when a message arrives in a conversation that is not in sight.
 ui-options-toast-group-im = Group chat messages

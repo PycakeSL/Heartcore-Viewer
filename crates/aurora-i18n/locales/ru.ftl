@@ -2402,8 +2402,6 @@ ui-options-toast-friends-online = Вход и выход друзей
 ui-options-toast-friends-online-hint = Всплывающее уведомление при входе или выходе друга.
 ui-options-friends-online-in-chat = Вход и выход друзей в общем чате
 ui-options-friends-online-in-chat-hint = Также добавляет строку в общий чат, когда друг входит или выходит.
-ui-options-toast-friends-position = Положение уведомлений о входе и выходе
-ui-options-toast-friends-position-hint = Рядом с панелями, без перекрытия. В правом верхнем углу уведомления ждут, пока открыт центр уведомлений или его карточки.
 ui-options-friend-request-prompt = Предложения дружбы в центре экрана
 ui-options-friend-request-prompt-hint = Показывает большую карточку с портретом жителя. Кнопка «Позже» оставляет предложение в центре уведомлений.
 ui-friend-prompt-wants = предлагает вам дружбу
@@ -2428,12 +2426,6 @@ ui-region-message-prompt-more =
         [many] Ещё { $count } сообщений региона
        *[other] Другие сообщения региона: { $count }
     }
-ui-options-position-top-left = Сверху слева
-ui-options-position-top-center = Сверху по центру
-ui-options-position-top-right = Сверху справа
-ui-options-position-bottom-left = Снизу слева
-ui-options-position-bottom-center = Снизу по центру
-ui-options-position-bottom-right = Снизу справа
 ui-options-toast-im = Личные сообщения
 ui-options-toast-im-hint = Всплывающее уведомление о сообщении из разговора, которого сейчас не видно.
 ui-options-toast-group-im = Сообщения группового чата

@@ -2333,8 +2333,6 @@ ui-options-toast-friends-online = Amici online / offline
 ui-options-toast-friends-online-hint = Compare una notifica quando un amico accede o esce.
 ui-options-friends-online-in-chat = Amici online / offline nella chat locale
 ui-options-friends-online-in-chat-hint = Scrive anche una riga nella chat locale quando un amico accede o esce.
-ui-options-toast-friends-position = Posizione delle notifiche online / offline
-ui-options-toast-friends-position-hint = Accanto alle barre, mai sopra. In alto a destra restano in attesa finché le schede o l'elenco della campanella sono aperti.
 ui-options-friend-request-prompt = Offerte di amicizia al centro dello schermo
 ui-options-friend-request-prompt-hint = Una grande scheda con l'immagine del residente al posto di una notifica; Più tardi lascia l'offerta sotto la campanella
 ui-friend-prompt-wants = vuole stringere amicizia
@@ -2353,12 +2351,6 @@ ui-region-message-prompt-more = { $count ->
     [one] C'è un altro messaggio della regione in attesa
    *[other] Ci sono altri { $count } messaggi della regione in attesa
     }
-ui-options-position-top-left = In alto a sinistra
-ui-options-position-top-center = In alto al centro
-ui-options-position-top-right = In alto a destra
-ui-options-position-bottom-left = In basso a sinistra
-ui-options-position-bottom-center = In basso al centro
-ui-options-position-bottom-right = In basso a destra
 ui-options-toast-im = Messaggi istantanei
 ui-options-toast-im-hint = Compare una notifica quando arriva un messaggio in una conversazione che non è in vista.
 ui-options-toast-group-im = Messaggi della chat di gruppo

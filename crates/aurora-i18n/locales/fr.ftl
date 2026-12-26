@@ -2738,8 +2738,6 @@ ui-options-toast-friends-online = Amis en ligne / hors ligne
 ui-options-toast-friends-online-hint = Un toast quand un ami se connecte ou se déconnecte
 ui-options-friends-online-in-chat = Amis en ligne / hors ligne dans le chat local
 ui-options-friends-online-in-chat-hint = Écrire aussi une ligne dans le chat local quand un ami se connecte ou se déconnecte
-ui-options-toast-friends-position = Place des toasts en ligne / hors ligne
-ui-options-toast-friends-position-hint = À côté des barres, jamais dessus ; en haut à droite, ils attendent tant que les cartes ou la liste de la cloche sont ouvertes
 ui-options-friend-request-prompt = Offres d'amitié au milieu de l'écran
 ui-options-friend-request-prompt-hint = Une grande carte avec la photo du résident au lieu d'un toast ; Plus tard laisse l'offre sous la cloche
 ui-friend-prompt-wants = vous propose son amitié
@@ -2758,12 +2756,6 @@ ui-region-message-prompt-more = { $count ->
     [one] Un autre message de région attend
    *[other] { $count } autres messages de région attendent
     }
-ui-options-position-top-left = En haut à gauche
-ui-options-position-top-center = En haut au milieu
-ui-options-position-top-right = En haut à droite
-ui-options-position-bottom-left = En bas à gauche
-ui-options-position-bottom-center = En bas au milieu
-ui-options-position-bottom-right = En bas à droite
 ui-options-toast-im = Messages instantanés
 ui-options-toast-im-hint = Un toast quand un message arrive dans une conversation qui n'est pas à l'écran
 ui-options-toast-group-im = Messages des groupes

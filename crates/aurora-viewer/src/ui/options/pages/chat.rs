@@ -45,7 +45,7 @@
 //! auto-replace tab is in `spelling.rs`.
 
 use super::super::cx::{Cx, Nothing, field, fields};
-use super::super::{COMBO_W, Folder, FolderChoice, parse_uuid_text, path_label, swatch, toggle, uuid_text};
+use super::super::{Folder, FolderChoice, parse_uuid_text, path_label, swatch, toggle, uuid_text};
 use egui::{RichText, Vec2};
 
 pub fn page(cx: &mut Cx, tab: usize) {
@@ -625,27 +625,6 @@ fn notifications(cx: &mut Cx) {
             tr!("ui-options-toast-friends-online-hint"),
             &field!(toast_friends_online),
         );
-        // where they stand, under the bell by default
-        let off = !cx.s.toast_friends_online;
-        cx.subs(off, |cx| {
-            cx.row(
-                tr!("ui-options-toast-friends-position"),
-                tr!("ui-options-toast-friends-position-hint"),
-                &field!(presence_position),
-                |ui, s| {
-                    let mut changed = false;
-                    egui::ComboBox::from_id_salt(ui.scope_id().with("presence-position"))
-                        .width(COMBO_W)
-                        .selected_text(s.presence_position.label())
-                        .show_ui(ui, |ui| {
-                            for at in crate::settings::PresencePosition::ALL {
-                                changed |= ui.selectable_value(&mut s.presence_position, at, at.label()).changed();
-                            }
-                        });
-                    changed
-                },
-            );
-        });
         // OnlineOfflinetoNearbyChat, beside its toast as in the Legacy
         // Viewer's "Notify me when my friends log in or out"
         cx.toggle(

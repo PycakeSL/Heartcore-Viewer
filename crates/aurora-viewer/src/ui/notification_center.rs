@@ -19,7 +19,6 @@
 
 use super::icons::Icons;
 use super::notifications::{self as cards, NotifUi, ToastEnv};
-use crate::settings::PresencePosition;
 use crate::theme::Palette;
 use crate::world::World;
 use crate::world::chat_log::format::Slt;
@@ -120,9 +119,6 @@ pub struct Moment {
     pub scripts_in_view: bool,
     /// The full list is open.
     pub open: bool,
-    /// The friends' toasts stand at the top right, where the cards unroll:
-    /// they wait while the cards or the list are out.
-    pub under_bell: bool,
 }
 
 /// How long `n` stays rolled out.
@@ -250,7 +246,7 @@ pub fn update(list: &Notifications, c: &mut CenterUi, m: Moment, message_seconds
     c.peek.retain(|p| p.folding.is_none_or(|t| m.now - t < FOLD));
     let folded = before != c.peek.len();
     // the friends' toasts, once the cards of this frame are known
-    presence::advance(&mut c.presence, m.now, m.under_bell && (m.open || !c.peek.is_empty()));
+    presence::advance(&mut c.presence, m.now, m.open || !c.peek.is_empty());
     c.presence.retain(|t| list.list.iter().any(|n| n.id == t.id));
     let kept: Vec<u64> = c.presence.iter().map(|t| t.id).collect();
     c.presence_sizes.retain(|id, _| kept.contains(id));
@@ -420,7 +416,6 @@ pub fn show(
             hidden: env.hidden,
             scripts_in_view: env.scripts_in_view,
             open: nui.open,
-            under_bell: env.presence_at == PresencePosition::TopRight,
         },
         env.message_seconds,
     );
@@ -973,9 +968,8 @@ fn chat_lines(ctx: &egui::Context) -> Option<Rect> {
     ctx.memory(|m| m.areas().is_visible(&layer).then(|| m.area_rect(layer.id)).flatten())
 }
 
-/// The friends' online / offline toasts at their place in the room the
-/// bars leave (`presence`); clicking one opens an IM. At the top right with
-/// the islands they take the center's width under the system and bell
+/// The friends' online / offline toasts at the top right of the room the
+/// bars leave (`presence`); clicking one opens an IM. They take the center's width under the system and bell
 /// islands (`column`), their text cut short if it does not fit.
 #[allow(clippy::too_many_arguments)]
 fn presence_toasts(
@@ -994,20 +988,19 @@ fn presence_toasts(
         return;
     }
     let mut room = presence::room(super::layout::work_area(ctx));
-    let fixed = column.filter(|_| env.presence_at == PresencePosition::TopRight);
-    if let Some(c) = fixed {
+    if let Some(c) = column {
         room.max.x = c.right();
     }
     let sizes: Vec<(Vec2, bool)> = shown
         .iter()
         .map(|(id, _)| {
             let (size, measured) = presence::size_of(&nui.center.presence_sizes, *id);
-            (fixed.map_or(size, |c| Vec2::new(c.width(), size.y)), measured)
+            (column.map_or(size, |c| Vec2::new(c.width(), size.y)), measured)
         })
         .collect();
     let avoid: Vec<Rect> = chat_lines(ctx).into_iter().chain(beside).collect();
     let only: Vec<Vec2> = sizes.iter().map(|(s, _)| *s).collect();
-    let rects = presence::stack(room, env.presence_at, &only, &avoid);
+    let rects = presence::stack(room, &only, &avoid);
     let Some(min) = rects.iter().flatten().map(|r| r.min).reduce(|a, b| a.min(b)) else {
         return;
     };
@@ -1034,7 +1027,7 @@ fn presence_toasts(
                         }
                         ui.multiply_opacity(1.0 - fade);
                         super::widgets::overlay(ui, p, egui::Margin::symmetric(12, 8), |ui| {
-                            if fixed.is_some() {
+                            if column.is_some() {
                                 ui.set_width(ui.available_width());
                             }
                             ui.horizontal(|ui| {

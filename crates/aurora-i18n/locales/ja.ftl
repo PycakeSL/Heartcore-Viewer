@@ -2671,8 +2671,6 @@ ui-options-toast-friends-online = フレンドのオンライン／オフライ�
 ui-options-toast-friends-online-hint = フレンドがログインまたはログアウトしたときにトースト通知を表示します。
 ui-options-friends-online-in-chat = 近くのチャットにフレンドのオンライン／オフラインを表示
 ui-options-friends-online-in-chat-hint = フレンドがログインまたはログアウトしたとき、近くのチャットにも行を追加します。
-ui-options-toast-friends-position = オンライン／オフライン通知の位置
-ui-options-toast-friends-position-hint = バーの横に表示し、バーには重ねません。右上の場合、ベルのカードやリストを開いている間は待機します。
 ui-options-friend-request-prompt = 画面中央にフレンド申請を表示
 ui-options-friend-request-prompt-hint = トースト通知の代わりに住人の画像付きの大きなカードを表示します。「後で」を選ぶと申請はベルの下に残ります。
 ui-friend-prompt-wants = さんがあなたとフレンドになりたがっています
@@ -2691,12 +2689,6 @@ ui-region-message-prompt-more = { $count ->
     [one] ほかにもう1件のリージョンメッセージがあります
    *[other] ほか{ $count }件のリージョンメッセージがあります
     }
-ui-options-position-top-left = 左上
-ui-options-position-top-center = 上中央
-ui-options-position-top-right = 右上
-ui-options-position-bottom-left = 左下
-ui-options-position-bottom-center = 下中央
-ui-options-position-bottom-right = 右下
 ui-options-toast-im = インスタントメッセージ
 ui-options-toast-im-hint = 表示されていない会話でメッセージを受信したときにトースト通知を表示します。
 ui-options-toast-group-im = グループチャットのメッセージ

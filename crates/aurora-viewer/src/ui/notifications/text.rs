@@ -410,7 +410,6 @@ mod tests {
                             hidden: false,
                             scripts_in_view: false,
                             message_seconds: 30.0,
-                            presence_at: Default::default(),
                             restart: None,
                         };
                         answer = person_card(ui, &p, &icons, &world, &mut env, &mut wanted, &list.list[0]);

@@ -184,64 +184,6 @@ pub enum ClockFormat {
     H24,
 }
 
-/// Where the friends' online / offline toasts of Aurora's notification
-/// center stand (Preferences › Chat › Toasts), in the room the bars leave
-/// (`ui/notification_center/presence.rs`). Top right by default, under the
-/// bell, waiting while its cards or its list are out; Firestorm's toasts
-/// keep them in their own stack.
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub enum PresencePosition {
-    TopLeft,
-    TopCenter,
-    #[default]
-    TopRight,
-    BottomLeft,
-    BottomCenter,
-    BottomRight,
-}
-
-impl PresencePosition {
-    pub const ALL: [PresencePosition; 6] = [
-        PresencePosition::TopLeft,
-        PresencePosition::TopCenter,
-        PresencePosition::TopRight,
-        PresencePosition::BottomLeft,
-        PresencePosition::BottomCenter,
-        PresencePosition::BottomRight,
-    ];
-
-    /// The toasts start from the top of the room and stack downwards, or
-    /// from its bottom and stack upwards.
-    pub fn top(self) -> bool {
-        matches!(self, Self::TopLeft | Self::TopCenter | Self::TopRight)
-    }
-
-    /// The name of the place in the preferences.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::TopLeft => aurora_i18n::tr!("ui-options-position-top-left"),
-            Self::TopCenter => aurora_i18n::tr!("ui-options-position-top-center"),
-            Self::TopRight => aurora_i18n::tr!("ui-options-position-top-right"),
-            Self::BottomLeft => aurora_i18n::tr!("ui-options-position-bottom-left"),
-            Self::BottomCenter => aurora_i18n::tr!("ui-options-position-bottom-center"),
-            Self::BottomRight => aurora_i18n::tr!("ui-options-position-bottom-right"),
-        }
-    }
-
-    /// The word of `AURORA_DEMO_PRESENCE` (`top-left` … `bottom-right`).
-    pub fn from_word(word: &str) -> Option<Self> {
-        Some(match word {
-            "top-left" => Self::TopLeft,
-            "top-center" => Self::TopCenter,
-            "top-right" => Self::TopRight,
-            "bottom-left" => Self::BottomLeft,
-            "bottom-center" => Self::BottomCenter,
-            "bottom-right" => Self::BottomRight,
-            _ => return None,
-        })
-    }
-}
-
 /// The order of the landmarks in Aurora's "Places" (`ui/places/aurora.rs`):
 /// last visit first (the default), by name, or newest landmark first.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -913,8 +855,6 @@ pub struct Settings {
     /// The same notices as a line of nearby chat (OnlineOfflinetoNearbyChat;
     /// off here, on in the Legacy Viewer's own settings).
     pub friends_online_in_chat: bool,
-    /// Where those toasts stand with Aurora's notification center.
-    pub presence_position: PresencePosition,
     /// A friendship offer shows as a card in the middle of the screen
     /// instead of a toast (`ui::friend_prompt`, #465; on, an Aurora
     /// addition the Legacy Viewer does not have: its toast stays one switch
@@ -2210,7 +2150,6 @@ impl Default for Settings {
             chat_console_max_lines: 40,
             toast_friends_online: true,
             friends_online_in_chat: false,
-            presence_position: PresencePosition::TopRight,
             friend_request_prompt: true,
             region_message_prompt: true,
             toast_im: true,

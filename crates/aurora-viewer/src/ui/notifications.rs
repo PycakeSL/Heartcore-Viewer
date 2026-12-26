@@ -104,10 +104,6 @@ pub struct ToastEnv<'a> {
     /// The region restart counting down: its card in Aurora's center shows
     /// the live count (`ui::region_restart::bell_card`).
     pub restart: Option<super::region_restart::BellInfo>,
-    /// Where Aurora's center shows the friends' online / offline toasts
-    /// (`notification_center::presence`), and whether Firestorm's
-    /// full-width bars are shown (their room has no margin of its own).
-    pub presence_at: crate::settings::PresencePosition,
 }
 
 /// Show the Conversations window for a clicked card: opened if closed,
@@ -1089,7 +1085,6 @@ mod tests {
                         hidden: false,
                         scripts_in_view: false,
                         message_seconds: 30.0,
-                        presence_at: Default::default(),
                         restart: None,
                     };
                     let draw = super::super::notification_center::show;

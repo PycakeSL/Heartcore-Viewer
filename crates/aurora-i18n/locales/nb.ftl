@@ -2334,8 +2334,6 @@ ui-options-toast-friends-online = Venner pålogget / avlogget
 ui-options-toast-friends-online-hint = Et popup-varsel når en venn logger inn eller ut
 ui-options-friends-online-in-chat = Venner pålogget / avlogget i chat i nærheten
 ui-options-friends-online-in-chat-hint = Skriv også en linje i chat i nærheten når en venn logger inn eller ut
-ui-options-toast-friends-position = Plassering av popup-varslene om pålogget / avlogget
-ui-options-toast-friends-position-hint = Ved siden av verktøylinjene, aldri over dem; øverst til høyre venter de mens kortene eller listen under bjellen er åpne
 ui-options-friend-request-prompt = Venneforespørsler midt på skjermen
 ui-options-friend-request-prompt-hint = Et stort kort med bildet av beboeren i stedet for et popup-varsel; Senere legger forespørselen under bjellen
 ui-friend-prompt-wants = vil bli venn med deg
@@ -2354,12 +2352,6 @@ ui-region-message-prompt-more = { $count ->
     [one] Én regionmelding til venter
    *[other] { $count } regionmeldinger til venter
     }
-ui-options-position-top-left = Øverst til venstre
-ui-options-position-top-center = Øverst i midten
-ui-options-position-top-right = Øverst til høyre
-ui-options-position-bottom-left = Nederst til venstre
-ui-options-position-bottom-center = Nederst i midten
-ui-options-position-bottom-right = Nederst til høyre
 ui-options-toast-im = Direktemeldinger
 ui-options-toast-im-hint = Et popup-varsel når en melding kommer i en samtale som ikke er synlig
 ui-options-toast-group-im = Meldinger i gruppechat

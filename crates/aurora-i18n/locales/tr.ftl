@@ -2334,8 +2334,6 @@ ui-options-toast-friends-online = Arkadaşlar çevrimiçi / çevrimdışı
 ui-options-toast-friends-online-hint = Bir arkadaş oturum açtığında veya kapattığında bir bildirim
 ui-options-friends-online-in-chat = Yakındaki sohbette arkadaşlar çevrimiçi / çevrimdışı
 ui-options-friends-online-in-chat-hint = Bir arkadaş oturum açtığında veya kapattığında yakındaki sohbete de bir satır yazar
-ui-options-toast-friends-position = Çevrimiçi / çevrimdışı bildirimlerinin yeri
-ui-options-toast-friends-position-hint = Çubukların yanında, asla üstlerinde değil; sağ üstte, zilin kartları veya listesi açıkken beklerler
 ui-options-friend-request-prompt = Ekranın ortasında arkadaşlık teklifleri
 ui-options-friend-request-prompt-hint = Bildirim yerine sakinin resmini içeren büyük bir kart; “Daha Sonra” teklifi zilin altında bırakır
 ui-friend-prompt-wants = arkadaşınız olmak istiyor
@@ -2354,12 +2352,6 @@ ui-region-message-prompt-more = { $count ->
     [one] Bir bölge iletisi daha bekliyor
    *[other] { $count } bölge iletisi daha bekliyor
     }
-ui-options-position-top-left = Sol üst
-ui-options-position-top-center = Üst orta
-ui-options-position-top-right = Sağ üst
-ui-options-position-bottom-left = Sol alt
-ui-options-position-bottom-center = Alt orta
-ui-options-position-bottom-right = Sağ alt
 ui-options-toast-im = Anlık iletiler
 ui-options-toast-im-hint = Görünmeyen bir sohbete ileti geldiğinde bir bildirim
 ui-options-toast-group-im = Grup sohbeti iletileri

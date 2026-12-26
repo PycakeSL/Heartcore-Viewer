@@ -133,6 +133,7 @@ drops its changes to them.
 | The customizable interface | only the buttons of the bottom toolbar are added, removed and dragged; the top bar and its islands are fixed, and the side bars, blocks, separators, drawers and floating blocks, the names, icons and shortcuts given to buttons, the ready-made and saved interfaces, their notecards and the "modular interface" notice are gone |
 | Floating import bar | Import (Ctrl+U) opens the import window |
 | "Give calling card" | the menu entry that gave ours; the cards others offer still arrive, and Become friends is just above |
+| Place of the online / offline pop-ups | they always stand at the top right, under the bell; the switch that shows them stays |
 | Contact set extras | the badge of a set, the size of its members' name tags and its own automatic replies; a set keeps its name, colour, members, online notices, order and section of Conversations, and the usual automatic replies go to everyone |
 | Other hover heights for sitting and crouching | one height, set by hand or automatic, whatever the posture |
 | Follow window | its distance slider and "Teleport if stuck"; Follow stays 2 m behind the resident and stops when something blocks the way, and Stop following is in the same menu |

@@ -20,47 +20,34 @@ fn sizes(n: usize) -> Vec<Vec2> {
     (0..n).map(|i| Vec2::new(200.0 + 10.0 * i as f32, 44.0)).collect()
 }
 
-/// At the top the oldest toast stands at the top of the room and the
-/// next ones below; at the bottom the oldest stands on its bottom and the
-/// next ones above; left, middle and right follow the room's edges.
+/// The oldest toast stands at the top right of the room and the next ones
+/// below.
 #[test]
-fn toasts_start_from_their_edge_and_stack_away_from_it() {
+fn toasts_start_from_the_top_right_and_stack_downwards() {
     let s = sizes(3);
-    for at in PresencePosition::ALL {
-        let rects: Vec<Rect> = stack(ROOM, at, &s, &[]).into_iter().map(|r| r.expect("fits")).collect();
-        for (r, size) in rects.iter().zip(&s) {
-            assert_eq!(r.size(), *size, "{at:?}");
-            assert!(ROOM.contains_rect(*r), "{at:?} {r:?}");
-            match at {
-                PresencePosition::TopLeft | PresencePosition::BottomLeft => assert_eq!(r.left(), ROOM.left()),
-                PresencePosition::TopRight | PresencePosition::BottomRight => assert_eq!(r.right(), ROOM.right()),
-                _ => assert!((r.center().x - ROOM.center().x).abs() <= 0.5, "{at:?} {r:?}"),
-            }
-        }
-        if at.top() {
-            assert_eq!(rects[0].top(), ROOM.top(), "{at:?}");
-            assert_eq!(rects[1].top(), rects[0].bottom() + GAP, "{at:?}");
-            assert_eq!(rects[2].top(), rects[1].bottom() + GAP, "{at:?}");
-        } else {
-            assert_eq!(rects[0].bottom(), ROOM.bottom(), "{at:?}");
-            assert_eq!(rects[1].bottom(), rects[0].top() - GAP, "{at:?}");
-            assert_eq!(rects[2].bottom(), rects[1].top() - GAP, "{at:?}");
-        }
+    let rects: Vec<Rect> = stack(ROOM, &s, &[]).into_iter().map(|r| r.expect("fits")).collect();
+    for (r, size) in rects.iter().zip(&s) {
+        assert_eq!(r.size(), *size);
+        assert!(ROOM.contains_rect(*r), "{r:?}");
+        assert_eq!(r.right(), ROOM.right());
     }
+    assert_eq!(rects[0].top(), ROOM.top());
+    assert_eq!(rects[1].top(), rects[0].bottom() + GAP);
+    assert_eq!(rects[2].top(), rects[1].bottom() + GAP);
 }
 
-/// The chat lines across the column push the stack above them; beside it
-/// (a toast at the right) they change nothing.
+/// Chat lines across the column shorten the room from below; beside it
+/// they change nothing.
 #[test]
 fn the_chat_lines_shorten_the_room_from_below() {
-    let chat = Rect::from_min_max(Pos2::new(8.0, 560.0), Pos2::new(560.0, 674.0));
+    let low = Rect::from_min_max(ROOM.min, Pos2::new(ROOM.right(), 180.0));
     let s = sizes(2);
-    let left = stack(ROOM, PresencePosition::BottomLeft, &s, &[chat]);
-    let first = left[0].expect("fits");
-    assert_eq!(first.bottom(), chat.top() - GAP);
-    assert!(left.iter().flatten().all(|r| !overlaps(*r, chat)));
-    let right = stack(ROOM, PresencePosition::BottomRight, &s, &[chat]);
-    assert_eq!(right[0].expect("fits").bottom(), ROOM.bottom());
+    let across = Rect::from_min_max(Pos2::new(900.0, 140.0), Pos2::new(1272.0, 174.0));
+    let rects = stack(low, &s, &[across]);
+    assert!(rects[0].is_none(), "only the newest fits above the lines");
+    assert!(!overlaps(rects[1].expect("fits"), across));
+    let beside = Rect::from_min_max(Pos2::new(8.0, 140.0), Pos2::new(560.0, 174.0));
+    assert!(stack(low, &s, &[beside]).iter().all(Option::is_some));
 }
 
 /// A room lower than the stack keeps the newest toasts that fit, never
@@ -68,17 +55,11 @@ fn the_chat_lines_shorten_the_room_from_below() {
 #[test]
 fn a_low_room_keeps_the_newest_that_fit() {
     let low = Rect::from_min_max(Pos2::new(8.0, 56.0), Pos2::new(1272.0, 160.0));
-    for at in PresencePosition::ALL {
-        let rects = stack(low, at, &sizes(4), &[]);
-        assert_eq!(
-            rects.iter().map(Option::is_some).collect::<Vec<_>>(),
-            [false, false, true, true],
-            "{at:?}"
-        );
-        assert!(rects.iter().flatten().all(|r| low.contains_rect(*r)), "{at:?}");
-    }
+    let rects = stack(low, &sizes(4), &[]);
+    assert_eq!(rects.iter().map(Option::is_some).collect::<Vec<_>>(), [false, false, true, true]);
+    assert!(rects.iter().flatten().all(|r| low.contains_rect(*r)));
     let tiny = Rect::from_min_max(Pos2::new(8.0, 56.0), Pos2::new(1272.0, 90.0));
-    assert!(stack(tiny, PresencePosition::TopRight, &sizes(2), &[]).iter().all(Option::is_none));
+    assert!(stack(tiny, &sizes(2), &[]).iter().all(Option::is_none));
 }
 
 /// While busy a new toast waits; it shows when the place is free if it
@@ -109,26 +90,6 @@ fn a_toast_waits_for_the_place_then_shows_or_is_dropped() {
     advance(&mut t, 20.0, false);
     advance(&mut t, 21.0, true);
     assert!(t.is_empty());
-}
-
-/// The place is saved; a settings file from before it was added, or one
-/// that never changed it, gets the top right.
-#[test]
-fn the_place_is_saved_and_defaults_to_the_top_right() {
-    use crate::settings::Settings;
-    assert_eq!(Settings::default().presence_position, PresencePosition::TopRight);
-    let old: Settings = serde_json::from_str("{}").expect("empty settings");
-    assert_eq!(old.presence_position, PresencePosition::TopRight);
-    let s = Settings {
-        presence_position: PresencePosition::BottomLeft,
-        ..Settings::default()
-    };
-    let back: Settings = serde_json::from_str(&serde_json::to_string(&s).expect("serialize")).expect("read back");
-    assert_eq!(back.presence_position, PresencePosition::BottomLeft);
-    // the reset of Preferences › Chat puts it back
-    let mut s = back;
-    crate::ui::options::reset_page_settings(crate::ui::options::Page::Chat, &mut s);
-    assert_eq!(s.presence_position, PresencePosition::TopRight);
 }
 
 /// The top bar's state the geometry test draws the bars with.
@@ -232,11 +193,11 @@ enum Center {
 /// A few frames of the viewer's chrome as `App` draws it (the bars, the
 /// room they leave, the nearby chat lines, the center) with three friends'
 /// toasts, in a window `size` large.
-fn frames(size: Vec2, at: PresencePosition) -> Frame {
-    frames_with(size, at, Center::Nothing)
+fn frames(size: Vec2) -> Frame {
+    frames_with(size, Center::Nothing)
 }
 
-fn frames_with(size: Vec2, at: PresencePosition, center: Center) -> Frame {
+fn frames_with(size: Vec2, center: Center) -> Frame {
     let ctx = egui::Context::default();
     let p = crate::theme::Theme::default().palette();
     let icons = Icons::default();
@@ -338,7 +299,6 @@ fn frames_with(size: Vec2, at: PresencePosition, center: Center) -> Frame {
                 hidden: false,
                 scripts_in_view: false,
                 message_seconds: 30.0,
-                presence_at: at,
                 restart: None,
             };
             crate::ui::notification_center::show(ui.ctx(), &p, &icons, &world, &mut list, &mut history, &mut notif, &mut env, false);
@@ -358,7 +318,7 @@ fn frames_with(size: Vec2, at: PresencePosition, center: Center) -> Frame {
     }
 }
 
-/// At each of the six places and at the three widths of the mockup (and in a very low window), the friends'
+/// At the three widths of the mockup (and in a very low window), the friends'
 /// toasts stay on the screen and cross neither a bar nor the nearby chat
 /// lines.
 #[test]
@@ -372,25 +332,23 @@ fn the_toasts_never_cross_a_bar_nor_the_chat_lines() {
         Vec2::new(1280.0, 300.0),
     ];
     for size in windows {
-        for at in PresencePosition::ALL {
-            let case = format!("{size:?} {at:?}");
-            let f = frames(size, at);
-            // the bars were drawn
-            assert_eq!(f.bars.len(), 7, "{case}: bars {:?}", f.bars);
-            let chat = f.chat.unwrap_or_else(|| panic!("{case}: no chat lines"));
-            let low = size.y < 400.0;
-            let Some(toasts) = f.toasts else {
-                assert!(low, "{case}: no toast shown");
-                continue;
-            };
-            // three toasts of ~44 px and their gaps
-            assert!(size.y < 700.0 || toasts.height() > 3.0 * 40.0, "{case}: {toasts:?}");
-            assert!(Rect::from_min_size(Pos2::ZERO, size).contains_rect(toasts), "{case}: {toasts:?}");
-            for bar in &f.bars {
-                assert!(!overlaps(toasts, *bar), "{case}: {toasts:?} over the bar {bar:?}");
-            }
-            assert!(!overlaps(toasts, chat), "{case}: {toasts:?} over the chat lines {chat:?}");
+        let case = format!("{size:?}");
+        let f = frames(size);
+        // the bars were drawn
+        assert_eq!(f.bars.len(), 7, "{case}: bars {:?}", f.bars);
+        let chat = f.chat.unwrap_or_else(|| panic!("{case}: no chat lines"));
+        let low = size.y < 400.0;
+        let Some(toasts) = f.toasts else {
+            assert!(low, "{case}: no toast shown");
+            continue;
+        };
+        // three toasts of ~44 px and their gaps
+        assert!(size.y < 700.0 || toasts.height() > 3.0 * 40.0, "{case}: {toasts:?}");
+        assert!(Rect::from_min_size(Pos2::ZERO, size).contains_rect(toasts), "{case}: {toasts:?}");
+        for bar in &f.bars {
+            assert!(!overlaps(toasts, *bar), "{case}: {toasts:?} over the bar {bar:?}");
         }
+        assert!(!overlaps(toasts, chat), "{case}: {toasts:?} over the chat lines {chat:?}");
     }
 }
 
@@ -426,7 +384,7 @@ impl Clicks {
     }
 
     /// One frame with `events`; the answers of the center.
-    fn frame(&mut self, at: PresencePosition, events: Vec<egui::Event>) -> Vec<(u64, crate::world::notifications::Response)> {
+    fn frame(&mut self, events: Vec<egui::Event>) -> Vec<(u64, crate::world::notifications::Response)> {
         let p = crate::theme::Theme::default().palette();
         let icons = Icons::default();
         let pics = std::collections::HashMap::new();
@@ -449,7 +407,6 @@ impl Clicks {
                 hidden: self.mouselook,
                 scripts_in_view: self.mouselook,
                 message_seconds: 30.0,
-                presence_at: at,
                 restart: None,
             };
             answers = crate::ui::notification_center::show(
@@ -470,9 +427,9 @@ impl Clicks {
     }
 
     /// The friends' toasts' area, after a few frames to lay them out.
-    fn toasts(&mut self, at: PresencePosition) -> Option<Rect> {
+    fn toasts(&mut self) -> Option<Rect> {
         for _ in 0..3 {
-            self.frame(at, Vec::new());
+            self.frame(Vec::new());
         }
         let layer = LayerId::new(egui::Order::Foreground, Id::unique("notification_presence"));
         self.ctx
@@ -480,15 +437,15 @@ impl Clicks {
     }
 
     /// A click at `pos`: what the center answered.
-    fn click(&mut self, at: PresencePosition, pos: Pos2) -> Vec<(u64, crate::world::notifications::Response)> {
+    fn click(&mut self, pos: Pos2) -> Vec<(u64, crate::world::notifications::Response)> {
         let button = |pressed| egui::Event::PointerButton {
             pos,
             button: egui::PointerButton::Primary,
             pressed,
             modifiers: Default::default(),
         };
-        let mut answers = self.frame(at, vec![egui::Event::PointerMoved(pos), button(true)]);
-        answers.extend(self.frame(at, vec![button(false)]));
+        let mut answers = self.frame(vec![egui::Event::PointerMoved(pos), button(true)]);
+        answers.extend(self.frame(vec![button(false)]));
         answers
     }
 }
@@ -498,36 +455,32 @@ fn opens_im(answers: &[(u64, crate::world::notifications::Response)], id: u64) -
     matches!(answers, [(i, crate::world::notifications::Response::Open)] if *i == id)
 }
 
-/// At each of the six places a click on a friend's "online" toast opens an
-/// IM with them (`Response::Open`, as on main); an "offline" toast is not
-/// clickable. At the top right, a toast that waited under the open list
+/// A click on a friend's "online" toast opens an IM with them
+/// (`Response::Open`); an "offline" toast is not clickable. A toast that waited under the open list
 /// keeps that click once it shows.
 #[test]
 fn a_click_on_an_online_toast_opens_an_im() {
-    for at in PresencePosition::ALL {
-        let mut c = Clicks::new();
-        let id = c.list.push_presence(Uuid::from_u128(2), "Orion is online.", true);
-        let rect = c.toasts(at).unwrap_or_else(|| panic!("{at:?}: no toast"));
-        assert!(opens_im(&c.click(at, rect.center()), id), "{at:?}");
+    let mut c = Clicks::new();
+    let id = c.list.push_presence(Uuid::from_u128(2), "Orion is online.", true);
+    let rect = c.toasts().expect("a toast");
+    assert!(opens_im(&c.click(rect.center()), id));
 
-        let mut c = Clicks::new();
-        c.list.push_presence(Uuid::from_u128(3), "Lune is offline.", false);
-        let rect = c.toasts(at).unwrap_or_else(|| panic!("{at:?}: no toast"));
-        assert!(c.click(at, rect.center()).is_empty(), "{at:?}: an offline toast is not clickable");
-    }
+    let mut c = Clicks::new();
+    c.list.push_presence(Uuid::from_u128(3), "Lune is offline.", false);
+    let rect = c.toasts().expect("a toast");
+    assert!(c.click(rect.center()).is_empty(), "an offline toast is not clickable");
     // waiting under the bell's open list, then shown when it closes
-    let at = PresencePosition::TopRight;
     let mut c = Clicks::new();
     c.notif.open = true;
     let id = c.list.push_presence(Uuid::from_u128(2), "Orion is online.", true);
-    assert!(c.toasts(at).is_none(), "waits while the list is open");
+    assert!(c.toasts().is_none(), "waits while the list is open");
     c.notif.open = false;
-    let rect = c.toasts(at).expect("shown once the list is closed");
-    assert!(opens_im(&c.click(at, rect.center()), id));
+    let rect = c.toasts().expect("shown once the list is closed");
+    assert!(opens_im(&c.click(rect.center()), id));
 }
 
-/// The center's open list, its cards and the friends' toasts at the top
-/// right are as wide as the center and end under the bell, inside the end
+/// The center's open list, its cards and the friends' toasts
+/// are as wide as the center and end under the bell, inside the end
 /// of the top bar, at the three widths of the mockup.
 #[test]
 fn the_center_ends_with_the_top_bar() {
@@ -543,15 +496,11 @@ fn the_center_ends_with_the_top_bar() {
             assert!((-0.5..=8.0).contains(&inside), "{size:?}: {shown:?}, bar {bar:?}");
         };
         for center in [Center::List, Center::Card] {
-            let f = frames_with(size, PresencePosition::TopRight, center);
+            let f = frames_with(size, center);
             checked(&f, f.panel);
         }
-        let f = frames(size, PresencePosition::TopRight);
+        let f = frames(size);
         checked(&f, f.toasts);
-        // elsewhere they keep their own width
-        let f = frames(size, PresencePosition::TopLeft);
-        let toasts = f.toasts.expect("toasts at the top left");
-        assert!(toasts.width() < width, "{size:?}: {toasts:?}");
     }
 }
 
@@ -576,7 +525,7 @@ fn a_script_menu_unrolls_in_mouselook_before_any_bell() {
         },
     );
     for _ in 0..30 {
-        f.frame(PresencePosition::TopRight, Vec::new());
+        f.frame(Vec::new());
     }
     assert_eq!(f.notif.center.peek.iter().map(|p| p.id).collect::<Vec<_>>(), vec![menu]);
     let panel = f.notif.center.panel.expect("the card is drawn");

@@ -2344,8 +2344,6 @@ ui-options-toast-friends-online = Amigos conectados y desconectados
 ui-options-toast-friends-online-hint = Una notificación cuando un amigo inicia o cierra sesión
 ui-options-friends-online-in-chat = Amigos conectados y desconectados en el chat local
 ui-options-friends-online-in-chat-hint = Escribir también una línea en el chat local cuando un amigo inicia o cierra sesión
-ui-options-toast-friends-position = Posición de las notificaciones de conexión y desconexión
-ui-options-toast-friends-position-hint = Junto a las barras, nunca encima; arriba a la derecha esperan mientras las tarjetas o la lista de la campana están abiertas
 ui-options-friend-request-prompt = Ofertas de amistad en el centro de la pantalla
 ui-options-friend-request-prompt-hint = Una tarjeta grande con la imagen del residente en lugar de una notificación; «Más tarde» deja la oferta en la campana
 ui-friend-prompt-wants = quiere ser su amigo
@@ -2366,12 +2364,6 @@ ui-region-message-prompt-more =
         [one] Hay otro mensaje de región esperando
        *[other] Hay { $count } mensajes de región más esperando
     }
-ui-options-position-top-left = Arriba a la izquierda
-ui-options-position-top-center = Arriba en el centro
-ui-options-position-top-right = Arriba a la derecha
-ui-options-position-bottom-left = Abajo a la izquierda
-ui-options-position-bottom-center = Abajo en el centro
-ui-options-position-bottom-right = Abajo a la derecha
 ui-options-toast-im = Mensajes instantáneos
 ui-options-toast-im-hint = Una notificación cuando llega un mensaje a una conversación que no está a la vista
 ui-options-toast-group-im = Mensajes de chats de grupo

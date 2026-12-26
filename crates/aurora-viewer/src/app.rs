@@ -13614,7 +13614,7 @@ impl App {
         if self.demo && crate::demo::voice_controls::enabled() && self.frame_count == crate::demo::voice_controls::OPEN {
             ui::widgets::open_floater(&self.egui_ctx, ui::voice_controls::WINDOW, &mut self.panels.voice_controls);
         }
-        if self.demo && crate::demo::presence::position().is_some() {
+        if self.demo && crate::demo::presence::enabled() {
             let agent = self.world.agent_id;
             for event in crate::demo::presence::events(self.frame_count, agent) {
                 if let Some(e) = self.world.apply(event) {
@@ -19299,10 +19299,6 @@ impl App {
                         .show(&ctx, &p, &self.skin.icons, &self.world.notifications, id, &env);
                 }
                 let restart = self.restart_bell_info(&p);
-                // AURORA_DEMO_PRESENCE: a place for this run only
-                let presence_at = crate::demo::presence::position()
-                    .filter(|_| self.demo)
-                    .unwrap_or(self.settings.presence_position);
                 // the center's width dragged by the user; AURORA_DEMO_NOTIF_WIDTH
                 // sets it for this run only, nothing saved
                 let demo_notif_width = self
@@ -19319,7 +19315,6 @@ impl App {
                     scripts_in_view: self.camera.mouselook() && !full_frame,
                     message_seconds: f64::from(self.settings.im_toast_seconds),
                     restart,
-                    presence_at,
                 };
                 // the cards read the world for their links' names (#898): the
                 // lists leave it while they are drawn, then come back
@@ -21440,11 +21435,11 @@ impl ApplicationHandler for App {
             }
             // AURORA_DEMO_NOTIFS, AURORA_DEMO_PRESENCE: nothing else open
             // over the corners (and the nearby chat lines over the chat bar)
-            if crate::demo::notifs::mode().is_some() || crate::demo::presence::position().is_some() {
+            if crate::demo::notifs::mode().is_some() || crate::demo::presence::enabled() {
                 self.panels.chat = false;
                 self.panels.inventory = false;
             }
-            if crate::demo::presence::position().is_some() {
+            if crate::demo::presence::enabled() {
                 self.panels.people = false;
             }
             // AURORA_DEMO_CONV_BUTTON: the Conversations window closed

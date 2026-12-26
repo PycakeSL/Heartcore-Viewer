@@ -2327,8 +2327,6 @@ ui-options-toast-friends-online = 好友上线 / 下线
 ui-options-toast-friends-online-hint = 好友登录或退出登录时弹出通知
 ui-options-friends-online-in-chat = 在附近聊天中显示好友上线 / 下线
 ui-options-friends-online-in-chat-hint = 好友登录或退出登录时也在附近聊天中显示一行提示
-ui-options-toast-friends-position = 上线 / 下线通知的位置
-ui-options-toast-friends-position-hint = 紧邻工具栏且绝不覆盖；当通知铃铛的卡片或列表开启时，其将在右上角驻留等待
 ui-options-friend-request-prompt = 好友请求显示在屏幕中央
 ui-options-friend-request-prompt-hint = 以带居民照片的大卡片代替弹出通知；选择“稍后”会将请求留在通知铃铛中
 ui-friend-prompt-wants = 想成为您的好友
@@ -2347,12 +2345,6 @@ ui-region-message-prompt-more = { $count ->
     [one] 还有一条区域消息在等待
    *[other] 还有 { $count } 条区域消息在等待
     }
-ui-options-position-top-left = 左上
-ui-options-position-top-center = 中上
-ui-options-position-top-right = 右上
-ui-options-position-bottom-left = 左下
-ui-options-position-bottom-center = 中下
-ui-options-position-bottom-right = 右下
 ui-options-toast-im = 私聊
 ui-options-toast-im-hint = 当收到隐藏或后台对话的消息时，显示弹窗提示。
 ui-options-toast-group-im = 群组聊天消息

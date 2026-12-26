@@ -1,24 +1,20 @@
 //! The friends' online / offline toasts of Aurora's notification center:
-//! small toasts apart from the bell (never a card nor a count), at one of
-//! six places the user chooses (Preferences › Chat › Toasts,
-//! `Settings::presence_position`), top right by default.
+//! small toasts apart from the bell (never a card nor a count), at the top
+//! right, under the bell.
 //!
 //! They stand in the room the bars leave (`ui::layout::work_area`, which
 //! the bars report each frame from their own rectangles),
-//! never over a bar. At the bottom they start from the bottom of that room
-//! and stack upwards, at the top from its top and stack downwards; in the
-//! middle they are centred. What else stands across their column (the
-//! nearby chat lines over the chat bar) shortens the room from below: the
-//! toasts stack above those lines. In a window too low for all of them,
-//! only the newest that fit show.
+//! never over a bar, from the top of that room downwards. What else stands
+//! across their column (the nearby chat lines over the chat bar) shortens the
+//! room from below. In a window too low for all of them, only the newest that
+//! fit show.
 //!
-//! At the top right they stand where the bell's cards unroll: while a card
-//! is out or the list is open, a new toast waits; it shows when the place
+//! They stand where the bell's cards unroll: while a card is out or the list
+//! is open, a new toast waits; it shows when the place
 //! is free if it arrived less than `PRESENCE` seconds before, else it is
 //! dropped (it never enters the bell's list), and one already shown leaves.
 
 use super::{PRESENCE, PRESENCE_FADE};
-use crate::settings::PresencePosition;
 use egui::{Rect, Vec2};
 
 /// The size a toast is laid out with before its first frame measured it
@@ -34,8 +30,8 @@ pub struct Toast {
     pub shown: Option<f64>,
 }
 
-/// Advance the toasts: the new ones wait while `busy` (at the top right
-/// with the bell's cards or list out), else show; a waiting toast older
+/// Advance the toasts: the new ones wait while `busy` (the
+/// bell's cards or list out), else show; a waiting toast older
 /// than `PRESENCE` is dropped, a shown one leaves when busy or once faded.
 pub fn advance(toasts: &mut Vec<Toast>, now: f64, busy: bool) {
     toasts.retain(|t| match t.shown {
@@ -56,23 +52,15 @@ pub fn room(work_area: Rect) -> Rect {
     work_area
 }
 
-/// Where each toast of `sizes` (oldest first) stands at `at` in `room`,
+/// Where each toast of `sizes` (oldest first) stands at the top right of `room`,
 /// above the rectangles of `avoid` that stand across their column; `None`
 /// for those that do not fit (the oldest go first). `TOAST_GAP` stands
 /// between two toasts, and between the toasts and the chat lines.
-pub fn stack(room: Rect, at: PresencePosition, sizes: &[Vec2], avoid: &[Rect]) -> Vec<Option<Rect>> {
+pub fn stack(room: Rect, sizes: &[Vec2], avoid: &[Rect]) -> Vec<Option<Rect>> {
     let gap = crate::ui::notifications::TOAST_GAP;
-    let x_of = |w: f32| match at {
-        PresencePosition::TopLeft | PresencePosition::BottomLeft => room.left(),
-        PresencePosition::TopRight | PresencePosition::BottomRight => room.right() - w,
-        PresencePosition::TopCenter | PresencePosition::BottomCenter => (room.center().x - w / 2.0).round(),
-    };
     let sizes: Vec<Vec2> = sizes.iter().map(|s| Vec2::new(s.x.min(room.width()), s.y)).collect();
-    let (mut left, mut right) = (f32::INFINITY, f32::NEG_INFINITY);
-    for s in &sizes {
-        left = left.min(x_of(s.x));
-        right = right.max(x_of(s.x) + s.x);
-    }
+    let right = room.right();
+    let left = right - sizes.iter().map(|s| s.x).fold(0.0, f32::max);
     // what stands across the column shortens the room from below (the
     // chat lines, anchored on the bottom bar) or from above
     let whole = room;
@@ -99,11 +87,10 @@ pub fn stack(room: Rect, at: PresencePosition, sizes: &[Vec2], avoid: &[Rect]) -
         first = i;
     }
     let mut out = vec![None; sizes.len()];
-    let mut y = if at.top() { room.top() } else { room.bottom() };
+    let mut y = room.top();
     for (i, s) in sizes.iter().enumerate().skip(first) {
-        let top = if at.top() { y } else { y - s.y };
-        out[i] = Some(Rect::from_min_size(egui::pos2(x_of(s.x), top), *s));
-        y = if at.top() { y + s.y + gap } else { y - s.y - gap };
+        out[i] = Some(Rect::from_min_size(egui::pos2(right - s.x, y), *s));
+        y += s.y + gap;
     }
     out
 }

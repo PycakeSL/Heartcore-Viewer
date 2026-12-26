@@ -1,9 +1,7 @@
-//! AURORA_DEMO_PRESENCE=<place>: the friends' online / offline toasts of
-//! Aurora's notification center at one of their six places (`top-left`,
-//! `top-center`, `top-right`, `bottom-left`, `bottom-center`,
-//! `bottom-right`), for this run only. Three nearby chat lines, then three
+//! AURORA_DEMO_PRESENCE=1: the friends' online / offline toasts of the
+//! notification center. Three nearby chat lines, then three
 //! friends' toasts close together; then an IM card under the bell with a
-//! friend arriving during it (it waits at the top right and shows once the
+//! friend arriving during it (it waits and shows once the
 //! card has folded) and another one too early to wait that long (dropped);
 //! then the bell's list open while a friend arrives (shown when it closes),
 //! and open again for too long (dropped).
@@ -11,10 +9,8 @@
 use aurora_net::NetEvent;
 use uuid::Uuid;
 
-/// The place asked, if any.
-pub fn position() -> Option<crate::settings::PresencePosition> {
-    let mode = std::env::var("AURORA_DEMO_PRESENCE").ok()?;
-    crate::settings::PresencePosition::from_word(mode.split(':').next().unwrap_or_default().trim())
+pub fn enabled() -> bool {
+    std::env::var_os("AURORA_DEMO_PRESENCE").is_some()
 }
 
 /// Frames at which the bell's list opens and closes: a friend arrives in
@@ -53,8 +49,7 @@ pub fn events(frame: u64, agent: Uuid) -> Vec<NetEvent> {
         // two friends go offline during the loading screen (no toast then),
         // to come back online later
         300 => [status(101, false), status(103, false)].concat(),
-        // the nearby chat lines over the chat bar (the toasts at the bottom
-        // left stack above them)
+        // the nearby chat lines over the chat bar
         640 => vec![
             say("Nova Exemple", DEMO_NOVA, aurora_i18n::tr!("demo-toast-hello")),
             say("Tess Touch", DEMO_TESS, aurora_i18n::tr!("demo-toast-are-you-there")),
@@ -76,9 +71,9 @@ pub fn events(frame: u64, agent: Uuid) -> Vec<NetEvent> {
             binary_bucket: Vec::new(),
             timestamp: 0,
         })],
-        // at the top right: waits 3.5 s, the card still out, dropped
+        // waits 3.5 s, the card still out, dropped
         1060 => status(100, false),
-        // at the top right: waits, shown once the card has folded
+        // waits, shown once the card has folded
         1200 => status(102, true),
         // during the first opening of the list: shown when it closes
         1540 => status(103, false),

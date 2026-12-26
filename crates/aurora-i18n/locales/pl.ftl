@@ -2380,8 +2380,6 @@ ui-options-toast-friends-online = Znajomi online / offline
 ui-options-toast-friends-online-hint = Tost, gdy znajomy się loguje lub wylogowuje
 ui-options-friends-online-in-chat = Znajomi online / offline w czacie w pobliżu
 ui-options-friends-online-in-chat-hint = Zapisuje też wiersz w czacie w pobliżu, gdy znajomy się loguje lub wylogowuje
-ui-options-toast-friends-position = Miejsce tostów online / offline
-ui-options-toast-friends-position-hint = Obok pasków, nigdy na nich; w prawym górnym rogu czekają, gdy karty lub lista dzwonka są otwarte
 ui-options-friend-request-prompt = Propozycje znajomości na środku ekranu
 ui-options-friend-request-prompt-hint = Duża karta ze zdjęciem rezydenta zamiast tostu; Później zostawia propozycję pod dzwonkiem
 ui-friend-prompt-wants = proponuje znajomość
@@ -2404,12 +2402,6 @@ ui-region-message-prompt-more = { $count ->
     [many] Czeka jeszcze { $count } wiadomości regionu
    *[other] Czeka jeszcze { $count } wiadomości regionu
     }
-ui-options-position-top-left = Lewy górny róg
-ui-options-position-top-center = Góra, środek
-ui-options-position-top-right = Prawy górny róg
-ui-options-position-bottom-left = Lewy dolny róg
-ui-options-position-bottom-center = Dół, środek
-ui-options-position-bottom-right = Prawy dolny róg
 ui-options-toast-im = Wiadomości IM
 ui-options-toast-im-hint = Tost, gdy przychodzi wiadomość w rozmowie, która nie jest widoczna
 ui-options-toast-group-im = Wiadomości czatu grupy

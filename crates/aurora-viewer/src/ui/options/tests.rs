@@ -336,7 +336,6 @@ const BEFORE: &[&str] = &[
     "minimap_opacity",
     "toast_friends_online",
     "friends_online_in_chat",
-    "presence_position",
     "toast_im",
     "toast_group_im",
     "ims_in_notification_center",
