@@ -97,28 +97,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     tr!("ui-options-show-chat-channel-hint"),
                     &field!(show_chat_channel),
                 );
-                // the row of FSFloaterNearbyChat's recent emojis, the switch
-                // its arrow turns (`emoji::recent`), off
-                cx.toggle(
-                    tr!("ui-options-show-recent-emojis"),
-                    tr!("ui-options-show-recent-emojis-hint"),
-                    &field!(show_recent_emojis),
-                );
-                // what turns the switch above from the fields: a right click
-                // on the emoji button (the default, the human's choice of
-                // 2026-12-03), the arrow before it (as the Legacy Viewer
-                // always draws it), or neither; both chat styles
-                use crate::settings::RecentEmojisToggle;
-                cx.combo(
-                    tr!("ui-options-recent-emojis-toggle"),
-                    tr!("ui-options-recent-emojis-toggle-hint"),
-                    &field!(recent_emojis_toggle),
-                    &[
-                        (RecentEmojisToggle::RightClick, tr!("ui-options-recent-emojis-toggle-right-click")),
-                        (RecentEmojisToggle::Arrow, tr!("ui-options-recent-emojis-toggle-arrow")),
-                        (RecentEmojisToggle::Off, tr!("ui-options-recent-emojis-toggle-off")),
-                    ],
-                );
                 // the look of the Conversations window and of the people's
                 // messages in it (#4942)
                 cx.wide().choice(

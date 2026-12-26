@@ -920,8 +920,8 @@ mod tests {
         assert!(row.square(1).left() > row.square(0).right());
     }
 
-    /// A toolbar's row raised by the chat block beside it (a paragraph, the
-    /// recent emojis' row) holds as many squares as before, centred in its
+    /// A toolbar's row raised by the chat block beside it (a paragraph
+    /// typed) holds as many squares as before, centred in its
     /// height: the ends used to take half the extra height each, and the
     /// only conversation became "+1".
     #[test]

@@ -3833,13 +3833,6 @@ impl App {
         self.net.login(req);
     }
 
-    /// What turns the recent emojis' row from the fields: Preferences ›
-    /// Chat's choice, or AURORA_DEMO_EMOJI_TOGGLE's in the demo.
-    fn recent_emojis_control(&self) -> crate::settings::RecentEmojisToggle {
-        let chosen = self.settings.recent_emojis_toggle;
-        if self.demo { crate::demo::emoji_toggle_or(chosen) } else { chosen }
-    }
-
     fn back_to_login(&mut self, error: Option<String>) {
         self.attention.title.set_account(None);
         // FSFloaterPoseStand::onClose for the departing account: its AO back on
@@ -4793,19 +4786,14 @@ impl App {
                     )
                 };
                 self.script_recovery_login(l.agent_id);
-                self.chat_ui.recent_emojis = if self.demo {
-                    let mut recent = ui::emoji::recent::Recent::demo(&crate::demo::recent_emojis());
-                    if let Ok(favorites) = std::env::var("AURORA_DEMO_FAVORITE_EMOJIS") {
-                        recent.demo_favorites(&favorites);
-                        self.emoji.tab = ui::emoji::FAVORITES_TAB;
-                    }
-                    recent
+                self.chat_ui.favorite_emojis = if !self.demo {
+                    ui::emoji::favorites::Favorites::load(&crate::settings::account_dir(&l.agent_id))
+                } else if let Ok(favorites) = std::env::var("AURORA_DEMO_FAVORITE_EMOJIS") {
+                    self.emoji.tab = ui::emoji::FAVORITES_TAB;
+                    ui::emoji::favorites::Favorites::demo(&favorites)
                 } else {
-                    ui::emoji::recent::Recent::load(crate::settings::account_dir(&l.agent_id))
+                    Default::default()
                 };
-                // the bars drawn before this frame's copy of the choice
-                // find it already (no arrow flashing in or out at login)
-                self.chat_ui.recent_emojis.control = self.recent_emojis_control();
                 self.world.favorites = if self.demo {
                     Default::default()
                 } else {
@@ -7718,8 +7706,8 @@ impl App {
         // the recent people and the open tabs: written by their own thread,
         // which the wait below covers (social_history.rs)
         self.world.finish_social_history();
-        // the recent emojis of a message sent just before
-        self.chat_ui.recent_emojis.finish(Duration::from_secs(1));
+        // a favourite emoji marked just before
+        self.chat_ui.favorite_emojis.finish(Duration::from_secs(1));
         // and the files handed to the save threads theirs (the settings, the
         // layout, the inventory cache…), before a restarted viewer reads
         // them; a disk that does not answer keeps the viewer 5 s at most
@@ -16179,7 +16167,6 @@ impl App {
         } else {
             c.message
         };
-        self.chat_ui.recent_emojis.note(&message);
         self.send(NetCommand::Chat {
             message,
             channel: c.channel,
@@ -16303,7 +16290,6 @@ impl App {
             if let Some((channel, message)) = ui::chat::im_channel_redirect(&text) {
                 log::info!("conversation line said on channel {channel} instead (FIRE-24133)");
                 let message = ui::emoji::expand_shortcodes(&message);
-                self.chat_ui.recent_emojis.note(&message);
                 self.send(NetCommand::Chat {
                     message,
                     channel,
@@ -16315,7 +16301,6 @@ impl App {
             // (FSFloaterIM::sendMsg)
             self.line_rewrite().apply(&mut text);
             let text = ui::emoji::expand_shortcodes(&text);
-            self.chat_ui.recent_emojis.note(&text);
             if self.world.is_group_session(&to) {
                 self.world.send_session_im(to, &text);
                 continue;
@@ -19708,28 +19693,6 @@ impl App {
                 // AURORA_CHAT_USERNAMES=0|1: for the run, nothing saved
                 self.chat_ui.hide_usernames = crate::ui::chat::hides_usernames(self.settings.chat_show_usernames);
                 self.chat_ui.show_channel = self.settings.show_chat_channel || self.chat_ui.demo_channel;
-                // the Legacy chat style keeps its own switch; both are off by
-                // default, and the arrow beside the emoji buttons turns the
-                // one of the style in use. The demo switch shows the row
-                // whatever they say: its arrow hides it for the run, nothing
-                // saved
-                let demo_row = self.demo && crate::demo::recent_emojis_on();
-                if self.chat_ui.recent_emojis.take_toggle() {
-                    if demo_row {
-                        self.chat_ui.recent_emojis.demo_hidden ^= true;
-                    } else {
-                        let switch = &mut self.settings.show_recent_emojis;
-                        *switch = !*switch;
-                        self.settings.save();
-                    }
-                }
-                self.chat_ui.recent_emojis.enabled = if demo_row {
-                    !self.chat_ui.recent_emojis.demo_hidden
-                } else {
-                    self.settings.show_recent_emojis
-                };
-                // AURORA_DEMO_EMOJI_TOGGLE chooses for the run, nothing saved
-                self.chat_ui.recent_emojis.control = self.recent_emojis_control();
                 self.chat_ui.send_typing = self.settings.send_typing_state;
                 self.chat_ui.typing_chevron = self.settings.typing_chevron;
                 // the Legacy Viewer's conversation options, read by the tabs

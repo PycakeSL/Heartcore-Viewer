@@ -30,8 +30,6 @@ struct Metrics {
     editing: bool,
     conversations_vertical: bool,
     conversations_height: f32,
-    /// What the chat block takes beside its field: the recent emojis' row.
-    chat_recent: f32,
     /// Whether the chat block draws its field (else its button alone, or
     /// nothing while the interface is edited).
     chat_field: bool,
@@ -40,7 +38,7 @@ struct Metrics {
     /// bar that does not raise it.
     chat_lift: Option<f32>,
     /// The chat island of the bottom dock standing over the dock's row this
-    /// frame (the recent emojis' row, a paragraph): its sides, and what it
+    /// frame (a paragraph typed): its sides, and what it
     /// is raised by. The dock says so (`raise_chat`), for the side bars
     /// (`side_room`).
     chat_raised: Option<(egui::Rangef, f32)>,
@@ -197,7 +195,6 @@ pub fn prepare(ui: &egui::Ui, p: &Palette, st: &StatusInfo, settings: &ToolbarSe
                 editing,
                 conversations_vertical,
                 conversations_height: conversation_extent,
-                chat_recent: 0.0,
                 chat_field: false,
                 chat_lift: None,
                 chat_raised: None,
@@ -237,15 +234,9 @@ pub fn width(ctx: &egui::Context, command: &str) -> Option<f32> {
 
 pub fn height(ctx: &egui::Context, command: &str) -> f32 {
     if command == "bar_chat" {
-        // the field, and the room of the recent emojis' row the island draws
-        // over it: without it the row took the field's, and what was typed
-        // went under the bar. A bar
-        // that raises the block's island instead keeps its height
-        // (`lift_chat`)
-        let (recent, lift) = ctx
-            .data(|data| data.get_temp::<Metrics>(metrics_id()))
-            .map_or((0.0, 0.0), |metrics| (metrics.chat_recent, metrics.chat_lift.unwrap_or(0.0)));
-        return chat_editor(ctx) + 8.0 + recent - lift;
+        // the field; a bar that raises the block's island instead keeps its
+        // height (`lift_chat`)
+        return chat_editor(ctx) + 8.0 - chat_lift(ctx).unwrap_or(0.0);
     }
     if command == "bar_conversations"
         && let Some(metrics) = ctx.data(|data| data.get_temp::<Metrics>(metrics_id()))
@@ -310,10 +301,8 @@ pub(super) fn register_at(ui: &egui::Ui, button: &ToolButton, row: &super::Row, 
 /// while its outgoing message still follows the existing local-chat handler.
 pub fn prepare_chat(ctx: &egui::Context, chat: &crate::ui::chat::ChatUi, width: f32) {
     let width = super::chat_bar::width(crate::ui::bar_scale::screen(ctx), width);
-    // the row comes and goes with the field (`dock::chat_island`), which
-    // the interface's edit mode does not draw
+    // (the interface's edit mode does not draw the field)
     let field = chat.bar_shown() && !ToolbarUi::intercepting(ctx);
-    let recent = if field { chat.recent_emojis.height() } else { 0.0 };
     ctx.data_mut(|data| {
         let metrics = data.get_temp_mut_or_default::<Metrics>(metrics_id());
         metrics.widths[14] = if chat.bar_shown() || metrics.editing {
@@ -321,7 +310,6 @@ pub fn prepare_chat(ctx: &egui::Context, chat: &crate::ui::chat::ChatUi, width: 
         } else {
             islands::SLOT + islands::PAD * 2.0
         };
-        metrics.chat_recent = recent;
         metrics.chat_field = field;
         metrics.chat_lift = None;
         metrics.chat_raised = None;
@@ -347,9 +335,8 @@ pub(super) fn raise_chat(ctx: &egui::Context, columns: egui::Rangef, by: f32) {
 /// and the place the raised chat island takes in it, its margin included.
 /// The windows keep clear of the chat island raised over the dock's row,
 /// all along the screen; a side bar goes down to the dock's row. Its
-/// buttons then keep their place when the recent emojis' row comes and
-/// goes or a paragraph is typed, where a centred bar moved by half of what
-/// the island rose (the human's report, 2026-11-27). Only a bar that would
+/// buttons then keep their place when a paragraph is typed, where a
+/// centred bar moved by half of what the island rose (the human's report, 2026-11-27). Only a bar that would
 /// stand over the raised island gives it room (`side::column`).
 pub(super) fn side_room(ctx: &egui::Context, room: Rect) -> (Rect, Option<Rect>) {
     let Some((columns, by)) = ctx
@@ -364,8 +351,7 @@ pub(super) fn side_room(ctx: &egui::Context, room: Rect) -> (Rect, Option<Rect>)
 }
 
 /// The bar that holds the chat block raises the block's island over its
-/// row, by what the field takes beyond a line (the recent emojis' row, the
-/// paragraph typed), as the chat island did before the field became a
+/// row, by what the field takes beyond a line (the paragraph typed), as the chat island did before the field became a
 /// block: the block keeps a line's height, and the bar's other blocks
 /// theirs. The top bar hangs the island under its row the same way
 /// (`lifted`). What the island is raised by: nothing for a field of one
@@ -375,7 +361,7 @@ pub(super) fn lift_chat(ctx: &egui::Context) -> f32 {
     ctx.data_mut(|data| {
         let metrics = data.get_temp_mut_or_default::<Metrics>(metrics_id());
         let lift = if metrics.chat_field {
-            editor - islands::SLOT + metrics.chat_recent
+            editor - islands::SLOT
         } else {
             0.0
         };
@@ -496,8 +482,8 @@ pub fn show_chat(
 /// whole block is drawn on that area's layer, so that its controls take the
 /// clicks before the dock under them, in the dock as above it. The area is
 /// there for a field of one line too, with no height: an area draws nothing
-/// on its first frame, and the field would blink when its second line or
-/// the first recent emoji raises the island.
+/// on its first frame, and the field would blink when its second line raises
+/// the island.
 #[allow(clippy::too_many_arguments)]
 fn show_lifted_chat(
     ctx: &egui::Context,

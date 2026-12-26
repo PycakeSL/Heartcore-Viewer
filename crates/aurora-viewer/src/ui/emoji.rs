@@ -72,7 +72,7 @@ fn single_char(s: &str) -> Option<char> {
 }
 
 pub mod codes;
-pub mod recent;
+pub mod favorites;
 
 /// Replace `:shortcode:` (GitHub / gemoji names, e.g. `:hearts:`, `:smile:`)
 /// by the emoji, by the rules of the chat fields ([`codes::expand`]: not

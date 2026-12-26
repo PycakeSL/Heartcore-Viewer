@@ -344,9 +344,8 @@ pub(super) fn pane(
         search.open_find();
     }
     // (the find field is in the head's row: the messages keep their height)
-    let recent = st.recent_emojis.height();
-    let cap = compose::field_cap(pane.bottom() - ui.cursor().top(), recent);
-    let lines_h = (pane.bottom() - ui.cursor().top() - compose::height(ui.ctx(), st.selected, recent, cap)).max(60.0);
+    let cap = compose::field_cap(pane.bottom() - ui.cursor().top());
+    let lines_h = (pane.bottom() - ui.cursor().top() - compose::height(ui.ctx(), st.selected, cap)).max(60.0);
     // ---- the messages, and the members beside them
     let read = mark_read(world, st.selected);
     note_new_line(ui, world, st, read);

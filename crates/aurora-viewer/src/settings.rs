@@ -101,21 +101,6 @@ pub enum BlockedChat {
     Greyed,
 }
 
-/// What shows and hides the recent emojis' row from the chat fields
-/// (Preferences › Chat; the human's request, 2026-12-01): a right click on
-/// the emoji button, with no arrow (the default, the human's choice of
-/// 2026-12-03); the small arrow before the emoji button, as the Legacy
-/// Viewer always draws its `emoji_recent_panel_toggle_btn`; or neither, the
-/// row left to the Preferences switches. The right click and neither are
-/// Aurora's, not in the Legacy Viewer.
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub enum RecentEmojisToggle {
-    #[default]
-    RightClick,
-    Arrow,
-    Off,
-}
-
 /// How the Conversations window looks (Preferences › Chat): Aurora's
 /// workspace (the default: a column of conversations, messages grouped by
 /// author with their picture, `ui/chat/workspace.rs`), its compact variant (one
@@ -1059,15 +1044,6 @@ pub struct Settings {
     /// off by default; Preferences > Chat). "/n" before the text works
     /// without it.
     pub show_chat_channel: bool,
-    /// The emojis used last as a row above the chat fields (Preferences >
-    /// Chat; off, the human's choice of 2026-11-10; no room before a first
-    /// emoji is sent).
-    pub show_recent_emojis: bool,
-    /// What shows and hides that row from the chat bar and both
-    /// Conversations composers: a right click on their emoji button (the
-    /// default), their arrow, or neither (Preferences > Chat, both chat
-    /// styles; `RecentEmojisToggle`).
-    pub recent_emojis_toggle: RecentEmojisToggle,
     /// Our own objects' script errors in the nearby chat, with a red
     /// warning sign, instead of opening the Script debug window, which
     /// still keeps them (ShowScriptErrorsLocation 0; on, the human's choice
@@ -2623,8 +2599,6 @@ impl Default for Settings {
             chat_timestamps_nearby: true,
             chat_timestamps_im: true,
             show_chat_channel: false,
-            show_recent_emojis: false,
-            recent_emojis_toggle: RecentEmojisToggle::RightClick,
             script_errors_in_chat: true,
             script_errors_to_channel: false,
             script_errors_channel: 1,
@@ -5213,51 +5187,6 @@ mod tests {
         let saved = serde_json::to_vec(&original).expect("serialize synthetic settings");
         let loaded: Settings = serde_json::from_slice(&saved).expect("reload synthetic settings");
         assert!(!loaded.sanitized().confirm_teleports);
-    }
-
-    #[test]
-    fn recent_emojis_are_hidden_by_default_and_survive_reload() {
-        assert!(!Settings::default().show_recent_emojis, "off by default");
-        let old: Settings = serde_json::from_str("{}").expect("synthetic old settings");
-        assert!(!old.show_recent_emojis);
-        let original = Settings {
-            show_recent_emojis: true,
-            ..Settings::default()
-        };
-        let saved = serde_json::to_vec(&original).expect("serialize synthetic preference");
-        let loaded: Settings = serde_json::from_slice(&saved).expect("reload synthetic preference");
-        assert!(loaded.sanitized().show_recent_emojis);
-        // a profile that kept the favourites' switch of 0.9.x, removed since
-        // (favourites are always there): it loads, the switch is dropped
-        let kept: Settings = serde_json::from_str(r#"{"favorite_emojis":true}"#).expect("a profile with the removed switch");
-        assert!(!serde_json::to_string(&kept).expect("serialize").contains("favorite_emojis"));
-    }
-
-    /// The recent emojis' row is turned by a right click on the emoji
-    /// button by default, for a profile saved before the choice too, and
-    /// each choice survives a reload.
-    #[test]
-    fn the_right_click_is_the_default_toggle_of_recent_emojis_and_each_choice_survives_reload() {
-        assert_eq!(
-            Settings::default().recent_emojis_toggle,
-            RecentEmojisToggle::RightClick,
-            "the right click by default"
-        );
-        let old: Settings = serde_json::from_str("{}").expect("synthetic old settings");
-        assert_eq!(
-            old.recent_emojis_toggle,
-            RecentEmojisToggle::RightClick,
-            "a profile from before the choice too"
-        );
-        for toggle in [RecentEmojisToggle::Arrow, RecentEmojisToggle::Off, RecentEmojisToggle::RightClick] {
-            let original = Settings {
-                recent_emojis_toggle: toggle,
-                ..Settings::default()
-            };
-            let saved = serde_json::to_vec(&original).expect("serialize synthetic preference");
-            let loaded: Settings = serde_json::from_slice(&saved).expect("reload synthetic preference");
-            assert_eq!(loaded.sanitized().recent_emojis_toggle, toggle);
-        }
     }
 
     #[test]

@@ -1509,40 +1509,6 @@ pub fn picture_sites() -> &'static [&'static str] {
     if on { &["cloud.example.org"] } else { &[] }
 }
 
-/// Whether `AURORA_DEMO_RECENT_EMOJIS` is set: the row is shown then.
-pub fn recent_emojis_on() -> bool {
-    std::env::var_os("AURORA_DEMO_RECENT_EMOJIS").is_some()
-}
-
-/// AURORA_DEMO_EMOJI_TOGGLE=right-click|arrow|off: what turns the recent
-/// emojis' row for the run, in place of Preferences › Chat's `chosen`;
-/// nothing saved. Read once (asked every frame).
-pub fn emoji_toggle_or(chosen: crate::settings::RecentEmojisToggle) -> crate::settings::RecentEmojisToggle {
-    use crate::settings::RecentEmojisToggle;
-    static MODE: std::sync::OnceLock<Option<RecentEmojisToggle>> = std::sync::OnceLock::new();
-    let mode = *MODE.get_or_init(|| match std::env::var("AURORA_DEMO_EMOJI_TOGGLE").ok()?.trim() {
-        "right-click" => Some(RecentEmojisToggle::RightClick),
-        "arrow" => Some(RecentEmojisToggle::Arrow),
-        "off" => Some(RecentEmojisToggle::Off),
-        other => {
-            log::warn!("AURORA_DEMO_EMOJI_TOGGLE={other}: unknown");
-            None
-        }
-    });
-    mode.unwrap_or(chosen)
-}
-
-/// AURORA_DEMO_RECENT_EMOJIS=1|<emojis>: the row by the chat fields, the
-/// given emojis or a full row, shown even though Preferences › Chat keeps it
-/// off by default; unset, it starts empty as a new account's.
-pub fn recent_emojis() -> String {
-    match std::env::var("AURORA_DEMO_RECENT_EMOJIS") {
-        Ok(v) if v.trim() == "1" => "🌟🐱🍕🎶🌈☕🤔😎🥳😍👏😢🙏🎉😅🔥👍❤😭😂".to_owned(),
-        Ok(v) => v,
-        Err(_) => String::new(),
-    }
-}
-
 /// AURORA_DEMO_CONV=bubbles[:busy|:group|:local]: the
 /// Conversations window as a messenger (ui/chat/bubbles.rs). Without a
 /// suffix the conversation with an online friend, over two days; `busy` the

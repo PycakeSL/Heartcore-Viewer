@@ -262,8 +262,8 @@ pub struct ChatUi {
     /// `AURORA_DEMO_CONV=aurora:local:volume`: open the menu of the nearby
     /// chat's volume once it is drawn.
     pub demo_volume_menu: bool,
-    /// The emojis used last, the row under the fields.
-    pub recent_emojis: super::emoji::recent::Recent,
+    /// The account's favourite emojis, a tab of the pickers.
+    pub favorite_emojis: super::emoji::favorites::Favorites,
     /// `AURORA_DEMO_CONV=aurora:local:channel`: the channel selector shown
     /// without changing the preferences.
     pub demo_channel: bool,
@@ -4984,7 +4984,7 @@ fn classic_pane(
             });
         ui.add_space(4.0);
     }
-    let input_h = input::height(ui.ctx(), egui::Id::unique(("conv_input", st.selected)), INPUT_H) + st.recent_emojis.height();
+    let input_h = input::height(ui.ctx(), egui::Id::unique(("conv_input", st.selected)), INPUT_H);
     // Ctrl+F opens the find field of the conversation shown (in
     // the head's row), when the keyboard is in this window, or
     // nowhere with the pointer over it
@@ -5035,38 +5035,15 @@ fn classic_pane(
     let mut emoji_btn = None;
     let mut send_clicked = false;
     let mut draft = std::mem::take(st.draft_mut(st.selected));
-    // the recent emojis, over the field (under it with the Legacy chat style)
-    let over = if st.recent_emojis.above {
-        let w = ui.available_width();
-        st.recent_emojis.strip(ui, p, emoji, w, conv_input, &mut draft)
-    } else {
-        None
-    };
     let resp = ui
         .horizontal(|ui| {
             // the edges of the lines above, half the theme's spacing between
             ui.spacing_mut().item_spacing.x *= 0.5;
-            // the recent emojis' arrow, before the emoji button
-            // (`emoji::recent`): up shows the row, down hides it; none when
-            // Preferences › Chat chooses the right click or neither
-            if st.recent_emojis.arrow_shown() {
-                let (arrow, tip) = st.recent_emojis.arrow();
-                if tool_resp(ui, p, icons, arrow, false).on_hover_text(tip).clicked() {
-                    st.recent_emojis.ask_toggle();
-                    st.conv_focus_request = true;
-                }
-            }
             let b = tool_resp(ui, p, icons, "mood-smile-filled", st.emoji_open);
             emoji_btn = Some(b.rect);
-            let b = b.on_hover_text(st.recent_emojis.emoji_tip());
+            let b = b.on_hover_text(aurora_i18n::tr!("ui-chat-emoji"));
             if b.clicked() {
                 st.emoji_open = !st.emoji_open;
-            }
-            // its right click turns the recent emojis' row when Preferences
-            // › Chat chooses it over the arrow
-            if b.secondary_clicked() && st.recent_emojis.right_click_toggles() {
-                st.recent_emojis.ask_toggle();
-                st.conv_focus_request = true;
             }
             // leave exactly the send button + spacing (else the row overflows
             // and the resizable window grows every frame)
@@ -5112,18 +5089,12 @@ fn classic_pane(
             }
         })
         .inner;
-    if !st.recent_emojis.above {
-        let w = ui.available_width();
-        st.recent_emojis.strip(ui, p, emoji, w, conv_input, &mut draft);
-    }
-    // the row over the field is not part of the strip
-    let field_top = over.map_or(resp.rect.top(), |row| row.top());
     // the strip between the lines and the field: egui reaches
     // both from it (interact_radius), it keeps the normal cursor
     // unless a drag goes through it
     if let Some(pos) = ui.input(|i| i.pointer.hover_pos())
         && pos.y > strip_top
-        && pos.y < field_top
+        && pos.y < resp.rect.top()
         && ui.min_rect().x_range().contains(pos.x)
         && !ui.input(|i| i.pointer.any_down())
     {
@@ -5142,16 +5113,15 @@ fn classic_pane(
             .show(ui.ctx(), |ui| {
                 super::widgets::overlay(ui, p, egui::Margin::same(6), |ui| {
                     ui.set_width(300.0);
-                    let picked = emoji.picker(ui, p, icons, st.recent_emojis.favorites());
+                    let picked = emoji.picker(ui, p, icons, st.favorite_emojis.list());
                     if let Some(c) = picked.favorite {
-                        st.recent_emojis.toggle_favorite(c);
+                        st.favorite_emojis.toggle(c);
                     }
                     if let Some(c) = picked.chosen {
-                        // at the caret, which follows it, as a recent
-                        // emoji's click: pushed at the end with the caret
-                        // left where it was, what was typed next went
-                        // before the emoji
-                        super::emoji::recent::place(ui.ctx(), conv_input, &mut draft, c);
+                        // at the caret, which follows it: pushed at the end
+                        // with the caret left where it was, what was typed
+                        // next went before the emoji
+                        super::emoji::favorites::place(ui.ctx(), conv_input, &mut draft, c);
                         close = !ui.input(|i| i.modifiers.shift);
                     }
                     close |= picked.escape;

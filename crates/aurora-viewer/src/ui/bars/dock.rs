@@ -322,9 +322,8 @@ pub fn bottom(
         .any(|button| crate::ui::toolbar::structure::is_separator(&button.command))
         || sizing::has_alignment(&ctx, buttons);
     if buttons.iter().any(|button| button.command == "bar_chat") {
-        // The chat block's island alone rises for the recent emojis' row
-        // and for a paragraph, as the chat island did before the field
-        // became a block: the dock's other islands keep their height. A
+        // The chat block's island alone rises for a paragraph, as the chat
+        // island did before the field became a block: the dock's other islands keep their height. A
         // dock in one piece has no island of the chat's to raise, and is
         // as high as its chat block.
         let lift = if split && !row.editing && !row.floating {
@@ -356,9 +355,6 @@ pub fn bottom(
         let slot = geo.button - 4.0;
         let editor = crate::ui::chat::input::height(&ctx, crate::ui::chat::bar_input_id(), slot);
         geo.chat.min.y -= editor - slot;
-        if emoji.is_some() {
-            geo.chat.min.y -= chat.recent_emojis.height();
-        }
         // the island of its own stands over the dock's row: the side bars
         // keep their place beside it (`chrome::side_room`)
         super::chrome::raise_chat(&ctx, geo.chat.x_range(), geo.chat.height() - geo.height);
@@ -487,24 +483,19 @@ pub(super) fn chat_island(
     // the field and the button, centred in the islands' common height
     let slot = geo.button - 4.0;
     let inset = (geo.height - slot) / 2.0;
-    // the recent emojis over the field, with every chat style: the bar's
-    // field stays at the foot of its island (the human's choice,
-    // 2026-11-27)
-    let recent = if emoji.is_some() { chat.recent_emojis.height() } else { 0.0 };
     // In the top bar the island hangs under the bar's row instead of rising
-    // over it (`chrome::lift_chat`): the field stays on the bar's line, at
-    // the head of its island, and the row comes under it, towards the chat
-    // lines. Nothing of the line moves when the row comes and goes.
+    // over it (`chrome::lift_chat`): the field starts on the bar's line, at
+    // the head of its island.
     let hangs = row.bar == crate::ui::toolbar::Bar::Top && !row.floating;
     let bottom = island.bottom();
     let top = if hangs { island.top() + inset } else { bottom - inset - slot };
     let button = Rect::from_min_size(Pos2::new(island.right() - PAD - slot, top), Vec2::splat(slot));
     let field_right = if with_button { button.left() - GAP } else { island.right() - PAD };
     let field = if hangs {
-        Rect::from_min_max(Pos2::new(island.left() + PAD, top), Pos2::new(field_right, bottom - inset - recent))
+        Rect::from_min_max(Pos2::new(island.left() + PAD, top), Pos2::new(field_right, bottom - inset))
     } else {
         Rect::from_min_max(
-            Pos2::new(island.left() + PAD, island.top() + inset + recent),
+            Pos2::new(island.left() + PAD, island.top() + inset),
             Pos2::new(field_right, bottom - inset),
         )
     };
@@ -523,53 +514,17 @@ pub(super) fn chat_island(
     let on_smile = smile_resp.contains_pointer();
     let hot = smile_resp.hovered() || chat.bar_emoji_open;
     paint_icon(ui, icons, "mood-smile-filled", smile, EMOJI_ICON, slot_ink(p, hot, true));
-    // the tooltip says what the right click does where the bar has a row,
-    // as the arrow is only drawn there
-    let smile_resp = smile_resp.on_hover_text(if emoji.is_some() {
-        chat.recent_emojis.emoji_tip()
-    } else {
-        aurora_i18n::tr!("ui-chat-emoji").to_owned()
-    });
+    let smile_resp = smile_resp.on_hover_text(aurora_i18n::tr!("ui-chat-emoji"));
     if smile_resp.clicked() {
         chat.bar_emoji_open = !chat.bar_emoji_open;
-    }
-    // its right click turns the recent emojis' row when Preferences › Chat
-    // chooses it over the arrow
-    if emoji.is_some() && smile_resp.secondary_clicked() && chat.recent_emojis.right_click_toggles() {
-        chat.recent_emojis.ask_toggle();
-        chat.focus_request = true;
     }
     if super::demo::get().open == Some(super::demo::Open::Emoji) && ui.ctx().cumulative_frame_nr_for(egui::ViewportId::ROOT) == 300 {
         chat.bar_emoji_open = true;
     }
 
-    // the recent emojis' arrow, before the emoji (the human's request,
-    // 2026-11-27; `emoji::recent`): up shows the row, down hides it; none
-    // when Preferences › Chat chooses the right click or neither
-    let mut text_right = smile.left();
-    if emoji.is_some() && chat.recent_emojis.arrow_shown() {
-        let arrow = Rect::from_center_size(
-            Pos2::new(smile.left() - 8.0 - EMOJI_ICON / 2.0, smile.center().y),
-            Vec2::splat(EMOJI_ICON),
-        );
-        let resp = ui.interact(arrow.expand(4.0), recent_arrow_id(), Sense::click());
-        let (icon, tip) = if hangs {
-            chat.recent_emojis.arrow_under()
-        } else {
-            chat.recent_emojis.arrow()
-        };
-        paint_icon(ui, icons, icon, arrow, EMOJI_ICON, slot_ink(p, resp.hovered(), true));
-        if resp.on_hover_text(tip).clicked() {
-            chat.recent_emojis.ask_toggle();
-            // the keyboard stays in the field
-            chat.focus_request = true;
-        }
-        text_right = arrow.left();
-    }
-
     let text = Rect::from_min_max(
         Pos2::new(field.left() + FIELD_PAD, field.top()),
-        Pos2::new(text_right - 6.0, field.bottom()),
+        Pos2::new(smile.left() - 6.0, field.bottom()),
     );
     // what is typed at the chat's text size (Preferences › Chat), the
     // placeholder at the interface's like the bar around it
@@ -591,25 +546,6 @@ pub(super) fn chat_island(
             .desired_width(text.width())
             .align(egui::Align2::LEFT_CENTER)
     });
-    if recent > 0.0
-        && let Some(emoji) = emoji.as_deref_mut()
-    {
-        let row = if hangs {
-            Rect::from_min_max(
-                Pos2::new(field.left(), field.bottom() + 2.0),
-                Pos2::new(field.right(), bottom - inset),
-            )
-        } else {
-            Rect::from_min_max(
-                Pos2::new(field.left(), island.top() + inset),
-                Pos2::new(field.right(), island.top() + inset + recent - 2.0),
-            )
-        };
-        let id = crate::ui::chat::bar_input_id();
-        if let Some(c) = chat.recent_emojis.row(ui, p, emoji, row, id) {
-            crate::ui::emoji::recent::insert(ui.ctx(), id, &mut chat.input, c);
-        }
-    }
     if chat.bar_emoji_open {
         emoji_picker(ui, p, icons, chat, emoji, on_smile, island, row.bar);
     }
@@ -639,11 +575,6 @@ pub(super) fn chat_island(
         *committed = true;
     }
     out
-}
-
-/// The recent emojis' arrow of the chat field.
-pub(super) fn recent_arrow_id() -> Id {
-    Id::unique("chat_island_recent_emojis")
 }
 
 /// The emoji picker of the chat field (the one of the Conversations
@@ -691,9 +622,9 @@ fn emoji_picker(
         .show(ui.ctx(), |ui| {
             crate::ui::widgets::overlay(ui, p, egui::Margin::same(6), |ui| {
                 ui.set_width(300.0);
-                let picked = emoji.picker(ui, p, icons, chat.recent_emojis.favorites());
+                let picked = emoji.picker(ui, p, icons, chat.favorite_emojis.list());
                 if let Some(c) = picked.favorite {
-                    chat.recent_emojis.toggle_favorite(c);
+                    chat.favorite_emojis.toggle(c);
                     starred = true;
                 }
                 if let Some(c) = picked.chosen {

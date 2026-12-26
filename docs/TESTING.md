@@ -1215,12 +1215,7 @@ field to that edge; append `-edit` for its edit controls or use
 `chat-drawer-left|chat-drawer-top` for an open drawer. Check the draft,
 Enter/Escape, multiline growth, emoji picker and width handle in both bar
 styles. The first bottom chat block must stay inside the same bar and edit
-region as later blocks, with the same glass and block controls. With
-`AURORA_DEMO_RECENT_EMOJIS=1`, the chat block's island alone stands out of its
-bar's row: over the dock's with `chat-bottom` (the row over the field), under
-the top bar's with `chat-top` (the row under the field, the arrow turned the
-other way). The bar, its other islands and the side bars keep their place and
-their height.
+region as later blocks, with the same glass and block controls.
 
 `AURORA_DEMO_TOOLBAR=chrome|appearance|menu-layout|address|top-drag` exercises
 the shared main-menu catalogue and all four edges without changing saved
@@ -1738,9 +1733,7 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | `AURORA_DEMO_GLYPHS=1\|2\|rtl\|rtl2` | Names, titles and chat in extended characters (system fonts); `rtl`, `rtl2`: right-to-left text |
 | `AURORA_DEMO_EMOJI_PICKER=1\|<text>` | Conversations open on the emoji picker, a text in the input field |
 | `AURORA_DEMO_EMOJI_CODES=<text>` | Conversations input holding a text with the keyboard: emoji code suggestions |
-| `AURORA_DEMO_RECENT_EMOJIS=1\|<emojis>` | Recent emojis over the chat fields (under the Conversations field with the Legacy chat style): a full row, or the emojis given |
-| `AURORA_DEMO_EMOJI_TOGGLE=right-click\|arrow\|off` | What shows and hides the recent emojis' row for the run: a right-click on the emoji button, the arrow, or neither |
-| `AURORA_DEMO_FAVORITE_EMOJIS=<emojis>` | Favourite emojis: first in that row, the picker opening on their tab |
+| `AURORA_DEMO_FAVORITE_EMOJIS=<emojis>` | Favourite emojis: the picker opens on their tab |
 | `AURORA_DEMO_CHAT_INPUT=1\|long\|ime` | Paragraph drafts, or Japanese IME composition in chat inputs |
 | `AURORA_DEMO_SPELLING=1\|menu\|replace` | Misspelled words underlined in the chat bar and Conversations; their suggestions; auto-replace while typing |
 | `AURORA_DEMO_CONV_EMOJI=1` | Messages of emoji alone in the friend's conversation, drawn large (with `AURORA_DEMO_CONV`) |

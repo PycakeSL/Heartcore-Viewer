@@ -89,6 +89,7 @@ drops its changes to them.
 | Build window layouts | taking a section or the transform block out into its own window, "Organize options…" and the layouts saved in notecards; every tool and option stays, in the default order, and Shift+click still shows two sections |
 | Three mouselook settings | mouselook is always available (RLVa can forbid it), our avatar always shows in it, and nothing on screen says how to leave |
 | Camera position, focus point, "Custom" and "Follow body part" | the exact offsets in Preferences and their window (the Position button of the Controls window); the four views stay, with the Ctrl and Shift wheel |
+| Recent emojis under the chat fields | the row, its arrow and its two settings; the emoji button opens the picker, which keeps its favourites |
 | The large Controls window | its tabs, view buttons, saved positions and views, object view, mouselook and reset buttons, and the free camera's collisions; the compact window is the only one, for the camera and for the movement |
 | Film recording | the Director's recorder, its sound and the ffmpeg download |
 | Badge of the Aurora team | the list of its avatars; Linden Lab's mark stays, it tells real employees from the others |

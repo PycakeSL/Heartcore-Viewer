@@ -46,18 +46,18 @@ const ROWS: f32 = 30.0;
 /// The messages keep at least this much of the pane while the box grows.
 const MIN_MESSAGES: f32 = 120.0;
 
-/// What the field takes under the messages: typing line, box, the recent
-/// emojis and margin. `cap` is `field_cap`'s.
-pub(super) fn height(ctx: &egui::Context, conversation: Option<uuid::Uuid>, recent: f32, cap: f32) -> f32 {
+/// What the field takes under the messages: typing line, box and margin.
+/// `cap` is `field_cap`'s.
+pub(super) fn height(ctx: &egui::Context, conversation: Option<uuid::Uuid>, cap: f32) -> f32 {
     let field = egui::Id::unique(("conv_input", conversation));
     let margin = BOX_MARGIN.sum().y;
-    TYPING_H + BOX_H.max(super::input::height(ctx, field, BUTTON).min(cap) + margin) + recent + 12.0
+    TYPING_H + BOX_H.max(super::input::height(ctx, field, BUTTON).min(cap) + margin) + 12.0
 }
 
 /// The field's greatest height when the messages and the box share `room`:
 /// it grows to `ROWS` rows while the messages keep `MIN_MESSAGES`.
-pub(super) fn field_cap(room: f32, recent: f32) -> f32 {
-    (room - MIN_MESSAGES - TYPING_H - BOX_MARGIN.sum().y - recent - 12.0).max(BUTTON)
+pub(super) fn field_cap(room: f32) -> f32 {
+    (room - MIN_MESSAGES - TYPING_H - BOX_MARGIN.sum().y - 12.0).max(BUTTON)
 }
 
 /// The volume of what we say in the nearby chat.
@@ -170,10 +170,6 @@ pub(super) fn show(
             let mut send_clicked = false;
             let local = st.selected.is_none();
             let roomy = width > 520.0;
-            // ---- the recent emojis, over the box
-            if st.recent_emojis.above {
-                st.recent_emojis.strip(ui, p, emoji, width - 28.0, conv_input, &mut draft);
-            }
             let field = egui::Frame::new()
                 .fill(p.raised)
                 .corner_radius(ui.visuals().window_corner_radius)
@@ -185,26 +181,8 @@ pub(super) fn show(
                     // the box as it grows (human request of 2026-11-15)
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
-                        // the recent emojis' arrow, before the emoji button
-                        // (`emoji::recent`): up shows the row, down hides
-                        // it; none when Preferences › Chat chooses the
-                        // right click or neither
-                        if st.recent_emojis.arrow_shown() {
-                            let (arrow, tip) = st.recent_emojis.arrow();
-                            if box_button(ui, p, arrow, tip, false).clicked() {
-                                st.recent_emojis.ask_toggle();
-                                st.conv_focus_request = true;
-                            }
-                        }
-                        let tip = st.recent_emojis.emoji_tip();
-                        let b = box_button(ui, p, "mood-smile-filled", &tip, st.emoji_open);
+                        let b = box_button(ui, p, "mood-smile-filled", aurora_i18n::tr!("ui-chat-emoji"), st.emoji_open);
                         emoji_btn = Some(b.rect);
-                        // its right click turns the recent emojis' row when
-                        // Preferences › Chat chooses it over the arrow
-                        if b.secondary_clicked() && st.recent_emojis.right_click_toggles() {
-                            st.recent_emojis.ask_toggle();
-                            st.conv_focus_request = true;
-                        }
                         if b.clicked() {
                             st.emoji_open = !st.emoji_open;
                         }
@@ -293,10 +271,6 @@ pub(super) fn show(
                     .inner
                 });
             let resp = field.inner;
-            // ---- or under it, with the Legacy chat style
-            if !st.recent_emojis.above {
-                st.recent_emojis.strip(ui, p, emoji, width - 28.0, conv_input, &mut draft);
-            }
             let picker_buttons: Vec<egui::Rect> = emoji_btn.into_iter().collect();
             if st.emoji_open && super::popout::claim_picker(ui.ctx()) {
                 let anchor = emoji_btn.unwrap_or(resp.rect).left_top();
@@ -310,13 +284,13 @@ pub(super) fn show(
                     .show(ui.ctx(), |ui| {
                         crate::ui::widgets::overlay(ui, p, egui::Margin::same(6), |ui| {
                             ui.set_width(300.0);
-                            let picked = emoji.picker(ui, p, icons, st.recent_emojis.favorites());
+                            let picked = emoji.picker(ui, p, icons, st.favorite_emojis.list());
                             if let Some(c) = picked.favorite {
-                                st.recent_emojis.toggle_favorite(c);
+                                st.favorite_emojis.toggle(c);
                             }
                             if let Some(c) = picked.chosen {
                                 // at the caret, which follows it (chat.rs does the same)
-                                crate::ui::emoji::recent::place(ui.ctx(), conv_input, &mut draft, c);
+                                crate::ui::emoji::favorites::place(ui.ctx(), conv_input, &mut draft, c);
                                 close = !ui.input(|i| i.modifiers.shift);
                             }
                             close |= picked.escape;
