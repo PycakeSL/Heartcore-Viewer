@@ -62,13 +62,11 @@ use uuid::Uuid;
 ///
 /// On the grid (one session, 5 copies) the invitation came 0.2 s to 7.6 s
 /// after its IM_SESSION_SEND, through a slow event queue poll. The minute
-/// is the delivery delay Aurora already allows when it pairs a live message
-/// with its other copy in the Chat Service history (`MAX_DELIVERY_DELAY` in
-/// `chat_log/service/merge.rs`, from `MAX_DELIVERY_DELAY` of the Second Life
-/// viewer 26.5's LLChatServiceHistoryCore,
-/// indra/newview/llchatservicehistorycore.cpp). That is a precedent for how late the grid
-/// delivers one message, not the same rule: here two live copies are
-/// matched.
+/// is the delivery delay (`MAX_DELIVERY_DELAY`) of the Second Life viewer
+/// 26.5's LLChatServiceHistoryCore
+/// (indra/newview/llchatservicehistorycore.cpp), which pairs a live message
+/// with its other copy. That is a precedent for how late the grid delivers one
+/// message, not the same rule: here two live copies are matched.
 ///
 /// The one thing it costs: a resident's genuine repeat can be hidden when the
 /// two messages arrive by opposite paths within the minute, in either order
@@ -260,7 +258,7 @@ mod tests {
         assert!(e.arrive(Path::Im, TESS, "hi", t + WINDOW).is_some(), "at the window's edge");
     }
 
-    /// The window is the Chat Service merge's delivery delay, a minute; the
+    /// The window is the Second Life viewer's delivery delay, a minute; the
     /// gaps measured on the grid (0.2 s to 7.6 s) are well inside it.
     #[test]
     fn the_window_is_a_minute_and_holds_the_gaps_seen_on_the_grid() {

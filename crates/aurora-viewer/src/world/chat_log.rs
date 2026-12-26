@@ -39,16 +39,13 @@
 //! - `import`: a Legacy Viewer's transcripts brought into the account's
 //!   folder, adding only;
 //! - `conversations`: the conversation log (`conversation.log` in the same
-//!   folder), who we talked with and when;
-//! - `service`: the Chat Service's direct-IM history (the LL viewer 26.5
-//!   archive per resident) stitched with the transcript and the live rows.
+//!   folder), who we talked with and when.
 
 pub mod conversations;
 pub mod format;
 pub mod import;
 pub mod names;
 pub mod place;
-pub mod service;
 pub mod store;
 pub mod transcript;
 
@@ -113,26 +110,6 @@ fn legacy_account(first: &str, last: &str, grid: &str) -> import::Account {
         first: names::clean_file_name(first),
         last: names::clean_file_name(last),
         grid: grid.to_owned(),
-    }
-}
-
-/// The transcripts' part of a Chat Service delete (`ChatLog::service_sweep`),
-/// run on the transcript thread before the service's own files.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ServiceSweep {
-    /// Aurora's own folder: its transcripts are erased.
-    Erase(PathBuf),
-    /// A folder shared with the Legacy Viewer: every transcript stays.
-    Shared,
-}
-
-impl ServiceSweep {
-    /// The number of transcript files removed.
-    pub fn run(&self) -> std::io::Result<usize> {
-        match self {
-            ServiceSweep::Erase(dir) => store::erase(dir),
-            ServiceSweep::Shared => Ok(0),
-        }
     }
 }
 
@@ -211,10 +188,6 @@ pub struct ChatLog {
     append_epoch: u64,
     /// Counts the placements asked: the answer of an older one is dropped.
     place_epoch: u64,
-    /// Bumped whenever the active placement (`open.place`) changes or clears,
-    /// so open direct views reload plaintext transcripts when placement lands
-    /// or the user switches folders.
-    place_version: u64,
     placing: Option<Placing>,
     waiting: Waiting,
     worker: Option<store::Worker>,
@@ -300,7 +273,6 @@ impl ChatLog {
         self.retire_move();
         self.epoch += 1;
         self.append_epoch += 1;
-        self.place_version += 1;
         self.open = None;
         self.placing = None;
         self.dropped_change = false;
@@ -402,7 +374,6 @@ impl ChatLog {
                 if let Some(open) = &mut self.open {
                     open.place = Some(place);
                 }
-                self.place_version += 1;
                 self.release_waiting();
             }
             // the placement's job dropped unanswered (the thread gone with
@@ -512,7 +483,6 @@ impl ChatLog {
         if let Some(open) = &mut self.open {
             open.place = Some(place);
         }
-        self.place_version += 1;
         if changed {
             if self.cfg.log_conversations {
                 self.start_conversations();
@@ -636,7 +606,6 @@ impl ChatLog {
         self.retire_move();
         self.epoch += 1;
         self.append_epoch += 1;
-        self.place_version += 1;
         // a read still waiting for the folder ends now, so the last save
         // below does not wait for it
         self.waiting = Waiting::default();
@@ -754,36 +723,6 @@ impl ChatLog {
         self.worker.as_ref()
     }
 
-    /// Run a job on the transcript thread, in turn with the lines queued
-    /// before it (the Chat Service's storage). False when it was refused:
-    /// it will not run.
-    pub fn run_job(&mut self, job: impl FnOnce() + Send + 'static) -> bool {
-        self.worker().is_some_and(|w| w.run(job))
-    }
-
-    /// Monotonic generation of the active folder placement (`open.place`).
-    pub fn place_version(&self) -> u64 {
-        self.place_version
-    }
-
-    /// The legacy-transcript inputs of a direct conversation's stitched
-    /// read: the folder, cleaned stem, peer id and shared-folder flag
-    /// (LLLogChat::getTranscriptFamily). None while logged out or before the
-    /// account's folder is placed.
-    pub fn family_of(&self, peer: Option<Uuid>, stem: &str) -> Option<super::chat_service::stitch::TranscriptFamily> {
-        let clean = names::clean_file_name(stem.trim());
-        if clean.is_empty() {
-            return None;
-        }
-        let place = self.place()?;
-        Some(super::chat_service::stitch::TranscriptFamily {
-            dir: place.dir.clone(),
-            peer,
-            stem: clean,
-            shared: place.shared,
-        })
-    }
-
     /// Append a line to a conversation's file (LLLogChat::saveHistory). An
     /// empty `from` is a system line. Nothing happens while logged out.
     pub fn append(&mut self, stem: &str, time: SystemTime, from: &str, text: &str) {
@@ -801,8 +740,7 @@ impl ChatLog {
         };
         let from = if from.trim().is_empty() { format::SYSTEM_FROM } else { from };
         // stamped with the grid's time, as LLLogChat::saveHistory stamps
-        // time_corrected(): a computer behind the grid writes the minute
-        // the Chat Service rows have too (#4233)
+        // time_corrected() (#4233)
         let stamp = format::stamp(crate::ui::bars::clock::grid_time(time), true);
         let line = format::format_line(Some(&stamp), from, text);
         let mut text = if store::EOL == "\n" { line } else { line.replace('\n', store::EOL) };
@@ -911,30 +849,6 @@ impl ChatLog {
         true
     }
 
-    /// The transcripts' part of a Chat Service delete, asked now or resumed
-    /// at login (deleteTranscriptContent in runDelete,
-    /// indra/newview/llchatservicehistory.cpp, LL viewer 26.5): the folder
-    /// placed now. None while none is placed, or while a placement is still
-    /// coming back from the transcript thread (the login's, or a change of
-    /// folder's), as with `erase`: the sweep fails and the delete stays
-    /// pending rather than guess the folder. A folder shared with the Legacy
-    /// Viewer is never erased, as with `erase`: the delete then finishes on
-    /// the service's own files and every transcript stays (an Aurora
-    /// difference: the LL viewer has no shared folder). The path is taken
-    /// here, on the main thread: a layout switched before the job runs
-    /// cannot turn the erase onto the shared folder.
-    pub fn service_sweep(&self) -> Option<ServiceSweep> {
-        if self.placing.is_some() {
-            return None;
-        }
-        let dir = self.dir()?;
-        Some(if self.shared() {
-            ServiceSweep::Shared
-        } else {
-            ServiceSweep::Erase(dir.to_path_buf())
-        })
-    }
-
     /// The folder chosen in the preferences (None: the default one), for the
     /// next login.
     pub fn set_folder(&mut self, accounts: Option<PathBuf>) {
@@ -1015,7 +929,6 @@ impl ChatLog {
         };
         open.place = Some(to);
         let identity = open.identity.clone();
-        self.place_version += 1;
         self.moving = Some(Moving {
             done,
             accounts,
@@ -1047,7 +960,6 @@ impl ChatLog {
         let moving = self.moving.take()?;
         if done.is_err() {
             self.append_epoch += 1;
-            self.place_version += 1;
             if let Some(open) = &mut self.open {
                 open.place = Some(moving.place);
             }
@@ -1890,33 +1802,6 @@ mod tests {
         settled(&mut default);
         assert!(!default.shared());
         std::fs::remove_dir_all(&base).unwrap();
-    }
-
-    #[test]
-    fn the_service_sweep_never_erases_a_shared_folder() {
-        let root = temp();
-        let me = Uuid::from_u128(0xA11CE);
-        let mut log = ChatLog::in_folder(root.clone());
-        log.set_default_folder(root.join("default"));
-        log.set_grid("agni".into());
-        assert_eq!(log.service_sweep(), None, "no folder placed");
-        log.login_named(me, JANE);
-        assert_eq!(log.service_sweep(), None, "the login's placement is not known yet");
-        settled(&mut log);
-        let own = log.dir().unwrap().to_path_buf();
-        assert_eq!(log.service_sweep(), Some(ServiceSweep::Erase(own)));
-        let shared = root.join("jane_doe");
-        std::fs::create_dir_all(&shared).unwrap();
-        std::fs::write(shared.join("Bob Smith.txt"), "kept").unwrap();
-        assert!(log.change_folder(Some(root.clone()), true));
-        assert_eq!(log.service_sweep(), None, "the change of folder is not placed yet");
-        settled(&mut log);
-        assert!(log.shared());
-        let sweep = log.service_sweep().unwrap();
-        assert_eq!(sweep, ServiceSweep::Shared);
-        assert_eq!(sweep.run().unwrap(), 0);
-        assert_eq!(std::fs::read(shared.join("Bob Smith.txt")).unwrap(), b"kept");
-        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

@@ -248,12 +248,6 @@ impl World {
         if self.social.ims[i].log.stem.is_none() {
             self.social.ims[i].log.stem = self.transcript_stem(&session);
         }
-        // a direct conversation under the Chat Service reads its stitched
-        // history (direct_history.rs), not the transcript's tail
-        let direct = self.is_direct(&session);
-        if direct {
-            self.direct_open(session);
-        }
         let Some(log) = self.social.ims.iter_mut().find(|s| s.other == session).map(|s| &mut s.log) else {
             return;
         };
@@ -261,9 +255,7 @@ impl World {
             return;
         };
         if log.history == HistoryState::NotAsked {
-            log.history = if direct {
-                HistoryState::Done
-            } else if self.chat_log.request_history(session, &stem) {
+            log.history = if self.chat_log.request_history(session, &stem) {
                 HistoryState::Asked
             } else {
                 HistoryState::Done
@@ -560,7 +552,6 @@ impl World {
     /// Every frame: histories asked for, histories read.
     pub fn poll_transcripts(&mut self) {
         self.poll_conversation_log();
-        self.poll_chat_service();
         if self.chat_log.identity().is_none() {
             return;
         }

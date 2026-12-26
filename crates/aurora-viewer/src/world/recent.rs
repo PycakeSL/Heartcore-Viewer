@@ -10,12 +10,10 @@
 // See NOTICE.md.
 
 //! Recent residents: LLRecentPeople (indra/newview/llrecentpeople.cpp,
-//! LGPL 2.1). Aurora intentionally keeps the newest 1,000 across sessions
-//! and merges the shared Chat Service manager's validated direct participants.
-//! Neither reference viewer adds Chat Service participants to Recent; this
-//! extension was requested to keep contacts recoverable after exits/crashes.
+//! LGPL 2.1). Aurora intentionally keeps the newest 1,000 across sessions, to
+//! keep contacts recoverable after exits/crashes.
 
-use std::time::{Duration, Instant, SystemTime};
+use std::time::SystemTime;
 use uuid::Uuid;
 
 /// Bound both the visible list and the saved snapshot, newest activity first.
@@ -45,9 +43,6 @@ pub struct RecentPeople {
     people: Vec<Met>,
     pub(super) revision: u64,
     pub(super) membership_revision: u64,
-    /// Names still being resolved for the accepted list, never serialized.
-    pending: Vec<Met>,
-    name_deadline: Option<Instant>,
 }
 
 impl RecentPeople {
@@ -75,7 +70,7 @@ impl RecentPeople {
     }
 
     /// Merge by identity and original time, then retain only the newest people.
-    /// A legacy file or a service list cannot grow the persisted list unbounded.
+    /// A legacy file cannot grow the persisted list unbounded.
     pub fn merge(&mut self, me: Uuid, entries: impl IntoIterator<Item = Met>) {
         let mut by_id: std::collections::HashMap<Uuid, Met> = self.people.iter().cloned().map(|m| (m.id, m)).collect();
         for mut entry in entries {
@@ -111,76 +106,10 @@ impl RecentPeople {
     }
 }
 
-impl super::World {
-    /// A side effect of the existing manager's accepted response, never a
-    /// second HTTP client. Its tickets reject old-login and old-region replies.
-    pub(super) fn on_recent_conversations(&mut self, entries: Vec<aurora_net::chat_service::ListEntry>) {
-        if !self.recent_service_allowed() {
-            return;
-        }
-        self.recent.pending = entries
-            .into_iter()
-            .filter_map(|entry| {
-                let seconds = aurora_net::chat_service::parse_time_uuid(&entry.last_msg_id)?.unix_seconds()?;
-                let when = SystemTime::UNIX_EPOCH.checked_add(Duration::try_from_secs_f64(seconds).ok()?)?;
-                (!self.mutes.is_muted_id(&entry.resident_id)).then_some(Met {
-                    id: entry.resident_id,
-                    when,
-                    region: String::new(),
-                })
-            })
-            .collect();
-        self.recent
-            .pending
-            .sort_by(|a, b| b.when.cmp(&a.when).then_with(|| a.id.cmp(&b.id)));
-        self.recent.pending.truncate(MAX_PEOPLE);
-        for person in &self.recent.pending {
-            self.social.want_name(person.id);
-        }
-        self.recent.name_deadline = Some(Instant::now() + super::chat_service::NAME_TIMEOUT);
-        self.poll_recent_participants();
-    }
-
-    fn recent_service_allowed(&self) -> bool {
-        // UI settings may have changed before this frame feeds the manager's
-        // gates; never publish a response during that small consent gap.
-        self.chat_log.cfg.log_im
-            && self.chat_service.running()
-            && self.chat_service.manager.service_presentation_allowed()
-            && self.mutes.is_loaded_from_server()
-    }
-
-    /// Pending names use the same authoritative name/mute rules as the manager.
-    /// Revoked consent or a degraded mute list cannot publish pending entries.
-    pub(super) fn poll_recent_participants(&mut self) {
-        if !self.recent_service_allowed() {
-            self.recent.pending.clear();
-            return;
-        }
-        let expired = self.recent.name_deadline.is_some_and(|t| Instant::now() >= t);
-        let mut ready = Vec::new();
-        self.recent.pending.retain(|p| {
-            if p.id == self.agent_id || self.groups.is_member(&p.id) || self.mutes.is_muted_id(&p.id) {
-                return false;
-            }
-            if let Some(name) = self.social.avatar_names.raw(&p.id).filter(|n| !n.temporary) {
-                if !self.mutes.is_muted(&p.id, &name.user_name(), 0) {
-                    ready.push(p.clone());
-                }
-                false
-            } else {
-                !expired
-            }
-        });
-        if !ready.is_empty() {
-            self.recent.merge(self.agent_id, ready);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
 
     #[test]
     fn recent_retention_caps_live_and_restored_entries_by_newest_activity() {
@@ -222,7 +151,7 @@ mod tests {
     }
 
     #[test]
-    fn recent_metadata_stays_bounded_and_has_one_capability_provider() {
+    fn recent_metadata_stays_bounded() {
         let mut recent = RecentPeople::default();
         let me = Uuid::from_u128(1);
         recent.merge(
@@ -235,13 +164,6 @@ mod tests {
         );
         assert!(recent.list().iter().all(|m| m.region.len() <= MAX_REGION_BYTES));
         assert!(serde_json::to_vec(recent.list()).unwrap().len() < 2 * 1024 * 1024);
-        assert_eq!(
-            aurora_net::caps::REQUESTED_CAPS
-                .iter()
-                .filter(|&&c| c == super::super::direct_history::LIST_CAP)
-                .count(),
-            1
-        );
     }
 
     #[test]

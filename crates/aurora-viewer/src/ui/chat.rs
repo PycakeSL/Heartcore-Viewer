@@ -2911,10 +2911,10 @@ pub(crate) fn sender_name(world: &World, own_name: &str, line: &crate::world::Ch
 /// name the file gives is theirs (`AvatarName::has_user_name` of its legacy
 /// form, the test that finds a transcript's sender by name): a line whose
 /// name was not recognised took the conversation's other resident as its
-/// source, for its picture and its profile (`World::history_lines`,
-/// `World::service_lines`), and one we wrote under an earlier account name
-/// would show theirs. Ours were told by their name when they loaded
-/// (`World::is_own_log_name`, which also knows "You" and our display name).
+/// source, for its picture and its profile (`World::history_lines`), and one
+/// we wrote under an earlier account name would show theirs. Ours were told by
+/// their name when they loaded (`World::is_own_log_name`, which also knows
+/// "You" and our display name).
 fn cached_line_sender<'a>(world: &'a World, line: &crate::world::ChatLine) -> Option<&'a crate::world::names::AvatarName> {
     let live = line.origin == Origin::Live;
     if (!live && !log_names_resolve(line)) || line.anonymous() || matches!(line.kind, ChatKind::Object(_) | ChatKind::ObjectIm) {

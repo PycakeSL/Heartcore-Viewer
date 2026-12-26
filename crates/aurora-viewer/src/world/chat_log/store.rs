@@ -138,11 +138,6 @@ enum Job {
     RemoveBackups {
         dir: PathBuf,
     },
-    /// Another job on the files of the account, in turn with the lines
-    /// (the Chat Service's archives, its stitched reads and its delete,
-    /// which must never interleave with a transcript write: the LL viewer's
-    /// transcript mutation mutex, LLLogChat::saveHistory).
-    Run(Box<dyn FnOnce() + Send>),
     /// Where an account's files go (`place::place`: it reads the folders).
     Place {
         request: super::place::Request,
@@ -332,12 +327,6 @@ impl Worker {
         self.send(Job::RemoveBackups { dir });
     }
 
-    /// Run `job` on the transcript thread after what is queued. False when
-    /// the queue refused it (full, or the thread is gone): the job did not
-    /// and will not run, and the caller answers for it.
-    pub fn run(&self, job: impl FnOnce() + Send + 'static) -> bool {
-        self.jobs.try_send(Job::Run(Box::new(job))).is_ok()
-    }
 
     pub fn merge_port(&self) -> MergePort {
         MergePort(self.jobs.clone())
@@ -664,7 +653,6 @@ fn run(jobs: Receiver<Job>, loaded: Sender<Loaded>) {
                     }
                 }
             }
-            Job::Run(job) => job(),
             Job::Sync(done) => {
                 // the exit's flush: what is owed is tried once more first
                 owed.retry();
@@ -961,37 +949,22 @@ fn combine_entries(ours: Vec<StampedEntry>, theirs: Vec<StampedEntry>) -> Vec<St
 /// conversation, which the files written last hold.
 const TAIL_FILES: usize = 4;
 
-fn read_whole(path: &Path) -> std::io::Result<Vec<Entry>> {
-    let bytes = std::fs::read(path)?;
-    Ok(parse(&bytes, false))
-}
-
-fn read_combined(paths: &[PathBuf], limit: Option<usize>, read: fn(&Path) -> std::io::Result<Vec<Entry>>) -> Vec<Entry> {
-    let mut files: Vec<(i64, &PathBuf)> = paths.iter().map(|p| (modified_secs(p), p)).collect();
-    // the oldest first (the candidates' order on equal times): on equal
-    // line times its lines come first
-    files.sort_by_key(|(modified, _)| *modified);
-    let skip = limit.map_or(0, |n| files.len().saturating_sub(n));
-    let mut combined = Vec::new();
-    for (modified, path) in files.into_iter().skip(skip) {
-        if let Ok(entries) = read(path) {
-            combined = combine_entries(combined, stamp_entries(entries, modified));
-        }
-    }
-    combined.into_iter().map(|m| m.entry).collect()
-}
-
 /// Read the tail of a conversation's files and combine them in time order,
 /// without duplicate dated lines (minute + sender + text), the newest
 /// `TAIL_FILES` only, by modification time.
 pub fn read_combined_tail(paths: &[PathBuf]) -> Vec<Entry> {
-    read_combined(paths, Some(TAIL_FILES), read_tail)
-}
-
-/// Read all entries across `paths` in time order, deduplicating dated lines
-/// across files while keeping undated entries and within-file multiplicity.
-pub(crate) fn read_combined_files(paths: &[PathBuf]) -> Vec<Entry> {
-    read_combined(paths, None, read_whole)
+    let mut files: Vec<(i64, &PathBuf)> = paths.iter().map(|p| (modified_secs(p), p)).collect();
+    // the oldest first (the candidates' order on equal times): on equal
+    // line times its lines come first
+    files.sort_by_key(|(modified, _)| *modified);
+    let skip = files.len().saturating_sub(TAIL_FILES);
+    let mut combined = Vec::new();
+    for (modified, path) in files.into_iter().skip(skip) {
+        if let Ok(entries) = read_tail(path) {
+            combined = combine_entries(combined, stamp_entries(entries, modified));
+        }
+    }
+    combined.into_iter().map(|m| m.entry).collect()
 }
 
 /// Messages of a piece of transcript. `partial_start`: the piece starts in
@@ -1106,24 +1079,10 @@ mod tests {
         assert!(w.relocate(a.clone(), b.clone()).is_none());
         // taken, then the thread gone with it queued
         let (w, queue) = Worker::stalled();
-        let answer = w.relocate(a.clone(), b.clone()).expect("queued");
+        let answer = w.relocate(a, b).expect("queued");
         assert!(matches!(answer.try_recv(), Err(crossbeam_channel::TryRecvError::Empty)));
         drop(queue);
         assert!(matches!(answer.try_recv(), Err(crossbeam_channel::TryRecvError::Disconnected)));
-        // a thread that dies on a job: those queued behind it are dropped
-        // with it, their answers closed
-        let w = Worker::start().unwrap();
-        let (go, wait) = crossbeam_channel::bounded::<()>(0);
-        assert!(w.run(move || {
-            let _ = wait.recv();
-            panic!("a transcript thread that dies (test)");
-        }));
-        let answer = w.relocate(a, b).expect("queued");
-        go.send(()).unwrap();
-        assert!(matches!(
-            answer.recv_timeout(Duration::from_secs(10)),
-            Err(crossbeam_channel::RecvTimeoutError::Disconnected)
-        ));
     }
 
     /// The session that published is gone (a logout reads no answer): the

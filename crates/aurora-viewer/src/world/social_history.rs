@@ -1098,7 +1098,7 @@ mod tests {
         let _ = child.kill();
         let _ = child.wait();
         assert!(ready, "child did not save during use");
-        let mut w = start(&root, Uuid::from_u128(1), "agni");
+        let w = start(&root, Uuid::from_u128(1), "agni");
         assert_eq!(w.recent.list()[0].id, Uuid::from_u128(2));
         w.restore_open_ims(true);
         assert_eq!(w.social.ims[0].other, Uuid::from_u128(2));

@@ -771,7 +771,7 @@ fn a_received_purchase_offer_reaches_acknowledgement_without_consuming_a_copyabl
     let bucket = offer_for_residents(&inv, item, &HashSet::new(), 1).expect("eligible item");
     let NetCommand::OfferInventory {
         to, receipt, ref bucket, ..
-    } = inv.begin_offer(session, recipient, item, bucket, None).unwrap()
+    } = inv.begin_offer(session, recipient, item, bucket).unwrap()
     else {
         panic!("expected an outgoing offer");
     };
@@ -1956,7 +1956,7 @@ mod outgoing_offers {
 
     fn start(inv: &mut Inventory, item: Uuid) -> Result<NetCommand, Feedback> {
         let bucket = offer(inv, item, &HashSet::new()).expect("transferable synthetic original");
-        inv.begin_offer(Some(id(41)), id(42), item, bucket, None)
+        inv.begin_offer(Some(id(41)), id(42), item, bucket)
     }
 
     fn prepare() -> (Inventory, Uuid, crossbeam_channel::Sender<InventoryOfferStatus>) {
@@ -2096,7 +2096,7 @@ mod outgoing_offers {
         for recipient in [id(42), id(43)] {
             let bucket = offer(&inv, item, &HashSet::new()).expect("copyable object");
             let NetCommand::OfferInventory { receipt, .. } = inv
-                .begin_offer(Some(id(41)), recipient, item, bucket, None)
+                .begin_offer(Some(id(41)), recipient, item, bucket)
                 .expect("independent offer")
             else {
                 panic!("expected an offer");

@@ -158,12 +158,10 @@ pub mod beams;
 pub mod bridge;
 pub mod calls;
 pub mod chat_log;
-pub mod chat_service;
 pub mod complexity_notice;
 pub mod contact_sets;
 pub mod derender;
 pub mod dialog_names;
-pub mod direct_history;
 pub mod edit_echo;
 pub mod eep;
 pub mod eep_env;
@@ -500,8 +498,8 @@ pub struct ChatLine {
     pub speaker: Speaker,
     /// Read back into a private conversation, in the conversation or on a
     /// page of its History window, decided when the history loads, where
-    /// the other resident is known (`peer` of `World::history_lines` and
-    /// `World::service_lines`, `World::private_peer`): its sender's name,
+    /// the other resident is known (`peer` of `World::history_lines`,
+    /// `World::private_peer`): its sender's name,
     /// ours included, is looked up each time it is drawn, as a live line's,
     /// when the name the file gives is that resident's
     /// (`ui::chat::log_names_resolve`, `cached_line_sender`, #4261). False
@@ -567,9 +565,8 @@ const LURE_MESSAGE_BYTES: usize = 254;
 
 /// A teleport offer's text as it leaves: within [`LURE_MESSAGE_BYTES`], cut
 /// at a character boundary (the Legacy Viewer cuts the bytes wherever they
-/// fall), so that what leaves is what the Chat Service keeps and what its
-/// capture holds (#4891): an invitation of multibyte characters with our
-/// SLURL overruns it well within the window's 178 characters.
+/// fall): an invitation of multibyte characters with our SLURL overruns it
+/// well within the window's 178 characters.
 fn lure_message(mut message: String) -> String {
     if message.len() > LURE_MESSAGE_BYTES {
         let mut end = LURE_MESSAGE_BYTES;
@@ -717,8 +714,6 @@ pub struct World {
     pub notice_topics: notice_topics::Topics,
     /// Conversation transcripts of the account logged in.
     pub chat_log: chat_log::ChatLog,
-    /// The Chat Service's direct-IM history (direct_history.rs).
-    pub chat_service: direct_history::ChatService,
     /// The last import's result, for the app.
     pub import_report: Option<chat_log::import::Report>,
     /// History of the nearby chat (asked once per login).
@@ -1223,7 +1218,6 @@ impl World {
             fly_override: false,
             notice_topics: Default::default(),
             chat_log: Default::default(),
-            chat_service: Default::default(),
             import_report: None,
             nearby_history: Default::default(),
             script_debug: script_debug::Messages::default(),
@@ -1406,10 +1400,6 @@ impl World {
         self.finish_social_history();
         let lib = self.avatar_lib.clone();
         let cache_dir = self.cache_dir.take();
-        // LLChatServiceHistory::stop; the manager stays, so that no ticket
-        // of this login is taken for one of the next
-        self.chat_service_logout();
-        let chat_service = std::mem::take(&mut self.chat_service);
         let mut chat_log = std::mem::take(&mut self.chat_log);
         chat_log.logout();
         // settings, not the session's: the arrival's lines follow them too
@@ -1423,7 +1413,6 @@ impl World {
         self.omnifilter = omnifilter;
         self.avatar_cache = avatar_cache;
         self.chat_log = chat_log;
-        self.chat_service = chat_service;
         self.cache_dir = cache_dir;
         self.blocked_chat = blocked_chat;
         self.fly_override = fly_override;
@@ -3312,8 +3301,6 @@ impl World {
                 self.agent.rotate_grabbed = false;
                 // the account is known: its transcripts open
                 self.chat_log.login_named(l.agent_id, Some((&l.first_name, &l.last_name)));
-                // LLChatServiceHistory::start, in the account's own folder
-                self.chat_service_login();
                 if self.chat_log.cfg.import_at_login
                     && let Some(grid) = self.chat_log.identity().map(|id| id.grid.clone())
                 {
@@ -5279,10 +5266,6 @@ impl World {
                 }
                 None
             }
-            NetEvent::ChatServiceResponse { id, status, body } => {
-                self.chat_service_response(id, status, body);
-                None
-            }
             other => Some(other),
         }
     }
@@ -5545,8 +5528,6 @@ impl World {
         if !self.omnifilter_im(&mut im) {
             return;
         }
-        // an offer's service copy keeps the body a rule replaced (#4891)
-        self.chat_service.unfiltered_body = (received != im.message).then(|| received.clone());
         // IM queries obey the same friends-only policy, before recvim.
         if im.dialog == 0 && self.friends_only_drops(&im.from_agent_id, &im.from_name) {
             log::info!("message from a non-friend dropped (friends only)");
@@ -5621,16 +5602,7 @@ impl World {
                 private_history: false,
             };
             let opened = !self.chat_log.conversations.known.contains(&im.from_agent_id);
-            let (line_time, line_text) = (line.time, line.text.clone());
             self.conversation_push(im.from_agent_id, line, true);
-            // the Chat Service's capture and activity, offline too
-            // (processNewMessage, LL viewer 26.5)
-            self.direct_incoming(im.from_agent_id, line_time, &line_text, &im.message, im.offline, im.timestamp);
-            // under @recvim the grid's history still keeps the real text
-            // (#5246): its copy is masked the same
-            if rlva_filter == rlva::communication::Received::Masked {
-                self.direct_masked(im.from_agent_id, &im.message);
-            }
             // sessionAdded with has_offline_msg: the log marks it unread
             if im.offline && opened {
                 self.log_conversation(im.from_agent_id, true);
@@ -6795,9 +6767,6 @@ impl World {
             .map(|l| social::format_name(&l.first_name, &l.last_name))
             .unwrap_or_default();
         self.social.session_mut(to);
-        // the newest service id known before it is sent
-        // (History::outgoingContext, LL viewer 26.5)
-        let context = self.direct_outgoing_context(to);
         let line = ChatLine {
             time: SystemTime::now(),
             from: me,
@@ -6810,11 +6779,7 @@ impl World {
             speaker: Default::default(),
             private_history: false,
         };
-        let (line_time, line_text) = (line.time, line.text.clone());
         self.conversation_push(to, line, false);
-        if let Some(context) = context {
-            self.direct_outgoing(to, context, line_time, &line_text);
-        }
     }
 
     /// Add a line said at its own time to a conversation, opening it (the
@@ -6830,20 +6795,10 @@ impl World {
     pub fn offer_teleport(&mut self, to: Vec<Uuid>, message: &str) -> aurora_net::NetCommand {
         let message = format!("{message}\r\n{}", crate::slurl::make(&self.region_name(), self.agent.position));
         let message = lure_message(message);
-        let offer = aurora_net::NetCommand::OfferTeleport { to, message };
-        // the body the service keeps, as it leaves (`App::send` lets RLVa
-        // hide it): the copy of each invitee pairs with their notice (#4891)
-        let mut sent = offer.clone();
-        self.rlva_filter_lure(&mut sent);
-        let aurora_net::NetCommand::OfferTeleport { to, message: body } = sent else {
-            return offer;
-        };
-        for id in to {
-            let context = self.direct_outgoing_context(id);
+        for &id in &to {
             self.teleport_offer_sent(id);
-            self.direct_offer_sent(id, context, &body);
         }
-        offer
+        aurora_net::NetCommand::OfferTeleport { to, message }
     }
 
     /// A teleport offer went out (send_lures, llviewermessage.cpp): the

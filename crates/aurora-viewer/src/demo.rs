@@ -1281,21 +1281,11 @@ fn demo_raw() -> Llsd {
         let seconds = crate::ui::bars::clock::now_unix().saturating_sub(3600);
         raw.insert("seconds_since_epoch", seconds.to_string());
     }
-    // AURORA_DEMO_CHATLOG=service:skew: the computer behind the grid (#4233)
-    if chatlog::service_skew() {
-        let seconds = crate::ui::bars::clock::now_unix().saturating_add(chatlog::SKEW_SECS);
-        raw.insert("seconds_since_epoch", seconds.to_string());
-    }
     // AURORA_DEMO_PEOPLE's groups tab: "3 groups out of 42"
     if let Some(limit) = people::group_limit()
         && let Llsd::Map(m) = &mut raw
     {
         m.insert("max-agent-groups".to_owned(), Llsd::from(limit));
-    }
-    // service:refine: the slow login's provisional clock reading (#6215)
-    if chatlog::service_refine() {
-        let seconds = crate::ui::bars::clock::now_unix().saturating_sub(8);
-        raw.insert("seconds_since_epoch", seconds.to_string());
     }
     // AURORA_DEMO_GROUP_CREATE: the membership's fee and group limit
     for (key, value) in group::login_benefits().unwrap_or_default() {
@@ -3868,8 +3858,6 @@ fn demo_folder(f: Uuid, owner: Uuid) -> aurora_net::inventory::FolderContents {
 }
 
 pub fn demo_reply(cmd: &aurora_net::NetCommand) -> Vec<NetEvent> {
-    // AURORA_DEMO_CHATLOG=service:recvim: the service keeps what we send Nova
-    chatlog::keep_sent(cmd);
     if let aurora_net::NetCommand::FetchInventoryOrphans { request } = cmd {
         let contents = if std::env::var("AURORA_DEMO_INVENTORY").is_ok_and(|mode| mode == "lost") {
             crate::world::inventory::demo::lost_reply(DEMO_AGENT)
@@ -4380,12 +4368,8 @@ pub fn demo_reply(cmd: &aurora_net::NetCommand) -> Vec<NetEvent> {
         aurora_net::NetCommand::Call { method, session, .. } => calls::reply(method.clone(), *session),
         // the request made once after login: what the grid kept while we
         // were away (AURORA_DEMO_CHATLOG=offline), else nothing
-        // AURORA_DEMO_CHATLOG=service: the Chat Service's list and pages
-        aurora_net::NetCommand::ChatServiceRequest { id, url, body } => {
-            vec![chatlog::service_reply(DEMO_AGENT, *id, url, body.as_ref())]
-        }
         aurora_net::NetCommand::RequestOfflineMessages => match chatlog::mode() {
-            Some(chatlog::Mode::Offline | chatlog::Mode::Service) => chatlog::offline_messages(DEMO_AGENT),
+            Some(chatlog::Mode::Offline) => chatlog::offline_messages(DEMO_AGENT),
             // AURORA_DEMO_CONV_OPTIONS: Orion's and a group's
             _ if conv_options::scene().is_some() => conv_options::offline_messages(DEMO_AGENT),
             _ => Vec::new(),
@@ -5467,7 +5451,6 @@ fn caps() -> std::collections::HashMap<String, String> {
         .into_iter()
         .chain(sim_extras::caps())
         .chain(crate::build::demo_sim::caps())
-        .chain(chatlog::service_caps())
         .collect();
     if crate::world::inventory::demo::big().is_some_and(|big| big.fetch) {
         for (name, url) in [
@@ -5519,12 +5502,7 @@ pub fn events() -> Vec<NetEvent> {
         NetEvent::RegionHandshake(Arc::new(RegionInfo {
             handle: HANDLE,
             name: aurora_i18n::tr!("common-aurora-demo").into(),
-            // the Chat Service's context needs the region's id
-            region_id: if chatlog::mode() == Some(chatlog::Mode::Service) {
-                chatlog::SERVICE_REGION
-            } else {
-                Uuid::nil()
-            },
+            region_id: Uuid::nil(),
             water_height: 20.0,
             sim_access: 13,
             region_flags: aurora_net::region_flags::ALLOW_VOICE

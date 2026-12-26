@@ -60,15 +60,6 @@ impl HistorySource {
             Self::Conversation { dir, .. } => Some(dir.as_path()),
         }
     }
-
-    /// The conversation's file stem the source was resolved with.
-    pub fn stem(&self) -> Option<&str> {
-        match self {
-            #[cfg(test)]
-            Self::File(_) => None,
-            Self::Conversation { stem, .. } => Some(stem.as_str()),
-        }
-    }
 }
 
 /// A position in the file: a message of a page.
@@ -296,7 +287,7 @@ fn hit(e: &Entry, needle: &str) -> bool {
 }
 
 /// Case-insensitive `contains`; `needle` is lowercase.
-pub fn contains_ci(hay: &str, needle: &str) -> bool {
+fn contains_ci(hay: &str, needle: &str) -> bool {
     if needle.is_empty() {
         return false;
     }

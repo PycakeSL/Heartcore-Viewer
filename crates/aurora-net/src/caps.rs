@@ -161,10 +161,6 @@ pub const REQUESTED_CAPS: &[&str] = &[
     // Legacy Viewer: LLViewerRegionImpl::buildCapabilityNames (llviewerregion.cpp).
     "ParcelPropertiesUpdate",
     "ParcelVoiceInfoRequest",
-    // the grid's one-to-one IM history, listed then paged
-    // (LLChatServiceHistory, Second Life viewer 26.5)
-    "PersistentChatConversationsRequest",
-    "PersistentChatHistoryRequest",
     // the land types (product names) of search's land results, Land holdings
     // and the group profile's land tab (session_search.rs)
     "ProductInfoRequest",
@@ -437,8 +433,6 @@ mod language_tests {
         "ObjectNavMeshProperties",
         "ParcelPropertiesUpdate",
         "ParcelVoiceInfoRequest",
-        "PersistentChatConversationsRequest",
-        "PersistentChatHistoryRequest",
         "ProductInfoRequest",
         "ProvisionVoiceAccountRequest",
         "ReadOfflineMsgs",
@@ -808,7 +802,6 @@ pub enum GridReply {
     Login,
     EventQueue,
     Capability,
-    ChatService,
 }
 
 /// One quick reply of the grid that tells its clock (#4233): its HTTP
@@ -827,9 +820,8 @@ pub struct GridDate<'a> {
 /// the server stamped its `Date`, that moment lies between the request's
 /// departure and the reply's arrival, so the reply bounds the difference
 /// between the clocks within its round trip plus the second the `Date` is
-/// cut to: 2 s keep the estimate within 1.5 s of the truth, well inside the
-/// 5 s the Chat Service's receipt window allows, and a busy simulator's
-/// quick replies still count. A held event queue poll (20 to 30 s; its
+/// cut to: 2 s keep the estimate within 1.5 s of the truth, and a busy
+/// simulator's quick replies still count. A held event queue poll (20 to 30 s; its
 /// `Date` is when the request arrived, not when the reply left) never
 /// qualifies.
 pub const GRID_CLOCK_MAX_ROUND_TRIP_MS: i64 = 2_000;
@@ -873,8 +865,7 @@ thread_local! {
 /// public one (sim_tls.rs), whose clocks are the grid's; any status counts.
 /// Elsewhere (OpenSim, hypergrid) each region may run on a machine with a
 /// clock of its own, or behind a proxy answering with its own: the login's
-/// reading stays, as in Firestorm, and the Chat Service history that needs
-/// the exact clock exists on Second Life only.
+/// reading stays, as in Firestorm.
 fn tells_grid_time(url: &reqwest::Url) -> bool {
     #[cfg(test)]
     if ANY_HOST_TELLS_GRID_TIME.with(std::cell::Cell::get) {

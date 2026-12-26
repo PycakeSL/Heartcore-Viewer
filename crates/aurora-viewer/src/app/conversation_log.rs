@@ -17,26 +17,15 @@ use super::*;
 use crate::world::notifications::{Data, Kind};
 
 impl App {
-    /// The History window on a conversation: a direct one under the Chat
-    /// Service shows its stitched history and puts its resident first in
-    /// the queue (LLFloaterConversationPreview, LL viewer 26.5); any other
-    /// its transcript source. The source's stem stands in for a resident
-    /// not named yet (a Conversation Log entry's `history_file`, else its
-    /// name), so its plaintext is still read.
+    /// The History window on a conversation: its transcript source.
     pub(super) fn open_history(
         &mut self,
         resident: Option<uuid::Uuid>,
         title: String,
         source: Option<crate::world::chat_log::HistorySource>,
     ) {
-        let fallback = source.as_ref().and_then(|s| s.stem()).map(str::to_owned);
-        match resident {
-            Some(id) if self.world.open_direct_preview(id, fallback.as_deref()) => self.history_ui.show_stitched(title, id, source),
-            _ => {
-                let peer = resident.and_then(|id| self.world.private_peer(id));
-                self.history_ui.show_source(title, peer, source)
-            }
-        }
+        let peer = resident.and_then(|id| self.world.private_peer(id));
+        self.history_ui.show_source(title, peer, source);
     }
 
     /// ChatHistoryIsMissing: the transcript of an entry is not on disk.

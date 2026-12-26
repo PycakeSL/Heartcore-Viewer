@@ -26,7 +26,7 @@
 use super::view::{Source, View};
 use super::{LineEnv, Mark, find};
 use crate::theme::Palette;
-use crate::world::chat_log::transcript::{HistorySource, Index, PAGE, Reply, Spot, Transcript, contains_ci};
+use crate::world::chat_log::transcript::{HistorySource, Index, PAGE, Reply, Spot, Transcript};
 use crate::world::transcripts::LineClock;
 use crate::world::{ChatLine, World};
 use egui::RichText;
@@ -62,23 +62,11 @@ pub struct HistoryUi {
     search: Option<Search>,
     /// Counts the searches: answers to an older one are dropped.
     searches: u64,
-    /// A direct conversation under the Chat Service: its stitched history,
-    /// read once and paged in memory (LLFloaterConversationPreview with
-    /// loadStitchedHistory, LL viewer 26.5).
-    stitched: Option<Stitched>,
     /// The other resident of a private conversation (`World::private_peer`):
     /// its lines resolve their names when drawn, as in the conversation.
     /// None for the nearby chat, a group or a conference, whose lines keep
     /// the names the file gives.
     peer: Option<uuid::Uuid>,
-}
-
-struct Stitched {
-    resident: uuid::Uuid,
-    /// None while the read runs.
-    entries: Option<Vec<crate::world::chat_log::Entry>>,
-    /// The transcripts' folder, for its button.
-    folder: Option<PathBuf>,
 }
 
 #[derive(Default)]
@@ -126,82 +114,6 @@ impl HistoryUi {
         }
     }
 
-    /// Show the stitched history of a direct conversation, read by the
-    /// World (`World::open_direct_preview`); `source`: its transcript source.
-    pub fn show_stitched(&mut self, title: String, resident: uuid::Uuid, source: Option<HistorySource>) {
-        *self = HistoryUi {
-            open: true,
-            title,
-            searches: self.searches,
-            stitched: Some(Stitched {
-                resident,
-                entries: None,
-                folder: source.as_ref().and_then(HistorySource::folder).map(PathBuf::from),
-            }),
-            peer: Some(resident),
-            ..Default::default()
-        };
-    }
-
-    /// A delete invalidated the stitched history: the window closes.
-    pub fn close_stitched(&mut self) {
-        if self.stitched.is_some() {
-            self.open = false;
-        }
-    }
-
-    /// The resident whose stitched read the window waits for.
-    pub fn stitched_waiting(&self) -> Option<uuid::Uuid> {
-        self.stitched
-            .as_ref()
-            .filter(|s| self.open && s.entries.is_none())
-            .map(|s| s.resident)
-    }
-
-    /// The stitched read came, oldest first: the most recent page shows.
-    pub fn set_stitched(&mut self, entries: Vec<crate::world::chat_log::Entry>, folder: Option<PathBuf>) {
-        let Some(s) = self.stitched.as_mut() else {
-            return;
-        };
-        s.folder = s.folder.take().or(folder);
-        let messages = entries.len();
-        s.entries = Some(entries);
-        if messages == 0 {
-            self.index = Some(None);
-            return;
-        }
-        let pages = messages.div_ceil(PAGE).max(1);
-        self.index = Some(Some(Index {
-            pages,
-            messages: messages as u64,
-            bytes: 0,
-        }));
-        self.loaded = None;
-        self.go_to(pages - 1);
-        if self.search.is_some() {
-            self.start_search();
-        }
-    }
-
-    /// The match after (or before) `from` in the stitched history; `None`
-    /// starts from the end.
-    fn stitched_step(&self, needle: &str, from: Option<Spot>, forward: bool) -> Option<Spot> {
-        let entries = self.stitched.as_ref()?.entries.as_ref()?;
-        let hit = |e: &crate::world::chat_log::Entry| contains_ci(&e.text, needle) || contains_ci(&e.from, needle);
-        let at = from.map(|s| s.page * PAGE + s.message);
-        let found = if forward {
-            let start = at.map_or(0, |i| i + 1);
-            (start..entries.len()).find(|&i| hit(&entries[i]))
-        } else {
-            let end = at.unwrap_or(entries.len());
-            (0..end).rev().find(|&i| hit(&entries[i]))
-        }?;
-        Some(Spot {
-            page: found / PAGE,
-            message: found % PAGE,
-        })
-    }
-
     /// An import merged these transcripts: a page's place in the file is no
     /// longer the same, so the one shown is read again from the start.
     pub fn imported(&mut self, changed: &std::collections::BTreeSet<String>) {
@@ -234,17 +146,6 @@ impl HistoryUi {
         s.id = self.searches;
         (s.total, s.counted, s.current, s.rank, s.at_end) = (0, false, None, None, false);
         s.walking = false;
-        if let Some(entries) = self.stitched.as_ref().and_then(|st| st.entries.as_ref()) {
-            let needle = s.text.to_lowercase();
-            s.total = entries
-                .iter()
-                .filter(|e| contains_ci(&e.text, &needle) || contains_ci(&e.from, &needle))
-                .count() as u64;
-            s.counted = true;
-            let found = self.stitched_step(&needle, None, false);
-            self.stitched_found(found);
-            return;
-        }
         if let Some(f) = self.file.as_ref().filter(|_| self.index.flatten().is_some()) {
             let needle = s.text.to_lowercase();
             f.search(s.id, needle.clone());
@@ -256,35 +157,7 @@ impl HistoryUi {
         }
     }
 
-    /// A match of the stitched history was found (or none): shown like a
-    /// file's `Reply::Found`.
-    fn stitched_found(&mut self, spot: Option<Spot>) {
-        let Some(s) = self.search.as_mut() else {
-            return;
-        };
-        s.walking = false;
-        s.at_end = spot.is_none();
-        let Some(spot) = spot else {
-            return;
-        };
-        s.current = Some(spot);
-        s.rank = None;
-        if self.loaded == Some(spot.page) && self.page == spot.page {
-            self.view.scroll_to(spot.message);
-        } else {
-            self.go_to(spot.page);
-        }
-    }
-
     fn step(&mut self, forward: bool) {
-        if self.stitched.is_some() {
-            let Some(s) = self.search.as_ref().filter(|s| !s.text.is_empty()) else {
-                return;
-            };
-            let found = self.stitched_step(&s.text.to_lowercase(), s.current, forward);
-            self.stitched_found(found);
-            return;
-        }
         let (Some(s), Some(f)) = (self.search.as_mut(), self.file.as_ref()) else {
             return;
         };
@@ -296,18 +169,6 @@ impl HistoryUi {
     }
 
     fn poll(&mut self, world: &World) {
-        if let Some(entries) = self.stitched.as_ref().and_then(|s| s.entries.as_ref())
-            && self.loaded != Some(self.page)
-        {
-            let page: Vec<_> = entries.iter().skip(self.page * PAGE).take(PAGE).cloned().collect();
-            self.lines = world.history_lines(page, false, true, self.peer).into();
-            self.clock = LineClock::default();
-            self.loaded = Some(self.page);
-            self.selection.clear();
-            if let Some(spot) = self.search.as_ref().and_then(|s| s.current).filter(|s| s.page == self.page) {
-                self.view.scroll_to(spot.message);
-            }
-        }
         let Some(file) = &self.file else {
             return;
         };
@@ -374,7 +235,7 @@ impl HistoryUi {
     ) -> Option<HistoryAction> {
         if !self.open {
             // the thread and its file handle go with the window
-            if self.file.is_some() || self.stitched.is_some() {
+            if self.file.is_some() {
                 *self = HistoryUi {
                     searches: self.searches,
                     ..Default::default()
@@ -475,11 +336,7 @@ impl HistoryUi {
                 );
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if let Some(dir) = self
-                    .file
-                    .as_ref()
-                    .and_then(Transcript::folder)
-                    .or_else(|| self.stitched.as_ref().and_then(|s| s.folder.as_deref()))
+                if let Some(dir) = self.file.as_ref().and_then(Transcript::folder)
                     && icon_button(ui, p, "folder-open-filled", aurora_i18n::tr!("ui-options-chat-logs-open"), true)
                 {
                     *action = Some(HistoryAction::OpenFolder(dir.to_path_buf()));
@@ -836,18 +693,5 @@ mod tests {
         assert_eq!(ui.peer, None);
         ui.show_source("Near".into(), world.private_peer(resident), None);
         assert_eq!(ui.peer, Some(resident));
-        // a stitched history is always a direct conversation's
-        let entry = crate::world::chat_log::Entry {
-            stamp: String::new(),
-            time: None,
-            from: "Near Tester".into(),
-            text: "hello".into(),
-        };
-        let mut ui = HistoryUi::default();
-        ui.show_stitched("Near".into(), resident, None);
-        ui.set_stitched(vec![entry], None);
-        ui.poll(&world);
-        assert_eq!(ui.lines.len(), 1);
-        assert!(ui.lines.iter().all(|l| l.private_history));
     }
 }

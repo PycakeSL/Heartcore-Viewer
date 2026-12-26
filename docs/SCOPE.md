@@ -94,6 +94,7 @@ drops its changes to them.
 | Small rows for the lines no person sent | objects' lines, their messages and the viewer's notices look like the others, count as unread and ask for attention |
 | Conversations as bubbles, in a window of tabs | the messages grouped by sender, roomy or compact |
 | Chat settings, now one behaviour | the time of every message always shows; the chat bar is always on screen, and Enter in the world always types in it; the chat lines stand above it |
+| Chat Service history | the grid's copy of the private messages, fetched at login and merged with the ones kept here, and its archive; the conversations read the transcripts on this computer, like the group chats |
 | The large Controls window | its tabs, view buttons, saved positions and views, object view, mouselook and reset buttons, and the free camera's collisions; the compact window is the only one, for the camera and for the movement |
 | Film recording | the Director's recorder, its sound and the ffmpeg download |
 | Badge of the Aurora team | the list of its avatars; Linden Lab's mark stays, it tells real employees from the others |

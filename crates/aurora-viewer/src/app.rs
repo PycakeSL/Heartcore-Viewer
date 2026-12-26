@@ -3629,10 +3629,6 @@ impl App {
                 crate::world::social_history::grid_key(&s.grid)
             };
         }
-        // ChatServiceEnabled: the manager reads it when the login starts
-        self.world.chat_service.enabled = s.chat_service_history;
-        // AURORA_DEMO_CHATLOG=service: every run fetches the same history
-        self.world.chat_service.fresh_folder = self.demo && crate::demo::chatlog::mode() == Some(crate::demo::chatlog::Mode::Service);
         let log = &mut self.world.chat_log;
         log.cfg = crate::world::chat_log::Config {
             log_im: s.log_im,
@@ -11171,17 +11167,10 @@ impl App {
                 self.world.apply(event);
             }
             if self.demo {
-                crate::demo::chatlog::poll_service_clock();
                 // AURORA_DEMO_CHATLOG=restore:echo: one message by both paths (#6319)
                 for event in crate::demo::chatlog::restore_echo_events(self.frame_count, self.world.agent_id) {
                     self.world.apply(event);
                 }
-            }
-            // AURORA_DEMO_CHATLOG=service:recvim: Nova's burst, when due
-            if self.demo
-                && let Some(event) = crate::demo::chatlog::recvim_burst(self.world.agent_id)
-            {
-                self.world.apply(event);
             }
             self.world.poll_social_history();
             self.world.restore_open_ims(
@@ -17825,16 +17814,8 @@ impl App {
         self.poll_folder_pick();
         self.sync_chat_log_options_ui();
         self.poll_settings_backup();
-        // the transcripts' erasing, or the Chat Service's delete (its
-        // failure also shows ChatServiceHistoryDeleteFailed)
-        let deleted = self.world.chat_service.take_deleted().map(|ok| {
-            if ok {
-                Ok(self.world.chat_service.swept_files())
-            } else {
-                Err(std::io::Error::other("the Chat Service history delete failed"))
-            }
-        });
-        if let Some(done) = self.world.chat_log.take_erased().or(deleted) {
+        // the transcripts' erasing
+        if let Some(done) = self.world.chat_log.take_erased() {
             match done {
                 Ok(count) if self.settings.log_import_at_login => {
                     // what was erased must not come back at the next login
@@ -18022,11 +18003,7 @@ impl App {
                     .set_chat_log_status(aurora_i18n::tr!("ui-options-chat-logs-busy"), true);
             } else {
                 self.options_ui.clear_chat_log_status();
-                // logged in: the Chat Service's delete, which sweeps the
-                // transcripts too (deleteTranscriptsAsync, LL viewer 26.5)
-                if !self.world.request_history_delete() {
-                    self.world.chat_log.erase();
-                }
+                self.world.chat_log.erase();
             }
         }
         if let Some((folder, choice)) = res.folder {
@@ -19947,19 +19924,6 @@ impl App {
                 }
                 if self.settings.friends_list != friends_before {
                     self.settings.save();
-                }
-                // the stitched history of a direct conversation, once read;
-                // a delete closes the window (invalidateHistory)
-                if std::mem::take(&mut self.world.chat_service.close_preview) {
-                    self.history_ui.close_stitched();
-                }
-                if let Some(id) = self.history_ui.stitched_waiting()
-                    && let Some(rows) = self.world.chat_service.take_preview(id)
-                {
-                    self.history_ui.set_stitched(
-                        crate::world::World::service_entries(&rows, self.world.agent_id, id),
-                        self.world.chat_log.dir().map(std::path::Path::to_path_buf),
-                    );
                 }
                 if let Some(ui::chat::history::HistoryAction::OpenFolder(dir)) = self.history_ui.show(
                     &ctx,
@@ -23174,23 +23138,8 @@ impl ApplicationHandler for App {
                         // not two thousand notification sounds
                         self.world.im_messages.clear();
                     }
-                    // the offline messages open Nova's conversation; the
-                    // Chat Service's pages come through `demo_reply`
+                    // the offline messages open Nova's conversation
                     Mode::Offline => {}
-                    // The clock scenarios: a live IM the demo service
-                    // keeps too (#4233, #6215).
-                    Mode::Service => {
-                        if chatlog::service_skew() || chatlog::service_refine() {
-                            self.world.apply(chatlog::service_live_message(me));
-                        }
-                        // service:recvim (#5246): an IM of Nova's shown as
-                        // sent, then @recvim=n; her burst arrives later,
-                        // masked, each IM answered with the busy reply
-                        if chatlog::service_recvim() {
-                            self.world.apply(chatlog::recvim_before(me));
-                            self.rlva_demo_message("@recvim=n".to_owned());
-                        }
-                    }
                     Mode::Shared { on, log } => {
                         // the synthetic Legacy Viewer folder, picked for this
                         // run only: never saved in the demo's settings, which
