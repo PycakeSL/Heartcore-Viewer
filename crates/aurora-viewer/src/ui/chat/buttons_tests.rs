@@ -164,7 +164,6 @@ fn chat_switch_drops_usernames_outside_the_headers() {
             &mut std::collections::HashSet::new(),
             800.0,
             14.0,
-            super::JobLook::Compact,
         );
         assert!(
             job.job.text.contains("Jane") && !job.job.text.contains("janedoe"),

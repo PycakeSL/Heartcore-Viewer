@@ -655,7 +655,6 @@ fn closing_the_last_conversation_keeps_a_hidden_nearby_chat_unread() {
         h.st.popped.pop_out(None, false, false, false);
         assert!(h.st.popped.set_hidden(None, true), "{style:?}: the nearby chat put away");
         h.world.chat_unread = 2;
-        h.world.chat_badge = 2;
         h.st.select_tab(Some(JANE));
         h.st.conv_focus_request = true;
         h.settle();
@@ -670,7 +669,6 @@ fn closing_the_last_conversation_keeps_a_hidden_nearby_chat_unread() {
         h.st.close_im(&mut h.world, JANE);
         h.settle();
         assert_eq!(h.world.chat_unread, 2, "{style:?}: the nearby lines stay unread");
-        assert_eq!(h.world.chat_badge, 2, "{style:?}: the nearby badge stays");
         assert!(!h.st.popped.shown(None), "{style:?}: the nearby chat stays put away");
     }
 }

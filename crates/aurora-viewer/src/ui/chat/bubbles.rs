@@ -192,21 +192,8 @@ pub(super) fn draw(ui: &mut egui::Ui, env: &mut LineEnv, line: &crate::world::Ch
     }
     // (the current match's marker starts under the day)
     super::find::note_message(ui, ui.cursor().top(), None);
-    let compact = super::object_row::compact_in(line, env);
-    if line.kind == ChatKind::System && !compact {
+    if line.kind == ChatKind::System {
         system_pill(ui, env, line, mark);
-        return;
-    }
-    if compact {
-        // the cube under the senders' pictures, the name where the bubbles start
-        let inset = ui.spacing().item_spacing.x;
-        let place = super::object_row::Place {
-            icon_center: inset + PIC * 0.5,
-            text_left: inset + PIC + PIC_GAP,
-            time_column: None,
-        };
-        ui.add_space(if look.first { inset } else { 2.0 });
-        super::object_row::draw(ui, env, line, mark, place);
         return;
     }
     if let ChatKind::Invite(invite) = line.kind {
@@ -457,7 +444,7 @@ fn sender_picture(
     let p = env.p;
     if object {
         ui.painter().rect_filled(rect, ui.visuals().window_corner_radius, p.raised);
-        let (glyph, tint) = super::object_row::object_glyph(line, p, super::super::colors::sender_color(line));
+        let (glyph, tint) = super::object_glyph::object_glyph(line, p, super::super::colors::sender_color(line));
         if let Some(t) = env.icons.get(glyph) {
             ui.painter().image(
                 t.id(),
@@ -585,8 +572,6 @@ mod tests {
                     wanted: &mut wanted,
                     own_name: "Aurora Demo",
                     plain_history: false,
-                    compact_automated: false,
-                    compact_notices: false,
                     usernames: true,
                     menu: None,
                     bubbles: Some(true),

@@ -89,7 +89,7 @@ mod line_menu;
 mod link_label;
 mod members;
 pub mod moderation;
-mod object_row;
+mod object_glyph;
 mod offer_card;
 mod payment_card;
 mod popout;
@@ -295,12 +295,6 @@ pub struct ChatUi {
     pub mic: Option<bool>,
     /// Residents' voice volumes, for the call's participants.
     pub volumes: std::collections::BTreeMap<uuid::Uuid, f32>,
-    /// Objects' lines take one small row (Preferences › Chat, #475, off),
-    /// given every frame by the app.
-    pub compact_automated: bool,
-    /// A conversation's notices too (its sub-option, off), given every
-    /// frame by the app.
-    pub compact_im_notices: bool,
     /// Emotes join their sender's group in the Aurora style
     /// (Preferences › Chat, off), given every frame by the app.
     pub group_emotes: bool,
@@ -1309,21 +1303,6 @@ pub fn prepare_local_line(
     (channel, message, chat_type, gesture)
 }
 
-fn color_for(kind: ChatKind, p: &Palette) -> Color32 {
-    match kind {
-        // Preferences › Messages › My messages, as in the Classic style
-        // (`colors::chat_color`; Firestorm's UserChatColor), not the
-        // interface accent, which a red one turned into an error's (#6124)
-        ChatKind::Own(_) => super::colors::own_chat_color(),
-        ChatKind::Local(_) => p.ink,
-        // a script error in red in the cards and the islands too (#1263)
-        ChatKind::Object(ChatType::Debug) => super::colors::script_error_color(),
-        ChatKind::Object(_) | ChatKind::ObjectIm => p.teal.gamma_multiply(0.85),
-        ChatKind::System | ChatKind::Invite(_) | ChatKind::InventoryOffer(_) | ChatKind::Payment(_) => p.muted,
-        ChatKind::Im => p.violet_light,
-    }
-}
-
 /// LLChatHistory::appendMessage and LLFloaterIMNearbyChatToastPanel::init
 /// (indra/newview): style by volume for residents and objects alike.
 fn message_emphasis(kind: ChatKind, italics: bool) -> super::fonts::TextEmphasis {
@@ -1771,21 +1750,13 @@ pub(crate) fn web_links(text: &str) -> Vec<(std::ops::Range<usize>, &str)> {
     out
 }
 
-/// Who wrote a bubble line, drawn before the name.
-enum Sender {
-    Avatar,
-    Object,
-}
-
-/// A chat bubble laid out: the text, the char range of each link, the char
-/// of each link's badge, and the char where the sender's name starts (room
-/// for its picture before it).
+/// A line of a card over the world laid out: the text, the char range of
+/// each link and the char of each link's badge.
 struct BubbleJob {
     job: egui::text::LayoutJob,
     links: Vec<(std::ops::Range<usize>, Link)>,
     badges: Vec<(usize, LinkBadge)>,
-    sender: Option<(usize, Sender)>,
-    /// The characters of the sender's name (none for a notice).
+    /// The characters of the sender's name, in an emote.
     name: Option<std::ops::Range<usize>>,
 }
 
@@ -1797,23 +1768,9 @@ enum LinkBadge {
     Action(action_marker::Action),
 }
 
-/// Side of the sender's picture, for a text size.
-fn pic_side(size: f32) -> f32 {
-    size + 3.0
-}
-
-/// How a line over the world is laid out.
-#[derive(Clone, Copy)]
-enum JobLook {
-    /// The body alone under the head of a card (`console.rs`: the name, the
-    /// time and the volume are in the head; an emote keeps its name, which is
-    /// part of its sentence).
-    Body,
-    /// An object's line on one small row (`object_row.rs`): the name in the
-    /// colour of objects' names, no colon, the text muted.
-    Compact,
-}
-
+/// The body of a line, under the head of its card (`console.rs`: the name,
+/// the time and the volume are in the head; an emote keeps its name, which
+/// is part of its sentence).
 #[allow(clippy::too_many_arguments)]
 fn line_job(
     ctx: &egui::Context,
@@ -1823,7 +1780,6 @@ fn line_job(
     want_names: &mut HashSet<uuid::Uuid>,
     width: f32,
     size: f32,
-    look: JobLook,
 ) -> BubbleJob {
     // the on-screen chat has no conversation: the line's kind tells its names
     let scope = line_names(world, &line.kind);
@@ -1841,71 +1797,17 @@ fn line_job(
     } else {
         line
     };
-    let body_only = matches!(look, JobLook::Body);
-    let compact = matches!(look, JobLook::Compact);
-    // a line that holds a keyword takes its colour, name included unless
-    // its contact set colours names (`contact_sender_color` below)
-    let col = if body_only {
-        message_color(line, p, world)
-    } else {
-        super::colors::keyword_or_contact_color(line, world).unwrap_or_else(|| {
-            // a whisper in its sender's colour too (`message_color`)
-            if compact {
-                object_row::text_color(line, p)
-            } else {
-                color_for(line.kind, p)
-            }
-        })
-    };
+    let col = message_color(line, p, world);
     let mut job = egui::text::LayoutJob::default();
     let emote = line.text.starts_with("/me ") || line.text.starts_with("/me'");
-    let mut name_fmt = egui::TextFormat {
-        color: super::colors::sender_color(line),
-        font_id: egui::FontId::proportional(size),
-        ..Default::default()
-    };
-    if let Some(color) = super::colors::contact_sender_color(line, world) {
-        name_fmt.color = color;
-    }
-    let text_fmt = message_emphasis(line.kind, emote || (body_only && line.kind.is_notice())).format(ctx, size, col);
-    // (before the name, after it, body)
-    let (before, after, body) = match line.kind {
-        ChatKind::System | ChatKind::Invite(_) | ChatKind::InventoryOffer(_) | ChatKind::Payment(_) => ("", "", &line.text[..]),
-        _ if emote => ("", "", &line.text[3..]),
-        _ if body_only => ("", "", &line.text[..]),
-        ChatKind::Im => ("[IM] ", ": ", &line.text[..]),
-        _ if line.kind.volume() == Some(ChatType::Shout) => ("", aurora_i18n::tr!("status-shouts"), &line.text[..]),
-        _ if line.kind.volume() == Some(ChatType::Whisper) => ("", aurora_i18n::tr!("status-whispers"), &line.text[..]),
-        _ => ("", "", &line.text[..]),
-    };
-    // in a compact row the body follows the name 5 px away, as in the
-    // conversations (an emote's body starts with its own space)
-    let name_gap = if body_only || !after.is_empty() || emote || line.kind.is_notice() {
-        0.0
-    } else {
-        5.0
-    };
-    let mut sender = None;
+    let text_fmt = message_emphasis(line.kind, emote || line.kind.is_notice()).format(ctx, size, col);
     let mut name = None;
-    // the body of a card: no name, except an emote's, in its own colour
-    let name_fmt = if body_only { text_fmt.clone() } else { name_fmt };
-    if !line.kind.is_notice() && (!body_only || emote) {
-        job.append(before, 0.0, name_fmt.clone());
-        let who = match line.kind {
-            ChatKind::Object(_) | ChatKind::ObjectIm => Some(Sender::Object),
-            _ if !line.source.is_nil() => Some(Sender::Avatar),
-            _ => None,
-        };
-        // room for the picture, painted over it once laid out (none in a
-        // card, whose head has it)
-        let who = who.filter(|_| !body_only);
-        let lead = if who.is_some() { pic_side(size) + 4.0 } else { 0.0 };
-        sender = who.map(|w| (job.text.chars().count(), w));
+    let mut body = &line.text[..];
+    if emote && !line.kind.is_notice() {
+        body = &line.text[3..];
         let from = overlay_name(world, line);
-        let start = job.text.chars().count();
-        name = Some(start..start + from.chars().count());
-        job.append(&from, lead, name_fmt.clone());
-        job.append(after, 0.0, name_fmt);
+        name = Some(0..from.chars().count());
+        job.append(&from, 0.0, text_fmt.clone());
     }
     let mut links = Vec::new();
     let mut badges = Vec::new();
@@ -1933,7 +1835,7 @@ fn line_job(
         font_id: egui::FontId::proportional(size * 1.15),
         ..Default::default()
     };
-    let mut lead = name_gap;
+    let mut lead = 0.0;
     for (piece, link) in pieces(body, name_of) {
         let piece = if let Some(Link::Agent(id)) = &link
             && piece.starts_with('@')
@@ -1990,7 +1892,6 @@ fn line_job(
         job,
         links,
         badges,
-        sender,
         name,
     }
 }
@@ -3791,8 +3692,6 @@ fn conversation_lines(ui: &mut egui::Ui, p: &Palette, l: Lines, st: &mut ChatUi,
         wanted: &mut st.wanted_pics,
         own_name,
         plain_history: false,
-        compact_automated: st.compact_automated,
-        compact_notices: object_row::compact_notices(st.compact_automated, st.compact_im_notices, st.selected.is_none()),
         usernames: !st.hide_usernames,
         menu: Some(menu),
         bubbles: match rows {
@@ -3989,11 +3888,6 @@ pub(crate) struct LineEnv<'a> {
     /// History lines in the colors of new ones (the History window, where
     /// every line is history; Firestorm's is_conversation_log).
     pub plain_history: bool,
-    /// Objects' lines on one small row like the notices (`compact_object`).
-    pub compact_automated: bool,
-    /// The viewer's notices on that row too, with their topic's icon
-    /// (`object_row::compact_notices`).
-    pub compact_notices: bool,
     /// The username beside the display name in the message headers
     /// (`chat_header_name`, Preferences › Chat).
     pub usernames: bool,
@@ -4043,18 +3937,6 @@ pub(crate) fn draw_line(ui: &mut egui::Ui, env: &mut LineEnv, line: &crate::worl
     }
     if let ChatKind::Payment(payment) = line.kind {
         payment_card::draw_line(ui, env, line, payment);
-        return;
-    }
-    if object_row::compact_in(line, env) {
-        // the icon where the header strips have the picture, the text at
-        // the lines' text
-        let place = object_row::Place {
-            icon_center: 14.0,
-            text_left: 26.0,
-            time_column: None,
-        };
-        // (the header strips always show the time)
-        object_row::draw(ui, env, line, mark, place);
         return;
     }
     if line.kind == ChatKind::System {
@@ -4118,7 +4000,7 @@ pub(crate) fn draw_line(ui: &mut egui::Ui, env: &mut LineEnv, line: &crate::worl
                     if object {
                         let (rect, cube) = ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::click());
                         line_object_sender(cube, p, world, line, env.menu);
-                        let (glyph, tint) = object_row::object_glyph(line, p, super::colors::sender_color(line));
+                        let (glyph, tint) = object_glyph::object_glyph(line, p, super::colors::sender_color(line));
                         if let Some(t) = env.icons.get(glyph) {
                             ui.painter().image(
                                 t.id(),
@@ -4696,7 +4578,7 @@ pub fn show(
                         None,
                         None,
                         local_shown,
-                        if local_shown { 0 } else { world.chat_badge },
+                        if local_shown { 0 } else { world.chat_unread },
                         None,
                         0.0,
                         true,
@@ -7331,6 +7213,21 @@ mod tests {
         assert_eq!(legacy, ChatStyle::Aurora);
     }
 
+    fn line_of(kind: ChatKind) -> crate::world::ChatLine {
+        crate::world::ChatLine {
+            time: std::time::UNIX_EPOCH,
+            from: "Resident".into(),
+            text: String::new(),
+            kind,
+            source: uuid::Uuid::nil(),
+            origin: Origin::Live,
+            blocked: false,
+            beyond_range: false,
+            speaker: Default::default(),
+            private_history: false,
+        }
+    }
+
     /// #6124: our own lines took the interface accent, a red one making them
     /// look like script errors; they take "My messages", as the Classic style.
     #[test]
@@ -7345,8 +7242,10 @@ mod tests {
         );
         assert_ne!(red.violet_pale, skin.violet_pale, "the accent family moved");
         let mine = crate::ui::colors::text(crate::ui::colors::get().chat_mine);
-        assert_eq!(color_for(ChatKind::OWN, &red), mine);
-        assert_eq!(color_for(ChatKind::OWN, &skin), mine);
+        let world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
+        let own = line_of(ChatKind::OWN);
+        assert_eq!(message_color(&own, &red, &world), mine);
+        assert_eq!(message_color(&own, &skin, &world), mine);
     }
 
     /// An emote is in its sender's message colour, ours ("My messages") and
@@ -7355,18 +7254,7 @@ mod tests {
     fn emotes_use_their_senders_message_colour_in_chat_cards() {
         let p = crate::theme::Theme::default().palette();
         let world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
-        let mut line = crate::world::ChatLine {
-            time: std::time::UNIX_EPOCH,
-            from: "Resident".into(),
-            text: String::new(),
-            kind: ChatKind::OWN,
-            source: uuid::Uuid::nil(),
-            origin: Origin::Live,
-            blocked: false,
-            beyond_range: false,
-            speaker: Default::default(),
-            private_history: false,
-        };
+        let mut line = line_of(ChatKind::OWN);
         let mine = message_color(&line, &p, &world);
         for text in ["/me waves", "/me's hat"] {
             line.text = text.into();
@@ -8871,8 +8759,6 @@ mod tests {
                         wanted: &mut wanted,
                         own_name: "Self",
                         plain_history: false,
-                        compact_automated: renderer == 4,
-                        compact_notices: false,
                         usernames: true,
                         menu: None,
                         bubbles: (renderer == 2).then_some(true),

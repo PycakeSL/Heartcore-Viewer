@@ -386,8 +386,6 @@ fn frames_with(size: Vec2, at: PresencePosition, center: Center) -> Frame {
                 crate::ui::chat::LinesPlace::above(bottom_top),
                 20.0,
                 40,
-                true,
-                false,
             );
             let mut env = ToastEnv {
                 pics: &pics,

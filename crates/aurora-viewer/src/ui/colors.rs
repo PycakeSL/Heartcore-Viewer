@@ -246,13 +246,6 @@ fn resident_message(k: &ColorSettings, r: &Relation) -> Rgba {
     }
 }
 
-/// The text of our own lines: Preferences › Messages › My
-/// messages (`ColorSettings::chat_mine`, Firestorm's UserChatColor), readable
-/// on the window's background.
-pub fn own_chat_color() -> Color32 {
-    text(get().chat_mine)
-}
-
 /// How opaque a nearby line is drawn: Preferences › Chat's factor for a
 /// line said beyond the say range, whole otherwise. LLViewerChat::getChatColor
 /// (indra/newview/llviewerchat.cpp) gives that factor as the line's alpha,
@@ -264,12 +257,6 @@ pub fn beyond_range_alpha(line: &ChatLine) -> f32 {
 
 fn line_alpha(line: &ChatLine, factor: f32) -> f32 {
     if line.beyond_range { factor.clamp(0.0, 1.0) } else { 1.0 }
-}
-
-/// Text of a script error (ScriptErrorColor), the Aurora red by default:
-/// the same in every style of the chat (#1263).
-pub fn script_error_color() -> Color32 {
-    text(get().chat_errors)
 }
 
 /// Color of a sender's name in the conversation headers.

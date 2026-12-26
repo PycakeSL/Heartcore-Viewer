@@ -140,44 +140,6 @@ impl Visual {
         Visual { galley, map: None }
     }
 
-    /// The cursor before the character `at` of the text: a rect of no
-    /// width on its row, relative to the galley.
-    pub fn cursor_rect(&self, at: usize) -> Rect {
-        let b = self.map.as_ref().and_then(|m| m.boxes.get(at)).filter(|b| b.rect.is_finite());
-        match b {
-            Some(b) => {
-                let x = if b.rtl { b.rect.max.x } else { b.rect.min.x };
-                Rect::from_x_y_ranges(x..=x, b.rect.y_range())
-            }
-            None => self.galley.pos_from_cursor(egui::text::CCursor::new(at)),
-        }
-    }
-
-    /// The left edge of the characters `range` of the text on the row of
-    /// its first one, whatever their direction: where a picture before a
-    /// name goes. A rect of no width, relative to the galley.
-    pub fn left_edge(&self, range: Range<usize>) -> Rect {
-        let Some(map) = &self.map else {
-            return self.cursor_rect(range.start);
-        };
-        let drawn: Vec<&CharBox> = map
-            .boxes
-            .get(range.start.min(map.len)..range.end.min(map.len))
-            .unwrap_or_default()
-            .iter()
-            .filter(|b| b.rect.is_positive())
-            .collect();
-        let Some(first) = drawn.first() else {
-            return self.cursor_rect(range.start);
-        };
-        let x = drawn
-            .iter()
-            .filter(|b| (b.rect.min.y - first.rect.min.y).abs() < 0.5)
-            .map(|b| b.rect.min.x)
-            .fold(f32::INFINITY, f32::min);
-        Rect::from_x_y_ranges(x..=x, first.rect.y_range())
-    }
-
     /// Paint the glyphs of the characters `range` of the text in `color`
     /// (selected text), in `galley`, a copy of this one's.
     pub fn tint(&self, galley: &mut Arc<Galley>, range: Range<usize>, color: egui::Color32) {
@@ -1303,32 +1265,12 @@ mod tests {
     }
 
     #[test]
-    fn a_picture_goes_at_the_left_of_a_right_to_left_name() {
-        let ctx = fonts_ctx();
-        let (j, name) = named_line();
-        let visual = ctx.fonts_mut(|f| layout(f, j, Base::Sender(name.clone())));
-        let left = visual.left_edge(name.clone()).min.x;
-        let map = visual.map.as_ref().expect("reordered");
-        // the name starts after "x " and the room left for the picture
-        let after_x = map.boxes[1].rect.max.x;
-        assert!((left - after_x - 10.0).abs() < 0.5, "{left} after {after_x}");
-        assert!(map.boxes[name].iter().all(|b| b.rect.min.x >= left - 0.01));
-        // its first character, read first, is on its right
-        assert!(visual.cursor_rect(2).min.x > left + 1.0);
-    }
-
-    #[test]
     fn the_cursor_before_a_latin_word_in_a_hebrew_line_is_on_its_left() {
         let ctx = fonts_ctx();
         let visual = ctx.fonts_mut(|f| layout(f, job("שלום Aurora"), Base::Auto));
         let map = visual.map.as_ref().expect("reordered");
         // "A" (5) is read from the left: the cursor before it is on its left
-        // edge, the one after "a" (11, the end) on the right edge of "a"
-        assert_eq!(visual.cursor_rect(5).min.x, map.boxes[5].rect.min.x);
-        assert_eq!(visual.cursor_rect(10).min.x, map.boxes[10].rect.min.x);
-        // "ש" (0) is read from the right
-        assert_eq!(visual.cursor_rect(0).min.x, map.boxes[0].rect.max.x);
-        // a click on the left half of "A" puts the cursor before it
+        // edge: a click on the left half of "A" puts the cursor before it
         let a = map.boxes[5].rect;
         assert_eq!(visual.cursor_at(Vec2::new(a.min.x + 0.2, a.center().y)), 5);
     }

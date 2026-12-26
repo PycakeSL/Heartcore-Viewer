@@ -342,8 +342,6 @@ const BEFORE: &[&str] = &[
     "font",
     "font_scale",
     // Chat
-    "compact_automated_chat",
-    "compact_im_system_lines",
     "chat_keep_focus",
     "chat_enter_toggles",
     "chat_enter_last_field",
@@ -2063,7 +2061,6 @@ fn the_accessibility_page_shows_the_settings_of_other_pages() {
     // the other rows of those pages stay on them
     for key in [
         tr!("ui-options-system-fonts"),
-        tr!("ui-options-show-time"),
         tr!("ui-options-dof-edit"),
         tr!("voice-show-self"),
         tr!("ui-options-all-interface-colors"),

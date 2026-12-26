@@ -1038,7 +1038,7 @@ mod tests {
         let mut w = blocked_world(crate::settings::BlockedChat::Hidden);
         said(&mut w, JANE, Uuid::nil(), ChatSourceType::Agent, "hello");
         assert!(w.chat.is_empty());
-        assert_eq!((w.chat_unread, w.chat_badge), (0, 0));
+        assert_eq!(w.chat_unread, 0);
         assert!(w.ui_sounds.is_empty() && w.attention.is_empty());
     }
 
@@ -1054,7 +1054,7 @@ mod tests {
             assert_eq!(line.source, JANE);
             assert_eq!(line.kind, crate::world::ChatKind::Local(aurora_net::ChatType::Normal));
             // no unread count, sound, flash, notification, last speaker
-            assert_eq!((w.chat_unread, w.chat_badge), (0, 0), "{mode:?}");
+            assert_eq!(w.chat_unread, 0, "{mode:?}");
             assert!(w.ui_sounds.is_empty() && w.attention.is_empty(), "{mode:?}");
             assert!(!w.nearby_news && w.last_speaker.is_none(), "{mode:?}");
             // Bob's line is his own as ever

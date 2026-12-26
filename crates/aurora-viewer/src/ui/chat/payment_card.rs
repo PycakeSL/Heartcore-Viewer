@@ -179,8 +179,6 @@ mod tests {
                 wanted: &mut wanted,
                 own_name: "Aurora Demo",
                 plain_history: false,
-                compact_automated: false,
-                compact_notices: false,
                 usernames: true,
                 menu: None,
                 bubbles: Some(false),

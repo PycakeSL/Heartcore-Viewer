@@ -1,13 +1,12 @@
-//! AURORA_DEMO_OBJECT_CHAT=aurora|compact|bubbles|legacy|lines[:on]: the
-//! nearby chat at the arrival, residents talking among objects (#475): a
+//! AURORA_DEMO_OBJECT_CHAT=aurora|compact|bubbles|lines[:flag…]: the
+//! nearby chat at the arrival, residents talking among objects: a
 //! greeter, a tip jar, a door's emote, a vendor's line said to us with a
 //! link, our HUD's owner-say and its script error (#1263; the tip jar's is
 //! not ours: not shown). The Conversations window shows the nearby
 //! chat in the style named, or `lines` the cards above the chat bar (the
-//! window closed). `on` turns the compact object rows on for the run,
-//! nothing saved; `im` shows the friend's conversation instead, with a
-//! call's and an automatic reply's lines, and `imlines` turns their
-//! sub-option on. `inspect` opens the first object's inspector for captures.
+//! window closed). `im` shows the friend's conversation instead, with a
+//! call's and an automatic reply's lines. `inspect` opens the first
+//! object's inspector for captures.
 //! `unnamed` adds an object with an empty name whose line imitates a
 //! resident's ("Nova Example: …"), and `spoof` the same with the mark of
 //! unnamed objects on for the run (FSMarkObjects), nothing saved.
@@ -22,12 +21,8 @@ use uuid::Uuid;
 pub struct Scene {
     /// The Conversations window's style; None: the lines above the chat bar.
     pub style: Option<ChatStyle>,
-    /// The compact object rows, for the run.
-    pub on: bool,
     /// The friend's conversation shown instead of the nearby chat.
     pub im: bool,
-    /// The conversations' system lines compacted too, for the run.
-    pub im_lines: bool,
     /// Open the greeter's inspector for a visual check.
     pub inspect: bool,
     /// An unnamed object imitating a resident's line.
@@ -52,18 +47,11 @@ fn parse(v: &str) -> Option<Scene> {
     let flags: Vec<&str> = flags.collect();
     Some(Scene {
         style,
-        on: flags.contains(&"on"),
         im: flags.contains(&"im"),
-        im_lines: flags.contains(&"imlines"),
         inspect: flags.contains(&"inspect"),
         unnamed: flags.contains(&"unnamed") || flags.contains(&"spoof"),
         spoof: flags.contains(&"spoof"),
     })
-}
-
-/// The compact rows are asked for by the scenario.
-pub fn on() -> bool {
-    scene().is_some_and(|s| s.on)
 }
 
 fn object(n: u128) -> Uuid {
@@ -223,26 +211,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_scenario_names_a_style_or_the_lines_and_turns_the_rows_on() {
-        let scene = |style, on| {
+    fn the_scenario_names_a_style_or_the_lines() {
+        let scene = |style| {
             Some(Scene {
                 style,
-                on,
                 im: false,
-                im_lines: false,
                 inspect: false,
                 unnamed: false,
                 spoof: false,
             })
         };
-        assert_eq!(parse("aurora"), scene(Some(ChatStyle::Aurora), false));
-        assert_eq!(parse("1"), scene(Some(ChatStyle::Aurora), false));
-        assert_eq!(parse("compact:on"), scene(Some(ChatStyle::Compact), true));
-        assert_eq!(parse("bubbles:on"), scene(Some(ChatStyle::Bubbles), true));
+        assert_eq!(parse("aurora"), scene(Some(ChatStyle::Aurora)));
+        assert_eq!(parse("1"), scene(Some(ChatStyle::Aurora)));
+        assert_eq!(parse("compact"), scene(Some(ChatStyle::Compact)));
+        assert_eq!(parse("bubbles"), scene(Some(ChatStyle::Bubbles)));
         assert_eq!(parse("nothing"), None);
-        let im = parse("aurora:on:im:imlines").expect("a scene");
-        assert!(im.on && im.im && im.im_lines);
-        assert!(parse("compact:on:inspect").unwrap().inspect);
+        assert!(parse("aurora:im").expect("a scene").im);
+        assert!(parse("compact:inspect").expect("a scene").inspect);
         let spoof = parse("aurora:spoof").expect("a scene");
         assert!(spoof.unnamed && spoof.spoof);
         let unnamed = parse("aurora:unnamed").expect("a scene");

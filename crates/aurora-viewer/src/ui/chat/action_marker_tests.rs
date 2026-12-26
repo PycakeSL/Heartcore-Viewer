@@ -122,17 +122,15 @@ fn pasted_native_links_preserve_console_line_height() {
         text: String::new(),
     };
     let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-        for look in [JobLook::Compact, JobLook::Body] {
-            line.text = "Salut tu vas Resident bien ?".into();
-            let plain = line_job(ui.ctx(), &line, &p, &world, &mut HashSet::new(), 1800.0, 14.0, look);
-            let plain = ui.fonts_mut(|f| f.layout_job(plain.job));
-            for verb in ["about", "im", "pay"] {
-                line.text = format!("Salut tu vas secondlife:///app/agent/{id}/{verb} bien ?");
-                let linked = line_job(ui.ctx(), &line, &p, &world, &mut HashSet::new(), 1800.0, 14.0, look);
-                let linked = ui.fonts_mut(|f| f.layout_job(linked.job));
-                assert_eq!(linked.rows.len(), 1);
-                assert_eq!(linked.size().y, plain.size().y, "a marker must not raise a console row");
-            }
+        line.text = "Salut tu vas Resident bien ?".into();
+        let plain = line_job(ui.ctx(), &line, &p, &world, &mut HashSet::new(), 1800.0, 14.0);
+        let plain = ui.fonts_mut(|f| f.layout_job(plain.job));
+        for verb in ["about", "im", "pay"] {
+            line.text = format!("Salut tu vas secondlife:///app/agent/{id}/{verb} bien ?");
+            let linked = line_job(ui.ctx(), &line, &p, &world, &mut HashSet::new(), 1800.0, 14.0);
+            let linked = ui.fonts_mut(|f| f.layout_job(linked.job));
+            assert_eq!(linked.rows.len(), 1);
+            assert_eq!(linked.size().y, plain.size().y, "a marker must not raise a console row");
         }
     });
     out.textures_delta.clear();
@@ -265,77 +263,75 @@ fn native_action_markers_wrap_and_are_clickable_in_console_lines_and_bubbles() {
             "[secondlife:///app/agent/{id}/about Resident] · [secondlife:///app/agent/{id}/im Resident] · [secondlife:///app/agent/{id}/pay Resident]"
         ),
     };
-    for look in [JobLook::Compact, JobLook::Body] {
-        for width in [180.0, 520.0] {
-            let ctx = egui::Context::default();
-            theme.apply(&ctx, 1.0);
-            let mut point = egui::Pos2::ZERO;
-            for frame in 0..6 {
-                let mut out = ctx.run_ui(
-                    egui::RawInput {
-                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0))),
-                        time: Some(frame as f64 * 0.1),
-                        events: if matches!(frame, 3 | 4) {
-                            vec![
-                                egui::Event::PointerMoved(point),
-                                egui::Event::PointerButton {
-                                    pos: point,
-                                    button: egui::PointerButton::Primary,
-                                    pressed: frame == 3,
-                                    modifiers: Default::default(),
-                                },
-                            ]
-                        } else {
-                            Vec::new()
-                        },
-                        ..Default::default()
+    for width in [180.0, 520.0] {
+        let ctx = egui::Context::default();
+        theme.apply(&ctx, 1.0);
+        let mut point = egui::Pos2::ZERO;
+        for frame in 0..6 {
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0))),
+                    time: Some(frame as f64 * 0.1),
+                    events: if matches!(frame, 3 | 4) {
+                        vec![
+                            egui::Event::PointerMoved(point),
+                            egui::Event::PointerButton {
+                                pos: point,
+                                button: egui::PointerButton::Primary,
+                                pressed: frame == 3,
+                                modifiers: Default::default(),
+                            },
+                        ]
+                    } else {
+                        Vec::new()
                     },
-                    |ui| {
-                        let rendered = line_job(ui.ctx(), &line, &p, &world, &mut HashSet::new(), width, 14.0, look);
-                        assert_eq!(rendered.links.len(), 3);
-                        for (range, _) in &rendered.links {
-                            let shown: String = rendered.job.text.chars().skip(range.start).take(range.len()).collect();
-                            assert_eq!(shown, "MResident", "one invisible icon slot, unchanged destination text");
-                        }
-                        let icons: Vec<_> = rendered
-                            .badges
-                            .iter()
-                            .filter_map(|(_, b)| match b {
-                                LinkBadge::Action(a) => Some(a.icon()),
-                                _ => None,
-                            })
-                            .collect();
-                        assert_eq!(icons, ["user-filled", "message-circle-filled", "coin-filled"]);
-                        let galley = ui.fonts_mut(|f| f.layout_job(rendered.job));
-                        assert!(galley.size().x <= width + 1.0, "wrapping stays bounded: {:?}", galley.size());
-                        let origin = egui::pos2(12.0, 20.0);
-                        ui.painter().galley(origin, galley.clone(), p.ink);
-                        let range = &rendered.links[1].0;
-                        let icon = range_rects(&galley, origin, range.start..range.start + 1)[0];
-                        point = icon.center();
-                        let mut links = Vec::new();
-                        line_extras(
-                            ui,
-                            &p,
-                            &world,
-                            &crate::ui::bidi::Visual::plain(galley.clone()),
-                            origin,
-                            14.0,
-                            1.0,
-                            rendered.badges,
-                            rendered.links,
-                            p.teal,
-                            &mut links,
-                        );
-                        for (k, (rect, link, color)) in links.into_iter().enumerate() {
-                            bubble_link(ui.ctx(), &p, &world, k, rect, &link, color);
-                        }
-                    },
-                );
-                out.textures_delta.clear();
-            }
-            check_action(&ctx, "im", id);
+                    ..Default::default()
+                },
+                |ui| {
+                    let rendered = line_job(ui.ctx(), &line, &p, &world, &mut HashSet::new(), width, 14.0);
+                    assert_eq!(rendered.links.len(), 3);
+                    for (range, _) in &rendered.links {
+                        let shown: String = rendered.job.text.chars().skip(range.start).take(range.len()).collect();
+                        assert_eq!(shown, "MResident", "one invisible icon slot, unchanged destination text");
+                    }
+                    let icons: Vec<_> = rendered
+                        .badges
+                        .iter()
+                        .filter_map(|(_, b)| match b {
+                            LinkBadge::Action(a) => Some(a.icon()),
+                            _ => None,
+                        })
+                        .collect();
+                    assert_eq!(icons, ["user-filled", "message-circle-filled", "coin-filled"]);
+                    let galley = ui.fonts_mut(|f| f.layout_job(rendered.job));
+                    assert!(galley.size().x <= width + 1.0, "wrapping stays bounded: {:?}", galley.size());
+                    let origin = egui::pos2(12.0, 20.0);
+                    ui.painter().galley(origin, galley.clone(), p.ink);
+                    let range = &rendered.links[1].0;
+                    let icon = range_rects(&galley, origin, range.start..range.start + 1)[0];
+                    point = icon.center();
+                    let mut links = Vec::new();
+                    line_extras(
+                        ui,
+                        &p,
+                        &world,
+                        &crate::ui::bidi::Visual::plain(galley.clone()),
+                        origin,
+                        14.0,
+                        1.0,
+                        rendered.badges,
+                        rendered.links,
+                        p.teal,
+                        &mut links,
+                    );
+                    for (k, (rect, link, color)) in links.into_iter().enumerate() {
+                        bubble_link(ui.ctx(), &p, &world, k, rect, &link, color);
+                    }
+                },
+            );
+            out.textures_delta.clear();
         }
+        check_action(&ctx, "im", id);
     }
 }
 

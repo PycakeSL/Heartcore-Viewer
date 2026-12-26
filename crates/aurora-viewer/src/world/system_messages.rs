@@ -24,7 +24,7 @@
 
 use super::chat_log::format::SYSTEM_FROM;
 use super::notice_topics::Topic;
-use super::{ChatKind, World, attention};
+use super::{World, attention};
 use aurora_net::InstantMessage;
 use uuid::Uuid;
 
@@ -77,14 +77,12 @@ impl World {
             Some(line) => (line, Topic::Items),
             None => (text.to_owned(), Topic::Info),
         };
-        if self.alerts(ChatKind::Im) {
-            let notice = attention::Notice {
-                title: aurora_i18n::tr!("common-system").to_owned(),
-                body: text.to_owned(),
-                open: attention::Open::NearbyChat,
-            };
-            self.ask_attention(attention::Cause::Message, Some(notice));
-        }
+        let notice = attention::Notice {
+            title: aurora_i18n::tr!("common-system").to_owned(),
+            body: text.to_owned(),
+            open: attention::Open::NearbyChat,
+        };
+        self.ask_attention(attention::Cause::Message, Some(notice));
         self.system_notice(line, topic);
     }
 }
@@ -93,6 +91,7 @@ impl World {
 mod tests {
     use super::*;
     use crate::scene::avatar::AvatarLibrary;
+    use crate::world::ChatKind;
     use aurora_net::NetEvent;
     use aurora_net::inventory::InvFolder;
     use std::sync::Arc;

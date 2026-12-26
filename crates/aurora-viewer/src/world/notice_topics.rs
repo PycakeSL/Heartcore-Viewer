@@ -9,9 +9,9 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! What a notice of the viewer in the nearby chat is about (#741): a
-//! teleport, a resident, an item, the region, the music, a call… Its compact row
-//! shows an icon of that kind instead of the same "i" for all of them.
+//! What a notice of the viewer in the nearby chat is about: a teleport, a
+//! resident, an item, the region, a call… The chat reads the radar's alone,
+//! which it keeps out of the brackets.
 //!
 //! The topic is kept beside the lines, by each notice's time and text, so
 //! that a chat line keeps its shape for everything else (transcripts,

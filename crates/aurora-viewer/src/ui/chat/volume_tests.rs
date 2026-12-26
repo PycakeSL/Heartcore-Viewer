@@ -31,20 +31,7 @@ fn volume_emphasis_reaches_conversations_toasts_links_emoji_and_search() {
         "Volume 😀 [WebVolume https://example.com/volume] [AgentVolume secondlife:///app/agent/{}/about]",
         uuid::Uuid::from_u128(42)
     );
-    for (renderer, label) in [
-        "Aurora",
-        "Compact",
-        "Bubbles",
-        "Lines",
-        "compact objects",
-        "cards",
-        "pills",
-        "console",
-        "compact cards",
-    ]
-    .into_iter()
-    .enumerate()
-    {
+    for (renderer, label) in ["Aurora", "Compact", "Bubbles", "History", "cards"].into_iter().enumerate() {
         for volume in [ChatType::Normal, ChatType::Whisper, ChatType::Shout] {
             for kind in [ChatKind::Own(volume), ChatKind::Local(volume), ChatKind::Object(volume)] {
                 for text in ["Volume text", link.as_str(), "/me Volume text"] {
@@ -63,7 +50,7 @@ fn volume_emphasis_reaches_conversations_toasts_links_emoji_and_search() {
                     world.chat.clear();
                     world.chat.push_back(line.clone());
                     let mut draw = |ui: &mut egui::Ui| {
-                        if renderer >= 5 {
+                        if renderer == 4 {
                             toasts(
                                 ui.ctx(),
                                 &p,
@@ -75,8 +62,6 @@ fn volume_emphasis_reaches_conversations_toasts_links_emoji_and_search() {
                                 LinesPlace::above(850.0),
                                 60.0,
                                 40,
-                                false,
-                                renderer == 8,
                             );
                             return;
                         }
@@ -91,8 +76,6 @@ fn volume_emphasis_reaches_conversations_toasts_links_emoji_and_search() {
                             wanted: &mut wanted,
                             own_name: "Speaker",
                             plain_history: false,
-                            compact_automated: renderer == 4,
-                            compact_notices: false,
                             usernames: true,
                             menu: None,
                             bubbles: (renderer == 2).then_some(true),
@@ -109,7 +92,7 @@ fn volume_emphasis_reaches_conversations_toasts_links_emoji_and_search() {
                             needle: "volume",
                             wash: p.raised,
                         });
-                        if matches!(renderer, 0 | 1 | 4) {
+                        if renderer < 2 {
                             let mut out = Vec::new();
                             let mut thread = thread::Thread {
                                 compact: renderer == 1,
@@ -146,7 +129,7 @@ fn volume_emphasis_reaches_conversations_toasts_links_emoji_and_search() {
                             };
                             assert_eq!(section.format.font_id.family, family, "{case}");
                             // every volume in its sender's colour (#6040)
-                            if text == "Volume text" && matches!(renderer, 0 | 5) {
+                            if text == "Volume text" && matches!(renderer, 0 | 4) {
                                 let color = crate::ui::colors::chat_color(&line, &world);
                                 assert_eq!(section.format.color, color, "{case}");
                             }

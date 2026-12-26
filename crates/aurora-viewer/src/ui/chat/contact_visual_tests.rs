@@ -31,10 +31,10 @@ fn contact_visuals_chat_colours_are_independent_and_reset_to_original() {
         speaker: Default::default(),
         private_history: false,
     };
-    let job = |world: &World, line: &ChatLine, look| {
-        line_job(&egui::Context::default(), line, &p, world, &mut HashSet::new(), 540.0, 12.0, look).job
+    let job = |world: &World, line: &ChatLine| {
+        line_job(&egui::Context::default(), line, &p, world, &mut HashSet::new(), 540.0, 12.0).job
     };
-    let baseline = job(&world, &line, JobLook::Compact);
+    let baseline = job(&world, &line);
     let sets = &mut world.contact_sets;
     sets.add_set("Names");
     sets.add_set("Messages");
@@ -62,8 +62,8 @@ fn contact_visuals_chat_colours_are_independent_and_reset_to_original() {
     let text = crate::ui::colors::set_color([0.2, 0.8, 0.5, 1.0]);
     for kind in [ChatKind::Local(ChatType::Normal), ChatKind::Im] {
         line.kind = kind;
-        let rendered = job(&world, &line, JobLook::Compact);
-        assert_eq!(rendered.sections.first().unwrap().format.color, name);
+        let rendered = job(&world, &line);
+        assert_eq!(crate::ui::colors::contact_sender_color(&line, &world), Some(name));
         assert_eq!(rendered.sections.last().unwrap().format.color, text);
         assert_eq!(crate::ui::colors::chat_color(&line, &world), text);
     }
@@ -75,7 +75,7 @@ fn contact_visuals_chat_colours_are_independent_and_reset_to_original() {
     world.contact_sets.set_visuals("Names", Visuals::default());
     world.contact_sets.set_visuals("Messages", Visuals::default());
     line.kind = ChatKind::Local(ChatType::Normal);
-    let reset = job(&world, &line, JobLook::Compact);
+    let reset = job(&world, &line);
     assert_eq!(reset.text, baseline.text);
     assert_eq!(
         reset.sections.iter().map(|s| s.format.color).collect::<Vec<_>>(),

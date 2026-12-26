@@ -392,7 +392,7 @@ impl<'a> Grouping<'a> {
                         || p.kind.volume() != line.kind.volume()
                         // an object's script errors under their own warning
                         // sign, apart from what it says (#1263)
-                        || super::object_row::script_error(p) != super::object_row::script_error(line)
+                        || super::object_glyph::script_error(p) != super::object_glyph::script_error(line)
                         || p.origin != line.origin
                         || p.from != line.from
                         || line.time.duration_since(p.time).map(|d| d.as_secs() > gap).unwrap_or(true)

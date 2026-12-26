@@ -130,31 +130,6 @@ pub(super) fn draw(
         notice(ui, env, th, line, mark);
         return;
     }
-    // (the notices above are compact rows already)
-    if super::object_row::compact_in(line, env) {
-        if look.new {
-            new_separator(ui, p, 0.0);
-        }
-        // the cube under the pictures, or after the compact rows' times
-        let place = if th.compact {
-            super::object_row::Place {
-                icon_center: 0.0,
-                text_left: 0.0,
-                time_column: Some(time_w(ui.ctx())),
-            }
-        } else {
-            super::object_row::Place {
-                icon_center: GUTTER * 0.5,
-                text_left: GUTTER,
-                time_column: None,
-            }
-        };
-        if look.first {
-            ui.add_space(5.0);
-        }
-        super::object_row::draw(ui, env, line, mark, place);
-        return;
-    }
     let head = look.header;
     if head && !look.first && look.marker.is_none() {
         let gap = if th.compact { ROW_GAP } else { GROUP_GAP };
@@ -599,7 +574,7 @@ fn picture(ui: &mut egui::Ui, env: &mut LineEnv, line: &ChatLine, name: &str, wh
     let p = env.p;
     if who.object {
         ui.painter().rect_filled(rect, ui.visuals().window_corner_radius, p.raised);
-        let (glyph, tint) = super::object_row::object_glyph(line, p, crate::ui::colors::sender_color(line));
+        let (glyph, tint) = super::object_glyph::object_glyph(line, p, crate::ui::colors::sender_color(line));
         paint_icon(ui.painter(), glyph, rect.shrink(9.0), tint);
         let cube = ui.interact(
             rect,
@@ -682,13 +657,7 @@ fn notice(ui: &mut egui::Ui, env: &mut LineEnv, th: &Thread, line: &ChatLine, ma
         } else {
             egui::Rect::from_center_size(egui::pos2(r.center().x, r.top() + 9.0), egui::Vec2::splat(14.0))
         };
-        // what it is about, with #741's option (`object_row::icon`)
-        let name = if env.compact_notices {
-            super::object_row::icon(env.world, line)
-        } else {
-            "info-circle-filled"
-        };
-        paint_icon(ui.painter(), name, icon, p.muted_dim);
+        paint_icon(ui.painter(), "info-circle-filled", icon, p.muted_dim);
         if !th.compact && !time.is_empty() {
             let behind = super::select::head_begin(ui);
             let r = ui.label(RichText::new(&time).size(chat_size(ui.ctx(), 11.0)).color(p.muted_dim));

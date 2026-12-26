@@ -441,7 +441,7 @@ impl ChatKind {
 
     /// Not sent by a person: what an object or a script says (its owner-say
     /// and its llRegionSayTo to us included), its IMs, and the viewer's
-    /// notices. The cards of residents' offers are people's (#741).
+    /// notices. The cards of residents' offers are people's.
     pub fn is_automated(self) -> bool {
         matches!(self, ChatKind::Object(_) | ChatKind::ObjectIm | ChatKind::System)
     }
@@ -702,12 +702,6 @@ pub struct World {
     /// blocked left out, nothing recorded in do not disturb (LLAgent::heardChat
     /// from process_chat_from_simulator): what Look at Last Chatter frames.
     pub last_speaker: Option<Uuid>,
-    /// What the nearby chat's entry counts as unread: `chat_unread`, or only
-    /// the people's lines while `quiet_automated_chat` is on.
-    pub chat_badge: usize,
-    /// Lines not sent by a person neither count as unread nor alert
-    /// (Preferences › Chat, #741, off), given every frame by the app.
-    pub quiet_automated_chat: bool,
     /// What becomes of a blocked resident's nearby chat (Preferences ›
     /// Chat, hidden by default), given every frame by the app.
     pub blocked_chat: crate::settings::BlockedChat,
@@ -1229,8 +1223,6 @@ impl World {
             chat_unread: 0,
             nearby_news: false,
             last_speaker: None,
-            chat_badge: 0,
-            quiet_automated_chat: false,
             blocked_chat: crate::settings::BlockedChat::Hidden,
             announce_incoming_im: false,
             script_dialog_limit: None,
@@ -1426,8 +1418,7 @@ impl World {
         let chat_service = std::mem::take(&mut self.chat_service);
         let mut chat_log = std::mem::take(&mut self.chat_log);
         chat_log.logout();
-        // a setting, not the session's: the arrival's lines follow it too
-        let quiet = self.quiet_automated_chat;
+        // settings, not the session's: the arrival's lines follow them too
         let blocked_chat = self.blocked_chat;
         let fly_override = self.fly_override;
         // the rules are the computer's, not the session's
@@ -1440,7 +1431,6 @@ impl World {
         self.chat_log = chat_log;
         self.chat_service = chat_service;
         self.cache_dir = cache_dir;
-        self.quiet_automated_chat = quiet;
         self.blocked_chat = blocked_chat;
         self.fly_override = fly_override;
     }
@@ -2538,23 +2528,12 @@ impl World {
     }
 
     fn push_chat(&mut self, line: ChatLine) {
-        if self.alerts(line.kind) {
-            self.chat_badge += 1;
-        }
         self.nearby_push(line);
         self.chat_unread += 1;
     }
 
-    /// A line of this kind counts as unread and may alert (keyword sound,
-    /// flash, system notification): always, or only a person's while the
-    /// option asks for it (#741).
-    pub(crate) fn alerts(&self, kind: ChatKind) -> bool {
-        !(self.quiet_automated_chat && kind.is_automated())
-    }
-
     /// The nearby chat is read.
     pub fn nearby_read(&mut self) -> usize {
-        self.chat_badge = 0;
         std::mem::take(&mut self.chat_unread)
     }
 
@@ -2700,8 +2679,7 @@ impl World {
         self.system_notice(text, notice_topics::Topic::Region);
     }
 
-    /// A notice of the viewer in the nearby chat, about `topic` (the icon
-    /// of its compact row, #741).
+    /// A notice of the viewer in the nearby chat, about `topic`.
     pub fn system_notice(&mut self, text: impl Into<String>, topic: notice_topics::Topic) {
         let line = ChatLine {
             time: SystemTime::now(),
@@ -5484,8 +5462,7 @@ impl World {
         }
         // process_chat_from_simulator: every line but ours and the debug
         // channel's (FSKeywords::chatContainsKeyword)
-        // (an object's line alerts no more while #741's option is on)
-        if !matches!(kind, ChatKind::Own(_) | ChatKind::Object(ChatType::Debug)) && self.alerts(kind) {
+        if !matches!(kind, ChatKind::Own(_) | ChatKind::Object(ChatType::Debug)) {
             self.keyword_alert(c.source_id, &from, &c.message, true, attention::Open::NearbyChat);
         }
         // a resident's line, not ours nor an object's: the Conversations
@@ -5750,19 +5727,16 @@ impl World {
         } else {
             attention::Cause::Message
         };
-        // (neither while #741's option keeps objects quiet)
-        if self.alerts(kind) {
-            let notice = attention::Notice {
-                title: from.clone(),
-                body: text.clone(),
-                open: attention::Open::NearbyChat,
-            };
-            self.ask_attention(cause, Some(notice));
-            // an object's IM is checked as nearby chat (processNewMessage,
-            // IM_FROM_TASK)
-            if im.dialog == 19 {
-                self.keyword_alert(im.from_agent_id, &from, &text, true, attention::Open::NearbyChat);
-            }
+        let notice = attention::Notice {
+            title: from.clone(),
+            body: text.clone(),
+            open: attention::Open::NearbyChat,
+        };
+        self.ask_attention(cause, Some(notice));
+        // an object's IM is checked as nearby chat (processNewMessage,
+        // IM_FROM_TASK)
+        if im.dialog == 19 {
+            self.keyword_alert(im.from_agent_id, &from, &text, true, attention::Open::NearbyChat);
         }
         self.push_chat(ChatLine {
             time,
@@ -6622,12 +6596,9 @@ impl World {
             // the line of nearby chat (OnlineOfflinetoNearbyChat), only when
             // asked for: the toast already says it
             if in_chat {
-                // checked as nearby chat (LLAvatarTracker::processNotify),
-                // unless notices are kept quiet (#741)
-                if self.alerts(ChatKind::System) {
-                    let from = self.social.name_in(names::NameScope::Roster, &id);
-                    self.keyword_alert(id, &from, &n, true, attention::Open::NearbyChat);
-                }
+                // checked as nearby chat (LLAvatarTracker::processNotify)
+                let from = self.social.name_in(names::NameScope::Roster, &id);
+                self.keyword_alert(id, &from, &n, true, attention::Open::NearbyChat);
                 // the name is a link to the resident (social::online_chat_line)
                 self.system_notice(social::online_chat_line(id, online), notice_topics::Topic::Radar);
             }

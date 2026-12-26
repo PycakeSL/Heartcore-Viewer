@@ -12,9 +12,9 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! #741: with the option on, the lines no person sent (objects, their IMs,
-//! the viewer's notices) neither count as unread nor ask for attention;
-//! people's lines still do. Off, everything counts as before.
+//! The lines no person sent (objects, their IMs, the viewer's notices):
+//! they count as unread and ask for attention like people's, and an object's
+//! line keeps where it was said and by whose object.
 
 use super::*;
 use aurora_net::{ChatMessage, ChatSourceType, InstantMessage, NetEvent};
@@ -24,11 +24,10 @@ const TOM: Uuid = Uuid::from_u128(3);
 const VENDOR: Uuid = Uuid::from_u128(0x0B1E);
 const OWNER: Uuid = Uuid::from_u128(0x0B1F);
 
-fn world(quiet: bool) -> World {
+fn world() -> World {
     let mut w = World::new(Arc::new(AvatarLibrary::load()));
     w.agent_id = ME;
     w.notifications.started = true;
-    w.quiet_automated_chat = quiet;
     w
 }
 
@@ -78,47 +77,19 @@ fn receive_all(w: &mut World) {
 }
 
 #[test]
-fn with_the_option_only_peoples_lines_count_and_alert() {
-    let mut w = world(true);
-    receive_all(&mut w);
-    // every line is in the chat, one person's counts
-    assert_eq!(w.chat.len(), 6);
-    assert_eq!(w.chat_unread, 6, "the New line still finds where reading stopped");
-    assert_eq!(w.chat_badge, 1);
-    // the object's IM asked for nothing (no flash, no system notification)
-    assert!(
-        !w.attention.iter().any(|a| a.cause == attention::Cause::ObjectIm),
-        "{:?}",
-        w.attention
-    );
-    assert!(w.alerts(ChatKind::Local(ChatType::Normal)) && w.alerts(ChatKind::Im) && w.alerts(ChatKind::Invite(1)));
-    for kind in [
-        ChatKind::Object(ChatType::Normal),
-        ChatKind::Object(ChatType::OwnerSay),
-        ChatKind::ObjectIm,
-        ChatKind::System,
-    ] {
-        assert!(!w.alerts(kind), "{kind:?}");
-    }
-    // read: nothing left
-    assert_eq!(w.nearby_read(), 6);
-    assert_eq!((w.chat_unread, w.chat_badge), (0, 0));
-}
-
-#[test]
-fn without_the_option_every_line_counts_and_an_objects_im_flashes() {
-    let mut w = world(false);
+fn every_line_counts_and_an_objects_im_flashes() {
+    let mut w = world();
     receive_all(&mut w);
     assert_eq!(w.chat_unread, 6);
-    assert_eq!(w.chat_badge, 6);
     assert!(w.attention.iter().any(|a| a.cause == attention::Cause::ObjectIm));
-    assert!(w.alerts(ChatKind::Object(ChatType::Normal)) && w.alerts(ChatKind::System));
+    assert_eq!(w.nearby_read(), 6);
+    assert_eq!(w.chat_unread, 0);
 }
 
-/// The notice keeps the topic it was said with, for its icon.
+/// The notice keeps the topic it was said with.
 #[test]
 fn a_notice_is_told_with_its_topic() {
-    let mut w = world(true);
+    let mut w = world();
     w.system_notice("Teleporting…", notice_topics::Topic::Teleport);
     w.system_message("Settings reset");
     let topics: Vec<_> = w.chat.iter().map(|l| w.notice_topics.of(l)).collect();
@@ -131,7 +102,7 @@ fn a_notice_is_told_with_its_topic() {
 /// owner's id, Inspect showed no object and Block muted the owner.
 #[test]
 fn an_object_ims_line_belongs_to_the_object_and_names_its_owner() {
-    let mut w = world(false);
+    let mut w = world();
     w.apply(object_im());
     let object = Uuid::from_u128(0x0B20);
     let line = w.chat.back().expect("the object's IM line");
@@ -157,7 +128,7 @@ fn an_object_ims_line_belongs_to_the_object_and_names_its_owner() {
 /// restriction.
 #[test]
 fn an_objects_owner_is_anonymous_in_its_inspector_under_shownames() {
-    let mut w = world(false);
+    let mut w = world();
     w.rlva_configure(true);
     let mut o = crate::slapp::RemoteObject {
         id: Uuid::from_u128(0x0B20),
@@ -259,7 +230,7 @@ fn an_objects_location_masked_under_showloc_stays_masked_after_a_region_change()
 /// circuit, as specified by ChatFromSimulator, not necessarily our region.
 #[test]
 fn an_objects_chat_origin_is_the_region_under_its_position() {
-    let mut w = world(false);
+    let mut w = world();
     let here: RegionHandle = (1000 * 256) << 32 | (1000 * 256);
     let east: RegionHandle = (1001 * 256) << 32 | (1000 * 256);
     w.set_main_region(here);
@@ -291,7 +262,7 @@ fn an_objects_chat_origin_is_the_region_under_its_position() {
 /// the neighbour's speaker may not have loaded, or may already have moved.
 #[test]
 fn an_objects_chat_origin_keeps_the_sending_region_for_loaded_and_unloaded_speakers() {
-    let mut w = world(false);
+    let mut w = world();
     let here: RegionHandle = (1000 * 256) << 32 | (1000 * 256);
     let east: RegionHandle = (1001 * 256) << 32 | (1000 * 256);
     w.set_main_region(here);
@@ -343,7 +314,7 @@ fn an_objects_chat_origin_keeps_the_sending_region_for_loaded_and_unloaded_speak
 
 #[test]
 fn an_objects_chat_origin_never_guesses_a_region_for_unknown_or_invalid_positions() {
-    let mut w = world(false);
+    let mut w = world();
     // Region handle zero is a valid origin, not an unknown-region sentinel.
     w.set_main_region(0);
     w.ensure_region(0, (512, 256)).name = "Wide Region".into();
@@ -381,7 +352,7 @@ fn an_objects_chat_origin_never_guesses_a_region_for_unknown_or_invalid_position
 /// move its earlier line's location.
 #[test]
 fn each_object_chat_line_keeps_its_own_origin() {
-    let mut w = world(false);
+    let mut w = world();
     let here: RegionHandle = (1000 * 256) << 32 | (1000 * 256);
     w.set_main_region(here);
     w.ensure_region(here, (256, 256)).name = "Home Region".into();

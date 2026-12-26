@@ -91,6 +91,7 @@ drops its changes to them.
 | Camera position, focus point, "Custom" and "Follow body part" | the exact offsets in Preferences and their window (the Position button of the Controls window); the four views stay, with the Ctrl and Shift wheel |
 | Channel selector of the nearby chat | "/5 text" says it on channel 5, as before |
 | Recent emojis under the chat fields | the row, its arrow and its two settings; the emoji button opens the picker, which keeps its favourites |
+| Small rows for the lines no person sent | objects' lines, their messages and the viewer's notices look like the others, count as unread and ask for attention |
 | The large Controls window | its tabs, view buttons, saved positions and views, object view, mouselook and reset buttons, and the free camera's collisions; the compact window is the only one, for the camera and for the movement |
 | Film recording | the Director's recorder, its sound and the ffmpeg download |
 | Badge of the Aurora team | the list of its avatars; Linden Lab's mark stays, it tells real employees from the others |

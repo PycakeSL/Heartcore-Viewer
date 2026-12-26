@@ -69,8 +69,6 @@ fn drawn_at(ctx: &egui::Context, world: &World, seconds: f32, frame: u32, place:
             seconds,
             // ConsoleMaxLines default (`settings::chat_console_max_lines`).
             40,
-            true,
-            false,
         );
         bottom = ui.ctx().graphics(|g| {
             let shapes = g.get(layer)?;
@@ -336,8 +334,6 @@ fn painted(ctx: &egui::Context, world: &World, frame: u32) -> usize {
             super::LinesPlace::above(BAR),
             200.0,
             40,
-            true,
-            false,
         );
         count = ui.ctx().graphics(|g| g.get(layer).map_or(0, |l| l.all_entries().count()));
     });
@@ -392,8 +388,6 @@ fn bounds(ctx: &egui::Context, world: &World, seconds: f32, frame: u32) -> (Rect
             seconds,
             // ConsoleMaxLines default (`settings::chat_console_max_lines`).
             40,
-            true,
-            false,
         );
         let painted = ui.ctx().graphics(|g| {
             g.get(layer).map_or(Rect::NOTHING, |l| {
@@ -499,8 +493,6 @@ fn toast_emoji_pictures() -> usize {
                 super::LinesPlace::above(BAR),
                 200.0,
                 40,
-                true,
-                false,
             );
         })
     };
