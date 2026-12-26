@@ -26,9 +26,9 @@ pub struct Pack {
     pub sha256: &'static str,
 }
 
-/// The pack this viewer uses, built by the "Media plugins" workflow
-/// (.github/workflows/media-plugins.yml) and published under the tag
-/// `media-plugins-<version>`, one archive per system.
+/// The pack this viewer uses, built by Aurora Viewer's "Media plugins"
+/// workflow and published under the tag `media-plugins-<version>`, one
+/// archive per system (`feed.rs` says where).
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub const PACK: Pack = Pack {
     version: "1",

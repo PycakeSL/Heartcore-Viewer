@@ -1,13 +1,19 @@
-//! Where the media plugins are downloaded from: a release of Aurora Viewer,
-//! which built and published the packs this viewer names by size and SHA-256
-//! (`media_pack::PACK`), or a test server of this computer.
+//! Where the media plugins are downloaded from: Heartcore's own releases on
+//! Windows, which hold an unmodified copy of the pack Aurora Viewer built,
+//! named by its size and SHA-256 (`media_pack::PACK`), or a test server of
+//! this computer.
 
 use anyhow::{Result, ensure};
 use reqwest::{Client, Url};
 use std::time::Duration;
 
-/// Aurora Viewer's releases: the only thing Heartcore reads there is the
-/// media plugins' archive, checked against the SHA-256 built in.
+/// Heartcore's releases: only the media plugins' archive is read there,
+/// checked against the SHA-256 built in.
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+const DOWNLOADS: &str = "https://github.com/PycakeSL/Heartcore-Viewer/releases/download";
+/// Aurora Viewer's: no Heartcore is published for these systems, so their
+/// packs have no copy of our own yet. They need one before that.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 const DOWNLOADS: &str = "https://github.com/Aurora-Viewer/Aurora-Viewer/releases/download";
 
 /// The published packs, or a test server's (its base address).

@@ -169,10 +169,11 @@ drops its changes to them.
 
 ## Left as Aurora has it
 
-- **The web and media plugins** are downloaded, once and after a question,
-  from Aurora's releases, at a pinned size and SHA-256. It is the only thing
-  Heartcore fetches from Aurora; it needs its own copy before it is given to
-  others.
+- **The web and media plugins** are the ones Aurora built, at a pinned size
+  and SHA-256, downloaded once and after a question. On Windows they come from
+  Heartcore's own releases, which hold an unmodified copy. Linux and macOS
+  still read Aurora's: they need a copy before a Heartcore is published for
+  them.
 
 ## Under discussion
 
