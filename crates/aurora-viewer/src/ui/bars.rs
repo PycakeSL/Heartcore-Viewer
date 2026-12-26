@@ -959,6 +959,20 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
         if menu::command(ui, p, "ui-bars-profile").item("user-filled", aurora_i18n::tr!("ui-bars-profile")) {
             *action = BarAction::MyProfile;
         }
+        menu::identified(ui, "common-inventory", |ui| {
+            flip_window(
+                ui,
+                p,
+                "briefcase-filled",
+                aurora_i18n::tr!("common-inventory"),
+                "inventory",
+                &mut panels.inventory,
+            )
+        });
+        let gestures = crate::keybinds::chord_label("KeyG", true, false, false);
+        if menu::command(ui, p, "gesture-title").item_keys("hand-move", aurora_i18n::tr!("gesture-title"), &gestures) {
+            super::widgets::toggle_floater(ui.ctx(), "gestures", &mut panels.gestures);
+        }
         // menu_viewer.xml: Avatar > Picks
         command_entry(ui, p, panels, action, "picks", Some(st.toggles.picks));
         // menu_viewer.xml: Marketplace listings, before Buy L$
@@ -1116,11 +1130,7 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
                 &mut panels.omnifilter,
             )
         });
-        let gestures = crate::keybinds::chord_label("KeyG", true, false, false);
-        if menu::command(ui, p, "gesture-title").item_keys("hand-move", aurora_i18n::tr!("gesture-title"), &gestures) {
-            super::widgets::toggle_floater(ui.ctx(), "gestures", &mut panels.gestures);
-        }
-        // menu_viewer.xml: Conversation Log… after Gestures (Floater.Toggle
+        // menu_viewer.xml: Conversation Log… (Floater.Toggle
         // conversation, checked while it is open; always enabled, its
         // logging check is left out of the Legacy Viewer's menu)
         if menu::command(ui, p, "ui-bars-conversation-log").check(
@@ -1518,9 +1528,6 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
     menu::command(ui, p, "common-build").submenu("box", aurora_i18n::tr!("common-build"), true, |ui| {
         build_menu(ui, p, action, st.edit_particles, st.save_to_contents, st.build_options);
     });
-    menu::command(ui, p, "common-contents").submenu("briefcase-filled", aurora_i18n::tr!("common-contents"), true, |ui| {
-        contents_menu(ui, p, panels, action, st.marketplace);
-    });
     if advanced {
         menu::command(ui, p, "common-advanced").submenu("adjustments-filled", aurora_i18n::tr!("common-advanced"), true, |ui| {
             let graphics = aurora_i18n::tr!("ui-bars-graphics-preferences");
@@ -1893,44 +1900,6 @@ fn build_options_menu(ui: &mut egui::Ui, p: &Palette, action: &mut BarAction, op
     if o != options {
         *action = BarAction::BuildOptions(o);
     }
-}
-
-/// LindenXchange and Script Library of menu_viewer.xml (PromptShowURL).
-const LINDEX_MARKET: &str = "https://secondlife.com/my/lindex/market.php";
-const SCRIPT_LIBRARY: &str = "https://wiki.secondlife.com/wiki/LSL_Library";
-
-/// Inventory and gestures, then the entries of the Legacy Viewer's Content
-/// menu that Aurora's World menu does not hold already (Search and SL
-/// Marketplace are there). L$ Market Data shows on the Second Life grids
-/// only (GridCheck "secondlife"), as the Marketplace.
-///
-/// The pages go through the links' usual path (`CtxAction::OpenUrl`): the
-/// Legacy Viewer's WebLaunchExternalTarget question is Aurora's link check,
-/// which lets the well-known sites through and asks for the others.
-fn contents_menu(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, action: &mut BarAction, marketplace: bool) {
-    use super::context::{CtxAction, request};
-    menu::identified(ui, "common-inventory", |ui| {
-        flip_window(
-            ui,
-            p,
-            "briefcase-filled",
-            aurora_i18n::tr!("common-inventory"),
-            "inventory",
-            &mut panels.inventory,
-        )
-    });
-    let gestures = crate::keybinds::chord_label("KeyG", true, false, false);
-    if menu::command(ui, p, "gesture-title").item_keys("hand-move", aurora_i18n::tr!("gesture-title"), &gestures) {
-        super::widgets::toggle_floater(ui.ctx(), "gestures", &mut panels.gestures);
-    }
-    menu::separator(ui, p);
-    if marketplace && menu::command(ui, p, "ui-bars-market-data").item("chart-candle-filled", aurora_i18n::tr!("ui-bars-market-data")) {
-        request(ui.ctx(), CtxAction::OpenUrl(LINDEX_MARKET.into()));
-    }
-    if menu::command(ui, p, "ui-bars-script-library").item("code", aurora_i18n::tr!("ui-bars-script-library")) {
-        request(ui.ctx(), CtxAction::OpenUrl(SCRIPT_LIBRARY.into()));
-    }
-    window_entry(ui, p, panels, action, "webbrowser");
 }
 
 /// Refresh live labels, availability and check marks without any input.

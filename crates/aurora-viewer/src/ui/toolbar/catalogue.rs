@@ -190,7 +190,6 @@ const RETIRED: &[&str] = &[
     "menu:common-build/blender-live-title",
     "menu:common-build/ik-edit-title",
     "menu:common-build/poser-title",
-    "menu:common-contents/ui-bars-message-of-the-day",
     "menu:common-help/bug-title",
     "menu:common-help/ui-bars-wiki",
     "menu:common-help/update-check",
@@ -199,6 +198,7 @@ const RETIRED: &[&str] = &[
     "menu:common-world/photo_roll",
     "menu:common-world/linden-home-menu",
     "menu:common-world/toolbar-command-region-tracker",
+    "menu:ui-bars-communicate/gesture-title",
 ];
 
 /// What Aurora's bars held besides buttons: the blocks of the top bar and
@@ -215,6 +215,8 @@ const RETIRED_PREFIXES: &[&str] = &[
     "menu:common-advanced/admin-menu",
     "menu:common-advanced/god-mode-",
     "menu:common-build/import-types",
+    // Inventory and Gestures are in Me
+    "menu:common-contents",
     "menu:common-world/ui-options-hover-tips",
     "menu:vehicle-menu",
 ];
