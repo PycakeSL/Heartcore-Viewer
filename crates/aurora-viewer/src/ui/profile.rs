@@ -919,7 +919,7 @@ const GIVE_HINT_MIN_H: f32 = 120.0;
 /// the Second Life tab only, outside the about text and the group list, and
 /// only changes the cursor; here the whole window takes it, on every tab,
 /// and fades behind the conversations' hint from the start of the drag
-/// (#991). Drawn over the window `win_id` once it is shown, both styles.
+/// (#991). Drawn over the window `win_id` once it is shown.
 fn give_drop(ctx: &egui::Context, p: &Palette, win_id: &str, name: &str, to: Uuid, actions: &mut Vec<ProfileAction>) {
     let window = egui::Id::unique(win_id);
     let Some(rect) = ctx.memory(|m| m.area_rect(window)) else {
@@ -1257,8 +1257,8 @@ mod tests {
         assert_eq!(ui.windows.len(), 1, "a group's founder opens");
     }
 
-    /// Inventory released on another resident's profile gives it to them, in
-    /// both styles, wherever on the window; never on our own, nor beside it
+    /// Inventory released on another resident's profile gives it to them,
+    /// wherever on the window; never on our own, nor beside it
     /// (#991).
     #[test]
     fn inventory_dropped_on_a_residents_profile_window_gives_it() {

@@ -100,20 +100,6 @@ pub enum BlockedChat {
     Greyed,
 }
 
-/// How the Conversations window looks (Preferences › Chat): Aurora's
-/// workspace (the default: a column of conversations, messages grouped by
-/// author with their picture, `ui/chat/workspace.rs`), or its compact variant
-/// (one row per message, no pictures).
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub enum ChatStyle {
-    /// (the lines of Firestorm's conversations, "Legacy" in older settings,
-    /// and a messenger's bubbles are gone)
-    #[default]
-    #[serde(alias = "Legacy", alias = "Bubbles")]
-    Aurora,
-    Compact,
-}
-
 /// Where web pages open, like `PreferredBrowserBehavior` and
 /// `LLWeb::useExternalBrowser` in the Legacy Viewer.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -842,7 +828,7 @@ pub struct Settings {
     /// emotes.
     pub group_emotes: bool,
     /// The username beside the sender's display name on the message lines
-    /// of the nearby chat and every conversation, in every chat style
+    /// of the nearby chat and every conversation
     /// (Preferences › Chat), and in the other names chat paints
     /// (`World::chat_name`). Off, they show the display name alone;
     /// the name tags and a conversation's top bar keep it, as Avatars ›
@@ -1207,8 +1193,6 @@ pub struct Settings {
     /// teal of the interface (`crate::interface_colors`), each the skin's
     /// by default.
     pub interface_colors: crate::interface_colors::InterfaceColors,
-    /// The look of the Conversations window.
-    pub chat_style: ChatStyle,
     /// The column of the conversations' workspace stays a rail at any
     /// window width (its button; off, the column follows the window).
     pub chat_column_collapsed: bool,
@@ -2405,7 +2389,6 @@ impl Default for Settings {
             plate_click: PlateClick::Nothing,
             plate_shift_click: PlateClick::Nothing,
             plate_ctrl_click: PlateClick::Nothing,
-            chat_style: ChatStyle::Aurora,
             chat_column_collapsed: false,
             link_previews: Default::default(),
             conversation_options: Default::default(),
@@ -5044,24 +5027,6 @@ mod tests {
         );
     }
 
-    /// The Legacy and Bubbles styles, removed since, read as Aurora's; a
-    /// style chosen stays.
-    #[test]
-    fn a_removed_chat_style_reads_as_auroras() {
-        assert_eq!(Settings::default().chat_style, ChatStyle::Aurora);
-        for name in ["\"Legacy\"", "\"Bubbles\""] {
-            let removed: ChatStyle = serde_json::from_str(name).expect("a removed style");
-            assert_eq!(removed, ChatStyle::Aurora);
-        }
-        for style in [ChatStyle::Aurora, ChatStyle::Compact] {
-            let chosen = Settings {
-                chat_style: style,
-                ..Settings::default()
-            };
-            assert_eq!(chosen.sanitized().chat_style, style);
-        }
-    }
-
     #[test]
     fn a_voice_box_unticked_before_it_meant_voice_turns_voice_off() {
         // any version: an earlier build sharing the file can write it again
@@ -5342,7 +5307,7 @@ mod tests {
         .expect("synthetic settings");
         file["settings_version"] = serde_json::json!(SETTINGS_VERSION + 5);
         file["future_option"] = serde_json::json!({ "x": 1 });
-        file["chat_style"] = serde_json::json!("Cards");
+        file["blocked_chat"] = serde_json::json!("Cards");
         file["keybinds"]["map"]
             .as_array_mut()
             .expect("shortcut table")
@@ -5360,14 +5325,14 @@ mod tests {
         // only what is not understood falls back to its default
         assert_eq!(s.draw_distance, 200.0);
         assert_eq!(s.username, "Someone Resident");
-        assert_eq!(s.chat_style, ChatStyle::Aurora);
+        assert_eq!(s.blocked_chat, BlockedChat::Hidden);
         assert_eq!(s.keybinds, Settings::default().keybinds);
         assert!(crate::tolerant::backup_path(&path).exists(), "the newer file is kept aside");
         // saved unchanged: the newer build finds its own values again
         s.save_to(&path);
         let written = read_back(&path);
         assert_eq!(written["future_option"], serde_json::json!({ "x": 1 }));
-        assert_eq!(written["chat_style"], "Cards");
+        assert_eq!(written["blocked_chat"], "Cards");
         assert_eq!(written["settings_version"], SETTINGS_VERSION + 5);
         assert!(
             written["keybinds"]["map"]
@@ -5381,15 +5346,15 @@ mod tests {
         // what is changed here is written, and the unknown option still stays
         let mut changed = s.clone();
         changed.draw_distance = 128.0;
-        changed.chat_style = ChatStyle::Compact;
+        changed.blocked_chat = BlockedChat::Greyed;
         changed.save_to(&path);
         let written = read_back(&path);
         assert_eq!(written["draw_distance"], 128.0);
-        assert_eq!(written["chat_style"], "Compact");
+        assert_eq!(written["blocked_chat"], "Greyed");
         assert_eq!(written["future_option"], serde_json::json!({ "x": 1 }));
         // read again here: the change stays, the newer values are still kept
         let (again, newer) = Settings::read_document(written, &path).expect("readable settings");
-        assert_eq!(again.chat_style, ChatStyle::Compact);
+        assert_eq!(again.blocked_chat, BlockedChat::Greyed);
         assert_eq!(again.draw_distance, 128.0);
         assert!(newer.is_some());
     }
@@ -5402,14 +5367,14 @@ mod tests {
             ..Settings::default()
         })
         .expect("synthetic settings");
-        file["chat_style"] = serde_json::json!(42);
+        file["blocked_chat"] = serde_json::json!(42);
         file["former_key"] = serde_json::json!(true);
         std::fs::write(&path, serde_json::to_vec(&file).expect("serialize")).expect("write");
         let (s, newer) = Settings::read_document(file, &path).expect("readable settings");
         assert!(newer.is_none(), "same version: nothing to keep on save");
         let s = s.finished(newer);
         assert_eq!(s.draw_distance, 180.0);
-        assert_eq!(s.chat_style, ChatStyle::Aurora);
+        assert_eq!(s.blocked_chat, BlockedChat::Hidden);
         assert!(crate::tolerant::backup_path(&path).exists(), "the damaged file is kept aside");
         s.save_to(&path);
         let written = read_back(&path);

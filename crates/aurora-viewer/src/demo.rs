@@ -121,10 +121,6 @@ pub mod classifieds;
 /// AURORA_DEMO_CLOUDS: volumetric clouds under a fixed sky.
 #[path = "demo_clouds.rs"]
 pub mod clouds;
-/// Long nearby chat lines to see how the Compact style wraps them (#3137,
-/// AURORA_DEMO_COMPACT_WRAP).
-#[path = "demo_compact_wrap.rs"]
-pub mod compact_wrap;
 /// Conference invitations from a stranger and a friend in turn
 /// (AURORA_DEMO_CONFERENCE).
 #[path = "demo_conference.rs"]
@@ -279,8 +275,8 @@ pub mod night_sky;
 /// The notification center's mockup scenario (AURORA_DEMO_NOTIFS).
 #[path = "demo_notifs.rs"]
 pub mod notifs;
-/// What objects say in the nearby chat among residents, as compact rows or
-/// not (AURORA_DEMO_OBJECT_CHAT).
+/// What objects say in the nearby chat among residents
+/// (AURORA_DEMO_OBJECT_CHAT).
 #[path = "demo_object_chat.rs"]
 pub mod object_chat;
 /// The garden lamp of the object export scenario (AURORA_DEMO_OBJECT_EXPORT).
@@ -1703,39 +1699,23 @@ fn chat_lines_said() -> Vec<NetEvent> {
     ]
 }
 
-/// `AURORA_DEMO_EMOTES=aurora|compact[:on]`: the nearby chat in the
-/// Conversations window of that style, where a resident says a line, an
-/// emote and another line, then another resident an emote and a line.
-/// `on` groups the emotes with their sender's messages for the run
-/// (Preferences > Chat), nothing saved; the option is the Aurora style's,
-/// so `compact:on` shows Compact unchanged.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct EmotesScene {
-    pub style: crate::settings::ChatStyle,
-    pub on: bool,
-}
-
-pub fn emotes_scene() -> Option<EmotesScene> {
+/// `AURORA_DEMO_EMOTES=1[:on]`: the nearby chat in the Conversations
+/// window, where a resident says a line, an emote and another line, then
+/// another resident an emote and a line. `on` groups the emotes with their
+/// sender's messages for the run (Preferences > Chat), nothing saved: it is
+/// what the scene returns.
+pub fn emotes_scene() -> Option<bool> {
     parse_emotes(&std::env::var("AURORA_DEMO_EMOTES").ok()?)
 }
 
-fn parse_emotes(v: &str) -> Option<EmotesScene> {
-    use crate::settings::ChatStyle;
+fn parse_emotes(v: &str) -> Option<bool> {
     let mut flags = v.trim().split(':');
-    let style = match flags.next()? {
-        "aurora" | "1" => ChatStyle::Aurora,
-        "compact" => ChatStyle::Compact,
-        _ => return None,
-    };
-    Some(EmotesScene {
-        style,
-        on: flags.any(|f| f == "on"),
-    })
+    (flags.next()? == "1").then(|| flags.any(|f| f == "on"))
 }
 
 /// The emotes are grouped by the scenario.
 pub fn emotes_grouped() -> bool {
-    emotes_scene().is_some_and(|s| s.on)
+    emotes_scene() == Some(true)
 }
 
 fn emotes_events() -> Vec<NetEvent> {
@@ -2055,7 +2035,7 @@ pub fn conv_scroll_new(world: &mut crate::world::World, scrolled: bool) {
 /// workspace (ui/chat/workspace.rs), on the lines of its view
 /// and a few more. Flags, joined by ":": `local`, `im` (the default),
 /// `busy`, `group` (members' panel open) for the conversation shown;
-/// `compact` for the Compact style; `narrow` (460 px: the rail),
+/// `narrow` (460 px: the rail),
 /// `medium` (700 px) or a width in points; `call-incoming` (Tess calls),
 /// `call` (in the group's call), `call-mini` (its stage reduced),
 /// `call-ongoing` (Nova's group call, which we let ring), `call-away` (in
@@ -2071,7 +2051,6 @@ pub fn conv_scroll_new(world: &mut crate::world::World, scrolled: bool) {
 pub struct AuroraScene {
     pub view: ConvView,
     pub width: f32,
-    pub compact: bool,
     pub call: Option<AuroraCall>,
     /// `call-away`: the nearby chat shown once the call is connected.
     pub away: bool,
@@ -2119,7 +2098,6 @@ fn parse_aurora_scene(v: &str) -> Option<AuroraScene> {
     let mut scene = AuroraScene {
         view: ConvView::Friend,
         width: 960.0,
-        compact: false,
         call: None,
         away: false,
         new_menu: false,
@@ -2136,7 +2114,6 @@ fn parse_aurora_scene(v: &str) -> Option<AuroraScene> {
             "im" => scene.view = ConvView::Friend,
             "busy" => scene.view = ConvView::Busy,
             "group" => scene.view = ConvView::Group,
-            "compact" => scene.compact = true,
             "narrow" => scene.width = 460.0,
             "medium" => scene.width = 700.0,
             "call-incoming" => scene.call = Some(AuroraCall::Incoming),
@@ -8234,14 +8211,11 @@ fn notification_samples(notifications: bool, inventory_offer: bool, menu: Option
 #[cfg(test)]
 mod emotes_tests {
     use super::*;
-    use crate::settings::ChatStyle;
 
     #[test]
-    fn the_emotes_scenario_names_a_workspace_style_and_groups_them_on() {
-        let scene = |style, on| Some(EmotesScene { style, on });
-        assert_eq!(parse_emotes("aurora"), scene(ChatStyle::Aurora, false));
-        assert_eq!(parse_emotes("1:on"), scene(ChatStyle::Aurora, true));
-        assert_eq!(parse_emotes("compact:on"), scene(ChatStyle::Compact, true));
+    fn the_emotes_scenario_groups_them_on() {
+        assert_eq!(parse_emotes("1"), Some(false));
+        assert_eq!(parse_emotes("1:on"), Some(true));
         assert_eq!(parse_emotes("legacy"), None);
         assert_eq!(parse_emotes(""), None);
     }

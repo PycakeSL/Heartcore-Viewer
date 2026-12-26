@@ -250,7 +250,7 @@ fn resident_message(k: &ColorSettings, r: &Relation) -> Rgba {
 /// line said beyond the say range, whole otherwise. LLViewerChat::getChatColor
 /// (indra/newview/llviewerchat.cpp) gives that factor as the line's alpha,
 /// which FSChatHistory::appendMessage and the console apply to the whole
-/// line, the sender's name included; so does Aurora, in every chat style.
+/// line, the sender's name included; so does Aurora.
 pub fn beyond_range_alpha(line: &ChatLine) -> f32 {
     line_alpha(line, get().chat_beyond_range)
 }

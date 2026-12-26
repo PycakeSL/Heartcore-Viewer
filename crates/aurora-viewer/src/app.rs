@@ -10842,10 +10842,6 @@ impl App {
             if let Some(e) = crate::demo::chat_range::tick(self.world.agent.position).and_then(|ev| self.world.apply(ev)) {
                 self.on_app_event(e);
             }
-            // AURORA_DEMO_COMPACT_WRAP: long lines from long names and tags
-            if let Some(e) = crate::demo::compact_wrap::tick(self.world.agent.position).and_then(|ev| self.world.apply(ev)) {
-                self.on_app_event(e);
-            }
         }
         self.send_animation_stops();
         self.apply_skeleton_resets();
@@ -18924,7 +18920,6 @@ impl App {
                 let mut mini = Vec::new();
                 open_conversations_for_focus(&ctx, &self.world, &mut self.panels.chat);
                 let mut open = self.panels.chat;
-                self.chat_ui.set_style(self.settings.chat_style);
                 self.chat_ui.voice_on = self.settings.audio.voice_enabled;
                 self.chat_ui.conversation_voice_indicator = self.settings.audio.conversation_voice_indicator;
                 self.chat_ui.mic = (!self.settings.audio.mic_hold).then_some(self.mic_on);
@@ -21695,11 +21690,6 @@ impl ApplicationHandler for App {
                     Ok("window") => Some(crate::link_preview::Player::Window),
                     _ => None,
                 };
-                self.chat_ui.demo_style = Some(if scene.compact {
-                    crate::settings::ChatStyle::Compact
-                } else {
-                    crate::settings::ChatStyle::Aurora
-                });
                 self.chat_ui.selected = crate::demo::aurora_conversation(scene);
                 self.chat_ui.members_open = scene.view == crate::demo::ConvView::Group;
                 self.chat_ui.stage_mini = scene.call == Some(crate::demo::AuroraCall::Mini);
@@ -21722,67 +21712,52 @@ impl ApplicationHandler for App {
                 self.chat_ui.selected = Some(crate::demo::DEMO_GROUP1);
                 self.chat_ui.show_profile = true;
             }
-            // AURORA_DEMO_CONV_OPTIONS=<style>[:on]: the window closed (the
+            // AURORA_DEMO_CONV_OPTIONS=1[:on]: the window closed (the
             // offline messages open it with the option), at a known size
-            if let Some(scene) = crate::demo::conv_options::scene() {
-                self.chat_ui.demo_style = Some(scene.style);
+            if crate::demo::conv_options::scene().is_some() {
                 ui::widgets::place_floater(&self.egui_ctx, "conversations", egui::pos2(460.0, 230.0), egui::vec2(700.0, 560.0));
             }
-            // AURORA_DEMO_OBJECT_CHAT=<style>|lines[:on]: the nearby chat in
-            // the Conversations window of that style, or the lines above the
-            // chat bar with the window closed
+            // AURORA_DEMO_OBJECT_CHAT=aurora|lines[:on]: the nearby chat in
+            // the Conversations window, or the lines above the chat bar with
+            // the window closed
             if let Some(scene) = crate::demo::object_chat::scene() {
                 self.panels.people = false;
                 self.panels.inventory = false;
-                self.panels.chat = scene.style.is_some();
-                if let Some(style) = scene.style {
+                self.panels.chat = scene.window;
+                if scene.window {
                     self.chat_ui.selected = scene.im.then_some(crate::demo::DEMO_FRIEND);
-                    self.chat_ui.demo_style = Some(style);
                     ui::widgets::place_floater(&self.egui_ctx, "conversations", egui::pos2(460.0, 230.0), egui::vec2(760.0, 560.0));
                 }
             }
-            // AURORA_DEMO_MUTED_CHAT=<style>|lines[:mode]: the same, for the
+            // AURORA_DEMO_MUTED_CHAT=aurora|lines[:mode]: the same, for the
             // blocked resident's lines
-            if let Some((style, _)) = crate::demo::muted_chat::scene() {
+            if let Some((window, _)) = crate::demo::muted_chat::scene() {
                 self.panels.people = false;
                 self.panels.inventory = false;
-                self.panels.chat = style.is_some();
-                if let Some(style) = style {
+                self.panels.chat = window;
+                if window {
                     self.chat_ui.selected = None;
-                    self.chat_ui.demo_style = Some(style);
                     ui::widgets::place_floater(&self.egui_ctx, "conversations", egui::pos2(460.0, 230.0), egui::vec2(760.0, 560.0));
                 }
             }
-            // AURORA_DEMO_CHAT_RANGE=<style>|lines: the same, for the lines
+            // AURORA_DEMO_CHAT_RANGE=aurora|lines: the same, for the lines
             // from near and from beyond the say range
-            if let Some(style) = crate::demo::chat_range::scene() {
+            if let Some(window) = crate::demo::chat_range::scene() {
                 self.panels.people = false;
                 self.panels.inventory = false;
-                self.panels.chat = style.is_some();
-                if let Some(style) = style {
+                self.panels.chat = window;
+                if window {
                     self.chat_ui.selected = None;
-                    self.chat_ui.demo_style = Some(style);
                     ui::widgets::place_floater(&self.egui_ctx, "conversations", egui::pos2(460.0, 230.0), egui::vec2(760.0, 560.0));
                 }
             }
-            // AURORA_DEMO_COMPACT_WRAP=<style>: the same, for the long lines
-            // of the Compact style's wrapping (#3137), in a narrower window
-            if let Some(style) = crate::demo::compact_wrap::scene() {
+            // AURORA_DEMO_EMOTES=1[:on]: the nearby chat in the
+            // Conversations window
+            if crate::demo::emotes_scene().is_some() {
                 self.panels.people = false;
                 self.panels.inventory = false;
                 self.panels.chat = true;
                 self.chat_ui.selected = None;
-                self.chat_ui.demo_style = Some(style);
-                ui::widgets::place_floater(&self.egui_ctx, "conversations", egui::pos2(460.0, 230.0), egui::vec2(560.0, 560.0));
-            }
-            // AURORA_DEMO_EMOTES=<style>[:on]: the nearby chat in the
-            // Conversations window of that workspace style
-            if let Some(scene) = crate::demo::emotes_scene() {
-                self.panels.people = false;
-                self.panels.inventory = false;
-                self.panels.chat = true;
-                self.chat_ui.selected = None;
-                self.chat_ui.demo_style = Some(scene.style);
                 ui::widgets::place_floater(&self.egui_ctx, "conversations", egui::pos2(460.0, 230.0), egui::vec2(760.0, 560.0));
             }
             // captures: AURORA_DEMO_MAP=1 opens the mini-map and the world map

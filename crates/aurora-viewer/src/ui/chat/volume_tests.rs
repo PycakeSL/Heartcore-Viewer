@@ -31,7 +31,7 @@ fn volume_emphasis_reaches_conversations_toasts_links_emoji_and_search() {
         "Volume 😀 [WebVolume https://example.com/volume] [AgentVolume secondlife:///app/agent/{}/about]",
         uuid::Uuid::from_u128(42)
     );
-    for (renderer, label) in ["Aurora", "Compact", "History", "cards"].into_iter().enumerate() {
+    for (renderer, label) in ["Aurora", "History", "cards"].into_iter().enumerate() {
         for volume in [ChatType::Normal, ChatType::Whisper, ChatType::Shout] {
             for kind in [ChatKind::Own(volume), ChatKind::Local(volume), ChatKind::Object(volume)] {
                 for text in ["Volume text", link.as_str(), "/me Volume text"] {
@@ -50,7 +50,7 @@ fn volume_emphasis_reaches_conversations_toasts_links_emoji_and_search() {
                     world.chat.clear();
                     world.chat.push_back(line.clone());
                     let mut draw = |ui: &mut egui::Ui| {
-                        if renderer == 3 {
+                        if renderer == 2 {
                             toasts(
                                 ui.ctx(),
                                 &p,
@@ -89,10 +89,9 @@ fn volume_emphasis_reaches_conversations_toasts_links_emoji_and_search() {
                             needle: "volume",
                             wash: p.raised,
                         });
-                        if renderer < 2 {
+                        if renderer == 0 {
                             let mut out = Vec::new();
                             let mut thread = thread::Thread {
-                                compact: renderer == 1,
                                 moderators: None,
                                 me: &[],
                                 out: &mut out,
@@ -126,7 +125,7 @@ fn volume_emphasis_reaches_conversations_toasts_links_emoji_and_search() {
                             };
                             assert_eq!(section.format.font_id.family, family, "{case}");
                             // every volume in its sender's colour (#6040)
-                            if text == "Volume text" && matches!(renderer, 0 | 3) {
+                            if text == "Volume text" && matches!(renderer, 0 | 2) {
                                 let color = crate::ui::colors::chat_color(&line, &world);
                                 assert_eq!(section.format.color, color, "{case}");
                             }

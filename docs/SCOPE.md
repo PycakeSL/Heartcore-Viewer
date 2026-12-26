@@ -103,7 +103,8 @@ drops its changes to them.
 | Channel selector of the nearby chat | "/5 text" says it on channel 5, as before |
 | Recent emojis under the chat fields | the row, its arrow and its two settings; the emoji button opens the picker, which keeps its favourites |
 | Small rows for the lines no person sent | objects' lines, their messages and the viewer's notices look like the others, count as unread and ask for attention |
-| Conversations as bubbles, in a window of tabs | the messages grouped by sender, roomy or compact |
+| Conversations as bubbles, in a window of tabs | the messages grouped by sender |
+| Compact chat, one row per message | the messages grouped by sender are the only look |
 | Chat settings, now one behaviour | the time of every message always shows; the chat bar is always on screen, and Enter in the world always types in it; the chat lines stand above it; the Contacts tab always shows; a conversation opens in the Conversations window, in the order they came, under the resident's display name, flashes while it is unread, without a glow, and keeps a tick until it is read; messages received offline do not open the window; the button back to the latest messages always shows; a script's error is never said again on a chat channel; seven points stand between two toasts; an IM is not announced before it is sent |
 | Chat Service history | the grid's copy of the private messages, fetched at login and merged with the ones kept here, and its archive; the conversations read the transcripts on this computer, like the group chats |
 | Reopening conversations at login | nothing opens by itself; a conversation opens with its first message or from Contacts, with its lines of before |

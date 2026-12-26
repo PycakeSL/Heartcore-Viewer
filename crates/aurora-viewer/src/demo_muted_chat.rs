@@ -10,13 +10,12 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! AURORA_DEMO_MUTED_CHAT=aurora|compact|lines[:hidden|collapsed|greyed]:
+//! AURORA_DEMO_MUTED_CHAT=aurora|lines[:hidden|collapsed|greyed]:
 //! the demo's blocked resident (Violet Wolf, on the demo block list) talks
 //! in nearby chat among Nova's lines, three lines in a row then one more,
 //! and the blocked spam box says a line in between (FSShowMutedChatHistory,
 //! fsfloaternearbychat.cpp). One line every 2 s from 3 s in world. The
-//! Conversations window shows the nearby chat in the style named, or
-//! `lines` the lines above the chat bar (the window closed), where no
+//! Conversations window shows the nearby chat (`aurora`), or `lines` the lines above the chat bar (the window closed), where no
 //! blocked line ever comes. The mode named sets Preferences › Chat ›
 //! Blocked residents' chat for the run, nothing saved; without one the
 //! preference applies. Expected in nearby chat, for the modes:
@@ -24,23 +23,22 @@
 //! Nova, "1 message hidden", Nova; greyed: all of Violet's lines, greyed.
 //! The spam box's line is never shown.
 
-use crate::settings::{BlockedChat, ChatStyle};
+use crate::settings::BlockedChat;
 use aurora_net::{ChatMessage, ChatSourceType, ChatType, NetEvent};
 use glam::Vec3;
 use uuid::Uuid;
 
-/// The Conversations window's style (None: the lines above the chat bar),
-/// and the mode for the run (None: the preference's).
-pub fn scene() -> Option<(Option<ChatStyle>, Option<BlockedChat>)> {
+/// Whether the Conversations window shows the lines (else those above the
+/// chat bar), and the mode for the run (None: the preference's).
+pub fn scene() -> Option<(bool, Option<BlockedChat>)> {
     parse(&std::env::var("AURORA_DEMO_MUTED_CHAT").ok()?)
 }
 
-fn parse(v: &str) -> Option<(Option<ChatStyle>, Option<BlockedChat>)> {
+fn parse(v: &str) -> Option<(bool, Option<BlockedChat>)> {
     let mut words = v.trim().split(':');
-    let style = match words.next()? {
-        "aurora" | "1" => Some(ChatStyle::Aurora),
-        "compact" => Some(ChatStyle::Compact),
-        "lines" => None,
+    let window = match words.next()? {
+        "aurora" | "1" => true,
+        "lines" => false,
         _ => return None,
     };
     let mode = match words.next() {
@@ -49,7 +47,7 @@ fn parse(v: &str) -> Option<(Option<ChatStyle>, Option<BlockedChat>)> {
         Some("greyed") => Some(BlockedChat::Greyed),
         _ => None,
     };
-    Some((style, mode))
+    Some((window, mode))
 }
 
 /// The spam box of the demo block list (an object, blocked by id).
@@ -142,12 +140,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_style_and_the_mode_are_named() {
-        assert_eq!(
-            parse("compact:collapsed"),
-            Some((Some(ChatStyle::Compact), Some(BlockedChat::Collapsed)))
-        );
-        assert_eq!(parse("aurora:greyed"), Some((Some(ChatStyle::Aurora), Some(BlockedChat::Greyed))));
+    fn the_place_and_the_mode_are_named() {
+        assert_eq!(parse("lines:collapsed"), Some((false, Some(BlockedChat::Collapsed))));
+        assert_eq!(parse("aurora:greyed"), Some((true, Some(BlockedChat::Greyed))));
         assert_eq!(parse("nope"), None);
     }
 

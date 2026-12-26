@@ -160,9 +160,8 @@ thread_local! {
     static CONTINUED: std::cell::Cell<Option<egui::Id>> = const { std::cell::Cell::new(None) };
 }
 
-/// `text_rows`, in which a text drawn after other widgets (a compact chat
-/// row's name and tags, #3137) goes on after them on the same row: its wrapped
-/// rows start at the row's left edge, not under the last widget. A
+/// `text_rows`, in which a text drawn after other widgets (a link, #3137)
+/// goes on after them on the same row: its wrapped rows start at the row's left edge, not under the last widget. A
 /// right-to-left text that is one run of text continues too, from the
 /// row's right edge ([`Emoji::rich_text`], `select::label_from_right`); one
 /// made of several pieces (pictures, links, a search match) keeps its own
@@ -475,8 +474,7 @@ impl Emoji {
             // text read from the right starts at the right edge)
             if super::bidi::rtl_paragraph(text) {
                 if CONTINUED.get() == Some(ui.scope_id()) {
-                    // alone after the widgets of its row (a compact chat
-                    // row's name): one text, read from the right edge, whose
+                    // alone after the widgets of its row: one text, read from the right edge, whose
                     // next rows come back under those widgets
                     super::chat::select::label_from_right(ui, rt);
                 } else {

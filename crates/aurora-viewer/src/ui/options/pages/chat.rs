@@ -46,7 +46,6 @@
 
 use super::super::cx::{Cx, Nothing, field, fields};
 use super::super::{COMBO_W, Folder, FolderChoice, parse_uuid_text, path_label, swatch, toggle, uuid_text};
-use crate::settings::ChatStyle;
 use egui::{RichText, Vec2};
 
 pub fn page(cx: &mut Cx, tab: usize) {
@@ -66,7 +65,7 @@ pub fn page(cx: &mut Cx, tab: usize) {
                 );
                 // FSBeyondNearbyChatColorDiminishFactor (0.8, 0 to 1; on the
                 // Legacy Viewer's Colors › Chat page): the lines said beyond
-                // the say range, in every chat style
+                // the say range
                 cx.slider(
                     tr!("ui-options-chat-beyond-range"),
                     tr!("ui-options-chat-beyond-range-hint"),
@@ -87,17 +86,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     &field!(chat_show_usernames),
                 );
                 cx.greyed(false);
-                // the look of the Conversations window and of the people's
-                // messages in it (#4942)
-                cx.wide().choice(
-                    tr!("ui-options-aurora-conversations"),
-                    tr!("ui-options-aurora-conversations-help"),
-                    &field!(chat_style),
-                    &[
-                        (ChatStyle::Aurora, tr!("ui-options-aurora-workspace"), true),
-                        (ChatStyle::Compact, tr!("ui-options-aurora-compact"), true),
-                    ],
-                );
                 // FSShowMutedChatHistory (off: Hidden); Folded is Aurora's
                 // middle way
                 use crate::settings::BlockedChat;
@@ -117,17 +105,15 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     tr!("ui-options-mark-unnamed-objects-hint"),
                     &field!(mark_unnamed_objects),
                 );
-                // emotes in their sender's group in the Aurora style, off.
+                // emotes in their sender's group, off.
                 // The Legacy Viewer groups them: a line from the same sender
                 // within 60 s shares the header, emotes included
                 // (LLChatHistory::appendMessage, FSChatHistory::appendMessage).
-                cx.conditional(cx.s.chat_style == ChatStyle::Aurora, |cx| {
-                    cx.toggle(
-                        tr!("ui-options-group-emotes"),
-                        tr!("ui-options-group-emotes-hint"),
-                        &field!(group_emotes),
-                    );
-                });
+                cx.toggle(
+                    tr!("ui-options-group-emotes"),
+                    tr!("ui-options-group-emotes-hint"),
+                    &field!(group_emotes),
+                );
                 cx.toggle(
                     tr!("ui-options-chat-keep-focus"),
                     tr!("ui-options-chat-keep-focus-hint"),

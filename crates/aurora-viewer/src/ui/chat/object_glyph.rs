@@ -13,7 +13,7 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! The sign an object's line shows for its sender in every style and in the
+//! The sign an object's line shows for its sender and in the
 //! cards over the world: the cube, or a script error's warning sign (#1263).
 
 use crate::world::{ChatKind, ChatLine};

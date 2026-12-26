@@ -9,31 +9,29 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! AURORA_DEMO_CHAT_RANGE=aurora|compact|lines: residents
+//! AURORA_DEMO_CHAT_RANGE=aurora|lines: residents
 //! and objects talk from near and from beyond the say range, so that the
 //! far lines show dimmed (Preferences › Chat › Brightness beyond chat
 //! range, LLViewerChat::getChatColor). A resident 6 m away says a line, one
 //! 60 m away shouts, an object 45 m away shouts and one 4 m away speaks:
 //! one line every 3 s from 3 s in world, around where we stand, five rounds.
-//! The Conversations window shows the nearby chat in the style named, or
-//! `lines` the lines above the chat bar (the window closed).
+//! The Conversations window shows the nearby chat (`aurora`), or `lines` the
+//! lines above the chat bar (the window closed).
 
-use crate::settings::ChatStyle;
 use aurora_net::{ChatMessage, ChatSourceType, ChatType, NetEvent};
 use glam::Vec3;
 use uuid::Uuid;
 
-/// The Conversations window's style; `Some(None)`: the lines above the chat
-/// bar; None: not this scenario.
-pub fn scene() -> Option<Option<ChatStyle>> {
+/// Whether the Conversations window shows the lines, else those above the
+/// chat bar; None: not this scenario.
+pub fn scene() -> Option<bool> {
     parse(&std::env::var("AURORA_DEMO_CHAT_RANGE").ok()?)
 }
 
-fn parse(v: &str) -> Option<Option<ChatStyle>> {
+fn parse(v: &str) -> Option<bool> {
     match v.trim() {
-        "aurora" | "1" => Some(Some(ChatStyle::Aurora)),
-        "compact" => Some(Some(ChatStyle::Compact)),
-        "lines" => Some(None),
+        "aurora" | "1" => Some(true),
+        "lines" => Some(false),
         _ => None,
     }
 }
@@ -139,8 +137,9 @@ mod tests {
     }
 
     #[test]
-    fn the_styles_are_named() {
-        assert_eq!(parse("compact"), Some(Some(ChatStyle::Compact)));
+    fn the_places_are_named() {
+        assert_eq!(parse("aurora"), Some(true));
+        assert_eq!(parse("lines"), Some(false));
         assert_eq!(parse("nope"), None);
     }
 }

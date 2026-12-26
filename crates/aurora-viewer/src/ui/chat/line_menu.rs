@@ -192,7 +192,7 @@ pub(super) fn demo_mark(ui: &Ui, drawn: &[super::select::Row]) {
 }
 
 /// `AURORA_DEMO_CONV_LINE_MENU=object`: the right click lands on the name or
-/// the cube of the last full-size object line drawn, in every style.
+/// the cube of the last full-size object line drawn.
 pub(super) fn demo_mark_object(response: &Response) {
     static ENABLED: std::sync::LazyLock<bool> =
         std::sync::LazyLock::new(|| std::env::var("AURORA_DEMO_CONV_LINE_MENU").is_ok_and(|v| v == "object"));

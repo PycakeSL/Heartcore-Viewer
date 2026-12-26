@@ -1,9 +1,9 @@
-//! AURORA_DEMO_OBJECT_CHAT=aurora|compact|lines[:flag…]: the
+//! AURORA_DEMO_OBJECT_CHAT=aurora|lines[:flag…]: the
 //! nearby chat at the arrival, residents talking among objects: a
 //! greeter, a tip jar, a door's emote, a vendor's line said to us with a
 //! link, our HUD's owner-say and its script error (#1263; the tip jar's is
 //! not ours: not shown). The Conversations window shows the nearby
-//! chat in the style named, or `lines` the cards above the chat bar (the
+//! chat (`aurora`), or `lines` the cards above the chat bar (the
 //! window closed). `im` shows the friend's conversation instead, with a
 //! call's and an automatic reply's lines. `inspect` opens the first
 //! object's inspector for captures.
@@ -11,7 +11,6 @@
 //! resident's ("Nova Example: …"), and `spoof` the same with the mark of
 //! unnamed objects on for the run (FSMarkObjects), nothing saved.
 
-use crate::settings::ChatStyle;
 use aurora_net::{ChatMessage, ChatSourceType, ChatType, NetEvent};
 use glam::Vec3;
 use uuid::Uuid;
@@ -19,8 +18,8 @@ use uuid::Uuid;
 /// The scenario of this run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Scene {
-    /// The Conversations window's style; None: the lines above the chat bar.
-    pub style: Option<ChatStyle>,
+    /// The Conversations window shows them, else the lines above the chat bar.
+    pub window: bool,
     /// The friend's conversation shown instead of the nearby chat.
     pub im: bool,
     /// Open the greeter's inspector for a visual check.
@@ -37,15 +36,14 @@ pub fn scene() -> Option<Scene> {
 
 fn parse(v: &str) -> Option<Scene> {
     let mut flags = v.trim().split(':');
-    let style = match flags.next()? {
-        "aurora" | "1" => Some(ChatStyle::Aurora),
-        "compact" => Some(ChatStyle::Compact),
-        "lines" => None,
+    let window = match flags.next()? {
+        "aurora" | "1" => true,
+        "lines" => false,
         _ => return None,
     };
     let flags: Vec<&str> = flags.collect();
     Some(Scene {
-        style,
+        window,
         im: flags.contains(&"im"),
         inspect: flags.contains(&"inspect"),
         unnamed: flags.contains(&"unnamed") || flags.contains(&"spoof"),
@@ -210,22 +208,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_scenario_names_a_style_or_the_lines() {
-        let scene = |style| {
+    fn the_scenario_names_the_window_or_the_lines() {
+        let scene = |window| {
             Some(Scene {
-                style,
+                window,
                 im: false,
                 inspect: false,
                 unnamed: false,
                 spoof: false,
             })
         };
-        assert_eq!(parse("aurora"), scene(Some(ChatStyle::Aurora)));
-        assert_eq!(parse("1"), scene(Some(ChatStyle::Aurora)));
-        assert_eq!(parse("compact"), scene(Some(ChatStyle::Compact)));
+        assert_eq!(parse("aurora"), scene(true));
+        assert_eq!(parse("1"), scene(true));
+        assert_eq!(parse("lines"), scene(false));
         assert_eq!(parse("nothing"), None);
         assert!(parse("aurora:im").expect("a scene").im);
-        assert!(parse("compact:inspect").expect("a scene").inspect);
+        assert!(parse("aurora:inspect").expect("a scene").inspect);
         let spoof = parse("aurora:spoof").expect("a scene");
         assert!(spoof.unnamed && spoof.spoof);
         let unnamed = parse("aurora:unnamed").expect("a scene");

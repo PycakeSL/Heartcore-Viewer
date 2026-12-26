@@ -425,7 +425,6 @@ const BEFORE: &[&str] = &[
     "water_effects",
     "sort_received_items",
     "received_items_since",
-    "chat_style",
     "lookat.aim",
     "synchronize_animations",
     "plates_hover_expand",
@@ -1511,33 +1510,6 @@ fn away_slider_rails_stay_in_place_during_typing_and_pointer_changes() {
             }
         }
         assert_eq!(value(&s), 0, "the pointer can restore Disabled");
-    }
-}
-
-#[test]
-fn the_conversations_choice_switches_the_style() {
-    use crate::settings::ChatStyle;
-    let mut frames = Frames::new();
-    let (mut s, mut st, mut r) = (Settings::default(), OptionsUi::default(), OptionsResult::default());
-    let mut texts = Vec::new();
-    for _ in 0..3 {
-        texts = page_frame(&mut frames, &mut s, &mut st, &mut r, Page::Chat, 0, Vec::new());
-    }
-    for (label, style) in [
-        (aurora_i18n::tr!("ui-options-aurora-compact"), ChatStyle::Compact),
-        (aurora_i18n::tr!("ui-options-aurora-workspace"), ChatStyle::Aurora),
-    ] {
-        let at = texts
-            .iter()
-            .find(|t| t.source == label)
-            .unwrap_or_else(|| panic!("{label} is painted"))
-            .rect
-            .center();
-        for events in click(at) {
-            texts = page_frame(&mut frames, &mut s, &mut st, &mut r, Page::Chat, 0, events);
-        }
-        assert_eq!(s.chat_style, style, "{label}");
-        assert!(r.changed, "{label} is saved");
     }
 }
 

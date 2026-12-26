@@ -91,14 +91,12 @@ pub struct Look {
 
 /// How the rows of a conversation are drawn, for their grouping and their
 /// heights: the History window's (Firestorm's lines), or Aurora's
-/// workspace with its messages grouped by author (`ui/chat/thread.rs`),
-/// roomy or compact.
+/// workspace with its messages grouped by author (`ui/chat/thread.rs`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Layout {
     #[default]
     Classic,
     Aurora,
-    Compact,
 }
 
 impl Layout {
@@ -362,10 +360,7 @@ impl<'a> Grouping<'a> {
         }
         let (gap, emotes_alone) = match self.layout {
             Layout::Classic => (GROUP_SECONDS, false),
-            // Compact names the sender on every row, so an emote there already
-            // reads as part of the run: grouping it would only drop a 2 px gap.
             Layout::Aurora => (WORKSPACE_GROUP_SECONDS, !self.group_emotes),
-            Layout::Compact => (WORKSPACE_GROUP_SECONDS, true),
         };
         let emote = emotes_alone && is_emote(line);
         look.header = emote
@@ -1186,8 +1181,8 @@ mod tests {
 
     /// With emotes grouped (Preferences > Chat), an emote joins its
     /// sender's group in the Aurora layout and the next line goes on in it;
-    /// another sender's emote and the time gap still open a group. Compact
-    /// and the option off leave each emote alone.
+    /// another sender's emote and the time gap still open a group. The
+    /// option off leaves each emote alone.
     #[test]
     fn grouped_emotes_join_their_senders_group() {
         let lines = [
@@ -1202,10 +1197,6 @@ mod tests {
         let mut g = Grouping::with(today, Layout::Aurora).grouping_emotes(true);
         let looks: Vec<bool> = lines.iter().map(|l| g.look(l).header).collect();
         assert_eq!(looks, [true, false, false, true, false, true]);
-        // Compact keeps its rows as they are: the option is the Aurora style's
-        let mut g = Grouping::with(today, Layout::Compact).grouping_emotes(true);
-        let compact: Vec<bool> = lines.iter().map(|l| g.look(l).header).collect();
-        assert_eq!(compact, [true, true, true, true, true, true]);
         // off, the default: each emote and the line after it stand alone
         let mut g = Grouping::with(today, Layout::Aurora);
         let off: Vec<bool> = lines.iter().map(|l| g.look(l).header).collect();

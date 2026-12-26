@@ -1,7 +1,7 @@
-//! AURORA_DEMO_CONV_OPTIONS=aurora|compact[:on]: the
+//! AURORA_DEMO_CONV_OPTIONS=1[:on]: the
 //! conversation options of Preferences › Chat
 //! (`ui/chat/conversation_options.rs`) without a grid, the Conversations
-//! window closed and placed at a known size, in that chat style.
+//! window closed and placed at a known size.
 //!
 //! - At login: Nova's conversation, its history from the transcript (two
 //!   lines of yesterday, greyed), then our lines (one an emote), hers and a
@@ -33,12 +33,11 @@ pub const CONFERENCE: Uuid = Uuid::from_u128(0xC0_0000_0000_0000_0000_0000_0000_
 /// frame 761.
 pub const SHOW_AT: u64 = 780;
 
-/// The scenario: its chat style, whether every option is on, and the
-/// conversation selected at `SHOW_AT` (`group`: Aurora Builders, `nova`:
+/// The scenario: whether every option is on, and the conversation
+/// selected at `SHOW_AT` (`group`: Aurora Builders, `nova`:
 /// Nova's).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Scene {
-    pub style: crate::settings::ChatStyle,
     pub on: bool,
     pub show: Option<Uuid>,
 }
@@ -48,18 +47,8 @@ pub fn scene() -> Option<Scene> {
 }
 
 fn parse(v: &str) -> Option<Scene> {
-    use crate::settings::ChatStyle;
-    let mut flags = v.trim().split(':');
-    let style = match flags.next()? {
-        "compact" => ChatStyle::Compact,
-        _ => ChatStyle::Aurora,
-    };
-    let mut scene = Scene {
-        style,
-        on: false,
-        show: None,
-    };
-    for flag in flags {
+    let mut scene = Scene { on: false, show: None };
+    for flag in v.trim().split(':').skip(1) {
         match flag {
             "on" => scene.on = true,
             "group" => scene.show = Some(DEMO_GROUP1),
@@ -257,29 +246,13 @@ pub fn own_lines(world: &mut World, frame: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::ChatStyle;
 
     #[test]
-    fn the_scenario_reads_its_style_and_flag() {
-        assert_eq!(
-            parse("compact:on"),
-            Some(Scene {
-                style: ChatStyle::Compact,
-                on: true,
-                show: None
-            })
-        );
-        assert_eq!(
-            parse("1"),
-            Some(Scene {
-                style: ChatStyle::Aurora,
-                on: false,
-                show: None
-            })
-        );
-        assert_eq!(parse("compact:group:on").map(|s| (s.on, s.show)), Some((true, Some(DEMO_GROUP1))));
-        assert_eq!(parse("aurora:nova").and_then(|s| s.show), Some(DEMO_FRIEND));
-        assert_eq!(parse("compact").map(|s| s.style), Some(ChatStyle::Compact));
+    fn the_scenario_reads_its_flags() {
+        assert_eq!(parse("1:on"), Some(Scene { on: true, show: None }));
+        assert_eq!(parse("1"), Some(Scene { on: false, show: None }));
+        assert_eq!(parse("1:group:on").map(|s| (s.on, s.show)), Some((true, Some(DEMO_GROUP1))));
+        assert_eq!(parse("1:nova").and_then(|s| s.show), Some(DEMO_FRIEND));
     }
 
     #[test]

@@ -201,12 +201,6 @@ pub struct ChatUi {
     pub emoji_open: bool,
     /// The emoji picker of the chat island's field is open.
     pub bar_emoji_open: bool,
-    /// The lines' style of the settings, given every frame by the app
-    /// (`set_style`).
-    pub style: crate::settings::ChatStyle,
-    /// A demo scenario's style, which the settings do not keep, until the
-    /// preferences choose another.
-    pub demo_style: Option<crate::settings::ChatStyle>,
     /// `AURORA_DEMO_CONV=aurora:new`: open the menu of the column's "new
     /// conversation" button once it is drawn.
     pub demo_new_menu: bool,
@@ -240,8 +234,6 @@ pub struct ChatUi {
     /// the edge at once, without easing (`workspace::ease`).
     layout_width: Option<f32>,
     layout_dragged: bool,
-    /// `style` was given once: a change after it is the preferences'.
-    style_given: bool,
     /// Voice is enabled (calls possible), given every frame by the app.
     pub voice_on: bool,
     pub conversation_voice_indicator: bool,
@@ -567,16 +559,6 @@ impl ChatUi {
         self.show_profile = false;
         self.contacts = false;
         self.conv_focus_request = true;
-    }
-
-    /// The style of the settings, every frame. A change made in the
-    /// preferences shows at once, over a demo scenario's style too.
-    pub fn set_style(&mut self, style: crate::settings::ChatStyle) {
-        if self.style_given && self.style != style {
-            self.demo_style = None;
-        }
-        self.style = style;
-        self.style_given = true;
     }
 
     /// Open the resident picker of the column: one resident for an IM,
@@ -2560,7 +2542,7 @@ fn web_link(ui: &mut egui::Ui, p: &Palette, url: &str, text: &str, size: f32, em
     // `egui::Link` (widgets/hyperlink.rs, egui 0.37), laid out by
     // `select::wrapping_label`: a link that wraps is known row by row, for
     // its selection and for the clicks of what stands before it on its
-    // first row (a compact row's name, #3137)
+    // first row (#3137)
     let label = emphasis.rich_text(ui.ctx(), text, size, super::colors::text(k.chat_urls));
     let (origin, galley, r) = select::wrapping_label(ui, label.into(), ui.wrap_mode(), egui::Sense::click());
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, ui.is_enabled(), text));
@@ -3193,7 +3175,6 @@ fn conversation_lines(ui: &mut egui::Ui, p: &Palette, l: Lines, st: &mut ChatUi,
     if st.selection.0 != st.selected {
         st.selection = (st.selected, select::Selection::default());
     }
-    let layout = if th.compact { view::Layout::Compact } else { view::Layout::Aurora };
     let mut to_field = ToField::Nothing;
     let (lines, clock) = match st.selected {
         None => (Some(&w.chat), w.chat_clock),
@@ -3260,7 +3241,7 @@ fn conversation_lines(ui: &mut egui::Ui, p: &Palette, l: Lines, st: &mut ChatUi,
                     clock,
                     filter: &filter,
                     find: &needle,
-                    layout,
+                    layout: view::Layout::Aurora,
                     first_unread,
                     // (only the nearby chat has a blocked resident's lines)
                     blocked: match st.selected {
@@ -3309,7 +3290,7 @@ fn conversation_lines(ui: &mut egui::Ui, p: &Palette, l: Lines, st: &mut ChatUi,
                 find::forget_message(ui.ctx());
                 // a line from beyond the say range is drawn whole at the
                 // factor of Preferences › Chat (LLViewerChat::getChatColor's
-                // alpha, FSChatHistory::appendMessage), in every style
+                // alpha, FSChatHistory::appendMessage)
                 let dim = super::colors::beyond_range_alpha(line);
                 let mut draw = |ui: &mut egui::Ui| {
                     let opacity = ui.opacity();
@@ -3703,7 +3684,6 @@ pub fn show(
             st.conv_focus_request |= take_keyboard;
         }
     }
-    let compact = st.demo_style.unwrap_or(st.style) == crate::settings::ChatStyle::Compact;
     picker::follow_view(st);
     let minimized = super::widgets::floater_minimized(ctx, "conversations");
     // Opening a specific session keeps its existing composer/call focus rules.
@@ -3759,7 +3739,6 @@ pub fn show(
             gestures,
             contacts: &mut *contacts,
             friends,
-            compact,
         };
         workspace::show(ui, env, world, st, &mut actions);
         if !st.contacts && !minimized {
@@ -5842,100 +5821,97 @@ mod tests {
 
     #[test]
     fn opening_conversations_focuses_the_selected_chat_without_taking_it_back() {
-        for style in [crate::settings::ChatStyle::Aurora, crate::settings::ChatStyle::Compact] {
-            let mut frames = Frames::new();
-            let ctx = frames.ctx.clone();
-            let theme = crate::theme::Theme::default();
-            theme.apply(&ctx, 1.0);
-            let p = theme.palette();
-            let icons = crate::ui::icons::Icons::load(&ctx);
-            let mut emoji = crate::ui::emoji::Emoji::load();
-            let pics = HashMap::new();
-            let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
-            let (a, b) = (uuid::Uuid::from_u128(0xA), uuid::Uuid::from_u128(0xB));
-            world.social.session_mut(a);
-            world.social.session_mut(b);
-            let gestures = crate::gestures::Manager::default();
-            let mut st = ChatUi {
-                style,
-                selected: Some(a),
-                ..Default::default()
-            };
-            st.draft_mut(Some(a)).push_str("draft ");
-            st.draft_mut(Some(b)).push_str("other draft");
-            let mut contacts = super::super::contacts::ContactsUi::default();
-            let other_id = egui::Id::unique("other_conversation_field");
-            let mut other = String::new();
-            let mut frame = |st: &mut ChatUi, mut open, events| {
-                frames.run(events, |ui| {
-                    ui.add(egui::TextEdit::singleline(&mut other).id(other_id));
-                    crate::ui::people::with_empty_pane(|friends| {
-                        show(
-                            ui.ctx(),
-                            &p,
-                            &icons,
-                            &mut emoji,
-                            &pics,
-                            &pics,
-                            &mut world,
-                            &gestures,
-                            st,
-                            &mut contacts,
-                            friends,
-                            &mut open,
-                        )
-                    });
+        let mut frames = Frames::new();
+        let ctx = frames.ctx.clone();
+        let theme = crate::theme::Theme::default();
+        theme.apply(&ctx, 1.0);
+        let p = theme.palette();
+        let icons = crate::ui::icons::Icons::load(&ctx);
+        let mut emoji = crate::ui::emoji::Emoji::load();
+        let pics = HashMap::new();
+        let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
+        let (a, b) = (uuid::Uuid::from_u128(0xA), uuid::Uuid::from_u128(0xB));
+        world.social.session_mut(a);
+        world.social.session_mut(b);
+        let gestures = crate::gestures::Manager::default();
+        let mut st = ChatUi {
+            selected: Some(a),
+            ..Default::default()
+        };
+        st.draft_mut(Some(a)).push_str("draft ");
+        st.draft_mut(Some(b)).push_str("other draft");
+        let mut contacts = super::super::contacts::ContactsUi::default();
+        let other_id = egui::Id::unique("other_conversation_field");
+        let mut other = String::new();
+        let mut frame = |st: &mut ChatUi, mut open, events| {
+            frames.run(events, |ui| {
+                ui.add(egui::TextEdit::singleline(&mut other).id(other_id));
+                crate::ui::people::with_empty_pane(|friends| {
+                    show(
+                        ui.ctx(),
+                        &p,
+                        &icons,
+                        &mut emoji,
+                        &pics,
+                        &pics,
+                        &mut world,
+                        &gestures,
+                        st,
+                        &mut contacts,
+                        friends,
+                        &mut open,
+                    )
                 });
-            };
-            super::super::widgets::minimize_floater(&ctx, "conversations");
+            });
+        };
+        super::super::widgets::minimize_floater(&ctx, "conversations");
+        frame(&mut st, true, Vec::new());
+        assert!(!st.conv_focus_request, "a minimized window does not queue keyboard focus");
+        super::super::widgets::expand_floater(&ctx, "conversations");
+        for _ in 0..3 {
             frame(&mut st, true, Vec::new());
-            assert!(!st.conv_focus_request, "a minimized window does not queue keyboard focus");
-            super::super::widgets::expand_floater(&ctx, "conversations");
-            for _ in 0..3 {
-                frame(&mut st, true, Vec::new());
-            }
-            let field = |chat| egui::Id::unique(("conv_input", chat));
-            assert!(ctx.memory(|m| m.has_focus(field(Some(a)))), "{style:?}");
-            frame(&mut st, true, vec![egui::Event::Text("hello".into())]);
-            assert_eq!(st.draft_mut(Some(a)), "draft hello");
-            assert_eq!(st.draft_mut(Some(b)), "other draft");
-            assert!(st.side_filter.is_empty());
-            let other_field = sidebar::search_id();
-            ctx.memory_mut(|m| m.request_focus(other_field));
-            frame(&mut st, true, Vec::new());
-            frame(&mut st, true, vec![egui::Event::Text("filter".into())]);
-            assert!(ctx.memory(|m| m.has_focus(other_field)));
-            assert_eq!(st.draft_mut(Some(a)), "draft hello");
-            assert_eq!(st.side_filter, "filter");
-            frame(&mut st, false, Vec::new());
-            frame(&mut st, true, Vec::new());
-            assert!(ctx.memory(|m| m.has_focus(field(Some(a)))));
-            frame(&mut st, true, vec![egui::Event::Text("!".into())]);
-            assert_eq!(st.draft_mut(Some(a)), "draft hello!");
-            super::super::widgets::minimize_floater(&ctx, "conversations");
-            frame(&mut st, true, Vec::new());
-            frame(&mut st, true, Vec::new());
-            super::super::widgets::expand_floater(&ctx, "conversations");
-            for _ in 0..3 {
-                frame(&mut st, true, Vec::new());
-            }
-            assert!(
-                ctx.memory(|m| m.has_focus(field(Some(a)))),
-                "expanding restores the selected chat's focus"
-            );
-            frame(&mut st, false, Vec::new());
-            st.selected = Some(b);
-            frame(&mut st, true, Vec::new());
-            frame(&mut st, true, vec![egui::Event::Text("!".into())]);
-            assert_eq!(st.draft_mut(Some(b)), "other draft!");
-            assert_eq!(st.draft_mut(Some(a)), "draft hello!");
-            frame(&mut st, false, Vec::new());
-            st.selected = None;
-            frame(&mut st, true, Vec::new());
-            frame(&mut st, true, vec![egui::Event::Text("nearby".into())]);
-            assert_eq!(st.draft_mut(None), "nearby");
-            assert_eq!(other, "");
         }
+        let field = |chat| egui::Id::unique(("conv_input", chat));
+        assert!(ctx.memory(|m| m.has_focus(field(Some(a)))));
+        frame(&mut st, true, vec![egui::Event::Text("hello".into())]);
+        assert_eq!(st.draft_mut(Some(a)), "draft hello");
+        assert_eq!(st.draft_mut(Some(b)), "other draft");
+        assert!(st.side_filter.is_empty());
+        let other_field = sidebar::search_id();
+        ctx.memory_mut(|m| m.request_focus(other_field));
+        frame(&mut st, true, Vec::new());
+        frame(&mut st, true, vec![egui::Event::Text("filter".into())]);
+        assert!(ctx.memory(|m| m.has_focus(other_field)));
+        assert_eq!(st.draft_mut(Some(a)), "draft hello");
+        assert_eq!(st.side_filter, "filter");
+        frame(&mut st, false, Vec::new());
+        frame(&mut st, true, Vec::new());
+        assert!(ctx.memory(|m| m.has_focus(field(Some(a)))));
+        frame(&mut st, true, vec![egui::Event::Text("!".into())]);
+        assert_eq!(st.draft_mut(Some(a)), "draft hello!");
+        super::super::widgets::minimize_floater(&ctx, "conversations");
+        frame(&mut st, true, Vec::new());
+        frame(&mut st, true, Vec::new());
+        super::super::widgets::expand_floater(&ctx, "conversations");
+        for _ in 0..3 {
+            frame(&mut st, true, Vec::new());
+        }
+        assert!(
+            ctx.memory(|m| m.has_focus(field(Some(a)))),
+            "expanding restores the selected chat's focus"
+        );
+        frame(&mut st, false, Vec::new());
+        st.selected = Some(b);
+        frame(&mut st, true, Vec::new());
+        frame(&mut st, true, vec![egui::Event::Text("!".into())]);
+        assert_eq!(st.draft_mut(Some(b)), "other draft!");
+        assert_eq!(st.draft_mut(Some(a)), "draft hello!");
+        frame(&mut st, false, Vec::new());
+        st.selected = None;
+        frame(&mut st, true, Vec::new());
+        frame(&mut st, true, vec![egui::Event::Text("nearby".into())]);
+        assert_eq!(st.draft_mut(None), "nearby");
+        assert_eq!(other, "");
     }
 
     /// #4628: a press anywhere in the Conversations window that focuses
@@ -5945,110 +5921,104 @@ mod tests {
     /// it, inside the window or outside it.
     #[test]
     fn a_press_in_the_conversations_window_gives_its_field_the_keyboard() {
-        for style in [crate::settings::ChatStyle::Aurora, crate::settings::ChatStyle::Compact] {
-            let mut frames = Frames::new();
-            let ctx = frames.ctx.clone();
-            let theme = crate::theme::Theme::default();
-            theme.apply(&ctx, 1.0);
-            let p = theme.palette();
-            let icons = crate::ui::icons::Icons::load(&ctx);
-            let mut emoji = crate::ui::emoji::Emoji::load();
-            let pics = HashMap::new();
-            let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
-            let a = uuid::Uuid::from_u128(0xA);
-            world.social.session_mut(a);
-            let gestures = crate::gestures::Manager::default();
-            let mut st = ChatUi {
-                style,
-                selected: Some(a),
-                ..Default::default()
+        let mut frames = Frames::new();
+        let ctx = frames.ctx.clone();
+        let theme = crate::theme::Theme::default();
+        theme.apply(&ctx, 1.0);
+        let p = theme.palette();
+        let icons = crate::ui::icons::Icons::load(&ctx);
+        let mut emoji = crate::ui::emoji::Emoji::load();
+        let pics = HashMap::new();
+        let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
+        let a = uuid::Uuid::from_u128(0xA);
+        world.social.session_mut(a);
+        let gestures = crate::gestures::Manager::default();
+        let mut st = ChatUi {
+            selected: Some(a),
+            ..Default::default()
+        };
+        let mut contacts = super::super::contacts::ContactsUi::default();
+        // a field of the screen behind the window (the world's side)
+        let other_id = egui::Id::unique("field_behind_conversations");
+        let mut other = String::new();
+        let mut frame = |st: &mut ChatUi, events: Vec<egui::Event>| {
+            frames.run(events, |ui| {
+                ui.add(egui::TextEdit::singleline(&mut other).id(other_id));
+                let mut open = true;
+                crate::ui::people::with_empty_pane(|friends| {
+                    show(
+                        ui.ctx(),
+                        &p,
+                        &icons,
+                        &mut emoji,
+                        &pics,
+                        &pics,
+                        &mut world,
+                        &gestures,
+                        st,
+                        &mut contacts,
+                        friends,
+                        &mut open,
+                    )
+                });
+            })
+        };
+        /// A press and its release at `at`, the pointer brought there.
+        fn click<R>(frame: &mut impl FnMut(&mut ChatUi, Vec<egui::Event>) -> R, st: &mut ChatUi, at: egui::Pos2) -> R {
+            let press = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
             };
-            let mut contacts = super::super::contacts::ContactsUi::default();
-            // a field of the screen behind the window (the world's side)
-            let other_id = egui::Id::unique("field_behind_conversations");
-            let mut other = String::new();
-            let mut frame = |st: &mut ChatUi, events: Vec<egui::Event>| {
-                frames.run(events, |ui| {
-                    ui.add(egui::TextEdit::singleline(&mut other).id(other_id));
-                    let mut open = true;
-                    crate::ui::people::with_empty_pane(|friends| {
-                        show(
-                            ui.ctx(),
-                            &p,
-                            &icons,
-                            &mut emoji,
-                            &pics,
-                            &pics,
-                            &mut world,
-                            &gestures,
-                            st,
-                            &mut contacts,
-                            friends,
-                            &mut open,
-                        )
-                    });
-                })
-            };
-            /// A press and its release at `at`, the pointer brought there.
-            fn click<R>(frame: &mut impl FnMut(&mut ChatUi, Vec<egui::Event>) -> R, st: &mut ChatUi, at: egui::Pos2) -> R {
-                let press = |pressed| egui::Event::PointerButton {
-                    pos: at,
-                    button: egui::PointerButton::Primary,
-                    pressed,
-                    modifiers: Default::default(),
-                };
-                frame(st, vec![egui::Event::PointerMoved(at), press(true)]);
-                frame(st, vec![press(false)])
-            }
-            for _ in 0..2 {
-                frame(&mut st, Vec::new());
-            }
-            let texts = frame(&mut st, Vec::new());
-            let field = egui::Id::unique(("conv_input", Some(a)));
-            let focused = |id| ctx.memory(|m| m.has_focus(id));
-            assert!(focused(field), "{style:?}: the window opened");
-            // the field behind takes the keyboard
-            let behind = ctx.read_response(other_id).expect("the field behind").rect.center();
-            click(&mut frame, &mut st, behind);
-            assert!(focused(other_id), "{style:?}: a field outside the window keeps its press");
-            let window = ctx
-                .memory(|m| m.area_rect(egui::Id::unique("conversations")))
-                .expect("the Conversations window");
-            assert!(!window.contains(behind), "{style:?}: the field behind is in sight");
-            // the places the report names, the keyboard behind the window
-            // before each: the title bar, the list of conversations under
-            // its entries, the strip between the lines and the field
-            let nearby = texts
-                .iter()
-                .filter(|t| t.source == aurora_i18n::tr!("common-nearby-chat") && window.contains(t.rect.center()))
-                .map(|t| t.rect)
-                .min_by(|x, y| x.left().total_cmp(&y.left()))
-                .expect("the list's Nearby chat entry");
-            let input = ctx.read_response(field).expect("the conversation's field").rect;
-            for (place, at) in [
-                ("the title bar", egui::pos2(window.center().x, window.top() + 10.0)),
-                ("the list", egui::pos2(nearby.center().x, nearby.bottom() + 120.0)),
-                ("the strip above the field", egui::pos2(input.center().x, input.top() - 4.0)),
-            ] {
-                assert!(window.contains(at) && !input.contains(at), "{style:?}: {place} at {at:?}");
-                click(&mut frame, &mut st, behind);
-                assert!(focused(other_id), "{style:?}");
-                click(&mut frame, &mut st, at);
-                assert!(
-                    focused(field),
-                    "{style:?}: a press on {place} at {at:?} gives the field the keyboard"
-                );
-            }
-            frame(&mut st, vec![egui::Event::Text("hi".into())]);
-            assert_eq!(st.draft_mut(Some(a)), "hi", "{style:?}");
-            // a field of the window pressed keeps the keyboard
-            let search = ctx.read_response(sidebar::search_id()).expect("the column's search").rect.center();
-            click(&mut frame, &mut st, search);
-            assert!(focused(sidebar::search_id()), "{style:?}: the search keeps its press");
-            assert!(!focused(field), "{style:?}");
-            drop(frame);
-            assert!(other.is_empty(), "{style:?}: nothing typed went behind the window");
+            frame(st, vec![egui::Event::PointerMoved(at), press(true)]);
+            frame(st, vec![press(false)])
         }
+        for _ in 0..2 {
+            frame(&mut st, Vec::new());
+        }
+        let texts = frame(&mut st, Vec::new());
+        let field = egui::Id::unique(("conv_input", Some(a)));
+        let focused = |id| ctx.memory(|m| m.has_focus(id));
+        assert!(focused(field), "the window opened");
+        // the field behind takes the keyboard
+        let behind = ctx.read_response(other_id).expect("the field behind").rect.center();
+        click(&mut frame, &mut st, behind);
+        assert!(focused(other_id), "a field outside the window keeps its press");
+        let window = ctx
+            .memory(|m| m.area_rect(egui::Id::unique("conversations")))
+            .expect("the Conversations window");
+        assert!(!window.contains(behind), "the field behind is in sight");
+        // the places the report names, the keyboard behind the window
+        // before each: the title bar, the list of conversations under
+        // its entries, the strip between the lines and the field
+        let nearby = texts
+            .iter()
+            .filter(|t| t.source == aurora_i18n::tr!("common-nearby-chat") && window.contains(t.rect.center()))
+            .map(|t| t.rect)
+            .min_by(|x, y| x.left().total_cmp(&y.left()))
+            .expect("the list's Nearby chat entry");
+        let input = ctx.read_response(field).expect("the conversation's field").rect;
+        for (place, at) in [
+            ("the title bar", egui::pos2(window.center().x, window.top() + 10.0)),
+            ("the list", egui::pos2(nearby.center().x, nearby.bottom() + 120.0)),
+            ("the strip above the field", egui::pos2(input.center().x, input.top() - 4.0)),
+        ] {
+            assert!(window.contains(at) && !input.contains(at), "{place} at {at:?}");
+            click(&mut frame, &mut st, behind);
+            assert!(focused(other_id));
+            click(&mut frame, &mut st, at);
+            assert!(focused(field), "a press on {place} at {at:?} gives the field the keyboard");
+        }
+        frame(&mut st, vec![egui::Event::Text("hi".into())]);
+        assert_eq!(st.draft_mut(Some(a)), "hi");
+        // a field of the window pressed keeps the keyboard
+        let search = ctx.read_response(sidebar::search_id()).expect("the column's search").rect.center();
+        click(&mut frame, &mut st, search);
+        assert!(focused(sidebar::search_id()), "the search keeps its press");
+        assert!(!focused(field));
+        drop(frame);
+        assert!(other.is_empty(), "nothing typed went behind the window");
     }
 
     /// A tab chosen in the list gives its field the keyboard; what is typed
@@ -6056,12 +6026,6 @@ mod tests {
     /// the conversation closes.
     #[test]
     fn each_tab_keeps_its_draft_and_takes_the_keyboard() {
-        for style in [crate::settings::ChatStyle::Aurora, crate::settings::ChatStyle::Compact] {
-            each_tab_keeps_its_draft_and_takes_the_keyboard_in(style);
-        }
-    }
-
-    fn each_tab_keeps_its_draft_and_takes_the_keyboard_in(style: crate::settings::ChatStyle) {
         let mut frames = Frames::new();
         let p = crate::theme::Theme::default().palette();
         let icons = crate::ui::icons::Icons::load(&frames.ctx);
@@ -6072,10 +6036,7 @@ mod tests {
         world.social.session_mut(a);
         world.social.session_mut(b);
         let gestures = crate::gestures::Manager::default();
-        let mut st = ChatUi {
-            style,
-            ..ChatUi::default()
-        };
+        let mut st = ChatUi::default();
         let mut contacts = crate::ui::contacts::ContactsUi::default();
         let mut open = true;
         let ctx = frames.ctx.clone();
@@ -6126,12 +6087,6 @@ mod tests {
     /// `focus_im` alone (a call) leaves the keyboard where it was.
     #[test]
     fn a_conversation_opened_to_type_takes_the_keyboard() {
-        for style in [crate::settings::ChatStyle::Aurora, crate::settings::ChatStyle::Compact] {
-            a_conversation_opened_to_type_takes_the_keyboard_in(style);
-        }
-    }
-
-    fn a_conversation_opened_to_type_takes_the_keyboard_in(style: crate::settings::ChatStyle) {
         let mut frames = Frames::new();
         let p = crate::theme::Theme::default().palette();
         let icons = crate::ui::icons::Icons::load(&frames.ctx);
@@ -6142,10 +6097,7 @@ mod tests {
         world.social.session_mut(a);
         world.social.session_mut(b);
         let gestures = crate::gestures::Manager::default();
-        let mut st = ChatUi {
-            style,
-            ..ChatUi::default()
-        };
+        let mut st = ChatUi::default();
         let mut contacts = crate::ui::contacts::ContactsUi::default();
         let mut open = true;
         let ctx = frames.ctx.clone();
@@ -6203,118 +6155,6 @@ mod tests {
     /// a copy gives it with the senders, and what is typed goes to the field.
     #[test]
     fn the_workspace_lines_select_and_copy_like_a_transcript() {
-        select_and_copy_like_a_transcript(crate::settings::ChatStyle::Aurora);
-        select_and_copy_like_a_transcript(crate::settings::ChatStyle::Compact);
-    }
-
-    /// A drag of the lines' scroll bar leaves them the keyboard: the
-    /// selection still copies after it, as LLFloater::setFocus keeps a
-    /// focused child (the bar takes no keyboard of its own).
-    #[test]
-    fn a_drag_of_the_scroll_bar_leaves_the_selection_its_copy() {
-        let mut frames = Frames::new();
-        let p = crate::theme::Theme::default().palette();
-        let icons = crate::ui::icons::Icons::load(&frames.ctx);
-        let mut emoji = crate::ui::emoji::Emoji::load();
-        let pics = HashMap::new();
-        let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
-        // more lines than the window holds: the bar shows
-        for i in 0..80 {
-            world.chat.push_back(crate::world::ChatLine {
-                time: std::time::SystemTime::now(),
-                from: "Jane".into(),
-                text: format!("line {i}"),
-                kind: ChatKind::Local(ChatType::Normal),
-                source: uuid::Uuid::from_u128(0xA),
-                origin: Origin::Live,
-                blocked: false,
-                beyond_range: false,
-                speaker: Default::default(),
-                private_history: false,
-            });
-            world.chat_clock.pushed_back();
-        }
-        let gestures = crate::gestures::Manager::default();
-        let mut st = ChatUi {
-            style: crate::settings::ChatStyle::Aurora,
-            ..ChatUi::default()
-        };
-        let mut contacts = crate::ui::contacts::ContactsUi::default();
-        let mut open = true;
-        let ctx = frames.ctx.clone();
-        let mut frame = |st: &mut ChatUi, events: Vec<egui::Event>| {
-            frames.run_with_output(events, |ui| {
-                crate::ui::people::with_empty_pane(|friends| {
-                    show(
-                        ui.ctx(),
-                        &p,
-                        &icons,
-                        &mut emoji,
-                        &pics,
-                        &pics,
-                        &mut world,
-                        &gestures,
-                        st,
-                        &mut contacts,
-                        friends,
-                        &mut open,
-                    )
-                });
-            })
-        };
-        let copied = |out: &egui::PlatformOutput| {
-            out.commands.iter().find_map(|c| match c {
-                egui::OutputCommand::CopyText(t) => Some(t.clone()),
-                _ => None,
-            })
-        };
-        let button = |pos, pressed| egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: Default::default(),
-        };
-        let mut texts = Vec::new();
-        for _ in 0..3 {
-            texts = frame(&mut st, Vec::new()).0;
-        }
-        // the keyboard on the lines (a click on one), then all of them selected
-        let last = painted(&texts, "line 79").rect;
-        let on = last.center();
-        frame(&mut st, vec![egui::Event::PointerMoved(on), button(on, true)]);
-        frame(&mut st, vec![button(on, false)]);
-        let ctrl_a = egui::Event::Key {
-            key: egui::Key::A,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: egui::Modifiers::COMMAND,
-        };
-        frame(&mut st, vec![ctrl_a]);
-        let (_, out) = frame(&mut st, vec![egui::Event::Copy]);
-        assert_eq!(copied(&out).expect("everything is copied").lines().count(), 80);
-        // the bar's thumb, at the bottom of the lines' scroll area (the
-        // conversation stays at its end), dragged up
-        let layer = ctx.layer_id_at(on).expect("the window under the lines");
-        let (area, lines, _) = ctx
-            .data(|d| d.get_temp::<(egui::Rect, egui::Id, u64)>(lines_focus_id(layer)))
-            .expect("the lines' scroll area");
-        let scroll = ctx.global_style().spacing.scroll;
-        let thumb = egui::pos2(
-            area.right() - scroll.bar_outer_margin - scroll.bar_width / 2.0,
-            area.bottom() - 12.0,
-        );
-        frame(&mut st, vec![egui::Event::PointerMoved(thumb), button(thumb, true)]);
-        let up = thumb - egui::vec2(0.0, 60.0);
-        frame(&mut st, vec![egui::Event::PointerMoved(up)]);
-        frame(&mut st, vec![button(up, false)]);
-        assert!(ctx.memory(|m| m.has_focus(lines)), "the lines keep the keyboard");
-        let (_, out) = frame(&mut st, vec![egui::Event::Copy]);
-        let text = copied(&out).expect("the selection is still copied after the drag");
-        assert_eq!(text.lines().count(), 80, "{text:?}");
-    }
-
-    fn select_and_copy_like_a_transcript(style: crate::settings::ChatStyle) {
         let mut frames = Frames::new();
         let p = crate::theme::Theme::default().palette();
         let icons = crate::ui::icons::Icons::load(&frames.ctx);
@@ -6337,10 +6177,7 @@ mod tests {
             world.chat_clock.pushed_back();
         }
         let gestures = crate::gestures::Manager::default();
-        let mut st = ChatUi {
-            style,
-            ..ChatUi::default()
-        };
+        let mut st = ChatUi::default();
         let mut contacts = crate::ui::contacts::ContactsUi::default();
         let mut open = true;
         let ctx = frames.ctx.clone();
@@ -6466,6 +6303,110 @@ mod tests {
         assert!(st.selection.1.is_empty(), "a drag from the strip selects nothing");
     }
 
+    /// A drag of the lines' scroll bar leaves them the keyboard: the
+    /// selection still copies after it, as LLFloater::setFocus keeps a
+    /// focused child (the bar takes no keyboard of its own).
+    #[test]
+    fn a_drag_of_the_scroll_bar_leaves_the_selection_its_copy() {
+        let mut frames = Frames::new();
+        let p = crate::theme::Theme::default().palette();
+        let icons = crate::ui::icons::Icons::load(&frames.ctx);
+        let mut emoji = crate::ui::emoji::Emoji::load();
+        let pics = HashMap::new();
+        let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
+        // more lines than the window holds: the bar shows
+        for i in 0..80 {
+            world.chat.push_back(crate::world::ChatLine {
+                time: std::time::SystemTime::now(),
+                from: "Jane".into(),
+                text: format!("line {i}"),
+                kind: ChatKind::Local(ChatType::Normal),
+                source: uuid::Uuid::from_u128(0xA),
+                origin: Origin::Live,
+                blocked: false,
+                beyond_range: false,
+                speaker: Default::default(),
+                private_history: false,
+            });
+            world.chat_clock.pushed_back();
+        }
+        let gestures = crate::gestures::Manager::default();
+        let mut st = ChatUi::default();
+        let mut contacts = crate::ui::contacts::ContactsUi::default();
+        let mut open = true;
+        let ctx = frames.ctx.clone();
+        let mut frame = |st: &mut ChatUi, events: Vec<egui::Event>| {
+            frames.run_with_output(events, |ui| {
+                crate::ui::people::with_empty_pane(|friends| {
+                    show(
+                        ui.ctx(),
+                        &p,
+                        &icons,
+                        &mut emoji,
+                        &pics,
+                        &pics,
+                        &mut world,
+                        &gestures,
+                        st,
+                        &mut contacts,
+                        friends,
+                        &mut open,
+                    )
+                });
+            })
+        };
+        let copied = |out: &egui::PlatformOutput| {
+            out.commands.iter().find_map(|c| match c {
+                egui::OutputCommand::CopyText(t) => Some(t.clone()),
+                _ => None,
+            })
+        };
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        let mut texts = Vec::new();
+        for _ in 0..3 {
+            texts = frame(&mut st, Vec::new()).0;
+        }
+        // the keyboard on the lines (a click on one), then all of them selected
+        let last = painted(&texts, "line 79").rect;
+        let on = last.center();
+        frame(&mut st, vec![egui::Event::PointerMoved(on), button(on, true)]);
+        frame(&mut st, vec![button(on, false)]);
+        let ctrl_a = egui::Event::Key {
+            key: egui::Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::COMMAND,
+        };
+        frame(&mut st, vec![ctrl_a]);
+        let (_, out) = frame(&mut st, vec![egui::Event::Copy]);
+        assert_eq!(copied(&out).expect("everything is copied").lines().count(), 80);
+        // the bar's thumb, at the bottom of the lines' scroll area (the
+        // conversation stays at its end), dragged up
+        let layer = ctx.layer_id_at(on).expect("the window under the lines");
+        let (area, lines, _) = ctx
+            .data(|d| d.get_temp::<(egui::Rect, egui::Id, u64)>(lines_focus_id(layer)))
+            .expect("the lines' scroll area");
+        let scroll = ctx.global_style().spacing.scroll;
+        let thumb = egui::pos2(
+            area.right() - scroll.bar_outer_margin - scroll.bar_width / 2.0,
+            area.bottom() - 12.0,
+        );
+        frame(&mut st, vec![egui::Event::PointerMoved(thumb), button(thumb, true)]);
+        let up = thumb - egui::vec2(0.0, 60.0);
+        frame(&mut st, vec![egui::Event::PointerMoved(up)]);
+        frame(&mut st, vec![button(up, false)]);
+        assert!(ctx.memory(|m| m.has_focus(lines)), "the lines keep the keyboard");
+        let (_, out) = frame(&mut st, vec![egui::Event::Copy]);
+        let text = copied(&out).expect("the selection is still copied after the drag");
+        assert_eq!(text.lines().count(), 80, "{text:?}");
+    }
+
     const USERNAME: &str = "maximilienne.wolfeschlegelsteinhausen";
 
     /// A message header `width` wide: (row, name, time) rects.
@@ -6532,7 +6473,7 @@ mod tests {
         assert!(texts.iter().any(|t| t.source == USERNAME));
     }
     #[test]
-    fn object_sender_names_open_the_message_origin_in_every_chat_style() {
+    fn object_sender_names_open_the_message_origin() {
         use crate::ui::widgets::elide_tests::Frames;
         use aurora_net::{ChatMessage, ChatSourceType, ChatType, NetEvent};
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
@@ -6580,65 +6521,62 @@ mod tests {
         let icons = crate::ui::icons::Icons::default();
         let pics = HashMap::new();
         for (line, expected, name) in [(&line, &expected, "Origin Vendor"), (&im_line, &im_expected, "Origin Mailer")] {
-            for compact in [false, true] {
-                let mut frames = Frames::new();
-                crate::theme::Theme::default().apply(&frames.ctx, 1.0);
-                let p = crate::theme::Theme::default().palette();
-                let mut emoji = crate::ui::emoji::Emoji::load();
-                let (mut names, mut wanted) = (HashSet::new(), HashSet::new());
-                let mut draw = |ui: &mut egui::Ui| {
-                    let mut env = LineEnv {
-                        p: &p,
-                        icons: &icons,
-                        emoji: &mut emoji,
-                        pics: &pics,
-                        world: &world,
-                        names: NameScope::World,
-                        want_names: &mut names,
-                        wanted: &mut wanted,
-                        own_name: "Self",
-                        usernames: true,
-                        menu: None,
-                        previews: None,
-                        moderators: None,
-                    };
-                    let look = view::Look {
-                        header: true,
-                        first: true,
-                        ..Default::default()
-                    };
-                    let mut out = Vec::new();
-                    let mut thread = thread::Thread {
-                        compact,
-                        moderators: None,
-                        me: &[],
-                        out: &mut out,
-                    };
-                    thread::draw(ui, &mut env, &mut thread, line, look, None, true);
+            let mut frames = Frames::new();
+            crate::theme::Theme::default().apply(&frames.ctx, 1.0);
+            let p = crate::theme::Theme::default().palette();
+            let mut emoji = crate::ui::emoji::Emoji::load();
+            let (mut names, mut wanted) = (HashSet::new(), HashSet::new());
+            let mut draw = |ui: &mut egui::Ui| {
+                let mut env = LineEnv {
+                    p: &p,
+                    icons: &icons,
+                    emoji: &mut emoji,
+                    pics: &pics,
+                    world: &world,
+                    names: NameScope::World,
+                    want_names: &mut names,
+                    wanted: &mut wanted,
+                    own_name: "Self",
+                    usernames: true,
+                    menu: None,
+                    previews: None,
+                    moderators: None,
                 };
-                frames.run(vec![], &mut draw);
-                let texts = frames.run(vec![], &mut draw);
-                let at = texts.iter().find(|t| t.source == name).unwrap().rect.center();
-                for pressed in [true, false] {
-                    frames.run(
-                        vec![
-                            egui::Event::PointerMoved(at),
-                            egui::Event::PointerButton {
-                                pos: at,
-                                button: egui::PointerButton::Primary,
-                                pressed,
-                                modifiers: Default::default(),
-                            },
-                        ],
-                        &mut draw,
-                    );
-                }
-                let actions = crate::ui::context::take_requests(&frames.ctx);
-                assert!(
-                    matches!(&actions[..], [CtxAction::AppLink(crate::slapp::AppLink::ObjectIm(o))] if o == expected),
-                    "{name}, compact {compact}: {actions:?}"
+                let look = view::Look {
+                    header: true,
+                    first: true,
+                    ..Default::default()
+                };
+                let mut out = Vec::new();
+                let mut thread = thread::Thread {
+                    moderators: None,
+                    me: &[],
+                    out: &mut out,
+                };
+                thread::draw(ui, &mut env, &mut thread, line, look, None, true);
+            };
+            frames.run(vec![], &mut draw);
+            let texts = frames.run(vec![], &mut draw);
+            let at = texts.iter().find(|t| t.source == name).unwrap().rect.center();
+            for pressed in [true, false] {
+                frames.run(
+                    vec![
+                        egui::Event::PointerMoved(at),
+                        egui::Event::PointerButton {
+                            pos: at,
+                            button: egui::PointerButton::Primary,
+                            pressed,
+                            modifiers: Default::default(),
+                        },
+                    ],
+                    &mut draw,
                 );
             }
+            let actions = crate::ui::context::take_requests(&frames.ctx);
+            assert!(
+                matches!(&actions[..], [CtxAction::AppLink(crate::slapp::AppLink::ObjectIm(o))] if o == expected),
+                "{name}: {actions:?}"
+            );
         }
     }
 }

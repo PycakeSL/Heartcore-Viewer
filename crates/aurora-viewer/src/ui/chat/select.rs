@@ -232,8 +232,8 @@ enum Shape {
     /// A link, a name, an emoji: selected whole.
     Atom(Rect),
     /// One that wraps (a long link): where it stands on each of its rows.
-    /// Their union would cover what stands before it on its first row (a
-    /// compact row's name) and after it on its last.
+    /// Their union would cover what stands before it on its first row and
+    /// after it on its last.
     AtomRows(Vec<Rect>),
 }
 
@@ -410,7 +410,7 @@ pub(crate) fn label_with_sense(ui: &mut egui::Ui, text: egui::WidgetText, sense:
 }
 
 /// [`label`] for a paragraph read from right to left that comes after other
-/// widgets of a wrapping row (a compact chat row's name and tags, #3137): its
+/// widgets of a wrapping row (#3137): its
 /// rows end at the row's right edge, where they are read from; the first one
 /// leaves those widgets their room, the next ones take the whole width under
 /// them, as a left-to-right text does from the left edge.
@@ -739,8 +739,7 @@ pub fn hit(rows: &[Row], pos: Pos2) -> Option<(Point, &str)> {
 /// Whether `pos` is on a line's head, before its text, as the head starts
 /// the line in Firestorm's transcript: on a piece of it, above the text's
 /// first row (the head of a group, its picture), or left of the head on
-/// its own band (the time column and the name before a compact row's
-/// text). A line that draws no head has none to select: a press left of
+/// its own band (a notice's time before its text). A line that draws no head has none to select: a press left of
 /// its text starts at its first letter.
 fn on_head(row: &Row, pos: Pos2) -> bool {
     if row.heads.is_empty() {
@@ -1109,7 +1108,7 @@ mod tests {
     }
 
     /// A press on a line's head (its name, above its text as a group's head,
-    /// or before it on the same band as a compact row's) starts before the
+    /// or before it on the same band as a notice's time) starts before the
     /// text; one on the text's first letter does not.
     #[test]
     fn the_pointer_on_a_head_starts_before_the_text() {
@@ -1130,7 +1129,7 @@ mod tests {
                     heads.push(r.rect);
                     label(ui, egui::RichText::new("first line").size(13.0));
                 });
-                // a compact row: its name before its text
+                // a head before its text, on its band
                 row_with_head(ui, 6, None, false, true, |ui| {
                     ui.horizontal(|ui| {
                         let behind = head_begin(ui);

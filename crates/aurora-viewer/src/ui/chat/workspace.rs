@@ -18,12 +18,10 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! Aurora's workspace (the conversations' "Aurora" and "Compact" styles,
-//! the human's choice of 2026-10-15): the window of conversations laid
-//! out as a desktop chat. The column of conversations (`sidebar.rs`) at
+//! Aurora's workspace (the human's choice of 2026-10-15): the window of
+//! conversations laid out as a desktop chat. The column of conversations (`sidebar.rs`) at
 //! the left; at the right the conversation shown: its head (`head.rs`),
-//! its call (`stage.rs`), its messages grouped by author or in compact rows
-//! (`thread.rs`, on the virtualised view of `view.rs`) with the members'
+//! its call (`stage.rs`), its messages grouped by author (`thread.rs`, on the virtualised view of `view.rs`) with the members'
 //! panel of a group or conference beside them (`members.rs`), the find
 //! bar, then the field (`compose.rs`). FSFloaterIMContainer and its
 //! FSFloaterIM / FSFloaterNearbyChat panels: the same conversations and
@@ -154,7 +152,6 @@ pub(super) struct Env<'a> {
     pub contacts: &'a mut crate::ui::contacts::ContactsUi,
     /// People's friends tab, the Contacts tab
     pub friends: crate::ui::people::FriendsPane<'a, 'a>,
-    pub compact: bool,
 }
 
 pub(super) fn show(ui: &mut egui::Ui, env: Env, world: &mut World, st: &mut ChatUi, actions: &mut Vec<ConvAction>) {
@@ -167,7 +164,6 @@ pub(super) fn show(ui: &mut egui::Ui, env: Env, world: &mut World, st: &mut Chat
         gestures,
         contacts,
         friends,
-        compact,
     } = env;
     let size = ui.available_size();
     let h = size.y.max(160.0);
@@ -229,7 +225,7 @@ pub(super) fn show(ui: &mut egui::Ui, env: Env, world: &mut World, st: &mut Chat
                 });
                 return;
             }
-            pane(ui, p, icons, emoji, pics, images, gestures, world, st, actions, compact, narrow, h);
+            pane(ui, p, icons, emoji, pics, images, gestures, world, st, actions, narrow, h);
         });
     });
 }
@@ -271,7 +267,6 @@ pub(super) fn pane(
     world: &mut World,
     st: &mut ChatUi,
     actions: &mut Vec<ConvAction>,
-    compact: bool,
     // the window, not the column: a column collapsed in a wide window
     // leaves the members' panel more room, not less
     narrow: bool,
@@ -350,7 +345,6 @@ pub(super) fn pane(
                 ui.multiply_opacity(1.0 - give_drop::DIM * fade);
             }
             let mut th = thread::Thread {
-                compact,
                 moderators,
                 me: &me,
                 out: &mut asked,
