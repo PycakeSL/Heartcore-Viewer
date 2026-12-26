@@ -320,7 +320,6 @@ pub fn demo(st: &mut OptionsUi, value: &str) {
         // the conversation options (AURORA_DEMO_CONV_OPTIONS)
         "conversation-options" => row(Page::Chat, 0, tr!("ui-options-highlight-moderators")),
         "script-errors" => row(Page::Chat, 0, tr!("ui-options-script-errors-in-chat")),
-        "crosshair" => row(Page::Camera, 2, tr!("ui-options-crosshair-image")),
         "recent" | "recent-period" => row(Page::Inventory, 0, tr!("ui-inventory-recent-period")),
         "auto-accept" => row(Page::Inventory, 0, tr!("received-auto-accept")),
         "animations" | "animations-sync" => row(Page::Avatars, 3, tr!("ui-options-aurora-animation-clock")),
@@ -569,9 +568,6 @@ pub struct OptionsUi {
     /// Preferences › Chat › Spelling: the auto-replace list shown, the
     /// keyword being typed, the file dialogs.
     spelling_page: pages::spelling::SpellingPage,
-    /// Preferences › Camera › Mouselook: the crosshair's picture being
-    /// chosen in the file dialog.
-    crosshair_dialog: Option<std::sync::mpsc::Receiver<std::path::PathBuf>>,
     /// Shortcut or gesture waiting for its next input, captured by the app.
     pub capture: Option<Capture>,
     capture_modifier: Option<winit::keyboard::KeyCode>,

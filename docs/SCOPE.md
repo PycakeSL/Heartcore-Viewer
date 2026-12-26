@@ -41,6 +41,7 @@ drops its changes to them.
 | Name tags shown briefly | the name tags are on or off, each of one's own, the friends' and the others' |
 | MMO-style mouse buttons, and walking with both buttons held on the world | holding both buttons on one's own avatar walks, as in Firestorm |
 | Combat aids in mouselook | Firestorm's option too, off by default there: the name of who one aims at and arrows toward the others |
+| The mouselook crosshair | nothing is drawn in the middle of the screen in mouselook, as with Firestorm's ShowCrosshairs off |
 | Login cards breaking into fragments | the chosen card still moves to the middle with the progress in it, and the others fade out |
 | VR view | the headset renderer and its settings |
 | Stream title window | parcel music stays, with its title in the music controls |

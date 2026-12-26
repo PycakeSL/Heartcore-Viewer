@@ -31,8 +31,8 @@
 //! - `tag`: left press on our own name tag at frame 600, drag (steer the
 //!   avatar, as when the avatar itself is held) until 660
 //! - `ml`: into mouselook at frame 600, out at 700
-//! - `ml-alt`: into mouselook at 600, Alt held from 620 (the cursor freed,
-//!   no crosshair) with mouse motion from 625 to 640 (the view stays), Alt
+//! - `ml-alt`: into mouselook at 600, Alt held from 620 (the cursor freed)
+//!   with mouse motion from 625 to 640 (the view stays), Alt
 //!   let go at 650 and the same motion from 655 to 670 (the view turns), out
 //!   at 700
 //! - `ground-ml-body`: ground sit at 520, enter at 600, stand at 760.

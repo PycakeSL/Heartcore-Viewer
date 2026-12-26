@@ -52,7 +52,6 @@ pub mod contacts;
 pub mod context;
 pub mod controls;
 pub mod conversation_log;
-pub mod crosshair;
 pub mod debug_settings;
 pub mod destinations;
 pub mod display_name;

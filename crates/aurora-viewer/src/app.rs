@@ -18535,18 +18535,6 @@ impl App {
                     }
                     self.settings.world_overlays.land_owners = self.settings.build.show_parcel_owners;
                 }
-                if self.camera.mouselook() {
-                    let c = ctx.content_rect().center();
-                    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("xhair")));
-                    // LLToolGun::draw: in the middle of the world view; the
-                    // grab tool that Alt brings draws none
-                    if !self.alt_cursor.free() {
-                        let demo = ui::crosshair::demo(&self.settings.crosshair);
-                        let crosshair = demo.as_ref().unwrap_or(&self.settings.crosshair);
-                        let picture = ui::crosshair::picture(&ctx, crosshair);
-                        ui::crosshair::draw(&painter, c, crosshair, picture.as_ref());
-                    }
-                }
                 if crate::demo::chat_volume_comparison() || !ui::chat::nearby_chat_shown(&ctx, &self.chat_ui, self.panels.chat) {
                     // above the chat bar; at the bottom left when the bars
                     // do not draw it

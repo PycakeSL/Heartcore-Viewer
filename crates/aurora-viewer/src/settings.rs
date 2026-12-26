@@ -412,8 +412,6 @@ pub struct Settings {
     pub build: crate::build::BuildSettings,
     /// Camera (Firestorm "Move & View › View").
     pub camera: crate::camera::CameraSettings,
-    /// The crosshair in mouselook (ShowCrosshairs; #1166).
-    pub crosshair: crate::ui::crosshair::Settings,
     /// Size and appearance of the ordinary mouse pointer.
     pub pointer: crate::cursors::Preferences,
     /// Ground foot geometry after wearing/detaching a body attachment.
@@ -2050,7 +2048,6 @@ impl Default for Settings {
             debug: DebugView::default(),
             build: Default::default(),
             camera: Default::default(),
-            crosshair: Default::default(),
             pointer: Default::default(),
             auto_hover_height: false,
             auto_hover_offset: 0.0,
