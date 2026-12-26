@@ -114,16 +114,20 @@ pub enum PhotoFocus {
     Manual,
 }
 
+/// The photo's highest f-number, the one that blurs the least.
+const PHOTO_SHARPEST: f32 = 22.0;
+
 /// The photo window's depth of field: its own aperture and focus, applied
 /// to the view only while the window is open, so the preview, the photos
 /// and the view agree. Its switch off ("All sharp") is sharp: the
 /// Preferences' blur does not come back under it (#1162). The Preferences'
 /// setting is never changed: the window closed, the view follows it again.
+/// The window always opens sharp (`open_sharp`): the blur is asked for.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PhotoDof {
     pub enabled: bool,
-    /// f-number (f/2.8, a photographer's portrait aperture).
+    /// f-number (f/22, the sharpest).
     pub f_number: f32,
     pub focus: PhotoFocus,
     /// Manual focus distance (m).
@@ -133,10 +137,8 @@ pub struct PhotoDof {
 impl Default for PhotoDof {
     fn default() -> Self {
         PhotoDof {
-            // on: the blur that follows the focus is what makes the photo
-            // mode a camera (the Preferences' own stays off)
-            enabled: true,
-            f_number: 2.8,
+            enabled: false,
+            f_number: PHOTO_SHARPEST,
             focus: PhotoFocus::Click,
             distance: 5.0,
         }
@@ -144,10 +146,17 @@ impl Default for PhotoDof {
 }
 
 impl PhotoDof {
+    /// The window opens: no blur, whatever the last photos had, and the
+    /// aperture that blurs the least for when the blur is switched on.
+    pub fn open_sharp(&mut self) {
+        self.enabled = false;
+        self.f_number = PHOTO_SHARPEST;
+    }
+
     pub fn sanitize(&mut self) {
         let d = PhotoDof::default();
         self.f_number = if self.f_number.is_finite() {
-            self.f_number.clamp(1.0, 22.0)
+            self.f_number.clamp(1.0, PHOTO_SHARPEST)
         } else {
             d.f_number
         };
@@ -594,6 +603,23 @@ mod tests {
         };
         wild.sanitize();
         assert_eq!((wild.f_number, wild.distance), (22.0, 5.0));
+    }
+
+    #[test]
+    fn the_photo_window_opens_sharp_whatever_the_last_photo_had() {
+        let mut photo = PhotoDof {
+            enabled: true,
+            f_number: 1.4,
+            focus: PhotoFocus::Manual,
+            distance: 3.0,
+        };
+        photo.open_sharp();
+        assert!(!photo.applied(&Settings::default()).0.enabled);
+        assert_eq!(photo.f_number, 22.0);
+        // the focus is not a blur: it stays as chosen
+        assert_eq!((photo.focus, photo.distance), (PhotoFocus::Manual, 3.0));
+        assert_eq!(PhotoDof::default().f_number, 22.0);
+        assert!(!PhotoDof::default().enabled);
     }
 
     #[test]

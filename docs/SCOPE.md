@@ -60,6 +60,7 @@ drops its changes to them.
 | Photo viewfinder | the photo window stays, with its Light section and full-frame view; the camera presets are Firestorm's again |
 | Photo filters, world filters and LUTs | |
 | Photo quality | the switch that raised every graphics setting while the photo window was open, with its warning and its guard after a crash; a photo is drawn with your own graphics settings, as in Firestorm |
+| Composition guides of the photo window | the lines over the preview (thirds, golden, diagonals, centre); the window opens with its depth of field off and the aperture at f/22, so a photo is sharp until you ask for the blur |
 | Photo reel | the photos are in their folder, and the window lists the latest |
 | "Look at camera", "Turn to camera" and the photo's isolation | |
 | Message of the day | the grid's line in the chat after the login, and the Contents entry that repeated it |

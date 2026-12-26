@@ -1758,13 +1758,18 @@ impl App {
         self.gfx = Some(gfx);
     }
 
+    /// Every opening (toolbar, menu, shortcut, Phototools…) is sharp and
+    /// draws a fresh preview, as LLFloaterSnapshot::onOpen's
+    /// updateSnapshot(true); the preview's own guard (frozen) still holds it.
+    fn photo_opened(&mut self) {
+        self.settings.snapshot.dof.open_sharp();
+        self.snapshots.preview_wanted = true;
+    }
+
     /// Every frame: the saves, thumbnails, dialogs and preview to follow.
     pub(super) fn photo_update(&mut self, renderer: &mut Renderer) {
-        // every opening (toolbar, menu, shortcut, Phototools…) draws a fresh
-        // preview, as LLFloaterSnapshot::onOpen's updateSnapshot(true); the
-        // preview's own guard (frozen) still holds it
         if just_opened(&mut self.snapshots.was_open, self.panels.snapshot) {
-            self.snapshots.preview_wanted = true;
+            self.photo_opened();
         }
         if std::mem::take(&mut self.snapshots.to_disk) {
             self.snapshots.quiet = !self.panels.snapshot;
@@ -2467,11 +2472,16 @@ impl App {
                 frozen: words.contains(&"frozen"),
             });
         }
+        if self.snapshots.demo.is_some() && self.frame_count == 600 {
+            // (here, so that the scenario's blur comes after the opening)
+            self.panels.snapshot = true;
+            self.snapshots.was_open = true;
+            self.photo_opened();
+        }
         let Some(demo) = self.snapshots.demo.as_ref() else {
             return;
         };
         if self.frame_count == 600 {
-            self.panels.snapshot = true;
             self.panels.chat = false;
             self.panels.people = false;
             self.panels.perf = false;

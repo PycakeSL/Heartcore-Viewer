@@ -732,20 +732,24 @@ mod tests {
     #[test]
     fn every_overridden_row_edits_the_layer_that_is_shown() {
         use aurora_i18n::tr;
-        let base = Settings {
+        let mut base = Settings {
             hdr_emissive: true,
             ..Settings::default()
         };
+        // the photo's depth of field is on, or its rows are greyed
+        base.snapshot.dof.enabled = true;
         // the saved depth of field is on, to be edited when the window is closed
         let mut dof_on = base.clone();
         dof_on.dof.enabled = true;
 
         // depth of field switch
-        let e = sweep(tr!("ui-options-dof-enable"), Section::DepthOfField, true, &base);
+        let mut off = base.clone();
+        off.snapshot.dof.enabled = false;
+        let e = sweep(tr!("ui-options-dof-enable"), Section::DepthOfField, true, &off);
         assert!(e.touched && !e.changed);
-        assert_ne!(e.settings.snapshot.dof.enabled, base.snapshot.dof.enabled);
+        assert!(e.settings.snapshot.dof.enabled);
         assert!(
-            only(&base, &e.settings, |s| s.snapshot.dof.enabled = false),
+            only(&off, &e.settings, |s| s.snapshot.dof.enabled = false),
             "only the photo's switch"
         );
         let e = sweep(tr!("ui-options-dof-enable"), Section::DepthOfField, false, &base);
