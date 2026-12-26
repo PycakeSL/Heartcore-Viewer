@@ -189,7 +189,7 @@ impl AgentAccess {
         self.preferred >= SIM_ACCESS_ADULT
     }
 
-    /// wantsPGOnly: prefersPG || isTeen (no god mode in Aurora).
+    /// wantsPGOnly: prefersPG || isTeen.
     pub fn wants_pg_only(&self) -> bool {
         !self.prefers_mature() || self.max < SIM_ACCESS_MATURE
     }

@@ -71,10 +71,8 @@ pub(super) enum Ask {
         target: Uuid,
         name: String,
         /// "All estates" covers every estate of the region's owner
-        /// (APPLY_TO_ALL_ESTATES): we own the region, or a god.
+        /// (APPLY_TO_ALL_ESTATES): we own the region.
         owner: bool,
-        /// A god's label names that owner ("All estates owned by [OWNER]").
-        owner_name: Option<String>,
     },
 }
 
@@ -114,36 +112,22 @@ impl App {
             log::warn!("estate moderation: not allowed to {act:?} {target}");
             return;
         }
-        let Some((owner, owner_name)) = self.estate_scope(target) else {
+        let Some(owner) = self.estate_scope(target) else {
             return;
         };
         let name = self.resident_full_name(target);
-        self.moderation_ask = Some(Ask::Estate {
-            act,
-            target,
-            name,
-            owner,
-            owner_name,
-        });
+        self.moderation_ask = Some(Ask::Estate { act, target, name, owner });
     }
 
     /// What the ban's "All estates" covers for `target`'s region, as
-    /// LLAvatarActions::estateBanMultiple / callbackEstateBan decide it: a
-    /// god, or the region's owner, bans from every estate of that owner
-    /// (APPLY_TO_ALL_ESTATES), a god's label naming the owner
-    /// (RegionInfoAllEstatesOwnedBy); an estate manager from the estates
-    /// they manage (APPLY_TO_MANAGED_ESTATES).
-    fn estate_scope(&self, target: Uuid) -> Option<(bool, Option<String>)> {
+    /// LLAvatarActions::estateBanMultiple / callbackEstateBan decide it: the
+    /// region's owner bans from every estate they own (APPLY_TO_ALL_ESTATES),
+    /// an estate manager from the estates they manage
+    /// (APPLY_TO_MANAGED_ESTATES).
+    fn estate_scope(&self, target: Uuid) -> Option<bool> {
         let (handle, _) = self.world.resident_place(target)?;
         let info = self.world.regions.get(&handle)?.info.as_ref()?;
-        let god = self.world.god_level > 0;
-        let ours = info.owner == self.world.agent_id;
-        // (the owner's `inspect` link of LLAvatarActions::estateBanMultiple
-        // has no RLVa test)
-        Some((
-            god || ours,
-            god.then(|| self.world.social.name_in(crate::world::names::NameScope::Roster, &info.owner)),
-        ))
+        Some(info.owner == self.world.agent_id)
     }
 
     /// The name a question writes: under RLVa's `@shownames` everyone's
@@ -214,9 +198,8 @@ impl App {
                 act,
                 name,
                 owner,
-                owner_name,
                 ..
-            } => estate_question(ctx, p, *act, name, *owner, owner_name.as_deref()),
+            } => estate_question(ctx, p, *act, name, *owner),
         };
         let Some(choice) = answer else {
             return;
@@ -242,7 +225,7 @@ impl App {
                 log::warn!("estate moderation: {target} moved where we may not {act:?} them");
                 return;
             }
-            if act == EstateAct::Ban && second && self.estate_scope(target).map(|(all, _)| all) != Some(owner) {
+            if act == EstateAct::Ban && second && self.estate_scope(target) != Some(owner) {
                 log::warn!("estate moderation: {target} changed estate, the ban on all estates is not sent");
                 return;
             }
@@ -346,14 +329,7 @@ impl App {
 
 /// EstateKickUser / EstateTeleportHomeUser (OK, Cancel) and EstateBanUser
 /// (This estate, All estates, Cancel).
-fn estate_question(
-    ctx: &egui::Context,
-    p: &crate::theme::Palette,
-    act: EstateAct,
-    name: &str,
-    owner: bool,
-    owner_name: Option<&str>,
-) -> Option<Option<usize>> {
+fn estate_question(ctx: &egui::Context, p: &crate::theme::Palette, act: EstateAct, name: &str, owner: bool) -> Option<Option<usize>> {
     match act {
         EstateAct::Kick => {
             let question = aurora_i18n::tr!("ui-context-estate-kick-question", name = name);
@@ -383,9 +359,7 @@ fn estate_question(
         }
         EstateAct::Ban => {
             let question = aurora_i18n::tr!("ui-context-estate-ban-question", name = name);
-            let all: String = if let Some(owner_name) = owner_name {
-                aurora_i18n::tr!("ui-context-estate-ban-all-owned-by", owner = owner_name).to_string()
-            } else if owner {
+            let all: String = if owner {
                 aurora_i18n::tr!("ui-context-estate-ban-all-owned").to_string()
             } else {
                 aurora_i18n::tr!("ui-context-estate-ban-all-managed").to_string()

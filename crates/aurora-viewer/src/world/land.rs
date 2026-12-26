@@ -97,8 +97,6 @@ pub(super) const GRID_STEP: f32 = 4.0;
 pub struct AgentRights<'a> {
     pub id: Uuid,
     pub groups: &'a [GroupMembership],
-    /// The region gave us a god level (Advanced › Request Admin Status).
-    pub god: bool,
 }
 
 impl AgentRights<'_> {
@@ -114,11 +112,10 @@ impl AgentRights<'_> {
 
 /// LLViewerParcelMgr::isParcelOwnedByAgent.
 pub fn owned_by_agent(p: &ParcelInfo, a: &AgentRights, power: u64) -> bool {
-    // gods can always assume ownership
-    if a.god || p.owner_id == a.id {
+    if p.owner_id == a.id {
         return true;
     }
-    // only gods can assume ownership of public land
+    // nobody owns public land
     if p.owner_id.is_nil() {
         return false;
     }
@@ -130,12 +127,8 @@ pub fn owned_by_agent(p: &ParcelInfo, a: &AgentRights, power: u64) -> bool {
 /// to, or a group role allowed to create there. "Belong to" rather than the
 /// active group: objects are rezzed under the land's group when we are in
 /// it (`group_for_rez`, RezUnderLandGroup, on by default in both viewers).
-/// Admin status also permits building anywhere; estate managers get
-/// nothing more here.
+/// Estate managers get nothing more here.
 pub fn agent_can_build(p: &ParcelInfo, a: &AgentRights) -> bool {
-    if a.god {
-        return true;
-    }
     let owner = p.owner_id.is_nil() || (!p.is_group_owned && p.owner_id == a.id);
     let group = a.in_group(&p.group_id) && p.flags & pf::CREATE_GROUP_OBJECTS != 0;
     owner || p.flags & pf::CREATE_OBJECTS != 0 || group || a.has_power(&p.group_id, powers::LAND_ALLOW_CREATE)
@@ -200,10 +193,9 @@ impl super::World {
 }
 
 /// LLViewerParcelMgr::isParcelModifiableByAgent: our own land must be
-/// leased (a purchase waiting for approval cannot be changed), unless we
-/// are a god.
+/// leased (a purchase waiting for approval cannot be changed).
 pub fn modifiable_by_agent(p: &ParcelInfo, a: &AgentRights, power: u64) -> bool {
-    owned_by_agent(p, a, power) && !(p.owner_id == a.id && !a.god && p.status != land::OS_LEASED)
+    owned_by_agent(p, a, power) && !(p.owner_id == a.id && p.status != land::OS_LEASED)
 }
 
 /// LLViewerParcelMgr::canAgentBuyParcel; `can_access` tells if the
@@ -554,14 +546,6 @@ impl Selection {
 
     pub fn local_id(&self) -> Option<i32> {
         self.parcel.as_ref().map(|p| p.local_id)
-    }
-}
-
-impl Selection {
-    /// The rectangle asked (west, south, east, north), region metres:
-    /// Admin › Parcel › Claim Public Land claims it.
-    pub fn rect(&self) -> (f32, f32, f32, f32) {
-        self.rect
     }
 }
 
@@ -1469,49 +1453,32 @@ mod tests {
             is_group_owned: true,
             ..Default::default()
         };
-        let check = |powers_held: u64, god: bool| {
+        let check = |powers_held: u64| {
             let groups = [group(50, powers_held)];
-            let a = AgentRights {
-                id: me(),
-                groups: &groups,
-                god,
-            };
+            let a = AgentRights { id: me(), groups: &groups };
             (
                 owned_by_agent(&p, &a, powers::LAND_DIVIDE_JOIN),
                 owned_by_agent(&p, &a, powers::LAND_RELEASE),
             )
         };
-        assert_eq!(check(powers::LAND_DIVIDE_JOIN, false), (true, false));
-        assert_eq!(check(powers::LAND_RELEASE, false), (false, true));
-        assert_eq!(check(powers::LAND_DIVIDE_JOIN | powers::LAND_RELEASE, false), (true, true));
+        assert_eq!(check(powers::LAND_DIVIDE_JOIN), (true, false));
+        assert_eq!(check(powers::LAND_RELEASE), (false, true));
+        assert_eq!(check(powers::LAND_DIVIDE_JOIN | powers::LAND_RELEASE), (true, true));
         // the powers the panel followed before do not count
-        assert_eq!(
-            check(powers::LAND_SET_LANDING_POINT | powers::LAND_CHANGE_MEDIA, false),
-            (false, false)
-        );
-        // a god has both
-        assert_eq!(check(powers::NONE, true), (true, true));
+        assert_eq!(check(powers::LAND_SET_LANDING_POINT | powers::LAND_CHANGE_MEDIA), (false, false));
         // our own land keeps both
         let mine = ParcelInfo {
             owner_id: me(),
             ..Default::default()
         };
-        let a = AgentRights {
-            id: me(),
-            groups: &[],
-            god: false,
-        };
+        let a = AgentRights { id: me(), groups: &[] };
         assert!(owned_by_agent(&mine, &a, powers::LAND_DIVIDE_JOIN) && owned_by_agent(&mine, &a, powers::LAND_RELEASE));
     }
 
     #[test]
     fn modify_rules_follow_ownership_and_powers() {
         let groups = [group(50, powers::LAND_OPTIONS)];
-        let a = AgentRights {
-            id: me(),
-            groups: &groups,
-            god: false,
-        };
+        let a = AgentRights { id: me(), groups: &groups };
         let mut p = ParcelInfo {
             owner_id: me(),
             ..Default::default()
@@ -1536,11 +1503,7 @@ mod tests {
     fn building_needs_our_land_open_land_or_its_group() {
         let member = [group(50, powers::NONE)];
         let creator = [group(50, powers::LAND_ALLOW_CREATE)];
-        let stranger = AgentRights {
-            id: me(),
-            groups: &[],
-            god: false,
-        };
+        let stranger = AgentRights { id: me(), groups: &[] };
         let mut p = ParcelInfo {
             owner_id: me(),
             group_id: Uuid::from_u128(50),
@@ -1553,33 +1516,18 @@ mod tests {
         // someone else's land with no build: nobody but its group's creators
         p.owner_id = Uuid::from_u128(9);
         assert!(!agent_can_build(&p, &stranger));
-        assert!(!agent_can_build(
-            &p,
-            &AgentRights {
-                id: me(),
-                groups: &member,
-                god: false
-            }
-        ));
+        assert!(!agent_can_build(&p, &AgentRights { id: me(), groups: &member }));
         assert!(agent_can_build(
             &p,
             &AgentRights {
                 id: me(),
                 groups: &creator,
-                god: false,
             }
         ));
         // group building: members only
         p.flags = pf::CREATE_GROUP_OBJECTS;
         assert!(!agent_can_build(&p, &stranger));
-        assert!(agent_can_build(
-            &p,
-            &AgentRights {
-                id: me(),
-                groups: &member,
-                god: false
-            }
-        ));
+        assert!(agent_can_build(&p, &AgentRights { id: me(), groups: &member }));
         // building for everyone
         p.flags = pf::CREATE_OBJECTS;
         assert!(agent_can_build(&p, &stranger));
@@ -1588,39 +1536,19 @@ mod tests {
         p.owner_id = Uuid::from_u128(50);
         p.is_group_owned = true;
         assert!(!agent_can_build(&p, &stranger));
-        assert!(!agent_can_build(
-            &p,
-            &AgentRights {
-                id: me(),
-                groups: &member,
-                god: false
-            }
-        ));
+        assert!(!agent_can_build(&p, &AgentRights { id: me(), groups: &member }));
         assert!(agent_can_build(
             &p,
             &AgentRights {
                 id: me(),
                 groups: &creator,
-                god: false,
-            }
-        ));
-        assert!(agent_can_build(
-            &p,
-            &AgentRights {
-                id: me(),
-                groups: &[],
-                god: true
             }
         ));
     }
 
     #[test]
     fn an_unknown_parcel_is_never_open() {
-        let a = AgentRights {
-            id: me(),
-            groups: &[],
-            god: false,
-        };
+        let a = AgentRights { id: me(), groups: &[] };
         assert_eq!(BuildRight::of(None, &a), BuildRight::Unknown);
         let open = ParcelInfo {
             owner_id: Uuid::from_u128(9),
@@ -1634,11 +1562,7 @@ mod tests {
 
     #[test]
     fn buying_needs_a_sale_for_us() {
-        let a = AgentRights {
-            id: me(),
-            groups: &[],
-            god: false,
-        };
+        let a = AgentRights { id: me(), groups: &[] };
         let mut p = ParcelInfo {
             owner_id: Uuid::from_u128(9),
             ..Default::default()

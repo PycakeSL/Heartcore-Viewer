@@ -106,9 +106,6 @@ pub(crate) fn item_renameable(world: &World, item: &TaskItem) -> bool {
     if item.is_folder {
         return false;
     }
-    if world.god_level > 0 {
-        return true;
-    }
     let group = world.groups.group(&item.group_id).filter(|_| !item.group_id.is_nil());
     crate::world::inventory::actions::task_operation_mask(
         item,
@@ -214,13 +211,12 @@ impl BuildTool {
             group.is_some(),
             group.is_some_and(|g| g.powers & GP_OBJECT_MANIPULATE != 0),
             self.can_modify(world, idx),
-            world.god_level,
         )
     }
 
     /// LLPanelContents::getState: may we add to / reset this object's contents?
-    /// A god may, whatever the object (isGodlike() first); nobody may in a
-    /// locked attachment or the restraining seat (`rlva_contents_locked`).
+    /// Nobody may in a locked attachment or the restraining seat
+    /// (`rlva_contents_locked`).
     pub fn contents_editable(&self, world: &World, idx: usize) -> bool {
         !world.rlva_contents_locked(idx) && self.contents_modifiable(world, idx)
     }
@@ -250,13 +246,10 @@ impl BuildTool {
         !world.rlva_contents_locked(idx) && self.contents_changeable(world, idx)
     }
 
-    /// The object's modify right alone (LLViewerObject::permModify), any
-    /// object for a god: what changing an item already inside asks of the
-    /// object, without RLVa's locks.
+    /// The object's modify right alone (LLViewerObject::permModify): what
+    /// changing an item already inside asks of the object, without RLVa's
+    /// locks.
     pub fn contents_changeable(&self, world: &World, idx: usize) -> bool {
-        if world.god_level > 0 {
-            return world.objects.get(idx).is_some();
-        }
         self.can_modify(world, idx)
     }
 
@@ -265,9 +258,6 @@ impl BuildTool {
     /// inside are changed whatever holds the object (LLSidepanelItemInfo has no lock
     /// test, llsidepaneliteminfo.cpp).
     pub fn contents_modifiable(&self, world: &World, idx: usize) -> bool {
-        if world.god_level > 0 {
-            return world.objects.get(idx).is_some();
-        }
         if !self.can_modify(world, idx) {
             return false;
         }
@@ -656,7 +646,6 @@ mod tests {
         let other = Uuid::from_u128(1002);
         let group = Uuid::from_u128(1003);
         world.agent_id = me;
-        world.god_level = 0;
 
         let mut item = TaskItem {
             owner_id: me,
@@ -731,8 +720,8 @@ mod tests {
         item.owner_mask = perm::MODIFY;
         assert!(!item_renameable(&world, &item), "only the modify right counts");
 
-        // God-level access overrides the item mask, but not folders.
-        world.god_level = 1;
+        // a folder keeps its name
+        item.owner_id = me;
         assert!(item_renameable(&world, &item));
         item.is_folder = true;
         assert!(!item_renameable(&world, &item));
@@ -742,7 +731,6 @@ mod tests {
     fn deleting_and_renaming_inside_ask_only_the_objects_modify_right() {
         use crate::ui::context::flags::{OBJECT_ANY_OWNER, OBJECT_MODIFY, OBJECT_YOU_OWNER};
         let (mut world, mut tool, idx) = fixture(false);
-        world.god_level = 0;
         let object = world.objects.get(idx).unwrap().full_id;
         let root = crate::build::root_of(&world, idx);
         let me = world.agent_id;
@@ -836,7 +824,9 @@ mod tests {
         });
 
         // A permitted rename sends one task inventory update.
-        world.god_level = 1;
+        let me = world.agent_id;
+        world.objects.get_mut(idx).unwrap().update_flags |= crate::ui::context::flags::OBJECT_MODIFY;
+        tool.contents.objects.get_mut(&object).unwrap().items[0].owner_id = me;
         assert!(tool.contents_items_editable(&world, idx));
         tool.rename_item(&world, idx, item_id, "  Renamed  ");
 
@@ -854,16 +844,11 @@ mod tests {
         );
         tool.out.clear();
 
-        // A god can rename an item without its Modify permission.
+        // The item's own Modify permission is asked too.
         tool.contents.objects.get_mut(&object).unwrap().items[0].owner_mask = 0;
-        tool.rename_item(&world, idx, item_id, "God override");
-        assert_eq!(tool.contents.objects[&object].items[0].name, "God override");
-        assert_eq!(tool.out.len(), 1);
-        tool.out.clear();
-
-        tool.rename_item(&world, idx, item_id, "Renamed");
+        tool.rename_item(&world, idx, item_id, "No modify");
         assert_eq!(tool.contents.objects[&object].items[0].name, "Renamed");
-        tool.out.clear();
+        assert!(tool.out.is_empty());
 
         // Invalid, unchanged, and folder names must not be sent.
         tool.contents.objects.get_mut(&object).unwrap().items[0].owner_mask = perm::MODIFY;
@@ -879,7 +864,6 @@ mod tests {
         tool.contents.objects.get_mut(&object).unwrap().items[0].is_folder = false;
 
         // Object-level permission is also required.
-        world.god_level = 0;
         world.objects.get_mut(idx).unwrap().update_flags = 0;
         assert!(!tool.contents_items_editable(&world, idx));
         tool.rename_item(&world, idx, item_id, "Not allowed");

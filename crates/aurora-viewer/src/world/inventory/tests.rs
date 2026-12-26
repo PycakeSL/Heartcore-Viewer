@@ -1304,7 +1304,6 @@ fn an_asset_uuid_shows_for_full_permissions_or_a_built_in_texture() {
     };
     let asset = id(9801);
     assert!(!asset_uuid_shown(&inv, asset), "not in the inventory");
-    assert!(asset_uuid_shown_to(&inv, asset, true), "a god may see any asset UUID");
     assert!(asset_uuid_shown(&inv, aurora_prim::te::BLANK_TEXTURE));
     assert!(asset_uuid_shown(&inv, aurora_prim::te::TRANSPARENT_TEXTURE));
     for missing in [COPY, MODIFY, TRANSFER] {
@@ -1338,10 +1337,9 @@ fn an_asset_label_names_the_item_and_shows_a_uuid_only_where_the_rule_allows() {
     let (agent, someone, library) = (id(9811), id(9812), id(9813));
     let asset = id(9814);
     let empty = Inventory::default();
-    assert_eq!(asset_label(&empty, asset, false), None, "not in the inventory: protected");
-    assert_eq!(asset_label(&empty, asset, true), Some(asset.to_string()), "a god sees the UUID");
+    assert_eq!(asset_label(&empty, asset), None, "not in the inventory: protected");
     let blank = aurora_prim::te::BLANK_TEXTURE;
-    assert_eq!(asset_label(&empty, blank, false), Some(blank.to_string()), "a built-in texture");
+    assert_eq!(asset_label(&empty, blank), Some(blank.to_string()), "a built-in texture");
     // the eight cases of AGENTS.md: the label is the item's name, never the UUID
     let cases: [(&str, Uuid, bool, u32, u32); 8] = [
         ("own item", agent, false, FULL, 0),
@@ -1371,7 +1369,7 @@ fn an_asset_label_names_the_item_and_shows_a_uuid_only_where_the_rule_allows() {
                 ..Default::default()
             },
         );
-        assert_eq!(asset_label(&inv, asset, false).as_deref(), Some("Brick wall"), "{case}");
+        assert_eq!(asset_label(&inv, asset).as_deref(), Some("Brick wall"), "{case}");
     }
 }
 
@@ -1587,7 +1585,7 @@ fn a_no_copy_object_is_not_restored_to_its_last_position_in_second_life() {
 }
 
 #[test]
-fn god_permission_table_keeps_ordinary_agent_rights_and_grants_only_asset_bits() {
+fn the_permission_table_follows_who_holds_the_item() {
     let (agent, other, asset) = (id(9951), id(9952), id(9953));
     for (name, owner, group_owned, owner_mask, everyone_mask, ordinary) in [
         ("owner", agent, false, FULL, 0, FULL),
@@ -1612,23 +1610,9 @@ fn god_permission_table_keeps_ordinary_agent_rights_and_grants_only_asset_bits()
             ..Default::default()
         };
         inv.items.insert(item.id, item.clone());
-        // OpenSim's usual god levels (200 to 249) keep the ordinary rights
-        // (LLAgent::allowOperation's default god_minimum is GOD_MAINTENANCE)
-        // but see every asset UUID (isGodlikeWithoutAdminMenuFakery)
-        for level in [0u8, 1, 225, GOD_MAINTENANCE - 1, GOD_MAINTENANCE, 255] {
-            let expected = if level >= GOD_MAINTENANCE { ordinary | FULL } else { ordinary };
-            assert_eq!(held_for(&inv, &item, level), expected, "{name}, level {level}");
-            assert_eq!(
-                asset_uuid_shown_to(&inv, asset, level > 0),
-                level > 0 || ordinary & FULL == FULL,
-                "{name}, level {level}"
-            );
-        }
+        assert_eq!(held(&inv, &item), ordinary, "{name}");
+        assert_eq!(asset_uuid_shown(&inv, asset), ordinary & FULL == FULL, "{name}");
     }
-    assert_eq!(with_god(MOVE, 0), MOVE);
-    assert_eq!(with_god(MOVE, 225), MOVE, "under GOD_MAINTENANCE: no right added");
-    assert_eq!(with_god(MOVE, GOD_MAINTENANCE), MOVE | FULL);
-    assert_eq!(with_god(0, 255) & MOVE, 0, "asset rights do not grant other powers");
 }
 
 #[test]
@@ -1641,7 +1625,7 @@ fn contents_previews_open_textures_copyable_sounds_and_animations_of_modifiable_
         inv_type: 1,
         ..Default::default()
     };
-    let open = |item: &InvItem, member: bool, manipulate: bool| task_preview_allowed(item, agent, member, manipulate, false, 0);
+    let open = |item: &InvItem, member: bool, manipulate: bool| task_preview_allowed(item, agent, member, manipulate, false);
     // the owner's, and full permissions
     assert!(open(&sound, false, false));
     // group-owned: the owner's rights with object manipulation, the
@@ -1713,9 +1697,6 @@ fn contents_previews_open_textures_copyable_sounds_and_animations_of_modifiable_
         false,
         false
     ));
-    // a maintenance god copies anything; a lesser god level does not
-    assert!(task_preview_allowed(&theirs, agent, false, false, false, GOD_MAINTENANCE));
-    assert!(!task_preview_allowed(&theirs, agent, false, false, false, 1));
     // a texture opens whatever its rights; an animation follows the object
     for owner_mask in [FULL, 0, COPY, MODIFY, TRANSFER] {
         let texture = InvItem {
@@ -1733,8 +1714,7 @@ fn contents_previews_open_textures_copyable_sounds_and_animations_of_modifiable_
             ..texture
         };
         assert!(!open(&animation, false, false));
-        assert!(task_preview_allowed(&animation, agent, false, false, true, 0));
-        assert!(task_preview_allowed(&animation, agent, false, false, false, 1));
+        assert!(task_preview_allowed(&animation, agent, false, false, true));
     }
     // other types keep their own windows
     for asset_type in [6, 7, 10, 21] {
@@ -1746,8 +1726,7 @@ fn contents_previews_open_textures_copyable_sounds_and_animations_of_modifiable_
             agent,
             true,
             true,
-            true,
-            GOD_MAINTENANCE
+            true
         ));
     }
 }

@@ -376,7 +376,7 @@ fn the_gates_need_full_permissions() {
             ..it
         };
         inv.items.insert(it.id, it.clone());
-        let shown = rules::asset_uuid_shown_to(&inv, it.asset_id, false);
+        let shown = rules::asset_uuid_shown(&inv, it.asset_id);
         let gates = texture_view::gates(rules::held(&inv, &it), shown);
         assert_eq!((gates.copy_uuid, gates.save_as), (allowed, allowed), "{name}");
     }

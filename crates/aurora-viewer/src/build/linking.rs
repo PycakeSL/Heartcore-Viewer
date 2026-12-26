@@ -21,7 +21,7 @@ use crate::ui::context::flags::{AFFECTS_NAVMESH, OBJECT_MODIFY};
 const MAX_LINKED_PRIMS: usize = 256;
 
 pub(super) fn permanent(world: &World, index: usize) -> bool {
-    // LLViewerObject::isPermanentEnforced. This viewer has no god mode.
+    // LLViewerObject::isPermanentEnforced.
     world
         .objects
         .get(index)

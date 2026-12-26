@@ -55,9 +55,9 @@ impl Target {
 
 /// LLEnvironment::canAgentUpdateParcelEnvironment: an EEP region, a parcel
 /// whose estate allows its own environment, modifiable by the agent with the
-/// group's "environment" power; a god whatever the estate allows.
+/// group's "environment" power.
 pub fn can_update_parcel(parcel: &ParcelInfo, rights: &AgentRights, extended: bool) -> bool {
-    extended && (rights.god || parcel.region_allow_env_override && modifiable_by_agent(parcel, rights, powers::LAND_ALLOW_ENVIRONMENT))
+    extended && parcel.region_allow_env_override && modifiable_by_agent(parcel, rights, powers::LAND_ALLOW_ENVIRONMENT)
 }
 
 /// doApplyEnvironment's flags: no-modify / no-transfer of the item (none

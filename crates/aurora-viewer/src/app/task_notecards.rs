@@ -35,20 +35,13 @@ pub(super) struct TaskNotecard {
 
 /// Permissions of the item and its containing object are both required.
 /// The notecard as we may use it: our rights on it, no modify on an object
-/// we cannot edit. Any god reads any (LLTaskNotecardBridge::openItem and
-/// LLPreviewNotecard::loadAsset: isGodlike()); editing goes through
-/// LLAgent::allowOperation (LLPreviewNotecard::canModify), so only from
-/// GOD_MAINTENANCE ([`rules::with_god`]).
-fn editor_item(mut item: InvItem, agent: Uuid, member: bool, manipulate: bool, object_editable: bool, god_level: u8) -> InvItem {
+/// we cannot edit.
+fn editor_item(mut item: InvItem, agent: Uuid, member: bool, manipulate: bool, object_editable: bool) -> InvItem {
     let mut mask = rules::task_notecard_mask(&item, agent, member, manipulate);
     if !object_editable {
         mask &= !rules::MODIFY;
     }
-    let read = if god_level > 0 { rules::COPY } else { 0 };
-    held_as(
-        &mut item,
-        mask | read | (rules::with_god(0, god_level) & (rules::COPY | rules::MODIFY)),
-    );
+    held_as(&mut item, mask);
     item
 }
 
@@ -79,7 +72,7 @@ impl TaskNotecard {
             } else if item.asset_id.is_nil() {
                 state.load_document(
                     7,
-                    crate::world::inventory::preview::can_edit(&inventory, item.id, 0),
+                    crate::world::inventory::preview::can_edit(&inventory, item.id),
                     &Ok(Vec::new()),
                 );
             }
@@ -90,7 +83,7 @@ impl TaskNotecard {
     fn load(&mut self, item: Uuid, asset: Uuid, result: Result<Vec<u8>, String>) {
         if self.inventory.items.get(&item).is_some_and(|it| it.asset_id == asset) {
             self.state
-                .load_document(7, crate::world::inventory::preview::can_edit(&self.inventory, item, 0), &result);
+                .load_document(7, crate::world::inventory::preview::can_edit(&self.inventory, item), &result);
         }
     }
 }
@@ -117,7 +110,6 @@ impl App {
             group.is_some(),
             group.is_some_and(|g| g.powers & GP_OBJECT_MANIPULATE != 0),
             self.build.contents_editable(&self.world, idx),
-            self.world.god_level,
         ))
     }
 
@@ -487,7 +479,7 @@ mod tests {
     #[test]
     fn item_permissions_and_object_permissions_are_both_required() {
         let agent = Uuid::from_u128(2);
-        let metadata = editor_item(item(), agent, false, false, false, 0);
+        let metadata = editor_item(item(), agent, false, false, false);
         assert_eq!(metadata.owner_mask, rules::COPY);
         let note = TaskNotecard::new(metadata);
         assert_eq!(note.state.preview_text, Some(Ok(String::new())));
@@ -495,23 +487,13 @@ mod tests {
         let mut foreign = item();
         foreign.owner = Uuid::from_u128(8);
         foreign.group_mask = rules::COPY;
-        assert_eq!(editor_item(foreign.clone(), agent, false, false, true, 0).owner_mask, 0);
-        assert_eq!(editor_item(foreign.clone(), agent, true, false, true, 0).owner_mask, rules::COPY);
+        assert_eq!(editor_item(foreign.clone(), agent, false, false, true).owner_mask, 0);
+        assert_eq!(editor_item(foreign.clone(), agent, true, false, true).owner_mask, rules::COPY);
         foreign.group_owned = true;
         assert_eq!(
-            editor_item(foreign.clone(), agent, true, true, true, 0).owner_mask,
+            editor_item(foreign.clone(), agent, true, true, true).owner_mask,
             rules::COPY | rules::MODIFY
         );
-        // any god reads a stranger's no-copy notecard; editing it takes
-        // GOD_MAINTENANCE (LLAgent::allowOperation), not OpenSim's 200 to 249
-        foreign.group_owned = false;
-        foreign.group_mask = 0;
-        for level in [1, 225, rules::GOD_MAINTENANCE - 1] {
-            let god = editor_item(foreign.clone(), agent, false, false, true, level).owner_mask;
-            assert_eq!(god & (rules::COPY | rules::MODIFY), rules::COPY, "level {level}");
-        }
-        let god = editor_item(foreign, agent, false, false, false, rules::GOD_MAINTENANCE).owner_mask;
-        assert_eq!(god & (rules::COPY | rules::MODIFY), rules::COPY | rules::MODIFY);
     }
 
     /// #6038: the agent's own notecard, dropped into its own object, keeps
@@ -523,16 +505,16 @@ mod tests {
         let mut own = item();
         own.asset_id = Uuid::from_u128(4);
         own.everyone_mask = 0;
-        let mut note = TaskNotecard::new(editor_item(own.clone(), agent, false, false, true, 0));
-        assert!(crate::world::inventory::preview::can_edit(&note.inventory, own.id, 0));
+        let mut note = TaskNotecard::new(editor_item(own.clone(), agent, false, false, true));
+        assert!(crate::world::inventory::preview::can_edit(&note.inventory, own.id));
         note.load(own.id, own.asset_id, Ok(Vec::new()));
         assert!(note.state.preview_can_edit);
 
         let mut foreign = own;
         foreign.owner = Uuid::from_u128(8);
         foreign.everyone_mask = rules::COPY;
-        let note = TaskNotecard::new(editor_item(foreign.clone(), agent, false, false, true, 0));
-        assert!(!crate::world::inventory::preview::can_edit(&note.inventory, foreign.id, 0));
+        let note = TaskNotecard::new(editor_item(foreign.clone(), agent, false, false, true));
+        assert!(!crate::world::inventory::preview::can_edit(&note.inventory, foreign.id));
     }
 
     #[test]

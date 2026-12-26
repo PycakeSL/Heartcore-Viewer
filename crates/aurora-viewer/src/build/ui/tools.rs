@@ -556,7 +556,7 @@ pub fn parcel_panel(
             // LLPanelLandInfo::refresh: LLViewerParcelMgr::isParcelOwnedByAgent
             // with GP_LAND_DIVIDE_JOIN for Subdivide and GP_LAND_RELEASE for
             // Abandon land, the rule About Land uses too (`owned_by_agent`:
-            // our land, a god, or the owning group's power)
+            // our land, or the owning group's power)
             use crate::world::land::{owned_by_agent, powers};
             let rights = world.agent_rights();
             let owner_divide = owned_by_agent(pi, &rights, powers::LAND_DIVIDE_JOIN);

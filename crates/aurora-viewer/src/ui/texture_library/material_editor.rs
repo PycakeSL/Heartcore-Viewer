@@ -35,8 +35,8 @@ pub(super) struct Editor {
     pub close_ready: bool,
     deferred_maps: Vec<(usize, Uuid)>,
     /// Per map: its UUID, the inventory generation, its name, and whether
-    /// its UUID may be copied, and the confirmed god state used for that decision.
-    map_names: [(Option<Uuid>, u64, String, bool, bool); 4],
+    /// its UUID may be copied.
+    map_names: [(Option<Uuid>, u64, String, bool); 4],
 }
 impl Editor {
     pub fn new(asset: Uuid, material: Arc<PbrMaterial>) -> Self {
@@ -56,7 +56,7 @@ impl Editor {
             close_after_save: false,
             close_ready: false,
             deferred_maps: Vec::new(),
-            map_names: std::array::from_fn(|_| (None, u64::MAX, String::new(), false, false)),
+            map_names: std::array::from_fn(|_| (None, u64::MAX, String::new(), false)),
         }
     }
     pub fn dirty(&self) -> bool {
@@ -353,10 +353,9 @@ impl Editor {
                         *map_mut(value, slot) = None;
                     }
                     let cached = &mut self.map_names[slot];
-                    let god = world.god_level > 0;
-                    if cached.0 != map || cached.1 != world.inventory.generation || cached.4 != god {
+                    if cached.0 != map || cached.1 != world.inventory.generation {
                         let local = map.and_then(|id| world.local_assets.get(&id)).filter(|(_, material)| !material);
-                        let copy_uuid = local.is_some() || map.is_some_and(|id| rules::asset_uuid_shown_to(&world.inventory, id, god));
+                        let copy_uuid = local.is_some() || map.is_some_and(|id| rules::asset_uuid_shown(&world.inventory, id));
                         *cached = (
                             map,
                             world.inventory.generation,
@@ -364,13 +363,12 @@ impl Editor {
                                 .map(|(name, _)| name.clone())
                                 .or_else(|| {
                                     map.map(|id| {
-                                        rules::asset_label(&world.inventory, id, god)
+                                        rules::asset_label(&world.inventory, id)
                                             .unwrap_or_else(|| aurora_i18n::tr!("resource-preview-map-protected").into())
                                     })
                                 })
                                 .unwrap_or_else(|| aurora_i18n::tr!("import-no-map").into()),
                             copy_uuid,
-                            god,
                         );
                     }
                     if widgets::icon_button(ui, p, "copy-filled", aurora_i18n::tr!("resource-preview-copy-uuid"), cached.3) {
@@ -430,7 +428,7 @@ impl Editor {
         let texture = rules::original(&world.inventory, cargo.0)
             .and_then(|id| world.inventory.items.get(&id))
             .filter(|it| is_texture(it));
-        let allowed = ui.is_enabled() && texture.is_some_and(|it| map_source(&world.inventory, it, world.god_level > 0));
+        let allowed = ui.is_enabled() && texture.is_some_and(|it| map_source(&world.inventory, it));
         crate::ui::inventory::drag::feedback(
             ui.ctx(),
             if allowed {
@@ -527,9 +525,9 @@ fn is_texture(item: &aurora_net::inventory::InvItem) -> bool {
     matches!(item.asset_type, 0 | 15)
 }
 /// LLMaterialEditor::postBuild filters replacement maps by COPY|TRANSFER,
-/// for the picker and for drops alike, except for a god.
-pub(crate) fn map_source(inv: &crate::world::inventory::Inventory, item: &aurora_net::inventory::InvItem, god: bool) -> bool {
-    is_texture(item) && (god || rules::held(inv, item) & (rules::COPY | rules::TRANSFER) == rules::COPY | rules::TRANSFER)
+/// for the picker and for drops alike.
+pub(crate) fn map_source(inv: &crate::world::inventory::Inventory, item: &aurora_net::inventory::InvItem) -> bool {
+    is_texture(item) && rules::held(inv, item) & (rules::COPY | rules::TRANSFER) == rules::COPY | rules::TRANSFER
 }
 /// Whether a picker's choice may fill a map of a material being edited or
 /// imported: no map, a built-in texture, one of the user's local textures,
@@ -543,7 +541,7 @@ pub(crate) fn map_allowed(world: &World, asset: Uuid) -> bool {
             .inventory
             .items
             .values()
-            .any(|it| it.asset_id == asset && map_source(&world.inventory, it, world.god_level > 0))
+            .any(|it| it.asset_id == asset && map_source(&world.inventory, it))
 }
 fn scalar(ui: &mut egui::Ui, label: &str, value: &mut f32) {
     ui.label(label);
@@ -604,36 +602,7 @@ mod tests {
     }
 
     #[test]
-    fn god_permissions_material_map_cache_rechecks_grant_and_revoke() {
-        let mut world = World::new(Arc::new(crate::scene::avatar::AvatarLibrary::load()));
-        let asset = Uuid::from_u128(712);
-        let mut editor = Editor::new(
-            Uuid::from_u128(711),
-            Arc::new(PbrMaterial {
-                base_color_texture: Some(asset),
-                ..Default::default()
-            }),
-        );
-        world.god_level = 200;
-        draw_map(&mut editor, &world);
-        assert!(editor.map_names[0].3);
-        world.god_level = 0;
-        draw_map(&mut editor, &world);
-        assert!(
-            !editor.map_names[0].3,
-            "leaving god mode disables Copy UUID without an inventory change"
-        );
-        assert!(
-            !editor.map_names[0].2.contains(&asset.to_string()),
-            "the label cannot disclose a protected UUID"
-        );
-        world.god_level = 200;
-        draw_map(&mut editor, &world);
-        assert!(editor.map_names[0].3, "a later god grant restores UUID access");
-    }
-
-    #[test]
-    fn god_permissions_material_map_label_hides_unlisted_asset() {
+    fn a_material_map_label_hides_an_unlisted_asset() {
         let world = World::new(Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         let asset = Uuid::from_u128(713);
         let mut editor = Editor::new(
@@ -880,13 +849,11 @@ mod tests {
             ..Default::default()
         };
         let full = rules::COPY | rules::MODIFY | rules::TRANSFER;
-        assert!(map_source(&inv, &texture(0, full), false));
-        assert!(map_source(&inv, &texture(0, rules::COPY | rules::TRANSFER), false));
-        assert!(!map_source(&inv, &texture(0, rules::COPY | rules::MODIFY), false));
-        assert!(!map_source(&inv, &texture(0, rules::MODIFY | rules::TRANSFER), false));
-        assert!(!map_source(&inv, &texture(7, full), false));
-        // a god's picker takes any texture (LLMaterialEditor::postBuild)
-        assert!(map_source(&inv, &texture(0, rules::MODIFY), true));
+        assert!(map_source(&inv, &texture(0, full)));
+        assert!(map_source(&inv, &texture(0, rules::COPY | rules::TRANSFER)));
+        assert!(!map_source(&inv, &texture(0, rules::COPY | rules::MODIFY)));
+        assert!(!map_source(&inv, &texture(0, rules::MODIFY | rules::TRANSFER)));
+        assert!(!map_source(&inv, &texture(7, full)));
     }
     #[test]
     fn a_picker_choice_fills_a_map_under_the_same_rule() {
@@ -918,8 +885,6 @@ mod tests {
         assert!(map_allowed(&world, open.asset_id));
         assert!(!map_allowed(&world, kept.asset_id));
         assert!(!map_allowed(&world, Uuid::from_u128(0xe400)), "an id no item gives");
-        world.god_level = 1;
-        assert!(map_allowed(&world, kept.asset_id));
     }
     #[test]
     fn a_map_upload_finishing_during_save_is_kept_as_a_new_draft() {

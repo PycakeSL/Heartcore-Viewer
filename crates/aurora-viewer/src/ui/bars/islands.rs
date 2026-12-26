@@ -1011,8 +1011,6 @@ pub(crate) mod tests {
             home_entry: true,
             release_notes: false,
             region_console: false,
-            god_level: 0,
-            admin_objects: false,
             islands: IslandsLook {
                 stretch,
                 rights_text: false,

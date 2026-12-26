@@ -110,22 +110,21 @@ pub(crate) struct ImageView {
     revision: Option<crate::scene::textures::PreviewRevision>,
     pending: Option<crossbeam_channel::Receiver<Decoded>>,
     export_reply: Option<crossbeam_channel::Receiver<String>>,
-    /// Copy UUID allowed for (asset, inventory generation, god): the rule
+    /// Copy UUID allowed for (asset, inventory generation): the rule
     /// walks the whole inventory, so not on every frame (as the picker and
     /// the material editor keep it).
-    uuid_shown: Option<(uuid::Uuid, u64, bool, bool)>,
+    uuid_shown: Option<(uuid::Uuid, u64, bool)>,
 }
 impl ImageView {
     /// Whether "Copy UUID" is offered for `asset`
-    /// (LLPreviewTexture::postBuild: full permissions; any god sees it),
-    /// computed again only when the asset, the inventory or the god state
-    /// changes.
-    pub(super) fn copy_uuid_allowed(&mut self, inventory: &crate::world::inventory::Inventory, asset: uuid::Uuid, god: bool) -> bool {
+    /// (LLPreviewTexture::postBuild: full permissions), computed again only
+    /// when the asset or the inventory changes.
+    pub(super) fn copy_uuid_allowed(&mut self, inventory: &crate::world::inventory::Inventory, asset: uuid::Uuid) -> bool {
         match self.uuid_shown {
-            Some((a, generation, g, shown)) if a == asset && generation == inventory.generation && g == god => shown,
+            Some((a, generation, shown)) if a == asset && generation == inventory.generation => shown,
             _ => {
-                let shown = rules::asset_uuid_shown_to(inventory, asset, god);
-                self.uuid_shown = Some((asset, inventory.generation, god, shown));
+                let shown = rules::asset_uuid_shown(inventory, asset);
+                self.uuid_shown = Some((asset, inventory.generation, shown));
                 shown
             }
         }
@@ -309,8 +308,8 @@ pub(super) struct Gates {
 }
 
 /// The gates of an item whose holder has the permission bits `held`.
-/// `copy_uuid_shown` is the shared asset-id rule (`rules::asset_uuid_shown_to`,
-/// through `ImageView::copy_uuid_allowed`: full permissions, or a god);
+/// `copy_uuid_shown` is the shared asset-id rule (`rules::asset_uuid_shown`,
+/// through `ImageView::copy_uuid_allowed`: full permissions);
 /// Save As needs full permissions.
 pub(super) fn gates(held: u32, copy_uuid_shown: bool) -> Gates {
     Gates {
@@ -337,7 +336,7 @@ pub(super) fn toolbar(
             actions.push(Action::RefreshTexture(item.asset_id));
         }
         // LLPreviewTexture::postBuild shows "Copy UUID" for full permissions
-        // only, or to a god (`ImageView::copy_uuid_allowed`); Save As needs
+        // only (`ImageView::copy_uuid_allowed`); Save As needs
         // full permissions (both through `gates`)
         let gates = gates(rules::held(inventory, item), copy_uuid);
         if widgets::icon_button(
@@ -520,8 +519,8 @@ fn checkerboard(ui: &egui::Ui, p: &Palette, image: egui::Rect) {
 mod tests {
     use super::*;
 
-    /// Copy UUID is decided once per asset, inventory generation and god
-    /// state, not by walking the inventory on every frame.
+    /// Copy UUID is decided once per asset and inventory generation,
+    /// not by walking the inventory on every frame.
     #[test]
     fn copy_uuid_is_computed_again_only_when_its_inputs_change() {
         use aurora_net::inventory::InvItem;
@@ -531,8 +530,7 @@ mod tests {
             ..Default::default()
         };
         let mut view = ImageView::default();
-        assert!(view.copy_uuid_allowed(&inventory, asset, true), "a god sees it");
-        assert!(!view.copy_uuid_allowed(&inventory, asset, false), "not held");
+        assert!(!view.copy_uuid_allowed(&inventory, asset), "not held");
         // a full-permission copy arrives, but the generation did not move: kept
         let item = InvItem {
             id: uuid::Uuid::from_u128(78),
@@ -542,9 +540,9 @@ mod tests {
             ..Default::default()
         };
         inventory.items.insert(item.id, item);
-        assert!(!view.copy_uuid_allowed(&inventory, asset, false), "cached for this generation");
+        assert!(!view.copy_uuid_allowed(&inventory, asset), "cached for this generation");
         inventory.generation += 1;
-        assert!(view.copy_uuid_allowed(&inventory, asset, false), "read again after a change");
+        assert!(view.copy_uuid_allowed(&inventory, asset), "read again after a change");
     }
 
     #[test]
@@ -687,7 +685,7 @@ mod tests {
             ..Default::default()
         };
         inventory.items.insert(item.id, item.clone());
-        let copy_uuid = rules::asset_uuid_shown_to(&inventory, item.asset_id, false);
+        let copy_uuid = rules::asset_uuid_shown(&inventory, item.asset_id);
         let draw = |frames: &mut Frames, events: Vec<egui::Event>| {
             let mut display = Display::default();
             frames.run_with_output(events, |ui| {

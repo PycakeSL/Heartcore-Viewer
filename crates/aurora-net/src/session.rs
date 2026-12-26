@@ -106,7 +106,6 @@ mod currency;
 mod estate;
 mod experience_events;
 mod gestures;
-mod god;
 mod inventory_copies;
 mod inventory_moves;
 mod inventory_preview;
@@ -3036,8 +3035,6 @@ impl Session<'_> {
             }
             NetCommand::Land(l) => self.on_land_command(l),
             NetCommand::Estate(e) => self.on_estate_command(e),
-            NetCommand::RequestGodlikePowers { godlike } => self.request_godlike(godlike),
-            NetCommand::God(c) => self.on_god_command(c),
             NetCommand::ParcelInfoRequest(id) => {
                 let mut m = ParcelInfoRequest::default();
                 m.agent_data.agent_id = self.agent_id();
@@ -5461,7 +5458,6 @@ impl Session<'_> {
             || self.dispatch_search(from, pkt)?
             || self.dispatch_groups(pkt)?
             || self.dispatch_build(pkt)?
-            || self.dispatch_god(pkt)?
         {
             return Ok(());
         }
@@ -11384,24 +11380,6 @@ mod script_dialog_tests {
         }
     }
 
-    /// The next packets the region receives, decoded as `M`, past the
-    /// others (pings, agent updates) until `n` of them arrived.
-    pub(in crate::session) async fn received<M: Msg>(sim: &UdpSocket, n: usize) -> Vec<M> {
-        let mut datagram = [0; 1500];
-        let mut out = Vec::new();
-        while out.len() < n {
-            let (size, _) = tokio::time::timeout(Duration::from_secs(2), sim.recv_from(&mut datagram))
-                .await
-                .expect("the packet reaches the region")
-                .expect("packet");
-            let packet = parse_packet(&datagram[..size]).expect("datagram");
-            if packet.id == M::ID {
-                assert!(packet.reliable());
-                out.push(packet.decode().expect("message"));
-            }
-        }
-        out
-    }
     /// A click (grab, release) and a spin go out once and unreliable, as the
     /// Legacy Viewer's lltoolgrab.cpp sends them (`sendMessage`): never kept
     /// for a resend (#4948).

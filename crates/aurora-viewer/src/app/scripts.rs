@@ -109,23 +109,11 @@ struct ScriptInfo {
 }
 
 /// Read and edit rights: copy and modify, or copy alone for the library
-/// (read only). Any god reads any script (LLPreviewLSL::loadAsset,
-/// LLLiveLSLEditor::loadAsset: isGodlike() first); editing goes through
-/// LLAgent::allowOperation, so only from GOD_MAINTENANCE ([`rules::with_god`]).
-fn permissions(mask: u32, library: bool, god_level: u8) -> (bool, bool) {
-    let mask = rules::with_god(mask, god_level);
+/// (read only).
+fn permissions(mask: u32, library: bool) -> (bool, bool) {
     let copy = mask & perm::COPY != 0;
     let modify = mask & perm::MODIFY != 0;
-    (god_level > 0 || copy && (modify || library), copy && modify && !library)
-}
-
-/// Read and edit rights on a script inside an object: as [`permissions`]
-/// for a resident; any god reads and edits it, whatever its level
-/// (LLLiveLSLEditor::loadAsset loads it for isGodlike(), and onLoadComplete
-/// turns editing on without asking LLAgent::allowOperation again). Only an
-/// inventory script keeps GOD_MAINTENANCE for editing (LLPreviewLSL).
-fn task_permissions(mask: u32, god_level: u8) -> (bool, bool) {
-    if god_level > 0 { (true, true) } else { permissions(mask, false, 0) }
+    (copy && (modify || library), copy && modify && !library)
 }
 
 /// What an `#include` may take of an inventory script, from least to most.
@@ -150,7 +138,7 @@ enum IncludeUse {
 /// id (fslslpreproc.cpp, found_include_directive, opened_include_file).
 fn include_use(mask: u32, library: bool, creator: Uuid, agent: Uuid) -> IncludeUse {
     let full = perm::COPY | perm::MODIFY | perm::TRANSFER;
-    if !permissions(mask, library, 0).0 {
+    if !permissions(mask, library).0 {
         IncludeUse::Unreadable
     } else if mask & full == full {
         IncludeUse::SourceAndAsset
@@ -547,7 +535,7 @@ impl App {
             let inv = &self.world.inventory;
             let it = inv.items.get(&target.item).filter(|it| it.asset_type == 10)?;
             let library = !inv.lib_root.is_nil() && crate::world::inventory::actions::under(inv, it.id, inv.lib_root);
-            let (can_read, can_edit) = permissions(rules::held(inv, it), library, self.world.god_level);
+            let (can_read, can_edit) = permissions(rules::held(inv, it), library);
             Some(ScriptInfo {
                 name: it.name.clone(),
                 handle: self.world.main_region.unwrap_or_default(),
@@ -576,7 +564,7 @@ impl App {
                 group.is_some_and(|g| g.powers & GP_OBJECT_MANIPULATE != 0),
             );
             let modify = !task_script_refused(&self.build, &self.world, target.object);
-            let (can_read, can_edit) = task_permissions(mask, self.world.god_level);
+            let (can_read, can_edit) = permissions(mask, false);
             Some(ScriptInfo {
                 name: it.name.clone(),
                 handle: object.key.region,
@@ -1099,30 +1087,11 @@ mod tests {
 
     #[test]
     fn script_source_requires_copy_and_modify_except_read_only_library() {
-        assert_eq!(permissions(perm::COPY | perm::MODIFY, false, 0), (true, true));
-        assert_eq!(permissions(perm::COPY, false, 0), (false, false));
-        assert_eq!(permissions(perm::MODIFY, false, 0), (false, false));
-        assert_eq!(permissions(perm::COPY, true, 0), (true, false));
-        assert_eq!(permissions(perm::COPY | perm::MODIFY, true, 0), (true, false));
-        // any god reads any script; only from GOD_MAINTENANCE does it edit
-        // one without modify (LLAgent::allowOperation), OpenSim's 200 to 249 not
-        for level in [1, 200, 225, rules::GOD_MAINTENANCE - 1] {
-            assert_eq!(permissions(0, false, level), (true, false), "level {level}");
-            assert_eq!(permissions(perm::COPY | perm::MODIFY, false, level), (true, true), "level {level}");
-        }
-        assert_eq!(permissions(0, false, rules::GOD_MAINTENANCE), (true, true));
-        assert_eq!(
-            permissions(0, true, rules::GOD_MAINTENANCE),
-            (true, false),
-            "the library stays read only"
-        );
-        // a script inside an object: any god reads and edits it
-        // (LLLiveLSLEditor), a resident needs copy and modify
-        for level in [1, 200, 225, rules::GOD_MAINTENANCE] {
-            assert_eq!(task_permissions(0, level), (true, true), "level {level}");
-        }
-        assert_eq!(task_permissions(perm::COPY, 0), (false, false));
-        assert_eq!(task_permissions(perm::COPY | perm::MODIFY, 0), (true, true));
+        assert_eq!(permissions(perm::COPY | perm::MODIFY, false), (true, true));
+        assert_eq!(permissions(perm::COPY, false), (false, false));
+        assert_eq!(permissions(perm::MODIFY, false), (false, false));
+        assert_eq!(permissions(perm::COPY, true), (true, false));
+        assert_eq!(permissions(perm::COPY | perm::MODIFY, true), (true, false));
     }
 
     /// A copy of the unsaved text (ui/scripts/backup.rs) is kept only for a
@@ -1141,7 +1110,7 @@ mod tests {
             asset_type: 10,
             ..Default::default()
         };
-        let copied = |it: &InvItem, library: bool| permissions(rules::agent_mask(it, me), library, 0).1;
+        let copied = |it: &InvItem, library: bool| permissions(rules::agent_mask(it, me), library).1;
         assert!(copied(&item(me, full, 0, false), false), "full permissions");
         assert!(
             copied(&item(me, perm::COPY | perm::MODIFY, 0, false), false),
@@ -1154,8 +1123,8 @@ mod tests {
         assert!(!copied(&item(me, full, 0, true), false), "group-owned: the everyone mask");
         assert!(!copied(&item(other, 0, full, false), true), "a Library script is read only");
         // in an object: copy and modify, as for opening it
-        assert!(task_permissions(perm::COPY | perm::MODIFY, 0).1);
-        assert!(!task_permissions(perm::COPY, 0).1 && !task_permissions(perm::MODIFY, 0).1);
+        assert!(permissions(perm::COPY | perm::MODIFY, false).1);
+        assert!(!permissions(perm::COPY, false).1 && !permissions(perm::MODIFY, false).1);
     }
 
     /// The editor sync (editor_sync.rs) offers a script to an outside
@@ -1176,7 +1145,7 @@ mod tests {
             asset_type: 10,
             ..Default::default()
         };
-        let offered = |it: &InvItem, library: bool| permissions(rules::agent_mask(it, me), library, 0).1;
+        let offered = |it: &InvItem, library: bool| permissions(rules::agent_mask(it, me), library).1;
         assert!(offered(&item(me, full, 0, false), false), "the owner's, full permissions");
         assert!(!offered(&item(me, full, 0, true), false), "group-owned, nothing for everyone");
         assert!(!offered(&item(other, full, 0, false), false), "someone else's");
@@ -1188,9 +1157,9 @@ mod tests {
         );
         assert!(!offered(&item(me, perm::COPY | perm::TRANSFER, 0, false), false), "no modify");
         // in an object, as for opening it: copy and modify
-        assert!(task_permissions(full, 0).1);
-        assert!(!task_permissions(perm::COPY | perm::TRANSFER, 0).1, "no modify");
-        assert!(!task_permissions(perm::MODIFY | perm::TRANSFER, 0).1, "no copy");
+        assert!(permissions(full, false).1);
+        assert!(!permissions(perm::COPY | perm::TRANSFER, false).1, "no modify");
+        assert!(!permissions(perm::MODIFY | perm::TRANSFER, false).1, "no copy");
     }
 
     #[test]

@@ -91,9 +91,6 @@
 //! frame and send MultipleObjectUpdate when the mouse is released (stretching
 //! also every 0.1 s, like LLManipScale).
 
-mod admin;
-#[cfg(test)]
-mod admin_tests;
 pub mod align;
 pub mod anim_pause;
 #[cfg(test)]
@@ -1619,8 +1616,7 @@ pub fn rlva_keeps_menu_selection(world: &World, idx: usize) -> bool {
 /// friend's modify right, a group). `can_transform`, `can_modify`, Align and
 /// Undo / Redo refuse such an object. The manipulators' lock is stricter than
 /// the Legacy Viewer, whose LLManipTranslate::canAffectSelection only reads
-/// the simulator's permMove / permModify. The Contents tab keeps its god
-/// exception (`contents_modifiable`, as LLPanelContents::getState).
+/// the simulator's permMove / permModify.
 pub fn worn_by_other(world: &World, mut idx: usize) -> bool {
     for _ in 0..64 {
         let Some(o) = world.objects.get(idx) else { return false };

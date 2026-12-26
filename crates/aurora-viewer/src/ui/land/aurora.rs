@@ -136,7 +136,7 @@ pub(super) fn role(v: &View) -> Role {
     if manage::lock_banner(v, None, "").is_some() {
         return Role::Visitor;
     }
-    if parcel.owner_id == v.agent || v.god {
+    if parcel.owner_id == v.agent {
         return Role::Owner;
     }
     // a group's Owners role holds every power (GP_ALL_POWERS)
@@ -202,7 +202,6 @@ pub(super) fn as_visitor(v: &View) -> View {
     View {
         agent: Uuid::max(),
         groups: Vec::new(),
-        god: false,
         // nor the estate's rights (sale, release of the estate's land)
         region: v.region.clone().map(|r| super::RegionView {
             estate_manager: false,
@@ -226,7 +225,6 @@ pub(super) fn as_officer(v: &View, powers: u64) -> View {
             list_in_profile: true,
             contribution: 0,
         }],
-        god: false,
         region: v.region.clone().map(|r| super::RegionView {
             estate_manager: false,
             ..r
@@ -1027,7 +1025,6 @@ mod tests {
             handle: 0,
             region: None,
             agent: me,
-            god: false,
             groups,
             same_region: true,
             now: 0,
@@ -1061,11 +1058,6 @@ mod tests {
             "a member without powers"
         );
         assert_eq!(role(&view(leased(Uuid::from_u128(5), group), me, Vec::new())), Role::Visitor);
-        let god = View {
-            god: true,
-            ..view(leased(Uuid::from_u128(5), group), me, Vec::new())
-        };
-        assert!(!as_visitor(&god).can(powers::LAND_OPTIONS), "a god previews without its level");
     }
 
     #[test]

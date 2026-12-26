@@ -876,7 +876,7 @@ fn build_mode(inv: &Inventory, id: Uuid, st: &InventoryUi, prefs: &InventoryPref
         );
     }
     if let Some(it) = item.filter(|it| !trash && super::context::exposes_asset_uuid(it.asset_type)) {
-        let asset = super::context::copyable_asset_uuid(inv, it, facts.god);
+        let asset = super::context::copyable_asset_uuid(inv, it);
         c.add(
             "asset-uuid",
             TEXT,

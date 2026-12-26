@@ -191,8 +191,7 @@ pub fn object_take_transfer(effective_owner: bool, properties: Option<&aurora_ne
 /// who owns the item, and for a group-owned item only to a member with the
 /// object-manipulation power (`manipulate`); another member of the item's
 /// group (`member`) gets the group's and everyone's masks, anyone else
-/// everyone's. An item nobody owns allows nothing. A god's rights are the
-/// caller's (`with_god`). A friend's grant to modify their objects
+/// everyone's. An item nobody owns allows nothing. A friend's grant to modify their objects
 /// (LLAgent::isGrantedProxy) is not counted yet: stricter, see the AV plan.
 /// The same rule as `task_operation_mask`, without the grant.
 pub fn task_script_mask(item: &aurora_net::build::TaskItem, agent: Uuid, member: bool, manipulate: bool) -> u32 {
@@ -210,7 +209,7 @@ pub fn task_script_mask(item: &aurora_net::build::TaskItem, agent: Uuid, member:
 /// (`granted`, LLAgent::isGrantedProxy; never for a group's item); the
 /// group's and everyone's masks for another member of the item's group
 /// (`member`); everyone's mask otherwise. An item nobody owns allows
-/// nothing. A god's rights are the caller's (`with_god`).
+/// nothing.
 pub fn task_operation_mask(item: &aurora_net::build::TaskItem, agent: Uuid, member: bool, manipulate: bool, granted: bool) -> u32 {
     let acts_as_owner = if item.group_owned {
         member && manipulate
@@ -246,14 +245,14 @@ pub fn task_notecard_mask(item: &InvItem, agent: Uuid, member: bool, manipulate:
 /// (LLTaskSoundBridge::buildContextMenu greys Task Open out without
 /// isItemCopyable: LLAgent::allowOperation with object manipulation, the
 /// reading of [`task_notecard_mask`]); an animation only from an object the
-/// agent may modify, or for a god (LLTaskAnimationBridge::openItem: the
+/// agent may modify (LLTaskAnimationBridge::openItem: the
 /// preview gets no item otherwise, so nothing could play). Notecards and
 /// scripts keep their own rules.
-pub fn task_preview_allowed(item: &InvItem, agent: Uuid, member: bool, manipulate: bool, object_modify: bool, god_level: u8) -> bool {
+pub fn task_preview_allowed(item: &InvItem, agent: Uuid, member: bool, manipulate: bool, object_modify: bool) -> bool {
     match item.asset_type {
         0 => true,
-        1 => with_god(task_notecard_mask(item, agent, member, manipulate), god_level) & COPY != 0,
-        20 => object_modify || god_level > 0,
+        1 => task_notecard_mask(item, agent, member, manipulate) & COPY != 0,
+        20 => object_modify,
         _ => false,
     }
 }
@@ -271,32 +270,6 @@ pub fn gesture_asset_allowed(inv: &Inventory, item: &InvItem) -> bool {
         && !item.asset_id.is_nil()
         && item.base_mask & held(inv, item) & FULL == FULL
         && !in_type(inv, item.id, 14)
-}
-
-/// GOD_MAINTENANCE (indra/llcommon/indra_constants.h): the god level from
-/// which LLAgent::allowOperation, at its default `god_minimum`, lets a god
-/// past an item's permissions.
-pub const GOD_MAINTENANCE: u8 = 250;
-
-/// A server-granted god level applied to an item's rights, as
-/// LLAgent::allowOperation (indra/newview/llagent.cpp) does with its default
-/// `god_minimum`: every asset right from [`GOD_MAINTENANCE`], none under it.
-/// What any god may do whatever the permissions is decided by the caller
-/// with `god_level > 0`, never here (the Legacy Viewer's `isGodlike()`):
-/// read a script or notecard (LLPreviewLSL::loadAsset,
-/// LLPreviewNotecard::loadAsset), see an asset UUID
-/// (LLViewerInventoryItem::getProtectedAssetUUID,
-/// isGodlikeWithoutAdminMenuFakery), take any texture as a material map
-/// (LLMaterialEditor::postBuild). So OpenSim's usual levels (200 to 249)
-/// read a no-modify script or notecard but cannot change it. Showing the
-/// Admin menu alone never raises the level.
-pub fn with_god(mask: u32, god_level: u8) -> u32 {
-    if god_level >= GOD_MAINTENANCE { mask | FULL } else { mask }
-}
-
-/// Rights held on an item, with [`with_god`] for a confirmed god level.
-pub fn held_for(inv: &Inventory, item: &InvItem, god_level: u8) -> u32 {
-    with_god(held(inv, item), god_level)
 }
 
 /// Whether a texture may become an experience's logo (the profile's Edit
@@ -356,24 +329,17 @@ pub fn appearance_xml_export_allowed(item: &InvItem, agent: Uuid) -> bool {
     agent_mask(item, agent) & MODIFY != 0
 }
 
-/// [`asset_uuid_shown`] for an agent that may be a god: a god sees every
-/// asset UUID (LLViewerInventoryItem::getProtectedAssetUUID,
-/// isGodlikeWithoutAdminMenuFakery).
-pub fn asset_uuid_shown_to(inv: &Inventory, asset: Uuid, god: bool) -> bool {
-    god || asset_uuid_shown(inv, asset)
-}
-
 /// The words that name an asset picked from the inventory, such as a
 /// material's map: the name of an item that holds it, else its UUID when
-/// [`asset_uuid_shown_to`] allows it, else `None` (the caller says the map is
+/// [`asset_uuid_shown`] allows it, else `None` (the caller says the map is
 /// protected). LLMaterialEditor shows a map by its texture's name and never by
 /// a UUID the agent may not see (indra/newview/llmaterialeditor.cpp).
-pub fn asset_label(inv: &Inventory, asset: Uuid, god: bool) -> Option<String> {
+pub fn asset_label(inv: &Inventory, asset: Uuid) -> Option<String> {
     inv.items
         .values()
         .find(|item| item.asset_id == asset)
         .map(|item| item.name.clone())
-        .or_else(|| asset_uuid_shown_to(inv, asset, god).then(|| asset.to_string()))
+        .or_else(|| asset_uuid_shown(inv, asset).then(|| asset.to_string()))
 }
 
 pub fn parent(inv: &Inventory, id: Uuid) -> Option<Uuid> {

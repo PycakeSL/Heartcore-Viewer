@@ -267,7 +267,6 @@ mod texture_picker;
 mod typing_pointer;
 mod window_drag_cursor;
 use folders::bind_chat_log_folder;
-mod admin_status;
 mod contents_drop_demo;
 mod contents_folder_drag_demo;
 mod dof;
@@ -869,8 +868,6 @@ pub struct App {
     delete_confirm: Option<(Vec<uuid::Uuid>, String)>,
     /// "Freeze" / "Eject" waiting for an answer (app/land_moderation.rs).
     moderation_ask: Option<land_moderation::Ask>,
-    /// A resident's Admin › Kick / Freeze / Unfreeze, waiting for its message.
-    god_kick_ask: Option<admin_status::KickAsk>,
     /// A group chat moderator's ejection or ban, asked first.
     group_chat_confirm: Option<ui::chat::moderation::Confirm>,
     /// An `unmute` or `unblock` link, asked first (app/app_links.rs).
@@ -2265,7 +2262,6 @@ impl App {
             context_menu_was: false,
             delete_confirm: None,
             moderation_ask: None,
-            god_kick_ask: None,
             group_chat_confirm: None,
             unblock_link_ask: None,
             page_chat_ask: None,
@@ -3877,7 +3873,6 @@ impl App {
         self.delete_confirm = None;
         self.build.ui.object_delete = None;
         self.moderation_ask = None;
-        self.god_kick_ask = None;
         self.group_chat_confirm = None;
         self.unblock_link_ask = None;
         self.page_chat_ask = None;
@@ -5842,7 +5837,6 @@ impl App {
             }
             Action::RegionEstate => ui::widgets::toggle_floater(&self.egui_ctx, ui::region::WINDOW, &mut self.panels.region_estate),
             Action::Search => ui::widgets::toggle_floater(&self.egui_ctx, ui::search::WINDOW, &mut self.panels.search),
-            Action::RequestAdminStatus => self.request_admin_status(true),
             Action::DebugSettings => {
                 ui::widgets::toggle_floater(&self.egui_ctx, ui::debug_settings::WINDOW, &mut self.panels.debug_settings)
             }
@@ -14384,7 +14378,6 @@ impl App {
         self.demo_friends_only_steps();
         self.demo_social_menu_steps();
         self.demo_land_moderation();
-        self.demo_admin_status();
         self.demo_sysinfo();
         if self.demo && std::env::var("AURORA_DEMO_HUDS").is_ok_and(|m| matches!(m.as_str(), "touch" | "touch-shift")) {
             if self.frame_count == 720
@@ -16419,8 +16412,6 @@ impl App {
                 self.settings.save();
                 log::info!("quickjump: {}", self.settings.quickjump);
             }
-            BarAction::AdminStatus(godlike) => self.request_admin_status(godlike),
-            BarAction::Admin(a) => self.admin_action(a),
             BarAction::ToggleQuietSnapshots => {
                 self.settings.snapshot.sound = !self.settings.snapshot.sound;
                 self.settings.save();
@@ -18550,8 +18541,6 @@ impl App {
                     home_entry: self.world.rlva_home_entry_enabled(),
                     release_notes: self.world.main_has_cap("ServerReleaseNotes"),
                     region_console: self.world.main_has_cap("SimConsoleAsync"),
-                    god_level: self.world.god_level,
-                    admin_objects: !self.build.selection.is_empty(),
                     marketplace: self.marketplace_home().is_some()
                         || (self.demo && crate::world::marketplace::demo::Mode::from_env().is_some()),
                     avatar_welcome: avatar_welcome_page.is_some(),
@@ -18564,7 +18553,6 @@ impl App {
                             group: self.world.groups.group(&parcel.group_id),
                             health: self.world.health,
                             frozen: self.world.frozen,
-                            god_level: self.world.god_level,
                         }),
                         _ => Vec::new(),
                     },
@@ -19780,7 +19768,6 @@ impl App {
                     }
                 }
                 self.land_moderation_ui(&ctx, &p);
-                self.god_kick_ui(&ctx, &p);
                 if self.chat_ui.close_all_dialog(&ctx, &p, &mut self.world) {
                     self.settings.confirm_close_all_ims = false;
                     if !self.demo {

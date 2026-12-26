@@ -648,7 +648,7 @@ fn preview(
             true
         }
         7 => {
-            let key = crate::ui::inventory::pane_key(inv, original.id, facts.god_level);
+            let key = crate::ui::inventory::pane_key(inv, original.id);
             let text = key.and_then(|key| facts.pane_texts.get(&key));
             if text.is_none() && settled(ui, original.id) {
                 actions.push(InvAction::PaneText(original.id));

@@ -28,10 +28,10 @@ pub(super) fn exposes_asset_uuid(kind: i32) -> bool {
     matches!(kind, 0 | 1 | 3 | 5 | 7 | 13 | 20 | 21 | 56 | 57 | 58 | 59)
 }
 
-/// The asset UUID of a full-permission item, or of any for a god
-/// (LLViewerInventoryItem::getProtectedAssetUUID: isGodlikeWithoutAdminMenuFakery).
-pub(super) fn copyable_asset_uuid(inv: &Inventory, item: &aurora_net::inventory::InvItem, god: bool) -> Option<Uuid> {
-    (exposes_asset_uuid(item.asset_type) && (god || rules::held(inv, item) & rules::FULL == rules::FULL) && !item.asset_id.is_nil())
+/// The asset UUID of a full-permission item
+/// (LLViewerInventoryItem::getProtectedAssetUUID).
+pub(super) fn copyable_asset_uuid(inv: &Inventory, item: &aurora_net::inventory::InvItem) -> Option<Uuid> {
+    (exposes_asset_uuid(item.asset_type) && rules::held(inv, item) & rules::FULL == rules::FULL && !item.asset_id.is_nil())
         .then_some(item.asset_id)
 }
 
@@ -573,7 +573,7 @@ mod tests {
             item.asset_type = kind;
             let allowed = [0, 1, 3, 5, 7, 13, 20, 21, 56, 57, 58, 59].contains(&kind);
             assert_eq!(
-                copyable_asset_uuid(&mine, &item, false),
+                copyable_asset_uuid(&mine, &item),
                 allowed.then_some(item.asset_id),
                 "asset type {kind}"
             );
@@ -581,16 +581,15 @@ mod tests {
         item.asset_type = 0;
         for missing in [rules::COPY, rules::MODIFY, rules::TRANSFER] {
             item.owner_mask = full_perm & !missing;
-            assert_eq!(copyable_asset_uuid(&mine, &item, false), None, "missing permission {missing:x}");
-            assert_eq!(copyable_asset_uuid(&mine, &item, true), Some(item.asset_id), "a god copies it");
+            assert_eq!(copyable_asset_uuid(&mine, &item), None, "missing permission {missing:x}");
         }
         item.owner_mask = full_perm;
         item.asset_id = Uuid::nil();
-        assert_eq!(copyable_asset_uuid(&mine, &item, false), None);
+        assert_eq!(copyable_asset_uuid(&mine, &item), None);
     }
 
     #[test]
-    fn god_permissions_asset_uuid_copy_uses_held_rights() {
+    fn asset_uuid_copy_uses_held_rights() {
         let agent = Uuid::from_u128(9901);
         let other = Uuid::from_u128(9902);
         let inv = Inventory {
@@ -616,13 +615,7 @@ mod tests {
                 everyone_mask,
                 ..Default::default()
             };
-            for god in [false, true] {
-                assert_eq!(
-                    copyable_asset_uuid(&inv, &item, god),
-                    (ordinary || god).then_some(item.asset_id),
-                    "{name}, god={god}"
-                );
-            }
+            assert_eq!(copyable_asset_uuid(&inv, &item), ordinary.then_some(item.asset_id), "{name}");
         }
     }
 

@@ -66,8 +66,7 @@ pub struct Place<'a> {
 }
 
 /// canLandFreezeOrEjectMultiple and canEstateKickOrTeleportHomeMultiple
-/// for one resident (a god counts as an estate manager, `moderation_place`,
-/// so both "gods can always kick"). Freeze and eject: the region's
+/// for one resident. Freeze and eject: the region's
 /// owner, an estate manager, the owner of the parcel under them, or a
 /// member of the group owning it with "Eject and freeze". The estate
 /// entries: the region's owner or an estate manager.
@@ -118,8 +117,7 @@ impl World {
         });
         Some(Place {
             region_owner: info.owner,
-            // LLViewerRegion::canManageEstate counts a god
-            estate_manager: info.is_estate_manager || self.god_level > 0,
+            estate_manager: info.is_estate_manager,
             overlay,
             parcel: self.known_parcel_at(handle, local, known),
         })
@@ -176,12 +174,11 @@ impl World {
         self.agent_rights()
     }
 
-    /// Who we are for the land rules: our groups and our god level.
+    /// Who we are for the land rules: ourselves and our groups.
     pub fn agent_rights(&self) -> AgentRights<'_> {
         AgentRights {
             id: self.agent_id,
             groups: &self.groups.groups,
-            god: self.god_level > 0,
         }
     }
 }
@@ -226,11 +223,7 @@ mod tests {
 
     #[test]
     fn region_owner_and_estate_managers_moderate_any_land() {
-        let agent = AgentRights {
-            id: ME,
-            groups: &[],
-            god: false,
-        };
+        let agent = AgentRights { id: ME, groups: &[] };
         let mut p = place(1, None);
         assert_eq!(rights(&p, &agent), Rights::default(), "someone else's parcel and region");
         p.region_owner = ME;
@@ -256,11 +249,7 @@ mod tests {
 
     #[test]
     fn our_parcel_by_the_overlay_and_its_ban_list() {
-        let agent = AgentRights {
-            id: ME,
-            groups: &[],
-            god: false,
-        };
+        let agent = AgentRights { id: ME, groups: &[] };
         // PARCEL_SELF with the border bits of the overlay cell
         assert_eq!(
             rights(&place(3 | 0xC0, None), &agent),
@@ -287,11 +276,7 @@ mod tests {
     fn group_land_needs_the_eject_and_freeze_power() {
         let land = parcel(GROUP);
         let groups = member(powers::LAND_ADMIN);
-        let agent = AgentRights {
-            id: ME,
-            groups: &groups,
-            god: false,
-        };
+        let agent = AgentRights { id: ME, groups: &groups };
         assert!(needs_parcel(&place(2, None)));
         assert!(!rights(&place(2, None), &agent).allowed, "the parcel is not known yet");
         assert!(!needs_parcel(&place(2, Some(&land))));
@@ -304,11 +289,7 @@ mod tests {
             }
         );
         let groups = member(powers::LAND_ADMIN | powers::LAND_MANAGE_BANNED);
-        let agent = AgentRights {
-            id: ME,
-            groups: &groups,
-            god: false,
-        };
+        let agent = AgentRights { id: ME, groups: &groups };
         assert_eq!(
             rights(&place(2, Some(&land)), &agent),
             Rights {
@@ -318,11 +299,7 @@ mod tests {
             }
         );
         let groups = member(powers::LAND_MANAGE_BANNED);
-        let agent = AgentRights {
-            id: ME,
-            groups: &groups,
-            god: false,
-        };
+        let agent = AgentRights { id: ME, groups: &groups };
         assert!(!rights(&place(2, Some(&land)), &agent).allowed, "banning alone is not ejecting");
     }
 
@@ -375,11 +352,7 @@ mod tests {
 
     #[test]
     fn no_overlay_yet_leaves_only_the_region_rights() {
-        let agent = AgentRights {
-            id: ME,
-            groups: &[],
-            god: false,
-        };
+        let agent = AgentRights { id: ME, groups: &[] };
         let p = Place {
             region_owner: OTHER,
             estate_manager: false,

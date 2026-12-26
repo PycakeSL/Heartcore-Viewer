@@ -1074,7 +1074,7 @@ mod tests {
             "the text is asked for"
         );
         // as the app answers
-        let key = crate::ui::inventory::pane_key(&h.inv, note, 0).expect("a notecard");
+        let key = crate::ui::inventory::pane_key(&h.inv, note).expect("a notecard");
         h.facts.pane_texts = std::sync::Arc::new([(key, PaneText::Text("Hello from the notecard".into()))].into());
         h.frames(2);
         let shown = h.ctx.data(|d| d.get_temp::<String>(egui::Id::unique("inventory_preview_text")));

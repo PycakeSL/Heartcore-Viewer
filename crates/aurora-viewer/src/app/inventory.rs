@@ -681,7 +681,7 @@ impl App {
             // (`ui::inventory::PaneText`), read under the window's rule
             InvAction::PaneText(id) => {
                 use crate::ui::inventory::PaneText;
-                let Some(key) = crate::ui::inventory::pane_key(&self.world.inventory, id, self.world.god_level) else {
+                let Some(key) = crate::ui::inventory::pane_key(&self.world.inventory, id) else {
                     return;
                 };
                 if self.inventory_ui.pane_texts.contains_key(&key) {
@@ -757,11 +757,7 @@ impl App {
                     if !self.inventory_pane(editor).open_document(&ctx, id, it.asset_type, owner) {
                         return;
                     }
-                    // any god reads any (LLPreviewNotecard::loadAsset: isGodlike())
-                    if matches!(it.asset_type, 7 | 10)
-                        && self.world.god_level == 0
-                        && rules::held(&self.world.inventory, &it) & rules::COPY == 0
-                    {
+                    if matches!(it.asset_type, 7 | 10) && rules::held(&self.world.inventory, &it) & rules::COPY == 0 {
                         self.inventory_preview(
                             id,
                             it.asset_id,
@@ -785,7 +781,7 @@ impl App {
                 }
             }
             InvAction::SaveContent { editor, item, text, close } => {
-                let allowed = crate::world::inventory::preview::can_edit(&self.world.inventory, item, self.world.god_level);
+                let allowed = crate::world::inventory::preview::can_edit(&self.world.inventory, item);
                 let kind = self.world.inventory.items.get(&item).map_or(-1, |it| it.asset_type);
                 let busy = self.inventory_ui.preview == Some(item) && self.inventory_ui.save_pending
                     || self
@@ -1096,7 +1092,7 @@ impl App {
             return;
         }
         let kind = self.world.inventory.items.get(&item).map_or(-1, |it| it.asset_type);
-        let editable = crate::world::inventory::preview::can_edit(&self.world.inventory, item, self.world.god_level);
+        let editable = crate::world::inventory::preview::can_edit(&self.world.inventory, item);
         if self.inventory_ui.preview == Some(item) {
             self.inventory_ui.load_document(kind, editable, &result);
         }

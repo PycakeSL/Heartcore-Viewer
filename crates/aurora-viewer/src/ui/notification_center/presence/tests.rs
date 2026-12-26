@@ -199,8 +199,6 @@ fn status() -> StatusInfo<'static> {
         home_entry: true,
         release_notes: false,
         region_console: false,
-        god_level: 0,
-        admin_objects: false,
         islands: IslandsLook {
             stretch: true,
             rights_text: false,

@@ -212,19 +212,7 @@ pub fn show_document(
         names: Default::default(),
         ..Default::default()
     };
-    dialogs::preview(
-        ctx,
-        p,
-        icons,
-        inv,
-        drag_inventory,
-        st,
-        images,
-        prefs,
-        script_settings,
-        facts.god_level,
-        &mut actions,
-    );
+    dialogs::preview(ctx, p, icons, inv, drag_inventory, st, images, prefs, script_settings, &mut actions);
     dialogs::show(ctx, p, icons, inv, st, prefs, &facts, images, &mut actions);
     actions
 }
@@ -353,10 +341,6 @@ pub enum InvAction {
 #[derive(Default)]
 pub struct Facts {
     pub agent: Uuid,
-    /// We hold a god level (Copy Asset UUID of any item).
-    pub god: bool,
-    /// The server-granted god level (actions::with_god).
-    pub god_level: u8,
     pub worn: HashSet<Uuid>,
     pub active_gestures: std::collections::BTreeSet<Uuid>,
     pub worn_labels: std::collections::HashMap<Uuid, String>,
@@ -394,8 +378,6 @@ impl Facts {
     pub(crate) fn permissions_only(world: &World, appearance_busy: bool) -> Self {
         Self {
             agent: world.agent_id,
-            god: world.god_level > 0,
-            god_level: world.god_level,
             worn: super::appearance::items::worn_items(world),
             active_gestures: world.active_gestures.clone(),
             worn_labels: Default::default(),
@@ -2285,14 +2267,10 @@ const CREATOR_NAMES_PENDING: std::time::Duration = std::time::Duration::from_mil
 pub type PaneKey = (Uuid, Uuid, bool);
 
 /// The pane's key for `item`, `None` when it is no notecard.
-pub fn pane_key(inv: &crate::world::inventory::Inventory, item: Uuid, god_level: u8) -> Option<PaneKey> {
+pub fn pane_key(inv: &crate::world::inventory::Inventory, item: Uuid) -> Option<PaneKey> {
     let original = crate::world::inventory::actions::original(inv, item)?;
     let it = inv.items.get(&original).filter(|it| it.asset_type == 7)?;
-    Some((
-        original,
-        it.asset_id,
-        crate::world::inventory::preview::can_read(inv, original, god_level),
-    ))
+    Some((original, it.asset_id, crate::world::inventory::preview::can_read(inv, original)))
 }
 
 /// A notecard's text for the preview pane.
@@ -3787,19 +3765,7 @@ pub fn show(
     finish_hidden_rename(inv, st, &mut actions);
     dialogs::show(ctx, p, icons, inv, st, prefs, &facts, images, &mut actions);
     move_to::show(ctx, p, icons, inv, st, prefs, &facts, &mut actions);
-    dialogs::preview(
-        ctx,
-        p,
-        icons,
-        inv,
-        inv,
-        st,
-        images,
-        prefs,
-        script_settings,
-        facts.god_level,
-        &mut actions,
-    );
+    dialogs::preview(ctx, p, icons, inv, inv, st, images, prefs, script_settings, &mut actions);
     st.thumbnail.show(
         ctx,
         p,
@@ -3951,7 +3917,6 @@ pub fn show(
             images,
             prefs,
             script_settings,
-            facts.god_level,
             &mut actions,
         );
         w.state.thumbnail.show(

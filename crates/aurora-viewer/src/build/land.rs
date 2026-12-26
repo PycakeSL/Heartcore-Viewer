@@ -809,7 +809,6 @@ mod tests {
             i.is_estate_manager = false;
             i.owner = Uuid::from_u128(77);
         });
-        world.god_level = 0;
         assert!(!can_terraform_region(&world, handle));
         set_region(&mut world, handle, |i| i.is_estate_manager = true);
         assert!(can_terraform_region(&world, handle), "estate manager");
@@ -818,9 +817,6 @@ mod tests {
             i.owner = agent;
         });
         assert!(can_terraform_region(&world, handle), "region owner");
-        set_region(&mut world, handle, |i| i.owner = Uuid::from_u128(77));
-        world.god_level = 200;
-        assert!(can_terraform_region(&world, handle), "god");
     }
 
     #[test]
@@ -843,11 +839,7 @@ mod tests {
             ..Default::default()
         };
         let none: [aurora_net::GroupMembership; 0] = [];
-        let resident = AgentRights {
-            id: me,
-            groups: &none,
-            god: false,
-        };
+        let resident = AgentRights { id: me, groups: &none };
         let allowed = |p: &ParcelInfo, manager: bool, a: &AgentRights| terraform_parcel_allowed(p, Some(region_owner), manager, a);
 
         // #3843: an estate manager on land that is not theirs gets no warning
@@ -857,40 +849,15 @@ mod tests {
         // own land, or group land with the Edit Terrain power
         assert!(allowed(&parcel(me, 0), false, &resident));
         let editor = [member(powers::LAND_ALLOW_EDIT_LAND)];
-        assert!(allowed(
-            &parcel(group, 0),
-            false,
-            &AgentRights {
-                id: me,
-                groups: &editor,
-                god: false
-            }
-        ));
+        assert!(allowed(&parcel(group, 0), false, &AgentRights { id: me, groups: &editor }));
         let plain = [member(powers::LAND_EDIT)];
-        assert!(!allowed(
-            &parcel(group, 0),
-            false,
-            &AgentRights {
-                id: me,
-                groups: &plain,
-                god: false
-            }
-        ));
+        assert!(!allowed(&parcel(group, 0), false, &AgentRights { id: me, groups: &plain }));
         // someone else's land warns, unless its "Edit terrain" option is open
         // to everyone (getAllowTerraform)
         assert!(!allowed(&parcel(other, 0), false, &resident));
         assert!(allowed(&parcel(other, parcel_flags::ALLOW_TERRAFORM), false, &resident));
-        // public land is only a god's
+        // public land is nobody's
         assert!(!allowed(&parcel(Uuid::nil(), 0), false, &resident));
-        assert!(allowed(
-            &parcel(other, 0),
-            false,
-            &AgentRights {
-                id: me,
-                groups: &none,
-                god: true
-            }
-        ));
         // the region's owner unknown: only the agent's rights count
         assert!(!terraform_parcel_allowed(&parcel(region_owner, 0), None, false, &resident));
     }
@@ -907,7 +874,6 @@ mod tests {
         let mut region = source.regions.remove(&there).expect("demo region");
         region.handle = next;
         world.regions.insert(next, region);
-        world.god_level = 0;
         world.land.seen_parcels.clear();
         let (owner, other) = (Uuid::from_u128(77), Uuid::from_u128(78));
         // the parcel at (21, 34) of the next region: someone else's

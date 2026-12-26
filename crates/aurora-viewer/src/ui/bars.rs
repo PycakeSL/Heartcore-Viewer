@@ -61,20 +61,6 @@ use crate::theme::Palette;
 use crate::world::tphistory::HistoryItem;
 use egui::{Color32, RichText, Vec2};
 
-/// Advanced › Admin's entries (menu_viewer.xml, the Admin menu).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AdminAction {
-    TakeCopy,
-    ForceOwnerToMe,
-    ForceOwnerPermissive,
-    Delete,
-    Lock,
-    AssetIds,
-    ParcelForceOwnerToMe,
-    ClaimPublicLand,
-    SaveRegionState,
-}
-
 #[derive(Default)]
 pub enum BarAction {
     /// Build › Edit particles (Object.EditParticles).
@@ -156,9 +142,6 @@ pub enum BarAction {
     ToggleSlowMotionAnimations,
     /// Advanced › Release Keys (Tools.ReleaseKeys).
     ReleaseKeys,
-    /// Advanced › Request Admin Status (true) / Leave Admin Status (false).
-    AdminStatus(bool),
-    Admin(AdminAction),
     MoveLockOptions,
     ToggleMouselook,
     SitGround,
@@ -385,11 +368,6 @@ pub struct StatusInfo<'a> {
     /// console, estate managers).
     pub release_notes: bool,
     pub region_console: bool,
-    /// The god level the region gave us: Advanced › Request / Leave Admin
-    /// Status.
-    pub god_level: u8,
-    /// Objects are selected: Admin › Object's entries act on them.
-    pub admin_objects: bool,
     pub islands: IslandsLook,
     /// Our name and profile picture (the account island).
     pub own_name: &'a str,
@@ -1606,23 +1584,6 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
                         &mut panels.sim_console,
                     )
                 });
-            }
-            // Advanced › Request Admin Status (Ctrl+Alt+G) / Leave Admin
-            // Status (Advanced.RequestAdminStatus / LeaveAdminStatus): asked
-            // of the region, which grants it or not
-            if st.god_level == 0 {
-                // the default chord (⌘⌥G on macOS), as the other menu rows
-                let keys = crate::keybinds::chord_label("KeyG", true, true, false);
-                if menu::command(ui, p, "god-mode-request").item_keys("crown-filled", aurora_i18n::tr!("god-mode-request"), &keys) {
-                    *action = BarAction::AdminStatus(true);
-                }
-            } else if menu::command(ui, p, "god-mode-leave").item("crown-filled", aurora_i18n::tr!("god-mode-leave")) {
-                *action = BarAction::AdminStatus(false);
-            }
-            // Advanced › Admin (menu_viewer.xml), while the region keeps
-            // our god level
-            if st.god_level > 0 {
-                admin_menu(ui, p, st.admin_objects, action);
             }
             // Advanced › Quiet Snapshots (PlayModeUISndSnapshot)
             let quiet = aurora_i18n::tr!("photo-quiet-snapshots");
@@ -3124,103 +3085,6 @@ pub fn bottom_bar(
         chat_width,
         mic,
     )
-}
-
-/// Advanced › Admin: the Object, Parcel and Region entries of the Legacy
-/// Viewer's Admin menu (menu_viewer.xml; handle_force_ownership,
-/// handle_force_delete, handle_object_lock, handle_claim_public_land…),
-/// shown while the god level is above GOD_NOT (show_debug_menus,
-/// indra/newview/llviewermenu.cpp). Every row has a key of its own
-/// (`menu::command`): the main menu is drawn from the command catalogue,
-/// which drops a row without one, and the whole Admin menu was gone in god
-/// mode (#5359).
-fn admin_menu(ui: &mut egui::Ui, p: &Palette, objects: bool, action: &mut BarAction) {
-    // (the key is the label's i18n key, as the other rows of the menu)
-    let mut row = |ui: &mut egui::Ui, icon: &str, key: &str, label: &str, enabled: bool, a: AdminAction| {
-        if menu::command(ui, p, key).item_if(icon, label, enabled) {
-            *action = BarAction::Admin(a);
-        }
-    };
-    menu::command(ui, p, "admin-menu").submenu("crown-filled", aurora_i18n::tr!("admin-menu"), true, |ui| {
-        menu::command(ui, p, "admin-object").submenu("cube", aurora_i18n::tr!("admin-object"), true, |ui| {
-            row(
-                ui,
-                "copy-filled",
-                "admin-take-copy",
-                aurora_i18n::tr!("admin-take-copy"),
-                objects,
-                AdminAction::TakeCopy,
-            );
-            row(
-                ui,
-                "user-filled",
-                "admin-force-owner",
-                aurora_i18n::tr!("admin-force-owner"),
-                objects,
-                AdminAction::ForceOwnerToMe,
-            );
-            row(
-                ui,
-                "key-filled",
-                "admin-force-permissive",
-                aurora_i18n::tr!("admin-force-permissive"),
-                objects,
-                AdminAction::ForceOwnerPermissive,
-            );
-            row(
-                ui,
-                "trash-filled",
-                "admin-delete",
-                aurora_i18n::tr!("admin-delete"),
-                objects,
-                AdminAction::Delete,
-            );
-            row(
-                ui,
-                "lock-filled",
-                "admin-lock",
-                aurora_i18n::tr!("admin-lock"),
-                objects,
-                AdminAction::Lock,
-            );
-            row(
-                ui,
-                "id-filled",
-                "admin-asset-ids",
-                aurora_i18n::tr!("admin-asset-ids"),
-                objects,
-                AdminAction::AssetIds,
-            );
-        });
-        menu::command(ui, p, "admin-parcel").submenu("map-pin-filled", aurora_i18n::tr!("admin-parcel"), true, |ui| {
-            row(
-                ui,
-                "user-filled",
-                "admin-force-owner",
-                aurora_i18n::tr!("admin-force-owner"),
-                true,
-                AdminAction::ParcelForceOwnerToMe,
-            );
-            row(
-                ui,
-                "flag-filled",
-                "admin-claim-public-land",
-                aurora_i18n::tr!("admin-claim-public-land"),
-                true,
-                AdminAction::ClaimPublicLand,
-            );
-        });
-        menu::command(ui, p, "admin-region").submenu("world-filled", aurora_i18n::tr!("admin-region"), true, |ui| {
-            row(
-                ui,
-                "device-floppy-filled",
-                "admin-save-region-state",
-                aurora_i18n::tr!("admin-save-region-state"),
-                true,
-                AdminAction::SaveRegionState,
-            );
-        });
-    });
 }
 
 #[cfg(test)]

@@ -36,7 +36,6 @@ pub mod fetch;
 mod fetch_hosts;
 mod fetch_pace;
 pub mod freeze;
-pub mod god;
 pub mod group_money;
 pub mod groups;
 pub mod home;

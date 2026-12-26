@@ -1189,7 +1189,6 @@ fn more_menu(resp: &Response, env: &mut Env, w: &Window, f: &Facts, compact: boo
         ) {
             act(CtxAction::ShowHistory(Some(id)));
         }
-        context::admin_submenu(ui, p, world, id, act);
     });
     if invite {
         env.actions.push(ProfileAction::InviteToGroup(id));

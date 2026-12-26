@@ -3286,11 +3286,22 @@ fn rlva_delete_take_return_and_duplicate_follow_the_delete_or_return_rule() {
     }
     assert_eq!(world.rlva_seat_derender(other, false), None);
     let tool = crate::build::BuildTool::default();
-    world.god_level = 1;
+    // Object permissions must not obscure the RLVa restriction.
+    let me = world.agent_id;
+    let rights = [seat, other].map(|idx| {
+        let object = world.objects.get_mut(idx).unwrap();
+        let before = (idx, object.owner_id, object.update_flags);
+        object.owner_id = me;
+        object.update_flags |= OBJECT_MODIFY;
+        before
+    });
     assert!(!tool.contents_editable(&world, seat) && tool.contents_editable(&world, other));
     assert!(tool.contents_items_editable(&world, seat) && tool.contents_modifiable(&world, seat));
     assert!(!tool.contents_removable(&world, seat) && tool.contents_removable(&world, other));
-    world.god_level = 0;
+    for (idx, owner_id, update_flags) in rights {
+        let object = world.objects.get_mut(idx).unwrap();
+        (object.owner_id, object.update_flags) = (owner_id, update_flags);
+    }
     let update = |world: &World, item_id: Uuid| {
         let key = world.objects.get(seat).unwrap().key;
         world.rlva_allows_command(
@@ -4080,12 +4091,13 @@ fn locked_attachment_prevents_script_rename() {
     tool.contents.objects.entry(object).or_default().items.push(TaskItem {
         item_id,
         name: "Original".into(),
+        owner_id: world.agent_id,
         owner_mask: perm::MODIFY,
         ..Default::default()
     });
 
     // Object permissions must not obscure the RLVa restriction.
-    world.god_level = 1;
+    world.objects.get_mut(worn).unwrap().update_flags |= crate::ui::context::flags::OBJECT_MODIFY;
     assert!(tool.contents_items_editable(&world, worn) && tool.contents_removable(&world, worn));
 
     command(&mut world.rlva, A, "@remattach:chest=n");
@@ -4166,7 +4178,7 @@ fn rlva_locked_attachment_refuses_a_confirmed_contents_delete() {
         opened: std::time::Instant::now(),
     };
     // Object permissions must not obscure the RLVa restriction.
-    world.god_level = 1;
+    world.objects.get_mut(worn).unwrap().update_flags |= crate::ui::context::flags::OBJECT_MODIFY;
     assert!(tool.contents_removable(&world, worn));
     command(&mut world.rlva, A, "@remattach:chest=n");
     assert!(world.rlva_locked_attachment(worn));

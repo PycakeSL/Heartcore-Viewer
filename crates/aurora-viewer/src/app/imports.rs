@@ -766,9 +766,8 @@ impl App {
                     self.imports.open_map_picker(id, slot);
                 }
                 Action::MapDrop(id, slot, target) => {
-                    let god = self.world.god_level > 0;
                     if let Some(resource) = target.receive(ctx, palette, &self.world.inventory, |item| {
-                        crate::ui::texture_library::map_source(&self.world.inventory, item, god)
+                        crate::ui::texture_library::map_source(&self.world.inventory, item)
                     }) {
                         self.imports.drop_map(id, slot, resource.asset);
                     }
@@ -794,8 +793,7 @@ impl App {
                 self.scene.textures.want_ui_image(&mut gfx.renderer, asset, &self.scene.jobs);
                 self.scene.textures.want_sculpt(&asset);
                 if let Some(pixels) = self.scene.textures.sculpt_map(&asset) {
-                    let god = self.world.god_level > 0;
-                    let name = crate::world::inventory::actions::asset_label(&self.world.inventory, asset, god)
+                    let name = crate::world::inventory::actions::asset_label(&self.world.inventory, asset)
                         .unwrap_or_else(|| aurora_i18n::tr!("resource-preview-map-protected").into());
                     self.imports.request_remote_map(asset, name, pixels, &self.scene.jobs, ctx);
                 }
