@@ -104,14 +104,10 @@ fn import_menu_is_in_build_and_lists_the_imports_in_its_submenu() {
 /// import bar it opened is the import floating block now, human request,
 /// 2026-11-25).
 #[test]
-fn menu_toolbar_import_is_a_ready_command_that_opens_the_import_window() {
+fn menu_toolbar_import_is_a_command_that_opens_the_import_window() {
     let ctx = egui::Context::default();
     let mut panels = Panels::from_settings(&crate::settings::Settings::default());
-    assert!(
-        super::super::toolbar::COMMANDS
-            .iter()
-            .any(|command| command.id == "import" && command.ready)
-    );
+    assert!(crate::ui::toolbar::command("import").is_some());
     assert!(matches!(run_command(&ctx, "import", &mut panels), BarAction::Import));
 }
 
@@ -154,7 +150,7 @@ fn menu_toolbar_first_batch_dispatches_the_existing_actions_and_windows() {
         ("movelock_options", BarAction::MoveLockOptions),
         ("quickjump", BarAction::ToggleQuickjump),
     ] {
-        assert!(crate::ui::toolbar::command(id).unwrap().ready, "{id}");
+        assert!(crate::ui::toolbar::command(id).is_some(), "{id}");
         let actual = run_command(&ctx, id, &mut panels);
         assert_eq!(std::mem::discriminant(&actual), std::mem::discriminant(&expected), "{id}");
         if let BarAction::BuildButton(expected_mode) = expected {
@@ -162,7 +158,7 @@ fn menu_toolbar_first_batch_dispatches_the_existing_actions_and_windows() {
         }
     }
     panels.experiences = false;
-    assert!(crate::ui::toolbar::command("experiences").unwrap().ready);
+    assert!(crate::ui::toolbar::command("experiences").is_some());
     assert!(matches!(run_command(&ctx, "experiences", &mut panels), BarAction::None));
     assert!(panels.experiences);
 }

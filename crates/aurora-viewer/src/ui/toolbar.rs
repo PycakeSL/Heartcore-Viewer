@@ -240,12 +240,6 @@ pub fn label(button: &ToolButton) -> &str {
     }
 }
 
-/// Whether Aurora runs the command (else its button is dimmed, with "Not
-/// available in Aurora yet").
-pub fn ready(command: &str) -> bool {
-    catalogue::ready(command)
-}
-
 /// Every command of the window: the skin's, then the catalogue's, sorted by
 /// their label (LLFloaterToybox::postBuild).
 fn catalogue(layout: &Layout) -> Vec<ToolButton> {

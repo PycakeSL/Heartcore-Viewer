@@ -1756,7 +1756,7 @@ pub(crate) fn collect_menu(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, 
             group: false,
             info: false,
             separator: false,
-            enabled: command.ready,
+            enabled: true,
             checked: None,
             keys: String::new(),
         }));
@@ -2104,13 +2104,11 @@ pub(crate) fn tool_button(
     let resp = ui.interact(rect, tool_button_id(command), egui::Sense::click_and_drag());
     let radius = ui.visuals().window_corner_radius;
     let painter = ui.painter();
-    // a saved Legacy Viewer command Aurora does not run yet, or one with
-    // nothing to do now: very dimmed, with neither face nor pill under the
-    // pointer, as in the window
-    let ready = super::toolbar::ready(command) && usable;
+    // a command with nothing to do now: very dimmed, with neither face nor
+    // pill under the pointer, as in the window
     // `locked`: RLVa would refuse its action, greyed without a hover face
-    let hovered = ready && !locked && resp.hovered();
-    if let Some(fill) = tool_fill(p, ready && active, hovered).or_else(|| look.editing.then(|| p.raised.gamma_multiply(0.55))) {
+    let hovered = usable && !locked && resp.hovered();
+    if let Some(fill) = tool_fill(p, usable && active, hovered).or_else(|| look.editing.then(|| p.raised.gamma_multiply(0.55))) {
         painter.rect_filled(rect, radius, fill);
     }
     // the Conversations button's flash (`ButtonFlash`), the minimized bar's
@@ -2118,7 +2116,7 @@ pub(crate) fn tool_button(
     if flash > 0.0 {
         super::widgets::attention_mark(painter, p, rect, radius, flash);
     }
-    let tint = if !ready {
+    let tint = if !usable {
         p.muted_dim.gamma_multiply(0.55)
     } else if locked {
         p.muted_dim
@@ -2681,8 +2679,6 @@ pub(crate) fn toolbar_row(
                 aurora_i18n::tr!("ui-bars-hide-interface")
             }
             .to_owned()
-        } else if !super::toolbar::ready(&b.command) {
-            format!("{}\n{}", super::toolbar::label(b), menu::not_yet())
         } else if no_guide {
             format!("{}\n{}", super::toolbar::label(b), aurora_i18n::tr!("destinations-unavailable"))
         } else if let Some(found) = item_gone {
@@ -2735,9 +2731,8 @@ pub(crate) fn toolbar_row(
         );
         rects.push(response.rect);
         toolbar.button(&response, b, p, row.locked);
-        if !super::toolbar::ready(&b.command) || !usable {
-            // a saved Legacy Viewer command Aurora does not have yet, or one
-            // with nothing to do now
+        if !usable {
+            // nothing to do now
             continue;
         }
         let catalogue = super::toolbar::commands::catalogue(ui.ctx());
@@ -3175,7 +3170,6 @@ mod tests {
         let ctx = egui::Context::default();
         let mut panels = Panels::from_settings(&crate::settings::Settings::default());
         panels.snapshot = false;
-        assert!(super::super::toolbar::ready("snapshot_to_disk"));
         assert!(matches!(run_command(&ctx, "snapshot_to_disk", &mut panels), BarAction::PhotoToDisk));
         assert!(!panels.snapshot);
     }
@@ -3184,9 +3178,6 @@ mod tests {
     fn picks_and_browser_toolbar_commands_are_wired() {
         let ctx = egui::Context::default();
         let mut panels = Panels::from_settings(&crate::settings::Settings::default());
-        for cmd in ["picks", "webbrowser"] {
-            assert!(super::super::toolbar::ready(cmd), "{cmd}");
-        }
         assert!(matches!(run_command(&ctx, "picks", &mut panels), BarAction::MyPicks));
         // ToggleWebBrowser: the window opens, lights the button, closes
         assert!(!command_active("webbrowser", &panels, false, false, false));
@@ -3195,13 +3186,10 @@ mod tests {
         assert!(command_active("webbrowser", &panels, false, false, false));
         run_command(&ctx, "webbrowser", &mut panels);
         assert!(!panels.web_browser);
-        assert!(super::super::toolbar::ready("RFO"));
         assert!(matches!(run_command(&ctx, "RFO", &mut panels), BarAction::ToggleFriendsOnly));
         // the "Hide name tags" button
-        assert!(super::super::toolbar::ready("name_tags"));
         assert!(matches!(run_command(&ctx, "name_tags", &mut panels), BarAction::ToggleNameTags));
         // Show User Interface and Show HUDs' buttons
-        assert!(super::super::toolbar::ready("hide_interface") && super::super::toolbar::ready("huds"));
         assert!(matches!(
             run_command(&ctx, "hide_interface", &mut panels),
             BarAction::ToggleInterface
@@ -3213,7 +3201,6 @@ mod tests {
     fn voice_toolbar_command_toggles_the_voice_controls() {
         let ctx = egui::Context::default();
         let mut panels = Panels::from_settings(&crate::settings::Settings::default());
-        assert!(super::super::toolbar::ready("voice"));
         assert!(!panels.voice_controls);
         assert!(!command_active("voice", &panels, false, false, false));
         assert!(matches!(run_command(&ctx, "voice", &mut panels), BarAction::None));
@@ -3246,7 +3233,6 @@ mod tests {
         let commands = ["profile", "build", "reporter", "marketplacelistings", "teleport_history"];
         let none = super::super::toolbar::Shown::default();
         for cmd in commands {
-            assert!(super::super::toolbar::ready(cmd), "{cmd}");
             assert_eq!(none.lit(cmd), Some(false), "{cmd}");
         }
         let all = super::super::toolbar::Shown {
@@ -3275,7 +3261,6 @@ mod tests {
     fn the_quick_preferences_toolbar_command_toggles_its_window() {
         let ctx = egui::Context::default();
         let mut panels = Panels::from_settings(&crate::settings::Settings::default());
-        assert!(super::super::toolbar::ready("quickprefs"));
         assert!(!command_active("quickprefs", &panels, false, false, false));
         run_command(&ctx, "quickprefs", &mut panels);
         assert!(panels.quick_prefs);
@@ -3290,7 +3275,6 @@ mod tests {
     fn the_phototools_toolbar_command_toggles_its_window() {
         let ctx = egui::Context::default();
         let mut panels = Panels::from_settings(&crate::settings::Settings::default());
-        assert!(super::super::toolbar::ready("phototools"));
         assert!(!command_active("phototools", &panels, false, false, false));
         run_command(&ctx, "phototools", &mut panels);
         assert!(panels.phototools);
@@ -3303,7 +3287,6 @@ mod tests {
     fn resync_toolbar_command_is_available_and_dispatches_the_restart() {
         let ctx = egui::Context::default();
         let mut panels = Panels::from_settings(&crate::settings::Settings::default());
-        assert!(super::super::toolbar::ready("resync_animations"));
         assert!(matches!(
             run_command(&ctx, "resync_animations", &mut panels),
             BarAction::ResyncAnimations

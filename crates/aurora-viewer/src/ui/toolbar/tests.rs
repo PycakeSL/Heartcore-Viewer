@@ -237,16 +237,15 @@ fn toolbar_custom_skin_labels_are_kept_and_built_in_labels_follow_the_language()
 }
 
 /// Each command once, with an embedded icon and its label in every
-/// language; a ready one does something, another does nothing.
+/// language, and does something.
 #[test]
-fn toolbar_catalogue_holds_each_command_once_and_runs_the_ready_ones() {
+fn toolbar_catalogue_holds_each_command_once_and_runs_them() {
     let all = catalogue(&Layout::default());
     assert_eq!(all.len(), COMMANDS.len());
     let mut ids: Vec<_> = COMMANDS.iter().map(|c| c.id).collect();
     ids.sort_unstable();
     ids.dedup();
     assert_eq!(ids.len(), COMMANDS.len(), "each command once");
-    assert!(ready("movelock") && ready("move_lock"));
     assert_eq!(catalogue::find("move_lock").map(|c| c.id), Some("movelock"));
     assert_eq!(all.iter().filter(|b| b.command == "movelock").count(), 1);
     assert!(!all.iter().any(|b| b.command == "move_lock"));
@@ -270,9 +269,8 @@ fn toolbar_catalogue_holds_each_command_once_and_runs_the_ready_ones() {
         let before = format!("{panels:?}");
         let action = bars::run_command(&ctx, command.id, &mut panels);
         let did = !matches!(action, bars::BarAction::None) || format!("{panels:?}") != before;
-        assert_eq!(did, command.ready, "{}", command.id);
+        assert!(did, "{}", command.id);
     }
-    assert!(ready("a_skin_command"));
 }
 
 /// A bar saved with the entry of a removed menu drops the button; the

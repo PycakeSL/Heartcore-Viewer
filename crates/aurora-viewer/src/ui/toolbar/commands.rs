@@ -267,7 +267,7 @@ fn button_of(row: &ToolButton) -> Option<ToolButton> {
     let Some(command) = catalogue_view::alias(&row.command).and_then(super::command) else {
         return Some(row.clone());
     };
-    command.ready.then(|| ToolButton {
+    Some(ToolButton {
         command: command.id.into(),
         icon: command.icon.into(),
         tooltip: String::new(),

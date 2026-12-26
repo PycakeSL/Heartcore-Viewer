@@ -17,9 +17,7 @@
 //! `available_in_toybox`, originally LGPL 2.1) and Aurora's own (friends,
 //! home, favourites, immersive mode). Aurora keeps its command names where it had one
 //! (`conversations` for Firestorm's `chat`, `worldmap` for `map`…), so that
-//! saved toolbars stay valid; the others take Firestorm's. A command Aurora
-//! cannot run yet stays in the list, dimmed, with "Not available in Aurora
-//! yet" (the human's decision of 2026-10-15).
+//! saved toolbars stay valid; the others take Firestorm's.
 
 /// One command of the catalogue.
 pub struct Command {
@@ -28,13 +26,11 @@ pub struct Command {
     pub icon: &'static str,
     /// The i18n key of its label.
     pub key: &'static str,
-    /// Aurora runs it (`bars::run_command`).
-    pub ready: bool,
 }
 
 macro_rules! commands {
-    ($( $id:literal, $icon:literal, $key:literal, $ready:expr; )*) => {
-        &[$(Command { id: $id, icon: $icon, key: $key, ready: $ready },)*]
+    ($( $id:literal, $icon:literal, $key:literal; )*) => {
+        &[$(Command { id: $id, icon: $icon, key: $key },)*]
     };
 }
 
@@ -42,86 +38,86 @@ macro_rules! commands {
 /// label in the interface's language, like LLFloaterToybox::postBuild).
 pub const COMMANDS: &[Command] = commands![
     // Aurora's toolbar before PR 6
-    "conversations", "Command_Chat_Icon", "common-conversations", true;
-    "speak", "Command_Speak_Icon", "ui-skin-speak", true;
-    "move", "Command_Move_Icon", "controls-movement-title", true;
-    "view", "video-filled", "controls-camera-title", true;
-    "mouselook", "Command_View_Icon", "common-mouselook-m", true;
-    "people", "Command_People_Icon", "common-people", true;
-    "friends", "Command_People_Icon", "common-friends", true;
-    "inventory", "Command_Inventory_Icon", "common-inventory", true;
-    "gestures", "Command_Gestures_Icon", "gesture-title", true;
-    "appearance", "Command_Appearance_Icon", "common-appearance", true;
-    "search", "Command_Search_Icon", "search-title", true;
-    "places", "Command_Places_Icon", "common-places", true;
-    "snapshot", "Command_Snapshot_Icon", "photo-title", true;
-    "worldmap", "Command_Map_Icon", "common-world-map", true;
-    "minimap", "Command_MiniMap_Icon", "common-mini-map", true;
-    "sit", "groundsit", "extra-sit-on-ground-stand-up", true;
-    "ao", "AO", "ao-title", true;
-    "preferences", "Command_Preferences_Icon", "common-preferences", true;
-    "fly", "plane-tilt-filled", "extra-fly-land-f", true;
-    "home", "home-filled", "common-go-home", true;
+    "conversations", "Command_Chat_Icon", "common-conversations";
+    "speak", "Command_Speak_Icon", "ui-skin-speak";
+    "move", "Command_Move_Icon", "controls-movement-title";
+    "view", "video-filled", "controls-camera-title";
+    "mouselook", "Command_View_Icon", "common-mouselook-m";
+    "people", "Command_People_Icon", "common-people";
+    "friends", "Command_People_Icon", "common-friends";
+    "inventory", "Command_Inventory_Icon", "common-inventory";
+    "gestures", "Command_Gestures_Icon", "gesture-title";
+    "appearance", "Command_Appearance_Icon", "common-appearance";
+    "search", "Command_Search_Icon", "search-title";
+    "places", "Command_Places_Icon", "common-places";
+    "snapshot", "Command_Snapshot_Icon", "photo-title";
+    "worldmap", "Command_Map_Icon", "common-world-map";
+    "minimap", "Command_MiniMap_Icon", "common-mini-map";
+    "sit", "groundsit", "extra-sit-on-ground-stand-up";
+    "ao", "AO", "ao-title";
+    "preferences", "Command_Preferences_Icon", "common-preferences";
+    "fly", "plane-tilt-filled", "extra-fly-land-f";
+    "home", "home-filled", "common-go-home";
     // Firestorm's, on what Aurora already does
-    "aboutland", "info-circle-filled", "common-about-land", true;
-    "build", "Command_Build_Icon", "common-build", true;
-    "profile", "user-filled", "toolbar-command-profile", true;
-    "reporter", "flag-filled", "report-abuse-title", true;
-    "regioninfo", "building-castle", "region-title", true;
-    "teleport_history", "history", "common-teleport-history", true;
-    "landmark_here", "star-filled", "toolbar-command-landmark-here", true;
-    "marketplacelistings", "tag-filled", "marketplace-listings-menu", true;
-    "myenvironments", "Command_Environments_Icon", "toolbar-command-environments", true;
-    "radar", "radar", "toolbar-command-radar", true;
-    "block_list", "ban", "toolbar-command-block-list", true;
-    "contact_sets", "users-group", "toolbar-command-contact-sets", true;
-    "stop_animations", "player-stop-filled", "ui-context-stop-animations", true;
-    "snapshot_to_disk", "device-floppy-filled", "toolbar-command-snapshot-to-disk", true;
-    "beacons", "bulb-filled", "toolbar-command-beacons", true;
+    "aboutland", "info-circle-filled", "common-about-land";
+    "build", "Command_Build_Icon", "common-build";
+    "profile", "user-filled", "toolbar-command-profile";
+    "reporter", "flag-filled", "report-abuse-title";
+    "regioninfo", "building-castle", "region-title";
+    "teleport_history", "history", "common-teleport-history";
+    "landmark_here", "star-filled", "toolbar-command-landmark-here";
+    "marketplacelistings", "tag-filled", "marketplace-listings-menu";
+    "myenvironments", "Command_Environments_Icon", "toolbar-command-environments";
+    "radar", "radar", "toolbar-command-radar";
+    "block_list", "ban", "toolbar-command-block-list";
+    "contact_sets", "users-group", "toolbar-command-contact-sets";
+    "stop_animations", "player-stop-filled", "ui-context-stop-animations";
+    "snapshot_to_disk", "device-floppy-filled", "toolbar-command-snapshot-to-disk";
+    "beacons", "bulb-filled", "toolbar-command-beacons";
     // Aurora's own: the interface hidden but the chat (#859)
-    "immersive", "maximize", "ui-bars-immersive", true;
-    "name_tags", "label-filled", "ui-bars-immersive-hide-tags", true;
+    "immersive", "maximize", "ui-bars-immersive";
+    "name_tags", "label-filled", "ui-bars-immersive-hide-tags";
     // Aurora's own: Show User Interface and Show HUDs as buttons (the Legacy
     // Viewer has them in its menus only)
-    "hide_interface", "eye-off", "ui-bars-hide-interface", true;
-    "huds", "device-desktop-filled", "ui-bars-immersive-hide-huds", true;
+    "hide_interface", "eye-off", "ui-bars-hide-interface";
+    "huds", "device-desktop-filled", "ui-bars-immersive-hide-huds";
     // Aurora's own: the photo reel's quick view, the session's photos
     // Build and Me menu commands that can be added directly to a toolbar.
     // the build window's five tools, "Build - " and its tool's name, with
     // the window's icons (build/ui/layout.rs)
-    "build_edit", "pointer-filled", "toolbar-command-build-tool-edit", true;
-    "build_land", "mountain-filled", "toolbar-command-build-tool-land", true;
-    "edit_particles", "sparkles-filled", "ui-bars-edit-particles", true;
-    "import", "file-upload-filled", "import-menu", true;
-    "buy_currency", "coin-filled", "currency-menu", true;
-    "experiences", "flask-filled", "ui-experiences-title", true;
-    "stand_up", "man-filled", "common-stand-up", true;
-    "fly_override", "plane-departure-filled", "ui-bars-fly-override", true;
-    "movelock_options", "lock-cog", "movelock-options", true;
-    "quickjump", "arrow-big-up-lines-filled", "ui-bars-quickjump", true;
+    "build_edit", "pointer-filled", "toolbar-command-build-tool-edit";
+    "build_land", "mountain-filled", "toolbar-command-build-tool-land";
+    "edit_particles", "sparkles-filled", "ui-bars-edit-particles";
+    "import", "file-upload-filled", "import-menu";
+    "buy_currency", "coin-filled", "currency-menu";
+    "experiences", "flask-filled", "ui-experiences-title";
+    "stand_up", "man-filled", "common-stand-up";
+    "fly_override", "plane-departure-filled", "ui-bars-fly-override";
+    "movelock_options", "lock-cog", "movelock-options";
+    "quickjump", "arrow-big-up-lines-filled", "ui-bars-quickjump";
     // Aurora's own: the viewer steps back for a game (app/gaming_mode.rs)
-    "gaming_mode", "device-gamepad-2-filled", "toolbar-command-gaming-mode", true;
+    "gaming_mode", "device-gamepad-2-filled", "toolbar-command-gaming-mode";
     // Firestorm's, not in Aurora yet
-    "destinations", "map-2", "toolbar-command-destinations", true;
-    "picks", "heart-filled", "toolbar-command-picks", true;
-    "RFO", "user-check", "toolbar-command-friends-only", true;
-    "gridstatus", "building-broadcast-tower-filled", "toolbar-command-grid-status", true;
-    "voice", "Command_Voice_Icon", "toolbar-command-voice", true;
-    "quickprefs", "adjustments-filled", "toolbar-command-quickprefs", true;
-    "graphics_preferences", "settings-filled", "ui-bars-graphics-preferences", true;
-    "webbrowser", "world-filled", "toolbar-command-web-browser", true;
-    "areasearch", "zoom-scan-filled", "toolbar-command-area-search", true;
-    "settings_debug", "terminal-2", "toolbar-command-debug-settings", true;
-    "soundexplorer", "music", "toolbar-command-sound-explorer", true;
-    "assetblacklist", "shield-off", "toolbar-command-asset-blacklist", true;
-    "phototools", "camera-cog", "toolbar-command-phototools", true;
-    "pose_stand", "man-filled", "toolbar-command-pose-stand", true;
-    "conversation_log", "file-text-filled", "toolbar-command-conversation-log", true;
-    "movelock", "lock-filled", "movelock-title", true;
-    "resync_animations", "refresh", "toolbar-command-resync-animations", true;
-    "group_titles", "tags-filled", "toolbar-command-group-titles", true;
-    "wearable_favorites", "hanger-2-filled", "toolbar-command-wearable-favorites", true;
-    "omnifilter", "filter-filled", "toolbar-command-omnifilter", true;
+    "destinations", "map-2", "toolbar-command-destinations";
+    "picks", "heart-filled", "toolbar-command-picks";
+    "RFO", "user-check", "toolbar-command-friends-only";
+    "gridstatus", "building-broadcast-tower-filled", "toolbar-command-grid-status";
+    "voice", "Command_Voice_Icon", "toolbar-command-voice";
+    "quickprefs", "adjustments-filled", "toolbar-command-quickprefs";
+    "graphics_preferences", "settings-filled", "ui-bars-graphics-preferences";
+    "webbrowser", "world-filled", "toolbar-command-web-browser";
+    "areasearch", "zoom-scan-filled", "toolbar-command-area-search";
+    "settings_debug", "terminal-2", "toolbar-command-debug-settings";
+    "soundexplorer", "music", "toolbar-command-sound-explorer";
+    "assetblacklist", "shield-off", "toolbar-command-asset-blacklist";
+    "phototools", "camera-cog", "toolbar-command-phototools";
+    "pose_stand", "man-filled", "toolbar-command-pose-stand";
+    "conversation_log", "file-text-filled", "toolbar-command-conversation-log";
+    "movelock", "lock-filled", "movelock-title";
+    "resync_animations", "refresh", "toolbar-command-resync-animations";
+    "group_titles", "tags-filled", "toolbar-command-group-titles";
+    "wearable_favorites", "hanger-2-filled", "toolbar-command-wearable-favorites";
+    "omnifilter", "filter-filled", "toolbar-command-omnifilter";
 ];
 
 impl Command {
@@ -240,9 +236,4 @@ pub fn find(id: &str) -> Option<&'static Command> {
     // Preserve saved Firestorm-command layouts without listing two lock buttons.
     let id = if id == "move_lock" { "movelock" } else { id };
     COMMANDS.iter().find(|c| c.id == id)
-}
-
-/// Whether Aurora runs `id`: every command a skin brings is taken as one.
-pub fn ready(id: &str) -> bool {
-    find(id).is_none_or(|c| c.ready)
 }

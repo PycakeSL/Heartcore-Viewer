@@ -16,7 +16,7 @@
 //! it moves the existing button. A command Aurora does not have yet is
 //! dimmed. A click on a free tile adds it at the end of the toolbar.
 
-use super::{Drag, Edit, ToolbarSettings, ToolbarUi, catalogue_view, commands, label, ready, sort_key};
+use super::{Drag, Edit, ToolbarSettings, ToolbarUi, catalogue_view, commands, label, sort_key};
 use crate::theme::Palette;
 use crate::ui::{
     menu,
@@ -64,8 +64,6 @@ fn default_pos(ctx: &egui::Context) -> egui::Pos2 {
 enum Tile {
     Free,
     Placed,
-    /// Not in Aurora yet.
-    Missing,
     /// Being dragged out of the window.
     Dragged,
 }
@@ -75,7 +73,7 @@ fn tile(ui: &mut egui::Ui, p: &Palette, rect: Rect, button: &ToolButton, display
     let sense = match state {
         Tile::Free => egui::Sense::click_and_drag(),
         Tile::Placed => egui::Sense::drag(),
-        Tile::Missing | Tile::Dragged => egui::Sense::hover(),
+        Tile::Dragged => egui::Sense::hover(),
     };
     let response = ui.interact(rect, egui::Id::unique(("toolbar_tile", &button.command)), sense);
     let radius = ui.visuals().widgets.inactive.corner_radius;
@@ -99,12 +97,10 @@ fn tile(ui: &mut egui::Ui, p: &Palette, rect: Rect, button: &ToolButton, display
                 egui::StrokeKind::Inside,
             );
         }
-        Tile::Missing => {}
     }
     let (ink, icon_tint) = match state {
         Tile::Free | Tile::Dragged => (p.ink.gamma_multiply(fade), p.muted.gamma_multiply(fade)),
         Tile::Placed => (p.muted_dim, p.muted_dim),
-        Tile::Missing => (p.muted_dim.gamma_multiply(0.55), p.muted_dim.gamma_multiply(0.55)),
     };
     let icon = Rect::from_center_size(
         egui::pos2(rect.left() + TILE_PAD + TILE_ICON / 2.0, rect.center().y),
@@ -261,9 +257,7 @@ impl ToolbarUi {
                     grid.min + Vec2::new(col as f32 * (tile_w + TILE_GAP), row as f32 * (TILE_H + TILE_GAP)),
                     Vec2::new(tile_w, TILE_H),
                 );
-                let state = if !ready(&button.command) {
-                    Tile::Missing
-                } else if settings.placed(&button.command, layout) {
+                let state = if settings.placed(&button.command, layout) {
                     Tile::Placed
                 } else if dragged.as_ref().is_some_and(|drag| drag.button.command == button.command) {
                     Tile::Dragged
@@ -280,7 +274,6 @@ impl ToolbarUi {
                 match state {
                     Tile::Free => response.on_hover_text(entry.label()),
                     Tile::Placed => response.on_hover_text(aurora_i18n::tr!("toolbar-in-dock")),
-                    Tile::Missing => response.on_hover_text(menu::not_yet()),
                     Tile::Dragged => response,
                 };
             }
