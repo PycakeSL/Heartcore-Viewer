@@ -211,18 +211,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     &field!(payment_sent_opens),
                     &opens,
                 );
-                // how the list of conversations marks an unread one, wide or
-                // narrowed to its rail
-                use crate::settings::UnreadMark;
-                cx.combo(
-                    tr!("ui-options-unread-mark"),
-                    tr!("ui-options-unread-mark-hint"),
-                    &field!(conversation_unread_mark),
-                    &[
-                        (UnreadMark::Tick, tr!("ui-options-unread-mark-tick")),
-                        (UnreadMark::Pulse, tr!("ui-options-unread-mark-pulse")),
-                    ],
-                );
                 // Aurora's button back to the latest messages (#558); the
                 // Legacy Viewer has none
                 cx.toggle(

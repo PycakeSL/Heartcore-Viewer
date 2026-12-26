@@ -18989,11 +18989,6 @@ impl App {
                 if std::mem::take(&mut self.world.social.offline_ims) && conversation_options.open_on_offline {
                     crate::ui::notifications::open_conversations(&ctx, &mut open);
                 }
-                self.chat_ui.unread_mark = self
-                    .demo
-                    .then(ui::chat::sidebar::demo_unread_mark)
-                    .flatten()
-                    .unwrap_or(self.settings.conversation_unread_mark);
                 self.chat_ui.follow_column_setting(self.settings.chat_column_collapsed);
                 // AURORA_DEMO_CONV_POPOUT: at frame 640, the friend's IM and
                 // the group popped out, their windows at the left of the

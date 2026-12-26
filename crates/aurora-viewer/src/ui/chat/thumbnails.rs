@@ -64,13 +64,7 @@ pub struct Thumbnails {
     pub(super) actions: Vec<ConvAction>,
 }
 
-impl Thumbnails {
-    /// Reduce motion, as `prepare` was given it this frame: the pulsing
-    /// entries of the list hold their flash as the thumbnails do.
-    pub(super) fn still(&self) -> bool {
-        self.still
-    }
-}
+impl Thumbnails {}
 
 /// The column of `count` conversations at the right edge of `screen`, right
 /// under the notifications' button, down to `bottom` at most; none without

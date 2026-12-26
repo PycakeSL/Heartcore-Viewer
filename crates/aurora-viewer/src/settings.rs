@@ -124,21 +124,6 @@ pub enum NearbyChatWindow {
     Hidden,
 }
 
-/// How the Conversations list of the workspace styles marks a conversation with
-/// unread messages, wide or narrowed to its rail of pictures (Preferences ›
-/// Chat, `ui/chat/sidebar.rs`). Aurora's own list: Firestorm's tabs keep
-/// their flash colour until read (FSFloaterIMContainer::startFlashingTab).
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub enum UnreadMark {
-    /// A short tick against the list's left edge.
-    #[default]
-    Tick,
-    /// A grey wash behind the whole entry, rising and falling as a message
-    /// arrives, then faint with no edge until read.
-    #[serde(alias = "Glow")]
-    Pulse,
-}
-
 /// Where web pages open, like `PreferredBrowserBehavior` and
 /// `LLWeb::useExternalBrowser` in the Legacy Viewer.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -984,9 +969,6 @@ pub struct Settings {
     pub console_opacity: f32,
     /// Opacity of the mini-map's background (FSMiniMapOpacity, 0.66).
     pub minimap_opacity: f32,
-    /// How the Conversations list marks an unread conversation: a tick at
-    /// its left edge or a grey pulse behind it (Tick).
-    pub conversation_unread_mark: UnreadMark,
     /// The button back to the latest messages over a conversation scrolled
     /// away from its end (`ui/chat/latest.rs`, #558; on). The Legacy Viewer
     /// has no such button.
@@ -2372,7 +2354,6 @@ impl Default for Settings {
             menu_opacity: 1.0,
             console_opacity: crate::ui::surface_opacity::CONSOLE,
             minimap_opacity: crate::ui::surface_opacity::MINIMAP,
-            conversation_unread_mark: UnreadMark::Tick,
             chat_latest_button: true,
             flash_conversations_button: true,
             flash_conversations_nearby: true,

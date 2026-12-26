@@ -494,42 +494,32 @@ fn a_narrow_window_has_a_rail() {
     assert!(texts.iter().all(|t| t.source != "hello from Bob"), "no sub-line in the rail");
 }
 
-/// How the column marks an unread conversation (Preferences › Chat ›
-/// Unread conversations in the list): a tick against its left edge, or
-/// a grey pulse behind the entry with no edge, only the one chosen, wide and
-/// in the rail.
+/// The column marks an unread conversation by a tick against its left edge,
+/// wide and in the rail, with no box round the entry.
 #[test]
-fn an_unread_conversation_wears_the_chosen_mark() {
-    use crate::settings::UnreadMark;
+fn an_unread_conversation_wears_a_tick() {
     let p = crate::theme::Theme::default().palette();
     for rail in [false, true] {
-        for mark in [UnreadMark::Tick, UnreadMark::Pulse] {
-            let mut h = Harness::new(ChatStyle::Aurora);
-            h.st.unread_mark = mark;
-            // Bob's messages unread, the nearby chat shown
-            h.world.social.session_mut(BOB).unread = 2;
-            if rail {
-                crate::ui::widgets::place_floater(&h.frames.ctx, "conversations", egui::pos2(20.0, 20.0), egui::vec2(460.0, 420.0));
-            }
-            h.settle();
-            assert_eq!(shows_rail(&h), rail);
-            let shapes = h.shapes();
-            let bob = h.rect(entry_id(Pinned::Conversation(BOB)));
-            let rects = || {
-                shapes.iter().filter_map(|s| match s {
-                    egui::Shape::Rect(r) => Some(r),
-                    _ => None,
-                })
-            };
-            let tick = rects().any(|r| r.fill == p.ink && r.rect.right() < bob.left() && (r.rect.center().y - bob.center().y).abs() < 1.0);
-            // the flash off (the harness's default): the rest, still
-            let pulse = rects().any(|r| r.rect == bob && r.fill == p.ink.gamma_multiply(super::super::sidebar::PULSE_REST));
-            let edge = rects().any(|r| r.rect == bob && r.stroke.width > 0.0);
-            let case = format!("rail={rail} {mark:?}");
-            assert_eq!(tick, mark == UnreadMark::Tick, "{case}: the tick");
-            assert_eq!(pulse, mark == UnreadMark::Pulse, "{case}: the pulse");
-            assert!(!edge, "{case}: no box round the entry");
+        let mut h = Harness::new(ChatStyle::Aurora);
+        // Bob's messages unread, the nearby chat shown
+        h.world.social.session_mut(BOB).unread = 2;
+        if rail {
+            crate::ui::widgets::place_floater(&h.frames.ctx, "conversations", egui::pos2(20.0, 20.0), egui::vec2(460.0, 420.0));
         }
+        h.settle();
+        assert_eq!(shows_rail(&h), rail);
+        let shapes = h.shapes();
+        let bob = h.rect(entry_id(Pinned::Conversation(BOB)));
+        let rects = || {
+            shapes.iter().filter_map(|s| match s {
+                egui::Shape::Rect(r) => Some(r),
+                _ => None,
+            })
+        };
+        let tick = rects().any(|r| r.fill == p.ink && r.rect.right() < bob.left() && (r.rect.center().y - bob.center().y).abs() < 1.0);
+        let edge = rects().any(|r| r.rect == bob && r.stroke.width > 0.0);
+        assert!(tick, "rail={rail}: the tick");
+        assert!(!edge, "rail={rail}: no box round the entry");
     }
 }
 

@@ -319,8 +319,6 @@ pub fn demo(st: &mut OptionsUi, value: &str) {
         "auto-replace" => row(Page::Chat, 6, tr!("ui-options-auto-replace-on")),
         // the conversation options (AURORA_DEMO_CONV_OPTIONS)
         "conversation-options" => row(Page::Chat, 0, tr!("ui-options-highlight-moderators")),
-        // how the Conversations list marks an unread one (AURORA_DEMO_UNREAD_MARK)
-        "unread-mark" => row(Page::Chat, 0, tr!("ui-options-unread-mark")),
         "script-errors" => row(Page::Chat, 0, tr!("ui-options-script-errors-in-chat")),
         "crosshair" => row(Page::Camera, 2, tr!("ui-options-crosshair-image")),
         "recent" | "recent-period" => row(Page::Inventory, 0, tr!("ui-inventory-recent-period")),

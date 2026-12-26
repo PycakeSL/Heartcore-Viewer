@@ -21,13 +21,11 @@
 //! with its "+" (start an IM, a group chat, a conference). An entry shows
 //! the picture with the status shape, the name and what happens there (the
 //! last message, a call, someone typing); unread conversations are bold,
-//! counted, and marked at the left edge or by a grey pulse behind them
-//! (Preferences › Chat, `UnreadMark`). Narrow, the column becomes a rail of
+//! counted, and marked by a tick at the left edge. Narrow, the column becomes a rail of
 //! pictures. A call in another conversation keeps its panel at the bottom
 //! (microphone, back to it, hang up).
 
 use super::{ChatUi, ConvAction, close_tip, presence};
-use crate::settings::UnreadMark;
 use crate::theme::Palette;
 use crate::world::World;
 use crate::world::contact_sets::appearance::ICONS;
@@ -394,7 +392,7 @@ pub(super) fn show(
                     popped: false,
                     offset: egui::Vec2::ZERO,
                 };
-                let picked = entry(ui, p, emoji, &e, rail, st.unread_mark, entry_id(Pinned::Contacts));
+                let picked = entry(ui, p, emoji, &e, rail, entry_id(Pinned::Contacts));
                 two.note(picked.resp.rect);
                 if picked.resp.clicked() {
                     contacts_clicked = true;
@@ -420,7 +418,7 @@ pub(super) fn show(
                     popped: false,
                     offset: egui::Vec2::ZERO,
                 };
-                let picked = entry(ui, p, emoji, &e, rail, st.unread_mark, entry_id(Pinned::Local));
+                let picked = entry(ui, p, emoji, &e, rail, entry_id(Pinned::Local));
                 two.note(picked.resp.rect);
                 super::conv_menu::demo_mark(ui.ctx(), world, st, None, picked.resp.rect);
                 super::conv_menu::attach(&picked.resp, p, world, actions, None);
@@ -475,10 +473,7 @@ pub(super) fn show(
                             || (world.call_of(&id).is_none() && world.call_launched(&id).is_none() && world.calls.invite_for(&id).is_none())
                     });
                     let unread = if current { 0 } else { unread };
-                    let (flash, moving) = match st.unread_mark {
-                        UnreadMark::Tick => st.flashes.wash(id, unread, now),
-                        UnreadMark::Pulse => st.flashes.unread_mark(id, unread, now, st.thumbnails.still()),
-                    };
+                    let (flash, moving) = st.flashes.wash(id, unread, now);
                     if moving {
                         ui.ctx().request_repaint();
                     }
@@ -507,7 +502,7 @@ pub(super) fn show(
                     };
                     let eid = entry_id(Pinned::Conversation(id));
                     let picked = st.reorder.draw(ui, p, id, e.offset, Some(p.bar), |ui| {
-                        let picked = entry(ui, p, emoji, &e, rail, st.unread_mark, eid);
+                        let picked = entry(ui, p, emoji, &e, rail, eid);
                         let place = picked.resp.rect;
                         (picked, place)
                     });
@@ -564,7 +559,7 @@ pub(super) fn show(
                             popped: false,
                             offset: egui::Vec2::ZERO,
                         };
-                        let picked = entry(ui, p, emoji, &e, rail, st.unread_mark, egui::Id::unique(("conversation_start", id)));
+                        let picked = entry(ui, p, emoji, &e, rail, egui::Id::unique(("conversation_start", id)));
                         two.note(picked.resp.rect);
                         if picked.resp.clicked() {
                             st.side_filter.clear();
@@ -587,7 +582,7 @@ pub(super) fn show(
                     popped: false,
                     offset: egui::Vec2::ZERO,
                 };
-                let picked = entry(ui, p, emoji, &e, rail, st.unread_mark, egui::Id::unique("conversation_find"));
+                let picked = entry(ui, p, emoji, &e, rail, egui::Id::unique("conversation_find"));
                 two.note(picked.resp.rect);
                 if picked.resp.clicked() {
                     st.start_picker(super::Start::Im);
@@ -614,30 +609,6 @@ pub(super) fn show(
 
 /// The margin under the list, above the window's bottom or the call panel.
 const LIST_FOOT: f32 = 6.0;
-
-/// The grey pulse behind an unread entry: its ink at the top of a rise,
-/// and at rest until the conversation is read, with no edge, which reads
-/// as a box round the entry.
-const PULSE_PEAK: f32 = 0.24;
-pub(super) const PULSE_REST: f32 = 0.12;
-/// The pulse's ink for its strength (`Flashes::unread_mark`), from its rest
-/// to its peak as it rises: the whole way, so that it breathes with no flat
-/// stretch at the bottom of a rise.
-fn pulse_ink(grey: f32) -> f32 {
-    use super::flash::{MARK_PEAK, MARK_REST};
-    let rise = ((grey - MARK_REST) / (MARK_PEAK - MARK_REST)).clamp(0.0, 1.0);
-    PULSE_REST + (PULSE_PEAK - PULSE_REST) * rise
-}
-
-/// AURORA_DEMO_UNREAD_MARK=tick|pulse: how the column marks an
-/// unread conversation for the run, the settings left alone.
-pub(crate) fn demo_unread_mark() -> Option<UnreadMark> {
-    match std::env::var("AURORA_DEMO_UNREAD_MARK").ok()?.as_str() {
-        "tick" => Some(UnreadMark::Tick),
-        "pulse" => Some(UnreadMark::Pulse),
-        _ => None,
-    }
-}
 
 /// How much taller the column must be for its list to hold two whole
 /// entries (`two`, as laid out) above a call's panel (`panel`, without its
@@ -940,21 +911,13 @@ fn ghost(ctx: &egui::Context, p: &Palette, emoji: &mut crate::ui::emoji::Emoji, 
         // the column's colour under it, which the entry's own face washes
         let face = egui::Rect::from_min_size(ui.cursor().min, g.size);
         ui.painter().rect_filled(face, ui.visuals().window_corner_radius, p.bar);
-        entry(ui, p, emoji, &e, rail, st.unread_mark, entry_id(pinned).with("ghost"));
+        entry(ui, p, emoji, &e, rail, entry_id(pinned).with("ghost"));
     });
 }
 
 /// One entry of the column (or of the rail: its picture alone, the name
 /// in its tooltip).
-fn entry(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    emoji: &mut crate::ui::emoji::Emoji,
-    e: &Entry,
-    rail: bool,
-    mark: UnreadMark,
-    id: egui::Id,
-) -> Picked {
+fn entry(ui: &mut egui::Ui, p: &Palette, emoji: &mut crate::ui::emoji::Emoji, e: &Entry, rail: bool, id: egui::Id) -> Picked {
     let width = ui.available_width();
     let gap = crate::ui::widgets::two_lines_gap(ui, &egui::FontId::proportional(13.0), &egui::FontId::proportional(11.0), LINE_GAP);
     let (place, _) = ui.allocate_exact_size(egui::vec2(width, ENTRY_H + gap - LINE_GAP), egui::Sense::hover());
@@ -985,20 +948,10 @@ fn entry(
         wash(p.raised.gamma_multiply(0.45));
     }
     let unread = e.unread > 0 && !e.current;
-    // a grey pulse in place of the tick and the violet wash,
-    // on the list's slow beat (`Flashes::unread_mark`); an entry with no flash of its own (the
-    // nearby chat) wears its rest
-    let grey = if unread && mark != UnreadMark::Tick {
-        e.flash.max(super::flash::MARK_REST)
-    } else {
-        0.0
-    };
-    if e.flash > 0.0 && !e.current && mark == UnreadMark::Tick {
+    if e.flash > 0.0 && !e.current {
         wash(p.violet.gamma_multiply(e.flash));
     }
-    if mark == UnreadMark::Pulse && grey > 0.0 {
-        wash(p.ink.gamma_multiply(pulse_ink(grey)));
-    } else if unread && mark == UnreadMark::Tick {
+    if unread {
         // the mark of an unread conversation, against the column's edge
         let tick = egui::Rect::from_min_size(egui::pos2(rect.left() - 6.0, rect.center().y - 4.0), egui::vec2(3.0, 8.0));
         ui.painter()
@@ -1330,19 +1283,6 @@ pub(super) fn square_button(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_pulse_runs_from_its_rest_to_its_peak() {
-        use super::super::flash::{MARK_PEAK, MARK_REST};
-        assert!((pulse_ink(MARK_REST) - PULSE_REST).abs() < 1e-6, "at rest");
-        assert!((pulse_ink(MARK_PEAK) - PULSE_PEAK).abs() < 1e-6, "at the top of a rise");
-        // a little off the rest is already on the way: no flat bottom
-        let early = pulse_ink(MARK_REST + (MARK_PEAK - MARK_REST) * 0.05);
-        assert!(early > PULSE_REST, "on the way at once: {early}");
-        let half = pulse_ink((MARK_REST + MARK_PEAK) * 0.5);
-        assert!(half > PULSE_REST && half < PULSE_PEAK, "on the way: {half}");
-        assert!((pulse_ink(0.0) - PULSE_REST).abs() < 1e-6, "never below the rest");
-    }
 
     fn membership(id: Uuid, insignia: Uuid) -> aurora_net::GroupMembership {
         aurora_net::GroupMembership {
