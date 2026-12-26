@@ -84,10 +84,6 @@ pub mod testing {
         pub fn due_now(&mut self) {
             self.asked -= self.every;
         }
-
-        pub fn under_way(&self) -> bool {
-            self.under_way
-        }
     }
 
     /// Frames, until one gives something.

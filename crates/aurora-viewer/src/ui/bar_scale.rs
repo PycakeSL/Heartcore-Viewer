@@ -32,7 +32,7 @@
 
 use egui::emath::TSTransform;
 use egui::epaint::text::{Galley, LayoutJob};
-use egui::{Context, Id, LayerId, Order, Pos2, Rect, Shape, Ui, Vec2};
+use egui::{Context, Id, LayerId, Order, Pos2, Rect, Shape, Ui};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -123,12 +123,6 @@ pub fn local_pos(ctx: &Context, pos: Pos2) -> Pos2 {
     if inside(ctx) { pos / ratio(ctx) } else { pos }
 }
 
-/// A movement of the pointer on the screen in the points the code that runs
-/// now lays out in.
-pub fn local_delta(ctx: &Context, delta: Vec2) -> Vec2 {
-    if inside(ctx) { delta / ratio(ctx) } else { delta }
-}
-
 /// The pointer (egui's interact position) in the points the code that runs
 /// now lays out in.
 pub fn pointer(ctx: &Context) -> Option<Pos2> {
@@ -146,12 +140,6 @@ pub fn pointer_latest(ctx: &Context) -> Option<Pos2> {
 pub fn pointer_in(ctx: &Context, layer: LayerId) -> Option<Pos2> {
     let pos = ctx.pointer_interact_pos()?;
     Some(ctx.layer_transform_from_global(layer).map_or(pos, |from| from * pos))
-}
-
-/// The layer under `pos`, laid out in the points the code that runs now
-/// lays out in (egui's `layer_id_at` takes the screen's).
-pub fn layer_at(ctx: &Context, pos: Pos2) -> Option<LayerId> {
-    ctx.layer_id_at(if inside(ctx) { pos * ratio(ctx) } else { pos })
 }
 
 /// A rect laid out in the bars' points, on the screen (at the windows'

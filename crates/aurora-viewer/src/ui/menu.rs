@@ -488,7 +488,7 @@ pub fn context_menu(resp: &egui::Response, p: &Palette, body: impl FnOnce(&mut U
     if !resp.enabled() {
         return false;
     }
-    context_menu_popup(Popup::context_menu(resp), p, resp.secondary_clicked(), &mut dyn_once(body))
+    context_menu_popup(Popup::context_menu(resp), p, &mut dyn_once(body))
 }
 
 /// [`context_menu`] of a widget that also opens a [`dropdown`] on a left
@@ -498,12 +498,7 @@ pub fn context_menu_of_button(resp: &egui::Response, p: &Palette, body: impl FnO
     if !resp.enabled() {
         return false;
     }
-    context_menu_popup(
-        Popup::context_menu(resp).id(resp.id.with("context_menu")),
-        p,
-        resp.secondary_clicked(),
-        &mut dyn_once(body),
-    )
+    context_menu_popup(Popup::context_menu(resp).id(resp.id.with("context_menu")), p, &mut dyn_once(body))
 }
 
 /// [`context_menu_of_button`] that `also` opens at the pointer: a right
@@ -517,7 +512,7 @@ pub fn context_menu_also(resp: &egui::Response, p: &Palette, also: bool, body: i
     if also {
         popup = popup.open_memory(egui::SetOpenCommand::Bool(true));
     }
-    context_menu_popup(popup, p, also || resp.secondary_clicked(), &mut dyn_once(body))
+    context_menu_popup(popup, p, &mut dyn_once(body))
 }
 
 /// A context menu owned by a containing view instead of a transient row.
@@ -531,7 +526,6 @@ pub fn context_menu_at(ui: &Ui, id: Id, pos: egui::Pos2, p: &Palette, body: impl
             .layout(egui::Layout::top_down_justified(egui::Align::Min))
             .open_memory(None),
         p,
-        false,
         &mut dyn_once(body),
     )
 }
@@ -588,33 +582,20 @@ pub(crate) fn hide_menus(ctx: &egui::Context) {
 
 /// The right-click menus' popup, one copy for all of them: their bodies come
 /// as `dyn` (`widgets::dyn_body`).
-fn context_menu_popup(popup: Popup<'_>, p: &Palette, requested: bool, body: &mut dyn FnMut(&mut Ui)) -> bool {
+fn context_menu_popup(popup: Popup<'_>, p: &Palette, body: &mut dyn FnMut(&mut Ui)) -> bool {
     if dismiss_on_window_change(popup.ctx()) {
         return false;
     }
-    let ctx = popup.ctx().clone();
-    if super::toolbar::native_context::dismiss_repeated_click(&ctx) {
-        return false;
-    }
-    let id = popup.get_id();
-    let was_open = Popup::is_id_open(&ctx, id);
     let close = PopupCloseBehavior::CloseOnClickOutside;
     // below-right of the pointer like the world menu, pushed back into the
     // window by the area's constraint instead of flipping above it
-    let shown = popup
+    popup
         .align(egui::RectAlign::BOTTOM_START)
         .align_alternatives(&[])
         .close_behavior(close)
         .style(style(p))
-        .show(noted(|ui| {
-            body(ui);
-            super::toolbar::native_context::append(ui, p);
-        }))
-        .is_some();
-    if shown {
-        super::toolbar::native_context::context_shown(&ctx, id, was_open, requested);
-    }
-    shown
+        .show(noted(body))
+        .is_some()
 }
 
 /// Menu opened by a click on the widget `resp` (a "more actions" button, a
@@ -1198,7 +1179,7 @@ pub fn item(ui: &mut Ui, p: &Palette, icon: &str, label: &str) -> bool {
 
 /// A toolbar catalogue command with a right-click action to add or remove
 /// its toolbar button. `menu::command(…, key).toolbar_command(id)` gives the
-/// same row a stable menu identity for interface customization.
+/// same row a stable menu identity for the toolbar.
 pub fn toolbar_command(ui: &mut Ui, p: &Palette, id: &'static str) -> bool {
     catalogue_row(ui, p, id, None, true, End::None, "")
 }
@@ -2011,10 +1992,8 @@ pub fn searchable(ui: &mut Ui, p: &Palette, body: impl FnOnce(&mut Ui)) {
     }
 }
 
-/// `AURORA_DEMO_MENU_SEARCH=<query>`: the wolf menu, wherever its button is
-/// (`AURORA_DEMO_TOOLBAR=aurora-menu-bottom` puts it in the bottom bar),
-/// clicked at frames 540–541 and `query` typed in its search field at 560;
-/// capture frame 620.
+/// `AURORA_DEMO_MENU_SEARCH=<query>`: the main menu clicked at frames
+/// 540–541 and `query` typed in its search field at 560; capture frame 620.
 pub fn search_demo_events(ctx: &egui::Context, frame: u64) -> Vec<egui::Event> {
     static QUERY: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     let Some(query) = QUERY.get_or_init(|| std::env::var("AURORA_DEMO_MENU_SEARCH").ok()) else {
@@ -2023,24 +2002,19 @@ pub fn search_demo_events(ctx: &egui::Context, frame: u64) -> Vec<egui::Event> {
     if !matches!(frame, 540 | 541 | 550 | 560) {
         return Vec::new();
     }
-    let wolf = [
-        Id::unique("bars_island_menu"),
-        Id::unique("classic_main_menu"),
-        super::bars::tool_button_id("aurora_menu"),
-    ]
-    .into_iter()
-    .find_map(|id| ctx.read_response(id))
-    .map_or(egui::pos2(30.0, 30.0), |button| {
-        crate::ui::bar_scale::layer_rect_on_screen(ctx, button.layer_id, button.rect).center()
-    });
+    let menu = ctx
+        .read_response(Id::unique("bars_island_menu"))
+        .map_or(egui::pos2(30.0, 30.0), |button| {
+            crate::ui::bar_scale::layer_rect_on_screen(ctx, button.layer_id, button.rect).center()
+        });
     let click = |pressed| egui::Event::PointerButton {
-        pos: wolf,
+        pos: menu,
         button: egui::PointerButton::Primary,
         pressed,
         modifiers: egui::Modifiers::NONE,
     };
     match frame {
-        540 => vec![egui::Event::PointerMoved(wolf), click(true)],
+        540 => vec![egui::Event::PointerMoved(menu), click(true)],
         541 => vec![click(false)],
         // off the menu, so that no row is hovered
         550 => vec![egui::Event::PointerMoved(egui::pos2(600.0, 400.0))],

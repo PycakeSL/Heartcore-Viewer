@@ -3,14 +3,16 @@
 //! action logic. Collection has no input and execution activates one enabled row.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 use egui::{Id, Response, Ui};
 
-use super::{Drag, Edit, ToolbarSettings, ToolbarUi};
+use super::{Edit, ToolbarSettings, ToolbarUi, catalogue_view};
 use crate::theme::Palette;
-use crate::ui::{menu, skin::ToolButton};
+use crate::ui::{
+    menu,
+    skin::{Layout, ToolButton},
+};
 
 pub const PREFIX: &str = "menu:";
 
@@ -44,43 +46,9 @@ impl Catalogue {
         self.entries.iter().find(|entry| entry.button.command == id)
     }
 
-    pub fn children<'a>(&'a self, parent: &str, layout: &BTreeMap<String, Vec<String>>) -> Vec<&'a Entry> {
-        let moved: HashSet<&str> = layout.values().flatten().map(String::as_str).collect();
-        let mut children: Vec<_> = layout.get(parent).into_iter().flatten().filter_map(|id| self.find(id)).collect();
-        children.extend(
-            self.entries
-                .iter()
-                .filter(|entry| entry.parent == parent && !moved.contains(entry.button.command.as_str())),
-        );
-        children
-    }
-
-    pub fn can_place(&self, command: &str, parent: &str, layout: &BTreeMap<String, Vec<String>>) -> bool {
-        // These are interactive surfaces, not menu actions. Their toolbar
-        // versions continue to work on all four edges.
-        if matches!(command, "aurora_menu" | "speak" | "favorites")
-            || super::structure::is_separator(command)
-            || super::structure::is_block(command)
-        {
-            return false;
-        }
-        if self.find(command).is_none() || (!parent.is_empty() && !self.find(parent).is_some_and(|entry| entry.group)) {
-            return false;
-        }
-        let mut ancestor = parent;
-        let mut seen = HashSet::new();
-        while !ancestor.is_empty() {
-            if ancestor == command || !seen.insert(ancestor) {
-                return false;
-            }
-            ancestor = layout
-                .iter()
-                .find(|(_, items)| items.iter().any(|item| item == ancestor))
-                .map(|(parent, _)| parent.as_str())
-                .or_else(|| self.find(ancestor).map(|entry| entry.parent.as_str()))
-                .unwrap_or("");
-        }
-        true
+    /// The rows of the menu `parent` ("" for the main menu itself).
+    pub fn children(&self, parent: &str) -> impl Iterator<Item = &Entry> {
+        self.entries.iter().filter(move |entry| entry.parent == parent)
     }
 }
 
@@ -95,7 +63,6 @@ struct Session {
 
 thread_local! {
     static SESSION: RefCell<Option<Session>> = const { RefCell::new(None) };
-    static CURRENT: RefCell<Arc<Catalogue>> = RefCell::new(Arc::default());
 }
 
 pub fn scanning() -> bool {
@@ -221,13 +188,7 @@ fn request_id() -> Id {
 }
 
 pub fn publish(ctx: &egui::Context, catalogue: Catalogue) {
-    let catalogue = Arc::new(catalogue);
-    CURRENT.with_borrow_mut(|current| *current = catalogue.clone());
-    ctx.data_mut(|data| data.insert_temp(catalogue_id(), catalogue));
-}
-
-pub fn current() -> Arc<Catalogue> {
-    CURRENT.with_borrow(Clone::clone)
+    ctx.data_mut(|data| data.insert_temp(catalogue_id(), Arc::new(catalogue)));
 }
 
 pub fn catalogue(ctx: &egui::Context) -> Arc<Catalogue> {
@@ -250,99 +211,139 @@ pub fn checked(ctx: &egui::Context, command: &str) -> bool {
     catalogue(ctx).find(command).and_then(|entry| entry.checked).unwrap_or(false)
 }
 
-/// The menu uses the same drag payload, appearance editor and lock as all bars.
+/// The rows of the menu `parent`. Unlocked, they are dragged to the toolbar;
+/// their right click adds them to it, or removes them.
 pub fn show(ui: &mut Ui, p: &Palette, toolbar: &mut ToolbarUi, settings: &ToolbarSettings, parent: &str) {
     let catalogue = catalogue(ui.ctx());
-    show_children(ui, p, toolbar, settings, &catalogue, parent, &mut HashSet::new());
+    show_children(ui, p, toolbar, settings, &catalogue, parent);
 }
 
-fn show_children(
-    ui: &mut Ui,
-    p: &Palette,
-    toolbar: &mut ToolbarUi,
-    settings: &ToolbarSettings,
-    catalogue: &Catalogue,
-    parent: &str,
-    visited: &mut HashSet<String>,
-) {
-    if !visited.insert(parent.to_owned()) {
-        return;
-    }
-    let children = catalogue.children(parent, &settings.menu_layout);
-    let mut rects = Vec::new();
-    let mut ranks = Vec::new();
-    for (rank, entry) in children.iter().enumerate() {
+fn show_children(ui: &mut Ui, p: &Palette, toolbar: &mut ToolbarUi, settings: &ToolbarSettings, catalogue: &Catalogue, parent: &str) {
+    for entry in catalogue.children(parent) {
         if entry.separator {
             menu::separator(ui, p);
             continue;
         }
+        let button = &entry.button;
+        let label = super::label(button);
         if entry.info {
-            menu::info(ui, p, &entry.button.icon, super::label(&entry.button));
+            menu::info(ui, p, &button.icon, label);
             continue;
         }
-        let button = &entry.button;
-        let appearance = settings
-            .appearance
-            .get(&super::appearance::menu_key(&button.command))
-            .cloned()
-            .unwrap_or_default();
-        let icon = appearance.icon.as_deref().unwrap_or(&button.icon);
-        let label = super::label(button);
-        let checked = entry.checked;
         let response = if entry.group {
-            menu::command_submenu(ui, p, icon, label, true, |ui| {
-                show_children(ui, p, toolbar, settings, catalogue, &button.command, visited);
+            menu::command_submenu(ui, p, &button.icon, label, true, |ui| {
+                show_children(ui, p, toolbar, settings, catalogue, &button.command);
             })
             .interact(egui::Sense::click_and_drag())
         } else {
-            menu::command_row(ui, p, icon, label, entry.enabled, checked, !settings.locked, &entry.keys)
+            menu::command_row(
+                ui,
+                p,
+                &button.icon,
+                label,
+                entry.enabled,
+                entry.checked,
+                !settings.locked,
+                &entry.keys,
+            )
         };
-        if response.rect.is_positive() {
-            rects.push(response.rect);
-            ranks.push(rank);
-        }
         ui.ctx()
             .data_mut(|data| data.insert_temp(Id::unique(("main_menu_entry", &button.command)), response.rect));
-        if !settings.locked && response.drag_started_by(egui::PointerButton::Primary) {
-            response.dnd_set_drag_payload(Drag {
-                button: button.clone(),
-                from: None,
-                members: Vec::new(),
-            });
-        }
-        toolbar.menu_appearance_context(&response, button);
-        if !entry.group && response.clicked() && entry.enabled && !ToolbarUi::intercepting(ui.ctx()) {
+        toolbar.menu_row(&response, button, settings.locked);
+        if !entry.group && response.clicked() && entry.enabled {
             request(ui.ctx(), &button.command);
             ui.close();
         }
     }
-    if !settings.locked && ToolbarUi::dragging(ui.ctx()) {
-        let end = ui.add(egui::Label::new(aurora_i18n::tr!("toolbar-drop-here")).sense(egui::Sense::hover()));
-        let rect = rects.iter().copied().fold(end.rect, egui::Rect::union);
-        let zone = ui.interact(rect, Id::unique(("main_menu_drop", parent)), egui::Sense::hover());
-        super::drop_preview::protect(ui.ctx(), rect, ui.layer_id());
-        if zone.dnd_hover_payload::<Drag>().is_some()
-            && let Some(pos) = crate::ui::bar_scale::pointer_in(ui.ctx(), ui.layer_id())
+}
+
+/// The button a menu row makes: the toolbar command it stands for
+/// (LLToolBarView::hasCommand), directly or through its alias, else the
+/// row's own. None for a command that is never a button.
+fn button_of(row: &ToolButton) -> Option<ToolButton> {
+    if super::retired(&row.command) {
+        return None;
+    }
+    let Some(command) = catalogue_view::alias(&row.command).and_then(super::command) else {
+        return Some(row.clone());
+    };
+    command.ready.then(|| ToolButton {
+        command: command.id.into(),
+        icon: command.icon.into(),
+        tooltip: String::new(),
+    })
+}
+
+/// The right click of a menu row, while open.
+#[derive(Clone)]
+pub(super) struct RowContext {
+    button: ToolButton,
+    pos: egui::Pos2,
+    frame: u64,
+}
+
+impl ToolbarUi {
+    /// A row of the main menu: its right click, and the drag that takes it
+    /// to the toolbar.
+    fn menu_row(&mut self, response: &Response, row: &ToolButton, locked: bool) {
+        let ctx = &response.ctx;
+        if response.secondary_clicked() {
+            self.menu_row_context = Some(RowContext {
+                button: row.clone(),
+                // on the screen: the menu it is made in may be at the bars' scale
+                pos: crate::ui::bar_scale::layer_rect_on_screen(
+                    ctx,
+                    response.layer_id,
+                    egui::Rect::from_pos(response.interact_pointer_pos().unwrap_or(response.rect.left_bottom())),
+                )
+                .min,
+                frame: ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT),
+            });
+        } else if response.hovered()
+            && self
+                .menu_row_context
+                .as_ref()
+                .is_some_and(|context| context.button.command != row.command)
         {
-            let rank = super::insertion(&rects, pos, true);
-            let y = rects
-                .get(rank)
-                .map_or_else(|| rects.last().map_or(end.rect.top(), |rect| rect.bottom()), |rect| rect.top());
-            ui.painter().hline(rect.x_range(), y, egui::Stroke::new(2.0, p.violet_light));
+            // the menu behind follows the pointer to another row or submenu:
+            // the context of the row left behind closes instead of staying
+            // open, then hidden under that submenu
+            self.menu_row_context = None;
+            ctx.request_repaint();
         }
-        if zone.dnd_hover_payload::<Drag>().is_some()
-            && let Some(drag) = zone.dnd_release_payload::<Drag>()
-            && drag.members.is_empty()
-            && catalogue.can_place(&drag.button.command, parent, &settings.menu_layout)
-            && let Some(pos) = crate::ui::bar_scale::pointer_in(ui.ctx(), ui.layer_id())
-        {
-            toolbar.pending = Some(Edit::MenuInsert(
-                parent.to_owned(),
-                drag.button.command.clone(),
-                ranks.get(super::insertion(&rects, pos, true)).copied().unwrap_or(children.len()),
-            ));
-            ui.ctx().data_mut(|data| data.insert_temp(Id::unique("toolbar_drop_handled"), true));
+        if let Some(button) = button_of(row) {
+            self.drag_source(response, &button, false, locked);
         }
     }
-    visited.remove(parent);
+
+    pub(super) fn show_row_context(&mut self, ctx: &egui::Context, p: &Palette, layout: &Layout, settings: &ToolbarSettings) {
+        let Some(context) = self.menu_row_context.clone() else {
+            return;
+        };
+        let mut open = true;
+        menu::popup_at(ctx, Id::unique("toolbar_menu_row_context"), context.pos, &mut open, p, |ui| {
+            // locked, the row is gone rather than greyed (human request, 2026-11-29)
+            if let Some(button) = button_of(&context.button).filter(|_| !settings.locked) {
+                // a row dragged there before its command had a button of its own
+                let placed = [&button.command, &context.button.command]
+                    .into_iter()
+                    .find(|command| settings.placed(command, layout));
+                let (icon, text) = match placed {
+                    Some(_) => ("trash-filled", aurora_i18n::tr!("toolbar-remove-from-menu")),
+                    None => ("plus", aurora_i18n::tr!("toolbar-add-from-menu")),
+                };
+                if menu::item(ui, p, icon, text) {
+                    self.pending = Some(match placed {
+                        Some(command) => Edit::Remove(command.clone()),
+                        None => Edit::Insert(button, usize::MAX),
+                    });
+                }
+            }
+            self.shared_rows(ui, p, settings.locked);
+        });
+        // the right click on another row that closed it opened that row's
+        if !open && context.frame != ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT) {
+            self.menu_row_context = None;
+        }
+    }
 }

@@ -253,37 +253,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     tr!("ui-options-unread-ims-in-window-title-hint"),
                     &field!(unread_ims_in_window_title),
                 );
-                // the Legacy Viewer's IM chiclets (FSDisableIMChiclets off):
-                // beside the chat bar by default, the human's choice (#1134)
-                use crate::settings::ChatThumbnails;
-                cx.combo(
-                    tr!("ui-options-chat-thumbnails"),
-                    tr!("ui-options-chat-thumbnails-hint"),
-                    &field!(chat_thumbnails),
-                    &[
-                        (ChatThumbnails::ChatBar, tr!("ui-options-chat-thumbnails-chat-bar")),
-                        (ChatThumbnails::TopRight, tr!("ui-options-chat-thumbnails-top-right")),
-                        (ChatThumbnails::Off, tr!("ui-options-chat-thumbnails-off")),
-                    ],
-                );
-                let off = cx.s.chat_thumbnails == ChatThumbnails::Off;
-                cx.subs(off, |cx| {
-                    cx.toggle(
-                        tr!("ui-options-chat-thumbnails-flash"),
-                        tr!("ui-options-chat-thumbnails-flash-hint"),
-                        &field!(chat_thumbnails_flash),
-                    );
-                });
-                // #3552, off by default: arrows scroll the thumbnails that
-                // do not fit and a screen-centred dock stays put; off, a
-                // "+N" slot lists them and the strip moves the dock
-                cx.subs(off, |cx| {
-                    cx.toggle(
-                        tr!("ui-options-chat-thumbnails-scroll"),
-                        tr!("ui-options-chat-thumbnails-scroll-hint"),
-                        &field!(chat_thumbnails_scroll),
-                    );
-                });
                 conversation_rows(cx);
             });
             link_previews(cx);

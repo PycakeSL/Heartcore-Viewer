@@ -85,7 +85,6 @@ pub(crate) use delete::DeleteSelection;
 pub(crate) use delete::request_from_window as delete_from_window;
 mod menu_layout;
 mod menu_rows;
-pub(crate) mod notecard_picker;
 pub use delete::demo_events as delete_demo_events;
 mod dialogs;
 mod document;

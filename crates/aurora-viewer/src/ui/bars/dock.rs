@@ -26,19 +26,18 @@
 //! windows' blur like the top islands (`islands::area`): no extra GPU pass.
 
 use super::islands::{GAP, MARGIN, PAD, area, slot_face, slot_ink};
-use super::{BarAction, ButtonLook, DOCK_MIC_W, MicButton, Row, natural_width, paint_icon, sizing, toolbar_row};
+use super::{BarAction, ButtonLook, DOCK_MIC_W, MicButton, Row, paint_icon, toolbar_row};
 use crate::theme::Palette;
 use crate::ui::Panels;
 use crate::ui::icons::Icons;
-use crate::ui::toolbar::{Align, ButtonMode, Style};
 use egui::{Id, Pos2, Rect, RichText, Sense, Vec2};
 
 /// Room between an island's edge and its buttons, above and below.
 const V_PAD: f32 = 4.0;
 /// Icons of the dock's buttons (smaller in the reduced buttons).
-pub(crate) const BUTTON_ICON: f32 = 18.0;
+const BUTTON_ICON: f32 = 18.0;
 /// The reduced buttons, when the others do not fit in the screen's width.
-pub(super) const MIN_BUTTON: f32 = 24.0;
+const MIN_BUTTON: f32 = 24.0;
 /// Room between the chat island and the dock, at the least.
 const AFTER_CHAT: f32 = 12.0;
 /// Narrowest chat island.
@@ -47,19 +46,19 @@ const MIN_CHAT: f32 = 200.0;
 const FIELD_PAD: f32 = 9.0;
 const EMOJI_ICON: f32 = 15.0;
 
-/// The dock's buttons, smaller on a narrow screen (a floating block's too).
-pub(crate) fn button_size(screen: Rect) -> f32 {
+/// The dock's buttons, smaller on a narrow screen.
+fn button_size(screen: Rect) -> f32 {
     if narrow(screen) { 32.0 } else { 34.0 }
 }
 
 /// A screen under 1408 px wide (the mockup's 1280) takes the narrower
 /// chat island and buttons.
-pub(super) fn narrow(screen: Rect) -> bool {
+fn narrow(screen: Rect) -> bool {
     screen.width() < 1408.0
 }
 
 /// The chat island's width when the user has not dragged it (0 saved).
-pub fn default_chat_width(screen: Rect) -> f32 {
+fn default_chat_width(screen: Rect) -> f32 {
     if narrow(screen) { 300.0 } else { 380.0 }
 }
 
@@ -72,9 +71,6 @@ pub fn default_chat_width(screen: Rect) -> f32 {
 pub struct Geometry {
     pub chat: Rect,
     pub dock: Rect,
-    /// The conversations' thumbnails between them (#1134), none wide when
-    /// there are none or no room.
-    pub thumbs: Rect,
     pub button: f32,
     pub height: f32,
     pub widths: Vec<f32>,
@@ -97,168 +93,52 @@ fn row_width(widths: &[f32], button: f32) -> f32 {
     PAD * 2.0 + widths.iter().sum::<f32>() + GAP * (widths.len() - 1) as f32
 }
 
-/// The dock of `buttons` icons (Speak among them when `mic`), centred with
-/// fixed buttons: the layout before PR 6, for the tests.
-#[cfg(test)]
-pub fn geometry(screen: Rect, chat_width: f32, buttons: usize, mic: bool) -> Geometry {
-    geometry_styled(
-        screen,
-        chat_width,
-        Style::default(),
-        |square| (0..buttons).map(|i| if mic && i == 0 { DOCK_MIC_W } else { square }).collect(),
-        |_, _, _| 0.0,
-        |_, _, _| 0.0,
-    )
-}
-
 /// The bottom islands' layout: the chat island on the left, `chat_width`
-/// wide (its default when 0), the dock centred on the screen (or at the
-/// start or end of the room after the chat island, by `style.align`) but at
-/// least `AFTER_CHAT` after the chat island, its buttons as wide as
-/// `natural` gives them for a button height and `style.sizing` lays them
-/// out (`Fill`: the whole room). When they do not fit, they all take the
-/// reduced size (`MIN_BUTTON`) and their labels are cut, and a chat island
-/// that would still push the dock out shrinks. Both islands are as high as
-/// the buttons and their margins. The conversations' thumbnails take
-/// `thumbs(room, button, height)` after the chat island. A centred dock
-/// keeps its place when `centred_gap` finds a strip with at least one face
-/// in the gap (#3552); if not, the strip stays left of the dock (lone "+N"
-/// kept in the bar). Blocks and stretch follow the dock's room after the strip.
-#[cfg(test)]
-pub fn geometry_styled(
-    screen: Rect,
-    chat_width: f32,
-    style: Style,
-    natural: impl Fn(f32) -> Vec<f32>,
-    thumbs: impl Fn(f32, f32, f32) -> f32,
-    // centred-gap probe only: 0 when a lone "+N" should shove instead
-    centred_gap: impl Fn(f32, f32, f32) -> f32,
-) -> Geometry {
-    geometry_fixed(
-        screen,
-        chat_width,
-        style,
-        natural,
-        |_, _| {},
-        thumbs,
-        centred_gap,
-        &[],
-        &[],
-        false,
-        &[],
-        true,
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-fn geometry_fixed(
-    screen: Rect,
-    chat_width: f32,
-    style: Style,
-    natural: impl Fn(f32) -> Vec<f32>,
-    grow: impl Fn(&mut [f32], f32),
-    thumbs: impl Fn(f32, f32, f32) -> f32,
-    centred_gap: impl Fn(f32, f32, f32) -> f32,
-    fixed: &[bool],
-    stretch: &[bool],
-    blocks: bool,
-    scopes: &[sizing::BlockSizing],
-    chat_space: bool,
-) -> Geometry {
+/// wide (its default when 0), and the dock centred on the screen but at
+/// least `AFTER_CHAT` after the chat island, `buttons` square but the Speak
+/// button at `mic`. When they do not fit, they all take the reduced size
+/// (`MIN_BUTTON`), and a chat island that would still push the dock out
+/// shrinks. Both islands are as high as the buttons and their margins.
+pub fn geometry(screen: Rect, chat_width: f32, buttons: usize, mic: Option<usize>) -> Geometry {
     let bottom = screen.bottom() - MARGIN;
     let left = screen.left() + MARGIN;
     let right = screen.right() - MARGIN;
-    let labelled = if scopes.is_empty() {
-        style.mode != ButtonMode::IconsOnly
-    } else {
-        scopes.iter().any(|scope| scope.labelled)
-    };
-    let least = natural(MIN_BUTTON);
-    let least = if labelled {
-        least
-            .iter()
-            .enumerate()
-            .map(|(i, width)| {
-                if fixed.get(i).copied().unwrap_or(false) {
-                    *width
-                } else {
-                    MIN_BUTTON
-                }
-            })
-            .collect()
-    } else {
-        least
-    };
+    let row = |button: f32| -> Vec<f32> { (0..buttons).map(|at| if mic == Some(at) { DOCK_MIC_W } else { button }).collect() };
     let wanted = if chat_width > 0.0 { chat_width } else { default_chat_width(screen) };
-    let max_chat = (right - left - AFTER_CHAT - row_width(&least, MIN_BUTTON)).max(MIN_CHAT);
-    let chat_w = if chat_space { wanted.clamp(MIN_CHAT, max_chat) } else { 0.0 };
-    let chat_right = left + chat_w;
-    let start = chat_right + if chat_space { AFTER_CHAT } else { 0.0 };
-    let room = right - start;
-    let sizing = if style.sizing == crate::ui::toolbar::Sizing::Fill && stretch.iter().any(|flag| *flag) {
-        crate::ui::toolbar::Sizing::Auto
-    } else {
-        style.sizing
-    };
-    let row = |button: f32| {
-        let mut natural = natural(button);
-        // (the navigation block grown before stretch spaces share the
-        // rest: `sizing::grow_navigation`, #5338)
-        grow(&mut natural, room - PAD * 2.0);
-        if scopes.is_empty() {
-            sizing::fit_fixed(&natural, fixed, sizing, labelled, room - PAD * 2.0, GAP, MIN_BUTTON)
-        } else {
-            sizing::fit_blocks(&natural, fixed, scopes, stretch, room - PAD * 2.0, GAP, MIN_BUTTON)
-        }
-    };
+    let max_chat = (right - left - AFTER_CHAT - row_width(&row(MIN_BUTTON), MIN_BUTTON)).max(MIN_CHAT);
+    let chat_right = left + wanted.clamp(MIN_CHAT, max_chat);
+    let start = chat_right + AFTER_CHAT;
     let mut button = button_size(screen);
     let mut widths = row(button);
-    if row_width(&widths, button) > room {
+    if row_width(&widths, button) > right - start {
         button = MIN_BUTTON;
         widths = row(button);
     }
     let width = row_width(&widths, button);
-    let height = button.max(if blocks { super::islands::HEIGHT } else { 0.0 }) + V_PAD * 2.0;
-    // Screen-centred gap probe (#3552) only when the dock is really placed by
-    // the centred branch: an aligned block or a stretch separator goes through
-    // align_blocks / distribute instead, so capping the strip would only hide
-    // faces without keeping the dock put.
-    let screen_centred = style.align == Align::Center && !sizing::any_aligned(scopes) && !stretch.iter().any(|flag| *flag);
-    let thumbs_w = if screen_centred {
-        let centred = (left + ((right - left - width) / 2.0).round()).max(start);
-        let gap = (centred - start - AFTER_CHAT).max(0.0);
-        let gap_w = centred_gap(gap, button, height).max(0.0);
-        if gap_w > 0.0 {
-            gap_w
-        } else {
-            thumbs((right - start - width - AFTER_CHAT).max(0.0), button, height).max(0.0)
-        }
-    } else {
-        thumbs((right - start - width - AFTER_CHAT).max(0.0), button, height).max(0.0)
-    };
-    let available = room - if thumbs_w > 0.0 { thumbs_w + AFTER_CHAT } else { 0.0 };
-    crate::ui::toolbar::structure::distribute(&mut widths, stretch, available - PAD * 2.0, GAP);
-    let aligned = sizing::align_blocks(&mut widths, scopes, available - PAD * 2.0, GAP, style.align);
-    let width = row_width(&widths, button);
-    let dock_start = if thumbs_w > 0.0 { start + thumbs_w + AFTER_CHAT } else { start };
-    let x = aligned.map_or_else(
-        || match style.align {
-            // centred on the screen, as the mockup's dock
-            Align::Center => (left + ((right - left - width) / 2.0).round()).max(dock_start),
-            align => sizing::place(align, dock_start, right, width),
-        },
-        |lead| dock_start + lead,
-    );
-    let chat = Rect::from_min_max(Pos2::new(left, bottom - height), Pos2::new(chat_right, bottom));
-    let dock = Rect::from_min_max(Pos2::new(x, bottom - height), Pos2::new(x + width, bottom));
+    let height = button + V_PAD * 2.0;
+    // centred on the screen, as the mockup's dock
+    let x = (left + ((right - left - width) / 2.0).round()).max(start);
     Geometry {
-        chat,
-        dock,
-        thumbs: Rect::from_min_size(Pos2::new(start, bottom - height), Vec2::new(thumbs_w, height)),
+        chat: Rect::from_min_max(Pos2::new(left, bottom - height), Pos2::new(chat_right, bottom)),
+        dock: Rect::from_min_max(Pos2::new(x, bottom - height), Pos2::new(x + width, bottom)),
         button,
         height,
         widths,
     }
+}
+
+fn chat_place_id() -> Id {
+    Id::unique("toolbar_chat_place")
+}
+
+/// Where the chat island was drawn in this frame, on the screen, its raised
+/// part included, for the nearby chat lines over it
+/// (`ui::chat::LinesPlace`): none while the interface is hidden.
+pub fn chat_place(ctx: &egui::Context) -> Option<Rect> {
+    let frame = ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT);
+    ctx.data(|data| data.get_temp::<(Rect, u64)>(chat_place_id()))
+        .filter(|(_, drawn)| *drawn == frame)
+        .map(|(rect, _)| rect)
 }
 
 /// The bottom islands. Returns what the chat field sent, the dock's
@@ -283,165 +163,80 @@ pub fn bottom(
 ) -> (Option<crate::ui::chat::OutgoingChat>, BarAction, f32, bool) {
     let ctx = ui.ctx().clone();
     let screen = ui.max_rect();
-    let display = crate::ui::toolbar::structure::Display::for_bar(&ctx, row.bar, toolbar_settings.buttons(layout), row.editing);
-    let buttons = display.buttons();
-    let legacy_chat = !toolbar_settings.chat_composed;
-    let chat_space = legacy_chat;
-    let style = row.style;
-    // the conversations' thumbnails as high as the chat island's button
-    let thumb = |button: f32| button - 4.0;
-    let fixed: Vec<_> = buttons
-        .iter()
-        .map(|button| crate::ui::toolbar::structure::fixed_width(&button.command))
-        .collect();
-    let blocks = buttons
-        .iter()
-        .any(|button| crate::ui::toolbar::structure::is_block(&button.command));
-    let mut geo = geometry_fixed(
-        screen,
-        *chat_width,
-        style,
-        |square| {
-            buttons
-                .iter()
-                .map(|b| natural_width(&ctx, b, style.mode, square, BUTTON_ICON.min(square - 6.0), DOCK_MIC_W))
-                .collect()
-        },
-        |natural, room| sizing::grow_navigation(&ctx, buttons, natural, room, GAP),
-        |room, button, height| chat.thumbnails.bar_width(thumb(button), (height - thumb(button)) / 2.0, room),
-        |room, button, height| chat.thumbnails.dock_gap_width(thumb(button), (height - thumb(button)) / 2.0, room),
-        &fixed,
-        &crate::ui::toolbar::structure::stretch(&ctx, buttons),
-        blocks,
-        &sizing::block_styles(&ctx, buttons, style.sizing, style.mode != ButtonMode::IconsOnly),
-        chat_space,
-    );
+    let buttons = toolbar_settings.buttons(layout);
+    let mic_at = buttons.iter().position(|button| button.command == "speak");
+    let mut geo = geometry(screen, *chat_width, buttons.len(), mic_at);
+    // the chat island alone rises for a paragraph, the dock keeps its height
+    let slot = geo.button - 4.0;
+    let editor = crate::ui::chat::input::height(&ctx, crate::ui::chat::bar_input_id(), slot);
+    geo.chat.min.y -= editor - slot;
+    let place = crate::ui::bar_scale::to_screen(&ctx, geo.chat);
+    let frame = ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT);
+    ctx.data_mut(|data| data.insert_temp(chat_place_id(), (place, frame)));
+
     let mut action = BarAction::None;
-    let split = buttons
-        .iter()
-        .any(|button| crate::ui::toolbar::structure::is_separator(&button.command))
-        || sizing::has_alignment(&ctx, buttons);
-    if buttons.iter().any(|button| button.command == "bar_chat") {
-        // The chat block's island alone rises for a paragraph, as the chat
-        // island did before the field became a block: the dock's other islands keep their height. A
-        // dock in one piece has no island of the chat's to raise, and is
-        // as high as its chat block.
-        let lift = if split && !row.editing && !row.floating {
-            super::chrome::lift_chat(&ctx)
-        } else {
-            0.0
-        };
-        let height = super::chrome::height(&ctx, "bar_chat") + V_PAD * 2.0;
-        geo.height = geo.height.max(height);
-        geo.dock.min.y = geo.dock.bottom() - geo.height;
-        // (what the islands keep of the screen: `Geometry::reserved`)
-        geo.chat.min.y = geo.chat.bottom() - geo.height - lift;
-    }
     let mut committed = false;
+    // The island's button goes away when the toolbar holds Conversations
+    // (#2993).
+    let docked = toolbar_settings.placed("conversations", layout);
+    let out = area(&ctx, p, "chat", geo.chat, |ui| {
+        chat_island(
+            ui,
+            p,
+            icons,
+            panels,
+            chat,
+            gestures,
+            emoji,
+            row,
+            &geo,
+            !docked,
+            chat_width,
+            &mut committed,
+        )
+    });
+    let top = screen.bottom() - geo.reserved();
 
-    // the conversations' thumbnails between the chat island and the dock
-    // (#1134), drawn after the bars (none here: at the top right)
-    chat.thumbnails.reserve(geo.thumbs, thumb(geo.button), true, None);
-
-    // The island's button goes away when any toolbar holds Conversations
-    // (#2993): a side toolbar cannot resurrect the "Nearby chat and
-    // Conversations" control.
-    if chat_space {
-        let slot = geo.button - 4.0;
-        let editor = crate::ui::chat::input::height(&ctx, crate::ui::chat::bar_input_id(), slot);
-        geo.chat.min.y -= editor - slot;
-        // the island of its own stands over the dock's row: the side bars
-        // keep their place beside it (`chrome::side_room`)
-        super::chrome::raise_chat(&ctx, geo.chat.x_range(), geo.chat.height() - geo.height);
+    // An empty toolbar only exposes its drop zone during a toolbar drag
+    // (LLToolBarView::draw), and while the window of its buttons is open.
+    if buttons.is_empty() && !toolbar.open && (row.locked || !crate::ui::toolbar::ToolbarUi::dragging(&ctx)) {
+        return (out, action, top, committed);
     }
-    let docked = toolbar_settings.location("conversations", layout).is_some();
-    let out = if chat_space {
-        area(&ctx, p, "chat", geo.chat, |ui| {
-            chat_island(
-                ui,
-                p,
-                icons,
-                panels,
-                chat,
-                gestures,
-                emoji,
-                row,
-                geo.clone(),
-                !docked,
-                chat_width,
-                &mut committed,
-            )
-        })
-    } else {
-        None
-    };
-
-    // Empty toolbars only expose their drop zone during a toolbar drag
-    // (LLToolBarView::draw), just like the side islands.
-    if buttons.is_empty() && !crate::ui::toolbar::ToolbarUi::editing(&ctx) && (!crate::ui::toolbar::ToolbarUi::dragging(&ctx) || row.locked)
-    {
-        return (out, action, screen.bottom() - geo.reserved(), committed);
-    }
-    let contents = geo.dock;
-    if crate::ui::toolbar::ToolbarUi::editing(&ctx) {
-        geo.dock.min.x = if chat_space {
-            geo.chat.right() + AFTER_CHAT
-        } else {
-            screen.left() + MARGIN
-        };
-        geo.dock.max.x = screen.right() - MARGIN;
-    }
-    super::islands::area_surface(&ctx, p, "dock", geo.dock, !split && !row.editing, |ui| {
-        crate::ui::toolbar::edit_mode::region(ui, p, row.bar, geo.dock, buttons.is_empty());
-        // the dock's background: its right-click menu and the drop target
-        let target = ui.interact(geo.dock, Id::unique("toolbar_background"), Sense::click());
-        toolbar.context(&target, p, row.bar, style, None, row.locked);
-        let inner = contents.shrink2(Vec2::new(PAD, V_PAD));
+    area(&ctx, p, "dock", geo.dock, |ui| {
+        // the dock's background keeps its clicks from the world
+        ui.interact(geo.dock, Id::unique("toolbar_background"), Sense::click());
         let mut child = ui.new_child(
             egui::UiBuilder::new()
-                .max_rect(inner)
+                .max_rect(geo.dock.shrink2(Vec2::new(PAD, V_PAD)))
                 .layout(egui::Layout::left_to_right(egui::Align::Center)),
         );
         child.spacing_mut().item_spacing.x = GAP;
-        // Speak keeps its width for its arrow, within the common height
-        let look = |b: &crate::ui::skin::ToolButton| {
-            let at = buttons.iter().position(|x| x.command == b.command).unwrap_or(0);
-            ButtonLook {
-                size: Vec2::new(geo.widths.get(at).copied().unwrap_or(geo.button), geo.height - V_PAD * 2.0),
-                icon: BUTTON_ICON.min(geo.button - 6.0),
-                mode: style.mode,
-                left: false,
-                opens: egui::RectAlign::TOP,
-                editing: row.editing,
-            }
+        let look = ButtonLook {
+            size: Vec2::splat(geo.button),
+            icon: BUTTON_ICON.min(geo.button - 6.0),
+            editing: toolbar.open,
         };
-        let rects = toolbar_row(&mut child, p, icons, buttons, look, toolbar, panels, mic, row, &mut action);
-        if cfg!(test)
-            && let Some(speak) = buttons.iter().position(|b| b.command == "speak").and_then(|i| rects.get(i))
-        {
+        let rects = toolbar_row(
+            &mut child,
+            p,
+            icons,
+            toolbar_settings,
+            buttons,
+            &geo.widths,
+            look,
+            toolbar,
+            panels,
+            mic,
+            row,
+            &mut action,
+        );
+        #[cfg(test)]
+        if let Some(speak) = mic_at.and_then(|at| rects.get(at)) {
             ctx.data_mut(|d| d.insert_temp(Id::unique("dock_speak_rect"), *speak));
         }
-        // a button dropped a little past either end still lands in the dock;
-        // the marker spans the buttons' row less 2 px at each end, the
-        // mockup's 28 px `.dropguide`
-        let mut drop_rect = inner.expand2(Vec2::new(geo.button + PAD, 0.0));
-        if row.editing {
-            drop_rect = geo.dock;
-        }
-        // A wider toolbar must not cover the chat's resize handle with a
-        // hover-only drop target on the dock's higher layer.
-        if legacy_chat {
-            drop_rect.min.x = drop_rect.min.x.max(geo.chat.right() + AFTER_CHAT);
-        }
-        // nor the conversations' thumbnails
-        if geo.thumbs.width() > 0.0 {
-            drop_rect.min.x = drop_rect.min.x.max(geo.thumbs.right());
-        }
-        let drop = ui.interact(drop_rect, Id::unique("dock_drop"), Sense::hover());
-        let full = display.full_rects(&rects);
-        toolbar.drop_bar(&drop, row.bar, display.original(), &full, row.locked);
+        toolbar.drop_zone(ui, p, geo.dock, &rects, row.locked);
     });
-    (out, action, screen.bottom() - geo.reserved(), committed)
+    (out, action, top, committed)
 }
 
 /// The chat island: the field with "Nearby chat" as its placeholder and the
@@ -449,7 +244,7 @@ pub fn bottom(
 /// conversations (`with_button`: else the field takes its room), and the
 /// width handle on the island's right edge (double click: the default).
 #[allow(clippy::too_many_arguments)]
-pub(super) fn chat_island(
+fn chat_island(
     ui: &mut egui::Ui,
     p: &Palette,
     icons: &Icons,
@@ -458,7 +253,7 @@ pub(super) fn chat_island(
     gestures: &crate::gestures::Manager,
     mut emoji: Option<&mut crate::ui::emoji::Emoji>,
     row: &Row,
-    geo: Geometry,
+    geo: &Geometry,
     with_button: bool,
     chat_width: &mut f32,
     committed: &mut bool,
@@ -467,22 +262,14 @@ pub(super) fn chat_island(
     // the field and the button, centred in the islands' common height
     let slot = geo.button - 4.0;
     let inset = (geo.height - slot) / 2.0;
-    // In the top bar the island hangs under the bar's row instead of rising
-    // over it (`chrome::lift_chat`): the field starts on the bar's line, at
-    // the head of its island.
-    let hangs = row.bar == crate::ui::toolbar::Bar::Top && !row.floating;
     let bottom = island.bottom();
-    let top = if hangs { island.top() + inset } else { bottom - inset - slot };
+    let top = bottom - inset - slot;
     let button = Rect::from_min_size(Pos2::new(island.right() - PAD - slot, top), Vec2::splat(slot));
     let field_right = if with_button { button.left() - GAP } else { island.right() - PAD };
-    let field = if hangs {
-        Rect::from_min_max(Pos2::new(island.left() + PAD, top), Pos2::new(field_right, bottom - inset))
-    } else {
-        Rect::from_min_max(
-            Pos2::new(island.left() + PAD, island.top() + inset),
-            Pos2::new(field_right, bottom - inset),
-        )
-    };
+    let field = Rect::from_min_max(
+        Pos2::new(island.left() + PAD, island.top() + inset),
+        Pos2::new(field_right, bottom - inset),
+    );
     let radius = ui.visuals().window_corner_radius;
     ui.painter().rect_filled(field, radius, p.field);
 
@@ -492,9 +279,6 @@ pub(super) fn chat_island(
         Vec2::splat(EMOJI_ICON),
     );
     let smile_resp = ui.interact(smile.expand(4.0), Id::unique("chat_island_emoji"), Sense::click());
-    // (the button's own reading, not the layer's under the pointer: the
-    // dock's chat block stands on a layer over the dock's, whose area is
-    // only what stands out of the dock, `chrome::show_lifted_chat`)
     let on_smile = smile_resp.contains_pointer();
     let hot = smile_resp.hovered() || chat.bar_emoji_open;
     paint_icon(ui, icons, "mood-smile-filled", smile, EMOJI_ICON, slot_ink(p, hot, true));
@@ -531,7 +315,7 @@ pub(super) fn chat_island(
             .align(egui::Align2::LEFT_CENTER)
     });
     if chat.bar_emoji_open {
-        emoji_picker(ui, p, icons, chat, emoji, on_smile, island, row.bar);
+        emoji_picker(ui, p, icons, chat, emoji, on_smile, island);
     }
 
     if with_button {
@@ -574,7 +358,6 @@ fn emoji_picker(
     emoji: Option<&mut crate::ui::emoji::Emoji>,
     on_button: bool,
     island: Rect,
-    bar: crate::ui::toolbar::Bar,
 ) {
     let Some(emoji) = emoji else {
         chat.bar_emoji_open = false;
@@ -591,18 +374,8 @@ fn emoji_picker(
         .constrain_to(crate::ui::bar_scale::screen(ui.ctx()))
         .fade_in(false)
         .order(egui::Order::Foreground)
-        .pivot(match bar {
-            crate::ui::toolbar::Bar::Top => egui::Align2::RIGHT_TOP,
-            crate::ui::toolbar::Bar::Left => egui::Align2::LEFT_CENTER,
-            crate::ui::toolbar::Bar::Right => egui::Align2::RIGHT_CENTER,
-            crate::ui::toolbar::Bar::Bottom => egui::Align2::RIGHT_BOTTOM,
-        })
-        .fixed_pos(match bar {
-            crate::ui::toolbar::Bar::Top => island.right_bottom() + egui::vec2(0.0, 6.0),
-            crate::ui::toolbar::Bar::Left => island.right_center() + egui::vec2(6.0, 0.0),
-            crate::ui::toolbar::Bar::Right => island.left_center() - egui::vec2(6.0, 0.0),
-            crate::ui::toolbar::Bar::Bottom => island.right_top() - egui::vec2(0.0, 6.0),
-        })
+        .pivot(egui::Align2::RIGHT_BOTTOM)
+        .fixed_pos(island.right_top() - egui::vec2(0.0, 6.0))
         .show(ui.ctx(), |ui| {
             crate::ui::widgets::overlay(ui, p, egui::Margin::same(6), |ui| {
                 ui.set_width(300.0);
@@ -638,7 +411,7 @@ fn emoji_picker(
 /// else the local chat; on that conversation already, it closes the window.
 /// With the nearby chat in its own window and nothing unread, it shows and
 /// hides that window alone (#910).
-pub(super) fn conversations_button(
+fn conversations_button(
     ui: &mut egui::Ui,
     p: &Palette,
     icons: &Icons,
@@ -647,7 +420,6 @@ pub(super) fn conversations_button(
     row: &Row,
     button: Rect,
 ) {
-    let _context = crate::ui::toolbar::native_context::Scope::new(ui.ctx(), "bar_chat");
     let minimized = crate::ui::widgets::floater_minimized(ui.ctx(), "conversations");
     let target = row.latest_unread.filter(|_| row.unread > 0);
     let apart = chat.nearby_apart() && target.is_none();
@@ -757,115 +529,6 @@ impl DockLayout {
 mod tests {
     use super::*;
 
-    /// #5338 on the bottom islands: the growth gets the room the dock
-    /// has once the chat island is placed, and the block it grows keeps
-    /// that width in the dock's layout.
-    #[test]
-    fn the_bottom_dock_grows_the_navigation_block_within_its_room() {
-        let screen = screen(1600.0);
-        let natural = |_| vec![120.0, 12.0, 34.0];
-        let fixed = [false, true, false];
-        let stretch = [false, true, false];
-        let plain = geometry_fixed(
-            screen,
-            0.0,
-            Style::default(),
-            natural,
-            |_, _| {},
-            |_, _, _| 0.0,
-            |_, _, _| 0.0,
-            &fixed,
-            &stretch,
-            false,
-            &[],
-            true,
-        );
-        let grown = geometry_fixed(
-            screen,
-            0.0,
-            Style::default(),
-            natural,
-            |natural, room| sizing::grow_within(natural, 0, 300.0, room, GAP),
-            |_, _, _| 0.0,
-            |_, _, _| 0.0,
-            &fixed,
-            &stretch,
-            false,
-            &[],
-            true,
-        );
-        assert!(grown.widths[0] > plain.widths[0], "{:?} against {:?}", grown.widths, plain.widths);
-        assert!(grown.widths[0] <= 300.0 + 0.5);
-    }
-
-    #[test]
-    fn elastic_separators_leave_the_conversation_thumbnails_their_room() {
-        let screen = screen(1600.0);
-        let geo = geometry_fixed(
-            screen,
-            0.0,
-            Style::default(),
-            |_| vec![34.0, 12.0, 34.0],
-            |_, _| {},
-            |room, _, _| room.clamp(0.0, 80.0),
-            |_, _, _| 0.0,
-            &[false, true, false],
-            &[false, true, false],
-            false,
-            &[],
-            true,
-        );
-        assert_eq!(geo.thumbs.width(), 80.0);
-        assert!(geo.widths[1] > 12.0);
-        assert!(geo.dock.left() >= geo.thumbs.right() + AFTER_CHAT);
-        assert!((geo.dock.right() - (screen.right() - MARGIN)).abs() < 0.5);
-    }
-
-    /// Aligned blocks and stretch separators place the dock outside the
-    /// screen-centred branch, so the strip must keep `main`'s width (the
-    /// gap probe would only hide faces).
-    #[test]
-    fn aligned_or_stretch_dock_keeps_main_thumbnail_strip() {
-        let screen = screen(1440.0);
-        let style = Style::default();
-        assert_eq!(style.align, Align::Center);
-        let natural = |square: f32| vec![square, 12.0, square, square];
-        let thumbs = |room: f32, _: f32, _: f32| room.clamp(0.0, 80.0);
-        // A small probe answer that would wrongly cap the strip if it ran.
-        let probe = |_: f32, _: f32, _: f32| 28.0;
-        let stretch = geometry_fixed(
-            screen,
-            0.0,
-            style,
-            natural,
-            |_, _| {},
-            thumbs,
-            probe,
-            &[false, true, false, false],
-            &[false, true, false, false],
-            false,
-            &[],
-            true,
-        );
-        assert_eq!(stretch.thumbs.width(), 80.0, "{:?}", stretch.thumbs);
-        let scopes = [sizing::test_block(0..1, Some(Align::Start)), sizing::test_block(2..4, None)];
-        let aligned = geometry_fixed(
-            screen,
-            0.0,
-            style,
-            natural,
-            |_, _| {},
-            thumbs,
-            probe,
-            &[false, true, false, false],
-            &[false, false, false, false],
-            true,
-            &scopes,
-            true,
-        );
-        assert_eq!(aligned.thumbs.width(), 80.0, "{:?}", aligned.thumbs);
-    }
-
     fn screen(w: f32) -> Rect {
         Rect::from_min_size(Pos2::ZERO, Vec2::new(w, w * 9.0 / 16.0))
     }
@@ -876,7 +539,7 @@ mod tests {
     fn the_dock_is_centred_after_the_chat_island() {
         for (w, chat_w, button) in [(1280.0, 300.0, 32.0), (1536.0, 380.0, 34.0), (1920.0, 380.0, 34.0)] {
             let s = screen(w);
-            let g = geometry(s, 0.0, 17, true);
+            let g = geometry(s, 0.0, 17, Some(0));
             assert_eq!(g.chat.width(), chat_w);
             assert_eq!(g.button, button);
             assert_eq!(g.chat.left(), MARGIN);
@@ -895,16 +558,16 @@ mod tests {
     #[test]
     fn the_dock_stays_on_screen() {
         let s = screen(1280.0);
-        let g = geometry(s, 700.0, 17, true);
+        let g = geometry(s, 700.0, 17, Some(0));
         assert_eq!(g.chat.width(), 700.0);
         assert_eq!(g.dock.left(), g.chat.right() + AFTER_CHAT);
         assert!(g.dock.right() <= s.right() - MARGIN);
         assert_eq!(g.button, MIN_BUTTON);
-        let g = geometry(s, 2000.0, 30, true);
+        let g = geometry(s, 2000.0, 30, Some(0));
         assert!(g.dock.right() <= s.right() - MARGIN + 0.5, "{:?}", g);
         assert!(g.chat.width() >= MIN_CHAT);
         // an empty dock keeps a slot to drop a button on
-        let g = geometry(s, 0.0, 0, false);
+        let g = geometry(s, 0.0, 0, None);
         assert_eq!(g.dock.width(), PAD * 2.0 + g.button);
     }
 
@@ -915,7 +578,7 @@ mod tests {
     fn the_chat_island_and_the_dock_share_their_top_and_bottom() {
         for w in [1280.0, 1536.0, 1920.0] {
             for (chat, buttons) in [(0.0, 18), (700.0, 18), (0.0, 30), (900.0, 24)] {
-                let g = geometry(screen(w), chat, buttons, true);
+                let g = geometry(screen(w), chat, buttons, Some(0));
                 let case = format!("{w} chat {chat} buttons {buttons}: {g:?}");
                 assert!((g.chat.top() - g.dock.top()).abs() <= 0.5, "{case}");
                 assert!((g.chat.bottom() - g.dock.bottom()).abs() <= 0.5, "{case}");
@@ -932,7 +595,7 @@ mod tests {
             .expect("the dock's Speak button");
         let layout = crate::ui::skin::Layout::default();
         let docked = super::DockLayout::default().of(&layout).toolbar.len();
-        let g = geometry(screen(1536.0), 0.0, docked, true);
+        let g = geometry(screen(1536.0), 0.0, docked, Some(0));
         assert!(
             speak.top() >= g.dock.top() + V_PAD - 0.5 && speak.bottom() <= g.dock.bottom() - V_PAD + 0.5,
             "{speak:?} {g:?}"
@@ -1004,8 +667,6 @@ mod tests {
         shapes: Vec<egui::epaint::ClippedShape>,
         /// A saved dock (None: the skin's, through DockLayout like the app).
         buttons: Option<Vec<crate::ui::skin::ToolButton>>,
-        left: Vec<crate::ui::skin::ToolButton>,
-        right: Vec<crate::ui::skin::ToolButton>,
     }
 
     impl Bench {
@@ -1023,8 +684,6 @@ mod tests {
                 flash: 0.0,
                 shapes: Vec::new(),
                 buttons: None,
-                left: Vec::new(),
-                right: Vec::new(),
             }
         }
 
@@ -1044,8 +703,6 @@ mod tests {
             let layout = DockLayout::default().of(&skin).clone();
             let settings = crate::ui::toolbar::ToolbarSettings {
                 buttons: self.buttons.clone(),
-                left: self.left.clone(),
-                right: self.right.clone(),
                 ..Default::default()
             };
             let view = super::super::favorites::View::default();
@@ -1059,10 +716,6 @@ mod tests {
                 ao_active: false,
                 locked: false,
                 favorites: &view,
-                bar: crate::ui::toolbar::Bar::Bottom,
-                style: Style::default(),
-                editing: false,
-                floating: false,
             };
             let mut result = (None, 0.0, false);
             let mut output = self.ctx.run_ui(
@@ -1181,7 +834,7 @@ mod tests {
         let mut bench = Bench::shown();
         bench.chat.focus_request = true;
         let (_, top, _) = bench.frame(vec![]);
-        assert_eq!(top, 864.0 - geometry(screen(1536.0), 0.0, 17, true).reserved());
+        assert_eq!(top, 864.0 - geometry(screen(1536.0), 0.0, 17, Some(0)).reserved());
         bench.frame(vec![egui::Event::Text("hello".into())]);
         let (out, _, _) = bench.frame(vec![key(egui::Key::Enter, true, egui::Modifiers::NONE)]);
         let out = out.expect("said");
@@ -1469,95 +1122,46 @@ mod tests {
         assert!(bench.chat.draft_mut(None).is_empty());
     }
 
-    /// #2993: Conversations on a side toolbar keeps the island's
-    /// "Nearby chat and Conversations" button away.
+    /// #2993: Conversations on the toolbar keeps the island's "Nearby chat
+    /// and Conversations" button away.
     #[test]
-    fn conversations_on_a_side_toolbar_hides_the_island_button() {
-        use crate::ui::toolbar::Bar;
-
-        let conv = crate::ui::skin::Layout::default()
-            .toolbar
-            .into_iter()
-            .find(|b| b.command == "conversations")
-            .expect("skin Conversations");
-        let without = DockLayout::default().of(&crate::ui::skin::Layout::default()).toolbar.clone();
-        for side in [Bar::Left, Bar::Right] {
-            let mut bench = Bench::new();
-            bench.buttons = Some(without.clone());
-            match side {
-                Bar::Left => bench.left = vec![conv.clone()],
-                Bar::Right => bench.right = vec![conv.clone()],
-                Bar::Bottom | Bar::Top => unreachable!(),
-            }
-            bench.frame(vec![]);
-            bench.frame(vec![]);
-            assert!(
-                bench.ctx.read_response(Id::unique("chat_island_open")).is_none(),
-                "Conversations on {side:?}: no island button"
-            );
-            assert!(
-                bench.text_rect(aurora_i18n::tr!("common-nearby-chat")).is_some(),
-                "nearby chat field on {side:?}"
-            );
-        }
+    fn conversations_on_the_toolbar_hides_the_island_button() {
+        let mut bench = Bench::new();
+        bench.buttons = Some(crate::ui::skin::Layout::default().toolbar);
+        bench.frame(vec![]);
+        bench.frame(vec![]);
+        assert!(
+            bench.ctx.read_response(Id::unique("chat_island_open")).is_none(),
+            "no island button"
+        );
+        assert!(
+            bench.text_rect(aurora_i18n::tr!("common-nearby-chat")).is_some(),
+            "the nearby chat field"
+        );
     }
 
-    /// #3552: conversation thumbnails fill only the gap before a centred
-    /// dock; they never shove it off centre (LLChicletPanel keeps its strip
-    /// and scrolls instead).
+    /// The nearby chat lines stand over the island as it is drawn, raised
+    /// by a paragraph or not, and nowhere once it is not drawn any more.
     #[test]
-    fn many_conversation_thumbnails_do_not_move_a_centred_dock() {
-        let s = screen(1920.0);
-        let style = Style::default();
-        assert_eq!(style.align, Align::Center);
-        let natural = |square: f32| vec![square; 12];
-        let empty = geometry_styled(s, 0.0, style, natural, |_, _, _| 0.0, |_, _, _| 0.0);
-        let full = geometry_styled(s, 0.0, style, natural, |room, _, _| room, |room, _, _| room);
-        assert!((empty.dock.center().x - s.center().x).abs() <= 1.0, "{:?}", empty.dock);
-        assert_eq!(empty.dock.left(), full.dock.left());
-        assert!(full.thumbs.width() > 0.0, "{:?}", full.thumbs);
-        assert!(
-            full.thumbs.right() + AFTER_CHAT <= full.dock.left() + 0.5,
-            "thumbs {:?} dock {:?}",
-            full.thumbs,
-            full.dock
-        );
-        // the option off (the probe answers 0): the strip takes the room
-        // `main` gave it and the dock stands right after it, off centre
-        let moved = geometry_styled(s, 0.0, style, natural, |room, _, _| room, |_, _, _| 0.0);
-        assert!(moved.thumbs.width() > full.thumbs.width(), "{:?} {:?}", moved.thumbs, full.thumbs);
-        assert!(moved.dock.left() > full.dock.left(), "{:?} {:?}", moved.dock, full.dock);
-        assert!(
-            (moved.dock.left() - (moved.thumbs.right() + AFTER_CHAT)).abs() < 0.5,
-            "thumbs {:?} dock {:?}",
-            moved.thumbs,
-            moved.dock
-        );
-        // start-aligned: thumbnails stay beside the chat, dock after them
-        let left = Style {
-            align: Align::Start,
-            ..style
+    fn the_chat_lines_know_where_the_island_stands() {
+        let mut bench = Bench::shown();
+        let g = geometry(screen(1536.0), 0.0, 17, Some(0));
+        let place = |bench: &Bench| {
+            bench
+                .ctx
+                .data(|data| data.get_temp::<(Rect, u64)>(chat_place_id()))
+                .expect("a place")
+                .0
         };
-        let left = geometry_styled(s, 0.0, left, natural, |room, _, _| room.min(80.0), |_, _, _| 0.0);
-        assert!(left.thumbs.width() > 0.0, "{:?}", left.thumbs);
-        assert!(
-            (left.dock.left() - (left.thumbs.right() + AFTER_CHAT)).abs() < 0.5,
-            "thumbs {:?} dock {:?}",
-            left.thumbs,
-            left.dock
-        );
-        // narrow centred: gap before the dock holds no square, so the strip
-        // stays left of the dock and the dock moves after it
-        let narrow = screen(1280.0);
-        let room_thumbs = |room: f32, _: f32, _: f32| if room < 30.0 { 0.0 } else { 28.0 };
-        let crowded = geometry_styled(narrow, 0.0, style, |square| vec![square; 21], room_thumbs, room_thumbs);
-        assert!(crowded.thumbs.width() > 0.0, "{:?}", crowded.thumbs);
-        assert!(
-            crowded.thumbs.right() + AFTER_CHAT <= crowded.dock.left() + 0.5,
-            "thumbs {:?} dock {:?}",
-            crowded.thumbs,
-            crowded.dock
-        );
+        assert_eq!(place(&bench), g.chat);
+        bench.chat.input = "one\ntwo\nthree".into();
+        for _ in 0..5 {
+            bench.frame(vec![]);
+        }
+        assert!(place(&bench).top() < g.chat.top());
+        assert_eq!(place(&bench).bottom(), g.chat.bottom());
+        let mut output = bench.ctx.run_ui(Default::default(), |ui| assert_eq!(chat_place(ui.ctx()), None));
+        output.textures_delta.clear();
     }
 
     /// The handle on the island's right edge sets its width, saved on
@@ -1566,13 +1170,8 @@ mod tests {
     fn the_chat_island_width_follows_its_handle() {
         let mut bench = Bench::shown();
         let buttons = crate::ui::skin::Layout::default().toolbar.len();
-        let g = geometry(screen(1536.0), 0.0, buttons, true);
+        let g = geometry(screen(1536.0), 0.0, buttons, Some(0));
         let from = Pos2::new(g.chat.right() - 1.0, g.chat.center().y);
-        let target = bench.ctx.read_response(Id::unique("dock_drop")).expect("the toolbar drop target");
-        assert!(
-            !target.rect.contains(from),
-            "the toolbar target must leave the chat handle interactive"
-        );
         let to = from + Vec2::new(60.0, 0.0);
         let button = |pos, pressed| egui::Event::PointerButton {
             pos,
@@ -1587,7 +1186,7 @@ mod tests {
         assert!(set, "saved on release");
         // egui counts the drag from its threshold on: 30 to 60 px wider
         assert!((410.0..=441.0).contains(&bench.width), "{}", bench.width);
-        let g = geometry(screen(1536.0), bench.width, buttons, true);
+        let g = geometry(screen(1536.0), bench.width, buttons, Some(0));
         assert!(g.dock.left() >= g.chat.right() + AFTER_CHAT);
     }
     /// The default dock leaves the Conversations button to the chat
@@ -1613,7 +1212,7 @@ mod tests {
     #[test]
     fn the_chat_button_opens_the_newest_unread_conversation_or_the_local_chat() {
         let mut bench = Bench::shown();
-        let g = geometry(screen(1536.0), 0.0, 17, true);
+        let g = geometry(screen(1536.0), 0.0, 17, Some(0));
         let at = Pos2::new(g.chat.right() - PAD - (g.button - 4.0) / 2.0, g.chat.center().y);
         let click = |bench: &mut Bench| {
             let button = |pressed| egui::Event::PointerButton {

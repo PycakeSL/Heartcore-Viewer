@@ -206,11 +206,11 @@ fn menu_toolbar_import_is_a_ready_command_that_opens_the_import_window() {
     assert!(matches!(run_command(&ctx, "import", &mut panels), BarAction::Import));
 }
 
-/// The quick import bar's Settings is a toolbar button too, "Advanced import"
-/// opens the import window with all its options, and "Import" is named for
-/// what it shows (human requests, 2026-11-25).
+/// "Import settings" is a toolbar button too, "Advanced import" opens the
+/// import window with all its options, and "Import" is named for what it
+/// shows (human requests, 2026-11-25).
 #[test]
-fn the_import_bar_advanced_import_and_settings_are_toolbar_buttons() {
+fn import_advanced_import_and_import_settings_are_toolbar_buttons() {
     let ctx = egui::Context::default();
     let mut panels = Panels::from_settings(&crate::settings::Settings::default());
     for (id, label, expected) in [

@@ -20,14 +20,11 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! Aurora's top bar: glass islands laid over the world instead of a
-//! full-width band (variant A of the bars mockup the human validated). From
-//! the left: the main menu, the place
-//! (stretched to the account island,
-//! `place.rs`), the account (picture with the online status, balance), the
+//! The controls of the top bar's glass islands, laid over the world instead
+//! of a full-width band (`top.rs` places them, `place.rs` has the place
+//! island): the account (picture with the online status, balance) and the
 //! system (SLT clock, latency, frame rate, Firestorm's traffic indicator,
-//! media and volume, as its right click chooses; a detailed tooltip) and the
-//! bell.
+//! media and volume, a detailed tooltip).
 //! The islands keep the windows' blur, sampled within their rectangles
 //! (`widgets::island_shape`): no extra GPU pass.
 
@@ -283,49 +280,24 @@ pub(super) fn demo_open(ctx: &egui::Context, resp: &egui::Response, which: super
     }
 }
 
-/// Right-click menu of the menu island.
-pub(super) fn menu_options(resp: &egui::Response, p: &Palette, toolbar: &mut crate::ui::toolbar::ToolbarUi, locked: bool) {
-    menu::context_menu_of_button(resp, p, |ui| {
-        let button = super::top::button("aurora_menu", "heartcore");
-        // its own island, no block of a bar: no block settings
-        // locked, its settings are gone (human request, 2026-11-29)
-        if !locked {
-            crate::ui::toolbar::section(ui, p, aurora_i18n::tr!("toolbar-button-settings"));
-            toolbar.button_edit_option(ui, p, &button, locked);
-        }
-        crate::ui::toolbar::native_context::start_group(ui, p);
-        toolbar.interface_edit_menu(ui, p, Some("aurora_menu"));
-    });
+/// The area of the island `name`.
+fn area_id(name: &str) -> Id {
+    Id::unique(("bars_island", name))
 }
 
 /// One island in an area of its own at `rect`, its surface under what
 /// `body` draws there (in screen coordinates).
 pub(crate) fn area<R>(ctx: &egui::Context, p: &Palette, name: &'static str, rect: Rect, body: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    area_surface(ctx, p, name, rect, true, body)
-}
-
-pub(crate) fn area_surface<R>(
-    ctx: &egui::Context,
-    p: &Palette,
-    name: &'static str,
-    rect: Rect,
-    surface: bool,
-    body: impl FnOnce(&mut egui::Ui) -> R,
-) -> R {
     // (the windows keep their title clear of it: `layout::clear_of_islands`)
     crate::ui::layout::island_drawn(ctx, crate::ui::bar_scale::to_screen(ctx, rect));
-    egui::Area::new(Id::unique(("bars_island", name)))
+    egui::Area::new(area_id(name))
         .constrain_to(crate::ui::bar_scale::screen(ctx))
         .order(egui::Order::Middle)
         .fixed_pos(rect.min)
         .constrain(false)
         .fade_in(false)
         .show(ctx, |ui| {
-            let surface = ui.painter().add(if surface {
-                crate::ui::widgets::island_shape(ui.ctx(), p, rect)
-            } else {
-                egui::Shape::Noop
-            });
+            let surface = ui.painter().add(crate::ui::widgets::island_shape(ui.ctx(), p, rect));
             ui.set_min_size(rect.size());
             let out = body(ui);
             crate::ui::surface_opacity::fade_after(ui.ctx(), ui.layer_id(), surface, p, crate::ui::surface_opacity::bars());
@@ -350,148 +322,95 @@ fn balance_text(ui: &egui::Ui, st: &StatusInfo) -> Option<(String, f32)> {
     })
 }
 
-/// The account's slot: 4 before the picture, 6 between, 8 after the text.
-fn account_slot_width(balance: Option<f32>) -> f32 {
-    4.0 + DISC + balance.map_or(0.0, |width| 6.0 + width.ceil()) + 8.0
-}
+/// The picture's slot: 4 before it, 8 after.
+const ACCOUNT_SLOT: f32 = 4.0 + DISC + 8.0;
 
-pub(super) fn account_width(ui: &egui::Ui, st: &StatusInfo) -> f32 {
-    PAD * 2.0 + account_slot_width(balance_text(ui, st).map(|(_, width)| width))
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum AccountPart {
-    Both,
     Status,
     Balance,
 }
 
-pub(super) fn account_part_width(ui: &egui::Ui, _p: &Palette, st: &StatusInfo, part: AccountPart) -> f32 {
+/// The width of one of the account's controls, 0 for a hidden balance.
+pub(super) fn account_part_width(ui: &egui::Ui, st: &StatusInfo, part: AccountPart) -> f32 {
     match part {
-        AccountPart::Both => account_width(ui, st),
-        AccountPart::Status => PAD * 2.0 + account_slot_width(None),
+        AccountPart::Status => PAD * 2.0 + ACCOUNT_SLOT,
         AccountPart::Balance => balance_text(ui, st).map_or(0.0, |(_, width)| PAD * 2.0 + SLOT_PAD * 2.0 + width.ceil()),
     }
 }
 
-/// The account island: our picture with the online status on it (a click
-/// opens the status menu), the balance (a click buys L$). A right click on
-/// either shows or hides the balance (#1340): hidden, the picture stays.
-pub(super) fn account(ui: &mut egui::Ui, p: &Palette, st: &StatusInfo, island: Rect, action: &mut BarAction) {
-    account_part(ui, p, st, island, action, AccountPart::Both);
+/// The account: our picture with the online status on it (a click opens the
+/// status menu), or the balance (a click buys L$). A right click on either
+/// shows or hides the balance (#1340): hidden, the picture stays.
+pub(super) fn account_part(ui: &mut egui::Ui, p: &Palette, st: &StatusInfo, slot: Rect, action: &mut BarAction, part: AccountPart) {
+    let rect = Rect::from_center_size(slot.center(), Vec2::new(slot.width() - PAD * 2.0, SLOT));
+    match part {
+        AccountPart::Status => account_status(ui, p, st, rect, action),
+        AccountPart::Balance => account_balance(ui, p, st, slot, rect, action),
+    }
 }
 
-pub(super) fn account_part(ui: &mut egui::Ui, p: &Palette, st: &StatusInfo, island: Rect, action: &mut BarAction, part: AccountPart) {
-    let balance = (part != AccountPart::Status).then(|| balance_text(ui, st)).flatten();
-    let w = account_part_width(ui, p, st, part) - PAD * 2.0;
-    let rect = Rect::from_min_size(Pos2::new(island.left() + PAD, island.center().y - SLOT / 2.0), Vec2::new(w, SLOT));
+fn account_status(ui: &mut egui::Ui, p: &Palette, st: &StatusInfo, rect: Rect, action: &mut BarAction) {
+    let status = ui.interact(rect, Id::unique("bars_island_status"), Sense::click());
+    let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&status));
+    slot_face(ui, p, rect, status.hovered() || open, false);
     let disc = Rect::from_center_size(Pos2::new(rect.left() + 4.0 + DISC / 2.0, rect.center().y), Vec2::splat(DISC));
-    // the picture and its status: one target; the balance: another
-    let status_rect = if part == AccountPart::Balance {
-        Rect::from_min_size(rect.min, Vec2::ZERO)
-    } else if balance.is_some() {
-        Rect::from_min_max(rect.min, Pos2::new(disc.right() + 3.0, rect.bottom()))
-    } else {
-        rect
+    crate::ui::widgets::avatar_disc(ui, p, disc, st.own_pic, st.own_name, false);
+    // the status dot on the picture's lower right, ringed with the island
+    let dot = disc.right_bottom() - Vec2::splat(3.5);
+    let col = status_color(p, &st.status);
+    ui.painter().circle_filled(dot, 4.5, p.bar);
+    crate::ui::presence::paint_mark(ui.painter(), dot, 3.0, status_shape(&st.status), col, p.bar);
+    // both clicks, one menu, so that the two never drift apart (#5431);
+    // Communicate › Online status keeps Firestorm's own `status_menu`. A
+    // hidden balance has no control of its own to click: its switch is here
+    // too (#5257)
+    let mut body = |ui: &mut egui::Ui| {
+        status_menu_body(ui, p, st.status, action);
+        menu::separator(ui, p);
+        super::balance_switch(ui, p, st, action);
     };
-    let money_rect = Rect::from_min_max(Pos2::new(status_rect.right(), rect.top()), rect.max);
-    let status = (part != AccountPart::Balance).then(|| ui.interact(status_rect, Id::unique("bars_island_status"), Sense::click()));
-    let money = balance
-        .is_some()
-        .then(|| ui.interact(money_rect, Id::unique("bars_island_balance"), Sense::click()));
-    let money_hovered = money.as_ref().is_some_and(egui::Response::hovered);
-    let open = status
-        .as_ref()
-        .is_some_and(|status| egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(status)));
-    slot_face(
-        ui,
-        p,
-        rect,
-        status.as_ref().is_some_and(egui::Response::hovered) || money_hovered || open,
-        false,
-    );
-    if status.is_some() {
-        crate::ui::widgets::avatar_disc(ui, p, disc, st.own_pic, st.own_name, false);
-        // the status dot on the picture's lower right, ringed with the island
-        let dot = disc.right_bottom() - Vec2::splat(3.5);
-        let col = status_color(p, &st.status);
-        ui.painter().circle_filled(dot, 4.5, p.bar);
-        crate::ui::presence::paint_mark(ui.painter(), dot, 3.0, status_shape(&st.status), col, p.bar);
-    }
-    if let Some((text, width)) = balance {
-        let left = if part == AccountPart::Balance {
-            rect.left() + SLOT_PAD
-        } else {
-            disc.right() + 6.0
-        };
-        let font = balance_font(ui);
-        let left = Pos2::new(left, rect.center().y);
-        crate::ui::balance_gains::paint_number(ui.painter(), &text, &font, left, st.balance_ink);
-        let anchor = crate::ui::balance_gains::Anchor {
-            right: left.x + width,
-            text_top: rect.center().y - font.size / 2.0,
-            top: island.bottom() + MARGIN,
-        };
-        crate::ui::balance_gains::paint(ui.ctx(), p, &st.balance_gains, &anchor, font);
-    }
-    if let Some(money) = money {
-        if money.hovered() {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-        }
-        menu::context_menu(&money, p, |ui| super::balance_menu(ui, p, st, action));
-        if money.on_hover_text(aurora_i18n::tr!("ui-bars-balance-click-to-buy-l")).clicked() {
-            *action = BarAction::BuyCurrency;
-        }
-    }
-    if let Some(status) = &status {
-        menu::context_menu_of_button(status, p, |ui| {
-            if part == AccountPart::Status {
-                // the left click's menu: one piece of code, so the two never
-                // drift apart (#5431); Communicate › Online status keeps
-                // Firestorm's own `status_menu`
-                status_menu_body(ui, p, st.status, action);
-                // the balance block beside it is not drawn while the balance
-                // is hidden: its switch stays reachable here, not only in
-                // Preferences
-                menu::separator(ui, p);
-                super::balance_switch(ui, p, st, action);
-                crate::ui::toolbar::native_context::fallback(ui, p);
-            } else {
-                super::balance_menu(ui, p, st, action);
-            }
-        });
-    }
-    // the demo cannot right-click: the same menu under the island
-    let ctx = ui.ctx().clone();
-    if part != AccountPart::Status
-        && super::demo::get().open == Some(super::demo::Open::Account)
-        && ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT) >= 300
-    {
-        let id = Id::unique("bars_account_demo_menu");
-        let mut open = ctx.data(|d| d.get_temp::<bool>(id)).unwrap_or(true);
-        let at = Pos2::new(rect.left(), island.bottom() + MARGIN);
-        menu::popup_at(&ctx, id, at, &mut open, p, |ui| super::balance_menu(ui, p, st, action));
-        ctx.data_mut(|d| d.insert_temp(id, open));
-    }
-    let Some(status) = status else { return };
+    menu::context_menu_of_button(&status, p, &mut body);
     demo_open(ui.ctx(), &status, super::demo::Open::Status);
     menu::dropdown_placed(
         &status,
         p,
         egui::PopupCloseBehavior::CloseOnClickOutside,
         Some((egui::RectAlign::BOTTOM_START, 10.0)),
-        |ui| {
-            status_menu_body(ui, p, st.status, action);
-            // the left click too, a switch like the rows above it: a hidden
-            // balance has no block of its own to click (#5257)
-            menu::separator(ui, p);
-            let mut shown = st.show_balance;
-            if menu::toggle(ui, p, "coin-filled", aurora_i18n::tr!("ui-bars-show-balance"), &mut shown) {
-                *action = BarAction::ShowBalance(shown);
-            }
-        },
+        &mut body,
     );
     status.on_hover_text(status_tip(&st.status));
+}
+
+fn account_balance(ui: &mut egui::Ui, p: &Palette, st: &StatusInfo, slot: Rect, rect: Rect, action: &mut BarAction) {
+    let Some((text, width)) = balance_text(ui, st) else { return };
+    let money = ui.interact(rect, Id::unique("bars_island_balance"), Sense::click());
+    slot_face(ui, p, rect, money.hovered(), false);
+    let font = balance_font(ui);
+    let left = Pos2::new(rect.left() + SLOT_PAD, rect.center().y);
+    crate::ui::balance_gains::paint_number(ui.painter(), &text, &font, left, st.balance_ink);
+    let anchor = crate::ui::balance_gains::Anchor {
+        right: left.x + width,
+        text_top: rect.center().y - font.size / 2.0,
+        top: slot.bottom() + MARGIN,
+    };
+    crate::ui::balance_gains::paint(ui.ctx(), p, &st.balance_gains, &anchor, font);
+    if money.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    menu::context_menu(&money, p, |ui| super::balance_menu(ui, p, st, action));
+    // the demo cannot right-click: the same menu under the island
+    let ctx = ui.ctx().clone();
+    if super::demo::get().open == Some(super::demo::Open::Account) && ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT) >= 300 {
+        let id = Id::unique("bars_account_demo_menu");
+        let mut open = ctx.data(|d| d.get_temp::<bool>(id)).unwrap_or(true);
+        let at = Pos2::new(rect.left(), slot.bottom() + MARGIN);
+        menu::popup_at(&ctx, id, at, &mut open, p, |ui| super::balance_menu(ui, p, st, action));
+        ctx.data_mut(|d| d.insert_temp(id, open));
+    }
+    if money.on_hover_text(aurora_i18n::tr!("ui-bars-balance-click-to-buy-l")).clicked() {
+        *action = BarAction::BuyCurrency;
+    }
 }
 
 /// The readouts of the system island.
@@ -516,8 +435,6 @@ fn readouts(st: &StatusInfo) -> Readouts {
 
 /// The size of the readouts' text.
 const READOUT: f32 = 12.0;
-/// The speaker, radio and media buttons: three slots, 2 apart (`ui::audio`).
-const AUDIO_W: f32 = SLOT * 3.0 + 2.0 * 2.0;
 /// The traffic indicator's curve.
 const NET_W: f32 = 36.0;
 
@@ -529,32 +446,9 @@ pub(super) enum Item {
     Fps,
     /// Firestorm's traffic indicator (ShowNetStats).
     Net,
-    /// Media, music and volume.
     Media,
-    MediaButton,
     Music,
     Volume,
-}
-
-/// The items shown, in their order, as the island's right click (and
-/// Preferences › Interface for the traffic indicator) set them; the clock
-/// when a settings file hides them all, the menu keeping the last one.
-fn items(st: &StatusInfo) -> Vec<Item> {
-    let s = st.system_island;
-    let mut shown: Vec<Item> = [
-        (Item::Clock, s.clock),
-        (Item::Ping, s.ping),
-        (Item::Fps, s.fps),
-        (Item::Net, st.net_stats),
-        (Item::Media, s.media),
-    ]
-    .into_iter()
-    .filter_map(|(item, on)| on.then_some(item))
-    .collect();
-    if shown.is_empty() {
-        shown.push(Item::Clock);
-    }
-    shown
 }
 
 fn item_width(ui: &egui::Ui, texts: &Readouts, item: Item) -> f32 {
@@ -570,31 +464,17 @@ fn item_width(ui: &egui::Ui, texts: &Readouts, item: Item) -> f32 {
             readout_width(held_width(ui, Id::unique(("bars_readout", item)), &texts.fps, READOUT)) + tag
         }
         Item::Net => readout_width(NET_W),
-        Item::Media => AUDIO_W,
-        Item::MediaButton | Item::Music | Item::Volume => SLOT,
+        Item::Media | Item::Music | Item::Volume => SLOT,
     }
 }
 
-/// The island's width: its items 2 px apart, no hole where one is hidden.
-pub(super) fn system_width(ui: &egui::Ui, st: &StatusInfo) -> f32 {
-    let texts = readouts(st);
-    let items = items(st);
-    let slots: f32 = items.iter().map(|item| item_width(ui, &texts, *item)).sum();
-    PAD + slots + GAP * items.len().saturating_sub(1) as f32 + PAD
-}
-
+/// The width of one of the system's controls, 0 for the traffic indicator
+/// while it is off (Preferences › Interface).
 pub(super) fn system_part_width(ui: &egui::Ui, st: &StatusInfo, item: Item) -> f32 {
-    let shown = match item {
-        Item::Clock => st.system_island.clock,
-        Item::Ping => st.system_island.ping,
-        Item::Fps => st.system_island.fps,
-        Item::Net => st.net_stats,
-        Item::Media | Item::MediaButton | Item::Music | Item::Volume => st.system_island.media,
-    };
-    if shown {
-        PAD * 2.0 + item_width(ui, &readouts(st), item)
-    } else {
+    if item == Item::Net && !st.net_stats {
         0.0
+    } else {
+        PAD * 2.0 + item_width(ui, &readouts(st), item)
     }
 }
 
@@ -636,8 +516,11 @@ pub(super) fn loss_color(p: &Palette, loss: f32) -> Color32 {
     }
 }
 
+/// One of the system's controls in `slot`. Returns what the audio is asked,
+/// and whether the pointer is on a readout of the detailed tooltip
+/// (`system_tip`): the frame rate has its own hover card.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn system_parts(
+pub(super) fn system_part(
     ui: &mut egui::Ui,
     p: &Palette,
     icons: &Icons,
@@ -646,145 +529,81 @@ pub(super) fn system_parts(
     audio: &mut crate::settings::AudioSettings,
     audio_ui: &mut crate::ui::audio::AudioUi,
     media: crate::ui::audio::MediaState,
-    island: Rect,
+    slot: Rect,
     action: &mut BarAction,
-    only: Option<Item>,
+    item: Item,
 ) -> (crate::ui::audio::AudioAction, bool) {
-    const SIZE: f32 = READOUT;
-    let top = island.center().y - SLOT / 2.0;
-    // under the readouts, for the right click
-    let id = Id::unique("bars_island_system_back");
-    let back = ui.interact(island, only.map_or(id, |item| id.with(item)), Sense::click());
-    let texts = readouts(st);
-    let mut audio_action = crate::ui::audio::AudioAction::None;
-    let mut readouts_zone = Rect::NOTHING;
-    let mut fps_hovered = false;
-    let mut x = island.left() + PAD;
-    for item in only.map_or_else(|| items(st), |item| vec![item]) {
-        let w = item_width(ui, &texts, item);
-        let rect = Rect::from_min_size(Pos2::new(x, top), Vec2::new(w, SLOT));
-        x = rect.right() + GAP;
-        match item {
-            Item::Clock => {
-                let time = readout(
-                    ui,
-                    p,
-                    icons,
-                    rect,
-                    Id::unique("bars_island_time"),
-                    "clock-filled",
-                    text(ui, texts.clock.clone(), SIZE, p.muted),
-                    p.muted,
-                    true,
-                );
-                if time.clicked() {
-                    let s = st.system_island;
-                    *action = BarAction::SystemIsland(crate::settings::SystemIsland {
-                        clock_zone: clock::next(s.clock_zone),
-                        ..s
-                    });
-                }
-            }
-            Item::Ping => {
-                readout(
-                    ui,
-                    p,
-                    icons,
-                    rect,
-                    Id::unique("bars_island_ping"),
-                    "antenna-bars-5",
-                    text(ui, texts.ping.clone(), SIZE, p.muted),
-                    p.muted,
-                    false,
-                );
-            }
-            Item::Fps => {
-                let color = fps_color(p, shown_fps(st), st.fps_target);
-                let galley = text(ui, texts.fps.clone(), SIZE, color);
-                let text_w = crate::ui::widgets::ink_rect(&galley).width();
-                let fps = readout(
-                    ui,
-                    p,
-                    icons,
-                    rect,
-                    Id::unique("bars_island_fps"),
-                    "gauge-filled",
-                    galley,
-                    color,
-                    true,
-                );
-                if texts.fg {
-                    let tag = crate::ui::perf::fg_tag_galley(ui, READOUT);
-                    let size = crate::ui::perf::fg_tag_size(&tag);
-                    let left = rect.left() + SLOT_PAD + SYSTEM_ICON + SLOT_PAD + text_w + FG_TAG_GAP;
-                    let tag_rect = Rect::from_min_size(Pos2::new(left, rect.center().y - size.y / 2.0), size);
-                    let tag_rect = egui::emath::GuiRounding::round_to_pixels(tag_rect, ui.painter().pixels_per_point());
-                    crate::ui::perf::paint_fg_tag(ui, p, tag, tag_rect, color);
-                }
-                if fps.clicked() {
-                    crate::ui::widgets::toggle_floater(ui.ctx(), "perf", &mut panels.perf);
-                }
-                if ui.is_enabled() {
-                    super::graphics::hover(&fps, p, st, action);
-                }
-                fps_hovered = fps.hovered();
-                // FPS has its own interactive hover card. The neighbouring
-                // clock and network readouts retain the detailed system tip.
-                continue;
-            }
-            Item::Net => {
-                if traffic(ui, p, icons, st, rect).clicked() {
-                    crate::ui::widgets::toggle_floater(ui.ctx(), "perf", &mut panels.perf);
-                }
-            }
-            Item::Media => {
-                // the audio controls in island slots
-                let mut child = ui.new_child(
-                    egui::UiBuilder::new()
-                        .max_rect(rect)
-                        .layout(egui::Layout::right_to_left(egui::Align::Center)),
-                );
-                audio_action = crate::ui::audio::top_controls(&mut child, p, icons, audio, audio_ui, media, Vec2::splat(SLOT));
-                continue;
-            }
-            Item::MediaButton | Item::Music | Item::Volume => {
-                use crate::ui::audio::TopControl;
-                let control = match item {
-                    Item::MediaButton => TopControl::Media,
-                    Item::Music => TopControl::Music,
-                    _ => TopControl::Volume,
-                };
-                let mut child = ui.new_child(
-                    egui::UiBuilder::new()
-                        .max_rect(rect)
-                        .layout(egui::Layout::left_to_right(egui::Align::Center)),
-                );
-                audio_action = crate::ui::audio::top_control(&mut child, p, icons, audio, audio_ui, media, Vec2::splat(SLOT), control);
-                continue;
-            }
-        }
-        readouts_zone = readouts_zone.union(rect);
+    use crate::ui::audio::{AudioAction, TopControl};
+    let rect = Rect::from_center_size(slot.center(), Vec2::new(slot.width() - PAD * 2.0, SLOT));
+    let control = match item {
+        Item::Media => Some(TopControl::Media),
+        Item::Music => Some(TopControl::Music),
+        Item::Volume => Some(TopControl::Volume),
+        Item::Clock | Item::Ping | Item::Fps | Item::Net => None,
+    };
+    if let Some(control) = control {
+        let mut child = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(rect)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        let next = crate::ui::audio::top_control(&mut child, p, icons, audio, audio_ui, media, Vec2::splat(SLOT), control);
+        return (next, false);
     }
-    // a right click on a button of the island (they take it) opens the
-    // island's menu too, where it was made
-    let ctx = ui.ctx().clone();
-    let on_button = ctx
-        .input(|i| i.pointer.secondary_clicked().then_some(i.pointer.interact_pos()).flatten())
-        .map(|pos| crate::ui::bar_scale::local_pos(&ctx, pos))
-        .is_some_and(|pos| {
-            !back.secondary_clicked() && island.contains(pos) && crate::ui::bar_scale::layer_at(&ctx, pos) == Some(ui.layer_id())
-        });
-    menu::context_menu_also(&back, p, on_button, |ui| system_menu(ui, p, panels, st, action));
+    let texts = readouts(st);
+    let response = match item {
+        Item::Ping => readout(
+            ui,
+            p,
+            icons,
+            rect,
+            Id::unique("bars_island_ping"),
+            "antenna-bars-5",
+            text(ui, texts.ping.clone(), READOUT, p.muted),
+            p.muted,
+            false,
+        ),
+        Item::Fps => frame_rate(ui, p, icons, panels, st, &texts, rect, action),
+        Item::Net => {
+            let response = traffic(ui, p, icons, st, rect);
+            if response.clicked() {
+                crate::ui::widgets::toggle_floater(ui.ctx(), "perf", &mut panels.perf);
+            }
+            response
+        }
+        _ => {
+            let time = readout(
+                ui,
+                p,
+                icons,
+                rect,
+                Id::unique("bars_island_time"),
+                "clock-filled",
+                text(ui, texts.clock.clone(), READOUT, p.muted),
+                p.muted,
+                true,
+            );
+            if time.clicked() {
+                let s = st.system_island;
+                *action = BarAction::SystemIsland(crate::settings::SystemIsland {
+                    clock_zone: clock::next(s.clock_zone),
+                    ..s
+                });
+            }
+            time
+        }
+    };
+    menu::context_menu(&response, p, |ui| system_menu(ui, p, panels, st, action, item));
     // the demo cannot right-click: the same menu where the pointer would be
-    if only.is_none_or(|item| item == Item::Clock)
+    let ctx = ui.ctx().clone();
+    if item == Item::Fps
         && super::demo::get().open == Some(super::demo::Open::System)
         && ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT) >= 300
     {
         let id = Id::unique("bars_system_demo_menu");
         let mut open = ctx.data(|d| d.get_temp::<bool>(id)).unwrap_or(true);
-        // under the island at its right end, as the mockup draws it
-        let at = Pos2::new(island.right() - 270.0, island.bottom() + MARGIN);
-        menu::popup_at(&ctx, id, at, &mut open, p, |ui| system_menu(ui, p, panels, st, action));
+        let at = Pos2::new(rect.left(), slot.bottom() + MARGIN);
+        menu::popup_at(&ctx, id, at, &mut open, p, |ui| system_menu(ui, p, panels, st, action, item));
         ctx.data_mut(|d| d.insert_temp(id, open));
     }
     // the demo cannot click: Performance opened at frame 300
@@ -792,8 +611,50 @@ pub(super) fn system_parts(
         panels.perf = true;
     }
     // gone under a menu or the volume panel
-    let hovered = !fps_hovered && readouts_zone.is_positive() && ui.rect_contains_pointer(readouts_zone);
-    (audio_action, hovered)
+    (AudioAction::None, item != Item::Fps && ui.rect_contains_pointer(rect))
+}
+
+/// The frame rate: a click opens Performance, the hover its own card.
+#[allow(clippy::too_many_arguments)]
+fn frame_rate(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    icons: &Icons,
+    panels: &mut Panels,
+    st: &StatusInfo,
+    texts: &Readouts,
+    rect: Rect,
+    action: &mut BarAction,
+) -> egui::Response {
+    let color = fps_color(p, shown_fps(st), st.fps_target);
+    let galley = text(ui, texts.fps.clone(), READOUT, color);
+    let text_w = crate::ui::widgets::ink_rect(&galley).width();
+    let fps = readout(
+        ui,
+        p,
+        icons,
+        rect,
+        Id::unique("bars_island_fps"),
+        "gauge-filled",
+        galley,
+        color,
+        true,
+    );
+    if texts.fg {
+        let tag = crate::ui::perf::fg_tag_galley(ui, READOUT);
+        let size = crate::ui::perf::fg_tag_size(&tag);
+        let left = rect.left() + SLOT_PAD + SYSTEM_ICON + SLOT_PAD + text_w + FG_TAG_GAP;
+        let tag_rect = Rect::from_min_size(Pos2::new(left, rect.center().y - size.y / 2.0), size);
+        let tag_rect = egui::emath::GuiRounding::round_to_pixels(tag_rect, ui.painter().pixels_per_point());
+        crate::ui::perf::paint_fg_tag(ui, p, tag, tag_rect, color);
+    }
+    if fps.clicked() {
+        crate::ui::widgets::toggle_floater(ui.ctx(), "perf", &mut panels.perf);
+    }
+    if ui.is_enabled() {
+        super::graphics::hover(&fps, p, st, action);
+    }
+    fps
 }
 
 /// Firestorm's traffic indicator (ShowNetStats, off by default): the
@@ -822,106 +683,24 @@ fn traffic(ui: &mut egui::Ui, p: &Palette, icons: &Icons, st: &StatusInfo, rect:
     resp
 }
 
-/// The system island's right click (the mockup's): Firestorm's graphics
-/// and camera presets of the status bar (LLPanelPresetsPulldown,
-/// LLPanelPresetsCameraPulldown), what the island shows (its status bar's
-/// menu, menu_hide_navbar.xml, the last item shown staying), hiding the
-/// interface, the bars' buttons.
-///
-/// "Show the L$ balance" too (#5426): Firestorm's whole status bar opens
+/// The right click of a readout: on the frame rate, Firestorm's graphics and
+/// camera presets of the status bar (LLPanelPresetsPulldown,
+/// LLPanelPresetsCameraPulldown), on the clock, its format; then "Show the
+/// L$ balance" (#5426): Firestorm's whole status bar opens
 /// menu_hide_navbar.xml on a right click (LLStatusBar::handleRightMouseDown,
 /// indra/newview/llstatusbar.cpp), its "Show Currency Balance"
 /// (FSShowCurrencyBalanceInStatusbar) included, so a hidden balance comes
-/// back from a right click on the clock or the latency beside where it was,
-/// not only from the online status picture's menus.
-fn system_menu(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusInfo, action: &mut BarAction) {
-    // Split controls expose their own functional properties; the old aggregate's
-    // cross-field visibility choices belong to interface customization instead.
-    if let Some(target) = crate::ui::toolbar::native_context::target(ui.ctx())
-        && target != "bar_system"
-    {
-        match target.as_str() {
-            "bar_fps" => graphics_menu(ui, p, panels, st, action),
-            "bar_clock" => clock_menu(ui, p, st, action),
-            _ => {}
-        }
-        if readout_target(&target) {
-            if matches!(target.as_str(), "bar_fps" | "bar_clock") {
-                menu::separator(ui, p);
-            }
-            super::balance_switch(ui, p, st, action);
-        }
-        return;
+/// back from a right click beside where it was.
+fn system_menu(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusInfo, action: &mut BarAction, item: Item) {
+    match item {
+        Item::Fps => graphics_menu(ui, p, panels, st, action),
+        Item::Clock => clock_menu(ui, p, st, action),
+        _ => {}
     }
-    graphics_menu(ui, p, panels, st, action);
-    menu::separator(ui, p);
-    menu::section(ui, p, aurora_i18n::tr!("ui-bars-show-in-island"));
-    let s = st.system_island;
-    let shown = [s.clock, s.ping, s.fps, s.media, st.net_stats].into_iter().filter(|on| *on).count();
-    // the last item shown stays: the island keeps something to right-click
-    let can = |on: bool| !on || shown > 1;
-    let checks: [(&str, &str, bool, crate::settings::SystemIsland); 4] = [
-        (
-            "clock-filled",
-            aurora_i18n::tr!("ui-bars-show-clock"),
-            s.clock,
-            crate::settings::SystemIsland { clock: !s.clock, ..s },
-        ),
-        (
-            "antenna-bars-5",
-            aurora_i18n::tr!("ui-bars-show-latency"),
-            s.ping,
-            crate::settings::SystemIsland { ping: !s.ping, ..s },
-        ),
-        (
-            "gauge-filled",
-            aurora_i18n::tr!("ui-bars-show-fps"),
-            s.fps,
-            crate::settings::SystemIsland { fps: !s.fps, ..s },
-        ),
-        (
-            "volume",
-            aurora_i18n::tr!("ui-bars-show-media"),
-            s.media,
-            crate::settings::SystemIsland { media: !s.media, ..s },
-        ),
-    ];
-    for (icon, label, on, next) in checks {
-        if menu::check(ui, p, icon, label, on, can(on)) {
-            *action = BarAction::SystemIsland(next);
-        }
-        if icon == "clock-filled" {
-            clock_menu(ui, p, st, action);
-        }
+    if matches!(item, Item::Fps | Item::Clock) {
+        menu::separator(ui, p);
     }
-    if menu::check(
-        ui,
-        p,
-        "chart-area-line-filled",
-        aurora_i18n::tr!("ui-bars-network-graph"),
-        st.net_stats,
-        can(st.net_stats),
-    ) {
-        *action = BarAction::NetStats(!st.net_stats);
-    }
-    // the status bar's menu has the balance's switch beside the readouts'
     super::balance_switch(ui, p, st, action);
-    menu::separator(ui, p);
-    if super::interface_item(ui, p, st) {
-        *action = BarAction::ToggleInterface;
-    }
-    if super::immersive_item(ui, p) {
-        *action = BarAction::ToggleImmersive;
-    }
-    crate::ui::toolbar::native_context::fallback(ui, p);
-}
-
-/// The split controls of the status bar's readouts (clock, latency, frame
-/// rate, traffic), whose right click carries "Show the L$ balance" as
-/// Firestorm's status bar does (`system_menu`); the media buttons keep
-/// their own menus.
-fn readout_target(command: &str) -> bool {
-    matches!(command, "bar_clock" | "bar_ping" | "bar_fps" | "bar_network")
 }
 
 fn graphics_menu(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusInfo, action: &mut BarAction) {
@@ -951,20 +730,13 @@ fn graphics_menu(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &Statu
 fn clock_menu(ui: &mut egui::Ui, p: &Palette, st: &StatusInfo, action: &mut BarAction) {
     use crate::settings::ClockFormat;
     let s = st.system_island;
-    if menu::check(
-        ui,
-        p,
-        "stopwatch",
-        aurora_i18n::tr!("ui-bars-clock-seconds"),
-        s.clock_seconds,
-        s.clock,
-    ) {
+    if menu::check(ui, p, "stopwatch", aurora_i18n::tr!("ui-bars-clock-seconds"), s.clock_seconds, true) {
         *action = BarAction::SystemIsland(crate::settings::SystemIsland {
             clock_seconds: !s.clock_seconds,
             ..s
         });
     }
-    menu::submenu(ui, p, "clock-filled", aurora_i18n::tr!("ui-bars-clock-format"), s.clock, |ui| {
+    menu::submenu(ui, p, "clock-filled", aurora_i18n::tr!("ui-bars-clock-format"), true, |ui| {
         for (format, label) in [
             (ClockFormat::Auto, aurora_i18n::tr!("ui-options-clock-format-auto")),
             (ClockFormat::H12, aurora_i18n::tr!("ui-options-clock-format-12")),
@@ -1360,13 +1132,10 @@ pub(crate) mod tests {
             hidden_types: Default::default(),
             render_type_keys: Default::default(),
             ui_feature_keys: Default::default(),
-            conversation_thumbnails: 0,
-            conversation_thumbnails_scroll: false,
         }
     }
 
-    /// The bars' fixed blocks as the app draws them, over the default top
-    /// bar with `extra` at its end.
+    /// The top bar as the app draws it.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn top(
         ui: &mut egui::Ui,
@@ -1377,31 +1146,8 @@ pub(crate) mod tests {
         audio: &mut crate::settings::AudioSettings,
         audio_ui: &mut crate::ui::audio::AudioUi,
         notif: &mut crate::ui::notifications::NotifUi,
-        toolbar: &mut crate::ui::toolbar::ToolbarUi,
-        settings: &crate::ui::toolbar::ToolbarSettings,
     ) -> BarAction {
-        let mut settings = settings.clone();
-        settings.compose_top();
-        toolbar.prepare(ui.ctx(), &settings);
-        crate::ui::bars::chrome::prepare(ui, p, st, &settings, false);
-        let row = crate::ui::bars::Row {
-            unread: 0,
-            latest_unread: None,
-            flash: 0.0,
-            flying: false,
-            seated: false,
-            mouselook: false,
-            ao_active: false,
-            locked: false,
-            favorites: &crate::ui::bars::favorites::View::default(),
-            bar: crate::ui::toolbar::Bar::Top,
-            style: Default::default(),
-            editing: false,
-            floating: false,
-        };
-        let mut mic = crate::ui::bars::MicButton::default();
-        let action = crate::ui::bars::top::show(ui, p, icons, toolbar, &settings, panels, &mut mic, &row);
-        let (chrome, _) = crate::ui::bars::chrome::show(
+        crate::ui::bars::top::show(
             ui,
             p,
             icons,
@@ -1412,19 +1158,21 @@ pub(crate) mod tests {
             Default::default(),
             notif,
             Default::default(),
-            toolbar,
-            &settings,
-        );
-        if matches!(chrome, BarAction::None) { action } else { chrome }
+            &mut crate::ui::toolbar::ToolbarUi::default(),
+            &crate::ui::toolbar::ToolbarSettings::default(),
+        )
+        .0
     }
 
-    /// Where a block of the bar stands.
-    pub(crate) fn block(ctx: &egui::Context, command: &str) -> Rect {
-        let id = match command {
-            "aurora_menu" => Id::unique("bars_island_menu"),
-            _ => crate::ui::bars::tool_button_id(command),
-        };
-        ctx.read_response(id).unwrap_or_else(|| panic!("no {command} block")).rect
+    /// Where a control of the bar stands.
+    pub(crate) fn control(ctx: &egui::Context, id: &str) -> Rect {
+        ctx.read_response(Id::unique(id)).unwrap_or_else(|| panic!("no {id}")).rect
+    }
+
+    /// Where an island of the bar stands.
+    pub(crate) fn island(ctx: &egui::Context, name: &'static str) -> Rect {
+        ctx.memory(|memory| memory.area_rect(area_id(name)))
+            .unwrap_or_else(|| panic!("no {name} island"))
     }
 
     /// Two frames of the islands in a screen `width` wide (16:9), the
@@ -1448,21 +1196,7 @@ pub(crate) mod tests {
                 ..Default::default()
             };
             let mut out = ctx.run_ui(input, |ui| {
-                top(
-                    ui,
-                    &p,
-                    &icons,
-                    &mut panels,
-                    &st,
-                    &mut audio,
-                    &mut audio_ui,
-                    &mut notif,
-                    &mut crate::ui::toolbar::ToolbarUi::default(),
-                    &crate::ui::toolbar::ToolbarSettings {
-                        top: vec![crate::ui::bars::top::button("teleport_history", "history")],
-                        ..Default::default()
-                    },
-                );
+                top(ui, &p, &icons, &mut panels, &st, &mut audio, &mut audio_ui, &mut notif);
             });
             out.textures_delta.clear();
             shapes = out.shapes;
@@ -1496,9 +1230,9 @@ pub(crate) mod tests {
         }
         for width in [1280.0, 1536.0, 1920.0] {
             let (ctx, shapes) = frames(width, true, Pos2::new(700.0, 400.0));
-            let system = ["bar_ping", "bar_fps"]
+            let system = ["bars_island_ping", "bars_island_fps"]
                 .iter()
-                .fold(block(&ctx, "bar_clock"), |all, command| all.union(block(&ctx, command)));
+                .fold(control(&ctx, "bars_island_time"), |all, id| all.union(control(&ctx, id)));
             let mut found = Vec::new();
             for clipped in &shapes {
                 texts(&clipped.shape, &mut found);
@@ -1549,18 +1283,7 @@ pub(crate) mod tests {
                         ..Default::default()
                     };
                     let mut out = ctx.run_ui(input, |ui| {
-                        top(
-                            ui,
-                            &p,
-                            &icons,
-                            &mut panels,
-                            &st,
-                            &mut audio,
-                            &mut audio_ui,
-                            &mut notif,
-                            &mut crate::ui::toolbar::ToolbarUi::default(),
-                            &crate::ui::toolbar::ToolbarSettings::default(),
-                        );
+                        top(ui, &p, &icons, &mut panels, &st, &mut audio, &mut audio_ui, &mut notif);
                     });
                     out.textures_delta.clear();
                     shapes = out.shapes;
@@ -1568,7 +1291,7 @@ pub(crate) mod tests {
                 let ppp = ctx.pixels_per_point();
                 assert_eq!(ppp, zoom);
                 let case = format!("{font} at {zoom}");
-                let island = block(&ctx, "bar_navigation");
+                let island = island(&ctx, "place");
                 let centre = island.center().y * ppp;
                 let badge = shapes
                     .iter()
@@ -1623,18 +1346,7 @@ pub(crate) mod tests {
         };
         let mut action = BarAction::None;
         let mut out = ctx.run_ui(input, |ui| {
-            action = top(
-                ui,
-                &p,
-                &icons,
-                &mut panels,
-                st,
-                &mut audio,
-                &mut audio_ui,
-                &mut notif,
-                &mut crate::ui::toolbar::ToolbarUi::default(),
-                &crate::ui::toolbar::ToolbarSettings::default(),
-            );
+            action = top(ui, &p, &icons, &mut panels, st, &mut audio, &mut audio_ui, &mut notif);
         });
         out.textures_delta.clear();
         ctx.data_mut(|data| {
@@ -1653,86 +1365,46 @@ pub(crate) mod tests {
         }
     }
 
-    /// The system island shows what its right click keeps, 2 px apart with
-    /// no hole where an item was; the traffic indicator comes in before the audio controls.
+    /// The traffic indicator takes no room while it is off (Preferences ›
+    /// Interface), nor the balance while it is hidden (#1340).
     #[test]
-    fn the_system_island_shows_what_its_menu_keeps() {
+    fn a_hidden_control_takes_no_room() {
         let ctx = egui::Context::default();
         let mut st = status(true);
-        let texts = readouts(&st);
-        let ui_width = |st: &StatusInfo| {
-            let mut w = 0.0;
-            let mut out = ctx.run_ui(Default::default(), |ui| w = system_width(ui, st));
+        let widths = |st: &StatusInfo| {
+            let mut widths = (0.0, 0.0, 0.0);
+            let mut out = ctx.run_ui(Default::default(), |ui| {
+                widths = (
+                    system_part_width(ui, st, Item::Net),
+                    account_part_width(ui, st, AccountPart::Balance),
+                    account_part_width(ui, st, AccountPart::Status),
+                );
+            });
             out.textures_delta.clear();
-            w
+            widths
         };
-        let full = ui_width(&st);
-        let mut fps_w = 0.0;
-        let mut out = ctx.run_ui(Default::default(), |ui| fps_w = item_width(ui, &texts, Item::Fps));
-        out.textures_delta.clear();
-        st.system_island.fps = false;
-        assert_eq!(ui_width(&st), full - fps_w - GAP);
+        let (net, balance, picture) = widths(&st);
+        assert_eq!(net, 0.0);
+        assert!(balance > 30.0 && picture > DISC);
         st.net_stats = true;
-        assert_eq!(ui_width(&st), full - fps_w + readout_width(NET_W));
-        assert_eq!(items(&st), vec![Item::Clock, Item::Ping, Item::Net, Item::Media]);
-        // everything hidden by a settings file: the clock stays
-        st.system_island = crate::settings::SystemIsland {
-            clock: false,
-            ping: false,
-            fps: false,
-            media: false,
-            ..Default::default()
-        };
-        st.net_stats = false;
-        assert_eq!(items(&st), vec![Item::Clock]);
-    }
-
-    /// "Show the L$ balance" on the right click of the status bar's
-    /// readouts (#5426), as on Firestorm's whole status bar: the clock, the
-    /// latency, the frame rate and the traffic curve carry it, the media
-    /// buttons keep their own menus.
-    #[test]
-    fn the_readouts_right_click_carries_the_balance_switch() {
-        for command in ["bar_clock", "bar_ping", "bar_fps", "bar_network"] {
-            assert!(readout_target(command), "{command}");
-        }
-        for command in ["bar_media", "bar_music", "bar_volume", "bar_status", "bar_balance", "bar_system"] {
-            assert!(!readout_target(command), "{command}");
-        }
-    }
-
-    /// The balance hidden (#1340): the account island keeps the picture
-    /// alone, as narrow as without a balance.
-    #[test]
-    fn the_account_island_hides_the_balance() {
-        let ctx = egui::Context::default();
-        let mut st = status(true);
-        let width = |st: &StatusInfo| {
-            let mut w = 0.0;
-            let mut out = ctx.run_ui(Default::default(), |ui| w = account_width(ui, st));
-            out.textures_delta.clear();
-            w
-        };
-        let shown = width(&st);
+        assert_eq!(widths(&st).0, PAD * 2.0 + readout_width(NET_W));
         st.show_balance = false;
-        let hidden = width(&st);
-        assert_eq!(hidden, PAD * 2.0 + account_slot_width(None));
-        assert!(shown > hidden + 30.0, "the balance takes its room: {shown} / {hidden}");
+        assert_eq!((widths(&st).1, widths(&st).2), (0.0, picture));
         st.show_balance = true;
         st.balance = None;
-        assert_eq!(width(&st), hidden);
+        assert_eq!(widths(&st).1, 0.0);
     }
 
     /// The balance ticking does not resize the island (#2675): one digit
     /// is as wide as another, only a new digit takes more room.
     #[test]
-    fn the_account_island_keeps_its_width_while_the_balance_ticks() {
+    fn the_balance_keeps_its_width_while_it_ticks() {
         let ctx = egui::Context::default();
         let mut st = status(true);
         let mut width = |balance: i32| {
             st.balance = Some(balance);
             let mut w = 0.0;
-            let mut out = ctx.run_ui(Default::default(), |ui| w = account_width(ui, &st));
+            let mut out = ctx.run_ui(Default::default(), |ui| w = account_part_width(ui, &st, AccountPart::Balance));
             out.textures_delta.clear();
             w
         };
@@ -1796,7 +1468,8 @@ pub(crate) mod tests {
 
     /// The detailed tooltip opens after egui's delay over the readouts,
     /// under the island at its right end, stays while the pointer goes down
-    /// into it, and its network row opens Performance; a right click on the island's buttons opens its menu.
+    /// into it, and its network row opens Performance; a right click on a readout opens its
+    /// menu.
     #[test]
     fn the_system_tooltip_and_menu_answer_the_pointer() {
         let ctx = egui::Context::default();
@@ -1808,7 +1481,7 @@ pub(crate) mod tests {
             ctx.data(|d| d.get_temp::<bool>(Id::unique("bars_system_tip").with("open")))
                 .unwrap_or(false)
         };
-        let clock = block(&ctx, "bar_clock").center();
+        let clock = control(&ctx, "bars_island_time").center();
         frame_at(&ctx, &st, 0.2, vec![egui::Event::PointerMoved(clock)]);
         assert!(!open(), "not before the delay");
         frame_at(&ctx, &st, 0.8, vec![egui::Event::PointerMoved(clock)]);
@@ -1828,13 +1501,12 @@ pub(crate) mod tests {
         // away: closed
         frame_at(&ctx, &st, 1.1, vec![egui::Event::PointerMoved(Pos2::new(700.0, 500.0))]);
         assert!(!open(), "closed once the pointer left");
-        // the speaker takes its clicks, its right click opens the island's menu
-        let speaker = block(&ctx, "bar_volume").center();
-        frame_at(&ctx, &st, 1.2, vec![egui::Event::PointerMoved(speaker)]);
-        frame_at(&ctx, &st, 1.25, vec![press(speaker, egui::PointerButton::Secondary, true)]);
-        frame_at(&ctx, &st, 1.3, vec![press(speaker, egui::PointerButton::Secondary, false)]);
+        // a right click on a readout opens its menu
+        frame_at(&ctx, &st, 1.2, vec![egui::Event::PointerMoved(clock)]);
+        frame_at(&ctx, &st, 1.25, vec![press(clock, egui::PointerButton::Secondary, true)]);
+        frame_at(&ctx, &st, 1.3, vec![press(clock, egui::PointerButton::Secondary, false)]);
         frame_at(&ctx, &st, 1.35, vec![]);
-        assert!(egui::Popup::is_any_open(&ctx), "the island's menu");
+        assert!(egui::Popup::is_any_open(&ctx), "the clock's menu");
         assert!(!open(), "no tooltip under the menu");
     }
 
@@ -1936,7 +1608,7 @@ pub(crate) mod tests {
             st.can_set_home = allowed;
             frame_at(&ctx, &st, 0.0, vec![]);
             frame_at(&ctx, &st, 0.1, vec![]);
-            let place = block(&ctx, "bar_navigation");
+            let place = island(&ctx, "place");
             // back, forward, then home
             let home = Pos2::new(place.left() + PAD + 2.0 * (SLOT + GAP) + SLOT / 2.0, place.center().y);
             frame_at(&ctx, &st, 0.2, vec![egui::Event::PointerMoved(home)]);
@@ -1964,8 +1636,6 @@ pub(crate) mod tests {
                         &mut audio,
                         &mut crate::ui::audio::AudioUi::default(),
                         &mut crate::ui::notifications::NotifUi::default(),
-                        &mut crate::ui::toolbar::ToolbarUi::default(),
-                        &crate::ui::toolbar::ToolbarSettings::default(),
                     );
                 });
                 out.textures_delta.clear();

@@ -10,11 +10,8 @@
 
 language-name = English (UK)
 
-toolbar-align-center = Centre aligned
 
-toolbar-align-middle = Centre aligned
 
-toolbar-interface-edit = Customise interface
 
 build-create-center-on-prim = Centre on prim
 
@@ -576,7 +573,6 @@ notecard-lsl-demo =
     { "}" }
     ```
 
-toolbar-title = Customise interface
 favorites-access-row = Favourites bar below the top bar
 graphics-saved-help = Select a preset to apply it. Save updates that preset; Save as… stores the current rendering quality under another name. Frame rate limits, vertical synchronisation, hardware and environment stay unchanged.
 ui-options-plates-friend-tint = Colour friends’ plate backgrounds

@@ -585,7 +585,7 @@ pub(super) fn window_icon(id: &str) -> &'static str {
         "media_settings" => "device-tv-filled",
         "bulk_perms" => "lock-filled",
         "region_restarting" => "alert-triangle-filled",
-        "asset_imports_v3" | "asset_imports_v4" | "asset_imports_v5" | "asset_imports_v6" | "import_launcher" => "file-upload-filled",
+        "asset_imports_v3" | "asset_imports_v4" | "asset_imports_v5" | "asset_imports_v6" => "file-upload-filled",
         "import_textures" => "photo-filled",
         "import_sounds" => "file-music-filled",
         "import_animations" => "run",
@@ -672,17 +672,6 @@ pub(crate) fn island_alpha(p: &Palette) -> u8 {
 /// An island's hairline border.
 pub(crate) fn island_border(p: &Palette) -> Stroke {
     super::border_stroke(p, Stroke::new(1.0, p.ink.gamma_multiply(0.07)))
-}
-
-/// Content-sized island sharing the top bars' glass and vertical inset,
-/// with room for the first and last labels at its sides.
-pub(crate) fn island<R>(ui: &mut egui::Ui, p: &Palette, body: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
-    let slot = ui.painter().add(egui::Shape::Noop);
-    let response = egui::Frame::new()
-        .inner_margin(egui::Margin::symmetric(10, super::super::bars::islands::PAD as i8))
-        .show(ui, body);
-    ui.painter().set(slot, island_shape(ui.ctx(), p, response.response.rect));
-    response
 }
 
 /// Frame of a panel drawn outside a window (toasts, drop-down panels, the

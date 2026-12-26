@@ -83,7 +83,7 @@ fn row_name(row: &Row) -> String {
 }
 
 /// The panel for one frame. `button`: the media button's rect and whether
-/// the pointer is on it (set by `audio::top_controls`); `zoomed`: the media
+/// the pointer is on it (set by `audio::top_control`); `zoomed`: the media
 /// the camera zoomed on. The volume panel closes when this one opens.
 pub fn show(
     ctx: &egui::Context,

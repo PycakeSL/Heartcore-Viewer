@@ -77,11 +77,7 @@ impl Feedback {
 }
 
 pub(crate) enum Effect {
-    Sent {
-        recipient: Uuid,
-        name: String,
-        folder: bool,
-    },
+    Sent { recipient: Uuid, name: String, folder: bool },
     Feedback(Feedback),
     Check(Box<NetCommand>),
 }

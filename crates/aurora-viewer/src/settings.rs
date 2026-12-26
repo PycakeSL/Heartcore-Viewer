@@ -125,18 +125,6 @@ pub enum NearbyChatWindow {
     Hidden,
 }
 
-/// Where the thumbnails of the open conversations stand (Preferences ›
-/// Chat, `ui/chat/thumbnails.rs`): the Legacy Viewer's IM chiclets, shown
-/// unless `FSDisableIMChiclets`. Beside the chat bar by default (the human's
-/// choice of 2026-10-26; the Legacy Viewer keeps them at the top right).
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub enum ChatThumbnails {
-    Off,
-    #[default]
-    ChatBar,
-    TopRight,
-}
-
 /// How the Conversations list of the workspace styles marks a conversation with
 /// unread messages, wide or narrowed to its rail of pictures (Preferences ›
 /// Chat, `ui/chat/sidebar.rs`). Aurora's own list: Firestorm's tabs keep
@@ -174,17 +162,10 @@ pub enum FavoritesAccess {
     Dock,
 }
 
-/// What the system island shows (its right click, "Show in island"),
-/// as Firestorm's status bar menu shows or hides its parts
-/// (menu_hide_navbar.xml); all shown by default.
+/// The clock of the system island (its right click).
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct SystemIsland {
-    pub clock: bool,
-    pub ping: bool,
-    pub fps: bool,
-    /// Media, music and volume.
-    pub media: bool,
     /// The time the bars' clock shows; a left click on it switches to the
     /// other (#453, `ui/bars/clock.rs`).
     #[serde(deserialize_with = "clock_zone_or_slt")]
@@ -208,10 +189,6 @@ fn clock_zone_or_slt<'de, D: serde::Deserializer<'de>>(d: D) -> Result<ClockZone
 impl Default for SystemIsland {
     fn default() -> Self {
         SystemIsland {
-            clock: true,
-            ping: true,
-            fps: true,
-            media: true,
             clock_zone: ClockZone::Slt,
             clock_seconds: true,
             clock_format: ClockFormat::Auto,
@@ -1119,18 +1096,6 @@ pub struct Settings {
     /// "(<unread>) " before the window title while IMs, group chats or
     /// conferences wait unread (FSShowMessageCountInWindowTitle, off).
     pub unread_ims_in_window_title: bool,
-    /// The thumbnails of the open conversations, with their unread count
-    /// (the Legacy Viewer's IM chiclets, #1134): where, or none.
-    pub chat_thumbnails: ChatThumbnails,
-    /// A thumbnail flashes when its conversation receives a message, then
-    /// keeps a mark until it is read (on).
-    pub chat_thumbnails_flash: bool,
-    /// Arrows scroll the thumbnails that do not fit, beside the chat bar
-    /// and at the top right, and beside the chat bar they keep to the gap
-    /// before a screen-centred dock, so that it stays put (#3552); off, a
-    /// "+N" slot lists them, they take the room they need and the dock
-    /// moves right.
-    pub chat_thumbnails_scroll: bool,
     /// Flash the taskbar button when a message, an offer or a mention
     /// arrives while the window is not in front (FSFlashOnMessage; on here,
     /// off in the Legacy Viewer: the point of #680 is not to miss them).
@@ -1281,8 +1246,7 @@ pub struct Settings {
     /// The account whose responses `autoresponse` holds, and its file.
     #[serde(skip)]
     pub(crate) autoresponse_account: Option<autoresponse_account::Binding>,
-    /// The account whose bars and selected interface `toolbar` and
-    /// `toolbar_selection` hold, and its file
+    /// The account whose toolbar `toolbar` holds, and its file
     /// (interface_account.rs).
     #[serde(skip)]
     pub(crate) interface_account: Option<interface_account::Binding>,
@@ -1868,13 +1832,6 @@ pub struct Settings {
     /// None delays migration until the first account enters the world.
     #[serde(rename = "toolbar_common", default)]
     pub toolbar: Option<crate::ui::toolbar::ToolbarSettings>,
-    /// Preset identity and its last confirmed snapshot; never exported in a notecard.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "crate::ui::toolbar::selection::or_none"
-    )]
-    pub(crate) toolbar_selection: Option<crate::ui::toolbar::selection::Selection>,
     /// Keep the earlier per-account layouts through saves made before login.
     #[serde(rename = "toolbar", default, skip_serializing_if = "std::collections::HashMap::is_empty")]
     pub(crate) legacy_toolbars: std::collections::HashMap<uuid::Uuid, crate::ui::toolbar::ToolbarSettings>,
@@ -2532,9 +2489,6 @@ impl Default for Settings {
             flash_conversations_button: true,
             flash_conversations_nearby: true,
             unread_ims_in_window_title: false,
-            chat_thumbnails: ChatThumbnails::ChatBar,
-            chat_thumbnails_flash: true,
-            chat_thumbnails_scroll: false,
             flash_on_message: true,
             flash_on_object_im: true,
             flash_on_script_dialog: false,
@@ -2773,7 +2727,6 @@ impl Default for Settings {
             parcel_visibility: Default::default(),
             chat_island_width: 0.0,
             toolbar: Default::default(),
-            toolbar_selection: None,
             legacy_toolbars: Default::default(),
             audio: AudioSettings::default(),
             media: Default::default(),
@@ -4765,9 +4718,9 @@ mod tests {
     #[test]
     fn a_saved_utc_clock_falls_back_to_slt() {
         let read = |json: &str| serde_json::from_str::<super::SystemIsland>(json).expect("system island");
-        let utc = read(r#"{"clock_zone":"Utc","clock_seconds":false,"ping":false}"#);
+        let utc = read(r#"{"clock_zone":"Utc","clock_seconds":false}"#);
         assert_eq!(utc.clock_zone, super::ClockZone::Slt);
-        assert!(!utc.clock_seconds && !utc.ping);
+        assert!(!utc.clock_seconds);
         assert_eq!(read(r#"{"clock_zone":"Mars"}"#).clock_zone, super::ClockZone::Slt);
         assert_eq!(read(r#"{"clock_zone":"Local"}"#).clock_zone, super::ClockZone::Local);
         assert_eq!(read("{}").clock_format, super::ClockFormat::Auto);

@@ -1836,9 +1836,7 @@ fn group_menu(ui: &mut egui::Ui, p: &Palette, world: &mut World, st: &mut Contac
             world.groups.toggle_favorite(id);
         }
     }
-    // Our settings in the group (context::group_settings_rows, shared with
-    // the Legacy People menu), so that the Bubbles and Lines conversations
-    // reach them too
+    // Our settings in the group (context::group_settings_rows)
     if world.groups.group(&id).is_some() {
         menu::separator(ui, p);
         context::group_settings_rows(ui, p, world, id, true);

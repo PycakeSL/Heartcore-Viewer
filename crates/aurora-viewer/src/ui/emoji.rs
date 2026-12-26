@@ -903,12 +903,9 @@ impl Emoji {
             );
         }
         let mut toggle = false;
-        {
-            let _alone = super::toolbar::native_context::Outside::new(ui.ctx());
-            super::menu::context_menu(&resp, p, |ui| {
-                toggle = super::menu::check(ui, p, "star-filled", aurora_i18n::tr!("ui-emoji-favorite"), favorite, true);
-            });
-        }
+        super::menu::context_menu(&resp, p, |ui| {
+            toggle = super::menu::check(ui, p, "star-filled", aurora_i18n::tr!("ui-emoji-favorite"), favorite, true);
+        });
         // tooltip: shortcode to type it in chat
         let s = c.to_string();
         let info = emojis::get(&s).or_else(|| emojis::get(&format!("{s}\u{FE0F}")));

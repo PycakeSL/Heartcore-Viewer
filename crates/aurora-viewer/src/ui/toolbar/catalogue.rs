@@ -21,6 +21,8 @@
 //! cannot run yet stays in the list, dimmed, with "Not available in Aurora
 //! yet" (the human's decision of 2026-10-15).
 
+use crate::imports::Choice;
+
 /// One command of the catalogue.
 pub struct Command {
     pub id: &'static str,
@@ -41,38 +43,14 @@ macro_rules! commands {
 /// Every command, in no particular order (the window sorts them by their
 /// label in the interface's language, like LLFloaterToybox::postBuild).
 pub const COMMANDS: &[Command] = commands![
-    "toolbar_separator", "arrows-horizontal", "toolbar-spacer", true;
-    "toolbar_divider", "separator-vertical", "toolbar-separator", true;
-    // a new floating block (human request, 2026-11-25; ui/toolbar/floating.rs)
-    "toolbar_floating", "app-window-filled", "toolbar-floating-new", true;
-    // the presets in a drawer (human request, 2026-11-26; drawers::INTERFACES)
-    "drawer:interfaces", "layout-grid-filled", "toolbar-interfaces", true;
-    "bar_navigation", "map-pin-filled", "toolbar-block-navigation", true;
-    "bar_account", "user-filled", "toolbar-block-account", true;
-    "bar_system", "gauge-filled", "toolbar-block-system", true;
-    "bar_status", "user-filled", "toolbar-block-status", true;
-    "bar_balance", "coin-filled", "toolbar-block-balance", true;
-    "bar_clock", "clock-filled", "toolbar-block-clock", true;
-    "bar_ping", "antenna-bars-5", "toolbar-block-ping", true;
-    "bar_fps", "gauge-filled", "toolbar-block-fps", true;
-    "bar_network", "arrows-down-up", "toolbar-block-network", true;
-    "bar_media", "brand-youtube-filled", "toolbar-block-media", true;
-    "bar_music", "radio", "toolbar-block-music", true;
-    "bar_volume", "volume", "toolbar-block-volume", true;
-    "bar_notifications", "bell-filled", "toolbar-block-notifications", true;
-    "bar_conversations", "messages-filled", "toolbar-block-conversations", true;
-    "bar_chat", "message-filled", "toolbar-block-chat", true;
     "import_texture", "photo-filled", "toolbar-import-textures", true;
     "import_sound", "file-music-filled", "toolbar-import-sounds", true;
     "import_animation", "run", "toolbar-import-animations", true;
     "import_material", "droplet-filled", "toolbar-import-materials", true;
     "import_mesh", "cube-3d-sphere", "toolbar-import-meshes", true;
     "import_local", "eye-filled", "toolbar-import-local", true;
-    // the quick import bar's Folder and Settings as buttons (human
-    // request, 2026-11-25), with the bar's icons (imports/ui/launcher.rs)
     "import_advanced", "adjustments-filled", "toolbar-import-advanced", true;
     "import_settings", "settings-filled", "toolbar-import-settings", true;
-    "aurora_menu", "heartcore", "ui-bars-aurora-menu", true;
     // Aurora's toolbar before PR 6
     "conversations", "Command_Chat_Icon", "common-conversations", true;
     "speak", "Command_Speak_Icon", "ui-skin-speak", true;
@@ -125,7 +103,6 @@ pub const COMMANDS: &[Command] = commands![
     "build_edit", "pointer-filled", "toolbar-command-build-tool-edit", true;
     "build_land", "mountain-filled", "toolbar-command-build-tool-land", true;
     "edit_particles", "sparkles-filled", "ui-bars-edit-particles", true;
-    // the quick import bar (human request, 2026-11-25: "Import bar")
     "import", "file-upload-filled", "import-menu", true;
     "buy_currency", "coin-filled", "currency-menu", true;
     "experiences", "flask-filled", "ui-experiences-title", true;
@@ -172,16 +149,17 @@ impl Command {
 /// Commands the Legacy Viewer dropped: only stale entries of its skins'
 /// toolbars.xml name them, and it skips them. A saved layout (older Aurora,
 /// imported) that still has one drops it, with no empty button.
-/// "Customize interface" alone, and its main menu entry's copy, are no
-/// button any more: the Interfaces block ends with it (human request,
-/// 2026-11-26; `drawers::migrate_interfaces` turns one on a bar into it).
+/// "Toolbar buttons" and its main menu entry's copies are no button: the
+/// buttons' right click opens that window.
 const RETIRED: &[&str] = &[
     "howto",
     "edit_interface",
     "menu:toolbar-interface-edit",
+    "menu:toolbar-title",
     // Aurora's commands Heartcore does not have (docs/SCOPE.md)
     "360capture",
     "ao_mini",
+    "aurora_menu",
     "avatar_align",
     "avatar_studio",
     "blender_live",
@@ -231,9 +209,14 @@ const RETIRED: &[&str] = &[
     "menu:common-world/toolbar-command-region-tracker",
 ];
 
+/// What Aurora's bars held besides buttons: the blocks of the top bar and
+/// the chat field, which have one place in Heartcore, the separators and the
+/// drawers.
+const RETIRED_PREFIXES: &[&str] = &["bar_", "divider:", "drawer:", "separator:", "toolbar_", "menu:vehicle-menu"];
+
 /// Whether `id` names a command that no longer exists.
 pub fn retired(id: &str) -> bool {
-    RETIRED.contains(&id) || id.starts_with("menu:vehicle-menu")
+    RETIRED.contains(&id) || RETIRED_PREFIXES.iter().any(|prefix| id.starts_with(prefix))
 }
 
 /// The catalogue's entry of a command.
@@ -246,4 +229,18 @@ pub fn find(id: &str) -> Option<&'static Command> {
 /// Whether Aurora runs `id`: every command a skin brings is taken as one.
 pub fn ready(id: &str) -> bool {
     find(id).is_none_or(|c| c.ready)
+}
+
+/// The commands that open the import window for one type of file.
+const IMPORTS: [(&str, Choice); 6] = [
+    ("import_texture", Choice::Texture),
+    ("import_sound", Choice::Sound),
+    ("import_animation", Choice::Animation),
+    ("import_material", Choice::Material),
+    ("import_mesh", Choice::Mesh),
+    ("import_local", Choice::Local),
+];
+
+pub fn import_choice(command: &str) -> Option<Choice> {
+    IMPORTS.iter().find(|(id, _)| *id == command).map(|(_, choice)| *choice)
 }

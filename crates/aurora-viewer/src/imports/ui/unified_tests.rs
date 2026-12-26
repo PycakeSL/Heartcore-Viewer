@@ -316,7 +316,6 @@ fn unified_import_selects_the_first_entry_and_opens_one_window() {
     // the first row, a mesh, shows its own cards
     text_position(&output, aurora_i18n::tr!("import-collision"));
     assert!(f.ctx.memory(|m| m.area_rect(egui::Id::unique(WINDOW))).is_some());
-    assert!(f.ctx.memory(|m| m.area_rect(egui::Id::unique("import_launcher"))).is_none());
 }
 
 #[test]
@@ -393,39 +392,17 @@ fn unified_import_shortcut_opens_one_window_without_opening_a_native_picker() {
 /// import window and leaves the import floating block as it is: the quick
 /// import bar it could open is that block now (human request, 2026-11-25).
 #[test]
-fn import_opens_the_window_and_leaves_the_import_block_alone() {
+fn import_opens_and_closes_the_window() {
     let mut f = Fixture::new();
     let ids: Vec<_> = f.imports.entries.iter().map(|e| e.id).collect();
     f.imports.open = false;
-    f.imports.toggle_import(&f.ctx, false);
+    f.imports.toggle_window(&f.ctx);
     let (_, actions) = f.frame(Vec::new());
     assert!(f.imports.open);
-    assert!(!f.imports.launcher_open);
     assert!(actions.is_empty());
-    f.imports.toggle_bar(&f.ctx);
-    f.imports.toggle_import(&f.ctx, false);
-    assert!(f.imports.launcher_open && !f.imports.open);
-    assert_eq!(f.imports.entries.iter().map(|e| e.id).collect::<Vec<_>>(), ids);
-}
-
-#[test]
-fn import_icon_bar_escape_keeps_drafts_while_loading() {
-    let mut f = Fixture::new();
-    f.imports.open = false;
-    f.imports.launcher_open = true;
-    f.imports.pending_files = Some(Uuid::new_v4());
-    f.settle();
+    f.imports.toggle_window(&f.ctx);
     assert!(!f.imports.open);
-    f.frame(vec![egui::Event::Key {
-        key: egui::Key::Escape,
-        physical_key: None,
-        pressed: true,
-        repeat: false,
-        modifiers: egui::Modifiers::NONE,
-    }]);
-    assert!(!f.imports.launcher_open);
-    assert_eq!(f.imports.entries.len(), 2);
-    assert!(f.imports.pending_files.is_some());
+    assert_eq!(f.imports.entries.iter().map(|e| e.id).collect::<Vec<_>>(), ids);
 }
 
 #[test]
@@ -606,17 +583,12 @@ fn clearing_the_queue_asks_then_removes_hidden_and_unchecked_drafts_without_remo
     assert!(click_clear(&mut f).is_empty(), "wait for the file loader before clearing the queue");
 }
 
-/// The import block's button, "Advanced import" and "Import settings"
-/// (human requests, 2026-11-25): the block, the window in the bar's Folder
-/// mode, and the bar's Settings.
+/// "Advanced import" and "Import settings" (human requests, 2026-11-25):
+/// the window on its batch, and on its options.
 #[test]
-fn the_toolbar_import_buttons_do_what_the_bar_does() {
+fn the_toolbar_import_buttons_open_the_window_where_they_say() {
     let mut f = Fixture::new();
     f.imports.open = false;
-    f.imports.toggle_bar(&f.ctx);
-    assert!(f.imports.launcher_open && !f.imports.open);
-    f.imports.toggle_bar(&f.ctx);
-    assert!(!f.imports.launcher_open);
     assert!(f.imports.open_folder_import(&f.ctx));
     assert!(f.imports.open);
     assert_eq!(f.imports.tab, Tab::Batch);
@@ -1691,111 +1663,28 @@ fn the_settings_page_locks_transfer_while_copy_is_off() {
     assert!(!f.prefs.share_group, "the shared choice is left alone");
 }
 
-/// With the floating bar setting, Ctrl+U (Import) brings the bar with the
-/// window: the bar alone while the queue is empty, both with items, and
-/// both away when the window closes.
-#[test]
-fn import_with_the_floating_bar_brings_the_bar_and_the_window_only_when_the_queue_has_items() {
-    let mut f = Fixture::new();
-    f.prefs.use_import_bar = true;
-    f.imports.open = false;
-    let items = std::mem::take(&mut f.imports.entries);
-    f.imports.toggle_import(&f.ctx, true);
-    f.settle();
-    assert!(f.imports.launcher_open && !f.imports.open, "an empty queue: the bar alone");
-    f.imports.toggle_import(&f.ctx, true);
-    f.settle();
-    assert!(!f.imports.launcher_open && !f.imports.open, "and the same key hides it");
-    f.imports.entries = items;
-    f.imports.toggle_import(&f.ctx, true);
-    f.settle();
-    assert!(f.imports.launcher_open && f.imports.open, "items: the window and the bar");
-    f.imports.toggle_import(&f.ctx, true);
-    f.settle();
-    assert!(!f.imports.launcher_open && !f.imports.open, "both go together");
-    // the bar already shown on its own stays shown when the window opens
-    f.imports.toggle_bar(&f.ctx);
-    f.imports.toggle_import(&f.ctx, true);
-    assert!(f.imports.launcher_open && f.imports.open);
-}
-
-/// The import block's shortcut (Ctrl+U as given) and its button: the window
-/// alone with the window's own Add files, the floating bar's rule with the
-/// setting.
-#[test]
-fn the_import_block_shortcut_follows_the_floating_bar_setting() {
-    let mut f = Fixture::new();
-    f.imports.open = false;
-    f.imports.launcher_open = true;
-    f.imports.import_block_pressed(&f.ctx, false);
-    assert!(
-        f.imports.open && !f.imports.launcher_open,
-        "the window's own buttons: the window alone"
-    );
-    f.imports.import_block_pressed(&f.ctx, false);
-    assert!(!f.imports.open);
-    let items = std::mem::take(&mut f.imports.entries);
-    f.imports.import_block_pressed(&f.ctx, true);
-    assert!(f.imports.launcher_open && !f.imports.open, "an empty queue: the bar alone");
-    f.imports.import_block_pressed(&f.ctx, true);
-    assert!(!f.imports.launcher_open && !f.imports.open);
-    f.imports.entries = items;
-    f.imports.import_block_pressed(&f.ctx, true);
-    assert!(f.imports.launcher_open && f.imports.open, "items: the window and the bar");
-    f.imports.import_block_pressed(&f.ctx, true);
-    assert!(!f.imports.launcher_open && !f.imports.open);
-}
-
-/// The queue's top row (Add files, or the type strip when the floating bar
-/// brings the files), the first card's title and the preview's tools share
-/// one line, and the strip takes Add files' place exactly: same top (the
-/// first card's, all columns having the same top margin) and same height
-/// (human request and choice, round 14 grid test).
+/// The queue's top row (Add files), the first card's title and the preview's
+/// tools share one line, on the preview panel's top.
 #[test]
 fn the_queue_top_row_the_first_card_title_and_the_preview_tools_share_one_line() {
-    let mut rows = Vec::new();
-    for floating_bar in [false, true] {
-        let mut f = Fixture::new();
-        f.prefs.use_import_bar = floating_bar;
-        let id = f.imports.entries[0].id;
-        f.settle();
-        f.click_row(id);
-        let output = f.settle();
-        let queue = if floating_bar {
-            f.rect("import_category_strip")
-        } else {
-            f.rect("import_queue_top_row")
-        }
-        .center()
-        .y;
-        let title = output
-            .shapes
-            .iter()
-            .find_map(|s| match &s.shape {
-                egui::Shape::Text(t) if t.galley.text() == aurora_i18n::tr!("import-checks") => Some(t.pos.y + t.galley.size().y / 2.0),
-                _ => None,
-            })
-            .expect("Checked for you");
-        rows.push(if floating_bar {
-            f.rect("import_category_strip")
-        } else {
-            f.rect("import_queue_top_row")
-        });
-        let tools = f.rect("import_preview_tools").center().y;
-        assert!(
-            (queue - title).abs() <= 1.0,
-            "queue {queue} and card title {title} (floating bar {floating_bar})"
-        );
-        assert!(
-            (tools - title).abs() <= 1.0,
-            "preview tools {tools} and card title {title} (floating bar {floating_bar})"
-        );
-    }
-    assert_eq!(rows[1].top(), rows[0].top(), "the strip starts where Add files does");
     let mut f = Fixture::new();
+    let id = f.imports.entries[0].id;
     f.settle();
-    assert_eq!(rows[0].top(), f.rect("import_preview_column").top(), "on the preview panel's top");
-    assert_eq!(rows[1].height(), rows[0].height(), "and is as tall");
+    f.click_row(id);
+    let output = f.settle();
+    let row = f.rect("import_queue_top_row");
+    let title = output
+        .shapes
+        .iter()
+        .find_map(|s| match &s.shape {
+            egui::Shape::Text(t) if t.galley.text() == aurora_i18n::tr!("import-checks") => Some(t.pos.y + t.galley.size().y / 2.0),
+            _ => None,
+        })
+        .expect("Checked for you");
+    let tools = f.rect("import_preview_tools").center().y;
+    assert!((row.center().y - title).abs() <= 1.0, "queue {row:?} and card title {title}");
+    assert!((tools - title).abs() <= 1.0, "preview tools {tools} and card title {title}");
+    assert_eq!(row.top(), f.rect("import_preview_column").top(), "on the preview panel's top");
 }
 
 /// Upload all takes the checked drafts the category strip hides too: the
@@ -1880,29 +1769,6 @@ fn the_options_button_at_the_queue_foot_opens_the_options_and_goes_back() {
     f.click_at(f.rect("import_options_button").center());
     f.settle();
     assert_ne!(f.imports.tab, Tab::Permissions, "and back to the list");
-}
-
-#[test]
-fn the_floating_import_bar_setting_takes_the_add_buttons_out_of_the_window() {
-    let mut f = Fixture::new();
-    let shows = |output: &egui::FullOutput, label: &str| {
-        output
-            .shapes
-            .iter()
-            .any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == label))
-    };
-    let output = f.settle();
-    assert!(
-        shows(&output, aurora_i18n::tr!("import-add-files")),
-        "the window's own buttons by default"
-    );
-    f.prefs.use_import_bar = true;
-    let output = f.settle();
-    assert!(
-        !shows(&output, aurora_i18n::tr!("import-add-files")),
-        "the floating bar brings the files"
-    );
-    assert!(!f.imports.launcher_open, "the bar is left to its shortcut");
 }
 
 /// An unknown fee is said so, and Pay waits: never "Pay L$ 0".

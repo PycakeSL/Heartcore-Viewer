@@ -24,18 +24,13 @@
 //! (SLT, the same way), `noseconds`
 //! (without its seconds), `clock12` / `clock24` (12 / 24 hours). The hidden interface: `hidden`
 //! (hidden at frame 600, its hint shown), `peek` (hidden, the pointer held at
-//! the top edge: the top islands back), `peekleft` (hidden, the pointer held
-//! at the left edge: the left toolbar back); `immersive` (Conversations opened at frame 300, immersive mode
+//! the top edge: the top islands back); `immersive` (Conversations opened at frame 300, immersive mode
 //! at frame 600: the chat kept, the name tags hidden, the buttons in the
 //! corner), `immersivetags` (the same, the name tags shown, not saved),
 //! `immersivehuds` (the same, the HUDs hidden, not saved).
 //! The location field's suggestions: `locations`
 //! (the place menu opened at frame 300, "Aur" typed in its destination
 //! field: the landmarks and places it names).
-//! `reshown`: the interface hidden at frame 600 and shown
-//! again at 660, then the first button of the left toolbar clicked at 720
-//! (its window opens), for the bars that come back
-//! ([`reshown_input`], #7004).
 //! `normal` or nothing
 //! else: the
 //! islands as set. With any word the voice light is the mockup's
@@ -98,10 +93,6 @@ pub struct DemoBars {
     pub perf: bool,
     /// The interface hidden at frame 600; true: the pointer at the top edge.
     pub hidden: Option<bool>,
-    /// The interface hidden, shown again, then a side button clicked.
-    pub reshown: bool,
-    /// Hidden, the pointer held at the left edge: the left toolbar back.
-    pub peek_left: bool,
     /// Conversations opened at frame 300, immersive mode at frame 600.
     pub immersive: bool,
     /// Immersive mode with the name tags shown.
@@ -178,12 +169,7 @@ pub fn parse(value: &str) -> DemoBars {
             "noseconds" => d.clock_seconds = Some(false),
             "sysperf" => d.perf = true,
             "hidden" => d.hidden = Some(false),
-            "reshown" => d.reshown = true,
             "peek" => d.hidden = Some(true),
-            "peekleft" => {
-                d.hidden = Some(false);
-                d.peek_left = true;
-            }
             "immersive" => d.immersive = true,
             "immersivetags" => {
                 d.immersive = true;
@@ -210,32 +196,6 @@ pub fn get() -> DemoBars {
     *DEMO.get_or_init(|| std::env::var("AURORA_DEMO_BARS").map(|v| parse(&v)).unwrap_or_default())
 }
 
-/// `reshown`: the pointer on the left toolbar's first button once the bars
-/// are back, and its click.
-pub fn reshown_input(ctx: &egui::Context, frame: u64, raw: &mut egui::RawInput) {
-    if !get().reshown || !(700..=721).contains(&frame) {
-        return;
-    }
-    let settings = crate::ui::toolbar::appearance::settings(ctx);
-    let button = settings
-        .left
-        .iter()
-        .filter_map(|button| ctx.read_response(super::tool_button_id(&button.command)))
-        .map(|response| crate::ui::bar_scale::layer_rect_on_screen(ctx, response.layer_id, response.rect))
-        .find(|rect| rect.is_positive());
-    let Some(pos) = button.map(|rect| rect.center()) else { return };
-    raw.focused = true;
-    raw.events.push(egui::Event::PointerMoved(pos));
-    if frame >= 720 {
-        raw.events.push(egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed: frame == 720,
-            modifiers: egui::Modifiers::NONE,
-        });
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -253,10 +213,7 @@ mod tests {
         assert_eq!(clock.clock_seconds, Some(false));
         assert_eq!(parse("clockslt").clock_zone, Some(crate::settings::ClockZone::Slt));
         assert_eq!(parse("clock12").clock_format, Some(crate::settings::ClockFormat::H12));
-        let peek = parse("peekleft");
-        assert!(peek.peek_left && peek.hidden == Some(false));
-        let reshown = parse("reshown");
-        assert!(reshown.reshown && reshown.hidden.is_none());
+        assert_eq!(parse("peek").hidden, Some(true));
         assert_eq!(
             parse("normal"),
             DemoBars {

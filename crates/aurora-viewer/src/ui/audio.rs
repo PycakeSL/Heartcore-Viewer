@@ -310,20 +310,6 @@ pub(crate) fn speaker_icon(volume: f32, muted: bool) -> &'static str {
     }
 }
 
-/// Draw the controls in a right-to-left layout, each button in a `slot`;
-/// returns an action.
-pub fn top_controls(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    icons: &Icons,
-    audio: &mut AudioSettings,
-    st: &mut AudioUi,
-    media: MediaState,
-    slot: Vec2,
-) -> AudioAction {
-    controls(ui, p, icons, audio, st, media, slot, None)
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TopControl {
     Media,
@@ -331,7 +317,7 @@ pub(crate) enum TopControl {
     Volume,
 }
 
-/// The same native control and volume panel, independently placed in a toolbar.
+/// One of the media, music and volume buttons of the bars, with its panel.
 /// Click rules follow LLStatusBar::onClickVolume/onClickStreamToggle/onClickMediaToggle
 /// (indra/newview/llstatusbar.cpp); moving a control does not change its availability.
 #[allow(clippy::too_many_arguments)]
@@ -344,20 +330,6 @@ pub(crate) fn top_control(
     media: MediaState,
     slot: Vec2,
     control: TopControl,
-) -> AudioAction {
-    controls(ui, p, icons, audio, st, media, slot, Some(control))
-}
-
-#[allow(clippy::too_many_arguments)]
-fn controls(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    icons: &Icons,
-    audio: &mut AudioSettings,
-    st: &mut AudioUi,
-    media: MediaState,
-    slot: Vec2,
-    only: Option<TopControl>,
 ) -> AudioAction {
     let mut action = AudioAction::None;
     // demo captures: AURORA_DEMO_VOLUME=open pins the panel open, `muted`
@@ -372,7 +344,7 @@ fn controls(
             ui.spacing_mut().item_spacing.x = ICON_GAP;
             // speaker: all sound on / off on click, the volume panel on
             // hover (no tooltip: the panel opens where it would show)
-            let sp = only.is_none_or(|control| control == TopControl::Volume).then(|| {
+            let sp = (control == TopControl::Volume).then(|| {
                 let master = speaker_icon(audio.volume[0], audio.muted[0] || demo_muted);
                 let sp = slot_button(ui, p, icons, master, st.panel_open, true, slot);
                 if sp.clicked() {
@@ -381,7 +353,7 @@ fn controls(
                 }
                 sp
             });
-            if only.is_none_or(|control| control == TopControl::Music) {
+            if control == TopControl::Music {
                 let action_tip = if !media.music_available {
                     aurora_i18n::tr!("ui-audio-no-music-on-this-parcel")
                 } else if media.music_playing {
@@ -418,7 +390,7 @@ fn controls(
                     action = AudioAction::ToggleMusic;
                 }
             }
-            if only.is_none_or(|control| control == TopControl::Media) {
+            if control == TopControl::Media {
                 // media: all media on / off on click, the nearby media panel on
                 // hover (no tooltip, as for the speaker: the panel shows there)
                 let med = slot_button(

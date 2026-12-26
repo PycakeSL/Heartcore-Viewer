@@ -908,17 +908,6 @@ pub fn global(name: &str) -> Option<egui::TextureHandle> {
     GLOBAL.read().ok()?.as_ref()?.get(name).cloned()
 }
 
-/// Available bundled and skin icons for the button appearance picker.
-pub fn names() -> Vec<String> {
-    let mut names: Vec<_> = GLOBAL
-        .read()
-        .ok()
-        .and_then(|icons| icons.as_ref().map(|icons| icons.keys().cloned().collect()))
-        .unwrap_or_default();
-    names.sort_unstable();
-    names
-}
-
 #[derive(Default)]
 pub struct Icons {
     map: HashMap<String, egui::TextureHandle>,

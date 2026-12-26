@@ -14,8 +14,8 @@
 
 //! Inventory items standing on the bars as buttons (Aurora's own, human
 //! request, 2026-12-02): a landmark or an environment dragged from the
-//! inventory onto a bar, a block, a drawer or another button's face becomes
-//! a button there, through the drop path of every toolbar button. A click
+//! inventory onto the bottom toolbar becomes a button there, through the
+//! drop path of every toolbar button. A click
 //! does what the item does: a landmark teleports there as a favourite does,
 //! an environment becomes the agent's own (the app's
 //! `toolbar_item_clicked`). Only these two kinds for now.
@@ -32,9 +32,7 @@
 //! even when another item holds the same asset whole.
 //!
 //! Any other landmark or environment makes a button too (human request,
-//! 2026-12-03), which names no asset: the saved interfaces are shared by
-//! the accounts of the PC and exported to notecards, so its id is not the
-//! bars' to keep. Its command is `item:<kind>:at-<tag>` and the bars keep
+//! 2026-12-03), which names no asset: its id is not the bar's to keep. Its command is `item:<kind>:at-<tag>` and the bars keep
 //! where the entry dragged is, its folders and its name (`place`,
 //! `ToolbarSettings::item_places`). Each account finds an entry of that
 //! name at that place in its own inventory when the button is used, and
@@ -44,9 +42,8 @@
 //! (`actions::environment_applies_locally`). An account without such an
 //! entry has the button dimmed, and told why (`unavailable`).
 //!
-//! Its name on the bars is its button's (`tooltip`): the item's as it was
-//! dropped, until "Edit button…" gives it another, which never renames the
-//! item (`item_names` keeps the first: the name an emptied field returns to).
+//! Its name on the bar is its button's (`tooltip`): the item's as it was
+//! dropped.
 
 pub mod place;
 
@@ -57,7 +54,7 @@ use crate::world::inventory::Inventory;
 use crate::world::inventory::actions::{FULL, held};
 use aurora_net::inventory::InvItem;
 use egui::Id;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -199,25 +196,16 @@ pub fn offer(inv: &Inventory, id: Uuid) -> Option<Offer> {
 }
 
 fn buttons(settings: &ToolbarSettings) -> impl Iterator<Item = &ToolButton> {
-    settings
-        .buttons
-        .iter()
-        .flatten()
-        .chain(&settings.top)
-        .chain(&settings.left)
-        .chain(&settings.right)
-        .chain(settings.drawers.values().flat_map(|drawer| &drawer.buttons))
+    settings.buttons.iter().flatten()
 }
 
 /// After an edit, and when the settings are read: an item's button just
-/// placed keeps its item's name (the one it was dropped with) and, when it
-/// names no asset, the place its drag offered; one gone from every bar and
-/// block leaves nothing behind, its shortcut, its look and its place
-/// included: it is in no catalogue to come back from. A button whose
-/// command names neither an asset nor a place the bars know (a file
-/// written by hand) is no button, and goes.
+/// placed that names no asset keeps the place its drag offered; one gone
+/// from the bar leaves nothing behind. A button whose command names neither
+/// an asset nor a place the bar knows (a file written by hand) is no button,
+/// and goes.
 pub(super) fn reconcile(settings: &mut ToolbarSettings) {
-    if !buttons(settings).any(|button| is_item(&button.command)) && settings.item_names.is_empty() && settings.item_places.is_empty() {
+    if !buttons(settings).any(|button| is_item(&button.command)) && settings.item_places.is_empty() {
         return;
     }
     settings.item_places.retain(|command, place| place::valid(command, place));
@@ -231,32 +219,12 @@ pub(super) fn reconcile(settings: &mut ToolbarSettings) {
             settings.item_places.insert(command, place);
         }
     }
-    let places: HashSet<String> = settings.item_places.keys().cloned().collect();
-    let stray = |button: &ToolButton| is_item(&button.command) && target(&button.command).is_none() && !places.contains(&button.command);
-    if buttons(settings).any(stray) {
-        if let Some(buttons) = settings.buttons.as_mut() {
-            buttons.retain(|button| !stray(button));
-        }
-        for bar in [&mut settings.top, &mut settings.left, &mut settings.right] {
-            bar.retain(|button| !stray(button));
-        }
-        for drawer in settings.drawers.values_mut() {
-            drawer.buttons.retain(|button| !stray(button));
-        }
+    let ToolbarSettings { buttons, item_places, .. } = settings;
+    if let Some(buttons) = buttons.as_mut() {
+        buttons
+            .retain(|button| !is_item(&button.command) || target(&button.command).is_some() || item_places.contains_key(&button.command));
     }
-    let placed: Vec<(String, String)> = buttons(settings)
-        .filter(|button| is_item(&button.command))
-        .map(|button| (button.command.clone(), button.tooltip.clone()))
-        .collect();
-    let commands: HashSet<&str> = placed.iter().map(|(command, _)| command.as_str()).collect();
-    let gone = |key: &String| is_item(key) && !commands.contains(key.as_str());
-    settings.item_names.retain(|command, _| commands.contains(command.as_str()));
-    settings.item_places.retain(|command, _| commands.contains(command.as_str()));
-    settings.appearance.retain(|key, _| !gone(key));
-    settings.shortcuts.retain(|key, _| !gone(key));
-    for (command, name) in placed {
-        settings.item_names.entry(command).or_insert(name);
-    }
+    item_places.retain(|command, _| buttons.iter().flatten().any(|button| button.command == *command));
 }
 
 /// What RLVa refuses of the items' buttons this frame.
@@ -389,11 +357,7 @@ impl ToolbarUi {
         let cargo = cargo.filter(|_| !locked).and_then(|(dragged, button)| {
             self.out_of_source(ctx, dragged).then(|| Cargo {
                 dragged,
-                drag: Arc::new(Drag {
-                    button,
-                    from: None,
-                    members: Vec::new(),
-                }),
+                drag: Arc::new(Drag { button, from_bar: false }),
             })
         });
         if cargo.is_none() && self.item_carry.dragged.is_some() && crate::ui::inventory::drag::carried_ids(ctx).is_none() {
@@ -458,8 +422,8 @@ pub fn claims(ctx: &egui::Context) -> bool {
         .is_some_and(|claimed| claimed + 1 >= frame)
 }
 
-/// The button of `command` as the bars have it, its name and its look as
-/// "Edit button…" left them: an item dropped again moves its button.
+/// The button of `command` as the bar has it: an item dropped again moves
+/// its button.
 pub fn placed<'a>(settings: &'a ToolbarSettings, command: &str) -> Option<&'a ToolButton> {
     buttons(settings).find(|button| button.command == command)
 }

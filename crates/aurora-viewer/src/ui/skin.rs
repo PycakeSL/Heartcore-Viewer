@@ -33,7 +33,6 @@ pub struct Layout {
     pub name_tag_distance: f32,
     pub nav_bar_height: f32,
     pub bottom_bar_height: f32,
-    pub button_width: f32,
 }
 
 fn tb(icon: &str, command: &str, tooltip: &str) -> ToolButton {
@@ -75,7 +74,6 @@ impl Default for Layout {
             name_tag_distance: 64.0,
             nav_bar_height: 24.0,
             bottom_bar_height: 30.0,
-            button_width: 40.0,
         }
     }
 }

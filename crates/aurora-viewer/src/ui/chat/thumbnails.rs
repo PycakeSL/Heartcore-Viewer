@@ -31,24 +31,15 @@
 //! list's own, which holds those of menu_imchiclet_p2p / group / adhoc.xml
 //! (profile, add friend, show, end the session).
 //!
-//! Aurora's differences, the human's choices: they stand beside the chat
-//! bar by default (the Legacy Viewer keeps them at the top right, the other
-//! choice of Preferences › Chat); a message flashes the thumbnail like an
-//! entry of the list (`flash.rs`: eight soft rises with the Conversations
-//! button's mark, then a faint mark until it is read), where the Legacy
-//! Viewer flashes its IM well only. When more conversations are open than
-//! fit, a "+N" slot lists the rest; with Preferences › Chat › "Scroll the
-//! thumbnails with arrows" (off by default),
-//! left and right scroll arrows step through them in list order when
-//! both arrows and one square fit (LLChicletPanel's
-//! `chicklet_left_scroll_button` / `chicklet_right_scroll_button`, #3552);
-//! otherwise a "+N" slot lists the rest with unread kept in sight (a lone
-//! "+N" included). The centred-gap probe alone treats a lone "+N" as no
-//! room, so the dock falls back with the strip left of it; without even
-//! one square beside the chat bar they go to the top right.
+//! The differences, the human's choices: they stand in a column of their own
+//! under the notifications' button (the Legacy Viewer keeps them in a row at
+//! the top right); a message flashes the thumbnail like an entry of the list
+//! (`flash.rs`: eight soft rises with the Conversations button's mark, then a
+//! faint mark until it is read), where the Legacy Viewer flashes its IM well
+//! only. When more conversations are open than fit, a "+N" square at the end
+//! lists the rest, the unread ones kept in sight.
 
 use super::{ChatUi, ConvAction, presence, sidebar};
-use crate::settings::ChatThumbnails;
 use crate::theme::Palette;
 use crate::ui::Panels;
 use crate::ui::bars::islands;
@@ -64,68 +55,13 @@ const GAP: f32 = 4.0;
 /// The thumbnails' state, kept in `ChatUi`.
 #[derive(Default)]
 pub struct Thumbnails {
-    /// Where they stand and whether they flash (Preferences › Chat), and
     /// Reduce motion, given every frame by the app (`prepare`).
-    place: ChatThumbnails,
-    flash: bool,
     still: bool,
-    /// Preferences › Chat › "Scroll the thumbnails with arrows" is off
-    /// (its default): the conversations that do not fit go to the "+N"
-    /// slot, the strip takes the room it needs and the dock stands after
-    /// it, as before #3552. With the option on, the arrows scroll them and
-    /// a screen-centred dock stays put.
-    plus_n: bool,
     /// The conversations and their unread counts, in the list's order.
     items: Vec<(Uuid, usize)>,
-    /// Index of the first thumbnail shown when the row scrolls
-    /// (LLChicletPanel's chiclet strip).
-    scroll: usize,
-    /// A conversation just opened: bring it into the scroll window
-    /// (`LLChicletPanel::scrollToChiclet` from `createChiclet`).
-    scroll_into: Option<Uuid>,
-    /// The room the bottom bar left them this frame (`reserve`).
-    slot: Option<Slot>,
     flashes: super::flash::Flashes,
     /// What their right-click menus asked, handed to `chat::show`.
     pub(super) actions: Vec<ConvAction>,
-}
-
-/// Where the thumbnails are drawn: a row of `size` squares in `rect`, in
-/// a glass island of their own (`island`) or in the Legacy Viewer's bar.
-#[derive(Debug, Clone, Copy)]
-struct Slot {
-    rect: Rect,
-    size: f32,
-    island: bool,
-    layer: Option<egui::LayerId>,
-    clip: Option<Rect>,
-    vertical: bool,
-}
-
-impl Slot {
-    /// The room before the first square and after the last. A toolbar's
-    /// slot (`reserve_toolbar`, the one with a `clip`) is as high as its
-    /// row, which a chat block beside it raises (a paragraph, the recent
-    /// emojis' row): its ends keep the island's padding, or a higher row
-    /// would hold fewer squares.
-    fn padding(self) -> f32 {
-        let height = if self.vertical || self.clip.is_some() {
-            islands::HEIGHT
-        } else {
-            self.rect.height()
-        };
-        (height - self.size) / 2.0
-    }
-
-    fn square(self, index: usize) -> Rect {
-        let along = self.padding() + index as f32 * (self.size + GAP);
-        let min = if self.vertical {
-            Pos2::new(self.rect.center().x - self.size / 2.0, self.rect.top() + along)
-        } else {
-            Pos2::new(self.rect.left() + along, self.rect.center().y - self.size / 2.0)
-        };
-        Rect::from_min_size(min, Vec2::splat(self.size))
-    }
 }
 
 impl Thumbnails {
@@ -134,215 +70,39 @@ impl Thumbnails {
     pub(super) fn still(&self) -> bool {
         self.still
     }
-
-    /// The thumbnails beside the chat bar: the room they take, a row of
-    /// `size` squares with `pad` at each end, at most `room` (0: none).
-    /// Overflow without the option to scroll (`plus_n`): the squares that
-    /// fit, the last one "+N". With it: arrows when both fit with one square, else as many squares
-    /// as fit (the last may be "+N", a lone "+N" included). Overflow width
-    /// is never below a plain row, so one more conversation does not shrink
-    /// the strip and pull the dock left.
-    pub fn bar_width(&self, size: f32, pad: f32, room: f32) -> f32 {
-        if self.place != ChatThumbnails::ChatBar || self.items.is_empty() {
-            return 0.0;
-        }
-        let plain = fit(room, size, pad);
-        if plain == 0 {
-            return 0.0;
-        }
-        if self.items.len() <= plain {
-            return row_width(self.items.len(), size, pad);
-        }
-        if self.plus_n {
-            return row_width(plain, size, pad);
-        }
-        overflow_width(room, size, pad, plain)
-    }
-
-    /// What the dock's centred-gap probe gets: `centred_gap_width` with the
-    /// option to scroll the thumbnails, 0 without it (off by default), so
-    /// that the strip takes `bar_width` and the dock moves after it.
-    pub fn dock_gap_width(&self, size: f32, pad: f32, room: f32) -> f32 {
-        if self.plus_n {
-            0.0
-        } else {
-            self.centred_gap_width(size, pad, room)
-        }
-    }
-
-    /// Is the option to scroll the thumbnails with arrows on (`prepare`)?
-    pub fn scrolls(&self) -> bool {
-        !self.plus_n
-    }
-
-    /// Width for the centred-gap probe only (#3552): like `bar_width`, but
-    /// a lone "+N" (one square, more conversations, no arrow room) is 0 so
-    /// the dock falls back with the strip left of it. Other callers keep
-    /// the lone "+N" from `bar_width`.
-    pub fn centred_gap_width(&self, size: f32, pad: f32, room: f32) -> f32 {
-        if self.place != ChatThumbnails::ChatBar || self.items.is_empty() {
-            return 0.0;
-        }
-        let plain = fit(room, size, pad);
-        if plain == 0 {
-            return 0.0;
-        }
-        if self.items.len() <= plain {
-            return row_width(self.items.len(), size, pad);
-        }
-        if scroll_capacity(room, size, pad) == 0 && plain < 2 {
-            return 0.0;
-        }
-        overflow_width(room, size, pad, plain)
-    }
-
-    /// The bottom bar left them `rect` (`bar_width` wide), on `layer` (the
-    /// bar's, at its own scale: `bar_scale`) or in an island of their own.
-    pub fn reserve(&mut self, rect: Rect, size: f32, island: bool, layer: Option<egui::LayerId>) {
-        if rect.width() > 0.0 {
-            self.slot = Some(Slot {
-                rect,
-                size,
-                island,
-                layer,
-                clip: None,
-                vertical: false,
-            });
-        }
-    }
-
-    /// How many thumbnails the top bars make room for (at the top right).
-    pub fn top_count(&self) -> usize {
-        if self.place == ChatThumbnails::TopRight {
-            self.items.len()
-        } else {
-            0
-        }
-    }
 }
 
-/// The width of a row of `n` thumbnails of `size` with `pad` at each end,
-/// within `room` (0: none): the top bars' room for them with the option to
-/// scroll (`top_room`). Overflow matches
-/// the bottom strip: arrows when they fit, else as many squares as fit
-/// (a lone "+N" included).
-pub fn top_width(n: usize, size: f32, pad: f32, room: f32) -> f32 {
-    if n == 0 {
-        return 0.0;
-    }
-    let plain = fit(room, size, pad);
-    if plain == 0 {
-        return 0.0;
-    }
-    if n <= plain {
-        return row_width(n, size, pad);
-    }
-    overflow_width(room, size, pad, plain)
-}
-
-/// The top bars' room for `n` thumbnails: `top_width` with the option to
-/// scroll them (`scroll`), else as many squares as fit, the last one the
-/// "+N" slot when there are more.
-pub fn top_room(scroll: bool, n: usize, size: f32, pad: f32, room: f32) -> f32 {
-    if scroll {
-        return top_width(n, size, pad, room);
-    }
-    match fit(room, size, pad).min(n) {
-        0 => 0.0,
-        n => row_width(n, size, pad),
-    }
-}
-
-fn top_id() -> egui::Id {
-    egui::Id::unique("conversation_thumbnails_top")
-}
-
-pub fn reserve_toolbar(ctx: &egui::Context, rect: Rect, size: f32, layer: egui::LayerId, clip: Rect, vertical: bool) {
-    let frame = ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT);
-    ctx.data_mut(|data| {
-        data.insert_temp(
-            top_id(),
-            (
-                frame,
-                Slot {
-                    rect,
-                    size,
-                    island: false,
-                    layer: Some(layer),
-                    clip: Some(clip),
-                    vertical,
-                },
-            ),
+/// The column of `count` conversations at the right edge of `screen`, right
+/// under the notifications' button, down to `bottom` at most; none without
+/// room for one square.
+fn column(screen: Rect, bottom: f32, count: usize) -> Option<Rect> {
+    let top = screen.top() + islands::MARGIN + islands::HEIGHT + islands::MARGIN;
+    let squares = fit(bottom - top).min(count);
+    (squares > 0).then(|| {
+        Rect::from_min_size(
+            Pos2::new(screen.right() - islands::MARGIN - islands::HEIGHT, top),
+            Vec2::new(islands::HEIGHT, length(squares)),
         )
-    });
+    })
 }
 
-/// What `reserve_top` left this frame.
-fn top_slot(ctx: &egui::Context) -> Option<Slot> {
-    let frame = ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT);
-    ctx.data(|d| d.get_temp::<(u64, Slot)>(top_id()))
-        .filter(|(f, _)| *f == frame)
-        .map(|(_, s)| s)
+/// The square at `index` of the column `rect`.
+fn square(rect: Rect, index: usize) -> Rect {
+    let top = rect.top() + islands::PAD + index as f32 * (islands::SLOT + GAP);
+    Rect::from_min_size(Pos2::new(rect.left() + islands::PAD, top), Vec2::splat(islands::SLOT))
 }
 
-/// How many `size` squares a row `room` wide holds, with `pad` at each end.
-fn fit(room: f32, size: f32, pad: f32) -> usize {
-    ((room - pad * 2.0 + GAP) / (size + GAP)).floor().max(0.0) as usize
+/// How many squares a column `room` high holds between its two ends.
+fn fit(room: f32) -> usize {
+    ((room - islands::PAD * 2.0 + GAP) / (islands::SLOT + GAP)).floor().max(0.0) as usize
 }
 
-/// The width of a row of `n` squares of `size`, with `pad` at each end.
-fn row_width(n: usize, size: f32, pad: f32) -> f32 {
-    pad * 2.0 + n as f32 * size + n.saturating_sub(1) as f32 * GAP
+/// The height of a column of `n` squares.
+fn length(n: usize) -> f32 {
+    islands::PAD * 2.0 + n as f32 * islands::SLOT + n.saturating_sub(1) as f32 * GAP
 }
 
-/// Width of one scroll arrow beside the chiclet strip.
-/// Firestorm's `chicklet_*_scroll_button` is 12 px (`panel_chiclet_bar.xml`).
-/// Both arrows with their gaps take one square's pitch (`size + GAP`) when
-/// that keeps each arrow at least 12 px, so the strip shows as many faces as
-/// a "+N" row (finding 40). Leftover pitch above `2 × 12 + 2 × GAP` is split
-/// across the two arrows (size 30 → 13). Below that pitch (Legacy 22), keep
-/// 12 px for capacity; `row` widens the drawn arrows to fill any reserved
-/// slack so no glass sits empty after ›.
-fn arrow_width(size: f32) -> f32 {
-    const FS: f32 = 12.0;
-    let pitch = size + GAP;
-    let pair_min = 2.0 * FS + 2.0 * GAP;
-    if pitch >= pair_min { (pitch - 2.0 * GAP) / 2.0 } else { FS }
-}
-
-/// How many thumbnails fit in `room` once both scroll arrows take their
-/// place (0: not enough room for arrows; use "+N" instead).
-fn scroll_capacity(room: f32, size: f32, pad: f32) -> usize {
-    let arrows = 2.0 * arrow_width(size) + 2.0 * GAP;
-    fit((room - arrows).max(0.0), size, pad)
-}
-
-/// Width of a scrolled strip: pads, both arrows, gaps, and `n` squares.
-fn scroll_row_width(n: usize, size: f32, pad: f32) -> f32 {
-    pad * 2.0 + 2.0 * arrow_width(size) + 2.0 * GAP + n as f32 * size + n.saturating_sub(1) as f32 * GAP
-}
-
-/// Reserved width when conversations overflow `plain` squares in `room`.
-/// Arrows when they fit; else a plain "+N" row (a lone "+N" included).
-/// Never narrower than a plain row, so adding a conversation cannot shrink
-/// the strip. The scrolled strip may leave slack on the right; `row` places
-/// › after the last square (LLChicletPanel::trimChiclets).
-fn overflow_width(room: f32, size: f32, pad: f32, plain: usize) -> f32 {
-    match scroll_capacity(room, size, pad) {
-        0 => row_width(plain, size, pad),
-        n => scroll_row_width(n, size, pad).max(row_width(plain, size, pad)),
-    }
-}
-
-/// The window of `n` conversations at `scroll` when arrows are used
-/// (LLChicletPanel). Returns `(start, count)`.
-fn window(n: usize, scroll_fit: usize, scroll: usize) -> (usize, usize) {
-    let fit = scroll_fit.max(1).min(n);
-    let start = scroll.min(n.saturating_sub(fit));
-    (start, fit)
-}
-
-/// What a row of `fit` squares shows with a "+N" slot: all of them when
+/// What a column of `fit` squares shows with a "+N" slot: all of them when
 /// they fit; else `fit - 1` and the rest on "+N", unread kept in sight
 /// first, in list order.
 fn arrange(items: &[(Uuid, usize)], fit: usize) -> (Vec<usize>, Vec<usize>) {
@@ -358,76 +118,10 @@ fn arrange(items: &[(Uuid, usize)], fit: usize) -> (Vec<usize>, Vec<usize>) {
     (shown, rest)
 }
 
-/// Bring `index` into a window of `count` starting at `scroll`.
-fn scroll_to(scroll: &mut usize, index: usize, count: usize) {
-    if count == 0 {
-        return;
-    }
-    if index < *scroll {
-        *scroll = index;
-    } else if index >= *scroll + count {
-        *scroll = index + 1 - count;
-    }
-}
-
-/// AURORA_DEMO_THUMBNAILS=bar|top|off: where the thumbnails stand for the
-/// run, the settings left alone.
-pub fn demo_place() -> Option<ChatThumbnails> {
-    match std::env::var("AURORA_DEMO_THUMBNAILS").ok()?.as_str() {
-        "bar" => Some(ChatThumbnails::ChatBar),
-        "top" => Some(ChatThumbnails::TopRight),
-        "off" => Some(ChatThumbnails::Off),
-        _ => None,
-    }
-}
-
-/// AURORA_DEMO_THUMBNAILS_SCROLL=on|off: whether the thumbnails scroll with
-/// arrows for the run, the settings left alone.
-pub fn demo_scroll() -> Option<bool> {
-    match std::env::var("AURORA_DEMO_THUMBNAILS_SCROLL").ok()?.as_str() {
-        "on" => Some(true),
-        "off" => Some(false),
-        _ => None,
-    }
-}
-
-/// The conversations of this frame and the settings, before the bars
-/// (they reserve the thumbnails' room).
-pub fn prepare(st: &mut ChatUi, world: &World, place: ChatThumbnails, flash: bool, still: bool, scroll: bool) {
-    let t = &mut st.thumbnails;
-    t.place = place;
-    t.flash = flash;
-    t.still = still;
-    t.plus_n = !scroll;
-    t.slot = None;
-    let before: Vec<Uuid> = t.items.iter().map(|(id, _)| *id).collect();
-    t.items = if place == ChatThumbnails::Off {
-        Vec::new()
-    } else {
-        st.reorder.sessions(world)
-    };
-    // LLChicletPanel::createChiclet → scrollToChiclet: a new session is shown
-    let mut newest = None;
-    for (id, _) in &t.items {
-        if !before.contains(id) {
-            newest = Some(*id);
-        }
-    }
-    if newest.is_some() {
-        t.scroll_into = newest;
-    }
-    if t.items.is_empty() {
-        t.scroll = 0;
-        t.scroll_into = None;
-    } else {
-        t.scroll = t.scroll.min(t.items.len() - 1);
-    }
-    // no arrows: nothing is scrolled, and turning the option on starts
-    // from the first conversation
-    if t.plus_n {
-        t.scroll = 0;
-        t.scroll_into = None;
-    }
+/// The conversations of this frame, before the bars.
+pub fn prepare(st: &mut ChatUi, world: &World, still: bool) {
+    st.thumbnails.still = still;
+    st.thumbnails.items = st.reorder.sessions(world);
 }
 
 /// Is `id` on screen: the conversation shown in the Conversations window,
@@ -459,115 +153,35 @@ fn toggle(ctx: &egui::Context, world: &mut World, st: &mut ChatUi, panels: &mut 
     }
 }
 
-/// The thumbnails, after the bars: in the room the bars left them, else at
-/// the top right of `work` (the windows' work area) when `top` (the top
-/// bars are shown).
+/// The thumbnails under the notifications' button, down to `bottom` (the
+/// lower edge of the windows' work area) at most. The place they took on the
+/// screen: the notifications stand beside it.
 #[allow(clippy::too_many_arguments)]
 pub fn show(
-    ui: &mut egui::Ui,
+    ctx: &egui::Context,
     p: &Palette,
     world: &mut World,
     st: &mut ChatUi,
     panels: &mut Panels,
     pics: &HashMap<Uuid, egui::TextureHandle>,
     images: &HashMap<Uuid, egui::TextureHandle>,
-    work: Rect,
-    top: bool,
-) {
-    let ctx = ui.ctx().clone();
-    let t = &st.thumbnails;
-    let editing = crate::ui::toolbar::ToolbarUi::intercepting(&ctx);
-    if editing && top_slot(&ctx).is_none() {
-        return;
-    }
-    if t.place == ChatThumbnails::TopRight
-        && crate::ui::toolbar::appearance::settings(&ctx)
-            .drawer_of("bar_conversations")
-            .is_some()
-        && top_slot(&ctx).is_none()
-    {
-        return;
-    }
-    if t.items.is_empty() {
-        return;
-    }
-    let slot = match (t.place, t.slot, top_slot(&ctx)) {
-        (ChatThumbnails::Off, _, _) => return,
-        (ChatThumbnails::ChatBar, Some(slot), _) => slot,
-        (ChatThumbnails::TopRight, _, Some(slot)) => slot,
-        // the chat bar without room for one: the top right of the windows'
-        // area (only while the top bars are shown)
-        _ if !top => return,
-        _ => {
-            let size = islands::SLOT;
-            let height = islands::HEIGHT;
-            let pad = (height - size) / 2.0;
-            let room = work.width() / 2.0;
-            let plain = fit(room, size, pad);
-            if plain == 0 {
-                return;
-            }
-            let width = if t.items.len() <= plain {
-                row_width(t.items.len(), size, pad)
-            } else if t.plus_n {
-                row_width(plain, size, pad)
-            } else {
-                overflow_width(room, size, pad, plain)
-            };
-            let rect = Rect::from_min_size(Pos2::new(work.right() - width, work.top()), Vec2::new(width, height));
-            Slot {
-                rect,
-                size,
-                island: true,
-                layer: None,
-                clip: None,
-                vertical: false,
-            }
-        }
-    };
-    let _context = crate::ui::toolbar::native_context::Scope::new(&ctx, "bar_conversations");
+    bottom: f32,
+) -> Option<Rect> {
+    let rect = column(crate::ui::bar_scale::screen(ctx), bottom, st.thumbnails.items.len())?;
     let now = ctx.input(|i| i.time);
     st.thumbnails.flashes.begin(now);
-    let mut moving = false;
-    if slot.island {
-        islands::area(&ctx, p, "conversation_thumbnails", slot.rect, |ui| {
-            if editing {
-                crate::ui::toolbar::edit_mode::preview(ui);
-            }
-            moving = row(ui, p, world, st, panels, pics, images, slot, now);
-        });
-    } else {
-        let mut child = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(slot.rect)
-                .layer_id(slot.layer.unwrap_or(ui.layer_id()))
-                .layout(if slot.vertical {
-                    egui::Layout::top_down(egui::Align::Center)
-                } else {
-                    egui::Layout::left_to_right(egui::Align::Center)
-                }),
-        );
-        // counters and the arrow unread badge lift above the squares
-        // (without the arrows, the counters' overhang alone)
-        let lift = if st.thumbnails.plus_n {
-            8.0
-        } else {
-            (slot.size * 0.4).round().max(8.0) + 2.0
-        };
-        child.set_clip_rect(slot.rect.expand(lift).intersect(slot.clip.unwrap_or(Rect::EVERYTHING)));
-        if editing {
-            crate::ui::toolbar::edit_mode::preview(&mut child);
-        }
-        moving = row(&mut child, p, world, st, panels, pics, images, slot, now);
-    }
+    let moving = islands::area(ctx, p, "conversation_thumbnails", rect, |ui| {
+        squares(ui, p, world, st, panels, pics, images, rect, now)
+    });
     if moving {
         ctx.request_repaint();
     }
+    Some(crate::ui::bar_scale::to_screen(ctx, rect))
 }
 
-/// The row of thumbnails in `slot`; returns whether a flash moves.
+/// The squares of the column `rect`; returns whether a flash moves.
 #[allow(clippy::too_many_arguments)]
-fn row(
+fn squares(
     ui: &mut egui::Ui,
     p: &Palette,
     world: &mut World,
@@ -575,18 +189,10 @@ fn row(
     panels: &mut Panels,
     pics: &HashMap<Uuid, egui::TextureHandle>,
     images: &HashMap<Uuid, egui::TextureHandle>,
-    slot: Slot,
+    rect: Rect,
     now: f64,
 ) -> bool {
     let ctx = ui.ctx().clone();
-    let pad = slot.padding();
-    let along = if slot.vertical { slot.rect.height() } else { slot.rect.width() };
-    let plain = fit(along, slot.size, pad);
-    let scrolled = if slot.vertical || st.thumbnails.plus_n {
-        0
-    } else {
-        scroll_capacity(along, slot.size, pad)
-    };
     // what is unread in a conversation on screen is being read
     let items: Vec<(Uuid, usize)> = st
         .thumbnails
@@ -594,181 +200,32 @@ fn row(
         .iter()
         .map(|&(id, n)| (id, if shown(&ctx, st, panels.chat, id) { 0 } else { n }))
         .collect();
-    let arrows = !slot.vertical && items.len() > plain && scrolled > 0;
     let mut moving = false;
-    if arrows {
-        let (mut start, count) = window(items.len(), scrolled, st.thumbnails.scroll);
-        if let Some(id) = st.thumbnails.scroll_into.take()
-            && let Some(i) = items.iter().position(|(x, _)| *x == id)
-        {
-            scroll_to(&mut start, i, count);
+    let (in_sight, rest) = arrange(&items, fit(rect.height()));
+    for (at, &i) in in_sight.iter().enumerate() {
+        let (id, unread) = items[i];
+        let on_screen = shown(&ctx, st, panels.chat, id);
+        let (wash, flashing) = st.thumbnails.flashes.mark(id, unread, now, st.thumbnails.still);
+        moving |= flashing;
+        let resp = thumbnail(ui, p, world, st, pics, images, id, unread, on_screen, wash, square(rect, at));
+        super::conv_menu::attach(&resp, p, world, &mut st.thumbnails.actions, Some(id));
+        if resp.clicked() {
+            toggle(&ctx, world, st, panels, id, on_screen);
         }
-        st.thumbnails.scroll = start;
-        // Capacity uses Firestorm's 12 px; when the reserved strip is a plain
-        // row wider than that (Legacy 22), spread the leftover into both
-        // arrows so › sits at the block's edge (finding 40).
-        let base_aw = arrow_width(slot.size);
-        let drawn = pad * 2.0 + 2.0 * base_aw + 2.0 * GAP + count as f32 * slot.size + count.saturating_sub(1) as f32 * GAP;
-        let aw = base_aw + (along - drawn).max(0.0) / 2.0;
-        let content_left = slot.rect.left() + pad + aw + GAP;
-        let square = |at: usize| {
-            Rect::from_min_size(
-                Pos2::new(content_left + at as f32 * (slot.size + GAP), slot.rect.top() + pad),
-                Vec2::splat(slot.size),
-            )
-        };
-        let left = Rect::from_min_size(Pos2::new(slot.rect.left() + pad, slot.rect.top() + pad), Vec2::new(aw, slot.size));
-        // › sits after the last square (LLChicletPanel::trimChiclets); with
-        // the widened arrows there is no empty glass past ›.
-        let after_last = content_left + count as f32 * (slot.size + GAP);
-        let right = Rect::from_min_size(Pos2::new(after_last, slot.rect.top() + pad), Vec2::new(aw, slot.size));
-        let can_left = start > 0;
-        let can_right = start + count < items.len();
-        let unread_left: usize = items.iter().take(start).map(|(_, n)| *n).sum();
-        let unread_right: usize = items.iter().skip(start + count).map(|(_, n)| *n).sum();
-        let steps_left = scroll_arrow(
-            ui,
-            p,
-            left,
-            "caret-left-filled",
-            can_left,
-            unread_left,
-            aurora_i18n::tr!("common-previous"),
-        );
-        let steps_right = scroll_arrow(
-            ui,
-            p,
-            right,
-            "caret-right-filled",
-            can_right,
-            unread_right,
-            aurora_i18n::tr!("common-next"),
-        );
-        // one notch per step over the whole strip (LLChicletPanel::handleScrollWheel;
-        // wheel down / positive Legacy clicks → right). spin_wheel sees the
-        // pointer even over the squares' click widgets.
-        let wheel = crate::ui::widgets::spin_wheel(ui, slot.rect, egui::Id::unique("conversation_thumbnails_wheel"), true, true);
-        let wheel_delta = -(wheel.notches.round() as i32);
-        let delta = steps_right as i32 - steps_left as i32 + wheel_delta;
-        if delta != 0 {
-            let next = (start as i32 + delta).clamp(0, items.len().saturating_sub(count) as i32) as usize;
-            st.thumbnails.scroll = next;
-        }
-        for at in 0..count {
-            let i = start + at;
-            let (id, unread) = items[i];
-            let on_screen = shown(&ctx, st, panels.chat, id);
-            let rect = square(at);
-            let (wash, flashing) = st.thumbnails.flashes.mark(id, unread, now, st.thumbnails.still);
-            let wash = if st.thumbnails.flash { wash } else { 0.0 };
-            moving |= flashing && st.thumbnails.flash;
-            let resp = thumbnail(ui, p, world, st, pics, images, id, unread, on_screen, wash, rect);
-            super::conv_menu::attach(&resp, p, world, &mut st.thumbnails.actions, Some(id));
-            if resp.clicked() {
-                toggle(&ctx, world, st, panels, id, on_screen);
-            }
-        }
-        for (i, &(id, unread)) in items.iter().enumerate() {
-            if i < start || i >= start + count {
-                st.thumbnails.flashes.mark(id, unread, now, st.thumbnails.still);
-            }
-        }
-    } else {
-        st.thumbnails.scroll_into = None;
-        // (without the option, the squares that fit, as before #3552)
-        let fits = if st.thumbnails.plus_n {
-            plain
-        } else {
-            plain.max(1).min(items.len().max(1))
-        };
-        let (in_sight, rest) = arrange(&items, fits);
-        let square = |at: usize| slot.square(at);
-        for (at, &i) in in_sight.iter().enumerate() {
-            let (id, unread) = items[i];
-            let on_screen = shown(&ctx, st, panels.chat, id);
-            let rect = square(at);
-            let (wash, flashing) = st.thumbnails.flashes.mark(id, unread, now, st.thumbnails.still);
-            let wash = if st.thumbnails.flash { wash } else { 0.0 };
-            moving |= flashing && st.thumbnails.flash;
-            let resp = thumbnail(ui, p, world, st, pics, images, id, unread, on_screen, wash, rect);
-            super::conv_menu::attach(&resp, p, world, &mut st.thumbnails.actions, Some(id));
-            if resp.clicked() {
-                toggle(&ctx, world, st, panels, id, on_screen);
-            }
-        }
-        for &i in &rest {
-            let (id, unread) = items[i];
-            st.thumbnails.flashes.mark(id, unread, now, st.thumbnails.still);
-        }
-        if !rest.is_empty() {
-            let rect = square(in_sight.len());
-            if let Some(id) = more(ui, p, world, &items, &rest, rect) {
-                toggle(&ctx, world, st, panels, id, false);
-            }
-        }
+    }
+    for &i in &rest {
+        let (id, unread) = items[i];
+        st.thumbnails.flashes.mark(id, unread, now, st.thumbnails.still);
+    }
+    if !rest.is_empty()
+        && let Some(id) = more(ui, p, world, &items, &rest, square(rect, in_sight.len()))
+    {
+        toggle(&ctx, world, st, panels, id, false);
     }
     moving
 }
 
-/// One scroll arrow of the chiclet strip (LLChicletPanel). Returns how many
-/// steps this frame (click, or hold after `held_down_delay` every 50 ms).
-/// `unread` is the sum of counters behind that arrow (shown as the bar count).
-fn scroll_arrow(ui: &mut egui::Ui, p: &Palette, rect: Rect, icon: &str, enabled: bool, unread: usize, tip: impl Into<String>) -> u32 {
-    let resp = ui.interact(rect, egui::Id::unique(("conversation_thumbnails_scroll", icon)), Sense::click());
-    let hold_id = resp.id.with("thumb_scroll_hold");
-    islands::slot_face(ui, p, rect, resp.hovered() && enabled, false);
-    if let Some(t) = crate::ui::icons::global(icon) {
-        let ink = if !enabled {
-            p.muted_dim
-        } else if resp.hovered() {
-            p.ink
-        } else {
-            p.muted
-        };
-        let size = (rect.width() * 0.7).min(rect.height() * 0.7);
-        let r = Rect::from_center_size(rect.center(), Vec2::splat(size));
-        ui.painter()
-            .image(t.id(), r, Rect::from_min_max(Pos2::new(0.0, 0.0), Pos2::new(1.0, 1.0)), ink);
-    }
-    if unread > 0 {
-        // badge above the caret so it does not cover the glyph; stay inside the
-        // parent clip (the composed top bar clips to its own rectangle)
-        let room = (rect.top() - ui.clip_rect().top()).max(0.0);
-        let lift = (rect.height() * 0.4).round().max(6.0).min(room);
-        let badge = Rect::from_min_max(Pos2::new(rect.left(), rect.top() - lift), rect.right_bottom());
-        islands::count(ui, p, badge, unread, 1.0, false);
-    }
-    let resp = resp.on_hover_text(tip.into());
-    if !enabled {
-        ui.data_mut(|d| d.remove::<(f64, u32)>(hold_id));
-        return 0;
-    }
-    // LLChicletPanel::onLeftScrollHeldDown / onRightScrollHeldDown
-    let now = ui.input(|i| i.time);
-    // (in the row's own points: a bar's, at its own scale)
-    let pointer_here = crate::ui::bar_scale::pointer_in(ui.ctx(), ui.layer_id()).is_some_and(|at| rect.contains(at));
-    let primary_down = ui.input(|i| i.pointer.button_down(egui::PointerButton::Primary));
-    let tracked = ui.data(|d| d.get_temp::<(f64, u32)>(hold_id));
-    let holding = primary_down && pointer_here && (resp.is_pointer_button_down_on() || tracked.is_some());
-    let mut steps = 0u32;
-    if holding {
-        let (since, emitted) = tracked.unwrap_or((now, 0));
-        let due = crate::ui::widgets::arrow_hold_repeats(now - since);
-        steps = due.saturating_sub(emitted).min(20);
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
-        ui.data_mut(|d| d.insert_temp(hold_id, (since, due)));
-    } else if tracked.is_some() {
-        ui.data_mut(|d| d.remove::<(f64, u32)>(hold_id));
-        if pointer_here && !primary_down {
-            steps = 1;
-        }
-    } else if resp.clicked() {
-        steps = 1;
-    }
-    steps
-}
-
-/// The "+N" square and its menu of conversations left out of the row.
+/// The "+N" square and its menu of conversations left out of the column.
 fn more(ui: &mut egui::Ui, p: &Palette, world: &World, items: &[(Uuid, usize)], rest: &[usize], rect: Rect) -> Option<Uuid> {
     let resp = ui.interact(rect, egui::Id::unique("conversation_thumbnails_more"), Sense::click());
     islands::slot_face(ui, p, rect, resp.hovered(), false);
@@ -790,13 +247,9 @@ fn more(ui: &mut egui::Ui, p: &Palette, world: &World, items: &[(Uuid, usize)], 
     }
     let resp = resp.on_hover_text(aurora_i18n::tr!("ui-chat-thumbnails-more", n = rest.len() as i64));
     let mut picked = None;
-    let below = rect.center().y < crate::ui::bar_scale::screen(ui.ctx()).center().y;
-    let opens = if below {
-        egui::RectAlign::BOTTOM_END
-    } else {
-        egui::RectAlign::TOP_END
-    };
-    crate::ui::menu::dropdown_placed(&resp, p, egui::PopupCloseBehavior::CloseOnClick, Some((opens, 8.0)), |ui| {
+    // the column stands at the screen's right edge: the menu opens beside it
+    let beside = Some((egui::RectAlign::LEFT_END, 8.0));
+    crate::ui::menu::dropdown_placed(&resp, p, egui::PopupCloseBehavior::CloseOnClick, beside, |ui| {
         for &i in rest {
             let (id, n) = items[i];
             let kind = sidebar::kind(world, &id);
@@ -889,67 +342,36 @@ fn slot_inset(size: f32) -> f32 {
 mod tests {
     use super::*;
 
+    const SCREEN: Rect = Rect {
+        min: Pos2::ZERO,
+        max: Pos2::new(1280.0, 720.0),
+    };
+
+    /// The human's place for them: right under the notifications' button,
+    /// with the room every island keeps, on its right edge.
     #[test]
-    fn vertical_slots_keep_square_icons_in_order_and_reserve_the_overflow_space() {
-        let slot = Slot {
-            rect: Rect::from_min_size(Pos2::new(10.0, 40.0), Vec2::new(120.0, row_width(4, 28.0, 4.0))),
-            size: 28.0,
-            island: false,
-            layer: None,
-            clip: None,
-            vertical: true,
-        };
-        let (shown, rest) = arrange(&items(&[0, 0, 0, 0, 3, 1]), fit(slot.rect.height(), slot.size, slot.padding()));
-        assert_eq!(shown, [0, 4, 5]);
-        assert_eq!(rest, [1, 2, 3]);
-        for index in 0..4 {
-            let rect = slot.square(index);
-            assert_eq!(rect.size(), Vec2::splat(28.0));
-            assert_eq!(rect.center().x, slot.rect.center().x);
-            assert!(slot.rect.contains_rect(rect));
+    fn the_column_starts_under_the_bell_at_the_right_edge() {
+        let rect = column(SCREEN, 660.0, 3).unwrap();
+        assert_eq!(rect.top(), islands::MARGIN * 2.0 + islands::HEIGHT);
+        assert_eq!(rect.right(), SCREEN.right() - islands::MARGIN);
+        assert_eq!(rect.width(), islands::HEIGHT);
+        for index in 0..3 {
+            let at = square(rect, index);
+            assert!(rect.contains_rect(at));
+            assert_eq!(at.center().x, rect.center().x);
             if index > 0 {
-                assert!(rect.top() > slot.square(index - 1).bottom());
+                assert_eq!(at.top() - square(rect, index - 1).bottom(), GAP);
             }
         }
-        let row = Slot {
-            rect: Rect::from_min_size(slot.rect.min, Vec2::new(slot.rect.height(), 36.0)),
-            vertical: false,
-            ..slot
-        };
-        assert_eq!(row.square(0).center().y, row.square(1).center().y);
-        assert!(row.square(1).left() > row.square(0).right());
+        assert_eq!(rect.bottom() - square(rect, 2).bottom(), islands::PAD);
+        assert_eq!(column(SCREEN, 660.0, 0), None, "no conversation, no island");
     }
 
-    /// A toolbar's row raised by the chat block beside it (a paragraph
-    /// typed) holds as many squares as before, centred in its
-    /// height: the ends used to take half the extra height each, and the
-    /// only conversation became "+1".
     #[test]
-    fn a_higher_toolbar_row_keeps_its_squares() {
-        let width = row_width(2, islands::SLOT, islands::PAD);
-        // a toolbar's slot, as `reserve_toolbar` makes it
-        let slot = |height: f32| {
-            let rect = Rect::from_min_size(Pos2::new(10.0, 40.0), Vec2::new(width, height));
-            Slot {
-                rect,
-                size: islands::SLOT,
-                island: false,
-                layer: Some(egui::LayerId::background()),
-                clip: Some(rect),
-                vertical: false,
-            }
-        };
-        let (usual, raised) = (slot(islands::HEIGHT), slot(islands::HEIGHT + 26.0));
-        assert_eq!(fit(width, usual.size, usual.padding()), 2);
-        assert_eq!(fit(width, raised.size, raised.padding()), 2, "as many in the higher row");
-        for index in 0..2 {
-            let (was, now) = (usual.square(index), raised.square(index));
-            assert_eq!(now.size(), Vec2::splat(islands::SLOT));
-            assert_eq!((now.left(), now.right()), (was.left(), was.right()), "same place along the row");
-            assert_eq!(now.center().y, raised.rect.center().y, "centred in the row's height");
-            assert!(raised.rect.contains_rect(now));
-        }
-        assert_eq!(usual.square(0).top(), usual.rect.top() + islands::PAD, "the usual row is unchanged");
+    fn a_full_column_stops_above_the_bottom_bar() {
+        let rect = column(SCREEN, 660.0, 100).unwrap();
+        assert!(rect.bottom() <= 660.0 && 660.0 - rect.bottom() < islands::SLOT + GAP);
+        assert_eq!(column(SCREEN, 70.0, 100), None, "no room for one square");
     }
 
     fn items(unread: &[usize]) -> Vec<(Uuid, usize)> {
@@ -961,140 +383,20 @@ mod tests {
     }
 
     #[test]
-    fn a_row_holds_whole_squares_between_its_pads() {
-        assert_eq!(fit(row_width(3, 28.0, 4.0), 28.0, 4.0), 3);
-        assert_eq!(fit(row_width(3, 28.0, 4.0) - 1.0, 28.0, 4.0), 2);
-        assert_eq!(fit(10.0, 28.0, 4.0), 0);
-        assert_eq!(row_width(1, 22.0, 0.0), 22.0);
+    fn a_column_holds_whole_squares_between_its_pads() {
+        assert_eq!(fit(length(3)), 3);
+        assert_eq!(fit(length(3) - 1.0), 2);
+        assert_eq!(fit(10.0), 0);
     }
 
-    /// Everything fits: arrange keeps list order. Overflow without arrow
-    /// room: "+N" with unread in sight.
+    /// Everything fits: arrange keeps list order; else "+N", with the
+    /// unread in sight.
     #[test]
-    fn the_unread_conversations_stay_in_sight_when_the_row_is_full() {
+    fn the_unread_conversations_stay_in_sight_when_the_column_is_full() {
         assert_eq!(arrange(&items(&[0, 2, 0]), 3), (vec![0, 1, 2], vec![]));
         assert_eq!(arrange(&items(&[0, 0, 0, 5, 1]), 3), (vec![3, 4], vec![0, 1, 2]));
         assert_eq!(arrange(&items(&[1, 0, 2, 0, 0]), 3), (vec![0, 2], vec![1, 3, 4]));
         assert_eq!(arrange(&items(&[0, 0, 0, 5]), 3), (vec![0, 3], vec![1, 2]));
         assert_eq!(arrange(&items(&[1, 1]), 1), (vec![], vec![0, 1]));
-    }
-
-    /// Arrows: scroll_fit squares from `scroll` (LLChicletPanel).
-    #[test]
-    fn the_row_scrolls_in_list_order_when_full() {
-        assert_eq!(window(5, 1, 0), (0, 1));
-        assert_eq!(window(5, 1, 2), (2, 1));
-        assert_eq!(window(5, 1, 99), (4, 1));
-        assert_eq!(window(5, 2, 1), (1, 2));
-        assert!(scroll_capacity(scroll_row_width(1, 22.0, 0.0), 22.0, 0.0) >= 1);
-    }
-
-    /// Finding 40: with arrows, the strip shows as many faces as a "+N" row
-    /// in the same width (Firestorm 12 px arrows fit in one square's pitch
-    /// at the default sizes 28 and 30).
-    #[test]
-    fn scrolled_strip_shows_as_many_faces_as_a_plus_n_row() {
-        assert_eq!(arrow_width(28.0), 12.0);
-        assert_eq!(arrow_width(30.0), 13.0);
-        assert_eq!(arrow_width(22.0), 12.0);
-        for size in [28.0_f32, 30.0] {
-            for plain in 3..24 {
-                let room = row_width(plain, size, 0.0);
-                let scrolled = scroll_capacity(room, size, 0.0);
-                assert!(scrolled > 0, "size={size} plain={plain}");
-                assert_eq!(scrolled, plain - 1, "size={size} plain={plain}");
-            }
-        }
-    }
-
-    /// The option to scroll the thumbnails is off by default: the strip,
-    /// the top bars and the dock's probe then answer as before #3552 (a
-    /// row of the squares that fit, the last one the "+N" slot), whatever
-    /// the room.
-    #[test]
-    fn without_the_option_to_scroll_the_strip_is_the_plus_n_row() {
-        assert!(!crate::settings::Settings::default().chat_thumbnails_scroll);
-        let mut t = Thumbnails {
-            place: ChatThumbnails::ChatBar,
-            items: items(&[0; 8]),
-            plus_n: true,
-            ..Default::default()
-        };
-        assert!(!t.scrolls());
-        for (size, pad) in [(28.0, 4.0), (22.0, 0.0), (30.0, 3.0)] {
-            for room in (0..600).step_by(7).map(|room| room as f32) {
-                let row = match fit(room, size, pad) {
-                    0 => 0.0,
-                    n => row_width(n.min(8), size, pad),
-                };
-                assert_eq!(t.bar_width(size, pad, room), row, "size {size}, room {room}");
-                assert_eq!(top_room(false, 8, size, pad, room), row, "size {size}, room {room}");
-                assert_eq!(t.dock_gap_width(size, pad, room), 0.0);
-                assert_eq!(top_room(true, 8, size, pad, room), top_width(8, size, pad, room));
-            }
-        }
-        // with the option, the arrows' widths and the probe of #3552
-        t.plus_n = false;
-        assert!(t.scrolls());
-        assert!(t.centred_gap_width(28.0, 4.0, 150.0) > 0.0);
-        assert_eq!(t.dock_gap_width(28.0, 4.0, 150.0), t.centred_gap_width(28.0, 4.0, 150.0));
-        let room = scroll_row_width(2, 22.0, 0.0) + 40.0;
-        assert_eq!(t.bar_width(22.0, 0.0, room), overflow_width(room, 22.0, 0.0, fit(room, 22.0, 0.0)));
-    }
-
-    #[test]
-    fn the_bar_keeps_the_strip_in_the_gap_or_falls_back_only_without_one_square() {
-        let mut t = Thumbnails {
-            place: ChatThumbnails::ChatBar,
-            ..Default::default()
-        };
-        assert_eq!(t.bar_width(22.0, 0.0, 500.0), 0.0);
-        t.items = items(&[0, 1]);
-        assert_eq!(t.bar_width(22.0, 0.0, 500.0), row_width(2, 22.0, 0.0));
-        // one conversation in a one-square room: keep it; overflow: lone "+N"
-        t.items = items(&[0]);
-        assert_eq!(t.bar_width(22.0, 0.0, 30.0), 22.0);
-        t.items = items(&[0, 1]);
-        assert_eq!(scroll_capacity(30.0, 22.0, 0.0), 0);
-        assert_eq!(t.bar_width(22.0, 0.0, 30.0), 22.0);
-        // centred-gap probe: that lone "+N" is no room (dock fallback)
-        assert_eq!(t.centred_gap_width(22.0, 0.0, 30.0), 0.0);
-        // many conversations, room for two squares but not arrows: "+N" width
-        t.items = items(&[0; 5]);
-        let room = row_width(2, 22.0, 0.0);
-        assert_eq!(scroll_capacity(room, 22.0, 0.0), 0);
-        assert_eq!(t.bar_width(22.0, 0.0, room), room);
-        // room for arrows and one square: at least a plain row (not the whole gap)
-        let arrow_room = scroll_row_width(2, 22.0, 0.0) + 40.0;
-        assert!(scroll_capacity(arrow_room, 22.0, 0.0) >= 1);
-        let plain = fit(arrow_room, 22.0, 0.0);
-        let reserved = t.bar_width(22.0, 0.0, arrow_room);
-        assert!(reserved > 0.0 && reserved < arrow_room);
-        assert_eq!(
-            reserved,
-            row_width(plain, 22.0, 0.0).max(scroll_row_width(scroll_capacity(arrow_room, 22.0, 0.0), 22.0, 0.0))
-        );
-        assert_eq!(t.bar_width(22.0, 0.0, 10.0), 0.0);
-        assert_eq!(top_width(5, 22.0, 0.0, 30.0), 22.0);
-        assert_eq!(top_width(5, 22.0, 0.0, room), room);
-        // overflow must not shrink below a plain row (dock would move left)
-        let fit_room = row_width(7, 22.0, 0.0);
-        assert!(scroll_capacity(fit_room, 22.0, 0.0) >= 1);
-        t.items = items(&[0; 7]);
-        let seven = t.bar_width(22.0, 0.0, fit_room);
-        t.items = items(&[0; 8]);
-        let eight = t.bar_width(22.0, 0.0, fit_room);
-        assert!(eight + 0.5 >= seven, "7 → {seven}, 8 → {eight}");
-        t.place = ChatThumbnails::TopRight;
-        assert_eq!(t.bar_width(22.0, 0.0, 500.0), 0.0);
-    }
-
-    #[test]
-    fn scroll_to_brings_a_new_conversation_into_the_window() {
-        let mut scroll = 0usize;
-        scroll_to(&mut scroll, 4, 2);
-        assert_eq!(scroll, 3);
-        scroll_to(&mut scroll, 1, 2);
-        assert_eq!(scroll, 1);
     }
 }

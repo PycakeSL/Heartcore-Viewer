@@ -403,6 +403,8 @@ pub fn show(
     let now = ctx.input(|i| i.time);
     // published by the islands this frame (Firestorm's bars have none)
     let column = nui.column.take();
+    // the conversations' thumbnails under the bell, this frame
+    let beside = nui.beside.take();
     let hovered = nui
         .center
         .panel
@@ -446,9 +448,11 @@ pub fn show(
             (Rangef::new(left, left + WIDTH), 12.0)
         }
     };
+    // the thumbnails keep their place: the centre stands to their left
+    let base = beside.map_or(base, |thumbnails| left_of(base, thumbnails.left() - super::bars::islands::MARGIN));
     let span = widened(base, nui.width, screen.x_range(), SCREEN_INSET);
     let column = column.map(|c| Rect::from_x_y_ranges(span, c.y_range()));
-    presence_toasts(ctx, p, list, nui, env, column, now, &mut answers);
+    presence_toasts(ctx, p, list, nui, env, column, beside, now, &mut answers);
     let (x, inner) = (span.min, span.span() - frame);
     nui.center.inner_width = inner;
     let (anchor_y, above, available) = super::widgets::popup_vertical(screen, bell, screen.height() * 0.65 + 80.0, 6.0);
@@ -541,6 +545,12 @@ pub fn show(
         ctx.request_repaint();
     }
     (answers, asks)
+}
+
+/// `base` moved left as far as it takes to end at `edge`.
+fn left_of(base: Rangef, edge: f32) -> Rangef {
+    let over = (base.max - edge).max(0.0);
+    Rangef::new(base.min - over, base.max - over)
 }
 
 /// The panel's span across the screen: `base` (the islands' column, or the
@@ -975,6 +985,7 @@ fn presence_toasts(
     nui: &mut NotifUi,
     env: &mut ToastEnv<'_>,
     column: Option<Rect>,
+    beside: Option<Rect>,
     now: f64,
     answers: &mut Vec<(u64, Response)>,
 ) {
@@ -994,7 +1005,7 @@ fn presence_toasts(
             (fixed.map_or(size, |c| Vec2::new(c.width(), size.y)), measured)
         })
         .collect();
-    let avoid: Vec<Rect> = chat_lines(ctx).into_iter().collect();
+    let avoid: Vec<Rect> = chat_lines(ctx).into_iter().chain(beside).collect();
     let only: Vec<Vec2> = sizes.iter().map(|(s, _)| *s).collect();
     let rects = presence::stack(room, env.presence_at, &only, &avoid, env.toast_gap);
     let Some(min) = rects.iter().flatten().map(|r| r.min).reduce(|a, b| a.min(b)) else {

@@ -94,14 +94,16 @@ drops its changes to them.
 | Recent emojis under the chat fields | the row, its arrow and its two settings; the emoji button opens the picker, which keeps its favourites |
 | Small rows for the lines no person sent | objects' lines, their messages and the viewer's notices look like the others, count as unread and ask for attention |
 | Conversations as bubbles, in a window of tabs | the messages grouped by sender, roomy or compact |
-| Chat settings, now one behaviour | the time of every message always shows; the chat bar is always on screen, and Enter in the world always types in it; the chat lines stand above it |
+| Chat settings, now one behaviour | the time of every message always shows; the chat bar is always on screen, and Enter in the world always types in it; the chat lines stand above it; the Contacts tab always shows; a conversation opens in the Conversations window, in the order they came, under the resident's display name, flashes while it is unread, without a glow; an IM is not announced before it is sent |
 | Chat Service history | the grid's copy of the private messages, fetched at login and merged with the ones kept here, and its archive; the conversations read the transcripts on this computer, like the group chats |
 | Reopening conversations at login | nothing opens by itself; a conversation opens with its first message or from Contacts, with its lines of before |
 | The large Controls window | its tabs, view buttons, saved positions and views, object view, mouselook and reset buttons, and the free camera's collisions; the compact window is the only one, for the camera and for the movement |
 | Film recording | the Director's recorder, its sound and the ffmpeg download |
 | Badge of the Aurora team | the list of its avatars; Linden Lab's mark stays, it tells real employees from the others |
 | Performance and Statistics toolbar buttons | both opened the Performance window, which stays: Advanced menu, a click on the frame rate, Ctrl+Shift+1 |
-| "The interface is now modular" | the one-time notice Aurora showed to the bars of its earlier versions, with "Previous interface"; the ready-made interfaces stay |
+| The customizable interface | only the buttons of the bottom toolbar are added, removed and dragged; the top bar and its islands are fixed, and the side bars, blocks, separators, drawers and floating blocks, the names, icons and shortcuts given to buttons, the ready-made and saved interfaces, their notecards and the "modular interface" notice are gone |
+| Floating import bar | Import (Ctrl+U) opens the import window |
+| Conversation thumbnails' settings | the thumbnails always show, in a column under the notifications' button, flash for a new message and list in a "+N" square the ones that do not fit |
 | Toolbar buttons that did nothing yet | Flickr, Primfeed, Discord, Phototools' camera |
 | Aurora's update check, crash and bug reports, news feed | they belong to Aurora; the crash window stays, on this computer only |
 | NVIDIA DLSS | with its Ray Reconstruction, frame generation, Reflex, the installer in Preferences and the setup scripts; FSR and its frame generation stay for every card, MetalFX on a Mac |
@@ -130,7 +132,7 @@ Present today, and not needed by everyone. The human decides.
 | Immersive mode, sounds muffled behind walls | |
 | Avatar cache tools | rarely opened |
 
-Offered for removal in December 2026 and kept: gaming mode, link previews, the toolbar editor, the destination guide, the avatar welcome pack,
+Offered for removal in December 2026 and kept: gaming mode, link previews, the destination guide, the avatar welcome pack,
 Omnifilter, Markdown notecards, the zoom of each HUD, L$ received and spent,
 Marketplace listings, favorite wearables, the sound and animation explorers,
 and the 3D object stage of Inspect and Area Search.

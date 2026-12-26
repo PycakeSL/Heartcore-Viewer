@@ -1,7 +1,4 @@
 use super::*;
-use crate::ui::skin::Layout;
-use crate::ui::toolbar::Edit;
-use crate::ui::toolbar::appearance::Appearance;
 use crate::world::inventory::actions::{COPY, FULL, MODIFY, TRANSFER};
 use aurora_net::inventory::InvFolder;
 
@@ -284,7 +281,6 @@ fn a_place_goes_with_its_button_and_a_button_without_one_is_no_button() {
         tooltip: String::new(),
     };
     let bars = || ToolbarSettings {
-        composed: true,
         buttons: Some(vec![plain.clone(), button.clone()]),
         ..Default::default()
     };
@@ -292,14 +288,13 @@ fn a_place_goes_with_its_button_and_a_button_without_one_is_no_button() {
     let mut settings = bars();
     reconcile(&mut settings);
     assert_eq!(settings.buttons.as_deref(), Some(&[plain.clone()][..]));
-    assert!(settings.item_places.is_empty() && settings.item_names.is_empty());
+    assert!(settings.item_places.is_empty());
     // dropped by the drag that offered its place
     place::offer(&key, place.clone());
     let mut settings = bars();
     reconcile(&mut settings);
     assert_eq!(placed(&settings, &key), Some(&button));
     assert_eq!(settings.item_places.get(&key), Some(&place));
-    assert_eq!(settings.item_names.get(&key).map(String::as_str), Some("Home"));
     // kept once another drag has offered something else
     place::offer("item:landmark:at-0000000000000000", place.clone());
     reconcile(&mut settings);
@@ -316,10 +311,10 @@ fn a_place_goes_with_its_button_and_a_button_without_one_is_no_button() {
     );
     reconcile(&mut forged);
     assert!(forged.item_places.is_empty() && placed(&forged, &key).is_none());
-    // removed from the bars: its place goes with its name
+    // removed from the bar: its place goes too
     settings.buttons = Some(vec![plain]);
     reconcile(&mut settings);
-    assert!(settings.item_places.is_empty() && settings.item_names.is_empty());
+    assert!(settings.item_places.is_empty());
 }
 
 /// The bars dim the button whose item this account does not have at its
@@ -337,7 +332,6 @@ fn a_button_whose_item_is_not_there_is_dimmed_and_says_why() {
     let Offer { button, place } = offer(&inv, id(LANDMARK)).expect("its button");
     let key = button.command.clone();
     let mut settings = ToolbarSettings {
-        composed: true,
         buttons: Some(vec![button, placed_button(SKY, "Dusk")]),
         ..Default::default()
     };
@@ -391,131 +385,27 @@ fn a_button_whose_item_is_not_there_is_dimmed_and_says_why() {
     assert!(bars.item_sought.commands.is_empty());
 }
 
-#[test]
-fn an_edit_records_the_items_name_and_a_button_removed_leaves_nothing() {
-    let key = landmark_command(LANDMARK);
-    let other = landmark_command(SKY);
-    let mut settings = ToolbarSettings {
-        composed: true,
-        top: vec![placed_button(LANDMARK, "Home")],
-        ..Default::default()
-    };
-    settings
-        .drawers
-        .entry("drawer:test".into())
-        .or_default()
-        .buttons
-        .push(placed_button(SKY, "Dusk"));
-    reconcile(&mut settings);
-    assert_eq!(settings.item_names.get(&key).map(String::as_str), Some("Home"));
-    assert_eq!(settings.item_names.get(&other).map(String::as_str), Some("Dusk"));
-    // a name given by "Edit button…" is not taken for the item's
-    settings.top[0].tooltip = "My place".into();
-    reconcile(&mut settings);
-    assert_eq!(settings.item_names[&key], "Home");
-    // removed: its name, its look and its shortcut go with it; another
-    // command's stay
-    let look = Appearance {
-        mode: None,
-        icon: Some("star".into()),
-    };
-    let binding = crate::keybinds::Binding {
-        input: crate::keybinds::Input::Key("KeyK".into()),
-        ctrl: true,
-        shift: false,
-        alt: true,
-    };
-    settings.appearance.insert(key.clone(), look.clone());
-    settings.appearance.insert("inventory".into(), look.clone());
-    settings.shortcuts.insert(key.clone(), binding.clone());
-    settings.shortcuts.insert(other.clone(), binding);
-    settings.top.clear();
-    reconcile(&mut settings);
-    assert!(!settings.item_names.contains_key(&key));
-    assert!(!settings.appearance.contains_key(&key));
-    assert!(!settings.shortcuts.contains_key(&key));
-    assert_eq!(settings.appearance.get("inventory"), Some(&look));
-    assert!(settings.item_names.contains_key(&other) && settings.shortcuts.contains_key(&other));
-}
-
 /// A command that names no asset is no button: it goes when the settings
-/// are read, with what was kept under it.
+/// are read.
 #[test]
 fn a_button_that_names_no_asset_goes_when_the_settings_are_read() {
-    let stray = format!("item:{}", id(LANDMARK));
-    let odd = format!("item:gesture:{}", asset(LANDMARK));
     let button = |command: &str| ToolButton {
         command: command.into(),
         icon: "Inv_Landmark".into(),
         tooltip: "Home".into(),
     };
-    let plain = |command: &str| ToolButton {
-        command: command.into(),
-        icon: String::new(),
-        tooltip: String::new(),
-    };
-    let binding = crate::keybinds::Binding {
-        input: crate::keybinds::Input::Key("F5".into()),
-        ctrl: false,
-        shift: false,
-        alt: false,
-    };
     let mut settings = ToolbarSettings {
-        composed: true,
-        buttons: Some(vec![plain("inventory"), button(&stray), placed_button(SKY, "Dusk")]),
-        top: vec![button(&odd), plain("people")],
-        ..Default::default()
-    };
-    settings
-        .drawers
-        .entry("drawer:test".into())
-        .or_default()
-        .buttons
-        .extend([button(&stray), plain("map")]);
-    settings.item_names.insert(stray.clone(), "Home".into());
-    settings.shortcuts.insert(stray.clone(), binding.clone());
-    settings.shortcuts.insert("people".into(), binding);
-    reconcile(&mut settings);
-    let left = |buttons: &[ToolButton]| buttons.iter().map(|button| button.command.clone()).collect::<Vec<_>>();
-    assert_eq!(
-        left(settings.buttons.as_deref().unwrap_or_default()),
-        ["inventory".to_owned(), landmark_command(SKY)]
-    );
-    assert_eq!(left(&settings.top), ["people"]);
-    assert_eq!(left(&settings.drawers["drawer:test"].buttons), ["map"]);
-    assert_eq!(settings.item_names.keys().collect::<Vec<_>>(), [&landmark_command(SKY)]);
-    assert_eq!(settings.shortcuts.keys().collect::<Vec<_>>(), ["people"]);
-}
-
-#[test]
-fn a_button_keeps_the_name_it_is_given_and_returns_to_its_items() {
-    let inv = inventory();
-    let key = landmark_command(LANDMARK);
-    let mut settings = ToolbarSettings {
-        composed: true,
-        buttons: Some(vec![made(&inv, LANDMARK)]),
+        buttons: Some(vec![
+            button("inventory"),
+            button(&format!("item:{}", id(LANDMARK))),
+            placed_button(SKY, "Dusk"),
+            button(&format!("item:gesture:{}", asset(LANDMARK))),
+        ]),
         ..Default::default()
     };
     reconcile(&mut settings);
-    // named by "Edit button…": the item keeps its name, the button its own
-    let layout = Layout::default();
-    let mut bars = ToolbarUi {
-        pending: Some(Edit::ButtonName(key.clone(), "My place".into())),
-        ..Default::default()
-    };
-    assert!(bars.commit(&layout, &mut settings));
-    assert_eq!(placed(&settings, &key).expect("placed").tooltip, "My place");
-    assert_eq!(inv.items[&id(LANDMARK)].name, "Home");
-    assert_eq!(settings.item_names[&key], "Home");
-    // the item dropped again moves its button as it is
-    assert_eq!(
-        placed(&settings, &made(&inv, LANDMARK).command).expect("placed").tooltip,
-        "My place"
-    );
-    // its name emptied, the button shows its item's again
-    bars.pending = Some(Edit::ButtonName(key.clone(), String::new()));
-    assert!(bars.commit(&layout, &mut settings));
-    assert_eq!(placed(&settings, &key).expect("placed").tooltip, "Home");
+    let left: Vec<_> = settings.buttons.iter().flatten().map(|button| button.command.clone()).collect();
+    assert_eq!(left, ["inventory".to_owned(), landmark_command(SKY)]);
 }
 
 #[test]
@@ -613,7 +503,7 @@ fn the_bars_take_the_item_dragged_once_it_left_its_window() {
     bars.carry_item(&ctx, Some((id(LANDMARK), button.clone())), false);
     let carried = cargo(&ctx).expect("the bars' cargo");
     assert_eq!(carried.button, button);
-    assert!(carried.from.is_none() && carried.members.is_empty());
+    assert!(!carried.from_bar);
     assert!(ToolbarUi::dragging(&ctx));
     assert!(
         !egui::DragAndDrop::has_payload_of_type::<Drag>(&ctx),

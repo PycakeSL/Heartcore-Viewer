@@ -71,8 +71,6 @@ pub struct Interface {
     /// The bars an edge brought back.
     peek_top: bool,
     peek_bottom: bool,
-    /// The left and right toolbars an edge brought back.
-    peek_sides: [bool; 2],
     /// ConfirmHideUI is asked (Firestorm's bars).
     pub confirm: bool,
     /// The room the bars left the last time they were shown, and the top of
@@ -146,7 +144,6 @@ impl Interface {
         self.hidden_at = hidden.then(|| ctx.input(|i| i.time));
         self.peek_top = false;
         self.peek_bottom = false;
-        self.peek_sides = [false; 2];
         self.confirm = false;
         // the windows mouselook put away stay away until it ends
         super::widgets::hide_windows(ctx, self.mouselook_pushed || self.hidden, self.hide_keep());
@@ -222,31 +219,6 @@ impl Interface {
             top: self.peek_top,
             bottom: self.peek_bottom || f.chat_active,
         }
-    }
-
-    /// The left and right toolbars this frame draws, as the other bars:
-    /// none in mouselook unless the interface stays there; hidden, with the
-    /// islands, the left or right edge hovered brings its toolbar back while
-    /// the pointer stays on it (`edges`: their inner sides, last frame) or a
-    /// menu is open. Immersive: none.
-    pub fn sides(&mut self, f: &Frame, edges: [f32; 2]) -> [bool; 2] {
-        if f.mouselook {
-            let on = f.show_in_mouselook && !self.hidden;
-            return [on, on];
-        }
-        if !self.hidden {
-            return [true, true];
-        }
-        if self.immersive {
-            return [false, false];
-        }
-        let near = |test: &dyn Fn(Pos2) -> bool| f.pointer.is_some_and(test);
-        let at = [near(&|p| p.x <= f.screen.left() + EDGE), near(&|p| p.x >= f.screen.right() - EDGE)];
-        let on = [near(&|p| p.x <= edges[0] + MARGIN), near(&|p| p.x >= edges[1] - MARGIN)];
-        for i in 0..2 {
-            self.peek_sides[i] = at[i] || (self.peek_sides[i] && (on[i] || f.menu_open));
-        }
-        self.peek_sides
     }
 
     /// Seconds left to the hint at `now` (the islands' look), while shown;
@@ -501,42 +473,8 @@ mod tests {
         assert_eq!(ui.bars(&ml), BOTH);
     }
 
-    /// The left and right toolbars go with the interface; a side edge brings its toolbar back while the pointer stays on it
-    /// (its inner side last frame, 8 px past it) or a menu is open; in
-    /// mouselook, as the other bars.
-    #[test]
-    fn a_side_edge_brings_its_toolbar_back() {
-        let edges = [50.0, 1486.0];
-        let mut ui = Interface::default();
-        assert_eq!(ui.sides(&frame(None), edges), [true, true]);
-        ui.hidden = true;
-        assert_eq!(ui.sides(&frame(Some(Pos2::new(700.0, 400.0))), edges), [false, false]);
-        assert_eq!(
-            ui.sides(&frame(Some(Pos2::new(40.0, 400.0))), edges),
-            [false, false],
-            "not come from the edge"
-        );
-        assert_eq!(ui.sides(&frame(Some(Pos2::new(1.0, 400.0))), edges), [true, false]);
-        assert_eq!(
-            ui.sides(&frame(Some(Pos2::new(55.0, 400.0))), edges),
-            [true, false],
-            "on the toolbar"
-        );
-        let mut menu = frame(Some(Pos2::new(700.0, 400.0)));
-        menu.menu_open = true;
-        assert_eq!(ui.sides(&menu, edges), [true, false], "a menu of its own keeps it");
-        assert_eq!(ui.sides(&frame(Some(Pos2::new(700.0, 400.0))), edges), [false, false]);
-        assert_eq!(ui.sides(&frame(Some(Pos2::new(1535.0, 400.0))), edges), [false, true]);
-        let mut ml = frame(None);
-        ml.mouselook = true;
-        ui.hidden = false;
-        assert_eq!(ui.sides(&ml, edges), [false, false]);
-        ml.show_in_mouselook = true;
-        assert_eq!(ui.sides(&ml, edges), [true, true]);
-    }
-
     /// Immersive mode: hidden, the chat bar back while it is used, but no
-    /// edge brings a bar or a toolbar back and there is no hint; shown again
+    /// edge brings a bar back and there is no hint; shown again
     /// (its button or the shortcut), it ends.
     #[test]
     fn immersive_mode_keeps_only_the_chat() {
@@ -549,7 +487,6 @@ mod tests {
         let mut chat = frame(None);
         chat.chat_active = true;
         assert_eq!(ui.bars(&chat), Shown { top: false, bottom: true });
-        assert_eq!(ui.sides(&frame(Some(Pos2::new(1.0, 400.0))), [50.0, 1486.0]), [false, false]);
         assert_eq!(ui.hint_left(ctx.input(|i| i.time)), None, "its button, no hint");
         ui.set_hidden(&ctx, false);
         assert!(!ui.hidden && !ui.immersive);

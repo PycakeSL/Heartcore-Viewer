@@ -39,10 +39,9 @@
 //! Firestorm-like chrome: menu/status bar and navigation bar at the top,
 //! chat input + feature buttons at the bottom. Flat, skinnable via
 //! `skin::Layout` and the theme palette. The top bar, glass islands over
-//! the world, is in `islands.rs` and `place.rs`; the bottom one in `dock.rs`.
+//! the world, is in `top.rs`, `islands.rs` and `place.rs`; the bottom one in
+//! `dock.rs`.
 
-pub mod chat_bar;
-pub(crate) mod chrome;
 pub(crate) mod clock;
 pub(crate) mod demo;
 pub mod dock;
@@ -51,8 +50,6 @@ mod graphics;
 pub mod islands;
 mod location_suggest;
 pub(crate) mod place;
-pub mod side;
-pub(crate) mod sizing;
 pub(crate) mod top;
 mod tp_list;
 
@@ -102,9 +99,6 @@ pub enum BarAction {
     /// Same import chooser toggle as the configurable Import shortcut.
     Import,
     ImportType(crate::imports::Choice),
-    /// The toolbar's "Import bar": the quick import bar, shown or hidden,
-    /// whatever the Import menu entry opens.
-    ImportBar,
     /// The toolbar's "Advanced import": the import window in its folder
     /// mode, with every option, and no file chooser.
     ImportAdvanced,
@@ -241,10 +235,9 @@ pub enum BarAction {
     },
     /// A click in the favourites (`favorites.rs`).
     Favorite(favorites::FavAction),
-    /// The system island's right click: what it shows, the traffic
-    /// indicator, a graphics or camera preset, the windows it opens.
+    /// The clock's settings, a graphics or camera preset, and what else the
+    /// system island's right clicks open.
     SystemIsland(crate::settings::SystemIsland),
-    NetStats(bool),
     GraphicsPreset(crate::graphics_presets::Preset),
     SavedGraphicsPreset(String),
     FpsCap(bool),
@@ -260,9 +253,8 @@ pub enum BarAction {
     /// The toolbar's Stop Animations (Firestorm's stop_animations command).
     StopAnimations,
     ResyncAnimations,
-    /// Show User Interface (Alt+Shift+U), and hiding it once confirmed.
+    /// Show User Interface (Alt+Shift+U).
     ToggleInterface,
-    HideInterface,
     /// Advanced › Rendering features › UI (Ctrl+Alt+F1): the whole
     /// interface drawn or not (#4092).
     ToggleUiFeature,
@@ -447,12 +439,6 @@ pub struct StatusInfo<'a> {
     pub render_type_keys: [String; 10],
     /// The keys of Advanced › Rendering features › UI.
     pub ui_feature_keys: String,
-    /// The conversations' thumbnails at the top right (#1134): how many,
-    /// 0 for none (`thumbnails::reserve_top`).
-    pub conversation_thumbnails: usize,
-    /// Preferences › Chat: they scroll with arrows (#3552), else a "+N"
-    /// slot lists those that do not fit.
-    pub conversation_thumbnails_scroll: bool,
     /// The states behind the menu rows of toolbar commands.
     pub toggles: MenuToggles,
 }
@@ -564,7 +550,6 @@ pub(super) fn balance_menu(ui: &mut egui::Ui, p: &Palette, st: &StatusInfo, acti
     if menu::toolbar_command(ui, p, "buy_currency") {
         *action = BarAction::BuyCurrency;
     }
-    super::toolbar::native_context::fallback(ui, p);
 }
 
 /// The RLVa menu's rows, in the main menu: the tabs of the RLVa window,
@@ -618,7 +603,6 @@ pub(super) fn bell_menu(resp: &egui::Response, p: &Palette, dnd: bool) -> bool {
     let mut changed = false;
     menu::context_menu_of_button(resp, p, |ui| {
         changed = menu::check(ui, p, "bell-off", aurora_i18n::tr!("common-do-not-disturb"), dnd, true);
-        super::toolbar::native_context::fallback(ui, p);
     });
     changed
 }
@@ -1008,9 +992,7 @@ fn window_entry(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, action: &mu
 /// (without "Advanced" unless `advanced`). An entry carries the icon its
 /// function has in the bottom toolbar and in the world menus.
 fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusInfo, action: &mut BarAction, advanced: bool) {
-    if menu::command(ui, p, "toolbar-interface-edit")
-        .item(super::toolbar::drawers::CUSTOMIZE_ICON, aurora_i18n::tr!("toolbar-interface-edit"))
-    {
+    if menu::command(ui, p, "toolbar-title").item("layout-bottombar-filled", aurora_i18n::tr!("toolbar-title")) {
         *action = BarAction::CustomizeBars;
     }
     menu::command(ui, p, "common-me").submenu("user-filled", aurora_i18n::tr!("common-me"), true, |ui| {
@@ -1945,7 +1927,7 @@ fn import_menu(ui: &mut egui::Ui, p: &Palette, action: &mut BarAction) {
     ];
     for (id, key, label) in types {
         if menu::command(ui, p, key).toolbar_command_keys_if(id, label, true, "")
-            && let Some(choice) = super::toolbar::presets::import_choice(id)
+            && let Some(choice) = super::toolbar::import_choice(id)
         {
             *action = BarAction::ImportType(choice);
         }
@@ -1964,7 +1946,7 @@ fn import_menu(ui: &mut egui::Ui, p: &Palette, action: &mut BarAction) {
         aurora_i18n::tr!("toolbar-import-local"),
         true,
         "",
-    ) && let Some(choice) = super::toolbar::presets::import_choice("import_local")
+    ) && let Some(choice) = super::toolbar::import_choice("import_local")
     {
         *action = BarAction::ImportType(choice);
     }
@@ -2190,7 +2172,7 @@ pub struct BellState {
 
 /// Execute a toolbar command; returns an action for the app.
 pub fn run_command(ctx: &egui::Context, cmd: &str, panels: &mut Panels) -> BarAction {
-    if let Some(choice) = super::toolbar::presets::import_choice(cmd) {
+    if let Some(choice) = super::toolbar::import_choice(cmd) {
         return BarAction::ImportType(choice);
     }
     if cmd.starts_with(super::toolbar::commands::PREFIX) {
@@ -2415,101 +2397,14 @@ pub(crate) fn rlva_build_locked_id() -> egui::Id {
     egui::Id::unique("rlva-build-locked")
 }
 
-/// The size of a toolbar button and of its icon: Firestorm's full-width bar
-/// (22 high, the icon follows the width) or the dock of the islands (fixed
-/// buttons, 18 px icons, `bars/dock.rs`); its icon, label or both
-/// (`toolbar::ButtonMode`), the label after the icon at the left in a side
-/// bar, else the pair centred; where its pop-ups open.
+/// The size of a toolbar button and of its icon.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ButtonLook {
     pub size: Vec2,
     pub icon: f32,
-    pub mode: super::toolbar::ButtonMode,
-    pub left: bool,
-    pub opens: egui::RectAlign,
     /// The "Toolbar buttons" window is open: every button shows a faint
     /// face, the mockup's buttons that can be dragged.
     pub editing: bool,
-}
-
-impl ButtonLook {
-    pub(crate) fn bar(width: f32) -> Self {
-        ButtonLook {
-            size: Vec2::new(width, 22.0),
-            icon: (width - 6.0).clamp(10.0, 16.0),
-            mode: super::toolbar::ButtonMode::IconsOnly,
-            left: false,
-            opens: egui::RectAlign::TOP,
-            editing: false,
-        }
-    }
-}
-
-/// The width of a button's label in a toolbar.
-pub(crate) fn label_width(ctx: &egui::Context, text: &str) -> f32 {
-    ctx.fonts_mut(|f| {
-        f.layout_no_wrap(
-            text.to_owned(),
-            egui::FontId::proportional(sizing::LABEL_FONT),
-            Color32::PLACEHOLDER,
-        )
-        .size()
-        .x
-    })
-}
-
-/// A button's own width in a toolbar (`sizing::natural`): `square` for an
-/// icon (`mic` for Speak), its label's room otherwise; Speak keeps room for
-/// its arrow.
-pub(crate) fn natural_width(
-    ctx: &egui::Context,
-    b: &super::skin::ToolButton,
-    mode: super::toolbar::ButtonMode,
-    square: f32,
-    icon: f32,
-    mic: f32,
-) -> f32 {
-    if super::toolbar::structure::is_divider(&b.command) {
-        return super::toolbar::structure::DIVIDER_SIZE;
-    }
-    if super::toolbar::structure::is_separator(&b.command) {
-        return super::toolbar::structure::style(ctx, &b.command).size;
-    }
-    if let Some(width) = chrome::width(ctx, &b.command) {
-        return width;
-    }
-    let mode = super::toolbar::appearance::get(ctx, &b.command)
-        .mode
-        .or(super::toolbar::blocks::saved_style(ctx, &b.command).mode)
-        .unwrap_or(mode);
-    let speak = b.command == "speak";
-    if mode == super::toolbar::ButtonMode::IconsOnly {
-        return if speak { mic } else { square };
-    }
-    let extra = if speak { DOCK_MIC_ARROW } else { 0.0 };
-    sizing::natural(mode, square, icon, label_width(ctx, super::toolbar::label(b)), extra)
-}
-
-/// Where a button's icon and label go in `rect`: the icon's rectangle (None
-/// with the label alone) and the label's left end and width (none with the
-/// icon alone).
-fn content(ui: &egui::Ui, rect: egui::Rect, look: ButtonLook, text: &str) -> (Option<egui::Rect>, Option<(f32, f32)>) {
-    use super::toolbar::ButtonMode;
-    let icon = look.icon;
-    if look.mode == ButtonMode::IconsOnly {
-        return (Some(egui::Rect::from_center_size(rect.center(), Vec2::splat(icon))), None);
-    }
-    let with_icon = look.mode == ButtonMode::IconsWithText;
-    let lead = if with_icon { icon + sizing::ICON_GAP } else { 0.0 };
-    let room = (rect.width() - sizing::LABEL_PAD * 2.0 - lead).max(0.0);
-    let text_w = label_width(ui.ctx(), text).min(room);
-    let start = if look.left {
-        rect.left() + sizing::LABEL_PAD
-    } else {
-        (rect.center().x - (lead + text_w) / 2.0).max(rect.left() + sizing::LABEL_PAD)
-    };
-    let icon_rect = with_icon.then(|| egui::Rect::from_center_size(egui::pos2(start + icon / 2.0, rect.center().y), Vec2::splat(icon)));
-    (icon_rect, Some((start + lead, room)))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2519,7 +2414,6 @@ pub(crate) fn tool_button(
     icons: &Icons,
     command: &str,
     icon: &str,
-    label: &str,
     tip: &str,
     active: bool,
     usable: bool,
@@ -2528,8 +2422,6 @@ pub(crate) fn tool_button(
     flash: f32,
     locked: bool,
 ) -> egui::Response {
-    let custom = super::toolbar::appearance::get(ui.ctx(), command);
-    let icon = custom.icon.as_deref().unwrap_or(icon);
     let (rect, _) = ui.allocate_exact_size(look.size, egui::Sense::hover());
     let resp = ui.interact(rect, tool_button_id(command), egui::Sense::click_and_drag());
     let radius = ui.visuals().window_corner_radius;
@@ -2557,20 +2449,8 @@ pub(crate) fn tool_button(
     } else {
         p.muted
     };
-    let (icon_rect, text) = content(ui, rect, look, label);
-    if let Some(ir) = icon_rect
-        && let Some(t) = icons.get(icon)
-    {
-        painter.image(
-            t.id(),
-            ir,
-            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-            tint,
-        );
-    }
-    if icon == "AO"
-        && let Some(ir) = icon_rect
-    {
+    paint_icon(ui, icons, icon, rect, look.icon, tint);
+    if icon == "AO" {
         // centered on the letters' ink like the icons beside it: the line box
         // of a font sits lower than its capitals
         // an icon, not a label: icon-sized whatever the text size
@@ -2580,19 +2460,9 @@ pub(crate) fn tool_button(
         let format = super::widgets::bold_format(ui, egui::FontId::proportional(size), tint);
         let galley = painter.layout_job(egui::text::LayoutJob::single_section("AO".to_owned(), format));
         if let Some(offset) = super::widgets::faux_bold_offset(ui) {
-            super::widgets::paint_ink_centered(painter, galley.clone(), ir.center() + offset, tint);
+            super::widgets::paint_ink_centered(painter, galley.clone(), rect.center() + offset, tint);
         }
-        super::widgets::paint_ink_centered(painter, galley, ir.center(), tint);
-    }
-    if let Some((left, width)) = text {
-        super::widgets::paint_elided(
-            ui,
-            label,
-            egui::pos2(left, rect.center().y),
-            width,
-            egui::FontId::proportional(sizing::LABEL_FONT),
-            tint,
-        );
+        super::widgets::paint_ink_centered(painter, galley, rect.center(), tint);
     }
     if unread > 0 {
         // the one counter of the islands, as on the bell: 3 px in from the
@@ -2672,26 +2542,17 @@ fn mic_button(
     p: &Palette,
     icons: &Icons,
     look: ButtonLook,
-    label: &str,
     mic: &mut MicButton,
     open_requested: bool,
 ) -> egui::Response {
     let (rect, _) = ui.allocate_exact_size(look.size, egui::Sense::hover());
     let icon_size = look.icon;
-    let labelled = look.mode != super::toolbar::ButtonMode::IconsOnly;
     // the microphone stands in the middle of the button, in line with the
     // icons of its neighbors, and the arrow right after it, centred as a
-    // pair; with a label, the arrow takes the button's right end.
+    // pair
     let arrow_w = DOCK_MIC_ARROW;
-    let (icon_rect, text, arrow_left) = if labelled {
-        let body = egui::Rect::from_min_max(rect.min, egui::pos2(rect.right() - arrow_w, rect.bottom()));
-        let (icon_rect, text) = content(ui, body, look, label);
-        (icon_rect, text, rect.right() - arrow_w)
-    } else {
-        let icon_x = rect.center().x - arrow_w / 2.0;
-        let icon_rect = egui::Rect::from_center_size(egui::pos2(icon_x, rect.center().y), Vec2::splat(icon_size));
-        (Some(icon_rect), None, icon_rect.right())
-    };
+    let icon_rect = egui::Rect::from_center_size(egui::pos2(rect.center().x - arrow_w / 2.0, rect.center().y), Vec2::splat(icon_size));
+    let arrow_left = icon_rect.right();
     let resp = ui.interact(rect, ui.scope_id().with("mic_main"), egui::Sense::click_and_drag());
     let arrow = {
         let zone = egui::Rect::from_min_max(egui::pos2(arrow_left, rect.top()), egui::pos2(arrow_left + arrow_w, rect.bottom()));
@@ -2747,27 +2608,9 @@ fn mic_button(
     } else {
         p.muted_dim
     };
-    if let Some(icon_rect) = icon_rect {
-        paint_icon(ui, icons, icon, icon_rect, icon_size, tint);
-    }
-    if let Some((left, room)) = text {
-        super::widgets::paint_elided(
-            ui,
-            label,
-            egui::pos2(left, rect.center().y),
-            room,
-            egui::FontId::proportional(sizing::LABEL_FONT),
-            tint,
-        );
-    }
+    paint_icon(ui, icons, icon, icon_rect, icon_size, tint);
     if let Some((light, _)) = &mic.voice_dot {
-        // on the microphone, or past the label's end without it
-        let anchor = icon_rect.unwrap_or_else(|| {
-            let (left, room) = text.unwrap_or((rect.left(), 0.0));
-            let end = left + label_width(ui.ctx(), label).min(room);
-            egui::Rect::from_center_size(egui::pos2(end, rect.center().y), Vec2::splat(icon_size))
-        });
-        voice_dot(ui, p, anchor, *light);
+        voice_dot(ui, p, icon_rect, *light);
     }
     // the arrow points to where its panel opens
     let zone = arrow.rect.shrink2(Vec2::new(1.0, 3.0));
@@ -2821,11 +2664,7 @@ fn mic_button(
     // Escape and the panel's own `ui.close()` clear the flag
     let shown = egui::Popup::from_response(&arrow)
         .open_bool(&mut open_now)
-        .align(if look.opens == egui::RectAlign::TOP {
-            egui::RectAlign::TOP_END
-        } else {
-            look.opens
-        })
+        .align(egui::RectAlign::TOP_END)
         .gap(7.0)
         .frame(egui::Frame::NONE)
         .close_behavior(egui::PopupCloseBehavior::IgnoreClicks)
@@ -3045,92 +2884,28 @@ pub(crate) struct Row<'a> {
     pub locked: bool,
     /// The favourites, for the Favorites button (F3, or added by hand).
     pub favorites: &'a favorites::View,
-    /// The toolbar drawn, and its settings for the look in use.
-    pub bar: super::toolbar::Bar,
-    pub style: super::toolbar::Style,
-    /// The "Toolbar buttons" window is open (and the toolbars unlocked).
-    pub editing: bool,
-    /// A floating block's row: drawn as a bar's block, and a drag on its
-    /// buttons moves the block (`toolbar/floating.rs`).
-    pub floating: bool,
 }
 
-/// The toolbar's buttons one after the other in `ui` (Firestorm's bar or
-/// the dock, sized by `look`), with their drags and right-click menus, the
-/// Speak button with its panel and the Conversations unread count. Returns
-/// their rectangles, in order, for the drop marker.
+/// The toolbar's buttons one after the other in `ui`, with their drags and
+/// right-click menus, the Speak button with its panel and the Conversations
+/// unread count: `widths` wide, `look` for the rest. Returns their
+/// rectangles, in order, for the drop marker.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn toolbar_row(
     ui: &mut egui::Ui,
     p: &Palette,
     icons: &Icons,
-    buttons: &[crate::ui::skin::ToolButton],
-    look: impl Fn(&crate::ui::skin::ToolButton) -> ButtonLook,
+    settings: &super::toolbar::ToolbarSettings,
+    buttons: &[super::skin::ToolButton],
+    widths: &[f32],
+    look: ButtonLook,
     toolbar: &mut super::toolbar::ToolbarUi,
     panels: &mut Panels,
     mic: &mut MicButton,
     row: &Row,
     action: &mut BarAction,
 ) -> Vec<egui::Rect> {
-    toolbar_row_dyn(ui, p, icons, buttons, &look, toolbar, panels, mic, row, action)
-}
-
-/// `toolbar_row` for every bar: one copy, not one per `look`
-/// (`widgets::dyn_body`).
-#[allow(clippy::too_many_arguments)]
-fn toolbar_row_dyn(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    icons: &Icons,
-    buttons: &[crate::ui::skin::ToolButton],
-    look: &dyn Fn(&crate::ui::skin::ToolButton) -> ButtonLook,
-    toolbar: &mut super::toolbar::ToolbarUi,
-    panels: &mut Panels,
-    mic: &mut MicButton,
-    row: &Row,
-    action: &mut BarAction,
-) -> Vec<egui::Rect> {
-    let ctx = ui.ctx().clone();
-    let look = |button: &super::skin::ToolButton| {
-        let mut resolved = look(button);
-        resolved.mode = super::toolbar::appearance::get(&ctx, &button.command)
-            .mode
-            .or(super::toolbar::blocks::saved_style(&ctx, &button.command).mode)
-            .unwrap_or(resolved.mode);
-        if row.bar.vertical() {
-            resolved.left = resolved.mode != super::toolbar::ButtonMode::IconsOnly;
-        }
-        resolved
-    };
     let mut rects = Vec::with_capacity(buttons.len());
-    let split = row.editing
-        || row.floating
-        || buttons
-            .iter()
-            .any(|button| super::toolbar::structure::is_separator(&button.command))
-        || sizing::has_alignment(ui.ctx(), buttons);
-    let underlay = split.then(|| {
-        let mut painter = ui.painter().clone();
-        // ScrollArea clips controls at the inner viewport. The glass still
-        // needs its end padding, as LLToolBar::updateLayoutAsNeeded keeps
-        // mPadLeft/mPadRight around its buttons. Extend only the background
-        // along the bar, leaving the content clip and hit targets unchanged.
-        let padding = if row.bar.vertical() {
-            Vec2::new(0.0, islands::PAD)
-        } else {
-            Vec2::new(islands::PAD, 0.0)
-        };
-        painter.set_clip_rect(ui.clip_rect().expand2(padding).intersect(crate::ui::bar_scale::screen(ui.ctx())));
-        let slot = painter.add(egui::Shape::Noop);
-        // (the chat island hung under the top bar's row has a clip of its own)
-        let hung = painter.add(egui::Shape::Noop);
-        (painter, slot, hung)
-    });
-    let reveal = |ui: &mut egui::Ui, command: &str, rect: egui::Rect| {
-        if super::toolbar::ToolbarUi::is_preview_item(ui.ctx(), command) && !ui.clip_rect().contains_rect(rect) {
-            ui.scroll_to_rect(rect, Some(egui::Align::Center));
-        }
-    };
     // the app's RLVa and flight locks, read once for the row
     let (sit_locked, build_locked, fly_locked) = ui.ctx().data(|d| {
         (
@@ -3139,72 +2914,16 @@ fn toolbar_row_dyn(
             d.get_temp::<bool>(fly_locked_id()).unwrap_or(false),
         )
     });
-    for b in buttons {
-        if super::toolbar::structure::is_divider(&b.command) {
-            let (rect, _) = ui.allocate_exact_size(look(b).size, egui::Sense::hover());
-            let response = ui.interact(rect, tool_button_id(&b.command), egui::Sense::click_and_drag());
-            let color = if response.hovered() { p.violet_light } else { p.muted_dim };
-            // A user-placed divider inside a toolbar block.
-            let ends = if row.bar.vertical() {
-                [rect.left_center() + Vec2::new(5.0, 0.0), rect.right_center() - Vec2::new(5.0, 0.0)]
-            } else {
-                [rect.center_top() + Vec2::new(0.0, 5.0), rect.center_bottom() - Vec2::new(0.0, 5.0)]
-            };
-            ui.painter().line_segment(ends, egui::Stroke::new(1.0, color));
-            toolbar.button_in(&response, row.bar, row.style, b, p, row.locked, row.floating);
-            if response.clicked() || response.secondary_clicked() {
-                toolbar.selected = Some(b.command.clone());
-            }
-            rects.push(rect);
-            continue;
-        }
-        if super::toolbar::structure::is_separator(&b.command) {
-            let size = look(b).size;
-            let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-            let response = ui.interact(rect, tool_button_id(&b.command), egui::Sense::click_and_drag());
-            reveal(ui, &b.command, rect);
-            if row.editing || response.hovered() {
-                super::widgets::paint_glyph(
-                    ui.painter(),
-                    if row.bar.vertical() {
-                        "separator-horizontal"
-                    } else {
-                        "separator-vertical"
-                    },
-                    rect.center(),
-                    10.0,
-                    p.muted,
-                );
-            }
-            toolbar.button_in(&response, row.bar, row.style, b, p, row.locked, row.floating);
-            if !super::toolbar::ToolbarUi::dragging(ui.ctx()) {
-                response.on_hover_text(super::toolbar::label(b));
-            }
-            rects.push(rect);
-            continue;
-        }
-        if let Some(rect) = chrome::register(ui, b, row, look(b).size) {
-            reveal(ui, &b.command, rect);
-            rects.push(rect);
-            continue;
-        }
-        if super::toolbar::ToolbarUi::intercepting(ui.ctx()) {
-            let response = super::toolbar::edit_mode::cell(ui, p, icons, toolbar, b, row.bar, row.style, row.locked, look(b));
-            reveal(ui, &b.command, response.rect);
-            rects.push(response.rect);
-            let settings = super::toolbar::appearance::settings(ui.ctx());
-            if super::toolbar::drawers::is_drawer(&b.command) {
-                super::toolbar::drawers::show(&response, p, icons, toolbar, panels, mic, row, b);
-            } else {
-                super::toolbar::edit_mode::source_menu(&response, p, toolbar, &settings, &b.command);
-            }
-            continue;
-        }
+    for (b, width) in buttons.iter().zip(widths) {
+        let look = ButtonLook {
+            size: Vec2::new(*width, look.size.y),
+            ..look
+        };
         if b.command == "speak" {
             let open_voice = std::mem::take(&mut toolbar.voice_options);
-            let response = mic_button(ui, p, icons, look(b), super::toolbar::label(b), mic, open_voice);
+            let response = mic_button(ui, p, icons, look, mic, open_voice);
             rects.push(response.rect);
-            toolbar.button_in(&response, row.bar, row.style, b, p, row.locked, row.floating);
+            toolbar.button(&response, b, p, row.locked);
             if !row.locked && response.dragged() {
                 mic.held = false;
             }
@@ -3296,11 +3015,10 @@ fn toolbar_row_dyn(
         } else if no_guide {
             format!("{}\n{}", super::toolbar::label(b), aurora_i18n::tr!("destinations-unavailable"))
         } else if let Some(found) = item_gone {
-            let settings = super::toolbar::appearance::settings(ui.ctx());
             format!(
                 "{}\n{}",
                 super::toolbar::label(b),
-                super::toolbar::items::reason(&settings, &b.command, found)
+                super::toolbar::items::reason(settings, &b.command, found)
             )
         } else if !usable {
             match b.command.as_str() {
@@ -3317,14 +3035,12 @@ fn toolbar_row_dyn(
         };
         // the Favorites button: its grid of favourites opens upwards
         let grid_id = egui::Id::unique("bars_favorites_grid_open");
-        let active = active
-            || (b.command == "favorites" && ui.ctx().data(|d| d.get_temp::<bool>(grid_id)).unwrap_or(false))
-            || (super::toolbar::drawers::is_drawer(&b.command) && super::toolbar::drawers::is_open(ui.ctx(), &b.command));
+        let active = active || (b.command == "favorites" && ui.ctx().data(|d| d.get_temp::<bool>(grid_id)).unwrap_or(false));
         let rlva_locked = (b.command == "sit" || b.command == "stand_up" && row.seated) && sit_locked
             || matches!(b.command.as_str(), "build" | "build_edit" | "build_land") && build_locked
             || b.command == "fly" && fly_locked
             || super::toolbar::items::locked(ui.ctx(), &b.command);
-        let mut response = tool_button(
+        let response = tool_button(
             ui,
             p,
             icons,
@@ -3335,11 +3051,10 @@ fn toolbar_row_dyn(
                 ("hide_interface", true) => "eye-filled",
                 _ => &b.icon,
             },
-            super::toolbar::label(b),
             &tip,
             active,
             usable,
-            look(b),
+            look,
             count,
             // the Grid status button flashes on a new entry of the feed
             // (LLFloaterGridStatus::getGridStatusRSSCoro, flashCommand)
@@ -3350,54 +3065,22 @@ fn toolbar_row_dyn(
             },
             rlva_locked,
         );
-        // its keyboard shortcut clicks it, with a click's rules
-        // (toolbar/shortcuts.rs)
-        if !row.editing && super::toolbar::shortcuts::claim(ui.ctx(), &b.command) {
-            response.flags.insert(egui::response::Flags::FAKE_PRIMARY_CLICKED);
-        }
         rects.push(response.rect);
-        // an Interfaces block's interface: applied by a click, never dragged
-        // nor edited alone (`drawers::INTERFACES`)
-        if let Some(key) = b.command.strip_prefix(super::toolbar::drawers::INTERFACE_PREFIX) {
-            toolbar.interface_context(&response, p, b);
-            if response.clicked() && !row.editing {
-                if key == super::toolbar::drawers::INTERFACE_CUSTOMIZE {
-                    *action = BarAction::CustomizeBars;
-                } else {
-                    toolbar.interface_clicked(key);
-                }
-            }
-            continue;
-        }
-        toolbar.button_in(&response, row.bar, row.style, b, p, row.locked, row.floating);
-        if super::toolbar::drawers::is_drawer(&b.command) {
-            super::toolbar::drawers::show(&response, p, icons, toolbar, panels, mic, row, b);
-            // the import block's button shows and hides it like Ctrl+U
-            if b.command == super::toolbar::drawers::IMPORT_BAR
-                && response.clicked()
-                && !super::toolbar::ToolbarUi::editing(ui.ctx())
-                && super::toolbar::drawers::is_floating(&super::toolbar::appearance::settings(ui.ctx()), &b.command)
-            {
-                *action = BarAction::ImportBar;
-            }
-            continue;
-        }
+        toolbar.button(&response, b, p, row.locked);
         if !super::toolbar::ready(&b.command) || !usable {
             // a saved Legacy Viewer command Aurora does not have yet, or one
             // with nothing to do now
             continue;
         }
         let catalogue = super::toolbar::commands::catalogue(ui.ctx());
-        if b.command == "aurora_menu" || catalogue.find(&b.command).is_some_and(|entry| entry.group) {
-            let settings = super::toolbar::appearance::settings(ui.ctx());
+        if catalogue.find(&b.command).is_some_and(|entry| entry.group) {
             menu::dropdown_placed(
                 &response,
                 p,
                 egui::PopupCloseBehavior::CloseOnClickOutside,
-                Some((look(b).opens, 7.0)),
+                Some((egui::RectAlign::TOP, 7.0)),
                 |ui| {
-                    let parent = if b.command == "aurora_menu" { "" } else { &b.command };
-                    menu::searchable(ui, p, |ui| super::toolbar::commands::show(ui, p, toolbar, &settings, parent));
+                    menu::searchable(ui, p, |ui| super::toolbar::commands::show(ui, p, toolbar, settings, &b.command));
                 },
             );
             continue;
@@ -3409,7 +3092,7 @@ fn toolbar_row_dyn(
                 &response,
                 p,
                 egui::PopupCloseBehavior::CloseOnClickOutside,
-                Some((look(b).opens, 12.0)),
+                Some((egui::RectAlign::TOP, 12.0)),
                 |ui| favorites::grid_body(ui, p, icons, row.favorites, &mut fav),
             );
             ui.ctx().data_mut(|d| d.insert_temp(grid_id, open));
@@ -3419,7 +3102,7 @@ fn toolbar_row_dyn(
             continue;
         }
         if b.command == "ao" {
-            toolbar.ao_quick.anchor(&response, look(b).opens);
+            toolbar.ao_quick.anchor(&response, egui::RectAlign::TOP);
             continue;
         }
         if response.clicked() && !rlva_locked {
@@ -3433,63 +3116,12 @@ fn toolbar_row_dyn(
             }
         }
     }
-    if let Some((mut painter, underlay, hung)) = underlay {
-        let bounds = rects.iter().copied().filter(|rect| rect.is_positive()).reduce(egui::Rect::union);
-        if let Some(bounds) = bounds {
-            let outer = bounds.expand(islands::PAD).intersect(painter.clip_rect());
-            // the chat block's island, raised over the dock's row or hung
-            // under the top bar's (`chrome::lift_chat`)
-            let hangs = row.bar == super::toolbar::Bar::Top;
-            let lifted = ((hangs || row.bar == super::toolbar::Bar::Bottom) && !row.floating && !row.editing)
-                .then(|| chrome::chat_lift(ui.ctx()))
-                .flatten()
-                .filter(|lift| *lift > 0.0)
-                .and_then(|lift| {
-                    let chat = buttons.iter().position(|button| button.command == "bar_chat")?;
-                    Some((rects.get(chat)?.center(), lift))
-                });
-            let mut under = None;
-            let shapes = super::toolbar::structure::groups(buttons, &rects, outer, row.bar.vertical())
-                .into_iter()
-                .filter_map(|mut rect| {
-                    if let Some((chat, lift)) = lifted
-                        && rect.contains(chat)
-                    {
-                        if hangs {
-                            rect.max.y += lift;
-                            under = Some((super::widgets::island_shape(ui.ctx(), p, rect), lift));
-                            return None;
-                        }
-                        // (the side bars keep their place beside it:
-                        // `chrome::side_room`)
-                        chrome::raise_chat(ui.ctx(), rect.x_range(), lift);
-                        rect.min.y -= lift;
-                    }
-                    Some(super::widgets::island_shape(ui.ctx(), p, rect))
-                })
-                .collect();
-            painter.set(underlay, egui::Shape::Vec(shapes));
-            if let Some((shape, lift)) = under {
-                // The top bar clips its islands to its row, their shadow
-                // with them: the island that hangs under it is drawn down
-                // to its own foot, and it alone, or the other islands'
-                // shadows showed under the bar each time it hung (the
-                // human's report, 2026-11-27).
-                let mut clip = painter.clip_rect();
-                clip.max.y += lift;
-                painter.set_clip_rect(clip);
-                painter.set(hung, shape);
-            }
-        }
-    }
-    super::toolbar::blocks::collect(ui, row.bar, buttons, &rects);
     rects
 }
 
-/// Bottom bar: "Nearby chat" input on the left, feature buttons spread over
-/// the rest of the width; with the islands, the chat island and the dock
-/// (`dock.rs`, `chat_width` is then the island's). Returns (chat, action,
-/// top y of what the bar keeps, chat width to save).
+/// Bottom bar: the chat island, `chat_width` wide, and the dock of buttons
+/// (`dock.rs`). Returns (chat, action, top y of what the bar keeps, chat
+/// width to save).
 #[allow(clippy::too_many_arguments)]
 pub fn bottom_bar(
     ui: &mut egui::Ui,
@@ -3497,7 +3129,7 @@ pub fn bottom_bar(
     icons: &Icons,
     layout: &Layout,
     toolbar: &mut super::toolbar::ToolbarUi,
-    toolbar_settings: &mut super::toolbar::ToolbarSettings,
+    toolbar_settings: &super::toolbar::ToolbarSettings,
     panels: &mut Panels,
     chat: &mut super::chat::ChatUi,
     gestures: &crate::gestures::Manager,
@@ -3512,9 +3144,6 @@ pub fn bottom_bar(
     emoji: Option<&mut super::emoji::Emoji>,
     favorites: &favorites::View,
 ) -> (Option<super::chat::OutgoingChat>, BarAction, f32, bool) {
-    let bar = super::toolbar::Bar::Bottom;
-    let style = toolbar_settings.style(bar).resolve(bar);
-    let editing = toolbar.open;
     let (flash, flashing) = chat.button_flash.button(ui.input(|i| i.time));
     if flashing {
         ui.ctx().request_repaint();
@@ -3529,10 +3158,6 @@ pub fn bottom_bar(
         ao_active,
         locked: toolbar_settings.locked,
         favorites,
-        bar,
-        style,
-        editing,
-        floating: false,
     };
     dock::bottom(
         ui,
@@ -3687,6 +3312,11 @@ mod tests {
 
     /// Where the microphone button stands in the test window, and its width.
     const BUTTON: egui::Pos2 = egui::pos2(400.0, 560.0);
+    const LOOK: ButtonLook = ButtonLook {
+        size: Vec2::new(WIDTH, 22.0),
+        icon: 16.0,
+        editing: false,
+    };
     const WIDTH: f32 = 60.0;
 
     /// The microphone button alone in a window, with two devices to choose.
@@ -3734,7 +3364,7 @@ mod tests {
                 |ui| {
                     let slot = egui::Rect::from_min_size(BUTTON, Vec2::new(WIDTH, 22.0));
                     ui.scope_builder(egui::UiBuilder::new().max_rect(slot), |ui| {
-                        mic_button(ui, &p, &icons, ButtonLook::bar(WIDTH), "", &mut mic, false);
+                        mic_button(ui, &p, &icons, LOOK, &mut mic, false);
                     });
                 },
             );
@@ -4131,6 +3761,3 @@ mod tests {
 
 #[cfg(test)]
 mod import_menu_tests;
-
-#[cfg(test)]
-mod customization_tests;

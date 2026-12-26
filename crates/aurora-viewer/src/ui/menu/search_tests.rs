@@ -118,7 +118,6 @@ fn shots(case: Case, query: &str, pointer: Option<Pos2>) -> Vec<Shot> {
         };
         let painted = frames.run(events, |ui| {
             bar_scale::set_ratio(ui.ctx(), case.ratio);
-            toolbar.prepare(ui.ctx(), &settings);
             if case.found.is_none() {
                 crate::ui::bars::collect_menu(ui, &p, &mut panels, &status);
             }

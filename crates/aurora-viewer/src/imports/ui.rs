@@ -30,7 +30,6 @@ const IMPORT_POSITION: egui::Pos2 = egui::Pos2 { x: 48.0, y: 80.0 };
 
 mod animation_controls;
 mod inspector;
-pub(crate) mod launcher;
 pub(crate) mod local_status;
 mod preview_column;
 pub(in crate::imports) use preview_column::{lowest, remember_floor};
@@ -402,9 +401,7 @@ pub fn show(
         world.login.as_ref().map(|login| Prices::from_login(&login.raw)).unwrap_or_default()
     };
     let prices = prices.with_fallback(world.upload_cost);
-    launcher::show(ctx, imports);
     studio::show(ctx, p, imports, prefs, world, inventory_prefs, &prices, &mut actions);
-    launcher::keep_accessible(ctx, imports);
     if prefs.permissions_for(Kind::Mesh) != old_permissions.permissions_for(Kind::Mesh) {
         for entry in &mut imports.entries {
             if let Some(Source::Mesh(draft)) = &mut entry.source {

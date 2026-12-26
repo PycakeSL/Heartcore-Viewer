@@ -1,85 +1,110 @@
-// Original copyright notices of the code this file ports or follows, from the
-// Second Life viewer and Firestorm sources (indra/):
-//   newview/lltoolbarview.cpp, newview/lltoolbarview.h
-//     Copyright (C) 2011, Linden Research, Inc.
-//     originally LGPL 2.1 only
-// Firestorm's changes to these sources: Copyright (C) The Phoenix Firestorm
-// Project, Inc. Translated to Rust and modified by the Aurora Viewer
-// contributors from October 2026 on (dates in the Git history). LGPL 2.1 code
-// is distributed here under GPL-3.0-or-later.
-// See NOTICE.md.
+//! The top bar: the islands in their one order (docs/SCOPE.md) — the main
+//! menu, the place island over the room the others leave, the account with
+//! the clock and the readouts, the media and the volume, the bell — and
+//! under them the favourites' row.
 
-//! A fourth toolbar in the top row, sharing the existing button renderer,
-//! menus, microphone, overflow scrolling and drag/drop machinery.
-
-use super::{BarAction, ButtonLook, MicButton, Row, islands, natural_width, sizing, toolbar_row};
+use super::{
+    BarAction, BellState, StatusInfo,
+    islands::{self, AccountPart, GAP, HEIGHT, ICON, Item, MARGIN, SLOT},
+};
 use crate::theme::Palette;
 use crate::ui::{
-    Panels,
+    Panels, audio, bar_scale,
     icons::Icons,
-    toolbar::{Bar, ToolbarSettings, ToolbarUi},
+    menu, notification_center,
+    notifications::NotifUi,
+    toolbar::{ToolbarSettings, ToolbarUi, commands},
 };
-use egui::{Id, Rect, Vec2};
+use egui::{Id, Pos2, Rect, Vec2};
 
-pub fn button(command: &str, icon: &str) -> crate::ui::skin::ToolButton {
-    crate::ui::skin::ToolButton {
-        command: command.into(),
-        icon: icon.into(),
-        tooltip: String::new(),
-    }
+/// What stands in the islands right of the place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Control {
+    Account(AccountPart),
+    System(Item),
+    Bell,
 }
 
-pub fn native_styled(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    icons: &Icons,
-    button: &crate::ui::skin::ToolButton,
+/// The islands right of the place, left to right.
+const ISLANDS: [(&str, &[Control]); 3] = [
+    (
+        "status",
+        &[
+            Control::Account(AccountPart::Status),
+            Control::Account(AccountPart::Balance),
+            Control::System(Item::Clock),
+            Control::System(Item::Ping),
+            Control::System(Item::Fps),
+            Control::System(Item::Net),
+        ],
+    ),
+    (
+        "media",
+        &[
+            Control::System(Item::Media),
+            Control::System(Item::Music),
+            Control::System(Item::Volume),
+        ],
+    ),
+    ("bell", &[Control::Bell]),
+];
+
+/// What a window too narrow for the whole bar does without, first to last.
+const SPARE: [Control; 5] = [
+    Control::System(Item::Net),
+    Control::System(Item::Ping),
+    Control::System(Item::Fps),
+    Control::Account(AccountPart::Balance),
+    Control::System(Item::Clock),
+];
+
+/// An island at its place, with its controls and their widths.
+struct Island {
+    name: &'static str,
     rect: Rect,
-    id: Id,
-    mode: crate::ui::toolbar::ButtonMode,
-) -> egui::Response {
-    let response = ui.interact(rect, id, egui::Sense::click_and_drag());
-    let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&response));
-    islands::slot_face(ui, p, rect, response.hovered() || open, false);
-    let appearance = crate::ui::toolbar::appearance::get(ui.ctx(), &button.command);
-    let look = ButtonLook {
-        size: rect.size(),
-        icon: islands::ICON,
-        mode: appearance
-            .mode
-            .or(crate::ui::toolbar::blocks::saved_style(ui.ctx(), &button.command).mode)
-            .unwrap_or(mode),
-        left: false,
-        opens: egui::RectAlign::BOTTOM_START,
-        editing: false,
-    };
-    let label = crate::ui::toolbar::label(button);
-    let (icon, text) = super::content(ui, rect, look, label);
-    if let Some(rect) = icon {
-        super::paint_icon(
-            ui,
-            icons,
-            appearance.icon.as_deref().unwrap_or(&button.icon),
-            rect,
-            islands::ICON,
-            p.ink,
-        );
-    }
-    if let Some((left, room)) = text {
-        crate::ui::widgets::paint_elided(
-            ui,
-            label,
-            egui::pos2(left, rect.center().y),
-            room,
-            egui::FontId::proportional(super::sizing::LABEL_FONT),
-            p.ink,
-        );
-    }
-    response.on_hover_text(label)
+    controls: Vec<(Control, f32)>,
 }
 
-fn rect_id() -> Id {
-    Id::unique("custom_top_toolbar_rect")
+/// The place island's room and the islands right of it in `bar`, from the
+/// controls' widths (0: not shown).
+fn arrange(bar: Rect, least_place: f32, width: impl Fn(Control) -> f32) -> (Rect, Vec<Island>) {
+    let place_left = bar.left() + HEIGHT + MARGIN;
+    let mut spared = 0;
+    loop {
+        let mut right = bar.right();
+        let mut shown = Vec::new();
+        for (name, controls) in ISLANDS.iter().rev() {
+            let controls: Vec<(Control, f32)> = controls
+                .iter()
+                .filter(|control| !SPARE[..spared].contains(control))
+                .map(|control| (*control, width(*control)))
+                .filter(|(_, width)| *width > 0.0)
+                .collect();
+            if controls.is_empty() {
+                continue;
+            }
+            let total = controls.iter().map(|(_, width)| width).sum::<f32>() + GAP * (controls.len() - 1) as f32;
+            let rect = Rect::from_min_max(Pos2::new(right - total, bar.top()), Pos2::new(right, bar.bottom()));
+            right = rect.left() - MARGIN;
+            shown.push(Island { name, rect, controls });
+        }
+        if right - place_left >= least_place || spared == SPARE.len() {
+            let place = Rect::from_min_max(
+                Pos2::new(place_left, bar.top()),
+                Pos2::new(right.max(place_left + least_place), bar.bottom()),
+            );
+            return (place, shown);
+        }
+        spared += 1;
+    }
+}
+
+fn width(ui: &egui::Ui, st: &StatusInfo, control: Control) -> f32 {
+    match control {
+        Control::Account(part) => islands::account_part_width(ui, st, part),
+        Control::System(item) => islands::system_part_width(ui, st, item),
+        Control::Bell => HEIGHT,
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -87,116 +112,189 @@ pub fn show(
     ui: &mut egui::Ui,
     p: &Palette,
     icons: &Icons,
+    panels: &mut Panels,
+    st: &StatusInfo,
+    audio: &mut crate::settings::AudioSettings,
+    audio_ui: &mut audio::AudioUi,
+    media: audio::MediaState,
+    notif: &mut NotifUi,
+    bell: BellState,
     toolbar: &mut ToolbarUi,
     settings: &ToolbarSettings,
-    panels: &mut Panels,
-    mic: &mut MicButton,
-    base: &Row,
-) -> BarAction {
-    let style = settings.top_style.resolve(Bar::Top);
-    let row = Row {
-        bar: Bar::Top,
-        style,
-        ..*base
-    };
-    let display = crate::ui::toolbar::structure::Display::for_bar(ui.ctx(), Bar::Top, &settings.top, row.editing);
-    let buttons = display.buttons();
-    let mut action = BarAction::None;
-    let split = buttons
-        .iter()
-        .any(|button| crate::ui::toolbar::structure::is_separator(&button.command))
-        || sizing::has_alignment(ui.ctx(), buttons);
-    // The chat block's island alone hangs under the bar's row for the recent
-    // emojis' row and for a paragraph, as it rises over the dock's
-    // (`dock::bottom`): the bar and its other islands keep their height (the
-    // human's report, 2026-11-27: the whole line grew). A bar in one piece
-    // has no island of the chat's to lower, and is as high as its chat
-    // block; so is the Legacy Viewer's.
-    if split && !row.editing && !row.floating && buttons.iter().any(|button| button.command == "bar_chat") {
-        super::chrome::lift_chat(ui.ctx());
-    }
-    let height = buttons
-        .iter()
-        .filter(|button| crate::ui::toolbar::structure::is_block(&button.command))
-        .map(|button| super::chrome::height(ui.ctx(), &button.command))
-        .fold(islands::HEIGHT, f32::max);
-    let mut body = |ui: &mut egui::Ui, rect: Rect| {
-        crate::ui::toolbar::edit_mode::region(ui, p, Bar::Top, rect, buttons.is_empty());
-        let target = ui.interact(rect, Id::unique("top_toolbar_background"), egui::Sense::click());
-        toolbar.context(&target, p, Bar::Top, style, None, settings.locked);
-        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(Vec2::new(islands::PAD, 0.0))));
-        child.set_clip_rect(rect);
-        let rects = crate::ui::scroll_area::ScrollArea::horizontal()
-            .id_salt("composed_top_toolbar_scroll")
-            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-            .auto_shrink([false, false])
-            .show(&mut child, |ui| {
-                ui.horizontal_centered(|ui| {
-                    ui.spacing_mut().item_spacing.x = islands::GAP;
-                    let mut natural: Vec<_> = buttons
-                        .iter()
-                        .map(|button| natural_width(ui.ctx(), button, style.mode, islands::SLOT, islands::ICON, 38.0))
-                        .collect();
-                    // the place's name whole before stretch spaces share the
-                    // rest (#5338); a bar without one is left as it was
-                    sizing::grow_navigation(ui.ctx(), buttons, &mut natural, rect.width() - islands::PAD * 2.0, islands::GAP);
-                    let mut widths = sizing::toolbar(
-                        ui.ctx(),
-                        buttons,
-                        &natural,
-                        style.sizing,
-                        style.mode != crate::ui::toolbar::ButtonMode::IconsOnly,
-                        rect.width() - islands::PAD * 2.0,
-                        islands::GAP,
-                        islands::SLOT,
-                    );
-                    let total = widths.iter().sum::<f32>() + islands::GAP * buttons.len().saturating_sub(1) as f32;
-                    let aligned = sizing::alignment(
-                        ui.ctx(),
-                        buttons,
-                        &mut widths,
-                        rect.width() - islands::PAD * 2.0,
-                        islands::GAP,
-                        style,
-                    );
-                    if aligned.is_none()
-                        && let Some(index) = buttons.iter().position(|button| button.command == "bar_navigation")
-                        && widths[index] > 0.0
-                    {
-                        widths[index] += (rect.width() - islands::PAD * 2.0 - total).max(0.0);
-                    }
-                    let total = widths.iter().sum::<f32>() + islands::GAP * buttons.len().saturating_sub(1) as f32;
-                    ui.add_space(aligned.unwrap_or_else(|| sizing::place(style.align, 0.0, rect.width() - islands::PAD * 2.0, total)));
-                    let look = |button: &crate::ui::skin::ToolButton| {
-                        let index = buttons
-                            .iter()
-                            .position(|candidate| candidate.command == button.command)
-                            .unwrap_or(0);
-                        ButtonLook {
-                            size: Vec2::new(widths.get(index).copied().unwrap_or(islands::SLOT), islands::SLOT),
-                            icon: islands::ICON,
-                            mode: style.mode,
-                            left: false,
-                            opens: egui::RectAlign::BOTTOM_START,
-                            editing: row.editing,
-                        }
-                    };
-                    toolbar_row(ui, p, icons, buttons, look, toolbar, panels, mic, &row, &mut action)
-                })
-                .inner
-            })
-            .inner;
-        let drop = ui.interact(rect, Id::unique("top_toolbar_drop"), egui::Sense::hover());
-        toolbar.drop_bar(&drop, Bar::Top, display.original(), &display.full_rects(&rects), settings.locked);
-    };
-    let screen = crate::ui::bar_scale::screen(ui.ctx());
-    let rect = Rect::from_min_size(
-        screen.min + Vec2::splat(islands::MARGIN),
-        Vec2::new(screen.width() - islands::MARGIN * 2.0, height),
-    );
+) -> (BarAction, audio::AudioAction) {
     let ctx = ui.ctx().clone();
-    ctx.data_mut(|data| data.insert_temp(rect_id(), rect));
-    islands::area_surface(&ctx, p, "composed_top_toolbar", rect, !split && !row.editing, |ui| body(ui, rect));
+    let screen = bar_scale::screen(&ctx);
+    let bar = Rect::from_min_size(screen.min + Vec2::splat(MARGIN), Vec2::new(screen.width() - MARGIN * 2.0, HEIGHT));
+    let (place, shown) = arrange(bar, super::place::minimum_width(ui, st), |control| width(ui, st, control));
+    let mut action = BarAction::None;
+    let mut audio_action = audio::AudioAction::None;
 
-    action
+    let menu_rect = Rect::from_min_size(bar.min, Vec2::splat(HEIGHT));
+    islands::area(&ctx, p, "menu", menu_rect, |ui| {
+        main_menu(ui, p, icons, menu_rect, toolbar, settings);
+    });
+
+    let (rect, detail) = super::place::layout(ui, st, place);
+    if let Some(next) = islands::area(&ctx, p, "place", rect, |ui| {
+        super::place::island(ui, p, icons, panels, st, rect, detail)
+    }) {
+        action = next;
+    }
+    if st.favorites.access == crate::settings::FavoritesAccess::Row {
+        let (row, next) = super::favorites::row(&ctx, p, icons, st.favorites, rect);
+        islands::set_favorites_row_bottom(&ctx, Some(row.bottom()));
+        if let Some(next) = next {
+            action = next;
+        }
+    }
+
+    // the readouts share one detailed tooltip, under the one hovered last
+    let tip_id = Id::unique("bars_system_tip_readout");
+    let last = ctx.data(|data| data.get_temp::<Item>(tip_id)).unwrap_or(Item::Clock);
+    let mut tip = None;
+    for island in shown {
+        islands::area(&ctx, p, island.name, island.rect, |ui| {
+            let mut left = island.rect.left();
+            for (control, width) in island.controls {
+                let rect = Rect::from_min_size(Pos2::new(left, island.rect.top()), Vec2::new(width, HEIGHT));
+                left = rect.right() + GAP;
+                match control {
+                    Control::Account(part) => islands::account_part(ui, p, st, rect, &mut action, part),
+                    Control::System(item) => {
+                        let (next, hovered) =
+                            islands::system_part(ui, p, icons, panels, st, audio, audio_ui, media, rect, &mut action, item);
+                        if !matches!(next, audio::AudioAction::None) {
+                            audio_action = next;
+                        }
+                        if hovered {
+                            tip = Some((item, rect, true));
+                        } else if item == last && tip.is_none() {
+                            tip = Some((item, rect, false));
+                        }
+                    }
+                    Control::Bell => notifications(ui, p, icons, st, notif, bell, rect, &mut action),
+                }
+            }
+        });
+    }
+    if let Some((item, rect, hovered)) = tip {
+        if hovered {
+            ctx.data_mut(|data| data.insert_temp(tip_id, item));
+        }
+        islands::system_tip(&ctx, p, icons, panels, st, media, rect, hovered && !audio_ui.panel_open);
+    }
+    (action, audio_action)
+}
+
+/// The main menu's button.
+fn main_menu(ui: &mut egui::Ui, p: &Palette, icons: &Icons, island: Rect, toolbar: &mut ToolbarUi, settings: &ToolbarSettings) {
+    let rect = Rect::from_center_size(island.center(), Vec2::splat(SLOT));
+    let response = ui.interact(rect, Id::unique("bars_island_menu"), egui::Sense::click());
+    let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&response));
+    islands::slot_face(ui, p, rect, response.hovered() || open, false);
+    super::paint_icon(ui, icons, "heartcore", rect, ICON, p.ink);
+    menu::dropdown_placed(
+        &response,
+        p,
+        egui::PopupCloseBehavior::CloseOnClickOutside,
+        Some((egui::RectAlign::BOTTOM_START, 10.0)),
+        |ui| {
+            menu::searchable(ui, p, |ui| commands::show(ui, p, toolbar, settings, ""));
+        },
+    );
+    response.on_hover_text(aurora_i18n::tr!("ui-bars-aurora-menu"));
+}
+
+/// The bell: a click opens the notification centre, whose column stands
+/// under the bar at its right end.
+#[allow(clippy::too_many_arguments)]
+fn notifications(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    icons: &Icons,
+    st: &StatusInfo,
+    notif: &mut NotifUi,
+    bell: BellState,
+    island: Rect,
+    action: &mut BarAction,
+) {
+    let ctx = ui.ctx().clone();
+    let slot = Rect::from_center_size(island.center(), Vec2::splat(SLOT));
+    let mut bell_ui = ui.new_child(egui::UiBuilder::new().max_rect(slot));
+    let response = notification_center::bell(&mut bell_ui, p, icons, &notif.center, bell.unread, notif.open, bell.dnd, true);
+    // (on the screen: the notification centre is at the windows' scale)
+    notif.anchor = Some(bar_scale::to_screen_pos(&ctx, Pos2::new(response.rect.left(), island.bottom())));
+    notif.bell = Some(bar_scale::to_screen(&ctx, response.rect));
+    // the centre's column: its width the centre's, its right end and its
+    // band the bar's
+    let screen = ctx.content_rect();
+    let inset = MARGIN.min(screen.width().max(0.0) * 0.5);
+    let width = notification_center::WIDTH.min((screen.width() - inset * 2.0).max(0.0));
+    let band = bar_scale::to_screen(&ctx, island);
+    let right = band.right().clamp(screen.left() + inset + width, screen.right() - inset);
+    notif.column = Some(Rect::from_min_max(
+        Pos2::new(right - width, band.top()),
+        Pos2::new(right, band.bottom()),
+    ));
+    if response.clicked() {
+        notif.open = !notif.open;
+    }
+    if super::bell_menu(&response, p, bell.dnd) {
+        *action = BarAction::SetStatus(crate::ui::notifications::bell_dnd_toggled(st.status));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The widths the controls have in a wide window.
+    fn widths(control: Control) -> f32 {
+        match control {
+            Control::Account(AccountPart::Status) => 42.0,
+            Control::Account(AccountPart::Balance) => 90.0,
+            Control::System(Item::Clock) => 110.0,
+            Control::System(Item::Ping | Item::Fps) => 70.0,
+            Control::System(Item::Net) => 0.0,
+            Control::System(_) | Control::Bell => HEIGHT,
+        }
+    }
+
+    fn bar(width: f32) -> Rect {
+        Rect::from_min_size(Pos2::new(MARGIN, MARGIN), Vec2::new(width - MARGIN * 2.0, HEIGHT))
+    }
+
+    #[test]
+    fn the_islands_stand_a_margin_apart_and_the_place_takes_the_rest() {
+        let (place, shown) = arrange(bar(1600.0), 200.0, widths);
+        let names: Vec<_> = shown.iter().map(|island| island.name).collect();
+        assert_eq!(names, ["bell", "media", "status"], "from the right end");
+        assert_eq!(shown[0].rect.right(), 1600.0 - MARGIN);
+        assert_eq!(shown[0].rect.size(), Vec2::splat(HEIGHT));
+        for pair in shown.windows(2) {
+            assert_eq!(pair[0].rect.left() - pair[1].rect.right(), MARGIN);
+        }
+        assert_eq!(shown[2].rect.left() - place.right(), MARGIN);
+        assert_eq!(place.left(), MARGIN + HEIGHT + MARGIN, "after the menu's island");
+        // a control not shown leaves no hole
+        assert!(!shown[2].controls.iter().any(|(control, _)| *control == Control::System(Item::Net)));
+        assert_eq!(shown[2].rect.width(), 42.0 + 90.0 + 110.0 + 70.0 * 2.0 + GAP * 4.0);
+    }
+
+    #[test]
+    fn a_narrow_window_keeps_the_place_the_status_the_volume_and_the_bell() {
+        for width in [1600.0, 900.0, 700.0, 600.0, 480.0] {
+            let (place, shown) = arrange(bar(width), 200.0, widths);
+            assert!(place.width() >= 200.0, "{width}");
+            let kept: Vec<_> = shown
+                .iter()
+                .flat_map(|island| &island.controls)
+                .map(|(control, _)| *control)
+                .collect();
+            for control in [Control::Bell, Control::System(Item::Volume), Control::Account(AccountPart::Status)] {
+                assert!(kept.contains(&control), "{width}: {control:?}");
+            }
+            assert!(shown.iter().all(|island| island.rect.left() >= place.right()), "{width}");
+        }
+    }
 }

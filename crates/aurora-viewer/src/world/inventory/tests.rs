@@ -2095,9 +2095,8 @@ mod outgoing_offers {
         let mut receipts = Vec::new();
         for recipient in [id(42), id(43)] {
             let bucket = offer(&inv, item, &HashSet::new()).expect("copyable object");
-            let NetCommand::OfferInventory { receipt, .. } = inv
-                .begin_offer(Some(id(41)), recipient, item, bucket)
-                .expect("independent offer")
+            let NetCommand::OfferInventory { receipt, .. } =
+                inv.begin_offer(Some(id(41)), recipient, item, bucket).expect("independent offer")
             else {
                 panic!("expected an offer");
             };

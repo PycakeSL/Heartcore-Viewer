@@ -26,8 +26,7 @@ Reference consulted: the Legacy Viewer `d942e1118d01c3383ef7d6b64f248af77452b0dc
   the server has not confirmed. Settings contains only this table and payment.
   Saved common sharing flags migrate as per-type fallbacks until a row is edited.
 - Type icons open the disk picker when their list is empty, otherwise their
-  existing draft. Clicking the displayed type closes its inspector while
-  leaving the launcher visible.
+  existing draft. Clicking the displayed type closes its inspector.
 - Price taken from the account benefits and the region capabilities;
   sufficient balance; explicit confirmation before each paid operation.
 - Analysis, conversion and encoding in the background; progress,

@@ -231,14 +231,12 @@ fn status() -> StatusInfo<'static> {
         hidden_types: Default::default(),
         render_type_keys: Default::default(),
         ui_feature_keys: Default::default(),
-        conversation_thumbnails: 0,
-        conversation_thumbnails_scroll: false,
     }
 }
 
 /// What a frame of the viewer drew where the friends' toasts must not go.
 struct Frame {
-    /// The top bar's rectangle, then the bottom bar's.
+    /// The islands of the top bar, then the chat's and the dock.
     bars: Vec<Rect>,
     chat: Option<Rect>,
     toasts: Option<Rect>,
@@ -273,8 +271,7 @@ fn frames_with(size: Vec2, at: PresencePosition, center: Center) -> Frame {
     let mut audio = settings.audio.clone();
     let mut audio_ui = crate::ui::audio::AudioUi::default();
     let mut toolbar = crate::ui::toolbar::ToolbarUi::default();
-    let mut toolbar_settings = crate::ui::toolbar::ToolbarSettings::default();
-    toolbar_settings.compose_top();
+    let toolbar_settings = crate::ui::toolbar::ToolbarSettings::default();
     let mut chat_ui = crate::ui::chat::ChatUi::default();
     let gestures = crate::gestures::Manager::default();
     let mut notif = NotifUi::default();
@@ -309,40 +306,13 @@ fn frames_with(size: Vec2, at: PresencePosition, center: Center) -> Frame {
             ..Default::default()
         };
         let mut out = ctx.run_ui(input, |ui| {
-            toolbar.prepare(ui.ctx(), &toolbar_settings);
-            bars::chrome::prepare(ui, &p, &st, &toolbar_settings, false);
-            let row = bars::Row {
-                unread: 0,
-                latest_unread: None,
-                flash: 0.0,
-                flying: false,
-                seated: false,
-                mouselook: false,
-                ao_active: false,
-                locked: false,
-                favorites: &bars::favorites::View::default(),
-                bar: crate::ui::toolbar::Bar::Top,
-                style: Default::default(),
-                editing: false,
-                floating: false,
-            };
-            bars::top::show(
-                ui,
-                &p,
-                &icons,
-                &mut toolbar,
-                &toolbar_settings,
-                &mut panels,
-                &mut bars::MicButton::default(),
-                &row,
-            );
             let (_, _, bottom_top, _) = bars::bottom_bar(
                 ui,
                 &p,
                 &icons,
                 &skin,
                 &mut toolbar,
-                &mut toolbar_settings,
+                &toolbar_settings,
                 &mut panels,
                 &mut chat_ui,
                 &gestures,
@@ -357,7 +327,7 @@ fn frames_with(size: Vec2, at: PresencePosition, center: Center) -> Frame {
                 Some(&mut emoji),
                 &bars::favorites::View::default(),
             );
-            bars::chrome::show(
+            bars::top::show(
                 ui,
                 &p,
                 &icons,
@@ -403,7 +373,7 @@ fn frames_with(size: Vec2, at: PresencePosition, center: Center) -> Frame {
         out.textures_delta.clear();
     }
     let visible = |layer: LayerId| ctx.memory(|m| m.areas().visible_last_frame(&layer).then(|| m.area_rect(layer.id)).flatten());
-    let bars = ["composed_top_toolbar", "dock"]
+    let bars = ["menu", "place", "status", "media", "bell", "chat", "dock"]
         .into_iter()
         .filter_map(|name| visible(LayerId::new(egui::Order::Middle, Id::unique(("bars_island", name)))))
         .collect();
@@ -433,7 +403,7 @@ fn the_toasts_never_cross_a_bar_nor_the_chat_lines() {
             let case = format!("{size:?} {at:?}");
             let f = frames(size, at);
             // the bars were drawn
-            assert_eq!(f.bars.len(), 2, "{case}: bars {:?}", f.bars);
+            assert_eq!(f.bars.len(), 7, "{case}: bars {:?}", f.bars);
             let chat = f.chat.unwrap_or_else(|| panic!("{case}: no chat lines"));
             let low = size.y < 400.0;
             let Some(toasts) = f.toasts else {
@@ -594,7 +564,8 @@ fn the_center_ends_with_the_top_bar() {
     for size in [Vec2::new(1280.0, 720.0), Vec2::new(1536.0, 864.0), Vec2::new(1920.0, 1080.0)] {
         let checked = |f: &Frame, shown: Option<Rect>| {
             let shown = shown.unwrap_or_else(|| panic!("{size:?}: nothing shown"));
-            let bar = f.bars[0];
+            // (the bell's island, which ends the bar)
+            let bar = f.bars[4];
             assert!(close(shown.width(), width), "{size:?}: {shown:?}");
             let inside = bar.right() - shown.right();
             assert!((-0.5..=8.0).contains(&inside), "{size:?}: {shown:?}, bar {bar:?}");

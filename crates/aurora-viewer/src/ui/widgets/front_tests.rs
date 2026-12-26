@@ -2,6 +2,16 @@
 
 use super::*;
 
+/// Is the floater `id` shown in front of the floater `other`? A window not
+/// shown is behind every other, whatever its layer.
+fn floater_above(ctx: &egui::Context, id: &str, other: &str) -> bool {
+    let (id, other) = (egui::Id::unique(id), egui::Id::unique(other));
+    ctx.memory(|m| {
+        let place = |want: egui::Id| m.layer_ids().filter(|l| m.areas().is_visible(l)).position(|l| l.id == want);
+        place(id) > place(other)
+    })
+}
+
 /// A window asked to the front after it drew, another one going up in the
 /// same pass, which egui then keeps above, goes up when it draws next.
 #[test]

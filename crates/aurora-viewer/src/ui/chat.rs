@@ -283,8 +283,8 @@ pub struct ChatUi {
     pub has_open_ims: bool,
     /// Pending voice confirmation and its “do not ask again” choice.
     close_all_prompt: Option<bool>,
-    /// The thumbnails of the open conversations beside the chat bar or at
-    /// the top right (`thumbnails.rs`, #1134).
+    /// The thumbnails of the open conversations under the bell
+    /// (`thumbnails.rs`, #1134).
     pub thumbnails: thumbnails::Thumbnails,
     /// The avatars in chat range and those of them who type, given every
     /// frame by the app (the radar) for the nearby chat.

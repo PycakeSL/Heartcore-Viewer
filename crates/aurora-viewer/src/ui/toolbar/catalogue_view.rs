@@ -57,10 +57,7 @@ impl Category {
 
 pub(super) fn category(command: &str) -> Category {
     use Category::*;
-    if super::drawers::is_drawer(command) {
-        return Interface;
-    }
-    if super::presets::import_choice(command).is_some() {
+    if super::import_choice(command).is_some() {
         return Creation;
     }
     if let Some(path) = command.strip_prefix(commands::PREFIX) {
@@ -79,7 +76,7 @@ pub(super) fn category(command: &str) -> Category {
         | "profile" | "avatar" | "picks" | "pose_stand" | "wearable_favorites" | "stand_up" | "fly_override" | "quickjump"
         | "movelock_options" | "buy_currency" | "experiences" | "gestures" => Avatar,
         "conversations" | "speak" | "people" | "friends" | "contact_sets" | "block_list" | "radar" | "group_titles" | "voice"
-        | "bar_chat" | "conversation_log" => Communication,
+        | "conversation_log" => Communication,
         "home" | "places" | "favorites" | "worldmap" | "minimap" | "aboutland" | "regioninfo" | "teleport_history" | "landmark_here"
         | "search" | "destinations" | "areasearch" | "webbrowser" => World,
         "inventory"
@@ -95,8 +92,7 @@ pub(super) fn category(command: &str) -> Category {
         | "import"
         | "import_advanced"
         | "import_settings" => Creation,
-        "aurora_menu"
-        | "preferences"
+        "preferences"
         | "graphics_preferences"
         | "quickprefs"
         | "immersive"
@@ -104,24 +100,7 @@ pub(super) fn category(command: &str) -> Category {
         | "name_tags"
         | "hide_interface"
         | "huds"
-        | "gaming_mode"
-        | "toolbar_separator"
-        | "toolbar_divider"
-        | "toolbar_floating"
-        | "bar_navigation"
-        | "bar_account"
-        | "bar_system"
-        | "bar_notifications"
-        | "bar_conversations"
-        | "bar_status"
-        | "bar_balance"
-        | "bar_clock"
-        | "bar_ping"
-        | "bar_fps"
-        | "bar_network"
-        | "bar_media"
-        | "bar_music"
-        | "bar_volume" => Interface,
+        | "gaming_mode" => Interface,
         "beacons" | "settings_debug" | "soundexplorer" | "assetblacklist" | "omnifilter" | "RFO" => Advanced,
         "reporter" | "gridstatus" | "howto" => Help,
         _ => Custom,
@@ -226,25 +205,10 @@ fn primary(command: &str) -> bool {
             | "myenvironments"
             | "radar"
             | "contact_sets"
-            | "bar_chat"
             | "immersive"
-            | "aurora_menu"
             | "voice"
             | "group_titles"
             | "landmark_here"
-            | "toolbar_divider"
-            | "bar_navigation"
-            | "bar_status"
-            | "bar_balance"
-            | "bar_clock"
-            | "bar_ping"
-            | "bar_fps"
-            | "bar_network"
-            | "bar_media"
-            | "bar_music"
-            | "bar_volume"
-            | "bar_notifications"
-            | "bar_conversations"
     )
 }
 
@@ -269,9 +233,6 @@ impl Tile {
 pub(crate) fn entries(layout: &Layout, settings: &ToolbarSettings, menu: &commands::Catalogue) -> Vec<Tile> {
     let mut tiles: Vec<_> = catalogue(layout)
         .into_iter()
-        .filter(|button| {
-            ![super::structure::DIVIDER, super::drawers::FLOATING, super::drawers::INTERFACES].contains(&button.command.as_str())
-        })
         .map(|button| Tile {
             category: category(&button.command),
             button,
@@ -280,7 +241,6 @@ pub(crate) fn entries(layout: &Layout, settings: &ToolbarSettings, menu: &comman
         .collect();
     let indices: std::collections::HashMap<_, _> = tiles.iter().enumerate().map(|(i, tile)| (tile.button.command.clone(), i)).collect();
     for entry in &menu.entries {
-        // "Customize interface" ends the Interfaces block, never alone
         if entry.info
             || entry.separator
             || !entry.button.command.starts_with(commands::PREFIX)
@@ -304,18 +264,6 @@ pub(crate) fn entries(layout: &Layout, settings: &ToolbarSettings, menu: &comman
             group: entry.group,
         });
     }
-    // the user's floating blocks: their buttons, placed or not
-    tiles.extend(
-        settings
-            .drawers
-            .iter()
-            .filter_map(|(id, drawer)| drawer.floating.as_ref().map(|floating| (id, floating)))
-            .map(|(id, floating)| Tile {
-                button: floating.button(id),
-                category: Category::Interface,
-                group: false,
-            }),
-    );
     tiles.sort_by_cached_key(|tile| (tile.category, sort_key(&tile.label())));
     tiles
 }

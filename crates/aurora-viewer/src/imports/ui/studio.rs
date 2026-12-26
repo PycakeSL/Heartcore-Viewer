@@ -247,7 +247,7 @@ pub(super) fn show(
         );
         child.set_clip_rect(left.intersect(ui.clip_rect()));
         child.set_opacity(shown);
-        queue(&mut child, p, imports, prices, busy, !prefs.use_import_bar, actions);
+        queue(&mut child, p, imports, prices, busy, actions);
         // close to the columns beside it (human request, 2026-12-04), the
         // queue's top margin
         let settings_margin = egui::Margin {
@@ -1688,26 +1688,18 @@ fn groups(imports: &Imports) -> Vec<Group> {
     out
 }
 
-/// The queue column: Add files and Folder (left out when the floating
-/// import bar brings the files, Preferences › Build), the category switch,
-/// then the rows.
-fn queue(ui: &mut egui::Ui, p: &Palette, imports: &mut Imports, prices: &Prices, busy: bool, add: bool, actions: &mut Vec<Action>) {
+/// The queue column: Add files and Folder, the category switch, then the
+/// rows.
+fn queue(ui: &mut egui::Ui, p: &Palette, imports: &mut Imports, prices: &Prices, busy: bool, actions: &mut Vec<Action>) {
     let can_choose = !busy && imports.pending_files.is_none();
     // folded to its rail: thumbnails only, the names in their tooltips
     let rail = ui.available_width() < QUEUE_LEAST - 40.0;
     if rail {
-        if add {
-            rail_add_buttons(ui, p, imports, can_choose, actions);
-        }
+        rail_add_buttons(ui, p, imports, can_choose, actions);
     } else {
-        if add {
-            add_buttons(ui, p, imports, can_choose, actions);
-            ui.add_space(10.0);
-        }
-        // the type strip as the top row takes Add files' place: its top on
-        // the first card's top, its labels on the card title's line and the
-        // preview's tools' (human choice, round 14 grid test)
-        category_switch(ui, p, imports, if add { CATEGORY_STRIP } else { ADD_ROW });
+        add_buttons(ui, p, imports, can_choose, actions);
+        ui.add_space(10.0);
+        category_switch(ui, p, imports);
     }
     imports.reconcile_active();
     let groups = groups(imports);
@@ -1808,7 +1800,7 @@ pub(super) const ADD_ROW: f32 = 44.0;
 /// The queue's and the settings' top margin: none, their first row starts
 /// on the preview panel's top.
 pub(super) const COLUMN_TOP: i8 = 0;
-/// The height of the type strip under it (Add files' when it is the top row).
+/// The height of the type strip under it.
 const CATEGORY_STRIP: f32 = 36.0;
 
 fn add_buttons(ui: &mut egui::Ui, p: &Palette, imports: &Imports, can_choose: bool, actions: &mut Vec<Action>) {
@@ -2006,7 +1998,7 @@ fn queue_heading(ui: &mut egui::Ui, p: &Palette, imports: &Imports, shown: usize
 
 /// Everything and each type, as icons with their counts
 /// on a sliding pill.
-fn category_switch(ui: &mut egui::Ui, p: &Palette, imports: &mut Imports, height: f32) {
+fn category_switch(ui: &mut egui::Ui, p: &Palette, imports: &mut Imports) {
     let current = category(imports);
     let mut options: Vec<(Category, &str, String, usize)> = vec![(
         Category::All,
@@ -2026,9 +2018,7 @@ fn category_switch(ui: &mut egui::Ui, p: &Palette, imports: &mut Imports, height
             options.push((Category::Type(choice), icon, choice.label().to_owned(), count));
         }
     }
-    let (bar, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), height), egui::Sense::hover());
-    ui.ctx()
-        .data_mut(|data| data.insert_temp(egui::Id::unique("import_category_strip"), bar));
+    let (bar, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), CATEGORY_STRIP), egui::Sense::hover());
     let radius = ui.visuals().widgets.inactive.corner_radius;
     // a recess of the glass (`widgets::recess`), no longer the
     // near-black field (human request, round 14 grid test), the chosen type

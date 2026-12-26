@@ -1,22 +1,16 @@
-//! The interface of each account (human request, 2026-12-03): the saved
-//! interfaces are one list for the PC (`ui::toolbar::saved`), and each
-//! account keeps the one it chose. Until then the bars and the selected
-//! interface were only in settings.json, so the last account to change them
-//! changed them for every account.
+//! The toolbar of each account (human request, 2026-12-03): each account
+//! keeps its own buttons. Until then they were only in settings.json, so the
+//! last account to change them changed them for every account.
 //!
 //! An account's part is a file of its own folder, written only by the viewer
-//! logged in to it: its bars as they are (a change it never saved included)
-//! and the interface it selected. Two viewers open on two accounts never
-//! write each other's choice.
+//! logged in to it. Two viewers open on two accounts never write each
+//! other's choice.
 //!
-//! settings.json keeps the bars last used on the PC, as before: they are
+//! settings.json keeps the buttons last used on the PC, as before: they are
 //! what the login screen's demo and an account with no file yet start from,
-//! so an account's first login after this change finds the bars it had.
+//! so an account's first login after this change finds the buttons it had.
 use super::Settings;
-use crate::ui::toolbar::{
-    ToolbarSettings,
-    selection::{self, Selection},
-};
+use crate::ui::toolbar::ToolbarSettings;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -32,8 +26,6 @@ pub(crate) struct Account {
     /// locks once (`read`), and the user's own choice stays afterwards.
     #[serde(default)]
     locked_once: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "selection::or_none")]
-    selection: Option<Selection>,
 }
 
 impl Account {
@@ -42,18 +34,16 @@ impl Account {
         Some(Account {
             toolbar: s.toolbar.clone()?,
             locked_once: true,
-            selection: s.toolbar_selection.clone(),
         })
     }
 
     /// The settings hold these very values: nothing to copy nor to write.
     fn held(&self, s: &Settings) -> bool {
-        s.toolbar.as_ref() == Some(&self.toolbar) && self.selection == s.toolbar_selection
+        s.toolbar.as_ref() == Some(&self.toolbar)
     }
 
     fn apply(self, s: &mut Settings) {
         s.toolbar = Some(self.toolbar);
-        s.toolbar_selection = self.selection;
     }
 }
 
@@ -128,16 +118,13 @@ impl Binding {
 }
 
 impl Settings {
-    /// Gives the account whose interface is kept in `file` its own bars and
-    /// its selected interface, before the first world frame. Called at each
-    /// login. True when the bars in place were replaced by the account's.
-    pub(crate) fn select_interface_account(&mut self, file: PathBuf) -> bool {
+    /// Gives the account whose toolbar is kept in `file` its own buttons,
+    /// before the first world frame. Called at each login.
+    pub(crate) fn select_interface_account(&mut self, file: PathBuf) {
         self.release_interface_account();
-        let mut replaced = false;
         let mut written = None;
         match read(&file) {
             Ok(Some(saved)) => {
-                replaced = !saved.held(self);
                 written = Some(saved.clone());
                 saved.apply(self);
             }
@@ -151,7 +138,6 @@ impl Settings {
             path: file,
             written: Arc::new(Mutex::new(written)),
         });
-        replaced
     }
 
     /// At logout: writes the account's interface. The bars stay in place
@@ -173,10 +159,6 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::{
-        skin::Layout,
-        toolbar::{presets::Preset, selection::Source},
-    };
     use uuid::Uuid;
 
     fn scratch() -> PathBuf {
@@ -194,119 +176,84 @@ mod tests {
         serde_json::from_slice(&serde_json::to_vec(&settings.to_saved()).unwrap()).unwrap()
     }
 
-    /// The account selects the saved interface `item`, as a click on it.
-    fn choose(settings: &mut Settings, item: Uuid, name: &str, preset: Preset) {
-        let layout = Layout::default();
-        let text = crate::ui::toolbar::profile::write(&preset.layout(&layout), &layout).unwrap();
-        let profile = crate::ui::toolbar::profile::read(&text).unwrap();
-        crate::ui::toolbar::profile::apply(profile.clone(), settings);
-        let baseline = crate::ui::toolbar::profile::snapshot(settings.toolbar.as_ref().unwrap(), &layout);
-        settings.toolbar_selection = Some(Selection {
-            source: Source::Personal {
-                item,
-                name: name.into(),
-                owner: Uuid::nil(),
-            },
-            baseline,
-            revision: 0,
-        });
+    /// The user leaves only `command` on the bar.
+    fn choose(settings: &mut Settings, command: &str) {
+        let known = crate::ui::toolbar::command(command).unwrap();
+        let button = crate::ui::skin::ToolButton {
+            icon: known.icon.into(),
+            command: command.into(),
+            tooltip: String::new(),
+        };
+        settings.toolbar.get_or_insert_with(ToolbarSettings::first).buttons = Some(vec![button]);
     }
 
-    fn chosen(settings: &Settings) -> Option<Uuid> {
-        settings
-            .toolbar_selection
-            .as_ref()
-            .and_then(|selection| selection.source.personal())
+    fn chosen(settings: &Settings) -> Option<String> {
+        let buttons = settings.toolbar.as_ref()?.buttons.as_ref()?;
+        Some(buttons.first()?.command.clone())
     }
 
     #[test]
-    fn each_account_keeps_the_interface_it_chose_through_logins_and_restarts() {
+    fn each_account_keeps_its_buttons_through_logins_and_restarts() {
         let dir = scratch();
         let (first, second) = (dir.join("first").join(FILE), dir.join("second").join(FILE));
-        let (studio, old_school) = (Uuid::from_u128(1), Uuid::from_u128(2));
-        let mut s = Settings::default();
-        Preset::Light.apply(&mut s, &Layout::default());
-        // the first account's first login: the bars in place stay
-        assert!(!s.select_interface_account(first.clone()));
-        choose(&mut s, studio, "Studio", Preset::Photographer);
+        let mut s = Settings {
+            toolbar: Some(ToolbarSettings::first()),
+            ..Default::default()
+        };
+        // the first account's first login: the buttons in place stay
+        s.select_interface_account(first.clone());
+        assert_eq!(s.toolbar, Some(ToolbarSettings::first()));
+        choose(&mut s, "worldmap");
         s.save_interface_account();
         s.release_interface_account();
         flush();
-        // the second account starts from the bars in place, then chooses
-        assert!(!s.select_interface_account(second.clone()));
-        assert_eq!(chosen(&s), Some(studio));
-        choose(&mut s, old_school, "Old school", Preset::OldSchool);
+        // the second account starts from the buttons in place, then chooses
+        s.select_interface_account(second.clone());
+        assert_eq!(chosen(&s).as_deref(), Some("worldmap"));
+        choose(&mut s, "people");
         s.release_interface_account();
         flush();
         // each login gives the account its own back, whoever was last
         let mut s = restart(&s);
-        assert_eq!(chosen(&s), Some(old_school), "settings.json keeps the bars last used");
-        assert!(s.select_interface_account(first.clone()));
-        assert_eq!(chosen(&s), Some(studio));
-        let studio_bars = s.toolbar.clone();
-        s.release_interface_account();
-        flush();
-        assert!(s.select_interface_account(second.clone()));
-        assert_eq!(chosen(&s), Some(old_school));
-        assert!(s.toolbar != studio_bars);
-        // the same account again: nothing to replace
-        s.release_interface_account();
-        flush();
-        assert!(!s.select_interface_account(second));
-    }
-
-    #[test]
-    fn an_accounts_unsaved_change_of_its_bars_is_its_own() {
-        let dir = scratch();
-        let (first, second) = (dir.join("first").join(FILE), dir.join("second").join(FILE));
-        let mut s = Settings::default();
-        s.select_interface_account(first.clone());
-        choose(&mut s, Uuid::from_u128(1), "Studio", Preset::Photographer);
-        // edited, never saved as an interface
-        let toolbar = s.toolbar.as_mut().unwrap();
-        toolbar.address_visible = Some(!toolbar.address_visible.unwrap_or(true));
-        let edited = s.toolbar.clone();
+        assert_eq!(chosen(&s).as_deref(), Some("people"), "settings.json keeps the buttons last used");
+        s.select_interface_account(first);
+        assert_eq!(chosen(&s).as_deref(), Some("worldmap"));
         s.release_interface_account();
         flush();
         s.select_interface_account(second);
-        choose(&mut s, Uuid::from_u128(2), "Old school", Preset::OldSchool);
-        s.release_interface_account();
-        flush();
-        assert!(s.select_interface_account(first));
-        assert_eq!(s.toolbar, edited);
-        assert_eq!(chosen(&s), Some(Uuid::from_u128(1)));
+        assert_eq!(chosen(&s).as_deref(), Some("people"));
     }
 
     #[test]
-    fn two_viewers_on_two_accounts_never_write_each_others_interface() {
+    fn two_viewers_on_two_accounts_never_write_each_others_toolbar() {
         let dir = scratch();
         let (first_file, second_file) = (dir.join("first").join(FILE), dir.join("second").join(FILE));
         let (mut first, mut second) = (Settings::default(), Settings::default());
         first.select_interface_account(first_file.clone());
         second.select_interface_account(second_file.clone());
-        choose(&mut first, Uuid::from_u128(1), "Studio", Preset::Photographer);
-        choose(&mut second, Uuid::from_u128(2), "Old school", Preset::OldSchool);
+        choose(&mut first, "worldmap");
+        choose(&mut second, "people");
         first.save_interface_account();
         second.save_interface_account();
         first.save_interface_account();
         flush();
         let mut s = Settings::default();
         s.select_interface_account(first_file);
-        assert_eq!(chosen(&s), Some(Uuid::from_u128(1)));
+        assert_eq!(chosen(&s).as_deref(), Some("worldmap"));
         s.select_interface_account(second_file);
-        assert_eq!(chosen(&s), Some(Uuid::from_u128(2)));
+        assert_eq!(chosen(&s).as_deref(), Some("people"));
     }
 
-    /// The interface is locked by default: the file of an account from
-    /// before that locks once, and unlocking it stays.
+    /// The toolbar is locked by default: the file of an account from before
+    /// that locks once, and unlocking it stays.
     #[test]
-    fn an_earlier_account_locks_its_interface_once() {
+    fn an_earlier_account_locks_its_toolbar_once() {
         let file = scratch().join(FILE);
         let mut s = Settings::default();
-        choose(&mut s, Uuid::from_u128(1), "Studio", Preset::Photographer);
+        choose(&mut s, "worldmap");
+        s.toolbar.as_mut().unwrap().locked = false;
         let mut old = serde_json::to_value(Account::current(&s).unwrap()).unwrap();
         old.as_object_mut().unwrap().remove("locked_once");
-        assert_eq!(old["toolbar"]["locked"], false);
         std::fs::write(&file, serde_json::to_vec(&old).unwrap()).unwrap();
         s.select_interface_account(file.clone());
         assert!(s.toolbar.as_ref().unwrap().locked, "locked once");
@@ -318,15 +265,33 @@ mod tests {
         assert!(!s.toolbar.as_ref().unwrap().locked, "the user's choice stays");
     }
 
+    /// The file of an account that had bars of its own arrangement and a
+    /// saved interface selected: its buttons stay, the rest is not read.
     #[test]
-    fn a_file_that_cannot_be_read_leaves_the_bars_in_place() {
+    fn an_account_saved_with_the_former_customizable_interface_keeps_its_buttons() {
+        let file = scratch().join(FILE);
+        std::fs::write(
+            &file,
+            r#"{"toolbar":{"buttons":[{"command":"bar_chat","icon":"messages","tooltip":""},{"command":"separator:a","icon":"minus","tooltip":""},
+                {"command":"worldmap","icon":"world","tooltip":""}],"left":[{"command":"people","icon":"users","tooltip":""}],"locked":true},
+                "locked_once":true,"selection":{"source":{"Preset":"Light"},"revision":0}}"#,
+        )
+        .unwrap();
+        let mut s = Settings::default();
+        s.select_interface_account(file);
+        assert_eq!(chosen(&s).as_deref(), Some("worldmap"));
+        assert_eq!(s.toolbar.as_ref().unwrap().buttons.as_ref().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_leaves_the_buttons_in_place() {
         let file = scratch().join(FILE);
         std::fs::write(&file, b"{ not an interface").unwrap();
         let mut s = Settings::default();
-        choose(&mut s, Uuid::from_u128(1), "Studio", Preset::Photographer);
-        assert!(!s.select_interface_account(file.clone()));
-        assert_eq!(chosen(&s), Some(Uuid::from_u128(1)));
-        // and before the bars are resolved nothing is written
+        choose(&mut s, "worldmap");
+        s.select_interface_account(file);
+        assert_eq!(chosen(&s).as_deref(), Some("worldmap"));
+        // and before the toolbar is resolved nothing is written
         let mut unresolved = Settings {
             toolbar: None,
             ..Default::default()
@@ -340,21 +305,19 @@ mod tests {
     }
 
     #[test]
-    fn a_settings_save_that_changes_no_bar_does_not_write_the_file_again() {
+    fn a_settings_save_that_changes_no_button_does_not_write_the_file_again() {
         let file = scratch().join(FILE);
         let mut s = Settings::default();
-        Preset::Light.apply(&mut s, &Layout::default());
+        choose(&mut s, "worldmap");
         s.select_interface_account(file.clone());
         s.save_interface_account();
         flush();
-        let first = std::fs::metadata(&file).unwrap().modified().unwrap();
         std::fs::remove_file(&file).unwrap();
         s.draw_distance += 1.0;
         s.save_interface_account();
         flush();
-        assert!(!file.exists(), "written once ({first:?})");
-        let toolbar = s.toolbar.as_mut().unwrap();
-        toolbar.address_visible = Some(!toolbar.address_visible.unwrap_or(true));
+        assert!(!file.exists(), "written once");
+        choose(&mut s, "people");
         s.save_interface_account();
         flush();
         assert!(file.exists());

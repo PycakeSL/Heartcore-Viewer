@@ -106,8 +106,8 @@ pub use workspace::{
     navigation_wrapped, notice, paint_glyph, section_header, sort_caret, surface,
 };
 pub(crate) use workspace::{
-    inventory_item_label, inventory_spacing, island, island_shape, organization_header, organization_section, organization_typography,
-    overlay, overlay_frame, paint_world_label,
+    inventory_item_label, inventory_spacing, island_shape, organization_header, organization_section, organization_typography, overlay,
+    overlay_frame, paint_world_label,
 };
 
 /// Whether UI owns a world-pointer event at `pos` (logical points), decided
@@ -474,17 +474,11 @@ pub(crate) struct WheelSteps {
     /// The same notches, each rounded to an integer. Ctrl and Shift become
     /// no step on an integer field.
     pub integer: i32,
-    /// Whole notches, without the modifiers' scale (LLSlider has none).
-    pub notches: f32,
 }
 
 impl WheelSteps {
     fn none() -> Self {
-        Self {
-            scaled: 0.0,
-            integer: 0,
-            notches: 0.0,
-        }
+        Self { scaled: 0.0, integer: 0 }
     }
 }
 
@@ -519,7 +513,6 @@ pub(crate) fn spin_wheel(ui: &mut egui::Ui, rect: egui::Rect, id: egui::Id, take
     let mut remainder = ui.data(|d| d.get_temp::<WheelRemainder>(key)).map(|kept| kept.0).unwrap_or(0.0);
     let mut scaled = 0.0f32;
     let mut integer = 0i32;
-    let mut notches_total = 0.0f32;
     ui.input(|input| {
         for event in &input.events {
             let egui::Event::MouseWheel {
@@ -543,7 +536,6 @@ pub(crate) fn spin_wheel(ui: &mut egui::Ui, rect: egui::Rect, id: egui::Id, take
             let whole = remainder.trunc().clamp(-100.0, 100.0);
             remainder -= whole;
             if whole != 0.0 {
-                notches_total += whole;
                 let scale = spin_key_scale(*modifiers);
                 scaled += whole * scale;
                 integer = integer.saturating_add((whole as i32).saturating_mul(scale.round() as i32));
@@ -555,11 +547,7 @@ pub(crate) fn spin_wheel(ui: &mut egui::Ui, rect: egui::Rect, id: egui::Id, take
     } else {
         ui.data_mut(|d| d.insert_temp(key, WheelRemainder(remainder)));
     }
-    WheelSteps {
-        scaled,
-        integer,
-        notches: notches_total,
-    }
+    WheelSteps { scaled, integer }
 }
 
 /// LLButton held_down_delay (widgets/button.xml), in seconds.
@@ -2209,43 +2197,6 @@ fn window_hidden(ctx: &egui::Context, id: egui::Id, open: bool, role: HideKeep) 
     })
 }
 
-/// Movable toolbar without a common face. The body supplies its individual
-/// button surfaces and close action. Its default point is positioned after
-/// measurement; subsequent placement and movement remain shared. `pos`, the
-/// room and the layout's places are on the screen; the toolbar itself, and
-/// what [`move_floater`] asks for it, are in the points the caller lays out
-/// in (a floating block's are the bars': `bar_scale`).
-pub(crate) fn toolstrip<R>(
-    ctx: &egui::Context,
-    id: &str,
-    point: egui::Align2,
-    pos: egui::Pos2,
-    body: impl FnOnce(&mut egui::Ui) -> R,
-) -> R {
-    let window_id = egui::Id::unique(id);
-    super::sound_cues::floater_shown(ctx, window_id);
-    super::layout::block_on_screen(ctx, window_id);
-    let slot = super::layout::slot(ctx, window_id).default_anchor(ctx, point, pos);
-    let mut area = egui::Area::new(window_id)
-        .order(egui::Order::Middle)
-        .fade_in(false)
-        .movable(true)
-        .default_pos(super::bar_scale::local_pos(ctx, pos))
-        .constrain_to(super::bar_scale::to_local(
-            ctx,
-            slot.limits.unwrap_or_else(|| super::layout::move_area(ctx)),
-        ));
-    let asked = ctx
-        .data_mut(|data| data.remove_temp::<egui::Pos2>(window_id.with(PLACE_POS)))
-        .or(slot.pos.map(|pos| super::bar_scale::local_pos(ctx, pos)));
-    if let Some(pos) = asked {
-        area = area.current_pos(pos);
-    }
-    let shown = area.show(ctx, body);
-    slot.shown(ctx, super::bar_scale::to_screen(ctx, shown.response.rect), false);
-    shown.inner
-}
-
 /// What is being dragged, drawn by `add` under the pointer above every
 /// window, at `pos`, with a window's shadow under it (the favourites of the
 /// bars, a conversation's entry). It takes no pointer: the drop is read
@@ -2404,16 +2355,6 @@ pub fn attention_mark(painter: &egui::Painter, p: &Palette, rect: egui::Rect, ra
         Stroke::new(1.5 + 4.0 * wash, p.violet_light),
         egui::StrokeKind::Inside,
     );
-}
-
-/// Is the floater `id` shown in front of the floater `other`? A window not
-/// shown is behind every other, whatever its layer.
-pub fn floater_above(ctx: &egui::Context, id: &str, other: &str) -> bool {
-    let (id, other) = (egui::Id::unique(id), egui::Id::unique(other));
-    ctx.memory(|m| {
-        let place = |want: egui::Id| m.layer_ids().filter(|l| m.areas().is_visible(l)).position(|l| l.id == want);
-        place(id) > place(other)
-    })
 }
 
 /// The floater `id` is the front window (LLFloater::isFrontmost): the topmost
@@ -4235,47 +4176,11 @@ pub fn action_button_keyed(
     enabled: bool,
     key: Option<&crate::keybinds::Binding>,
 ) -> egui::Response {
-    action_button_inner(ui, p, icon, label, kind, size, enabled, key, 0.0)
-}
-
-/// `action_button` of a fixed `size` whose right `trailing` points hold a
-/// control of the caller's (an eye): its content is centred in the rest,
-/// and a label too long for it ends with "…", the whole label on hover.
-pub fn action_button_trailing(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    icon: &str,
-    label: &str,
-    kind: ActionKind,
-    size: Vec2,
-    trailing: f32,
-) -> egui::Response {
-    action_button_inner(ui, p, icon, label, kind, size, true, None, trailing)
-}
-
-#[allow(clippy::too_many_arguments)]
-fn action_button_inner(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    icon: &str,
-    label: &str,
-    kind: ActionKind,
-    size: Vec2,
-    enabled: bool,
-    key: Option<&crate::keybinds::Binding>,
-    trailing: f32,
-) -> egui::Response {
     const ICON: f32 = KEYED_ICON;
     const GAP: f32 = KEYED_GAP;
     let enabled = enabled && ui.is_enabled();
     let font = control_font(ui, 12.5);
-    let (lead, mut text_w, caps_w) = keyed_parts(ui, icon, label, key);
-    // the room the label has beside the caller's control
-    let room = (trailing > 0.0 && size.x > 0.0).then(|| (size.x - trailing - KEYED_PAD / 2.0 - lead - caps_w).max(0.0));
-    let elided = room.is_some_and(|room| text_w > room);
-    if let Some(room) = room {
-        text_w = text_w.min(room);
-    }
+    let (lead, text_w, caps_w) = keyed_parts(ui, icon, label, key);
     let icon = if key.is_some() && size.x > 0.0 && lead + text_w + caps_w + 2.0 * GAP > size.x {
         ""
     } else {
@@ -4324,12 +4229,8 @@ fn action_button_inner(
             .rect_stroke(rect, radius, Stroke::new(1.0, edge.gamma_multiply(fade)), egui::StrokeKind::Inside);
     }
     let ink = ink.gamma_multiply(fade);
-    let galley = if elided {
-        elided_galley(ui, RichText::new(label).font(font).color(ink), text_w)
-    } else {
-        ui.painter().layout_no_wrap(label.to_owned(), font, ink)
-    };
-    let left = rect.center().x - trailing / 2.0 - content / 2.0;
+    let galley = ui.painter().layout_no_wrap(label.to_owned(), font, ink);
+    let left = rect.center().x - content / 2.0;
     if let Some(texture) = super::icons::global(icon) {
         ui.painter().image(
             texture.id(),
@@ -4350,9 +4251,6 @@ fn action_button_inner(
     }
     if hot {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-    }
-    if elided {
-        resp = resp.on_hover_text(label);
     }
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
     resp

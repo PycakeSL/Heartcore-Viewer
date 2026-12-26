@@ -146,11 +146,6 @@ pub fn start(imports: &mut Imports, jobs: &crate::scene::jobs::Jobs, ctx: &egui:
     if type_windows {
         mode = mode.trim_start_matches("type-").to_owned();
     }
-    if mode == "icon-bar" {
-        imports.demo_mode = mode;
-        imports.launcher_open = true;
-        return;
-    }
     if matches!(mode.as_str(), "launcher" | "settings" | "permissions") {
         imports.demo_mode = mode.clone();
         imports.open = true;
@@ -200,7 +195,6 @@ pub fn start(imports: &mut Imports, jobs: &crate::scene::jobs::Jobs, ctx: &egui:
     if type_windows {
         imports.open = false;
         imports.choice = Choice::Bulk;
-        imports.launcher_open = true;
         imports.open_type_window(ctx, choice);
     }
     if mode.starts_with("folders") {

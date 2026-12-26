@@ -1,10 +1,10 @@
-//! Inventory items standing on the bars as buttons (`ui::toolbar::items`):
-//! what the app gives the bars each frame, and what a click does.
+//! Inventory items standing on the toolbar as buttons (`ui::toolbar::items`):
+//! what the app gives the bar each frame, and what a click does.
 //!
 //! `AURORA_DEMO_ITEM_BUTTONS=1|drag|place|missing` (offline demo): the
-//! run's own bars, kept until it ends and never saved. `1` ends the bottom
+//! run's own bar, kept until it ends and never saved. `1` ends the bottom
 //! bar with the demo's first landmark and the Settings folder's "My purple
-//! sky", named by "Edit button…". `drag` carries the first landmark from
+//! sky". `drag` carries the first landmark from
 //! the middle of the view (frame 700) to the end of the bottom bar (720)
 //! and lets go of it there (760). `place` does the same with a landmark
 //! the agent may not modify: its button names the landmark's folders and
@@ -56,7 +56,6 @@ pub(super) fn demo_toolbar(
         return Some((*kept).clone());
     }
     let mut bars = base.clone();
-    bars.compose_top();
     bars.locked = false;
     let mut buttons = bars.buttons(layout).to_vec();
     if mode == "missing" {
@@ -78,10 +77,7 @@ pub(super) fn demo_toolbar(
     } else if mode != "drag" && mode != "place" {
         // (the demo's inventory is read a little after the first frames)
         let Offer { button: landmark, .. } = items::offer(inv, crate::demo::place::landmark_ids(0).0)?;
-        let Offer { button: mut sky, .. } = items::offer(inv, crate::demo::env::editor_item())?;
-        // named by "Edit button…": its item keeps its own name
-        let name = std::mem::replace(&mut sky.tooltip, aurora_i18n::tr!("common-environment").into());
-        bars.item_names.insert(sky.command.clone(), name);
+        let Offer { button: sky, .. } = items::offer(inv, crate::demo::env::editor_item())?;
         buttons.extend([landmark, sky]);
     }
     bars.buttons = Some(buttons);
@@ -186,7 +182,7 @@ impl App {
         self.settings.toolbar.clone().map(Arc::new)
     }
 
-    /// A click on an inventory item's button, or its shortcut: a landmark
+    /// A click on an inventory item's button: a landmark
     /// teleports there as a favourite does (RLVa asked by the teleport), an
     /// environment becomes the agent's own. A button that names a place
     /// acts on the item this account has there now (`items::place`), and

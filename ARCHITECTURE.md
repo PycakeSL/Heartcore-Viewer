@@ -5,250 +5,50 @@ removed ([docs/SCOPE.md](docs/SCOPE.md)). "Aurora" names that code base: the
 crates, the folders and the test variables keep its name on purpose, so that
 its fixes can still be merged.
 
-`ui/toolbar/native_context.rs` scopes native toolbar widgets while their context
-menus render. The shared menu popup appends one final Customize interface entry
-inside that scope; ordinary world/window menus do not acquire it. A queued target
-opens the editor and selects the native control without rewriting its layout.
-Normal menus retain actions and individual properties; block/bar layout operations
-are exposed in customization mode. Bug-version copying and notification DND are
-explicit context actions, sharing the same final customization entry.
-Appearance and customization rows share one footer group; preceding
-control-specific content introduces a separator above that group.
-Normal context menus expose per-button presentation directly and anchor the
-shared icon picker beside the menu. Its protected rectangle keeps the menu tree
-open while the picker is used. Customization mode retains the appearance floater.
-Normal button choices are Icon only, Label only, Icon and label, then Default;
-a separator follows these four rows before a normal Change icon row with a fixed
-glyph. It opens the same protected adjacent picker without closing the menu.
-Toolbar footer markers identify owned context popups; a second stationary right
-click dismisses their stack and suppresses reopening during the same input frame.
-Native readouts retain their live widget rendering during customization: a fully
-opaque disabled preview suppresses functional gestures, and an enabled edit
-target owns selection, dragging and context options on the same rectangle.
-Their independent favorites surface inherits that disabled preview state; volume
-and graphics hover panels do not open from read-only native previews.
-The nearby-media panel is drawn after all movable controls. Its anchor resets
-each frame; only the live media control registers it, and customization suppresses
-its hover panel. It uses the shared viewport placement rule at any bar edge.
+`ui/bars/top.rs` draws the top bar, whose islands and their order are fixed: the
+main menu, the place island (`ui/bars/place.rs`), then at the right the status
+(account picture, balance, clock, latency, frame rate, traffic), the media, music
+and volume, and the notifications' bell. In a narrow window the least useful
+controls leave first (`arrange`). `ui/bars/islands.rs` draws the parts,
+`ui/bars/dock.rs` the bottom: the nearby chat's island and the toolbar, the only
+part of the interface the user arranges (docs/SCOPE.md).
+The nearby-media panel is drawn after the bars. Its anchor resets each frame, and
+only the live media control registers it.
 `ui/toolbar/commands.rs` records explicitly identified main-menu entries with live
 checks and availability; selection dispatches one enabled entry through its original
-menu handler. Layout overrides preserve semantic IDs across locales and new commands.
-`ui/toolbar/appearance.rs` owns per-button presentation and the virtualized Tabler
-icon picker; menu entries have overrides independent of their toolbar copies. `ui/bars/top.rs` shares the toolbar renderer and drag payload with the
-bottom and side bars. Global toolbar preferences also hold main-menu order and the
-reversible SLURL address-bar visibility.
+menu handler.
 `ui/bar_scale.rs` gives the bars a scale of their own beside the windows' (egui's
 zoom): the bars' code runs in scopes whose layers egui scales by the ratio of the two,
 their text laid out again at the size shown so it stays sharp, the popups they open
 grown from their widget; code inside a scope reads the screen and the pointer in the
-bars' own points (`bar_scale::screen`, `pointer`, `layer_at`).
-`ui/bars/chat_bar.rs` makes the nearby-chat input a native toolbar command. A one-time
-migration materializes the implicit field using the active skin. Every placement,
-including the first bottom block, shares chrome slots, bar geometry and the original
-input/send/focus path. Canonical drop rectangles and the editing region contain
-the field directly; edit interception uses the same selection cell and whole-block
-controls as other native entries. No position-dependent external chat island remains.
-`ui/toolbar/catalogue_view.rs` groups the editor's commands by purpose and merges
+bars' own points (`bar_scale::screen`, `pointer`).
+`ui/toolbar/catalogue_view.rs` groups the commands of the "Toolbar buttons" window by purpose and merges
 explicit aliases of menu and toolbar actions while preserving saved command IDs.
-Its resizable editor reflows the tile grid and filters categories independently
+The resizable window (`ui/toolbar/editor.rs`) reflows the tile grid and filters categories independently
 of the search text.
 The initial catalogue contains curated everyday commands; specialist tools and
 native menu details are in Advanced. Search spans both levels without changing
 the selected level or any saved placements.
-`ui/toolbar/edit_mode.rs` owns the editing bounds, session header, selection highlight and
-split/merge rules. Opening the catalogue exposes all four destinations and
-replaces native actions with shared selection/drag/context controls for the
-whole editing session, extending LLToolBarView::draw's drag-only destinations.
-`ui/toolbar/surface_drop.rs` reserves the central 40% of the bar axis for creating
-a drawer after a stationary 350 ms hover. Reordering remains available along both
-ends and on quick centre drops; release cannot arm a grouping preview unseen.
-Canonical pre-drag targets take precedence over moving preview geometry; their
-full faces and adjacent gaps keep the same insertion rank throughout the wait,
-even if the provisional block shrinks or recentres. Existing
-drawer icons remain immediate, full-face drop targets for every source.
-`ui/toolbar/drop_preview.rs` collects canonical root geometry and resolves one
-nearby destination after the editor/drawers/menus. The same commit transaction
-derives a transient layout with stable virtual separator IDs. `Display` renders
-that layout while mapping control rectangles back to the canonical command list;
-drawer contents use a separate display scope. Native metrics follow the proposed
-placement. The button and separator space therefore appear at their final layout
-positions, without an outcome tooltip or a settings write. A detached floating
-glass group follows the pointer away from destinations. Singleton same-place
-drops are no-ops, while detached whole-group moves reuse a boundary run and its
-size instead of adding redundant separators. Only release commits the layout.
-`ui/toolbar/blocks.rs` overlays editing grips on complete blocks and moves their
-members through that same commit path, preserving internal order and settings.
-Icon-only block controls face inward: below top blocks, right of left blocks,
-and the opposite edges for bottom/right blocks. A dotted drag area is paired with
-a settings gear immediately beside it (below it for vertical blocks). Both stay
-button-sized and form a compact pair centered on their block. Hover or an open settings menu
-highlights the whole block. The gear opens block-scoped presentation, sizing, alignment, split, merge, drawer,
-divider and removal actions through the guarded transaction. Interface-customization
-context menus share one final Customize interface row with consistent target selection.
-Block defaults persist independently of bar defaults and individual button
-appearances. The shared commit path reconciles membership after moves, splits and
-merges; drawer unfolding creates a separate block with its content default.
-`ui/bars/sizing.rs` applies optional block anchors on every edge and style. Blocks
-with the same anchor form a run; runs use free space while retaining canonical
-order, intrinsic control sizes and minimum gaps. Surplus extends existing gap
-slots, so the renderer, edit handles and provisional drop layout agree. The
-legacy bar-wide alignment remains the fallback for blocks without an override.
-Editing bands use translucent guides independent of compact glass block bounds.
-The catalogue does not insert an action panel when selection changes; context
-menus and block gears remain the editing controls. `ui/toolbar/presets.rs` owns
-the five named layouts and their typed import bindings. The editor queues a
-preset; the app applies its layout after drawing, then marks settings changed for renderer/UI refresh.
-Locked layouts refuse presets. Aurora, OldSchool and Builder clone validated
-bundled profiles from assets/toolbar/, parsed once with LazyLock through the
-shared interface codec. Authored order, icons, spacing, dividers and block styles
-are preserved; built-in captions stay localized and generated local IDs become
-deterministic. OldSchool retains six native text menus after separate Aurora,
-Bug report and Customize interface blocks. Builder keeps its authored import
-block and gaps, with Save back to object contents after an internal divider.
-That button uses the identified native Build-menu action, including live
-selection availability and validation again on dispatch. Legacy retains its traditional code-generated arrangement.
-Photographer clones Aurora’s complete bottom presentation and customization
-block, then adds graphics/environment controls at the top and camera tools
-not already placed at the left. Snapshot/camera controls therefore keep their
-Aurora bottom positions; photo roll and immersive mode stay on the left.
-Typed import commands open the import window on their type's category and stay in Advanced.
-`ui/toolbar/saved.rs` is the PC's list of saved interfaces, one for all its accounts
-(`interfaces.json` beside settings.json). An entry holds the same versioned document a
-notecard does; a change is applied to the file as it is on the disk, never written from
-this viewer's copy (two viewers on two accounts), and the list is read again when the
-file changed. `reconcile` brings an account's selected interface in step with the list:
-one another account deleted leaves the bars as a custom interface, and one another
-account saved over (`Entry::revision` against `Selection::revision`) replaces the bars
-at the next login, unless this account has unsaved changes. `settings/interface_account.rs`
-keeps each account's bars, their base, its selected interface and its "Previous
-interface" in `interface.json` of its folder, read at login and written with every
-settings save; settings.json keeps the bars last used, which an account with no file
-starts from.
-`ui/toolbar/selection.rs` persists the selected built-in or saved interface identity
-and its confirmed portable snapshot separately from toolbar exports. The editor caches
-normalized presentation, highlights that identity and reports unsaved edits until a
-save; reverting restores the clean state. `notecards/save_picker.rs` presents
-one Save selector with an editable name and the saved interfaces for replacement.
-The selected-interface header and Save/Delete actions stay above the preset section. Save is present only for an unsaved interface; a clean personal interface retains Delete. The actions and conditional unsaved status share the selected-interface row, reserving their widths and eliding long names; the status follows the displayed name immediately. The customization heading has no separate Finish button: the normal floater close path ends editing. The draggable divider sits beside Main/Advanced, outside search filtering.
-`notecards/removal.rs` asks before the selected saved interface leaves the PC's list; no
-inventory notecard is touched, and the displayed layout stays as a custom unsaved
-interface.
-
-Saved interfaces use ui/toolbar/profile.rs for the bounded versioned layout document (indented technical JSON, schema version 2), ui/toolbar/notecards.rs for the editor's list, its Save and Delete and the two notecard transfers ("Import from notecard" through the COPY-aware picker, "Export to notecard" to #Aurora/Aurora Interfaces), and app/toolbar_notecards.rs for the app's side: the account's interface at login, a saved interface loaded by a click, the native inventory callbacks. `ui/toolbar/notecards/library.rs` resolves the #Aurora/Aurora Interfaces path from fetched parents and lists its notecards for an export, which replaces the notecard of the interface's name only when the shared COPY/MODIFY rule allows it. `notecards/migration.rs` reads an account's notecards of that folder into the list once, at its first login with the list: an interface keeps its notecard's id, so what named it still does, and a failed download leaves the account to be read again. An export snapshots its name/content before loading or creating folders; dependent uploads wait for a matching mutation acknowledgement, including remapped folder IDs. The editor bounds and scrolls its preset area on short windows so command controls and a catalogue row remain reachable. The snapshot materializes source-skin bar defaults and restores classic_bars from its explicit base, leaving other preferences and window geometry unchanged. Loading a saved interface is local and silent; unsupported older schemas are rejected. An import adds only a fully validated, matching download with unchanged rights to the list, and never changes the bars; an export's success requires its matching upload acknowledgement.
-Default composition anchors newly added nearby chat at the start of its block.
-The microphone always draws its live-state glyph and exposes display modes only.
-Legacy side destinations use panels even while empty, so a provisional block
-does not switch layout backends during hover or on release.
-Dragging a placed control or block away from accepted destinations shows its
-glass preview with a removal badge and commits removal only on release inside
-the viewport. Catalogue/menu copies and releases outside the viewport cancel.
-`ui/toolbar/drawers.rs` anchors collapsible glass panels to toolbar buttons.
-`ui/toolbar/floating.rs` draws the floating blocks, drawers of their own on
-the screen that the quick import bar is one of.
-`ui/toolbar/block_window.rs` is the one "Edit block…" window of every block,
-drawer, floating or fixed: the same fields whatever its type, read from and
-applied to where that type keeps them (a fixed block's name, icon, closing,
-orientation and hiding live in `block_profiles` until it becomes a drawer).
-`ui/toolbar/shortcuts.rs` holds the keyboard shortcuts of toolbar buttons,
-drawers and blocks: the keys refused at capture, the target of a press, and the
-click it gives the drawn button (or the menu's way when it is not drawn).
+`settings/interface_account.rs` keeps each account's toolbar in `interface.json`
+of its folder, read at login and written with every settings save; settings.json
+keeps the buttons last used, which an account with no file starts from. A bar
+saved while the whole interface could be arranged (blocks, separators, drawers,
+side bars, saved interfaces) keeps the buttons of its bottom bar
+(`ToolbarSettings::sanitize`), the rest is not read.
 `ui/toolbar/items.rs` makes buttons of inventory items (a landmark, an environment), named in one of
 two ways (`items::offer`). An item held with full permissions has the command `item:<kind>:<asset id>`,
 which stands on its own in every account. Any other has `item:<kind>:at-<tag>` and names no asset:
 `ui/toolbar/items/place.rs` keeps the folders and the name of the entry dropped
 (`ToolbarSettings::item_places`, the tag made of them), each account looks for an entry of that name at
 that place in its own inventory (`place::find`, asked once per change of the inventory by
-`ToolbarUi::seek_items`), and the bars dim the button of an item that is not there
-(`items::unavailable`). The module also keeps the item's name as it was dropped beside the button's
-(`ToolbarSettings::item_names`, the name an emptied "Edit button…" field returns to), what RLVa locks
-published for the bars (`items::Locks`), and the inventory drag handed to the bars' own drop
-path as a button of their catalogue (`ToolbarUi::carried` / `released_on`) once the pointer has left the
-window it started in; the bars' claim of that drop makes the world's drop handlers yield
-(`items::claims`). `app/toolbar_items.rs` feeds it before the bars are drawn and runs the click
-(`BarAction::InventoryItem`, by the button's command): the landmark's teleport, the environment applied
-to the agent, with the item the account has at the button's place when it names one.
-`ui/toolbar/history.rs` is the interface editor's Undo and Redo: a snapshot of
-the toolbar settings and the floating blocks' places, 100 steps each way, kept
-while the viewer runs and dropped when the interface changed with the editor
-closed (a floating block dragged and an interface loaded then included, even
-when it leaves the same bars). A change becomes a step on the first settled
-frame that changes nothing, so the next frame's composition (top bar, chat and
-import controls) belongs to it. A floating block that moves is a step only
-while a pointer pressed on it is down or released that frame; one moved by the
-window (a resize, a clamp, the interface's scale) is followed, not recorded,
-and carried into the older steps that had it at its old place, so no undo puts
-it back. An interface loaded while editing (`ToolbarUi::interface_loaded`) also
-records the preferences it wrote (`Load`): its undo puts back each of them that
-still has the loaded value, and the selected interface, and its redo writes
-again only what the undo put back (`Load::take_back`); a load that wrote only
-bars is still undone as one. The notice's offer and the editor's "Previous
-interface" (`notice`) are such loads: their undo also puts back the bars kept
-for that button. A change still under way when an interface is loaded (a name
-being typed), or when a pointer is pressed with no other button held, on a
-frame that changes nothing (a field such as the editor's search keeps the
-keyboard through a drag), is sealed as a step first. The chat thumbnails' slot
-follows the Conversations button except on the frame such an undo restores the
-bars; the slot it sets is recorded with the button's edit as a load's
-(`ToolbarUi::edit_wrote`, never on the frame of an undo or redo), so that
-edit's undo puts back the choice the thumbnails had. The lock, the migration
-flags and the shown blocks change outside editing too, so a restored step keeps
-their current values, except a block the live layout no longer has, or whose
-shortcut it lost, which comes back as the step had it; a block the restored
-layout gives no shortcut shows. Ctrl+Z is left to a window with its own history
-(Build and its tool windows) in front of the editor or focused in
-its own native window, and to a web page or a media face holding the keyboard,
-wherever its window stands (a native key is judged by the window it came from); while the editor is open no gesture
-plays on it. The editor popped out into its own native window takes its keys
-there only (`ToolbarUi::outside_key`; `ToolbarUi::keeps_outside_key` keeps
-them from Build behind it, by the window each press
-came from), not while a dialog waits in the viewer's window. A step taken by a
-key takes every other undo or redo pressed in the same frame, so none reaches
-Build behind. An undo or redo that leaves the selected interface as it was
-leaves a save waiting for its reply acknowledged.
-One-level drawer contents persist in the toolbar settings, reuse the same native
-handlers and drag payload, and can move between drawers and all four bars.
-`ui/toolbar/surface_drop.rs` freezes idle button-face geometry throughout a drag,
-restores the canonical layout before drawing an accepted face, and resolves it
-before root insertion or removal. Drawer faces append; ordinary root button faces
-create a drawer whose content mode inherits the target's effective display.
-A typed release snapshot prevents unrelated drop handlers from consuming toolbar
-cargo. All sources share lock, uniqueness and no-nesting guards; hover never saves.
-The shared commit transaction removes a previously populated drawer when its last
-control leaves, while new empty placeholders remain available to fill.
-Each drawer persists its own default content mode (icons and text for older
-settings); explicit per-command appearances override it. Its right-click menu
-opens a unified editor for name, toggle display and icon, then content defaults, or interface
-editing. The icon button opens a shared picker beside the editor, flipping left near the screen edge.
-Expanded panels show contents alone and align their icon row with the toggle's block height.
-Their current effective child modes determine
-their size: icon-only side drawers unfold as horizontal rows; one visible label
-restores a column, and top/bottom icon drawers remain narrow columns. Native
-conversation strips, divider geometry, insertion and scrolling follow the same
-orientation. Scrolling starts only beyond viewport capacity. Only their open state is transient.
-Folding/unfolding preserves group order;
-the shared commit path enforces lock, uniqueness and cycle protection.
-Live conversation placement includes the drawer identity and child index;
-moving the icons into a drawer does not disable their display preference.
-`ui/toolbar/structure.rs` owns uniquely identified gap separators, visible-group
-layout, internal dividers and the one-time migration of the complete top row.
-Dividers draw across the toolbar's cross axis without splitting its glass or
-becoming elastic gaps. `ui/bars/chrome.rs`
-measures live navigation, availability status, balance, clock, latency, FPS,
-traffic, media, music, volume, notification and conversation blocks,
-then renders them in toolbar slots on any edge using the original widget handlers
-and layer. Glass surfaces split at gaps; hidden blocks leave no empty groups.
-Separator instances own a persisted minimum size and optional elasticity.
-Horizontal and vertical layouts allocate surplus to elastic gaps before button
-Fill or navigation expansion; multiple elastic gaps share it. Explicit outer
-gaps remain visible, while untouched decorative gaps retain their compacting
-rules. The separator dialog uses the shared appearance-editor selection and
-commit/lock guards, and dock springs preserve conversation-thumbnail space.
-The old account/system aggregates expand in place on any edge once, preserving
-separators and explicit existing placements. The split controls share the native
-account/readout/audio widgets, including their click handlers and hover panels.
-Conversation blocks derive their orientation from their saved edge. Side bars
-reserve a narrow column and its full height; thumbnails share the same unread
-ordering, overflow menu, interactions and clipping as horizontal rows.
+`ToolbarUi::seek_items`), and the bar dims the button of an item that is not there
+(`items::unavailable`). The module also keeps what RLVa locks, published for the bar (`items::Locks`),
+and the inventory drag handed to the bar's own drop path as a button of the window
+(`ToolbarUi::carried`) once the pointer has left the window it started in; the bar's claim of that drop
+makes the world's drop handlers yield (`items::claims`). `app/toolbar_items.rs` feeds it before the
+bars are drawn and runs the click (`BarAction::InventoryItem`, by the button's command): the landmark's
+teleport, the environment applied to the agent, with the item the account has at the button's place
+when it names one.
 
 `imports::ImageSizeLimit` separates a draft's Default/1024/2048 choice from
 the shared persisted image limit beside Import. Effective options feed previews,
@@ -904,12 +704,7 @@ with `ui/fonts.rs::TextEmphasis` carried through emoji runs, links and search
 highlights. `ChatKind::volume` includes object messages. `ui/chat/volume_tests.rs`
 checks the painted text across all renderers.
 
-`imports/ui/launcher.rs` keeps the quick import bar's window id and Esc;
-the bar itself is a floating block of the toolbars.
-One shared Aurora glass overlay groups flat native action buttons and a drag
-grip; the visible inspector or Permissions receives the accent state.
-Preferences > Inventory persists `imports.icon_bar` (off by default) for
-the shared Import shortcut/menu entry point. `imports/quick.rs` runs the
+`imports/quick.rs` runs the
 toolbar's quick imports (textures, materials, sounds): the files picked go up
 without the list through `start_confirmed`, scoped to them alone
 (`Imports::with_only`), after one price or 1024 / 2048 question drawn by
@@ -917,11 +712,7 @@ without the list through `start_confirmed`, scoped to them alone
 `imports/windows.rs` holds the typed ways in (upload_image, upload_sound,
 upload_anim, the toolbar's typed buttons): each opens the one import window on
 its type's category, over the shared drafts and asynchronous workers.
-The queue's switch edits the same saved preference
-and shows or hides the strip immediately. The Inventory preferences put this
-choice after Received items; the strip's Folder icon opens the import window
-and immediately requests the native directory picker. Confirmation is inline, in
-the window's footer.
+Confirmation is inline, in the window's footer.
 
 `world/inventory.rs::Inventory::apply` reconciles accepted folder readbacks
 with the item records used by inventory views. Obsolete item/folder links are
@@ -2459,25 +2250,19 @@ and pointer events; `drag_navigation_tests.rs` covers hover latching, scrolling,
 hidden sources, filtered lists, window ownership and cancellation.
 `drag_demo.rs` provides offline move/hover/rejection/scroll/fold scenarios.
 
-`ui/toolbar.rs` owns the four edge toolbars, drawer membership, context menus
-and drag/drop commits; a command has at most one placement across all containers.
+`ui/toolbar.rs` owns the bottom toolbar: the right click of its buttons, their
+drag along the bar, onto it and off it, and the commit of each edit.
 `toolbar/catalogue.rs` lists the Legacy Viewer's toybox commands and Aurora's
 own, with whether Aurora runs them; `toolbar/editor.rs` is the resizable
-"Customize interface" catalogue and interface editing window. `Settings::toolbar`
-stores the root button lists, drawer contents, styles and lock, shared by all accounts at the
-human's request; a style left unset follows the default of the look in use.
-The first account entering the world after the update supplies its former
-per-account layout; an existing shared layout always wins. Legacy layouts
-survive pre-login saves until migration. Without an override the skin's live
-bottom layout remains authoritative. Edits save only on release or an
-explicit action, and an empty override stays empty. The empty Aurora dock
-is drawn during an unlocked drag or the entire visual editing session, extending
-LLToolBarView::draw; nearby chat retains its independent island (#1631).
-`ui/bars/side.rs` draws
-the left and right toolbars (glass islands) and the windows' room beside
-them;
-`ui/bars/sizing.rs` lays out a toolbar's buttons by mode and layout style on
-one row, cutting labels before buttons narrow.
+"Toolbar buttons" window. `Settings::toolbar` stores the buttons and the lock
+(on by default, set aside while the window is open). The first account entering
+the world after the update supplies its former per-account layout; an existing
+shared layout always wins. Legacy layouts survive pre-login saves until
+migration. Without an override the skin's live bottom layout remains
+authoritative. Edits save only on release or an explicit action, and an empty
+override stays empty. The empty dock is drawn during an unlocked drag or while
+the window is open, extending LLToolBarView::draw; nearby chat retains its
+independent island (#1631).
 `ui/balance_gains.rs` shows the balance's changes, for both bar styles: rows
 under the number (L$ received in green, spent in red, each with its own
 switch), which leave one at a time, then its count-up; it asks for frames
@@ -2879,7 +2664,7 @@ Scripts use a shared editor (`ui/scripts.rs`, actions in `app/scripts.rs`) for i
 | `demo.rs`, `demo_land.rs`, `demo_region.rs`, `demo_place.rs`, `demo_eep.rs`, `demo_env.rs`, `demo_sky.rs`, `demo_stream.rs`, `demo_arrival.rs`, `demo_turn.rs`, `demo_asset_server.rs`, `demo_source.rs`, `demo_glyphs.rs`, `demo_tags.rs`, `demo_deform.rs`, `demo_link.rs`, `demo_tangents.rs`, `demo_rez.rs`, `demo_coplanar_layers.rs`, `demo_mesh_body.rs`, `demo_neon_room.rs`, `demo_lod_fade.rs`, `demo_lod_repair.rs`, `demo_wear.rs` | Demo mode: a local scene that simulates a server (and its replies to "About Land", to the place profiles, landmarks and history of "Places" and to ExtEnvironment, a library of environments for the picker; `demo_sky.rs`: a rainbow or a 22° halo, with stand-in textures); `demo_stream.rs`: objects and textures that arrive in waves (test of the streaming hitches, AURORA_DEMO_STREAM), `demo_turn.rs`: fast camera turns, again and again (AURORA_DEMO_TURN), and `demo_asset_server.rs`, the local HTTP server its `net=` option downloads the textures from, at the round trip of a distant grid; `demo_arrival.rs`: an arrival in a busy region, objects, meshes and animated avatars all around, every asset downloaded from that server, with the times the loading shows what is in front (AURORA_DEMO_ARRIVAL); `demo_source.rs`: how these scenarios read the files of their folder (plain files in every build, files of the cache's format in development builds only); `demo_glyphs.rs`: residents whose title, name and message use the extended characters of display names (AURORA_DEMO_GLYPHS); `demo_deform.rs`: an avatar left deformed by a finished pose, to reset (AURORA_DEMO_DEFORM); `demo_link.rs`: our avatar moved by a stand-in simulator through a simulated link (AURORA_DEMO_LINK: ping, jitter, a vehicle to sit on, optional native flight speed/inertia); `demo_tangents.rs`: a low-poly ball with a normal map baked through its own MikkTSpace tangents (AURORA_DEMO_BUMP=sphere); `demo_rez.rs`: objects and an avatar appearing and leaving in front of the camera, for the rez effect (AURORA_DEMO_REZ_EFFECT); `demo_coplanar_layers.rs`: a worn layer lying exactly on a worn skin, in strips (AURORA_DEMO_COPLANAR_LAYERS); `demo_neon_room.rs`: a room with a doorway, a red wall and two emissive neons for the traced global illumination, `closed` and `dark` walling the doorway up (AURORA_DEMO_NEON_ROOM); `demo_lod_fade.rs`: glowing spheres, tori and two Linden trees along a path our avatar walks back and forth, for the smooth changes of level of detail (AURORA_DEMO_LOD_FADE); `demo_lod_repair.rs`: a mesh with collapsed levels of detail and one with heavy levels, as uploaded and repaired, at the distances of the three levels (AURORA_DEMO_LOD_REPAIR); `demo_mesh_body.rs`: a smooth rigged mesh body with stockings made by the demo, worn beside our avatar's own or standing in the world, for the traced light on a body's long curves and folds (AURORA_DEMO_MESH_BODY); `demo_wear.rs`: the rigged mesh assets of a folder worn by our avatar over the hidden system body (AURORA_DEMO_WEAR) |
 | `settings.rs`, `keybinds.rs`, `keybinds/layout.rs`, `keybinds/layout/linux.rs`, `keybinds/layout/macos.rs`, `keybinds/layout/windows.rs`, `app/shortcuts.rs`, `theme.rs` | Saved settings (written off the frame thread by `saves.rs`), shortcuts, keyboard layout, read at start and followed while the viewer runs without waiting in the frame loop (the input locale on Windows, `layout/windows.rs`; the keyboard input source on macOS, `layout/macos.rs`; on Linux the XKB keymap of the Wayland compositor or the X server, `layout/linux.rs`) and default movement keys, palette; one-shot viewer commands stay out of held controls, while `build/ui/keyboard.rs` shares the build accelerator table between native keyboard ownership and egui dispatch, including logical letters, per-event modifiers and text/web/media history priority; number-row build tools (Ctrl+1 to Ctrl+5) follow the physical key, as the Legacy Viewer's virtual-key map does, so a layout that types another character on that key still selects the tool; `app/shortcuts.rs` runs the Legacy Viewer's menu shortcuts that reach an existing feature (People on a tab, master mute, double-click teleport, selection outlines, Reset Camera Angles, Focus on / Zoom to Selection) |
 | `saves.rs` | The user's files written off the frame thread: each file with saves waiting has a thread of its own (`aurora-save`) that writes them in the order they were asked, a whole-file save (`replace`) dropping that file's saves not started yet, a read-modify-write one (`change`) running after every earlier one, work tied to a file's saves (`in_turn`: the safe graphics backup's steps, on the settings' queue) never dropped; `wait` before the viewer ends and `wait_for` before a file is read back, each with a bound; a file whose thread the system refuses keeps its saves until a later save or wait starts one, never written on the caller but by the exit's `wait` as a last resort; a `ticket` puts a write made by a thread of its own among a file's saves, holding the later ones until it is dropped with no thread waiting for it (the thread that drops it writes them). Used by the settings, the window layout, the inventory cache, the account list, the session marker, the asset blacklist, the tracked regions, the contact sets, the flying state, the omnifilter's last save, the end of a session's social history and the exports and restores of the frame (#3466); a refused write still goes through `save_retry.rs` |
-| `file_watch.rs` | Files looked at on a thread of their own, for the frame to notice a change without waiting for the disk, one look at a time: the skin's files every second (`ui/skin.rs`), the PC's list of saved interfaces every 2 seconds (`ui/toolbar/saved.rs`) |
+| `file_watch.rs` | Files looked at on a thread of their own, for the frame to notice a change without waiting for the disk, one look at a time: the skin's files every second (`ui/skin.rs`) |
 | `tolerant.rs` | Forward-compatible reading of saved files (settings, account catalogue, HUD sizes, skin): a value this build does not understand costs that value only; a newer build's `settings.json` is written back with what this build does not know; `<name>.newer-backup.json` keeps a repaired file |
 | `gpu_driver.rs` | Is the graphics driver recent enough: NVIDIA's version against a written minimum, any vendor's install date (Windows registry) against 24 months; offline, a driver it cannot read is never old; the vendors' download pages |
 | `graphics_presets.rs` | The five graphics levels of Preferences › Graphics (the quality settings each one writes, from the Legacy Viewer's featuretable; the level whose settings match, or none: "Custom") |
@@ -3002,7 +2787,7 @@ Scripts use a shared editor (`ui/scripts.rs`, actions in `app/scripts.rs`) for i
 | `ui/chat/latest.rs` | The button back to the latest messages (#558), in every chat style: it fades in over the bottom of a conversation's lines once others wrote while the reader was away from the end (`view.rs` keeps from which line the messages are new; scrolled up with nothing new it stays hidden, #2364), says how many came in since, and puts the scroll offset past the end, where the scroll area sticks to it again. |
 | `ui/chat/popout.rs` | Conversations in their own windows (#717), in every chat style: "Detach" from the title bar or an entry's menu, "Attach to Conversations" from the window's title bar or the menu, the window's cross closing the conversation; the Preferences › Chat option that opens the conversations asked for (a name, a notification, a call) in their own window. Each window draws the pane of the Conversations window, its own state (conversation shown, keyboard, selection, emoji picker) swapped into `ChatUi` while it draws; it counts as a conversation in sight for the unread lines, the toasts and the sounds. Its controls take its window's ids (`popout::window`), its find fields its conversation's, and one emoji picker shows at a time: no id is used twice. |
 | `ui/chat/flash.rs` | The soft violet flash of a conversation's entry when a message comes in while another is shown (eight rises over four seconds, then a faint tint until read), shared by the column and the tabs; Preferences › Chat. |
-| `ui/chat/thumbnails.rs` | The thumbnails of the open conversations (the Legacy Viewer's IM chiclets, #1134, #3552): beside the chat bar (a glass island between the chat island and the dock, or in the Legacy bar; with Preferences › Chat › "Scroll the thumbnails with arrows" (`chat_thumbnails_scroll`, off by default; `AURORA_DEMO_THUMBNAILS_SCROLL=on`), a screen-centred dock with no aligned block or stretch separator keeps its place when `centred_gap_width` finds a strip with at least one face, else the strip stays left of the dock; without it the strip takes its room and the dock moves; shipped presets with a start-aligned chat block still move with the strip as on `main`; a lone "+N" stays in the bar for other rooms; start / end fill beside the dock) or at the top right (`AURORA_DEMO_THUMBNAILS=top` / Preferences › Chat); `prepare` / `reserve`, then `show` draws them; picture, red unread counter, the flash of `flash.rs` with the Conversations button's mark, click to show or put away, the list's right-click menu; overflow goes to a "+N" slot with unread kept in sight, or with the option uses left / right scroll arrows (› after the last square, one wheel notch per step, hold, unread count above the arrow and kept inside a top bar's clip, LLChicletPanel) when they fit with one square. |
+| `ui/chat/thumbnails.rs` | The thumbnails of the open conversations (the Legacy Viewer's IM chiclets, #1134): a column of its own right under the notifications' button, beside which the notification centre stands (`NotifUi::beside`); `prepare`, then `show` draws them; picture, red unread counter, the flash of `flash.rs` with the Conversations button's mark, click to show or put away, the list's right-click menu; those that do not fit above the bottom bar go to a "+N" square, unread kept in sight. |
 | `ui/chat/snooze.rs` | The duration asked before a group chat's snooze (Preferences › Chat, FSEnablePerGroupSnoozeDuration); the snooze itself, a group chat closed without leaving its session and its messages dropped until it ends, is in `world/groups.rs`. |
 | `ui/chat/reorder.rs` | In-memory presentation order of open conversations, shared by all chat styles; category-bound row dragging (the entry carried, the others sliding out of its way, the dropped one gliding into its place), edge scrolling and cancellation. Does not reorder network sessions or move pinned entries. |
 | `ui/chat/previews/lightbox.rs`, `ui/chat/previews/clipboard.rs` | Picture enlargement (#806): a dependent layer clipped to the dimmed chat body, or an independent resizable floater kept when the chat closes. Shared fitted geometry, pointer-centered zoom, panning and bounded GIF frames; Escape/Ctrl+W close the overlay first and restore focus. Only an enlarged still requests up to 2048 pixels per side, decoded off the frame with the card's download/redirect policy; closing drops the request and detail textures, failed detail keeps the cached picture. Clipboard requests survive discarded UI passes. On Windows, one serial worker publishes a content-addressed PNG into the bounded viewer cache and offers CF_HDROP alongside bitmap/PNG formats, so Explorer can paste a file and image editors paste pixels. Source files survive closing the view/viewer until ordinary cache clearing; encoding and clipboard locks stay off the frame. Legacy chat retains text links. |

@@ -34,34 +34,27 @@ fn publish(bench: &Bench, locked: bool) {
     );
 }
 
-fn click(bench: &mut Bench, pos: egui::Pos2) {
-    bench.pointer(pos, true, false);
-    bench.pointer(pos, false, false);
-}
-
 #[test]
 fn a_click_on_an_items_button_asks_for_what_it_does_unless_rlva_locks_it() {
-    let mut bench = Bench { ..Default::default() };
+    let mut bench = Bench::default();
     let key = items::command(kind());
     bench.settings.buttons = Some(vec![button("inventory"), item_button()]);
     bench.settings.sanitize();
-    assert_eq!(bench.settings.item_names.get(&key).map(String::as_str), Some("Home"));
     bench.frame(vec![]);
     bench.frame(vec![]);
     let pos = bench.pos(&key);
     // it stands on its own: no inventory is asked
-    click(&mut bench, pos);
-    assert!(matches!(&bench.action, bars::BarAction::InventoryItem(command) if *command == key));
+    let action = bench.click(pos);
+    assert!(matches!(&action, bars::BarAction::InventoryItem(command) if *command == key));
     // RLVa refuses the landmark's teleport
     publish(&bench, true);
-    click(&mut bench, pos);
-    assert!(matches!(bench.action, bars::BarAction::None));
+    assert!(matches!(bench.click(pos), bars::BarAction::None));
     assert_eq!(bench.saves, 0, "a click edits nothing");
 }
 
 #[test]
 fn an_item_dragged_from_the_inventory_lands_on_a_bar_as_a_button() {
-    let mut bench = Bench { ..Default::default() };
+    let mut bench = Bench::default();
     let key = items::command(kind());
     bench.settings.buttons = Some(vec![button("inventory"), button("people")]);
     bench.frame(vec![]);
@@ -88,7 +81,6 @@ fn an_item_dragged_from_the_inventory_lands_on_a_bar_as_a_button() {
     assert_eq!(bench.saves, 1);
     let placed = items::placed(&bench.settings, &key).expect("the item's button");
     assert_eq!(placed, &item_button());
-    assert_eq!(bench.settings.item_names.get(&key).map(String::as_str), Some("Home"));
     assert!(
         egui::DragAndDrop::payload::<crate::ui::inventory::InvDrag>(&bench.ctx).is_none(),
         "the drop is taken: nothing behind the bar gets the item"
@@ -114,46 +106,6 @@ fn locked_bars_leave_an_inventory_drag_alone() {
     bench.pointer(target, false, false);
     assert_eq!(bench.saves, 0);
     assert!(items::placed(&bench.settings, &items::command(kind())).is_none());
-}
-
-#[test]
-fn an_items_shortcut_clicks_its_button_or_is_handed_to_the_app() {
-    let mut bench = Bench::default();
-    let layout = layout();
-    let key = items::command(kind());
-    bench.settings.buttons = Some(vec![button("inventory"), item_button()]);
-    bench.settings.sanitize();
-    let binding = crate::keybinds::Binding {
-        input: crate::keybinds::Input::Key("KeyK".into()),
-        ctrl: true,
-        shift: false,
-        alt: true,
-    };
-    bench.settings.shortcuts.insert(key.clone(), binding.clone());
-    bench.frame(vec![]);
-    bench.frame(vec![]);
-    assert_eq!(shortcuts::target(&bench.settings, &layout, &binding), Some(key.clone()));
-    assert_eq!(shortcuts::name(&bench.settings, &layout, &key), "Home");
-    // drawn, its button takes it as a click
-    shortcuts::press(&bench.ctx, key.clone());
-    bench.frame(vec![]);
-    assert!(matches!(&bench.action, bars::BarAction::InventoryItem(command) if *command == key));
-    assert_eq!(shortcuts::fallback(&bench.ctx, &mut bench.settings), shortcuts::Fallback::None);
-    // in a closed drawer, the frame hands it to the app
-    let drawer = drawers::create(&mut bench.settings, Bar::Bottom, &layout);
-    let mut bottom = bench.settings.buttons(&layout).to_vec();
-    bottom.retain(|button| button.command != key);
-    bench.settings.buttons = Some(bottom);
-    bench.settings.drawers.get_mut(&drawer).expect("drawer").buttons = vec![item_button()];
-    bench.settings.sanitize();
-    assert!(bench.settings.shortcuts.contains_key(&key), "the button moved: its shortcut stays");
-    for _ in 0..3 {
-        bench.frame(vec![]);
-    }
-    shortcuts::press(&bench.ctx, key.clone());
-    bench.frame(vec![]);
-    assert!(matches!(bench.action, bars::BarAction::None));
-    assert_eq!(shortcuts::fallback(&bench.ctx, &mut bench.settings), shortcuts::Fallback::Item(key));
 }
 
 /// A button that names a place (`items::place`): clicked while its item is
@@ -200,7 +152,7 @@ fn a_button_that_names_a_place_is_clicked_only_while_its_item_is_there() {
     let items::Offer { button: made, place } = items::offer(&inv, item()).expect("its button");
     let key = made.command.clone();
     assert!(items::target(&key).is_none(), "{key}");
-    let mut bench = Bench { ..Default::default() };
+    let mut bench = Bench::default();
     bench.settings.buttons = Some(vec![button("inventory"), made.clone()]);
     bench.settings.item_places.insert(key.clone(), place.clone().expect("its place"));
     bench.settings.sanitize();
@@ -209,8 +161,8 @@ fn a_button_that_names_a_place_is_clicked_only_while_its_item_is_there() {
     bench.frame(vec![]);
     bench.frame(vec![]);
     let pos = bench.pos(&key);
-    click(&mut bench, pos);
-    assert!(matches!(&bench.action, bars::BarAction::InventoryItem(command) if *command == key));
+    let action = bench.click(pos);
+    assert!(matches!(&action, bars::BarAction::InventoryItem(command) if *command == key));
     assert_eq!(
         items::resolve(&bench.settings, &inv, &key),
         Some(items::place::Found::Item(kind())),
@@ -233,9 +185,7 @@ fn a_button_that_names_a_place_is_clicked_only_while_its_item_is_there() {
     read(&mut other);
     bench.state.seek_items(&bench.ctx, &bench.settings, &other);
     bench.frame(vec![]);
-    click(&mut bench, pos);
-    assert!(matches!(bench.action, bars::BarAction::None), "dimmed");
+    assert!(matches!(bench.click(pos), bars::BarAction::None), "dimmed");
     assert_eq!(items::unavailable(&bench.ctx, &key), Some(items::place::Found::Missing));
-    // its shortcut is handed to the app, which says why
     assert_eq!(items::resolve(&bench.settings, &other, &key), Some(items::place::Found::Missing));
 }

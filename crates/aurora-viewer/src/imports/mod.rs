@@ -267,10 +267,6 @@ pub struct Preferences {
     /// The import window's preview column; hidden, the window is narrower
     /// (human request, 2026-12-05; shown by default).
     pub show_preview: bool,
-    /// Files come from the floating import bar: the import window has no
-    /// Add files and Folder buttons (Preferences › Build, human request,
-    /// 2026-12-05; off by default).
-    pub use_import_bar: bool,
     pub use_default_folders: bool,
     pub include_source_folder: bool,
     pub batch_folder: Uuid,
@@ -324,7 +320,6 @@ impl Default for Preferences {
             quick_free_full_size: false,
             quick_preview: false,
             show_preview: true,
-            use_import_bar: false,
             use_default_folders: true,
             include_source_folder: true,
             batch_folder: Uuid::nil(),
@@ -934,9 +929,6 @@ fn map_options(mut options: import_texture::Options, slot: usize) -> import_text
     options
 }
 
-/// The window id that keeps the quick import bar's place on the screen.
-pub const LAUNCHER_WINDOW: &str = "import_launcher";
-
 struct Estimate {
     cost: i32,
     sound_pieces: Option<usize>,
@@ -944,7 +936,6 @@ struct Estimate {
 
 pub struct Imports {
     pub open: bool,
-    pub launcher_open: bool,
     pub tab: ui::Tab,
     pub preview_zoom: Option<(Uuid, usize)>,
     pub mesh_permission_account: Uuid,
@@ -1080,7 +1071,6 @@ impl Default for Imports {
         let (tx, rx) = crossbeam_channel::unbounded();
         Self {
             open: false,
-            launcher_open: false,
             tab: Default::default(),
             preview_zoom: None,
             mesh_permission_account: Uuid::nil(),
@@ -1163,51 +1153,7 @@ impl Default for Imports {
     }
 }
 impl Imports {
-    /// Import (Build › Import, its shortcut, the toolbar's "Import"): the
-    /// import window. The quick import bar it could open is the import
-    /// floating block now, with its own Ctrl+U (human request, 2026-11-25).
-    /// With `with_bar` (files come from the floating bar, Preferences ›
-    /// Build), the bar comes with it, the window having no Add files of its
-    /// own: an empty queue shows or hides the bar alone, and with items the
-    /// bar follows the window, shown while it is open and hidden when it
-    /// closes (human request, round 14 grid test).
-    pub fn toggle_import(&mut self, ctx: &egui::Context, with_bar: bool) {
-        if !with_bar {
-            self.toggle_window(ctx);
-            return;
-        }
-        if self.entries.is_empty() && !self.open {
-            self.toggle_bar(ctx);
-            return;
-        }
-        self.toggle_window(ctx);
-        if self.open {
-            crate::ui::widgets::open_floater(ctx, ui::launcher::WINDOW, &mut self.launcher_open);
-        } else {
-            self.launcher_open = false;
-        }
-    }
-
-    /// The import block's button and its shortcut (Ctrl+U by default,
-    /// `ui::toolbar::drawers::ensure_import_bar`). With the window's own Add
-    /// files, the window alone, the bar of type buttons put away (human
-    /// request, 2026-11-29: files are dropped on the window or added from
-    /// its buttons); with files coming from the floating bar, as Import
-    /// ([`Self::toggle_import`]): the bar alone for an empty queue, the
-    /// window and the bar with items (human request, round 14 grid test).
-    pub fn import_block_pressed(&mut self, ctx: &egui::Context, with_bar: bool) {
-        if !with_bar {
-            self.launcher_open = false;
-        }
-        self.toggle_import(ctx, with_bar);
-    }
-
-    /// The import floating block, shown or hidden (its button, its Ctrl+U).
-    pub fn toggle_bar(&mut self, ctx: &egui::Context) {
-        crate::ui::widgets::toggle_floater(ctx, ui::launcher::WINDOW, &mut self.launcher_open);
-    }
-
-    /// The quick import bar's Folder and the toolbar's "Advanced import": the
+    /// The toolbar's "Advanced import": the
     /// import window on its batch, for files of every type. True when files
     /// or a folder may be chosen now (nothing being read, sent or waiting for
     /// a confirmation): Advanced import then opens the chooser of every type.
@@ -1225,16 +1171,14 @@ impl Imports {
     /// "Advanced import" (the toolbar, the import menu): every type at once,
     /// as Firestorm's File › Upload › Bulk (LLFileUploadBulk,
     /// llviewermenufile.cpp: FFLOAD_ALL, several files): the window on every
-    /// type and its file chooser, which the floating bar's setting leaves the
-    /// window without (human request, round 14 grid test).
+    /// type and its file chooser.
     pub fn advanced_import(&mut self, jobs: &crate::scene::jobs::Jobs, ctx: &egui::Context, options: import_texture::Options) {
         if self.open_folder_import(ctx) {
             self.choose_type_files(jobs, ctx, options, Choice::Bulk);
         }
     }
 
-    /// The quick import bar's Settings: the import window on its
-    /// permissions and options.
+    /// "Import settings": the import window on its permissions and options.
     pub fn open_import_settings(&mut self, ctx: &egui::Context) {
         self.tab = ui::Tab::Permissions;
         self.open_window(ctx);
@@ -1280,7 +1224,8 @@ impl Imports {
             && ctx.top_layer_id() == self.window_layer
     }
 
-    /// Open the queue without requesting a native file picker.
+    /// Import (Build › Import, its shortcut, the toolbar's "Import"): the
+    /// import window, without a native file picker.
     pub fn toggle_window(&mut self, ctx: &egui::Context) {
         if self.open {
             crate::ui::widgets::toggle_floater(ctx, ui::WINDOW, &mut self.open);

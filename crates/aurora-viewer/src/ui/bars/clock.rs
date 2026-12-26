@@ -245,7 +245,7 @@ impl GridClock {
         self.prune(at);
         if self.samples.is_empty() {
             self.refined = None;
-            }
+        }
         self.refined.unwrap_or(correction)
     }
 

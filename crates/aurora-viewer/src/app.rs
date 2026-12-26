@@ -356,7 +356,6 @@ mod teleport_screen;
 mod texture_library;
 mod texture_refresh;
 mod toolbar_items;
-mod toolbar_notecards;
 mod ui_image_cache;
 mod ui_refine;
 mod uninstall;
@@ -1492,34 +1491,6 @@ fn shortcut_while_typing(typing: bool, mods: Mods, code: KeyCode, logical: Optio
     typing && (mods.ctrl || mods.alt) && bound && !crate::keybinds::text_field_keeps_key(code, logical, mods)
 }
 
-/// A toolbar shortcut on a function key, alone or with Shift, runs while a
-/// text field has the keyboard too (human request, 2026-12-02): the key
-/// types nothing there, which is why `ui::toolbar::shortcuts::refusal` lets
-/// it be a shortcut without Ctrl or Alt. `toolbar` is whether the press is
-/// a working toolbar shortcut.
-fn toolbar_function_key(input: &Input, mods: Mods, toolbar: bool) -> bool {
-    toolbar && !mods.ctrl && !mods.alt && matches!(input, Input::Key(key) if ui::toolbar::shortcuts::function_key(key))
-}
-
-/// What a key press is bound to: a toolbar shortcut goes before the
-/// Preferences action of the same key (`App::on_input`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Bound {
-    Nothing,
-    Preferences,
-    Toolbar,
-}
-
-/// Whether the focused inventory list keeps a key it handles itself
-/// (`ui::inventory::list_keeps_chord`). Not one a toolbar shortcut has: the
-/// shortcut window said it takes the list's command over
-/// (`ui::toolbar::shortcuts::conflict`), and F5 alone, the list's Refresh,
-/// did nothing on a button right after its item was dragged from the list
-/// (human report, 2026-12-02).
-fn inventory_list_keeps(ctx: &egui::Context, code: KeyCode, mods: Mods, shift: bool, alt: bool, toolbar: bool) -> bool {
-    !toolbar && ui::inventory::list_keeps_chord(ctx, &Input::key(code), mods.ctrl, shift, alt)
-}
-
 fn fullscreen_shortcut(
     pressed: bool,
     repeat: bool,
@@ -1542,9 +1513,7 @@ fn fullscreen_shortcut(
 
 /// The shortcut wins over the focused widget, so egui must not also treat
 /// the key as editing. Find, the script editor and a document save still
-/// own their chords (the checks in the key handler). A toolbar shortcut on
-/// a function key alone claims it too (`toolbar_function_key`): the focused
-/// widget must not run its own command of that key as well.
+/// own their chords (the checks in the key handler).
 fn shortcut_claims_focus(
     ctx: &egui::Context,
     code: KeyCode,
@@ -1552,12 +1521,9 @@ fn shortcut_claims_focus(
     mods: Mods,
     shift: bool,
     alt: bool,
-    bound: Bound,
+    bound: bool,
 ) -> bool {
-    let toolbar = bound == Bound::Toolbar;
-    if !shortcut_while_typing(true, mods, code, Some(logical), bound != Bound::Nothing)
-        && !toolbar_function_key(&Input::key(code), mods, toolbar)
-    {
+    if !shortcut_while_typing(true, mods, code, Some(logical), bound) {
         return false;
     }
     let letter = |ch: &str| matches!(logical, winit::keyboard::Key::Character(s) if s.eq_ignore_ascii_case(ch));
@@ -1572,7 +1538,7 @@ fn shortcut_claims_focus(
     }
     // a focused inventory list keeps its file manager's chords (Ctrl+Shift+A
     // inverts there, not People; Ctrl+Shift+N makes a folder, not the sunset)
-    if inventory_list_keeps(ctx, code, mods, shift, alt, toolbar) {
+    if ui::inventory::list_keeps_chord(ctx, &Input::key(code), mods.ctrl, shift, alt) {
         return false;
     }
     true
@@ -3423,7 +3389,6 @@ impl App {
                     _ => aurora_i18n::tr!("app-demo-content", value0 = it.name.to_string()).into_bytes(),
                 });
                 let result = Ok(bytes);
-                self.toolbar_notecard_preview(it.id, it.asset_id, &result);
                 self.inventory_preview(it.id, it.asset_id, result);
                 return;
             }
@@ -3960,9 +3925,6 @@ impl App {
         self.listings_ui = Default::default();
         self.demo_slm = None;
         self.task_notecards.clear();
-        // the PC's saved interfaces stay; what the session's inventory was
-        // doing for them goes
-        self.toolbar_ui.notecards.session_ended();
         self.script_editors.disconnected();
         // the editor sync's server ends with the session
         self.editor_sync.stop();
@@ -4262,13 +4224,6 @@ impl App {
             if self.script_recovery_saved(request, item, &result) {
                 return;
             }
-            // an interface exported to a notecard
-            if self.toolbar_ui.notecards.saved(request, &result) {
-                if let Ok(item) = result {
-                    self.world.inventory.add_items(vec![item]);
-                }
-                return;
-            }
             if self.texture_library.material_save_pending(request) {
                 self.resource_material_saved(request, result);
                 return;
@@ -4323,14 +4278,6 @@ impl App {
             return;
         }
         if let NetEvent::InventoryEdited { request, result } = ev {
-            if self.toolbar_ui.notecards.folders_created(request, &result) {
-                if let Ok(reply) = result {
-                    self.world.inventory.remove(&reply.removed);
-                    self.world.inventory.apply(reply.contents);
-                    self.world.inventory.created_folders(reply.folders);
-                }
-                return;
-            }
             if self.world.attachment_inventory.owns(request) {
                 self.world.attachment_inventory_result(request, result);
                 if self.appearance_ui.pending.is_some_and(|(id, _)| id == request) {
@@ -4391,7 +4338,6 @@ impl App {
             return;
         }
         if let NetEvent::InventoryPreview { item, asset, result } = ev {
-            self.toolbar_notecard_preview(item, asset, &result);
             if self.wearable_ui.loaded(&mut self.world, item, asset, &result) {
                 return;
             }
@@ -4752,11 +4698,10 @@ impl App {
                     self.settings.select_autoresponse_account(
                         crate::settings::account_dir(&l.agent_id).join(crate::settings::autoresponse_account::FILE),
                     );
-                }
-                // its own bars and selected interface, before the first frame
-                // in the world
-                self.interface_account_login(l.agent_id);
-                if !self.demo {
+                    // its own toolbar, before the first frame in the world
+                    self.settings.select_interface_account(
+                        crate::settings::account_dir(&l.agent_id).join(crate::settings::interface_account::FILE),
+                    );
                     self.settings.save();
                 }
                 self.bridge_runtime = Default::default();
@@ -5805,35 +5750,6 @@ impl App {
         }
     }
 
-    /// The toolbar shortcuts a key press is, if any (one button's, or the
-    /// blocks sharing it): never while the bars are edited.
-    fn toolbar_shortcut(&self, input: &Input, mods: Mods) -> Option<Vec<String>> {
-        if self.toolbar_ui.open || !matches!(input, Input::Key(_)) {
-            return None;
-        }
-        let toolbar = self.settings.toolbar.as_ref()?;
-        let binding = crate::keybinds::Binding {
-            input: input.clone(),
-            ctrl: mods.ctrl,
-            shift: mods.shift,
-            alt: mods.alt,
-        };
-        let keys = ui::toolbar::shortcuts::targets(toolbar, &ui::skin::Layout::default(), &binding);
-        (!keys.is_empty()).then_some(keys)
-    }
-
-    /// What a key press is bound to, the toolbar's shortcut first.
-    fn bound(&self, code: KeyCode, mods: Mods) -> Bound {
-        let input = Input::key(code);
-        if self.toolbar_shortcut(&input, mods).is_some() {
-            Bound::Toolbar
-        } else if self.settings.keybinds.triggered(&input, mods).is_some() {
-            Bound::Preferences
-        } else {
-            Bound::Nothing
-        }
-    }
-
     /// A key or a bindable mouse button changed state.
     fn on_input(&mut self, input: Input, pressed: bool) {
         let mods = self.binding_mods(matches!(input, Input::Mouse(_)));
@@ -5850,13 +5766,6 @@ impl App {
             return;
         }
         if !pressed || !self.in_world() {
-            return;
-        }
-        // a toolbar button's, drawer's or floating block's shortcut, before
-        // a Preferences action a modifier-less binding would fall back to
-        if let Some(keys) = self.toolbar_shortcut(&input, mods) {
-            log::info!("toolbar shortcut {input:?}: {}", keys.join(", "));
-            ui::toolbar::shortcuts::press_all(&self.egui_ctx, keys);
             return;
         }
         // push-to-talk key in toggle mode: each press switches the microphone
@@ -5952,7 +5861,7 @@ impl App {
             Action::ToggleUiFeature => self.toggle_ui_feature(),
             Action::HoverTips => self.toggle_hover_tips(),
             Action::ShowHuds => self.set_show_huds(!self.settings.show_huds),
-            Action::Import => self.imports.toggle_import(&self.egui_ctx, self.settings.imports.use_import_bar),
+            Action::Import => self.imports.toggle_window(&self.egui_ctx),
             Action::Beacons => ui::widgets::toggle_floater(&self.egui_ctx, ui::beacons::WINDOW, &mut self.panels.beacons),
             Action::PropertyLines => {
                 self.settings.world_overlays.property_lines = !self.settings.world_overlays.property_lines;
@@ -12927,7 +12836,6 @@ impl App {
                 || self.chat_ui.demo_reorder.is_some()
                 || std::env::var_os("AURORA_DEMO_EMOJI_CODES").is_some()
                 || std::env::var_os("AURORA_DEMO_CHAT_INPUT").is_some()
-                || std::env::var("AURORA_DEMO_TOOLBAR").is_ok_and(|mode| mode.starts_with("notecard-"))
                 || std::env::var("AURORA_DEMO_MARKETPLACE_LISTINGS").is_ok_and(|mode| mode.starts_with("menu-"))
                 || ui::texture_picker::demo_menu_input()
                 || ui::texture_picker::demo_keys_input()
@@ -13048,7 +12956,6 @@ impl App {
             self.contents_drop_demo_input(&mut raw, vp, (w, h));
             self.contents_folder_drag_demo_input(&mut raw);
             self.toolbar_item_demo_input(&mut raw);
-            ui::bars::demo::reshown_input(&ctx, self.frame_count, &mut raw);
             if self.frame_count == 420
                 && std::env::var("AURORA_DEMO_ACTIONS").as_deref() == Ok("open-multi")
                 && let Some(c) = &self.interactions.contents
@@ -16317,20 +16224,13 @@ impl App {
             }
             BarAction::ServerReleaseNotes => self.send(NetCommand::ServerReleaseNotes),
             BarAction::Import => {
-                self.imports.toggle_import(&self.egui_ctx, self.settings.imports.use_import_bar);
+                self.imports.toggle_window(&self.egui_ctx);
                 self.egui_ctx.request_repaint();
             }
             BarAction::ImportType(choice) => {
                 // the file chooser at once (human request, 2026-11-25)
                 self.imports
                     .import_type(&self.scene.jobs, &self.egui_ctx, self.settings.imports.texture(), choice);
-                self.egui_ctx.request_repaint();
-            }
-            BarAction::ImportBar => {
-                // the import window, with or without the floating bar by the
-                // import preference (`Imports::import_block_pressed`)
-                self.imports
-                    .import_block_pressed(&self.egui_ctx, self.settings.imports.use_import_bar);
                 self.egui_ctx.request_repaint();
             }
             BarAction::ImportAdvanced => {
@@ -16544,7 +16444,6 @@ impl App {
             BarAction::Favorite(f) => self.favorite_action(f),
             BarAction::ToggleInterface => self.toggle_interface(),
             BarAction::ToggleUiFeature => self.toggle_ui_feature(),
-            BarAction::HideInterface => self.interface.set_hidden(&self.egui_ctx, true),
             BarAction::ToggleImmersive => self.toggle_immersive(),
             BarAction::ToggleGamingMode => self.toggle_gaming_mode(),
             BarAction::ImmersiveHuds(visible) => self.set_immersive_huds(visible),
@@ -16561,10 +16460,6 @@ impl App {
             }
             BarAction::ShowBalance(on) => {
                 self.settings.show_balance = on;
-                self.settings.save();
-            }
-            BarAction::NetStats(on) => {
-                self.settings.show_net_stats = on;
                 self.settings.save();
             }
             BarAction::GraphicsPreset(level) => {
@@ -18082,7 +17977,6 @@ impl App {
             clock_zone: demo.clock_zone.unwrap_or(s.clock_zone),
             clock_seconds: demo.clock_seconds.unwrap_or(s.clock_seconds),
             clock_format: demo.clock_format.unwrap_or(s.clock_format),
-            ..s
         }
     }
 
@@ -18652,18 +18546,7 @@ impl App {
                     .and_then(|r| r.info.as_ref())
                     .map(|i| ui::bars::maturity_name(i.sim_access))
                     .unwrap_or("");
-                // the conversations' thumbnails (#1134): the bars reserve
-                // their room, `thumbnails::show` draws them below
-                let thumbnails = if self.demo { ui::chat::thumbnails::demo_place() } else { None };
-                let scroll = if self.demo { ui::chat::thumbnails::demo_scroll() } else { None };
-                ui::chat::thumbnails::prepare(
-                    &mut self.chat_ui,
-                    &self.world,
-                    thumbnails.unwrap_or(self.settings.chat_thumbnails),
-                    self.settings.chat_thumbnails_flash,
-                    self.settings.reduce_motion,
-                    scroll.unwrap_or(self.settings.chat_thumbnails_scroll),
-                );
+                ui::chat::thumbnails::prepare(&mut self.chat_ui, &self.world, self.settings.reduce_motion);
                 self.toolbar_ui.show_name_tags = self.settings.show_name_tags;
                 self.toolbar_ui.show_huds = self.settings.show_huds;
                 self.toolbar_ui.interface_hidden = self.interface.hidden;
@@ -18697,8 +18580,6 @@ impl App {
                         .as_ref()
                         .map(|b| b.label())
                         .unwrap_or_default(),
-                    conversation_thumbnails: self.chat_ui.thumbnails.top_count(),
-                    conversation_thumbnails_scroll: self.chat_ui.thumbnails.scrolls(),
                     region: if self.world.rlva.has("showloc") {
                         aurora_i18n::tr!("rlva-hidden-region")
                     } else {
@@ -18846,16 +18727,16 @@ impl App {
                     menu_open: egui::Popup::is_any_open(&ctx),
                 });
                 // what the toolbar buttons of menu commands show, given before
-                // any bar is drawn: the bottom and side bars also show
-                // without the top bar (hidden interface, mouselook chat)
+                // any bar is drawn: the bottom bar also shows without the top
+                // one (hidden interface, mouselook chat)
                 tb = crate::frame_profile::step("bars_status", tb);
                 self.toolbar_ui.edit_particles = status.edit_particles;
                 self.toolbar_ui.fly_override_active = status.fly_override;
                 self.toolbar_ui.quickjump_active = status.quickjump;
                 self.audio_ui.media_button = None;
                 self.audio_ui.media_button_hovered = false;
+                // the bar its buttons go to
                 if self.toolbar_ui.open || ui::toolbar::ToolbarUi::dragging(&ctx) {
-                    chrome.top = true;
                     chrome.bottom = true;
                 }
                 if self.toolbar_ui.needs_commands(&ctx, self.settings.toolbar.as_ref())
@@ -18904,23 +18785,11 @@ impl App {
                 self.chat_ui.flash_nearby = self.flash_nearby();
                 self.chat_ui.has_open_ims = !self.world.social.ims.is_empty();
                 self.toolbar_ui.has_open_ims = self.chat_ui.has_open_ims;
-                let mut toolbar_migrated = self.settings.migrate_toolbar(self.world.agent_id);
-                let current_toolbar = self.settings.toolbar.get_or_insert_with(ui::toolbar::ToolbarSettings::first);
-                toolbar_migrated |= current_toolbar.compose_top();
-                let mut demo_toolbar = None;
-                // AURORA_DEMO_TOOLBAR=custom|side|labels|right: the mockup's
-                // side bar, for this run only
-                if self.demo && std::env::var_os("AURORA_DEMO_TOOLBAR").is_some() {
-                    let layout = self.dock_layout.of(layout);
-                    let mut t = self.settings.toolbar.clone().unwrap_or_default();
-                    // (the scenarios move buttons)
-                    t.locked = false;
-                    ui::toolbar::demo_settings(&mut t, layout);
-                    t.compose_top();
-                    demo_toolbar = Some(t);
-                }
-                // AURORA_DEMO_ITEM_BUTTONS: inventory items as buttons, on
-                // bars of the run's own
+                let toolbar_migrated = self.settings.migrate_toolbar(self.world.agent_id);
+                // AURORA_DEMO_TOOLBAR: buttons of the run's own, unlocked
+                let mut demo_toolbar = if self.demo { ui::toolbar::demo_settings() } else { None };
+                // AURORA_DEMO_ITEM_BUTTONS: inventory items as buttons, on a
+                // bar of the run's own
                 if self.demo && toolbar_items::demo() {
                     let layout = self.dock_layout.of(layout);
                     let mut base = self.settings.toolbar.clone().unwrap_or_default();
@@ -18977,64 +18846,22 @@ impl App {
                     t.buttons = Some(buttons);
                     demo_toolbar = Some(t);
                 }
-                let synthetic_toolbar = demo_toolbar.is_some();
-                // a web page or a media face with the keyboard
-                // got the native keys: their history, not the interface's
-                let history_keys = self.media.focus.is_none() && !self.web_has_focus();
                 let toolbar_settings = match demo_toolbar.as_mut() {
                     Some(t) => t,
                     None => self.settings.toolbar.get_or_insert_with(ui::toolbar::ToolbarSettings::first),
                 };
                 // the dock leaves the Conversations button out of its default
                 let bar_layout = self.dock_layout.of(layout);
-                if !synthetic_toolbar {
-                    toolbar_migrated |= toolbar_settings.compose_chat(bar_layout);
-                    toolbar_migrated |= toolbar_settings.ensure_import_bar(bar_layout);
-                    toolbar_migrated |= toolbar_settings.single_gaps();
-                }
-                // the interface edited: its lock set aside for this frame,
-                // put back below before anything is saved
-                let lock_suspended = self.toolbar_ui.suspend_lock(&ctx, toolbar_settings);
-                let chat_edge = toolbar_settings.location("bar_chat", bar_layout);
-                if self.chat_ui.in_use() && chat_edge == Some(ui::toolbar::Bar::Top) {
-                    chrome.top = true;
-                }
-                if self.chat_ui.focus_request
-                    && let Some(drawer) = toolbar_settings.drawer_of("bar_chat")
-                {
-                    ui::toolbar::drawers::set_open(&ctx, drawer, true);
-                }
+                // its buttons chosen: the lock set aside for this frame, put
+                // back below before anything is saved
+                self.toolbar_ui.suspend_lock(toolbar_settings);
                 tb = crate::frame_profile::step("bars_toolbar", tb);
                 // the inventory items that are buttons, and the one on its way
                 toolbar_items::frame(&ctx, &mut self.toolbar_ui, toolbar_settings, &self.world);
-                self.toolbar_ui.prepare(&ctx, toolbar_settings);
                 tb = crate::frame_profile::step("bars_items", tb);
-                // the bars at their own scale (`ui::bar_scale`): laid out in
-                // their own points, what they leave given back on the screen
-                ui::bar_scale::scope(&ctx, || {
-                    ui::bars::chrome::prepare(ui, &p, &status, toolbar_settings, self.toolbar_ui.open);
-                    ui::bars::chrome::prepare_chat(&ctx, self.settings.chat_island_width);
-                });
-                tb = crate::frame_profile::step("bars_prepare", tb);
-                // the feed is polled while its button stands on a toolbar
+                // the feed is polled while its button stands on the toolbar
                 // (LLFloaterGridStatus::checkGridStatusRSS, hasCommand)
                 self.grid_status_listed = toolbar_settings.placed("gridstatus", bar_layout);
-                self.toolbar_ui.keybinds = self.toolbar_ui.shortcut_editing().then(|| self.settings.keybinds.clone());
-                // and the keys of the active gestures, by their items' names
-                self.toolbar_ui.gesture_keys = if self.toolbar_ui.shortcut_editing() {
-                    let inventory = &self.world.inventory;
-                    self.gesture_state
-                        .manager
-                        .keys()
-                        .map(|(item, key, mask, trigger)| ui::toolbar::shortcuts::GestureKey {
-                            key,
-                            mask,
-                            name: inventory.items.get(&item).map_or(trigger, |it| it.name.as_str()).to_owned(),
-                        })
-                        .collect()
-                } else {
-                    Vec::new()
-                };
                 self.chat_ui.keep_focus = self.settings.chat_keep_focus;
                 self.chat_ui.hide_latest = !self.settings.chat_latest_button;
                 // the chat fields' suggestions (#980); the residents around
@@ -19052,7 +18879,7 @@ impl App {
                 }
                 let ao_active = self.settings.ao.accounts.get(&self.world.agent_id).is_some_and(|a| a.enabled) && !self.ao_runtime.paused;
                 tb = crate::frame_profile::step("bars_misc", tb);
-                let (mut chat, bar2, bottom_top, mut chat_width_set) = if !chrome.bottom {
+                let (chat, bar2, bottom_top, chat_width_set) = if !chrome.bottom {
                     // hidden: the chat lines go down to the screen's bottom
                     (None, BarAction::None, screen_rect.bottom() - ui::bars::islands::MARGIN, false)
                 } else {
@@ -19088,157 +18915,41 @@ impl App {
                 // what the bars leave: where the windows are laid out and
                 // snapped this frame (above the dock with the islands)
                 let mut area = ui::layout::bars_room(ui.available_rect_before_wrap(), bottom_top);
-                // the favourites' row under the islands keeps the windows under it
-                if let Some(row) = ui::bars::islands::favorites_row_bottom(ui.ctx()) {
-                    area.min.y = area.min.y.max(row + ui::bars::islands::MARGIN);
-                }
-                // the left and right toolbars, and the windows beside them
-                let sides = self.interface.sides(
-                    &ui::interface::Frame {
-                        mouselook: self.camera.mouselook(),
-                        show_in_mouselook: self.settings.camera.show_interface_in_mouselook,
-                        chat_active: false,
-                        // AURORA_DEMO_BARS=peekleft: the pointer at the left edge
-                        pointer: if self.demo && ui::bars::demo::get().peek_left {
-                            Some(egui::pos2(screen_rect.left(), screen_rect.center().y))
-                        } else {
-                            ctx.input(|i| i.pointer.hover_pos())
-                        },
-                        screen: screen_rect,
-                        top_rows: 0.0,
-                        bottom_top,
-                        menu_open: egui::Popup::is_any_open(&ctx),
-                    },
-                    ui::bars::side::edges(&ctx),
-                );
-                let side_row = ui::bars::Row {
-                    unread: if demo_bars.read { 0 } else { self.world.conversations_badge() },
-                    latest_unread: self.world.social.latest_unread(),
-                    flash: self.chat_ui.button_flash.button(ctx.input(|i| i.time)).0,
-                    flying: self.world.agent.flying,
-                    seated: self.world.agent.is_sitting(),
-                    mouselook: self.camera.mouselook(),
-                    ao_active,
-                    locked: toolbar_settings.locked,
-                    favorites: &favorites,
-                    bar: ui::toolbar::Bar::Left,
-                    style: Default::default(),
-                    editing: self.toolbar_ui.open,
-                    floating: false,
-                };
                 tb = crate::frame_profile::step("bars_room", tb);
+                // the favourites' row is there only while the top bar draws it
+                ui::bars::islands::set_favorites_row_bottom(&ctx, None);
                 if chrome.top {
-                    let top_action = ui::bar_scale::show(ui, egui::Id::unique("bars_scaled_top_toolbar"), |ui| {
+                    // the bars at their own scale (`ui::bar_scale`): laid out
+                    // in their own points, what they leave given back on the
+                    // screen
+                    let (bar, audio_action) = ui::bar_scale::show(ui, egui::Id::unique("bars_scaled_top"), |ui| {
                         ui::bars::top::show(
                             ui,
                             &p,
                             icons,
+                            &mut self.panels,
+                            &status,
+                            &mut self.settings.audio,
+                            &mut self.audio_ui,
+                            media,
+                            &mut self.notif_ui,
+                            bell,
                             &mut self.toolbar_ui,
                             toolbar_settings,
-                            &mut self.panels,
-                            &mut mic,
-                            &side_row,
                         )
                     });
-                    if !matches!(top_action, BarAction::None) {
-                        a.bar = top_action;
+                    if !matches!(bar, BarAction::None) {
+                        a.bar = bar;
                     }
+                    if !matches!(audio_action, ui::audio::AudioAction::None) {
+                        a.audio = Some(audio_action);
+                    }
+                }
+                // the favourites' row under the islands keeps the windows under it
+                if let Some(row) = ui::bars::islands::favorites_row_bottom(ui.ctx()) {
+                    area.min.y = area.min.y.max(row + ui::bars::islands::MARGIN);
                 }
                 tb = crate::frame_profile::step("bars_top", tb);
-                let mut shown_sides = if self.toolbar_ui.open { [true, true] } else { sides };
-                if self.chat_ui.in_use() {
-                    match chat_edge {
-                        Some(ui::toolbar::Bar::Left) => shown_sides[0] = true,
-                        Some(ui::toolbar::Bar::Right) => shown_sides[1] = true,
-                        _ => {}
-                    }
-                }
-                let (room, side_action) = ui::bar_scale::show(ui, egui::Id::unique("bars_scaled_sides"), |ui| {
-                    let (room, action) = ui::bars::side::bars(
-                        ui,
-                        &p,
-                        icons,
-                        bar_layout,
-                        &mut self.toolbar_ui,
-                        toolbar_settings,
-                        &mut self.panels,
-                        &mut mic,
-                        &side_row,
-                        ui::bar_scale::to_local(ui.ctx(), area),
-                        shown_sides,
-                    );
-                    (ui::bar_scale::to_screen(ui.ctx(), room), action)
-                });
-                area = room;
-                tb = crate::frame_profile::step("bars_side", tb);
-                let (bar, audio_action) = ui::bar_scale::show(ui, egui::Id::unique("bars_scaled_chrome"), |ui| {
-                    ui::bars::chrome::show(
-                        ui,
-                        &p,
-                        icons,
-                        &mut self.panels,
-                        &status,
-                        &mut self.settings.audio,
-                        &mut self.audio_ui,
-                        media,
-                        &mut self.notif_ui,
-                        bell,
-                        &mut self.toolbar_ui,
-                        toolbar_settings,
-                    )
-                });
-                if !matches!(bar, BarAction::None) {
-                    a.bar = bar;
-                }
-                if !matches!(audio_action, ui::audio::AudioAction::None) {
-                    a.audio = Some(audio_action);
-                }
-                tb = crate::frame_profile::step("bars_chrome", tb);
-                let (out, resized) = ui::bar_scale::show(ui, egui::Id::unique("bars_scaled_chat"), |ui| {
-                    ui::bars::chrome::show_chat(
-                        ui,
-                        &p,
-                        icons,
-                        &mut self.panels,
-                        &mut self.chat_ui,
-                        &self.gesture_state.manager,
-                        Some(&mut self.emoji),
-                        &side_row,
-                        match demo_chat_width.as_mut() {
-                            Some(width) => width,
-                            None => &mut self.settings.chat_island_width,
-                        },
-                    )
-                });
-                if out.is_some() {
-                    chat = out;
-                }
-                chat_width_set |= resized;
-                if let Some(bottom) = ui::bars::islands::favorites_row_bottom(ui.ctx()) {
-                    area.min.y = area.top().max(bottom + ui::bars::islands::MARGIN);
-                }
-
-                tb = crate::frame_profile::step("bars_chat", tb);
-                // the floating blocks, the quick import bar's included
-                let floating_action = ui::bar_scale::scope(&ctx, || {
-                    ui::toolbar::floating::show(
-                        &ctx,
-                        &p,
-                        icons,
-                        &mut self.toolbar_ui,
-                        &mut self.panels,
-                        &mut mic,
-                        &side_row,
-                        &mut self.imports.launcher_open,
-                    )
-                });
-                if !matches!(floating_action, BarAction::None) {
-                    a.bar = floating_action;
-                }
-                if ui::toolbar::ToolbarUi::intercepting(&ctx) {
-                    self.audio_ui.media_button = None;
-                    self.audio_ui.media_button_hovered = false;
-                }
                 a.nearby_media = nearby_media::panel(
                     &ctx,
                     &p,
@@ -19265,75 +18976,35 @@ impl App {
                 if !matches!(menu_action, BarAction::None) {
                     a.bar = menu_action;
                 }
-                // the conversations' thumbnails fill a bar's slot: the bars' scale
-                let conversations_top = chrome.top && (toolbar_settings.location("bar_conversations", bar_layout).is_some());
-                ui::bar_scale::scope(&ctx, || {
-                    ui::chat::thumbnails::show(
-                        ui,
-                        &p,
-                        &mut self.world,
-                        &mut self.chat_ui,
-                        &mut self.panels,
-                        &self.avatar_pics,
-                        &self.ui_images,
-                        ui::bar_scale::to_local(&ctx, area),
-                        conversations_top,
-                    )
-                });
-                tb = crate::frame_profile::step("bars_floating", tb);
+                // the conversations' thumbnails under the bell, at the bars'
+                // scale
+                self.notif_ui.beside = None;
+                if chrome.top {
+                    self.notif_ui.beside = ui::bar_scale::scope(&ctx, || {
+                        ui::chat::thumbnails::show(
+                            &ctx,
+                            &p,
+                            &mut self.world,
+                            &mut self.chat_ui,
+                            &mut self.panels,
+                            &self.avatar_pics,
+                            &self.ui_images,
+                            ui::bar_scale::to_local(&ctx, area).bottom(),
+                        )
+                    });
+                }
+                tb = crate::frame_profile::step("bars_thumbnails", tb);
                 // the islands leave room between them, above and below: the
                 // windows move over the whole screen; the Legacy Viewer's
                 // bars are full width, the windows stay between them
                 ui::layout::set_move_area(ui.ctx(), ui.ctx().content_rect());
                 ui::layout::frame(ui.ctx(), &p, self.settings.snap_windows);
-                self.toolbar_ui
-                    .show(ui.ctx(), &p, bar_layout, toolbar_settings, self.settings.toolbar_selection.as_ref());
-                let conversation_slot =
-                    |settings: &ui::toolbar::ToolbarSettings| settings.command_placement("bar_conversations", bar_layout);
-                let previous_conversations = conversation_slot(toolbar_settings);
-                let mut toolbar_changed = self.toolbar_ui.commit_with_menus(ui.ctx(), bar_layout, toolbar_settings);
-                // a shortcut whose button was not drawn this frame
-                match ui::toolbar::shortcuts::fallback(ui.ctx(), toolbar_settings) {
-                    ui::toolbar::shortcuts::Fallback::None => {}
-                    ui::toolbar::shortcuts::Fallback::Changed => toolbar_changed = true,
-                    ui::toolbar::shortcuts::Fallback::ImportBar => a.bar = BarAction::ImportBar,
-                    ui::toolbar::shortcuts::Fallback::Item(item) => a.bar = BarAction::InventoryItem(item),
-                    ui::toolbar::shortcuts::Fallback::Interface(key) => {
-                        if key == ui::toolbar::drawers::INTERFACE_CUSTOMIZE {
-                            a.bar = BarAction::CustomizeBars;
-                        } else {
-                            self.toolbar_ui.interface_clicked(&key);
-                        }
-                    }
-                }
-                // after every edit of the frame, before what follows one
-                let stepped = self.toolbar_ui.track_history(ui.ctx(), toolbar_settings, history_keys);
-                toolbar_changed |= stepped;
-                // an interface loaded, undone or redone, takes its own
-                // thumbnails back (`take_load_back`)
-                let mut thumbnails_were = None;
-                if toolbar_changed && !self.toolbar_ui.load_pending() && previous_conversations != conversation_slot(toolbar_settings) {
-                    // an edit's, not an undo's or a redo's, which is no edit
-                    if !stepped {
-                        thumbnails_were = Some(self.settings.chat_thumbnails);
-                    }
-                    self.settings.chat_thumbnails = if conversation_slot(toolbar_settings).is_some() {
-                        crate::settings::ChatThumbnails::TopRight
-                    } else {
-                        crate::settings::ChatThumbnails::Off
-                    };
-                }
-                ui::toolbar::ToolbarUi::restore_lock(toolbar_settings, lock_suspended);
+                self.toolbar_ui.show(ui.ctx(), &p, bar_layout, toolbar_settings);
+                let toolbar_changed = self.toolbar_ui.commit(bar_layout, toolbar_settings);
+                self.toolbar_ui.restore_lock(toolbar_settings);
                 toolbar_items::demo_keep(&ctx, toolbar_settings);
                 if toolbar_changed || chat_width_set || toolbar_migrated {
                     self.settings.save();
-                }
-                // the thumbnails go with the button's edit, as a load's: its
-                // undo puts back the choice they had, not the placement's
-                if let Some(were) = thumbnails_were {
-                    let mut was = self.settings.clone();
-                    was.chat_thumbnails = were;
-                    self.toolbar_ui.edit_wrote(&was, &self.settings);
                 }
                 // the Favorites button's right click: where the favourites live
                 if let Some(access) = self.toolbar_ui.access_choice.take() {
@@ -19384,9 +19055,6 @@ impl App {
                     });
                 }
                 a.chat = chat;
-                if !matches!(side_action, BarAction::None) {
-                    a.bar = side_action;
-                }
                 if !matches!(bar2, BarAction::None) {
                     a.bar = bar2;
                 }
@@ -19463,7 +19131,7 @@ impl App {
                 {
                     // above the chat bar; at the bottom left when the bars
                     // do not draw it
-                    let lines_place = match ui::bars::chrome::chat_place(&ctx) {
+                    let lines_place = match ui::bars::dock::chat_place(&ctx) {
                         Some(chat) => {
                             let top = self.interface.last_room.map_or(ctx.content_rect().top(), |(room, _)| room.top());
                             ui::chat::LinesPlace::over(chat, (top, bottom_top))
@@ -19520,14 +19188,6 @@ impl App {
                 // saved)
                 if demo_hidden.is_some() && ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT) == 600 && !self.interface.hidden {
                     a.bar = BarAction::ToggleInterface;
-                }
-                // `reshown`: hidden at 600, whatever the bars, back at 660
-                if self.demo && ui::bars::demo::get().reshown {
-                    match ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT) {
-                        600 => a.bar = BarAction::HideInterface,
-                        660 if self.interface.hidden => a.bar = BarAction::ToggleInterface,
-                        _ => {}
-                    }
                 }
                 if self.demo && ui::bars::demo::get().immersive {
                     match ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT) {
@@ -20207,7 +19867,6 @@ impl App {
                     self.build.release_menu_selection(&self.world);
                     self.flush_build();
                 }
-                self.toolbar_notecard_ui(&ctx, &p);
                 self.object_menu_ui(&ctx, &p);
                 self.avatar_textures.show(&ctx, &p, &self.world, &self.ui_images);
                 self.object_profile_window(&ctx, &p);
@@ -21254,32 +20913,6 @@ impl App {
             }
         }
         a.exit = self.exit_prompt.show(&ctx, &p, self.in_world());
-        if let Some(preset) = self.toolbar_ui.preset_request.take() {
-            let layout = self.dock_layout.of(&self.skin.layout).clone();
-            let was = self.settings.clone();
-            if preset.apply(&mut self.settings, &layout) {
-                self.toolbar_ui.interface_loaded(&was, &self.settings);
-                self.toolbar_ui.selected = None;
-                egui::Popup::close_all(&ctx);
-                self.settings.save();
-                a.settings_changed = true;
-            }
-        }
-        // an interface loaded while editing, undone or redone: what it wrote
-        // besides the bars, as a load does
-        if let Some(load) = self.toolbar_ui.take_load_back() {
-            let again = load.take_back(&mut self.settings);
-            self.toolbar_ui.load_taken_back(again);
-            self.settings.save();
-            a.settings_changed = true;
-        }
-        if let Some(preset) = self.toolbar_ui.inferred_preset.take()
-            && self.settings.toolbar_selection.is_none()
-        {
-            let layout = self.dock_layout.of(&self.skin.layout);
-            self.settings.toolbar_selection = Some(ui::toolbar::selection::Selection::builtin(preset, layout));
-            self.settings.save();
-        }
         self.ui_parts.lap(Part::UiRest, t);
         a
     }
@@ -24878,7 +24511,7 @@ impl ApplicationHandler for App {
                             key_mods,
                             self.shift,
                             self.alt,
-                            self.bound(code, key_mods),
+                            self.settings.keybinds.triggered(&Input::key(code), key_mods).is_some(),
                         ))
         );
         let fullscreen_toggle = matches!(
@@ -25104,15 +24737,6 @@ impl ApplicationHandler for App {
                         }
                         return;
                     }
-                    // a toolbar shortcut being chosen (ui/toolbar/shortcuts.rs)
-                    if self.toolbar_ui.shortcut_capturing() {
-                        if pressed && !ke.repeat && !Input::is_modifier(code) {
-                            let binding = crate::keybinds::Binding::captured(Input::key(code), mods);
-                            self.toolbar_ui.shortcut_captured(binding, code == KeyCode::Escape);
-                            self.egui_ctx.request_repaint();
-                        }
-                        return;
-                    }
                     // egui received Close Window above (Ctrl+W and
                     // Command+W) or Close All Windows (Ctrl+Shift+W and
                     // Command+Shift+W). Both keys are mods.ctrl. Reserve
@@ -25165,22 +24789,9 @@ impl ApplicationHandler for App {
                     if !pressed && let Some(key) = gesture_key {
                         self.gesture_state.manager.release(Some(key));
                     }
-                    // Undo / Redo keep their keys while an editor with a
-                    // history shows: the build tools or the interface
-                    // editor
-                    let history_open = self.build.open || self.toolbar_ui.open;
-                    // A key the user gave a toolbar button is the button's,
-                    // before the gesture of the same key (human report,
-                    // 2026-12-02: F5 on a button played the account's F5
-                    // gesture instead). Aurora's own: in Firestorm no menu
-                    // accelerator goes before a gesture's key, and the
-                    // shortcut window says which gesture loses it
-                    // (`ui::toolbar::shortcuts::gesture_conflict`).
-                    let toolbar_bound = pressed && self.toolbar_shortcut(&input, mods).is_some();
                     if pressed
-                        && !toolbar_bound
                         && !lens_shortcut
-                        && !build_shortcut.is_some_and(|s| s.takes_gesture_key(history_open))
+                        && !build_shortcut.is_some_and(|s| s.takes_gesture_key(self.build.open))
                         && (!ke.repeat || gesture_key.is_some_and(crate::gestures::Manager::repeat_triggers))
                         && self.chat_ui.allows_gesture_key(&self.egui_ctx, gesture_key)
                         && self.in_world()
@@ -25272,13 +24883,13 @@ impl ApplicationHandler for App {
                     // Ctrl / Alt shortcuts of the viewer still work while a text
                     // field has the focus (chat bar, login fields...)
                     let shortcut = pressed
-                        && (shortcut_while_typing(
+                        && shortcut_while_typing(
                             typing,
                             mods,
                             code,
                             Some(&ke.logical_key),
-                            self.settings.keybinds.triggered(&input, mods).is_some() || toolbar_bound,
-                        ) || toolbar_function_key(&input, mods, toolbar_bound));
+                            self.settings.keybinds.triggered(&input, mods).is_some(),
+                        );
                     // Ctrl+F belongs to the window with its own find when the
                     // script editor is active, the keyboard is in a conversation, or the
                     // pointer over a conversation with the keyboard nowhere:
@@ -25299,9 +24910,9 @@ impl ApplicationHandler for App {
                         && matches!(&ke.logical_key, winit::keyboard::Key::Character(c) if c.eq_ignore_ascii_case("s"))
                         && ui::inventory::document_save_focused(&self.egui_ctx);
                     // the focused inventory list's chord is the list's only
-                    // (shortcut_claims_focus gave it to egui), unless a
-                    // toolbar shortcut has the key
-                    let inventory_chord = pressed && inventory_list_keeps(&self.egui_ctx, code, mods, self.shift, self.alt, toolbar_bound);
+                    // (shortcut_claims_focus gave it to egui)
+                    let inventory_chord =
+                        pressed && ui::inventory::list_keeps_chord(&self.egui_ctx, &input, mods.ctrl, self.shift, self.alt);
                     if pressed
                         && ((!resp.consumed && !typing) || shortcut || chat_pass)
                         && !ke.repeat
@@ -26343,47 +25954,30 @@ mod tests {
         assert!(held(4501, true, true));
     }
 
-    /// A toolbar shortcut takes its key from the focused inventory list
-    /// (human report, 2026-12-02: F5 alone, the list's Refresh, did nothing
-    /// on a button just dragged from the inventory): the list keeps a key
-    /// of its own from a Preferences action, never from the bars.
+    /// The focused inventory list keeps a key of its own from a Preferences
+    /// action.
     #[test]
-    fn a_toolbar_shortcut_takes_its_key_from_the_focused_inventory_list() {
-        use super::{Bound, inventory_list_keeps, shortcut_claims_focus};
+    fn the_focused_inventory_list_keeps_its_chords() {
+        use super::shortcut_claims_focus;
         use crate::keybinds::Mods;
         use winit::keyboard::{Key, KeyCode, NamedKey};
         let ctx = egui::Context::default();
         let f5 = Key::Named(NamedKey::F5);
         let n = Key::Character("n".into());
-        let none = Mods::default();
         let new_folder = Mods {
             ctrl: true,
             shift: true,
             alt: false,
         };
-        let refresh = |bound| shortcut_claims_focus(&ctx, KeyCode::F5, &f5, none, false, false, bound);
+        let refresh = |bound| shortcut_claims_focus(&ctx, KeyCode::F5, &f5, Mods::default(), false, false, bound);
         let folder = |bound| shortcut_claims_focus(&ctx, KeyCode::KeyN, &n, new_folder, true, false, bound);
-        // no list has the keyboard: a toolbar shortcut claims its function
-        // key from whatever has it, a Preferences action needs Ctrl or Alt
-        assert!(!inventory_list_keeps(&ctx, KeyCode::F5, none, false, false, false));
-        assert!(refresh(Bound::Toolbar));
-        assert!(!refresh(Bound::Preferences), "a key alone is the focused widget's");
-        assert!(!refresh(Bound::Nothing));
-        assert!(folder(Bound::Toolbar) && folder(Bound::Preferences) && !folder(Bound::Nothing));
+        // no list has the keyboard: an action needs Ctrl or Alt
+        assert!(!refresh(true), "a key alone is the focused widget's");
+        assert!(folder(true) && !folder(false));
         for explorer in [false, true] {
             crate::ui::inventory::focus_list_for_test(&ctx, explorer);
-            assert!(inventory_list_keeps(&ctx, KeyCode::F5, none, false, false, false), "Refresh");
-            assert!(
-                inventory_list_keeps(&ctx, KeyCode::KeyN, new_folder, true, false, false),
-                "New folder"
-            );
-            assert!(!folder(Bound::Preferences), "the list's, not the action's");
-            assert!(!refresh(Bound::Preferences));
-            // the bars' shortcut: the list neither keeps the key nor gets it
-            assert!(!inventory_list_keeps(&ctx, KeyCode::F5, none, false, false, true));
-            assert!(!inventory_list_keeps(&ctx, KeyCode::KeyN, new_folder, true, false, true));
-            assert!(refresh(Bound::Toolbar), "explorer {explorer}");
-            assert!(folder(Bound::Toolbar), "explorer {explorer}");
+            assert!(!folder(true), "the list's, not the action's");
+            assert!(!refresh(true));
         }
     }
 
@@ -26426,27 +26020,6 @@ mod tests {
         assert!(!shortcut_while_typing(true, alt, KeyCode::ArrowLeft, None, true));
         // a plain P while typing is the field's
         assert!(!shortcut_while_typing(true, Mods::default(), KeyCode::KeyP, None, false));
-        // a toolbar shortcut on a function key, alone or with Shift, runs
-        // from a field too: it types nothing there
-        use super::toolbar_function_key;
-        let shift = Mods {
-            shift: true,
-            ..Default::default()
-        };
-        assert!(toolbar_function_key(&Input::key(KeyCode::F5), Mods::default(), true));
-        assert!(toolbar_function_key(&Input::key(KeyCode::F5), shift, true));
-        assert!(
-            !toolbar_function_key(&Input::key(KeyCode::F5), Mods::default(), false),
-            "no shortcut on it"
-        );
-        assert!(
-            !toolbar_function_key(&Input::key(KeyCode::KeyP), Mods::default(), true),
-            "a key that types"
-        );
-        assert!(
-            !toolbar_function_key(&Input::key(KeyCode::F5), ctrl, true),
-            "Ctrl goes the usual way"
-        );
         assert!(login_shortcut(&Screen::Login, action));
         // the other shortcuts wait for the world
         assert!(!login_shortcut(&Screen::Login, Some(Action::Fly)));

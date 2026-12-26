@@ -1,6 +1,6 @@
 use super::*;
 use crate::ui::login::test_output;
-use egui::{Event, PointerButton, RawInput, pos2, vec2};
+use egui::{Event, PointerButton, RawInput, Vec2, pos2, vec2};
 
 fn input(events: Vec<Event>) -> RawInput {
     RawInput {
@@ -570,62 +570,6 @@ fn the_side_bars_answer_after_the_bars_were_hidden() {
             }
             every_button_answers(&ctx, ratio, when);
             every_button_answers(&restarted(&ctx), ratio, &format!("{when}, after a restart"));
-        }
-    }
-}
-
-/// A floating block of the bars (`widgets::toolstrip`) opens in the middle of
-/// the screen, stays on it wherever it is put, and is recorded where it is
-/// shown, whatever the bars' scale.
-#[test]
-fn a_floating_block_is_placed_on_the_screen() {
-    const BLOCK: &str = "test_block";
-    let id = Id::unique(BLOCK);
-    let screen = Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 800.0));
-    for ratio in RATIOS {
-        let ctx = Context::default();
-        set_ratio(&ctx, ratio);
-        let frame = |events: Vec<Event>| {
-            let _ = test_output(ctx.run_ui(input(events), |ui| {
-                scope(ui.ctx(), || {
-                    crate::ui::widgets::toolstrip(ui.ctx(), BLOCK, egui::Align2::CENTER_CENTER, screen.center(), |ui| {
-                        let (rect, _) = ui.allocate_exact_size(vec2(200.0, 40.0), egui::Sense::hover());
-                        ui.put(rect, egui::Label::new("Block"));
-                    });
-                });
-                end_frame(ui.ctx());
-            }));
-            let rect = ctx.memory(|m| m.area_rect(id)).expect("the block");
-            layer_rect_on_screen(&ctx, LayerId::new(Order::Middle, id), rect)
-        };
-        for _ in 0..4 {
-            frame(Vec::new());
-        }
-        let shown = frame(Vec::new());
-        assert!((shown.size() - vec2(200.0, 40.0) * ratio).length() < 1.0, "{shown:?} at {ratio}");
-        assert!(
-            (shown.center() - screen.center()).length() < 2.0,
-            "{shown:?} in the middle at {ratio}"
-        );
-        for corner in [pos2(4000.0, 4000.0), pos2(-4000.0, -4000.0)] {
-            crate::ui::widgets::move_floater(&ctx, BLOCK, corner);
-            for _ in 0..3 {
-                frame(Vec::new());
-            }
-            let shown = frame(Vec::new());
-            let room = crate::ui::layout::move_area(&ctx);
-            assert!(room.expand(1.0).contains_rect(shown), "{shown:?} on the screen at {ratio}");
-            let end = if corner.x > 0.0 {
-                room.max - shown.max
-            } else {
-                shown.min - room.min
-            };
-            assert!(end.length() < 2.0, "{shown:?} reaches the corner at {ratio}");
-            let recorded = crate::ui::layout::placed_rect(&ctx, id).expect("recorded");
-            assert!(
-                (recorded.min - shown.min).length() < 1.0 && (recorded.max - shown.max).length() < 1.0,
-                "recorded {recorded:?}, shown {shown:?} at {ratio}"
-            );
         }
     }
 }

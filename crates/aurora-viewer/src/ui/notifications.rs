@@ -62,6 +62,9 @@ pub struct NotifUi {
     /// its cards, the friends' toasts at the top right) stands exactly under
     /// it. `None` with Firestorm's bars.
     pub column: Option<egui::Rect>,
+    /// The conversations' thumbnails, under the bell this frame
+    /// (`chat::thumbnails`): the centre stands to their left.
+    pub beside: Option<egui::Rect>,
     /// The width the user dragged Aurora's center to (px, 0 = its default
     /// width), from and back to `Settings::notification_width`.
     pub width: f32,
