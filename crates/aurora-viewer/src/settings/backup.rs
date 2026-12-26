@@ -25,8 +25,7 @@
 //! PC as it is; a restore applies at once instead of quitting the viewer;
 //! nothing of the login goes in it (the Legacy Viewer copies bin_conf.dat,
 //! the saved credentials), nor what belongs to this PC (window, folders,
-//! audio devices, machine id, the user's GIF service keys): a restore keeps
-//! this PC's values of those.
+//! audio devices, machine id): a restore keeps this PC's values of those.
 
 use super::Settings;
 use serde::{Deserialize, Serialize};

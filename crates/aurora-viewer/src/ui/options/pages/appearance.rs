@@ -11,8 +11,8 @@
 
 //! Preferences › Appearance: the interface's font and the size of its text
 //! (bundled fonts or a font of the system), the colours of the chat and
-//! of the mini-map (the Legacy Viewer's Colors panel), the interface's own
-//! colours (`crate::interface_colors`) and where the skin's files are.
+//! of the mini-map (the Legacy Viewer's Colors panel) and the interface's
+//! own colours (`crate::interface_colors`).
 
 use super::super::cx::{Cx, F, Nothing, field, fields};
 use super::super::{COMBO_W, swatch, toggle};

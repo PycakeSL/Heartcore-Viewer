@@ -712,7 +712,6 @@ fn english_regional_catalogs_cover_american_spellings() {
         ("demo-media-page", &["center", "color"]),
         ("demo-nearby-media-page-cinema", &["center", "color"]),
         ("demo-nearby-media-page-next-door", &["center", "color"]),
-        ("status-aurora-viewer-skin-theme-json-colors", &["colors"]),
         ("wearable-favorites-new-folder-prompt", &["favorite"]),
         ("wearable-favorites-rename-prompt", &["favorite"]),
         ("wearable-favorites-invalid-name", &["favorite"]),

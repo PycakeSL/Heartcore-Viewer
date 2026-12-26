@@ -174,7 +174,7 @@ ui-login-favorites = Favourites
 
 app-destination-not-recognized = Destination not recognised.
 
-ui-options-backup-save-help = Save the settings, the colours, the shortcuts, the bars, the windows’ layout and each account’s settings files (contact sets, voice volumes, blocked assets…) to one file, to restore them after a reset or on another computer. Nothing of the login goes in it, nor your GIF service keys.
+ui-options-backup-save-help = Save the settings, the colours, the shortcuts, the bars, the windows’ layout and each account’s settings files (contact sets, voice volumes, blocked assets…) to one file, to restore them after a reset or on another computer. Nothing of the login goes in it.
 
 ui-options-backup-part-settings = Settings, with the colours, shortcuts and bars
 
@@ -293,7 +293,7 @@ ui-options-tone-mapping-mix-help = Mix between the linear and the tone mapped co
 
 ui-options-about-camera = Viewpoint, movements, behaviour and mouselook.
 
-ui-options-about-appearance = Font, text size, colours and skin.
+ui-options-about-appearance = Font, text size and colours.
 
 ui-options-about-accessibility = To see and read more easily: contrast, scroll bars, colour vision and motion.
 
