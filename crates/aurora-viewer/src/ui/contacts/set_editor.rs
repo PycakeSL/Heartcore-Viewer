@@ -66,10 +66,11 @@
 //! leaving the field) rather than with a Rename button.
 
 use super::*;
+use crate::ui::menu;
 use crate::world::contact_sets::appearance::{Appearance, ICON_LABELS, ICONS};
 use crate::world::contact_sets::{ContactSet, PlateSize, ResponseMode, SetResponse, Visuals};
 use aurora_i18n::UiUpper;
-use egui::{Pos2, Rect};
+use egui::{Pos2, Rect, Sense};
 
 /// The window's size when it first opens, and the preview's column.
 const SIZE: Vec2 = Vec2::new(980.0, 720.0);

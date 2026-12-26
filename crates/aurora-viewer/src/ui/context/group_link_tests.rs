@@ -177,7 +177,7 @@ fn group_link_menu_asks_for_missing_group_data_when_it_opens() {
     }
 }
 
-/// The texts the Legacy People menu of group `of` draws, with their
+/// The texts the People menu of group `of` draws, with their
 /// centres, for the input `events`.
 fn group_menu_texts(ctx: &egui::Context, world: &World, of: Uuid, events: Vec<egui::Event>) -> Vec<(String, egui::Pos2)> {
     let p = crate::theme::Theme::default().palette();

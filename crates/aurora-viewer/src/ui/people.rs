@@ -472,8 +472,7 @@ pub fn around(world: &World) -> Vec<(Uuid, String, Vec3, f32)> {
     out
 }
 
-/// The contact list's shared dialogs and the group insignias. Aurora's
-/// rows do not depend on the Legacy table's presentation settings.
+/// The contacts' shared dialogs and the group insignias.
 pub struct ContactsParts<'a> {
     pub ui: &'a mut ContactsUi,
     pub images: &'a HashMap<Uuid, egui::TextureHandle>,
@@ -554,6 +553,26 @@ pub fn people_window(
     }
     panels.people = open;
     actions
+}
+
+/// `body` with an empty friends pane, for the tests of the windows that
+/// carry one without showing it.
+#[cfg(test)]
+pub fn with_empty_pane<R>(body: impl FnOnce(FriendsPane) -> R) -> R {
+    let images = HashMap::new();
+    body(FriendsPane {
+        st: &mut PeopleUi::default(),
+        data: &RadarData {
+            radar: &crate::world::radar::Radar::default(),
+            settings: &mut RadarSettings::default(),
+            voice: &HashMap::new(),
+            draw_distance: 64.0,
+            now: 0.0,
+            pics: &images,
+        },
+        settings: &mut FriendsSettings::default(),
+        images: &images,
+    })
 }
 
 /// What Conversations › Contacts shows: the friends or the

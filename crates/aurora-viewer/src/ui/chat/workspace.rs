@@ -152,10 +152,8 @@ pub(super) struct Env<'a> {
     pub images: &'a HashMap<Uuid, egui::TextureHandle>,
     pub gestures: &'a crate::gestures::Manager,
     pub contacts: &'a mut crate::ui::contacts::ContactsUi,
-    pub contacts_settings: &'a mut crate::ui::contacts::ContactsSettings,
-    /// People's friends tab, the Contacts tab;
-    /// None: the contact list.
-    pub friends: Option<crate::ui::people::FriendsPane<'a, 'a>>,
+    /// People's friends tab, the Contacts tab
+    pub friends: crate::ui::people::FriendsPane<'a, 'a>,
     pub docked: bool,
     pub compact: bool,
 }
@@ -169,8 +167,7 @@ pub(super) fn show(ui: &mut egui::Ui, env: Env, world: &mut World, st: &mut Chat
         images,
         gestures,
         contacts,
-        contacts_settings,
-        mut friends,
+        friends,
         docked,
         compact,
     } = env;
@@ -197,10 +194,10 @@ pub(super) fn show(ui: &mut egui::Ui, env: Env, world: &mut World, st: &mut Chat
     ui.interact(all, ui.scope_id().with("workspace_still"), egui::Sense::drag());
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
-        let contacts_sub = match &friends {
-            Some(f) if f.st.pane_groups => sidebar::ContactsSub::Groups,
-            Some(_) => sidebar::ContactsSub::Friends,
-            None => sidebar::ContactsSub::Lists,
+        let contacts_sub = if friends.st.pane_groups {
+            sidebar::ContactsSub::Groups
+        } else {
+            sidebar::ContactsSub::Friends
         };
         let contacts_clicked = sidebar::show(
             ui,
@@ -218,7 +215,7 @@ pub(super) fn show(ui: &mut egui::Ui, env: Env, world: &mut World, st: &mut Chat
             column,
             h,
         );
-        if contacts_clicked && let Some(friends) = friends.as_mut() {
+        if contacts_clicked {
             friends.st.close_sheet();
         }
         ui.vertical(|ui| {
@@ -228,18 +225,9 @@ pub(super) fn show(ui: &mut egui::Ui, env: Env, world: &mut World, st: &mut Chat
             if st.contacts {
                 let pane = ui.available_rect_before_wrap();
                 let pane = egui::Rect::from_min_size(pane.min, egui::vec2(pane.width(), h));
-                contacts_pane(ui, p, pane, |ui| match friends {
-                    Some(friends) => {
-                        for a in crate::ui::people::friends_pane(ui, p, world, friends, contacts) {
-                            actions.push(ConvAction::People(a));
-                        }
-                    }
-                    None => {
-                        ui.spacing_mut().item_spacing = egui::vec2(6.0, 4.0);
-                        let pics = crate::ui::contacts::Pics { avatars: pics, images };
-                        for a in crate::ui::contacts::panel(ui, p, world, contacts, contacts_settings, &pics) {
-                            actions.push(ConvAction::Contacts(a));
-                        }
+                contacts_pane(ui, p, pane, |ui| {
+                    for a in crate::ui::people::friends_pane(ui, p, world, friends, contacts) {
+                        actions.push(ConvAction::People(a));
                     }
                 });
                 return;

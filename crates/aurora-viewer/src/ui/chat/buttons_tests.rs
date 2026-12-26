@@ -74,9 +74,8 @@ fn chat_header_username_follows_preferences_and_saved_names_stay_frozen() {
 }
 
 /// Preferences › Chat's username switch, off: no message header of any
-/// style names "bobdoe" (a conference's senders
-/// too), while Jane's 1:1 top bar still names "janedoe" in the workspace
-/// styles, and the name options (name tags) are untouched.
+/// style names "bobdoe" (a conference's senders too), while Jane's 1:1 top
+/// bar still names "janedoe", and the name options (name tags) are untouched.
 #[test]
 fn chat_switch_hides_usernames_from_message_headers_only() {
     for style in ALL {
@@ -316,21 +315,23 @@ impl H {
         } = self;
         let mut open = true;
         *texts = frames.run(events, |ui| {
-            actions.extend(show(
-                ui.ctx(),
-                &p,
-                icons,
-                emoji,
-                &pics,
-                &pics,
-                world,
-                gestures,
-                st,
-                contacts,
-                contacts_settings,
-                None,
-                &mut open,
-            ));
+            actions.extend(crate::ui::people::with_empty_pane(|friends| {
+                show(
+                    ui.ctx(),
+                    &p,
+                    icons,
+                    emoji,
+                    &pics,
+                    &pics,
+                    world,
+                    gestures,
+                    st,
+                    contacts,
+                    contacts_settings,
+                    friends,
+                    &mut open,
+                )
+            }));
         });
     }
 
@@ -352,21 +353,23 @@ impl H {
         } = self;
         let mut open = true;
         let (t, out) = frames.run_with_output(events, |ui| {
-            actions.extend(show(
-                ui.ctx(),
-                &p,
-                icons,
-                emoji,
-                &pics,
-                &pics,
-                world,
-                gestures,
-                st,
-                contacts,
-                contacts_settings,
-                None,
-                &mut open,
-            ));
+            actions.extend(crate::ui::people::with_empty_pane(|friends| {
+                show(
+                    ui.ctx(),
+                    &p,
+                    icons,
+                    emoji,
+                    &pics,
+                    &pics,
+                    world,
+                    gestures,
+                    st,
+                    contacts,
+                    contacts_settings,
+                    friends,
+                    &mut open,
+                )
+            }));
         });
         *texts = t;
         out

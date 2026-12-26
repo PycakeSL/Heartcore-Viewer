@@ -228,7 +228,10 @@ impl History {
         }
         let profile = Some((accounts.to_owned(), agent, grid.to_owned()));
         if !log_recent {
-            return Self { profile, ..Self::default() };
+            return Self {
+                profile,
+                ..Self::default()
+            };
         }
         let (loaded_tx, loaded) = crossbeam_channel::bounded(1);
         let (writer, writes) = crossbeam_channel::bounded(1);
@@ -617,7 +620,8 @@ mod tests {
         on_disk(&w, &file);
         w.recent.add(me, peer, false, "", SystemTime::UNIX_EPOCH + Duration::from_secs(1));
         w.save_social_history_at(base, false);
-        w.recent.add(me, Uuid::from_u128(3), false, "", SystemTime::UNIX_EPOCH + Duration::from_secs(2));
+        w.recent
+            .add(me, Uuid::from_u128(3), false, "", SystemTime::UNIX_EPOCH + Duration::from_secs(2));
         w.save_social_history_at(base + Duration::from_secs(5), false);
         w.save_social_history_at(base + Duration::from_secs(7), false);
         on_disk(&w, &file);

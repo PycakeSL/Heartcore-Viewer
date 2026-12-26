@@ -4699,9 +4699,8 @@ impl App {
                         crate::settings::account_dir(&l.agent_id).join(crate::settings::autoresponse_account::FILE),
                     );
                     // its own toolbar, before the first frame in the world
-                    self.settings.select_interface_account(
-                        crate::settings::account_dir(&l.agent_id).join(crate::settings::interface_account::FILE),
-                    );
+                    self.settings
+                        .select_interface_account(crate::settings::account_dir(&l.agent_id).join(crate::settings::interface_account::FILE));
                     self.settings.save();
                 }
                 self.bridge_runtime = Default::default();
@@ -9724,30 +9723,12 @@ impl App {
     }
 
     /// An action of the Contacts window (docked or torn off).
-    fn on_contacts_action(&mut self, c: ui::contacts::ContactsAction, a: &mut UiActions) {
+    fn on_contacts_action(&mut self, c: ui::contacts::ContactsAction) {
         use ui::contacts::ContactsAction;
         match c {
-            ContactsAction::Call(ids) => match ids.as_slice() {
-                [one] => self.on_ctx_action(ui::context::CtxAction::Call(*one)),
-                _ if self.settings.audio.voice_enabled => self.world.start_conference(ids),
-                _ => {}
-            },
-            ContactsAction::Im(id) => {
-                self.open_conversation_to_type(id);
-            }
-            ContactsAction::Profile(id) => self.profile_ui.open(&mut self.world, id),
-            ContactsAction::RosterProfile(id) => {
-                self.profile_ui.open_in(&mut self.world, crate::world::names::NameScope::Roster, id);
-            }
-            ContactsAction::OfferTeleport(id) => a.offer_tp.push(id),
             ContactsAction::SendTeleportOffer { to, message } => {
                 let cmd = self.world.offer_teleport(to, &message);
                 self.send(cmd);
-            }
-            ContactsAction::GroupChat(id) => {
-                self.world.ui_sounds.push(UiSound::StartIm);
-                self.world.start_group_chat(id, true);
-                self.open_conversation_to_type(id);
             }
             ContactsAction::Net(cmd) => {
                 match &cmd {
@@ -9764,15 +9745,6 @@ impl App {
                 let folder = self.world.calling_card_folder();
                 self.send(ui::contacts::friendship_offer(to, message, folder));
             }
-            ContactsAction::GroupTitles => {
-                ui::widgets::toggle_floater(&self.egui_ctx, ui::group_titles::WINDOW, &mut self.panels.group_titles);
-            }
-            ContactsAction::Conference(ids) => self.on_ctx_action(ui::context::CtxAction::Conference(ids)),
-            ContactsAction::SearchGroups => {
-                ui::widgets::open_floater(&self.egui_ctx, ui::search::WINDOW, &mut self.panels.search);
-                self.search_ui.open_tab(crate::world::search::Tab::Groups);
-            }
-            ContactsAction::GroupInvite(group) => self.group_profile_ui.invite.show_for_group(group),
             ContactsAction::ToggleTornOff => {
                 let torn_off = !self.settings.contacts.torn_off;
                 // FSFloaterIMContainer::removeFloater / addFloater
@@ -9868,7 +9840,6 @@ impl App {
         images.extend(self.experience_profile_ui.wanted_images.drain());
         images.extend(self.region_ui.wanted_images.drain());
         images.extend(self.buy_land_ui.wanted_images.drain());
-        images.extend(self.contacts_ui.wanted_images.drain());
         images.extend(self.chat_ui.wanted_images.drain());
         images.extend(self.notif_ui.wanted_images.drain());
         images.extend(self.pay_ui.wanted_images.drain());
@@ -12976,7 +12947,6 @@ impl App {
                 .extend(ui::toolbar::demo_events(&ctx, self.frame_count, &mut self.toolbar_ui));
             raw.events.extend(ui::bars::favorites::demo_events(&ctx, self.frame_count));
             raw.events.extend(ui::chat::demo_events(&ctx, self.frame_count));
-            raw.events.extend(ui::contacts::demo_events(&ctx, self.frame_count));
             raw.events.extend(crate::demo::conv_button::input_events(&ctx, self.frame_count));
             raw.events.extend(crate::demo::chatlog::input_events(self.frame_count));
             raw.events.extend(ui::appearance::demo_events(self.frame_count));
@@ -14634,15 +14604,6 @@ impl App {
         // to leave (resumed): captures at 700 and 1100 show before and after
         if self.demo && self.frame_count == 900 && std::env::var("AURORA_DEMO_CONTACTS").as_deref() == Ok("lost") {
             self.reveal_contacts();
-        }
-        // AURORA_DEMO_CONTACTS=conference|map|invite: what the buttons need
-        // selected, once the friends and groups are in
-        if self.demo
-            && self.frame_count == 600
-            && let Ok(mode) = std::env::var("AURORA_DEMO_CONTACTS")
-        {
-            let (friends, group) = ui::contacts::demo_selection(&self.world, &mode);
-            self.contacts_ui.demo_select(friends, group);
         }
         // AURORA_DEMO_PEOPLE's tabs: the mock-up's sets, pins and recent people
         if self.demo && self.frame_count == 60 {
@@ -19387,12 +19348,12 @@ impl App {
                     now: self.radar_clock.elapsed().as_secs_f64(),
                     pics: &self.avatar_pics,
                 };
-                let friends = Some(ui::people::FriendsPane {
+                let friends = ui::people::FriendsPane {
                     st: &mut self.contacts_people_ui,
                     data: &contacts_radar,
                     settings: &mut self.settings.friends_list,
                     images: &self.ui_images,
-                });
+                };
                 let mut contacts_people = Vec::new();
                 let mut snoozes = Vec::new();
                 let conversation_actions = ui::chat::show(
@@ -19414,23 +19375,18 @@ impl App {
                 // left (#961), with the friends pane Conversations shows
                 if self.settings.contacts.torn_off {
                     let mut contacts_open = self.panels.contacts;
-                    let pics = ui::contacts::Pics {
-                        avatars: &self.avatar_pics,
-                        images: &self.ui_images,
-                    };
-                    let friends = Some(ui::people::FriendsPane {
+                    let friends = ui::people::FriendsPane {
                         st: &mut self.contacts_people_ui,
                         data: &contacts_radar,
                         settings: &mut self.settings.friends_list,
                         images: &self.ui_images,
-                    });
+                    };
                     let (contacts, people) = ui::contacts::window(
                         &ctx,
                         &p,
                         &mut self.world,
                         &mut self.contacts_ui,
                         &mut self.settings.contacts,
-                        &pics,
                         friends,
                         &mut contacts_open,
                     );
@@ -19600,7 +19556,7 @@ impl App {
                     self.chat_ui.forget(closed);
                 }
                 for c in contact_actions {
-                    self.on_contacts_action(c, &mut a);
+                    self.on_contacts_action(c);
                 }
                 t = self.ui_parts.lap(Part::UiChat, t);
                 // the rows selected in People › Near you, ringed on its map
@@ -22079,7 +22035,7 @@ impl ApplicationHandler for App {
                 self.group_profile_ui.create.demo(DemoStart { draft, then });
                 self.panels.perf = false;
             }
-            // AURORA_DEMO_CONTACTS=friends|groups|sets|detached|add|lost|sheet|collapsed|groups-sheet|groups-collapsed:
+            // AURORA_DEMO_CONTACTS=friends|groups|detached|add|lost|sheet|collapsed|groups-sheet|groups-collapsed:
             // the Contacts tab of Conversations (or its torn-off window, or
             // the resident picker of "Add…", or its friends or groups in a
             // window wide enough for the sheet, shown or collapsed); `lost` starts
@@ -22089,11 +22045,7 @@ impl ApplicationHandler for App {
                 self.panels.chat = true;
                 self.panels.perf = false;
                 self.chat_ui.contacts = true;
-                self.settings.contacts.tab = match v.as_str() {
-                    "groups" | "groupes" | "invite" | "groups-sheet" | "groups-collapsed" => 1,
-                    "sets" | "cercles" => 2,
-                    _ => 0,
-                };
+                self.settings.contacts.tab = u8::from(matches!(v.as_str(), "groups" | "groupes" | "groups-sheet" | "groups-collapsed"));
                 let detached = matches!(v.as_str(), "detached" | "detache");
                 self.settings.contacts.torn_off = detached;
                 self.panels.contacts = detached;
@@ -22111,11 +22063,7 @@ impl ApplicationHandler for App {
                     ui::widgets::place_floater(&self.egui_ctx, "conversations", egui::pos2(460.0, 230.0), egui::vec2(900.0, 560.0));
                 }
                 if let Ok(filter) = std::env::var("AURORA_DEMO_CONTACTS_FILTER") {
-                    self.contacts_ui.filter_groups(&filter);
-                    // the same under the Groups pill of People
-                    if self.settings.contacts.tab == 1 {
-                        self.contacts_people_ui.filter = filter;
-                    }
+                    self.contacts_people_ui.filter = filter;
                 }
             }
             // AURORA_DEMO_CONV=1: the demo group chat with its participants;

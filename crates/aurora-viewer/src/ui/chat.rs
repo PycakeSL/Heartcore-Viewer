@@ -3836,8 +3836,8 @@ pub fn show(
     st: &mut ChatUi,
     contacts: &mut super::contacts::ContactsUi,
     contacts_settings: &mut super::contacts::ContactsSettings,
-    // People's friends tab, the workspace's Contacts tab (None: the contact list as it is)
-    friends: Option<super::people::FriendsPane<'_, '_>>,
+    // People's friends tab, the workspace's Contacts tab
+    friends: super::people::FriendsPane<'_, '_>,
     open: &mut bool,
 ) -> Vec<ConvAction> {
     let enlarged = st.previews.enlarged();
@@ -3845,7 +3845,6 @@ pub fn show(
     st.reorder.begin(ctx, world);
     // what the thumbnails' menus asked, drawn with the bars before
     let mut actions = std::mem::take(&mut st.thumbnails.actions);
-    let mut friends = friends;
     let default = default_rect(super::layout::work_area(ctx));
     for (from, to) in world.social.conference_rekeys.drain(..) {
         st.rekey_conference(ctx, from, to);
@@ -3974,8 +3973,7 @@ pub fn show(
             images,
             gestures,
             contacts: &mut *contacts,
-            contacts_settings: &mut *contacts_settings,
-            friends: friends.take(),
+            friends,
             docked,
             compact,
         };
@@ -6216,21 +6214,23 @@ mod tests {
             let mut frame = |st: &mut ChatUi, mut open, events| {
                 frames.run(events, |ui| {
                     ui.add(egui::TextEdit::singleline(&mut other).id(other_id));
-                    show(
-                        ui.ctx(),
-                        &p,
-                        &icons,
-                        &mut emoji,
-                        &pics,
-                        &pics,
-                        &mut world,
-                        &gestures,
-                        st,
-                        &mut contacts,
-                        &mut contacts_settings,
-                        None,
-                        &mut open,
-                    );
+                    crate::ui::people::with_empty_pane(|friends| {
+                        show(
+                            ui.ctx(),
+                            &p,
+                            &icons,
+                            &mut emoji,
+                            &pics,
+                            &pics,
+                            &mut world,
+                            &gestures,
+                            st,
+                            &mut contacts,
+                            &mut contacts_settings,
+                            friends,
+                            &mut open,
+                        )
+                    });
                 });
             };
             super::super::widgets::minimize_floater(&ctx, "conversations");
@@ -6318,21 +6318,23 @@ mod tests {
                 frames.run(events, |ui| {
                     ui.add(egui::TextEdit::singleline(&mut other).id(other_id));
                     let mut open = true;
-                    show(
-                        ui.ctx(),
-                        &p,
-                        &icons,
-                        &mut emoji,
-                        &pics,
-                        &pics,
-                        &mut world,
-                        &gestures,
-                        st,
-                        &mut contacts,
-                        &mut contacts_settings,
-                        None,
-                        &mut open,
-                    );
+                    crate::ui::people::with_empty_pane(|friends| {
+                        show(
+                            ui.ctx(),
+                            &p,
+                            &icons,
+                            &mut emoji,
+                            &pics,
+                            &pics,
+                            &mut world,
+                            &gestures,
+                            st,
+                            &mut contacts,
+                            &mut contacts_settings,
+                            friends,
+                            &mut open,
+                        )
+                    });
                 })
             };
             /// A press and its release at `at`, the pointer brought there.
@@ -6443,21 +6445,23 @@ mod tests {
         let ctx = frames.ctx.clone();
         let mut frame = |st: &mut ChatUi, events: Vec<egui::Event>| {
             frames.run(events, |ui| {
-                show(
-                    ui.ctx(),
-                    &p,
-                    &icons,
-                    &mut emoji,
-                    &pics,
-                    &pics,
-                    &mut world,
-                    &gestures,
-                    st,
-                    &mut contacts,
-                    &mut contacts_settings,
-                    None,
-                    &mut open,
-                );
+                crate::ui::people::with_empty_pane(|friends| {
+                    show(
+                        ui.ctx(),
+                        &p,
+                        &icons,
+                        &mut emoji,
+                        &pics,
+                        &pics,
+                        &mut world,
+                        &gestures,
+                        st,
+                        &mut contacts,
+                        &mut contacts_settings,
+                        friends,
+                        &mut open,
+                    )
+                });
             });
         };
         let field = |c: Option<uuid::Uuid>| egui::Id::unique(("conv_input", c));
@@ -6513,21 +6517,23 @@ mod tests {
         let ctx = frames.ctx.clone();
         let mut frame = |st: &mut ChatUi, world: &mut World, open: &mut bool| {
             frames.run(Vec::new(), |ui| {
-                show(
-                    ui.ctx(),
-                    &p,
-                    &icons,
-                    &mut emoji,
-                    &pics,
-                    &pics,
-                    world,
-                    &gestures,
-                    st,
-                    &mut contacts,
-                    &mut contacts_settings,
-                    None,
-                    open,
-                );
+                crate::ui::people::with_empty_pane(|friends| {
+                    show(
+                        ui.ctx(),
+                        &p,
+                        &icons,
+                        &mut emoji,
+                        &pics,
+                        &pics,
+                        world,
+                        &gestures,
+                        st,
+                        &mut contacts,
+                        &mut contacts_settings,
+                        friends,
+                        open,
+                    )
+                });
             });
         };
         let field = |c: uuid::Uuid| egui::Id::unique(("conv_input", Some(c)));
@@ -6606,21 +6612,23 @@ mod tests {
         let ctx = frames.ctx.clone();
         let mut frame = |st: &mut ChatUi, events: Vec<egui::Event>| {
             frames.run_with_output(events, |ui| {
-                show(
-                    ui.ctx(),
-                    &p,
-                    &icons,
-                    &mut emoji,
-                    &pics,
-                    &pics,
-                    &mut world,
-                    &gestures,
-                    st,
-                    &mut contacts,
-                    &mut contacts_settings,
-                    None,
-                    &mut open,
-                );
+                crate::ui::people::with_empty_pane(|friends| {
+                    show(
+                        ui.ctx(),
+                        &p,
+                        &icons,
+                        &mut emoji,
+                        &pics,
+                        &pics,
+                        &mut world,
+                        &gestures,
+                        st,
+                        &mut contacts,
+                        &mut contacts_settings,
+                        friends,
+                        &mut open,
+                    )
+                });
             })
         };
         let copied = |out: &egui::PlatformOutput| {
@@ -6708,21 +6716,23 @@ mod tests {
         let ctx = frames.ctx.clone();
         let mut frame = |st: &mut ChatUi, events: Vec<egui::Event>| {
             frames.run_with_output(events, |ui| {
-                show(
-                    ui.ctx(),
-                    &p,
-                    &icons,
-                    &mut emoji,
-                    &pics,
-                    &pics,
-                    &mut world,
-                    &gestures,
-                    st,
-                    &mut contacts,
-                    &mut contacts_settings,
-                    None,
-                    &mut open,
-                );
+                crate::ui::people::with_empty_pane(|friends| {
+                    show(
+                        ui.ctx(),
+                        &p,
+                        &icons,
+                        &mut emoji,
+                        &pics,
+                        &pics,
+                        &mut world,
+                        &gestures,
+                        st,
+                        &mut contacts,
+                        &mut contacts_settings,
+                        friends,
+                        &mut open,
+                    )
+                });
             })
         };
         let copied = |out: &egui::PlatformOutput| {

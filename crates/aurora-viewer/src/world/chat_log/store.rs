@@ -327,7 +327,6 @@ impl Worker {
         self.send(Job::RemoveBackups { dir });
     }
 
-
     pub fn merge_port(&self) -> MergePort {
         MergePort(self.jobs.clone())
     }

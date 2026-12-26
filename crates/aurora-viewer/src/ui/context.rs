@@ -755,10 +755,9 @@ pub enum CtxAction {
     LeaveGroup(Uuid),
     /// Block / unblock a group's chat (exoGroupMuteList).
     GroupChatBlocked(Uuid, bool),
-    /// List one of our groups in our profile or not, and receive its
-    /// notices or not (LLAgent::setUserGroupFlags, the other flag kept).
+    /// List one of our groups in our profile or not
+    /// (LLAgent::setUserGroupFlags, its notices kept as they are).
     GroupInProfile(Uuid, bool),
-    GroupNotices(Uuid, bool),
     /// Contact sets and nicknames (LGGContactSets).
     ContactSet(crate::ui::contacts::SetEdit),
     /// "New contact set…" of an "Add to contact set" submenu: its name
@@ -1584,8 +1583,14 @@ pub fn group_menu(ui: &mut egui::Ui, p: &Palette, world: &World, id: Uuid) {
         act(CtxAction::PinGroup(id));
     }
     // the row's bell already switches the notices, and "Block group chat"
-    // below is the chat switch: only the listing in our profile here
-    group_settings_rows(ui, p, world, id, false);
+    // below is the chat switch: only the listing in our profile here, as
+    // the eye button of the reference's rows (LLGroupListItem::
+    // onVisibilityBtnClick, indra/newview/llgrouplist.cpp)
+    if let Some(profile) = world.groups.group(&id).map(|g| g.list_in_profile)
+        && menu::check(ui, p, "id-filled", aurora_i18n::tr!("people-groups-in-profile"), profile, true)
+    {
+        act(CtxAction::GroupInProfile(id, !profile));
+    }
     let blocked = world.mutes.group_chat_muted(&id);
     if menu::check(ui, p, "message-off", aurora_i18n::tr!("ui-context-block-group-chat"), blocked, true) {
         act(CtxAction::GroupChatBlocked(id, !blocked));
@@ -1593,43 +1598,6 @@ pub fn group_menu(ui: &mut egui::Ui, p: &Palette, world: &World, id: Uuid) {
     menu::separator(ui, p);
     if menu::item_if(ui, p, "logout", aurora_i18n::tr!("common-quit"), world.rlva_can_leave_group(id)) {
         act(CtxAction::LeaveGroup(id));
-    }
-}
-
-/// Our own settings in one of our groups, as check rows of the Legacy
-/// lists' group menus: "Show in my profile", then with `notices_and_chat`
-/// "Receive group notices" and "Receive group chat". Nothing for a group we
-/// are not in. Firestorm and Alchemy offer them in the group profile
-/// (LLPanelGroupGeneral, "My Group Settings" / "Me") and the listing also as
-/// the eye button of the groups list's rows (LLGroupListItem::
-/// onVisibilityBtnClick, indra/newview/llgrouplist.cpp); none of them in
-/// menu_people_groups.xml. Visible difference: these menu rows are Aurora's,
-/// so that the Legacy lists reach the settings without the eye button. The
-/// one helper keeps the Legacy People menu ([`group_menu`]) and the
-/// contacts list's in step.
-pub fn group_settings_rows(ui: &mut egui::Ui, p: &Palette, world: &World, id: Uuid, notices_and_chat: bool) {
-    let Some((notices, profile)) = world.groups.group(&id).map(|g| (g.accept_notices, g.list_in_profile)) else {
-        return;
-    };
-    if menu::check(ui, p, "id-filled", aurora_i18n::tr!("people-groups-in-profile"), profile, true) {
-        request(ui.ctx(), CtxAction::GroupInProfile(id, !profile));
-    }
-    if !notices_and_chat {
-        return;
-    }
-    if menu::check(
-        ui,
-        p,
-        "bell-filled",
-        aurora_i18n::tr!("people-groups-receive-notices"),
-        notices,
-        true,
-    ) {
-        request(ui.ctx(), CtxAction::GroupNotices(id, !notices));
-    }
-    let chat = !world.mutes.group_chat_muted(&id);
-    if menu::check(ui, p, "messages-filled", aurora_i18n::tr!("people-groups-receive-chat"), chat, true) {
-        request(ui.ctx(), CtxAction::GroupChatBlocked(id, chat));
     }
 }
 

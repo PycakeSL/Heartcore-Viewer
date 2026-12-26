@@ -18,6 +18,8 @@
 
 use super::*;
 use crate::ui::call_invite::PersonDrag;
+use crate::ui::context::{self, CtxAction};
+use egui::Sense;
 
 pub(crate) fn person_source(response: &egui::Response, id: Uuid) {
     if !id.is_nil() {

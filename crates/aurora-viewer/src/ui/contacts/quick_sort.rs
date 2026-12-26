@@ -28,7 +28,7 @@
 use super::*;
 use crate::keybinds::{Binding, Input};
 use aurora_i18n::UiUpper;
-use egui::{Pos2, Rect};
+use egui::{Pos2, Rect, Sense};
 use std::collections::BTreeSet;
 use winit::keyboard::KeyCode;
 

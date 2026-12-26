@@ -860,36 +860,36 @@ mod tests {
             let pics = HashMap::new();
             crate::ui::close_key::begin(ctx);
             let mut open = self.main_open;
-            self.actions.extend(super::super::show(
-                ctx,
-                p,
-                icons,
-                &mut self.emoji,
-                &pics,
-                &pics,
-                &mut self.world,
-                &self.gestures,
-                &mut self.st,
-                &mut self.contacts,
-                &mut self.contacts_settings,
-                None,
-                &mut open,
-            ));
-            self.main_open = open;
-            if self.contacts_settings.torn_off {
-                let (actions, _) = crate::ui::contacts::window(
+            self.actions.extend(crate::ui::people::with_empty_pane(|friends| {
+                super::super::show(
                     ctx,
                     p,
+                    icons,
+                    &mut self.emoji,
+                    &pics,
+                    &pics,
                     &mut self.world,
+                    &self.gestures,
+                    &mut self.st,
                     &mut self.contacts,
                     &mut self.contacts_settings,
-                    &crate::ui::contacts::Pics {
-                        avatars: &pics,
-                        images: &pics,
-                    },
-                    None,
-                    &mut self.contacts_open,
-                );
+                    friends,
+                    &mut open,
+                )
+            }));
+            self.main_open = open;
+            if self.contacts_settings.torn_off {
+                let (actions, _) = crate::ui::people::with_empty_pane(|friends| {
+                    crate::ui::contacts::window(
+                        ctx,
+                        p,
+                        &mut self.world,
+                        &mut self.contacts,
+                        &mut self.contacts_settings,
+                        friends,
+                        &mut self.contacts_open,
+                    )
+                });
                 if actions
                     .iter()
                     .any(|a| matches!(a, crate::ui::contacts::ContactsAction::ToggleTornOff))

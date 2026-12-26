@@ -130,8 +130,6 @@ fn announce(world: &mut World, st: &mut ContactsUi, result: Result<usize, String
     let (kind, body) = match result {
         Ok(count) => {
             st.set_choice = Some(contact_sets::ALL_SETS.to_owned());
-            st.set_filter.clear();
-            st.set_sel.clear();
             (
                 crate::world::notifications::Kind::Info,
                 aurora_i18n::tr!("contacts-import-success", count = count),
@@ -171,10 +169,7 @@ mod tests {
     #[test]
     fn contact_set_import_completion_updates_shared_state_once() {
         let mut world = world();
-        let mut st = ContactsUi {
-            set_filter: "old filter".into(),
-            ..Default::default()
-        };
+        let mut st = ContactsUi::default();
         let (sender, receiver) = std::sync::mpsc::channel();
         st.import_job = Some(Job {
             account: world.agent_id,
@@ -184,7 +179,6 @@ mod tests {
         poll(&mut world, &mut st);
         assert!(world.contact_sets.is_valid("Imported"));
         assert_eq!(st.set_choice.as_deref(), Some(contact_sets::ALL_SETS));
-        assert!(st.set_filter.is_empty());
         assert!(st.can_import_contact_sets());
         let generation = world.contact_sets.generation;
         poll(&mut world, &mut st);

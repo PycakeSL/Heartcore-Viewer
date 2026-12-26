@@ -422,11 +422,7 @@ mod tests {
         let mut f = Flashes::default();
         f.begin(0.0);
         f.begin(0.1);
-        assert_eq!(
-            f.unread_mark(A, 1, 0.1, false),
-            (MARK_REST, true),
-            "waits at rest for the low"
-        );
+        assert_eq!(f.unread_mark(A, 1, 0.1, false), (MARK_REST, true), "waits at rest for the low");
         assert_eq!(
             f.unread_mark(A, 1, 0.1, true),
             (BUTTON * PEAK, true),

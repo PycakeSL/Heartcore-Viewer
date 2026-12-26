@@ -525,15 +525,6 @@ impl ContactSets {
         (c != self.default_color).then_some(c)
     }
 
-    /// hasFriendColorThatShouldShow: only for friends and listed
-    /// non-friends.
-    pub fn color_to_show(&self, id: &Uuid, is_friend: impl Fn(&Uuid) -> bool) -> Option<[f32; 4]> {
-        if !is_friend(id) && !self.extra.contains(id) {
-            return None;
-        }
-        self.friend_color(id, is_friend)
-    }
-
     /// The raw alias (DN_REMOVED when the display name is hidden).
     pub fn pseudonym(&self, id: &Uuid) -> Option<&str> {
         self.pseudonyms.get(id).map(String::as_str)

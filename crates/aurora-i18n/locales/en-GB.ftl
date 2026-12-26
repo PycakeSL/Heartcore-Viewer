@@ -77,7 +77,6 @@ language-file-help = Use a Fluent (.ftl) translation file in place of the select
 
 common-add-to-favorites = Add to favourites
 
-ui-contacts-add-or-remove-a-group-from-favorites = Add or remove a group from favourites
 
 ui-place-details-add-to-favorites-bar = Add to favourites bar
 
@@ -159,7 +158,6 @@ ui-options-flash-conversations-button-hint = Flash the Conversations button soft
 
 common-color = Colour
 
-ui-contacts-friend-list-color-based-on-contact-set = Friend list colour based on contact set
 
 ui-options-name-tag-color = Name colours
 

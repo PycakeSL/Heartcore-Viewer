@@ -278,13 +278,11 @@ struct Picked {
 }
 
 /// What the Contacts entry's second line says: the friends online (the tab
-/// shows People's friends), our groups (its Groups pill) or what the
-/// contact list holds.
+/// shows People's friends) or our groups (its Groups pill).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum ContactsSub {
     Friends,
     Groups,
-    Lists,
 }
 
 /// The column (or rail). `height`: what the window gives it. Returns true
@@ -385,7 +383,6 @@ pub(super) fn show(
                             online = world.social.friends.iter().filter(|f| f.online).count() as i64
                         ),
                         ContactsSub::Groups => aurora_i18n::tr!("ui-chat-contacts-groups-sub", count = world.groups.groups.len() as i64),
-                        ContactsSub::Lists => aurora_i18n::tr!("ui-chat-contacts-sub").to_owned(),
                     }),
                     sub_icon: None,
                     current: st.contacts,
@@ -480,9 +477,7 @@ pub(super) fn show(
                     let unread = if current { 0 } else { unread };
                     let (flash, moving) = match st.unread_mark {
                         UnreadMark::Tick => st.flashes.wash(id, unread, now),
-                        UnreadMark::Pulse => {
-                            st.flashes.unread_mark(id, unread, now, st.thumbnails.still())
-                        }
+                        UnreadMark::Pulse => st.flashes.unread_mark(id, unread, now, st.thumbnails.still()),
                     };
                     if moving {
                         ui.ctx().request_repaint();

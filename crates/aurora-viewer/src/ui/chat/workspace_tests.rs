@@ -62,8 +62,6 @@ struct Harness {
     contacts_settings: crate::ui::contacts::ContactsSettings,
     gestures: crate::gestures::Manager,
     actions: Vec<ConvAction>,
-    /// Preferences › Chat › Show the Contacts tab.
-    friends_pane: bool,
     people: crate::ui::people::PeopleUi,
     friends: crate::ui::people::FriendsSettings,
     /// The window is open (its cross or Ctrl+W closes it).
@@ -95,7 +93,6 @@ impl Harness {
             contacts_settings: Default::default(),
             gestures: Default::default(),
             actions: Vec::new(),
-            friends_pane: false,
             people: Default::default(),
             friends: Default::default(),
             open: true,
@@ -132,7 +129,6 @@ impl Harness {
             contacts_settings,
             gestures,
             actions,
-            friends_pane,
             people,
             friends,
             open,
@@ -169,12 +165,12 @@ impl Harness {
                 st,
                 contacts,
                 contacts_settings,
-                (*friends_pane).then_some(crate::ui::people::FriendsPane {
+                crate::ui::people::FriendsPane {
                     st: people,
                     data: &data,
                     settings: friends,
                     images: &pics,
-                }),
+                },
                 open,
             ));
             if st.close_all_dialog(ui.ctx(), &p, world) {
@@ -1919,7 +1915,6 @@ fn add_friends(world: &mut World) {
 fn contacts_navigation(style: ChatStyle, width: f32) -> Harness {
     let mut h = Harness::new(style);
     add_friends(&mut h.world);
-    h.friends_pane = true;
     h.st.contacts = true;
     crate::ui::widgets::place_floater(&h.frames.ctx, "conversations", egui::pos2(20.0, 20.0), egui::vec2(width, 560.0));
     h
@@ -2063,56 +2058,50 @@ fn contacts_navigation_details_button_opens_sheet() {
     for style in [ChatStyle::Aurora, ChatStyle::Compact] {
         for width in [960.0, 860.0, 700.0, 460.0, 394.0] {
             for online in [false, true] {
-                for permissions in [false, true] {
-                    let mut h = contacts_navigation(style, width);
-                    let id = Uuid::from_u128(0xF000);
-                    for friend in &mut h.world.social.friends {
-                        friend.online = online;
-                    }
-                    h.contacts_settings.column_permissions = permissions;
-                    let texts = h.settle();
-                    let name = contact_avatar(&texts, "Friend 00");
-                    h.frame(vec![egui::Event::PointerMoved(name)]);
-                    h.settle();
-                    let hovered = h.frames.ctx.interaction_snapshot(|i| i.hovered.clone());
-                    let row = hovered
-                        .iter()
-                        .filter_map(|id| h.frames.ctx.read_response(*id))
-                        .filter(|r| r.sense.senses_drag() && r.rect.contains(name))
-                        .min_by(|a, b| a.rect.width().total_cmp(&b.rect.width()))
-                        .expect("the hovered friend row");
-                    let mut buttons: Vec<_> = h.frames.ctx.viewport(|v| {
-                        v.this_pass
-                            .widgets
-                            .get_layer(row.layer_id)
-                            .filter(|w| {
-                                w.sense.senses_click()
-                                    && w.rect.height() == 24.0
-                                    && w.rect.width() <= 26.0
-                                    && row.rect.contains_rect(w.rect)
-                            })
-                            .map(|w| w.rect)
-                            .collect()
-                    });
-                    buttons.sort_by(|a, b| a.top().total_cmp(&b.top()).then(a.left().total_cmp(&b.left())));
-                    assert_eq!(buttons.len(), if online { 6 } else { 4 }, "all quick actions remain visible");
-                    assert_eq!(row.rect.height(), 42.0, "contact rows keep their height at every window width");
-                    assert!(buttons.iter().all(|button| button.center().y == row.rect.center().y));
-                    let details = buttons[buttons.len() - 2].center();
-                    h.click(details);
-                    assert_eq!(
-                        h.people.sheet,
-                        Some(id),
-                        "{style:?} at {width}, online={online}, permissions={permissions}: the button before More opens the inline sheet"
-                    );
-                    assert_eq!(h.people.sel, vec![id]);
-                    assert!(h.actions.is_empty(), "details does not open a profile, IM or teleport offer");
-                    h.settle();
-                    h.click(h.rect(entry_id(Pinned::Contacts)).center());
-                    let texts = h.settle();
-                    assert_eq!(h.people.sheet, (width >= 860.0).then_some(id));
-                    assert!(texts.iter().any(|t| t.source == "Friend 01"), "Contacts returns to the list");
+                let mut h = contacts_navigation(style, width);
+                let id = Uuid::from_u128(0xF000);
+                for friend in &mut h.world.social.friends {
+                    friend.online = online;
                 }
+                let texts = h.settle();
+                let name = contact_avatar(&texts, "Friend 00");
+                h.frame(vec![egui::Event::PointerMoved(name)]);
+                h.settle();
+                let hovered = h.frames.ctx.interaction_snapshot(|i| i.hovered.clone());
+                let row = hovered
+                    .iter()
+                    .filter_map(|id| h.frames.ctx.read_response(*id))
+                    .filter(|r| r.sense.senses_drag() && r.rect.contains(name))
+                    .min_by(|a, b| a.rect.width().total_cmp(&b.rect.width()))
+                    .expect("the hovered friend row");
+                let mut buttons: Vec<_> = h.frames.ctx.viewport(|v| {
+                    v.this_pass
+                        .widgets
+                        .get_layer(row.layer_id)
+                        .filter(|w| {
+                            w.sense.senses_click() && w.rect.height() == 24.0 && w.rect.width() <= 26.0 && row.rect.contains_rect(w.rect)
+                        })
+                        .map(|w| w.rect)
+                        .collect()
+                });
+                buttons.sort_by(|a, b| a.top().total_cmp(&b.top()).then(a.left().total_cmp(&b.left())));
+                assert_eq!(buttons.len(), if online { 6 } else { 4 }, "all quick actions remain visible");
+                assert_eq!(row.rect.height(), 42.0, "contact rows keep their height at every window width");
+                assert!(buttons.iter().all(|button| button.center().y == row.rect.center().y));
+                let details = buttons[buttons.len() - 2].center();
+                h.click(details);
+                assert_eq!(
+                    h.people.sheet,
+                    Some(id),
+                    "{style:?} at {width}, online={online}: the button before More opens the inline sheet"
+                );
+                assert_eq!(h.people.sel, vec![id]);
+                assert!(h.actions.is_empty(), "details does not open a profile, IM or teleport offer");
+                h.settle();
+                h.click(h.rect(entry_id(Pinned::Contacts)).center());
+                let texts = h.settle();
+                assert_eq!(h.people.sheet, (width >= 860.0).then_some(id));
+                assert!(texts.iter().any(|t| t.source == "Friend 01"), "Contacts returns to the list");
             }
         }
     }
@@ -2208,24 +2197,23 @@ fn contacts_navigation_narrow_sort_menu_keeps_all_choices() {
     }
 }
 
-/// The contact list shown in the workspace's Contacts tab fills the pane:
-/// inside a row of the layout it took one line's height and showed three
-/// friends of thirty (the human's report of 2026-10-16).
+/// The friends of the workspace's Contacts tab fill the pane: inside a row
+/// of the layout the list took one line's height and showed three friends
+/// of thirty (the human's report of 2026-10-16).
 #[test]
-fn the_contact_list_fills_the_contacts_pane() {
+fn the_friends_fill_the_contacts_pane() {
     let mut h = Harness::new(ChatStyle::Aurora);
     add_friends(&mut h.world);
     h.st.contacts = true;
     crate::ui::widgets::place_floater(&h.frames.ctx, "conversations", egui::pos2(20.0, 20.0), egui::vec2(960.0, 560.0));
     let texts = h.settle();
     let rows: Vec<&crate::ui::widgets::elide_tests::Text> = texts.iter().filter(|t| t.source.starts_with("Friend ")).collect();
-    assert!(rows.len() >= 15, "{} friends shown", rows.len());
+    assert!(rows.len() >= 9, "{} friends shown", rows.len());
     let lowest = rows.iter().map(|t| t.rect.bottom()).fold(f32::MIN, f32::max);
     assert!(lowest > 20.0 + 560.0 - 120.0, "the list ends at {lowest}");
 }
 
-/// In Aurora's look of People the Contacts tab is People's friends tab:
-/// its rows, and the column's entry counting the friends online.
+/// The Contacts tab is People's friends tab: its rows, and the column's entry counting the friends online.
 #[test]
 fn the_contacts_tab_shows_peoples_friends() {
     let mut h = Harness::new(ChatStyle::Aurora);
@@ -2274,12 +2262,12 @@ fn the_contacts_tab_shows_peoples_friends() {
                 st,
                 contacts,
                 contacts_settings,
-                Some(crate::ui::people::FriendsPane {
+                crate::ui::people::FriendsPane {
                     st: &mut people,
                     data: &data,
                     settings: &mut friends,
                     images: &pics,
-                }),
+                },
                 &mut open,
             ));
         });
@@ -2287,9 +2275,6 @@ fn the_contacts_tab_shows_peoples_friends() {
     assert!(texts.iter().any(|t| t.source == "Friend 00"), "the friends' rows");
     let sub = aurora_i18n::tr!("ui-chat-contacts-friends-sub", online = 30);
     assert!(texts.iter().any(|t| t.source == sub), "the column says {sub:?}");
-    // the contact list's own tabs are not there
-    let groups = aurora_i18n::tr!("ui-contacts-contact-sets");
-    assert!(texts.iter().all(|t| t.source != groups), "no contact list tabs");
 }
 
 /// Two of our groups, for the Contacts tab's Groups pill.
@@ -2366,12 +2351,12 @@ fn contacts_pane_frames(
                 st,
                 contacts,
                 contacts_settings,
-                Some(crate::ui::people::FriendsPane {
+                crate::ui::people::FriendsPane {
                     st: &mut *people,
                     data: &data,
                     settings: &mut friends,
                     images: &pics,
-                }),
+                },
                 &mut open,
             ));
         });
