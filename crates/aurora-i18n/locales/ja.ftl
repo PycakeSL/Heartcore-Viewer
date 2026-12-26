@@ -3650,7 +3650,6 @@ ui-bars-tip-date = 日付（太平洋時間）
 ui-bars-slt-date = { $month }{ $day }日（{ $weekday }）
 ui-bars-tip-fps = フレームレート
 ui-bars-tip-fps-fg = 表示{ $shown }、描画{ $drawn }
-ui-bars-fps-fg = フレーム生成：{ $rates }
 ui-bars-tip-network = 損失／帯域幅
 ui-bars-tip-music = 区画の音楽
 ui-bars-tip-music-none = なし

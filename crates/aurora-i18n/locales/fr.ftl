@@ -3724,7 +3724,6 @@ ui-bars-tip-date = Date (Pacifique)
 ui-bars-slt-date = { $weekday } { $day } { $month }
 ui-bars-tip-fps = Images par seconde
 ui-bars-tip-fps-fg = { $shown } affichées, { $drawn } dessinées
-ui-bars-fps-fg = Génération d'images : { $rates }
 ui-bars-tip-network = Pertes / bande passante
 ui-bars-tip-music = Musique de la parcelle
 ui-bars-tip-music-none = aucune

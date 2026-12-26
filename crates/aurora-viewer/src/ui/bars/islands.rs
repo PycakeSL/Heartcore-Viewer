@@ -532,7 +532,7 @@ pub(super) fn system_part(
             p.muted,
             false,
         ),
-        Item::Fps => frame_rate(ui, p, icons, st, &texts, rect, action),
+        Item::Fps => frame_rate(ui, p, icons, st, &texts, rect),
         _ => {
             let time = readout(
                 ui,
@@ -572,17 +572,8 @@ pub(super) fn system_part(
     (AudioAction::None, item != Item::Fps && ui.rect_contains_pointer(rect))
 }
 
-/// The frame rate: the hover opens its own card.
-#[allow(clippy::too_many_arguments)]
-fn frame_rate(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    icons: &Icons,
-    st: &StatusInfo,
-    texts: &Readouts,
-    rect: Rect,
-    action: &mut BarAction,
-) -> egui::Response {
+/// The frame rate, with the tag of the frame generation.
+fn frame_rate(ui: &mut egui::Ui, p: &Palette, icons: &Icons, st: &StatusInfo, texts: &Readouts, rect: Rect) -> egui::Response {
     let color = fps_color(p, shown_fps(st), st.fps_target);
     let galley = text(ui, texts.fps.clone(), READOUT, color);
     let text_w = crate::ui::widgets::ink_rect(&galley).width();
@@ -604,9 +595,6 @@ fn frame_rate(
         let tag_rect = Rect::from_min_size(Pos2::new(left, rect.center().y - size.y / 2.0), size);
         let tag_rect = egui::emath::GuiRounding::round_to_pixels(tag_rect, ui.painter().pixels_per_point());
         crate::ui::perf::paint_fg_tag(ui, p, tag, tag_rect, color);
-    }
-    if ui.is_enabled() {
-        super::graphics::hover(&fps, p, st, action);
     }
     fps
 }
@@ -709,7 +697,7 @@ pub(super) fn system_tip(
             let bridge = Rect::from_two_pos(Pos2::new(tip.left(), island.center().y), Pos2::new(tip.right(), edge));
             crate::ui::bar_scale::pointer_latest(ctx).is_some_and(|pos| tip.contains(pos) || bridge.contains(pos))
         });
-    let blocked = egui::Popup::is_any_open(ctx) || super::graphics::is_open(ctx);
+    let blocked = egui::Popup::is_any_open(ctx);
     let open = if super::demo::get().tip {
         true
     } else if blocked {
@@ -1367,87 +1355,6 @@ pub(crate) mod tests {
         frame_at(&ctx, &st, 1.35, vec![]);
         assert!(egui::Popup::is_any_open(&ctx), "the clock's menu");
         assert!(!open(), "no tooltip under the menu");
-    }
-
-    #[test]
-    fn graphics_hover_keeps_its_choices_interactive() {
-        use crate::ui::widgets::elide_tests::Frames;
-        for (label, cap) in [
-            ("My night profile".to_owned(), false),
-            (aurora_i18n::tr!("graphics-fps-cap", limit = 120), true),
-        ] {
-            let mut frames = Frames::new();
-            let mut st = status(true);
-            st.graphics_saved = vec![("My night profile".into(), false)];
-            let p = crate::theme::Theme::default().palette();
-            let mut action = BarAction::None;
-            let mut anchor = Rect::NOTHING;
-            let mut body = |ui: &mut egui::Ui| {
-                let response = ui.button("FPS");
-                anchor = response.rect;
-                super::super::graphics::hover(&response, &p, &st, &mut action);
-            };
-            frames.run(vec![], &mut body);
-            // Use the real delayed tooltip, then leave its FPS anchor to
-            // click a saved profile or the independent cap inside it.
-            let pos = Pos2::new(20.0, 15.0);
-            let texts = frames.hover(pos, &mut body);
-            let target = texts
-                .iter()
-                .find(|t| t.source == label)
-                .expect("quality choice shown on hover")
-                .rect
-                .center();
-            frames.run(vec![egui::Event::PointerMoved(target)], &mut body);
-            frames.run(vec![press(target, egui::PointerButton::Primary, true)], &mut body);
-            frames.run(vec![press(target, egui::PointerButton::Primary, false)], &mut body);
-            assert!(anchor.contains(pos));
-            if cap {
-                assert!(matches!(action, BarAction::FpsCap(false)));
-            } else {
-                assert!(matches!(action, BarAction::SavedGraphicsPreset(name) if name == "My night profile"));
-            }
-        }
-    }
-
-    #[test]
-    fn graphics_hover_allows_scrolling_long_profile_lists() {
-        use crate::ui::widgets::elide_tests::Frames;
-        let mut frames = Frames::new();
-        let mut st = status(true);
-        st.graphics_saved = (0..20).map(|n| (format!("Profile {n:02}"), false)).collect();
-        let p = crate::theme::Theme::default().palette();
-        let mut action = BarAction::None;
-        let mut body = |ui: &mut egui::Ui| {
-            let response = ui.button("FPS");
-            super::super::graphics::hover(&response, &p, &st, &mut action);
-        };
-        frames.run(vec![], &mut body);
-        let texts = frames.hover(Pos2::new(20.0, 15.0), &mut body);
-        let pos = texts
-            .iter()
-            .find(|t| t.source == "Profile 00")
-            .expect("first saved choice")
-            .rect
-            .center();
-        frames.run(vec![egui::Event::PointerMoved(pos)], &mut body);
-        frames.run(
-            vec![egui::Event::MouseWheel {
-                unit: egui::MouseWheelUnit::Point,
-                phase: egui::TouchPhase::Move,
-                source: egui::MouseWheelSource::Unknown,
-                delta: egui::vec2(0.0, -240.0),
-                modifiers: Default::default(),
-            }],
-            &mut body,
-        );
-        assert!(super::super::graphics::is_open(&frames.ctx), "the wheel keeps the hover panel open");
-        for _ in 0..20 {
-            frames.run(vec![], &mut body);
-        }
-        assert!(super::super::graphics::is_open(&frames.ctx));
-        frames.run(vec![egui::Event::PointerMoved(Pos2::new(900.0, 700.0))], &mut body);
-        assert!(!super::super::graphics::is_open(&frames.ctx), "leaving closes the card");
     }
 
     /// The home button's right click offers Set Home to Here (instead of the

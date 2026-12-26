@@ -12,8 +12,7 @@
 //! of the chat pills clicked at frame 700. The balance: `nobalance` (hidden), `balancemenu` (the account island's right click).
 //! The system island: `systip`
 //! (its detailed tooltip shown), `sysmenu` (its right click),
-//! `profiles` (two saved quality fixtures), `fpspresets` (the fixtures and
-//! the FPS hover card),
+//! `profiles` (two saved quality fixtures),
 //! `tplist` (earlier places in the session, the back arrow's list of them
 //! open); the clock: `clocklocal` (local
 //! time, whatever is saved: a click then does not change it), `clockslt`
@@ -70,9 +69,8 @@ pub struct DemoBars {
     pub click_name: bool,
     /// The system island's detailed tooltip shown.
     pub tip: bool,
-    /// Named quality fixtures; optionally show the FPS hover card.
+    /// Named quality fixtures.
     pub graphics_profiles: bool,
-    pub fps_presets: bool,
     /// The balance shown or hidden, whatever is saved.
     pub show_balance: Option<bool>,
     /// The clock's time and seconds, whatever is saved.
@@ -129,10 +127,6 @@ pub fn parse(value: &str) -> DemoBars {
             "chatname" => d.click_name = true,
             "systip" => d.tip = true,
             "profiles" => d.graphics_profiles = true,
-            "fpspresets" => {
-                d.graphics_profiles = true;
-                d.fps_presets = true;
-            }
             "sysmenu" => d.open = Some(Open::System),
             "tplist" => d.open = Some(Open::TpList),
             "locations" => {

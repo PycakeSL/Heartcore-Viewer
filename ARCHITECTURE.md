@@ -797,8 +797,8 @@ updates that profile with Save, asks for a name with Save as, marks unsaved chan
 and confirms duplicate names and deletion from each dropdown row's bin.
 Graphics keeps parcel-isolation controls in its Parcels tab after Smoothness,
 split into filtering options, the filter's scope list and always-visible parcels.
-`ui/bars/graphics.rs` shares the built-in/custom choices and the independent FPS
-cap switch between the FPS hover card (both bar layouts) and the system menu.
+`ui/bars/graphics.rs` has the built-in/custom choices and the independent FPS
+cap switch of the frame rate's right-click menu.
 
 `imports/animation_model.rs` loads local rigged DAE/glTF/GLB preview models
 on the import worker pool. A revisioned selection shares geometry and its

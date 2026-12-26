@@ -260,13 +260,12 @@ explicitly selected profile is highlighted, even with identical values. Editing
 quality keeps that name and marks it modified; Save updates only that profile
 without asking for a name. With no profile selected, Save is disabled and Save
 as creates one. Both buttons stay beside the selector in narrow windows.
-`AURORA_DEMO_BARS=fpspresets` also opens the actual FPS hover card after frame
-300. Save a named profile, change quality, reload it from Preferences and from
-the FPS hover card, and restart the demo to check persistence of the library
-and selection. Choosing a built-in level clears the named selection; deleting
-the selected profile does likewise without loading another profile. Check that
-moving into the hover card keeps it clickable, that a click on the
-FPS opens nothing, and that the FPS cap toggle retains its numeric limit. Vsync,
+Save a named profile, change quality, reload it from Preferences and from the
+right click of the frame rate, and restart the demo to check persistence of the
+library and selection. Choosing a built-in level clears the named selection;
+deleting the selected profile does likewise without loading another profile.
+Check that a click on the frame rate opens nothing, and that the FPS cap toggle
+retains its numeric limit. Vsync,
 background cap, hardware and environment are independent of profiles. Resetting
 preferences must keep the named profile library.
 
@@ -1318,7 +1317,7 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | `AURORA_DEMO_MAP=1`, `mini`, `mini,names`, `mini,marks`, `mini,marks,voice`, `mini,prims`, `mini,prims,surround`, `mini,zoom:<px>` or words among `search:<text>`, `drawer:<tab>`, `landmarks`, `friend`, `legacy`, `globe[-terminator]`, `globe-zoom:<zoom>`, `keep-place`, `scale:<px>`, `switch`, `show-on-map`, `show-link`, `minimized`, `coordinates`, `beacon[-click|-offscreen]` | Maps, search, drawer, landmarks, followed friend, side panel layout, layout switched with the map open, Show on map, a minimized map expanded by Show on map, coordinate entry and clickable 3D beacon |
 | `AURORA_DEMO_NOTIF=1`, `AURORA_DEMO_STATUSMENU=1` or `invisible`, `AURORA_DEMO_MICMENU=1` | Notification list, status menu, microphone panel |
 | `AURORA_DEMO_PARCEL_NAME=<text>` | Any parcel name in the place island (odd names, line breaks) |
-| `AURORA_DEMO_BARS=<words>` | Top and bottom bars: islands and dock, place island, favourites, menus, balance, clock, hidden interface, immersive mode; `profiles` / `fpspresets`: saved graphics fixtures / FPS hover card |
+| `AURORA_DEMO_BARS=<words>` | Top and bottom bars: islands and dock, place island, favourites, menus, balance, clock, hidden interface, immersive mode; `profiles`: saved graphics fixtures |
 | `AURORA_DEMO_TOASTS=1\|bell\|click\|minimized\|emote` | Friend online/offline and IM toasts, unread pill, Conversations button flash, click on an IM card, emotes |
 | `AURORA_DEMO_CONV_BUTTON=1\|mute\|still\|menu` | The Conversations button flashing for nearby chat and an IM, nearby chat left out, Reduce motion, its right-click menu |
 | `AURORA_DEMO_CONV_OPTIONS=1[:on][:group\|nova]` | The conversation options of Preferences › Chat: group moderators, "(You)", system messages in brackets |

@@ -131,6 +131,7 @@ drops its changes to them.
 | Badge of the Aurora team | the list of its avatars; Linden Lab's mark stays, it tells real employees from the others |
 | The customizable interface | only the buttons of the bottom toolbar are added, removed and dragged; the top bar and its islands are fixed, and the side bars, blocks, separators, drawers and floating blocks, the names, icons and shortcuts given to buttons, the ready-made and saved interfaces, their notecards and the "modular interface" notice are gone |
 | Floating import bar | Import (Ctrl+U) opens the import window |
+| The quality card under the frame rate | it opened when the mouse rested on the number; a right click on the number has the same choices |
 | Conversation thumbnails' settings | the thumbnails always show, in a column under the notifications' button, flash for a new message and list in a "+N" square the ones that do not fit |
 | Toolbar buttons that did nothing yet | Flickr, Primfeed, Discord, Phototools' camera |
 | Aurora's update check, crash and bug reports, news feed | they belong to Aurora; the crash window stays, on this computer only |

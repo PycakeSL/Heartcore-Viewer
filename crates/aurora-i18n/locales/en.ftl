@@ -3718,7 +3718,6 @@ ui-bars-tip-date = Date (SLT)
 ui-bars-slt-date = { $weekday } { $day } { $month }
 ui-bars-tip-fps = Frame rate
 ui-bars-tip-fps-fg = { $shown } shown, { $drawn } drawn
-ui-bars-fps-fg = Frame generation: { $rates }
 ui-bars-tip-network = Losses / bandwidth
 ui-bars-tip-music = Parcel music
 ui-bars-tip-music-none = None
