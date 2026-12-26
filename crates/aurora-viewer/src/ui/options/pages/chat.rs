@@ -221,7 +221,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     &[
                         (UnreadMark::Tick, tr!("ui-options-unread-mark-tick")),
                         (UnreadMark::Pulse, tr!("ui-options-unread-mark-pulse")),
-                        (UnreadMark::Glow, tr!("ui-options-unread-mark-glow")),
                     ],
                 );
                 // Aurora's button back to the latest messages (#558); the

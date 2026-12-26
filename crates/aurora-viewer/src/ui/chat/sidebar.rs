@@ -21,10 +21,10 @@
 //! with its "+" (start an IM, a group chat, a conference). An entry shows
 //! the picture with the status shape, the name and what happens there (the
 //! last message, a call, someone typing); unread conversations are bold,
-//! counted, and marked at the left edge, by a grey pulse behind them or by
-//! a grey glow round their picture (Preferences › Chat, `UnreadMark`). Narrow, the column becomes a rail
-//! of pictures. A call in another conversation keeps its panel at the
-//! bottom (microphone, back to it, hang up).
+//! counted, and marked at the left edge or by a grey pulse behind them
+//! (Preferences › Chat, `UnreadMark`). Narrow, the column becomes a rail of
+//! pictures. A call in another conversation keeps its panel at the bottom
+//! (microphone, back to it, hang up).
 
 use super::{ChatUi, ConvAction, close_tip, presence};
 use crate::settings::UnreadMark;
@@ -483,7 +483,7 @@ pub(super) fn show(
                     let unread = if current { 0 } else { unread };
                     let (flash, moving) = match st.unread_mark {
                         UnreadMark::Tick => st.flashes.wash(id, unread, now),
-                        UnreadMark::Pulse | UnreadMark::Glow => {
+                        UnreadMark::Pulse => {
                             st.flashes.unread_mark(id, unread, now, st.thumbnails.still())
                         }
                     };
@@ -628,30 +628,21 @@ const LIST_FOOT: f32 = 6.0;
 /// as a box round the entry.
 const PULSE_PEAK: f32 = 0.24;
 pub(super) const PULSE_REST: f32 = 0.12;
-/// The grey glow round an unread entry's picture: its ink at rest, and at
-/// the top of a rise (kept low, the glow being wide).
-const GLOW_REST: f32 = 0.31;
-const GLOW_PEAK: f32 = 0.7;
-/// How far the glow reaches past the picture before it fades, in points:
-/// wide enough to be seen at rest.
-const GLOW_SPREAD: u8 = 4;
-
-/// The pulse's or the glow's ink for a mark's strength (`Flashes::unread_mark`),
-/// from its `rest` to its `peak` as the mark rises: the whole way, so that
-/// it breathes with no flat stretch at the bottom of a rise.
-fn mark_ink(grey: f32, rest: f32, peak: f32) -> f32 {
+/// The pulse's ink for its strength (`Flashes::unread_mark`), from its rest
+/// to its peak as it rises: the whole way, so that it breathes with no flat
+/// stretch at the bottom of a rise.
+fn pulse_ink(grey: f32) -> f32 {
     use super::flash::{MARK_PEAK, MARK_REST};
     let rise = ((grey - MARK_REST) / (MARK_PEAK - MARK_REST)).clamp(0.0, 1.0);
-    rest + (peak - rest) * rise
+    PULSE_REST + (PULSE_PEAK - PULSE_REST) * rise
 }
 
-/// AURORA_DEMO_UNREAD_MARK=tick|pulse|glow: how the column marks an
+/// AURORA_DEMO_UNREAD_MARK=tick|pulse: how the column marks an
 /// unread conversation for the run, the settings left alone.
 pub(crate) fn demo_unread_mark() -> Option<UnreadMark> {
     match std::env::var("AURORA_DEMO_UNREAD_MARK").ok()?.as_str() {
         "tick" => Some(UnreadMark::Tick),
         "pulse" => Some(UnreadMark::Pulse),
-        "glow" => Some(UnreadMark::Glow),
         _ => None,
     }
 }
@@ -1004,7 +995,7 @@ fn entry(
         wash(p.raised.gamma_multiply(0.45));
     }
     let unread = e.unread > 0 && !e.current;
-    // a pulse or a glow, grey, in place of the tick and the violet wash,
+    // a grey pulse in place of the tick and the violet wash,
     // on the list's slow beat (`Flashes::unread_mark`); an entry with no flash of its own (the
     // nearby chat) wears its rest
     let grey = if unread && mark != UnreadMark::Tick {
@@ -1016,7 +1007,7 @@ fn entry(
         wash(p.violet.gamma_multiply(e.flash));
     }
     if mark == UnreadMark::Pulse && grey > 0.0 {
-        wash(p.ink.gamma_multiply(mark_ink(grey, PULSE_REST, PULSE_PEAK)));
+        wash(p.ink.gamma_multiply(pulse_ink(grey)));
     } else if unread && mark == UnreadMark::Tick {
         // the mark of an unread conversation, against the column's edge
         let tick = egui::Rect::from_min_size(egui::pos2(rect.left() - 6.0, rect.center().y - 4.0), egui::vec2(3.0, 8.0));
@@ -1025,15 +1016,6 @@ fn entry(
     }
     let pic_x = if rail { rect.center().x - PIC * 0.5 } else { rect.left() + 6.0 };
     let pic = egui::Rect::from_min_size(egui::pos2(pic_x, rect.center().y - PIC * 0.5), egui::Vec2::splat(PIC));
-    if mark == UnreadMark::Glow && grey > 0.0 {
-        let glow = egui::Shadow {
-            offset: [0, 0],
-            blur: 10,
-            spread: GLOW_SPREAD,
-            color: p.ink.gamma_multiply(mark_ink(grey, GLOW_REST, GLOW_PEAK)),
-        };
-        ui.painter().add(glow.as_shape(pic, PIC * 0.5));
-    }
     if e.ringing {
         let t = ui.input(|i| i.time) as f32;
         let pulse = (t * 3.0).sin().abs();
@@ -1360,18 +1342,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_pulse_and_the_glow_run_from_their_rest_to_their_peak() {
+    fn the_pulse_runs_from_its_rest_to_its_peak() {
         use super::super::flash::{MARK_PEAK, MARK_REST};
-        for (rest, peak) in [(PULSE_REST, PULSE_PEAK), (GLOW_REST, GLOW_PEAK)] {
-            assert!((mark_ink(MARK_REST, rest, peak) - rest).abs() < 1e-6, "at rest");
-            assert!((mark_ink(MARK_PEAK, rest, peak) - peak).abs() < 1e-6, "at the top of a rise");
-            // a little off the rest is already on the way: no flat bottom
-            let early = mark_ink(MARK_REST + (MARK_PEAK - MARK_REST) * 0.05, rest, peak);
-            assert!(early > rest, "on the way at once: {early}");
-            let half = mark_ink((MARK_REST + MARK_PEAK) * 0.5, rest, peak);
-            assert!(half > rest && half < peak, "on the way: {half}");
-            assert!((mark_ink(0.0, rest, peak) - rest).abs() < 1e-6, "never below the rest");
-        }
+        assert!((pulse_ink(MARK_REST) - PULSE_REST).abs() < 1e-6, "at rest");
+        assert!((pulse_ink(MARK_PEAK) - PULSE_PEAK).abs() < 1e-6, "at the top of a rise");
+        // a little off the rest is already on the way: no flat bottom
+        let early = pulse_ink(MARK_REST + (MARK_PEAK - MARK_REST) * 0.05);
+        assert!(early > PULSE_REST, "on the way at once: {early}");
+        let half = pulse_ink((MARK_REST + MARK_PEAK) * 0.5);
+        assert!(half > PULSE_REST && half < PULSE_PEAK, "on the way: {half}");
+        assert!((pulse_ink(0.0) - PULSE_REST).abs() < 1e-6, "never below the rest");
     }
 
     fn membership(id: Uuid, insignia: Uuid) -> aurora_net::GroupMembership {

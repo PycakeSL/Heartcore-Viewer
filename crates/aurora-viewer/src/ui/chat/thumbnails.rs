@@ -130,7 +130,7 @@ impl Slot {
 
 impl Thumbnails {
     /// Reduce motion, as `prepare` was given it this frame: the pulsing
-    /// and glowing entries of the list hold their flash as the thumbnails do.
+    /// entries of the list hold their flash as the thumbnails do.
     pub(super) fn still(&self) -> bool {
         self.still
     }

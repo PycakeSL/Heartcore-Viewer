@@ -39,7 +39,7 @@ const PEAK: f32 = 0.17;
 const REST: f32 = 0.06;
 /// The Conversations button's wash, against an entry's.
 const BUTTON: f32 = 2.0;
-/// One rise and fall of the list's grey pulse or glow, slower than the
+/// One rise and fall of the list's grey pulse, slower than the
 /// thumbnails' (a slow breath reads at the edge of sight, a quick one
 /// nags), and how many.
 const LIST_PERIOD: f64 = 1.6;
@@ -58,7 +58,7 @@ pub(super) struct Flashes {
     /// not news, it stays faint).
     last: Option<f64>,
     fresh: bool,
-    /// Per entry pulsing or glowing on the list's beat: the message its
+    /// Per entry pulsing on the list's beat: the message its
     /// flash was last set for, and when the flash's rises begin and end.
     beats: HashMap<Uuid, Beat>,
 }
@@ -104,7 +104,7 @@ impl Flashes {
         (BUTTON * wash, moving)
     }
 
-    /// `mark` for an entry of the list marked by a grey pulse or glow
+    /// `mark` for an entry of the list marked by a grey pulse
     /// (Preferences › Chat › Unread conversations in the list): the
     /// thumbnails' strength on the list's slower beat (`beat`).
     pub(super) fn unread_mark(&mut self, id: Uuid, unread: usize, now: f64, still: bool) -> (f32, bool) {
@@ -188,7 +188,7 @@ fn hold(start: Option<f64>, now: f64) -> (f32, bool) {
     }
 }
 
-/// The wash of the list's grey pulse or glow whose rises run over `span`
+/// The wash of the list's grey pulse whose rises run over `span`
 /// (`Flashes::span`), and whether it still moves: slow rises on a beat
 /// every entry shares (the clock, not the message), so that several unread
 /// conversations rise and fall together. A flash waits at rest for the
@@ -213,7 +213,7 @@ fn beat(span: Option<(f64, f64)>, now: f64, still: bool) -> (f32, bool) {
 }
 
 /// The thumbnails' mark at rest (`Flashes::unread_mark` once the flash is
-/// over or off): what a pulsing or glowing entry with no flash of its own
+/// over or off): what a pulsing entry with no flash of its own
 /// wears (the nearby chat's).
 pub(super) const MARK_REST: f32 = BUTTON * REST;
 /// The same at the top of a rise.
@@ -413,7 +413,7 @@ mod tests {
         }
     }
 
-    /// A pulsing or glowing entry flashes at the thumbnails' strength on
+    /// A pulsing entry flashes at the thumbnails' strength on
     /// the list's slower beat: it waits at rest for the beat's next low,
     /// rises, held still with Reduce motion, then rests faint, and it goes
     /// once read.

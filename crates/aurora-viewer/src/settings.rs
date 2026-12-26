@@ -148,9 +148,8 @@ pub enum UnreadMark {
     Tick,
     /// A grey wash behind the whole entry, rising and falling as a message
     /// arrives, then faint with no edge until read.
+    #[serde(alias = "Glow")]
     Pulse,
-    /// A grey glow round the entry's picture, the same way.
-    Glow,
 }
 
 /// Where web pages open, like `PreferredBrowserBehavior` and
@@ -1102,8 +1101,7 @@ pub struct Settings {
     /// Opacity of the mini-map's background (FSMiniMapOpacity, 0.66).
     pub minimap_opacity: f32,
     /// How the Conversations list marks an unread conversation: a tick at
-    /// its left edge, a grey pulse behind it or a grey glow round its
-    /// picture (Tick).
+    /// its left edge or a grey pulse behind it (Tick).
     pub conversation_unread_mark: UnreadMark,
     /// The button back to the latest messages over a conversation scrolled
     /// away from its end (`ui/chat/latest.rs`, #558; on). The Legacy Viewer
