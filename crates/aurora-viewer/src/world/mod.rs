@@ -5326,7 +5326,7 @@ impl World {
         // forwardChatToIDE, where processChat sends it: after the filters,
         // before the debug window takes its lines
         self.editor_sync_chat.offer(&c);
-        if self.script_debug.route(&c, self.agent_id, Instant::now()) || self.anti_spam_chat(&c) {
+        if self.script_debug.route(&c, self.agent_id) || self.anti_spam_chat(&c) {
             return;
         }
         let kind = match c.source_type {

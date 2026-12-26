@@ -3550,9 +3550,6 @@ impl App {
         let debug = &mut self.world.script_debug;
         debug.owner_say = self.settings.script_editor.owner_say_debug;
         debug.in_chat = self.settings.script_errors_in_chat;
-        // (never DEBUG_CHANNEL itself, the errors' own channel)
-        debug.channel = (self.settings.script_errors_to_channel && self.settings.script_errors_channel != i32::MAX)
-            .then_some(self.settings.script_errors_channel);
     }
 
     /// The conversation transcripts follow the preferences, and know before
@@ -10875,15 +10872,6 @@ impl App {
             }
         }
         self.send_animation_stops();
-        // our script errors said on their channel (#1263), through RLVa's
-        // @sendchannel like any other line
-        for (channel, message) in std::mem::take(&mut self.world.script_debug.outgoing) {
-            self.send(NetCommand::Chat {
-                message,
-                channel,
-                chat_type: aurora_net::ChatType::Normal,
-            });
-        }
         self.apply_skeleton_resets();
         self.frame_profile.lap(Lap::Events);
         self.poll_ao();

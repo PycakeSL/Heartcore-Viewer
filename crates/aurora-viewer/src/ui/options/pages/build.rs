@@ -416,11 +416,7 @@ fn scripts(cx: &mut Cx) {
     // the script rows of other pages, where they keep their search, reset
     // and modified dot
     cx.group(tr!("ui-options-scripts-messages"), |cx| {
-        cx.borrow(
-            Page::Chat,
-            0,
-            &["script_errors_in_chat", "script_errors_to_channel", "script_errors_channel"],
-        );
+        cx.borrow(Page::Chat, 0, &["script_errors_in_chat"]);
         cx.borrow(Page::Chat, 1, &["script_dialog_limit"]);
         cx.borrow(Page::Confirmations, 0, &["script_count_alert", "script_count_threshold"]);
     });

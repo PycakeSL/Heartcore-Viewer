@@ -863,10 +863,6 @@ pub struct Settings {
     /// still keeps them (ShowScriptErrorsLocation 0; on, the human's choice
     /// for #1263, the window in the Legacy Viewer; Preferences > Chat).
     pub script_errors_in_chat: bool,
-    /// They are also said on `script_errors_channel` (off; #1263, not in
-    /// the Legacy Viewer).
-    pub script_errors_to_channel: bool,
-    pub script_errors_channel: i32,
     /// An emote ("/me waves") joins its sender's group under one header in
     /// the Aurora style, instead of standing alone (off by default;
     /// Preferences > Chat). An Aurora option; the Legacy Viewer always groups
@@ -2318,8 +2314,6 @@ impl Default for Settings {
             font_scale: 1.0,
             chat_font_scale: 1.0,
             script_errors_in_chat: true,
-            script_errors_to_channel: false,
-            script_errors_channel: 1,
             group_emotes: false,
             chat_show_usernames: false,
             blocked_chat: BlockedChat::Hidden,
