@@ -49,21 +49,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                 );
                 cx.toggle(tr!("ui-options-show-friend-tags"), "", &field!(show_friend_name_tags));
                 cx.toggle(tr!("ui-options-show-other-tags"), "", &field!(show_other_name_tags));
-                cx.toggle(
-                    tr!("ui-options-temporary-tags"),
-                    tr!("ui-options-temporary-tags-help"),
-                    &field!(temporary_name_tags),
-                );
-                let off = !cx.s.temporary_name_tags;
-                cx.subs(off, |cx| {
-                    cx.slider_whole(
-                        tr!("ui-options-tag-show-time"),
-                        tr!("ui-options-tag-show-time-help"),
-                        &field!(name_tag_show_seconds),
-                        1.0..=60.0,
-                        " s",
-                    );
-                });
                 cx.slider(
                     tr!("ui-options-name-distance"),
                     tr!("ui-options-0-hide-avatar-names"),

@@ -94,7 +94,7 @@ fn a_shared_preference_link_finds_the_row_without_changing_its_value() {
     assert!(!result.changed);
 
     // A setting inside a collapsed cog also opens its parent.
-    st.open_setting("name_tag_show_seconds".to_owned());
+    st.open_setting("tag_complexity_own".to_owned());
     run_ui(&ctx, egui::RawInput::default(), |ui| {
         count(ui, &p, &mut settings, &defaults, &mut st, &mut result);
     });
@@ -292,8 +292,6 @@ const BEFORE: &[&str] = &[
     "show_own_name_tag",
     "show_friend_name_tags",
     "show_other_name_tags",
-    "temporary_name_tags",
-    "name_tag_show_seconds",
     "use_display_names",
     "show_usernames",
     "legacy_username_format",
@@ -2717,7 +2715,7 @@ fn a_page_opened_by_another_window_drops_a_waiting_link() {
 /// A link to a row behind a folded cog unfolds it and lights that very row.
 #[test]
 fn a_folded_row_link_unfolds_and_lights_that_row() {
-    folded_row_link_lights("name_tag_show_seconds", Page::Avatars, 1);
+    folded_row_link_lights("tag_complexity_own", Page::Avatars, 1);
 }
 
 /// A row behind two folded cogs (a cog's row inside another cog) opens

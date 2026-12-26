@@ -1054,9 +1054,6 @@ pub struct Settings {
     pub show_own_name_tag: bool,
     pub show_friend_name_tags: bool,
     pub show_other_name_tags: bool,
-    /// LLVOAvatar::idleUpdateNameTag: fade after a continuous visible interval.
-    pub temporary_name_tags: bool,
-    pub name_tag_show_seconds: f32,
     /// Complete name plates for friends only: the others stop at the
     /// compact pill (off by default).
     pub plates_friends_only_full: bool,
@@ -2294,8 +2291,6 @@ impl Default for Settings {
             show_own_name_tag: true,
             show_friend_name_tags: true,
             show_other_name_tags: true,
-            temporary_name_tags: false,
-            name_tag_show_seconds: 10.0,
             profile_rights: true,
             place_bar_stretch: true,
             system_island: SystemIsland::default(),
@@ -3101,11 +3096,6 @@ impl Settings {
             self.notification_width = 0.0;
         }
         self.name_tag_distance = self.name_tag_distance.clamp(0.0, 128.0);
-        self.name_tag_show_seconds = if self.name_tag_show_seconds.is_finite() {
-            self.name_tag_show_seconds.clamp(1.0, 60.0)
-        } else {
-            10.0
-        };
         self
     }
 
@@ -4585,30 +4575,16 @@ mod tests {
     fn name_tag_preferences_preserve_old_defaults_and_saved_choices() {
         let old: Settings = serde_json::from_str("{}").expect("synthetic old settings");
         assert!(old.show_own_name_tag && old.show_friend_name_tags && old.show_other_name_tags);
-        assert!(!old.temporary_name_tags);
-        assert_eq!(old.name_tag_show_seconds, 10.0);
         let original = Settings {
             show_own_name_tag: false,
             show_friend_name_tags: false,
             show_other_name_tags: false,
-            temporary_name_tags: true,
-            name_tag_show_seconds: 27.0,
             ..Default::default()
         };
         let bytes = serde_json::to_vec(&original).expect("serialize synthetic settings");
         let saved: Settings = serde_json::from_slice(&bytes).expect("read synthetic settings");
         let saved = saved.sanitized();
         assert!(!saved.show_own_name_tag && !saved.show_friend_name_tags && !saved.show_other_name_tags);
-        assert!(saved.temporary_name_tags);
-        assert_eq!(saved.name_tag_show_seconds, 27.0);
-        for (value, expected) in [(-1.0, 1.0), (100.0, 60.0), (f32::NAN, 10.0), (f32::INFINITY, 10.0)] {
-            let bounded = Settings {
-                name_tag_show_seconds: value,
-                ..Default::default()
-            }
-            .sanitized();
-            assert_eq!(bounded.name_tag_show_seconds, expected);
-        }
     }
 
     use crate::keybinds::{Action, Input};

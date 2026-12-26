@@ -1500,7 +1500,7 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | `AURORA_VOICE_LEVEL_LOG=1` | Our own plate's voice level in the log, once a second (demo or grid) |
 | `AURORA_DEMO_FRIEND_PLATES=1` | "Full plates for friends only" for this run, without saving it |
 | `AURORA_DEMO_TAG_DISTANCE=1` | The distance in the name tags and the names colored by it, for this run |
-| `AURORA_DEMO_NAME_TAGS=<mode>` | Offline self/friend/other tag visibility and temporary-mode scenarios |
+| `AURORA_DEMO_NAME_TAGS=<mode>` | Offline self/friend/other tag visibility: `self-off`, `friends-off`, `others-off` or `off` |
 | `AURORA_DEMO_PLATE_HOVER=x,y` | Pointer held at x, y for the name plates |
 
 ## Forced settings and diagnostics

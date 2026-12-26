@@ -173,45 +173,36 @@ pub fn set_complexity_position(s: &mut Settings, position: u32) {
     s.max_complexity = crate::scene::complexity::slider::to_limit(position);
 }
 
-/// AvatarNameTagMode (0 off, 1 on, 2 fade) as Aurora keeps it: the friends'
-/// and the other residents' "show name tags" switches and the "briefly" one
-/// of Preferences › Avatars. The own tag's switch is RenderNameShowSelf, a
+/// AvatarNameTagMode (0 off, 1 on; Firestorm's 2, tags that fade after a
+/// while, is not here) as Aurora keeps it: the friends' and the other
+/// residents' "show name tags" switches of Preferences › Avatars. The own tag's switch is RenderNameShowSelf, a
 /// setting of its own that the Legacy Viewer's quick preferences leave
 /// alone, so this row never touches it. Off still hides the own tag, as in
 /// the Legacy Viewer (LLVOAvatar::idleUpdateNameTag draws it on
 /// RenderNameShowSelf && AvatarNameTagMode): `hud::name_tag_enabled` reads
-/// the mode from these switches, and On or Brief bring the own tag back
-/// with the choice of its switch (#3855).
+/// the mode from these switches, and On brings the own tag back with the
+/// choice of its switch (#3855).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum NameTags {
     Off,
     On,
-    Brief,
 }
 
 impl NameTags {
     pub fn of(s: &Settings) -> NameTags {
         if !(s.show_friend_name_tags || s.show_other_name_tags) {
             NameTags::Off
-        } else if s.temporary_name_tags {
-            NameTags::Brief
         } else {
             NameTags::On
         }
     }
 
-    /// Off hides the residents' tags (the timer's switch stays as it is), and
-    /// with them our own; On and Brief show them, the second only for a
-    /// while. The own tag's Preferences switch is never changed.
+    /// Off hides the residents' tags, and with them our own; On shows them.
+    /// The own tag's Preferences switch is never changed.
     pub fn apply(self, s: &mut Settings) {
         let shown = self != NameTags::Off;
         s.show_friend_name_tags = shown;
         s.show_other_name_tags = shown;
-        match self {
-            NameTags::Off => {}
-            NameTags::On => s.temporary_name_tags = false,
-            NameTags::Brief => s.temporary_name_tags = true,
-        }
     }
 }
 
@@ -336,7 +327,9 @@ fn label(ui: &mut egui::Ui, p: &Palette, text: &str, tip: &str) {
     let (rect, response) = ui.allocate_exact_size(Vec2::new(LABEL_W, height.max(20.0)), egui::Sense::hover());
     ui.painter()
         .galley(rect.left_center() - egui::vec2(0.0, height * 0.5), galley, p.ink);
-    response.on_hover_text(tip);
+    if !tip.is_empty() {
+        response.on_hover_text(tip);
+    }
 }
 
 /// One numeric row: its label and a slider of the setting's own type, drawn
@@ -417,21 +410,15 @@ fn complexity_row(ui: &mut egui::Ui, p: &Palette, settings: &mut Settings) -> bo
     changed
 }
 
-/// AvatarNameTagMode: Off, On or Briefly.
+/// AvatarNameTagMode: Off or On.
 fn name_tags_row(ui: &mut egui::Ui, p: &Palette, settings: &mut Settings) -> bool {
     let mut mode = NameTags::of(settings);
     let mut changed = false;
     ui.horizontal(|ui| {
-        label(
-            ui,
-            p,
-            aurora_i18n::tr!("ui-options-name-tags"),
-            aurora_i18n::tr!("ui-options-temporary-tags-help"),
-        );
+        label(ui, p, aurora_i18n::tr!("ui-options-name-tags"), "");
         for (value, text) in [
             (NameTags::Off, aurora_i18n::tr!("quickprefs-name-tags-off")),
             (NameTags::On, aurora_i18n::tr!("quickprefs-name-tags-on")),
-            (NameTags::Brief, aurora_i18n::tr!("quickprefs-name-tags-brief")),
         ] {
             changed |= widgets::radio_value(ui, p, &mut mode, value, text).changed();
         }
@@ -509,14 +496,11 @@ mod tests {
     fn name_tag_modes_map_onto_the_preferences_switches() {
         let mut s = Settings::default();
         assert_eq!(NameTags::of(&s), NameTags::On);
-        NameTags::Brief.apply(&mut s);
-        assert!(s.temporary_name_tags && s.show_friend_name_tags && s.show_other_name_tags);
-        assert_eq!(NameTags::of(&s), NameTags::Brief);
         NameTags::Off.apply(&mut s);
         assert!(!(s.show_friend_name_tags || s.show_other_name_tags));
         assert_eq!(NameTags::of(&s), NameTags::Off);
         NameTags::On.apply(&mut s);
-        assert!(!s.temporary_name_tags);
+        assert!(s.show_friend_name_tags && s.show_other_name_tags);
         assert_eq!(NameTags::of(&s), NameTags::On);
         // the tags hidden one by one in Preferences: Off only when both are
         s.show_other_name_tags = false;
@@ -532,7 +516,7 @@ mod tests {
                 show_own_name_tag: own,
                 ..Settings::default()
             };
-            for mode in [NameTags::Off, NameTags::On, NameTags::Brief, NameTags::On] {
+            for mode in [NameTags::Off, NameTags::On] {
                 mode.apply(&mut s);
                 assert_eq!(s.show_own_name_tag, own, "{mode:?} with own tag {own}");
                 assert_eq!(NameTags::of(&s), mode, "own tag {own}");

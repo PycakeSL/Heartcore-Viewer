@@ -1159,7 +1159,6 @@ pub struct App {
     /// Avatar name tags on screen last frame, far first: a click on one
     /// counts as one on its avatar.
     name_tags: Vec<ui::hud::NameTag>,
-    name_tag_visibility: ui::hud::NameTagVisibility,
     /// Clickable destination marker last painted under the HUDs and UI.
     beacon_hit: Option<ui::minimap::BeaconHit>,
     /// The avatar whose plate is under the pointer (app/plate_click.rs).
@@ -2406,7 +2405,6 @@ impl App {
             plugin_pack,
             plates: Default::default(),
             name_tags: Vec::new(),
-            name_tag_visibility: Default::default(),
             beacon_hit: None,
             plate_hover: None,
             sound_blocks: Default::default(),
@@ -17935,7 +17933,6 @@ impl App {
                     // no name tag is drawn, so none takes a click nor sets
                     // the cursor (as the held photo's frames)
                     self.name_tags.clear();
-                    self.name_tag_visibility.clear();
                     self.plate_hover = None;
                     self.plates.hovered = None;
                     // the keyboard stays the world's every frame
@@ -18023,11 +18020,6 @@ impl App {
                 // our own tag: not in mouselook
                 let show_own = !self.camera.mouselook();
                 self.name_tags = if bare {
-                    // an item's picture lasts a frame or two: the temporary
-                    // tags keep their timers, and come back as they were
-                    if held {
-                        self.name_tag_visibility.clear();
-                    }
                     Vec::new()
                 } else {
                     ui::hud::draw(
@@ -18041,7 +18033,6 @@ impl App {
                         show_own,
                         avatar_tags,
                         &self.settings,
-                        &mut self.name_tag_visibility,
                         &voice_levels,
                         &self.settings.audio,
                         {

@@ -154,54 +154,6 @@ impl NameTag {
     }
 }
 
-/// Port of LLVOAvatar::idleUpdateNameTag/updateCharacter
-/// (indra/newview/llvoavatar.cpp, originally LGPL 2.1): ten seconds by
-/// default, fading over the final second, and a fresh interval after the
-/// avatar leaves the view. Both tag styles share the clock and hit rules.
-#[derive(Default)]
-pub struct NameTagVisibility {
-    visible: HashMap<uuid::Uuid, (f64, bool)>,
-    config: Option<(uuid::Uuid, bool, bool, bool, bool, u32)>,
-}
-
-impl NameTagVisibility {
-    pub fn clear(&mut self) {
-        self.visible.clear();
-    }
-
-    fn begin(&mut self, settings: &crate::settings::Settings, agent: uuid::Uuid) {
-        let config = (
-            agent,
-            settings.show_own_name_tag,
-            settings.show_friend_name_tags,
-            settings.show_other_name_tags,
-            settings.temporary_name_tags,
-            settings.name_tag_show_seconds.to_bits(),
-        );
-        if self.config != Some(config) {
-            self.clear();
-            self.config = Some(config);
-        }
-        for (_, seen) in self.visible.values_mut() {
-            *seen = false;
-        }
-    }
-
-    fn alpha(&mut self, id: uuid::Uuid, now: f64, settings: &crate::settings::Settings) -> f32 {
-        if !settings.temporary_name_tags {
-            return 1.0;
-        }
-        let (since, seen) = self.visible.entry(id).or_insert((now, true));
-        *seen = true;
-        let remaining = f64::from(settings.name_tag_show_seconds) - (now - *since).max(0.0);
-        remaining.clamp(0.0, 1.0) as f32
-    }
-
-    fn finish(&mut self) {
-        self.visible.retain(|_, (_, seen)| *seen);
-    }
-}
-
 /// LLVOAvatar::idleUpdateNameTag (indra/newview/llvoavatar.cpp) draws our own
 /// tag on `RenderNameShowSelf && AvatarNameTagMode`: Avatar Name Tags on Off
 /// hides every tag, ours included (#3855). Aurora's mode is Off when neither
@@ -512,7 +464,6 @@ pub fn draw(
     show_own: bool,
     avatar_tags: AvatarTags,
     settings: &crate::settings::Settings,
-    visibility: &mut NameTagVisibility,
     voice: &HashMap<uuid::Uuid, (f32, bool)>,
     audio: &crate::settings::AudioSettings,
     complexity: Option<TagComplexity<'_>>,
@@ -529,7 +480,6 @@ pub fn draw(
     let mut texts: Vec<ObjectText> = Vec::new();
     let now = Instant::now();
     let now_s = ctx.input(|i| i.time);
-    visibility.begin(settings, world.agent_id);
     let mut name_tags = Vec::new();
     let PlateFrame {
         plates,
@@ -581,10 +531,6 @@ pub fn draw(
             let Some(sp) = proj.project_name_tag(pos, head) else {
                 continue;
             };
-            let alpha = visibility.alpha(o.full_id, now_s, settings);
-            if alpha <= 0.0 {
-                continue;
-            }
             let at = tag_point(head, eye);
             use super::nameplate::Picture;
             let id = o.full_id;
@@ -605,7 +551,7 @@ pub fn draw(
                 at,
                 distance: d,
                 // the distance fade
-                fade: (1.0 - (d - 40.0) / 24.0).clamp(0.35, 1.0) * alpha,
+                fade: (1.0 - (d - 40.0) / 24.0).clamp(0.35, 1.0),
                 content: plate_content(
                     world,
                     idx,
@@ -664,7 +610,6 @@ pub fn draw(
             });
         }
     }
-    visibility.finish();
     let mut ts = Instant::now();
     // the filtered texts of the objects gone are forgotten
     let cached = world.rlva.hover_texts.count();
@@ -861,58 +806,7 @@ mod tests {
     }
 
     #[test]
-    fn temporary_name_tags_fade_once_and_restart_only_after_leaving_view() {
-        let settings = crate::settings::Settings {
-            temporary_name_tags: true,
-            ..Default::default()
-        };
-        let agent = uuid::Uuid::from_u128(1);
-        let avatar = uuid::Uuid::from_u128(2);
-        let mut visibility = NameTagVisibility::default();
-        for (now, expected) in [(100.0, 1.0), (109.0, 1.0), (109.5, 0.5), (110.0, 0.0), (130.0, 0.0)] {
-            visibility.begin(&settings, agent);
-            assert_eq!(visibility.alpha(avatar, now, &settings), expected);
-            visibility.finish();
-        }
-        visibility.begin(&settings, agent);
-        visibility.finish();
-        assert!(visibility.visible.is_empty(), "off-screen and departed avatars are pruned");
-        visibility.begin(&settings, agent);
-        assert_eq!(visibility.alpha(avatar, 140.0, &settings), 1.0);
-        visibility.finish();
-    }
-
-    #[test]
-    fn temporary_name_tags_have_individual_clocks_and_live_setting_changes_restart_them() {
-        let mut settings = crate::settings::Settings {
-            temporary_name_tags: true,
-            name_tag_show_seconds: 1.0,
-            ..Default::default()
-        };
-        let agent = uuid::Uuid::from_u128(1);
-        let a = uuid::Uuid::from_u128(2);
-        let b = uuid::Uuid::from_u128(3);
-        let mut visibility = NameTagVisibility::default();
-        visibility.begin(&settings, agent);
-        assert_eq!(visibility.alpha(a, 0.0, &settings), 1.0);
-        visibility.finish();
-        visibility.begin(&settings, agent);
-        assert_eq!(visibility.alpha(a, 0.5, &settings), 0.5);
-        assert_eq!(visibility.alpha(b, 0.5, &settings), 1.0);
-        visibility.finish();
-        settings.name_tag_show_seconds = 60.0;
-        visibility.begin(&settings, agent);
-        assert_eq!(visibility.alpha(a, 20.0, &settings), 1.0);
-        visibility.finish();
-        settings.temporary_name_tags = false;
-        visibility.begin(&settings, agent);
-        assert_eq!(visibility.alpha(a, 1000.0, &settings), 1.0);
-        visibility.finish();
-        assert!(visibility.visible.is_empty());
-    }
-
-    #[test]
-    fn hidden_and_expired_name_tags_have_no_hit_rectangles_in_either_style() {
+    fn hidden_name_tags_have_no_hit_rectangles() {
         use std::collections::HashSet;
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         for event in crate::demo::events().into_iter().chain(crate::demo::tags::events()) {
@@ -931,7 +825,6 @@ mod tests {
         let empty = HashMap::new();
         let pictures = HashMap::new();
         let too_complex = HashSet::new();
-        let mut visibility = NameTagVisibility::default();
         let mut plates = super::super::nameplate::Plates::default();
         let mut frame = |settings: &crate::settings::Settings, time| {
             let mut hits = Vec::new();
@@ -952,7 +845,6 @@ mod tests {
                         true,
                         AvatarTags::Shown,
                         settings,
-                        &mut visibility,
                         &empty,
                         &settings.audio,
                         None,
@@ -996,12 +888,6 @@ mod tests {
                 .collect();
             assert_eq!(frame(&settings, 1.0), expected);
         }
-        settings.show_own_name_tag = true;
-        settings.show_friend_name_tags = true;
-        settings.show_other_name_tags = true;
-        settings.temporary_name_tags = true;
-        assert_eq!(frame(&settings, 2.0), all);
-        assert!(frame(&settings, 12.0).is_empty(), "expired tags cannot receive clicks");
     }
 
     /// RLVa: @shownearby leaves the name tags alone, @shownames sends a
@@ -1042,7 +928,6 @@ mod tests {
                     true,
                     AvatarTags::Shown,
                     settings,
-                    &mut NameTagVisibility::default(),
                     &empty,
                     &settings.audio,
                     None,

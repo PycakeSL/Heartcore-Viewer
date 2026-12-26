@@ -46,8 +46,6 @@ pub fn apply_name_tag_preferences(settings: &mut crate::settings::Settings) -> b
     settings.show_own_name_tag = mode != "self-off" && mode != "off";
     settings.show_friend_name_tags = mode != "friends-off" && mode != "off";
     settings.show_other_name_tags = mode != "others-off" && mode != "off";
-    settings.temporary_name_tags = mode == "temporary";
-    settings.name_tag_show_seconds = 10.0;
     settings.name_tag_distance = 64.0;
     true
 }
