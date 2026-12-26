@@ -157,10 +157,14 @@ Present today, and not needed by everyone. The human decides.
 
 | Feature | Why it could go |
 |---|---|
-| Immersive mode, sounds muffled behind walls | |
+| Sounds muffled behind walls | |
 | Avatar cache tools | rarely opened |
 
 Offered for removal in December 2026 and kept: gaming mode, link previews, the destination guide, the avatar welcome pack,
 Omnifilter, Markdown notecards, the zoom of each HUD, L$ received and spent,
 Marketplace listings, favorite wearables, the sound and animation explorers,
-and the 3D object stage of Inspect and Area Search.
+the 3D object stage of Inspect and Area Search, the small chat extras ("(You)",
+brackets around system messages, `:` for `/me`, closing `((` brackets),
+Phototools, bloom and motion blur, the synchronized animations, the automatic
+hover height, the globe of the world map, immersive mode, quick preferences,
+the auto-replace of typing errors and the import from the Legacy Viewer.
