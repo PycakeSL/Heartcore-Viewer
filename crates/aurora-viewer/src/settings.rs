@@ -1365,12 +1365,6 @@ pub struct Settings {
     /// made them a notice every few seconds in 0.9.7 (#3381), and most
     /// people never asked for them.
     pub complexity_notice_seconds: u32,
-    /// Avatars still loading: 0 particle cloud + progress bar under the name
-    /// (Firestorm), 1 progress bar only (drawn as they load), 2 nothing.
-    pub loading_avatars: u8,
-    /// How other avatars appear while loading: 0 usual progressive display
-    /// with `loading_avatars`, 1 camera-facing Aurora logo, 2 hidden until ready.
-    pub avatar_loading_mode: u8,
     /// Aurora's own: while an avatar's worn objects are on their way, draw
     /// copies of the ones kept from the last time (world/avatar_cache), then
     /// the region's own.
@@ -2275,8 +2269,6 @@ impl Default for Settings {
             max_complexity: 350_000,
             max_attachment_area: 1000.0,
             complexity_notice_seconds: 0,
-            loading_avatars: 0,
-            avatar_loading_mode: 0,
             avatar_cache: true,
             complexity_mode: 0,
             avatar_physics: true,
@@ -2734,10 +2726,6 @@ impl Settings {
         } else {
             1.0
         };
-        self.loading_avatars = self.loading_avatars.min(2);
-        if self.avatar_loading_mode > 2 {
-            self.avatar_loading_mode = 0;
-        }
         self.complexity_notice_seconds = self.complexity_notice_seconds.min(60);
         self.max_attachment_area = if self.max_attachment_area.is_finite() {
             self.max_attachment_area.clamp(0.0, 100_000.0)
@@ -4685,32 +4673,18 @@ mod tests {
     }
 
     #[test]
-    fn scenery_priority_and_avatar_loading_keep_old_defaults_and_save_independently() {
+    fn scenery_priority_is_off_for_earlier_files_and_saved() {
         let mut value = serde_json::to_value(Settings::default()).expect("settings JSON");
-        let fields = value.as_object_mut().expect("object");
-        fields.remove("prioritize_world_textures");
-        fields.remove("avatar_loading_mode");
+        value.as_object_mut().expect("object").remove("prioritize_world_textures");
         let old: Settings = serde_json::from_value(value).expect("settings JSON");
-        let old = old.sanitized();
         assert!(!old.prioritize_world_textures);
-        assert_eq!(old.avatar_loading_mode, 0);
-
-        for (mode, expected) in [(0, 0), (1, 1), (2, 2), (3, 0)] {
-            let settings = Settings {
-                prioritize_world_textures: true,
-                adaptive_texture_loading: 2,
-                avatar_loading_mode: mode,
-                loading_avatars: 1,
-                ..Settings::default()
-            };
-            let saved = serde_json::to_string(&settings).expect("settings JSON");
-            let loaded: Settings = serde_json::from_str(&saved).expect("settings JSON");
-            let loaded = loaded.sanitized();
-            assert!(loaded.prioritize_world_textures);
-            assert_eq!(loaded.adaptive_texture_loading, 2);
-            assert_eq!(loaded.avatar_loading_mode, expected);
-            assert_eq!(loaded.loading_avatars, 1);
-        }
+        let settings = Settings {
+            prioritize_world_textures: true,
+            ..Settings::default()
+        };
+        let saved = serde_json::to_string(&settings).expect("settings JSON");
+        let loaded: Settings = serde_json::from_str(&saved).expect("settings JSON");
+        assert!(loaded.sanitized().prioritize_world_textures);
     }
 
     #[test]

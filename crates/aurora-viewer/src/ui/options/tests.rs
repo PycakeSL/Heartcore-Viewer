@@ -209,7 +209,6 @@ const BEFORE: &[&str] = &[
     "max_avatars",
     "max_complexity",
     "max_attachment_area",
-    "loading_avatars",
     "complexity_mode",
     "avatar_physics",
     "avatar_physics_detail",
@@ -1238,7 +1237,6 @@ fn preference_slider_rails_stay_in_place_when_values_change() {
                 s.draw_distance = if minutes == 1 { 16.0 } else { 512.0 };
                 s.lod_factor = if minutes == 1 { 0.5 } else { 4.0 };
                 s.max_particles = if minutes == 1 { 1 } else { 8000 };
-                s.loading_avatars = if minutes == 1 { 0 } else { 2 };
                 s.fps_limit = if minutes == 1 { 9 } else { 144 };
                 s.background_fps_limit = if minutes == 1 { 9 } else { 100 };
                 s.bandwidth_kbps = if minutes == 1 { 50 } else { 20000 };

@@ -266,7 +266,6 @@ pub const OPTION_WORDS: &[&str] = &[
     "complexity",
     "attach-area",
     "complexity-notice",
-    "loading-avatars",
     "avatar-cache",
     "complexity-mode",
     "avatar-physics",

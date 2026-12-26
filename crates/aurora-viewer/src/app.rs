@@ -1989,7 +1989,6 @@ impl App {
                     ui: ci,
                     icon: Some((icon.into_raw(), w, h)),
                 });
-                crate::scene::loading_logo::prepare(ui_img);
             }
             Err(e) => log::warn!("logo decode failed: {e}"),
         });
@@ -11190,11 +11189,6 @@ impl App {
             }
             // poses first: attachments follow their bone in the same frame
             self.scene.textures.set_scene_priority(self.settings.prioritize_world_textures);
-            // Most demo residents have no appearance to wait for.
-            static DEMO_CLOUD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-            let skip_demo_loading = self.demo && !*DEMO_CLOUD.get_or_init(|| std::env::var_os("AURORA_DEMO_CLOUD").is_some());
-            let appearance = if skip_demo_loading { 0 } else { self.settings.avatar_loading_mode };
-            self.scene.prepare_avatar_loading(&self.world, appearance);
             let completed = self.scene.update_poses(&mut self.world, self.camera.position, world_frame);
             self.scene.update_auto_hover(
                 &mut self.world,
@@ -11548,21 +11542,16 @@ impl App {
             let t_part = self.scene.parts.lap(Part::ExtrasLodFades, t_part);
             // the demo avatars have no real bakes: no clouds offline unless
             // AURORA_DEMO_CLOUD is set
-            let mode = if skip_demo_loading { 2 } else { self.settings.loading_avatars };
-            self.scene.hide_loading = mode == 0;
-            self.scene.loading_bars = mode < 2;
-            let clouds: Vec<uuid::Uuid> = if mode == 0 {
+            static DEMO_CLOUD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+            self.scene.hide_loading = !self.demo || *DEMO_CLOUD.get_or_init(|| std::env::var_os("AURORA_DEMO_CLOUD").is_some());
+            let clouds: Vec<uuid::Uuid> = if self.scene.hide_loading {
                 let objects = &self.world.objects;
                 let rez = &self.scene.rez;
                 self.scene
                     .loading_avatars()
                     .keys()
                     .copied()
-                    .filter(|id| {
-                        objects
-                            .index_of_uuid(id)
-                            .is_none_or(|i| !rez.shows_avatar(i) && !self.scene.defers_avatar(i))
-                    })
+                    .filter(|id| objects.index_of_uuid(id).is_none_or(|i| !rez.shows_avatar(i)))
                     .collect()
             } else {
                 Vec::new()
@@ -17807,7 +17796,7 @@ impl App {
                                 own: s.tag_complexity_own,
                             })
                         },
-                        self.scene.loading_bars.then(|| self.scene.loading_avatars()),
+                        self.scene.hide_loading.then(|| self.scene.loading_avatars()),
                         ui::hud::PlateFrame {
                             plates: &mut self.plates,
                             pictures: &self.avatar_pics,

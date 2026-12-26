@@ -825,22 +825,6 @@ fn quality(cx: &mut Cx) {
             0..=60,
             " s",
         );
-        cx.combo(
-            tr!("ui-options-avatar-loading-mode"),
-            tr!("ui-options-avatar-loading-display-hint"),
-            &field!(avatar_loading_mode),
-            &[
-                (0, tr!("ui-options-avatar-loading-progressive")),
-                (1, tr!("ui-options-avatar-loading-logo")),
-                (2, tr!("ui-options-avatar-loading-hide")),
-            ],
-        );
-        cx.stepped(
-            tr!("ui-options-loading-avatars"),
-            tr!("ui-options-particle-cloud-until-the-avatar-and-its-attachments-load"),
-            &field!(loading_avatars),
-            &[tr!("ui-options-cloud-bar"), tr!("ui-options-bar-only"), tr!("common-nothing")],
-        );
         cx.toggle(
             tr!("ui-options-avatar-cache"),
             tr!("ui-options-avatar-cache-help"),
@@ -1258,10 +1242,7 @@ fn image(cx: &mut Cx) {
         let p = cx.p;
         // the search finds the row by its methods and the exact order's
         // precisions
-        let mut words = vec![
-            tr!("ui-options-blend-order-standard"),
-            tr!("ui-options-blend-order-exact"),
-        ];
+        let mut words = vec![tr!("ui-options-blend-order-standard"), tr!("ui-options-blend-order-exact")];
         words.extend(blend_precisions().map(|(_, label)| label));
         cx.wide().keywords(&words.join(" ")).row(
             tr!("ui-options-blend-order"),

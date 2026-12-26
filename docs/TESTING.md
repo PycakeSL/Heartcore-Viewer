@@ -445,8 +445,7 @@ With `AURORA_PROFILE=1`, the `first pixels` line every ten seconds gives
 loaded and total active textures for scenery faces and other residents.
 It counts shared maps once with the scenery and skips unavailable assets.
 The denominator can grow as objects arrive. The line also records
-`scenery_priority`, `avatar_loading_mode` (0 progressive, 1 Aurora logo,
-2 hidden) and how many residents are waiting under the latter two modes.
+`scenery_priority`.
 
 Search Graphics for PBR. Apply Potato and check that PBR rendering is
 off. Switch it back on without changing the other controls, restart and
@@ -559,19 +558,6 @@ Look for these signals with `AURORA_PROFILE=1` and viewer logging at info.
   counts. Check that transfers resume without a window switch, and that
   finer levels return in steps once the budget has room. The saved
   maximum resolution must not change.
-- In logo or hidden mode, a group that becomes ready together starts up
-  to six first poses per frame, or two in Reclaim. Progressive display
-  keeps its own timing. Try a busy arrival with and without a warm cache.
-
-Under Avatars, try all three choices for other avatars while loading.
-Run `AURORA_DEMO_REZ_EFFECT=1` with `AURORA_DEMO_POS=129,134`,
-`AURORA_DEMO_CLOUD=1`, the rez effect enabled and `AURORA_FPS_LIMIT=60`.
-Compare frames 1150 and 1510. The arriving resident should first show
-the usual effect, one alpha-masked Aurora logo or nothing (including no name tag),
-then appear fully posed. Our own appearance and the table's rez effect
-should be unchanged. Check again with clouds and the rez effect off.
-Switch modes while waiting, then check that a subsequent outfit change
-does not hide an already visible resident.
 
 At user scales below 100%, the upscale applies the Sharpness setting once
 through CAS's scaling filter; the reduced post pass does not sharpen first.

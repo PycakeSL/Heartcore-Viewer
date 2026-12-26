@@ -2717,10 +2717,6 @@ impl TextureStreamer {
         }
     }
 
-    pub(super) fn scene_priority(&self) -> bool {
-        self.scene_priority
-    }
-
     /// Reorder work already waiting, without restarting a request or
     /// changing the size or contents of an upload.
     pub fn set_scene_priority(&mut self, enabled: bool) {
@@ -3637,10 +3633,10 @@ impl TextureStreamer {
         totals
     }
 
-    pub(super) fn log_loading_sample(&self, mode: u8, deferred: usize) {
+    pub(super) fn log_loading_sample(&self) {
         let [[world, all_world], [remote, all_remote]] = self.loading_sample();
         log::info!(
-            "first pixels: scenery={world}/{all_world} other_avatars={remote}/{all_remote} scenery_priority={} avatar_loading_mode={mode} deferred={deferred}",
+            "first pixels: scenery={world}/{all_world} other_avatars={remote}/{all_remote} scenery_priority={}",
             self.scene_priority,
         );
     }

@@ -94,7 +94,6 @@ pub mod lights;
 mod list_index;
 pub(crate) mod live_morphs;
 pub mod loading;
-pub(crate) mod loading_logo;
 pub mod lod_fade;
 mod lod_hold;
 mod lod_watch;
@@ -425,8 +424,6 @@ pub struct FaceDraw {
     pub bump_height_source: Uuid,
     pub te_alpha: f32,
     pub pbr_alpha: Option<u8>, // 0 opaque, 1 blend, 2 mask
-    /// Still using the temporary white glTF material on this face.
-    waiting_pbr: bool,
     /// Legacy material alpha mode (`legacy_mat::alpha_mode`).
     pub legacy_alpha: Option<u8>,
     /// Its legacy material has a glossiness or an environment intensity:
@@ -1180,11 +1177,8 @@ pub struct Scene {
     /// `App::scene_paused`): nobody's skeleton is shown, so only ours and
     /// the watched ones are posed, as the avatars past the draw distance.
     pub drawing_paused: bool,
-    /// The skeletons posed in this frame, by object index.
-    posed_now: FastSet<usize>,
     /// Avatars still loading (clouds).
     loading: loading::Loading,
-    loading_logos: loading_logo::LoadingLogos,
     /// The rez effect of objects and avatars appearing (rez.rs).
     pub rez: rez::Rez,
     /// The objects whose level of detail is fading (lod_fade.rs).
@@ -1193,10 +1187,9 @@ pub struct Scene {
     lod_hold: lod_hold::LodHold,
     /// The bakes drawn: the last good one while a new one loads.
     shown_bakes: shown_bakes::ShownBakes,
-    /// Hide loading avatars (shown as clouds) until they are complete.
+    /// Loading avatars show as clouds with a progress bar under their name
+    /// until they are complete.
     pub hide_loading: bool,
-    /// Progress bars under the names of loading avatars.
-    pub loading_bars: bool,
     /// Lights worn by avatars light the scene (LLPipeline::
     /// sRenderAttachedLights; off by the photo's light).
     pub attached_lights: bool,
@@ -2224,15 +2217,12 @@ impl Scene {
             posed_at: Default::default(),
             watched: HashSet::new(),
             drawing_paused: false,
-            posed_now: Default::default(),
             loading: Default::default(),
-            loading_logos: Default::default(),
             rez: Default::default(),
             lod_fade: Default::default(),
             lod_hold: lod_hold::LodHold::new(),
             shown_bakes: Default::default(),
             hide_loading: true,
-            loading_bars: true,
             attached_lights: true,
             sculpt_area: HashMap::new(),
             grid_area: HashMap::new(),
@@ -3150,8 +3140,6 @@ impl Scene {
         // (each of these holds two slots, lost together or not)
         self.banlines.texture_lost(&mut left, renderer);
         self.water_foam.texture_lost(&mut left, renderer, refused);
-        self.loading_logos
-            .texture_lost(&mut left, refused, |slot, levels| renderer.replace_texture(slot, levels));
         left.retain(|&slot| !self.land_overlays.texture_lost(slot));
         left
     }
@@ -3181,7 +3169,6 @@ impl Scene {
             r.surface.free(renderer, &mut self.textures);
         }
         self.water.clear(renderer);
-        self.loading_logos.clear(renderer);
         self.banlines.clear(renderer);
         self.creation_preview.clear(renderer);
         self.build_hologram.clear(renderer);
@@ -4869,7 +4856,6 @@ impl Scene {
                 rec.flags[0] |= flags::FULLBRIGHT;
             }
             let mut pbr_alpha = None;
-            let mut waiting_pbr = false;
             let mut aux_tex = [Uuid::nil(); 3];
             // texture streaming: the face's repeats, the texture entry's
             // smaller scale for every map (LLViewerTextureList::
@@ -4897,7 +4883,6 @@ impl Scene {
                 // (`rlva_pbr_snapshot`: the shared material, no override)
                 rlva_pbr_covered = ov.is_none() && self.rlva_pbr_covered.contains(&mid);
                 let material = self.materials.resolve(&mid);
-                waiting_pbr = matches!(material, meshes::MaterialStatus::Pending);
                 let mut m = meshes::render_material(&material, ov);
                 if let Some(appearance) = o.local_appearance(fi) {
                     appearance.apply_pbr(&mut m);
@@ -5143,7 +5128,6 @@ impl Scene {
                 bump_height_source,
                 te_alpha: if invisible { 0.0 } else { rec.base_color[3] },
                 pbr_alpha,
-                waiting_pbr,
                 legacy_alpha,
                 legacy_glare,
                 two_sided,
@@ -5568,7 +5552,6 @@ impl Scene {
                     bump_height_source: Uuid::nil(),
                     te_alpha: if hidden { 0.0 } else { 1.0 },
                     pbr_alpha: None,
-                    waiting_pbr: false,
                     legacy_alpha: None,
                     legacy_glare: false,
                     two_sided: false,
@@ -5754,7 +5737,7 @@ impl Scene {
             .filter(|(_, index)| !avatar_ok.get(*index).copied().unwrap_or(false))
             .filter_map(|&(d, i)| {
                 let g = self.gpu.get(i)?;
-                let loading = self.loading.blocks(i, self.hide_loading);
+                let loading = self.shows_cloud(i);
                 (d < dd && !g.faces.is_empty() && !loading).then(|| impostors::Far {
                     idx: i,
                     record: if self.geometry_pressure > 0 && self.ready_for_focus(i) {
@@ -5799,7 +5782,7 @@ impl Scene {
                 self.stats.avatars.silhouettes += 1;
                 st |= avatar_state::TOO_COMPLEX;
             }
-            if self.loading.blocks(i, self.hide_loading) {
+            if self.shows_cloud(i) {
                 self.stats.avatars.loading += 1;
                 st |= avatar_state::LOADING;
             }
@@ -6138,7 +6121,7 @@ impl Scene {
                 &ctx,
                 |a| avatar_ok.get(a).copied().unwrap_or(true),
                 |a| self.too_complex.contains(&a),
-                |a| self.loading.blocks(a, self.hide_loading),
+                |a| self.shows_cloud(a),
             )
             else {
                 return;
@@ -6410,18 +6393,10 @@ impl Scene {
         }
         self.visit_tmp = visit;
         self.lists.opaque = result.opaque;
-        let positions = avatars.iter().filter_map(|&(distance, idx)| {
-            if self.loading.mode != 1 || distance >= dd || !self.loading.deferred.contains(&idx) {
-                return None;
-            }
-            let g = &self.gpu[idx];
-            (!g.hidden && !g.rlva_hidden && !g.first_person_hidden).then_some(g.center)
-        });
         self.lists.water_exclusion = result.water_exclusion;
         self.lists.opaque_two_sided = result.opaque2;
         self.lists.mask = result.mask;
         self.lists.mask_two_sided = result.mask2;
-        self.loading_logos.append(renderer, &mut self.lists, view, positions);
         self.blend_tmp = result.blend;
         self.blend_tmp.extend(
             [(self.banlines.cmds.as_slice(), false, false)]
@@ -6658,7 +6633,7 @@ impl Scene {
     /// What the avatars wear and play (`avatar summary`, AURORA_PROFILE):
     /// one walk over the objects, every 10 s.
     pub fn avatar_sample(&self) -> AvatarSample {
-        self.textures.log_loading_sample(self.loading.mode, self.loading.deferred.len());
+        self.textures.log_loading_sample();
         let mut s = AvatarSample {
             geometry_wait: self.sets.pending.len() + self.sets.parked_len(),
             ..AvatarSample::default()
@@ -6668,10 +6643,7 @@ impl Scene {
                 .get(owner)
                 .is_some_and(|a| a.cull_state & avatar_state::FULL != 0 && a.cull_state & avatar_state::TOO_COMPLEX == 0)
         };
-        s.focus_full = self
-            .impostors
-            .focus
-            .is_some_and(|i| drawn_in_full(i) && !self.loading.blocks(i, self.hide_loading));
+        s.focus_full = self.impostors.focus.is_some_and(|i| drawn_in_full(i) && !self.shows_cloud(i));
         for g in &self.gpu {
             s.prepared += usize::from(!g.faces.is_empty());
             let Some(owner) = g.owner_avatar.filter(|_| !g.hud && !g.is_avatar) else {
@@ -6716,7 +6688,7 @@ impl Scene {
         s
     }
 
-    /// Shared by the pose pass and the next frame's first-pose budget.
+    /// Whether another resident's skeleton is posed, seen from `eye`.
     fn can_pose_remote(&self, owner: &Uuid, idx: usize, eye: Vec3) -> bool {
         (!self.drawing_paused && self.gpu.get(idx).is_none_or(|g| g.center.distance(eye) < self.draw_distance + 32.0))
             || self.watched.contains(owner)
@@ -6727,7 +6699,6 @@ impl Scene {
     /// (`update_anchors`). Only our avatar reports timed animation stops
     /// to the simulator (LLVOAvatarSelf::requestStopMotion).
     pub fn update_poses(&mut self, world: &mut World, eye: Vec3, now: Instant) -> Vec<Uuid> {
-        self.loading.pose_eye = eye;
         let mut completed = Vec::new();
         // free palettes of owners that disappeared
         if self.last_palette_gc.elapsed().as_secs_f32() > 2.0 {
@@ -6756,7 +6727,6 @@ impl Scene {
         self.stats.posed = 0;
         self.stats.skeletons_rebuilt = 0;
         let n = self.palette_count as usize * anim::PALETTE_JOINTS;
-        self.posed_now.clear();
         if n == 0 {
             // Sync can consume attachment changes before palettes return.
             for skeleton in self.skeletons.values_mut() {
@@ -6788,10 +6758,6 @@ impl Scene {
             if Self::skeleton_owner(world, idx).is_none_or(|p| p.0 != owner) {
                 continue;
             }
-            // A loading logo needs neither a pose nor a motion
-            // controller. This includes animated meshes worn by the avatar.
-            let deferred =
-                !self.loading.deferred.is_empty() && Self::wearer_avatar(world, idx).is_some_and(|(id, a)| self.loading.skips_pose(&id, a));
             // Our animation stops drive simulator state even when the camera
             // is looking elsewhere (in particular the pre-jump -> jump).
             // While the drawing is paused, the others wait as the far ones
@@ -6801,7 +6767,7 @@ impl Scene {
             // draw, never ours, to a hidden update of its motions,
             // LLVOAvatar::updateCharacter).
             let paused = self.pause_all_skeletons || self.paused_skeletons.contains(&owner);
-            if deferred || (owner != world.agent_id && !self.can_pose_remote(&owner, idx, eye)) {
+            if owner != world.agent_id && !self.can_pose_remote(&owner, idx, eye) {
                 // a pause that starts or ends while it is not posed (an Inspect
                 // window closed after the camera left it) takes effect now, so
                 // that the time after the release is not counted as paused.
@@ -6974,7 +6940,6 @@ impl Scene {
             let physics = self.physics_job(world, owner, idx, control, eye, now);
             work.push((slot as usize, motions, base, owner, pose_now, physics));
             posed.push((owner, slot as usize));
-            self.posed_now.insert(idx);
         }
         self.pose_owners = owners;
         self.stats.posed = work.len();
@@ -9801,7 +9766,6 @@ mod tests {
             bump_height_source: Uuid::nil(),
             te_alpha: 1.0,
             pbr_alpha: None,
-            waiting_pbr: false,
             legacy_alpha: None,
             legacy_glare: false,
             two_sided: false,

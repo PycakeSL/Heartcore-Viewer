@@ -480,7 +480,6 @@ pub(super) fn options(settings: &crate::settings::Settings, gpu_cull: bool) -> S
     word(true, "complexity", Some(s.max_complexity));
     word(true, "attach-area", Some(whole(s.max_attachment_area)));
     word(true, "complexity-notice", Some(s.complexity_notice_seconds));
-    word(true, "loading-avatars", Some(u32::from(s.loading_avatars)));
     word(s.avatar_cache, "avatar-cache", None);
     word(true, "complexity-mode", Some(u32::from(s.complexity_mode)));
     word(s.avatar_physics, "avatar-physics", None);

@@ -175,12 +175,7 @@ impl Scene {
     /// selecting a resident by clicking their picture with the camera.
     pub(super) fn ready_for_focus(&self, idx: usize) -> bool {
         let g = &self.gpu[idx];
-        !g.faces.is_empty()
-            && !g.hidden
-            && !g.rlva_hidden
-            && !self.loading.indices.contains(&idx)
-            && !self.defers_avatar(idx)
-            && !self.too_complex.contains(&idx)
+        !g.faces.is_empty() && !g.hidden && !g.rlva_hidden && !self.loading.indices.contains(&idx) && !self.too_complex.contains(&idx)
     }
 
     /// The avatars come ordered by distance. Reorder a
@@ -192,21 +187,11 @@ impl Scene {
     pub(super) fn full_avatars(&self, avatars: &[(f32, usize)], view: &CullView) -> Vec<bool> {
         let adaptive = self.geometry_pressure != 0;
         let in_view = |i: usize| Some(i) == self.agent_idx || self.gpu.get(i).is_some_and(|g| view.sphere_visible(g.center, 1.6));
-        let mut ranked: Vec<(f32, usize)> = if !adaptive && self.loading.deferred.is_empty() {
-            avatars.to_vec()
-        } else {
-            avatars
-                .iter()
-                .copied()
-                .filter(|&(_, i)| {
-                    if adaptive && Some(i) != self.agent_idx {
-                        !self.loading.blocks(i, self.hide_loading)
-                    } else {
-                        !self.defers_avatar(i)
-                    }
-                })
-                .collect()
-        };
+        let mut ranked: Vec<(f32, usize)> = avatars
+            .iter()
+            .copied()
+            .filter(|&(_, i)| !adaptive || Some(i) == self.agent_idx || !self.shows_cloud(i))
+            .collect();
         if adaptive {
             // Stable, so each group keeps its distance order. The
             // camera can focus on the wearer through an attachment.
@@ -596,14 +581,12 @@ mod tests {
         let (mut scene, avatars, view) = crowd();
         scene.max_avatars = 2;
         scene.impostors.focus = Some(60);
-        scene.loading.deferred.insert(60);
-        scene.loading.deferred.insert(1);
         scene.hide_loading = true;
-        scene.loading.indices.insert(2);
+        scene.loading.indices.extend([1, 2, 60]);
         let full = scene.full_avatars(&avatars, &view);
         assert!(full[0] && full[3]);
         assert!(!full[1] && !full[2] && !full[60]);
-        scene.loading.deferred.remove(&60);
+        scene.loading.indices.remove(&60);
         scene.too_complex.insert(60);
         assert_eq!(scene.full_avatars(&avatars, &view), full);
     }
