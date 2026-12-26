@@ -9,31 +9,19 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! Account binding for avatar height options. The posture heights themselves
-//! stay in each account's world/hover_height.rs store, following
+//! Account binding for avatar height options. The height itself
+//! stays in each account's world/hover_height.rs store, following
 //! LLFloaterHoverHeight::syncFromPreferenceSetting (llfloaterhoverheight.cpp).
 use super::Settings;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Preferences {
     automatic: bool,
     offset: f32,
     affect_camera: bool,
-    crouch_glide: f32,
-}
-
-impl Default for Preferences {
-    fn default() -> Self {
-        Self {
-            automatic: false,
-            offset: 0.0,
-            affect_camera: false,
-            crouch_glide: crate::world::hover_height::DEFAULT_CROUCH_GLIDE,
-        }
-    }
 }
 
 impl Preferences {
@@ -42,7 +30,6 @@ impl Preferences {
             automatic: settings.auto_hover_height,
             offset: crate::world::hover_height::bounded(settings.auto_hover_offset).unwrap_or(0.0),
             affect_camera: settings.camera.hover_affects_camera,
-            crouch_glide: crate::world::hover_height::glide_seconds(settings.crouch_hover_glide),
         }
     }
 
@@ -50,7 +37,6 @@ impl Preferences {
         settings.auto_hover_height = self.automatic;
         settings.auto_hover_offset = crate::world::hover_height::bounded(self.offset).unwrap_or(0.0);
         settings.camera.hover_affects_camera = self.affect_camera;
-        settings.crouch_hover_glide = crate::world::hover_height::glide_seconds(self.crouch_glide);
     }
 }
 

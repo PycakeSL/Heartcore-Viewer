@@ -3168,7 +3168,7 @@ const DISABLED_TAB_LABEL: f32 = 0.55;
 
 /// Flat tab strip. Returns true when the selection changed.
 pub fn tabs(ui: &mut egui::Ui, p: &Palette, selected: &mut usize, labels: &[(&str, bool)]) -> bool {
-    tabs_row(ui, p, selected, labels, false, false).0
+    tabs_at(ui, p, selected, labels).0
 }
 
 /// Keep tab labels whole by starting another row when their measured
@@ -3199,17 +3199,6 @@ pub fn wrapping_tabs(ui: &mut egui::Ui, p: &Palette, selected: &mut usize, label
     changed
 }
 
-/// The flat tab strip, with the rect of each tab (a tab that opens when
-/// something is dragged over it).
-pub fn tabs_at(ui: &mut egui::Ui, p: &Palette, selected: &mut usize, labels: &[(&str, bool)]) -> (bool, Vec<egui::Rect>) {
-    tabs_row(ui, p, selected, labels, false, false)
-}
-
-/// Equal-width tabs spanning a data inspector, with the usual theme and input handling.
-pub fn stretched_tabs(ui: &mut egui::Ui, p: &Palette, selected: &mut usize, labels: &[(&str, bool)]) -> bool {
-    tabs_row(ui, p, selected, labels, true, false).0
-}
-
 const TAB_GAP: f32 = 4.0;
 
 fn tab_widths(ui: &egui::Ui, labels: &[(&str, bool)], font: &egui::FontId) -> Vec<f32> {
@@ -3219,38 +3208,27 @@ fn tab_widths(ui: &egui::Ui, labels: &[(&str, bool)], font: &egui::FontId) -> Ve
         .collect()
 }
 
-fn tabs_row(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    selected: &mut usize,
-    labels: &[(&str, bool)],
-    stretched: bool,
-    compact: bool,
-) -> (bool, Vec<egui::Rect>) {
+/// The flat tab strip, with the rect of each tab (a tab that opens when
+/// something is dragged over it).
+pub fn tabs_at(ui: &mut egui::Ui, p: &Palette, selected: &mut usize, labels: &[(&str, bool)]) -> (bool, Vec<egui::Rect>) {
     let mut changed = false;
     let mut rects = Vec::with_capacity(labels.len());
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = TAB_GAP;
         let n = labels.len().max(1) as f32;
         let font = control_font(ui, 12.0);
-        let minimum_height = if compact { 22.0 } else { 30.0 };
         let height = if ui.style().override_font_id.is_some() {
-            (ui.fonts_mut(|f| f.row_height(&font)) + if compact { 8.0 } else { 12.0 }).max(minimum_height)
+            (ui.fonts_mut(|f| f.row_height(&font)) + 12.0).max(30.0)
         } else {
-            minimum_height
+            30.0
         };
         let text_w = tab_widths(ui, labels, &font);
         let gaps = (n - 1.0) * ui.spacing().item_spacing.x;
         let total: f32 = text_w.iter().sum::<f32>() + gaps;
         let compact = ((ui.available_width() - gaps) / (total - gaps)).clamp(0.0, 1.0);
         let extra = ((ui.available_width() - total) / n).max(0.0);
-        let even_width = ((ui.available_width() - gaps) / n).max(0.0);
         for (i, (label, enabled)) in labels.iter().enumerate() {
-            let w = if stretched {
-                even_width
-            } else {
-                text_w[i] * compact + extra.min(40.0)
-            };
+            let w = text_w[i] * compact + extra.min(40.0);
             let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, height), if *enabled { Sense::click() } else { Sense::hover() });
             rects.push(rect);
             let sel = *selected == i;
