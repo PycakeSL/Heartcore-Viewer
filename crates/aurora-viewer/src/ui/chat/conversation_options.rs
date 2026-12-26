@@ -29,10 +29,7 @@
 //! - FSChatHistoryShowYou: "(You)" for our name (FSUrlEntryAgentSelf::getLabel,
 //!   indra/llui/llurlentry.cpp, strings.xml AgentNameSubst);
 //! - FSIMSystemMessageBrackets: the system's lines in brackets
-//!   (FSChatHistory::appendMessage);
-//! - FSOpenIMContainerOnOfflineMessage: the Conversations window opens when
-//!   messages kept while we were offline arrive (LLIMMgr::addMessage,
-//!   llimview.cpp; the flag is `Social::offline_ims`).
+//!   (FSChatHistory::appendMessage).
 //!
 //! The settings are published once per frame (`publish`), as the chat's
 //! clock is (`bars::clock::set_chat_format`): the many places that draw a
@@ -59,8 +56,6 @@ pub struct Settings {
     pub show_you: bool,
     /// FSIMSystemMessageBrackets (off).
     pub system_brackets: bool,
-    /// FSOpenIMContainerOnOfflineMessage (off).
-    pub open_on_offline: bool,
 }
 
 impl Settings {
@@ -70,7 +65,6 @@ impl Settings {
         moderator_text: FontStyle::Bold,
         show_you: false,
         system_brackets: false,
-        open_on_offline: false,
     };
 }
 
@@ -270,7 +264,7 @@ mod tests {
     #[test]
     fn defaults_are_the_legacy_viewers() {
         let s = Settings::default();
-        assert!(!s.show_you && !s.system_brackets && !s.open_on_offline);
+        assert!(!s.show_you && !s.system_brackets);
         assert!(s.highlight_moderators);
         assert_eq!((s.moderator_name, s.moderator_text), (FontStyle::Bold, FontStyle::Bold));
         // an older file without the block reads as the defaults

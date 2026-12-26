@@ -81,7 +81,6 @@ pub fn force(s: &mut Settings) {
         moderator_text: FontStyle::Italic,
         show_you: true,
         system_brackets: true,
-        open_on_offline: true,
     };
 }
 

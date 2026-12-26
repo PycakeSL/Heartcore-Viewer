@@ -194,10 +194,6 @@ pub struct Social {
     pub ims: Vec<ImSession>,
     /// IM session to focus in the conversations window.
     pub focus_im: Option<Uuid>,
-    /// A message kept while we were offline arrived, for
-    /// FSOpenIMContainerOnOfflineMessage (LLIMMgr::addMessage): the app
-    /// takes it and opens the Conversations window with the option.
-    pub offline_ims: bool,
     /// The session of `focus_im` takes the keyboard too, not only the view:
     /// a conversation the user opened or started, as the Legacy Viewer's
     /// FSFloaterIM::show → setFocus(true) → focusFirstItem. A call leaves it

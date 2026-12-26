@@ -922,12 +922,6 @@ fn history(cx: &mut Cx) {
             tr!("ui-options-chat-logs-show-help"),
             &field!(log_show_history),
         );
-        // FSOpenIMContainerOnOfflineMessage
-        cx.toggle(
-            tr!("ui-options-open-on-offline"),
-            tr!("ui-options-open-on-offline-help"),
-            &field!(conversation_options.open_on_offline),
-        );
         // in a shared folder the Legacy Viewer's files decide, dated or not
         // (`names::shared_file_path`): greyed there, its value kept for
         // Aurora's own folder
