@@ -71,8 +71,6 @@ const ROW_GAP: f32 = 2.0;
 /// What drawing the workspace's rows needs besides `LineEnv`.
 pub(super) struct Thread<'a> {
     pub compact: bool,
-    /// The times are shown (Preferences › Chat).
-    pub times: bool,
     /// The moderators of a group or conference: their name says MOD.
     pub moderators: Option<&'a HashSet<uuid::Uuid>>,
     /// Our names, lowercase, whose mention marks a message.
@@ -142,7 +140,7 @@ pub(super) fn draw(
             super::object_row::Place {
                 icon_center: 0.0,
                 text_left: 0.0,
-                time_column: th.times.then(|| time_w(ui.ctx())),
+                time_column: Some(time_w(ui.ctx())),
             }
         } else {
             super::object_row::Place {
@@ -154,7 +152,7 @@ pub(super) fn draw(
         if look.first {
             ui.add_space(5.0);
         }
-        super::object_row::draw(ui, env, line, mark, place, th.times);
+        super::object_row::draw(ui, env, line, mark, place);
         return;
     }
     let head = look.header;
@@ -203,7 +201,7 @@ pub(super) fn draw(
     if hovered && !th.compact && !head {
         // the time of a following line, in the gutter
         let t = hhmm(line.time);
-        if th.times && !t.is_empty() {
+        if !t.is_empty() {
             // smaller when it would reach the text (a 12-hour time at a
             // large chat size)
             let size = chat_size(ui.ctx(), 10.0);
@@ -415,7 +413,7 @@ fn roomy_row(
                     name_label(ui, env, line, name, color, who, text_w * 0.6);
                     tags(ui, p, th, line, who);
                     let time = when(line);
-                    if th.times && !time.is_empty() {
+                    if !time.is_empty() {
                         let behind = super::select::head_begin(ui);
                         let r = ui.label(RichText::new(time).size(chat_size(ui.ctx(), 11.0)).color(p.muted_dim));
                         super::select::head_end(ui, behind, r.rect);
@@ -486,20 +484,18 @@ fn compact_row(
     let row = ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         ui.add_space(4.0);
-        if th.times {
-            // the column grows with the chat's text size
-            let k = chat_size(ui.ctx(), 1.0);
-            let (r, _) = ui.allocate_exact_size(egui::vec2(time_w(ui.ctx()), 20.0 * k), egui::Sense::hover());
-            let behind = super::select::head_begin(ui);
-            let at = ui.painter().text(
-                egui::pos2(r.right(), r.top() + 10.5 * k),
-                egui::Align2::RIGHT_CENTER,
-                hhmm(line.time),
-                egui::FontId::proportional(10.5 * k),
-                p.muted_dim,
-            );
-            super::select::head_end(ui, behind, at);
-        }
+        // the column grows with the chat's text size
+        let k = chat_size(ui.ctx(), 1.0);
+        let (r, _) = ui.allocate_exact_size(egui::vec2(time_w(ui.ctx()), 20.0 * k), egui::Sense::hover());
+        let behind = super::select::head_begin(ui);
+        let at = ui.painter().text(
+            egui::pos2(r.right(), r.top() + 10.5 * k),
+            egui::Align2::RIGHT_CENTER,
+            hhmm(line.time),
+            egui::FontId::proportional(10.5 * k),
+            p.muted_dim,
+        );
+        super::select::head_end(ui, behind, at);
         let emote = line.text.starts_with("/me ") || line.text.starts_with("/me'");
         let (text, color, italics) = body(env, line, super::shown_name(line, name));
         let emphasis = super::line_emphasis(env, line, italics);
@@ -655,7 +651,7 @@ fn notice(ui: &mut egui::Ui, env: &mut LineEnv, th: &Thread, line: &ChatLine, ma
     // its time like any line's (FSChatHistory::appendMessage stamps the
     // system's lines too, #1999): in the compact column, else before its
     // text, as a group's head shows it after the name
-    let time = if th.times { hhmm(line.time) } else { String::new() };
+    let time = hhmm(line.time);
     let row = ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         if th.compact && !time.is_empty() {

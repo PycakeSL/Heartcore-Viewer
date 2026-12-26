@@ -162,7 +162,7 @@ pub(super) fn time_galley(painter: &egui::Painter, p: &crate::theme::Palette, li
 }
 
 /// One compact row.
-pub(super) fn draw(ui: &mut egui::Ui, env: &mut LineEnv, line: &ChatLine, mark: Option<Mark>, place: Place, times: bool) {
+pub(super) fn draw(ui: &mut egui::Ui, env: &mut LineEnv, line: &ChatLine, mark: Option<Mark>, place: Place) {
     use egui::emath::GuiRounding as _;
     let p = env.p;
     let world = env.world;
@@ -183,18 +183,16 @@ pub(super) fn draw(ui: &mut egui::Ui, env: &mut LineEnv, line: &ChatLine, mark: 
         if let Some(w) = place.time_column {
             ui.add_space(4.0);
             let (r, _) = ui.allocate_exact_size(egui::vec2(w, row_h), egui::Sense::hover());
-            if times {
-                let galley = time_galley(ui.painter(), p, line);
-                let at = r.right() - galley.size().x;
-                let behind = super::select::head_begin(ui);
-                let width = galley.size().x;
-                crate::ui::widgets::paint_on_baseline(ui.painter(), galley, at, baseline, p.muted_dim);
-                super::select::head_end(
-                    ui,
-                    behind,
-                    egui::Rect::from_min_size(egui::pos2(at, r.top()), egui::vec2(width, r.height())),
-                );
-            }
+            let galley = time_galley(ui.painter(), p, line);
+            let at = r.right() - galley.size().x;
+            let behind = super::select::head_begin(ui);
+            let width = galley.size().x;
+            crate::ui::widgets::paint_on_baseline(ui.painter(), galley, at, baseline, p.muted_dim);
+            super::select::head_end(
+                ui,
+                behind,
+                egui::Rect::from_min_size(egui::pos2(at, r.top()), egui::vec2(width, r.height())),
+            );
             x = 4.0 + w;
         }
         let icon_center = place.icon_center.max(x + GAP + ICON * 0.5);
@@ -235,7 +233,7 @@ pub(super) fn draw(ui: &mut egui::Ui, env: &mut LineEnv, line: &ChatLine, mark: 
             }
             ui.add_space(GAP);
         }
-        if times && place.time_column.is_none() {
+        if place.time_column.is_none() {
             let galley = time_galley(ui.painter(), p, line);
             let (r, _) = ui.allocate_exact_size(egui::vec2(galley.size().x, row_h), egui::Sense::hover());
             let behind = super::select::head_begin(ui);

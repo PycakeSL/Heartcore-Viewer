@@ -3403,7 +3403,6 @@ fn a_right_to_left_message_wraps_under_the_name_of_its_compact_row() {
 fn the_name_of_a_message_of_emoji_alone_stays_on_the_line_of_its_time() {
     let offset = |said: &str| {
         let mut h = H::new(ChatStyle::Compact);
-        h.st.timestamps_im = true;
         h.world.social.session_mut(JANE).lines = [line("Jane", JANE, ChatKind::Im, said)].into();
         h.open(Some(JANE));
         let name = h

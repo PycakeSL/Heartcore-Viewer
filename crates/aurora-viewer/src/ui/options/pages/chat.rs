@@ -74,9 +74,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     0.0..=1.0,
                     "",
                 );
-                // FSShowTimestampsNearbyChat (on): the lines and the cards
-                // over the world
-                cx.toggle(tr!("ui-options-show-time"), "", &field!(chat_timestamps_nearby));
                 // the username beside the display name on the message lines
                 // of the nearby chat and every conversation (off, the
                 // human's decision). An Aurora option: Firestorm's chat header
@@ -242,8 +239,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
             });
             script_errors(cx);
             cx.group(tr!("ui-options-conversations"), |cx| {
-                // FSShowTimestampsIM (on): private and group conversations
-                cx.toggle(tr!("ui-options-show-time"), "", &field!(chat_timestamps_im));
                 if cx.toggle(
                     tr!("ui-options-show-contacts-tab"),
                     tr!("ui-options-show-contacts-tab-hint"),

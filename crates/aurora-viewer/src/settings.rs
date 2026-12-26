@@ -1034,12 +1034,6 @@ pub struct Settings {
     /// the chat fields. A multiplier in the limits of the interface's text
     /// size rather than the Legacy Viewer's four steps.
     pub chat_font_scale: f32,
-    /// The times of the nearby chat's lines and of its cards over the world
-    /// (FSShowTimestampsNearbyChat, on; Preferences › Chat › Nearby chat).
-    pub chat_timestamps_nearby: bool,
-    /// The times of the conversations' lines, private and group
-    /// (FSShowTimestampsIM, on; Preferences › Chat › Conversations).
-    pub chat_timestamps_im: bool,
     /// Our own objects' script errors in the nearby chat, with a red
     /// warning sign, instead of opening the Script debug window, which
     /// still keeps them (ShowScriptErrorsLocation 0; on, the human's choice
@@ -2592,8 +2586,6 @@ impl Default for Settings {
             font: crate::ui::fonts::DEFAULT.into(),
             font_scale: 1.0,
             chat_font_scale: 1.0,
-            chat_timestamps_nearby: true,
-            chat_timestamps_im: true,
             script_errors_in_chat: true,
             script_errors_to_channel: false,
             script_errors_channel: 1,

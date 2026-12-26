@@ -206,7 +206,7 @@ pub(super) fn draw(ui: &mut egui::Ui, env: &mut LineEnv, line: &crate::world::Ch
             time_column: None,
         };
         ui.add_space(if look.first { inset } else { 2.0 });
-        super::object_row::draw(ui, env, line, mark, place, true);
+        super::object_row::draw(ui, env, line, mark, place);
         return;
     }
     if let ChatKind::Invite(invite) = line.kind {

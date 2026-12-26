@@ -113,7 +113,6 @@ fn volume_emphasis_reaches_conversations_toasts_links_emoji_and_search() {
                             let mut out = Vec::new();
                             let mut thread = thread::Thread {
                                 compact: renderer == 1,
-                                times: false,
                                 moderators: None,
                                 me: &[],
                                 out: &mut out,

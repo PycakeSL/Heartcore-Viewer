@@ -456,7 +456,7 @@ mod tests {
 
     #[test]
     fn generated_preference_links_round_trip() {
-        for path in ["chat_timestamps_nearby", "colors.chat_beyond_range"] {
+        for path in ["mark_unnamed_objects", "colors.chat_beyond_range"] {
             let url = preference_link(path).expect("valid setting path");
             assert_eq!(parse(&url), Some(AppLink::Preferences(path.to_owned())));
         }
@@ -468,8 +468,8 @@ mod tests {
     #[test]
     fn preferences_links_accept_only_setting_paths() {
         assert_eq!(
-            parse("secondlife:///app/preferences/chat_timestamps_nearby"),
-            Some(AppLink::Preferences("chat_timestamps_nearby".to_owned()))
+            parse("secondlife:///app/preferences/mark_unnamed_objects"),
+            Some(AppLink::Preferences("mark_unnamed_objects".to_owned()))
         );
         assert_eq!(
             parse("secondlife:///app/preferences/colors.chat_beyond_range"),

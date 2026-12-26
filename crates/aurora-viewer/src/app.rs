@@ -19600,7 +19600,6 @@ impl App {
                             self.settings.chat_toast_seconds
                         },
                         self.settings.chat_console_max_lines,
-                        self.settings.chat_timestamps_nearby,
                         self.chat_ui.compact_automated,
                     );
                 }
@@ -19682,8 +19681,6 @@ impl App {
                     self.chat_ui.output_devices.clone_from(&self.options_ui.output_devices);
                     self.chat_ui.output_device.clone_from(&self.settings.audio.output_device);
                 }
-                self.chat_ui.timestamps_nearby = self.settings.chat_timestamps_nearby;
-                self.chat_ui.timestamps_im = self.settings.chat_timestamps_im;
                 // AURORA_DEMO_OBJECT_CHAT=…:on: for the run, nothing saved
                 self.chat_ui.compact_automated = self.settings.compact_automated_chat || (self.demo && crate::demo::object_chat::on());
                 self.chat_ui.compact_im_notices =

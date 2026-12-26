@@ -147,7 +147,6 @@ pub fn cards(
     place: super::LinesPlace,
     seconds: f32,
     max_lines: u32,
-    times: bool,
     compact_automated: bool,
 ) {
     let now = std::time::SystemTime::now();
@@ -155,11 +154,7 @@ pub fn cards(
         let small = super::object_row::compact(line, compact_automated);
         let (width, size, look) = if small {
             let painter = ctx.layer_painter(egui::LayerId::background());
-            let time_w = if times {
-                super::object_row::time_galley(&painter, p, line).size().x + 5.0
-            } else {
-                0.0
-            };
+            let time_w = super::object_row::time_galley(&painter, p, line).size().x + 5.0;
             let size = chat_size(ctx, super::object_row::TEXT);
             let lead = time_w + if line.kind.is_notice() { super::pic_side(size) + 2.0 } else { 0.0 };
             (WIDTH - 18.0 - lead, size, JobLook::Compact)
@@ -206,7 +201,7 @@ pub fn cards(
                     ui.multiply_opacity(card_alpha * crate::ui::colors::beyond_range_alpha(group[0]));
                     if small {
                         compact_card(
-                            ui, p, emoji, world, want_names, &group, seconds, now, card_alpha, times, &mut links, &mut names,
+                            ui, p, emoji, world, want_names, &group, seconds, now, card_alpha, &mut links, &mut names,
                         );
                         return;
                     }
@@ -222,7 +217,6 @@ pub fn cards(
                         seconds,
                         now,
                         card_alpha,
-                        times,
                         &mut links,
                         &mut names,
                     );
@@ -260,7 +254,6 @@ fn card<'a>(
     seconds: f32,
     now: std::time::SystemTime,
     card_alpha: f32,
-    times: bool,
     links: &mut Vec<(egui::Rect, Link, Color32)>,
     names: &mut Vec<(egui::Rect, &'a ChatLine)>,
 ) {
@@ -269,7 +262,7 @@ fn card<'a>(
         // its time above it, as a card's head shows it (FSChatHistory::
         // appendMessage stamps the system's lines too, #1999)
         let time = hhmm(first.time);
-        if times && !time.is_empty() {
+        if !time.is_empty() {
             ui.label(egui::RichText::new(time).size(chat_size(ui.ctx(), 10.5)).color(p.muted_dim));
         }
         body(
@@ -315,13 +308,11 @@ fn card<'a>(
                     crate::ui::staff::after_name(ui, p, crate::world::staff::mark(world, &author), 9.5);
                 }
                 tags(ui, p, first);
-                if times {
-                    ui.label(
-                        egui::RichText::new(hhmm(first.time))
-                            .size(chat_size(ui.ctx(), 10.5))
-                            .color(p.muted_dim),
-                    );
-                }
+                ui.label(
+                    egui::RichText::new(hhmm(first.time))
+                        .size(chat_size(ui.ctx(), 10.5))
+                        .color(p.muted_dim),
+                );
             });
             for &line in group {
                 let fade = alpha(seconds, line, now) / card_alpha.max(0.01);
@@ -345,7 +336,6 @@ fn compact_card<'a>(
     seconds: f32,
     now: std::time::SystemTime,
     card_alpha: f32,
-    times: bool,
     links: &mut Vec<(egui::Rect, Link, Color32)>,
     names: &mut Vec<(egui::Rect, &'a ChatLine)>,
 ) {
@@ -356,8 +346,8 @@ fn compact_card<'a>(
         let fade = alpha(seconds, line, now) / card_alpha.max(0.01);
         // the time before the line, set on its baseline (in the line's job,
         // a smaller section sits on the bottom of the row, lower)
-        let time = times.then(|| super::object_row::time_galley(ui.painter(), p, line));
-        let time_w = time.as_ref().map_or(0.0, |t| t.size().x + 5.0);
+        let time = super::object_row::time_galley(ui.painter(), p, line);
+        let time_w = time.size().x + 5.0;
         // a notice's icon of its topic, as in the Conversations window (an
         // object's cube takes the room its job leaves before its name)
         let side = super::pic_side(size);
@@ -379,9 +369,7 @@ fn compact_card<'a>(
         let origin = (rect.min + egui::vec2(lead, 0.0)).round_to_pixels(painter.pixels_per_point());
         emoji.paint_galley(&painter, origin, galley.clone(), size, p.ink, 1.0);
         let baseline = origin.y + crate::ui::widgets::galley_baseline(&painter, &galley);
-        if let Some(time) = time {
-            crate::ui::widgets::paint_on_baseline(&painter, time, rect.left(), baseline, p.muted_dim);
-        }
+        crate::ui::widgets::paint_on_baseline(&painter, time, rect.left(), baseline, p.muted_dim);
         if notice {
             let middle = super::object_row::caps_middle(&painter, size, baseline);
             let r = egui::Rect::from_center_size(egui::pos2(rect.left() + time_w + side * 0.5, middle), egui::vec2(side, side));

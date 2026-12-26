@@ -79,18 +79,18 @@ fn a_shared_preference_link_finds_the_row_without_changing_its_value() {
     let ctx = egui::Context::default();
     let p = crate::theme::Theme::default().palette();
     let mut settings = Settings::default();
-    let original = settings.chat_timestamps_nearby;
+    let original = settings.mark_unnamed_objects;
     let defaults = Settings::default();
     let mut st = OptionsUi::default();
     let mut result = OptionsResult::default();
 
-    st.open_setting("chat_timestamps_nearby".to_owned());
+    st.open_setting("mark_unnamed_objects".to_owned());
     run_ui(&ctx, egui::RawInput::default(), |ui| {
         count(ui, &p, &mut settings, &defaults, &mut st, &mut result);
     });
     assert!(matches!(st.go_to, Some((Page::Chat, 0, Some(_)))));
     assert!(st.pending_setting.is_none());
-    assert_eq!(settings.chat_timestamps_nearby, original);
+    assert_eq!(settings.mark_unnamed_objects, original);
     assert!(!result.changed);
 
     // A setting inside a collapsed cog also opens its parent.
@@ -342,8 +342,6 @@ const BEFORE: &[&str] = &[
     "font",
     "font_scale",
     // Chat
-    "chat_timestamps_nearby",
-    "chat_timestamps_im",
     "compact_automated_chat",
     "compact_im_system_lines",
     "chat_keep_focus",
@@ -808,7 +806,7 @@ fn the_modified_settings_are_counted_on_their_pages() {
     let mut s = Settings::default();
     assert_eq!(counts(&mut s, "").total_modified(), 0, "nothing differs from the defaults");
     s.draw_distance = 300.0;
-    s.chat_timestamps_nearby = !s.chat_timestamps_nearby;
+    s.mark_unnamed_objects = !s.mark_unnamed_objects;
     s.water_effects.caustics = false;
     s.anti_spam.enabled = true;
     let c = counts(&mut s, "");
@@ -896,7 +894,7 @@ fn the_first_opening_runs_the_interface_once_per_frame() {
 fn a_round_of_pages_counts_as_much_as_all_of_them() {
     let mut s = Settings::default();
     s.draw_distance = 300.0;
-    s.chat_timestamps_nearby = !s.chat_timestamps_nearby;
+    s.mark_unnamed_objects = !s.mark_unnamed_objects;
     s.water_effects.caustics = false;
     s.anti_spam.enabled = true;
     let ctx = egui::Context::default();
@@ -1571,22 +1569,22 @@ fn the_conversations_choice_switches_the_style() {
 fn the_dot_of_a_modified_row_puts_it_back() {
     let mut frames = Frames::new();
     let (mut s, mut st, mut r) = (Settings::default(), OptionsUi::default(), OptionsResult::default());
-    s.chat_timestamps_nearby = !s.chat_timestamps_nearby;
+    s.mark_unnamed_objects = !s.mark_unnamed_objects;
     let mut texts = Vec::new();
     for _ in 0..3 {
         texts = page_frame(&mut frames, &mut s, &mut st, &mut r, Page::Chat, 0, Vec::new());
     }
     let label = texts
         .iter()
-        .find(|t| t.source == aurora_i18n::tr!("ui-options-show-time"))
-        .expect("the row of the time")
+        .find(|t| t.source == aurora_i18n::tr!("ui-options-mark-unnamed-objects"))
+        .expect("the row of the unnamed objects")
         .rect;
     // the dot sits in the gutter left of the label
     let dot = egui::pos2(label.left() - 8.0, label.center().y);
     for events in click(dot) {
         page_frame(&mut frames, &mut s, &mut st, &mut r, Page::Chat, 0, events);
     }
-    assert_eq!(s.chat_timestamps_nearby, Settings::default().chat_timestamps_nearby);
+    assert_eq!(s.mark_unnamed_objects, Settings::default().mark_unnamed_objects);
     assert!(r.changed);
 }
 
