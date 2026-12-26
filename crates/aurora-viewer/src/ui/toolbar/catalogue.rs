@@ -215,6 +215,7 @@ const RETIRED_PREFIXES: &[&str] = &[
     "toolbar_",
     "menu:common-advanced/admin-menu",
     "menu:common-advanced/god-mode-",
+    "menu:common-advanced/render-features-menu",
     "menu:common-advanced/render-types-menu",
     "menu:common-build/import-types",
     // Inventory and Gestures are in Me

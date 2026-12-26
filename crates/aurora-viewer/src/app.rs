@@ -3450,10 +3450,10 @@ impl App {
     }
 
     /// The interface's windows are drawn at this frame of the world
-    /// (`draw_ui`): not where it shows the world alone, with "UI off"
-    /// or the full-frame photo view.
+    /// (`draw_ui`): not where it shows the world alone, the full-frame photo
+    /// view.
     fn windows_drawn(&self) -> bool {
-        !(self.interface.ui_off || self.photo_full_frame())
+        !self.photo_full_frame()
     }
 
     /// Whether the build tools run this key press, as the key handler
@@ -5620,7 +5620,6 @@ impl App {
             }
             Action::Preferences => ui::widgets::toggle_floater(&self.egui_ctx, ui::options::WINDOW, &mut self.panels.settings),
             Action::ToggleInterface => self.toggle_interface(),
-            Action::ToggleUiFeature => self.toggle_ui_feature(),
             Action::ShowHuds => self.set_show_huds(!self.settings.show_huds),
             Action::Import => self.imports.toggle_window(&self.egui_ctx),
             Action::Beacons => ui::widgets::toggle_floater(&self.egui_ctx, ui::beacons::WINDOW, &mut self.panels.beacons),
@@ -11248,14 +11247,12 @@ impl App {
                 mods,
             );
             self.build.refresh_link_geometry(&self.world, &self.scene);
-            // (nor with the UI not drawn, Ctrl+Alt+F1: render_ui_3d's
-            // renderSelections goes with it in the Legacy Viewer)
             // What the build tools draw in the world goes with it, all of
             // it: the outlines here, the faces' halo and pattern, and below
             // the Create tool's preview, the holograms and the physics
             // shapes. The tools may be open behind the photo view. (Nor in an inventory item's picture, from its
             // bare frame to its capture: `ImageJobs::photo_pending`, #5652.)
-            let bare = self.photo_full_frame() || self.interface.ui_off || self.inventory_images.photo_pending();
+            let bare = self.photo_full_frame() || self.inventory_images.photo_pending();
             self.build.wireframe_supported = gfx.renderer.supports_selection_wireframe();
             let mut highlights = self.build.prepare_highlights(&self.world, &self.settings.build, bare);
             if !bare {
@@ -12584,8 +12581,7 @@ impl App {
         let mut windows_ms = 0.0;
         // The Controls window's pad holds nothing unless it is drawn this
         // frame: cleared before the interface, so every path that does not
-        // draw it (login, Loading, a disconnect mid-drag, the interface off,
-        // Photo) lets go of it.
+        // draw it (login, Loading, a disconnect mid-drag, Photo) lets go of it.
         self.controls_held.clear();
         self.controls_pad_yaw = 0.0;
         let mut full = ctx.run_ui(raw, |ui| {
@@ -13768,16 +13764,6 @@ impl App {
         self.resolve_clicks();
         self.demo_action_steps();
         self.demo_click_steps();
-        // AURORA_DEMO_UI_FEATURE=off|cycle (#4092): Advanced › Rendering
-        // features › UI unticked at frame 600, as Ctrl+Alt+F1 does; `cycle`
-        // ticks it back at frame 900
-        if self.demo
-            && matches!(self.frame_count, 600 | 900)
-            && let Ok(mode) = std::env::var("AURORA_DEMO_UI_FEATURE")
-            && (self.frame_count == 600 || mode == "cycle")
-        {
-            self.toggle_ui_feature();
-        }
         if self.demo
             && self.frame_count == 700
             && std::env::var("AURORA_DEMO_MAP").is_ok_and(|s| s.split(',').any(|w| w.trim() == "minimized"))
@@ -15812,7 +15798,6 @@ impl App {
             }
             BarAction::Favorite(f) => self.favorite_action(f),
             BarAction::ToggleInterface => self.toggle_interface(),
-            BarAction::ToggleUiFeature => self.toggle_ui_feature(),
             BarAction::ToggleImmersive => self.toggle_immersive(),
             BarAction::ToggleGamingMode => self.toggle_gaming_mode(),
             BarAction::ImmersiveHuds(visible) => self.set_immersive_huds(visible),
@@ -15893,21 +15878,6 @@ impl App {
         } else {
             self.interface.set_hidden(&self.egui_ctx, true);
         }
-    }
-
-    /// Advanced › Rendering features › UI and Ctrl+Alt+F1 (#4092,
-    /// `ui::interface`): the whole interface drawn or not, in mouselook too,
-    /// as the Legacy Viewer's feature bit. Turned off, the chat lets the
-    /// keyboard go with the other fields.
-    fn toggle_ui_feature(&mut self) {
-        self.interface.toggle_ui(&self.egui_ctx);
-        if self.interface.ui_off {
-            self.chat_ui.let_keyboard_go();
-        }
-        log::info!(
-            "interface: UI rendering feature {}",
-            if self.interface.ui_off { "off" } else { "on" }
-        );
     }
 
     /// World › HUDs › Show HUDs and its shortcuts, Alt+Shift+H and
@@ -17339,20 +17309,12 @@ impl App {
         if !matches!(self.screen, Screen::World) && self.interface.hidden {
             self.interface.set_hidden(&ctx, false);
         }
-        // the UI rendering feature is the world's: the login and loading
-        // screens are always drawn
-        if !matches!(self.screen, Screen::World) && self.interface.ui_off {
-            self.interface.set_ui_off(&ctx, false);
-        }
         self.follow_shader_notice(&ctx);
-        // (none of the notices while the UI is not drawn: Ctrl+Alt+F1)
-        if !self.interface.ui_off {
-            self.busy_pause_notice(&ctx, &p);
-            self.video_memory_notice(&ctx, &p);
-            self.media_pack_card(&ctx, &p);
-        }
+        self.busy_pause_notice(&ctx, &p);
+        self.video_memory_notice(&ctx, &p);
+        self.media_pack_card(&ctx, &p);
         // the far avatars posed for Inspect's 3D view, named again while it
-        // is drawn (not with the interface off)
+        // is drawn
         self.scene.watched.clear();
         match self.screen {
             Screen::Login => {
@@ -17581,36 +17543,6 @@ impl App {
                     .set_levels(&voice_levels, audio.lip_sync && voice_counts, Instant::now());
                 // our voice's steps play the heads' /voicelevel gestures (#3476)
                 self.voice_gesticulate(voice_counts.then(|| voice_levels.get(&me).copied()).flatten());
-                // Advanced › Rendering features › UI off (Ctrl+Alt+F1): the
-                // world alone, as the Legacy Viewer's render_ui skipping
-                // render_ui_3d, LLHUDObject::renderAll and render_ui_2d
-                // (display(), indra/newview/llviewerdisplay.cpp). No window,
-                // bar, menu, toast, chat line, name tag, floating text nor
-                // beacon; the HUD attachments and RLVa's overlay are the
-                // renderer's and stay. A menu of the world opened by a click
-                // meanwhile closes (the Legacy Viewer's is not drawn either).
-                if self.interface.ui_off {
-                    if self.context_menu.take().is_some() || self.build.menu_selection {
-                        self.build.release_menu_selection(&self.world);
-                        self.flush_build();
-                    }
-                    // no name tag is drawn, so none takes a click nor sets
-                    // the cursor (as the held photo's frames)
-                    self.name_tags.clear();
-                    self.plate_hover = None;
-                    self.plates.hovered = None;
-                    // the keyboard stays the world's every frame
-                    // (LLViewerWindow::updateKeyboardFocus while the feature is
-                    // off): a chat focus asked meanwhile (Enter) is dropped
-                    self.chat_ui.let_keyboard_go();
-                    ctx.memory_mut(|m| m.stop_text_input());
-                    // the exit's question still shows: closing the window
-                    // must not wait behind an interface nobody sees
-                    a.exit = self.exit_prompt.show(&ctx, &p, self.in_world());
-                    // (its windows come back where they were)
-                    ui::widgets::floaters_held(&ctx);
-                    return a;
-                }
                 // the full-frame photo view: the world and its own strip only
                 if self.photo_full_frame() {
                     if self.context_menu.take().is_some() || self.build.menu_selection {
@@ -17829,10 +17761,6 @@ impl App {
                     ban_lines: self.settings.maps.ban_lines,
                     world_overlays: self.settings.world_overlays,
                     show_transparency: self.settings.debug.show_alpha,
-                    ui_feature_keys: self.settings.keybinds.get(Action::ToggleUiFeature)[0]
-                        .as_ref()
-                        .map(|b| b.label())
-                        .unwrap_or_default(),
                     region: if self.world.rlva.has("showloc") {
                         aurora_i18n::tr!("rlva-hidden-region")
                     } else {

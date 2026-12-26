@@ -163,7 +163,6 @@ fn status() -> StatusInfo<'static> {
         health: Default::default(),
         world_overlays: Default::default(),
         show_transparency: false,
-        ui_feature_keys: Default::default(),
     }
 }
 

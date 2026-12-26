@@ -234,9 +234,6 @@ pub enum BarAction {
     ResyncAnimations,
     /// Show User Interface (Alt+Shift+U).
     ToggleInterface,
-    /// Advanced › Rendering features › UI (Ctrl+Alt+F1): the whole
-    /// interface drawn or not (#4092).
-    ToggleUiFeature,
     /// Immersive mode (#859): the interface hidden but the chat.
     ToggleImmersive,
     /// The HUDs shown or hidden in immersive mode (#1190).
@@ -394,8 +391,6 @@ pub struct StatusInfo<'a> {
     pub health: HealthMenu,
     pub world_overlays: crate::world::beacons::Overlays,
     pub show_transparency: bool,
-    /// The keys of Advanced › Rendering features › UI.
-    pub ui_feature_keys: String,
     /// The states behind the menu rows of toolbar commands.
     pub toggles: MenuToggles,
 }
@@ -1452,19 +1447,6 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
                     crate::ui::debug_settings::WINDOW,
                     &mut panels.debug_settings,
                 )
-            });
-            // Advanced › Rendering Features › UI (menu_viewer.xml, ToggleUI:
-            // Advanced.CheckFeature / ToggleFeature "ui"), ticked while the
-            // interface is drawn, which is whenever this menu shows; its
-            // shortcut brings the interface back. The Legacy Viewer's other
-            // features (Selected, Highlighted, Dynamic Textures, Foot
-            // Shadows, Fog, Test FRInfo, Flexible Objects) are debugging
-            // switches of its own pipeline, not ported.
-            menu::command(ui, p, "render-features-menu").submenu("stack-filled", aurora_i18n::tr!("render-features-menu"), true, |ui| {
-                let label = aurora_i18n::tr!("render-features-ui");
-                if menu::command(ui, p, "render-features-ui").check_keys("app-window-filled", label, true, true, &st.ui_feature_keys) {
-                    *action = BarAction::ToggleUiFeature;
-                }
             });
             // Advanced › Quiet Snapshots (PlayModeUISndSnapshot)
             let quiet = aurora_i18n::tr!("photo-quiet-snapshots");

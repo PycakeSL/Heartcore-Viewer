@@ -45,7 +45,7 @@ struct Fixture {
     /// "Reset window positions and sizes" pressed in the next frame, in a
     /// window drawn after the others.
     press_reset: bool,
-    /// No window's code runs ("UI off", the photo view).
+    /// No window's code runs (the photo view).
     interface_off: bool,
 }
 
@@ -268,7 +268,7 @@ fn cascade_temporarily_hidden_documents_keep_their_positions() {
     assert_eq!([f.rect(first), f.rect(second)], before);
 }
 
-/// "UI off" and the full-frame photo view run no window's code: the windows moved before come back where they were, not
+/// The full-frame photo view runs no window's code: the windows moved before come back where they were, not
 /// stacked again, and the next one opened still steps from the last of them.
 #[test]
 fn cascade_windows_keep_their_positions_while_no_window_code_runs() {

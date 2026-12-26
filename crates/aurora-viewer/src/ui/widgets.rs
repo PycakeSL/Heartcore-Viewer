@@ -2473,8 +2473,8 @@ pub fn floater_held(ctx: &egui::Context, id: &str) {
     super::layout::hold_reset(ctx, window_id);
 }
 
-/// The code of the interface's windows does not run this frame ("UI off",
-/// the full-frame photo view), so that none can say it is held
+/// The code of the interface's windows does not run this frame (the
+/// full-frame photo view), so that none can say it is held
 /// (`floater_held`): the cascade groups keep the place of those open.
 pub fn floaters_held(ctx: &egui::Context) {
     cascade::hold_all(ctx);

@@ -987,7 +987,6 @@ pub(crate) mod tests {
             health: Default::default(),
             world_overlays: Default::default(),
             show_transparency: false,
-            ui_feature_keys: Default::default(),
         }
     }
 

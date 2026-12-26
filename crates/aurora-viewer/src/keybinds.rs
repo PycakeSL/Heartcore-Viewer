@@ -516,10 +516,6 @@ pub enum Action {
     /// Hide or show the interface (Firestorm's View › Show User Interface,
     /// Alt+Shift+U, `View.ToggleUI`).
     ToggleInterface,
-    /// The whole interface drawn or not (#4092): the Legacy Viewer's
-    /// Advanced › Rendering Features › UI, Ctrl+Alt+F1 (Ctrl+Shift+F1 on
-    /// Linux), `Advanced.ToggleFeature` "ui" (menu_viewer.xml, ToggleUI).
-    ToggleUiFeature,
     /// Open Aurora's batch importer and its native file picker.
     Import,
     /// Aurora's held shortcut for dragging a visible HUD with the left button.
@@ -904,7 +900,6 @@ pub fn sections() -> &'static Vec<(&'static str, Vec<(Action, &'static str)>)> {
                     (Action::Search, aurora_i18n::tr!("search-title")),
                     (Action::Preferences, aurora_i18n::tr!("common-preferences")),
                     (Action::ToggleInterface, aurora_i18n::tr!("keybinds-hide-interface")),
-                    (Action::ToggleUiFeature, aurora_i18n::tr!("keybinds-ui-feature")),
                     (Action::Import, aurora_i18n::tr!("keybinds-import-files")),
                     (Action::MuteAll, aurora_i18n::tr!("keybinds-mute-all-sound")),
                     (Action::DoubleClickTeleport, aurora_i18n::tr!("keybinds-double-click-teleport")),
@@ -1381,21 +1376,6 @@ impl KeyBindings {
             (Action::Preferences, [kmod(K::KeyP, true, false), None]),
             // menu_viewer.xml: Show User Interface, shortcut="alt|shift|U"
             (Action::ToggleInterface, [kalt(K::KeyU, false, true), None]),
-            // menu_viewer.xml: Rendering Features › UI, shortcut="control|alt|F1",
-            // shortcut_linux="control|shift|F1" (the desktops of Linux take
-            // Ctrl+Alt+F1 to switch consoles)
-            (
-                Action::ToggleUiFeature,
-                [
-                    if cfg!(target_os = "linux") {
-                        kmod(K::F1, true, true)
-                    } else {
-                        kalt(K::F1, true, false)
-                    },
-                    None,
-                ],
-            ),
-            // menu_viewer.xml: Show Tips, shortcut="control|shift|T"
             (Action::Import, [kmod(K::KeyU, true, false), None]),
             // menu_viewer.xml: Mute/unmute sound, DoubleClick Teleport, Show
             // Selection Outlines
