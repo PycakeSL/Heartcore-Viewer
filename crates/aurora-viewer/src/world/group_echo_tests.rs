@@ -61,11 +61,11 @@ fn send(session: Uuid, from: Uuid, text: &str) -> InstantMessage {
     }
 }
 
-/// A group chat rejoined at login: IM_SESSION_GROUP_START, its start reply.
-fn reopened() -> World {
+/// A group chat opened by the user: IM_SESSION_GROUP_START, its start reply.
+fn opened() -> World {
     let mut w = world();
-    w.restore_saved_group_chat(GROUP);
-    assert!(w.groups.sessions.contains_key(&GROUP), "rejoined");
+    w.start_group_chat(GROUP, false);
+    assert!(w.groups.sessions.contains_key(&GROUP), "opened");
     joined(&mut w, GROUP);
     w
 }
@@ -105,7 +105,7 @@ fn unread(w: &World, session: Uuid) -> usize {
 #[test]
 fn a_reopened_chat_shows_once_a_message_its_invitation_repeats_in_either_order() {
     for invitation_first in [true, false] {
-        let mut w = reopened();
+        let mut w = opened();
         if invitation_first {
             invited(&mut w, invite(GROUP, TESS, "hello all"));
             assert!(w.on_session_im_unfiltered(&send(GROUP, TESS, "hello all ")));
@@ -141,7 +141,7 @@ fn a_dropped_copy_raises_no_second_keyword_alert() {
         ..Default::default()
     }));
     for invitation_first in [true, false] {
-        let mut w = reopened();
+        let mut w = opened();
         w.attention.clear();
         if invitation_first {
             invited(&mut w, invite(GROUP, TESS, "builders meet now"));
@@ -158,7 +158,7 @@ fn a_dropped_copy_raises_no_second_keyword_alert() {
 
 #[test]
 fn a_message_sent_twice_is_kept_back_to_back_and_after_its_echo() {
-    let mut w = reopened();
+    let mut w = opened();
     w.on_session_im_unfiltered(&send(GROUP, TESS, "again"));
     w.on_session_im_unfiltered(&send(GROUP, TESS, "again"));
     assert_eq!(texts(&w, GROUP), ["again", "again"], "back to back by the same path");
@@ -171,7 +171,7 @@ fn a_message_sent_twice_is_kept_back_to_back_and_after_its_echo() {
 
 #[test]
 fn two_senders_with_the_same_text_are_both_kept() {
-    let mut w = reopened();
+    let mut w = opened();
     invited(&mut w, invite(GROUP, TESS, "hi"));
     w.on_session_im_unfiltered(&send(GROUP, ROB, "hi"));
     assert_eq!(texts(&w, GROUP), ["hi", "hi"]);
@@ -255,7 +255,7 @@ fn a_blocked_group_chat_and_a_blocked_sender_stay_hidden() {
         "blocked chat"
     );
 
-    let mut w = reopened();
+    let mut w = opened();
     w.mutes
         .add(
             mutes::Mute {
@@ -282,7 +282,7 @@ fn a_repeated_message_is_written_once_to_the_transcript() {
     w.chat_log = chat_log::ChatLog::in_folder(root.clone());
     w.chat_log.set_grid("agni".into());
     w.chat_log.login(w.agent_id);
-    w.restore_saved_group_chat(GROUP);
+    w.start_group_chat(GROUP, false);
     joined(&mut w, GROUP);
     invited(&mut w, invite(GROUP, TESS, "once"));
     w.on_session_im_unfiltered(&send(GROUP, TESS, "once"));
@@ -300,29 +300,6 @@ fn a_repeated_message_is_written_once_to_the_transcript() {
     std::fs::remove_dir_all(&root).expect("temp folder removed");
 }
 
-/// A saved chat still waiting for the mute list's reply at login
-/// (`restoring`) has sent no IM_SESSION_GROUP_START: the grid has not seen
-/// us join, so its invitation is the only copy of the message, as for a
-/// chat opened by its invitation. A later IM_SESSION_SEND with the same
-/// text is a new message, kept.
-#[test]
-fn an_invitation_while_the_chat_is_restoring_opens_it_as_before() {
-    let mut w = world();
-    w.prepare_saved_group_chat(GROUP);
-    assert!(w.groups.restoring.contains(&GROUP));
-    invited(&mut w, invite(GROUP, TESS, "morning"));
-    assert!(!w.groups.restoring.contains(&GROUP), "the invitation joined it");
-    let starts = w
-        .groups
-        .out
-        .iter()
-        .filter(|c| matches!(c, NetCommand::SendImDialog { dialog: d, .. } if *d == dialog::SESSION_GROUP_START))
-        .count();
-    assert_eq!(starts, 0, "no rejoin of our own");
-    assert!(w.on_session_im_unfiltered(&send(GROUP, TESS, "morning")));
-    assert_eq!(texts(&w, GROUP), ["morning", "morning"]);
-}
-
 /// An invitation for a chat already open, with no IM_SESSION_SEND copy:
 /// shown once, one sound, one unread, one keyword alert.
 #[test]
@@ -333,7 +310,7 @@ fn an_invitation_alone_in_an_open_chat_is_shown_and_alerts_once() {
         words: "builders".into(),
         ..Default::default()
     }));
-    let mut w = reopened();
+    let mut w = opened();
     w.attention.clear();
     invited(&mut w, invite(GROUP, TESS, "builders meet now"));
     assert_eq!(texts(&w, GROUP), ["builders meet now"]);
@@ -362,7 +339,7 @@ fn two_messages_a_filter_replaces_alike_are_both_shown() {
     };
     for invitation_first in [true, false] {
         let order = if invitation_first { "invitation first" } else { "IM first" };
-        let mut w = reopened();
+        let mut w = opened();
         filtered(&mut w);
         if invitation_first {
             invited(&mut w, invite(GROUP, TESS, "sale one"));
@@ -376,7 +353,7 @@ fn two_messages_a_filter_replaces_alike_are_both_shown() {
         assert!(shown.iter().all(|t| t.contains("ad") && !t.contains("sale")), "{order}: {shown:?}");
         assert_eq!((unread(&w, GROUP), w.im_messages.len()), (2, 2), "{order}");
         // the same message by both paths is still shown once, filtered
-        let mut w = reopened();
+        let mut w = opened();
         filtered(&mut w);
         if invitation_first {
             invited(&mut w, invite(GROUP, TESS, "sale one"));
@@ -405,7 +382,7 @@ fn a_speaker_name_keyword_only_the_im_copy_matches_alerts_once() {
         ..Default::default()
     }));
     for invitation_first in [true, false] {
-        let mut w = reopened();
+        let mut w = opened();
         w.attention.clear();
         if invitation_first {
             invited(&mut w, invite(GROUP, TESS, "hello all"));
@@ -461,7 +438,7 @@ fn a_dropped_invitation_still_sets_the_history_cutoff() {
 /// other copies of the new one's.
 #[test]
 fn a_session_the_grid_closed_forgets_its_messages() {
-    let mut w = reopened();
+    let mut w = opened();
     assert!(w.on_session_im_unfiltered(&send(GROUP, TESS, "hi")));
     assert!(
         w.on_group_event(NetEvent::SessionClosed {
@@ -542,7 +519,7 @@ fn end_session(w: &mut World, ending: Ending) {
 #[test]
 fn a_session_ended_any_way_forgets_its_messages() {
     for ending in [Ending::NotFound, Ending::StartFailed, Ending::GroupDropped] {
-        let mut w = reopened();
+        let mut w = opened();
         assert!(w.on_session_im_unfiltered(&send(GROUP, TESS, "hi")));
         end_session(&mut w, ending);
         joined(&mut w, GROUP);
@@ -556,14 +533,14 @@ fn a_session_ended_any_way_forgets_its_messages() {
 #[test]
 fn a_message_after_the_session_ended_is_not_recorded() {
     for ending in [Ending::NotFound, Ending::StartFailed, Ending::GroupDropped] {
-        let mut w = reopened();
+        let mut w = opened();
         end_session(&mut w, ending);
         assert!(w.on_session_im_unfiltered(&send(GROUP, TESS, "late")));
         joined(&mut w, GROUP);
         invited(&mut w, invite(GROUP, TESS, "late"));
         assert_eq!(texts(&w, GROUP), ["late", "late"], "{ending:?}");
     }
-    let mut w = reopened();
+    let mut w = opened();
     assert!(
         w.on_group_event(NetEvent::SessionClosed {
             session: GROUP,
@@ -604,7 +581,7 @@ fn an_invitation_into_an_ended_session_alerts_as_on_main() {
     }));
     let keyword_alerts = |w: &World| w.attention.iter().filter(|a| a.cause == attention::Cause::Keyword).count();
     for ending in [None, Some(Ending::NotFound), Some(Ending::StartFailed), Some(Ending::GroupDropped)] {
-        let mut w = reopened();
+        let mut w = opened();
         match ending {
             Some(ending) => end_session(&mut w, ending),
             None => assert!(

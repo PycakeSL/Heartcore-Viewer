@@ -11159,26 +11159,13 @@ impl App {
                 self.neighbours_refused = refuse;
                 self.net.send(NetCommand::RefuseNeighbourRegions(refuse));
             }
-            // FSRestoreOpenIMs, extended to groups: wait for membership and
-            // display names now; joining still waits for the mute reply.
-            if self.demo
-                && let Some(event) = crate::demo::chatlog::delayed_mute_list(self.frame_count)
-            {
-                self.world.apply(event);
-            }
             if self.demo {
-                // AURORA_DEMO_CHATLOG=restore:echo: one message by both paths (#6319)
-                for event in crate::demo::chatlog::restore_echo_events(self.frame_count, self.world.agent_id) {
+                // AURORA_DEMO_CHATLOG=echo: one message by both paths (#6319)
+                for event in crate::demo::chatlog::echo_events(self.frame_count, self.world.agent_id) {
                     self.world.apply(event);
                 }
             }
             self.world.poll_social_history();
-            self.world.restore_open_ims(
-                self.settings.reopen_ims
-                    || (self.demo
-                        && (crate::demo::people::persistence().is_some()
-                            || crate::demo::chatlog::mode() == Some(crate::demo::chatlog::Mode::Restore))),
-            );
             self.world.save_social_history();
             // FSDisableReturnObjectNotification (AURORA_DEMO_OBJECT_IM=…,returns:
             // on for the run)
@@ -23112,19 +23099,18 @@ impl ApplicationHandler for App {
                 ui::widgets::place_floater(&self.egui_ctx, "conversations", egui::pos2(8.0, 44.0), egui::vec2(660.0, 560.0));
                 ui::widgets::place_floater(&self.egui_ctx, "chat_history", egui::pos2(8.0, 44.0), egui::vec2(620.0, 600.0));
                 let me = self.world.agent_id;
-                if !matches!(mode, Mode::Long { .. } | Mode::Restore | Mode::Shared { .. })
+                if !matches!(mode, Mode::Long { .. } | Mode::Echo | Mode::Shared { .. })
                     && let Some(dir) = self.world.chat_log.dir().map(std::path::Path::to_path_buf)
                     && let Err(e) = chatlog::seed(&dir, mode, &self.world.own_name())
                 {
                     log::warn!("demo transcripts not written: {e}");
                 }
                 match mode {
-                    Mode::Restore => {
+                    Mode::Echo => {
                         if let Some(dir) = self.world.chat_log.dir() {
-                            chatlog::clear_restore_echo(dir, self.world.agent_id);
+                            chatlog::clear_echo(dir, self.world.agent_id);
                         }
-                        chatlog::seed_restore(&mut self.world);
-                        self.world.restore_open_ims(true);
+                        self.world.start_group_chat(crate::demo::DEMO_GROUP2, false);
                     }
                     Mode::Long { lines, .. } => {
                         for i in 0..lines {
@@ -23213,7 +23199,7 @@ impl ApplicationHandler for App {
                     let (title, source) = self.world.transcript_of(Some(chatlog::PEER));
                     self.open_history(Some(chatlog::PEER), title, source);
                 }
-                self.chat_ui.selected = Some(if mode == Mode::Restore {
+                self.chat_ui.selected = Some(if mode == Mode::Echo {
                     crate::demo::DEMO_GROUP2
                 } else {
                     chatlog::PEER

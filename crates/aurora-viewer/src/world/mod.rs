@@ -214,7 +214,6 @@ pub mod notifications;
 pub mod object_im_filter;
 pub mod objects;
 pub mod omnifilter;
-pub mod open_ims;
 pub mod outfit;
 pub mod outfit_folders;
 pub mod outfit_paste;
@@ -1097,13 +1096,10 @@ pub struct World {
     /// "back" SLURL there) and said on its arrival, its SLURL made then as
     /// the Legacy Viewer's getSLURLString is.
     tp_back_slurl: Option<(String, Vec3)>,
-    /// The account's list of open private and group conversations (open_ims.rs).
+    /// The account's recent people, kept from one session to the next.
     social_history: social_history::History,
     /// Fixed before login; distinct from the transcript folder key.
     pub social_grid: String,
-    /// Conversations of the last session, read at login, that the app
-    /// reopens when the setting asks for it.
-    pub reopen_ims: Vec<open_ims::Conversation>,
     /// Disk cache root (inventory cache).
     pub cache_dir: Option<std::path::PathBuf>,
 }
@@ -1388,7 +1384,6 @@ impl World {
             tp_back_slurl: None,
             social_history: Default::default(),
             social_grid: String::new(),
-            reopen_ims: Vec::new(),
             cache_dir: None,
         }
     }

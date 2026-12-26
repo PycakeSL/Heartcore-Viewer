@@ -13,10 +13,7 @@
 //!   whole file);
 //! - `offline`: the instant messages kept while we were away, as the
 //!   request made at login returns them;
-//! - `restore`: saved private and group conversations, reopened without
-//!   an incoming message, including the old untyped file format; `restore:slow`
-//!   holds the mute reply until frame 1100 to check immediate display;
-//!   `restore:echo` then gives the reopened group chat one message both as
+//! - `echo`: a group chat just opened gets one message both as
 //!   IM_SESSION_SEND and in an invitation (#6319), then a sentence sent twice;
 //! - `import`: the import window of Preferences › Chat over a synthetic
 //!   Legacy Viewer folder (`import:run` imports and shows the merged
@@ -56,7 +53,7 @@ pub enum Mode {
         find: bool,
     },
     Offline,
-    Restore,
+    Echo,
     Import(ImportStage),
     /// The Legacy layout: a synthetic Legacy Viewer folder picked for the
     /// session only, which asks whether to share it; `on`, Share answered
@@ -93,8 +90,7 @@ pub fn mode() -> Option<Mode> {
             on: arg.split(':').any(|part| part == "on"),
             log: arg.split(':').any(|part| part == "log"),
         },
-        // `restore:slow` and `restore:echo` are the same scenario, timed
-        "restore" => Mode::Restore,
+        "echo" => Mode::Echo,
         "import" => Mode::Import(match arg {
             "run" => ImportStage::Run,
             "again" => ImportStage::Again,
@@ -114,47 +110,12 @@ pub fn mode() -> Option<Mode> {
     })
 }
 
-static DELAYED_MUTES: std::sync::Mutex<Option<NetEvent>> = std::sync::Mutex::new(None);
-
-fn slow_restore() -> bool {
-    std::env::var("AURORA_DEMO_CHATLOG").is_ok_and(|value| value == "restore:slow")
-}
-
-pub fn mute_list_reply(text: String) -> Vec<NetEvent> {
-    let event = NetEvent::MuteList(aurora_net::MuteListSource::File(text));
-    if slow_restore() {
-        if let Ok(mut held) = DELAYED_MUTES.lock() {
-            *held = Some(event);
-        }
-        Vec::new()
-    } else {
-        vec![event]
-    }
-}
-
-pub fn delayed_mute_list(frame: u64) -> Option<NetEvent> {
-    if frame < 1100 || !slow_restore() {
-        return None;
-    }
-    DELAYED_MUTES.lock().ok()?.take()
-}
-
-/// `restore:echo` (#6319): `restore`, then the reopened group chat gets
-/// Nova's message both as IM_SESSION_SEND and, half a second later, in a
-/// ChatterBoxInvitation, as the grid sent it to a chat rejoined at login;
-/// then Nova sends one sentence twice, both shown.
-pub fn restore_echo() -> bool {
-    std::env::var("AURORA_DEMO_CHATLOG").is_ok_and(|value| value == "restore:echo")
-}
-
-/// `restore:echo` starts its group chat's transcript empty at each run: the
-/// lines the last run wrote would come back as history (greyed) and blur
-/// what the run shows.
-pub fn clear_restore_echo(dir: &Path, agent: Uuid) {
-    if restore_echo() {
-        let own = demo_transcripts_dir(&crate::settings::accounts_dir(), agent);
-        clear_echo_group_transcript(dir, &own);
-    }
+/// `echo` starts its group chat's transcript empty at each run: the lines the
+/// last run wrote would come back as history (greyed) and blur what the run
+/// shows.
+pub fn clear_echo(dir: &Path, agent: Uuid) {
+    let own = demo_transcripts_dir(&crate::settings::accounts_dir(), agent);
+    clear_echo_group_transcript(dir, &own);
 }
 
 /// Remove the demo group chat's transcripts from `dir`, the undated one and
@@ -166,7 +127,7 @@ pub fn clear_restore_echo(dir: &Path, agent: Uuid) {
 fn clear_echo_group_transcript(dir: &Path, own: &Path) -> usize {
     if !is_own_demo_folder(dir, own) {
         log::warn!(
-            "restore:echo: transcripts in {}, not the demo account's own {}: the group transcripts are kept",
+            "echo: transcripts in {}, not the demo account's own {}: the group transcripts are kept",
             dir.display(),
             own.display()
         );
@@ -180,10 +141,10 @@ fn clear_echo_group_transcript(dir: &Path, own: &Path) -> usize {
         }
         match std::fs::remove_file(&path) {
             Ok(()) => {
-                log::info!("restore:echo: removed {}", path.display());
+                log::info!("echo: removed {}", path.display());
                 removed += 1;
             }
-            Err(e) => log::warn!("restore:echo: {} not removed: {e}", path.display()),
+            Err(e) => log::warn!("echo: {} not removed: {e}", path.display()),
         }
     }
     removed
@@ -213,15 +174,17 @@ fn is_own_demo_folder(dir: &Path, own: &Path) -> bool {
     }
 }
 
-/// `restore:echo`'s steps sent so far.
+/// `echo`'s steps sent so far.
 static ECHO_SENT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-/// `restore:echo`'s next step once the group chat has rejoined (from frame
-/// 600), one per call: the social poll calls every half second, so the
-/// invitation's copy comes about 0.5 s after the IM, well within the
-/// minute the fix compares (`session_echo::WINDOW`).
-pub fn restore_echo_events(frame: u64, agent: Uuid) -> Vec<NetEvent> {
-    if !restore_echo() {
+/// `echo` (#6319)'s next step once the group chat has started (from frame
+/// 600), one per call: Nova's message as IM_SESSION_SEND, its copy in a
+/// ChatterBoxInvitation, then one sentence sent twice, both shown. The social
+/// poll calls every half second, so the invitation's copy comes about 0.5 s
+/// after the IM, well within the minute the fix compares
+/// (`session_echo::WINDOW`).
+pub fn echo_events(frame: u64, agent: Uuid) -> Vec<NetEvent> {
+    if mode() != Some(Mode::Echo) {
         return Vec::new();
     }
     let group = super::DEMO_GROUP2;
@@ -258,22 +221,6 @@ pub fn restore_echo_events(frame: u64, agent: Uuid) -> Vec<NetEvent> {
         2 | 3 => vec![send(s[3])],
         _ => Vec::new(),
     }
-}
-
-/// Exercise the actual account-file reader and login restoration path.
-/// The second group receives no invitation/message in the ordinary demo.
-pub fn seed_restore(world: &mut crate::world::World) {
-    use crate::world::open_ims::{self, Conversation};
-    let path = crate::settings::account_dir(&world.agent_id).join(open_ims::FILE);
-    open_ims::save(
-        &path,
-        &[
-            Conversation::Resident(PEER),
-            Conversation::Group(super::DEMO_GROUP2),
-            Conversation::Legacy(super::DEMO_GROUP3),
-        ],
-    );
-    world.reopen_ims = open_ims::load(&path);
 }
 
 /// Legacy name of the peer, as an instant message carries it.
@@ -550,12 +497,12 @@ pub fn long_line(i: usize) -> (bool, String) {
 mod tests {
     use super::*;
 
-    /// `restore:echo` empties its group's transcripts, undated and dated,
+    /// `echo` empties its group's transcripts, undated and dated,
     /// only in the demo account's own folder: the other conversations there
     /// and every transcript in any other folder (a folder picked in
     /// Preferences, a shared Legacy Viewer one) are kept.
     #[test]
-    fn restore_echo_never_removes_a_transcript_outside_the_demo_folder() {
+    fn echo_never_removes_a_transcript_outside_the_demo_folder() {
         let root = std::env::temp_dir().join(format!("aurora-echo-clear-{}", Uuid::new_v4()));
         let agent = Uuid::from_u128(0xdec0);
         let own = demo_transcripts_dir(&root.join("accounts"), agent);

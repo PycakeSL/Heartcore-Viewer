@@ -4119,16 +4119,16 @@ pub fn demo_reply(cmd: &aurora_net::NetCommand) -> Vec<NetEvent> {
             } else {
                 text
             };
-            // The restoration fixture needs both quiet groups open; the
-            // ordinary demo deliberately blocks the second group's chat.
-            let text = if chatlog::mode() == Some(chatlog::Mode::Restore) {
+            // the scenario of the two copies opens the second group's chat,
+            // which the ordinary demo deliberately blocks
+            let text = if chatlog::mode() == Some(chatlog::Mode::Echo) {
                 let blocked = crate::world::mutes::group_chat_name(&DEMO_GROUP2);
                 text.lines().filter(|line| !line.contains(&blocked)).collect::<Vec<_>>().join("\n")
             } else {
                 text
             };
             let text = text + &tags::mute_line().unwrap_or_default();
-            chatlog::mute_list_reply(text)
+            vec![NetEvent::MuteList(aurora_net::MuteListSource::File(text))]
         }
         // two groups, and someone starts a chat in the first one
         aurora_net::NetCommand::RequestGroups => {

@@ -19,20 +19,15 @@
 // See NOTICE.md.
 
 //! The second copy of one chat session message, arriving by the other path
-//! (#6319). A group chat that Aurora rejoined at login
-//! (IM_SESSION_GROUP_START, "Reopen conversations at login") can later
-//! receive a ChatterBoxInvitation from the grid that carries a message
-//! which also arrives as a regular IM_SESSION_SEND. The Second Life viewer
+//! (#6319). A group chat the viewer joined itself (IM_SESSION_GROUP_START)
+//! can later receive a ChatterBoxInvitation from the grid that carries a
+//! message which also arrives as a regular IM_SESSION_SEND. The Second Life viewer
 //! shows whatever comes by both paths (LLViewerChatterBoxInvitation::post
 //! in indra/newview/llimview.cpp and the IM_SESSION_SEND case of
 //! LLIMProcessing::processNewMessage in llimprocessing.cpp both call
 //! LLIMMgr::addMessage, llimview.cpp), and neither Firestorm nor Alchemy
 //! filters live copies: they only drop server history lines already shown
-//! (LLIMSession::addMessagesFromServerHistory, llimview.cpp). The grid
-//! seldom sends both to them because only Aurora rejoins group chats at
-//! login (Firestorm's FSRestoreOpenIMs reopens private IMs only:
-//! FSFloaterIMContainer::saveOpenIMs, indra/newview/fsfloaterimcontainer.cpp,
-//! keeps P2P sessions alone).
+//! (LLIMSession::addMessagesFromServerHistory, llimview.cpp).
 //!
 //! Aurora drops the later copy only in a group chat (an ad hoc conference
 //! shows both, as before), only when the two copies came by different

@@ -972,9 +972,7 @@ fn history(cx: &mut Cx) {
             tr!("ui-options-chat-logs-show-help"),
             &field!(log_show_history),
         );
-        // Legacy Viewer › Chat (FSRestoreOpenIMs)
-        cx.toggle(tr!("ui-options-reopen-ims"), tr!("ui-options-reopen-ims-help"), &field!(reopen_ims));
-        // FSOpenIMContainerOnOfflineMessage, just above it in the Legacy panel
+        // FSOpenIMContainerOnOfflineMessage
         cx.toggle(
             tr!("ui-options-open-on-offline"),
             tr!("ui-options-open-on-offline-help"),

@@ -127,8 +127,6 @@ impl SessionInfo {
 pub struct GroupChats {
     pub groups: Vec<GroupMembership>,
     pub sessions: HashMap<Uuid, SessionInfo>,
-    /// Named login conversations shown before the mute reply; not joined yet.
-    pub(super) restoring: HashSet<Uuid>,
     /// Group chats that arrived before the mute list (restored once it is
     /// loaded, exoGroupMuteList::addDeferredGroupChat).
     deferred: Vec<Uuid>,
@@ -561,8 +559,6 @@ impl World {
         if !self.rlva_start_ims(&[group]) {
             return;
         }
-        self.groups.restoring.remove(&group);
-        self.cancel_saved_im(group);
         if self.mutes.group_chat_muted(&group) {
             // opening it means receiving it again (exoGroupMuteList::remove)
             self.set_group_chat_blocked(group, false);
@@ -583,14 +579,6 @@ impl World {
 
     /// Send text to a group / conference session (IM_SESSION_SEND).
     pub fn send_session_im(&mut self, session: Uuid, text: &str) {
-        // Sending is an explicit request to open the displayed conversation,
-        // just like its call button; do not send into an unjoined preview.
-        if self.groups.restoring.contains(&session) {
-            self.start_group_chat(session, false);
-            if self.groups.restoring.contains(&session) {
-                return;
-            }
-        }
         if self.groups.sessions.get(&session).is_some_and(|s| s.failed_conference_start) {
             self.session_system(session, aurora_i18n::tr!("world-groups-message-not-sent"));
             return;
@@ -645,8 +633,6 @@ impl World {
     /// (nothing is sent; the next message from that resident opens it again).
     pub fn leave_session(&mut self, session: Uuid) {
         self.calls.conferences.remove(&session);
-        self.cancel_saved_im(session);
-        self.groups.restoring.remove(&session);
         self.groups.deferred.retain(|id| *id != session);
         if self.groups.sessions.remove(&session).is_some() {
             self.groups.im(session, dialog::SESSION_LEAVE, session, String::new());
@@ -666,8 +652,6 @@ impl World {
         if !self.groups.sessions.get(&group).is_some_and(|s| s.group) {
             return false;
         }
-        self.cancel_saved_im(group);
-        self.groups.restoring.remove(&group);
         self.groups.deferred.retain(|id| *id != group);
         self.groups.sessions.remove(&group);
         self.social.ims.retain(|s| s.other != group);
@@ -708,47 +692,6 @@ impl World {
             return false;
         };
         self.mutes.group_chat_muted(session) || self.groups.mute_all_groups || (self.groups.mute_when_notices_off && !g.accept_notices)
-    }
-
-    /// Show known membership names immediately. No join, history request or
-    /// incoming traffic is allowed until the mute reply validates the chat.
-    pub(super) fn prepare_saved_group_chat(&mut self, group: Uuid) {
-        if self.groups.sessions.contains_key(&group) && !self.groups.restoring.contains(&group) {
-            return;
-        }
-        if self.group_chat_unwanted(&group) || !self.rlva_allows_im("startim", group) {
-            self.discard_restoring_group(group);
-            return;
-        }
-        self.info_mut(group, "");
-        self.session_lines(group);
-        self.groups.restoring.insert(group);
-    }
-
-    pub(super) fn discard_restoring_group(&mut self, group: Uuid) {
-        if self.groups.restoring.remove(&group) {
-            self.groups.sessions.remove(&group);
-            self.social.ims.retain(|s| s.other != group);
-        }
-    }
-
-    /// Login restoration joins quietly and never unmutes a group or steals focus.
-    pub(super) fn restore_saved_group_chat(&mut self, group: Uuid) {
-        let restoring = self.groups.restoring.contains(&group);
-        if self.groups.sessions.contains_key(&group) && !restoring {
-            return;
-        }
-        if self.group_chat_unwanted(&group) || !self.rlva_allows_im("startim", group) {
-            self.discard_restoring_group(group);
-            // Retire a resident placeholder from an old untyped save too.
-            self.social.ims.retain(|s| s.other != group);
-            return;
-        }
-        self.groups.restoring.remove(&group);
-        self.reopen_group_chat(group, "");
-        if let Some(info) = self.groups.sessions.get_mut(&group) {
-            info.started_by_us = true;
-        }
     }
 
     /// Ask for the group list once we are in world (STATE_INVENTORY_SEND).
@@ -809,11 +752,6 @@ impl World {
         match ev {
             NetEvent::Groups(list) => {
                 for g in list {
-                    // A legacy saved id can have been opened before a later
-                    // membership packet identifies it as a group (#1683).
-                    if self.social.has_session(&g.id) && !self.groups.sessions.contains_key(&g.id) {
-                        self.reopen_ims.push(super::open_ims::Conversation::Group(g.id));
-                    }
                     if let Some(s) = self.groups.sessions.get_mut(&g.id) {
                         s.group = true;
                         s.name = g.name.clone();
@@ -847,8 +785,6 @@ impl World {
                 if id == self.groups.active {
                     self.groups.active_name.clear();
                 }
-                self.cancel_saved_im(id);
-                self.discard_restoring_group(id);
                 self.groups.groups.retain(|g| g.id != id);
                 if self.groups.sessions.contains_key(&id) {
                     self.session_system(id, aurora_i18n::tr!("world-groups-you-no-longer-belong-to-this-group"));
@@ -897,7 +833,6 @@ impl World {
                         s.failed_conference_start = starting_here;
                         s.pending_messages.clear();
                     }
-                    self.groups.restoring.remove(&id);
                     return None;
                 }
                 if temp_session != session && !temp_session.is_nil() {
@@ -912,7 +847,6 @@ impl World {
                     // open conversation) follows, or the conference is logged twice
                     self.chat_log.conversations.rekey(temp_session, session);
                 }
-                self.groups.restoring.remove(&session);
                 let info = self.info_mut(session, "");
                 info.active = true;
                 info.closed = false;
@@ -960,8 +894,6 @@ impl World {
             }
             NetEvent::SessionClosed { session, reason: r } => {
                 let was_starting = self.calls.conferences.remove(&session).is_some();
-                self.cancel_saved_im(session);
-                self.groups.restoring.remove(&session);
                 // LLIMMgr::showSessionForceClose
                 if let Some(s) = self.groups.sessions.get_mut(&session) {
                     s.end();
@@ -1031,15 +963,14 @@ impl World {
         if !self.omnifilter_session_invite(&mut inv) {
             return;
         }
-        // an invitation for a chat already open (one rejoined at login can
+        // an invitation for a chat already open (one we joined ourselves can
         // get one, #6319) may carry a message also coming as IM_SESSION_SEND;
         // the invitation that opens a chat, and an offline one, never count.
         // Group chats only: an ad hoc conference stays as before, both copies
-        // shown (it is never rejoined at login, and was not tested on the grid).
+        // shown (it was not tested on the grid).
         // A chat whose session ended is not open: its invitation opens a new
         // session, and raises no keyword alert, as on main
-        let open_before =
-            self.groups.sessions.get(&session).is_some_and(|s| s.group && !s.closed) && !self.groups.restoring.contains(&session);
+        let open_before = self.groups.sessions.get(&session).is_some_and(|s| s.group && !s.closed);
         let echo_check = (open_before && !inv.offline).then_some(received);
         let in_group = self.groups.is_member(&session);
         if in_group && !self.rlva_allows_im("recvim", session) {
@@ -1053,7 +984,7 @@ impl World {
         if !in_group && self.friends_only_drops(&inv.from, &inv.from_name) {
             return;
         }
-        if !self.groups.sessions.contains_key(&session) || self.groups.restoring.contains(&session) {
+        if !self.groups.sessions.contains_key(&session) {
             if in_group && !self.mutes.is_loaded() {
                 // FS: wait for the mute list before deciding
                 if !self.groups.deferred.contains(&session) {
@@ -1063,7 +994,6 @@ impl World {
             }
             if self.group_chat_unwanted(&session) {
                 log::info!("group chat blocked: {}", self.session_title(&session));
-                self.discard_restoring_group(session);
                 self.groups.im(inv.from, dialog::SESSION_LEAVE, session, String::new());
                 return;
             }
@@ -1153,7 +1083,6 @@ impl World {
                 super::transcripts::Opener::Message(inv.from, inv.message.trim().to_owned())
             });
         }
-        self.groups.restoring.remove(&session);
         self.groups.out.push(NetCommand::ChatSession {
             method: SessionMethod::AcceptInvitation,
             session,
@@ -1190,12 +1119,6 @@ impl World {
         }
         let session = im.session_id;
         let mut reopened = false;
-        if self.groups.restoring.contains(&session) {
-            if !self.mutes.is_loaded() {
-                return true;
-            }
-            self.restore_saved_group_chat(session);
-        }
         if !self.groups.sessions.contains_key(&session) {
             // only shown once a session is open (after its invitation)
             if self.groups.deferred.contains(&session) && self.mutes.is_loaded() {

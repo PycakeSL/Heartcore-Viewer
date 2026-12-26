@@ -364,9 +364,6 @@ pub fn seed(world: &mut crate::world::World) {
     if persistence() == Some(false) {
         return;
     }
-    if persistence() == Some(true) {
-        world.social.session_mut(NOVA);
-    }
     let now = std::time::SystemTime::now();
     let here = world.region_name();
     for (who, minutes, region) in [

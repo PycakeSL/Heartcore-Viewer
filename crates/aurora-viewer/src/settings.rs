@@ -1196,9 +1196,6 @@ pub struct Settings {
     pub log_conversations: bool,
     /// The conversation log window's order and filters.
     pub conversation_log: ConversationLogView,
-    /// Reopen the private conversations of the last session at login (the
-    /// Legacy Viewer's FSRestoreOpenIMs, off).
-    pub reopen_ims: bool,
     /// Show the end of a conversation's file when it opens (LogShowHistory).
     pub log_show_history: bool,
     /// Date in the names of these files (LogFileNamewithDate, off).
@@ -2561,7 +2558,6 @@ impl Default for Settings {
             log_nearby: false,
             log_conversations: true,
             conversation_log: Default::default(),
-            reopen_ims: false,
             log_show_history: true,
             log_dated_names: false,
             log_import_at_login: true,
