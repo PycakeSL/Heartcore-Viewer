@@ -31,9 +31,7 @@ fn contact_visuals_chat_colours_are_independent_and_reset_to_original() {
         speaker: Default::default(),
         private_history: false,
     };
-    let job = |world: &World, line: &ChatLine| {
-        line_job(&egui::Context::default(), line, &p, world, &mut HashSet::new(), 540.0, 12.0).job
-    };
+    let job = |world: &World, line: &ChatLine| line_job(&egui::Context::default(), line, &p, world, &mut HashSet::new(), 540.0, 12.0).job;
     let baseline = job(&world, &line);
     let sets = &mut world.contact_sets;
     sets.add_set("Names");

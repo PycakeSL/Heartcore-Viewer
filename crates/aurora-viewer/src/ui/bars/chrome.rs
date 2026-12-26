@@ -299,17 +299,13 @@ pub(super) fn register_at(ui: &egui::Ui, button: &ToolButton, row: &super::Row, 
 
 /// Chat shares the same slots and edit interception as all native controls,
 /// while its outgoing message still follows the existing local-chat handler.
-pub fn prepare_chat(ctx: &egui::Context, chat: &crate::ui::chat::ChatUi, width: f32) {
+pub fn prepare_chat(ctx: &egui::Context, width: f32) {
     let width = super::chat_bar::width(crate::ui::bar_scale::screen(ctx), width);
     // (the interface's edit mode does not draw the field)
-    let field = chat.bar_shown() && !ToolbarUi::intercepting(ctx);
+    let field = !ToolbarUi::intercepting(ctx);
     ctx.data_mut(|data| {
         let metrics = data.get_temp_mut_or_default::<Metrics>(metrics_id());
-        metrics.widths[14] = if chat.bar_shown() || metrics.editing {
-            width
-        } else {
-            islands::SLOT + islands::PAD * 2.0
-        };
+        metrics.widths[14] = width;
         metrics.chat_field = field;
         metrics.chat_lift = None;
         metrics.chat_raised = None;
@@ -360,11 +356,7 @@ pub(super) fn lift_chat(ctx: &egui::Context) -> f32 {
     let editor = chat_editor(ctx);
     ctx.data_mut(|data| {
         let metrics = data.get_temp_mut_or_default::<Metrics>(metrics_id());
-        let lift = if metrics.chat_field {
-            editor - islands::SLOT
-        } else {
-            0.0
-        };
+        let lift = if metrics.chat_field { editor - islands::SLOT } else { 0.0 };
         metrics.chat_lift = Some(lift);
         lift
     })
@@ -520,7 +512,7 @@ fn show_lifted_chat(
         // (the windows keep their title clear of it, as of the islands)
         crate::ui::layout::island_drawn(ctx, crate::ui::bar_scale::to_screen(ctx, over));
     }
-    let (out, layer) = egui::Area::new(Id::unique("bars_chat_lift"))
+    egui::Area::new(Id::unique("bars_chat_lift"))
         .constrain_to(crate::ui::bar_scale::screen(ctx))
         .order(egui::Order::Middle)
         .fixed_pos(over.min)
@@ -534,14 +526,9 @@ fn show_lifted_chat(
             let out = super::chat_bar::show(&mut child, p, icons, panels, chat, gestures, emoji, &row, rect, width, committed);
             // the bars' opacity, as on the dock's layer (`islands::area_surface`)
             crate::ui::surface_opacity::fade_after(ui.ctx(), ui.layer_id(), first, p, crate::ui::surface_opacity::bars());
-            (out, ui.layer_id())
+            out
         })
-        .inner;
-    // (the block's own reading looks at one layer: it stands on two)
-    chat.bar_hovered = crate::ui::bar_scale::pointer(ctx).is_some_and(|pos| {
-        rect.contains(pos) && crate::ui::bar_scale::layer_at(ctx, pos).is_some_and(|at| at == layer || at == slot.layer)
-    });
-    out
+        .inner
 }
 
 #[allow(clippy::too_many_arguments)]

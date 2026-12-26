@@ -145,7 +145,6 @@ pub const COMMANDS: &[Command] = commands![
     "quickprefs", "adjustments-filled", "toolbar-command-quickprefs", true;
     "graphics_preferences", "settings-filled", "ui-bars-graphics-preferences", true;
     "webbrowser", "world-filled", "toolbar-command-web-browser", true;
-    "defaultchatbar", "message-filled", "toolbar-command-chat-bar", true;
     "areasearch", "zoom-scan-filled", "toolbar-command-area-search", true;
     "settings_debug", "terminal-2", "toolbar-command-debug-settings", true;
     "soundexplorer", "music", "toolbar-command-sound-explorer", true;
@@ -189,6 +188,7 @@ const RETIRED: &[&str] = &[
     "build_create",
     "build_focus",
     "build_grab",
+    "defaultchatbar",
     "director",
     "discord",
     "face_nearest_avatar",

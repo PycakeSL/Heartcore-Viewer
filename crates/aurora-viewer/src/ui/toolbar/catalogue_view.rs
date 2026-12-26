@@ -79,7 +79,7 @@ pub(super) fn category(command: &str) -> Category {
         | "profile" | "avatar" | "picks" | "pose_stand" | "wearable_favorites" | "stand_up" | "fly_override" | "quickjump"
         | "movelock_options" | "buy_currency" | "experiences" | "gestures" => Avatar,
         "conversations" | "speak" | "people" | "friends" | "contact_sets" | "block_list" | "radar" | "group_titles" | "voice"
-        | "defaultchatbar" | "bar_chat" | "conversation_log" => Communication,
+        | "bar_chat" | "conversation_log" => Communication,
         "home" | "places" | "favorites" | "worldmap" | "minimap" | "aboutland" | "regioninfo" | "teleport_history" | "landmark_here"
         | "search" | "destinations" | "areasearch" | "webbrowser" => World,
         "inventory"
@@ -165,7 +165,6 @@ pub(super) fn alias(command: &str) -> Option<&'static str> {
         "menu:common-build/import-menu" => "import",
         "menu:common-me/picks" => "picks",
         "menu:common-me/ao" => "ao",
-        "menu:ui-bars-communicate/defaultchatbar" => "defaultchatbar",
         "menu:ui-bars-communicate/contact_sets" => "contact_sets",
         "menu:ui-bars-communicate/group_titles" => "group_titles",
         "menu:ui-bars-communicate/voice" => "voice",
@@ -227,7 +226,6 @@ fn primary(command: &str) -> bool {
             | "myenvironments"
             | "radar"
             | "contact_sets"
-            | "defaultchatbar"
             | "bar_chat"
             | "immersive"
             | "aurora_menu"

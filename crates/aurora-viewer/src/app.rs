@@ -1473,18 +1473,15 @@ fn synthetic_press(is_synthetic: bool, state: ElementState) -> bool {
 }
 
 /// LLTool::handleAnyMouseClick gives the keyboard back to the world on press,
-/// also for a drag. A left press also puts away Aurora's typing-only chat bar.
+/// also for a drag.
 /// A focused editor must finish its commit before the world handles the press.
-pub(crate) fn release_world_keyboard(ctx: &egui::Context, chat: &mut ui::chat::ChatUi, button: MouseButton) -> bool {
+pub(crate) fn release_world_keyboard(ctx: &egui::Context) -> bool {
     let typing = ctx.text_edit_focused();
     ctx.memory_mut(|m| {
         if let Some(id) = m.focused() {
             m.surrender_focus(id);
         }
     });
-    if button == MouseButton::Left {
-        chat.dismiss_typing_bar(ctx);
-    }
     typing
 }
 
@@ -5909,7 +5906,8 @@ impl App {
             Action::FocusSelection => self.look_at_selection(false),
             Action::ZoomSelection => self.look_at_selection(true),
             Action::LookAtLastChatter => self.look_at_last_chatter(),
-            Action::Chat => self.start_chat(),
+            // start_chat (indra/newview/llviewerinput.cpp)
+            Action::Chat => self.chat_ui.focus_request = true,
             Action::ToggleMic => self.toggle_mic(),
             // the shortcuts of the windows, like their toolbar buttons: a
             // minimized window expands (LLFloaterReg::toggleInstance)
@@ -9404,43 +9402,6 @@ impl App {
         }
     }
 
-    /// Enter from the world (start_chat, indra/newview/llviewerinput.cpp):
-    /// `ChatUi::start_chat`; with "Conversations window only" the request
-    /// for the chat bar then goes to the window (`ChatUi::follow_bar_mode`).
-    fn start_chat(&mut self) {
-        let world = &self.world;
-        self.chat_ui.start_chat(&self.egui_ctx, self.panels.chat, |id| {
-            world.social.has_session(id) || world.groups.sessions.contains_key(id)
-        });
-    }
-
-    /// `AURORA_DEMO_BARS=windowenter|windowmin|windowreopen` (#2696): the
-    /// nearby chat docked back in the Conversations window at frame 100,
-    /// that window closed (`windowenter`) or opened on Contacts (placed at
-    /// a spot of its own for `windowreopen`), minimized or closed at 200,
-    /// Enter pressed at 300.
-    fn demo_chat_bar_window(&mut self, mode: ui::bars::demo::WindowEnter, frame: u64) {
-        use ui::bars::demo::WindowEnter;
-        let ctx = self.egui_ctx.clone();
-        match (mode, frame) {
-            (_, 300) => self.start_chat(),
-            (WindowEnter::Closed, _) => {
-                self.chat_ui.demo_dock_nearby();
-                self.panels.chat = false;
-            }
-            (_, 100) => {
-                self.chat_ui.demo_dock_nearby();
-                self.chat_ui.contacts = true;
-                ui::notifications::open_conversations(&ctx, &mut self.panels.chat);
-                if mode == WindowEnter::Reopened {
-                    ui::widgets::place_floater(&ctx, "conversations", egui::pos2(380.0, 140.0), egui::vec2(520.0, 360.0));
-                }
-            }
-            (WindowEnter::Minimized, _) => ui::widgets::minimize_floater(&ctx, "conversations"),
-            (WindowEnter::Reopened, _) => self.panels.chat = false,
-        }
-    }
-
     /// A letter key started the nearby chat: in the Conversations window
     /// when it shows the nearby chat, in the chat bar otherwise, with the
     /// character typed in (LLViewerWindow::handleKey; Firestorm's
@@ -10818,13 +10779,6 @@ impl App {
                     self.on_app_event(e);
                 }
             }
-        }
-        // AURORA_DEMO_BARS=windowenter|windowmin|windowreopen: Enter with the
-        // Conversations window closed, minimized or closed after being placed
-        if self.demo
-            && let Some((mode, frame)) = ui::bars::demo::get().window_enter_at(self.frame_count)
-        {
-            self.demo_chat_bar_window(mode, frame);
         }
         // AURORA_DEMO_EMOJI_CODES: the keyboard given to the input again once
         // the demo's start has settled (it takes it back at the start)
@@ -16538,7 +16492,6 @@ impl App {
             BarAction::MyPicks => {
                 self.profile_ui.toggle_picks(&self.egui_ctx, &mut self.world);
             }
-            BarAction::ToggleChatBar => self.chat_ui.toggle_bar(),
             BarAction::ToggleFriendsOnly => {
                 let on = !self.world.friends_only();
                 self.world.set_friends_only(on);
@@ -16952,7 +16905,7 @@ impl App {
         if before.is_none() || before == Some(access) {
             return;
         }
-        let layout = self.dock_layout.of(&self.skin.layout, self.settings.chat_bar.hides()).clone();
+        let layout = self.dock_layout.of(&self.skin.layout).clone();
         let toolbar = self.settings.toolbar.get_or_insert_with(ui::toolbar::ToolbarSettings::first);
         let mut buttons = toolbar.buttons(&layout).to_vec();
         let has = buttons.iter().any(|b| b.command == "favorites");
@@ -18833,7 +18786,6 @@ impl App {
                     env_keys: self.env_keys(),
                     toggles: ui::bars::MenuToggles {
                         picks: self.toolbar_ui.picks_active,
-                        chat_bar: self.chat_ui.bar_shown(),
                         gaming_mode: self.gaming_mode.on,
                     },
                     double_click: self.double_click_action(),
@@ -18966,17 +18918,6 @@ impl App {
                 // with the islands (Firestorm's bars stay as they were)
                 let demo_bars = if self.demo { ui::bars::demo::get() } else { Default::default() };
                 let mut demo_chat_width = demo_bars.chat_width;
-                // when the chat bar shows (#1009, #2696); also, for this run,
-                // with either bars, AURORA_DEMO_BARS=autohide and `window…`,
-                // and `chatstart`: Enter pressed at frame 300 on a draft
-                let demo_chat_bar = if self.demo { ui::bars::demo::get() } else { Default::default() };
-                self.chat_ui.bar_mode = demo_chat_bar.chat_bar.unwrap_or(self.settings.chat_bar);
-                let autohide_chat_bar = self.chat_ui.bar_mode.hides();
-                if demo_chat_bar.chat_start && ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT) == 300 {
-                    self.chat_ui.input = "Hello!".into();
-                    self.chat_ui.focus_request = true;
-                }
-                self.chat_ui.follow_bar_mode(&ctx, &mut self.panels.chat);
                 let mut mic = ui::bars::MicButton {
                     on: self.mic_on,
                     denied: self.speak_denied(),
@@ -19020,7 +18961,7 @@ impl App {
                 // AURORA_DEMO_TOOLBAR=custom|side|labels|right: the mockup's
                 // side bar, for this run only
                 if self.demo && std::env::var_os("AURORA_DEMO_TOOLBAR").is_some() {
-                    let layout = self.dock_layout.of(layout, autohide_chat_bar);
+                    let layout = self.dock_layout.of(layout);
                     let mut t = self.settings.toolbar.clone().unwrap_or_default();
                     // (the scenarios move buttons)
                     t.locked = false;
@@ -19031,7 +18972,7 @@ impl App {
                 // AURORA_DEMO_ITEM_BUTTONS: inventory items as buttons, on
                 // bars of the run's own
                 if self.demo && toolbar_items::demo() {
-                    let layout = self.dock_layout.of(layout, autohide_chat_bar);
+                    let layout = self.dock_layout.of(layout);
                     let mut base = self.settings.toolbar.clone().unwrap_or_default();
                     base.locked = false;
                     if let Some(t) = toolbar_items::demo_toolbar(&ctx, &self.world.inventory, &base, layout) {
@@ -19039,7 +18980,7 @@ impl App {
                     }
                 }
                 if self.demo && ui::bars::demo::get().access == Some(crate::settings::FavoritesAccess::Dock) {
-                    let layout = self.dock_layout.of(layout, autohide_chat_bar).clone();
+                    let layout = self.dock_layout.of(layout).clone();
                     let mut t = demo_toolbar
                         .take()
                         .unwrap_or_else(|| self.settings.toolbar.clone().unwrap_or_default());
@@ -19069,7 +19010,7 @@ impl App {
                 if self.demo
                     && let Some(command) = demo_command
                 {
-                    let layout = self.dock_layout.of(layout, autohide_chat_bar).clone();
+                    let layout = self.dock_layout.of(layout).clone();
                     let mut t = demo_toolbar
                         .take()
                         .unwrap_or_else(|| self.settings.toolbar.clone().unwrap_or_default());
@@ -19095,7 +19036,7 @@ impl App {
                     None => self.settings.toolbar.get_or_insert_with(ui::toolbar::ToolbarSettings::first),
                 };
                 // the dock leaves the Conversations button out of its default
-                let bar_layout = self.dock_layout.of(layout, autohide_chat_bar);
+                let bar_layout = self.dock_layout.of(layout);
                 if !synthetic_toolbar {
                     toolbar_migrated |= toolbar_settings.compose_chat(bar_layout);
                     toolbar_migrated |= toolbar_settings.ensure_import_bar(bar_layout);
@@ -19122,7 +19063,7 @@ impl App {
                 // their own points, what they leave given back on the screen
                 ui::bar_scale::scope(&ctx, || {
                     ui::bars::chrome::prepare(ui, &p, &status, toolbar_settings, self.toolbar_ui.open);
-                    ui::bars::chrome::prepare_chat(&ctx, &self.chat_ui, self.settings.chat_island_width);
+                    ui::bars::chrome::prepare_chat(&ctx, self.settings.chat_island_width);
                 });
                 tb = crate::frame_profile::step("bars_prepare", tb);
                 // the feed is polled while its button stands on a toolbar
@@ -19146,8 +19087,6 @@ impl App {
                 };
                 self.chat_ui.keep_focus = self.settings.chat_keep_focus;
                 self.chat_ui.hide_latest = !self.settings.chat_latest_button;
-                self.chat_ui.enter_toggles = self.settings.chat_enter_toggles;
-                self.chat_ui.enter_last_field = self.settings.chat_enter_last_field;
                 // the chat fields' suggestions (#980); the residents around
                 // only while a nearby field lists or predicts them
                 let suggest = &mut self.chat_ui.suggest;
@@ -20978,10 +20917,7 @@ impl App {
                     marketplace_listings: self.listings_ui.open,
                     teleport_history: self.panels.places && self.places_ui.history_shown(),
                 };
-                self.toolbar_ui.chat_bar_active = self.chat_ui.bar_shown();
                 self.toolbar_ui.friends_only_active = self.world.friends_only();
-                let pointer_busy = ctx.input(|i| i.pointer.any_down() || i.pointer.any_released());
-                self.chat_ui.note_frame(pointer_busy);
                 for pa in acts {
                     match pa {
                         ui::profile::ProfileAction::Im(id) => a.ctx_action = Some(ui::context::CtxAction::Im(id)),
@@ -21395,7 +21331,7 @@ impl App {
         }
         a.exit = self.exit_prompt.show(&ctx, &p, self.in_world());
         if let Some(preset) = self.toolbar_ui.preset_request.take() {
-            let layout = self.dock_layout.of(&self.skin.layout, self.settings.chat_bar.hides()).clone();
+            let layout = self.dock_layout.of(&self.skin.layout).clone();
             let was = self.settings.clone();
             if preset.apply(&mut self.settings, &layout) {
                 self.toolbar_ui.interface_loaded(&was, &self.settings);
@@ -21416,7 +21352,7 @@ impl App {
         if let Some(preset) = self.toolbar_ui.inferred_preset.take()
             && self.settings.toolbar_selection.is_none()
         {
-            let layout = self.dock_layout.of(&self.skin.layout, self.settings.chat_bar.hides());
+            let layout = self.dock_layout.of(&self.skin.layout);
             self.settings.toolbar_selection = Some(ui::toolbar::selection::Selection::builtin(preset, layout));
             self.settings.save();
         }
@@ -25511,7 +25447,7 @@ impl ApplicationHandler for App {
                     }
                     return;
                 }
-                if pressed && !over_ui && self.in_world() && release_world_keyboard(&self.egui_ctx, &mut self.chat_ui, *button) {
+                if pressed && !over_ui && self.in_world() && release_world_keyboard(&self.egui_ctx) {
                     self.press_while_typing();
                 }
                 // (in its turn behind a click that waits for its depth)

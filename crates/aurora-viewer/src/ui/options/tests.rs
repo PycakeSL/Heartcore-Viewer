@@ -343,13 +343,10 @@ const BEFORE: &[&str] = &[
     "font_scale",
     // Chat
     "chat_keep_focus",
-    "chat_enter_toggles",
-    "chat_enter_last_field",
     "chat_gesture_autocomplete",
     "chat_name_prediction",
     "colon_emote",
     "chat_mention_autocomplete",
-    "chat_bar",
     "chat_toast_seconds",
     "chat_console_max_lines",
     "chat_lines_direction",

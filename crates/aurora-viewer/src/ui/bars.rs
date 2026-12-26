@@ -146,9 +146,6 @@ pub enum BarAction {
     /// Our profile on its Picks tab, or closed when Picks is shown
     /// (Avatar.TogglePicks, llviewermenu.cpp).
     MyPicks,
-    /// The nearby chat bar put away or brought back with the keyboard
-    /// (MainChatbarVisible, FSNearbyChat::onDefaultChatBarButtonClicked).
-    ToggleChatBar,
     /// Show Friends Only switched (RFO, FSRenderFriendsOnly).
     ToggleFriendsOnly,
     ToggleNameTags,
@@ -464,7 +461,6 @@ pub struct StatusInfo<'a> {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct MenuToggles {
     pub picks: bool,
-    pub chat_bar: bool,
     pub gaming_mode: bool,
 }
 
@@ -1169,7 +1165,6 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
                 &mut panels.chat,
             )
         });
-        command_entry(ui, p, panels, action, "defaultchatbar", Some(st.toggles.chat_bar));
         // menu_viewer.xml: Omnifilter, after Conversations (Floater.Toggle)
         menu::identified(ui, "toolbar-command-omnifilter", |ui| {
             flip_window(
@@ -2259,7 +2254,6 @@ pub fn run_command(ctx: &egui::Context, cmd: &str, panels: &mut Panels) -> BarAc
         // Avatar.TogglePicks: our profile on its Picks tab
         "picks" => return BarAction::MyPicks,
         // MainChatbarVisible: the nearby chat bar shown or put away
-        "defaultchatbar" => return BarAction::ToggleChatBar,
         // TogglePerAccountControl FSRenderFriendsOnly
         "RFO" => return BarAction::ToggleFriendsOnly,
         "name_tags" => return BarAction::ToggleNameTags,
@@ -3230,8 +3224,6 @@ fn toolbar_row_dyn(
             toolbar.picks_active
         } else if b.command == "gaming_mode" {
             toolbar.gaming_mode_active
-        } else if b.command == "defaultchatbar" {
-            toolbar.chat_bar_active
         } else if b.command == "name_tags" {
             !toolbar.show_name_tags
         } else if b.command == "huds" {
@@ -4007,14 +3999,13 @@ mod tests {
     }
 
     #[test]
-    fn picks_and_chat_bar_toolbar_commands_are_wired() {
+    fn picks_and_browser_toolbar_commands_are_wired() {
         let ctx = egui::Context::default();
         let mut panels = Panels::from_settings(&crate::settings::Settings::default());
-        for cmd in ["picks", "defaultchatbar", "webbrowser"] {
+        for cmd in ["picks", "webbrowser"] {
             assert!(super::super::toolbar::ready(cmd), "{cmd}");
         }
         assert!(matches!(run_command(&ctx, "picks", &mut panels), BarAction::MyPicks));
-        assert!(matches!(run_command(&ctx, "defaultchatbar", &mut panels), BarAction::ToggleChatBar));
         // ToggleWebBrowser: the window opens, lights the button, closes
         assert!(!command_active("webbrowser", &panels, false, false, false));
         run_command(&ctx, "webbrowser", &mut panels);

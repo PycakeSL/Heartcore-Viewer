@@ -527,7 +527,6 @@ fn toolbar_only_commands_have_a_menu_row() {
     let rows = [
         ("common-me", "picks"),
         ("common-me", "ao"),
-        ("ui-bars-communicate", "defaultchatbar"),
         ("ui-bars-communicate", "contact_sets"),
         ("ui-bars-communicate", "group_titles"),
         ("ui-bars-communicate", "voice"),

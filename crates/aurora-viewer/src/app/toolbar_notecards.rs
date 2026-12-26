@@ -55,7 +55,7 @@ impl App {
                 .settings
                 .select_interface_account(crate::settings::account_dir(&account).join(crate::settings::interface_account::FILE));
         }
-        let layout = self.dock_layout.of(&self.skin.layout, self.settings.chat_bar.hides()).clone();
+        let layout = self.dock_layout.of(&self.skin.layout).clone();
         let reconciled = saved::reconcile(&mut self.settings, &self.toolbar_ui.notecards.library, &layout, true);
         if reconciled == saved::Reconciled::Updated {
             log::info!("saved interfaces: the selected interface was saved again since this account used it, its new version is in place");
@@ -89,7 +89,7 @@ impl App {
         }
         if self.toolbar_ui.notecards.active() {
             let default = ToolbarSettings::default();
-            let layout = self.dock_layout.of(&self.skin.layout, self.settings.chat_bar.hides());
+            let layout = self.dock_layout.of(&self.skin.layout);
             let command = self.toolbar_ui.notecards.show(
                 ctx,
                 p,
@@ -118,7 +118,7 @@ impl App {
         }
         if check {
             let before = self.settings.toolbar_selection.clone();
-            let layout = self.dock_layout.of(&self.skin.layout, self.settings.chat_bar.hides()).clone();
+            let layout = self.dock_layout.of(&self.skin.layout).clone();
             saved::reconcile(&mut self.settings, &self.toolbar_ui.notecards.library, &layout, false);
             changed |= self.settings.toolbar_selection != before;
         }
@@ -141,7 +141,7 @@ impl App {
         let was = self.settings.clone();
         profile::apply(loaded, &mut self.settings);
         let default = ToolbarSettings::default();
-        let layout = self.dock_layout.of(&self.skin.layout, self.settings.chat_bar.hides());
+        let layout = self.dock_layout.of(&self.skin.layout);
         let baseline = profile::snapshot(self.settings.toolbar.as_ref().unwrap_or(&default), layout);
         self.settings.toolbar_selection = Some(Selection {
             source: Source::Personal {
@@ -258,7 +258,7 @@ impl App {
                     .open_save(self.settings.toolbar_selection.as_ref().map(|selection| &selection.source));
                 if let Some(toolbar) = self.settings.toolbar.as_ref() {
                     // the layout the editor's own Save and its unsaved mark read
-                    let layout = self.dock_layout.of(&self.skin.layout, self.settings.chat_bar.hides());
+                    let layout = self.dock_layout.of(&self.skin.layout);
                     self.toolbar_ui.notecards.demo_save(toolbar, layout);
                 }
             }
@@ -281,7 +281,7 @@ impl App {
             && saves_first
             && let Some(toolbar) = self.settings.toolbar.as_ref()
         {
-            let layout = self.dock_layout.of(&self.skin.layout, self.settings.chat_bar.hides());
+            let layout = self.dock_layout.of(&self.skin.layout);
             self.toolbar_ui.notecards.demo_save(toolbar, layout);
         }
         if self.frame_count == 360 && mode == "notecard-library-load" && self.toolbar_ui.notecards.demo_saved_item().is_some() {

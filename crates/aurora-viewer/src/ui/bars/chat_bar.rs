@@ -42,12 +42,6 @@ pub(super) fn show(
     width: &mut f32,
     committed: &mut bool,
 ) -> Option<crate::ui::chat::OutgoingChat> {
-    if !chat.bar_shown() {
-        let button = Rect::from_center_size(rect.center(), egui::Vec2::splat(super::islands::SLOT));
-        dock::conversations_button(ui, p, icons, panels, chat, row, button);
-        chat.bar_hovered = ui.rect_contains_pointer(rect);
-        return None;
-    }
     let geo = dock::Geometry {
         chat: rect,
         dock: Rect::NOTHING,
@@ -56,9 +50,7 @@ pub(super) fn show(
         height: super::islands::HEIGHT,
         widths: Vec::new(),
     };
-    let out = dock::chat_island(ui, p, icons, panels, chat, gestures, emoji, row, geo, true, width, committed);
-    chat.bar_hovered = ui.rect_contains_pointer(rect);
-    out
+    dock::chat_island(ui, p, icons, panels, chat, gestures, emoji, row, geo, true, width, committed)
 }
 
 #[cfg(test)]
@@ -103,7 +95,7 @@ mod tests {
                 |ui| {
                     toolbar.prepare(ui.ctx(), &settings);
                     chrome::prepare(ui, &p, &status, &settings, editing);
-                    chrome::prepare_chat(ui.ctx(), chat, width);
+                    chrome::prepare_chat(ui.ctx(), width);
                     let row = Row {
                         unread: 0,
                         latest_unread: None,
@@ -180,22 +172,6 @@ mod tests {
         .expect("existing chat send path");
         assert_eq!(sent.message, "a draft with é");
         assert!(chat.input.is_empty());
-        chat.bar_mode = crate::settings::ChatBar::WhenTyping;
-        chat.let_keyboard_go();
-        for _ in 0..3 {
-            frame(Bar::Right, vec![], false, &mut chat);
-        }
-        assert!(
-            ctx.read_response(crate::ui::chat::bar_input_id()).is_none(),
-            "an inactive autohidden field leaves its slot"
-        );
-        assert!(
-            ctx.read_response(egui::Id::unique("chat_island_open")).is_some(),
-            "the conversations button remains available"
-        );
-        chat.focus_request = true;
-        frame(Bar::Right, vec![], false, &mut chat);
-        assert!(chat.has_focus && ctx.read_response(crate::ui::chat::bar_input_id()).is_some());
     }
 
     /// The windows keep clear of the chat island raised over the dock's row
@@ -294,7 +270,7 @@ mod tests {
                 |ui| {
                     toolbar.prepare(ui.ctx(), &settings);
                     chrome::prepare(ui, &p, &status, &settings, false);
-                    chrome::prepare_chat(ui.ctx(), chat, width);
+                    chrome::prepare_chat(ui.ctx(), width);
                     let row = Row {
                         unread: 0,
                         latest_unread: None,
@@ -444,7 +420,7 @@ mod tests {
                 |ui| {
                     toolbar.prepare(ui.ctx(), &settings);
                     chrome::prepare(ui, &p, &status, &settings, false);
-                    chrome::prepare_chat(ui.ctx(), chat, width);
+                    chrome::prepare_chat(ui.ctx(), width);
                     let row = Row {
                         unread: 0,
                         latest_unread: None,
@@ -548,7 +524,6 @@ mod tests {
         chat.input.clear();
         settle(&mut frame, &mut chat);
         assert_eq!((field(), top(), button()), (plain, bar, beside), "a line again: all as before");
-
     }
 
     /// On the dock, the chat block's island alone rises for a paragraph, as the chat island did before the
@@ -594,7 +569,7 @@ mod tests {
                 |ui| {
                     toolbar.prepare(ui.ctx(), &settings);
                     chrome::prepare(ui, &p, &status, &settings, false);
-                    chrome::prepare_chat(ui.ctx(), chat, width);
+                    chrome::prepare_chat(ui.ctx(), width);
                     let row = Row {
                         unread: 0,
                         latest_unread: None,

@@ -296,17 +296,13 @@ pub(super) fn show(
                     st.emoji_open = false;
                 }
             }
-            // the Enter that asked for the keyboard (start_chat) is not one
+            // the Enter that asked for the keyboard (`conv_focus_request`) is not one
             // typed in the field: taken as Enter on an empty field, it would
             // hand the keyboard straight back to the world
             let focusing = std::mem::take(&mut st.conv_focus_request);
             if focusing {
                 resp.request_focus();
                 super::cursor_to_end(ui.ctx(), conv_input, &draft);
-            }
-            // clicked into, or given the keyboard: the field last used
-            if resp.gained_focus() {
-                st.used_conversation(st.selected);
             }
             let mut sent = false;
             let send = if send_clicked {
@@ -332,10 +328,9 @@ pub(super) fn show(
                         }
                         Some(to) => actions.push(ConvAction::Im { to, text }),
                     }
-                    st.used_conversation(st.selected);
                 }
                 draft.clear();
-                if returns_to_world(local, st.enter_toggles_in(local), st.keep_focus, sent, send_clicked) {
+                if returns_to_world(local, st.keep_focus, sent, send_clicked) {
                     resp.surrender_focus();
                 } else {
                     resp.request_focus();
@@ -362,22 +357,14 @@ pub(super) fn show(
     });
 }
 
-/// Enter in a conversation's field gives the keyboard back to the world.
-/// After a message, the nearby chat lets go without "Keep the chat bar
-/// active after sending", like FSFloaterNearbyChat::sendChat
-/// (CloseChatOnReturn, FSUnfocusChatHistoryOnReturn); on an empty field it
-/// keeps the keyboard, as there (onChatBoxCommit sends nothing and keeps
-/// it). "Enter toggles typing in conversations" (Aurora's) gives every
-/// conversation the chat bar's rule: an empty Enter returns to the world,
-/// and a message follows "Keep the chat bar active". The Send button always
-/// keeps the keyboard.
-pub(super) fn returns_to_world(local: bool, enter_toggles: bool, keep_focus: bool, sent: bool, send_clicked: bool) -> bool {
-    !send_clicked
-        && if sent {
-            (local || enter_toggles) && !keep_focus
-        } else {
-            enter_toggles
-        }
+/// Enter in a conversation's field gives the keyboard back to the world
+/// after a message of the nearby chat, without "Keep the chat bar active
+/// after sending", like FSFloaterNearbyChat::sendChat (CloseChatOnReturn,
+/// FSUnfocusChatHistoryOnReturn); on an empty field it keeps the keyboard,
+/// as there (onChatBoxCommit sends nothing and keeps it), and so does the
+/// Send button.
+pub(super) fn returns_to_world(local: bool, keep_focus: bool, sent: bool, send_clicked: bool) -> bool {
+    local && sent && !keep_focus && !send_clicked
 }
 
 /// "Nova is typing…" with the names in the ink, semi-bold, cut at `width`.

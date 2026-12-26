@@ -156,15 +156,7 @@ fn chat_switch_drops_usernames_outside_the_headers() {
     let p = crate::theme::Theme::default().palette();
     let ctx = egui::Context::default();
     for l in [&nearby, &im] {
-        let job = super::line_job(
-            &ctx,
-            l,
-            &p,
-            &world,
-            &mut std::collections::HashSet::new(),
-            800.0,
-            14.0,
-        );
+        let job = super::line_job(&ctx, l, &p, &world, &mut std::collections::HashSet::new(), 800.0, 14.0);
         assert!(
             job.job.text.contains("Jane") && !job.job.text.contains("janedoe"),
             "{}",
@@ -482,21 +474,6 @@ impl H {
         });
         self.texts = texts;
         sent
-    }
-
-    fn bar_at(&mut self, pos: egui::Pos2) {
-        let button = |pressed| egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: Default::default(),
-        };
-        self.bar_frame(vec![egui::Event::PointerMoved(pos)]);
-        self.bar_frame(vec![button(true)]);
-        self.bar_frame(vec![button(false)]);
-        for _ in 0..3 {
-            self.bar_frame(Vec::new());
-        }
     }
 
     fn take(&mut self) -> Vec<ConvAction> {
@@ -1505,126 +1482,19 @@ fn paragraph_editor_wraps_scrolls_and_collapses_in_every_style() {
     }
 }
 
-/// Enter on an empty conversation field keeps the keyboard, like the Legacy
-/// Viewer's nearby chat window, unless "Enter toggles typing in
-/// conversations" gives it back to the world, in every conversation. The
-/// field that takes the keyboard becomes the last one used.
+/// Enter on an empty conversation field keeps the keyboard and sends
+/// nothing, like the Legacy Viewer's nearby chat window.
 #[test]
-fn enter_on_an_empty_conversation_field_returns_to_the_world_by_its_rule() {
+fn enter_on_an_empty_conversation_field_keeps_the_keyboard() {
     for style in ALL {
-        for (conversation, toggles, leaves) in [
-            (None, false, false),
-            (None, true, true),
-            (Some(JANE), false, false),
-            (Some(JANE), true, true),
-            (Some(GROUP), false, false),
-            (Some(GROUP), true, true),
-        ] {
+        for conversation in [None, Some(JANE), Some(GROUP)] {
             let mut h = H::new(style);
-            h.st.keep_focus = true;
-            h.st.enter_toggles = toggles;
             h.open(conversation);
             let field = egui::Id::unique(("conv_input", conversation));
-            assert!(
-                h.frames.ctx.memory(|m| m.has_focus(field)),
-                "{style:?} {conversation:?}: opened with the keyboard"
-            );
-            assert_eq!(
-                h.st.last_field,
-                super::ChatField::Conversation(conversation),
-                "{style:?}: the field used"
-            );
+            assert!(h.frames.ctx.memory(|m| m.has_focus(field)), "{style:?} {conversation:?}: opened");
             h.enter(egui::Modifiers::NONE);
-            assert_eq!(
-                !h.frames.ctx.memory(|m| m.has_focus(field)),
-                leaves,
-                "{style:?} {conversation:?} toggles {toggles}"
-            );
+            assert!(h.frames.ctx.memory(|m| m.has_focus(field)), "{style:?} {conversation:?}: kept");
             assert!(h.take().is_empty(), "an empty Enter sends nothing");
-        }
-    }
-}
-
-/// "Conversations window only" (#2696): the nearby field takes the chat
-/// bar's rule in every style. An empty Enter and Escape give the keyboard
-/// back to the world; after a message it follows "Keep the chat bar active
-/// after sending". The IMs keep their own rule.
-#[test]
-fn the_nearby_field_takes_the_chat_bars_rule_in_conversations_window_only() {
-    let escape = || {
-        vec![egui::Event::Key {
-            key: egui::Key::Escape,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: egui::Modifiers::NONE,
-        }]
-    };
-    for style in ALL {
-        let field = egui::Id::unique(("conv_input", None::<Uuid>));
-        let focused = |h: &H| h.frames.ctx.memory(|m| m.has_focus(field));
-        let fresh = |keep: bool| {
-            let mut h = H::new(style);
-            h.st.bar_mode = crate::settings::ChatBar::ConversationsOnly;
-            h.st.keep_focus = keep;
-            h.open(None);
-            assert!(focused(&h), "{style:?}: opened with the keyboard");
-            h
-        };
-        // an empty Enter: back to the world, nothing sent
-        let mut h = fresh(true);
-        h.enter(egui::Modifiers::NONE);
-        assert!(!focused(&h), "{style:?}: an empty Enter gives the keyboard back");
-        assert!(h.take().is_empty());
-        // a message: kept, or let go, as the setting says
-        for keep in [true, false] {
-            let mut h = fresh(keep);
-            h.type_text("hello");
-            h.enter(egui::Modifiers::NONE);
-            assert!(!h.take().is_empty(), "{style:?}: sent");
-            assert_eq!(focused(&h), keep, "{style:?} keep {keep}");
-        }
-        // Escape: back to the world, the draft kept
-        let mut h = fresh(true);
-        h.type_text("draft");
-        h.frame(escape());
-        h.settle();
-        assert!(!focused(&h), "{style:?}: Escape gives the keyboard back");
-        assert!(!h.frames.ctx.text_edit_focused(), "{style:?}: no field holds the keyboard");
-        assert_eq!(h.st.draft_mut(None).as_str(), "draft");
-        // an IM is not the chat bar: its empty Enter keeps the keyboard
-        let mut h = H::new(style);
-        h.st.bar_mode = crate::settings::ChatBar::ConversationsOnly;
-        h.open(Some(JANE));
-        h.enter(egui::Modifiers::NONE);
-        let im = egui::Id::unique(("conv_input", Some(JANE)));
-        assert!(h.frames.ctx.memory(|m| m.has_focus(im)), "{style:?}: the IM keeps it");
-    }
-}
-
-/// The Enter that asked for the keyboard (Enter from the world, "Enter
-/// returns to the last chat field used") is not taken as an empty Enter in
-/// the field it focused: the field keeps the keyboard and sends nothing.
-#[test]
-fn the_enter_that_focuses_a_conversation_is_not_typed_in_it() {
-    for style in ALL {
-        for conversation in [None, Some(JANE)] {
-            let mut h = H::new(style);
-            h.st.enter_toggles = true;
-            h.open(conversation);
-            h.enter(egui::Modifiers::NONE);
-            let field = egui::Id::unique(("conv_input", conversation));
-            assert!(
-                !h.frames.ctx.memory(|m| m.has_focus(field)),
-                "{style:?} {conversation:?}: given back"
-            );
-            h.st.conv_focus_request = true;
-            h.enter(egui::Modifiers::NONE);
-            assert!(
-                h.frames.ctx.memory(|m| m.has_focus(field)),
-                "{style:?} {conversation:?}: focused again"
-            );
-            assert!(h.take().is_empty());
         }
     }
 }

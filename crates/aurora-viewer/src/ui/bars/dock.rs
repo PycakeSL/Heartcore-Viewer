@@ -343,15 +343,10 @@ pub fn bottom(
     // (#1134), drawn after the bars (none here: at the top right)
     chat.thumbnails.reserve(geo.thumbs, thumb(geo.button), true, None);
 
-    // Autohidden (#1009), the island shows while the chat is used, without
-    // its button when any toolbar holds Conversations (#2993); out of use it
-    // goes away, or keeps its button alone when none does (a saved dock
-    // without Conversations keeps a way to the conversations). The geometry
-    // stays: nothing moves when the field comes and goes. With the bar always
-    // shown, the same rule hides the island's button so a side toolbar cannot
-    // resurrect the "Nearby chat and Conversations" control.
-    let shown = chat.bar_shown();
-    if shown && chat_space {
+    // The island's button goes away when any toolbar holds Conversations
+    // (#2993): a side toolbar cannot resurrect the "Nearby chat and
+    // Conversations" control.
+    if chat_space {
         let slot = geo.button - 4.0;
         let editor = crate::ui::chat::input::height(&ctx, crate::ui::chat::bar_input_id(), slot);
         geo.chat.min.y -= editor - slot;
@@ -359,11 +354,10 @@ pub fn bottom(
         // keep their place beside it (`chrome::side_room`)
         super::chrome::raise_chat(&ctx, geo.chat.x_range(), geo.chat.height() - geo.height);
     }
-    chat.bar_hovered = false;
     let docked = toolbar_settings.location("conversations", layout).is_some();
-    let out = if legacy_chat && shown {
+    let out = if chat_space {
         area(&ctx, p, "chat", geo.chat, |ui| {
-            let out = chat_island(
+            chat_island(
                 ui,
                 p,
                 icons,
@@ -376,19 +370,9 @@ pub fn bottom(
                 !docked,
                 chat_width,
                 &mut committed,
-            );
-            chat.bar_hovered = ui.rect_contains_pointer(geo.chat);
-            out
+            )
         })
     } else {
-        if !shown && chat_space && !docked {
-            let alone = Rect::from_min_size(geo.chat.min, Vec2::new(PAD * 2.0 + geo.button - 4.0, geo.height));
-            area(&ctx, p, "chat_button", alone, |ui| {
-                let slot = geo.button - 4.0;
-                let button = Rect::from_center_size(alone.center(), Vec2::splat(slot));
-                conversations_button(ui, p, icons, panels, chat, row, button);
-            });
-        }
         None
     };
 
@@ -749,10 +733,8 @@ fn open_conversations(ctx: &egui::Context, panels: &mut Panels, chat: &mut crate
 /// The skin's toolbar without the Conversations button, for the dock: the
 /// chat island's button opens the conversations and counts their unread
 /// lines. Only the default dock leaves it out: a saved dock that holds it
-/// keeps it, and the toolbar's catalogue still offers it. With the chat bar
-/// hidden (`ChatBar::hides`, #1009, #2696) the island goes away with its button: the
-/// default dock keeps the skin's Conversations button. Kept from one frame
-/// to the next, built again when the skin's toolbar changes.
+/// keeps it, and the toolbar's catalogue still offers it. Kept from one
+/// frame to the next, built again when the skin's toolbar changes.
 #[derive(Default)]
 pub struct DockLayout {
     source: Vec<crate::ui::skin::ToolButton>,
@@ -760,10 +742,7 @@ pub struct DockLayout {
 }
 
 impl DockLayout {
-    pub fn of<'a>(&'a mut self, skin: &'a crate::ui::skin::Layout, autohide: bool) -> &'a crate::ui::skin::Layout {
-        if autohide {
-            return skin;
-        }
+    pub fn of<'a>(&'a mut self, skin: &'a crate::ui::skin::Layout) -> &'a crate::ui::skin::Layout {
         if self.layout.is_none() || self.source != skin.toolbar {
             self.source.clone_from(&skin.toolbar);
             let mut layout = skin.clone();
@@ -952,7 +931,7 @@ mod tests {
             .data(|d| d.get_temp::<Rect>(Id::unique("dock_speak_rect")))
             .expect("the dock's Speak button");
         let layout = crate::ui::skin::Layout::default();
-        let docked = super::DockLayout::default().of(&layout, false).toolbar.len();
+        let docked = super::DockLayout::default().of(&layout).toolbar.len();
         let g = geometry(screen(1536.0), 0.0, docked, true);
         assert!(
             speak.top() >= g.dock.top() + V_PAD - 0.5 && speak.bottom() <= g.dock.bottom() - V_PAD + 0.5,
@@ -1061,8 +1040,8 @@ mod tests {
             let p = crate::theme::Theme::default().palette();
             let skin = crate::ui::skin::Layout::default();
             // Same as app.rs: the default dock leaves Conversations to the
-            // island unless the chat bar is autohidden.
-            let layout = DockLayout::default().of(&skin, self.chat.bar_mode.hides()).clone();
+            // island.
+            let layout = DockLayout::default().of(&skin).clone();
             let settings = crate::ui::toolbar::ToolbarSettings {
                 buttons: self.buttons.clone(),
                 left: self.left.clone(),
@@ -1451,73 +1430,10 @@ mod tests {
         assert!(bench.frame(vec![]).0.is_none());
     }
 
-    /// #1009: autohidden, the chat island shows only while the chat is used
-    /// (Enter, a draft), without its button when the dock holds
-    /// Conversations; Escape puts the draft away until Enter. A saved dock
-    /// without Conversations keeps the island's button alone.
     #[test]
-    fn the_autohidden_chat_island_shows_while_the_chat_is_used() {
-        let hint = aurora_i18n::tr!("common-nearby-chat");
-        let escape = || vec![key(egui::Key::Escape, true, egui::Modifiers::NONE)];
+    fn clicking_the_world_frees_the_keyboard_and_keeps_the_draft() {
         let mut bench = Bench::new();
-        bench.chat.bar_mode = crate::settings::ChatBar::WhenTyping;
-        bench.frame(vec![]);
-        bench.frame(vec![]);
-        assert!(bench.text_rect(hint).is_none(), "out of use: no field");
-        assert!(
-            bench.ctx.read_response(Id::unique("chat_island_open")).is_none(),
-            "the dock holds Conversations"
-        );
-        // Enter: the field, with the keyboard
         bench.chat.focus_request = true;
-        bench.frame(vec![]);
-        bench.frame(vec![]);
-        assert!(bench.chat.has_focus, "the bar took the keyboard");
-        assert!(bench.text_rect(hint).is_some(), "the field shows");
-        assert!(
-            bench.ctx.read_response(Id::unique("chat_island_open")).is_none(),
-            "without its button"
-        );
-        bench.frame(vec![egui::Event::Text("draft".into())]);
-        assert!(bench.frame(escape()).0.is_none());
-        bench.frame(vec![]);
-        assert!(!bench.chat.has_focus && !bench.chat.bar_shown() && !bench.chat.in_use());
-        assert_eq!(bench.chat.input, "draft");
-        bench.chat.start_chat(&bench.ctx, false, |_| false);
-        assert!(bench.frame(vec![key(egui::Key::Enter, true, egui::Modifiers::NONE)]).0.is_none());
-        bench.frame(vec![]);
-        assert!(bench.chat.has_focus && bench.chat.bar_shown());
-        assert_eq!(bench.chat.input, "draft");
-        // empty, Escape also puts it away
-        bench.chat.input.clear();
-        bench.chat.focus_request = true;
-        bench.frame(vec![]);
-        bench.frame(escape());
-        bench.frame(vec![]);
-        bench.frame(vec![]);
-        assert!(!bench.chat.bar_shown());
-        assert!(bench.text_rect(hint).is_none(), "Escape put the bar away");
-
-        // a saved dock without Conversations: the island's button alone
-        let mut bench = Bench::new();
-        bench.chat.bar_mode = crate::settings::ChatBar::WhenTyping;
-        bench.buttons = Some(DockLayout::default().of(&crate::ui::skin::Layout::default(), false).toolbar.clone());
-        bench.frame(vec![]);
-        bench.frame(vec![]);
-        assert!(bench.text_rect(hint).is_none());
-        let button = bench
-            .ctx
-            .read_response(Id::unique("chat_island_open"))
-            .expect("the button alone")
-            .rect;
-        assert!(button.right() < 2.0 * MARGIN + 2.0 * PAD + 40.0, "in the corner: {button:?}");
-    }
-
-    #[test]
-    fn clicking_the_world_puts_away_the_draft_and_enter_restores_it() {
-        let mut bench = Bench::new();
-        bench.chat.bar_mode = crate::settings::ChatBar::WhenTyping;
-        bench.chat.start_chat(&bench.ctx, false, |_| false);
         bench.frame(vec![]);
         bench.frame(vec![]);
         bench.frame(vec![egui::Event::Text("nearby draft".into())]);
@@ -1530,11 +1446,7 @@ mod tests {
             let over_ui = crate::ui::widgets::pointer_over_ui(&bench.ctx, pos);
             assert_eq!(over_ui, pos == inside, "only the world takes the second press");
             if !over_ui {
-                assert!(crate::app::release_world_keyboard(
-                    &bench.ctx,
-                    &mut bench.chat,
-                    winit::event::MouseButton::Left
-                ));
+                assert!(crate::app::release_world_keyboard(&bench.ctx));
             }
             for pressed in [true, false] {
                 let (out, _, _) = bench.frame(vec![egui::Event::PointerButton {
@@ -1546,22 +1458,21 @@ mod tests {
                 assert!(out.is_none());
             }
             bench.frame(vec![]);
-            assert_eq!(bench.chat.bar_shown(), pos == inside);
+            assert_eq!(bench.chat.has_focus, pos == inside);
             assert_eq!(bench.chat.input, "nearby draft");
         }
 
-        bench.chat.start_chat(&bench.ctx, false, |_| false);
+        bench.chat.focus_request = true;
         assert!(bench.frame(vec![key(egui::Key::Enter, true, egui::Modifiers::NONE)]).0.is_none());
-        assert!(bench.chat.has_focus && bench.chat.bar_shown());
+        assert!(bench.chat.has_focus);
         assert_eq!(bench.chat.input, "nearby draft");
         assert!(bench.chat.draft_mut(None).is_empty());
     }
 
     /// #2993: Conversations on a side toolbar keeps the island's
-    /// "Nearby chat and Conversations" button away in all three chat bar modes.
+    /// "Nearby chat and Conversations" button away.
     #[test]
     fn conversations_on_a_side_toolbar_hides_the_island_button() {
-        use crate::settings::ChatBar;
         use crate::ui::toolbar::Bar;
 
         let conv = crate::ui::skin::Layout::default()
@@ -1569,48 +1480,26 @@ mod tests {
             .into_iter()
             .find(|b| b.command == "conversations")
             .expect("skin Conversations");
-        let without = DockLayout::default().of(&crate::ui::skin::Layout::default(), false).toolbar.clone();
-        for (side, bar_mode) in [
-            (Bar::Left, ChatBar::Always),
-            (Bar::Right, ChatBar::Always),
-            (Bar::Left, ChatBar::WhenTyping),
-            (Bar::Right, ChatBar::WhenTyping),
-            (Bar::Left, ChatBar::ConversationsOnly),
-            (Bar::Right, ChatBar::ConversationsOnly),
-        ] {
+        let without = DockLayout::default().of(&crate::ui::skin::Layout::default()).toolbar.clone();
+        for side in [Bar::Left, Bar::Right] {
             let mut bench = Bench::new();
-            bench.chat.bar_mode = bar_mode;
             bench.buttons = Some(without.clone());
             match side {
                 Bar::Left => bench.left = vec![conv.clone()],
                 Bar::Right => bench.right = vec![conv.clone()],
                 Bar::Bottom | Bar::Top => unreachable!(),
             }
-            bench.chat.focus_request = bar_mode == ChatBar::Always;
             bench.frame(vec![]);
             bench.frame(vec![]);
             assert!(
                 bench.ctx.read_response(Id::unique("chat_island_open")).is_none(),
-                "Conversations on {side:?}, {bar_mode:?}: no island button"
+                "Conversations on {side:?}: no island button"
             );
-            assert_eq!(
+            assert!(
                 bench.text_rect(aurora_i18n::tr!("common-nearby-chat")).is_some(),
-                bar_mode == ChatBar::Always,
-                "nearby chat field on {side:?}, {bar_mode:?}"
+                "nearby chat field on {side:?}"
             );
         }
-    }
-
-    /// The default dock keeps the skin's Conversations button while the
-    /// chat bar is autohidden, and leaves it to the chat island otherwise.
-    #[test]
-    fn the_autohidden_chat_bar_gives_the_dock_its_conversations_button() {
-        let skin = crate::ui::skin::Layout::default();
-        let mut dock = DockLayout::default();
-        let has = |l: &crate::ui::skin::Layout| l.toolbar.iter().any(|b| b.command == "conversations");
-        assert!(!has(dock.of(&skin, false)));
-        assert!(has(dock.of(&skin, true)));
-        assert!(!has(dock.of(&skin, false)));
     }
 
     /// #3552: conversation thumbnails fill only the gap before a centred
@@ -1708,14 +1597,14 @@ mod tests {
         let skin = crate::ui::skin::Layout::default();
         assert!(skin.toolbar.iter().any(|b| b.command == "conversations"));
         let mut dock = DockLayout::default();
-        let layout = dock.of(&skin, false);
+        let layout = dock.of(&skin);
         assert!(layout.toolbar.iter().all(|b| b.command != "conversations"));
         assert_eq!(layout.toolbar.len(), skin.toolbar.len() - 1);
         let saved = crate::ui::toolbar::ToolbarSettings {
             buttons: Some(skin.toolbar.clone()),
             ..Default::default()
         };
-        assert!(saved.buttons(dock.of(&skin, false)).iter().any(|b| b.command == "conversations"));
+        assert!(saved.buttons(dock.of(&skin)).iter().any(|b| b.command == "conversations"));
     }
 
     /// The chat island's button: the newest unread conversation while there

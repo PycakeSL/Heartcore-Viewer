@@ -176,27 +176,6 @@ pub enum ChatLinesDirection {
     Down,
 }
 
-/// The nearby chat bar (Preferences › Chat, #2696): at the bottom always,
-/// only while it is used (the Legacy Viewer's `AutohideChatBar`, #1009), or
-/// never, the Nearby tab of the Conversations window taking its place
-/// (Aurora's: there Enter always shows the bar, `start_chat` in
-/// indra/newview/llviewerinput.cpp).
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub enum ChatBar {
-    #[default]
-    Always,
-    WhenTyping,
-    ConversationsOnly,
-}
-
-impl ChatBar {
-    /// The bar is not always on screen: the default dock keeps the
-    /// Conversations button.
-    pub fn hides(self) -> bool {
-        self != ChatBar::Always
-    }
-}
-
 /// Where web pages open, like `PreferredBrowserBehavior` and
 /// `LLWeb::useExternalBrowser` in the Legacy Viewer.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -1072,14 +1051,6 @@ pub struct Settings {
     /// 2026-10-16, empty Enter kept since #3349). Off, sending lets the
     /// keyboard go and the next Enter takes the bar back.
     pub chat_keep_focus: bool,
-    /// Aurora extension, Enter toggles typing: Enter on an empty field gives
-    /// the keyboard back to the world in every conversation too (IMs and
-    /// group chats), not only in the nearby chat. Off by default.
-    pub chat_enter_toggles: bool,
-    /// Aurora extension, Enter returns to the last chat field used: from the
-    /// world, Enter focuses the conversation last talked in when its window
-    /// is open, instead of always the chat bar. Off by default.
-    pub chat_enter_last_field: bool,
     /// The nearby chat fields complete a gesture's trigger after `/`, with
     /// the list of the matching ones (FSChatbarGestureAutoCompleteEnable, on).
     pub chat_gesture_autocomplete: bool,
@@ -1096,11 +1067,6 @@ pub struct Settings {
     /// `@` in a chat field lists the residents of the conversation to mention
     /// (FSUseChatMentionAutoComplete, on).
     pub chat_mention_autocomplete: bool,
-    /// When the local chat bar (the chat island) shows: always, only while
-    /// it is used (#1009), or never, the Conversations window's Nearby tab
-    /// taking Enter (#2696). With the islands, the default dock keeps the
-    /// Conversations button while the bar hides.
-    pub chat_bar: ChatBar,
     /// Show Contacts in Conversations (Preferences > Chat, on by default as
     /// the Legacy Viewer's always-present entry; it can be hidden there).
     pub show_contacts_tab: bool,
@@ -2587,14 +2553,11 @@ impl Default for Settings {
             blocked_chat: BlockedChat::Hidden,
             mark_unnamed_objects: false,
             chat_keep_focus: true,
-            chat_enter_toggles: false,
-            chat_enter_last_field: false,
             chat_gesture_autocomplete: true,
             chat_name_prediction: true,
             colon_emote: false,
             auto_close_ooc: false,
             chat_mention_autocomplete: true,
-            chat_bar: ChatBar::Always,
             show_contacts_tab: true,
             conversations_own_windows: false,
             send_typing_state: true,
@@ -5178,7 +5141,6 @@ mod tests {
         assert!(!d.camera.disable_constraints && !d.camera.ignore_sim_constraints);
         assert_eq!((d.tonemapper, d.complexity_notice_seconds, d.font.as_str()), (1, 0, "Inter"));
         assert_eq!(d.lookat.aim, crate::world::lookat::Aim::Direction);
-        assert_eq!(d.chat_bar, ChatBar::Always);
         assert_eq!(d.ray_tracing, RayTracingSettings::OFF);
         let mut chosen = Settings::default();
         (chosen.chat_keep_focus, chosen.background_fps_cap, chosen.object_fade) = (false, false, false);
