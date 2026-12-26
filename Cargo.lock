@@ -752,6 +752,7 @@ dependencies = [
  "egui",
  "egui-winit",
  "image",
+ "resvg",
  "rfd",
  "serde",
  "serde_json",

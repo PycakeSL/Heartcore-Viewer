@@ -6,6 +6,7 @@
 //!
 //! `heartcore-unlock [--language=<code>] [file]`
 
+mod look;
 /// The viewer's painter for its own windows without a graphics card.
 #[path = "../../aurora-viewer/src/crash/software.rs"]
 mod painter;

@@ -1,6 +1,7 @@
 //! The Unlocker's window: the lock on top, then each way to open it, then its
 //! text. It draws and reports; `main.rs` acts.
 
+use crate::look::{self, Icon, titled};
 use crate::theme::{self, *};
 use aurora_i18n::tr;
 use aurora_timelock::{Lock, words};
@@ -59,9 +60,12 @@ pub fn show(ui: &mut egui::Ui, model: &mut Model) -> Option<Action> {
         .show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 8.0;
-                file(ui, model, &mut action);
+                match &model.lock {
+                    Some(lock) => file(ui, model, lock, &mut action),
+                    None => welcome(ui, &mut action),
+                }
                 if let Some(problem) = model.problem {
-                    ui.label(RichText::new(problem).color(DANGER));
+                    look::notice(ui, problem, DANGER);
                 }
                 if model.text.is_some() {
                     opened(ui, model, &mut action);
@@ -82,44 +86,65 @@ fn note(ui: &mut egui::Ui, text: impl Into<String>) {
     ui.add(egui::Label::new(RichText::new(text).size(12.0).color(MUTED)).wrap());
 }
 
-/// One way to open the lock.
-fn section(ui: &mut egui::Ui, title: &str, body: impl FnOnce(&mut egui::Ui)) {
-    egui::Frame::new().fill(FIELD).inner_margin(12.0).corner_radius(3.0).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.label(theme::strong(title).size(14.0).color(INK));
-        body(ui);
+/// No lock yet.
+fn welcome(ui: &mut egui::Ui, action: &mut Option<Action>) {
+    ui.vertical_centered(|ui| {
+        ui.add_space(70.0);
+        look::picture(ui, Icon::Lock, 96.0, ACCENT_LIGHT);
+        ui.add_space(10.0);
+        ui.label(theme::strong(tr!("unlock-title")).size(22.0).color(INK));
+        ui.scope(|ui| {
+            ui.set_max_width(400.0);
+            ui.add(egui::Label::new(RichText::new(tr!("unlock-drop")).color(MUTED)).wrap());
+        });
+        ui.add_space(10.0);
+        if ui.add(theme::primary(tr!("unlock-choose"))).clicked() {
+            *action = Some(Action::Choose);
+        }
     });
 }
 
-fn file(ui: &mut egui::Ui, model: &Model, action: &mut Option<Action>) {
-    ui.horizontal(|ui| {
-        let name = match &model.lock {
-            Some(lock) if !lock.name().is_empty() => lock.name().to_owned(),
-            Some(_) => model
-                .path
-                .file_stem()
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_default(),
-            None => tr!("unlock-title").to_owned(),
-        };
-        let button = theme::plain(tr!("unlock-choose"));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.add_enabled(model.safety == Safety::Stopped, button).clicked() {
-                *action = Some(Action::Choose);
-            }
-            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                ui.add(egui::Label::new(theme::strong(name).size(19.0).color(INK)).truncate());
+/// The lock: its name, where it is, and the time that has passed.
+fn file(ui: &mut egui::Ui, model: &Model, lock: &Lock, action: &mut Option<Action>) {
+    let (opens, earliest) = (lock.opens(), lock.earliest());
+    let open = model.text.is_some() || opens <= model.now;
+    look::card(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 12.0;
+            let (icon, color) = match earliest {
+                _ if open => (Icon::Open, SUCCESS),
+                Some(_) => (Icon::Random, ACCENT_LIGHT),
+                None => (Icon::Lock, ACCENT_LIGHT),
+            };
+            look::picture(ui, icon, 56.0, color);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let button = theme::plain(tr!("unlock-choose"));
+                if ui.add_enabled(model.safety == Safety::Stopped, button).clicked() {
+                    *action = Some(Action::Choose);
+                }
+                ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    ui.add_space(5.0);
+                    let name = match lock.name() {
+                        "" => model.path.file_stem().map(|name| name.to_string_lossy().into_owned()),
+                        name => Some(name.to_owned()),
+                    };
+                    ui.add(egui::Label::new(theme::strong(name.unwrap_or_default()).size(19.0).color(INK)).truncate());
+                    let path = RichText::new(model.path.display().to_string()).size(12.0).color(MUTED);
+                    ui.add(egui::Label::new(path).truncate());
+                });
             });
         });
+        if !open {
+            let made = lock.created();
+            let part = |at: u64| at.saturating_sub(made) as f32 / opens.saturating_sub(made).max(1) as f32;
+            look::bar(ui, 6.0, part(model.now), earliest.map(part));
+        }
     });
-    match &model.lock {
-        None => note(ui, tr!("unlock-drop")),
-        Some(_) => note(ui, model.path.display().to_string()),
-    }
 }
 
 fn date(ui: &mut egui::Ui, model: &Model, lock: &Lock, action: &mut Option<Action>) {
-    section(ui, tr!("unlock-date"), |ui| {
+    titled(ui, Icon::Calendar, tr!("unlock-date"), |ui| {
         let date = words::date(lock.opens());
         let left = lock.opens().saturating_sub(model.now);
         match lock.earliest() {
@@ -149,7 +174,7 @@ fn date(ui: &mut egui::Ui, model: &Model, lock: &Lock, action: &mut Option<Actio
 }
 
 fn keyholder(ui: &mut egui::Ui, model: &mut Model, action: &mut Option<Action>) {
-    section(ui, tr!("timelock-tab-keyholder"), |ui| {
+    titled(ui, Icon::Key, tr!("timelock-tab-keyholder"), |ui| {
         note(ui, tr!("unlock-keyholder-note"));
         ui.horizontal(|ui| {
             let button = theme::plain(tr!("common-open"));
@@ -169,23 +194,21 @@ fn keyholder(ui: &mut egui::Ui, model: &mut Model, action: &mut Option<Action>) 
 }
 
 fn safety(ui: &mut egui::Ui, model: &Model, hours: u32, action: &mut Option<Action>) {
-    section(ui, tr!("timelock-safety"), |ui| {
+    titled(ui, Icon::Shield, tr!("timelock-safety"), |ui| {
         note(ui, tr!("unlock-safety-note", time = words::hours(hours)));
-        let shown = format!("{:.3} %", (model.part * 100_000.0).floor() / 1000.0);
-        ui.add(
-            egui::ProgressBar::new(model.part as f32)
-                .fill(ACCENT)
-                .corner_radius(3.0)
-                .desired_height(18.0)
-                .text(RichText::new(shown).size(12.0).color(INK)),
-        );
-        match model.safety {
-            Safety::Stopped => {}
-            Safety::Working(None) => note(ui, tr!("unlock-measuring")),
-            Safety::Working(Some(left)) => note(ui, tr!("unlock-left", left = words::span(left))),
-            Safety::Waiting => {
-                ui.label(RichText::new(tr!("unlock-waiting")).color(WARN));
-            }
+        if model.part > 0.0 || model.safety != Safety::Stopped {
+            look::bar(ui, 8.0, model.part as f32, None);
+            ui.horizontal(|ui| {
+                let shown = format!("{:.3} %", (model.part * 100_000.0).floor() / 1000.0);
+                ui.label(theme::strong(shown).color(INK));
+                let (text, color) = match model.safety {
+                    Safety::Stopped => return,
+                    Safety::Working(None) => (tr!("unlock-measuring").to_owned(), MUTED),
+                    Safety::Working(Some(left)) => (tr!("unlock-left", left = words::span(left)), MUTED),
+                    Safety::Waiting => (tr!("unlock-waiting").to_owned(), WARN),
+                };
+                ui.add(egui::Label::new(RichText::new(text).size(12.0).color(color)).truncate());
+            });
         }
         ui.horizontal(|ui| {
             if model.safety == Safety::Stopped {
@@ -206,7 +229,7 @@ fn safety(ui: &mut egui::Ui, model: &Model, hours: u32, action: &mut Option<Acti
             }
         });
         if model.unsaved {
-            ui.add(egui::Label::new(RichText::new(tr!("unlock-not-saved")).color(DANGER)).wrap());
+            look::notice(ui, tr!("unlock-not-saved"), DANGER);
         } else if model.part > 0.0 {
             let file = crate::work::progress_file(&model.path);
             let name = file.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
@@ -217,26 +240,30 @@ fn safety(ui: &mut egui::Ui, model: &Model, hours: u32, action: &mut Option<Acti
 
 fn opened(ui: &mut egui::Ui, model: &Model, action: &mut Option<Action>) {
     let Some(text) = &model.text else { return };
-    ui.label(RichText::new(tr!("unlock-opened")).color(SUCCESS));
     if model.changed {
-        ui.add(egui::Label::new(RichText::new(tr!("timelock-changed")).color(WARN)).wrap());
+        look::notice(ui, tr!("timelock-changed"), WARN);
     }
-    ui.horizontal(|ui| {
-        if ui.add(theme::primary(tr!("common-copy"))).clicked() {
-            *action = Some(Action::Copy);
-        }
-        if ui.add(theme::plain(tr!("timelock-save-text"))).clicked() {
-            *action = Some(Action::SaveText);
-        }
-        if model.copied {
-            note(ui, tr!("timelock-copied"));
-        }
+    look::card(ui, |ui| {
+        ui.horizontal(|ui| {
+            if ui.add(theme::primary(tr!("common-copy"))).clicked() {
+                *action = Some(Action::Copy);
+            }
+            if ui.add(theme::plain(tr!("timelock-save-text"))).clicked() {
+                *action = Some(Action::SaveText);
+            }
+            let said = if model.copied {
+                tr!("timelock-copied")
+            } else {
+                tr!("unlock-opened")
+            };
+            ui.label(RichText::new(said).color(SUCCESS));
+        });
+        let mut shown: &str = text;
+        ui.add_sized(
+            Vec2::new(ui.available_width(), ui.available_height().max(160.0)),
+            egui::TextEdit::multiline(&mut shown).frame(egui::Frame::NONE),
+        );
     });
-    let mut shown: &str = text;
-    ui.add_sized(
-        Vec2::new(ui.available_width(), ui.available_height().max(160.0)),
-        egui::TextEdit::multiline(&mut shown).margin(10.0),
-    );
 }
 
 #[cfg(test)]

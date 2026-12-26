@@ -1,4 +1,4 @@
-//! The Sea window's building blocks: cards with their title and switch, the
+//! The building blocks of the Sea window, and of Time lock's: cards with their title and switch, the
 //! rows they hold (a switch, a slider with its value in words) and the wind's
 //! compass.
 
@@ -29,14 +29,14 @@ pub(super) fn column_count(width: f32, gap: f32, column_min: f32) -> usize {
 
 /// The switch on a card's title row, on its right: what it turns on and
 /// its tip.
-pub(super) struct Head<'a> {
-    pub(super) on: &'a mut bool,
-    pub(super) tip: &'a str,
+pub(in crate::ui) struct Head<'a> {
+    pub(in crate::ui) on: &'a mut bool,
+    pub(in crate::ui) tip: &'a str,
 }
 
 /// A card: its icon and title, its switch on the right of the title
 /// (`head`), then its rows, given whether that switch is on.
-pub(super) fn card<R>(
+pub(in crate::ui) fn card<R>(
     ui: &mut egui::Ui,
     p: &Palette,
     icon: &str,
@@ -86,7 +86,7 @@ pub(super) fn switch_row(ui: &mut egui::Ui, p: &Palette, icon: &str, text: &str,
 
 /// A slider under its label, its value in words on the right, and the
 /// words of its two ends under it (`ends`).
-pub(super) fn slider_row(
+pub(in crate::ui) fn slider_row(
     ui: &mut egui::Ui,
     p: &Palette,
     (text, tip): (&str, &str),

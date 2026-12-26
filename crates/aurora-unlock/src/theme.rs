@@ -9,6 +9,10 @@ pub const FIELD: Color32 = Color32::from_rgb(0x18, 0x1B, 0x23);
 pub const RAISED: Color32 = Color32::from_rgb(0x36, 0x3B, 0x47);
 pub const ACCENT: Color32 = Color32::from_rgb(0xDC, 0x27, 0x42);
 pub const ACCENT_DEEP: Color32 = Color32::from_rgb(0xA8, 0x16, 0x2F);
+/// The accent on a dark face.
+pub const ACCENT_LIGHT: Color32 = Color32::from_rgb(0xF5, 0x5A, 0x70);
+/// The red of the brand's gradient, which starts at black.
+pub const BRAND: Color32 = Color32::from_rgb(0xD8, 0x1E, 0x3A);
 pub const INK: Color32 = Color32::from_rgb(0xE8, 0xED, 0xFB);
 pub const MUTED: Color32 = Color32::from_rgb(0x9A, 0xA6, 0xC6);
 pub const MUTED_DIM: Color32 = Color32::from_rgb(0x6F, 0x7B, 0xA0);

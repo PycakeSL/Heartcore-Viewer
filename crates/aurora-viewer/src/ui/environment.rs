@@ -39,7 +39,7 @@ use egui::{RichText, Vec2};
 use glam::{Quat, Vec3};
 use uuid::Uuid;
 
-mod cards;
+pub(super) mod cards;
 mod sea;
 
 /// What the window asks the app to do.

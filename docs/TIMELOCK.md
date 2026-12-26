@@ -304,7 +304,7 @@ UTF-8 text holding one JSON object, at most 1 MB; binary values are base64.
 |---|---|
 | Format, date, puzzle, keyholder, network | `crates/aurora-timelock` |
 | The Unlocker, `heartcore-unlock.exe` | `crates/aurora-unlock`, a small window that does not need Vulkan |
-| The viewer's window | `ui/timelock.rs`, `app/timelock.rs` |
+| The viewer's window | `ui/timelock.rs`, `ui/timelock/looks.rs`, `app/timelock.rs` |
 | The list and the second copies | `%APPDATA%\Heartcore\HeartcoreViewer\config\locks\` |
 | The keyholder's secret | the system's password store |
 
@@ -318,6 +318,9 @@ UTF-8 text holding one JSON object, at most 1 MB; binary values are base64.
 - Nothing runs on the frame: the network and the encryption are off the main
   thread. Without the window open, the viewer only compares dates, and looks for
   the key of a random date when one of its moments has passed.
+- Both windows show the same parts: a picture and the date in large on top, then
+  one card for each choice or each way to open; a bar shows the time that has
+  passed, and lights the part where a random date can open.
 - Interface texts through `tr!`, in English, French and Japanese.
 - `scripts/package.ps1` adds the Unlocker; `scripts/release.ps1` checks it like
   the viewer.

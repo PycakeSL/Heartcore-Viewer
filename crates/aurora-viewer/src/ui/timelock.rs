@@ -5,6 +5,9 @@
 //! No RLVa restriction concerns it, on purpose: a lock may hold what someone
 //! needs to get out of one.
 
+mod looks;
+
+use super::environment::cards::{Head, card, slider_row};
 use super::widgets::{self, ActionKind, DialogButton, Floater, NoticeKind, action_button, action_button_if};
 use crate::theme::Palette;
 use crate::timelock::Entry;
@@ -14,7 +17,8 @@ use aurora_timelock::{
     puzzle::HOURS,
     words::{self, date, length, span},
 };
-use egui::{RichText, Vec2};
+use egui::{Align, Label, Layout, RichText, Vec2};
+use looks::{chips, fact, heading, named_fact, picture, pills, time_bar};
 use zeroize::Zeroizing;
 
 /// The window's id.
@@ -227,7 +231,7 @@ impl TimeLockUi {
             name: self.name.clone(),
             when,
             random: self.random_after(),
-            safety_hours: HOURS.get(self.safety).copied().unwrap_or(HOURS[0]),
+            safety_hours: self.hours(),
             keyholder,
         }))
     }
@@ -272,7 +276,7 @@ impl TimeLockUi {
         }
         let mut action = None;
         let screen = ctx.content_rect();
-        let size = Vec2::new(560.0, 640.0)
+        let size = Vec2::new(560.0, 700.0)
             .min(screen.size() - Vec2::new(40.0, 80.0))
             .max(Vec2::new(420.0, 320.0));
         let at = egui::pos2(screen.center().x - size.x / 2.0, (screen.center().y - size.y / 2.0).max(40.0));
@@ -290,7 +294,7 @@ impl TimeLockUi {
                     .id_salt(self.tab)
                     .auto_shrink([false, false])
                     .show(&mut page, |ui| {
-                        ui.spacing_mut().item_spacing.y = 6.0;
+                        ui.spacing_mut().item_spacing.y = 8.0;
                         self.result_line(ui, p);
                         match self.tab {
                             0 => self.new_lock(ui, p, now),
@@ -313,125 +317,136 @@ impl TimeLockUi {
     fn result_line(&self, ui: &mut egui::Ui, p: &Palette) {
         if let Some((good, text)) = &self.result {
             let color = if *good { p.success } else { p.danger };
-            ui.add(egui::Label::new(RichText::new(text).color(color)).wrap().selectable(true));
+            ui.add(Label::new(RichText::new(text).color(color)).wrap().selectable(true));
         }
     }
 
     fn new_lock(&mut self, ui: &mut egui::Ui, p: &Palette, now: u64) {
-        note(ui, p, tr!("timelock-intro"));
         if let Some(off) = self.clock_off {
             widgets::notice(ui, p, NoticeKind::Warning, |ui| {
-                ui.add(egui::Label::new(tr!("timelock-clock-off", time = span(off))).wrap());
+                ui.add(Label::new(tr!("timelock-clock-off", time = span(off))).wrap());
             });
         }
         if self.offline {
             widgets::notice(ui, p, NoticeKind::Warning, |ui| {
-                ui.add(egui::Label::new(tr!("timelock-offline")).wrap());
+                ui.add(Label::new(tr!("timelock-offline")).wrap());
             });
         }
-        let edit = egui::TextEdit::multiline(&mut *self.text)
-            .id(text_field_id())
-            .hint_text(tr!("timelock-text-hint"))
-            .desired_rows(8)
-            .desired_width(f32::INFINITY);
-        widgets::text_edit(ui, edit);
-        egui::Grid::new("time_lock_new").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
-            ui.label(tr!("timelock-name"));
-            ui.vertical(|ui| {
-                ui.add(line(&mut self.name).char_limit(aurora_timelock::file::MAX_NAME));
-                note(ui, p, tr!("timelock-name-note"));
-            });
-            ui.end_row();
-
-            ui.label(tr!("timelock-opens-in"));
-            ui.vertical(|ui| self.date_choice(ui, p, now));
-            ui.end_row();
-
-            ui.label(tr!("timelock-safety"));
-            ui.vertical(|ui| {
-                let hours = HOURS.get(self.safety).copied().unwrap_or(HOURS[0]);
-                egui::ComboBox::from_id_salt("time_lock_safety")
-                    .selected_text(words::hours(hours))
-                    .width(200.0)
-                    .show_ui(ui, |ui| {
-                        for (index, hours) in HOURS.into_iter().enumerate() {
-                            ui.selectable_value(&mut self.safety, index, words::hours(hours));
-                        }
-                    });
-                note(ui, p, tr!("timelock-safety-note", time = words::hours(hours)));
-            });
-            ui.end_row();
-
-            ui.label(tr!("timelock-tab-keyholder"));
-            ui.vertical(|ui| self.keyholder_choice(ui, p));
-            ui.end_row();
+        self.preview(ui, p, now);
+        card(ui, p, "file-text-filled", tr!("timelock-text"), None, |ui, _| {
+            note(ui, p, tr!("timelock-intro"));
+            let edit = egui::TextEdit::multiline(&mut *self.text)
+                .id(text_field_id())
+                .hint_text(tr!("timelock-text-hint"))
+                .desired_rows(5)
+                .desired_width(f32::INFINITY);
+            widgets::text_edit(ui, edit);
+            let name = line(&mut self.name).hint_text(tr!("timelock-name"));
+            ui.add(name.char_limit(aurora_timelock::file::MAX_NAME));
+            note(ui, p, tr!("timelock-name-note"));
         });
+        card(ui, p, "calendar-filled", tr!("timelock-opens-in"), None, |ui, _| {
+            self.date_choice(ui, p, now);
+        });
+        self.random_choice(ui, p, now);
+        card(ui, p, "shield-filled", tr!("timelock-safety"), None, |ui, _| {
+            pills(ui, p, &mut self.safety, HOURS.map(words::hours));
+            note(ui, p, tr!("timelock-safety-note", time = words::hours(self.hours())));
+        });
+        self.keyholder_choice(ui, p);
+    }
+
+    /// The lock as it stands, on top of its choices.
+    fn preview(&self, ui: &mut egui::Ui, p: &Palette, now: u64) {
+        widgets::surface(ui, p, |ui| {
+            ui.set_width(ui.available_width());
+            let Some(when) = self.when() else {
+                let words = (tr!("timelock-opens"), "…", tr!("timelock-error-date"));
+                return heading(ui, p, ("calendar-filled", p.muted), words, |_| {});
+            };
+            let (earliest, opens) = dates(when, self.random_after(), now);
+            let wait = match when {
+                When::After(wait) => length(wait),
+                When::At(at) => span(at.saturating_sub(now)),
+            };
+            let wait = match earliest {
+                Some(_) => tr!("timelock-at-most", time = wait),
+                None => tr!("timelock-in", time = wait),
+            };
+            let mut about = vec![("hourglass-filled", wait), ("shield-filled", words::hours(self.hours()))];
+            if self.with_keyholder {
+                about.push(("key-filled", tr!("timelock-tab-keyholder").to_owned()));
+            }
+            opening_heading(ui, p, now, (earliest, opens), |ui| chips(ui, p, &about));
+        });
+    }
+
+    fn hours(&self) -> u32 {
+        HOURS.get(self.safety).copied().unwrap_or(HOURS[0])
     }
 
     fn date_choice(&mut self, ui: &mut egui::Ui, p: &Palette, now: u64) {
-        let label = |wait: usize| {
-            WAITS
-                .get(wait)
-                .map_or_else(|| tr!("timelock-own-date").to_owned(), |wait| length(*wait))
-        };
-        ui.horizontal(|ui| {
-            let before = self.wait;
-            egui::ComboBox::from_id_salt("time_lock_wait")
-                .selected_text(label(self.wait))
-                .width(200.0)
-                .show_ui(ui, |ui| {
-                    for wait in 0..=WAITS.len() {
-                        ui.selectable_value(&mut self.wait, wait, label(wait));
-                    }
-                });
-            if self.wait == WAITS.len() {
-                // starts from the date the last choice gave
-                if let Some(wait) = WAITS.get(before) {
-                    self.own_date = date(now + wait);
-                }
-                ui.add(line(&mut self.own_date).desired_width(130.0))
-                    .on_hover_text(tr!("timelock-own-date-tip"));
+        let before = self.wait;
+        let labels = WAITS.iter().map(|wait| length(*wait));
+        pills(ui, p, &mut self.wait, labels.chain([tr!("timelock-own-date").to_owned()]));
+        if self.wait == WAITS.len() {
+            // starts from the date the last choice gave
+            if let Some(wait) = WAITS.get(before) {
+                self.own_date = date(now + wait);
             }
-        });
-        let (earliest, opens) = match self.when() {
-            Some(when) => dates(when, self.random_after(), now),
-            None => return,
-        };
-        note(ui, p, opening(earliest, opens));
-        widgets::checkbox(ui, p, &mut self.random, tr!("timelock-random")).on_hover_text(tr!("timelock-random-note"));
-        if let Some(earliest) = earliest {
-            ui.horizontal(|ui| {
-                ui.label(tr!("timelock-not-before"));
-                ui.add(
-                    egui::Slider::new(&mut self.not_before, NOT_BEFORE)
-                        .step_by(NOT_BEFORE_STEP)
-                        .show_value(false),
-                );
-                ui.label(date(earliest));
-            });
+            ui.add(line(&mut self.own_date).desired_width(150.0));
+            note(ui, p, tr!("timelock-own-date-tip"));
         }
     }
 
-    fn keyholder_choice(&mut self, ui: &mut egui::Ui, p: &Palette) {
-        widgets::checkbox(ui, p, &mut self.with_keyholder, tr!("timelock-with-keyholder"));
-        if !self.with_keyholder {
-            return;
-        }
-        note(ui, p, tr!("timelock-with-keyholder-note"));
-        ui.add(line(&mut self.card).hint_text("heartcard1-…"));
-        if let Some(card) = keyholder::Card::read(&self.card) {
-            if self.own_card() == Some(card) {
-                ui.add(egui::Label::new(RichText::new(tr!("timelock-own-card")).size(11.5).color(p.warn)).wrap());
-            } else {
-                note(ui, p, tr!("timelock-compare", number = card.check_number()));
+    fn random_choice(&mut self, ui: &mut egui::Ui, p: &Palette, now: u64) {
+        let when = self.when();
+        let head = Head {
+            on: &mut self.random,
+            tip: tr!("timelock-random-note"),
+        };
+        card(ui, p, "arrows-shuffle", tr!("timelock-random"), Some(head), |ui, on| {
+            note(ui, p, tr!("timelock-random-note"));
+            let earliest = when.and_then(|when| dates(when, Some(self.not_before), now).0);
+            if let Some(earliest) = earliest.filter(|_| on) {
+                slider_row(
+                    ui,
+                    p,
+                    (tr!("timelock-not-before"), tr!("timelock-not-before-tip")),
+                    &date(earliest),
+                    Some((tr!("timelock-right-away"), tr!("timelock-last-quarter"))),
+                    egui::Slider::new(&mut self.not_before, NOT_BEFORE).step_by(NOT_BEFORE_STEP),
+                );
             }
-        }
+        });
+    }
+
+    fn keyholder_choice(&mut self, ui: &mut egui::Ui, p: &Palette) {
+        let own = self.own_card();
+        let head = Head {
+            on: &mut self.with_keyholder,
+            tip: tr!("timelock-with-keyholder"),
+        };
+        card(ui, p, "key-filled", tr!("timelock-tab-keyholder"), Some(head), |ui, on| {
+            if !on {
+                return note(ui, p, tr!("timelock-with-keyholder"));
+            }
+            note(ui, p, tr!("timelock-with-keyholder-note"));
+            ui.add(line(&mut self.card).hint_text("heartcard1-…"));
+            match keyholder::Card::read(&self.card) {
+                Some(card) if own == Some(card) => {
+                    ui.add(Label::new(RichText::new(tr!("timelock-own-card")).size(11.5).color(p.warn)).wrap());
+                }
+                Some(card) => note(ui, p, tr!("timelock-compare", number = card.check_number())),
+                None => {}
+            }
+        });
     }
 
     fn new_lock_buttons(&mut self, ui: &mut egui::Ui, p: &Palette, now: u64, action: &mut Option<Action>) {
         let draft = self.draft(now);
         if let Err(problem) = draft {
-            ui.add(egui::Label::new(RichText::new(problem).size(11.5).color(p.danger)).wrap());
+            ui.add(Label::new(RichText::new(problem).size(11.5).color(p.danger)).wrap());
         }
         ui.horizontal(|ui| {
             if self.busy {
@@ -453,12 +468,19 @@ impl TimeLockUi {
 
     fn my_locks(&mut self, ui: &mut egui::Ui, p: &Palette, now: u64, action: &mut Option<Action>) {
         if self.locks.is_empty() {
-            note(ui, p, tr!("timelock-none"));
+            ui.vertical_centered(|ui| {
+                ui.add_space(48.0);
+                picture(ui, "lock-filled", p.muted_dim, looks::PICTURE);
+                ui.add_space(4.0);
+                ui.label(RichText::new(tr!("timelock-none")).size(14.0).strong().color(p.ink));
+                note(ui, p, tr!("timelock-none-note"));
+            });
         }
         for entry in std::mem::take(&mut self.locks) {
             let chosen = self.selected.as_ref() == Some(&entry.number);
             let clicked = widgets::surface(ui, p, |ui| {
                 ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing.y = 8.0;
                 let clicked = lock_row(ui, p, &entry, now, chosen);
                 if chosen {
                     self.details(ui, p, &entry, now, action);
@@ -483,28 +505,29 @@ impl TimeLockUi {
             }
             return;
         };
-        note(ui, p, opening(lock.earliest(), lock.opens()));
-        note(ui, p, tr!("timelock-safety-is", time = words::hours(lock.safety_hours())));
+        let opens = match lock.earliest() {
+            Some(earliest) => words::between(earliest, lock.opens()),
+            None => tr!("timelock-opens-on", date = date(lock.opens()), grid = grid_date(lock.opens())),
+        };
+        ui.add_space(2.0);
+        fact(ui, p, "calendar-filled", opens);
+        let safety = tr!("timelock-safety-is", time = words::hours(lock.safety_hours()));
+        fact(ui, p, "shield-filled", safety);
         if let Some(file) = &entry.note.file {
-            note(ui, p, tr!("timelock-saved-in", file = file.display().to_string()));
+            fact(ui, p, "file-info-filled", file.display().to_string());
         }
         if !lock.intact() {
-            ui.add(egui::Label::new(RichText::new(tr!("timelock-not-intact")).color(p.warn)).wrap());
+            ui.add(Label::new(RichText::new(tr!("timelock-not-intact")).color(p.warn)).wrap());
         }
         let (ready, may_open) = (entry.opens_now(now), entry.may_open(now));
         let shown = self.shown.as_ref().is_some_and(|shown| shown.number == entry.number);
-        ui.horizontal_wrapped(|ui| {
+        ui.horizontal(|ui| {
+            if shown {
+                self.text_buttons(ui, p, action);
+            }
             let kind = if ready { ActionKind::Primary } else { ActionKind::Flat };
             if !shown && action_button_if(ui, p, "lock-open", tr!("common-open"), kind, BUTTON, may_open && !self.busy).clicked() {
                 *action = Some(Action::Open(number()));
-            }
-            for (icon, label, asked) in [
-                ("folder-open-filled", tr!("timelock-show-in-folder"), Action::ShowInFolder(number())),
-                ("device-floppy-filled", tr!("timelock-save-copy"), Action::SaveCopy(number())),
-            ] {
-                if action_button(ui, p, icon, label, ActionKind::Flat, BUTTON).clicked() {
-                    *action = Some(asked);
-                }
             }
             // on its date too: the time network may be gone by then
             if !shown
@@ -514,12 +537,20 @@ impl TimeLockUi {
             {
                 *action = Some(Action::Unlocker(number()));
             }
-            if action_button(ui, p, "trash-filled", tr!("timelock-remove"), ActionKind::FlatDanger, BUTTON).clicked() {
-                self.removing = Some(number());
-            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if widgets::icon_button_sized(ui, p, "trash-filled", tr!("timelock-remove"), true, BUTTON.y) {
+                    self.removing = Some(number());
+                }
+                if widgets::icon_button_sized(ui, p, "device-floppy-filled", tr!("timelock-save-copy"), true, BUTTON.y) {
+                    *action = Some(Action::SaveCopy(number()));
+                }
+                if widgets::icon_button_sized(ui, p, "folder-open-filled", tr!("timelock-show-in-folder"), true, BUTTON.y) {
+                    *action = Some(Action::ShowInFolder(number()));
+                }
+            });
         });
         if shown {
-            self.opened_text(ui, p, action);
+            self.opened_text(ui, p);
         } else if (!ready || self.offline)
             && let Some(request) = lock.request()
         {
@@ -534,7 +565,7 @@ impl TimeLockUi {
                 ui.ctx().copy_text(request);
                 self.result = Some((true, tr!("timelock-ask-copied").to_owned()));
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let typed = !self.answer.trim().is_empty();
                 if action_button_if(ui, p, "lock-open", tr!("common-open"), ActionKind::Flat, BUTTON, typed).clicked() {
                     *action = Some(Action::OpenByAnswer(entry.number.clone()));
@@ -544,54 +575,46 @@ impl TimeLockUi {
         });
     }
 
-    fn opened_text(&mut self, ui: &mut egui::Ui, p: &Palette, action: &mut Option<Action>) {
-        let Some(shown) = &mut self.shown else { return };
+    fn text_buttons(&mut self, ui: &mut egui::Ui, p: &Palette, action: &mut Option<Action>) {
+        let Some(shown) = &self.shown else { return };
+        if action_button(ui, p, "copy-filled", tr!("common-copy"), ActionKind::Primary, BUTTON).clicked() {
+            ui.ctx().copy_text(shown.text.to_string());
+            self.result = Some((true, tr!("timelock-copied").to_owned()));
+        }
+        if action_button(ui, p, "device-floppy-filled", tr!("timelock-save-text"), ActionKind::Flat, BUTTON).clicked() {
+            *action = Some(Action::SaveText);
+        }
+    }
+
+    fn opened_text(&self, ui: &mut egui::Ui, p: &Palette) {
+        let Some(shown) = &self.shown else { return };
         if shown.changed {
-            ui.add(egui::Label::new(RichText::new(tr!("timelock-changed")).color(p.warn)).wrap());
+            ui.add(Label::new(RichText::new(tr!("timelock-changed")).color(p.warn)).wrap());
         }
         let mut text: &str = &shown.text;
         let edit = egui::TextEdit::multiline(&mut text).desired_rows(8).desired_width(f32::INFINITY);
         widgets::text_edit(ui, edit);
-        ui.horizontal(|ui| {
-            if action_button(ui, p, "copy-filled", tr!("common-copy"), ActionKind::Flat, BUTTON).clicked() {
-                ui.ctx().copy_text(shown.text.to_string());
-                self.result = Some((true, tr!("timelock-copied").to_owned()));
-            }
-            if action_button(ui, p, "device-floppy-filled", tr!("timelock-save-text"), ActionKind::Flat, BUTTON).clicked() {
-                *action = Some(Action::SaveText);
-            }
-        });
     }
 
     fn keyholder(&mut self, ui: &mut egui::Ui, p: &Palette, action: &mut Option<Action>) {
         note(ui, p, tr!("timelock-keyholder-intro"));
-        let card = self.own_card();
+        let card_there = self.own_card();
         widgets::surface(ui, p, |ui| {
             ui.set_width(ui.available_width());
-            title(ui, p, tr!("timelock-my-card"));
-            let Some(card) = card else {
-                if matches!(self.holder, Holder::Unknown) {
-                    ui.add(egui::Label::new(RichText::new(tr!("timelock-error-store-read")).color(p.danger)).wrap());
-                    return;
-                }
-                note(ui, p, tr!("timelock-no-card"));
-                ui.horizontal(|ui| {
-                    let free = matches!(self.holder, Holder::None);
-                    if action_button_if(ui, p, "key-filled", tr!("timelock-make-card"), ActionKind::Primary, BUTTON, free).clicked() {
-                        *action = Some(Action::MakeCard);
-                    }
-                    if action_button_if(ui, p, "folder-open-filled", tr!("timelock-restore"), ActionKind::Flat, BUTTON, free).clicked() {
-                        *action = Some(Action::Restore);
-                    }
-                });
-                return;
+            ui.spacing_mut().item_spacing.y = 8.0;
+            let Some(card) = card_there else {
+                return self.no_card(ui, p, action);
             };
-            let line = card.line();
-            ui.add(egui::Label::new(RichText::new(&line).size(11.5)).wrap().selectable(true));
-            note(ui, p, tr!("timelock-check-number", number = card.check_number()));
+            let number = card.check_number();
+            let words = (tr!("timelock-my-card"), number.as_str(), tr!("timelock-check-number-note"));
+            heading(ui, p, ("key-filled", p.violet_light), words, |_| {});
+            let whole = card.line();
+            // shown, not written in
+            let mut shown = whole.as_str();
+            ui.add(egui::TextEdit::singleline(&mut shown).margin(FIELD).desired_width(f32::INFINITY));
             ui.horizontal_wrapped(|ui| {
                 if action_button(ui, p, "copy-filled", tr!("timelock-copy-card"), ActionKind::Primary, BUTTON).clicked() {
-                    ui.ctx().copy_text(line);
+                    ui.ctx().copy_text(whole.clone());
                     self.result = Some((true, tr!("timelock-card-copied").to_owned()));
                 }
                 let save = action_button(ui, p, "device-floppy-filled", tr!("timelock-save-backup"), ActionKind::Flat, BUTTON);
@@ -603,13 +626,33 @@ impl TimeLockUi {
                 }
             });
         });
-        if card.is_some() {
-            widgets::surface(ui, p, |ui| {
-                ui.set_width(ui.available_width());
-                title(ui, p, tr!("timelock-answer"));
+        if card_there.is_some() {
+            card(ui, p, "message-filled", tr!("timelock-answer"), None, |ui, _| {
                 self.answer_request(ui, p);
             });
         }
+    }
+
+    fn no_card(&self, ui: &mut egui::Ui, p: &Palette, action: &mut Option<Action>) {
+        if matches!(self.holder, Holder::Unknown) {
+            ui.add(Label::new(RichText::new(tr!("timelock-error-store-read")).color(p.danger)).wrap());
+            return;
+        }
+        let words = (
+            tr!("timelock-my-card"),
+            tr!("timelock-summary-no-keyholder"),
+            tr!("timelock-no-card"),
+        );
+        heading(ui, p, ("key-filled", p.muted_dim), words, |_| {});
+        ui.horizontal(|ui| {
+            let free = matches!(self.holder, Holder::None);
+            if action_button_if(ui, p, "key-filled", tr!("timelock-make-card"), ActionKind::Primary, BUTTON, free).clicked() {
+                *action = Some(Action::MakeCard);
+            }
+            if action_button_if(ui, p, "folder-open-filled", tr!("timelock-restore"), ActionKind::Flat, BUTTON, free).clicked() {
+                *action = Some(Action::Restore);
+            }
+        });
     }
 
     fn answer_request(&mut self, ui: &mut egui::Ui, p: &Palette) {
@@ -625,7 +668,7 @@ impl TimeLockUi {
             return;
         }
         let refused = |ui: &mut egui::Ui, text: &str| {
-            ui.add(egui::Label::new(RichText::new(text).color(p.danger)).wrap());
+            ui.add(Label::new(RichText::new(text).color(p.danger)).wrap());
         };
         let Some(request) = keyholder::Request::read(&self.request) else {
             return refused(ui, tr!("timelock-error-request"));
@@ -658,7 +701,7 @@ impl TimeLockUi {
             }
         });
         if self.released {
-            ui.add(egui::Label::new(RichText::new(tr!("timelock-released")).color(p.success)).wrap());
+            ui.add(Label::new(RichText::new(tr!("timelock-released")).color(p.success)).wrap());
         }
     }
 
@@ -696,76 +739,103 @@ impl TimeLockUi {
 }
 
 fn note(ui: &mut egui::Ui, p: &Palette, text: impl Into<String>) {
-    ui.add(egui::Label::new(RichText::new(text).size(11.5).color(p.muted)).wrap());
+    ui.add(Label::new(RichText::new(text).size(11.5).color(p.muted)).wrap());
 }
 
-/// A field of one line, as high as the buttons beside it.
+/// The room around the text of a field as high as the buttons beside it.
+const FIELD: egui::Margin = egui::Margin::symmetric(6, 4);
+
 fn line(text: &mut String) -> egui::TextEdit<'_> {
-    egui::TextEdit::singleline(text)
-        .margin(egui::Margin::symmetric(6, 4))
-        .desired_width(f32::INFINITY)
+    egui::TextEdit::singleline(text).margin(FIELD).desired_width(f32::INFINITY)
 }
 
-/// When a lock opens; its date in Second Life's time too.
-fn opening(earliest: Option<u64>, opens: u64) -> String {
+/// When a lock opens, in large, with its bar of time for a random date.
+fn opening_heading(ui: &mut egui::Ui, p: &Palette, now: u64, (earliest, opens): (Option<u64>, u64), more: impl FnOnce(&mut egui::Ui)) {
+    let title = date(opens);
     match earliest {
-        Some(earliest) => words::between(earliest, opens),
-        None => tr!("timelock-opens-on", date = date(opens), grid = grid_date(opens)),
-    }
-}
-
-fn title(ui: &mut egui::Ui, p: &Palette, text: &str) {
-    ui.label(RichText::new(text).size(13.0).strong().color(p.ink));
-}
-
-/// The state of a lock, in one word and its colour.
-fn state(p: &Palette, entry: &Entry, now: u64) -> (&'static str, egui::Color32) {
-    if entry.lock.is_none() {
-        (tr!("timelock-state-missing"), p.danger)
-    } else if entry.note.opened {
-        (tr!("timelock-state-opened"), p.muted)
-    } else if entry.ready(now) {
-        (tr!("timelock-state-ready"), p.success)
-    } else if entry.may_open(now) {
-        (tr!("timelock-state-any-time"), p.amber)
-    } else {
-        (tr!("timelock-state-waiting"), p.amber)
-    }
-}
-
-/// The time left, the longest it can be for a random date.
-fn left(entry: &Entry, now: u64) -> Option<String> {
-    let lock = entry.lock.as_ref().filter(|_| !entry.opens_now(now))?;
-    let left = span(lock.opens().saturating_sub(now));
-    Some(if lock.earliest().is_some() {
-        tr!("timelock-at-most", time = left)
-    } else {
-        left
-    })
-}
-
-/// A lock's line; whether it was clicked.
-fn lock_row(ui: &mut egui::Ui, p: &Palette, entry: &Entry, now: u64, chosen: bool) -> bool {
-    let row = ui.horizontal(|ui| {
-        let caret = if chosen { "chevron-up" } else { "chevron-down" };
-        if let Some(icon) = super::icons::global(caret) {
-            ui.add(egui::Image::new(&icon).fit_to_exact_size(Vec2::splat(14.0)).tint(p.muted));
+        Some(earliest) => {
+            let under = tr!("timelock-not-before-date", date = date(earliest));
+            let words = (tr!("timelock-latest"), title.as_str(), under.as_str());
+            heading(ui, p, ("arrows-shuffle", p.violet_light), words, more);
+            ui.add_space(8.0);
+            time_bar(ui, p, 0.0, Some(part(now, earliest, opens)));
         }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let (word, color) = state(p, entry, now);
-            ui.label(RichText::new(word).size(12.0).color(color));
-            if let Some(left) = left(entry, now) {
-                ui.label(RichText::new(left).size(12.0).color(p.muted));
-            }
-            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                ui.add(egui::Label::new(RichText::new(entry.title()).size(13.0).strong().color(p.ink)).truncate());
+        None => {
+            let under = tr!("timelock-in-second-life", date = grid_date(opens));
+            let words = (tr!("timelock-opens"), title.as_str(), under.as_str());
+            heading(ui, p, ("lock-filled", p.violet_light), words, more);
+        }
+    }
+}
+
+/// Where `at` is between two times, from 0 to 1.
+fn part(from: u64, at: u64, to: u64) -> f32 {
+    at.saturating_sub(from) as f32 / to.saturating_sub(from).max(1) as f32
+}
+
+/// The state of a lock: its icon and that colour, one word.
+fn state(p: &Palette, entry: &Entry, now: u64) -> (&'static str, egui::Color32, &'static str) {
+    let random = entry.lock.as_ref().is_some_and(|lock| lock.earliest().is_some());
+    if entry.lock.is_none() {
+        ("alert-triangle-filled", p.danger, tr!("timelock-state-missing"))
+    } else if entry.note.opened {
+        ("lock-open", p.muted, tr!("timelock-state-opened"))
+    } else if entry.ready(now) {
+        ("lock-open", p.success, tr!("timelock-state-ready"))
+    } else if entry.may_open(now) {
+        ("arrows-shuffle", p.amber, tr!("timelock-state-any-time"))
+    } else {
+        let icon = if random { "arrows-shuffle" } else { "lock-filled" };
+        (icon, p.violet_light, tr!("timelock-state-waiting"))
+    }
+}
+
+/// The time left, the longest it can be for a random date; or the date.
+fn left(entry: &Entry, now: u64) -> Option<String> {
+    let lock = entry.lock.as_ref()?;
+    let left = span(lock.opens().saturating_sub(now));
+    match (entry.opens_now(now) || entry.note.opened, lock.earliest()) {
+        (true, None) => Some(date(lock.opens())),
+        // its last date says nothing any more
+        (true, Some(_)) => None,
+        (false, None) => Some(tr!("timelock-in", time = left)),
+        (false, Some(_)) => Some(tr!("timelock-at-most", time = left)),
+    }
+}
+
+/// A lock's card while it is folded; whether it was clicked.
+fn lock_row(ui: &mut egui::Ui, p: &Palette, entry: &Entry, now: u64, chosen: bool) -> bool {
+    let (icon, color, word) = state(p, entry, now);
+    // waiting is the usual state: its word stays quiet
+    let quiet = !(entry.lock.is_none() || entry.may_open(now));
+    let row = ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 8.0;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
+            picture(ui, icon, color, looks::SMALL_PICTURE);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                widgets::glyph(ui, if chosen { "chevron-up" } else { "chevron-down" }, p.muted, 14.0);
+                looks::state_chip(ui, word, if quiet { p.muted } else { color });
+                ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    let font = widgets::control_font(ui, 14.0);
+                    ui.add(Label::new(RichText::new(entry.title()).font(font).strong().color(p.ink)).truncate());
+                    if let Some(left) = left(entry, now) {
+                        ui.add(Label::new(RichText::new(left).size(12.0).color(p.muted)).truncate());
+                    }
+                });
             });
         });
+        let waiting = entry.lock.as_ref().filter(|_| !entry.note.opened && !entry.opens_now(now));
+        if let Some(lock) = waiting {
+            let at = |time| part(lock.created(), time, lock.opens());
+            time_bar(ui, p, at(now), lock.earliest().map(at));
+        }
     });
     let id = ui.scope_id().with(("time_lock_row", &entry.number));
     let row = ui.interact(row.response.rect, id, egui::Sense::click());
     row.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, chosen, entry.title()));
-    row.clicked()
+    row.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
 }
 
 /// The last look before locking: `Some(true)` to lock, `Some(false)` to stop.
@@ -775,31 +845,16 @@ fn summary(ctx: &egui::Context, p: &Palette, draft: &Draft, now: u64, own: Optio
         ui.set_width(460.0);
         ui.label(RichText::new(tr!("timelock-summary")).size(15.0).strong().color(p.ink));
         ui.add_space(8.0);
-        let (earliest, opens) = draft.dates(now);
-        let opens = match earliest {
-            Some(earliest) => words::between(earliest, opens),
-            None => tr!("timelock-both-times", date = date(opens), grid = grid_date(opens)),
-        };
         let safety = words::hours(draft.safety_hours);
         let holder = match draft.keyholder {
             None => tr!("timelock-summary-no-keyholder").to_owned(),
             Some(card) if own == Some(card) => tr!("timelock-own-card").to_owned(),
             Some(card) => card.check_number(),
         };
-        egui::Grid::new("time_lock_summary")
-            .num_columns(2)
-            .spacing([14.0, 6.0])
-            .show(ui, |ui| {
-                for (label, value) in [
-                    (tr!("timelock-summary-opens"), opens),
-                    (tr!("timelock-safety"), safety.clone()),
-                    (tr!("timelock-tab-keyholder"), holder),
-                ] {
-                    ui.label(RichText::new(label).color(p.muted));
-                    ui.add(egui::Label::new(RichText::new(value).color(p.ink)).wrap());
-                    ui.end_row();
-                }
-            });
+        opening_heading(ui, p, now, draft.dates(now), |_| {});
+        ui.add_space(10.0);
+        named_fact(ui, p, "shield-filled", tr!("timelock-safety"), &safety);
+        named_fact(ui, p, "key-filled", tr!("timelock-tab-keyholder"), &holder);
         ui.add_space(8.0);
         widgets::notice(ui, p, NoticeKind::Warning, |ui| {
             for warning in [
@@ -808,7 +863,7 @@ fn summary(ctx: &egui::Context, p: &Palette, draft: &Draft, now: u64, own: Optio
                 tr!("timelock-warning-file").to_owned(),
                 tr!("timelock-safety-note", time = safety),
             ] {
-                ui.add(egui::Label::new(RichText::new(warning).size(12.0)).wrap());
+                ui.add(Label::new(RichText::new(warning).size(12.0)).wrap());
             }
         });
         ui.add_space(8.0);
@@ -958,7 +1013,7 @@ mod tests {
         for (tab, random) in [(0, false), (0, true), (1, false), (2, false)] {
             crate::ui::widgets::steady_tests::assert_window_steady(
                 WINDOW,
-                &[Vec2::new(560.0, 640.0), Vec2::new(420.0, 320.0)],
+                &[Vec2::new(560.0, 700.0), Vec2::new(420.0, 320.0)],
                 tr!("timelock-tab-new"),
                 || TimeLockUi { tab, random, ..ui("text") },
                 |st, ctx, p| {
