@@ -21,9 +21,8 @@
 //! centre: whichever answers first closes the entry and leaves the card
 //! with its answer, greyed.
 //!
-//! With the bubbles, a card on the sender's side (teal edge, Tabler icon,
-//! the accent on the expected answer); with the legacy lines, one line with
-//! its buttons at the end.
+//! A card (teal edge, Tabler icon, the accent on the expected answer); in
+//! the History window, one line with its buttons at the end.
 
 use super::{LineEnv, chat_text_marked, hhmm};
 use crate::theme::Palette;
@@ -291,7 +290,7 @@ pub(super) fn card_frame(
     ui.add_space(4.0);
 }
 
-/// The legacy lines: the card's texts on one line, its buttons (or its
+/// The History window: the card's texts on one line, its buttons (or its
 /// answer) at the end.
 pub(super) fn draw_line(ui: &mut egui::Ui, env: &mut LineEnv, line: &ChatLine, invite: u64) {
     let p = env.p;

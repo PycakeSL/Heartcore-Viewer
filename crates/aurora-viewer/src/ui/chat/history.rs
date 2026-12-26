@@ -600,11 +600,9 @@ impl HistoryUi {
             want_names,
             wanted: &mut no_pictures,
             own_name: &own_name,
-            plain_history: true,
             // the transcripts as they were said
             usernames: true,
             menu: Some(menu),
-            bubbles: None,
             previews: None,
             moderators: None,
         };

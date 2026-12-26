@@ -18,7 +18,7 @@
 // See NOTICE.md.
 
 //! The right-click menu of a conversation in the list (the workspace's
-//! column and its rail, the tabs of the Bubbles and Lines styles), after
+//! column and its rail), after
 //! the Legacy Viewer's conversation items (menu_conversation.xml,
 //! LLConversationItemSession::buildContextMenu, LLFloaterIMContainer::
 //! doToSelectedConversation / enableContextMenuItem): an IM gets Close and

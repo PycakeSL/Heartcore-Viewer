@@ -92,6 +92,7 @@ drops its changes to them.
 | Channel selector of the nearby chat | "/5 text" says it on channel 5, as before |
 | Recent emojis under the chat fields | the row, its arrow and its two settings; the emoji button opens the picker, which keeps its favourites |
 | Small rows for the lines no person sent | objects' lines, their messages and the viewer's notices look like the others, count as unread and ask for attention |
+| Conversations as bubbles, in a window of tabs | the messages grouped by sender, roomy or compact |
 | Chat settings, now one behaviour | the time of every message always shows; the chat bar is always on screen, and Enter in the world always types in it |
 | The large Controls window | its tabs, view buttons, saved positions and views, object view, mouselook and reset buttons, and the free camera's collisions; the compact window is the only one, for the camera and for the movement |
 | Film recording | the Director's recorder, its sound and the ffmpeg download |

@@ -451,8 +451,8 @@ impl Emoji {
     }
 
     /// The text size of a message of the conversation (issue #483): larger
-    /// for emoji alone. The Aurora, Compact and Bubbles styles only: the
-    /// Legacy lines, the History window and the chat lines at the bottom of
+    /// for emoji alone. The conversations only: the
+    /// History window and the chat lines at the bottom of
     /// the screen keep one size, as in the Legacy Viewer.
     pub fn message_size(&self, text: &str, size: f32) -> f32 {
         if self.only_emoji(text) { size * JUMBO_SCALE } else { size }

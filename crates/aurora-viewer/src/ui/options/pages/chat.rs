@@ -96,7 +96,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     &[
                         (ChatStyle::Aurora, tr!("ui-options-aurora-workspace"), true),
                         (ChatStyle::Compact, tr!("ui-options-aurora-compact"), true),
-                        (ChatStyle::Bubbles, tr!("ui-options-aurora-bubbles"), true),
                     ],
                 );
                 // FSShowMutedChatHistory (off: Hidden); Folded is Aurora's
@@ -121,8 +120,7 @@ pub fn page(cx: &mut Cx, tab: usize) {
                 // emotes in their sender's group in the Aurora style, off.
                 // The Legacy Viewer groups them: a line from the same sender
                 // within 60 s shares the header, emotes included
-                // (LLChatHistory::appendMessage, FSChatHistory::appendMessage);
-                // the Classic layout here groups them too, within 5 minutes.
+                // (LLChatHistory::appendMessage, FSChatHistory::appendMessage).
                 cx.conditional(cx.s.chat_style == ChatStyle::Aurora, |cx| {
                     cx.toggle(
                         tr!("ui-options-group-emotes"),
@@ -250,23 +248,19 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     tr!("ui-options-flash-unread-hint"),
                     &field!(flash_unread_conversations),
                 );
-                // how the workspace's list of conversations (Aurora and
-                // Compact styles) marks an unread one, wide or narrowed to
-                // its rail; Firestorm's tabs keep their flash colour, the
-                // other styles' too
-                cx.conditional(cx.s.chat_style.workspace(), |cx| {
-                    use crate::settings::UnreadMark;
-                    cx.combo(
-                        tr!("ui-options-unread-mark"),
-                        tr!("ui-options-unread-mark-hint"),
-                        &field!(conversation_unread_mark),
-                        &[
-                            (UnreadMark::Tick, tr!("ui-options-unread-mark-tick")),
-                            (UnreadMark::Pulse, tr!("ui-options-unread-mark-pulse")),
-                            (UnreadMark::Glow, tr!("ui-options-unread-mark-glow")),
-                        ],
-                    );
-                });
+                // how the list of conversations marks an unread one, wide or
+                // narrowed to its rail
+                use crate::settings::UnreadMark;
+                cx.combo(
+                    tr!("ui-options-unread-mark"),
+                    tr!("ui-options-unread-mark-hint"),
+                    &field!(conversation_unread_mark),
+                    &[
+                        (UnreadMark::Tick, tr!("ui-options-unread-mark-tick")),
+                        (UnreadMark::Pulse, tr!("ui-options-unread-mark-pulse")),
+                        (UnreadMark::Glow, tr!("ui-options-unread-mark-glow")),
+                    ],
+                );
                 // Aurora's button back to the latest messages (#558); the
                 // Legacy Viewer has none
                 cx.toggle(

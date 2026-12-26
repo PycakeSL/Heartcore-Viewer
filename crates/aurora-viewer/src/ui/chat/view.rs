@@ -79,21 +79,18 @@ fn budget_spent(started: Instant, rows: usize) -> bool {
 }
 
 /// What precedes a line's text: the day when it changes, the sender's
-/// header when the sender or the moment does. `tail`: the last line of its
-/// sender's group, which the bubbles end with the picture and the time.
-/// `first`: the first row of the list, against its top edge. `new`: the
+/// header when the sender or the moment does. `first`: the first row of the list, against its top edge. `new`: the
 /// first line that was unread when the conversation was opened ("New").
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Look {
     pub marker: Option<(i64, i64, i64)>,
     pub header: bool,
-    pub tail: bool,
     pub first: bool,
     pub new: bool,
 }
 
 /// How the rows of a conversation are drawn, for their grouping and their
-/// heights: the window of tabs (bubbles, Firestorm's lines), or Aurora's
+/// heights: the History window's (Firestorm's lines), or Aurora's
 /// workspace with its messages grouped by author (`ui/chat/thread.rs`),
 /// roomy or compact.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -107,17 +104,6 @@ pub enum Layout {
 impl Layout {
     pub fn workspace(self) -> bool {
         self != Layout::Classic
-    }
-}
-
-/// Mark the last line of each group: the one before a new header, a day
-/// marker, a system line, or the end.
-fn mark_tails(looks: &mut [Look], system: impl Fn(usize) -> bool) {
-    for i in 0..looks.len() {
-        looks[i].tail = match looks.get(i + 1) {
-            None => true,
-            Some(next) => next.header || next.marker.is_some() || system(i + 1),
-        };
     }
 }
 
@@ -647,7 +633,6 @@ impl View {
                 look
             })
             .collect();
-        mark_tails(&mut looks, |k| folds[k] > 0 || s.lines[shown[k]].kind.is_notice());
         if let Some(look) = looks.first_mut() {
             look.first = true;
         }
@@ -1317,10 +1302,7 @@ mod tests {
             line("Bob", "next day", day),
         ];
         let mut g = Grouping::new(Slt::of(lines[5].time));
-        let mut looks: Vec<Look> = lines.iter().map(|l| g.look(l)).collect();
-        mark_tails(&mut looks, |k| lines[k].kind == ChatKind::System);
-        let tails: Vec<bool> = looks.iter().map(|l| l.tail).collect();
-        assert_eq!(tails, [false, true, true, true, true, true]);
+        let looks: Vec<Look> = lines.iter().map(|l| g.look(l)).collect();
         // after the system line the same sender starts a new group
         assert!(looks[3].header);
     }
@@ -1364,10 +1346,9 @@ mod tests {
         clock.popped_front();
         assert!(sync(&mut view, &lines, clock, "", ""));
         assert_eq!(view.rows.len(), 100);
-        // the new first line gets a marker and a header it did not have, the
-        // line before the new one is no longer the end of its group
-        assert_eq!(view.unmeasured, 3);
-        assert!(view.rows[1..98].iter().all(|r| r.measured && r.h == 20.0));
+        // the new first line gets a marker and a header it did not have
+        assert_eq!(view.unmeasured, 2);
+        assert!(view.rows[1..99].iter().all(|r| r.measured && r.h == 20.0));
         // history put before the first line
         for i in 0..3 {
             let mut l = line("Jane", &format!("old {i}"), 0);
@@ -1377,8 +1358,8 @@ mod tests {
         clock.pushed_front(3);
         assert!(sync(&mut view, &lines, clock, "", ""));
         assert_eq!(view.rows.len(), 103);
-        // (the last two still wait for their first measure)
-        assert!(view.rows[4..101].iter().all(|r| r.measured));
+        // (the last one still waits for its first measure)
+        assert!(view.rows[4..102].iter().all(|r| r.measured));
         // the find text marks its rows, the filter keeps only its lines
         assert!(sync(&mut view, &lines, clock, "", "line 4"));
         assert_eq!(view.hits().len(), 11);

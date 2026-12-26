@@ -41,7 +41,6 @@
 //! not one conversation.
 
 use super::{ChatUi, ConvAction};
-use crate::world::World;
 use uuid::Uuid;
 
 /// The Conversations floater's id.
@@ -144,13 +143,6 @@ pub(super) fn handle(ctx: &egui::Context, st: &mut ChatUi, order: &[Tab], action
         st.select_tab(tab);
         st.reveal = tab;
     }
-}
-
-/// The conversations of the window of tabs' list, from top to bottom.
-pub(super) fn legacy_order(world: &World, st: &ChatUi) -> Vec<Tab> {
-    std::iter::once(None)
-        .chain(st.reorder.sessions(world).into_iter().map(|(id, _)| Some(id)))
-        .collect()
 }
 
 #[cfg(test)]

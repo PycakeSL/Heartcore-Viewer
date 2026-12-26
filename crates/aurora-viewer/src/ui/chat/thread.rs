@@ -99,7 +99,7 @@ pub(super) fn draw(
     let p = env.p;
     ui.spacing_mut().item_spacing.y = 0.0;
     if let Some(day) = look.marker {
-        day_separator(ui, p, &super::bubbles::day_text(day));
+        day_separator(ui, p, &day_text(day));
     }
     let indent = if th.compact { time_w(ui.ctx()) + 8.0 } else { GUTTER };
     if let ChatKind::Invite(invite) = line.kind {
@@ -335,6 +335,44 @@ fn name_label(ui: &mut egui::Ui, env: &LineEnv, line: &ChatLine, name: &str, col
     }
 }
 
+/// What the day between two days of a conversation says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DayLabel {
+    Today,
+    Yesterday,
+    Date(i64, i64, i64),
+}
+
+fn day_label(day: (i64, i64, i64), today: &Slt, yesterday: &Slt) -> DayLabel {
+    let is = |s: &Slt| (s.year, s.month, s.day) == day;
+    if is(today) {
+        DayLabel::Today
+    } else if is(yesterday) {
+        DayLabel::Yesterday
+    } else {
+        DayLabel::Date(day.0, day.1, day.2)
+    }
+}
+
+/// What the day between two days says: today, yesterday or the date.
+fn day_text(day: (i64, i64, i64)) -> String {
+    let now = std::time::SystemTime::now();
+    let yesterday = Slt::of(now - std::time::Duration::from_secs(86_400));
+    match day_label(day, &Slt::of(now), &yesterday) {
+        DayLabel::Today => aurora_i18n::tr!("ui-chat-today").to_owned(),
+        DayLabel::Yesterday => aurora_i18n::tr!("ui-chat-yesterday").to_owned(),
+        DayLabel::Date(year, month, day) => {
+            let month = crate::ui::land::months()[(month.clamp(1, 12) - 1) as usize];
+            aurora_i18n::tr!(
+                "ui-chat-day",
+                day = day.to_string(),
+                month = month.to_string(),
+                year = year.to_string()
+            )
+        }
+    }
+}
+
 /// "today at 10:30", "yesterday at 22:41", "3 October 2026 at 09:12".
 fn when(line: &ChatLine) -> String {
     let time = hhmm(line.time);
@@ -343,12 +381,12 @@ fn when(line: &ChatLine) -> String {
     }
     let now = std::time::SystemTime::now();
     let day = Slt::of(line.time);
-    let date = super::bubbles::day_text((day.year, day.month, day.day));
+    let date = day_text((day.year, day.month, day.day));
     let yesterday = Slt::of(now - std::time::Duration::from_secs(86_400));
-    match super::bubbles::day_label((day.year, day.month, day.day), &Slt::of(now), &yesterday) {
-        super::bubbles::DayLabel::Today => aurora_i18n::tr!("ui-chat-today-at", time = time.as_str()).to_owned(),
-        super::bubbles::DayLabel::Yesterday => aurora_i18n::tr!("ui-chat-yesterday-at", time = time.as_str()).to_owned(),
-        super::bubbles::DayLabel::Date(..) => aurora_i18n::tr!("ui-chat-date-at", date = date.as_str(), time = time.as_str()).to_owned(),
+    match day_label((day.year, day.month, day.day), &Slt::of(now), &yesterday) {
+        DayLabel::Today => aurora_i18n::tr!("ui-chat-today-at", time = time.as_str()).to_owned(),
+        DayLabel::Yesterday => aurora_i18n::tr!("ui-chat-yesterday-at", time = time.as_str()).to_owned(),
+        DayLabel::Date(..) => aurora_i18n::tr!("ui-chat-date-at", date = date.as_str(), time = time.as_str()).to_owned(),
     }
 }
 
@@ -799,6 +837,58 @@ pub(super) fn names_in(text: &str, names: &[String]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn days_are_named_today_and_yesterday() {
+        let slt = |year, month, day| Slt {
+            year,
+            month,
+            day,
+            hour: 0,
+            minute: 0,
+        };
+        let (today, yesterday) = (slt(2026, 3, 1), slt(2026, 2, 28));
+        assert_eq!(day_label((2026, 3, 1), &today, &yesterday), DayLabel::Today);
+        assert_eq!(day_label((2026, 2, 28), &today, &yesterday), DayLabel::Yesterday);
+        assert_eq!(day_label((2026, 2, 27), &today, &yesterday), DayLabel::Date(2026, 2, 27));
+        assert_eq!(day_label((2025, 3, 1), &today, &yesterday), DayLabel::Date(2025, 3, 1));
+    }
+
+    #[test]
+    fn the_first_message_of_another_day_says_its_day() {
+        use crate::world::{ChatLine, Origin};
+        use std::time::{Duration, UNIX_EPOCH};
+        let at = |secs: u64, kind, text: &str| ChatLine {
+            time: UNIX_EPOCH + Duration::from_secs(1_800_000_000 + secs),
+            from: "Nova".into(),
+            text: text.into(),
+            kind,
+            source: uuid::Uuid::from_u128(1),
+            origin: Origin::Live,
+            blocked: false,
+            beyond_range: false,
+            speaker: Default::default(),
+            private_history: false,
+        };
+        let day = 86_400;
+        // yesterday's two lines, then today's
+        let lines = [
+            at(0, ChatKind::OWN, "concert?"),
+            at(180, ChatKind::Im, "can't"),
+            at(day, ChatKind::Im, "sorry"),
+        ];
+        let today = Slt::of(lines[2].time);
+        let yesterday = Slt::of(lines[0].time);
+        let mut g = view::Grouping::new(today);
+        let looks: Vec<view::Look> = lines.iter().map(|l| g.look(l)).collect();
+        // above the very first message: "Yesterday"
+        let first = looks[0].marker.expect("a day above the first message");
+        assert_eq!(day_label(first, &today, &yesterday), DayLabel::Yesterday);
+        assert_eq!(looks[1].marker, None);
+        // and "Today" above today's
+        let second = looks[2].marker.expect("a day between the two days");
+        assert_eq!(day_label(second, &today, &yesterday), DayLabel::Today);
+    }
 
     #[test]
     fn a_twelve_hours_time_fits_its_column() {

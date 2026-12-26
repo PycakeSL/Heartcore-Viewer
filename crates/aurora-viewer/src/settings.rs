@@ -103,26 +103,16 @@ pub enum BlockedChat {
 
 /// How the Conversations window looks (Preferences › Chat): Aurora's
 /// workspace (the default: a column of conversations, messages grouped by
-/// author with their picture, `ui/chat/workspace.rs`), its compact variant (one
-/// row per message, no pictures), or a messenger's bubbles
-/// (`ui/chat/bubbles.rs`).
+/// author with their picture, `ui/chat/workspace.rs`), or its compact variant
+/// (one row per message, no pictures).
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub enum ChatStyle {
     /// (the lines of Firestorm's conversations, "Legacy" in older settings,
-    /// are gone)
+    /// and a messenger's bubbles are gone)
     #[default]
-    #[serde(alias = "Legacy")]
+    #[serde(alias = "Legacy", alias = "Bubbles")]
     Aurora,
     Compact,
-    Bubbles,
-}
-
-impl ChatStyle {
-    /// Aurora's workspace (column, head, members, call stage): the two
-    /// first styles. The others keep the window of tabs.
-    pub fn workspace(self) -> bool {
-        matches!(self, ChatStyle::Aurora | ChatStyle::Compact)
-    }
 }
 
 /// Nearby chat belongs to the layout, unlike account-specific IM sessions.
@@ -5384,14 +5374,16 @@ mod tests {
         );
     }
 
-    /// The Legacy style, removed since, reads as Aurora's; a style chosen
-    /// stays.
+    /// The Legacy and Bubbles styles, removed since, read as Aurora's; a
+    /// style chosen stays.
     #[test]
     fn a_removed_chat_style_reads_as_auroras() {
         assert_eq!(Settings::default().chat_style, ChatStyle::Aurora);
-        let removed: ChatStyle = serde_json::from_str("\"Legacy\"").expect("a removed style");
-        assert_eq!(removed, ChatStyle::Aurora);
-        for style in [ChatStyle::Bubbles, ChatStyle::Compact] {
+        for name in ["\"Legacy\"", "\"Bubbles\""] {
+            let removed: ChatStyle = serde_json::from_str(name).expect("a removed style");
+            assert_eq!(removed, ChatStyle::Aurora);
+        }
+        for style in [ChatStyle::Aurora, ChatStyle::Compact] {
             let chosen = Settings {
                 chat_style: style,
                 ..Settings::default()

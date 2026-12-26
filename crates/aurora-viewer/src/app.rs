@@ -19702,15 +19702,14 @@ impl App {
                         self.chat_ui.nearby_typing.push(e.id);
                     }
                 }
-                // AURORA_DEMO_CONV=aurora / bubbles: someone types in the
-                // conversation shown (the friend's tab says so in the window
-                // of tabs)
-                match crate::demo::bubbles_scenario() {
-                    Some(crate::demo::Bubbles::Local) if crate::demo::aurora_scenario().is_some() => {
+                // AURORA_DEMO_CONV=aurora: someone types in the conversation
+                // shown
+                match crate::demo::aurora_scenario().map(|scene| scene.view) {
+                    Some(crate::demo::ConvView::Local) => {
                         self.chat_ui.nearby_count = self.chat_ui.nearby_count.max(3);
                         self.chat_ui.nearby_typing = vec![crate::demo::DEMO_NOVA];
                     }
-                    Some(crate::demo::Bubbles::Friend) => self.world.social.set_typing(crate::demo::DEMO_FRIEND, true),
+                    Some(crate::demo::ConvView::Friend) => self.world.social.set_typing(crate::demo::DEMO_FRIEND, true),
                     _ => {}
                 }
                 // AURORA_DEMO_FLASH: Tess writes now and then
@@ -19811,17 +19810,14 @@ impl App {
                     &mut open,
                 );
                 // the torn-off Contacts window, in the look of the tab it
-                // left (#961): the friends pane where Conversations shows it
-                // (Aurora's People in the workspace), the contact list
-                // otherwise
+                // left (#961), with the friends pane Conversations shows
                 if self.settings.contacts.torn_off {
                     let mut contacts_open = self.panels.contacts;
                     let pics = ui::contacts::Pics {
                         avatars: &self.avatar_pics,
                         images: &self.ui_images,
                     };
-                    let workspace = self.chat_ui.demo_style.unwrap_or(self.chat_ui.style).workspace();
-                    let friends = (workspace).then_some(ui::people::FriendsPane {
+                    let friends = Some(ui::people::FriendsPane {
                         st: &mut self.contacts_people_ui,
                         data: &contacts_radar,
                         settings: &mut self.settings.friends_list,
@@ -22582,41 +22578,34 @@ impl ApplicationHandler for App {
                 self.chat_ui
                     .open(crate::demo::many_conversation(crate::demo::MANY_CONVERSATIONS - 1));
                 ui::widgets::place_floater(&self.egui_ctx, "conversations", egui::pos2(480.0, 420.0), egui::vec2(600.0, 320.0));
-            } else if let Some(view) = crate::demo::bubbles_scenario() {
-                // =bubbles[:busy|:group|:local|:legacy]: the window as a
-                // messenger, or its legacy lines (its lines are added once
-                // the login is in)
+            } else if let Some(scene) = crate::demo::aurora_scenario() {
+                // =aurora[:…]: the window at the scene's width (its lines are
+                // added once the login is in)
                 self.panels.chat = true;
                 self.panels.perf = false;
-                self.chat_ui.selected = crate::demo::bubbles_conversation(view);
                 // AURORA_DEMO_PREVIEW_PLAY=card|window: the first video plays
                 self.chat_ui.previews.demo_play = match std::env::var("AURORA_DEMO_PREVIEW_PLAY").as_deref() {
                     Ok("card") => Some(crate::link_preview::Player::InCard),
                     Ok("window") => Some(crate::link_preview::Player::Window),
                     _ => None,
                 };
-                self.chat_ui.demo_style = Some(crate::settings::ChatStyle::Bubbles);
-                // =aurora[:…]: the workspace, at the scene's width
-                let mut size = egui::vec2(700.0, 560.0);
-                if let Some(scene) = crate::demo::aurora_scenario() {
-                    self.chat_ui.demo_style = Some(if scene.compact {
-                        crate::settings::ChatStyle::Compact
-                    } else {
-                        crate::settings::ChatStyle::Aurora
-                    });
-                    self.chat_ui.selected = crate::demo::aurora_conversation(scene);
-                    self.chat_ui.members_open = view == crate::demo::Bubbles::Group;
-                    self.chat_ui.stage_mini = scene.call == Some(crate::demo::AuroraCall::Mini);
-                    self.chat_ui.demo_new_menu = scene.new_menu;
-                    self.chat_ui.demo_volume_menu = scene.volume_menu;
-                    self.chat_ui.demo_column = Some(scene.collapsed);
-                    self.chat_ui.column.opened = scene.opened;
-                    // the window alone, to compare with the mockups
-                    self.panels.people = false;
-                    self.panels.inventory = false;
-                    // the mockups' window: 580 px high, title bar included
-                    size = egui::vec2(scene.width, 580.0);
-                }
+                self.chat_ui.demo_style = Some(if scene.compact {
+                    crate::settings::ChatStyle::Compact
+                } else {
+                    crate::settings::ChatStyle::Aurora
+                });
+                self.chat_ui.selected = crate::demo::aurora_conversation(scene);
+                self.chat_ui.members_open = scene.view == crate::demo::ConvView::Group;
+                self.chat_ui.stage_mini = scene.call == Some(crate::demo::AuroraCall::Mini);
+                self.chat_ui.demo_new_menu = scene.new_menu;
+                self.chat_ui.demo_volume_menu = scene.volume_menu;
+                self.chat_ui.demo_column = Some(scene.collapsed);
+                self.chat_ui.column.opened = scene.opened;
+                // the window alone, to compare with the mockups
+                self.panels.people = false;
+                self.panels.inventory = false;
+                // the mockups' window: 580 px high, title bar included
+                let size = egui::vec2(scene.width, 580.0);
                 ui::widgets::place_floater(&self.egui_ctx, "conversations", egui::pos2(460.0, 230.0), size);
             } else if crate::demo::teleport_offer_scene().is_some() {
                 self.panels.chat = true;
@@ -23051,8 +23040,8 @@ impl ApplicationHandler for App {
                 crate::demo::conv_scroll_lines(&mut self.world);
                 self.chat_ui.demo_scroll = Some(crate::demo::DEMO_FRIEND);
             }
-            if let Some(view) = crate::demo::bubbles_scenario() {
-                crate::demo::bubbles_lines(&mut self.world, view);
+            if let Some(scene) = crate::demo::aurora_scenario() {
+                crate::demo::view_lines(&mut self.world, scene.view);
             }
             // AURORA_DEMO_CONV_OPTIONS: Nova's conversation and its history
             if crate::demo::conv_options::scene().is_some() {

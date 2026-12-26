@@ -31,7 +31,7 @@ fn volume_emphasis_reaches_conversations_toasts_links_emoji_and_search() {
         "Volume 😀 [WebVolume https://example.com/volume] [AgentVolume secondlife:///app/agent/{}/about]",
         uuid::Uuid::from_u128(42)
     );
-    for (renderer, label) in ["Aurora", "Compact", "Bubbles", "History", "cards"].into_iter().enumerate() {
+    for (renderer, label) in ["Aurora", "Compact", "History", "cards"].into_iter().enumerate() {
         for volume in [ChatType::Normal, ChatType::Whisper, ChatType::Shout] {
             for kind in [ChatKind::Own(volume), ChatKind::Local(volume), ChatKind::Object(volume)] {
                 for text in ["Volume text", link.as_str(), "/me Volume text"] {
@@ -50,7 +50,7 @@ fn volume_emphasis_reaches_conversations_toasts_links_emoji_and_search() {
                     world.chat.clear();
                     world.chat.push_back(line.clone());
                     let mut draw = |ui: &mut egui::Ui| {
-                        if renderer == 4 {
+                        if renderer == 3 {
                             toasts(
                                 ui.ctx(),
                                 &p,
@@ -75,17 +75,14 @@ fn volume_emphasis_reaches_conversations_toasts_links_emoji_and_search() {
                             want_names: &mut names,
                             wanted: &mut wanted,
                             own_name: "Speaker",
-                            plain_history: false,
                             usernames: true,
                             menu: None,
-                            bubbles: (renderer == 2).then_some(true),
                             previews: None,
                             moderators: None,
                         };
                         let look = view::Look {
                             header: true,
                             first: true,
-                            tail: true,
                             ..Default::default()
                         };
                         let mark = (text == link).then_some(Mark {
@@ -129,7 +126,7 @@ fn volume_emphasis_reaches_conversations_toasts_links_emoji_and_search() {
                             };
                             assert_eq!(section.format.font_id.family, family, "{case}");
                             // every volume in its sender's colour (#6040)
-                            if text == "Volume text" && matches!(renderer, 0 | 4) {
+                            if text == "Volume text" && matches!(renderer, 0 | 3) {
                                 let color = crate::ui::colors::chat_color(&line, &world);
                                 assert_eq!(section.format.color, color, "{case}");
                             }

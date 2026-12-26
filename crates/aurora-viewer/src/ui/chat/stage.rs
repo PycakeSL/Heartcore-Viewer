@@ -29,7 +29,7 @@
 //! What Firestorm shows of a call in its IM window (FSFloaterIM's call
 //! button and LLParticipantList), laid out as a desktop chat does.
 
-use super::{ChatUi, ConvAction, call::duration};
+use super::{ChatUi, ConvAction};
 use crate::theme::Palette;
 use crate::ui::menu;
 use crate::world::World;
@@ -38,6 +38,16 @@ use crate::world::names::NameScope;
 use egui::{Color32, RichText};
 use std::collections::HashMap;
 use uuid::Uuid;
+
+/// "m:ss", or "h:mm:ss" past an hour.
+pub(super) fn duration(secs: u64) -> String {
+    let (h, m, s) = (secs / 3600, secs / 60 % 60, secs % 60);
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m}:{s:02}")
+    }
+}
 
 /// The pictures of the stage, and the width each person takes.
 const PERSON: f32 = 48.0;
@@ -832,6 +842,13 @@ mod tests {
         let ids = people.iter().map(|p| p.id).collect();
         let waiting = people.iter().filter(|p| p.waiting).map(|p| p.id).collect();
         (ids, waiting)
+    }
+
+    #[test]
+    fn durations_read_like_a_phone() {
+        assert_eq!(duration(0), "0:00");
+        assert_eq!(duration(75), "1:15");
+        assert_eq!(duration(3725), "1:02:05");
     }
 
     #[test]

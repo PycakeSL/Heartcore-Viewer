@@ -334,9 +334,6 @@ struct Current {
     /// Its head is selected (`Selection::covers_head`).
     head_selected: bool,
     heads: Vec<Rect>,
-    /// Selection colours of the pieces (background, text): the theme's,
-    /// else what a bubble asks for (`colors`).
-    colors: Option<(egui::Color32, egui::Color32)>,
     pieces: Vec<Piece>,
 }
 
@@ -369,7 +366,6 @@ pub fn row_with_head<R>(
             selected,
             head_selected,
             heads: Vec::new(),
-            colors: None,
             pieces: Vec::new(),
         });
     });
@@ -399,17 +395,6 @@ pub(crate) fn current_seq() -> Option<u64> {
 /// The lines drawn since the last call (this frame's).
 pub fn take_drawn() -> Vec<Row> {
     DRAWN.with_borrow_mut(std::mem::take)
-}
-
-/// The selection colours of the next pieces of the line being drawn (the
-/// text of my bubbles is on the accent, the theme's selection would vanish
-/// on it).
-pub fn colors(background: egui::Color32, text: egui::Color32) {
-    CURRENT.with_borrow_mut(|c| {
-        if let Some(c) = c {
-            c.colors = Some((background, text));
-        }
-    });
 }
 
 /// A run of text: in a line of a conversation it is recorded and its
@@ -450,10 +435,10 @@ fn label_placed(ui: &mut egui::Ui, text: egui::WidgetText, sense: egui::Sense, f
         (pos, Visual::plain(galley), resp)
     };
     let len = shown.chars().count();
-    let (start, selected, colors) = CURRENT.with_borrow_mut(|c| {
+    let (start, selected) = CURRENT.with_borrow_mut(|c| {
         // (outside a conversation's line: drawn, nothing to select)
         let Some(c) = c.as_mut() else {
-            return (0, None, None);
+            return (0, None);
         };
         let start = c.chars;
         c.chars += len;
@@ -463,7 +448,7 @@ fn label_placed(ui: &mut egui::Ui, text: egui::WidgetText, sense: egui::Sense, f
             .clone()
             .map(|s| s.start.max(start).saturating_sub(start)..s.end.min(start + len).saturating_sub(start))
             .filter(|r| r.start < r.end);
-        (start, selected, c.colors)
+        (start, selected)
     });
     let mut galley = visual.galley.clone();
     if ui.is_rect_visible(resp.rect) {
@@ -471,19 +456,14 @@ fn label_placed(ui: &mut egui::Ui, text: egui::WidgetText, sense: egui::Sense, f
             // the selection of a reordered text may be in several places of
             // a row: its background, under the text, then its letters in the
             // selected text colour
-            let (bg, fg) = colors.unwrap_or((ui.visuals().selection.bg_fill, ui.visuals().selection.stroke.color));
+            let (bg, fg) = (ui.visuals().selection.bg_fill, ui.visuals().selection.stroke.color);
             for rect in visual.range_rects(pos, r.clone()) {
                 ui.painter().add(egui::Shape::rect_filled(rect, 0.0, bg));
             }
             visual.tint(&mut galley, r, fg);
         } else if let Some(r) = selected {
-            let mut visuals = ui.visuals().clone();
-            if let Some((bg, fg)) = colors {
-                visuals.selection.bg_fill = bg;
-                visuals.selection.stroke.color = fg;
-            }
             let range = egui::text::CCursorRange::two(egui::text::CCursor::new(r.start), egui::text::CCursor::new(r.end));
-            egui::text_selection::visuals::paint_text_selection(&mut galley, &visuals, &range, None);
+            egui::text_selection::visuals::paint_text_selection(&mut galley, ui.visuals(), &range, None);
         }
         ui.painter()
             .add(egui::epaint::TextShape::new(pos, galley.clone(), ui.visuals().text_color()));
@@ -654,8 +634,7 @@ pub fn head_end(ui: &egui::Ui, behind: Option<egui::layers::ShapeIdx>, rect: Rec
     let selected = CURRENT.with_borrow_mut(|c| {
         let c = c.as_mut()?;
         c.heads.push(rect);
-        c.head_selected
-            .then(|| c.colors.map_or(ui.visuals().selection.bg_fill, |(bg, _)| bg))
+        c.head_selected.then(|| ui.visuals().selection.bg_fill)
     });
     if let Some(bg) = selected {
         ui.painter().set(behind, egui::Shape::rect_filled(rect, 0.0, bg));
@@ -721,7 +700,7 @@ fn atom_end_shaped(ui: &egui::Ui, behind: Option<egui::layers::ShapeIdx>, text: 
             shape: shape.clone(),
         });
         let s = c.selected.clone()?;
-        (s.start < start + len && s.end > start).then(|| c.colors.map_or(ui.visuals().selection.bg_fill, |(bg, _)| bg))
+        (s.start < start + len && s.end > start).then(|| ui.visuals().selection.bg_fill)
     });
     if let Some(bg) = selected {
         let background = match shape {

@@ -64,8 +64,6 @@ mod action_marker;
 mod app_links;
 mod blocked;
 pub(crate) use app_links::{group_name as app_link_group_name, take_wanted as take_app_link_wants};
-mod bubbles;
-mod call;
 mod close_all;
 mod completion;
 mod compose;
@@ -349,13 +347,6 @@ enum Start {
     #[default]
     Im,
     Conference,
-}
-
-/// Whether the sender's name opens each group of bubbles: where several
-/// people write (the nearby chat, a group or conference), not in a private
-/// conversation. `group`: the conversation is one of several people.
-fn names_senders(group: Option<bool>) -> bool {
-    group.unwrap_or(true)
 }
 
 impl ChatUi {
@@ -1790,43 +1781,6 @@ fn avatar_pic(ui: &mut egui::Ui, p: &Palette, pic: Option<&egui::TextureHandle>,
     super::widgets::avatar_picture(ui, p, rect, pic, name, false);
 }
 
-/// The id of a button of the window of tabs (Bubbles and Lines styles) by
-/// its icon ("send" for the send button); each window of its own has its
-/// own (`popout::window`).
-pub(crate) fn classic_id(icon: &str) -> egui::Id {
-    egui::Id::unique(("conv_classic", icon, popout::window()))
-}
-
-/// Tabler icon button of the conversation toolbar.
-fn tool(ui: &mut egui::Ui, p: &Palette, icons: &super::icons::Icons, icon: &str, tip: &str, enabled: bool, active: bool) -> bool {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(26.0, 22.0), egui::Sense::hover());
-    // the same id every frame (the tests reach the buttons by their icon)
-    let resp = ui.interact(rect, classic_id(icon), egui::Sense::click());
-    let radius = ui.visuals().window_corner_radius;
-    if active {
-        ui.painter().rect_filled(rect, radius, p.violet.gamma_multiply(0.3));
-    } else if enabled && resp.hovered() {
-        ui.painter().rect_filled(rect, radius, p.raised);
-    }
-    if let Some(t) = icons.get(icon) {
-        let tint = if !enabled {
-            p.muted_dim.gamma_multiply(0.6)
-        } else if resp.hovered() || active {
-            p.ink
-        } else {
-            p.muted
-        };
-        let r = egui::Rect::from_center_size(rect.center(), egui::vec2(16.0, 16.0));
-        ui.painter().image(
-            t.id(),
-            r,
-            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-            tint,
-        );
-    }
-    resp.on_hover_text(tip).clicked() && enabled
-}
-
 /// Pieces of a chat message: plain text, web links, SL links and mentions.
 #[derive(Debug, PartialEq)]
 enum Seg<'a> {
@@ -2833,58 +2787,6 @@ fn agent_link(
     }
 }
 
-/// Height of the input row: the emoji button, the field and the send button
-/// stand on one line, all as tall.
-const INPUT_H: f32 = 28.0;
-
-/// Icon button returning its response (the emoji button before the input).
-fn tool_resp(ui: &mut egui::Ui, p: &Palette, icons: &super::icons::Icons, icon: &str, active: bool) -> egui::Response {
-    let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(INPUT_H), egui::Sense::hover());
-    let resp = ui.interact(rect, classic_id(icon), egui::Sense::click());
-    let radius = ui.visuals().window_corner_radius;
-    if active {
-        ui.painter().rect_filled(rect, radius, p.violet.gamma_multiply(0.3));
-    } else if resp.hovered() {
-        ui.painter().rect_filled(rect, radius, p.raised);
-    }
-    if let Some(t) = icons.get(icon) {
-        let tint = if resp.hovered() || active { p.ink } else { p.muted };
-        let r = egui::Rect::from_center_size(rect.center(), egui::vec2(18.0, 18.0));
-        ui.painter().image(
-            t.id(),
-            r,
-            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-            tint,
-        );
-    }
-    resp
-}
-
-/// Width of the send button at the end of the input.
-const SEND_BTN_W: f32 = 32.0;
-
-/// The send button: the accent face of the window's main action, greyed
-/// while there is nothing to send (Enter sends too).
-fn send_button(ui: &mut egui::Ui, p: &Palette, icons: &super::icons::Icons, enabled: bool) -> egui::Response {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(SEND_BTN_W, INPUT_H), egui::Sense::hover());
-    let resp = ui.interact(rect, classic_id("send"), egui::Sense::click());
-    let face = match (enabled, resp.hovered()) {
-        (false, _) => p.violet.gamma_multiply(0.35),
-        (true, true) => p.violet_light,
-        (true, false) => p.violet,
-    };
-    ui.painter().rect_filled(rect, ui.visuals().widgets.inactive.corner_radius, face);
-    if let Some(t) = icons.get("send-filled") {
-        ui.painter().image(
-            t.id(),
-            egui::Rect::from_center_size(rect.center(), egui::vec2(15.0, 15.0)),
-            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-            if enabled { p.on_accent } else { p.on_accent.gamma_multiply(0.6) },
-        );
-    }
-    resp.on_hover_text(aurora_i18n::tr!("common-send"))
-}
-
 /// The time at the right of a message header, laid out before the names so
 /// that they know the room it takes.
 fn header_time(ui: &egui::Ui, p: &Palette, time: String) -> std::sync::Arc<egui::Galley> {
@@ -3067,7 +2969,7 @@ pub(crate) fn hides_usernames(show_setting: bool) -> bool {
     !usernames_override().unwrap_or(show_setting)
 }
 
-/// Visible header label in Aurora, Compact and Bubbles. Preserve the text
+/// Visible header label in Aurora and Compact. Preserve the text
 /// of emotes, saved transcripts and names frozen under RLVa. `usernames`
 /// is Preferences › Chat's switch: off, the display name stands alone.
 fn chat_header_name(world: &World, line: &crate::world::ChatLine, name: &str, usernames: bool) -> String {
@@ -3438,18 +3340,9 @@ struct Lines<'a> {
     height: f32,
 }
 
-/// How they are drawn.
-enum Rows<'t, 'a> {
-    /// The bubbles, with the sender's name opening each group when several
-    /// people write (`LineEnv::bubbles`).
-    Classic(bool),
-    /// The rows of Aurora's workspace (`thread.rs`).
-    Thread(&'t mut thread::Thread<'a>),
-}
-
 /// The lines of the conversation shown, laid out by its view (only those in
 /// sight are drawn), with the find bar's highlights and the selection.
-fn conversation_lines(ui: &mut egui::Ui, p: &Palette, l: Lines, st: &mut ChatUi, mut rows: Rows) -> ToField {
+fn conversation_lines(ui: &mut egui::Ui, p: &Palette, l: Lines, st: &mut ChatUi, th: &mut thread::Thread) -> ToField {
     let Lines {
         icons,
         emoji,
@@ -3465,11 +3358,7 @@ fn conversation_lines(ui: &mut egui::Ui, p: &Palette, l: Lines, st: &mut ChatUi,
     if st.selection.0 != st.selected {
         st.selection = (st.selected, select::Selection::default());
     }
-    let layout = match &rows {
-        Rows::Classic(_) => view::Layout::Classic,
-        Rows::Thread(th) if th.compact => view::Layout::Compact,
-        Rows::Thread(_) => view::Layout::Aurora,
-    };
+    let layout = if th.compact { view::Layout::Compact } else { view::Layout::Aurora };
     let mut to_field = ToField::Nothing;
     let (lines, clock) = match st.selected {
         None => (Some(&w.chat), w.chat_clock),
@@ -3484,7 +3373,7 @@ fn conversation_lines(ui: &mut egui::Ui, p: &Palette, l: Lines, st: &mut ChatUi,
         st.new_lines.pause_at(st.selected, view.next());
     }
     let resume = view.pause(paused, line_menu::selected(ui.ctx(), menu));
-    let first_unread = layout.workspace().then(|| st.new_lines.at(st.selected)).flatten();
+    let first_unread = st.new_lines.at(st.selected);
     st.previews.place = match st.selected {
         None => crate::link_preview::Place::Nearby,
         Some(id) if w.is_group_session(&id) => crate::link_preview::Place::Group,
@@ -3501,13 +3390,8 @@ fn conversation_lines(ui: &mut egui::Ui, p: &Palette, l: Lines, st: &mut ChatUi,
         want_names: &mut st.wanted_names,
         wanted: &mut st.wanted_pics,
         own_name,
-        plain_history: false,
         usernames: !st.hide_usernames,
         menu: Some(menu),
-        bubbles: match rows {
-            Rows::Classic(names) => Some(names),
-            Rows::Thread(_) => None,
-        },
         previews: Some(&mut st.previews),
         moderators: st.selected.and_then(|id| w.groups.sessions.get(&id)).map(|s| &s.moderators),
     };
@@ -3595,10 +3479,7 @@ fn conversation_lines(ui: &mut egui::Ui, p: &Palette, l: Lines, st: &mut ChatUi,
                 let mut draw = |ui: &mut egui::Ui| {
                     let opacity = ui.opacity();
                     ui.multiply_opacity(dim);
-                    match &mut rows {
-                        Rows::Classic(_) => draw_line(ui, &mut env, line, row.look, mark),
-                        Rows::Thread(th) => thread::draw(ui, &mut env, th, line, row.look, mark, painted),
-                    }
+                    thread::draw(ui, &mut env, th, line, row.look, mark, painted);
                     ui.set_opacity(opacity);
                 };
                 // a blocked resident's line, kept in the history: greyed
@@ -3632,17 +3513,15 @@ fn conversation_lines(ui: &mut egui::Ui, p: &Palette, l: Lines, st: &mut ChatUi,
             }
             lines_id = Some(content.id);
             to_field = select_lines(ui, &content, &drawn, selection, &copied);
-            if matches!(rows, Rows::Thread(_)) {
-                line_menu::demo_mark(ui, &drawn);
-                let first = clock.first;
-                line_menu::message(
-                    &content,
-                    menu,
-                    &drawn,
-                    |seq| seq.checked_sub(first).and_then(|i| lines.get(i as usize)),
-                    |seq| selection.of_row(seq).map(|_| copied.text(selection)),
-                );
-            }
+            line_menu::demo_mark(ui, &drawn);
+            let first = clock.first;
+            line_menu::message(
+                &content,
+                menu,
+                &drawn,
+                |seq| seq.checked_sub(first).and_then(|i| lines.get(i as usize)),
+                |seq| selection.of_row(seq).map(|_| copied.text(selection)),
+            );
         });
     if let Some(seq) = opened_fold {
         st.blocked_opened.insert(seq);
@@ -3673,7 +3552,7 @@ fn conversation_lines(ui: &mut egui::Ui, p: &Palette, l: Lines, st: &mut ChatUi,
     line_menu::show(ui, menu, p, |ui, target| {
         if let Some(sender) = target.sender {
             sender_menu(ui, p, w, sender, env.names, &target.line);
-        } else if let Rows::Thread(th) = &mut rows {
+        } else {
             thread::message_menu(ui, &env, th, target);
         }
     });
@@ -3695,19 +3574,12 @@ pub(crate) struct LineEnv<'a> {
     /// Profile pictures to load.
     pub wanted: &'a mut HashSet<uuid::Uuid>,
     pub own_name: &'a str,
-    /// History lines in the colors of new ones (the History window, where
-    /// every line is history; Firestorm's is_conversation_log).
-    pub plain_history: bool,
     /// The username beside the display name in the message headers
     /// (`chat_header_name`, Preferences › Chat).
     pub usernames: bool,
     /// A transcript-owned popup; None for nearby-chat toasts and fixtures.
     pub menu: Option<egui::Id>,
-    /// The lines as bubbles (`bubbles.rs`), with the sender's name opening
-    /// each group when `Some(true)` (several people write); `None`: the
-    /// classic lines with their header strips.
-    pub bubbles: Option<bool>,
-    /// The cards under live links in all conversation styles; None in the
+    /// The cards under live links in both conversation styles; None in the
     /// History window and the on-screen chat.
     pub previews: Option<&'a mut previews::Previews>,
     /// The moderators of the conversation drawn (a group's, a
@@ -3716,22 +3588,19 @@ pub(crate) struct LineEnv<'a> {
     pub moderators: Option<&'a HashSet<uuid::Uuid>>,
 }
 
-/// One line of a conversation: the day when it changes, the sender's header
-/// strip (picture, name, time) when `look` asks for it, then the text.
+/// One line of the History window: the day when it changes, the sender's
+/// header strip (picture, name, time) when `look` asks for it, then the text,
+/// in the colors of new ones (every line there is history; Firestorm's
+/// is_conversation_log).
 pub(crate) fn draw_line(ui: &mut egui::Ui, env: &mut LineEnv, line: &crate::world::ChatLine, look: view::Look, mark: Option<Mark>) {
-    if let Some(names) = env.bubbles {
-        bubbles::draw(ui, env, line, look, mark, names);
-        return;
-    }
     let (p, world) = (env.p, env.world);
     ui.spacing_mut().item_spacing.y = 2.0;
     let w = ui.available_width();
-    // history lines: greyed, their name as written (message_from_log) but
-    // in a private conversation, where it is the resident's
+    // history lines: their name as written (message_from_log) but in a
+    // private conversation, where it is the resident's
     // (`cached_line_sender`); their sender, when its name was cached or as
     // that conversation's other resident, gives the picture and the profile
     let logged = line.origin != Origin::Live;
-    let tone = if env.plain_history { None } else { history_tone(p, line.origin) };
     if let Some((year, month, day)) = look.marker {
         date_marker(ui, p, year, month, day);
     }
@@ -3769,7 +3638,7 @@ pub(crate) fn draw_line(ui: &mut egui::Ui, env: &mut LineEnv, line: &crate::worl
                     env.want_names,
                     &line.text,
                     super::fonts::chat_size(ui.ctx(), 12.5),
-                    tone.unwrap_or_else(|| super::colors::chat_color(line, world)),
+                    super::colors::chat_color(line, world),
                     true,
                     mark,
                     system_brackets(world, line),
@@ -3828,9 +3697,7 @@ pub(crate) fn draw_line(ui: &mut egui::Ui, env: &mut LineEnv, line: &crate::worl
                         }
                         avatar_pic(ui, p, env.pics.get(&pictured), &name, 20.0);
                     }
-                    let col = super::colors::contact_sender_color(line, world)
-                        .or(tone)
-                        .unwrap_or_else(|| super::colors::sender_color(line));
+                    let col = super::colors::contact_sender_color(line, world).unwrap_or_else(|| super::colors::sender_color(line));
                     let time = header_time(ui, p, hhmm(line.time));
                     let reserve = time.size().x + ui.spacing().item_spacing.x;
                     let emphasis = moderator_look(env, line).map(|(n, _)| n).unwrap_or_default();
@@ -3869,7 +3736,6 @@ pub(crate) fn draw_line(ui: &mut egui::Ui, env: &mut LineEnv, line: &crate::worl
     // an emote of ours starts with "(You)" too, as the Legacy Viewer's plain
     // text history writes it (FSChatHistory::appendMessage)
     let (text, italics) = line_body(line, shown_name(line, &name));
-    let visible = previews::text(env.previews.as_deref(), line, &text, ui.available_width() - 8.0);
     egui::Frame::new()
         .inner_margin(egui::Margin {
             left: 6,
@@ -3878,12 +3744,11 @@ pub(crate) fn draw_line(ui: &mut egui::Ui, env: &mut LineEnv, line: &crate::worl
             bottom: 0,
         })
         .show(ui, |ui| {
-            if !visible.is_empty() {
+            if !text.is_empty() {
                 let size = super::fonts::chat_size(ui.ctx(), 13.5);
-                let color = tone.unwrap_or_else(|| super::colors::chat_color(line, world));
+                let color = super::colors::chat_color(line, world);
                 let emphasis = line_emphasis(env, line, italics);
                 if let Some(action) = emote_action(line) {
-                    let action = previews::text(env.previews.as_deref(), line, action, ui.available_width() - 8.0);
                     emote_text_marked(
                         ui,
                         p,
@@ -3897,7 +3762,7 @@ pub(crate) fn draw_line(ui: &mut egui::Ui, env: &mut LineEnv, line: &crate::worl
                             names: env.names,
                             menu: env.menu,
                         },
-                        &action,
+                        action,
                         size,
                         color,
                         emphasis,
@@ -3911,7 +3776,7 @@ pub(crate) fn draw_line(ui: &mut egui::Ui, env: &mut LineEnv, line: &crate::worl
                         world,
                         line.wording(env.names),
                         env.want_names,
-                        &visible,
+                        &text,
                         size,
                         color,
                         emphasis,
@@ -3919,37 +3784,7 @@ pub(crate) fn draw_line(ui: &mut egui::Ui, env: &mut LineEnv, line: &crate::worl
                     );
                 }
             }
-            // Aurora also offers its previews in Lines (#976), extending
-            // LLChatHistory::appendMessage (indra/newview/llchathistory.cpp).
-            previews::cards(ui, env, line, &text);
         });
-}
-
-/// Width of the conversation list and of its entries (the vertical tabs of
-/// FSFloaterIMContainer have a fixed width too: tab_width="115").
-const LIST_W: f32 = 170.0;
-const ENTRY_W: f32 = 166.0;
-const LIST_ENTRY_H: f32 = 34.0;
-/// Side of the picture of a list entry.
-const LIST_PIC: f32 = 22.0;
-/// Side of the slot every list entry has at its right edge, for its unread
-/// dot or its close button: both are centered in it, on one vertical line
-/// down the list.
-const SLOT_SIDE: f32 = 18.0;
-
-/// What the user did with an entry of the conversation list.
-struct ListEntry {
-    resp: egui::Response,
-    /// Its close button was clicked.
-    close: bool,
-}
-
-/// The slot at the right of an entry: its unread dot, replaced on an entry
-/// that can be closed by the close button when it is selected or under the
-/// pointer (a selected conversation is read: it has no dot to show).
-fn trailing_slot(entry: egui::Rect) -> egui::Rect {
-    let center = egui::pos2(entry.right() - 6.0 - SLOT_SIDE * 0.5, entry.center().y);
-    egui::Rect::from_center_size(center, egui::Vec2::splat(SLOT_SIDE))
 }
 
 /// Tooltip of the close buttons of a conversation: closing a group or
@@ -3972,186 +3807,6 @@ fn can_snooze(world: &World, session: &uuid::Uuid) -> bool {
     world.groups.sessions.get(session).is_some_and(|s| s.group)
 }
 
-/// One entry of the conversation list: picture (or initials), name, unread
-/// dot. The name is cut with an ellipsis before the dot and the edge of the
-/// entry, as the tab labels of Firestorm's conversations window are
-/// (use_ellipses="true" in floater_fs_im_container.xml), and the whole name
-/// shows on hover when it was cut (LLTabContainer::addLabelToolTip).
-///
-/// `close` is the tooltip of the close button of an entry that can be closed
-/// (the X of a tab of FSFloaterIMContainer; the nearby chat has none): the
-/// button shows on the selected entry and under the pointer, in a slot the
-/// name never enters, so nothing moves when it appears.
-fn list_entry(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    label: &str,
-    pic: Option<(Option<&egui::TextureHandle>, &str)>,
-    status: Option<presence::Status>,
-    sel: bool,
-    unread: usize,
-    close: Option<&str>,
-    // the violet wash of a conversation with news (`flash.rs`), 0 for none
-    flash: f32,
-    // it drags out of the window (the nearby chat's, #910); a closable
-    // entry drags anyway, to its place too
-    drags: bool,
-    // drawn this far from its place, which keeps the pointer: it slides
-    // while another is dragged and glides in once dropped (`reorder.rs`)
-    offset: egui::Vec2,
-) -> ListEntry {
-    // narrower beside the list's scroll bar, when it shows
-    let width = ENTRY_W.min(ui.available_width());
-    let sense = if close.is_some() || drags {
-        egui::Sense::click_and_drag()
-    } else {
-        egui::Sense::click()
-    };
-    let (place, resp) = ui.allocate_exact_size(egui::vec2(width, LIST_ENTRY_H), sense);
-    // the close button stands over the entry and takes its hover: the entry
-    // keeps its hovered face while the pointer is on the button
-    let over = resp.hovered() || (close.is_some() && ui.rect_contains_pointer(place));
-    let rect = place.translate(offset);
-    let fill = if sel {
-        p.violet.gamma_multiply(0.22)
-    } else if over {
-        p.field.gamma_multiply(1.4)
-    } else {
-        p.field
-    };
-    // square, like the rows of the Contacts tab next to it: the bar of the
-    // selected entry runs flush along its left edge
-    ui.painter().rect_filled(rect, 0.0, fill);
-    if flash > 0.0 && !sel {
-        ui.painter().rect_filled(rect, 0.0, p.violet.gamma_multiply(flash));
-    }
-    if sel {
-        ui.painter()
-            .rect_filled(egui::Rect::from_min_size(rect.min, egui::vec2(2.0, rect.height())), 0.0, p.violet);
-    }
-    let mut x = rect.left() + 8.0;
-    if let Some((tex, name)) = pic {
-        let r = egui::Rect::from_min_size(egui::pos2(x, rect.center().y - LIST_PIC * 0.5), egui::Vec2::splat(LIST_PIC));
-        // a resident's picture is round (it has a status), a group's square
-        if status.is_some() {
-            super::widgets::avatar_disc(ui, p, r, tex, name, false);
-        } else {
-            super::widgets::avatar_picture(ui, p, r, tex, name, false);
-        }
-        if let Some(s) = status {
-            // cut in the entry's face as it shows over the window (#744)
-            presence::paint_dot(ui.painter(), p, r, s, p.panel.blend(fill));
-        }
-        x += LIST_PIC + 6.0;
-    }
-    let slot = trailing_slot(rect);
-    let dot = slot.center();
-    // the unread count, the interface's one counter ending on the slot's
-    // right edge
-    let count = (unread > 0).then(|| {
-        super::widgets::UnreadCount::new(unread, super::widgets::CountSize::List).place(
-            ui.ctx(),
-            p,
-            egui::pos2(slot.right() - 1.0, dot.y),
-            egui::Align2::RIGHT_CENTER,
-        )
-    });
-    // the name stops before the slot of an entry that can be closed (its
-    // button comes and goes with the pointer), before the unread count of
-    // another, else before the entry's edge
-    let text_right = match (&count, close.is_some()) {
-        (_, true) => slot.left() - 4.0,
-        (Some(count), false) => count.rect.left() - 4.0,
-        (None, false) => rect.right() - 6.0,
-    };
-    let cut = super::widgets::paint_elided(
-        ui,
-        label,
-        egui::pos2(x, rect.center().y),
-        text_right - x,
-        egui::FontId::proportional(12.0),
-        if sel { p.ink } else { p.muted },
-    );
-    let mut closed = false;
-    match close {
-        Some(tip) if sel || over => {
-            let button = ui.interact(slot, resp.id.with("close"), egui::Sense::click());
-            button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
-            if button.hovered() {
-                ui.painter()
-                    .rect_filled(slot, ui.visuals().widgets.inactive.corner_radius, p.raised);
-            }
-            if let Some(t) = super::icons::global("x") {
-                ui.painter().image(
-                    t.id(),
-                    egui::Rect::from_center_size(slot.center(), egui::Vec2::splat(12.0)),
-                    egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                    // the color of the entry's name, lit under the pointer
-                    if sel || button.hovered() { p.ink } else { p.muted },
-                );
-            }
-            closed = button.on_hover_text(tip).clicked();
-        }
-        _ => {
-            if let Some(count) = count {
-                count.paint(ui.painter());
-            }
-        }
-    }
-    ListEntry {
-        resp: if cut { resp.on_hover_text(label) } else { resp },
-        close: closed,
-    }
-}
-
-/// The part of the conversation list that scrolls, in the `height` left of
-/// its column: with more conversations than fit, the wheel or the bar that
-/// shows at its right edge reaches the others. An entry asked into view
-/// (`scroll_to_me`) is there at once, the window may just have opened.
-fn scrolling_list<R>(ui: &mut egui::Ui, height: f32, entries: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    crate::ui::scroll_area::ScrollArea::vertical()
-        .id_salt("conversation_list")
-        .max_height(height.max(LIST_ENTRY_H))
-        .animated(false)
-        .show(ui, entries)
-        .inner
-}
-
-/// The entry of the tabs' list being dragged, under the pointer, as the
-/// tab shown, with the mark of a window of its own while a drop pops it
-/// out there (#910).
-fn list_ghost(
-    ctx: &egui::Context,
-    p: &Palette,
-    g: reorder::Ghost,
-    label: &str,
-    pic: Option<Option<&egui::TextureHandle>>,
-    status: Option<presence::Status>,
-) {
-    super::widgets::drag_ghost(ctx, p, "conversation_drag_ghost", g.pos, |ui| {
-        ui.set_width(g.size.x);
-        // the list's colour under it, which the entry's own face washes
-        let face = egui::Rect::from_min_size(ui.cursor().min, g.size);
-        ui.painter().rect_filled(face, 0.0, p.bar);
-        let entry = list_entry(
-            ui,
-            p,
-            label,
-            pic.map(|t| (t, label)),
-            status,
-            true,
-            0,
-            None,
-            0.0,
-            false,
-            egui::Vec2::ZERO,
-        );
-        if g.out {
-            popout::paint_mark(ui, p, trailing_slot(entry.resp.rect));
-        }
-    });
-}
-
 /// Size of the window before the user resizes it, where there is room.
 const DEFAULT_SIZE: egui::Vec2 = egui::vec2(700.0, 440.0);
 /// The least height it opens with, in a small viewer window.
@@ -4171,9 +3826,10 @@ pub(crate) fn default_rect(work: egui::Rect) -> egui::Rect {
     egui::Rect::from_min_size(work.right_bottom() - egui::Vec2::splat(gap) - size, size)
 }
 
-/// Conversations floater (FSFloaterIMContainer): the tabs on the left
+/// Conversations floater (FSFloaterIMContainer): the column on the left
 /// (Contacts, nearby chat, sessions); on the right the contacts, or the
-/// toolbar, grouped messages and input (with emoji picker).
+/// head, grouped messages and field (`workspace.rs`), and the conversations
+/// in windows of their own (`popout.rs`).
 #[allow(clippy::too_many_arguments)]
 pub fn show(
     ctx: &egui::Context,
@@ -4237,7 +3893,7 @@ pub fn show(
     if !docked || !show_contacts_tab {
         st.contacts = false;
     }
-    let style = st.demo_style.unwrap_or(st.style);
+    let compact = st.demo_style.unwrap_or(st.style) == crate::settings::ChatStyle::Compact;
     popout::pickers_follow_view(st);
     popout::one_picker(st);
     // every entry of the window, whatever the column's search: it never
@@ -4266,32 +3922,26 @@ pub fn show(
     // Alt + the arrows and Ctrl+W, before the field reads them (`keys.rs`),
     // over the entries without a window of their own
     let order = (*open && !enlarged).then(|| {
-        let mut order = if style.workspace() {
-            sidebar::tab_order(world, st)
-        } else {
-            keys::legacy_order(world, st)
-        };
+        let mut order = sidebar::tab_order(world, st);
         order.retain(|c| !st.popped.contains(*c));
         order
     });
     if let Some(order) = &order {
         keys::handle(ctx, st, order, &mut actions);
     }
-    let title = match st.selected {
-        // the workspace's head names the conversation (the mockup's title)
-        _ if style.workspace() => aurora_i18n::tr!("common-conversations").to_owned(),
-        _ if st.contacts => aurora_i18n::tr!("ui-chat-conversations-contacts").to_owned(),
-        None => aurora_i18n::tr!("ui-chat-conversations-nearby-chat").to_owned(),
-        Some(id) => aurora_i18n::tr!("ui-chat-conversations", value0 = world.session_title(&id).to_string()),
-    };
-    let own_name = world.own_name();
     let mut tear_off = false;
     let mut detach = false;
-    let mut floater = super::widgets::Floater::new("conversations", title, default.min, default.size())
-        .chat()
-        .attention(conversations_waiting(world))
-        .attention_flash(st.button_flash.bar(ctx.input(|i| i.time)))
-        .steady_size();
+    let mut floater = super::widgets::Floater::new(
+        "conversations",
+        aurora_i18n::tr!("common-conversations"),
+        default.min,
+        default.size(),
+    )
+    .chat()
+    .attention(conversations_waiting(world))
+    .attention_flash(st.button_flash.bar(ctx.input(|i| i.time)))
+    .steady_size()
+    .flush_body();
     if minimized {
         // Not on the minimized bar: nothing shows to detach.
     } else if st.contacts {
@@ -4303,20 +3953,17 @@ pub fn show(
         floater = floater.menu_action("external-link", aurora_i18n::tr!("common-detach"), &mut detach);
     }
     popout::share(ctx, &st.popped);
-    if style.workspace() {
-        floater = floater.flush_body();
-    }
-    // about the least the window lays out without overflowing (the
-    // workspace's rail, head, 60 points of messages and field; the Legacy
-    // style's tabs and field): smaller, it grew back to its content during
-    // a resize and the messages, laid out for the smaller size first,
-    // hopped for a frame. During a call the workspace's column also keeps
-    // two whole entries above the call's panel (`ChatUi::column_short`).
-    let mut least = egui::vec2(if style.workspace() { 300.0 } else { 0.0 }, 240.0);
+    // about the least the window lays out without overflowing (the rail,
+    // the head, 60 points of messages and the field): smaller, it grew back
+    // to its content during a resize and the messages, laid out for the
+    // smaller size first, hopped for a frame. During a call the column also
+    // keeps two whole entries above the call's panel
+    // (`ChatUi::column_short`).
+    let mut least = egui::vec2(300.0, 240.0);
     // the column grows 1:1 with the window: its shortfall is how much the
     // least height must be above the window's own (the window's rect read
     // only then: nothing more per frame without a call)
-    let short = st.column_short.take().filter(|_| style.workspace() && world.calls.active.is_some());
+    let short = st.column_short.take().filter(|_| world.calls.active.is_some());
     if let Some(column) = short.and_then(|short| {
         ctx.memory(|m| m.area_rect(egui::Id::unique("conversations")))
             .map(|now| now.height() + short)
@@ -4330,172 +3977,21 @@ pub fn show(
         if enlarged {
             ui.disable();
         }
-        if style.workspace() {
-            let env = workspace::Env {
-                p,
-                icons,
-                emoji: &mut *emoji,
-                pics,
-                images,
-                gestures,
-                contacts: &mut *contacts,
-                contacts_settings: &mut *contacts_settings,
-                show_contacts_tab,
-                friends: friends.take(),
-                docked,
-                compact: style == crate::settings::ChatStyle::Compact,
-            };
-            workspace::show(ui, env, world, st, &mut actions);
-            if !st.contacts && !minimized {
-                press_focuses_field(ui, focus_before, egui::Id::unique(("conv_input", st.selected)));
-            }
-            return bounds;
-        }
-        let h = (ui.available_height() - 6.0).max(140.0);
-        ui.horizontal_top(|ui| {
-            // ---- contacts column
-            ui.vertical(|ui| {
-                ui.set_width(LIST_W);
-                ui.spacing_mut().item_spacing.y = 2.0;
-                let top = ui.cursor().top();
-                // Detached tabs leave their host (LLMultiFloater::removeFloater).
-                if show_contacts_tab
-                    && docked
-                    && list_entry(
-                        ui,
-                        p,
-                        aurora_i18n::tr!("common-contacts"),
-                        None,
-                        None,
-                        st.contacts,
-                        0,
-                        None,
-                        0.0,
-                        false,
-                        egui::Vec2::ZERO,
-                    )
-                    .resp
-                    .clicked()
-                {
-                    st.contacts = true;
-                }
-                if !st.popped.contains(None) {
-                    let local_shown = st.selected.is_none() && !st.contacts;
-                    let local = list_entry(
-                        ui,
-                        p,
-                        aurora_i18n::tr!("common-nearby-chat"),
-                        None,
-                        None,
-                        local_shown,
-                        if local_shown { 0 } else { world.chat_unread },
-                        None,
-                        0.0,
-                        true,
-                        egui::Vec2::ZERO,
-                    )
-                    .resp;
-                    conv_menu::demo_mark(ui.ctx(), world, st, None, local.rect);
-                    conv_menu::attach(&local, p, world, &mut actions, None);
-                    st.reorder.local_row(&local);
-                    if st.reorder.dragging(None)
-                        && let Some(g) = st.reorder.ghost(ui.ctx())
-                    {
-                        list_ghost(ui.ctx(), p, g, aurora_i18n::tr!("common-nearby-chat"), None, None);
-                    }
-                    if local.clicked() {
-                        st.select_tab(None);
-                    }
-                }
-                let sessions = st.reorder.sessions(world);
-                // The conversations scroll under the pinned entries above, which
-                // stay in reach (the vertical tabs of FSFloaterIMContainer
-                // scroll with the arrows of LLTabContainer, all together).
-                // (kept until its entry is there: the conversation may open
-                // a frame before its first message lists it)
-                let reveal = st.reveal;
-                let left = h - (ui.cursor().top() - top);
-                let now = ui.input(|i| i.time);
-                st.flashes.begin(now);
-                scrolling_list(ui, left, |ui| {
-                    for (other, unread) in sessions {
-                        if st.popped.contains(Some(other)) {
-                            continue;
-                        }
-                        let shown = st.selected == Some(other) && !st.contacts;
-                        let (flash, moving) = st.flashes.wash(other, if shown { 0 } else { unread }, now, st.flash_unread);
-                        if moving {
-                            ui.ctx().request_repaint();
-                        }
-                        // FSIMTabNameFormat for a resident's tab
-                        let name = sidebar::tab_title(world, &other);
-                        if !world.is_group_session(&other) {
-                            st.wanted_pics.insert(other);
-                        }
-                        // FSFloaterIM::addTypingIndicator: the tab of a
-                        // resident typing to us reads "Nova is typing…", by
-                        // their display name alone, so that it shows in a
-                        // narrow tab; "> " first with FSTypingChevronPrefix
-                        let typing = (sidebar::kind(world, &other) == sidebar::Kind::Private && world.social.is_typing(&other))
-                            .then(|| typing::text(&[world.social.display_name_in(NameScope::Roster, &other)]))
-                            .flatten()
-                            .map(|t| if st.typing_chevron { format!("> {t}") } else { t });
-                        let status = (!world.is_group_session(&other)).then(|| presence::of(world, &other));
-                        let offset = st.reorder.slide(ui, other);
-                        let entry = st.reorder.draw(ui, p, other, offset, None, |ui| {
-                            let entry = list_entry(
-                                ui,
-                                p,
-                                typing.as_deref().unwrap_or(&name),
-                                Some((pics.get(&other), &name)),
-                                status,
-                                shown,
-                                unread,
-                                Some(close_tip(world, &other)),
-                                flash,
-                                true,
-                                offset,
-                            );
-                            let place = entry.resp.rect;
-                            (entry, place)
-                        });
-                        if reveal == Some(other) {
-                            entry.resp.scroll_to_me(None);
-                            st.reveal = None;
-                        }
-                        conv_menu::demo_mark(ui.ctx(), world, st, Some(other), entry.resp.rect);
-                        conv_menu::attach(&entry.resp, p, world, &mut actions, Some(other));
-                        st.reorder.row(world, other, &entry.resp);
-                        if st.reorder.dragging(Some(other))
-                            && let Some(g) = st.reorder.ghost(ui.ctx())
-                        {
-                            list_ghost(ui.ctx(), p, g, &name, Some(pics.get(&other)), status);
-                        }
-                        if entry.close {
-                            actions.push(ConvAction::Close(other));
-                        } else if entry.resp.clicked() {
-                            st.reveal = None;
-                            st.select_tab(Some(other));
-                        }
-                    }
-                    if let Some(out) = st.reorder.finish(ui, p, st.demo_reorder) {
-                        actions.push(ConvAction::PopOutAt(out.conversation, out.pos));
-                    }
-                });
-            });
-            if st.contacts {
-                ui.vertical(|ui| {
-                    ui.set_min_height(h);
-                    let pics = super::contacts::Pics { avatars: pics, images };
-                    for a in super::contacts::panel(ui, p, world, contacts, contacts_settings, &pics) {
-                        actions.push(ConvAction::Contacts(a));
-                    }
-                });
-                return;
-            }
-            // ---- conversation pane
-            ui.vertical(|ui| classic_pane(ui, p, icons, emoji, pics, gestures, world, st, &mut actions, h, &own_name));
-        });
+        let env = workspace::Env {
+            p,
+            icons,
+            emoji: &mut *emoji,
+            pics,
+            images,
+            gestures,
+            contacts: &mut *contacts,
+            contacts_settings: &mut *contacts_settings,
+            show_contacts_tab,
+            friends: friends.take(),
+            docked,
+            compact,
+        };
+        workspace::show(ui, env, world, st, &mut actions);
         if !st.contacts && !minimized {
             press_focuses_field(ui, focus_before, egui::Id::unique(("conv_input", st.selected)));
         }
@@ -4550,7 +4046,7 @@ pub fn show(
         pics,
         images,
         gestures,
-        style,
+        compact,
     };
     popout::show(ctx, env, world, st, &mut actions, open);
     st.main_open = *open;
@@ -4578,287 +4074,6 @@ pub fn show(
         actions.push(ConvAction::Typing { to, typing });
     }
     actions
-}
-
-/// The conversation shown at the right of the tabs (the Bubbles
-/// style), or alone in its own window (`popout.rs`): who it is
-/// with and its actions, its call, the participants, its lines and its
-/// field (FSFloaterIM, FSFloaterNearbyChat).
-#[allow(clippy::too_many_arguments)]
-fn classic_pane(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    icons: &super::icons::Icons,
-    emoji: &mut super::emoji::Emoji,
-    pics: &HashMap<uuid::Uuid, egui::TextureHandle>,
-    gestures: &crate::gestures::Manager,
-    world: &mut World,
-    st: &mut ChatUi,
-    actions: &mut Vec<ConvAction>,
-    h: f32,
-    own_name: &str,
-) {
-    // the conversation may have changed since the pass began (Ctrl+W, a tab)
-    popout::pickers_follow_view(st);
-    let pane = ui.available_rect_before_wrap();
-    let kind = st.selected.map(|id| sidebar::kind(world, &id));
-    workspace::drops(ui, p, pane, st, kind, actions);
-    // who the conversation is with, and its actions
-    header::show(ui, p, icons, pics, world, st, actions);
-    ui.add_space(4.0);
-    // the call of this conversation, while it is in progress
-    if let Some(call) = st.selected.and_then(|s| world.call_of(&s)) {
-        call::strip(ui, p, icons, pics, world, call, st, actions);
-        ui.add_space(4.0);
-    } else if let Some(invite) = st.selected.and_then(|s| world.calls.invite_for(&s)) {
-        call::ringing(ui, p, world, invite, actions);
-        ui.add_space(4.0);
-    }
-    // profile card
-    if let (true, Some(Some(info))) = (st.show_profile, st.selected.map(|s| world.groups.sessions.get(&s))) {
-        // participants of a group / conference session
-        egui::Frame::new()
-            .fill(p.field)
-            .corner_radius(ui.visuals().window_corner_radius)
-            .inner_margin(egui::Margin::same(6))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                let mut names: Vec<(uuid::Uuid, String, bool)> = info
-                    .participants
-                    .iter()
-                    .map(|id| {
-                        st.wanted_names.insert(*id);
-                        (*id, world.social.name_in(NameScope::Roster, id), info.moderators.contains(id))
-                    })
-                    .collect();
-                names.sort_by_key(|(_, n, _)| crate::natural_order::key(n));
-                if names.is_empty() {
-                    ui.label(
-                        RichText::new(aurora_i18n::tr!("ui-chat-loading-participants"))
-                            .size(11.5)
-                            .color(p.muted),
-                    );
-                }
-                crate::ui::scroll_area::ScrollArea::vertical().max_height(90.0).show(ui, |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        for (id, n, moderator) in names {
-                            let t = RichText::new(n).size(12.0).color(if moderator { p.violet_light } else { p.ink });
-                            let r = ui.add(egui::Label::new(t).sense(egui::Sense::click()));
-                            name_menu(&r, p, world, id, NameScope::Roster);
-                            let tip = if moderator {
-                                aurora_i18n::tr!("ui-chat-moderator-click-profile")
-                            } else {
-                                aurora_i18n::tr!("ui-chat-click-profile")
-                            };
-                            if r.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip).clicked() {
-                                actions.push(ConvAction::Profile(id));
-                            }
-                            ui.add_space(8.0);
-                        }
-                    });
-                });
-            });
-        ui.add_space(4.0);
-    }
-    let input_h = input::height(ui.ctx(), egui::Id::unique(("conv_input", st.selected)), INPUT_H);
-    // Ctrl+F opens the find field of the conversation shown (in
-    // the head's row), when the keyboard is in this window, or
-    // nowhere with the pointer over it
-    // each conversation's own field (cursor, undo), like its draft
-    let conv_input = egui::Id::unique(("conv_input", st.selected));
-    let search = st.searches.entry(st.selected).or_default();
-    if find::wants_shortcut(ui, &[conv_input, find::field_id(st.selected), find::filter_id(st.selected)]) {
-        search.open_find();
-    }
-    // exactly what the input row takes under them: the spacing after
-    // the lines, the 4 points before the row and the row itself (a
-    // row that overflows makes the resizable window grow every frame)
-    let lines_h = (ui.available_height() - input_h - 4.0 - ui.spacing().item_spacing.y - 1.0).clamp(60.0, h);
-    let mut to_field = ToField::Nothing;
-    egui::Frame::new()
-        .fill(p.field)
-        .corner_radius(ui.visuals().window_corner_radius)
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            mark_read(world, st.selected);
-            let w: &World = world;
-            let names = names_senders(st.selected.map(|id| w.is_group_session(&id)));
-            let lines = Lines {
-                icons,
-                emoji,
-                pics,
-                world: w,
-                own_name,
-                height: lines_h,
-            };
-            to_field = conversation_lines(ui, p, lines, st, Rows::Classic(names));
-        });
-    match to_field {
-        ToField::Nothing => {}
-        ToField::Focus => st.conv_focus_request = true,
-        ToField::Text(t) => {
-            st.drafts.entry(st.selected).or_default().push_str(&t);
-            st.conv_focus_request = true;
-        }
-    }
-    let strip_top = ui.min_rect().bottom();
-    ui.add_space(4.0);
-    // input + emoji
-    let hint = match st.selected {
-        None => aurora_i18n::tr!("ui-chat-to-local-chat").to_owned(),
-        Some(id) => aurora_i18n::tr!("ui-chat-at", value0 = world.session_title(&id).to_string()),
-    };
-    let mut emoji_btn = None;
-    let mut send_clicked = false;
-    let mut draft = std::mem::take(st.draft_mut(st.selected));
-    let resp = ui
-        .horizontal(|ui| {
-            // the edges of the lines above, half the theme's spacing between
-            ui.spacing_mut().item_spacing.x *= 0.5;
-            let b = tool_resp(ui, p, icons, "mood-smile-filled", st.emoji_open);
-            emoji_btn = Some(b.rect);
-            let b = b.on_hover_text(aurora_i18n::tr!("ui-chat-emoji"));
-            if b.clicked() {
-                st.emoji_open = !st.emoji_open;
-            }
-            // leave exactly the send button + spacing (else the row overflows
-            // and the resizable window grows every frame)
-            let field_w = (ui.available_width() - SEND_BTN_W - ui.spacing().item_spacing.x).floor().max(40.0);
-            let hint = input::hint(ui, conv_input, hint, field_w, true);
-            input::prepare(ui, conv_input, st.selected.is_none());
-            let recalled = st.input_history.entry(st.selected).or_default().recall(ui, conv_input, &mut draft);
-            let nav = super::emoji::codes::keys(ui, conv_input);
-            let suggest_nav = if nav.is_none() { suggest::keys(ui, conv_input) } else { None };
-            let mut output = input::show(ui, Some(&mut *emoji), conv_input, &mut draft, field_w, INPUT_H, |edit| {
-                edit.id(conv_input).hint_text(hint)
-            });
-            if recalled {
-                output.response.mark_changed();
-            }
-            super::emoji::codes::after(ui, p, Some(&mut *emoji), &mut output, &mut draft, nav);
-            super::spelling::field(ui, p, &mut output, &mut draft, true);
-            let (w, selected): (&World, _) = (world, st.selected);
-            let people = move || selected.map_or_else(Vec::new, |id| suggest::members(w, id));
-            let scope = match selected {
-                None => suggest::Scope::Nearby(gestures),
-                Some(id) => suggest::Scope::Session(id, &people),
-            };
-            suggest::after(ui, p, &mut output, &mut draft, suggest_nav, &mut st.suggest, scope);
-            let has_text = !draft.trim().is_empty();
-            send_clicked = send_button(ui, p, icons, has_text).clicked() && has_text;
-            let local = st.selected.is_none();
-            let field = output.response.response;
-            // the hint of the keys hides the last line while typing (#3211)
-            if !draft.is_empty() && field.has_focus() {
-                field
-            } else {
-                field.on_hover_ui(|ui| {
-                    ui.label(shortcuts::tip(&shortcuts::get(ui.ctx()), local, false));
-                })
-            }
-        })
-        .inner;
-    // the strip between the lines and the field: egui reaches
-    // both from it (interact_radius), it keeps the normal cursor
-    // unless a drag goes through it
-    if let Some(pos) = ui.input(|i| i.pointer.hover_pos())
-        && pos.y > strip_top
-        && pos.y < resp.rect.top()
-        && ui.min_rect().x_range().contains(pos.x)
-        && !ui.input(|i| i.pointer.any_down())
-    {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::Default);
-    }
-    let picker_buttons: Vec<egui::Rect> = emoji_btn.into_iter().collect();
-    if st.emoji_open && popout::claim_picker(ui.ctx()) {
-        let anchor = emoji_btn.unwrap_or(resp.rect).left_top();
-        let mut close = false;
-        // one per conversation: one in each window (`popout.rs`)
-        let shown = egui::Area::new(egui::Id::unique(("emoji_picker", st.selected)))
-            .fade_in(false)
-            .order(egui::Order::Foreground)
-            .pivot(egui::Align2::LEFT_BOTTOM)
-            .fixed_pos(anchor - egui::vec2(0.0, 4.0))
-            .show(ui.ctx(), |ui| {
-                super::widgets::overlay(ui, p, egui::Margin::same(6), |ui| {
-                    ui.set_width(300.0);
-                    let picked = emoji.picker(ui, p, icons, st.favorite_emojis.list());
-                    if let Some(c) = picked.favorite {
-                        st.favorite_emojis.toggle(c);
-                    }
-                    if let Some(c) = picked.chosen {
-                        // at the caret, which follows it: pushed at the end
-                        // with the caret left where it was, what was typed
-                        // next went before the emoji
-                        super::emoji::favorites::place(ui.ctx(), conv_input, &mut draft, c);
-                        close = !ui.input(|i| i.modifiers.shift);
-                    }
-                    close |= picked.escape;
-                });
-            });
-        if close {
-            st.emoji_open = false;
-            ui.ctx().memory_mut(|m| m.request_focus(conv_input));
-        } else if popout::pressed_away(ui.ctx(), &shown.response, &picker_buttons) {
-            // the click goes where it landed, the keyboard with it
-            st.emoji_open = false;
-        }
-    }
-    // the Enter that asked for the keyboard (`focus_request`) is not one typed in
-    // the field (compose.rs, Aurora's style, does the same)
-    let focusing = std::mem::take(&mut st.conv_focus_request);
-    if focusing {
-        resp.request_focus();
-        cursor_to_end(ui.ctx(), conv_input, &draft);
-    }
-    let mut sent = false;
-    let send = if send_clicked {
-        Some(SendKey::Normal)
-    } else if !focusing && (resp.has_focus() || resp.lost_focus()) {
-        let keys = shortcuts::get(ui.ctx());
-        ui.input(|i| send_enter(i, &keys))
-    } else {
-        None
-    };
-    if let Some(send) = send {
-        let mut text = st.suggest.expand(st.selected, draft.trim());
-        if send == SendKey::Ooc {
-            text = ooc(&text);
-        }
-        if !text.is_empty() {
-            sent = true;
-            st.input_history.entry(st.selected).or_default().record(conv_input, &draft);
-            match st.selected {
-                None => {
-                    let chat_type = send.chat_type(ChatType::Normal);
-                    actions.push(ConvAction::Local(OutgoingChat::typed(&text, chat_type)));
-                }
-                Some(to) => actions.push(ConvAction::Im { to, text }),
-            }
-        }
-        draft.clear();
-        let local = st.selected.is_none();
-        if compose::returns_to_world(local, st.keep_focus, sent, send_clicked) {
-            resp.surrender_focus();
-        } else {
-            resp.request_focus();
-        }
-    }
-    st.typing_field = Some(typing::Field {
-        to: st.selected.filter(|id| !world.is_group_session(id) && (resp.has_focus() || sent)),
-        typed: resp.changed(),
-        empty: draft.trim().is_empty(),
-        sent,
-    });
-    if st.selected.is_none() {
-        let said = typing::says_aloud(&draft, st.type_during_emote, st.colon_emote);
-        st.local_field(&resp, said, sent);
-    }
-    if !draft.is_empty() {
-        *st.draft_mut(st.selected) = draft;
-    } else {
-        st.drafts.remove(&st.selected);
-    }
 }
 
 /// Where Nearby Chat stands when Control+H arrives
@@ -6681,19 +5896,6 @@ mod tests {
         assert!((with - plain).abs() < 0.5, "a line of text is {plain} tall, with an emoji {with}");
     }
 
-    #[test]
-    fn the_workspace_by_default_and_bubbles_on_demand() {
-        use crate::settings::ChatStyle;
-        assert_eq!(crate::settings::Settings::default().chat_style, ChatStyle::Aurora);
-        assert!(ChatStyle::Aurora.workspace() && ChatStyle::Compact.workspace());
-        assert!(!ChatStyle::Bubbles.workspace());
-        // the nearby chat and the groups name their senders, a 1:1 does not
-        assert!(names_senders(None) && names_senders(Some(true)) && !names_senders(Some(false)));
-        // the lines of Firestorm, saved by an earlier version, are gone
-        let legacy: ChatStyle = serde_json::from_str("\"Legacy\"").unwrap();
-        assert_eq!(legacy, ChatStyle::Aurora);
-    }
-
     fn line_of(kind: ChatKind) -> crate::world::ChatLine {
         crate::world::ChatLine {
             time: std::time::UNIX_EPOCH,
@@ -7138,11 +6340,7 @@ mod tests {
 
     #[test]
     fn opening_conversations_focuses_the_selected_chat_without_taking_it_back() {
-        for style in [
-            crate::settings::ChatStyle::Aurora,
-            crate::settings::ChatStyle::Compact,
-            crate::settings::ChatStyle::Bubbles,
-        ] {
+        for style in [crate::settings::ChatStyle::Aurora, crate::settings::ChatStyle::Compact] {
             let mut frames = Frames::new();
             let ctx = frames.ctx.clone();
             let theme = crate::theme::Theme::default();
@@ -7201,13 +6399,13 @@ mod tests {
             assert_eq!(st.draft_mut(Some(a)), "draft hello");
             assert_eq!(st.draft_mut(Some(b)), "other draft");
             assert!(st.side_filter.is_empty());
-            let other_field = if style.workspace() { sidebar::search_id() } else { other_id };
+            let other_field = sidebar::search_id();
             ctx.memory_mut(|m| m.request_focus(other_field));
             frame(&mut st, true, Vec::new());
             frame(&mut st, true, vec![egui::Event::Text("filter".into())]);
             assert!(ctx.memory(|m| m.has_focus(other_field)));
             assert_eq!(st.draft_mut(Some(a)), "draft hello");
-            assert_eq!(st.side_filter, if style.workspace() { "filter" } else { "" });
+            assert_eq!(st.side_filter, "filter");
             frame(&mut st, false, Vec::new());
             frame(&mut st, true, Vec::new());
             assert!(ctx.memory(|m| m.has_focus(field(Some(a)))));
@@ -7235,7 +6433,7 @@ mod tests {
             frame(&mut st, true, Vec::new());
             frame(&mut st, true, vec![egui::Event::Text("nearby".into())]);
             assert_eq!(st.draft_mut(None), "nearby");
-            assert_eq!(other, if style.workspace() { "" } else { "filter" });
+            assert_eq!(other, "");
         }
     }
 
@@ -7246,11 +6444,7 @@ mod tests {
     /// it, inside the window or outside it.
     #[test]
     fn a_press_in_the_conversations_window_gives_its_field_the_keyboard() {
-        for style in [
-            crate::settings::ChatStyle::Aurora,
-            crate::settings::ChatStyle::Compact,
-            crate::settings::ChatStyle::Bubbles,
-        ] {
+        for style in [crate::settings::ChatStyle::Aurora, crate::settings::ChatStyle::Compact] {
             let mut frames = Frames::new();
             let ctx = frames.ctx.clone();
             let theme = crate::theme::Theme::default();
@@ -7348,12 +6542,10 @@ mod tests {
             frame(&mut st, vec![egui::Event::Text("hi".into())]);
             assert_eq!(st.draft_mut(Some(a)), "hi", "{style:?}");
             // a field of the window pressed keeps the keyboard
-            if style.workspace() {
-                let search = ctx.read_response(sidebar::search_id()).expect("the column's search").rect.center();
-                click(&mut frame, &mut st, search);
-                assert!(focused(sidebar::search_id()), "{style:?}: the search keeps its press");
-                assert!(!focused(field), "{style:?}");
-            }
+            let search = ctx.read_response(sidebar::search_id()).expect("the column's search").rect.center();
+            click(&mut frame, &mut st, search);
+            assert!(focused(sidebar::search_id()), "{style:?}: the search keeps its press");
+            assert!(!focused(field), "{style:?}");
             // the conversation in a window of its own: its title bar
             st.demo_pop_out(&ctx, Some(a), egui::pos2(40.0, 120.0), egui::vec2(420.0, 300.0));
             for _ in 0..3 {
@@ -7379,11 +6571,7 @@ mod tests {
     /// the conversation closes.
     #[test]
     fn each_tab_keeps_its_draft_and_takes_the_keyboard() {
-        for style in [
-            crate::settings::ChatStyle::Aurora,
-            crate::settings::ChatStyle::Compact,
-            crate::settings::ChatStyle::Bubbles,
-        ] {
+        for style in [crate::settings::ChatStyle::Aurora, crate::settings::ChatStyle::Compact] {
             each_tab_keeps_its_draft_and_takes_the_keyboard_in(style);
         }
     }
@@ -7454,11 +6642,7 @@ mod tests {
     /// `focus_im` alone (a call) leaves the keyboard where it was.
     #[test]
     fn a_conversation_opened_to_type_takes_the_keyboard() {
-        for style in [
-            crate::settings::ChatStyle::Aurora,
-            crate::settings::ChatStyle::Compact,
-            crate::settings::ChatStyle::Bubbles,
-        ] {
+        for style in [crate::settings::ChatStyle::Aurora, crate::settings::ChatStyle::Compact] {
             a_conversation_opened_to_type_takes_the_keyboard_in(style);
         }
     }
@@ -7535,12 +6719,6 @@ mod tests {
     /// window; with the keyboard on them Ctrl+A selects the conversation,
     /// a copy gives it with the senders, and what is typed goes to the field.
     #[test]
-    fn the_lines_select_and_copy_like_a_transcript() {
-        select_and_copy_like_a_transcript(crate::settings::ChatStyle::Bubbles);
-    }
-
-    /// The same in Aurora's workspace, roomy and compact.
-    #[test]
     fn the_workspace_lines_select_and_copy_like_a_transcript() {
         select_and_copy_like_a_transcript(crate::settings::ChatStyle::Aurora);
         select_and_copy_like_a_transcript(crate::settings::ChatStyle::Compact);
@@ -7575,7 +6753,7 @@ mod tests {
         }
         let gestures = crate::gestures::Manager::default();
         let mut st = ChatUi {
-            style: crate::settings::ChatStyle::Bubbles,
+            style: crate::settings::ChatStyle::Aurora,
             ..ChatUi::default()
         };
         let mut contacts = crate::ui::contacts::ContactsUi::default();
@@ -7767,19 +6945,12 @@ mod tests {
         frame(&mut st, vec![egui::Event::PointerMoved(at), button(at, true)]);
         frame(&mut st, vec![button(at, false)]);
         assert!(st.selection.1.is_empty());
-        // from the empty dark area of a short conversation (under it; above
-        // it in the workspace, whose lines stand at the bottom) across its
-        // lines: the window does not move, every line is taken
+        // from the empty dark area of a short conversation (above it: its
+        // lines stand at the bottom) across its lines: the window does not move, every line is taken
         let (texts, _) = frame(&mut st, Vec::new());
         let last = painted(&texts, "bye now").rect;
-        let (empty, end) = if style.workspace() {
-            (
-                egui::pos2(first.center().x, first.top() - 60.0),
-                egui::pos2(last.right() + 2.0, last.center().y),
-            )
-        } else {
-            (egui::pos2(last.center().x, last.bottom() + 80.0), from)
-        };
+        let empty = egui::pos2(first.center().x, first.top() - 60.0);
+        let end = egui::pos2(last.right() + 2.0, last.center().y);
         frame(&mut st, vec![egui::Event::PointerMoved(empty), button(empty, true)]);
         for k in 1..=4 {
             let at = empty + (end - empty) * (k as f32 / 4.0);
@@ -7799,8 +6970,8 @@ mod tests {
             .read_response(egui::Id::unique(("conv_input", None::<uuid::Uuid>)))
             .expect("the conversation's field")
             .rect;
-        // (in the workspace: the line of who is typing, above the box)
-        let strip = egui::pos2(field.center().x, field.top() - if style.workspace() { 10.0 } else { 2.0 });
+        // (the line of who is typing, above the box)
+        let strip = egui::pos2(field.center().x, field.top() - 10.0);
         let (_, out) = frame(&mut st, vec![egui::Event::PointerMoved(strip)]);
         assert_eq!(out.cursor_icon, egui::CursorIcon::Default, "a normal cursor on the strip");
         let (_, out) = frame(&mut st, vec![egui::Event::PointerMoved(from)]);
@@ -7816,11 +6987,7 @@ mod tests {
 
     #[test]
     fn contacts_tab_visibility_updates_the_list_and_selected_pane() {
-        for style in [
-            crate::settings::ChatStyle::Aurora,
-            crate::settings::ChatStyle::Compact,
-            crate::settings::ChatStyle::Bubbles,
-        ] {
+        for style in [crate::settings::ChatStyle::Aurora, crate::settings::ChatStyle::Compact] {
             contacts_tab_visibility_updates_the_list_and_selected_pane_in(style);
         }
     }
@@ -7873,242 +7040,7 @@ mod tests {
         }
     }
 
-    const LONG_GROUP: &str = "The Honourable Society of Extremely Long Conference Names (Northern Chapter)";
     const USERNAME: &str = "maximilienne.wolfeschlegelsteinhausen";
-
-    const CLOSE_TIP: &str = "Close this conversation";
-
-    fn entry(ui: &mut egui::Ui, label: &str, pic: bool, sel: bool, unread: usize, closable: bool) -> ListEntry {
-        let p = crate::theme::Theme::default().palette();
-        let close = closable.then_some(CLOSE_TIP);
-        list_entry(
-            ui,
-            &p,
-            label,
-            pic.then_some((None, label)),
-            None,
-            sel,
-            unread,
-            close,
-            0.0,
-            false,
-            egui::Vec2::ZERO,
-        )
-    }
-
-    #[test]
-    fn list_entry_keeps_long_names_inside() {
-        let mut frames = Frames::new();
-        for name in [LONG, WIDE, LONG_GROUP] {
-            for (pic, sel, unread, closable) in [
-                (true, false, 0, false),
-                (true, true, 0, false),
-                (true, false, 3, false),
-                (false, false, 1, false),
-                (true, false, 0, true),
-                (true, true, 0, true),
-                (true, false, 3, true),
-            ] {
-                let mut rect = egui::Rect::NOTHING;
-                let texts = frames.run(Vec::new(), |ui| rect = entry(ui, name, pic, sel, unread, closable).resp.rect);
-                assert_eq!(rect.width(), ENTRY_W);
-                let t = painted(&texts, name);
-                assert!(t.cut && t.shown.ends_with('…'), "{name:?} shown as {:?}", t.shown);
-                // before the close button of an entry that has one, before
-                // the unread count when there is one, else inside the entry
-                let limit = if closable {
-                    trailing_slot(rect).left()
-                } else if unread > 0 {
-                    trailing_slot(rect).right() - SLOT_SIDE + 1.0
-                } else {
-                    rect.right()
-                };
-                assert!(t.rect.right() < limit, "{name:?} reaches {} (limit {limit})", t.rect.right());
-                // after the picture
-                assert!(t.rect.left() >= rect.left() + if pic { 24.0 } else { 8.0 });
-                // and it still says something
-                assert!(t.shown.chars().count() > 4, "{name:?} shown as {:?}", t.shown);
-            }
-        }
-    }
-
-    #[test]
-    fn list_entry_shows_the_whole_name_on_hover_only_when_cut() {
-        for (name, cut) in [(LONG, true), (LONG_GROUP, true), (SHORT, false)] {
-            let mut frames = Frames::new();
-            let mut rect = egui::Rect::NOTHING;
-            let count = |texts: &[crate::ui::widgets::elide_tests::Text]| texts.iter().filter(|t| t.source == name).count();
-            let texts = frames.run(Vec::new(), |ui| rect = entry(ui, name, false, false, 2, false).resp.rect);
-            assert_eq!(painted(&texts, name).cut, cut);
-            assert_eq!(count(&texts), 1);
-            let texts = frames.hover(rect.center(), |ui| {
-                entry(ui, name, false, false, 2, false);
-            });
-            assert_eq!(count(&texts), if cut { 2 } else { 1 }, "{name:?}");
-            assert!(!cut || tooltip_shown(&texts, name), "{name:?}");
-        }
-    }
-
-    /// More conversations than the list is high: the ones below are out of
-    /// its view, the list scrolls to the one that is opened from elsewhere,
-    /// and the wheel brings the first ones back.
-    #[test]
-    fn conversations_beyond_the_height_of_the_list_are_reached_by_scrolling() {
-        const HEIGHT: f32 = 120.0;
-        let names: Vec<String> = (1..=24).map(|i| format!("Resident{i:02}")).collect();
-        let mut frames = Frames::new();
-        let mut draw = |reveal: Option<usize>, events: Vec<egui::Event>| {
-            let (mut view, mut rects) = (egui::Rect::NOTHING, Vec::new());
-            frames.run(events, |ui| {
-                scrolling_list(ui, HEIGHT, |ui| {
-                    view = ui.clip_rect();
-                    for (i, name) in names.iter().enumerate() {
-                        let e = entry(ui, name, true, false, 0, true);
-                        if reveal == Some(i) {
-                            e.resp.scroll_to_me(None);
-                        }
-                        rects.push(e.resp.rect);
-                    }
-                });
-            });
-            (view, rects)
-        };
-        let (view, rects) = draw(None, Vec::new());
-        assert!(view.height() <= HEIGHT + 1.0, "{view:?}");
-        assert!(view.contains_rect(rects[0]) && !view.intersects(rects[23]));
-        // opened from a notification: its entry comes into view
-        draw(Some(23), Vec::new());
-        let (view, rects) = draw(None, Vec::new());
-        assert!(
-            view.contains_rect(rects[23]) && !view.intersects(rects[0]),
-            "{view:?} {:?}",
-            rects[23]
-        );
-        // the wheel, pointer over the list, goes back to the first ones
-        let over = egui::pos2(rects[23].center().x, view.center().y);
-        draw(None, vec![egui::Event::PointerMoved(over)]);
-        let wheel = egui::Event::MouseWheel {
-            unit: egui::MouseWheelUnit::Point,
-            delta: egui::vec2(0.0, 2000.0),
-            phase: egui::TouchPhase::Move,
-            source: egui::MouseWheelSource::Unknown,
-            modifiers: egui::Modifiers::NONE,
-        };
-        draw(None, vec![wheel]);
-        // (the wheel's travel is spread over a few frames)
-        for _ in 0..30 {
-            draw(None, Vec::new());
-        }
-        let (view, rects) = draw(None, Vec::new());
-        assert!(
-            view.contains_rect(rects[0]) && !view.intersects(rects[23]),
-            "{view:?} {:?}",
-            rects[0]
-        );
-    }
-
-    /// One click at `at` on an entry drawn the same way each frame:
-    /// (the entry was clicked, its close button was clicked).
-    fn click_entry(at: impl Fn(egui::Rect) -> egui::Pos2, sel: bool, closable: bool) -> (bool, bool) {
-        let mut frames = Frames::new();
-        let mut rect = egui::Rect::NOTHING;
-        frames.run(Vec::new(), |ui| rect = entry(ui, SHORT, true, sel, 2, closable).resp.rect);
-        let pos = at(rect);
-        let button = |pressed| egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        };
-        let mut out = (false, false);
-        for events in [vec![egui::Event::PointerMoved(pos)], vec![button(true)], vec![button(false)]] {
-            frames.run(events, |ui| {
-                let e = entry(ui, SHORT, true, sel, 2, closable);
-                out = (e.resp.clicked(), e.close);
-            });
-        }
-        out
-    }
-
-    #[test]
-    fn list_entry_close_button_closes_without_selecting() {
-        let on_button = |r: egui::Rect| trailing_slot(r).center();
-        let on_name = |r: egui::Rect| r.left_center() + egui::vec2(40.0, 0.0);
-        for sel in [false, true] {
-            assert_eq!(click_entry(on_button, sel, true), (false, true), "selected: {sel}");
-            assert_eq!(click_entry(on_name, sel, true), (true, false), "selected: {sel}");
-            // the nearby chat and the contacts have no button: the same
-            // spot selects them
-            assert_eq!(click_entry(on_button, sel, false), (true, false), "selected: {sel}");
-        }
-    }
-
-    /// The close button of a closable entry: always on the selected entry,
-    /// under the pointer on the others, which show their unread dot the
-    /// rest of the time. Its tooltip tells it from the entry.
-    #[test]
-    fn list_entry_shows_its_close_button_when_selected_or_hovered() {
-        let tip = |texts: &[crate::ui::widgets::elide_tests::Text]| texts.iter().any(|t| t.source == CLOSE_TIP);
-        for sel in [false, true] {
-            let mut frames = Frames::new();
-            let mut rect = egui::Rect::NOTHING;
-            frames.run(Vec::new(), |ui| rect = entry(ui, SHORT, true, sel, 0, true).resp.rect);
-            let texts = frames.hover(trailing_slot(rect).center(), |ui| {
-                entry(ui, SHORT, true, sel, 0, true);
-            });
-            assert!(tip(&texts), "selected: {sel}");
-            // away from the entry, only the selected one keeps its button
-            let away = rect.center_bottom() + egui::vec2(0.0, 200.0);
-            frames.hover(away, |ui| {
-                entry(ui, SHORT, true, sel, 0, true);
-            });
-            let mut shown = false;
-            frames.run(Vec::new(), |ui| {
-                let e = entry(ui, SHORT, true, sel, 0, true);
-                shown = ui.ctx().read_response(e.resp.id.with("close")).is_some();
-            });
-            assert_eq!(shown, sel);
-        }
-    }
-
-    /// The unread count of an entry ends where the close button of another
-    /// does, whether the entry can be closed or not.
-    #[test]
-    fn unread_counts_and_close_buttons_are_aligned() {
-        let p = crate::theme::Theme::default().palette();
-        let mut frames = Frames::new();
-        // (nearby chat with unread lines, unread IM, IM under the pointer)
-        let hovered = std::cell::Cell::new(egui::Rect::NOTHING);
-        let draw = |ui: &mut egui::Ui| {
-            entry(ui, "Nearby chat", false, false, 2, false);
-            entry(ui, SHORT, true, false, 2, true);
-            hovered.set(entry(ui, LONG, true, false, 2, true).resp.rect);
-        };
-        frames.shapes(Vec::new(), draw);
-        let on_button = trailing_slot(hovered.get()).center();
-        frames.shapes(vec![egui::Event::PointerMoved(on_button)], draw);
-        let shapes = frames.shapes(Vec::new(), draw);
-        let counts: Vec<egui::Rect> = shapes
-            .iter()
-            .filter_map(|s| match s {
-                egui::Shape::Rect(r) if r.fill == p.danger_dim => Some(r.rect),
-                _ => None,
-            })
-            .collect();
-        // the face of the hovered close button, the only square of the list
-        let faces: Vec<egui::Rect> = shapes
-            .iter()
-            .filter_map(|s| match s {
-                egui::Shape::Rect(r) if r.fill == p.raised && r.rect.width() == SLOT_SIDE => Some(r.rect),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(counts.len(), 2, "the hovered entry shows its button instead of its count");
-        assert_eq!(faces.len(), 1);
-        assert_eq!(counts[0].right(), counts[1].right());
-        assert_eq!(counts[0].right(), faces[0].right() - 1.0);
-        assert_eq!(faces[0].center().y, hovered.get().center().y);
-    }
 
     /// A message header `width` wide: (row, name, time) rects.
     fn header(ui: &mut egui::Ui, width: f32, name: &str, username: Option<&str>) -> (egui::Rect, egui::Rect, egui::Rect) {
@@ -8222,7 +7154,7 @@ mod tests {
         let icons = crate::ui::icons::Icons::default();
         let pics = HashMap::new();
         for (line, expected, name) in [(&line, &expected, "Origin Vendor"), (&im_line, &im_expected, "Origin Mailer")] {
-            for renderer in 0..5 {
+            for compact in [false, true] {
                 let mut frames = Frames::new();
                 crate::theme::Theme::default().apply(&frames.ctx, 1.0);
                 let p = crate::theme::Theme::default().palette();
@@ -8239,31 +7171,24 @@ mod tests {
                         want_names: &mut names,
                         wanted: &mut wanted,
                         own_name: "Self",
-                        plain_history: false,
                         usernames: true,
                         menu: None,
-                        bubbles: (renderer == 2).then_some(true),
                         previews: None,
                         moderators: None,
                     };
                     let look = view::Look {
                         header: true,
                         first: true,
-                        tail: true,
                         ..Default::default()
                     };
-                    if matches!(renderer, 0 | 1 | 4) {
-                        let mut out = Vec::new();
-                        let mut thread = thread::Thread {
-                            compact: renderer == 1,
-                            moderators: None,
-                            me: &[],
-                            out: &mut out,
-                        };
-                        thread::draw(ui, &mut env, &mut thread, line, look, None, true);
-                    } else {
-                        draw_line(ui, &mut env, line, look, None);
-                    }
+                    let mut out = Vec::new();
+                    let mut thread = thread::Thread {
+                        compact,
+                        moderators: None,
+                        me: &[],
+                        out: &mut out,
+                    };
+                    thread::draw(ui, &mut env, &mut thread, line, look, None, true);
                 };
                 frames.run(vec![], &mut draw);
                 let texts = frames.run(vec![], &mut draw);
@@ -8285,7 +7210,7 @@ mod tests {
                 let actions = crate::ui::context::take_requests(&frames.ctx);
                 assert!(
                     matches!(&actions[..], [CtxAction::AppLink(crate::slapp::AppLink::ObjectIm(o))] if o == expected),
-                    "{name}, renderer {renderer}: {actions:?}"
+                    "{name}, compact {compact}: {actions:?}"
                 );
             }
         }

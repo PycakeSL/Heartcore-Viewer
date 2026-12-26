@@ -30,7 +30,7 @@
 //! actions, another layout.
 
 use super::{
-    ChatUi, ConvAction, Lines, Rows, ToField, compose, conversation_lines, find, head, mark_read, members, sidebar, stage, thread, view,
+    ChatUi, ConvAction, Lines, ToField, compose, conversation_lines, find, head, mark_read, members, sidebar, stage, thread, view,
 };
 use crate::theme::Palette;
 use crate::ui::give_drop;
@@ -382,7 +382,7 @@ pub(super) fn pane(
                 own_name: &own_name,
                 height: lines_h,
             };
-            to_field = conversation_lines(ui, p, lines, st, Rows::Thread(&mut th));
+            to_field = conversation_lines(ui, p, lines, st, &mut th);
         });
         if members_shown && let Some(id) = st.selected {
             members::show(ui, p, pics, w, st, actions, id, members_w, lines_h);

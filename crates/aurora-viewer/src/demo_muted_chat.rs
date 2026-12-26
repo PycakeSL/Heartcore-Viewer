@@ -10,7 +10,7 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! AURORA_DEMO_MUTED_CHAT=aurora|compact|bubbles|legacy|lines[:hidden|collapsed|greyed]:
+//! AURORA_DEMO_MUTED_CHAT=aurora|compact|lines[:hidden|collapsed|greyed]:
 //! the demo's blocked resident (Violet Wolf, on the demo block list) talks
 //! in nearby chat among Nova's lines, three lines in a row then one more,
 //! and the blocked spam box says a line in between (FSShowMutedChatHistory,
@@ -40,7 +40,6 @@ fn parse(v: &str) -> Option<(Option<ChatStyle>, Option<BlockedChat>)> {
     let style = match words.next()? {
         "aurora" | "1" => Some(ChatStyle::Aurora),
         "compact" => Some(ChatStyle::Compact),
-        "bubbles" => Some(ChatStyle::Bubbles),
         "lines" => None,
         _ => return None,
     };
@@ -145,8 +144,8 @@ mod tests {
     #[test]
     fn the_style_and_the_mode_are_named() {
         assert_eq!(
-            parse("bubbles:collapsed"),
-            Some((Some(ChatStyle::Bubbles), Some(BlockedChat::Collapsed)))
+            parse("compact:collapsed"),
+            Some((Some(ChatStyle::Compact), Some(BlockedChat::Collapsed)))
         );
         assert_eq!(parse("aurora:greyed"), Some((Some(ChatStyle::Aurora), Some(BlockedChat::Greyed))));
         assert_eq!(parse("nope"), None);

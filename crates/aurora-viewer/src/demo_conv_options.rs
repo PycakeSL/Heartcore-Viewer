@@ -1,4 +1,4 @@
-//! AURORA_DEMO_CONV_OPTIONS=aurora|compact|bubbles|legacy[:on]: the
+//! AURORA_DEMO_CONV_OPTIONS=aurora|compact[:on]: the
 //! conversation options of Preferences › Chat
 //! (`ui/chat/conversation_options.rs`) without a grid, the Conversations
 //! window closed and placed at a known size, in that chat style.
@@ -53,7 +53,6 @@ fn parse(v: &str) -> Option<Scene> {
     let mut flags = v.trim().split(':');
     let style = match flags.next()? {
         "compact" => ChatStyle::Compact,
-        "bubbles" => ChatStyle::Bubbles,
         _ => ChatStyle::Aurora,
     };
     let mut scene = Scene {
@@ -270,9 +269,9 @@ mod tests {
     #[test]
     fn the_scenario_reads_its_style_and_flag() {
         assert_eq!(
-            parse("bubbles:on"),
+            parse("compact:on"),
             Some(Scene {
-                style: ChatStyle::Bubbles,
+                style: ChatStyle::Compact,
                 on: true,
                 show: None
             })
@@ -285,10 +284,9 @@ mod tests {
                 show: None
             })
         );
-        assert_eq!(parse("bubbles:group:on").map(|s| (s.on, s.show)), Some((true, Some(DEMO_GROUP1))));
+        assert_eq!(parse("compact:group:on").map(|s| (s.on, s.show)), Some((true, Some(DEMO_GROUP1))));
         assert_eq!(parse("aurora:nova").and_then(|s| s.show), Some(DEMO_FRIEND));
         assert_eq!(parse("compact").map(|s| s.style), Some(ChatStyle::Compact));
-        assert_eq!(parse("bubbles:on").map(|s| (s.style, s.on)), Some((ChatStyle::Bubbles, true)));
     }
 
     #[test]

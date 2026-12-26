@@ -270,7 +270,7 @@ pub(super) type WindowKey = Option<Option<Uuid>>;
 
 /// The window being drawn: None for the Conversations window, the
 /// conversation of a window of its own while it draws. The ids of the
-/// pane's controls take it (`sidebar::control_id`, `classic_id`): the same
+/// pane's controls take it (`sidebar::control_id`): the same
 /// conversation pane drawn in two windows in a frame never uses an id twice.
 pub(super) fn window() -> WindowKey {
     WINDOW.with(std::cell::Cell::get)
@@ -484,7 +484,7 @@ pub(super) struct Env<'a> {
     pub pics: &'a HashMap<Uuid, egui::TextureHandle>,
     pub images: &'a HashMap<Uuid, egui::TextureHandle>,
     pub gestures: &'a crate::gestures::Manager,
-    pub style: crate::settings::ChatStyle,
+    pub compact: bool,
 }
 
 /// Draw the windows of their own. A conversation that ended loses its
@@ -498,7 +498,7 @@ pub(super) fn show(ctx: &egui::Context, env: Env, world: &mut World, st: &mut Ch
         pics,
         images,
         gestures,
-        style,
+        compact,
     } = env;
     let sessions: HashMap<Uuid, usize> = st.reorder.sessions(world).into_iter().collect();
     st.popped
@@ -507,7 +507,6 @@ pub(super) fn show(ctx: &egui::Context, env: Env, world: &mut World, st: &mut Ch
     if st.popped.windows.is_empty() {
         return;
     }
-    let own_name = world.own_name();
     let work = crate::ui::layout::work_area(ctx);
     let default = egui::Rect::from_center_size(work.center(), DEFAULT_SIZE);
     // (taken out while they draw: the panes reach `st`)
@@ -537,37 +536,27 @@ pub(super) fn show(ctx: &egui::Context, env: Env, world: &mut World, st: &mut Ch
             .chat()
             .menu_action("login-2", aurora_i18n::tr!("ui-chat-attach-to-conversations"), &mut dock)
             .attention(unread > 0)
-            .steady_size();
+            .steady_size()
+            .flush_body();
         // Nearby chat keeps its own save_rect (floater_fs_nearby_chat.xml),
         // not Conversation's: an IM must not overwrite its place and size.
         floater = floater.cascade(match w.conversation {
             Some(_) => crate::ui::widgets::CascadeGroup::Conversation,
             None => crate::ui::widgets::CascadeGroup::Nearby,
         });
-        if style.workspace() {
-            floater = floater.flush_body();
-        }
         floater.min_size = floater.min_size.max(MIN_SIZE);
         w.view.swap(st);
         WINDOW.with(|cell| cell.set(Some(w.conversation)));
         let (conversation, minimized) = (w.conversation, crate::ui::widgets::floater_minimized(ctx, &w.floater));
         floater.show(ctx, p, &mut open, |ui| {
             let focus_before = super::focus_before_body(ui);
-            if style.workspace() {
-                let h = ui.available_height().max(MIN_SIZE.y - 40.0);
-                ui.vertical(|ui| {
-                    ui.set_width(ui.available_width());
-                    ui.set_height(h);
-                    ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-                    let compact = style == crate::settings::ChatStyle::Compact;
-                    workspace::pane(ui, p, icons, emoji, pics, images, gestures, world, st, actions, compact, false, h);
-                });
-            } else {
-                let h = (ui.available_height() - 6.0).max(140.0);
-                ui.vertical(|ui| {
-                    super::classic_pane(ui, p, icons, emoji, pics, gestures, world, st, actions, h, &own_name);
-                });
-            }
+            let h = ui.available_height().max(MIN_SIZE.y - 40.0);
+            ui.vertical(|ui| {
+                ui.set_width(ui.available_width());
+                ui.set_height(h);
+                ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+                workspace::pane(ui, p, icons, emoji, pics, images, gestures, world, st, actions, compact, false, h);
+            });
             if !minimized {
                 super::press_focuses_field(ui, focus_before, egui::Id::unique(("conv_input", conversation)));
             }
@@ -686,7 +675,7 @@ mod tests {
     fn session_layout_keeps_nearby_geometry_after_memory_reload() {
         use crate::settings::{NearbyChatWindow, Settings};
         let p = crate::theme::Theme::default().palette();
-        for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles] {
+        for style in [ChatStyle::Aurora, ChatStyle::Compact] {
             let mut kit = Kit::new(style);
             kit.st = ChatUi::from_settings(&Settings {
                 nearby_chat_window: NearbyChatWindow::Detached,
@@ -959,7 +948,7 @@ mod tests {
     #[test]
     fn detached_entries_leave_every_chat_style_and_return_when_docked() {
         let p = crate::theme::Theme::default().palette();
-        for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles] {
+        for style in [ChatStyle::Aurora, ChatStyle::Compact] {
             let (mut kit, mut frames) = docking_fixture(style, 1.0);
             for (id, name, group) in [
                 (Uuid::from_u128(0xB), "Group dock test", true),
@@ -1028,7 +1017,7 @@ mod tests {
 
     #[test]
     fn title_drops_dock_conversations_and_contacts_in_every_style() {
-        for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles] {
+        for style in [ChatStyle::Aurora, ChatStyle::Compact] {
             for scale in [1.0, 1.5] {
                 for source in [Some(JANE), None] {
                     let (mut kit, mut frames) = docking_fixture(style, scale);
@@ -1142,7 +1131,7 @@ mod tests {
 
     #[test]
     fn closing_detached_pinned_windows_restores_their_entries_without_opening_the_host() {
-        for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles] {
+        for style in [ChatStyle::Aurora, ChatStyle::Compact] {
             for contacts in [false, true] {
                 let (mut kit, mut frames) = docking_fixture(style, 1.0);
                 let source = if contacts {
@@ -1228,7 +1217,7 @@ mod tests {
     #[test]
     fn the_last_docked_nearby_chat_detaches_and_attaches_from_its_title() {
         let p = crate::theme::Theme::default().palette();
-        for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles] {
+        for style in [ChatStyle::Aurora, ChatStyle::Compact] {
             for (other_detached, contacts_docked) in [(false, false), (true, false), (false, true)] {
                 let mut kit = Kit::new(style);
                 if !other_detached {
@@ -1332,16 +1321,12 @@ mod tests {
     }
 
     /// A conversation's own window keeps its size, its field inside it, in
-    /// the workspace's style and the tabs' (`widgets::steady_size`).
+    /// the conversation's pane (`widgets::steady_size`).
     #[test]
     fn a_window_of_its_own_keeps_its_size() {
         let style = ChatStyle::Aurora;
         let name = Kit::new(style).world.session_title(&JANE);
-        let bottom = if style.workspace() {
-            aurora_i18n::tr!("ui-chat-write-to", name = name.as_str())
-        } else {
-            aurora_i18n::tr!("ui-chat-at", value0 = name.as_str())
-        };
+        let bottom = aurora_i18n::tr!("ui-chat-write-to", name = name.as_str());
         crate::ui::widgets::steady_tests::assert_window_steady(
             &floater_id(Some(JANE)),
             &[egui::vec2(394.0, 332.0), egui::vec2(260.0, 200.0)],

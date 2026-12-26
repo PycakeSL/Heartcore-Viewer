@@ -1543,7 +1543,6 @@ fn the_conversations_choice_switches_the_style() {
     }
     for (label, style) in [
         (aurora_i18n::tr!("ui-options-aurora-compact"), ChatStyle::Compact),
-        (aurora_i18n::tr!("ui-options-aurora-bubbles"), ChatStyle::Bubbles),
         (aurora_i18n::tr!("ui-options-aurora-workspace"), ChatStyle::Aurora),
     ] {
         let at = texts

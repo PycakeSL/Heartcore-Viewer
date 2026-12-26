@@ -42,7 +42,7 @@ pub(super) struct Limits {
 }
 
 impl Limits {
-    /// The chat bar's and the Bubbles style's fields: four rows (the Legacy
+    /// The chat bar's field: four rows (the Legacy
     /// Viewer's expand_lines_count is 5, LLChatEntry::expandText).
     pub const FIELD: Limits = Limits {
         rows: 4.0,

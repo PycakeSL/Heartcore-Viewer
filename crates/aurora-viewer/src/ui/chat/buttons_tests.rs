@@ -21,7 +21,7 @@
 use super::members::member_id;
 use super::sidebar::{Pinned, control_id, entry_id, search_id};
 use super::stage::person_id;
-use super::{ChatUi, ConvAction, Start, classic_id, compose::Volume, show};
+use super::{ChatUi, ConvAction, Start, compose::Volume, show};
 use crate::settings::ChatStyle;
 use crate::ui::widgets::elide_tests::{Frames, Text};
 use crate::world::calls::{CallMember, InviteAnswer, PendingInvite};
@@ -33,7 +33,7 @@ const JANE: Uuid = Uuid::from_u128(0xA);
 const BOB: Uuid = Uuid::from_u128(0xB);
 const GROUP: Uuid = Uuid::from_u128(0x6E);
 const MEETING: Uuid = Uuid::from_u128(0xC0);
-const ALL: [ChatStyle; 3] = [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Bubbles];
+const ALL: [ChatStyle; 2] = [ChatStyle::Aurora, ChatStyle::Compact];
 
 #[test]
 fn chat_header_username_follows_preferences_and_saved_names_stay_frozen() {
@@ -74,7 +74,7 @@ fn chat_header_username_follows_preferences_and_saved_names_stay_frozen() {
 }
 
 /// Preferences › Chat's username switch, off: no message header of any
-/// style names "bobdoe" (a conference's, where Bubbles names its senders
+/// style names "bobdoe" (a conference's senders
 /// too), while Jane's 1:1 top bar still names "janedoe" in the workspace
 /// styles, and the name options (name tags) are untouched.
 #[test]
@@ -91,11 +91,9 @@ fn chat_switch_hides_usernames_from_message_headers_only() {
         let hidden = count(&h, "bobdoe");
         assert!(shown >= 1, "{style:?}: the switch on names the username in a header");
         assert_eq!(hidden, 0, "{style:?}: a message header still names the username");
-        if style.workspace() {
-            h.open(Some(JANE));
-            h.settle();
-            assert!(count(&h, "janedoe") >= 1, "{style:?}: the top bar lost the username");
-        }
+        h.open(Some(JANE));
+        h.settle();
+        assert!(count(&h, "janedoe") >= 1, "{style:?}: the top bar lost the username");
         let jane = h.world.social.avatar_names.get(&JANE).expect("Jane's name");
         let options = h.world.social.avatar_names.options;
         assert_eq!(
@@ -152,11 +150,12 @@ fn chat_switch_drops_usernames_outside_the_headers() {
     world.chat_hide_usernames = true;
     assert_eq!(super::overlay_name(&world, &nearby), "Jane");
     assert_eq!(super::overlay_name(&world, &im), "Jane");
-    // the lines and pills over the world lay their names out with it
+    // a line over the world has its name in its head, an emote in its text
     let p = crate::theme::Theme::default().palette();
     let ctx = egui::Context::default();
-    for l in [&nearby, &im] {
-        let job = super::line_job(&ctx, l, &p, &world, &mut std::collections::HashSet::new(), 800.0, 14.0);
+    for kind in [ChatKind::Local(say), ChatKind::Im] {
+        let emote = line("Jane (janedoe)", JANE, kind, "/me waves");
+        let job = super::line_job(&ctx, &emote, &p, &world, &mut std::collections::HashSet::new(), 800.0, 14.0);
         assert!(
             job.job.text.contains("Jane") && !job.job.text.contains("janedoe"),
             "{}",
@@ -552,11 +551,7 @@ fn input_history_is_separate_for_local_private_group_and_conference_in_every_sty
             h.type_text(&format!("first {n}"));
             h.enter(egui::Modifiers::NONE);
             h.type_text(&format!("latest {n}"));
-            let send = if style.workspace() {
-                control_id("box-send")
-            } else {
-                classic_id("send")
-            };
+            let send = control_id("box-send");
             h.press(send);
             assert!(h.st.draft_mut(conversation).is_empty(), "{style:?} {conversation:?}");
         }
@@ -741,11 +736,7 @@ fn the_head_acts() {
             "{style:?}: close"
         );
         // its neighbour in the list shows next (#4373)
-        let order = if style.workspace() {
-            super::sidebar::tab_order(&h.world, &h.st)
-        } else {
-            super::keys::legacy_order(&h.world, &h.st)
-        };
+        let order = super::sidebar::tab_order(&h.world, &h.st);
         let next = super::keys::after_close(&order, BOB);
         assert!(next.is_some() && next != Some(BOB), "{style:?}: a conversation beside Bob");
         assert_eq!(h.st.selected, next, "{style:?}: the neighbour shown");
@@ -892,11 +883,10 @@ fn group_head_opens_group_profile_in_every_style() {
                 h.open(Some(GROUP));
             }
             let what = format!("{style:?}, detached={detached}");
-            let pic_id = match (style.workspace(), detached) {
-                (true, false) => control_id("head-pic"),
-                (false, false) => classic_id("head-pic"),
-                (true, true) => egui::Id::unique(("conv_control", "head-pic", Some(Some(GROUP)))),
-                (false, true) => egui::Id::unique(("conv_classic", "head-pic", Some(Some(GROUP)))),
+            let pic_id = if detached {
+                egui::Id::unique(("conv_control", "head-pic", Some(Some(GROUP))))
+            } else {
+                control_id("head-pic")
             };
             // Clicking the group name opens the group profile and shows a link cursor.
             let name_pos = h.text_rect("Builders").center();
@@ -931,19 +921,7 @@ fn group_head_opens_group_profile_in_every_style() {
                         None,
                         "{style:?}: clicking {label} opens no group profile"
                     );
-                    if style.workspace() {
-                        assert!(h.shown(pic_id).is_none(), "{style:?}: {label} pic has no click target");
-                    } else {
-                        let pic_pos = h.shown(pic_id).expect("classic head pic shown").center();
-                        let out = h.frame_out(vec![egui::Event::PointerMoved(pic_pos)]);
-                        assert_ne!(out.cursor_icon, egui::CursorIcon::PointingHand, "{style:?}: {label} pic cursor");
-                        h.at(pic_pos);
-                        assert_eq!(
-                            crate::ui::group_profile::take_open_request(&h.frames.ctx),
-                            None,
-                            "{style:?}: clicking {label} pic opens no group profile"
-                        );
-                    }
+                    assert!(h.shown(pic_id).is_none(), "{style:?}: {label} pic has no click target");
                 }
                 // A 1:1 IM still opens the resident profile on click, not a group profile.
                 h.open(Some(BOB));
@@ -1020,9 +998,6 @@ fn an_objects_full_size_line_offers_to_ignore_it_in_every_style() {
     const THING: Uuid = Uuid::from_u128(0x0b1ec7);
     for style in ALL {
         for on_name in [true, false] {
-            if !style.workspace() && !on_name {
-                continue;
-            }
             let mut h = H::new(style);
             h.world.chat.push_back(line(
                 "Worn Thing",
@@ -1459,11 +1434,9 @@ fn paragraph_editor_wraps_scrolls_and_collapses_in_every_style() {
         assert!(expanded.height() > before.height() + 10.0, "{style:?}: wraps");
         // four rows, or in Aurora's workspace up to thirty, within what the
         // window has room for (`compose::field_cap`)
-        let bound = if style.workspace() { 30.0 * 20.0 } else { 100.0 };
+        let bound = 30.0 * 20.0;
         assert!(expanded.height() <= bound, "{style:?}: bounded viewport {expanded:?}");
-        if style.workspace() {
-            assert!(expanded.height() > 100.0, "{style:?}: past four rows {expanded:?}");
-        }
+        assert!(expanded.height() > 100.0, "{style:?}: past four rows {expanded:?}");
         for _ in 0..30 {
             h.frame(Vec::new());
         }
@@ -1604,9 +1577,6 @@ fn incoming_messages_keep_chat_context_menus_open() {
     for style in ALL {
         for older in [false, true] {
             for sender in [false, true] {
-                if !style.workspace() && !sender {
-                    continue;
-                }
                 let mut h = H::new(style);
                 h.world.groups.sessions.entry(GROUP).or_default().group = true;
                 for i in 0..80 {
@@ -1721,12 +1691,6 @@ fn incoming_messages_keep_short_chat_context_menus_open() {
                 original,
                 "{style:?}: keep the original message in place"
             );
-            if !style.workspace() {
-                assert!(
-                    h.painted(&format!("short incoming {i}")),
-                    "{style:?}: new messages fit below the original"
-                );
-            }
         }
         h.history_key(egui::Key::Escape, egui::Modifiers::NONE);
         assert!(!egui::Popup::is_any_open(&h.frames.ctx), "{style:?}: Escape closes the menu");
@@ -1927,9 +1891,6 @@ fn an_inline_place_menu_holds_its_containing_message() {
 fn incoming_messages_keep_evicted_chat_context_menu_targets() {
     for style in ALL {
         for sender in [false, true] {
-            if !style.workspace() && !sender {
-                continue;
-            }
             let mut h = H::new(style);
             h.world.groups.sessions.entry(GROUP).or_default().group = true;
             h.open(Some(GROUP));
@@ -1977,9 +1938,6 @@ fn incoming_messages_keep_evicted_chat_context_menu_targets() {
 fn dragging_the_conversation_closes_its_context_menu() {
     for style in ALL {
         for sender in [false, true] {
-            if !style.workspace() && !sender {
-                continue;
-            }
             let mut h = H::new(style);
             h.world.groups.sessions.entry(GROUP).or_default().group = true;
             h.open(Some(GROUP));
@@ -2033,9 +1991,6 @@ fn resizing_the_conversation_closes_its_context_menu() {
     ];
     for style in ALL {
         for sender in [false, true] {
-            if !style.workspace() && !sender {
-                continue;
-            }
             for (edge, grab_of, delta) in cases {
                 let mut h = H::new(style);
                 h.world.groups.sessions.entry(GROUP).or_default().group = true;
@@ -2154,11 +2109,7 @@ fn a_click_away_closes_the_picker() {
     for style in ALL {
         let mut h = H::new(style);
         h.open(Some(JANE));
-        let emoji_button = if style.workspace() {
-            control_id("box-mood-smile-filled")
-        } else {
-            classic_id("mood-smile-filled")
-        };
+        let emoji_button = control_id("box-mood-smile-filled");
         let picker = |h: &H, name: &str| {
             h.frames
                 .ctx
@@ -2187,11 +2138,7 @@ fn a_press_away_or_another_conversation_closes_the_pickers() {
     for style in ALL {
         let mut h = H::new(style);
         h.open(Some(JANE));
-        let emoji_button = if style.workspace() {
-            control_id("box-mood-smile-filled")
-        } else {
-            classic_id("mood-smile-filled")
-        };
+        let emoji_button = control_id("box-mood-smile-filled");
         h.press(emoji_button);
         assert!(h.st.emoji_open, "{style:?}: the emoji picker opens");
         h.press(emoji_button);
@@ -2233,11 +2180,7 @@ fn a_press_on_the_world_leaves_the_closed_picker_no_keyboard() {
     for style in ALL {
         let mut h = H::new(style);
         h.open(Some(JANE));
-        h.press(if style.workspace() {
-            control_id("box-mood-smile-filled")
-        } else {
-            classic_id("mood-smile-filled")
-        });
+        h.press(control_id("box-mood-smile-filled"));
         h.frame(Vec::new());
         assert!(h.st.emoji_open, "{style:?}: the picker opens");
         assert!(
@@ -2722,11 +2665,7 @@ fn a_group_chat_snoozes_from_its_head_and_its_menu() {
         // A name of its own: the unnamed fallback (Japanese 会話) is also the
         // window's title and a section head.
         session.name = "Builders".to_owned();
-        let button = if style.workspace() {
-            control_id("head-alarm-snooze-filled")
-        } else {
-            classic_id("alarm-snooze-filled")
-        };
+        let button = control_id("head-alarm-snooze-filled");
         h.open(Some(GROUP));
         h.press(button);
         assert!(
@@ -2748,104 +2687,6 @@ fn a_group_chat_snoozes_from_its_head_and_its_menu() {
             "{style:?}: the entry's snooze"
         );
     }
-}
-
-/// The window of tabs (Bubbles, Lines): its tabs, its head's buttons, the
-/// emoji, find (Ctrl+F) and send still act as before the redesign.
-#[test]
-fn the_window_of_tabs_still_acts() {
-    let style = ChatStyle::Bubbles;
-    let mut h = H::new(style);
-    h.settle();
-    // its tabs: Bob's, by its name
-    let name = h.world.session_title(&BOB);
-    h.press_text(&name);
-    assert_eq!(h.st.selected, Some(BOB), "{style:?}: tab");
-    h.press(classic_id("user-filled"));
-    assert!(
-        has(&h.take(), |a| matches!(a, ConvAction::Profile(id) if *id == BOB)),
-        "{style:?}: profile"
-    );
-    h.press(classic_id("send-filled"));
-    assert!(
-        has(&h.take(), |a| matches!(a, ConvAction::OfferTeleport(id) if *id == BOB)),
-        "{style:?}: teleport"
-    );
-    h.press(classic_id(super::head::REQUEST_TELEPORT_ICON));
-    assert!(
-        crate::ui::context::take_requests(&h.frames.ctx)
-            .iter()
-            .any(|a| matches!(a, crate::ui::context::CtxAction::RequestTeleport(id) if *id == BOB)),
-        "{style:?}: request a teleport"
-    );
-    h.world.social.friends.push(crate::world::social::Friend {
-        id: BOB,
-        online: false,
-        rights_given: 1,
-        rights_has: 1,
-    });
-    h.settle();
-    h.press(classic_id(super::head::REQUEST_TELEPORT_ICON));
-    assert!(
-        crate::ui::context::take_requests(&h.frames.ctx).is_empty(),
-        "{style:?}: no request to an offline friend"
-    );
-    h.world.social.friends.clear();
-    h.settle();
-    h.press(classic_id("x"));
-    assert!(
-        has(&h.take(), |a| matches!(a, ConvAction::Close(id) if *id == BOB)),
-        "{style:?}: close"
-    );
-    // its neighbour in the list shows next (#4373)
-    let order = if style.workspace() {
-        super::sidebar::tab_order(&h.world, &h.st)
-    } else {
-        super::keys::legacy_order(&h.world, &h.st)
-    };
-    let next = super::keys::after_close(&order, BOB);
-    assert!(next.is_some() && next != Some(BOB), "{style:?}: a conversation beside Bob");
-    assert_eq!(h.st.selected, next, "{style:?}: the neighbour shown");
-    // the harness keeps the closed conversation: back to Bob's
-    h.st.selected = Some(BOB);
-    h.settle();
-    h.press(classic_id("phone-filled"));
-    assert!(
-        has(&h.take(), |a| matches!(a, ConvAction::Call(id) if *id == BOB)),
-        "{style:?}: call"
-    );
-    h.press(classic_id("mood-smile-filled"));
-    assert!(h.st.emoji_open, "{style:?}: emoji");
-    h.press(classic_id("mood-smile-filled"));
-    h.st.conv_focus_request = true;
-    h.settle();
-    h.frame(vec![egui::Event::Key {
-        key: egui::Key::F,
-        physical_key: None,
-        pressed: true,
-        repeat: false,
-        modifiers: egui::Modifiers::COMMAND,
-    }]);
-    h.settle();
-    assert!(h.st.searches.get(&Some(BOB)).is_some_and(|s| s.find.is_some()), "{style:?}: Ctrl+F");
-    h.st.searches.clear();
-    h.st.conv_focus_request = true;
-    h.settle();
-    h.type_text("yo Bob");
-    h.press(classic_id("send"));
-    assert!(
-        has(
-            &h.take(),
-            |a| matches!(a, ConvAction::Im { to, text } if *to == BOB && text == "yo Bob")
-        ),
-        "{style:?}: send"
-    );
-    // a group: its participants' button
-    let group = h.world.session_title(&MEETING);
-    h.press_text(&group);
-    let before = h.st.show_profile;
-    h.press(classic_id("users-group"));
-    assert_ne!(h.st.show_profile, before, "{style:?}: participants");
 }
 
 /// Ctrl+F opens the find bar in every style.
@@ -2973,9 +2814,9 @@ fn ooc_shortcut_always_uses_normal_volume() {
                 );
                 h.type_text("ordinary");
                 h.history_key(egui::Key::Enter, egui::Modifiers::NONE);
-                let expected = match (style.workspace(), volume) {
-                    (true, Volume::Whisper) => aurora_net::ChatType::Whisper,
-                    (true, Volume::Shout) => aurora_net::ChatType::Shout,
+                let expected = match volume {
+                    Volume::Whisper => aurora_net::ChatType::Whisper,
+                    Volume::Shout => aurora_net::ChatType::Shout,
                     _ => aurora_net::ChatType::Normal,
                 };
                 assert!(h.take().iter().any(|a| matches!(a, ConvAction::Local(out)
@@ -3189,7 +3030,6 @@ fn a_selected_link_that_wraps_leaves_the_name_before_it_clear() {
     let mut name = egui::Rect::NOTHING;
     let mut out = ctx.run_ui(row_input(), |ui| {
         super::select::row(ui, 1, Some(0..label.chars().count()), true, |ui| {
-            super::select::colors(p.teal, p.ink);
             crate::ui::emoji::text_rows_continued(ui, 13.5, |ui| {
                 name = ui.label("The sender's name").rect;
                 super::web_link(ui, &p, "https://example.org/", label, 13.5, Default::default());
@@ -3198,7 +3038,7 @@ fn a_selected_link_that_wraps_leaves_the_name_before_it_clear() {
     });
     out.textures_delta.clear();
     let _ = super::select::take_drawn();
-    let (selected, _) = fills_and_text_rows(&out.shapes, p.teal);
+    let (selected, _) = fills_and_text_rows(&out.shapes, ctx.global_style().visuals.selection.bg_fill);
     assert!(selected.len() >= 2, "one background per row of the link: {selected:?}");
     for rect in &selected {
         assert!(!rect.shrink(0.5).intersects(name), "{rect:?} is over the name {name:?}");

@@ -212,7 +212,7 @@ pub(super) fn show(
     // the menu of the others
     let more = tool(ui, p, slot(), "dots-filled", aurora_i18n::tr!("ui-chat-more"), Tone::Plain);
     crate::ui::menu::dropdown(&more, p, egui::PopupCloseBehavior::CloseOnClick, |ui| {
-        header::more_items(ui, p, world, st, actions, group, true);
+        header::more_items(ui, p, world, st, actions, group);
     });
     // find
     let find_tip = aurora_i18n::tr!("ui-chat-find-in-conversation");

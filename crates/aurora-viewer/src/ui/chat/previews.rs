@@ -570,23 +570,6 @@ impl Previews {
         self.playing.is_some()
     }
 
-    /// The widest card a message gets, for a bubble to make room (0: none).
-    pub(super) fn width(&self, line: &ChatLine, text: &str) -> f32 {
-        if line.origin != Origin::Live {
-            return 0.0;
-        }
-        let w = self.settings.size.width();
-        links(text)
-            .iter()
-            .filter_map(|url| lp::decide(&self.settings, self.place, sender(line), url).map(|(target, _)| (url, target)))
-            .map(|(url, target)| match target {
-                // a Gyazo page may lead to a video capture
-                Target::Picture | Target::Page(_) if !matches!(self.cache.get(url).map(|c| &c.entry), Some(Entry::Video { .. })) => w,
-                _ => w + VIDEO_EXTRA,
-            })
-            .fold(0.0, f32::max)
-    }
-
     /// The video playing in a window: its window; the one of a card no
     /// longer drawn (conversation closed or changed, scrolled away) stops.
     /// Every frame, from the app.

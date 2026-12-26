@@ -1,4 +1,4 @@
-//! AURORA_DEMO_COMPACT_WRAP=1|compact|aurora|bubbles|legacy (#3137): long
+//! AURORA_DEMO_COMPACT_WRAP=1|compact|aurora (#3137): long
 //! nearby chat lines from senders with long names and tags, to see how the
 //! Compact style wraps them: the name and its tags lead the first row and the
 //! next rows come back under the name, using the whole width. The demo's
@@ -26,7 +26,6 @@ fn parse(v: &str) -> Option<ChatStyle> {
     match v.trim() {
         "compact" | "1" => Some(ChatStyle::Compact),
         "aurora" => Some(ChatStyle::Aurora),
-        "bubbles" => Some(ChatStyle::Bubbles),
         _ => None,
     }
 }
@@ -138,7 +137,7 @@ mod tests {
     fn the_styles_are_named() {
         assert_eq!(parse("1"), Some(ChatStyle::Compact));
         assert_eq!(parse("compact"), Some(ChatStyle::Compact));
-        assert_eq!(parse("bubbles"), Some(ChatStyle::Bubbles));
+        assert_eq!(parse("aurora"), Some(ChatStyle::Aurora));
         assert_eq!(parse("nope"), None);
     }
 

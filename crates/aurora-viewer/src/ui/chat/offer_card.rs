@@ -21,8 +21,8 @@
 //! goes through `World::answer_inventory_offer`, which answers the entry:
 //! whichever answers first closes the entry and leaves the card greyed.
 //!
-//! The same card as a teleport invitation's (`invite_card.rs`) with the
-//! bubbles, the same line with the legacy lines.
+//! The same card as a teleport invitation's (`invite_card.rs`); one line in
+//! the History window.
 
 use super::invite_card::{answered, card_frame, icon, notice};
 use super::{LineEnv, chat_text_marked};
@@ -138,7 +138,7 @@ pub(super) fn draw_card(ui: &mut egui::Ui, env: &mut LineEnv, line: &ChatLine, o
     });
 }
 
-/// The legacy lines: who gives what and its kind on one line, its buttons
+/// The History window: who gives what and its kind on one line, its buttons
 /// (or its answer) at the end.
 pub(super) fn draw_line(ui: &mut egui::Ui, env: &mut LineEnv, line: &ChatLine, offer: u64) {
     let p = env.p;
@@ -235,8 +235,8 @@ mod tests {
             }
         }
 
-        /// One frame of the card (`bubbles`) or of its legacy line.
-        fn frame(&mut self, world: &World, line: &ChatLine, bubbles: bool, events: Vec<egui::Event>) -> Vec<Text> {
+        /// One frame of the card (`whole`) or of its History line.
+        fn frame(&mut self, world: &World, line: &ChatLine, whole: bool, events: Vec<egui::Event>) -> Vec<Text> {
             let p = crate::theme::Theme::default().palette();
             let pics = HashMap::new();
             let (mut names, mut wanted) = (HashSet::new(), HashSet::new());
@@ -255,14 +255,12 @@ mod tests {
                     want_names: &mut names,
                     wanted: &mut wanted,
                     own_name: "Aurora Demo",
-                    plain_history: false,
                     usernames: true,
                     menu: None,
-                    bubbles: Some(false),
                     previews: None,
                     moderators: None,
                 };
-                if bubbles {
+                if whole {
                     draw_card(ui, &mut env, line, offer, 0.0);
                 } else {
                     draw_line(ui, &mut env, line, offer);
@@ -271,8 +269,8 @@ mod tests {
         }
 
         /// A click on `label`, then the actions the card asked for.
-        fn click(&mut self, world: &World, line: &ChatLine, bubbles: bool, label: &str) -> Vec<CtxAction> {
-            let texts = self.frame(world, line, bubbles, Vec::new());
+        fn click(&mut self, world: &World, line: &ChatLine, whole: bool, label: &str) -> Vec<CtxAction> {
+            let texts = self.frame(world, line, whole, Vec::new());
             // Native links reserve an invisible marker glyph before their label.
             let at = texts
                 .iter()
@@ -286,9 +284,9 @@ mod tests {
                 pressed,
                 modifiers: Default::default(),
             };
-            self.frame(world, line, bubbles, vec![egui::Event::PointerMoved(at)]);
-            self.frame(world, line, bubbles, vec![button(true)]);
-            self.frame(world, line, bubbles, vec![button(false)]);
+            self.frame(world, line, whole, vec![egui::Event::PointerMoved(at)]);
+            self.frame(world, line, whole, vec![button(true)]);
+            self.frame(world, line, whole, vec![button(false)]);
             crate::ui::context::take_requests(&self.frames.ctx)
         }
     }
@@ -311,12 +309,12 @@ mod tests {
                 }
             });
             world.refresh_rlva_privacy();
-            for bubbles in [true, false] {
-                let texts = Card::new().frame(&world, &line, bubbles, Vec::new());
+            for whole in [true, false] {
+                let texts = Card::new().frame(&world, &line, whole, Vec::new());
                 assert_eq!(
                     texts.iter().any(|t| t.source.contains("Jane")),
                     named,
-                    "{near}/{talking}/{bubbles}: {:?}",
+                    "{near}/{talking}/{whole}: {:?}",
                     texts.iter().map(|t| &t.source).collect::<Vec<_>>()
                 );
             }
@@ -325,7 +323,7 @@ mod tests {
 
     #[test]
     fn the_card_s_buttons_answer_the_offer_and_the_card_greys() {
-        for (bubbles, keep) in [(true, true), (false, false)] {
+        for (whole, keep) in [(true, true), (false, false)] {
             let (mut world, line) = offered();
             let mut card = Card::new();
             let label = if keep {
@@ -333,7 +331,7 @@ mod tests {
             } else {
                 aurora_i18n::tr!("ui-notifications-reject")
             };
-            let asked = card.click(&world, &line, bubbles, label);
+            let asked = card.click(&world, &line, whole, label);
             let [CtxAction::AnswerInventoryOffer { offer, keep: k }] = asked[..] else {
                 panic!("no answer asked: {asked:?}");
             };
@@ -343,39 +341,39 @@ mod tests {
             assert_eq!(cmds.len(), 1, "{cmds:?}");
             assert!(world.notifications.list.is_empty());
             // the buttons give way to the answer
-            let texts = card.frame(&world, &line, bubbles, Vec::new());
+            let texts = card.frame(&world, &line, whole, Vec::new());
             let answer = if keep {
                 aurora_i18n::tr!("ui-chat-offer-kept")
             } else {
                 aurora_i18n::tr!("ui-chat-offer-rejected")
             };
-            assert!(texts.iter().any(|t| t.source.contains(answer)), "{bubbles}");
-            assert!(!texts.iter().any(|t| t.source == label), "{bubbles}");
+            assert!(texts.iter().any(|t| t.source.contains(answer)), "{whole}");
+            assert!(!texts.iter().any(|t| t.source == label), "{whole}");
         }
     }
 
     #[test]
     fn kept_offer_links_select_the_gift_in_both_chat_presentations() {
         let label = aurora_i18n::tr!("ui-notifications-show-in-inventory");
-        for bubbles in [true, false] {
+        for whole in [true, false] {
             for keep in [true, false] {
                 let (mut world, line) = offered();
                 let mut card = Card::new();
-                let texts = card.frame(&world, &line, bubbles, Vec::new());
+                let texts = card.frame(&world, &line, whole, Vec::new());
                 assert!(!texts.iter().any(|t| t.source.contains(label)), "pending offer");
                 let offer = world.inventory_offers.list[0].id;
                 world.answer_inventory_offer(offer, keep);
                 if keep {
-                    let texts = card.frame(&world, &line, bubbles, Vec::new());
+                    let texts = card.frame(&world, &line, whole, Vec::new());
                     assert!(texts.iter().any(|t| t.source.contains(label)), "kept offer");
-                    let asked = card.click(&world, &line, bubbles, label);
+                    let asked = card.click(&world, &line, whole, label);
                     assert!(
                         matches!(&asked[..], [CtxAction::AppLink(crate::slapp::AppLink::Inventory { id, .. })]
                             if *id == Uuid::from_u128(0x20)),
-                        "{bubbles}: {asked:?}"
+                        "{whole}: {asked:?}"
                     );
                 } else {
-                    let texts = card.frame(&world, &line, bubbles, Vec::new());
+                    let texts = card.frame(&world, &line, whole, Vec::new());
                     assert!(!texts.iter().any(|t| t.source.contains(label)), "rejected offer");
                 }
             }

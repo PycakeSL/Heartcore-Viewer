@@ -36,7 +36,7 @@ that it is never read as the accent or as an error.
 |---|---|---|
 | violet | `#DC2742` | main accent: selection, active button, focus, links |
 | indigo | `#A8162F` | deep shade of the accent |
-| teal | `#5EEAD4` | small touch: "active / online" states, positive attention points; clickable links in texts (web, places, avatars, groups in the chat, the bubbles and the profiles) |
+| teal | `#5EEAD4` | small touch: "active / online" states, positive attention points; clickable links in texts (web, places, avatars, groups in the chat and the profiles) |
 | navy | `#0B0D13` | deep background |
 | violet_light | `#F55A70` | the accent on a dark background (accent text, hover) |
 | violet_pale | `#FFADB8` | very light accent (discreet details) |
@@ -50,7 +50,7 @@ black at 1). It is Heartcore's own: Aurora's gradients are not used. It never ca
 is `danger`, and the interface colours the user picks leave it alone. Text on
 it is `on_brand`. Its uses: the login and loading sky, the line on the login
 card, the glow behind the logo, the progress bars (black where they start, red
-at the head), the user's own chat bubbles, a group or an experience without a
+at the head), a group or an experience without a
 picture, the rez effect, and the mark of Preferences › Heartcore.
 
 ### Interface neutrals
@@ -169,13 +169,10 @@ dragging a handle switch to `violet_light`, like any selection.
   rounded ends. It is not a precedent: nothing else in the interface is
   rounder, but for the residents' pictures (below).
 - **Residents' pictures.** The profile pictures of the residents are round:
-  on the name plates, and in the Conversations window (bubbles, head of a
+  on the name plates, and in the Conversations window (messages, head of a
   conversation, list), drawn by `widgets::avatar_disc`, with their status
   dot on the edge (`ui/presence.rs`). Only these pictures and the name
-  plates are round; groups, places and objects keep square tiles. The
-  bubbles of the conversations themselves keep the buttons' radius, and
-  the user's own bubbles carry the brand gradient, stopped before its
-  black so that their shape shows on the panel.
+  plates are round; groups, places and objects keep square tiles.
   - *Glass*: the tint of the plate (halfway between `navy` and `bar`, at
     52%) over the window blur, a light one-pixel border (`ink` at 14%), a
     soft shadow below. The blur goes to the 16 nearest plates; the others,

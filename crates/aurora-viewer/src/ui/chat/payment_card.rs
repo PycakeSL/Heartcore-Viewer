@@ -24,7 +24,7 @@
 //! payer's message. The same frame as an inventory offer's (`offer_card.rs`), with
 //! no buttons: there is nothing to answer.
 //!
-//! The same line with the legacy lines: the Legacy Viewer's sentence
+//! One line in the History window: the Legacy Viewer's sentence
 //! (paid_you_ldollars_gift, you_paid_ldollars_gift,
 //! indra/newview/skins/default/xui/en/strings.xml).
 
@@ -93,7 +93,7 @@ pub(super) fn draw_card(ui: &mut egui::Ui, env: &mut LineEnv, line: &ChatLine, p
     });
 }
 
-/// The legacy lines: the sentence on one line after the icon.
+/// The History window: the sentence on one line after the icon.
 pub(super) fn draw_line(ui: &mut egui::Ui, env: &mut LineEnv, line: &ChatLine, payment: u64) {
     let p = env.p;
     if env.world.payments.get(payment).is_none() {
@@ -157,7 +157,7 @@ mod tests {
         (world, line)
     }
 
-    fn frame(world: &World, line: &ChatLine, bubbles: bool) -> Vec<Text> {
+    fn frame(world: &World, line: &ChatLine, card: bool) -> Vec<Text> {
         let mut frames = Frames::new();
         let mut icons = crate::ui::icons::Icons::load(&frames.ctx, None);
         let mut emoji = crate::ui::emoji::Emoji::load();
@@ -178,14 +178,12 @@ mod tests {
                 want_names: &mut names,
                 wanted: &mut wanted,
                 own_name: "Aurora Demo",
-                plain_history: false,
                 usernames: true,
                 menu: None,
-                bubbles: Some(false),
                 previews: None,
                 moderators: None,
             };
-            if bubbles {
+            if card {
                 draw_card(ui, &mut env, line, payment, 0.0);
             } else {
                 draw_line(ui, &mut env, line, payment);
@@ -216,10 +214,10 @@ mod tests {
         world.coarse.entry(1).or_default().push((JANE, glam::Vec3::ONE));
         world.refresh_rlva_privacy();
         assert!(!world.rlva_shows_name(NameScope::World, JANE));
-        for bubbles in [true, false] {
-            let texts: Vec<_> = frame(&world, &line, bubbles).into_iter().map(|t| t.source).collect();
+        for card in [true, false] {
+            let texts: Vec<_> = frame(&world, &line, card).into_iter().map(|t| t.source).collect();
             let all = texts.concat();
-            assert!(all.contains("Jane Doe") && all.contains("Rent"), "{bubbles}: {texts:?}");
+            assert!(all.contains("Jane Doe") && all.contains("Rent"), "{card}: {texts:?}");
         }
     }
 

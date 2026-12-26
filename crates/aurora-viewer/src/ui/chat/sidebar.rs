@@ -787,7 +787,7 @@ fn sub_line(p: &Palette, world: &World, id: Uuid, kind: Kind, status: presence::
     }
     if let Some(call) = world.call_of(&id) {
         let secs = call.connected_at.map(|t| t.elapsed().as_secs()).unwrap_or(0);
-        let time = super::call::duration(secs);
+        let time = super::stage::duration(secs);
         let text = aurora_i18n::tr!("ui-chat-sub-in-call", time = time.as_str());
         return (text.to_owned(), Some(("volume", p.success)));
     }
@@ -1264,7 +1264,7 @@ fn voice_panel(ui: &mut egui::Ui, p: &Palette, world: &World, st: &mut ChatUi, a
             );
         });
         let secs = call.connected_at.map(|t| t.elapsed().as_secs()).unwrap_or(0);
-        let text = format!("{} · {}", world.session_title(&conversation), super::call::duration(secs));
+        let text = format!("{} · {}", world.session_title(&conversation), super::stage::duration(secs));
         ui.add(crate::ui::widgets::elided_label(
             ui,
             RichText::new(text).size(11.0).color(p.muted),

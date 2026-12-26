@@ -9,7 +9,7 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! AURORA_DEMO_CHAT_RANGE=aurora|compact|bubbles|legacy|lines: residents
+//! AURORA_DEMO_CHAT_RANGE=aurora|compact|lines: residents
 //! and objects talk from near and from beyond the say range, so that the
 //! far lines show dimmed (Preferences › Chat › Brightness beyond chat
 //! range, LLViewerChat::getChatColor). A resident 6 m away says a line, one
@@ -33,7 +33,6 @@ fn parse(v: &str) -> Option<Option<ChatStyle>> {
     match v.trim() {
         "aurora" | "1" => Some(Some(ChatStyle::Aurora)),
         "compact" => Some(Some(ChatStyle::Compact)),
-        "bubbles" => Some(Some(ChatStyle::Bubbles)),
         "lines" => Some(None),
         _ => None,
     }
@@ -141,7 +140,7 @@ mod tests {
 
     #[test]
     fn the_styles_are_named() {
-        assert_eq!(parse("bubbles"), Some(Some(ChatStyle::Bubbles)));
+        assert_eq!(parse("compact"), Some(Some(ChatStyle::Compact)));
         assert_eq!(parse("nope"), None);
     }
 }

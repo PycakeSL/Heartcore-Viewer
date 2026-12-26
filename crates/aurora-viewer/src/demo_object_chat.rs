@@ -1,4 +1,4 @@
-//! AURORA_DEMO_OBJECT_CHAT=aurora|compact|bubbles|lines[:flag…]: the
+//! AURORA_DEMO_OBJECT_CHAT=aurora|compact|lines[:flag…]: the
 //! nearby chat at the arrival, residents talking among objects: a
 //! greeter, a tip jar, a door's emote, a vendor's line said to us with a
 //! link, our HUD's owner-say and its script error (#1263; the tip jar's is
@@ -40,7 +40,6 @@ fn parse(v: &str) -> Option<Scene> {
     let style = match flags.next()? {
         "aurora" | "1" => Some(ChatStyle::Aurora),
         "compact" => Some(ChatStyle::Compact),
-        "bubbles" => Some(ChatStyle::Bubbles),
         "lines" => None,
         _ => return None,
     };
@@ -224,7 +223,6 @@ mod tests {
         assert_eq!(parse("aurora"), scene(Some(ChatStyle::Aurora)));
         assert_eq!(parse("1"), scene(Some(ChatStyle::Aurora)));
         assert_eq!(parse("compact"), scene(Some(ChatStyle::Compact)));
-        assert_eq!(parse("bubbles"), scene(Some(ChatStyle::Bubbles)));
         assert_eq!(parse("nothing"), None);
         assert!(parse("aurora:im").expect("a scene").im);
         assert!(parse("compact:inspect").expect("a scene").inspect);

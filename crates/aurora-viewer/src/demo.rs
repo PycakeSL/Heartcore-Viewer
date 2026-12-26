@@ -1509,35 +1509,20 @@ pub fn picture_sites() -> &'static [&'static str] {
     if on { &["cloud.example.org"] } else { &[] }
 }
 
-/// AURORA_DEMO_CONV=bubbles[:busy|:group|:local]: the
-/// Conversations window as a messenger (ui/chat/bubbles.rs). Without a
-/// suffix the conversation with an online friend, over two days; `busy` the
-/// one with a resident nearby in do not disturb, after their automatic
-/// response; `group` the demo group chat; `local` the nearby chat.
+/// The conversation `AURORA_DEMO_CONV=aurora` shows (`aurora_scenario`): the
+/// one with an online friend, over two days; the one with a resident nearby in
+/// do not disturb, after their automatic response; the demo group chat; the
+/// nearby chat.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Bubbles {
+pub enum ConvView {
     Friend,
     Busy,
     Group,
     Local,
 }
 
-pub fn bubbles_scenario() -> Option<Bubbles> {
-    if let Some(scene) = aurora_scenario() {
-        return Some(scene.view);
-    }
-    let v = std::env::var("AURORA_DEMO_CONV").ok()?;
-    Some(match v.strip_prefix("bubbles")? {
-        "" => Bubbles::Friend,
-        ":busy" => Bubbles::Busy,
-        ":group" => Bubbles::Group,
-        ":local" => Bubbles::Local,
-        _ => return None,
-    })
-}
-
-/// `AURORA_DEMO_CONV_POPOUT=1|option|nearby|nearby-out` (with `AURORA_DEMO_CONV=aurora…` or
-/// `bubbles…`): conversations in their own windows (#717).
+/// `AURORA_DEMO_CONV_POPOUT=1|option|nearby|nearby-out` (with
+/// `AURORA_DEMO_CONV=aurora…`): conversations in their own windows (#717).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Popout {
     /// The friend's IM and the Aurora Builders group popped out by hand.
@@ -1561,19 +1546,19 @@ pub fn popout_scenario() -> Option<Popout> {
 }
 
 /// The conversation of the scenario shown in the window.
-pub fn bubbles_conversation(view: Bubbles) -> Option<Uuid> {
+pub fn view_conversation(view: ConvView) -> Option<Uuid> {
     match view {
-        Bubbles::Friend => Some(DEMO_FRIEND),
-        Bubbles::Busy => Some(DEMO_NOVA),
-        Bubbles::Group => Some(DEMO_GROUP1),
-        Bubbles::Local => None,
+        ConvView::Friend => Some(DEMO_FRIEND),
+        ConvView::Busy => Some(DEMO_NOVA),
+        ConvView::Group => Some(DEMO_GROUP1),
+        ConvView::Local => None,
     }
 }
 
 /// What the network says for the scenario: a resident in the region playing the
 /// do not disturb animation; a few lines of
 /// nearby chat from residents and an object.
-pub fn bubbles_events() -> Vec<NetEvent> {
+pub fn view_events() -> Vec<NetEvent> {
     let mut ev = vec![
         NetEvent::CoarseLocations {
             handle: HANDLE,
@@ -1817,7 +1802,7 @@ fn emotes_events() -> Vec<NetEvent> {
 
 /// The lines said before the scenario starts (yesterday's among them) and
 /// ours: they are written in the conversations as they would have been.
-pub fn bubbles_lines(world: &mut crate::world::World, view: Bubbles) {
+pub fn view_lines(world: &mut crate::world::World, view: ConvView) {
     use crate::world::{ChatKind, ChatLine, Origin};
     let now = std::time::SystemTime::now();
     let ago = |minutes: u64| now - std::time::Duration::from_secs(minutes * 60);
@@ -1835,7 +1820,7 @@ pub fn bubbles_lines(world: &mut crate::world::World, view: Bubbles) {
         private_history: false,
     };
     match view {
-        Bubbles::Friend => {
+        ConvView::Friend => {
             let friend = DEMO_FRIEND;
             let name = "Nova Example";
             // AURORA_DEMO_CONV_EMOJI=1: messages of emoji alone, drawn large
@@ -2023,7 +2008,7 @@ pub fn bubbles_lines(world: &mut crate::world::World, view: Bubbles) {
                 world.conversation_line(friend, l);
             }
         }
-        Bubbles::Busy => {
+        ConvView::Busy => {
             // ours, before her automatic response (which the events bring)
             world.conversation_line(
                 DEMO_NOVA,
@@ -2036,12 +2021,12 @@ pub fn bubbles_lines(world: &mut crate::world::World, view: Bubbles) {
             );
             world.conversation_line(DEMO_NOVA, line(now, "Tess Touch", DEMO_NOVA, ChatKind::Im, &reply));
         }
-        Bubbles::Group | Bubbles::Local => {}
+        ConvView::Group | ConvView::Local => {}
     }
 }
 
 /// AURORA_DEMO_CONV_SCROLL=up|new: the friend's conversation (the one
-/// `AURORA_DEMO_CONV=aurora` or `bubbles` shows) a few
+/// `AURORA_DEMO_CONV=aurora` shows) a few
 /// screens long, shown from its top (`ui/chat/latest.rs`); with `new`, the
 /// friend writes three messages once it is there. True for `new`.
 pub fn conv_scroll_scenario() -> Option<bool> {
@@ -2051,7 +2036,7 @@ pub fn conv_scroll_scenario() -> Option<bool> {
     }
 }
 
-/// The scroll scenario's earlier talk, a day before the bubbles' lines
+/// The scroll scenario's earlier talk, a day before the view's lines
 /// (which come after it).
 pub fn conv_scroll_lines(world: &mut crate::world::World) {
     use crate::world::{ChatKind, ChatLine, Origin};
@@ -2105,7 +2090,7 @@ pub fn conv_scroll_new(world: &mut crate::world::World, scrolled: bool) {
 }
 
 /// AURORA_DEMO_CONV=aurora[:flag…]: the Conversations window in Aurora's
-/// workspace (ui/chat/workspace.rs), on the lines of the bubbles scenario
+/// workspace (ui/chat/workspace.rs), on the lines of its view
 /// and a few more. Flags, joined by ":": `local`, `im` (the default),
 /// `busy`, `group` (members' panel open) for the conversation shown;
 /// `compact` for the Compact style; `narrow` (460 px: the rail),
@@ -2122,7 +2107,7 @@ pub fn conv_scroll_new(world: &mut crate::world::World, scrolled: bool) {
 /// contact sets shown apart in the column, #1104).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AuroraScene {
-    pub view: Bubbles,
+    pub view: ConvView,
     pub width: f32,
     pub compact: bool,
     pub call: Option<AuroraCall>,
@@ -2170,7 +2155,7 @@ fn parse_aurora_scene(v: &str) -> Option<AuroraScene> {
         return None;
     }
     let mut scene = AuroraScene {
-        view: Bubbles::Friend,
+        view: ConvView::Friend,
         width: 960.0,
         compact: false,
         call: None,
@@ -2185,10 +2170,10 @@ fn parse_aurora_scene(v: &str) -> Option<AuroraScene> {
     let mut away = false;
     for flag in flags {
         match flag {
-            "local" => scene.view = Bubbles::Local,
-            "im" => scene.view = Bubbles::Friend,
-            "busy" => scene.view = Bubbles::Busy,
-            "group" => scene.view = Bubbles::Group,
+            "local" => scene.view = ConvView::Local,
+            "im" => scene.view = ConvView::Friend,
+            "busy" => scene.view = ConvView::Busy,
+            "group" => scene.view = ConvView::Group,
             "compact" => scene.compact = true,
             "narrow" => scene.width = 460.0,
             "medium" => scene.width = 700.0,
@@ -2219,12 +2204,12 @@ fn parse_aurora_scene(v: &str) -> Option<AuroraScene> {
     }
     // a call shows in its conversation
     match scene.call {
-        Some(AuroraCall::Incoming | AuroraCall::P2p) => scene.view = Bubbles::Busy,
+        Some(AuroraCall::Incoming | AuroraCall::P2p) => scene.view = ConvView::Busy,
         Some(_) if away => {
-            scene.view = Bubbles::Local;
+            scene.view = ConvView::Local;
             scene.away = true;
         }
-        Some(_) => scene.view = Bubbles::Group,
+        Some(_) => scene.view = ConvView::Group,
         None => {}
     }
     Some(scene)
@@ -2235,11 +2220,11 @@ pub fn aurora_conversation(scene: AuroraScene) -> Option<Uuid> {
     match scene.call {
         // the caller of `incoming` (whom the demo's names call Tess)
         Some(AuroraCall::Incoming | AuroraCall::P2p) => Some(DEMO_NOVA),
-        _ => bubbles_conversation(scene.view),
+        _ => view_conversation(scene.view),
     }
 }
 
-/// The scene's lines beyond the bubbles scenario's: the group's afternoon
+/// The scene's lines beyond its view's: the group's afternoon
 /// (an emote, a place, a mention of us), a few private conversations and a
 /// second group's for the column; the last ones of the conversation shown are unread, for its
 /// "New" line.
@@ -2285,7 +2270,7 @@ pub fn aurora_lines(world: &mut crate::world::World, scene: AuroraScene) {
         };
         world.conversation_line(DEMO_GROUP1, l);
     }
-    if scene.view != Bubbles::Busy {
+    if scene.view != ConvView::Busy {
         world.conversation_line(
             DEMO_NOVA,
             line(
@@ -2340,7 +2325,7 @@ pub fn aurora_lines(world: &mut crate::world::World, scene: AuroraScene) {
     };
     unread(world, DEMO_GROUP1, 1);
     unread(world, DEMO_LOUP, 1);
-    if matches!(scene.view, Bubbles::Friend) {
+    if matches!(scene.view, ConvView::Friend) {
         unread(world, DEMO_FRIEND, 3);
     }
     if scene.sets {
@@ -2379,7 +2364,7 @@ fn world_name(id: Uuid) -> String {
 }
 
 /// The nearby chat of the scene: a shout, a whisper, ours, our emote and
-/// a mention of us, after the bubbles scenario's lines; then the friend's
+/// a mention of us, after its view's lines; then the friend's
 /// status of `friend-away` / `friend-offline`.
 pub fn aurora_events(scene: &AuroraScene) -> Vec<NetEvent> {
     if chat_volume_comparison() {
@@ -2438,7 +2423,7 @@ pub fn aurora_events(scene: &AuroraScene) -> Vec<NetEvent> {
         ),
     ];
     match scene.friend {
-        // in the region (with the bubbles scenario's residents), playing
+        // in the region (with the view's residents), playing
         // the away animation
         Some(crate::ui::presence::Status::Away) => {
             ev.push(NetEvent::CoarseLocations {
@@ -2666,7 +2651,7 @@ pub fn slurls_text() -> String {
 }
 
 /// AURORA_DEMO_APPLINKS: a message with a `secondlife:///app/...` link of
-/// each kind (`slapp.rs`), in a conversation with Nova and in the bubbles.
+/// each kind (`slapp.rs`), in a conversation with Nova and in the nearby chat.
 pub fn applinks_scene() -> bool {
     std::env::var_os("AURORA_DEMO_APPLINKS").is_some()
 }
@@ -7960,8 +7945,8 @@ pub fn events() -> Vec<NetEvent> {
     if many_conversations_scenario() {
         ev.extend(many_conversation_events(agent));
     }
-    if bubbles_scenario().is_some() {
-        ev.extend(bubbles_events());
+    if aurora_scenario().is_some() {
+        ev.extend(view_events());
     }
     if chat_lines_scenario() {
         ev.extend(chat_lines_events());

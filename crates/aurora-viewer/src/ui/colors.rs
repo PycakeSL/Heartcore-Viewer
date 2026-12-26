@@ -191,7 +191,7 @@ pub fn keyword_or_contact_color(line: &ChatLine, world: &World) -> Option<Color3
 }
 
 /// `keyword_or_contact_color` for a line drawn with a history tone or not
-/// (the conversation thread, its nearby cards and the bubbles): a history
+/// (the conversation thread and its nearby cards): a history
 /// line (`toned`) shows no keyword, and its contact set's colour still wins
 /// over the tone; a live line takes the keyword first, then the set's.
 pub fn keyword_or_contact_color_toned(line: &ChatLine, world: &World, toned: bool) -> Option<Color32> {
@@ -557,7 +557,7 @@ pub(crate) mod tests {
         keyword
     }
 
-    /// The thread and the bubbles (`keyword_or_contact_color_toned`): a live
+    /// The thread (`keyword_or_contact_color_toned`): a live
     /// keyword line of a set's member takes the keyword colour, the same
     /// line without the keyword the set's, and a history line the set's,
     /// never the keyword's.
