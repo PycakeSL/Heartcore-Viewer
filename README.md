@@ -19,6 +19,22 @@ viewer.
 Heartcore is not made, endorsed or supported by the Aurora Viewer team, Linden
 Lab or the Firestorm project. Please do not report its problems to them.
 
+## Download
+
+Windows 10 or 11, 64-bit, and a graphics card with Vulkan: the zip of the
+[releases page](https://github.com/PycakeSL/Heartcore-Viewer/releases). Unzip
+it where you like and start `heartcore-viewer.exe`; there is no installer and
+no automatic update.
+
+This software is not provided or supported by Linden Lab, the makers of Second
+Life. What it sends, to whom, and what it keeps on your computer:
+[PRIVACY.md](PRIVACY.md). Problems go to the
+[issues](https://github.com/PycakeSL/Heartcore-Viewer/issues), security ones as
+[SECURITY.md](SECURITY.md) says.
+
+To remove it: Preferences › Language and links › "Remove Heartcore from this
+computer", then delete its folder.
+
 ## Build
 
 Windows 10 or 11, [Rust](https://rustup.rs) (rustup installs the version
