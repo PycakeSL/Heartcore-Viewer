@@ -1158,10 +1158,8 @@ The editor grows to four visible rows, then scrolls (`input::Limits`; the
 Aurora workspace's box, `compose.rs`, to thirty within the pane's room, its
 buttons at the top and its scroll bar along the box's right edge). Its measured bounded height
 reserves space in the transcript or bar without growing the containing window.
-`ui/chat/channel.rs` shares the nearby-chat channel selector across all
-conversation layouts and both local chat bars. Its channel (`ChatUi::chat_channel`)
-stays outside the draft, like the Legacy spinner; `channel::resolve` applies it
-when the text, OOC-wrapped first, has no `/n`.
+A nearby line that opens with `/n` is said on that channel
+(`OutgoingChat::typed`, after the OOC wrap); no field has a channel selector.
 
 The night sky (`aurora-render/src/stars.rs`, `sky_stars` in `shaders/env.wgsl`)
 draws the 8,795 naked-eye stars of `assets/stars/stars.bin` (Tycho-2,

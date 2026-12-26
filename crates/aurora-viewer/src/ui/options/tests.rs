@@ -344,7 +344,6 @@ const BEFORE: &[&str] = &[
     // Chat
     "chat_timestamps_nearby",
     "chat_timestamps_im",
-    "show_chat_channel",
     "compact_automated_chat",
     "compact_im_system_lines",
     "chat_keep_focus",

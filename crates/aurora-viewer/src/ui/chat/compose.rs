@@ -14,8 +14,8 @@
 //! The field of a conversation in Aurora's workspace: who is typing above
 //! it, then a wide box with the emoji, the volume of the nearby chat (a
 //! menu of whisper, say, shout, kept at every width: the Shout and Whisper
-//! keys, when set, override whatever is chosen, like the chat bar), the text, the
-//! channel of the nearby chat (when Preferences show its selector) and send.
+//! keys, when set, override whatever is chosen, like the chat bar), the text
+//! and send.
 //! The gestures are played from their
 //! window, their keys or their trigger typed in the nearby chat.
 //! Each conversation keeps its draft, and its field takes the keyboard as
@@ -192,14 +192,10 @@ pub(super) fn show(
                         if kind.is_none() {
                             volume_button(ui, p, st, roomy);
                         }
-                        // the right end: the channel and send, in a column
-                        // the text leaves free inside the field's scroll
-                        // area, whose bar runs along the box's right edge.
-                        // The Legacy Viewer's selector remains available at
-                        // every width; `/n` also works when it is hidden.
-                        let chip = local && st.show_channel;
-                        let chip_w = if chip { super::channel::RESERVED_WIDTH } else { 0.0 };
-                        let beside = chip_w + BUTTON + 8.0;
+                        // the right end: send, in a column the text leaves
+                        // free inside the field's scroll area, whose bar
+                        // runs along the box's right edge
+                        let beside = BUTTON + 8.0;
                         let area_w = ui.available_width();
                         let strip = ui.spacing().scroll.allocated_width();
                         let field_w = (area_w - beside - strip).max(40.0);
@@ -252,10 +248,6 @@ pub(super) fn show(
                             |ui| {
                                 ui.spacing_mut().item_spacing.x = 4.0;
                                 send_clicked = send_button(ui, p, has_text).clicked() && has_text;
-                                // `chip` is only for the nearby chat
-                                if chip {
-                                    super::channel::show(ui, p, &mut st.chat_channel, sidebar::control_id("box-channel"));
-                                }
                             },
                         );
                         let field = output.response.response;
@@ -336,7 +328,7 @@ pub(super) fn show(
                     match st.selected {
                         None => {
                             let chat_type = send.chat_type(st.volume.chat_type());
-                            actions.push(ConvAction::Local(super::channel::resolve(&text, st.selector_channel(), chat_type)));
+                            actions.push(ConvAction::Local(super::OutgoingChat::typed(&text, chat_type)));
                         }
                         Some(to) => actions.push(ConvAction::Im { to, text }),
                     }
@@ -358,7 +350,7 @@ pub(super) fn show(
                 sent,
             });
             if local {
-                let said = typing::says_aloud(&draft, st.type_during_emote, st.colon_emote) && st.selector_channel().unwrap_or(0) == 0;
+                let said = typing::says_aloud(&draft, st.type_during_emote, st.colon_emote);
                 st.local_field(&resp, said, sent);
             }
             if !draft.is_empty() {

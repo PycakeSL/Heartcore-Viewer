@@ -90,13 +90,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     &field!(chat_show_usernames),
                 );
                 cx.greyed(false);
-                // FSShowChatChannel: the "/0" chip of the field (off, as in
-                // the Legacy Viewer)
-                cx.toggle(
-                    tr!("ui-options-show-chat-channel"),
-                    tr!("ui-options-show-chat-channel-hint"),
-                    &field!(show_chat_channel),
-                );
                 // the look of the Conversations window and of the people's
                 // messages in it (#4942)
                 cx.wide().choice(

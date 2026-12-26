@@ -66,7 +66,6 @@ mod blocked;
 pub(crate) use app_links::{group_name as app_link_group_name, take_wanted as take_app_link_wants};
 mod bubbles;
 mod call;
-mod channel;
 mod close_all;
 mod completion;
 mod compose;
@@ -247,9 +246,6 @@ pub struct ChatUi {
     pub emoji_open: bool,
     /// The emoji picker of the chat island's field is open.
     pub bar_emoji_open: bool,
-    /// The chat bar's channel menu is open: it keeps an autohidden bar shown
-    /// while the pointer goes into the menu, as `bar_emoji_open` does.
-    pub bar_channel_open: bool,
     /// The lines' style of the settings, given every frame by the app
     /// (`set_style`).
     pub style: crate::settings::ChatStyle,
@@ -264,9 +260,6 @@ pub struct ChatUi {
     pub demo_volume_menu: bool,
     /// The account's favourite emojis, a tab of the pickers.
     pub favorite_emojis: super::emoji::favorites::Favorites,
-    /// `AURORA_DEMO_CONV=aurora:local:channel`: the channel selector shown
-    /// without changing the preferences.
-    pub demo_channel: bool,
     /// What the button in the column's head asked; `collapsed` is
     /// given every frame by the app, from the settings.
     pub column: workspace::ColumnChoice,
@@ -319,13 +312,6 @@ pub struct ChatUi {
     /// (Preferences › Chat's switch turned off), given every frame by the
     /// app; a conversation's top bar does not read it.
     pub hide_usernames: bool,
-    /// The nearby chat's field shows its channel selector (Preferences ›
-    /// Chat, off by default), given every frame by the app.
-    pub show_channel: bool,
-    /// The selector's channel (the Legacy Viewer's `ChatChannel` spinner):
-    /// one for every nearby chat field, kept from one message to the next
-    /// for the session, used when the text has no `/n` (`channel::resolve`).
-    pub chat_channel: i32,
     /// Typing notices are sent (Preferences › Chat), given every frame by
     /// the app.
     pub send_typing: bool,
@@ -657,14 +643,6 @@ impl ChatUi {
         }
     }
 
-    /// The channel selector's channel while Preferences show it: what a
-    /// nearby line without `/n` is sent on (`channel::resolve`). Off channel
-    /// 0 it is not said aloud, so no typing animation, as
-    /// FSNearbyChat::handleChatBarKeystroke given the spinner's channel.
-    pub fn selector_channel(&self) -> Option<i32> {
-        self.show_channel.then_some(self.chat_channel)
-    }
-
     /// The chat bar is drawn this frame: always, never with "Conversations
     /// window only", or with "Shown when typing" while it is used. As the Legacy Viewer's autohidden bar (FSNearbyChat::
     /// showDefaultChatBar, FSNearbyChatControl::autohide), Enter or a letter
@@ -683,7 +661,6 @@ impl ChatUi {
             || self.focus_request
             || !self.input.trim().is_empty()
             || self.bar_emoji_open
-            || self.bar_channel_open
             || self.bar_hovered
     }
 
@@ -692,7 +669,6 @@ impl ChatUi {
     pub(crate) fn dismiss_typing_bar(&mut self, ctx: &egui::Context) {
         if self.bar_mode == crate::settings::ChatBar::WhenTyping
             && !self.bar_emoji_open
-            && !self.bar_channel_open
             && !egui::Popup::is_any_open(ctx)
             && ctx.memory(|m| m.top_modal_layer()).is_none()
         {
@@ -780,7 +756,6 @@ impl ChatUi {
         }
         self.has_focus = false;
         self.bar_emoji_open = false;
-        self.bar_channel_open = false;
         if !std::mem::take(&mut self.focus_request) {
             return;
         }
@@ -1029,6 +1004,19 @@ pub struct OutgoingChat {
     pub message: String,
     pub channel: i32,
     pub chat_type: ChatType,
+}
+
+impl OutgoingChat {
+    /// A nearby line as typed, after its OOC wrap: a `/n` before the text
+    /// names its channel, else channel 0.
+    fn typed(text: &str, chat_type: ChatType) -> OutgoingChat {
+        let (channel, message) = parse_channel(text);
+        OutgoingChat {
+            message,
+            channel,
+            chat_type,
+        }
+    }
 }
 
 /// Whether a local line left empty by its channel or its gesture is still
@@ -5047,9 +5035,7 @@ fn classic_pane(
             }
             // leave exactly the send button + spacing (else the row overflows
             // and the resizable window grows every frame)
-            let show_channel = st.selected.is_none() && st.show_channel;
-            let channel_w = if show_channel { channel::RESERVED_WIDTH } else { 0.0 };
-            let field_w = (ui.available_width() - SEND_BTN_W - ui.spacing().item_spacing.x - channel_w)
+            let field_w = (ui.available_width() - SEND_BTN_W - ui.spacing().item_spacing.x)
                 .floor()
                 .max(40.0);
             let hint = input::hint(ui, conv_input, hint, field_w, true);
@@ -5072,9 +5058,6 @@ fn classic_pane(
                 Some(id) => suggest::Scope::Session(id, &people),
             };
             suggest::after(ui, p, &mut output, &mut draft, suggest_nav, &mut st.suggest, scope);
-            if show_channel {
-                channel::show(ui, p, &mut st.chat_channel, sidebar::control_id("box-channel"));
-            }
             let has_text = !draft.trim().is_empty();
             send_clicked = send_button(ui, p, icons, has_text).clicked() && has_text;
             let local = st.selected.is_none();
@@ -5166,7 +5149,7 @@ fn classic_pane(
             match st.selected {
                 None => {
                     let chat_type = send.chat_type(ChatType::Normal);
-                    actions.push(ConvAction::Local(channel::resolve(&text, st.selector_channel(), chat_type)));
+                    actions.push(ConvAction::Local(OutgoingChat::typed(&text, chat_type)));
                 }
                 Some(to) => actions.push(ConvAction::Im { to, text }),
             }
@@ -5187,7 +5170,7 @@ fn classic_pane(
         sent,
     });
     if st.selected.is_none() {
-        let said = typing::says_aloud(&draft, st.type_during_emote, st.colon_emote) && st.selector_channel().unwrap_or(0) == 0;
+        let said = typing::says_aloud(&draft, st.type_during_emote, st.colon_emote);
         st.local_field(&resp, said, sent);
     }
     if !draft.is_empty() {
@@ -5954,11 +5937,6 @@ pub(crate) fn bar_input_id() -> egui::Id {
     egui::Id::unique("nearby_chat_input")
 }
 
-/// The nearby chat bar's selector, separate from the workspace field.
-pub(crate) fn bar_channel_id() -> egui::Id {
-    bar_input_id().with("channel")
-}
-
 /// The text cursor of a field after the last character: the keyboard given
 /// to a field that holds a draft, or the letter that started the chat.
 pub(crate) fn cursor_to_end(ctx: &egui::Context, id: egui::Id, text: &str) {
@@ -5987,9 +5965,7 @@ pub(crate) fn bar_input(
     build: impl FnOnce(egui::TextEdit<'_>) -> egui::TextEdit<'_>,
 ) -> Option<OutgoingChat> {
     let mut out = None;
-    let show_channel = st.show_channel;
-    let channel_width = if show_channel { channel::RESERVED_WIDTH } else { 0.0 };
-    let field_width = (width - channel_width).max(40.0);
+    let field_width = width.max(40.0);
     // the shortcuts (Enter, Ctrl / Shift + Enter, /channel) are a tooltip:
     // written in the empty field they crowded the bar (the human's request)
     let build = identified(|edit| build(edit).desired_width(field_width));
@@ -6030,7 +6006,6 @@ pub(crate) fn bar_input(
                 &mut st.suggest,
                 suggest::Scope::Nearby(gestures),
             );
-            st.bar_channel_open = show_channel && channel::show(ui, p, &mut st.chat_channel, bar_channel_id());
             output
         })
         .inner;
@@ -6068,7 +6043,7 @@ pub(crate) fn bar_input(
     }
     let enter = send.first.is_some();
     // Enter, even on an empty bar, ends the typing (sendChat → stopTyping)
-    let said = typing::says_aloud(&st.input, st.type_during_emote, st.colon_emote) && st.selector_channel().unwrap_or(0) == 0;
+    let said = typing::says_aloud(&st.input, st.type_during_emote, st.colon_emote);
     st.local_field(&resp, said, enter);
     if let Some(key) = send.first {
         let body = std::mem::replace(&mut st.input, send.next_draft);
@@ -6080,7 +6055,7 @@ pub(crate) fn bar_input(
             if key == SendKey::Ooc {
                 text = ooc(&text);
             }
-            out = Some(channel::resolve(&text, st.selector_channel(), key.chat_type(ChatType::Normal)));
+            out = Some(OutgoingChat::typed(&text, key.chat_type(ChatType::Normal)));
             // CloseChatOnReturn off keeps the keyboard. A second Enter in
             // this pass is start-chat even when that preference is off
             // (the bar was let go by the first Enter).

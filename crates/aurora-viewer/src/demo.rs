@@ -2116,8 +2116,7 @@ pub fn conv_scroll_new(world: &mut crate::world::World, scrolled: bool) {
 /// `call-incoming-group` (Nova's group call ringing), `call-p2p` (our call
 /// to Tess), `conference` (a voice conference with Tess and Nova), `new`
 /// (the menu of the column's "new conversation" button open), `volume`
-/// (the menu of the nearby chat's volume open, with `local`), `channel`
-/// (its channel selector shown, as the preferences can), `friend-away` or
+/// (the menu of the nearby chat's volume open, with `local`), `friend-away` or
 /// `friend-offline` (the friend of `im` away in the region, or offline:
 /// their crescent or ring on the selected entry, #744), `sets` (two
 /// contact sets shown apart in the column, #1104).
@@ -2136,8 +2135,6 @@ pub struct AuroraScene {
     pub opened: bool,
     /// `volume`: the menu of the nearby chat's volume open.
     pub volume_menu: bool,
-    /// `channel`: the nearby chat's channel selector shown.
-    pub channel: bool,
     /// `friend-away` / `friend-offline`: the friend's status, online
     /// otherwise.
     pub friend: Option<crate::ui::presence::Status>,
@@ -2182,7 +2179,6 @@ fn parse_aurora_scene(v: &str) -> Option<AuroraScene> {
         collapsed: false,
         opened: false,
         volume_menu: false,
-        channel: false,
         friend: None,
         sets: false,
     };
@@ -2207,7 +2203,6 @@ fn parse_aurora_scene(v: &str) -> Option<AuroraScene> {
             "collapsed" => scene.collapsed = true,
             "opened" => scene.opened = true,
             "volume" => scene.volume_menu = true,
-            "channel" => scene.channel = true,
             "friend-away" => scene.friend = Some(crate::ui::presence::Status::Away),
             "friend-offline" => scene.friend = Some(crate::ui::presence::Status::Offline),
             "sets" => scene.sets = true,

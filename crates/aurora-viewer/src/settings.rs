@@ -1040,10 +1040,6 @@ pub struct Settings {
     /// The times of the conversations' lines, private and group
     /// (FSShowTimestampsIM, on; Preferences › Chat › Conversations).
     pub chat_timestamps_im: bool,
-    /// The channel selector of the nearby chat's field (FSShowChatChannel,
-    /// off by default; Preferences > Chat). "/n" before the text works
-    /// without it.
-    pub show_chat_channel: bool,
     /// Our own objects' script errors in the nearby chat, with a red
     /// warning sign, instead of opening the Script debug window, which
     /// still keeps them (ShowScriptErrorsLocation 0; on, the human's choice
@@ -2598,7 +2594,6 @@ impl Default for Settings {
             chat_font_scale: 1.0,
             chat_timestamps_nearby: true,
             chat_timestamps_im: true,
-            show_chat_channel: false,
             script_errors_in_chat: true,
             script_errors_to_channel: false,
             script_errors_channel: 1,
@@ -5187,22 +5182,6 @@ mod tests {
         let saved = serde_json::to_vec(&original).expect("serialize synthetic settings");
         let loaded: Settings = serde_json::from_slice(&saved).expect("reload synthetic settings");
         assert!(!loaded.sanitized().confirm_teleports);
-    }
-
-    #[test]
-    fn chat_channel_selector_is_hidden_by_default_and_survives_reload() {
-        assert!(!Settings::default().show_chat_channel);
-        let old: Settings = serde_json::from_str("{}").expect("synthetic old settings");
-        assert!(!old.show_chat_channel);
-        for show_chat_channel in [false, true] {
-            let original = Settings {
-                show_chat_channel,
-                ..Settings::default()
-            };
-            let saved = serde_json::to_vec(&original).expect("serialize synthetic channel preference");
-            let loaded: Settings = serde_json::from_slice(&saved).expect("reload synthetic channel preference");
-            assert_eq!(loaded.sanitized().show_chat_channel, show_chat_channel);
-        }
     }
 
     /// The defaults decided against an earlier one; a choice against them is
