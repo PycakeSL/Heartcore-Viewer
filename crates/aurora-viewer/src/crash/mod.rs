@@ -229,7 +229,7 @@ fn start_inner() -> anyhow::Result<()> {
     std::fs::create_dir_all(root())?;
     recover();
     let settings = crate::settings::Settings::load();
-    crate::language_file::select(&settings.language, settings.custom_language);
+    crate::cli::select_language(&settings.language);
     let dir = root().join(uuid::Uuid::new_v4().to_string());
     std::fs::create_dir(&dir)?;
     let machine = crate::system_info::at_start();

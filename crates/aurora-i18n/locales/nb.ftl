@@ -892,30 +892,10 @@ ui-options-content-rated = Jeg vil ha tilgang til innhold med klassifiseringen
 ui-options-content-rated-help = Regioner, steder og søkeresultater over denne klassifiseringen skjules eller blokkeres. Kontoen din kan begrense valget.
 ui-options-content-general = Generelt
 language-help = Endringene trer i kraft med en gang. Manglende oversettelser vises på engelsk.
-language-file = Språkfil
-language-file-help = Bruk en Fluent-oversettelsesfil (.ftl) i stedet for listen, i samme format som katalogene til vieweren. Den leses når vieweren starter; tekstene den mangler, vises på engelsk.
-language-file-use = Bruk en språkfil (.ftl)
-language-file-instead = Språkfilen brukes i stedet.
-language-file-browse = Bla gjennom…
-language-file-choose = Velg en språkfil
-language-file-filter = Fluent-språkfil
-language-file-none = Ingen fil er valgt ennå: språket i listen brukes.
 language-file-in-use = I bruk: { $name } ({ $count ->
     [one] { $count } tekst
    *[other] { $count } tekster
     })
-language-file-errors = { $count ->
-    [one] { $count } oppføring kunne ikke leses og vises på engelsk.
-   *[other] { $count } oppføringer kunne ikke leses og vises på engelsk.
-    }
-language-file-unnamed = Filnavnet er ikke en språkkode (for eksempel de.ftl eller pt-BR.ftl): flertallsformer følger engelsk.
-language-file-next = Ved neste oppstart: { $name }
-language-file-failed = { $name } brukes ikke ({ $reason }): språket i listen brukes.
-language-file-missing = finner ikke filen
-language-file-unreadable = filen kan ikke leses
-language-file-too-large = filen er for stor
-language-file-not-text = ikke UTF-8-tekst
-language-file-empty = ingen meldinger i den
 language-item-count = { $count ->
     [one] { $count } gjenstand
    *[other] { $count } gjenstander

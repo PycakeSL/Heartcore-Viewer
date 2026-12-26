@@ -887,9 +887,6 @@ pub enum Folder {
     LegacyLogs,
     /// A viewer data or account folder selected for this logged-in resident.
     LegacyTeleports(uuid::Uuid),
-    /// The interface language file (Language and updates): a file, asked
-    /// for the same way.
-    LanguageFile,
 }
 
 /// The window that shows what will be imported.
@@ -1797,26 +1794,21 @@ fn frame_setting_labels(key: LabelsKey) -> Option<(std::sync::Arc<SettingLabels>
 }
 
 /// What the link table's labels are written with: the interface's
-/// catalogue (its language, and whether it is the user's own file of that
-/// language or the bundled one, which share the code) and the money's
-/// symbol, which some labels carry ("Show the L$ balance" on a grid with
-/// a money of its own, `aurora_i18n::currency`).
+/// catalogue.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct LabelsKey {
     language: &'static str,
-    user_catalog: bool,
 }
 
 impl LabelsKey {
     fn now() -> Self {
         Self {
             language: aurora_i18n::language(),
-            user_catalog: aurora_i18n::user_catalog_selected(),
         }
     }
 }
 
-/// Whether the link table of the catalogue and money in use is kept: until
+/// Whether the link table of the catalogue in use is kept: until
 /// then the rows are matched with the last table kept, whose labels may be
 /// another language's, so a link to open waits for it (`count`).
 fn setting_links_exact() -> bool {

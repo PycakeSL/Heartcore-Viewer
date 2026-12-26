@@ -135,6 +135,7 @@ drops its changes to them.
 | "Give calling card" | the menu entry that gave ours; the cards others offer still arrive, and Become friends is just above |
 | Place of the online / offline pop-ups | they always stand at the top right, under the bell; the switch that shows them stays |
 | Opacity sliders | windows, bars, menus, chat lines, name tags and the mini-map keep the see-through look they always had; "Disable glass" makes everything solid |
+| Your own language file (.ftl) | every language of the list stays |
 | Contact set extras | the badge of a set, the size of its members' name tags and its own automatic replies; a set keeps its name, colour, members, online notices, order and section of Conversations, and the usual automatic replies go to everyone |
 | Other hover heights for sitting and crouching | one height, set by hand or automatic, whatever the posture |
 | Follow window | its distance slider and "Teleport if stuck"; Follow stays 2 m behind the resident and stops when something blocks the way, and Stop following is in the same menu |

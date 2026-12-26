@@ -73,6 +73,11 @@ pub fn take_login() -> Option<Login> {
 
 static CLI: OnceLock<Cli> = OnceLock::new();
 
+/// The interface language: the saved choice, unless `--language` named one.
+pub fn select_language(saved: &str) -> bool {
+    aurora_i18n::select(saved, get().language.as_deref())
+}
+
 /// The parsed arguments (parsed on first use).
 pub fn get() -> &'static Cli {
     CLI.get_or_init(|| {

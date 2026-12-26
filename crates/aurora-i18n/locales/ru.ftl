@@ -927,14 +927,6 @@ ui-options-content-rated = Допустимые возрастные катег�
 ui-options-content-rated-help = Регионы, места и результаты поиска с более высокой категорией скрываются или блокируются. Настройки аккаунта могут ограничивать выбор.
 ui-options-content-general = Общая
 language-help = Изменения применяются сразу. Если перевода нет, отображается английский текст.
-language-file = Языковой файл
-language-file-help = Вместо языка из списка можно использовать файл перевода Fluent (.ftl) в формате каталогов Heartcore. Файл загружается при запуске. Тексты без перевода отображаются на английском.
-language-file-use = Использовать языковой файл (.ftl)
-language-file-instead = Вместо языка из списка используется языковой файл.
-language-file-browse = Обзор…
-language-file-choose = Выберите языковой файл
-language-file-filter = Языковой файл Fluent
-language-file-none = Файл пока не выбран. Используется язык из списка.
 language-file-in-use =
     Используется { $name } ({ $count ->
         [one] { $count } строка
@@ -942,21 +934,6 @@ language-file-in-use =
         [many] { $count } строк
        *[other] { $count } строки
     })
-language-file-errors =
-    { $count ->
-        [one] Не удалось прочитать { $count } запись. Она отображается на английском.
-        [few] Не удалось прочитать { $count } записи. Они отображаются на английском.
-        [many] Не удалось прочитать { $count } записей. Они отображаются на английском.
-       *[other] Не удалось прочитать записи ({ $count }). Они отображаются на английском.
-    }
-language-file-unnamed = В имени файла нет кода языка, например de.ftl или pt-BR.ftl. Для множественного числа используются правила английского языка.
-language-file-next = При следующем запуске: { $name }
-language-file-failed = Не удалось использовать { $name } ({ $reason }). Используется язык из списка.
-language-file-missing = файл не найден
-language-file-unreadable = не удалось прочитать файл
-language-file-too-large = файл слишком большой
-language-file-not-text = файл не содержит текст в UTF-8
-language-file-empty = в файле нет текстов
 language-item-count =
     { $count ->
         [one] { $count } предмет

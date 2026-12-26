@@ -67,7 +67,6 @@ favorites-already-there = already in your favourites
 
 favorites-no-match = No favourite matches the filter.
 
-language-file-help = Use a Fluent (.ftl) translation file in place of the selected language. The file must use the viewer’s catalogue format. The viewer loads it at startup and displays missing messages in English.
 
 common-add-to-favorites = Add to favourites
 

@@ -903,32 +903,11 @@ ui-options-content-rated = Quero acessar conteúdo classificado como
 ui-options-content-rated-help = Regiões, lugares e resultados de busca acima desta classificação estão ocultos ou bloqueados. Sua conta pode limitar a escolha.
 ui-options-content-general = Geral
 language-help = As alterações são aplicadas imediatamente. Traduções indisponíveis são exibidas em inglês.
-language-file = Arquivo de idioma
-language-file-help = Use um arquivo de tradução Fluent (.ftl) no formato dos catálogos do Heartcore no lugar do idioma escolhido na lista. O Heartcore lê o arquivo ao iniciar. Textos sem tradução aparecem em inglês.
-language-file-use = Usar um arquivo de idioma (.ftl)
-language-file-instead = O arquivo de idioma substitui a seleção da lista.
-language-file-browse = Procurar…
-language-file-choose = Escolher um arquivo de idioma
-language-file-filter = Arquivo de idioma Fluent
-language-file-none = Nenhum arquivo foi selecionado. O Heartcore usa o idioma da lista.
 language-file-in-use =
     Em uso: { $name } ({ $count ->
         [one] { $count } texto
        *[other] { $count } textos
     })
-language-file-errors =
-    { $count ->
-        [one] Não foi possível ler { $count } entrada. Ela aparece em inglês.
-       *[other] Não foi possível ler { $count } entradas. Elas aparecem em inglês.
-    }
-language-file-unnamed = O nome do arquivo não é um código de idioma, como de.ftl ou pt-BR.ftl. As formas de plural seguem as regras do inglês.
-language-file-next = Na próxima inicialização: { $name }
-language-file-failed = Não foi possível usar { $name } ({ $reason }). O Heartcore usa o idioma da lista.
-language-file-missing = arquivo não encontrado
-language-file-unreadable = não foi possível ler o arquivo
-language-file-too-large = arquivo grande demais
-language-file-not-text = o arquivo não contém texto em UTF-8
-language-file-empty = o arquivo não contém textos
 language-item-count =
     { $count ->
         [1] { $count } item

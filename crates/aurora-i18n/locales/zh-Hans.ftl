@@ -892,24 +892,7 @@ ui-options-content-rated = 我希望访问内容分级为
 ui-options-content-rated-help = 高于此分级的区域、地点和搜索结果将被隐藏或屏蔽。您的账号可能限制可选项。
 ui-options-content-general = 普级
 language-help = 更改立即生效。缺少译文时使用英文。
-language-file = 语言文件
-language-file-help = 使用 Fluent 翻译文件（.ftl）代替列表中选定的语言，其格式与查看器自带的翻译目录相同。查看器启动时会读取该文件，缺少的文案会显示为英文。
-language-file-use = 使用语言文件 (.ftl)
-language-file-instead = 已改用语言文件。
-language-file-browse = 浏览…
-language-file-choose = 选择语言文件
-language-file-filter = Fluent 语言文件
-language-file-none = 尚未选择文件，将使用列表中选定的语言。
 language-file-in-use = 正在使用 { $name }（{ $count } 条文案）
-language-file-errors = 有 { $count } 条文案无法读取，已显示为英文。
-language-file-unnamed = 文件名不是语言代码（如 de.ftl 或 pt-BR.ftl），复数将使用英语规则。
-language-file-next = 下次启动时使用 { $name }
-language-file-failed = 无法使用 { $name }（{ $reason }），将使用列表中选定的语言。
-language-file-missing = 找不到文件
-language-file-unreadable = 无法读取文件
-language-file-too-large = 文件过大
-language-file-not-text = 文件不是 UTF-8 文本
-language-file-empty = 文件中没有可读取的文案
 language-item-count = { $count ->
     [one] { $count } 个项目
    *[other] { $count } 个项目

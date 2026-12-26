@@ -914,14 +914,6 @@ ui-options-content-rated = Chcę mieć dostęp do treści o klasyfikacji
 ui-options-content-rated-help = Regiony, miejsca i wyniki wyszukiwania powyżej tej klasyfikacji są ukryte lub zablokowane. Konto może ograniczać wybór.
 ui-options-content-general = Ogólne
 language-help = Zmiany są widoczne od razu. Brakujące tłumaczenia są wyświetlane po angielsku.
-language-file = Plik językowy
-language-file-help = Użyj pliku tłumaczenia Fluent (.ftl) w formacie katalogów przeglądarki zamiast języka z listy. Plik jest wczytywany przy uruchomieniu przeglądarki; teksty, których w nim brakuje, są wyświetlane po angielsku.
-language-file-use = Używaj pliku językowego (.ftl)
-language-file-instead = Plik językowy zastępuje wybór z listy.
-language-file-browse = Przeglądaj…
-language-file-choose = Wybierz plik językowy
-language-file-filter = Plik językowy Fluent
-language-file-none = Nie wybrano pliku. Heartcore użyje języka z listy.
 language-file-in-use =
     W użyciu: { $name } ({ $count ->
         [one] { $count } tekst
@@ -929,20 +921,6 @@ language-file-in-use =
         [many] { $count } tekstów
        *[other] { $count } tekstu
     })
-language-file-errors = { $count ->
-    [one] Nie udało się wczytać { $count } wpisu. Zostanie wyświetlony po angielsku.
-    [few] Nie udało się wczytać { $count } wpisów. Zostaną wyświetlone po angielsku.
-    [many] Nie udało się wczytać { $count } wpisów. Zostaną wyświetlone po angielsku.
-   *[other] Nie udało się wczytać { $count } wpisu. Zostaną wyświetlone po angielsku.
-    }
-language-file-unnamed = Nazwa pliku nie jest kodem języka (np. de.ftl lub pt-BR.ftl). Wybór liczby pojedynczej lub mnogiej będzie działał według reguł angielskich.
-language-file-next = Przy następnym uruchomieniu: { $name }
-language-file-failed = Nie można użyć pliku { $name } ({ $reason }). Heartcore użyje języka z listy.
-language-file-missing = plik nie istnieje
-language-file-unreadable = nie można odczytać pliku
-language-file-too-large = plik jest za duży
-language-file-not-text = plik nie jest zapisany w kodowaniu UTF-8
-language-file-empty = plik nie zawiera tekstów interfejsu
 language-item-count =
     { $count ->
         [one] { $count } pozycja

@@ -891,30 +891,10 @@ ui-options-content-rated = Voglio accedere ai contenuti classificati
 ui-options-content-rated-help = Le regioni, i luoghi e i risultati di ricerca oltre questa classificazione vengono nascosti o bloccati. L'account può limitare la scelta.
 ui-options-content-general = Generale
 language-help = Le modifiche si applicano subito. Le traduzioni mancanti usano l'inglese.
-language-file = File di lingua
-language-file-help = Usare un file di traduzione Fluent (.ftl) al posto dell'elenco, nel formato dei cataloghi del viewer. Il file viene letto all'avvio del viewer; i testi che mancano vengono mostrati in inglese.
-language-file-use = Usa un file di lingua (.ftl)
-language-file-instead = Al suo posto viene usato il file di lingua.
-language-file-browse = Sfoglia…
-language-file-choose = Scegli un file di lingua
-language-file-filter = File di lingua Fluent
-language-file-none = Nessun file ancora scelto: viene usata la lingua dell'elenco.
 language-file-in-use = In uso: { $name } ({ $count ->
     [one] { $count } testo
    *[other] { $count } testi
     })
-language-file-errors = { $count ->
-    [one] { $count } voce non è leggibile e viene mostrata in inglese.
-   *[other] { $count } voci non sono leggibili e vengono mostrate in inglese.
-    }
-language-file-unnamed = Il nome del file non è un codice di lingua (come de.ftl o pt-BR.ftl): i plurali seguono le regole dell'inglese.
-language-file-next = Al prossimo avvio: { $name }
-language-file-failed = { $name } non viene usato ({ $reason }): viene usata la lingua dell'elenco.
-language-file-missing = file non trovato
-language-file-unreadable = impossibile leggere il file
-language-file-too-large = il file è troppo grande
-language-file-not-text = non è testo UTF-8
-language-file-empty = non contiene alcun messaggio
 language-item-count = { $count ->
     [one] { $count } elemento
    *[other] { $count } elementi

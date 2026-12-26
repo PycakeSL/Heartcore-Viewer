@@ -894,32 +894,11 @@ ui-options-content-rated = Quiero acceder a contenido con esta clasificación
 ui-options-content-rated-help = Las regiones, los lugares y los resultados de búsqueda con una clasificación superior se ocultan o bloquean. Su cuenta puede limitar las opciones.
 ui-options-content-general = General
 language-help = Los cambios se aplican de inmediato. Los textos pendientes de traducción aparecen en inglés.
-language-file = Archivo de idioma
-language-file-help = Use un archivo de traducción Fluent (.ftl) en lugar de la lista, con el formato de los catálogos del propio visor. Se lee al iniciar el visor; los textos que le falten se muestran en inglés.
-language-file-use = Usar un archivo de idioma (.ftl)
-language-file-instead = El archivo de idioma sustituye el idioma seleccionado.
-language-file-browse = Examinar…
-language-file-choose = Elegir un archivo de idioma
-language-file-filter = Archivo de idioma Fluent
-language-file-none = Aún no se ha elegido un archivo. Se usa el idioma de la lista.
 language-file-in-use =
     En uso: { $name } ({ $count ->
         [one] { $count } texto
        *[other] { $count } textos
     })
-language-file-errors =
-    { $count ->
-        [one] No se pudo leer { $count } entrada. Se muestra en inglés.
-       *[other] No se pudieron leer { $count } entradas. Se muestran en inglés.
-    }
-language-file-unnamed = El nombre del archivo no es un código de idioma como de.ftl o pt-BR.ftl. Se aplican las reglas de plural del inglés.
-language-file-next = En el próximo inicio: { $name }
-language-file-failed = No se puede usar { $name } ({ $reason }). Se usa el idioma de la lista.
-language-file-missing = archivo no encontrado
-language-file-unreadable = no se puede leer el archivo
-language-file-too-large = el archivo es demasiado grande
-language-file-not-text = el archivo no contiene texto UTF-8
-language-file-empty = el archivo no contiene mensajes
 language-item-count = { $count ->
     [one] { $count } ítem
    *[other] { $count } ítems

@@ -916,34 +916,12 @@ ui-options-content-rated = Я хочу отримувати доступ до в
 ui-options-content-rated-help = Регіони, місця й результати пошуку з рейтингом, вищим за цей, приховуються або блокуються. Ваш обліковий запис може обмежувати вибір.
 ui-options-content-general = Загальний
 language-help = Зміни застосовуються одразу. Замість відсутніх перекладів використовується англійська.
-language-file = Файл мови
-language-file-help = Використовувати файл перекладу Fluent (.ftl) замість списку, у форматі власних каталогів переглядача. Він читається під час запуску переглядача; тексти, яких у ньому немає, показуються англійською.
-language-file-use = Використовувати файл мови (.ftl)
-language-file-instead = Натомість використовується файл мови.
-language-file-browse = Огляд…
-language-file-choose = Виберіть файл мови
-language-file-filter = Файл мови Fluent
-language-file-none = Файл ще не вибрано: використовується мова зі списку.
 language-file-in-use = Використовується: { $name } ({ $count ->
     [one] { $count } текст
     [few] { $count } тексти
     [many] { $count } текстів
    *[other] { $count } тексту
     })
-language-file-errors = { $count ->
-    [one] { $count } запис не вдалося прочитати, тому він показується англійською.
-    [few] { $count } записи не вдалося прочитати, тому вони показуються англійською.
-    [many] { $count } записів не вдалося прочитати, тому вони показуються англійською.
-   *[other] { $count } запису не вдалося прочитати, тому вони показуються англійською.
-    }
-language-file-unnamed = Назва файлу не є кодом мови (наприклад, de.ftl або pt-BR.ftl): множина відповідає правилам англійської.
-language-file-next = Під час наступного запуску: { $name }
-language-file-failed = { $name } не використовується ({ $reason }): використовується мова зі списку.
-language-file-missing = файл не знайдено
-language-file-unreadable = файл не вдається прочитати
-language-file-too-large = файл завеликий
-language-file-not-text = це не текст UTF-8
-language-file-empty = у ньому немає повідомлень
 language-item-count = { $count ->
     [one] { $count } предмет
     [few] { $count } предмети

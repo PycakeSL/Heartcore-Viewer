@@ -62,7 +62,6 @@ const THIS_PC: &[&str] = &[
     "chat_log_accounts",
     "chat_log_legacy_default",
     // a file of this PC (Preferences › Language and updates)
-    "custom_language_file",
 ];
 /// The same inside `audio`: the devices of this PC.
 const THIS_PC_AUDIO: &[&str] = &["output_device", "voice_output_device", "input_device"];
@@ -301,7 +300,6 @@ impl Settings {
         self.log_legacy_layout = current.log_legacy_layout;
         self.chat_log_accounts = current.chat_log_accounts.clone();
         self.chat_log_legacy_default = current.chat_log_legacy_default.clone();
-        self.custom_language_file = current.custom_language_file.clone();
         self.audio.output_device = current.audio.output_device.clone();
         self.audio.voice_output_device = current.audio.voice_output_device.clone();
         self.audio.input_device = current.audio.input_device.clone();

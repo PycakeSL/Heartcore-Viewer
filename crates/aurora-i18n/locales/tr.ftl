@@ -892,30 +892,10 @@ ui-options-content-rated = Şu derecelendirmedeki içeriğe erişmek istiyorum
 ui-options-content-rated-help = Bu derecelendirmenin üstündeki bölgeler, yerler ve arama sonuçları gizlenir veya engellenir. Hesabınız seçimi sınırlayabilir.
 ui-options-content-general = Genel
 language-help = Değişiklikler hemen uygulanır. Eksik çeviriler yerine İngilizce kullanılır.
-language-file = Dil dosyası
-language-file-help = Listedeki dil yerine, görüntüleyicinin kendi kataloglarının biçiminde bir Fluent çeviri dosyası (.ftl) kullanın. Dosya görüntüleyici başlarken okunur; içinde olmayan metinler İngilizce gösterilir.
-language-file-use = Dil dosyası (.ftl) kullan
-language-file-instead = Bunun yerine dil dosyası kullanılır.
-language-file-browse = Gözat…
-language-file-choose = Bir dil dosyası seçin
-language-file-filter = Fluent dil dosyası
-language-file-none = Henüz dosya seçilmedi: listedeki dil kullanılır.
 language-file-in-use = Kullanımda: { $name } ({ $count ->
     [one] { $count } metin
    *[other] { $count } metin
     })
-language-file-errors = { $count ->
-    [one] { $count } kayıt okunamadı ve İngilizce gösteriliyor.
-   *[other] { $count } kayıt okunamadı ve İngilizce gösteriliyor.
-    }
-language-file-unnamed = Dosya adı bir dil kodu değil (de.ftl veya pt-BR.ftl gibi): çoğullar İngilizceyi izler.
-language-file-next = Bir sonraki açılışta: { $name }
-language-file-failed = { $name } kullanılmıyor ({ $reason }): listedeki dil kullanılır.
-language-file-missing = dosya bulunamadı
-language-file-unreadable = dosya okunamıyor
-language-file-too-large = dosya çok büyük
-language-file-not-text = UTF-8 metin değil
-language-file-empty = içinde hiç ileti yok
 language-item-count = { $count ->
     [one] { $count } öğe
    *[other] { $count } öğe

@@ -2430,21 +2430,13 @@ fn the_link_table_is_built_once_and_shared_by_the_threads() {
     if LabelsKey::now() == key {
         assert!(std::sync::Arc::ptr_eq(&here, &there), "built twice");
     }
-    // the user's own catalogue of the language is not this table's: not
-    // kept when built for a key not in use
-    let own = LabelsKey {
-        user_catalog: !key.user_catalog,
-        ..key
-    };
-    assert_ne!(key, own);
-    let (other, kept) = build_setting_labels(own);
-    assert!(
-        !kept && !std::sync::Arc::ptr_eq(&here, &other),
-        "the user's catalogue is not in the key"
-    );
+    // another language's table is not kept when built for a key not in use
+    let other_key = LabelsKey { language: "another" };
+    let (other, kept) = build_setting_labels(other_key);
+    assert!(!kept && !std::sync::Arc::ptr_eq(&here, &other), "the language is not in the key");
     // a frame never builds: it reads the last table kept meanwhile (the
     // thread it starts sees that catalogue is not in use and builds nothing)
-    if let Some((_, exact)) = frame_setting_labels(own) {
+    if let Some((_, exact)) = frame_setting_labels(other_key) {
         assert!(!exact, "a table kept for a catalogue not in use");
     }
 }

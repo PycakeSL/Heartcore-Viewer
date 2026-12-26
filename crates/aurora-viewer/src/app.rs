@@ -1902,7 +1902,7 @@ impl App {
         // the grid's clock, refined from the event queues' replies (#4233)
         aurora_net::caps::on_grid_date(ui::bars::clock::grid_reply_date);
         let mut settings = Settings::load();
-        crate::language_file::select(&settings.language, settings.custom_language);
+        crate::cli::select_language(&settings.language);
         // Preferences' link table, read by their first opening
         crate::ui::options::prepare_setting_links();
         settings.for_this_launch(test_variables_at_start);
@@ -12987,7 +12987,7 @@ impl App {
             self.settings.save();
         }
         if actions.settings_changed || std::mem::take(&mut self.snapshots.settings_changed) {
-            crate::language_file::select(&self.settings.language, self.settings.custom_language);
+            crate::cli::select_language(&self.settings.language);
             // a new language: its Preferences link table built ahead
             crate::ui::options::prepare_setting_links();
             crate::crash::update(&self.skin.theme, &self.settings);

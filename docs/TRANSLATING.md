@@ -337,21 +337,10 @@ tests. Every pull request runs the catalogue tests in its CI (the
 the PR itself:
 
 ```text
-cargo test --workspace --test catalogs --test user_catalog --test user_catalog_regional
+cargo test --workspace --test catalogs --test regional
 ```
 
-## Trying a translation without building
-
-Preferences › Language and updates › "Use a language file (.ftl)" loads a
-catalogue file of your own instead of the list's language, without building
-the viewer: start from a copy of `en.ftl`, name it after its language (`de.ftl`,
-`pt-BR.ftl`, which gives the plural rules), translate, choose it with
-Browse… and start the viewer again. The file is read at startup only. The
-texts it lacks are shown in English, and the line under the button counts
-the texts it holds and the entries Fluent could not read. The file must be
-UTF-8 (Notepad's byte order mark is accepted). To add the language to the
-viewer for everyone, put the file in `crates/aurora-i18n/locales/` as
-described above.
+## Trying a translation
 
 For an in-progress language, keep only translated messages in the file.
 After a viewer update, new messages absent from the file use the English

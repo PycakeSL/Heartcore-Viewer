@@ -47,7 +47,6 @@ const HIDDEN: &[&str] = &[
     "log_legacy_layout",
     "chat_log_accounts",
     "chat_log_legacy_default",
-    "custom_language_file",
     "window_fullscreen",
     "new_profile",
 ];
@@ -366,7 +365,6 @@ mod tests {
             "log_legacy_layout",
             "chat_log_accounts",
             "chat_log_legacy_default",
-            "custom_language_file",
             "settings_version",
             "audio.output_device",
             "audio.input_device",
