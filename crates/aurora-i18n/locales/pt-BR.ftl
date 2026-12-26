@@ -6763,8 +6763,6 @@ people-sets-people =
 people-sets-online = { $count } on-line
 people-sets-no-match = Nenhuma pessoa corresponde à busca.
 people-sets-add-people = Adicionar pessoas
-people-sets-quick-sort = Organização rápida
-people-sets-quick-sort-tip = Organize em conjuntos, um por vez, os amigos que ainda não pertencem a nenhum.
 people-sets-online-only = Conectado
 people-sets-new-set-with = Novo conjunto de contatos…
 people-sets-clear-selection = Limpar seleção
@@ -9397,24 +9395,6 @@ set-editor-applies-to =
     }
 set-options-title = Opções de todos os conjuntos de contatos
 set-options-stack = Mostrar na etiqueta os distintivos de todos os conjuntos, inclusive os de menor prioridade
-quick-sort-up-next = A seguir
-quick-sort-sets =
-    { $count ->
-        [1] { $count } conjunto
-       *[other] { $count } conjuntos
-    }
-quick-sort-counter = { $index } de { $total } amigos sem conjunto
-quick-sort-online = Conectado
-quick-sort-offline = Desconectado
-quick-sort-put-in = Adicionar a… (um ou mais conjuntos, teclas de 1 a 9)
-quick-sort-new-set = Novo conjunto…
-quick-sort-back = Voltar
-quick-sort-next = Próximo
-quick-sort-save-next = Salvar e avançar
-quick-sort-skip = Pular
-quick-sort-done-title = Todos os amigos já foram exibidos
-quick-sort-done = { $placed } de { $total } amigos entraram em um conjunto. Os demais ficam em “Sem conjunto”.
-quick-sort-again = Começar de novo
 build-layout-settings = Configurações de construção
 build-layout-ruler = Configurações da régua
 build-layout-distances = Limites de distância

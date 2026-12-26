@@ -6912,8 +6912,6 @@ people-sets-people =
 people-sets-online = В сети: { $count }
 people-sets-no-match = Никто не подходит под запрос.
 people-sets-add-people = Добавить людей
-people-sets-quick-sort = Быстро распределить
-people-sets-quick-sort-tip = Распределите по спискам друзей, которые ещё ни в один список не входят, по одному за раз
 people-sets-online-only = В сети
 people-sets-new-set-with = Новый список контактов…
 people-sets-clear-selection = Снять выделение
@@ -9641,26 +9639,6 @@ set-editor-applies-to =
     }
 set-options-title = Параметры всех списков контактов
 set-options-stack = Показывать на табличке имени значки всех списков контактов
-quick-sort-up-next = Далее
-quick-sort-sets =
-    { $count ->
-        [one] { $count } список
-        [few] { $count } списка
-        [many] { $count } списков
-       *[other] { $count } списка
-    }
-quick-sort-counter = { $index } из { $total } друзей без списка
-quick-sort-online = В сети
-quick-sort-offline = Не в сети
-quick-sort-put-in = Добавить в списки… (можно выбрать несколько, клавиши 1–9)
-quick-sort-new-set = Новый список…
-quick-sort-back = Назад
-quick-sort-next = Далее
-quick-sort-save-next = Сохранить и продолжить
-quick-sort-skip = Пропустить
-quick-sort-done-title = Все друзья просмотрены
-quick-sort-done = В списки добавлено { $placed } из { $total } друзей. Остальные останутся в разделе «Вне списков».
-quick-sort-again = Начать заново
 build-layout-settings = Настройки строительства
 build-layout-ruler = Настройки линейки
 build-layout-distances = Ограничения расстояния

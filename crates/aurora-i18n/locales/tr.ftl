@@ -6702,8 +6702,6 @@ people-sets-people = { $count ->
 people-sets-online = { $count } çevrimiçi
 people-sets-no-match = Burada aramaya uyan kimse yok.
 people-sets-add-people = Kişi ekle
-people-sets-quick-sort = Hızlı sıralama
-people-sets-quick-sort-tip = Hiçbir kişi setinde olmayan arkadaşlarınızı tek tek setlere yerleştirin
 people-sets-online-only = Çevrimiçi
 people-sets-new-set-with = Yeni kişi seti…
 people-sets-clear-selection = Seçimi temizle
@@ -9296,23 +9294,6 @@ set-editor-applies-to = { $count ->
     }
 set-options-title = Tüm kişi setleri için seçenekler
 set-options-stack = Ad plakasında yalnızca en üstteki setin değil, her setin rozetini göster
-quick-sort-up-next = Sıradaki
-quick-sort-sets = { $count ->
-    [one] { $count } set
-   *[other] { $count } set
-    }
-quick-sort-counter = Sette olmayan arkadaşlar: { $index } / { $total }
-quick-sort-online = Çevrimiçi
-quick-sort-offline = Çevrimdışı
-quick-sort-put-in = Şuraya koy… (istediğiniz kadar sete; 1-9 tuşları)
-quick-sort-new-set = Yeni set…
-quick-sort-back = Geri
-quick-sort-next = İleri
-quick-sort-save-next = Kaydet ve ilerle
-quick-sort-skip = Atla
-quick-sort-done-title = Herkes görüldü
-quick-sort-done = { $total } arkadaştan { $placed } tanesi bir sete kondu. Diğerleri “Hiçbir sette değil” bölümünde kalır.
-quick-sort-again = Baştan başla
 build-layout-settings = İnşa ayarları
 build-layout-ruler = Cetvel ayarları
 build-layout-distances = Uzaklık sınırları

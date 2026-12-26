@@ -7530,8 +7530,6 @@ people-sets-people = { $count ->
 people-sets-online = { $count } online
 people-sets-no-match = Nobody here matches the search.
 people-sets-add-people = Add people
-people-sets-quick-sort = Quick sort
-people-sets-quick-sort-tip = Put your friends who are in no contact set into sets, one at a time.
 people-sets-online-only = Online
 people-sets-new-set-with = New contact set…
 people-sets-clear-selection = Clear the selection
@@ -10535,23 +10533,6 @@ set-editor-applies-to = { $count ->
     }
 set-options-title = Options for all contact sets
 set-options-stack = Show every set’s badge on a name plate, not only the highest set’s
-quick-sort-up-next = Up next
-quick-sort-sets = { $count ->
-    [one] { $count } set
-   *[other] { $count } sets
-    }
-quick-sort-counter = { $index } of { $total } friends in no set
-quick-sort-online = Online
-quick-sort-offline = Offline
-quick-sort-put-in = Put them in… (as many sets as you like; keys 1 to 9)
-quick-sort-new-set = New set…
-quick-sort-back = Back
-quick-sort-next = Next
-quick-sort-save-next = Save and next
-quick-sort-skip = Skip
-quick-sort-done-title = Everyone has been seen
-quick-sort-done = { $placed } of { $total } friends were put in a set. The others stay in “Not in a set”.
-quick-sort-again = Start again
 
 # Personal construction layout
 build-layout-settings = Construction settings

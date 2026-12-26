@@ -6680,8 +6680,6 @@ people-sets-people = { $count ->
 people-sets-online = { $count } 線上
 people-sets-no-match = 此處無人符合搜尋。
 people-sets-add-people = 新增人員
-people-sets-quick-sort = 快速歸類
-people-sets-quick-sort-tip = 把您不在任何聯絡人分組中的好友逐個放入分組
 people-sets-online-only = 線上
 people-sets-new-set-with = 新建聯絡人分組…
 people-sets-clear-selection = 清除選擇
@@ -9267,23 +9265,6 @@ set-editor-applies-to = { $count ->
     }
 set-options-title = 所有聯絡人分組的選項
 set-options-stack = 在頭頂名牌上顯示每個人所屬分組的徽章，而不僅限於最高優先順序分組
-quick-sort-up-next = 下一個
-quick-sort-sets = { $count ->
-    [one] { $count } 個分組
-   *[other] { $count } 個分組
-    }
-quick-sort-counter = 第 { $index } / { $total } 位未放入分組的好友
-quick-sort-online = 線上
-quick-sort-offline = 離線
-quick-sort-put-in = 放入…（可選多個分組；按1到9鍵）
-quick-sort-new-set = 新建分組…
-quick-sort-back = 後退
-quick-sort-next = 下一個
-quick-sort-save-next = 儲存並繼續
-quick-sort-skip = 跳過
-quick-sort-done-title = 已瀏覽全部
-quick-sort-done = { $total } 位好友中已有 { $placed } 位放入了分組，其餘仍留在“不在分組中”。
-quick-sort-again = 重新開始
 build-layout-settings = 建造設定
 build-layout-ruler = 標尺設定
 build-layout-distances = 距離限制

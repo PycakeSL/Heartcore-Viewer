@@ -7539,8 +7539,6 @@ people-sets-online = { $count ->
     }
 people-sets-no-match = Personne ici ne correspond à la recherche.
 people-sets-add-people = Ajouter des personnes
-people-sets-quick-sort = Tri rapide
-people-sets-quick-sort-tip = Placer un par un dans des cercles vos amis qui ne sont dans aucun
 people-sets-online-only = En ligne
 people-sets-new-set-with = Nouveau cercle…
 people-sets-clear-selection = Effacer la sélection
@@ -10550,23 +10548,6 @@ set-editor-applies-to = { $count ->
     }
 set-options-title = Options de tous les cercles
 set-options-stack = Afficher le badge de chaque cercle sur une étiquette, pas seulement celui du plus haut
-quick-sort-up-next = À suivre
-quick-sort-sets = { $count ->
-    [one] { $count } cercle
-   *[other] { $count } cercles
-    }
-quick-sort-counter = { $index } sur { $total } amis dans aucun cercle
-quick-sort-online = En ligne
-quick-sort-offline = Hors ligne
-quick-sort-put-in = Les placer dans… (autant de cercles que vous voulez ; touches 1 à 9)
-quick-sort-new-set = Nouveau cercle…
-quick-sort-back = Retour
-quick-sort-next = Suivant
-quick-sort-save-next = Enregistrer et suivant
-quick-sort-skip = Passer
-quick-sort-done-title = Tout le monde a été vu
-quick-sort-done = { $placed } amis sur { $total } ont été placés dans un cercle. Les autres restent dans « Dans aucun cercle ».
-quick-sort-again = Recommencer
 
 # Personal construction layout
 build-layout-settings = Réglages de construction

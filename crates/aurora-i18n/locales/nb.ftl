@@ -6693,8 +6693,6 @@ people-sets-people = { $count ->
 people-sets-online = { $count } pålogget
 people-sets-no-match = Ingen her samsvarer med søket.
 people-sets-add-people = Legg til personer
-people-sets-quick-sort = Hurtigsortering
-people-sets-quick-sort-tip = Plasser vennene dine som ikke er i noe kontaktsett, i sett, én om gangen
 people-sets-online-only = Pålogget
 people-sets-new-set-with = Nytt kontaktsett…
 people-sets-clear-selection = Fjern utvalget
@@ -9283,23 +9281,6 @@ set-editor-applies-to = { $count ->
     }
 set-options-title = Innstillinger for alle kontaktsett
 set-options-stack = Vis merket til alle sett på et navneskilt, ikke bare merket til det høyeste settet
-quick-sort-up-next = Neste
-quick-sort-sets = { $count ->
-    [one] { $count } sett
-   *[other] { $count } sett
-    }
-quick-sort-counter = { $index } av { $total } venner uten sett
-quick-sort-online = Pålogget
-quick-sort-offline = Avlogget
-quick-sort-put-in = Legg dem i… (så mange sett du vil; tastene 1 til 9)
-quick-sort-new-set = Nytt sett…
-quick-sort-back = Tilbake
-quick-sort-next = Neste
-quick-sort-save-next = Lagre og neste
-quick-sort-skip = Hopp over
-quick-sort-done-title = Alle er gjennomgått
-quick-sort-done = { $placed } av { $total } venner ble lagt i et sett. De andre blir værende i «Ikke i noe sett».
-quick-sort-again = Begynn på nytt
 build-layout-settings = Bygginnstillinger
 build-layout-ruler = Linjalinnstillinger
 build-layout-distances = Avstandsgrenser

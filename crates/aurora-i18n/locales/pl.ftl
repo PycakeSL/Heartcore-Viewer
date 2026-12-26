@@ -6844,8 +6844,6 @@ people-sets-people = { $count ->
 people-sets-online = { $count } online
 people-sets-no-match = Nikt tutaj nie pasuje do wyszukiwania.
 people-sets-add-people = Dodaj ludzi
-people-sets-quick-sort = Szybkie sortowanie
-people-sets-quick-sort-tip = Przydziel do zestawów, po jednym naraz, znajomych, którzy nie są w żadnym zestawie kontaktów
 people-sets-online-only = Online
 people-sets-new-set-with = Nowy zestaw kontaktów…
 people-sets-clear-selection = Wyczyść zaznaczenie
@@ -9538,26 +9536,6 @@ set-editor-applies-to =
     }
 set-options-title = Opcje wszystkich zestawów kontaktów
 set-options-stack = Pokazuj odznakę każdego zestawu na plakietce z imieniem, nie tylko zestawu najwyższego
-quick-sort-up-next = Następny w kolejce
-quick-sort-sets =
-    { $count ->
-        [one] { $count } zestaw
-        [few] { $count } zestawy
-        [many] { $count } zestawów
-       *[other] { $count } zestawu
-    }
-quick-sort-counter = { $index } z { $total } znajomych bez zestawu
-quick-sort-online = Online
-quick-sort-offline = Offline
-quick-sort-put-in = Umieść w… (dowolna liczba zestawów; klawisze od 1 do 9)
-quick-sort-new-set = Nowy zestaw…
-quick-sort-back = Wstecz
-quick-sort-next = Dalej
-quick-sort-save-next = Zapisz i dalej
-quick-sort-skip = Pomiń
-quick-sort-done-title = Przejrzano wszystkich
-quick-sort-done = Umieszczono w zestawie { $placed } z { $total } znajomych. Pozostali zostają w „Nie w zestawie”.
-quick-sort-again = Zacznij od nowa
 build-layout-settings = Ustawienia budowania
 build-layout-ruler = Ustawienia linijki
 build-layout-distances = Limity odległości

@@ -13,7 +13,7 @@
 //! so a compressed body cannot get past its limit either.
 
 /// Small control replies: a status, a few ids, a short list (currency
-/// helper, postcards, uploader answers, friendship offers, name lookups).
+/// helper, uploader answers, friendship offers, name lookups).
 pub const SMALL_REPLY: usize = 4 * 1024 * 1024;
 
 /// One event-queue poll. A poll carries the events queued since the last one

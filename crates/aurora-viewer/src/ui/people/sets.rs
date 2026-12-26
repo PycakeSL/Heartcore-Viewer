@@ -63,7 +63,7 @@
 //!
 //! Visible differences from the Legacy Viewer, all Aurora's own: the sets
 //! are listed by priority rather than by name (the Legacy Viewer has no
-//! priority) and dragged to reorder it; Quick sort; the selection bar.
+//! priority) and dragged to reorder it; the selection bar.
 
 mod sidebar;
 
@@ -186,9 +186,7 @@ fn members_pane(ui: &mut egui::Ui, c: &mut Ctx, data: &super::RadarData, st: &mu
     ui.spacing_mut().item_spacing.y = 0.0;
     ui.add_space(10.0);
     let all = members(world, set);
-    // the friends in no set (generateAvatarList's NO_SETS lists friends only)
-    let quick_sort = set == contact_sets::NO_SETS && !all.ids.is_empty();
-    toolbar(ui, c, st, set, quick_sort, mutable, compact);
+    toolbar(ui, c, st, set, mutable, compact);
     ui.add_space(4.0);
     let filter = st.filter.trim().to_lowercase();
     let mut ids = all.ids.clone();
@@ -259,9 +257,9 @@ fn pane_button(
     if compact { resp.on_hover_text(label) } else { resp }
 }
 
-/// Search, all or online only, Quick sort for the friends in no set, and
-/// "Add people" (residents chosen in the picker).
-fn toolbar(ui: &mut egui::Ui, c: &mut Ctx, st: &mut PeopleUi, set: &str, quick_sort: bool, mutable: bool, compact: bool) {
+/// Search, all or online only, and "Add people" (residents chosen in the
+/// picker).
+fn toolbar(ui: &mut egui::Ui, c: &mut Ctx, st: &mut PeopleUi, set: &str, mutable: bool, compact: bool) {
     let p = c.p;
     let line = Vec2::new(ui.available_width(), rows::TOOLBAR_H);
     ui.allocate_ui_with_layout(line, egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -277,21 +275,6 @@ fn toolbar(ui: &mut egui::Ui, c: &mut Ctx, st: &mut PeopleUi, set: &str, quick_s
         );
         if add.clicked() {
             c.contacts.pick_for_set(set);
-        }
-        if quick_sort {
-            let sort = pane_button(
-                ui,
-                p,
-                "sparkles-filled",
-                aurora_i18n::tr!("people-sets-quick-sort"),
-                widgets::ActionKind::Primary,
-                compact,
-                true,
-            )
-            .on_hover_text(aurora_i18n::tr!("people-sets-quick-sort-tip"));
-            if sort.clicked() {
-                c.contacts.open_quick_sort(c.world);
-            }
         }
         let mut which = usize::from(st.sets_online_only);
         let (all, online) = (aurora_i18n::tr!("common-all"), aurora_i18n::tr!("people-sets-online-only"));

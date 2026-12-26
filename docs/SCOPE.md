@@ -48,6 +48,7 @@ drops its changes to them.
 | The hologram of the objects being moved | in the build tools; the hologram that shows where a new object, or "Place on surface", would go stays |
 | The toolbar buttons for each type of import | textures, sounds, animations, materials, meshes, local files, the advanced import and its options: the Import button opens the import window (Ctrl+U), and Build › Import lists them |
 | Photos sent to the profile or by e-mail | the photo window saves to the disk or to the inventory; the profiles' Feed tab stays |
+| Quick sort of the contact sets | friends are put in sets from the set's panel, by dragging, or from a resident's menu |
 | Login cards breaking into fragments | the chosen card still moves to the middle with the progress in it, and the others fade out |
 | VR view | the headset renderer and its settings |
 | Stream title window | parcel music stays, with its title in the music controls |

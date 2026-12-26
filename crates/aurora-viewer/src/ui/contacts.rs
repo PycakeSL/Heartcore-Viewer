@@ -65,7 +65,6 @@ use uuid::Uuid;
 
 pub(crate) mod drag;
 mod importing;
-mod quick_sort;
 mod set_editor;
 mod set_options;
 mod visuals;
@@ -177,8 +176,6 @@ pub struct ContactsUi {
     /// whether they were just asked for (shown whole and in front).
     options_open: bool,
     options_raise: bool,
-    /// Quick sort of the friends in no set, while its window is open.
-    quick_sort: Option<quick_sort::QuickSort>,
     /// Avatars whose profile picture the set editor wants.
     pub wanted_pics: HashSet<Uuid>,
 }
@@ -350,11 +347,6 @@ impl ContactsUi {
         self.options_open = true;
         self.options_raise = true;
     }
-
-    /// Quick sort of the friends in no set, as they are now.
-    pub fn open_quick_sort(&mut self, world: &World) {
-        self.quick_sort = Some(quick_sort::QuickSort::new(world));
-    }
 }
 
 /// A change of the contact sets or nicknames chosen in a menu or a sheet
@@ -431,7 +423,6 @@ pub fn dialog_windows(
     dialogs(ctx, p, world, st, &mut actions);
     set_editor::window(ctx, p, world, st, pics);
     set_options::window(ctx, p, world, st);
-    quick_sort::window(ctx, p, world, st, pics);
     actions
 }
 

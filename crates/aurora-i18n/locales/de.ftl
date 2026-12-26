@@ -6764,8 +6764,6 @@ people-sets-people =
 people-sets-online = { $count } online
 people-sets-no-match = Niemand hier entspricht der Suche.
 people-sets-add-people = Personen hinzufügen
-people-sets-quick-sort = Schnell zuordnen
-people-sets-quick-sort-tip = Ordnen Sie Freunde ohne Kontakt-Set nacheinander Sets zu
 people-sets-online-only = Online
 people-sets-new-set-with = Neues Kontakt-Set…
 people-sets-clear-selection = Auswahl aufheben
@@ -9398,24 +9396,6 @@ set-editor-applies-to =
     }
 set-options-title = Optionen für alle Kontakt-Sets
 set-options-stack = Die Abzeichen aller Sets auf einem Namensschild anzeigen, nicht nur das des höchsten Sets
-quick-sort-up-next = Als Nächstes
-quick-sort-sets =
-    { $count ->
-        [one] { $count } Set
-       *[other] { $count } Sets
-    }
-quick-sort-counter = { $index } von { $total } Freunden ohne Set
-quick-sort-online = Online
-quick-sort-offline = Offline
-quick-sort-put-in = Zuordnen zu… (beliebig viele Sets, Tasten 1 bis 9)
-quick-sort-new-set = Neues Set…
-quick-sort-back = Zurück
-quick-sort-next = Weiter
-quick-sort-save-next = Speichern und weiter
-quick-sort-skip = Überspringen
-quick-sort-done-title = Alle Freunde wurden angezeigt
-quick-sort-done = { $placed } von { $total } Freunden wurden einem Set zugeordnet. Die übrigen bleiben unter „In keinem Set“.
-quick-sort-again = Erneut beginnen
 build-layout-settings = Baueinstellungen
 build-layout-ruler = Linealeinstellungen
 build-layout-distances = Entfernungsgrenzen

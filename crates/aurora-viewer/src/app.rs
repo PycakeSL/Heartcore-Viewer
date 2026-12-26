@@ -20981,11 +20981,6 @@ impl ApplicationHandler for App {
                                 egui::vec2(560.0, 720.0),
                             );
                         }
-                        Some(SetsScene::QuickSort) => {
-                            self.contacts_ui.set_choice = Some(crate::world::contact_sets::NO_SETS.to_owned());
-                            self.people_ui.select(Vec::new());
-                            self.contacts_ui.open_quick_sort(&self.world);
-                        }
                         Some(SetsScene::Options) => self.contacts_ui.open_set_options(),
                         Some(SetsScene::Select) => self
                             .people_ui
@@ -20999,7 +20994,6 @@ impl ApplicationHandler for App {
                     Some(
                         crate::demo::people::SetsScene::Editor { .. }
                             | crate::demo::people::SetsScene::ThinEditor
-                            | crate::demo::people::SetsScene::QuickSort
                             | crate::demo::people::SetsScene::Options
                     )
                 );

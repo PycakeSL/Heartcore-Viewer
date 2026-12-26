@@ -853,8 +853,7 @@ The contact sets panel, the editor of a set and the "Add to contact set" list
 (`crates/aurora-viewer/src/ui/people/sets.rs`, `ui/people/sets/sidebar.rs`,
 `ui/people/sheet.rs`, `ui/contacts.rs`, `ui/contacts/set_editor.rs`,
 `ui/contacts/set_options.rs`, `ui/contacts/drag.rs`,
-`ui/contacts/importing.rs`, `ui/contacts/quick_sort.rs`,
-`ui/contacts/visuals.rs`, `ui/colors.rs`,
+`ui/contacts/importing.rs`, `ui/contacts/visuals.rs`, `ui/colors.rs`,
 `ui/context.rs`, `ui/context/entries.rs`, `world/contact_sets.rs`,
 `world/contact_sets/appearance.rs`, `world/contact_sets/appearance_tests.rs`,
 `world/contact_sets/importing.rs`, `world/contact_sets/notices.rs`) follow Firestorm's

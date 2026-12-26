@@ -77,7 +77,6 @@ pub enum SetsScene {
     },
     /// The Family set's editor in a thin window: its preview on top.
     ThinEditor,
-    QuickSort,
     Options,
     /// Two members chosen: the selection's bar.
     Select,
@@ -94,7 +93,6 @@ pub fn sets_scene() -> Option<SetsScene> {
         "sets-editor-behaviour" => editor(EditorTab::Behaviour, false),
         "sets-editor-replies" => editor(EditorTab::Replies, false),
         "sets-editor-members" => editor(EditorTab::Members, false),
-        "sets-sort" => Some(SetsScene::QuickSort),
         "sets-options" => Some(SetsScene::Options),
         "sets-select" => Some(SetsScene::Select),
         _ => None,

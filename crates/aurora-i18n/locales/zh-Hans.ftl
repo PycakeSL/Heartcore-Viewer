@@ -6670,8 +6670,6 @@ people-sets-people = { $count ->
 people-sets-online = { $count } 在线
 people-sets-no-match = 此处无人符合搜索。
 people-sets-add-people = 添加人员
-people-sets-quick-sort = 快速归类
-people-sets-quick-sort-tip = 把您不在任何联系人分组中的好友逐个放入分组
 people-sets-online-only = 在线
 people-sets-new-set-with = 新建联系人分组…
 people-sets-clear-selection = 清除选择
@@ -9257,23 +9255,6 @@ set-editor-applies-to = { $count ->
     }
 set-options-title = 所有联系人分组的选项
 set-options-stack = 在头顶名牌上显示每个人所属分组的徽章，而不仅限于最高优先级分组
-quick-sort-up-next = 下一个
-quick-sort-sets = { $count ->
-    [one] { $count } 个分组
-   *[other] { $count } 个分组
-    }
-quick-sort-counter = 第 { $index } / { $total } 位未放入分组的好友
-quick-sort-online = 在线
-quick-sort-offline = 离线
-quick-sort-put-in = 放入…（可选多个分组；按1到9键）
-quick-sort-new-set = 新建分组…
-quick-sort-back = 后退
-quick-sort-next = 下一个
-quick-sort-save-next = 保存并继续
-quick-sort-skip = 跳过
-quick-sort-done-title = 已浏览全部
-quick-sort-done = { $total } 位好友中已有 { $placed } 位放入了分组，其余仍留在“不在分组中”。
-quick-sort-again = 重新开始
 build-layout-settings = 建造设置
 build-layout-ruler = 标尺设置
 build-layout-distances = 距离限制
