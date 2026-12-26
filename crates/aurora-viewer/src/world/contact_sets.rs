@@ -36,8 +36,7 @@ use uuid::Uuid;
 pub mod appearance;
 pub mod importing;
 pub mod notices;
-pub use appearance::{Appearance, PlateSize, Visuals};
-pub use notices::{ResponseMode, SetResponse};
+pub use appearance::{Appearance, Visuals};
 #[cfg(test)]
 mod appearance_tests;
 
@@ -72,8 +71,6 @@ pub struct ContactSet {
     /// The members' private conversations have a section of their own in
     /// Conversations (#1104, an Aurora addition).
     pub separate_chats: bool,
-    /// Its own automatic responses, by `ResponseMode` (notices.rs).
-    responses: [SetResponse; 3],
 }
 
 impl ContactSet {
@@ -87,7 +84,6 @@ impl ContactSet {
             priority: 0,
             visuals: Visuals::default(),
             separate_chats: false,
-            responses: Default::default(),
         }
     }
 }
@@ -96,7 +92,6 @@ impl ContactSet {
 #[derive(Debug, Clone)]
 pub struct ContactSets {
     sets: BTreeMap<String, ContactSet>,
-    pub stack_icons: bool,
     /// The online notices of the sets with "Show notifications" as a toast
     /// and in nearby chat (notices.rs; per account, in the sets' file).
     pub notices_toast: bool,
@@ -120,7 +115,6 @@ impl Default for ContactSets {
     fn default() -> ContactSets {
         ContactSets {
             sets: BTreeMap::new(),
-            stack_icons: false,
             // FSContactSetsNotificationToast off, ...NearbyChat on
             notices_toast: false,
             notices_chat: true,
@@ -194,7 +188,6 @@ impl ContactSets {
             match key.as_str() {
                 GLOBAL_SETTINGS => {
                     self.default_color = color_from(&value["defaultColor"], GREY);
-                    self.stack_icons = value["aurora_stack_icons"].as_bool();
                     if value.has(notices::NOTICES_TOAST) {
                         self.notices_toast = value[notices::NOTICES_TOAST].as_bool();
                     }
@@ -224,7 +217,6 @@ impl ContactSets {
                     set.separate_chats = value["aurora_separate_chats"].as_bool();
                     set.notify = value["notify"].as_bool();
                     set.sort_by_online = !value.has("sort_by_online_status") || value["sort_by_online_status"].as_bool();
-                    set.read_responses(value);
                     if let Some(m) = value["friends"].as_map() {
                         set.friends.extend(m.keys().filter_map(|k| Uuid::parse_str(k).ok()));
                     }
@@ -241,7 +233,6 @@ impl ContactSets {
         let mut out = Llsd::new_map();
         let mut global = Llsd::new_map();
         global.insert("defaultColor", color_llsd(self.default_color));
-        global.insert("aurora_stack_icons", self.stack_icons);
         global.insert(notices::NOTICES_TOAST, self.notices_toast);
         global.insert(notices::NOTICES_CHAT, self.notices_chat);
         out.insert(GLOBAL_SETTINGS, global);
@@ -263,7 +254,6 @@ impl ContactSets {
             s.insert("aurora_separate_chats", set.separate_chats);
             s.insert("notify", set.notify);
             s.insert("sort_by_online_status", set.sort_by_online);
-            set.write_responses(&mut s);
             let mut friends = Llsd::new_map();
             for id in &set.friends {
                 friends.insert(id.to_string(), "");

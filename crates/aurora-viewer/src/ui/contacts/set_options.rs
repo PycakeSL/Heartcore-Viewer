@@ -24,10 +24,9 @@
 //! The options shared by every contact set, in a window of their own
 //! (opened from the gear of People's sets and from a set editor's
 //! Behaviour tab): the default colour of a new set (the global swatch of
-//! FSFloaterContactSetConfiguration, mGlobalSwatch), the online notices of
+//! FSFloaterContactSetConfiguration, mGlobalSwatch), and the online notices of
 //! the sets with "Show notifications" as a toast or in nearby chat
-//! (FSContactSetsNotificationToast / ...NearbyChat), and whether a plate
-//! shows every set's badge or the highest set's only. The Legacy Viewer
+//! (FSContactSetsNotificationToast / ...NearbyChat). The Legacy Viewer
 //! keeps the default colour in each set's floater; Aurora gathers what
 //! applies to all sets here, so that a set's editor is about that set.
 
@@ -68,11 +67,6 @@ pub(super) fn window(ctx: &egui::Context, p: &Palette, world: &mut World, st: &m
         let mut chat = world.contact_sets.notices_chat;
         if widgets::switch_labeled_wrapped(ui, p, &mut chat, aurora_i18n::tr!("ui-contacts-set-notices-chat")).changed() {
             world.contact_sets.set_notices_chat(chat);
-        }
-        widgets::divider(ui, p);
-        let mut stack = world.contact_sets.stack_icons;
-        if widgets::switch_labeled_wrapped(ui, p, &mut stack, aurora_i18n::tr!("set-options-stack")).changed() {
-            world.contact_sets.set_stack_icons(stack);
         }
     });
     if !open {

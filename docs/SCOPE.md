@@ -92,7 +92,7 @@ drops its changes to them.
 | Far terrain | the land drawn past the draw distance, its light objects and its Saved regions window; past the draw distance there is fog, as in Firestorm. |
 | Commands typed in the chat bar | teleport, draw distance, dice… : menus and shortcuts do them |
 | Chat bubbles over the heads and above objects | the chat stays in its window and above the chat bar |
-| Contact set markers | the shapes over the heads of a set's members; the set's colours and badges on the name plates stay |
+| Contact set markers | the shapes over the heads of a set's members; the set's colours on the name plates stay |
 | Hover tips | the information box about the object, the resident or the land under the pointer, with its shortcut (Ctrl+Shift+T), its menu and its tab in Preferences; a right click says the same |
 | Pie menu | the list menu stays |
 | Menu editor | the padlock of the right-click menus, their hidden shelf, groups and notecards; the menus keep their order |
@@ -132,6 +132,7 @@ drops its changes to them.
 | The stars and the shine around Linden Lab's staff | on their name tag and over their profile; the "Linden Lab" tag after their name stays |
 | The customizable interface | only the buttons of the bottom toolbar are added, removed and dragged; the top bar and its islands are fixed, and the side bars, blocks, separators, drawers and floating blocks, the names, icons and shortcuts given to buttons, the ready-made and saved interfaces, their notecards and the "modular interface" notice are gone |
 | Floating import bar | Import (Ctrl+U) opens the import window |
+| Contact set extras | the badge of a set, the size of its members' name tags and its own automatic replies; a set keeps its name, colour, members, online notices, order and section of Conversations, and the usual automatic replies go to everyone |
 | Other hover heights for sitting and crouching | one height, set by hand or automatic, whatever the posture |
 | Follow window | its distance slider and "Teleport if stuck"; Follow stays 2 m behind the resident and stops when something blocks the way, and Stop following is in the same menu |
 | Windows that stuck together | with Alt while moving, and at an edge while resizing, a window met the next one and moved with it; every window now moves and resizes alone |

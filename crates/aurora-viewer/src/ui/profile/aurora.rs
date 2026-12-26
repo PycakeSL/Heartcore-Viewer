@@ -1329,9 +1329,6 @@ fn badge_widget(ui: &mut egui::Ui, env: &Env, id: Uuid, b: &Badge, is_friend: bo
     let soft = |c: Color32| c.gamma_multiply(0.14);
     match b {
         Badge::Friend => {
-            if env.world.rlva_contact_appearance(&id).replace_friend {
-                return;
-            }
             pill(
                 ui,
                 Some(Lead::Icon("heart-filled")),
@@ -1355,13 +1352,8 @@ fn badge_widget(ui: &mut egui::Ui, env: &Env, id: Uuid, b: &Badge, is_friend: bo
             pill(ui, Some(Lead::Icon(icon)), name, None, fg, soft(fg), Sense::hover());
         }
         Badge::Set(name, color) => {
-            let appearance = env.world.rlva_contact_appearance(&id);
-            let icon = appearance.icons.iter().find(|icon| &icon.set == name);
-            let lead = icon
-                .map(|icon| Lead::Icon(crate::world::contact_sets::appearance::ICONS[icon.icon]))
-                .unwrap_or(Lead::Dot(*color));
-            let ink = icon.map(|icon| crate::ui::colors::set_color(icon.color)).unwrap_or(p.muted);
-            pill(ui, Some(lead), name, None, ink, p.bar, Sense::hover()).on_hover_text(aurora_i18n::tr!("ui-profile-aurora-contact-set"));
+            pill(ui, Some(Lead::Dot(*color)), name, None, p.muted, p.bar, Sense::hover())
+                .on_hover_text(aurora_i18n::tr!("ui-profile-aurora-contact-set"));
         }
         Badge::Blocked => {
             pill(

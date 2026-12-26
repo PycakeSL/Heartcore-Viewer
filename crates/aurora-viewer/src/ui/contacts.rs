@@ -69,7 +69,6 @@ mod set_editor;
 mod set_options;
 mod visuals;
 
-pub use set_editor::DemoScroll;
 pub(crate) use set_editor::EditorTab;
 pub(crate) use visuals::{TileNumber, set_tile, set_tile_number};
 
@@ -160,17 +159,10 @@ pub struct ContactsUi {
     /// Contact set being configured (FSFloaterContactSetConfiguration).
     config: Option<String>,
     rename: String,
-    /// The custom responses of the set being configured, by
-    /// `ResponseMode::ALL`, as typed: saved when the field loses the focus
-    /// or the window closes (the Legacy Viewer's commit on focus lost).
-    response_edit: Option<(String, [String; 3])>,
     /// A name typed in the editor for a set left before it was applied:
     /// (that set, the name).
     pending_rename: Option<(String, String)>,
-    /// AURORA_DEMO_SET_NOTICES=config-responses|config-bottom: the window
-    /// scrolled down to the set's responses, or to its end.
-    pub demo_scroll: Option<DemoScroll>,
-    /// The set editor's tab, badge grid and preview distance.
+    /// The set editor's tab, and whether it was just asked for.
     pub(crate) editor: set_editor::EditorUi,
     /// The options shared by every set (the gear of People's sets), and
     /// whether they were just asked for (shown whole and in front).
@@ -319,12 +311,6 @@ impl ContactsUi {
     pub fn configure_set_at(&mut self, set: &str, tab: EditorTab) {
         self.configure_set(set);
         self.editor.tab = tab;
-    }
-
-    /// The set editor's badge grid unfolded (the demo's captures).
-    pub fn demo_editor(&mut self, badges: bool) {
-        self.editor.badges_open = badges;
-        self.editor.reveal_badges = badges;
     }
 
     /// The nickname of `ids`, asked (SetAlias); the first one's nickname

@@ -149,22 +149,14 @@ fn lines(c: &Ctx, filter: &str, set: Option<&str>) -> Vec<Line> {
                 (true, Some(region)) => region.clone(),
                 _ => state.to_owned(),
             };
-            let icon = world.rlva_contact_appearance(&f.id).icons.first().map(|i| {
-                rows::SetMark::Icon(
-                    crate::world::contact_sets::appearance::ICONS[i.icon],
-                    crate::ui::colors::set_color(i.color),
-                )
-            });
-            let set = icon.or_else(|| {
-                world
-                    .contact_sets
-                    .friend_color(&f.id, |id| world.social.is_friend(id))
-                    .or_else(|| {
-                        let first = world.contact_sets.friend_sets(&f.id).into_iter().next()?;
-                        Some(world.contact_sets.set(&first)?.color)
-                    })
-                    .map(|c| rows::SetMark::Dot(crate::ui::contacts::color32(c)))
-            });
+            let set = world
+                .contact_sets
+                .friend_color(&f.id, |id| world.social.is_friend(id))
+                .or_else(|| {
+                    let first = world.contact_sets.friend_sets(&f.id).into_iter().next()?;
+                    Some(world.contact_sets.set(&first)?.color)
+                })
+                .map(|c| rows::SetMark::Dot(crate::ui::contacts::color32(c)));
             Line {
                 friend: f.clone(),
                 name,

@@ -13671,35 +13671,7 @@ impl App {
                     self.panels.chat = true;
                 }
             }
-            if self.frame_count == demo::DND {
-                self.world.set_dnd(true);
-            }
-            // once the window has its height
-            if self.frame_count == demo::SETUP + 30 {
-                self.contacts_ui.demo_scroll = match mode.as_str() {
-                    "config-responses" => Some(ui::contacts::DemoScroll::Responses),
-                    "config-bottom" => Some(ui::contacts::DemoScroll::Bottom),
-                    _ => None,
-                };
-            }
-            if self.frame_count == demo::MESSAGE + 5 {
-                let reply = self
-                    .world
-                    .social
-                    .ims
-                    .iter()
-                    .find(|s| s.other == crate::demo::DEMO_FRIEND)
-                    .and_then(|s| {
-                        s.lines
-                            .iter()
-                            .rev()
-                            .find(|l| l.kind == crate::world::ChatKind::System)
-                            .map(|l| l.text.clone())
-                    });
-                log::info!("demo set notices: {reply:?}");
-            }
-            let agent = self.world.agent_id;
-            for event in demo::events(self.frame_count, agent) {
+            for event in demo::events(self.frame_count) {
                 if let Some(e) = self.world.apply(event) {
                     self.on_app_event(e);
                 }
@@ -20942,9 +20914,8 @@ impl ApplicationHandler for App {
                     }
                     use crate::demo::people::SetsScene;
                     match crate::demo::people::sets_scene() {
-                        Some(SetsScene::Editor { tab, badges }) => {
+                        Some(SetsScene::Editor(tab)) => {
                             self.contacts_ui.configure_set_at(aurora_i18n::tr!("demo-family"), tab);
-                            self.contacts_ui.demo_editor(badges);
                         }
                         Some(SetsScene::ThinEditor) => {
                             self.contacts_ui.configure_set(aurora_i18n::tr!("demo-family"));
@@ -20967,7 +20938,7 @@ impl ApplicationHandler for App {
                 self.panels.people = !matches!(
                     crate::demo::people::sets_scene(),
                     Some(
-                        crate::demo::people::SetsScene::Editor { .. }
+                        crate::demo::people::SetsScene::Editor(_)
                             | crate::demo::people::SetsScene::ThinEditor
                             | crate::demo::people::SetsScene::Options
                     )

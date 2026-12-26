@@ -564,11 +564,6 @@ pub(super) fn cover(size: [usize; 2]) -> Rect {
 
 fn badge_icon(p: &Palette, badge: Badge) -> Option<(&'static str, Color32)> {
     Some(match badge {
-        Badge::Contact { icon, color } => (
-            crate::world::contact_sets::appearance::ICONS[icon],
-            Color32::from_rgba_premultiplied(color[0], color[1], color[2], color[3]),
-        ),
-        Badge::More(_) => return None,
         Badge::Voice => ("microphone-filled", p.success),
         Badge::Friend => ("heart-filled", p.success),
         Badge::TooComplex => ("alert-triangle-filled", p.amber),
@@ -696,15 +691,6 @@ fn contents(
     }
     let places = || face.badges.iter().zip(l.badges).map(|(b, r)| (b, r.translate(origin)));
     for (badge, r) in places() {
-        if let Badge::More(n) = badge {
-            painter.text(
-                r.center(),
-                egui::Align2::CENTER_CENTER,
-                format!("+{n}"),
-                FontId::proportional(9.0),
-                ink(p.ink),
-            );
-        }
         if badge == Badge::Typing {
             let mut dots = Mesh::default();
             for i in 0..3 {

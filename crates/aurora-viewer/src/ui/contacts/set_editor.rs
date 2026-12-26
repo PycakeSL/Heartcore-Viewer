@@ -52,23 +52,22 @@
 //! notice is above and in NOTICE.md), in Aurora's look: a live
 //! preview of the set's look on the left (its plate, a chat line, a list
 //! row); on the right
-//! the set's tile, its name edited in place and its counts, then four tabs:
-//! Look (colour, where it shows, badge, plate size), Behaviour
-//! (sorting, notices, a chat section of its own, priority), Auto-replies
-//! (set_autoresponse_*) and Members. Every change applies at once, as in
+//! the set's tile, its name edited in place and its counts, then three tabs:
+//! Look (colour, where it shows), Behaviour (sorting, notices, a chat section
+//! of its own, priority) and Members. Every change applies at once, as in
 //! the Legacy Viewer's floater.
 //!
-//! Differences from the Legacy Viewer: the options shared by every set
-//! (the default colour, the online notices as toasts or in chat, the
-//! badges stacked) moved to their own window, opened from People's gear or
+//! Differences from the Legacy Viewer: a set has no automatic responses of
+//! its own (set_autoresponse_*); the options shared by every set
+//! (the default colour, the online notices as toasts or in chat) moved to their own window, opened from People's gear or
 //! from the Behaviour tab; the Legacy Viewer shows the default colour's
 //! swatch in each set's floater. The name is renamed in place (Enter or
 //! leaving the field) rather than with a Rename button.
 
 use super::*;
 use crate::ui::menu;
-use crate::world::contact_sets::appearance::{Appearance, ICON_LABELS, ICONS};
-use crate::world::contact_sets::{ContactSet, PlateSize, ResponseMode, SetResponse, Visuals};
+use crate::world::contact_sets::appearance::Appearance;
+use crate::world::contact_sets::{ContactSet, Visuals};
 use aurora_i18n::UiUpper;
 use egui::{Pos2, Rect, Sense};
 
@@ -92,7 +91,6 @@ pub(crate) enum EditorTab {
     #[default]
     Look,
     Behaviour,
-    Replies,
     Members,
 }
 
@@ -100,21 +98,9 @@ pub(crate) enum EditorTab {
 #[derive(Default)]
 pub(crate) struct EditorUi {
     pub tab: EditorTab,
-    /// The badges' grid unfolded.
-    pub badges_open: bool,
-    /// The badge's part scrolled into view once (the demo's captures).
-    pub reveal_badges: bool,
     /// Just asked for: shown whole and in front, even if it was left
     /// minimized (LLFloater::openFloater).
     pub raise: bool,
-}
-
-/// Where AURORA_DEMO_SET_NOTICES takes the editor: its auto-replies, or
-/// the options shared by every set.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum DemoScroll {
-    Responses,
-    Bottom,
 }
 
 /// The presets of a set's colour, in sRGB (the theme's accents and states
@@ -155,11 +141,6 @@ pub(super) fn window(ctx: &egui::Context, p: &Palette, world: &mut World, st: &m
     };
     if std::mem::take(&mut st.editor.raise) {
         widgets::bring_floater_front(ctx, "contact_set_config");
-    }
-    match st.demo_scroll.take() {
-        Some(DemoScroll::Responses) => st.editor.tab = EditorTab::Replies,
-        Some(DemoScroll::Bottom) => st.open_set_options(),
-        None => {}
     }
     let mut open = true;
     widgets::Floater::new(
@@ -214,14 +195,8 @@ pub(super) fn window(ctx: &egui::Context, p: &Palette, world: &mut World, st: &m
         ui.allocate_rect(full, Sense::hover());
     });
     if !open {
-        close(world, st, &set);
+        st.config = None;
     }
-}
-
-fn close(world: &mut World, st: &mut ContactsUi, set: &str) {
-    save_responses(world, st, set);
-    st.response_edit = None;
-    st.config = None;
 }
 
 /// The right side: the set's tile, name and counts, the tabs, the tab
@@ -248,32 +223,23 @@ fn body(
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             match st.editor.tab {
-                EditorTab::Look => look(ui, p, world, st, set, cfg),
+                EditorTab::Look => look(ui, p, world, set, cfg),
                 EditorTab::Behaviour => behaviour(ui, p, world, st, set, cfg),
-                EditorTab::Replies => replies(ui, p, world, st, set, cfg),
                 EditorTab::Members => members(ui, p, world, st, set, cfg, pics),
             }
             ui.add_space(8.0);
         });
-    footer(ui, p, world, st, set);
+    footer(ui, p, st, set);
 }
 
-/// The set's tile (a click goes to its badges), its name edited in place
+/// The set's tile, its name edited in place
 /// and its counts with its place in the priority order.
 fn identity(ui: &mut egui::Ui, p: &Palette, world: &mut World, st: &mut ContactsUi, set: &str, cfg: &ContactSet) {
     let line = Vec2::new(ui.available_width(), TILE);
     ui.allocate_ui_with_layout(line, egui::Layout::left_to_right(egui::Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 14.0;
-        let (tile, resp) = ui.allocate_exact_size(Vec2::splat(TILE), Sense::click());
+        let (tile, _) = ui.allocate_exact_size(Vec2::splat(TILE), Sense::hover());
         set_tile(ui, p, tile, cfg);
-        if resp.hovered() {
-            ui.painter()
-                .rect_filled(tile, ui.visuals().widgets.inactive.corner_radius, p.ink.gamma_multiply(0.06));
-        }
-        if resp.on_hover_text(aurora_i18n::tr!("set-editor-change-badge")).clicked() {
-            st.editor.tab = EditorTab::Look;
-            st.editor.badges_open = true;
-        }
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
             let field = egui::TextEdit::singleline(&mut st.rename)
@@ -343,8 +309,7 @@ fn rename(world: &mut World, st: &mut ContactsUi, set: &str) {
     }
 }
 
-/// `set` renamed to `typed`, the choice and the replies being typed
-/// following it; the new name, or None and a notice when it cannot be.
+/// `set` renamed to `typed`, the choice following it; the new name, or None and a notice when it cannot be.
 fn apply_rename(world: &mut World, st: &mut ContactsUi, set: &str, typed: &str) -> Option<String> {
     let new = typed.trim().to_owned();
     if new.is_empty() || !world.contact_sets.rename_set(set, &new) {
@@ -358,32 +323,17 @@ fn apply_rename(world: &mut World, st: &mut ContactsUi, set: &str, typed: &str) 
     if st.set_choice.as_deref() == Some(set) {
         st.set_choice = Some(new.clone());
     }
-    if let Some((name, _)) = &mut st.response_edit
-        && name == set
-    {
-        *name = new.clone();
-    }
     Some(new)
 }
 
 /// What was typed and is no longer drawn: a name left in the rename field
-/// when another set was opened, the replies once their tab is left or
-/// another set opened (a field that is not drawn never loses the focus).
+/// when another set was opened (a field that is not drawn never loses the
+/// focus).
 fn flush_left_edits(world: &mut World, st: &mut ContactsUi) {
     if let Some((old, typed)) = st.pending_rename.take()
         && typed.trim() != old
     {
         apply_rename(world, st, &old, &typed);
-    }
-    let left = st
-        .response_edit
-        .as_ref()
-        .is_some_and(|(name, _)| st.config.as_deref() != Some(name.as_str()) || st.editor.tab != EditorTab::Replies);
-    if left {
-        if let Some((name, _)) = st.response_edit.clone() {
-            save_responses(world, st, &name);
-        }
-        st.response_edit = None;
     }
 }
 
@@ -402,19 +352,13 @@ fn tab_bar(ui: &mut egui::Ui, p: &Palette, tab: &mut EditorTab, members: usize) 
             None,
         ),
         (
-            EditorTab::Replies,
-            "message-circle-filled",
-            aurora_i18n::tr!("set-editor-tab-replies"),
-            None,
-        ),
-        (
             EditorTab::Members,
             "users",
             aurora_i18n::tr!("set-editor-tab-members"),
             Some(members),
         ),
     ];
-    let w = (bar.width() - 6.0 - 3.0 * 3.0) / 4.0;
+    let w = (bar.width() - 6.0 - 2.0 * 3.0) / 3.0;
     // the raised face slides to the tab chosen, as the theme's segments do
     let chosen = tabs.iter().position(|t| t.0 == *tab).unwrap_or(0) as f32;
     let slide = ui
@@ -517,8 +461,8 @@ fn shown_on(v: &mut Visuals, i: usize) -> &mut bool {
     }
 }
 
-/// Look: colour, where it shows, badge, plate size.
-fn look(ui: &mut egui::Ui, p: &Palette, world: &mut World, st: &mut ContactsUi, set: &str, cfg: &ContactSet) {
+/// Look: colour, where it shows.
+fn look(ui: &mut egui::Ui, p: &Palette, world: &mut World, set: &str, cfg: &ContactSet) {
     let mut v = cfg.visuals.clone();
     // colour
     section(ui, p, aurora_i18n::tr!("set-editor-colour"));
@@ -557,35 +501,6 @@ fn look(ui: &mut egui::Ui, p: &Palette, world: &mut World, st: &mut ContactsUi, 
         });
         ui.add_space(gap);
     }
-    ui.add_space(20.0);
-    // badge
-    section(ui, p, aurora_i18n::tr!("set-editor-badge"));
-    badge(ui, p, st, &mut v, cfg);
-    ui.add_space(28.0);
-    // plate size
-    section(ui, p, aurora_i18n::tr!("contact-visual-size"));
-    let options = [
-        (aurora_i18n::tr!("set-editor-size-inherit"), false),
-        (aurora_i18n::tr!("set-editor-size-expanded"), false),
-        (aurora_i18n::tr!("set-editor-size-reduced"), false),
-    ];
-    let mut i = match v.size {
-        PlateSize::Inherit => 0,
-        PlateSize::Expanded => 1,
-        PlateSize::Reduced => 2,
-    };
-    if widgets::segmented(ui, p, &mut i, &options) {
-        v.size = [PlateSize::Inherit, PlateSize::Expanded, PlateSize::Reduced][i];
-    }
-    ui.add_space(6.0);
-    ui.add(
-        egui::Label::new(
-            RichText::new(aurora_i18n::tr!("contact-visual-size-hint"))
-                .size(11.0)
-                .color(p.muted),
-        )
-        .wrap(),
-    );
     world.contact_sets.set_visuals(set, v);
 }
 
@@ -636,87 +551,6 @@ fn flag_tile(ui: &mut egui::Ui, p: &Palette, w: f32, label: &str, hint: &str, on
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, *on, label));
 }
 
-/// The badge: one button showing it, which unfolds the grid of badges
-/// under it; then whether it takes the friend symbol's place.
-fn badge(ui: &mut egui::Ui, p: &Palette, st: &mut ContactsUi, v: &mut Visuals, cfg: &ContactSet) {
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 46.0), Sense::click());
-    let radius = ui.visuals().widgets.inactive.corner_radius;
-    let face = if resp.hovered() {
-        p.raised.lerp_to_gamma(p.ink, 0.05)
-    } else {
-        p.raised
-    };
-    ui.painter().rect_filled(rect, radius, face);
-    if st.editor.badges_open {
-        ui.painter()
-            .rect_stroke(rect, radius, egui::Stroke::new(1.5, p.violet), egui::StrokeKind::Inside);
-    }
-    let color = crate::interface_colors::on_panel(crate::ui::colors::set_color(cfg.color));
-    let disc = Rect::from_center_size(Pos2::new(rect.left() + 10.0 + 15.0, rect.center().y), Vec2::splat(30.0));
-    ui.painter().circle_filled(disc.center(), 15.0, p.bar);
-    ui.painter()
-        .circle_stroke(disc.center(), 15.0, egui::Stroke::new(1.0, color.gamma_multiply(0.6)));
-    let name = match v.icon.and_then(|i| ICONS.get(i).map(|icon| (i, icon))) {
-        Some((i, icon)) => {
-            if let Some(t) = crate::ui::icons::global(icon) {
-                let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
-                ui.painter()
-                    .image(t.id(), Rect::from_center_size(disc.center(), Vec2::splat(15.0)), uv, color);
-            }
-            aurora_i18n::text(ICON_LABELS[i])
-        }
-        None => aurora_i18n::text("set-editor-no-badge"),
-    };
-    let left = disc.right() + 10.0;
-    let g = ui.painter().layout_no_wrap(
-        name.to_owned(),
-        crate::ui::fonts::semibold_format(&crate::ui::fonts::semibold(ui.ctx()), 12.5, p.ink).font_id,
-        p.ink,
-    );
-    widgets::paint_row_text(ui.painter(), g, left, rect.center().y - 7.0, p.ink);
-    let g = ui.painter().layout_no_wrap(
-        aurora_i18n::tr!("set-editor-badge-hint").to_owned(),
-        egui::FontId::proportional(11.0),
-        p.muted,
-    );
-    widgets::paint_row_text(ui.painter(), g, left, rect.center().y + 8.0, p.muted);
-    let chevron = if st.editor.badges_open { "chevron-up" } else { "chevron-down" };
-    if let Some(t) = crate::ui::icons::global(chevron) {
-        let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
-        ui.painter().image(
-            t.id(),
-            Rect::from_center_size(Pos2::new(rect.right() - 18.0, rect.center().y), Vec2::splat(14.0)),
-            uv,
-            p.muted,
-        );
-    }
-    if std::mem::take(&mut st.editor.reveal_badges) {
-        resp.scroll_to_me(Some(egui::Align::TOP));
-    }
-    if resp.clicked() {
-        st.editor.badges_open = !st.editor.badges_open;
-    }
-    if st.editor.badges_open {
-        ui.add_space(8.0);
-        if let Some(pick) = badge_grid(ui, p, v.icon, cfg) {
-            v.icon = pick;
-            st.editor.badges_open = false;
-        }
-    }
-    if v.icon.is_some() {
-        ui.add_space(10.0);
-        card(
-            ui,
-            p,
-            aurora_i18n::tr!("set-editor-replace-friend"),
-            aurora_i18n::tr!("set-editor-replace-friend-hint"),
-            |ui| {
-                widgets::switch(ui, p, &mut v.replace_friend);
-            },
-        );
-    }
-}
-
 /// The custom colour: a dashed circle with a plus that opens the colour
 /// picker under it.
 fn custom_colour(ui: &mut egui::Ui, p: &Palette, world: &mut World, set: &str, cfg: &ContactSet) {
@@ -753,68 +587,6 @@ fn custom_colour(ui: &mut egui::Ui, p: &Palette, world: &mut World, set: &str, c
         }
         ui.ctx().data_mut(|d| d.insert_temp(id, state));
     });
-}
-
-/// The badges, as they show on a plate: a disc each, in the set's colour,
-/// the one chosen ringed in it; "None" first. Returns the badge clicked.
-fn badge_grid(ui: &mut egui::Ui, p: &Palette, current: Option<usize>, cfg: &ContactSet) -> Option<Option<usize>> {
-    let color = crate::interface_colors::on_panel(crate::ui::colors::set_color(cfg.color));
-    let mut picked = None;
-    egui::Frame::new()
-        .fill(p.bar)
-        .stroke(egui::Stroke::new(1.0, p.raised))
-        .corner_radius(ui.visuals().window_corner_radius)
-        .inner_margin(egui::Margin::same(14))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(RichText::new(aurora_i18n::tr!("set-editor-badge-choose")).size(12.0).color(p.muted));
-            ui.add_space(10.0);
-            const CELL: f32 = 36.0;
-            const GAP: f32 = 8.0;
-            let per_row = (((ui.available_width() + GAP) / (CELL + GAP)).floor() as usize).max(1);
-            let picks: Vec<Option<usize>> = std::iter::once(None).chain((0..ICONS.len()).map(Some)).collect();
-            for row in picks.chunks(per_row) {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = GAP;
-                    for pick in row {
-                        let on = *pick == current;
-                        let (rect, resp) = ui.allocate_exact_size(Vec2::splat(CELL), Sense::click());
-                        let hot = resp.hovered();
-                        let fill = if on {
-                            color.gamma_multiply(0.18)
-                        } else if hot {
-                            p.raised
-                        } else {
-                            p.field
-                        };
-                        let r = if hot && !on { CELL / 2.0 } else { CELL / 2.0 - 1.0 };
-                        ui.painter().circle_filled(rect.center(), r, fill);
-                        if on {
-                            ui.painter().circle_stroke(rect.center(), r, egui::Stroke::new(1.5, color));
-                        }
-                        let (icon, tint, tip) = match pick {
-                            None => ("ban", p.muted, aurora_i18n::tr!("set-editor-no-badge")),
-                            Some(i) => (
-                                ICONS[*i],
-                                if on || hot { color } else { color.gamma_multiply(0.7) },
-                                aurora_i18n::text(ICON_LABELS[*i]),
-                            ),
-                        };
-                        if let Some(t) = crate::ui::icons::global(icon) {
-                            let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
-                            ui.painter()
-                                .image(t.id(), Rect::from_center_size(rect.center(), Vec2::splat(17.0)), uv, tint);
-                        }
-                        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, tip));
-                        if resp.on_hover_text(tip).clicked() {
-                            picked = Some(*pick);
-                        }
-                    }
-                });
-                ui.add_space(GAP);
-            }
-        });
-    picked
 }
 
 /// A card of a tab: a title, its hint, and a control on the right.
@@ -911,92 +683,6 @@ fn behaviour(ui: &mut egui::Ui, p: &Palette, world: &mut World, st: &mut Contact
     }
 }
 
-/// Auto-replies: the set's own automatic responses (set_autoresponse_* of
-/// floater_fs_contact_set_configuration.xml), a card per status mode, its
-/// text greyed while it is off.
-fn replies(ui: &mut egui::Ui, p: &Palette, world: &mut World, st: &mut ContactsUi, set: &str, cfg: &ContactSet) {
-    if st.response_edit.as_ref().is_none_or(|(name, _)| name != set) {
-        st.response_edit = Some((set.to_owned(), ResponseMode::ALL.map(|m| cfg.response(m).text.clone())));
-    }
-    ui.add(egui::Label::new(RichText::new(aurora_i18n::tr!("set-editor-replies-hint")).size(12.0).color(p.muted)).wrap());
-    ui.add_space(12.0);
-    for (i, mode) in ResponseMode::ALL.into_iter().enumerate() {
-        let label = match mode {
-            ResponseMode::Busy => aurora_i18n::tr!("ui-contacts-set-response-busy"),
-            ResponseMode::Autorespond => aurora_i18n::tr!("ui-contacts-set-response-autorespond"),
-            ResponseMode::NonFriends => aurora_i18n::tr!("ui-contacts-set-response-nonfriends"),
-        };
-        // RLVa @sendim locks none of them: FSFloaterContactSetConfiguration
-        // (indra/newview/fsfloatercontactsetconfiguration.cpp) enables each
-        // editor from its own checkbox alone, and the set's do not disturb
-        // text is still sent (`World::dnd_response_to`). Only Preferences'
-        // global text is greyed (LLFloaterPreference::refreshEnabledState).
-        let mut enabled = cfg.response(mode).enabled;
-        let mut toggled = false;
-        egui::Frame::new()
-            .fill(p.field)
-            .corner_radius(ui.visuals().widgets.inactive.corner_radius)
-            .inner_margin(egui::Margin::symmetric(14, 12))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(label).size(13.0).color(p.ink));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        toggled = widgets::switch(ui, p, &mut enabled).changed();
-                    });
-                });
-                let Some((_, texts)) = st.response_edit.as_mut() else {
-                    return;
-                };
-                if enabled {
-                    ui.add_space(8.0);
-                    let field = crate::ui::widgets::text_edit(
-                        ui,
-                        egui::TextEdit::multiline(&mut texts[i])
-                            .desired_rows(2)
-                            .desired_width(f32::INFINITY),
-                    );
-                    if field.lost_focus() {
-                        let text = texts[i].clone();
-                        world.contact_sets.set_response(set, mode, SetResponse { enabled, text });
-                    }
-                }
-            });
-        if toggled && let Some((_, texts)) = st.response_edit.as_ref() {
-            let text = texts[i].clone();
-            world.contact_sets.set_response(set, mode, SetResponse { enabled, text });
-        }
-        ui.add_space(10.0);
-    }
-}
-
-/// What is still typed in the response fields of `set`, when the window
-/// closes or the fields are no longer drawn; unchanged texts are left.
-fn save_responses(world: &mut World, st: &ContactsUi, set: &str) {
-    let Some((name, texts)) = &st.response_edit else {
-        return;
-    };
-    if name != set {
-        return;
-    }
-    for (i, mode) in ResponseMode::ALL.into_iter().enumerate() {
-        let Some(now) = world.contact_sets.set(set).map(|c| c.response(mode).clone()) else {
-            return;
-        };
-        if now.text != texts[i] {
-            let text = texts[i].clone();
-            world.contact_sets.set_response(
-                set,
-                mode,
-                SetResponse {
-                    enabled: now.enabled,
-                    text,
-                },
-            );
-        }
-    }
-}
-
 /// Members: the set's residents, each taken out with a confirmation, and
 /// "Add people" (the resident picker).
 fn members(
@@ -1067,7 +753,7 @@ fn members(
 }
 
 /// Delete the set, the reminder that changes apply at once, and Done.
-fn footer(ui: &mut egui::Ui, p: &Palette, world: &mut World, st: &mut ContactsUi, set: &str) {
+fn footer(ui: &mut egui::Ui, p: &Palette, st: &mut ContactsUi, set: &str) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), FOOTER_H), Sense::hover());
     ui.painter().hline(rect.x_range(), rect.top(), widgets::divider_stroke(p));
     let mut row = ui.new_child(
@@ -1090,7 +776,7 @@ fn footer(ui: &mut egui::Ui, p: &Palette, world: &mut World, st: &mut ContactsUi
     }
     row.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         if widgets::primary_button_sized(ui, p, aurora_i18n::tr!("set-editor-done"), Vec2::new(90.0, 30.0)).clicked() {
-            close(world, st, set);
+            st.config = None;
         }
         ui.label(
             RichText::new(aurora_i18n::tr!("set-editor-applies-at-once"))
@@ -1351,101 +1037,19 @@ mod tests {
         assert_eq!(st.set_choice.as_deref(), Some("C"));
     }
 
-    /// Typed text whose field is no longer drawn is kept: the replies when
-    /// their tab is left or another set is opened, a name left in the
-    /// rename field when another set is opened.
+    /// A name left in the rename field when another set is opened is applied.
     #[test]
-    fn text_typed_then_left_behind_is_kept() {
+    fn a_name_typed_then_left_behind_is_kept() {
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         world.contact_sets.add_set("A");
         world.contact_sets.add_set("B");
-        let reply = |world: &World, set: &str| {
-            world
-                .contact_sets
-                .set(set)
-                .map(|c| c.response(ResponseMode::Autorespond).text.clone())
-        };
         let mut st = ContactsUi::default();
-        st.configure_set_at("A", EditorTab::Replies);
-        st.response_edit = Some(("A".into(), ["".into(), "Back soon".into(), "".into()]));
-        flush_left_edits(&mut world, &mut st);
-        assert_ne!(
-            reply(&world, "A").as_deref(),
-            Some("Back soon"),
-            "still on its tab: saved as it loses the focus"
-        );
-        // the Look tab: no longer drawn, saved
-        st.editor.tab = EditorTab::Look;
-        flush_left_edits(&mut world, &mut st);
-        assert_eq!(reply(&world, "A").as_deref(), Some("Back soon"));
-        assert!(st.response_edit.is_none());
-        // typed on A's tab, then B opened from a sidebar cog
-        st.configure_set_at("A", EditorTab::Replies);
-        st.response_edit = Some(("A".into(), ["".into(), "Out".into(), "".into()]));
+        st.configure_set("A");
         st.rename = "A2".into();
         st.configure_set("B");
         flush_left_edits(&mut world, &mut st);
-        assert_eq!(reply(&world, "A2").as_deref(), Some("Out"), "A's replies saved, under its new name");
-        assert!(
-            world.contact_sets.is_valid("A2") && !world.contact_sets.is_valid("A"),
-            "A's typed name applied"
-        );
-        assert_eq!(reply(&world, "B").as_deref(), Some(""), "nothing written to B");
+        assert!(world.contact_sets.is_valid("A2") && !world.contact_sets.is_valid("A"));
         assert_eq!(st.config.as_deref(), Some("B"));
         assert_eq!(st.rename, "B");
-    }
-
-    /// FSFloaterContactSetConfiguration (indra/newview/
-    /// fsfloatercontactsetconfiguration.cpp) tests no RLVa restriction: under
-    /// @sendim the set's do not disturb reply is typed like the others.
-    #[test]
-    fn rlva_sendim_leaves_the_sets_do_not_disturb_reply_editable() {
-        use crate::ui::widgets::elide_tests::Frames;
-        /// One frame of the Auto-replies tab; where the reply is painted
-        /// while it reads as saved.
-        fn draw(frames: &mut Frames, world: &mut World, st: &mut ContactsUi, events: Vec<egui::Event>) -> Option<Pos2> {
-            let p = crate::theme::Theme::default().palette();
-            let cfg = world.contact_sets.set("A").expect("the set").clone();
-            let texts = frames.run(events, |ui| replies(ui, &p, world, st, "A", &cfg));
-            texts.iter().find(|t| t.source == "Busy here").map(|t| t.rect.center())
-        }
-        let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
-        world.contact_sets.add_set("A");
-        let reply = SetResponse {
-            enabled: true,
-            text: "Busy here".into(),
-        };
-        world.contact_sets.set_response("A", ResponseMode::Busy, reply);
-        world.rlva.configure(true);
-        assert!(world.rlva.receive(&aurora_net::ChatMessage {
-            from_name: String::new(),
-            source_id: Uuid::from_u128(9000),
-            owner_id: Uuid::from_u128(1),
-            source_type: aurora_net::ChatSourceType::Object,
-            chat_type: aurora_net::ChatType::OwnerSay,
-            region: None,
-            position: glam::Vec3::ZERO,
-            message: "@sendim=n".into(),
-        }));
-        assert!(world.rlva.has("sendim"));
-        let mut st = ContactsUi::default();
-        let mut frames = Frames::new();
-        draw(&mut frames, &mut world, &mut st, Vec::new());
-        let point = draw(&mut frames, &mut world, &mut st, Vec::new()).expect("the reply is painted");
-        for pressed in [true, false] {
-            let click = egui::Event::PointerButton {
-                pos: point,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: Default::default(),
-            };
-            draw(&mut frames, &mut world, &mut st, vec![egui::Event::PointerMoved(point), click]);
-        }
-        draw(&mut frames, &mut world, &mut st, vec![egui::Event::Text("!".into())]);
-        let typed = st.response_edit.as_ref().map(|(_, texts)| texts[0].clone());
-        assert!(
-            typed.as_deref().is_some_and(|t| t.len() == "Busy here!".len() && t.contains('!')),
-            "the field took no text: {typed:?}"
-        );
     }
 }

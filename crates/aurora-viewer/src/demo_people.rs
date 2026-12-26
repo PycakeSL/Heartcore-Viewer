@@ -58,7 +58,7 @@ pub fn mode() -> Option<Mode> {
             "sheet" | "fiche" => Some(Mode::Sheet),
             "friends" | "amis" | "friends-symbols" => Some(Mode::Friends),
             "groups" | "groupes" | "groups-hover" | "groups-hover-active" => Some(Mode::Groups),
-            "sets" | "sets-import" | "cercles" | "visuals" | "visuals-stack" => Some(Mode::Sets),
+            "sets" | "sets-import" | "cercles" | "visuals" => Some(Mode::Sets),
             "recent" | "récent" | "recent-save" | "recent-restore" => Some(Mode::Recent),
             "blocked" | "bloqué" | "blocked-empty" | "blocked-parts" => Some(Mode::Blocked),
             name if name.starts_with("sets-") => Some(Mode::Sets),
@@ -70,11 +70,8 @@ pub fn mode() -> Option<Mode> {
 /// What a `sets-…` scenario opens over People's contact sets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SetsScene {
-    /// The Family set's editor at a tab, its badges unfolded.
-    Editor {
-        tab: crate::ui::contacts::EditorTab,
-        badges: bool,
-    },
+    /// The Family set's editor at a tab.
+    Editor(crate::ui::contacts::EditorTab),
     /// The Family set's editor in a thin window: its preview on top.
     ThinEditor,
     Options,
@@ -85,14 +82,11 @@ pub enum SetsScene {
 pub fn sets_scene() -> Option<SetsScene> {
     use crate::ui::contacts::EditorTab;
     let value = std::env::var("AURORA_DEMO_PEOPLE").ok()?;
-    let editor = |tab, badges| Some(SetsScene::Editor { tab, badges });
     match value.split(':').next()?.trim() {
-        "sets-editor" => editor(EditorTab::Look, false),
-        "sets-editor-badges" => editor(EditorTab::Look, true),
+        "sets-editor" => Some(SetsScene::Editor(EditorTab::Look)),
         "sets-editor-thin" => Some(SetsScene::ThinEditor),
-        "sets-editor-behaviour" => editor(EditorTab::Behaviour, false),
-        "sets-editor-replies" => editor(EditorTab::Replies, false),
-        "sets-editor-members" => editor(EditorTab::Members, false),
+        "sets-editor-behaviour" => Some(SetsScene::Editor(EditorTab::Behaviour)),
+        "sets-editor-members" => Some(SetsScene::Editor(EditorTab::Members)),
         "sets-options" => Some(SetsScene::Options),
         "sets-select" => Some(SetsScene::Select),
         _ => None,
@@ -267,20 +261,19 @@ pub fn seed(world: &mut crate::world::World) {
         sets.add_to_set(&members, name, is_friend);
     }
     // the contact sets tab: the wolf's display name is his nickname; each
-    // set its badge and look, so that their tiles show the four cases
+    // set its look, so that their tiles show the cases
     if mode() == Some(Mode::Sets) {
         use crate::world::contact_sets::Visuals;
         sets.set_pseudonym(&[DEMO_LOUP], aurora_i18n::tr!("demo-orion-the-great"), is_friend);
         if !visuals() {
-            for (name, icon, border, background) in [
-                (aurora_i18n::tr!("demo-family"), 0, true, true),
-                ("Clubbing", 10, false, true),
-                (aurora_i18n::tr!("demo-shop"), 7, true, false),
+            for (name, border, background) in [
+                (aurora_i18n::tr!("demo-family"), true, true),
+                ("Clubbing", false, true),
+                (aurora_i18n::tr!("demo-shop"), true, false),
             ] {
                 sets.set_visuals(
                     name,
                     Visuals {
-                        icon: Some(icon),
                         border,
                         background,
                         nameplate_name: true,
@@ -297,7 +290,7 @@ pub fn seed(world: &mut crate::world::World) {
         }
     }
     if visuals() {
-        use crate::world::contact_sets::{PlateSize, Visuals};
+        use crate::world::contact_sets::Visuals;
         let family = aurora_i18n::tr!("demo-family");
         let shop = aurora_i18n::tr!("demo-shop");
         sets.add_to_set(&[DEMO_LOUP, NOVA, id(3)], family, is_friend);
@@ -312,22 +305,16 @@ pub fn seed(world: &mut crate::world::World) {
                 chat_name: true,
                 chat_text: true,
                 minimap: true,
-                icon: Some(0),
-                size: PlateSize::Reduced,
-                ..Default::default()
             },
         );
         sets.set_visuals(
             shop,
             Visuals {
                 border: true,
-                icon: Some(1),
-                replace_friend: true,
                 ..Default::default()
             },
         );
         sets.move_priority(shop, true);
-        sets.set_stack_icons(std::env::var("AURORA_DEMO_PEOPLE").is_ok_and(|v| v == "visuals-stack"));
     }
     if std::env::var("AURORA_DEMO_PEOPLE").is_ok_and(|v| v.split(':').next() == Some("sets-import")) {
         // Synthetic complete account export: an existing set and a new one,

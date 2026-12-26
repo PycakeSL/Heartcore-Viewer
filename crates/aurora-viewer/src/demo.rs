@@ -2253,14 +2253,6 @@ pub fn aurora_lines(world: &mut crate::world::World, scene: AuroraScene) {
             sets.set_separate_chats(name, true);
         }
         sets.move_priority(family, true);
-        // Family's symbol heads its section; Clubbing, without one, its dot
-        sets.set_visuals(
-            family,
-            crate::world::contact_sets::Visuals {
-                icon: Some(0),
-                ..Default::default()
-            },
-        );
     }
 }
 

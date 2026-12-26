@@ -28,7 +28,6 @@
 use super::{ChatUi, ConvAction, close_tip, presence};
 use crate::theme::Palette;
 use crate::world::World;
-use crate::world::contact_sets::appearance::ICONS;
 use crate::world::names::NameScope;
 use aurora_i18n::UiUpper;
 use egui::{Color32, RichText};
@@ -820,13 +819,11 @@ fn section_head(ui: &mut egui::Ui, p: &Palette, world: &World, section: Section,
     let title = match section {
         Section::Set(i) => {
             let name = world.contact_sets.chat_sections().get(i).map_or("", String::as_str);
-            let set = world.contact_sets.set(name);
-            let icon = set.and_then(|s| s.visuals.icon).and_then(|i| ICONS.get(i).copied());
-            let color = set.map_or(p.muted, |s| match icon {
-                Some(_) => crate::ui::colors::set_color(s.color),
-                None => crate::ui::contacts::color32(s.color),
-            });
-            set_head(ui, p, name, icon, color);
+            let color = world
+                .contact_sets
+                .set(name)
+                .map_or(p.muted, |s| crate::ui::contacts::color32(s.color));
+            set_head(ui, p, name, color);
             return;
         }
         Section::Kind(Kind::Private) => aurora_i18n::tr!("ui-chat-section-private"),
@@ -836,23 +833,14 @@ fn section_head(ui: &mut egui::Ui, p: &Palette, world: &World, section: Section,
     plain_head(ui, p, title);
 }
 
-/// The head of a contact set's section: `plain_head` after the set's
-/// symbol in its colour, or its colour's dot when it has none.
-fn set_head(ui: &mut egui::Ui, p: &Palette, name: &str, icon: Option<&str>, color: Color32) {
+/// The head of a contact set's section: `plain_head` after its colour's dot.
+fn set_head(ui: &mut egui::Ui, p: &Palette, name: &str, color: Color32) {
     ui.add_space(8.0);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 5.0;
         ui.add_space(1.0);
-        match icon {
-            Some(icon) => {
-                let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(11.0), egui::Sense::hover());
-                super::thread::paint_icon(ui.painter(), icon, r, color);
-            }
-            None => {
-                let (dot, _) = ui.allocate_exact_size(egui::Vec2::splat(7.0), egui::Sense::hover());
-                ui.painter().circle_filled(dot.center(), 3.5, color);
-            }
-        }
+        let (dot, _) = ui.allocate_exact_size(egui::Vec2::splat(7.0), egui::Sense::hover());
+        ui.painter().circle_filled(dot.center(), 3.5, color);
         ui.add(crate::ui::widgets::elided_label(
             ui,
             section_title(ui, p, name),

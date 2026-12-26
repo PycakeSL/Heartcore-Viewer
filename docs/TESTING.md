@@ -1359,7 +1359,7 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | `AURORA_DEMO_CONTACTS=<tab>` | Contacts tab of Conversations |
 | `AURORA_DEMO_RIGHTS_DELAY_MS=<ms>\|lost` | How late the demo server answers a friend rights change (800 by default) |
 | `AURORA_DEMO_CONTACTS_FILTER=<query>` | Prefills the filter of Contacts (with `AURORA_DEMO_CONTACTS`) |
-| `AURORA_DEMO_SET_NOTICES=config\|config-responses\|config-bottom\|chat` | A contact set's own online notices and automatic responses |
+| `AURORA_DEMO_SET_NOTICES=config\|chat` | A contact set's own online notices |
 | `AURORA_DEMO_CHATLOG=<mode>` | Conversation history, offline IMs, and one group message arriving by two paths (`echo`) |
 | `AURORA_DEMO_LEGACY_LISTS=1\|run\|again\|none\|unreadable` | The import of a Legacy Viewer's lists in Preferences |
 | `AURORA_DEMO_GLYPHS=1\|2\|rtl\|rtl2` | Names, titles and chat in extended characters (system fonts); `rtl`, `rtl2`: right-to-left text |

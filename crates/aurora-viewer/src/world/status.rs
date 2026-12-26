@@ -40,7 +40,6 @@
 //! applyGlobalOnlineStatusChange in llviewercontrol.cpp), moved to the
 //! status choices at the human's request.
 
-use super::contact_sets::ResponseMode;
 use super::notifications::im as d;
 use super::social::{Friend, Social, rights};
 use super::{ChatKind, ChatLine, Origin, World};
@@ -385,19 +384,18 @@ impl Status {
         }
     }
 
-    /// Some automatic response mode is on (getAutoresponseTextForAvatar):
-    /// its global text, and the mode a contact set may answer with its own
-    /// (none for the away response).
-    fn response_for(&self, friend: bool) -> Option<(Option<ResponseMode>, &str)> {
+    /// The text of the automatic response mode that is on
+    /// (getAutoresponseTextForAvatar).
+    fn response_for(&self, friend: bool) -> Option<&str> {
         let c = &self.cfg;
         if self.dnd {
-            Some((Some(ResponseMode::Busy), &c.dnd_text))
+            Some(&c.dnd_text)
         } else if c.autorespond_nonfriends && !friend {
-            Some((Some(ResponseMode::NonFriends), &c.nonfriends_text))
+            Some(&c.nonfriends_text)
         } else if c.autorespond {
-            Some((Some(ResponseMode::Autorespond), &c.autorespond_text))
+            Some(&c.autorespond_text)
         } else if self.away && c.send_away {
-            Some((None, &c.away_text))
+            Some(&c.away_text)
         } else {
             None
         }
@@ -409,32 +407,25 @@ impl World {
         self.social.friends.has(id)
     }
 
-    /// The automatic response `from` gets, if any: the text of their
-    /// smallest contact set that has its own for the mode, else the global
-    /// one (getAutoresponseTextForAvatar, getAutoresponseForFriend).
+    /// The automatic response `from` gets, if any
+    /// (getAutoresponseTextForAvatar). Unlike Firestorm, contact sets have no
+    /// text of their own.
     ///
     /// RLVa @sendim changes none of it: LLIMProcessing::
-    /// getAutoresponseTextForAvatar (indra/newview/llimprocessing.cpp) and
-    /// LGGContactSets::getAutoresponseForFriend (indra/newview/
-    /// lggcontactsets.cpp) never test it, and the response leaves as an
+    /// getAutoresponseTextForAvatar (indra/newview/llimprocessing.cpp) never
+    /// tests it, and the response leaves as an
     /// IM_DO_NOT_DISTURB_AUTO_RESPONSE packed outside the IM path the
     /// restriction filters. RlvBehaviourToggleHandler<RLV_BHVR_SENDIM>
     /// (indra/newview/rlvhandler.cpp) only hides the global do not disturb
     /// text from the settings editor, and Preferences greys its field.
     pub(super) fn response_to(&self, from: &Uuid) -> Option<String> {
-        let (mode, text) = self.status.response_for(self.is_friend(from))?;
-        let own = mode.and_then(|m| self.contact_sets.response_for(from, m));
-        Some(own.unwrap_or(text).to_owned())
+        self.status.response_for(self.is_friend(from)).map(str::to_owned)
     }
 
-    /// The do not disturb response `from` gets (send_do_not_disturb_message,
-    /// indra/newview/llviewermessage.cpp, asks getAutoresponseTextForAvatar
-    /// in the BUSY mode only): their set's own text under @sendim too.
-    pub(super) fn dnd_response_to(&self, from: &Uuid) -> String {
-        self.contact_sets
-            .response_for(from, ResponseMode::Busy)
-            .unwrap_or(&self.status.cfg.dnd_text)
-            .to_owned()
+    /// The do not disturb response (send_do_not_disturb_message,
+    /// indra/newview/llviewermessage.cpp), under @sendim too.
+    pub(super) fn dnd_response(&self) -> String {
+        self.status.cfg.dnd_text.clone()
     }
 
     pub(super) fn auto_im(&mut self, to: Uuid, session: Uuid, text: &str) {
@@ -550,7 +541,7 @@ impl World {
             let t = self.status.cfg.muted_text.clone();
             self.auto_im(im.from_agent_id, im.session_id, &t);
         } else if self.status.dnd && !self.social.has_session(&im.from_agent_id) {
-            let t = self.dnd_response_to(&im.from_agent_id);
+            let t = self.dnd_response();
             self.auto_im(im.from_agent_id, im.session_id, &t);
         }
     }
@@ -868,54 +859,24 @@ mod tests {
         s.away = true;
         assert!(s.response_for(false).is_none(), "away answers only with the option");
         s.cfg.send_away = true;
-        assert_eq!(s.response_for(false), Some((None, s.cfg.away_text.as_str())));
+        assert_eq!(s.response_for(false), Some(s.cfg.away_text.as_str()));
         s.cfg.autorespond_nonfriends = true;
-        assert_eq!(
-            s.response_for(false),
-            Some((Some(ResponseMode::NonFriends), s.cfg.nonfriends_text.as_str()))
-        );
-        assert_eq!(s.response_for(true), Some((None, s.cfg.away_text.as_str())));
+        assert_eq!(s.response_for(false), Some(s.cfg.nonfriends_text.as_str()));
+        assert_eq!(s.response_for(true), Some(s.cfg.away_text.as_str()));
         s.dnd = true;
-        assert_eq!(s.response_for(true), Some((Some(ResponseMode::Busy), s.cfg.dnd_text.as_str())));
+        assert_eq!(s.response_for(true), Some(s.cfg.dnd_text.as_str()));
     }
 
-    /// getAutoresponseTextForAvatar: a member of a set with its own text for
-    /// the mode gets it, anyone else the global text; the away response has
-    /// no set text. RLVa @sendim changes none of them: the Legacy Viewer
-    /// tests it neither there nor in send_do_not_disturb_message.
+    /// RLVa @sendim changes no automatic response: Firestorm tests it neither
+    /// in getAutoresponseTextForAvatar nor in send_do_not_disturb_message.
     #[test]
-    fn a_contact_set_answers_its_members_with_its_own_text() {
-        use crate::world::contact_sets::SetResponse;
+    fn rlva_sendim_leaves_the_automatic_responses_alone() {
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         world.agent_id = Uuid::from_u128(99);
-        let (member, other) = (Uuid::from_u128(7), Uuid::from_u128(8));
-        let sets = &mut world.contact_sets;
-        sets.add_set("Close");
-        sets.add_to_set(&[member], "Close", |_| true);
-        for (mode, text) in [
-            (ResponseMode::Busy, "Busy, close"),
-            (ResponseMode::Autorespond, "Auto, close"),
-            (ResponseMode::NonFriends, "Hello, close"),
-        ] {
-            let response = SetResponse {
-                enabled: true,
-                text: text.into(),
-            };
-            sets.set_response("Close", mode, response);
-        }
-        assert_eq!(world.response_to(&member), None, "no mode on");
-        world.status.away = true;
-        world.status.cfg.send_away = true;
-        assert_eq!(world.response_to(&member), Some(world.status.cfg.away_text.clone()));
+        let other = Uuid::from_u128(8);
+        assert_eq!(world.response_to(&other), None, "no mode on");
         world.status.cfg.autorespond = true;
-        assert_eq!(world.response_to(&member).as_deref(), Some("Auto, close"));
-        assert_eq!(world.response_to(&other), Some(world.status.cfg.autorespond_text.clone()));
-        world.status.cfg.autorespond_nonfriends = true;
-        assert_eq!(world.response_to(&member).as_deref(), Some("Hello, close"));
         world.status.dnd = true;
-        assert_eq!(world.response_to(&member).as_deref(), Some("Busy, close"));
-        assert_eq!(world.dnd_response_to(&member), "Busy, close");
-        assert_eq!(world.dnd_response_to(&other), world.status.cfg.dnd_text);
         world.rlva.configure(true);
         world.apply(aurora_net::NetEvent::Chat(aurora_net::ChatMessage {
             from_name: "Controller".into(),
@@ -928,13 +889,9 @@ mod tests {
             message: "@sendim=n".into(),
         }));
         assert!(world.rlva.has("sendim"));
-        assert_eq!(world.dnd_response_to(&member), "Busy, close");
-        assert_eq!(world.dnd_response_to(&other), world.status.cfg.dnd_text);
-        assert_eq!(world.response_to(&member).as_deref(), Some("Busy, close"));
+        assert_eq!(world.dnd_response(), world.status.cfg.dnd_text);
+        assert_eq!(world.response_to(&other), Some(world.status.cfg.dnd_text.clone()));
         world.status.dnd = false;
-        assert_eq!(world.response_to(&member).as_deref(), Some("Hello, close"));
-        world.status.cfg.autorespond_nonfriends = false;
-        assert_eq!(world.response_to(&member).as_deref(), Some("Auto, close"));
         assert_eq!(world.response_to(&other), Some(world.status.cfg.autorespond_text.clone()));
     }
 

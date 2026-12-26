@@ -113,18 +113,6 @@ pub fn friends_level(level: Level, c: &Content, friends_only: bool) -> Level {
     }
 }
 
-/// Set sizes are preferences at close range, not a way to defeat distance
-/// or crowd limits. Expanded also admits a non-friend set
-/// member to the full-plate candidates, as the friend eligibility rule does.
-pub fn preferred_level(level: Level, c: &Content, friends_only: bool) -> Level {
-    use crate::world::contact_sets::PlateSize;
-    match c.appearance.size {
-        PlateSize::Reduced if level == Level::Full => Level::Compact,
-        PlateSize::Expanded => level,
-        _ => friends_level(level, c, friends_only),
-    }
-}
-
 /// Seconds the light of a hovered plate takes to come and to go.
 pub const HOVER_EASE: f64 = 0.12;
 
@@ -211,11 +199,6 @@ impl Role {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Badge {
-    Contact {
-        icon: usize,
-        color: [u8; 4],
-    },
-    More(usize),
     /// In the voice channel.
     Voice,
     Typing,
@@ -231,7 +214,7 @@ pub enum Badge {
 /// The badges of a plate, in drawing order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Badges {
-    list: [Option<Badge>; 14],
+    list: [Option<Badge>; 5],
     len: usize,
 }
 
@@ -320,11 +303,6 @@ impl Distance {
 /// A live editor preview shares the live geometry, contrast and badge code.
 pub fn preview(ui: &mut egui::Ui, p: &Palette, appearance: std::sync::Arc<crate::world::contact_sets::Appearance>) {
     let (area, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 100.0), egui::Sense::hover());
-    let level = if appearance.size == crate::world::contact_sets::PlateSize::Reduced {
-        Level::Compact
-    } else {
-        Level::Full
-    };
     let content = Content {
         appearance,
         name: aurora_i18n::tr!("contact-visual-sample-name").to_owned(),
@@ -356,7 +334,7 @@ pub fn preview(ui: &mut egui::Ui, p: &Palette, appearance: std::sync::Arc<crate:
     let icons = crate::ui::icons::Icons::default();
     let env = paint::Env::new(ui.painter(), p, &icons, ui.input(|i| i.time));
     let state = paint::State {
-        level,
+        level: Level::Full,
         from: None,
         progress: 1.0,
         halo: None,
@@ -402,22 +380,13 @@ pub fn badges(level: Level, c: &Content) -> Badges {
     for (on, badge) in [
         (c.in_voice, Badge::Voice),
         (c.typing, Badge::Typing),
-        (c.friend && !c.appearance.replace_friend, Badge::Friend),
+        (c.friend, Badge::Friend),
         (c.too_complex, if c.render_never { Badge::RenderNever } else { Badge::TooComplex }),
         (c.blocked, Badge::Blocked),
     ] {
         if on {
             b.push(badge);
         }
-    }
-    for icon in c.appearance.icons.iter().take(8) {
-        b.push(Badge::Contact {
-            icon: icon.icon,
-            color: crate::ui::colors::set_color(icon.color).to_array(),
-        });
-    }
-    if c.appearance.icons.len() > 8 {
-        b.push(Badge::More(c.appearance.icons.len() - 8));
     }
     b
 }
@@ -911,7 +880,7 @@ impl Plates {
         let mut rank = 0;
         for (i, tag) in tags.iter().enumerate().rev() {
             let previous = self.entries.get(&tag.id).map(|e| e.level);
-            let mut level = preferred_level(level_for(tag.distance, previous), &tag.content, self.friends_only_full);
+            let mut level = friends_level(level_for(tag.distance, previous), &tag.content, self.friends_only_full);
             if level == Level::Full {
                 level = crowd_level(level, rank, previous == Some(Level::Full));
                 rank += 1;

@@ -22,101 +22,6 @@ use super::{ContactSets, Llsd};
 use std::collections::HashMap;
 use uuid::Uuid;
 
-/// Curated built-in Tabler assets; persisted by name, never by list position.
-pub const ICONS: &[&str] = &[
-    "heart-filled",
-    "star-filled",
-    "bookmark-filled",
-    "flag-filled",
-    "circle-check-filled",
-    "shield-filled",
-    "crown-filled",
-    "coin-filled",
-    "gift-filled",
-    "sun-filled",
-    "moon-filled",
-    "cloud-filled",
-    "bolt-filled",
-    "bell-filled",
-    "paw-filled",
-    "mood-smile-filled",
-    "thumb-down-filled",
-    "circle-x-filled",
-    "alert-triangle-filled",
-    "home-filled",
-    "map-pin-filled",
-    "camera-filled",
-    "palette-filled",
-    "briefcase-filled",
-    "user-filled",
-    "users-group",
-    "music",
-    "headphones-filled",
-    "building-store",
-    "building-castle",
-    "key-filled",
-    "sparkles-filled",
-    "book-filled",
-    "leaf-filled",
-    "compass-filled",
-    "device-gamepad-filled",
-    "bulb-filled",
-    "pin-filled",
-    "tag-filled",
-    "id-filled",
-];
-
-pub const ICON_LABELS: &[&str] = &[
-    "contact-visual-icon-0",
-    "contact-visual-icon-1",
-    "contact-visual-icon-2",
-    "contact-visual-icon-3",
-    "contact-visual-icon-4",
-    "contact-visual-icon-5",
-    "contact-visual-icon-6",
-    "contact-visual-icon-7",
-    "contact-visual-icon-8",
-    "contact-visual-icon-9",
-    "contact-visual-icon-10",
-    "contact-visual-icon-11",
-    "contact-visual-icon-12",
-    "contact-visual-icon-13",
-    "contact-visual-icon-14",
-    "contact-visual-icon-15",
-    "contact-visual-icon-16",
-    "contact-visual-icon-17",
-    "contact-visual-icon-18",
-    "contact-visual-icon-19",
-    "contact-visual-icon-20",
-    "contact-visual-icon-21",
-    "contact-visual-icon-22",
-    "contact-visual-icon-23",
-    "contact-visual-icon-24",
-    "contact-visual-icon-25",
-    "contact-visual-icon-26",
-    "contact-visual-icon-27",
-    "contact-visual-icon-28",
-    "contact-visual-icon-29",
-    "contact-visual-icon-30",
-    "contact-visual-icon-31",
-    "contact-visual-icon-32",
-    "contact-visual-icon-33",
-    "contact-visual-icon-34",
-    "contact-visual-icon-35",
-    "contact-visual-icon-36",
-    "contact-visual-icon-37",
-    "contact-visual-icon-38",
-    "contact-visual-icon-39",
-];
-
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub enum PlateSize {
-    #[default]
-    Inherit,
-    Expanded,
-    Reduced,
-}
-
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Visuals {
     pub border: bool,
@@ -126,9 +31,6 @@ pub struct Visuals {
     pub chat_name: bool,
     pub chat_text: bool,
     pub minimap: bool,
-    pub icon: Option<usize>,
-    pub replace_friend: bool,
-    pub size: PlateSize,
 }
 
 impl Visuals {
@@ -141,13 +43,6 @@ impl Visuals {
             chat_name: v["chat_name"].as_bool(),
             chat_text: v["chat_text"].as_bool(),
             minimap: v["minimap"].as_bool(),
-            replace_friend: v["replace_friend"].as_bool(),
-            icon: ICONS.iter().position(|name| *name == v["icon"].as_str()),
-            size: match v["size"].as_str() {
-                "expanded" => PlateSize::Expanded,
-                "reduced" => PlateSize::Reduced,
-                _ => PlateSize::Inherit,
-            },
         }
     }
 
@@ -161,30 +56,11 @@ impl Visuals {
             ("chat_name", self.chat_name),
             ("chat_text", self.chat_text),
             ("minimap", self.minimap),
-            ("replace_friend", self.replace_friend),
         ] {
             v.insert(k, b);
         }
-        if let Some(name) = self.icon.and_then(|i| ICONS.get(i)) {
-            v.insert("icon", *name);
-        }
-        v.insert(
-            "size",
-            match self.size {
-                PlateSize::Inherit => "inherit",
-                PlateSize::Expanded => "expanded",
-                PlateSize::Reduced => "reduced",
-            },
-        );
         v
     }
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct SetIcon {
-    pub set: String,
-    pub icon: usize,
-    pub color: [f32; 4],
 }
 
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -196,9 +72,6 @@ pub struct Appearance {
     pub chat_name: Option<[f32; 4]>,
     pub chat_text: Option<[f32; 4]>,
     pub minimap: Option<[f32; 4]>,
-    pub icons: Vec<SetIcon>,
-    pub replace_friend: bool,
-    pub size: PlateSize,
 }
 
 static EMPTY: std::sync::LazyLock<std::sync::Arc<Appearance>> = std::sync::LazyLock::new(|| std::sync::Arc::new(Appearance::default()));
@@ -257,21 +130,11 @@ impl ContactSets {
         names.iter().position(|n| n == name).map(|i| (i, names.len()))
     }
 
-    pub fn set_visuals(&mut self, name: &str, mut visuals: Visuals) {
-        if visuals.icon.is_some_and(|i| i >= ICONS.len()) {
-            visuals.icon = None;
-        }
+    pub fn set_visuals(&mut self, name: &str, visuals: Visuals) {
         if let Some(set) = self.sets.get_mut(name)
             && set.visuals != visuals
         {
             set.visuals = visuals;
-            self.changed();
-        }
-    }
-
-    pub fn set_stack_icons(&mut self, stack: bool) {
-        if self.stack_icons != stack {
-            self.stack_icons = stack;
             self.changed();
         }
     }
@@ -297,19 +160,6 @@ impl ContactSets {
                     if enabled && target.is_none() {
                         *target = Some(set.color);
                     }
-                }
-                if a.size == PlateSize::Inherit {
-                    a.size = v.size;
-                }
-                a.replace_friend |= v.replace_friend && v.icon.is_some_and(|i| i < ICONS.len());
-                if let Some(icon) = v.icon.filter(|i| *i < ICONS.len())
-                    && (a.icons.is_empty() || self.stack_icons)
-                {
-                    a.icons.push(SetIcon {
-                        set: name.clone(),
-                        icon,
-                        color: set.color,
-                    });
                 }
             }
         }

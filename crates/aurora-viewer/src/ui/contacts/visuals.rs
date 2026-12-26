@@ -17,40 +17,28 @@
 //! A contact set's tile: the set as the interface shows it, in its look.
 
 use super::*;
-use crate::world::contact_sets::appearance::ICONS;
 
 /// A contact set's tile, wherever the interface shows the set (People's
-/// list of sets, its picker, the set's editor, Quick sort): its badge in
-/// its colour, else its first letter, on a wash of its colour when its
+/// list of sets, its picker, the set's editor, Quick sort): its first
+/// letter in its colour, on a wash of its colour when its
 /// plates have a background and ringed in it when they have a border, so
 /// that the tile wears the set's look as its members' plates do. Aurora's
 /// own: the Legacy Viewer shows a set by its name only.
 pub(crate) fn set_tile(ui: &egui::Ui, p: &Palette, tile: egui::Rect, set: &crate::world::contact_sets::ContactSet) {
     let color = tile_face(ui, p, tile, set);
-    match set.visuals.icon.and_then(|i| ICONS.get(i)) {
-        Some(icon) => {
-            if let Some(texture) = crate::ui::icons::global(icon) {
-                let rect = egui::Rect::from_center_size(tile.center(), Vec2::splat((tile.height() * 0.48).round()));
-                let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
-                ui.painter().image(texture.id(), rect, uv, color);
-            }
-        }
-        None => {
-            let letter: String = set
-                .name
-                .chars()
-                .find(|c| c.is_alphanumeric())
-                .into_iter()
-                .flat_map(char::to_uppercase)
-                .collect();
-            let g = ui.painter().layout_no_wrap(
-                letter,
-                crate::ui::fonts::semibold_format(&crate::ui::fonts::semibold(ui.ctx()), tile.height() * 0.42, color).font_id,
-                color,
-            );
-            widgets::paint_ink_centered(ui.painter(), g, tile.center(), color);
-        }
-    }
+    let letter: String = set
+        .name
+        .chars()
+        .find(|c| c.is_alphanumeric())
+        .into_iter()
+        .flat_map(char::to_uppercase)
+        .collect();
+    let g = ui.painter().layout_no_wrap(
+        letter,
+        crate::ui::fonts::semibold_format(&crate::ui::fonts::semibold(ui.ctx()), tile.height() * 0.42, color).font_id,
+        color,
+    );
+    widgets::paint_ink_centered(ui.painter(), g, tile.center(), color);
 }
 
 /// The tile's face (the wash and the ring its plates have); returns the
@@ -74,7 +62,7 @@ fn tile_face(ui: &egui::Ui, p: &Palette, tile: egui::Rect, set: &crate::world::c
 /// The colour of what a set's tile shows: the set's own, or the theme's
 /// muted ink when the set's colour is (nearly) see-through, as a colour
 /// picked with no alpha, or a store whose default colour is unset, gives:
-/// the badge, the letter and the place numbers stay readable.
+/// the letter and the place numbers stay readable.
 fn tile_ink(p: &Palette, color: [f32; 4]) -> egui::Color32 {
     if color[3] < TILE_MIN_ALPHA {
         return p.muted;
@@ -95,7 +83,7 @@ pub(crate) struct TileNumber {
 }
 
 /// The set's tile with its place in the priority order instead of its
-/// badge, while sets are being reordered: a new number rolls up into view
+/// letter, while sets are being reordered: a new number rolls up into view
 /// as the old one leaves upward.
 pub(crate) fn set_tile_number(
     ui: &egui::Ui,
