@@ -65,7 +65,6 @@ pub mod experiences;
 pub mod find_shortcut;
 mod floating_text;
 pub mod fly_override;
-pub mod follow;
 pub mod fonts;
 #[cfg(test)]
 mod frame_output_guard;

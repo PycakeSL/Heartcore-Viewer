@@ -1279,15 +1279,6 @@ helper preserves rejection of malformed and null UUIDs in both HTTP requests
 and incoming consent messages. The shared handshake version forces existing
 attachments to compile the corrected query source through the usual factory.
 
-`ui/follow.rs` provides the compact controller opened by avatar Follow;
-`app/follow.rs` applies live distance changes and opt-in blocked-follow recovery
-through the ordinary teleport/RLVa path. Saved `autopilot::FollowSettings` default
-to 2 m and stopping on an obstacle. Recovery waits for arrival and precise target
-geometry, expires after 30 seconds, and cancels on failure, manual movement,
-Stop, closing the controller, or Escape once the camera is back on the
-avatar (a recentring Escape leaves it running). A recovered pilot requires at least
-one metre of actual travel before another automatic recovery can be requested.
-
 `ui/inspect/` draws Inspect, a board of tiles: `mod.rs` the window and its
 rows, `wide.rs` the tiles (the objects in 3D, items, complexity or land
 impact, Made by, Worn on / Owned by, figures, prims) and what one narrows in

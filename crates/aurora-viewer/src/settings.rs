@@ -1245,7 +1245,6 @@ pub struct Settings {
     pub double_click: crate::autopilot::DoubleClick,
     /// Allow the configured double-click action on scripted objects, except Sit (Legacy Viewer default: on).
     pub double_click_scripted: bool,
-    pub follow: crate::autopilot::FollowSettings,
     /// Look-at: what we send of where we look, the crosshairs of where the
     /// avatars look, how our head follows the cursor (Preferences ›
     /// Privacy and Controls).
@@ -2322,7 +2321,6 @@ impl Default for Settings {
             revoke_permissions: 0,
             double_click: crate::autopilot::DoubleClick::Nothing,
             double_click_scripted: true,
-            follow: Default::default(),
             lookat: Default::default(),
             beams: Default::default(),
             shadow_quality: 3,

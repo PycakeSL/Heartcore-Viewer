@@ -134,8 +134,6 @@ impl App {
         let target = point + Vec3::Z * self.pelvis_to_foot();
         let was_running = self.autopilot.as_ref().is_some_and(|a| a.run);
         self.world.following_avatar = None;
-        self.follow_recovery = None;
-        self.follow_ui.open = false;
         self.autopilot = Some(AutoPilot::start(agent.position, target, run, Instant::now()));
         self.autopilot_stop_pending = false;
         self.autopilot_flags = 0;
@@ -227,15 +225,9 @@ impl App {
         };
         let mut pilot = AutoPilot::avatar(agent.position, target.position, follow.then_some(id), agent.flying, Instant::now());
         pilot.subject = Some(id);
-        if follow {
-            pilot.set_follow_distance(self.settings.follow.bounded_distance(), agent.position);
-        }
         pilot.observe_avatar(target, agent.position);
         self.stop_autopilot(true);
         self.world.following_avatar = pilot.leader;
-        if follow {
-            ui::widgets::open_floater(&self.egui_ctx, "follow", &mut self.follow_ui.open);
-        }
         self.autopilot = Some(pilot);
         self.autopilot_stop_pending = false;
         self.autopilot_flags = 0;
@@ -267,8 +259,6 @@ impl App {
         if user_cancel {
             self.world.cancel_friend_join();
         }
-        self.follow_ui.open = false;
-        self.follow_recovery = None;
         self.world.following_avatar = None;
         let Some(ap) = self.autopilot.take() else {
             return;
@@ -302,7 +292,7 @@ impl App {
         } else {
             0
         };
-        if self.autopilot.is_none() && self.follow_recovery.is_none() {
+        if self.autopilot.is_none() {
             return;
         }
         let i = &self.input;
@@ -325,9 +315,6 @@ impl App {
                 .is_some_and(|ap| ap.flying != agent.flying && (!ap.landing() || agent.flying))
             || self.native_anchor.blocks_walk(agent.seated, agent.ground_sit)
             || (!self.in_world() && !self.world.teleporting);
-        if self.resume_follow_recovery(cancelled) {
-            return;
-        }
         if cancelled {
             self.stop_autopilot(true);
             return;
@@ -374,14 +361,11 @@ impl App {
         self.autopilot_flags = step.flags;
         if let Some(finish) = step.finish {
             if finish == Finish::NoProgress {
-                if self.recover_blocked_follow() {
-                    return;
-                }
                 log::info!("autopilot: no nearer for too long, stopped");
             }
             self.stop_autopilot(false);
         } else if self.demo {
-            if std::env::var("AURORA_DEMO_AVATAR_TRAVEL").is_ok_and(|mode| mode.starts_with("stuck-")) {
+            if std::env::var("AURORA_DEMO_AVATAR_TRAVEL").is_ok_and(|mode| mode == "stuck") {
                 // Offline stand-in for a wall: the pilot asks to walk, but
                 // neither local physics nor AgentUpdate advances our body.
                 self.autopilot_flags = control::STOP;
@@ -621,13 +605,6 @@ impl App {
             });
         }
         if frame == 600 && mode != "menu" && mode != "escape-sit" {
-            self.settings.follow = autopilot::FollowSettings {
-                distance: if mode == "controls-distance" { 6.0 } else { 2.0 },
-                teleport_if_stuck: matches!(mode.as_str(), "stuck-teleport" | "stuck-denied"),
-            };
-            if mode == "stuck-denied" {
-                self.rlva_demo_message("@tploc=n,tplocal:0=n".into());
-            }
             self.on_ctx_action(if matches!(mode.as_str(), "go" | "go-flight" | "go-flight-late") {
                 ui::context::CtxAction::GoToAvatar(id)
             } else {

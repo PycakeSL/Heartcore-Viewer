@@ -277,7 +277,6 @@ mod env_apply;
 mod env_day_editor;
 mod env_editor;
 mod external_links;
-mod follow;
 mod gestures;
 mod give_demo;
 mod gpu_recovery;
@@ -741,13 +740,11 @@ pub struct App {
     /// The stock stand variants of a standing avatar without an AO
     /// (LLAgent::fidget, app/stand_fidget.rs).
     stand_fidget: stand_fidget::Fidget,
-    follow_ui: ui::follow::FollowUi,
     /// Build › Edit particles (ParticleEditor).
     object_export: crate::build::ui::export::ExportWindow,
     object_export_job: object_export::Job,
     particle_editor: crate::build::ui::particles::ParticleEditor,
     particle_inject: particle_editor::Inject,
-    follow_recovery: Option<follow::Recovery>,
     /// The control flags the walk asks for this frame.
     autopilot_flags: u32,
     autopilot_stop_pending: bool,
@@ -2292,12 +2289,10 @@ impl App {
             quick_prefs_demo_done: false,
             last_seat: None,
             first_arrival_done: false,
-            follow_ui: Default::default(),
             object_export: Default::default(),
             object_export_job: Default::default(),
             particle_editor: Default::default(),
             particle_inject: Default::default(),
-            follow_recovery: None,
             report_abuse: Default::default(),
             dof_focus: Default::default(),
             snapshots: Default::default(),
@@ -3808,15 +3803,12 @@ impl App {
         self.options_ui.clear_chat_log_status();
         self.options_ui.chat_log_switch_offer = None;
         self.options_ui.chat_log_share_offer = None;
-        self.follow_ui = Default::default();
         // A preview can already own large buffered downloads.
         self.scene.jobs.discard(std::mem::take(&mut self.object_export_job));
         self.object_export = Default::default();
         self.cancel_unused_originals();
         self.particle_editor = Default::default();
         self.particle_inject = Default::default();
-        // its teleport belongs to the session that held it
-        self.follow_recovery = None;
         // a question left open belongs to its session: a yes in the next one
         // would act on another session's objects
         self.delete_confirm = None;
@@ -3964,11 +3956,6 @@ impl App {
         }
         if self.login_cancel_event(&ev) {
             return;
-        }
-        if matches!(&ev, NetEvent::AgentMovementComplete { .. })
-            && let Some(recovery) = &mut self.follow_recovery
-        {
-            recovery.arrived = true;
         }
         if self.world.rlva_offer_event(&ev) || self.world.rlva_rename_event(&ev, Instant::now()) {
             if let NetEvent::InventoryEdited { request, .. } = ev {
@@ -5349,17 +5336,15 @@ impl App {
     }
 
     /// The Reset Camera key (Escape by default): one press, one action.
-    /// While a pilot is walking — a Follow and its teleport recovery, or a
-    /// Go-to walk — Escape recentres the camera if it is not on the avatar
+    /// While a pilot is walking — a Follow or a Go-to walk — Escape recentres the camera if it is not on the avatar
     /// and leaves the pilot going; pressed again once the camera is on the
     /// avatar and there is nothing to reset, it cancels the pilot instead
     /// and leaves the camera alone. Deliberate difference from
     /// LLAgentCamera::resetView (Second Life viewer and Firestorm,
     /// indra/newview/llagentcamera.cpp), which recentres and stops the
     /// autopilot together: camming round while following, then Escape to
-    /// come back, used to lose the follow. A movement key, or the follow
-    /// window's Stop, still cancels the pilot (`update_autopilot`,
-    /// `follow_window`). Every other reset — the menus, the toolbar, the
+    /// come back, used to lose the follow. A movement key, or Stop following
+    /// in the avatar's menu, still cancels the pilot. Every other reset — the menus, the toolbar, the
     /// controls window, Reset Camera Angles and RLVa — calls
     /// `reset_camera_view` itself and keeps stopping the pilot as before:
     /// only this key stages.
@@ -5369,7 +5354,7 @@ impl App {
     /// success callback suppressed as `stopAutoPilot(true)` does in both
     /// reference viewers. Keeping such a walk going would fire the sit or
     /// the attach on arrival even when the Escape was meant to stop it;
-    /// pure travel (Follow, Go-to, the recovery) has no deferred action to
+    /// pure travel (Follow, Go-to) has no deferred action to
     /// commit, so it alone gets the staged Escape.
     ///
     /// A pending friend join is cancelled independently, whatever the
@@ -5391,7 +5376,7 @@ impl App {
     /// that blocks cancellation.
     fn escape_reset_camera_view(&mut self) {
         self.world.cancel_friend_join();
-        if self.autopilot.is_some() || self.follow_recovery.is_some() {
+        if self.autopilot.is_some() {
             if self.camera.on_avatar() {
                 self.stop_autopilot(true);
                 return;
@@ -19586,7 +19571,6 @@ impl App {
                 self.photo_ui(&ctx, &p, renderer);
                 self.controls_window(&ctx, &p);
                 self.movelock_window(&ctx, &p);
-                self.follow_window(&ctx, &p);
                 self.report_abuse_ui(&ctx, &p);
                 self.particle_editor_window(&ctx, &p);
                 self.object_export_window(&ctx, &p);

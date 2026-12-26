@@ -132,6 +132,7 @@ drops its changes to them.
 | The stars and the shine around Linden Lab's staff | on their name tag and over their profile; the "Linden Lab" tag after their name stays |
 | The customizable interface | only the buttons of the bottom toolbar are added, removed and dragged; the top bar and its islands are fixed, and the side bars, blocks, separators, drawers and floating blocks, the names, icons and shortcuts given to buttons, the ready-made and saved interfaces, their notecards and the "modular interface" notice are gone |
 | Floating import bar | Import (Ctrl+U) opens the import window |
+| Follow window | its distance slider and "Teleport if stuck"; Follow stays 2 m behind the resident and stops when something blocks the way, and Stop following is in the same menu |
 | Windows that stuck together | with Alt while moving, and at an edge while resizing, a window met the next one and moved with it; every window now moves and resizes alone |
 | Name tags that grew under the mouse | a tag keeps the size its distance gives it, and still grows as the camera comes closer; under the pointer it only lights up a little |
 | The quality card under the frame rate | it opened when the mouse rested on the number; a right click on the number has the same choices |
