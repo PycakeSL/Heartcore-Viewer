@@ -190,4 +190,9 @@ the 3D object stage of Inspect and Area Search, the small chat extras ("(You)",
 brackets around system messages, `:` for `/me`, closing `((` brackets),
 Phototools, bloom and motion blur, the synchronized animations, the automatic
 hover height, the globe of the world map, immersive mode, quick preferences,
-the auto-replace of typing errors and the import from the Legacy Viewer.
+the auto-replace of typing errors, the import from the Legacy Viewer, the Sea
+window and the water's switches, wet avatars, the sectors of the world map, the
+video options of the chat, keyword alerts, the colors of the interface, the
+fonts of the PC, the AO's preview, the tiles of Inspect and Area Search, the
+views of the inventory, the animation speed, the OBJ and glTF export, the extras
+of the uploads and the crash reports.
