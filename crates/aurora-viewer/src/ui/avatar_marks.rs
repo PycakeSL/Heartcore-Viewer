@@ -317,19 +317,19 @@ mod tests {
             },
         );
         let set = colors::set_color([0.2, 0.8, 0.5, 1.0]);
-        assert_eq!(colors::map_color(&w, &id, "Example"), set);
+        assert_eq!(colors::map_color_by(&w, &id, || "Example"), set);
         let blue = LEGACY_COLORS[2].1;
         w.avatar_marks.set(&[id], blue);
         // the dot of every mini-map and the mouselook arrows: the mark
-        let dot = colors::map_color(&w, &id, "Example");
+        let dot = colors::map_color_by(&w, &id, || "Example");
         assert_eq!(dot, colors::c([0, 0, 255, 255]));
         assert_eq!(colors::mark_color(&w, &id), Some(dot));
         // a custom colour reaches the dot as chosen
         w.avatar_marks.set(&[id], DEMO_CUSTOM);
-        assert_eq!(colors::map_color(&w, &id, "Example"), colors::c([255, 140, 0, 255]));
+        assert_eq!(colors::map_color_by(&w, &id, || "Example"), colors::c([255, 140, 0, 255]));
         // cleared: back to the contact set's colour
         w.avatar_marks.clear(&[id]);
-        assert_eq!(colors::map_color(&w, &id, "Example"), set);
+        assert_eq!(colors::map_color_by(&w, &id, || "Example"), set);
         assert_eq!(colors::mark_color(&w, &id), None);
     }
 

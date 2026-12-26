@@ -458,7 +458,8 @@ pub(crate) fn avatar_color(world: &World, id: &Uuid) -> Color32 {
     if names_allowed(world, id) {
         // AURORA_UI_STEADY=0|alt: the name made for every dot, to compare
         if crate::ui_steady::old() {
-            return super::colors::map_color(world, id, &fallback_name(world, id).unwrap_or_default());
+            let name = fallback_name(world, id).unwrap_or_default();
+            return super::colors::map_color_by(world, id, || name);
         }
         super::colors::map_color_by(world, id, || fallback_name(world, id).unwrap_or_default())
     } else {
@@ -2604,7 +2605,7 @@ mod dot_tests {
         let (marked, stranger) = (Uuid::from_u128(7), Uuid::from_u128(8));
         world.avatar_marks.set(&[marked], [186, 0, 31]);
         world.rlva_configure(true);
-        let dot = |world: &World, id: &Uuid| crate::ui::colors::map_color(world, id, "Somebody Else");
+        let dot = |world: &World, id: &Uuid| crate::ui::colors::map_color_by(world, id, || "Somebody Else");
         let red = dot(&world, &marked);
         let plain = dot(&world, &stranger);
         assert_ne!(plain, red);

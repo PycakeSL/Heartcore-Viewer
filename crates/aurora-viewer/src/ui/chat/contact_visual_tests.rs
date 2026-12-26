@@ -66,7 +66,7 @@ fn contact_visuals_chat_colours_are_independent_and_reset_to_original() {
         assert_eq!(crate::ui::colors::chat_color(&line, &world), text);
     }
     assert_eq!(crate::ui::colors::resident_name(&world, &id, p.ink), name);
-    assert_eq!(crate::ui::colors::map_color(&world, &id, "Example"), text);
+    assert_eq!(crate::ui::colors::map_color_by(&world, &id, || "Example"), text);
     line.kind = ChatKind::Object(ChatType::Normal);
     assert_eq!(crate::ui::colors::contact_chat_color(&line, &world), None);
     assert_eq!(crate::ui::colors::contact_sender_color(&line, &world), None);

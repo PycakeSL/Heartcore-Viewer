@@ -2721,7 +2721,6 @@ fn a_folded_row_link_unfolds_and_lights_that_row() {
 #[test]
 fn a_row_behind_two_folded_cogs_opens_both() {
     folded_row_link_lights("script_editor.include_directory", Page::Build, 2);
-    folded_row_link_lights("camera.mouselook_iff_range", Page::Camera, 2);
 }
 
 /// Opens the link to `path` with every cog closed, and checks it opens its

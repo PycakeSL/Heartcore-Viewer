@@ -295,28 +295,13 @@ pub fn mark_color(world: &World, id: &Uuid) -> Option<Color32> {
     world.rlva_shown_mark(id).map(|[r, g, b]| c([r, g, b, 255]))
 }
 
-/// `map_color` for the mouselook arrows, which keep the mark of a resident
-/// whose name RLVa hides: LLViewerWindow::draw (llviewerwindow.cpp) ends
-/// with LLNetMap::getAvatarMarkColor and tests no name, where the mini-map
-/// draws the others' colour.
-pub fn arrow_color(world: &World, id: &Uuid, name: &str) -> Color32 {
-    match world.avatar_marks.get(id) {
-        Some([r, g, b]) => c([r, g, b, 255]),
-        None => map_color(world, id, name),
-    }
-}
-
 /// Minimap marker color of an avatar: its mark first, then its contact
 /// set's, then its relation's (LLNetMap::getAvatarColor: the mark is applied
 /// last, over the contact sets). The others' colour for a resident whose
 /// name RLVa hides, whoever it is and whatever mark it has (LLNetMap::draw,
 /// llnetmap.cpp: `canShowName(…) ? color : map_avatar_color`).
-pub fn map_color(world: &World, id: &Uuid, name: &str) -> Color32 {
-    map_color_by(world, id, || name)
-}
-
-/// `map_color` with a name made only when the cache lacks one: the
-/// mini-maps' dots, of which there are many each frame.
+/// The name is made only when the cache lacks one: the mini-maps have many
+/// dots each frame.
 pub fn map_color_by<S: AsRef<str>>(world: &World, id: &Uuid, name: impl FnOnce() -> S) -> Color32 {
     if let Some(color) = mark_color(world, id) {
         return color;
@@ -475,14 +460,14 @@ pub(crate) mod tests {
         let local = rlva_line(ChatKind::Local(ChatType::Normal));
         let set = set_color([0.6, 0.2, 0.8, 1.0]);
         let stranger = Uuid::from_u128(99);
-        assert_eq!(map_color(&world, &FRIEND, "Teagan Linden"), set);
+        assert_eq!(map_color_by(&world, &FRIEND, || "Teagan Linden"), set);
         assert!(contact_chat_color(&local, &world).is_some() && contact_sender_color(&local, &world).is_some());
         assert_ne!(resident_name(&world, &FRIEND, Color32::PLACEHOLDER), Color32::PLACEHOLDER);
         rlva(&mut world, "@shownames=n");
         // the dot of anyone else, whatever the name and the friendship say
         assert_eq!(
-            map_color(&world, &FRIEND, "Teagan Linden"),
-            map_color(&world, &stranger, "Somebody Else")
+            map_color_by(&world, &FRIEND, || "Teagan Linden"),
+            map_color_by(&world, &stranger, || "Somebody Else")
         );
         // a line that arrives now is plain; the one that came before keeps
         // its colours (the Legacy Viewer decides it with the line:
@@ -510,7 +495,7 @@ pub(crate) mod tests {
         assert!(contact_chat_color(&local, &world).is_some());
         assert_eq!(resident_name(&world, &FRIEND, Color32::PLACEHOLDER), Color32::PLACEHOLDER);
         rlva(&mut world, &format!("@shownames:{FRIEND}=add"));
-        assert_eq!(map_color(&world, &FRIEND, "Teagan Linden"), set);
+        assert_eq!(map_color_by(&world, &FRIEND, || "Teagan Linden"), set);
         assert!(contact_chat_color(&arrives(&world, ChatKind::Local(ChatType::Normal)), &world).is_some());
         // the lines that came hidden stay plain
         for line in &hidden {
@@ -584,8 +569,8 @@ pub(crate) mod tests {
         rlva(&mut world, "@shownames=n");
         assert_eq!(mark_color(&world, &FRIEND), None);
         assert_eq!(
-            map_color(&world, &FRIEND, "Teagan Linden"),
-            map_color(&world, &stranger, "Somebody Else")
+            map_color_by(&world, &FRIEND, || "Teagan Linden"),
+            map_color_by(&world, &stranger, || "Somebody Else")
         );
     }
 
