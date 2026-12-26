@@ -450,12 +450,6 @@ fn pause_clouds(ui: &mut egui::Ui, p: &Palette, env: &mut Env<'_>, out: &mut Out
     });
 }
 
-/// A line of help in a section, muted.
-fn note(ui: &mut egui::Ui, p: &Palette, text: &str) {
-    ui.add(egui::Label::new(RichText::new(text).size(11.5).color(p.muted)).wrap());
-    ui.add_space(4.0);
-}
-
 /// The banner of the photo window being open: what the rows below change,
 /// and its "Keep this light" (`EnvSelector::keep_photo`: the environment
 /// only, as the photo window's button).
@@ -476,9 +470,6 @@ fn banner(ui: &mut egui::Ui, p: &Palette, env: &mut Env<'_>, state: PhotoState, 
         .on_hover_text(tr!("photo-light-keep-tip"))
         .on_disabled_hover_text(tr!("photo-light-keep-tip"));
     out.keep_light |= button.clicked();
-    if state.boost {
-        note(ui, p, tr!("phototools-photo-boost"));
-    }
     ui.add_space(4.0);
 }
 

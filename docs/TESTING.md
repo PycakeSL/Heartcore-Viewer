@@ -267,8 +267,7 @@ and selection. Choosing a built-in level clears the named selection; deleting
 the selected profile does likewise without loading another profile. Check that
 moving into the hover card keeps it clickable, that ordinary FPS clicks still
 open Performance, and that the FPS cap toggle retains its numeric limit. Vsync,
-background cap, hardware and environment are independent of profiles. Saving
-while photo quality is boosted must save the user's quality; resetting
+background cap, hardware and environment are independent of profiles. Resetting
 preferences must keep the named profile library.
 
 `AURORA_DEMO_SUN=<azimuth>,<elevation>`: the direction towards the sun for
@@ -613,7 +612,7 @@ rate.
 | `AURORA_CAPTURE_EXIT=1` | Quits after the screenshot |
 | `AURORA_DEMO_RENDER_TEXTURE=1` | Captures the demo world through a caller-owned render target |
 | `AURORA_CAPTURE_LAYOUT=1` | The screenshot reloads the saved layout (`ui_layout.ron`) |
-| `AURORA_DEMO_SNAPSHOT=<scenario>` | Photo window, full-frame view, a photo saved at its size, sent to the inventory, posted to the profile or sent by e-mail, the photo quality on a card short of video memory |
+| `AURORA_DEMO_SNAPSHOT=<scenario>` | Photo window, full-frame view, a photo saved at its size, sent to the inventory, posted to the profile or sent by e-mail |
 | `AURORA_DEMO_SNAPSHOT_FRAME=<n>` | Frame the scenario's photo is taken (700 by default) |
 | `AURORA_DEMO_SNAPSHOT_EVERY=<frames>` | The saved photo taken again every so many frames |
 | `AURORA_DEMO_SNAPSHOT_TILE=<px>` | Largest side drawn in one pass: forces the tiles |
@@ -665,9 +664,7 @@ no particle, and differ by no pixel; without `frozen` the box goes and the
 disc sprays; `AURORA_DEMO_FREEZE_WORLD=teleport` adds a local teleport at
 frame 700, about 12 m away, still frozen: the teleport switches the freeze
 off, the log gives `world freeze ended by a teleport` and `world thawed`,
-and the "World frozen" badge goes), `open-qualitywarn` the warning a first
-"Photo quality" shows (Cancel leaves it off, "Enable anyway" turns it on and
-is remembered: the log gives `photo quality: warning accepted`).
+and the "World frozen" badge goes).
 `full` the full-frame view, `full-4x5` (or `full-16x9`, `full-9x16`…) with
 those proportions, to see the mask and the guide; `save:<W>x<H>[:png|jpg|bmp][:<folder>]`
 also takes a photo of that size at `AURORA_DEMO_SNAPSHOT_FRAME` and saves
@@ -740,48 +737,10 @@ in its strip: the view, the preview and the photos are blurred, while
 Preferences › Graphics › Depth of field stays off. `prefs-dof` turns
 Preferences › Graphics › Depth of field on (f/1, 100 mm) and leaves the window's own off
 (All sharp): the view, the preview and the photos stay sharp.
-`quality` opens the window with its "Photo quality" on: the log gives
-`photo quality: on (draw distance 512 m, shadows 4, LOD 4, MSAA 8x)` and the saved
-settings keep the user's own values (`draw_distance` unchanged in
-`settings.json` after the run); a photo taken then logs
-`photo quality: details loaded in … ms` and is drawn at twice its size
-(`photo: reduced to …`); `save-quality:<W>x<H>…` takes such a photo like
-`save`. A photo is as blurred as its view, whatever its size: with
+A photo is as blurred as its view, whatever its size: with
 `AURORA_DEMO_DOF=8:10.6`, `AURORA_WINDOW_SIZE=1280,681` and `AURORA_AA=3`,
 the own avatar, a little in front of the sharp range, is sharp in the
-capture and in a `save-quality:2880x1533` photo of the same moment.
-`quality-tight[:<MB>[:<MB later>]]` opens it the same on a card short of
-video memory: the photo quality reads the driver's budget as what the
-viewer held when it came on plus `<MB>` (900 by default), then plus
-`<MB later>` from `AURORA_DEMO_SNAPSHOT_FRAME`. It lowers itself to fit,
-with a tenth of the budget (at least 512 MB) kept free and more as the
-textures are pressed: the MSAA first (8x, 4x, 2x, then the user's own
-anti-aliasing), then the draw distance (384, 256, 128 m, then the
-user's), then the shadows, then everything else, never below the user's
-own settings (`snapshot::quality::plan`), and the textures in view are no
-longer forced to full resolution. It never jumps to a step the estimate
-alone says fits: it comes on at the first step that fits with its cost
-doubled (the estimate leaves out the levels of detail, the avatars and the
-full-resolution textures), then climbs a step every two seconds while the
-driver's readings leave room for the next one, what it replaces (the
-render targets of another MSAA, the shadow atlas) and some to spare; the
-whole boost (step 0) counts double. The log gives `photo quality: on (…,
-climbing as the video memory allows)`, `photo quality: step <k> of <n>
-for the video memory, about <x> MB beyond the user's settings (…)`, a
-`raised` line for each step, then `photo quality: climbed to step <k>`
-with the figures it stopped on: the default climbs from the user's own
-settings (step 7 of 7) to 6, `quality-tight:2000` from 3 to 1 (MSAA 2x,
-then 4x). Only then does the panel show "Photo quality capped to keep
-video memory headroom" under the Resolution section. A photo taken while it climbs waits for it (`photo quality:
-waiting for <n> textures, the boost climbing`, at most 20 s): with
-`save-quality:1920x1080`, `AURORA_VRAM_BUDGET_MB=3400` and
-`AURORA_DEMO_SNAPSHOT_FRAME=640`, the photo is taken at MSAA 4x after
-about six seconds. The window stays open and the memory is read again
-every second: `quality-tight:2000:100` lowers it at frame 700 (`photo
-quality: lowered`), `quality-tight:100:3000` starts lowered and climbs back
-one step every five seconds once its first climb is over (`photo quality:
-raised`), the line gone at step 0. With enough room (`quality-tight:5000`)
-the whole boost comes on at once, as with `quality`.
+capture and in a `save:2880x1533` photo of the same moment.
 `light` opens the window with its quick light set: sunset, exposure 1.6,
 the clouds still and the worn lights off (the log gives `photo light:
 PhotoChoice { … time: Some(3) … }`); the saved `time_of_day` and
@@ -1743,7 +1702,6 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | `AURORA_GPU_RECOVERY=1` / `=0` | Recover from a GPU device loss on a new window and device, or close, whatever Preferences › Graphics says (on by default) |
 | `AURORA_DEMO_OVERLAY_HOOK=<file>` | An overlay hook DLL counts as loaded in the viewer (Discord, Steam…) |
 | `AURORA_DEMO_SAFE_GRAPHICS=offer\|active\|asked\|older\|unread\|not-kept` | The safe graphics card on the login screen |
-| `AURORA_DEMO_PHOTO_QUALITY_CRASH=1` | The "Photo quality is off" card on the login screen |
 | `AURORA_DEMO_SOFTWARE_GPU=<case>` | As if a software renderer drew: its login card, Preferences › Graphics note and stall box (`failed`, `cannot-present`, `gone`, `none`, `chosen`) |
 | `AURORA_DEMO_REPORT_ABUSE=<mode>` | Report Abuse window, its checks and its sending, nothing sent |
 | `AURORA_DEMO_MAP=1`, `mini`, `mini,names`, `mini,marks`, `mini,marks,voice`, `mini,prims`, `mini,prims,surround`, `mini,zoom:<px>` or words among `search:<text>`, `drawer:<tab>`, `landmarks`, `friend`, `legacy`, `globe[-terminator]`, `globe-zoom:<zoom>`, `keep-place`, `scale:<px>`, `switch`, `show-on-map`, `show-link`, `minimized`, `coordinates`, `beacon[-click|-offscreen]` | Maps, search, drawer, landmarks, followed friend, side panel layout, layout switched with the map open, Show on map, a minimized map expanded by Show on map, coordinate entry and clickable 3D beacon |

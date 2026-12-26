@@ -1566,10 +1566,6 @@ pub struct RenderSettings {
     /// (blend_exact.rs), in every anti-aliasing mode. Off (the default),
     /// nothing of the method is made, or kept.
     pub oit: bool,
-    /// The photo window is open: the shader paths its photo quality turns on
-    /// stay compiled whether or not a frame uses them
-    /// (`ShaderPaths::kept_for_photo`), in the window's own renderer. It changes nothing drawn.
-    pub photo_paths: bool,
 }
 
 impl RenderSettings {
@@ -1613,7 +1609,6 @@ impl Default for RenderSettings {
             probe_slots: 32,
             occlusion: true,
             oit: false,
-            photo_paths: false,
         }
     }
 }
@@ -1891,11 +1886,6 @@ pub struct FrameParams {
     /// the viewfinder's in a photo. The screen-space effects measured in
     /// pixels (the contact shadows) keep their size in the image with it.
     pub photo_scale: f32,
-    /// How many times its size the photo is drawn, to be reduced once
-    /// complete (the photo quality's supersampling); 1 otherwise. The
-    /// sharpening reads the neighbours of the reduced photo's pixels: one
-    /// pixel apart, the reduction averaged most of it away.
-    pub photo_reduced: u32,
     /// The whole photo's depth around the tiles (`PhotoContext`).
     pub photo_context: PhotoContext,
     /// A photo is being drawn in parts (the viewer's photo job, from its

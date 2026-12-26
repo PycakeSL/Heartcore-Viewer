@@ -46,9 +46,6 @@ pub struct View {
     /// The values live, and the user's own.
     pub live: Tuned,
     pub user: Tuned,
-    /// Whether "Keep these settings" may be pressed (not under the photo
-    /// quality).
-    pub can_keep: bool,
 }
 
 impl Default for View {
@@ -64,7 +61,6 @@ impl Default for View {
             held_to: 0.0,
             live: t,
             user: t,
-            can_keep: true,
         }
     }
 }
@@ -216,11 +212,8 @@ fn section(ui: &mut egui::Ui, p: &Palette, v: &View, out: &mut Vec<Request>) {
         if widgets::action_button(ui, p, "restore", tr!("autotune-give-back"), ActionKind::Flat, button).clicked() {
             out.push(Request::Stop);
         }
-        // (not while the photo quality holds the values: it gives the
-        // user's from before back at its end)
-        if widgets::action_button_if(ui, p, "check", tr!("autotune-keep"), ActionKind::Flat, button, v.can_keep)
+        if widgets::action_button(ui, p, "check", tr!("autotune-keep"), ActionKind::Flat, button)
             .on_hover_text(tr!("autotune-keep-tip"))
-            .on_disabled_hover_text(tr!("autotune-keep-photo-tip"))
             .clicked()
         {
             out.push(Request::Keep);

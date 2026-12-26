@@ -92,11 +92,7 @@ impl Scene {
         modest: bool,
         focus: Option<usize>,
     ) {
-        let next = pressure(
-            adaptive && !self.textures.full_resolution && self.held_at.is_none(),
-            modest,
-            self.textures.guarding_memory(),
-        );
+        let next = pressure(adaptive && self.held_at.is_none(), modest, self.textures.guarding_memory());
         let next = stable_pressure(next, &mut self.geometry_guard_until, Instant::now());
         let wearer = focus.filter(|_| next > 0).and_then(|idx| Self::wearer_avatar(world, idx));
         self.focus_outfit(wearer.map(|(_, idx)| idx));

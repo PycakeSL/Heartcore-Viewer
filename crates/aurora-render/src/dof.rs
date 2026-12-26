@@ -539,7 +539,7 @@ fn read(@builtin(global_invocation_id) id: vec3<u32>) {
     }
 
     /// A photo has more pixels than the view it was framed in: 1.5 times its
-    /// rows and more for a 4K one, 3 times with the photo quality. The blur
+    /// rows and more for a 4K one. The blur
     /// the view leaves out as too small was drawn in it, and a subject shown
     /// sharp came out soft.
     #[test]

@@ -33,13 +33,13 @@ macro_rules! quality_fields {
 
         impl Default for Saved {
             fn default() -> Self {
-                Self::read(&Settings::default())
+                Self::capture(&Settings::default())
             }
         }
 
         impl Saved {
             #[allow(clippy::clone_on_copy)] // The allowlist mixes scalar and structured settings.
-            pub fn read(s: &Settings) -> Self {
+            pub fn capture(s: &Settings) -> Self {
                 Self { quality: super::Values::read(s), $($field: s.$field.clone(),)+ }
             }
 
@@ -72,16 +72,6 @@ quality_fields! {
 }
 
 impl Saved {
-    /// Photo quality temporarily raises rendering controls. Save the user's
-    /// controls, just as Settings::save does, rather than those temporary ones.
-    pub fn capture(s: &Settings) -> Self {
-        let mut saved = Self::read(s);
-        if let Some(held) = &s.photo_held {
-            (saved.quality, saved.shadows) = held.user_values(s);
-        }
-        saved
-    }
-
     /// What a profile saved now holds: the user's own values, never a test
     /// variable's, which are this launch's alone.
     pub fn capture_own(s: &Settings) -> Self {
@@ -94,7 +84,7 @@ impl Saved {
         let mut quality = Settings::default();
         self.write(&mut quality);
         quality.shadows = quality.shadow_quality > 0;
-        let values = Self::read(&quality.sanitized());
+        let values = Self::capture(&quality.sanitized());
         s.choose(|s| {
             values.write(s);
             crate::settings::autotune::Hold::chosen(s);
@@ -154,10 +144,10 @@ pub fn demo(s: &mut Settings) {
     use super::Preset;
     let mut sample = Settings::default();
     Preset::Potato.apply(&mut sample);
-    s.graphics_saved.insert("My fast profile".into(), Saved::read(&sample));
+    s.graphics_saved.insert("My fast profile".into(), Saved::capture(&sample));
     Preset::High.apply(&mut sample);
     sample.draw_distance = 160.0;
-    let photo = Saved::read(&sample);
+    let photo = Saved::capture(&sample);
     s.graphics_saved.insert("My photo profile".into(), photo.clone());
     s.graphics_saved.insert("My photo profile (copy)".into(), photo);
     select(s, "My photo profile");
@@ -228,7 +218,7 @@ mod tests {
         loaded.time_of_day = 2;
         loaded.ui_scale = 1.5;
         loaded.graphics_saved["Photo / nuit 🌙"].clone().apply(&mut loaded);
-        assert_eq!(Saved::read(&loaded), saved);
+        assert_eq!(Saved::capture(&loaded), saved);
         assert_eq!((loaded.fps_cap, loaded.fps_limit, loaded.vsync), (false, 144, false));
         assert_eq!((loaded.background_fps_limit, loaded.time_of_day, loaded.ui_scale), (7, 2, 1.5));
         let snapshot = serde_json::to_value(&saved).expect("serialize quality snapshot");
@@ -350,18 +340,5 @@ mod tests {
         assert!(!s.glow, "a level after the profile keeps its glow");
         assert!(select(&mut s, "Glow"));
         assert!(s.glow);
-    }
-
-    #[test]
-    fn graphics_saved_captures_user_quality_while_photo_boost_is_active() {
-        let mut s = Settings::default();
-        Preset::Low.apply(&mut s);
-        let user = Saved::read(&s);
-        s.photo_held = Some(crate::snapshot::quality::boost(&mut s));
-        assert_ne!(Saved::read(&s), user);
-        assert_eq!(Saved::capture(&s), user);
-        s.graphics_saved.insert("My quality".into(), user);
-        s.graphics_saved_active = Some("My quality".into());
-        assert!(choices(&s)[0].1);
     }
 }

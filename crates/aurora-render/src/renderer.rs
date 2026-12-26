@@ -313,8 +313,6 @@ struct PostU {
     dither: f32,
     /// The part of the photo the frame draws ([`photo_part`]).
     photo_part: [f32; 4],
-    /// x: the pixels between CAS's taps (`FrameParams::photo_reduced`).
-    sharpen_step: [f32; 4],
 }
 
 /// One step of a color channel of `format`, for the noise the post pass
@@ -3537,22 +3535,6 @@ fn paths_of(traced: RayTracing, s: &RenderSettings) -> ShaderPaths {
         .with(ShaderPaths::WATER_FX, s.water_effects.flags() != 0)
 }
 
-/// The paths a renderer starts with for `s`, before
-/// [`ShaderPaths::at_start`]: those of [`paths_of`], and those kept for the
-/// photo window when the window's own renderer is made again under it (a lost
-/// device), which the first frame would otherwise compile a second set for.
-fn start_paths(traced: RayTracing, s: &RenderSettings, external: bool) -> ShaderPaths {
-    paths_kept(ShaderPaths::NONE, traced, s, external)
-}
-
-/// The paths a renderer has its pipelines compiled with: those the frames
-/// `used`, those `s` draws with ([`paths_of`]), and those kept for the open
-/// photo window. The last for the window's own renderer only: an `external`
-/// one would compile a second set just after its first.
-fn paths_kept(used: ShaderPaths, traced: RayTracing, s: &RenderSettings, external: bool) -> ShaderPaths {
-    (used | paths_of(traced, s)).kept_for_photo(s.photo_paths && !external)
-}
-
 /// The settings the frames draw with while the pipelines of `asked` compile,
 /// `current` those applied: all of `asked` when the set only changes the
 /// frames' paths (`paths_alone`: the same targets draw meanwhile, and a photo
@@ -5542,11 +5524,7 @@ impl Backend {
         // took (46 s before the first window of a new build instead of
         // 13, #6165)
         let msaa_samples = scene_samples(&msaa_supported, start.aa);
-        let mut shader_paths = ShaderPaths::at_start(start_paths(
-            crate::rt_shadows::traced(&device, external, start.ray_tracing),
-            &start,
-            external,
-        ));
+        let mut shader_paths = ShaderPaths::at_start(paths_of(crate::rt_shadows::traced(&device, external, start.ray_tracing), &start));
         let gbuf_wide: Vec<u32> = if device.features().contains(GBUF_WIDE) {
             let wide = adapter.get_texture_format_features(wgpu::TextureFormat::Rgba16Unorm).flags;
             [1u32, 2, 4, 8].into_iter().filter(|n| wide.sample_count_supported(*n)).collect()
@@ -9041,16 +9019,9 @@ impl Backend {
     /// (shader_paths.rs): those the frames used within the hold, and those
     /// the settings `s` draw with (`paths_of`), compiled before a frame
     /// does (a photo's settings are applied, and their pipelines waited
-    /// for, before its frames: `photo_ready`), and those kept for the open
-    /// photo window ([`paths_kept`]). Every path once a set failed
+    /// for, before its frames: `photo_ready`). Every path once a set failed
     /// (`PathUse::keep_all`).
     fn paths_wanted(&self, s: &RenderSettings) -> ShaderPaths {
-        let traced = crate::rt_shadows::traced(&self.device, self.external, s.ray_tracing);
-        paths_kept(self.path_use.wanted(Instant::now()), traced, s, self.external)
-    }
-
-    /// [`Self::paths_wanted`] without those only kept for the photo window.
-    fn paths_needed(&self, s: &RenderSettings) -> ShaderPaths {
         let traced = crate::rt_shadows::traced(&self.device, self.external, s.ray_tracing);
         self.path_use.wanted(Instant::now()) | paths_of(traced, s)
     }
@@ -9060,7 +9031,7 @@ impl Backend {
     fn photo_waits(&self) -> bool {
         self.pipeline_build.as_ref().is_some_and(|b| {
             let other_targets = (b.samples, b.gbuf) != (self.msaa_samples, self.gbuf_pipelines);
-            self.shader_paths.photo_waits(other_targets, self.paths_needed(&self.settings))
+            self.shader_paths.photo_waits(other_targets, self.paths_wanted(&self.settings))
         })
     }
 
@@ -11925,7 +11896,6 @@ impl Backend {
                 }
             },
             photo_part: photo_part(f.photo_tile),
-            sharpen_step: [f.photo_reduced.max(1) as f32, 0.0, 0.0, 0.0],
         };
         self.queue.write_buffer(&self.post_buffer, 0, bytemuck::bytes_of(&post));
         if let (true, Some(t)) = (self.contact_now, &self.targets.contact) {
@@ -15163,7 +15133,6 @@ impl Backend {
                             reset: reset || was_on,
                             motion_on: taa_motion_now(),
                             sharpness: self.settings.fsr_sharpness,
-                            sharpen_step: f.photo_reduced,
                             before_blend: fsr_before_blend,
                         },
                     );
@@ -16737,72 +16706,6 @@ mod tests {
         }
     }
 
-    /// The same as RCAS's own test (fsr.rs), for the CAS every other
-    /// anti-aliasing is sharpened with.
-    #[test]
-    fn a_photo_reduced_once_drawn_keeps_what_cas_sharpened() {
-        const SIDE: u32 = 32;
-        let _gpu = crate::test_gpu::lock();
-        let Some((device, queue)) = crate::test_gpu::device() else {
-            return;
-        };
-        let source = concat!(
-            include_str!("shaders/post.wgsl"),
-            r#"
-@group(0) @binding(9) var<storage, read_write> sharpened: array<vec4<f32>>;
-@compute @workgroup_size(1)
-fn check(@builtin(global_invocation_id) id: vec3<u32>) {
-    let size = textureDimensions(hdr);
-    let uv = (vec2<f32>(id.xy) + 0.5) / vec2<f32>(size);
-    sharpened[id.y * size.x + id.x] = vec4<f32>(select(linear_to_srgb(tap_linear(uv)), cas(uv), post.sharpen > 0.0), 1.0);
-}"#
-        );
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
-        let bloom = crate::test_gpu::mottled(&device, &queue, 1, 1);
-        let draw = |scale: u32, step: u32, strength: f32| {
-            let params = PostU {
-                exposure: 1.0,
-                auto_exposure: 1.0,
-                tonemapper: 2.0,
-                sharpen: strength,
-                sharpen_step: [step as f32, 0.0, 0.0, 0.0],
-                ..bytemuck::Zeroable::zeroed()
-            };
-            let texture = crate::test_gpu::mottled(&device, &queue, SIDE, scale);
-            let image = |binding, view| wgpu::BindGroupEntry {
-                binding,
-                resource: wgpu::BindingResource::TextureView(view),
-            };
-            crate::test_gpu::sharpened(
-                &device,
-                &queue,
-                source,
-                bytemuck::bytes_of(&params),
-                SIDE * scale,
-                |group| match group {
-                    0 => vec![
-                        image(0, &texture),
-                        wgpu::BindGroupEntry {
-                            binding: 1,
-                            resource: wgpu::BindingResource::Sampler(&sampler),
-                        },
-                    ],
-                    _ => vec![image(0, &bloom)],
-                },
-            )
-        };
-        let plain = draw(1, 1, 0.0);
-        let view = draw(1, 1, 0.4);
-        let photo = crate::test_gpu::reduced(&draw(2, 2, 0.4), 2);
-        let (gain, lost) = (crate::test_gpu::apart(&view, &plain), crate::test_gpu::apart(&view, &photo));
-        assert!(gain > 0.02, "CAS changes the pattern: {gain}");
-        assert!(lost < gain * 0.02, "sharpened by {gain}, {lost} away once reduced");
-    }
-
     #[test]
     fn the_gbuffer_keeps_8_bits_or_16_on_every_device() {
         // Standard: the format of before, whatever the device has
@@ -16885,54 +16788,19 @@ fn check(@builtin(global_invocation_id) id: vec3<u32>) {
     }
 
     #[test]
-    fn a_renderer_made_again_under_the_photo_window_starts_with_its_paths() {
-        let untraced = RayTracing::default();
-        let closed = RenderSettings::default();
-        let open = RenderSettings {
-            photo_paths: true,
-            ..closed
-        };
-        assert!(!paths_of(untraced, &open).contains(ShaderPaths::MIRROR));
-        // one set, not one without the mirror's path then one with it (#6979)
-        assert_eq!(start_paths(untraced, &open, false), paths_of(untraced, &open) | ShaderPaths::MIRROR);
-        assert_eq!(start_paths(untraced, &closed, false), paths_of(untraced, &closed));
-        // an external one: made from the settings the
-        // window's renderer started with, not those of the moment
-        assert_eq!(start_paths(untraced, &open, true), paths_of(untraced, &open));
-    }
-
-    #[test]
-    fn the_photo_window_adds_no_shader_set_to_a_vr_eye() {
-        let untraced = RayTracing::default();
-        let open = RenderSettings {
-            photo_paths: true,
-            ..Default::default()
-        };
-        // the eyes get the window's settings with each frame: the set they
-        // were made with is the one they go on with (#6979)
-        let eye = |used| paths_kept(used, untraced, &open, true);
-        assert_eq!(eye(ShaderPaths::NONE), start_paths(untraced, &open, true));
-        assert!(!eye(ShaderPaths::NONE).contains(ShaderPaths::MIRROR));
-        // a mirror in an eye's view still has its path compiled back
-        assert!(eye(ShaderPaths::MIRROR).contains(ShaderPaths::MIRROR));
-        // the window's own renderer keeps it ready without one in view
-        assert!(paths_kept(ShaderPaths::NONE, untraced, &open, false).contains(ShaderPaths::MIRROR));
-    }
-
-    #[test]
     fn only_a_set_for_other_targets_holds_settings_back() {
         let current = RenderSettings {
             aa: AntiAliasing::Taa,
             ssr: false,
             soft_shadows: false,
-            photo_paths: false,
+            anisotropy: 4,
             ..Default::default()
         };
         let asked = RenderSettings {
             aa: AntiAliasing::Smaa,
             ssr: true,
             soft_shadows: true,
-            photo_paths: true,
+            anisotropy: 16,
             ..current
         };
         // the frames' paths alone: all at once, a photo then has the settings
@@ -16941,10 +16809,7 @@ fn check(@builtin(global_invocation_id) id: vec3<u32>) {
         // other targets: these with their pipelines, the rest now
         assert_eq!(
             settings_meanwhile(&current, asked, false),
-            RenderSettings {
-                photo_paths: true,
-                ..current
-            }
+            RenderSettings { anisotropy: 16, ..current }
         );
     }
 

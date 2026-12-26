@@ -171,7 +171,7 @@ fn a_card_over_its_budget_still_draws_passes_of_the_windows_size() {
     // nothing free (1,818 MB used of a 1,248 MB budget): the window's frame
     assert_eq!(pass_pixels(0, 88, (1318, 745)), 1318 * 745);
     assert_eq!(pass_pixels(0, 0, (1920, 1080)), 1920 * 1080);
-    // a photo of the window at twice its size (the photo quality) takes a
+    // a photo of the window at twice its size takes a
     // handful of passes, not the thousands of 32-pixel tiles drawn before
     let tiles = plan((2636, 1490), 16384, pass_pixels(0, 88, (1318, 745)), TILE_GUARD);
     assert!(tiles.len() <= 16, "{}", tiles.len());
@@ -894,13 +894,13 @@ fn a_photo_waits_while_the_drawing_is_paused_then_starts_over_once_the_textures_
     assert_eq!(w.next(at(516), false, 0, 4), PausedPart::Draw);
     // paused again: given up again
     assert_eq!(w.next(at(600), true, 0, 4), PausedPart::StartOver);
-    // textures that never finish loading: drawn after the photo quality's wait
+    // textures that never finish loading: drawn after the longest wait
     assert_eq!(w.next(at(700), false, 5, 5), PausedPart::Wait);
     assert_eq!(
-        w.next(at(700) + quality::DETAIL_WAIT - std::time::Duration::from_millis(1), false, 5, 9),
+        w.next(at(700) + DETAIL_WAIT - std::time::Duration::from_millis(1), false, 5, 9),
         PausedPart::Wait
     );
-    assert_eq!(w.next(at(700) + quality::DETAIL_WAIT, false, 5, 9), PausedPart::Draw);
+    assert_eq!(w.next(at(700) + DETAIL_WAIT, false, 5, 9), PausedPart::Draw);
 }
 
 #[test]

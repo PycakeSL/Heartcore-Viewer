@@ -185,9 +185,6 @@ pub struct View<'a> {
     /// photo's own (`snapshot::light`).
     pub shadow_quality: u8,
     pub ambient_occlusion: u8,
-    /// The photo quality's boost is on: its levels are the most the photo
-    /// can choose (`snapshot::light::photo_level`).
-    pub quality_boost: bool,
     /// HDR and Emissive is on: without it no exposure applies, the row is
     /// greyed.
     pub hdr: bool,
@@ -199,8 +196,6 @@ pub struct View<'a> {
     /// RLVa holds the view (`Rlva::camera_view_held`): the free camera
     /// switch is greyed.
     pub free_refused: bool,
-    /// The photo quality is lowered to stay within the video memory.
-    pub quality_reduced: bool,
 }
 
 /// What the Light section shows of the sun's shadows: Preferences' values,
@@ -240,8 +235,6 @@ pub enum Action {
     Confirm(bool),
     /// The "cannot afford" message was closed.
     CloseAfford,
-    /// The first "Photo quality" warning was answered: go on (true) or not.
-    QualityWarning(bool),
 }
 
 impl SnapshotUi {
@@ -425,11 +418,6 @@ impl SnapshotUi {
             (None, Some(inv), None) => texture_sizes(ui, p, s, inv),
             (None, None, None) => resolutions(ui, p, s, view),
         }
-        // the photo quality lowered for the video memory (the switch is
-        // further down, often out of sight): with how the photo is drawn
-        if view.quality_reduced && s.quality {
-            ui.add(egui::Label::new(RichText::new(aurora_i18n::tr!("photo-quality-capped")).size(11.5).color(p.warn)).wrap());
-        }
 
         section(ui, p, "send-filled", aurora_i18n::tr!("photo-section-destination"));
         let mut dest = match self.destination {
@@ -527,15 +515,6 @@ impl SnapshotUi {
         row(
             ui,
             p,
-            aurora_i18n::tr!("photo-quality"),
-            Some(aurora_i18n::tr!("photo-quality-hint")),
-            |ui| {
-                widgets::switch(ui, p, &mut s.quality);
-            },
-        );
-        row(
-            ui,
-            p,
             aurora_i18n::tr!("photo-freeze"),
             Some(aurora_i18n::tr!("photo-freeze-hint")),
             |ui| {
@@ -607,39 +586,6 @@ impl SnapshotUi {
         if self.light != before {
             out.push(Action::Changed);
         }
-    }
-
-    /// The warning before "Photo quality" is first turned on: it raises
-    /// every graphics setting, which a modest PC or graphics card may not
-    /// survive (a frozen window or a crash). Some(true): go on.
-    pub fn quality_warning(&self, ctx: &egui::Context, p: &Palette) -> Option<bool> {
-        use widgets::{Modal, action_button};
-        let size = Vec2::new(0.0, 26.0);
-        let mut answer = None;
-        let response = Modal::new(egui::Id::unique("photo_quality_warning")).show(ctx, |ui| {
-            ui.set_width(380.0);
-            ui.label(
-                RichText::new(aurora_i18n::tr!("photo-quality-warning-title"))
-                    .size(17.0)
-                    .color(p.ink),
-            );
-            ui.add_space(8.0);
-            crate::ui::widgets::dialog_text(ui, aurora_i18n::tr!("photo-quality-warning-text"));
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                let ok = aurora_i18n::tr!("photo-quality-warning-ok");
-                if action_button(ui, p, "sparkles-filled", ok, ActionKind::Primary, size).clicked() {
-                    answer = Some(true);
-                }
-                if action_button(ui, p, "x", aurora_i18n::tr!("common-cancel"), ActionKind::Flat, size).clicked() {
-                    answer = Some(false);
-                }
-            });
-        });
-        if answer.is_none() && response.should_close() {
-            answer = Some(false);
-        }
-        answer
     }
 
     /// The price to confirm before a paid upload (`confirm`), or the price
@@ -1020,14 +966,12 @@ fn dof_rows(ui: &mut egui::Ui, p: &Palette, d: &mut crate::dof::PhotoDof) {
 }
 
 /// A level of the photo's (shadows, occlusion) on Preferences' stepped
-/// slider: Preferences' `current` until one is chosen; under the photo
-/// quality's boost, never past it.
-pub(crate) fn quality_slider(ui: &mut egui::Ui, p: &Palette, value: &mut Option<u8>, current: u8, boost: bool, labels: &[&str]) {
-    use crate::snapshot::light::photo_level;
+/// slider: Preferences' `current` until one is chosen.
+pub(crate) fn quality_slider(ui: &mut egui::Ui, p: &Palette, value: &mut Option<u8>, current: u8, labels: &[&str]) {
     ui.horizontal(|ui| {
-        let mut level = photo_level(true, *value, current, boost);
+        let mut level = value.unwrap_or(current);
         if super::options::stepped(ui, p, &mut level, labels) {
-            *value = Some(photo_level(true, Some(level), current, boost));
+            *value = Some(level);
         }
     });
 }
@@ -1059,7 +1003,6 @@ fn light_rows(
                     p,
                     &mut l.shadow_quality,
                     view.shadow_quality,
-                    view.quality_boost,
                     &[
                         tr!("ui-options-disabled-2"),
                         tr!("ui-options-low"),
@@ -1075,7 +1018,6 @@ fn light_rows(
                     p,
                     &mut l.ambient_occlusion,
                     view.ambient_occlusion,
-                    view.quality_boost,
                     &[tr!("ui-options-disabled"), tr!("ui-options-low"), tr!("ui-options-high")],
                 );
             });
@@ -1819,7 +1761,6 @@ mod tests {
             exposure: 0.0,
             shadow_quality: 0,
             ambient_occlusion: 0,
-            quality_boost: false,
             hdr: true,
             shadows: ShadowView {
                 softness: 0.25,
@@ -1835,7 +1776,6 @@ mod tests {
             },
             back_key: None,
             free_refused: false,
-            quality_reduced: false,
         }
     }
 

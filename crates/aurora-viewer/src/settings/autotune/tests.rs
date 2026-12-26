@@ -514,7 +514,7 @@ fn the_shown_values_are_the_users_while_autotune_holds_them() {
             max_avatars: 16
         }
     );
-    // a value someone else wrote (the photo quality, a level) is shown as is
+    // a value someone else wrote (a level) is shown as is
     s.draw_distance = 512.0;
     assert_eq!(
         h.shown(&s),
@@ -526,55 +526,8 @@ fn the_shown_values_are_the_users_while_autotune_holds_them() {
 }
 
 #[test]
-fn the_photo_quality_and_the_steps_keep_the_users_values() {
+fn the_steps_keep_the_users_values() {
     use crate::graphics_presets::Values;
-    // tuned, then the photo quality raises everything
-    let mut s = Settings {
-        draw_distance: 256.0,
-        max_avatars: 16,
-        ..Settings::default()
-    };
-    let mut h = Hold::new(&s);
-    h.write(
-        &mut s,
-        Tuned {
-            draw_distance: 100.0,
-            max_avatars: 8,
-        },
-    );
-    s.autotune_hold = Some(h);
-    s.photo_held = Some(crate::snapshot::quality::boost(&mut s));
-    assert_eq!((s.draw_distance, s.max_avatars), (512.0, 100), "boosted");
-    // the photo window took the user's values, not the tuned ones
-    assert_eq!(s.photo_held.as_ref().map(|p| p.user().max_avatars), Some(16));
-    // the hold adopts nothing of the boost, writes nothing under it
-    let mut h2 = h;
-    h2.sync(&s);
-    assert_eq!(
-        h2.user(&s),
-        Tuned {
-            draw_distance: 256.0,
-            max_avatars: 16
-        }
-    );
-    h2.write(
-        &mut s,
-        Tuned {
-            draw_distance: 50.0,
-            max_avatars: 2,
-        },
-    );
-    assert_eq!((s.draw_distance, s.max_avatars), (512.0, 100));
-    // saved while both hold: the user's
-    let saved = s.to_saved();
-    assert_eq!((saved.draw_distance, saved.max_avatars), (256.0, 16));
-    // turned off under the photo: the photo gives the user's back at its end
-    let mut off = s.clone();
-    off.autotune_hold.take().expect("held").restore(&mut off);
-    assert_eq!((off.draw_distance, off.max_avatars), (512.0, 100));
-    let held = off.photo_held.take().expect("photo");
-    held.restore(&mut off);
-    assert_eq!((off.draw_distance, off.max_avatars), (256.0, 16));
     // the steps: they climb to the tuned distance; off, to the user's
     let mut s = Settings {
         draw_distance: 256.0,
@@ -720,11 +673,6 @@ fn a_level_chosen_while_it_runs_is_the_users_even_at_the_tuned_values() {
     };
     h.write(&mut s, tuned);
     s.autotune_hold = Some(h);
-    // under the photo quality, nothing is taken
-    let mut photo = s.clone();
-    photo.photo_held = Some(crate::snapshot::quality::boost(&mut photo));
-    Hold::chosen(&mut photo);
-    assert_eq!(photo.autotune_hold, Some(h));
     // a level whose values are the tuned ones: they are the user's now
     Hold::chosen(&mut s);
     let h = s.autotune_hold.take().expect("held");

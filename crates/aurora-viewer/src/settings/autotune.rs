@@ -207,13 +207,11 @@ impl Tuned {
 }
 
 /// The user's own values while Autotune holds the live ones (as
-/// `draw_stepping::Stepping` and `snapshot::quality::Held` do).
+/// `draw_stepping::Stepping` does).
 ///
-/// A hold is only made outside the photo quality and draw distance stepping
-/// (the tuner is paused then), so that the values it takes as the user's are
-/// theirs. It may last into them: the photo quality then holds the user's
-/// values itself (it read them through `Values::read`, which shows the
-/// user's), and the steps climb to the tuned draw distance.
+/// A hold is only made outside draw distance stepping (the tuner is paused
+/// then), so that the values it takes as the user's are theirs. It may last
+/// into it: the steps then climb to the tuned draw distance.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Hold {
     /// The user's values, given back when it stops.
@@ -230,12 +228,6 @@ impl Hold {
         Self { user: now, applied: now }
     }
 
-    /// Whether another hold of the same values is under way: then the live
-    /// values are not the user's nor Autotune's.
-    fn others_hold(s: &Settings) -> bool {
-        s.photo_held.is_some() || s.draw_stepping.is_some()
-    }
-
     /// The user's values, with what they changed since the last write.
     pub fn user(&self, s: &Settings) -> Tuned {
         let mut h = *self;
@@ -243,14 +235,10 @@ impl Hold {
         h.user
     }
 
-    /// A value the user changed becomes theirs. Not while the photo quality
-    /// holds the live values, nor the draw distance while the steps hold it:
-    /// theirs are not the user's. (The steps leave the avatars in full alone:
+    /// A value the user changed becomes theirs. Not the draw distance while
+    /// the steps hold it: theirs is not the user's. (The steps leave the avatars in full alone:
     /// a change of them during the steps is the user's.)
     pub fn sync(&mut self, s: &Settings) {
-        if s.photo_held.is_some() {
-            return;
-        }
         let now = Tuned::read(s);
         if s.draw_stepping.is_none() && now.draw_distance != self.applied.draw_distance {
             self.user.draw_distance = now.draw_distance;
@@ -263,11 +251,11 @@ impl Hold {
     }
 
     /// Writes `to`, held within the user's values and Aurora's bounds: never
-    /// above the user's, never under the floors. Does nothing while another
-    /// hold has the live values.
+    /// above the user's, never under the floors. Does nothing while the
+    /// steps have the live value.
     pub fn write(&mut self, s: &mut Settings, to: Tuned) {
         self.sync(s);
-        if Self::others_hold(s) {
+        if s.draw_stepping.is_some() {
             return;
         }
         let to = self.bounded(to);
@@ -289,14 +277,9 @@ impl Hold {
         }
     }
 
-    /// Gives the user's values back. Under the photo quality nothing is
-    /// written: it holds the user's values and gives them back when it ends.
-    /// Under draw distance stepping the steps climb to the user's distance.
+    /// Gives the user's values back. Under draw distance stepping the steps climb to the user's distance.
     pub fn restore(mut self, s: &mut Settings) {
         self.sync(s);
-        if s.photo_held.is_some() {
-            return;
-        }
         s.max_avatars = self.user.max_avatars;
         match &mut s.draw_stepping {
             Some(steps) => steps.user = self.user.draw_distance,
@@ -306,12 +289,9 @@ impl Hold {
 
     /// A graphics level or a saved profile the user chose was just written:
     /// its values are the user's, even one equal to a tuned value. Not
-    /// under the photo quality, which holds the user's values itself, nor the
-    /// draw distance under the steps (they end on the value set during them).
+    /// the draw distance under the steps (they end on the value set during
+    /// them).
     pub fn chosen(s: &mut Settings) {
-        if s.photo_held.is_some() {
-            return;
-        }
         let stepping = s.draw_stepping.is_some();
         let now = Tuned::read(s);
         if let Some(h) = &mut s.autotune_hold {
@@ -326,7 +306,7 @@ impl Hold {
 
     /// For `graphics_presets::Values::read`: the user's value of a field
     /// still Autotune's, the live one of a field someone else changed (the
-    /// photo quality, the steps, the user). The graphics level shown and a
+    /// steps, the user). The graphics level shown and a
     /// profile saved are the user's, not the tuned values.
     pub fn shown(&self, s: &Settings) -> Tuned {
         let now = Tuned::read(s);
@@ -351,7 +331,7 @@ pub enum Status {
     /// Not running.
     #[default]
     Off,
-    /// Waiting: background, teleport, photo, draw distance stepping, the
+    /// Waiting: background, teleport, draw distance stepping, the
     /// seconds after one of them, or frames still being measured.
     Waiting,
     /// Lowering the values: the frames are slower than the target.
@@ -374,7 +354,7 @@ pub struct Frame {
     /// The frame rate the loop is held to (frame limiter, vsync), 0 for none.
     pub cap_fps: f32,
     /// No tuning this frame: window in the background or minimized, a
-    /// teleport, the photo quality, draw distance stepping, not in world.
+    /// teleport, draw distance stepping, not in world.
     pub paused: bool,
     /// Avatars within the draw distance, ours included.
     pub avatars: u32,

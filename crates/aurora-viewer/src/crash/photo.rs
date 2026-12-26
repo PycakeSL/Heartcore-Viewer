@@ -120,8 +120,6 @@ pub struct Photo {
     pub kind: Kind,
     /// The picture's size.
     pub size: (u32, u32),
-    /// Drawn at this many times that size.
-    pub supersample: u32,
     /// How many times taller it is than the view's image of it
     /// (`snapshot::view_scale`), in hundredths: the contact shadows
     /// take as many times more samples a pixel.
@@ -140,8 +138,6 @@ pub struct Photo {
     pub limit_ms: Option<u32>,
     /// What costs in it, as `State::effects` words.
     pub effects: String,
-    /// The photo quality raises the graphics settings.
-    pub quality: bool,
     /// The driver's budget less what the viewer used, before the photo
     /// (negative past the budget), and what the step's targets are
     /// expected to take (MB).
@@ -323,16 +319,14 @@ impl Noted {
             Step::Part(n) => n.to_string(),
         };
         let mut out = format!(
-            "kind={} id={} size={} supersample={} scale={} parts={} step={step} again={} pass={} quality={} began={} step_began={}",
+            "kind={} id={} size={} scale={} parts={} step={step} again={} pass={} began={} step_began={}",
             p.kind.word(),
             p.id,
             pair(p.size),
-            p.supersample,
             p.scale,
             p.parts,
             p.again,
             pair(p.pass),
-            u8::from(p.quality),
             self.began,
             self.step_began,
         );
@@ -368,7 +362,6 @@ impl Noted {
                 id: number(text("id"))??,
                 kind: Kind::read(text("kind")?)?,
                 size: read_pair(text("size")?)?,
-                supersample: number(text("supersample"))??,
                 scale: number(text("scale"))??,
                 parts: number(text("parts"))??,
                 step: match text("step")? {
@@ -383,7 +376,6 @@ impl Noted {
                     Some(words) => state_value(words)?,
                     None => String::new(),
                 },
-                quality: text("quality")? == "1",
                 free_mb: number(text("free_mb"))?,
                 need_mb: number(text("need_mb"))?,
             },
@@ -415,9 +407,6 @@ impl Noted {
         let p = &self.photo;
         let one = "part";
         let mut out = format!("{}, {} x {}", p.kind.text(), p.size.0, p.size.1);
-        if p.supersample > 1 {
-            out.push_str(&format!(" (drawn at {} times that size)", p.supersample));
-        }
         if p.again > 0 {
             out.push_str(&format!(
                 ", planned again {} time(s) after a {one} came back black or not at all",
@@ -480,7 +469,6 @@ impl Noted {
         if !p.effects.is_empty() {
             out.push_str(&format!("; {}", p.effects));
         }
-        out.push_str(if p.quality { "; photo quality on" } else { "; photo quality off" });
         out
     }
 
@@ -576,7 +564,6 @@ mod tests {
             id: 0,
             kind,
             size: (3840, 2160),
-            supersample: 2,
             scale: 241,
             parts: 6,
             step: Step::Part(3),
@@ -585,7 +572,6 @@ mod tests {
             planned_ms: Some(480),
             limit_ms: Some(500),
             effects: "contact-shadows,aa-msaa8,blend-exact4".into(),
-            quality: true,
             free_mb: Some(3030),
             need_mb: Some(1205),
         }
@@ -623,7 +609,6 @@ mod tests {
                 planned_ms: None,
                 limit_ms: None,
                 effects: String::new(),
-                quality: false,
                 free_mb: None,
                 need_mb: None,
                 ..photo(Kind::Disk)
@@ -635,7 +620,7 @@ mod tests {
         };
         assert_eq!(Noted::read(&bare.line()), Some(bare.clone()));
         assert_eq!(bare.memory(), None);
-        assert!(bare.cost().contains("GPU time not estimated; none measured yet; photo quality off"));
+        assert!(bare.cost().contains("GPU time not estimated; none measured yet"));
     }
 
     #[test]
@@ -736,7 +721,7 @@ mod tests {
             vec![
                 (
                     "Photo",
-                    "photo to disk, 3840 x 2160 (drawn at 2 times that size): part 3 of 6 under way when the card was lost, \
+                    "photo to disk, 3840 x 2160: part 3 of 6 under way when the card was lost, \
                      asked 11 s before the loss was noticed"
                         .to_owned()
                 ),
@@ -744,7 +729,7 @@ mod tests {
                     "Photo cost",
                     "2688 x 2304 drawn at once (6.2 Mpx), 2.41 times the height of the view; GPU time estimated 480 ms, \
                      parts planned within 500 ms; the last one measured took 512 ms (6.2 Mpx); \
-                     contact-shadows,aa-msaa8,blend-exact4; photo quality on"
+                     contact-shadows,aa-msaa8,blend-exact4"
                         .to_owned()
                 ),
                 (

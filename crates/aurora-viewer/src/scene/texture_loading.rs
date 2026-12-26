@@ -97,7 +97,7 @@ impl Scene {
     /// away, still within the user's resolution and memory constraints.
     pub fn prepare_texture_loading(&mut self, enabled: bool, fast: bool, focus: Option<usize>) {
         let adaptive = &mut self.textures.adaptive;
-        adaptive.tick(Instant::now(), enabled && !self.textures.full_resolution, fast);
+        adaptive.tick(Instant::now(), enabled, fast);
         adaptive.focus.clear();
         if adaptive.limit.is_some()
             && let Some(object) = focus.and_then(|idx| self.gpu.get(idx))

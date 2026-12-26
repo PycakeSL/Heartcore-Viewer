@@ -74,7 +74,7 @@ impl TextureStreamer {
     fn note_bump_availability(&mut self, id: Uuid, source: Uuid) {
         let unavailable = self.entries.get(&source).is_some_and(Entry::unavailable);
         if let Some(entry) = self.entries.get_mut(&id) {
-            // A missing preset must not keep photo quality waiting forever.
+            // A missing preset must not keep a photo waiting forever.
             // Its reserved normal stays flat; a recovered source clears this.
             entry.gone = unavailable;
         }

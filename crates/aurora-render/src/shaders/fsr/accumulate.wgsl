@@ -391,12 +391,11 @@ fn rcas(p: vec2<i32>) -> vec3<f32> {
     //    b
     //  d e f
     //    h
-    let away = max(i32(fsr.rcas_step), 1);
-    let b = rcas_load(p + vec2<i32>(0, -away));
-    let d = rcas_load(p + vec2<i32>(-away, 0));
+    let b = rcas_load(p + vec2<i32>(0, -1));
+    let d = rcas_load(p + vec2<i32>(-1, 0));
     let e = rcas_load(p);
-    let f = rcas_load(p + vec2<i32>(away, 0));
-    let h = rcas_load(p + vec2<i32>(0, away));
+    let f = rcas_load(p + vec2<i32>(1, 0));
+    let h = rcas_load(p + vec2<i32>(0, 1));
     // luma times 2
     let bl = b.b * 0.5 + (b.r * 0.5 + b.g);
     let dl = d.b * 0.5 + (d.r * 0.5 + d.g);

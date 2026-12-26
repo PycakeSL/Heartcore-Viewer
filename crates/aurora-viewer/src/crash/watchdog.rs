@@ -279,8 +279,6 @@ pub const OPTION_WORDS: &[&str] = &[
     "complexity-mode",
     "avatar-physics",
     "physics-detail",
-    "photo-quality",
-    "photo-quality-crash-off",
     // Light
     "lights",
     "others-lights",

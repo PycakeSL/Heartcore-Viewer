@@ -1557,11 +1557,6 @@ pub struct Settings {
     /// order and names, moderators, "(You)", brackets, history fade, opening
     /// on offline messages (`ui/chat/conversation_options.rs`).
     pub conversation_options: crate::ui::chat::conversation_options::Settings,
-    /// The user's graphics values while the photo window's "Photo quality"
-    /// raises them (`snapshot::quality`): never saved, they are what is
-    /// written in their place.
-    #[serde(skip)]
-    pub photo_held: Option<crate::snapshot::quality::Held>,
     /// The order of Aurora's "Places" lists.
     pub places_sort: PlacesSort,
     /// Aurora's Destinations window in its wide view (rail, cards and
@@ -2800,7 +2795,6 @@ impl Default for Settings {
             chat_column_collapsed: false,
             link_previews: Default::default(),
             conversation_options: Default::default(),
-            photo_held: None,
             places_sort: PlacesSort::Visit,
             destinations_wide: true,
             invert_mouse: false,
@@ -3747,9 +3741,9 @@ impl Settings {
         });
     }
 
-    /// What is written to the file: the user's own graphics values while
-    /// the photo quality raises them, their own settings where a test
-    /// variable of this launch holds others, no user name unless remembered.
+    /// What is written to the file: the user's own values where the viewer
+    /// holds others for a while, their own settings where a test variable
+    /// of this launch holds others, no user name unless remembered.
     pub(crate) fn to_saved(&self) -> Settings {
         self.to_saved_holding(crate::cache_location::scripted_hold())
     }
@@ -3778,21 +3772,15 @@ impl Settings {
         copy
     }
 
-    /// The values the viewer holds for a while (a photo's quality, the draw
-    /// distance steps, Autotune) given back, and the holds let go of: for a
-    /// copy.
+    /// The values the viewer holds for a while (the draw distance steps,
+    /// Autotune) given back, and the holds let go of: for a copy.
     fn end_passing_holds(&mut self) {
-        if let Some(mut held) = self.photo_held.take() {
-            // a setting changed since the last frame is the user's too
-            held.sync(self);
-            held.restore(self);
-        }
         // the draw distance being stepped: the user's
         if let Some(steps) = self.draw_stepping.take() {
             self.draw_distance = steps.user;
         }
-        // the values Autotune holds: the user's (after the two above, whose
-        // own values the hold leaves alone)
+        // the values Autotune holds: the user's (after the steps, whose
+        // own value the hold leaves alone)
         if let Some(hold) = self.autotune_hold.take() {
             hold.restore(self);
         }
@@ -3991,15 +3979,6 @@ impl Settings {
         }
     }
 
-    /// Whether the reflections, once on, keep their normals in 16 bits
-    /// (aurora-render `NormalPrecision::high`), for the photo quality's
-    /// memory estimate: Automatic counts the ray-traced reflections where
-    /// they are asked, whatever the graphics card traces.
-    pub fn normals_high(&self) -> bool {
-        let traced = self.shadow_quality > 0 && self.ray_tracing.enabled && self.ray_tracing.reflections;
-        self.normal_precision().high(true, traced)
-    }
-
     /// What the window's presentation follows: vsync and direct presentation.
     pub fn presentation(&self) -> aurora_render::present::Presentation {
         aurora_render::present::Presentation {
@@ -4068,8 +4047,6 @@ impl Settings {
             occlusion: self.occlusion_culling,
             // the stochastic choice of the order of the blended faces
             oit: self.blend_order == crate::graphics_presets::BLEND_ORDER_STOCHASTIC,
-            // the photo window's (`snapshot::light::render_settings`)
-            photo_paths: false,
         }
     }
 
@@ -4750,39 +4727,6 @@ mod tests {
             ..Settings::default()
         };
         assert_eq!(unknown.sanitized().normal_precision, NORMAL_PRECISION_AUTO);
-        // what the photo quality's memory estimate counts
-        let traced = Settings {
-            shadow_quality: 2,
-            ray_tracing: super::RayTracingSettings {
-                enabled: true,
-                reflections: true,
-                ..Settings::default().ray_tracing
-            },
-            ..Settings::default()
-        };
-        assert!(traced.normals_high());
-        assert!(
-            !Settings {
-                shadow_quality: 0,
-                ..traced.clone()
-            }
-            .normals_high()
-        );
-        assert!(!Settings::default().normals_high());
-        assert!(
-            Settings {
-                normal_precision: NORMAL_PRECISION_HIGH,
-                ..Settings::default()
-            }
-            .normals_high()
-        );
-        assert!(
-            !Settings {
-                normal_precision: NORMAL_PRECISION_STANDARD,
-                ..traced
-            }
-            .normals_high()
-        );
         // the graphics levels leave it alone
         for level in crate::graphics_presets::Preset::ALL {
             let mut s = Settings {

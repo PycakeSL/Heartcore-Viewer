@@ -104,25 +104,17 @@ pub const SHADOW_SOFTNESS: std::ops::RangeInclusive<f32> = 0.0..=crate::settings
 pub const SHADOW_INTENSITY: std::ops::RangeInclusive<f32> = 0.0..=1.0;
 
 /// The level a photo override (shadow quality, ambient occlusion) draws
-/// with: the photo's while its window is `open`, else the user's. Under the
-/// photo quality's boost (`snapshot::quality`) the user's level is the
-/// boost's, fitted to the video memory: the photo may lower it, never raise
-/// it past what the fit allows.
-pub fn photo_level(open: bool, chosen: Option<u8>, user: u8, boosted: bool) -> u8 {
-    match chosen {
-        Some(level) if open && boosted => level.min(user),
-        Some(level) if open => level,
-        _ => user,
-    }
+/// with: the photo's while its window is `open`, else the user's.
+pub fn photo_level(open: bool, chosen: Option<u8>, user: u8) -> u8 {
+    chosen.filter(|_| open).unwrap_or(user)
 }
 
 /// The shadow quality and ambient occlusion the world is drawn with: the
 /// photo's while its window is `open`, else Preferences'.
 pub fn drawn_levels(settings: &crate::settings::Settings, light: &PhotoLight, open: bool) -> (u8, u8) {
-    let boost = settings.photo_held.is_some();
     (
-        photo_level(open, light.shadow_quality, settings.shadow_quality, boost),
-        photo_level(open, light.ambient_occlusion, settings.ssao, boost),
+        photo_level(open, light.shadow_quality, settings.shadow_quality),
+        photo_level(open, light.ambient_occlusion, settings.ssao),
     )
 }
 
@@ -146,28 +138,7 @@ pub fn render_settings(settings: &crate::settings::Settings, light: &PhotoLight,
     let mut out = settings.render_settings();
     out.shadow_resolution = crate::settings::Settings::shadow_params_of(shadow_quality).0;
     out.ssao = ssao;
-    out.photo_paths = photo_paths(settings, light, open);
     out
-}
-
-/// Whether the mirrors' shader path is compiled and kept without one in the
-/// view (`RenderSettings::photo_paths`), for a photo not to wait for it: while
-/// the photo quality is on, and from the opening of the window where the set
-/// of now, with that path, is the one the quality draws with. With its
-/// MSAA 8x, or sun shadows that are off now, a set made ahead would only be
-/// replaced: the quality's switch makes its own. With the ambient occlusion
-/// off now nothing is made ahead either, though the contact shadows may use
-/// its path already.
-pub fn photo_paths(settings: &crate::settings::Settings, light: &PhotoLight, open: bool) -> bool {
-    let same_set = || {
-        let user = crate::graphics_presets::Values::read(settings);
-        let quality = crate::snapshot::quality::boosted(user);
-        let same = |chosen, now, then| (photo_level(true, chosen, now, false) > 0) == (photo_level(true, chosen, then, true) > 0);
-        quality.antialiasing == user.antialiasing
-            && same(light.shadow_quality, user.shadow_quality, quality.shadow_quality)
-            && same(light.ambient_occlusion, user.ssao, quality.ssao)
-    };
-    open && (settings.photo_held.is_some() || same_set())
 }
 
 #[cfg(test)]
@@ -177,12 +148,12 @@ mod tests {
     #[test]
     fn the_photo_level_holds_while_the_window_is_open() {
         // nothing chosen: the user's
-        assert_eq!(photo_level(true, None, 3, false), 3);
+        assert_eq!(photo_level(true, None, 3), 3);
         // chosen: the photo's, lower or higher
-        assert_eq!(photo_level(true, Some(0), 3, false), 0);
-        assert_eq!(photo_level(true, Some(4), 1, false), 4);
+        assert_eq!(photo_level(true, Some(0), 3), 0);
+        assert_eq!(photo_level(true, Some(4), 1), 4);
         // the window closed: the user's again
-        assert_eq!(photo_level(false, Some(0), 3, false), 3);
+        assert_eq!(photo_level(false, Some(0), 3), 3);
     }
 
     #[test]
@@ -206,13 +177,6 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(drawn_shadows(&settings, &light, true), (0.25, 0.5));
-    }
-
-    #[test]
-    fn the_photo_quality_boost_is_a_ceiling() {
-        assert_eq!(photo_level(true, Some(4), 3, true), 3, "never past the fit");
-        assert_eq!(photo_level(true, Some(0), 3, true), 0, "lowered at will");
-        assert_eq!(photo_level(true, None, 3, true), 3);
     }
 
     #[test]
@@ -252,72 +216,5 @@ mod tests {
         assert_eq!(open.contact_shadows, settings.contact_shadows, "kept: drawn only with the shadows");
         let closed = render_settings(&settings, &light, false);
         assert_eq!(closed, settings.render_settings());
-    }
-
-    /// A level of Preferences with no photo quality on.
-    fn level(preset: crate::graphics_presets::Preset) -> crate::settings::Settings {
-        let mut settings = crate::settings::Settings::default();
-        preset.values().write(&mut settings);
-        settings
-    }
-
-    /// #6979: High draws no mirror until the photo quality is on.
-    #[test]
-    fn the_photo_paths_are_compiled_from_the_opening_to_the_closing() {
-        let high = level(crate::graphics_presets::Preset::High);
-        assert_eq!(high.mirrors, 0);
-        let light = PhotoLight::default();
-        assert!(render_settings(&high, &light, true).photo_paths, "the switch off: ahead of it");
-        assert!(!render_settings(&high, &light, false).photo_paths);
-        let mut raised = high.clone();
-        raised.photo_held = Some(crate::snapshot::quality::boost(&mut raised));
-        assert!(render_settings(&raised, &light, true).photo_paths, "the switch on");
-        // the photo's own shadows off stay off under the quality: its set
-        let unlit = PhotoLight {
-            shadow_quality: Some(0),
-            ..light
-        };
-        assert!(render_settings(&high, &unlit, true).photo_paths);
-        assert!(render_settings(&raised, &unlit, true).photo_paths);
-    }
-
-    /// Where the quality raises the samples, the sun shadows or the ambient
-    /// occlusion from off, the opening compiles nothing ahead; the switch
-    /// makes the one set, mirrors included.
-    #[test]
-    fn no_set_is_compiled_ahead_that_the_photo_quality_replaces() {
-        use crate::graphics_presets::Preset;
-        let light = PhotoLight::default();
-        let by_hand = |change: fn(&mut crate::settings::Settings)| {
-            let mut settings = level(Preset::High);
-            change(&mut settings);
-            settings
-        };
-        for (what, settings) in [
-            ("Medium has no sun shadows", level(Preset::Medium)),
-            ("High, the shadows off by hand", by_hand(|s| s.shadow_quality = 0)),
-            ("High, the ambient occlusion off by hand", by_hand(|s| s.ssao = 0)),
-            ("High, the sorted order: the quality's MSAA 8x", by_hand(|s| s.blend_order = 0)),
-            ("the same with mirrors", by_hand(|s| (s.blend_order, s.mirrors) = (0, 1))),
-        ] {
-            assert!(!render_settings(&settings, &light, true).photo_paths, "{what}");
-            let mut raised = settings.clone();
-            raised.photo_held = Some(crate::snapshot::quality::boost(&mut raised));
-            assert!(render_settings(&raised, &light, true).photo_paths, "{what}, the switch on");
-        }
-        // on a card short of video memory the quality starts without shadows
-        let mut tight = level(Preset::Medium);
-        tight.photo_held = Some(crate::snapshot::quality::boost(&mut tight));
-        tight.shadow_quality = 0;
-        assert!(
-            render_settings(&tight, &light, true).photo_paths,
-            "the switch on, no room for shadows"
-        );
-        // the photo's own shadows on Medium: now the quality's set
-        let lit = PhotoLight {
-            shadow_quality: Some(3),
-            ..light
-        };
-        assert!(render_settings(&level(Preset::Medium), &lit, true).photo_paths);
     }
 }

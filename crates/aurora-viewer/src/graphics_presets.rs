@@ -43,8 +43,7 @@
 //! (`RayTracingSettings::DELUXE`, aurora-render's rt_*.rs), and the
 //! projectors' shadows on as in the former Deluxe (a tester's report: the
 //! rays skip a projector whose shadows are off). No other level
-//! traces. The former Deluxe is kept as [`deluxe_v45`] for the photo's
-//! maxima. The Legacy Viewer has no traced level.
+//! traces. The Legacy Viewer has no traced level.
 //!
 //! The avatar physics detail follows the Legacy Viewer's lists too (0 in
 //! Potato, 0.75 in Low, 1 above); the physics switch itself is not a level's.
@@ -396,52 +395,6 @@ pub(crate) mod mac_mid_high {
     }
 }
 
-/// The Deluxe of settings version 45, before it became Deluxe (RT):
-/// the Legacy Viewer's
-/// "Ultra": LOD 3, 16 avatars, 8,192 particles, shadows of the
-/// projectors too (detail 2), the whole scene in the probes; the
-/// rest is "the most that stays reasonable": 192 m instead of
-/// Ultra's 256 (a busy place costs far less), the complexity of
-/// "HighUltra" (Ultra keeps the user's), the highest shadow
-/// quality, ambient occlusion by GTAO at Ultra quality (Aurora's
-/// method, beyond the Legacy Viewer's SSAO of Ultra), water
-/// reflection at half resolution (full costs a second scene),
-/// Aurora's mirrors as by default and 16x anisotropy;
-/// screen-space reflections stay off, as in every Legacy Viewer
-/// level; and Aurora's own effects (module comment)
-pub(crate) fn deluxe_v45() -> Values {
-    Values {
-        draw_distance: 192.0,
-        lod_factor: 3.0,
-        tree_lod_factor: 1.0,
-        max_avatars: 16,
-        max_complexity: 350_000,
-        max_particles: 8192,
-        shadow_quality: 4,
-        projector_shadows: true,
-        projector_shadow_limit: 2,
-        ssao: 2,
-        ao_method: 1,
-        gtao_quality: 3,
-        water_reflections: 2,
-        mirrors: 1,
-        ssr: false,
-        reflection_probes: 3,
-        probe_count: 256,
-        antialiasing: 6,
-        blend_order: 4,
-        anisotropy: 16,
-        sharpen: 0.4,
-        glow: true,
-        avatar_physics_detail: 1.0,
-        hdr_emissive: true,
-        pbr_enabled: true,
-        max_texture_resolution: MAX_TEXTURE_RESOLUTION,
-        local_light_count: ALL_LIGHTS,
-        effects: Effects::DELUXE_V45,
-    }
-}
-
 /// Aurora's effects beyond the Legacy Viewer's levels, which High and
 /// Deluxe turn on.
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -493,15 +446,6 @@ impl Effects {
     pub const DELUXE: Effects = Effects {
         ray_tracing: crate::settings::RayTracingSettings::DELUXE,
         ..Effects::HIGH
-    };
-    /// The former Deluxe's, before Deluxe (RT): the contact shadows and
-    /// the screen-space indirect light at its default intensity, nothing
-    /// traced (what its files hold: `Settings::sanitized` turns ray
-    /// tracing off before comparing).
-    pub const DELUXE_V45: Effects = Effects {
-        contact_shadows: true,
-        screen_indirect_light: true,
-        ..Effects::OFF
     };
 }
 
@@ -699,8 +643,8 @@ impl Values {
 
     pub(crate) fn read(s: &Settings) -> Values {
         // while Autotune holds them, the user's draw distance and avatars:
-        // the level shown, a profile saved and the photo quality's own
-        // hold are the user's, not the tuned values (settings/autotune.rs)
+        // the level shown and a profile saved are the user's, not the
+        // tuned values (settings/autotune.rs)
         let tuned = s
             .autotune_hold
             .as_ref()
@@ -861,9 +805,8 @@ mod tests {
 
     #[test]
     fn projector_shadow_budget_is_saved_with_custom_presets_and_old_presets_keep_two() {
-        // (the former Deluxe: the one level that had the projectors' shadows)
         let mut settings = Settings::default();
-        deluxe_v45().write(&mut settings);
+        Preset::Deluxe.apply(&mut settings);
         let level = Values::read(&settings).as_shown();
         settings.projector_shadow_limit = 10;
         assert_ne!(Values::read(&settings).as_shown(), level);
@@ -1125,15 +1068,12 @@ mod tests {
     fn gtao_from_medium_up_and_the_levels_below_none() {
         let ao = |p: Preset| (p.values().ssao, p.values().ao_method, p.values().gtao_quality);
         assert_eq!(ao(Preset::Deluxe), (1, 1, 2), "Deluxe (RT) is High's");
-        let former = deluxe_v45();
-        assert_eq!((former.ssao, former.ao_method, former.gtao_quality), (2, 1, 3));
         assert_eq!(ao(Preset::High), (1, 1, 2));
         assert_eq!(ao(Preset::Medium), (1, 1, 0));
         for p in [Preset::Potato, Preset::Low] {
             assert_eq!(p.values().ssao, 0, "{p:?}");
         }
         assert_eq!(Preset::Deluxe.values().draw_distance, 128.0);
-        assert_eq!(deluxe_v45().draw_distance, 192.0);
         // the default method outside the levels stays Legacy
         assert_eq!(Settings::default().ao_method, 0);
     }
@@ -1191,13 +1131,10 @@ mod tests {
                 ..Preset::High.values()
             }
         );
-        // the projectors cast, as in the former Deluxe: the rays trace a
-        // projector only with its shadows on
+        // the projectors cast: the rays trace a projector only with its
+        // shadows on
         assert!(s.projector_shadows && s.shadow_quality > 0);
-        assert!(deluxe_v45().projector_shadows && !Preset::High.values().projector_shadows);
-        // the former Deluxe: contact shadows and the screen-space indirect light
-        deluxe_v45().write(&mut s);
-        assert!(s.contact_shadows && !s.bloom && s.screen_indirect_light);
+        assert!(!Preset::High.values().projector_shadows);
         assert_eq!(s.bloom_strength, crate::settings::BLOOM_STRENGTH);
         assert_eq!(s.screen_indirect_intensity, crate::settings::SCREEN_INDIRECT_INTENSITY);
         Preset::High.apply(&mut s);
@@ -1348,7 +1285,8 @@ mod tests {
         s.screen_indirect_intensity = 1.5000001;
         assert_eq!(Preset::matching(&s), Some(Preset::Deluxe));
         // on, the strength the slider shows reads as its own value
-        deluxe_v45().write(&mut s);
+        s.screen_indirect_light = true;
+        s.screen_indirect_intensity = crate::settings::SCREEN_INDIRECT_INTENSITY;
         let shown = Values::read(&s).as_shown();
         s.screen_indirect_intensity = crate::settings::SCREEN_INDIRECT_INTENSITY + 0.0000001;
         assert_eq!(Values::read(&s).as_shown(), shown);

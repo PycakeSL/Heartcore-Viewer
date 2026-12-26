@@ -11452,7 +11452,6 @@ impl App {
         let aspect = photo.as_ref().map_or(window_aspect, |f| f.aspect);
         let photo_tile = photo.as_ref().map_or(glam::Mat4::IDENTITY, |f| f.tile);
         let photo_scale = photo.as_ref().map_or(1.0, |f| f.scale);
-        let photo_reduced = photo.as_ref().map_or(1, |f| f.reduced);
         let photo_context = photo.as_ref().map_or(aurora_render::PhotoContext::None, |f| f.context);
         let photo_job = self.photo_job_open();
         let lod_height = photo.as_ref().map_or(h, |f| f.height);
@@ -12913,7 +12912,6 @@ impl App {
             proj,
             photo_tile,
             photo_scale,
-            photo_reduced,
             photo_context,
             photo_job,
             camera_pos: render_eye,
@@ -16339,7 +16337,6 @@ impl App {
         match a.login {
             LoginAction::Login => self.start_login(),
             LoginAction::SafeGraphics(choice) => self.safe_graphics_choice(choice),
-            LoginAction::PhotoQualityOff(back_on) => self.photo_quality_off_answer(back_on),
             LoginAction::DismissSoftwareNotice => self.login_form.software_notice = None,
             LoginAction::DismissDriverNotice => {
                 if let Some(notice) = self.login_form.driver_notice.take() {
@@ -21788,7 +21785,6 @@ impl ApplicationHandler for App {
         }
         self.login_form.software_notice = self.options_ui.gpu_software.clone().filter(ui::login::software_notice::shown);
         self.safe_graphics_at_start();
-        self.photo_quality_at_start();
         self.screen_rate.poll(&window, Instant::now());
         let egui_state = self.egui_state_for(&window, &renderer);
         self.cursor_shown.forget();

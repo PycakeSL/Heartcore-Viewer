@@ -497,8 +497,6 @@ pub(super) fn options(settings: &crate::settings::Settings, gpu_cull: bool) -> S
     word(true, "complexity-mode", Some(u32::from(s.complexity_mode)));
     word(s.avatar_physics, "avatar-physics", None);
     word(s.avatar_physics, "physics-detail", Some(hundredths(s.avatar_physics_detail)));
-    word(s.snapshot.quality, "photo-quality", None);
-    word(s.snapshot.quality_off_after_crash, "photo-quality-crash-off", None);
     // Light
     let shadows = s.shadow_quality > 0;
     let ao = s.ssao > 0;
@@ -1019,8 +1017,6 @@ mod tests {
         s.parcel_visibility.mode = crate::world::parcel_visibility::Mode::ExceptListed;
         s.parcel_visibility.same_owner = true;
         s.parcel_visibility.same_group = true;
-        s.snapshot.quality = true;
-        s.snapshot.quality_off_after_crash = true;
         s.water_effects = crate::settings::WaterEffectsSettings {
             enabled: true,
             quality: 3,

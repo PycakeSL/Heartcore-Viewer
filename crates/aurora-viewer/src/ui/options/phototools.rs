@@ -83,8 +83,6 @@ pub struct PhotoState {
     pub loading: bool,
     /// A photo is being made: its shadows and occlusion are held.
     pub busy: bool,
-    /// The photo quality's boost is on: the rows show the raised values.
-    pub boost: bool,
 }
 
 /// The photo window's values while it is open: the rows it overrides edit
@@ -365,10 +363,9 @@ pub(super) fn draw(cx: &mut Cx, section: Section, mut photo: Option<&mut PhotoLa
                     // borrowed row of this pass.
                     let saved = photo.as_deref().map(|photo| {
                         let saved = (cx.s.dof.enabled, cx.s.shadow_quality, cx.s.ssao);
-                        let boost = photo.state.boost;
                         cx.s.dof.enabled = cx.s.snapshot.dof.enabled;
-                        cx.s.shadow_quality = photo_level(true, photo.light.shadow_quality, saved.1, boost);
-                        cx.s.ssao = photo_level(true, photo.light.ambient_occlusion, saved.2, boost);
+                        cx.s.shadow_quality = photo_level(true, photo.light.shadow_quality, saved.1);
+                        cx.s.ssao = photo_level(true, photo.light.ambient_occlusion, saved.2);
                         saved
                     });
                     cx.borrow(run.page, run.tab, &run.paths);
@@ -408,7 +405,7 @@ fn photo_control(cx: &mut Cx, kind: PhotoRow, photo: &mut PhotoLayer) {
     use aurora_i18n::tr;
     let p = cx.p;
     let PhotoLayer { light, state, touched } = photo;
-    let (boost, busy) = (state.boost, state.busy);
+    let busy = state.busy;
     match kind {
         PhotoRow::DofEnabled => {
             cx.row(
@@ -502,7 +499,7 @@ fn photo_control(cx: &mut Cx, kind: PhotoRow, photo: &mut PhotoLayer) {
                     // held while a photo is made, as the photo window's
                     ui.add_enabled_ui(!busy, |ui| {
                         let before = light.shadow_quality;
-                        crate::ui::snapshot::quality_slider(ui, &p, &mut light.shadow_quality, s.shadow_quality, boost, &levels);
+                        crate::ui::snapshot::quality_slider(ui, &p, &mut light.shadow_quality, s.shadow_quality, &levels);
                         *touched |= light.shadow_quality != before;
                     });
                     false
@@ -518,7 +515,7 @@ fn photo_control(cx: &mut Cx, kind: PhotoRow, photo: &mut PhotoLayer) {
                 |ui, s| {
                     ui.add_enabled_ui(!busy, |ui| {
                         let before = light.ambient_occlusion;
-                        crate::ui::snapshot::quality_slider(ui, &p, &mut light.ambient_occlusion, s.ssao, boost, &levels);
+                        crate::ui::snapshot::quality_slider(ui, &p, &mut light.ambient_occlusion, s.ssao, &levels);
                         *touched |= light.ambient_occlusion != before;
                     });
                     false

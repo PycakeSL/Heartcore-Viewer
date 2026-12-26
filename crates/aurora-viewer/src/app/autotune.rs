@@ -79,13 +79,8 @@ impl App {
 
     /// Keep the values found as the user's (after a run without
     /// "Continuous"): the hold ends without giving anything back, and they
-    /// are saved. Not under the photo quality: it holds the user's values
-    /// from before and would give those back at its end (the window greys
-    /// the button out, [`App::autotune_view`]).
+    /// are saved.
     pub(super) fn autotune_keep(&mut self) {
-        if self.settings.photo_held.is_some() {
-            return;
-        }
         self.autotune.tuner = None;
         if self.settings.autotune_hold.take().is_some() {
             log::info!(
@@ -125,12 +120,8 @@ impl App {
             return;
         }
         let work = if self.demo { self.autotune_demo_work(work) } else { work };
-        let paused = work.is_none()
-            || !self.in_front()
-            || !self.in_world()
-            || self.world.teleporting
-            || self.settings.photo_held.is_some()
-            || self.settings.draw_stepping.is_some();
+        let paused =
+            work.is_none() || !self.in_front() || !self.in_world() || self.world.teleporting || self.settings.draw_stepping.is_some();
         let mut hold = self.settings.autotune_hold.take();
         if let Some(h) = &mut hold {
             h.sync(&self.settings);
@@ -238,7 +229,6 @@ impl App {
             held_to: self.autotune.held_to,
             live,
             user: self.settings.autotune_hold.as_ref().map_or(live, |h| h.user(&self.settings)),
-            can_keep: self.settings.photo_held.is_none(),
         }
     }
 

@@ -1830,8 +1830,6 @@ pub struct TextureStreamer {
     /// Bytes the textures would hold one pressure step below, from the
     /// last pass.
     bytes_below: u64,
-    /// The photo quality: the textures in view at full resolution.
-    pub full_resolution: bool,
     /// Preferences › Graphics › Maximum texture resolution (the Legacy
     /// Viewer's RenderMaxTextureResolution): the largest side ordinary
     /// textures are loaded at, see `note_usage`.
@@ -2320,7 +2318,6 @@ impl TextureStreamer {
             reductions_blocked: false,
             to_lower: u64::MAX,
             bytes_below: 0,
-            full_resolution: false,
             max_resolution: crate::settings::MAX_TEXTURE_RESOLUTION,
             adaptive: Default::default(),
             foreground: Foreground::default(),
@@ -3755,9 +3752,6 @@ impl TextureStreamer {
             texture_budget::dropped(step)
         };
         let below = texture_budget::dropped(step.saturating_sub(1));
-        // the photo quality: every texture in view at full resolution, while
-        // the memory allows it (under pressure the budget decides, as always)
-        let full = self.full_resolution && step == 0;
         let can_fetch = self.can_fetch;
         let max_resolution = self.max_resolution;
         // (loaded finer than the maximum resolution allows)
@@ -3797,19 +3791,11 @@ impl TextureStreamer {
             let levels = e.info.map(|i| i.levels);
             let (want, keep) = wanted(full_px, levels, e, dropped);
             let in_view = e.need_px > 0.0 || e.fixed_px > 0.0;
-            e.set_loading_limit(
-                self.adaptive
-                    .limit_for(id)
-                    .filter(|_| !self.full_resolution && !ui_wanted.contains(id)),
-            );
-            if !self.full_resolution && !ui_wanted.contains(id) && !legacy_bump_entries.contains_key(id) {
+            e.set_loading_limit(self.adaptive.limit_for(id).filter(|_| !ui_wanted.contains(id)));
+            if !ui_wanted.contains(id) && !legacy_bump_entries.contains_key(id) {
                 e.apply_recovery(stage, self.reserve > 0);
             }
-            e.want = if full && in_view && e.source == TexSource::Asset {
-                0
-            } else {
-                e.loading_discard(want)
-            };
+            e.want = e.loading_discard(want);
             if self.scene_priority {
                 e.update_priority(true, now);
             }
@@ -3969,8 +3955,8 @@ impl TextureStreamer {
         self.max_resolution
     }
 
-    /// Textures in view still loading towards the level they want (the
-    /// photo quality waits for them, `app::snapshot`).
+    /// Textures in view still loading towards the level they want (a
+    /// photo paused behind waits for them, `snapshot::PausedWait`).
     pub fn pending_in_view(&self) -> usize {
         self.pending_in_view
     }
@@ -4019,8 +4005,7 @@ impl TextureStreamer {
         }
         self.update_legacy_bumps(jobs);
         if !self.waiting_reads.is_empty() {
-            let upgrade =
-                !self.wants_dropped && self.pressure.step() == 0 && !self.full_resolution && self.foreground.stage == Recovery::Normal;
+            let upgrade = !self.wants_dropped && self.pressure.step() == 0 && self.foreground.stage == Recovery::Normal;
             self.waiting_reads.retain_mut(|batch| batch.revisit(&mut self.entries, upgrade));
         }
         self.can_fetch = viewer_asset.is_some();
@@ -4059,7 +4044,6 @@ impl TextureStreamer {
             foreground,
             reserve,
             scene_priority,
-            full_resolution,
             todo,
             counts,
             forgotten,
@@ -4111,8 +4095,8 @@ impl TextureStreamer {
                 // interface, needs a decode: the transcoded cache has blocks)
                 let blocks_do = bc7_cache && !e.keep_pixels && !ui_wanted.contains(&id);
                 if e.cache_state == 0 && e.seen_px <= 0.0 {
-                    e.set_loading_limit(adaptive.limit_for(&id).filter(|_| !*full_resolution && !ui_wanted.contains(&id)));
-                    if !*full_resolution && !ui_wanted.contains(&id) && !legacy_bump_entries.contains_key(&id) {
+                    e.set_loading_limit(adaptive.limit_for(&id).filter(|_| !ui_wanted.contains(&id)));
+                    if !ui_wanted.contains(&id) && !legacy_bump_entries.contains_key(&id) {
                         e.apply_recovery(foreground.stage, *reserve > 0);
                     }
                 }
@@ -4559,7 +4543,6 @@ impl TextureStreamer {
                     e.transcoded = Some(finest);
                     if e.cached_level_matches_view(info, finest)
                         && self.bc7_cache
-                        && !self.full_resolution
                         && self.pressure.step() == 0
                         && !self.wants_dropped
                         && !self.ui_wanted.contains(&id)
@@ -4971,7 +4954,6 @@ impl TextureStreamer {
             }
             if self.foreground.stage != Recovery::Normal
                 && e.loading_limit.is_some()
-                && !self.full_resolution
                 && !self.ui_wanted.contains(&u.id)
                 && e.allows_recovery_limit()
                 && !u.derived
@@ -5249,7 +5231,6 @@ impl TextureStreamer {
             }
             if reason == ReductionReason::Recovery {
                 if self.foreground.stage == Recovery::Normal
-                    || self.full_resolution
                     || e.loading_limit.is_none()
                     || !e.allows_recovery_limit()
                     || self.legacy_bump_entries.contains_key(&id)
@@ -5445,7 +5426,7 @@ impl TextureStreamer {
             self.pressure.release(now);
             log::info!("texture memory: the window is in front again, textures load as before");
         }
-        let enabled = self.adaptive.enabled && !self.full_resolution && !away;
+        let enabled = self.adaptive.enabled && !away;
         let reserve = Foreground::reserve(target, enabled && self.scene_priority && self.pending_scenery > 0);
         let target = target.saturating_sub(reserve);
         let previous = self.foreground.stage;
@@ -7425,9 +7406,6 @@ mod tests {
             assert_eq!(s.entries[&id(i)].want, 0);
         }
         assert_eq!(s.entries[&id(7)].want, 3);
-        s.full_resolution = true;
-        s.recompute_wants();
-        assert_eq!(s.entries[&id(7)].want, 0);
     }
 
     #[test]
@@ -7537,13 +7515,7 @@ mod tests {
         }
         s.recompute_wants();
         assert_eq!(s.reductions.iter().map(|r| (r.id, r.keep)).collect::<Vec<_>>(), [(id(1), 1)]);
-        // the photo quality keeps the textures in view in full
-        s.full_resolution = true;
-        s.note_usage(&id(1), 4000.0);
-        s.recompute_wants();
-        assert!(s.reductions.is_empty());
         // under 2048 nothing is lowered
-        s.full_resolution = false;
         s.set_max_resolution(2048);
         s.note_usage(&id(1), 4000.0);
         s.recompute_wants();
@@ -8036,14 +8008,6 @@ mod tests {
         let mut s = first();
         return_level(&mut s, 3);
         assert_eq!(s.entries[&id].want, 1, "cache too coarse, still need the JPEG 2000 file");
-        let mut s = first();
-        s.full_resolution = true;
-        let e = s.entries.get_mut(&id).unwrap();
-        e.need_px = 400.0;
-        e.want_before_the_first_pass();
-        assert_eq!(e.want, 0);
-        return_level(&mut s, 1);
-        assert_eq!(s.entries[&id].want, 0, "a photo stays at full resolution");
         let mut s = first();
         s.ui_wanted.insert(id);
         return_level(&mut s, 2);

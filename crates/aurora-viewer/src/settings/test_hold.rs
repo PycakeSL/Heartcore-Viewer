@@ -64,7 +64,6 @@ struct ProfileFrom {
     live: Saved,
     // (`live` shows the user's where Autotune holds these two)
     drawn: (f32, u32),
-    photo: Option<crate::snapshot::quality::Held>,
     steps: Option<super::draw_stepping::Stepping>,
     tuned: Option<super::autotune::Hold>,
     selected: Option<(String, Saved)>,
@@ -73,9 +72,8 @@ struct ProfileFrom {
 impl ProfileFrom {
     fn read(s: &Settings) -> Self {
         Self {
-            live: Saved::read(s),
+            live: Saved::capture(s),
             drawn: (s.draw_distance, s.max_avatars),
-            photo: s.photo_held.clone(),
             steps: s.draw_stepping,
             tuned: s.autotune_hold,
             selected: saved::selected(s).map(|name| (name.to_owned(), s.graphics_saved[name].clone())),
@@ -94,8 +92,8 @@ impl Clone for TestHold {
     }
 }
 
-/// The settings as a document, without what the viewer holds for a while (a
-/// photo's quality, the draw distance steps, Autotune): none of it is a
+/// The settings as a document, without what the viewer holds for a while
+/// (the draw distance steps, Autotune): none of it is a
 /// change by hand.
 fn document(s: &Settings) -> Option<Value> {
     #[cfg(test)]
@@ -106,7 +104,7 @@ fn document(s: &Settings) -> Option<Value> {
 }
 
 fn at_rest(s: &Settings) -> Cow<'_, Settings> {
-    if s.photo_held.is_none() && s.draw_stepping.is_none() && s.autotune_hold.is_none() {
+    if s.draw_stepping.is_none() && s.autotune_hold.is_none() {
         return Cow::Borrowed(s);
     }
     let mut copy = s.clone();
@@ -286,7 +284,7 @@ impl TestHold {
             .ok()?;
         own.keep_session(s);
         // (given back in the document already)
-        (own.photo_held, own.draw_stepping, own.autotune_hold) = (None, None, None);
+        (own.draw_stepping, own.autotune_hold) = (None, None);
         own.test_hold = None;
         Some(own)
     }

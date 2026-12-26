@@ -349,8 +349,7 @@ fn a_copy_holds_the_same_and_lets_go_alone() {
     assert!(same(&next_launch(&s), &mine()), "tried on a copy: nothing chosen");
 }
 
-/// The photo quality, the draw distance steps and Autotune hold the live
-/// values over a variable's: the file still has the user's.
+/// The draw distance steps and Autotune hold the live values over a variable's: the file still has the user's.
 #[test]
 fn the_other_holds_give_back_the_users_values() {
     let mut s = Settings {
@@ -381,12 +380,6 @@ fn the_other_holds_give_back_the_users_values() {
     assert_ne!(tuned.draw_distance, 128.0);
     assert!(same(&next_launch(&tuned), &own), "Autotune");
     choices_leave_the_rest_held(&tuned, &own, "Autotune");
-
-    let mut photo = s.clone();
-    photo.photo_held = Some(crate::snapshot::quality::boost(&mut photo));
-    assert_ne!(photo.shadow_quality, 0);
-    assert!(same(&next_launch(&photo), &own), "photo quality");
-    choices_leave_the_rest_held(&photo, &own, "photo quality");
 }
 
 /// While another hold has the settings, a change of one of them, a choice of

@@ -29,7 +29,6 @@ pub mod gallery;
 pub mod inventory;
 pub mod light;
 pub mod profile;
-pub mod quality;
 pub mod save;
 
 use glam::{Mat4, Vec4};
@@ -257,15 +256,6 @@ pub struct Settings {
     pub postcard_size: profile::ProfileSize,
     /// The window's depth of field (the Preferences' own is left alone).
     pub dof: crate::dof::PhotoDof,
-    /// "Photo quality": the graphics raised while the window is open
-    /// (`quality`), the user's settings back once it closes.
-    pub quality: bool,
-    /// The warning before the first "Photo quality" was accepted: a modest
-    /// PC may freeze or crash with every graphics setting at its maximum.
-    pub quality_warned: bool,
-    /// "Photo quality" turned off at the next start when the viewer crashed
-    /// or was stopped while it was on (`crash::take_photo_quality_crash`).
-    pub quality_off_after_crash: bool,
 }
 
 impl Default for Settings {
@@ -292,9 +282,6 @@ impl Default for Settings {
             profile_location: true,
             postcard_size: profile::ProfileSize::S800,
             dof: Default::default(),
-            quality: false,
-            quality_warned: false,
-            quality_off_after_crash: true,
         }
     }
 }
@@ -801,14 +788,17 @@ impl Hold {
     }
 }
 
+/// The longest wait for the textures in view to load again before a photo
+/// that was paused is drawn anyway.
+pub const DETAIL_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
+
 /// A photo while the window's 3D drawing is paused behind (the viewer past
 /// the driver's video memory budget, texture_budget::Background::paused):
 /// nothing of the scene would be drawn, at a sixteenth of the photo's size,
 /// with every texture at its last level. No part is asked while it lasts;
 /// once the window is in front, the photo is drawn again from its first
 /// part when the textures in view have loaded again (or after
-/// `quality::DETAIL_WAIT`, as the photo quality waits). From the first part,
-/// not where it stopped: its parts show the instant of the first
+/// [`DETAIL_WAIT`]). From the first part, not where it stopped: its parts show the instant of the first
 /// (`Hold`), which would hold the world and the network's events for as
 /// long as the window stays behind.
 #[derive(Debug, Default)]
@@ -853,7 +843,7 @@ impl PausedWait {
             return PausedPart::Draw;
         }
         let (since, before) = *self.resumed.get_or_insert((now, passes));
-        if (passes > before && pending == 0) || now.duration_since(since) >= quality::DETAIL_WAIT {
+        if (passes > before && pending == 0) || now.duration_since(since) >= DETAIL_WAIT {
             *self = Self::default();
             return PausedPart::Draw;
         }

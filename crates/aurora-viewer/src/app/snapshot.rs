@@ -58,7 +58,7 @@ const PREVIEW_SIDE: u32 = 1024;
 /// The preview follows the camera once it has been still this long.
 const SETTLE: Duration = Duration::from_millis(250);
 /// How long a part of a photo waits for a render thread still busy with
-/// the frame before (a pipeline made for the photo quality, a slow part)
+/// the frame before (a pipeline still made, a slow part)
 /// before the photo is given up: far past any frame, short of forever.
 const PHOTO_WAIT: Duration = Duration::from_secs(30);
 /// Bytes a photo may take when the driver does not report its memory.
@@ -101,8 +101,7 @@ impl Purpose {
         matches!(self, Purpose::Preview)
     }
 
-    /// An outfit's picture: square, never the interface, the HUDs or the
-    /// photo quality.
+    /// An outfit's picture: square, never the interface or the HUDs.
     fn outfit(&self) -> bool {
         matches!(self, Purpose::Outfit(_))
     }
@@ -160,9 +159,6 @@ struct Job {
     interface: bool,
     huds: bool,
     started: Instant,
-    /// Drawn at this many times the photo's size, reduced once complete
-    /// (the photo quality's supersampling).
-    supersample: u32,
     /// Drawn in several parts: the instant of the first, which the others
     /// show (`snapshot::Hold`).
     hold: Option<snapshot::Hold>,
@@ -248,9 +244,6 @@ pub(super) struct PhotoFrame {
     /// How many times taller it is than the window's view of it
     /// (`snapshot::view_scale`).
     pub scale: f32,
-    /// How many times its size it is drawn, to be reduced once complete
-    /// (`Job::supersample`).
-    pub reduced: u32,
     pub context: aurora_render::PhotoContext,
 }
 
@@ -396,9 +389,6 @@ pub(super) struct Snapshots {
     pub(super) confirm: Option<i32>,
     /// The price the balance cannot pay.
     pub(super) short: Option<i32>,
-    /// "Photo quality" was switched on for the first time: held off until
-    /// its warning is answered (`Settings::quality_warned`).
-    quality_ask: bool,
     upload: Option<Upload>,
     /// The message tells of this item, saved to the inventory.
     pub(super) message_item: Option<Uuid>,
@@ -408,18 +398,9 @@ pub(super) struct Snapshots {
     /// dialog): while the message is that
     /// text, it offers no earlier result's action (`message_is_notice`).
     notice: Option<String>,
-    /// The photo quality waits since then for the textures in view.
-    detail_wait: Option<Instant>,
-    /// The wait is over: the next "Take" goes ahead.
-    detail_ready: bool,
-    /// The photo quality's step for the video memory while it is on
-    /// (`snapshot::quality::plan`).
-    fit: Option<QualityFit>,
-    /// The last frame whose 3D targets were not full size
-    /// (`App::photo_targets_small`), stamped every frame whether the photo
-    /// quality is on or not: turned on just after, it holds too
-    /// (`quality_start`).
-    targets_small_at: Option<Instant>,
+    /// "Take" waits since then for the pipelines the photo's settings compile
+    /// on a worker (`Renderer::photo_ready`).
+    pipeline_wait: Option<Instant>,
     /// What a pixel costs the GPU: the pixels of a photo pass.
     gpu_cost: snapshot::GpuCost,
     /// What a pixel's render targets take in video memory, as the renderer
@@ -432,9 +413,8 @@ pub(super) struct Snapshots {
     free_flying: bool,
     /// The Controls window was opened by the free camera: it closes with it.
     free_opened_controls: bool,
-    /// The photo quality raised or restored the settings: applied like a
-    /// change made in Preferences (renderer, draw distance sent to the
-    /// region…).
+    /// A graphics level was chosen from a bar: applied like a change made in
+    /// Preferences (renderer, draw distance sent to the region…).
     pub(super) settings_changed: bool,
     /// The web profile's session cookie, for the OpenID cookie it was
     /// asked with (getOpenIDCookieCoro gives it once per login).
@@ -442,9 +422,9 @@ pub(super) struct Snapshots {
     /// The demo's web profile.
     demo_profile: Option<profile::demo::Server>,
     demo: Option<DemoPhoto>,
-    /// The shadow quality, the ambient occlusion and the shader paths kept
-    /// (`photo_paths`) last given to the renderer (`photo_render_settings`).
-    pub(super) quality_drawn: Option<(u8, u8, bool)>,
+    /// The shadow quality and the ambient occlusion last given to the
+    /// renderer (`photo_render_settings`).
+    pub(super) quality_drawn: Option<(u8, u8)>,
 }
 
 impl Snapshots {
@@ -478,119 +458,6 @@ impl Snapshots {
     }
 }
 
-/// The photo quality's step for the video memory, and when it was read and
-/// changed (`App::photo_quality_fit`).
-struct QualityFit {
-    step: usize,
-    checked: Instant,
-    changed: Instant,
-    /// Rising from where it came on (`quality::choose`), each step once
-    /// the one before has settled; over at the first reading that leaves
-    /// no room for the next (not a fresh plan's, `quality_fit_reading`),
-    /// or at a step down. The shutter waits for it.
-    climbing: bool,
-    /// Came on from the user's own settings because the 3D targets were
-    /// small (`quality_start`): the first step up is planned afresh, as a
-    /// turn-on is, not one step at a time (`quality_fit_from`).
-    held_start: bool,
-}
-
-/// Whether the photo quality may step up now, `wait` after its last
-/// change, and [`FIT_RAISE_AFTER`] after the 3D targets were last seen
-/// small (`App::photo_targets_small`). While the drawing is paused they
-/// are a sixteenth of the window on each side, and after a rebuild the
-/// video memory refused they are a pixel, so the driver's figures show
-/// room the full-size frame does not have: on a card near its budget, a
-/// step raised then (a further draw distance, higher shadows) left no room
-/// for the targets made again when the drawing resumed, and the world went
-/// black behind the video-memory notice. The wait is the longer one even
-/// while climbing: the frames of a busy card can take a second or more,
-/// and the figures must follow the targets made again first. A step down
-/// is never held.
-fn quality_may_raise(since_change: Duration, since_small: Option<Duration>, wait: Duration) -> bool {
-    since_change >= wait && since_small.is_none_or(|small| small >= FIT_RAISE_AFTER)
-}
-
-/// Where the photo quality starts when it comes on: the step the driver's
-/// figures allow (`None`, `quality::choose`), or the user's own settings
-/// (the last step, `usize::MAX`) when the 3D targets were small within
-/// [`FIT_RAISE_AFTER`], whose figures show room that is not there
-/// (`quality_may_raise`); it climbs from there once they are back. Turned
-/// on just after the drawing resumes (the photo window opened right after
-/// the click that brings the viewer back), the first frames still have the
-/// small targets, and the figures follow the ones made again.
-fn quality_start(since_small: Option<Duration>) -> Option<usize> {
-    since_small.is_some_and(|small| small < FIT_RAISE_AFTER).then_some(usize::MAX)
-}
-
-/// The step a reading of the photo quality starts from: the one it holds,
-/// or none (the step the figures allow, `quality::choose`, as at a turn-on)
-/// at the first reading allowed to raise after it came on held back
-/// (`quality_start`). Held back, it did not climb: on a card with room,
-/// one step every `FIT_SETTLE` from the user's own settings took some
-/// twenty seconds and as many rebuilds to reach what a turn-on gives at
-/// once.
-fn quality_fit_from(step: usize, held_start: bool, may_raise: bool) -> Option<usize> {
-    (!(held_start && may_raise)).then_some(step)
-}
-
-/// What a reading of the photo quality leaves: its step, whether it still
-/// climbs, whether its next step up is still to be planned afresh
-/// (`quality_fit_from`), and whether the climb ended at this reading.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct FitReading {
-    step: usize,
-    climbing: bool,
-    held_start: bool,
-    climbed: bool,
-}
-
-/// One reading of the photo quality, from the step it held (`current`)
-/// and the step planned (`planned`), planned afresh or not (`fresh`). The
-/// climb ends where no step up fits, but not on a fresh plan: that one
-/// judges a step up as a turn-on does, its cost doubled, so the next
-/// reading still tries the one step. Planned afresh only once, and never
-/// after the step changed: the fresh plan counts the step held as the
-/// user's own settings, which only the held start is.
-fn quality_fit_reading(current: usize, planned: usize, climbing: bool, held_start: bool, fresh: bool, may_raise: bool) -> FitReading {
-    if planned == current {
-        let climbed = climbing && may_raise && !fresh;
-        return FitReading {
-            step: current,
-            climbing: climbing && !climbed,
-            held_start: held_start && !fresh,
-            climbed,
-        };
-    }
-    let lowered = planned > current;
-    FitReading {
-        step: planned,
-        climbing: climbing && !lowered && planned > 0,
-        held_start: false,
-        climbed: false,
-    }
-}
-
-/// The video memory read again this often while the photo quality is on…
-const FIT_EVERY: Duration = Duration::from_secs(1);
-/// …but not this soon after a step, while the driver's figures follow
-/// the render targets just made or freed (the next step of the climb
-/// waits this long)…
-const FIT_SETTLE: Duration = Duration::from_secs(2);
-/// …and, once it has climbed, a step up only this long after the last
-/// change.
-const FIT_RAISE_AFTER: Duration = Duration::from_secs(5);
-
-/// AURORA_DEMO_SNAPSHOT=quality-tight: the driver's budget as the photo
-/// quality reads it, `room` MB above what the viewer held when it came on,
-/// `later` MB from AURORA_DEMO_SNAPSHOT_FRAME (the budget shrinking or
-/// growing while the window stays open).
-struct DemoTight {
-    room: u64,
-    later: Option<u64>,
-    base: Option<u64>,
-}
-
 struct DemoPhoto {
     frame: u64,
     /// AURORA_DEMO_SNAPSHOT_EVERY=<frames>: the photo saved again every
@@ -613,15 +480,8 @@ struct DemoPhoto {
     /// AURORA_DEMO_SNAPSHOT=prefs-dof: the Preferences' depth of field on,
     /// the window's at All sharp.
     prefs_dof: bool,
-    /// AURORA_DEMO_SNAPSHOT=quality: the window with its photo quality on.
-    quality: bool,
-    /// AURORA_DEMO_SNAPSHOT=quality-tight[:<MB>[:<MB later>]]: the same
-    /// on a card short of memory.
-    tight: Option<DemoTight>,
-    /// The world frozen (`-frozen`), the warning of a first "Photo quality"
-    /// shown (`-qualitywarn`).
+    /// The world frozen (`-frozen`).
     frozen: bool,
-    quality_warning: bool,
     /// AURORA_DEMO_SNAPSHOT=light: sunset, a brighter exposure, the clouds
     /// still and the worn lights off.
     light: bool,
@@ -725,15 +585,11 @@ impl Default for Snapshots {
             to_disk: false,
             confirm: None,
             short: None,
-            quality_ask: false,
             upload: None,
             message_item: None,
             message_profile: false,
             notice: None,
-            detail_wait: None,
-            detail_ready: false,
-            fit: None,
-            targets_small_at: None,
+            pipeline_wait: None,
             gpu_cost: Default::default(),
             target_bytes: None,
             world_freeze: None,
@@ -873,8 +729,8 @@ impl App {
                 s.give_up(DrawFailure::Lost);
                 return None;
             }
-            // the GPU still had the frame before (the photo quality just
-            // switched on, a part that took long): no frame was built and the
+            // the GPU still had the frame before (a part that took
+            // long): no frame was built and the
             // part is still asked, so this frame carries it again
             let since = *job.waiting.get_or_insert_with(Instant::now);
             if since.elapsed() > PHOTO_WAIT {
@@ -917,7 +773,6 @@ impl App {
                 // (the tiles' levels of detail: the same depth)
                 height: job.size.1,
                 scale,
-                reduced: job.supersample,
                 context: aurora_render::PhotoContext::Record,
             });
         }
@@ -949,7 +804,6 @@ impl App {
             },
             height: job.size.1,
             scale,
-            reduced: job.supersample,
             context: if job.context == ContextPass::Drawn {
                 aurora_render::PhotoContext::Use
             } else {
@@ -1078,7 +932,7 @@ impl App {
         if job.next < job.tiles.len() {
             return;
         }
-        let Some(mut job) = self.snapshots.job.take() else {
+        let Some(job) = self.snapshots.job.take() else {
             return;
         };
         crash_photo::ended(job.purpose.quiet(), crash_photo::End::Drawn);
@@ -1090,15 +944,6 @@ impl App {
                 job.size.1,
                 job.tiles.len()
             );
-        }
-        if job.supersample > 1 {
-            // back to the photo's size: each pixel the mean of the ones drawn
-            let t0 = Instant::now();
-            let (w, h) = (job.size.0 / job.supersample, job.size.1 / job.supersample);
-            let (_, _, px) = save::downscale(job.size.0, job.size.1, &job.pixels, w.max(h));
-            job.size = (w, h);
-            job.pixels = px;
-            log::info!("photo: reduced to {w} x {h} in {} ms", t0.elapsed().as_millis());
         }
         match job.purpose {
             Purpose::Preview => {
@@ -1413,13 +1258,6 @@ impl App {
         } else {
             full
         };
-        // the photo quality draws a photo (not its preview) at twice its size
-        let supersample = if !purpose.quiet() && !outfit && self.settings.photo_held.is_some() {
-            snapshot::quality::supersample(size)
-        } else {
-            1
-        };
-        let size = (size.0 * supersample, size.1 * supersample);
         self.snapshots.gpu_cost.new_photo();
         let tiles = self.photo_tiles(renderer, size);
         if !purpose.quiet() {
@@ -1442,11 +1280,7 @@ impl App {
         let interface = !outfit && s.interface && snapshot::same_proportions(full, window);
         // (with the ambient occlusion on: GTAO may be forced over its method)
         let context = ContextPass::plan(size, tiles.len(), self.photo_ambient_occlusion() > 0);
-        let noted = crash_photo::Photo {
-            size: (size.0 / supersample, size.1 / supersample),
-            supersample,
-            ..self.photo_noted(purpose.noted(), size, renderer)
-        };
+        let noted = self.photo_noted(purpose.noted(), size, renderer);
         self.snapshots.jobs += 1;
         // (a photo takes the place of the preview under way)
         if let Some(replaced) = &self.snapshots.job {
@@ -1467,7 +1301,6 @@ impl App {
             interface,
             huds: !outfit && s.huds,
             started: Instant::now(),
-            supersample,
             hold: None,
             context,
             paused: Default::default(),
@@ -1501,7 +1334,6 @@ impl App {
             id: crash_photo::new_id(),
             kind,
             size,
-            supersample: 1,
             scale: (snapshot::view_scale(size, renderer.size(), self.settings.render_scale_percent) * 100.0).round() as u32,
             parts: 1,
             step: crash_photo::Step::Part(1),
@@ -1510,7 +1342,6 @@ impl App {
             planned_ms: None,
             limit_ms: Some(self.photo_pass_ms() as u32),
             effects: self.photo_costly(renderer),
-            quality: self.settings.photo_held.is_some(),
             free_mb: video.map(|v| (v.budget as i64 - v.usage as i64) >> 20),
             need_mb: None,
         }
@@ -1690,7 +1521,7 @@ impl App {
     /// A photo is being taken, saved or uploaded.
     pub(super) fn photo_busy(&self) -> bool {
         let s = &self.snapshots;
-        s.saving.is_some() || s.upload.is_some() || s.detail_wait.is_some() || s.job.as_ref().is_some_and(|j| !j.purpose.quiet())
+        s.saving.is_some() || s.upload.is_some() || s.pipeline_wait.is_some() || s.job.as_ref().is_some_and(|j| !j.purpose.quiet())
     }
 
     /// A photo is being drawn in parts, waits between them included
@@ -1940,36 +1771,23 @@ impl App {
             self.photo_take(renderer, None);
         }
         self.photo_demo(renderer);
-        self.photo_quality(renderer);
         self.photo_light();
         // the photo's shadows and occlusion reach the renderer when they
         // change (the window opening and closing included), not every frame
-        let drawn = (
-            self.photo_shadow_quality(),
-            self.photo_ambient_occlusion(),
-            snapshot::light::photo_paths(&self.settings, &self.snapshots.ui.light, self.panels.snapshot),
-        );
+        let drawn = (self.photo_shadow_quality(), self.photo_ambient_occlusion());
         if self.snapshots.quality_drawn != Some(drawn) {
             self.snapshots.quality_drawn = Some(drawn);
             renderer.apply_settings(self.photo_render_settings());
         }
         self.photo_free_camera();
-        if let Some(t) = self.snapshots.detail_wait {
-            let pending = self.scene.textures.pending_in_view();
-            let off = self.settings.photo_held.is_none();
-            // (no time limit for the pipelines: without them the photo
-            // would not have the quality's MSAA, nor the shadows it asks)
-            let settled = pending == 0 && !self.photo_quality_climbing();
-            if (off || settled || t.elapsed() >= snapshot::quality::DETAIL_WAIT) && renderer.photo_ready() {
-                log::info!(
-                    "photo quality: details loaded in {} ms ({pending} textures left)",
-                    t.elapsed().as_millis()
-                );
-                self.snapshots.detail_wait = None;
-                self.snapshots.detail_ready = true;
-                self.photo_action(Action::Take, renderer);
-                self.snapshots.detail_ready = false;
-            }
+        // (no time limit for the pipelines: without them the photo would not
+        // have the shadows its window asks)
+        if let Some(t) = self.snapshots.pipeline_wait
+            && renderer.photo_ready()
+        {
+            log::info!("photo: its pipelines ready in {} ms", t.elapsed().as_millis());
+            self.snapshots.pipeline_wait = None;
+            self.photo_action(Action::Take, renderer);
         }
         // the texture encoded on its worker: its upload
         if let Some(Upload::Encoding { rx, cost }) = &self.snapshots.upload
@@ -2129,28 +1947,15 @@ impl App {
             Action::Refresh => self.snapshots.preview_wanted = true,
             Action::Take => {
                 self.snapshots.quiet = false;
-                // the photo quality waits for the textures in view to load
-                // at full resolution (photo_update takes it then, or after
-                // quality::DETAIL_WAIT); every photo waits for the pipelines
-                // its settings compile on a worker: the quality's MSAA
-                // (#1746), and the sun shadows or the traced light the
-                // window's shadow quality turns on (the scene shaders leave
-                // them out while they are off, `ShaderPaths`)
-                let quality =
-                    self.settings.photo_held.is_some() && (self.scene.textures.pending_in_view() > 0 || self.photo_quality_climbing());
-                if (quality || !renderer.photo_ready()) && !std::mem::take(&mut self.snapshots.detail_ready) {
-                    if self.snapshots.detail_wait.is_none() && !self.photo_busy() {
-                        log::info!(
-                            "photo quality: waiting for {} textures{}{}",
-                            self.scene.textures.pending_in_view(),
-                            if renderer.photo_ready() { "" } else { " and the pipelines" },
-                            if self.photo_quality_climbing() {
-                                ", the boost climbing"
-                            } else {
-                                ""
-                            }
-                        );
-                        self.snapshots.detail_wait = Some(Instant::now());
+                // a photo waits for the pipelines its settings compile on a
+                // worker (photo_update takes it then): the sun shadows or
+                // the traced light the window's shadow quality turns on (the
+                // scene shaders leave them out while they are off,
+                // `ShaderPaths`)
+                if !renderer.photo_ready() {
+                    if self.snapshots.pipeline_wait.is_none() && !self.photo_busy() {
+                        log::info!("photo: waiting for its pipelines");
+                        self.snapshots.pipeline_wait = Some(Instant::now());
                     }
                     return;
                 }
@@ -2169,15 +1974,6 @@ impl App {
                 }
             }
             Action::CloseAfford => self.snapshots.short = None,
-            Action::QualityWarning(yes) => {
-                self.snapshots.quality_ask = false;
-                if yes {
-                    log::info!("photo quality: warning accepted");
-                    self.settings.snapshot.quality = true;
-                    self.settings.snapshot.quality_warned = true;
-                    self.settings.save();
-                }
-            }
             Action::PersonalLighting => {
                 crate::ui::widgets::open_floater(&self.egui_ctx, "personal_lighting", &mut self.panels.personal_lighting)
             }
@@ -2262,16 +2058,12 @@ impl App {
         }
     }
 
-    /// What the photo is doing, for a progress line: details loading, the
-    /// drawing, the save, the upload.
+    /// What the photo is doing, for a progress line: the drawing, the save,
+    /// the upload.
     fn photo_busy_line(&self) -> Option<(f32, String)> {
         let s = &self.snapshots;
-        if let Some(t) = s.detail_wait {
-            let wait = snapshot::quality::DETAIL_WAIT.as_secs_f32();
-            Some((
-                (t.elapsed().as_secs_f32() / wait).min(1.0) * 0.5,
-                aurora_i18n::tr!("photo-quality-loading", count = self.scene.textures.pending_in_view()).to_owned(),
-            ))
+        if s.pipeline_wait.is_some() {
+            Some((0.0, aurora_i18n::tr!("photo-rendering").to_owned()))
         } else if let Some(saving) = &s.saving {
             Some((0.5 + 0.5 * saving.fraction(), aurora_i18n::tr!("photo-saving").to_owned()))
         } else if let Some(upload) = &s.upload {
@@ -2305,16 +2097,7 @@ impl App {
         }
         let window = renderer.size();
         let photo = self.photo_size(window);
-        // (not while it climbs: it is on its way up, not held back)
-        let quality_reduced = self.settings.photo_held.is_some() && self.snapshots.fit.as_ref().is_some_and(|f| f.step > 0 && !f.climbing);
         let mut actions = self.snapshots.ui.dialogs(ctx, p, self.snapshots.confirm, self.snapshots.short);
-        if self.snapshots.quality_ask
-            && let Some(yes) = self.snapshots.ui.quality_warning(ctx, p)
-        {
-            actions.push(Action::QualityWarning(yes));
-        }
-        // every switch of it goes through here
-        let quality_before = self.settings.snapshot.quality;
         if self.snapshots.ui.full_frame && self.panels.snapshot {
             actions.extend(self.snapshots.ui.full_frame(
                 ctx,
@@ -2358,13 +2141,11 @@ impl App {
                 exposure: self.settings.exposure,
                 shadow_quality: self.settings.shadow_quality,
                 ambient_occlusion: self.settings.ssao,
-                quality_boost: self.settings.photo_held.is_some(),
                 hdr: self.settings.hdr_emissive,
                 shadows: self.photo_shadow_view(),
                 env: env_view(&self.env_ui, &self.world.eep),
                 back_key: self.settings.keybinds.get(crate::keybinds::Action::ResetCamera)[0].clone(),
                 free_refused: self.world.rlva.camera_view_held(),
-                quality_reduced,
             };
             let mut open = self.panels.snapshot;
             actions.extend(state.show(
@@ -2379,15 +2160,10 @@ impl App {
             self.snapshots.ui = state;
             self.panels.snapshot = open;
         }
-        if !quality_before && self.settings.snapshot.quality && !self.settings.snapshot.quality_warned {
-            self.settings.snapshot.quality = false;
-            self.snapshots.quality_ask = true;
-        }
         for a in actions {
             self.photo_action(a, renderer);
         }
         if !self.panels.snapshot {
-            self.snapshots.quality_ask = false;
             self.snapshots.ui.full_frame = false;
             if self.snapshots.held.take().is_some() {
                 self.snapshots.ui.freeze = false;
@@ -2648,274 +2424,10 @@ impl App {
         self.snapshots.ui.light.clouds_paused
     }
 
-    /// "Photo quality": raised while the window is open and the switch on,
-    /// the user's values back as soon as either is off (they are also what
-    /// a save in the meantime writes, `Settings::to_saved`).
-    fn photo_quality(&mut self, renderer: &Renderer) {
-        // switched on from Preferences › Graphics: the photo window's first
-        // warning still comes before the boost
-        if self.panels.snapshot && self.settings.snapshot.quality && !self.settings.snapshot.quality_warned {
-            self.settings.snapshot.quality = false;
-            self.snapshots.quality_ask = true;
-        }
-        let now = Instant::now();
-        if self.photo_targets_small() {
-            self.snapshots.targets_small_at = Some(now);
-        }
-        let want = self.panels.snapshot && self.settings.snapshot.quality;
-        match (&self.settings.photo_held, want) {
-            (None, true) => {
-                // marked before the boost: a crash while it is drawn turns
-                // the switch off at the next start
-                crate::crash::photo_quality(true);
-                let mut held = snapshot::quality::boost(&mut self.settings);
-                // within what the video memory leaves, from the start, and
-                // with room for what the estimate leaves out: the whole
-                // boost is never drawn first on a card short of it, it
-                // climbs there a step at a time (`photo_quality_fit`)
-                // (with the 3D targets small, or just back, their figures
-                // show room that is not there: from the user's own
-                // settings, climbing once the targets are back,
-                // `quality_start`)
-                let start = quality_start(self.snapshots.targets_small_at.map(|at| now.duration_since(at)));
-                let plan = self.photo_quality_plan(renderer, held.user(), start, false);
-                if plan.reduced() {
-                    held.retarget(&mut self.settings, plan.values);
-                }
-                let samples = self.msaa_samples(renderer);
-                log::info!(
-                    "photo quality: on (draw distance {} m, shadows {}, LOD {}, MSAA {samples}x{})",
-                    self.settings.draw_distance,
-                    self.settings.shadow_quality,
-                    self.settings.lod_factor,
-                    if plan.reduced() {
-                        ", climbing as the video memory allows"
-                    } else if samples < 8 {
-                        ", the most this GPU supports"
-                    } else {
-                        ""
-                    }
-                );
-                if plan.reduced() {
-                    self.photo_quality_log(renderer, &plan);
-                }
-                self.snapshots.fit = Some(QualityFit {
-                    step: plan.step,
-                    checked: now,
-                    changed: now,
-                    climbing: plan.reduced(),
-                    held_start: start.is_some(),
-                });
-                self.settings.photo_held = Some(held);
-                self.snapshots.settings_changed = true;
-            }
-            (Some(_), false) => {
-                if let Some(mut held) = self.settings.photo_held.take() {
-                    held.sync(&self.settings);
-                    held.restore(&mut self.settings);
-                }
-                log::info!("photo quality: off, the user's settings back");
-                crate::crash::photo_quality(false);
-                self.snapshots.fit = None;
-                self.snapshots.settings_changed = true;
-            }
-            (Some(_), true) => {
-                // what the user changes meanwhile (Preferences) is theirs
-                let mut held = self.settings.photo_held.take();
-                if let Some(h) = held.as_mut() {
-                    h.sync(&self.settings);
-                    self.photo_quality_fit(renderer, h);
-                }
-                self.settings.photo_held = held;
-            }
-            (None, false) => {}
-        }
-        // the textures in view at full resolution only with the whole boost:
-        // lowered, the video memory has no room for them either
-        self.scene.textures.full_resolution = self.settings.photo_held.is_some() && self.snapshots.fit.as_ref().is_none_or(|f| f.step == 0);
-    }
-
-    /// The last session crashed or was stopped with "Photo quality" on: the
-    /// switch goes off (the graphics settings themselves were never saved
-    /// raised), and the login screen says so with a way to turn it back on.
-    /// The Legacy Viewer has no such boost. `AURORA_DEMO_PHOTO_QUALITY_CRASH=1`
-    /// shows the card in demo.
-    pub(super) fn photo_quality_at_start(&mut self) {
-        let crashed = crate::crash::take_photo_quality_crash();
-        let demo = std::env::var_os("AURORA_DEMO").is_some() && std::env::var_os("AURORA_DEMO_PHOTO_QUALITY_CRASH").is_some();
-        if demo || (crashed && self.settings.snapshot.quality && self.settings.snapshot.quality_off_after_crash) {
-            log::warn!("the last session ended badly with the photo quality on: switched off");
-            self.settings.snapshot.quality = false;
-            self.settings.save();
-            self.login_form.photo_quality_off = true;
-        } else if crashed {
-            log::info!("the last session ended badly with the photo quality on: left as it is");
-        }
-    }
-
-    /// The login card's answer: back on (true) or just read.
-    pub(super) fn photo_quality_off_answer(&mut self, back_on: bool) {
-        self.login_form.photo_quality_off = false;
-        if back_on {
-            log::info!("photo quality turned back on from the login card");
-            self.settings.snapshot.quality = true;
-            self.settings.save();
-        }
-    }
-
-    /// The photo quality still climbing towards the whole boost: a photo
-    /// taken now waits for it (with the details, quality::DETAIL_WAIT).
-    /// Not while the drawing is paused: the climb waits for it to resume
-    /// (`quality_may_raise`), the photo does not. A rebuild the video
-    /// memory refused is still waited for, paused or not: the photo would
-    /// be drawn while the targets are a pixel.
-    fn photo_quality_climbing(&self) -> bool {
-        self.settings.photo_held.is_some()
-            && self.snapshots.fit.as_ref().is_some_and(|f| f.climbing)
-            && (!self.drawing_paused() || self.last_render.video_memory_full)
-    }
-
-    /// The 3D targets are not full size: the drawing paused
-    /// (`App::drawing_paused`, a sixteenth of the window on each side) or
-    /// their rebuild refused by the video memory (a pixel, made again on a
-    /// backoff). The driver's figures then show room that is not there.
-    fn photo_targets_small(&self) -> bool {
-        self.drawing_paused() || self.last_render.video_memory_full
-    }
-
-    /// The photo quality follows the video memory while it is on (the
-    /// budget the driver grants can shrink while the window stays open):
-    /// a step down as soon as the boost no longer fits, a step up once
-    /// there is room to spare (`snapshot::quality::choose`). Never while a
-    /// photo is drawn: its passes keep the targets they started with.
-    fn photo_quality_fit(&mut self, renderer: &Renderer, held: &mut snapshot::quality::Held) {
-        let now = Instant::now();
-        let since_small = self.snapshots.targets_small_at.map(|at| now.duration_since(at));
-        let Some(fit) = &mut self.snapshots.fit else {
-            return;
-        };
-        if self.snapshots.job.is_some() || now.duration_since(fit.checked) < FIT_EVERY || now.duration_since(fit.changed) < FIT_SETTLE {
-            return;
-        }
-        // climbing, the next step once this one settled; then only with
-        // time between; never before the renderer has the step's targets,
-        // which the readings must hold, nor on the readings of small 3D
-        // targets (`quality_may_raise`)
-        let wait = if fit.climbing { FIT_SETTLE } else { FIT_RAISE_AFTER };
-        let may_raise = quality_may_raise(now.duration_since(fit.changed), since_small, wait) && renderer.photo_ready();
-        let current = fit.step;
-        let from = quality_fit_from(current, fit.held_start, may_raise);
-        let plan = self.photo_quality_plan(renderer, held.user(), from, may_raise);
-        let Some(fit) = &mut self.snapshots.fit else {
-            return;
-        };
-        fit.checked = now;
-        let next = quality_fit_reading(current, plan.step, fit.climbing, fit.held_start, from.is_none(), may_raise);
-        (fit.climbing, fit.held_start) = (next.climbing, next.held_start);
-        if next.step == current {
-            if next.climbed {
-                // no room for the next step: the climb ends here
-                log::info!("photo quality: climbed to step {current} of {}", plan.steps - 1);
-                self.photo_quality_log(renderer, &plan);
-            }
-            // The step held, but the user's values may have changed
-            // meanwhile (a blend order switched in Preferences): the plan
-            // is rebuilt from them, so its values must be reconciled even
-            // at the same step, or a change that only alters the boost's
-            // anti-aliasing (the exact order keeping the user's, the sorted
-            // order taking MSAA 8x) never reaches the settings. `retarget`
-            // keeps the settings the user changed themselves.
-            let before = crate::graphics_presets::Values::read(&self.settings);
-            held.retarget(&mut self.settings, plan.values);
-            if crate::graphics_presets::Values::read(&self.settings) != before {
-                self.snapshots.settings_changed = true;
-            }
-            return;
-        }
-        let lowered = next.step > current;
-        fit.step = next.step;
-        fit.changed = now;
-        held.retarget(&mut self.settings, plan.values);
-        self.snapshots.settings_changed = true;
-        log::info!(
-            "photo quality: {} (draw distance {} m, shadows {}, MSAA {}x)",
-            if lowered { "lowered" } else { "raised" },
-            self.settings.draw_distance,
-            self.settings.shadow_quality,
-            self.msaa_samples(renderer),
-        );
-        self.photo_quality_log(renderer, &plan);
-    }
-
-    /// The step of the photo quality for the video memory of the moment.
-    fn photo_quality_plan(
-        &mut self,
-        renderer: &Renderer,
-        user: crate::graphics_presets::Values,
-        current: Option<usize>,
-        may_raise: bool,
-    ) -> snapshot::quality::Plan {
-        let (w, h) = renderer.size();
-        let samples = self.msaa_samples(renderer);
-        let screen = snapshot::quality::Screen {
-            pixels: u64::from(w) * u64::from(h),
-            max_samples: renderer.msaa_supported().iter().copied().filter(|&n| n <= 8).max().unwrap_or(1),
-            // (the renderer's measure, else the photo plan's fallback)
-            target_bytes: snapshot::pass_bytes_per_pixel(self.snapshots.target_bytes, samples) - snapshot::PASS_OUTPUT_BYTES,
-            wide_normals: self.settings.normals_high(),
-        };
-        let memory = self.photo_memory(renderer);
-        snapshot::quality::plan(memory, user, screen, current, may_raise)
-    }
-
-    /// The video memory as the photo quality reads it: the driver's
-    /// figures (what it counts or the live resources, the larger) and the
-    /// textures' pressure; in demo with `quality-tight`, a budget of its own.
-    fn photo_memory(&mut self, renderer: &Renderer) -> Option<snapshot::quality::Memory> {
-        let video = renderer.video_memory.read(&renderer.device)?;
-        let mut memory = snapshot::quality::Memory {
-            budget: video.budget,
-            usage: video.usage.max(video.allocated),
-            pressure: self.scene.textures.stats.pressure,
-        };
-        let frame = self.frame_count;
-        if let Some(demo) = self.snapshots.demo.as_mut()
-            && let Some(tight) = demo.tight.as_mut()
-        {
-            let base = *tight.base.get_or_insert(memory.usage);
-            let room = if frame >= demo.frame {
-                tight.later.unwrap_or(tight.room)
-            } else {
-                tight.room
-            };
-            memory.budget = base + (room << 20);
-        }
-        Some(memory)
-    }
-
-    /// The step chosen, with the figures it was chosen on.
-    fn photo_quality_log(&mut self, renderer: &Renderer, plan: &snapshot::quality::Plan) {
-        let Some(m) = self.photo_memory(renderer) else {
-            return;
-        };
-        let live = renderer.video_memory.read(&renderer.device).map_or(0, |v| v.allocated);
-        log::info!(
-            "photo quality: step {} of {} for the video memory, about {} MB beyond the user's settings ({} MB taken, {} MB of resources, of a budget of {} MB, {} MB kept free, texture pressure {})",
-            plan.step,
-            plan.steps - 1,
-            plan.extra >> 20,
-            m.usage >> 20,
-            live >> 20,
-            m.budget >> 20,
-            snapshot::quality::margin(m) >> 20,
-            m.pressure,
-        );
-    }
-
     /// AURORA_DEMO_SNAPSHOT=open | full[-<W>x<H> proportions, e.g. full-4x5, open-1x1] |
     /// save:<W>x<H>[:png|jpg|bmp][:<folder>] | inventory… | profile[-fail] |
-    /// dof | full-dof | prefs-dof | quality[-tight] | light |
-    /// windlight[-keep] | open-frozen | open-qualitywarn
+    /// dof | full-dof | prefs-dof | light |
+    /// windlight[-keep] | open-frozen
     /// (AURORA_DEMO_SNAPSHOT_FRAME, 700 by default): the window at frame
     /// 600, the photo saved, sent or posted at that frame.
     fn photo_demo(&mut self, renderer: &Renderer) {
@@ -2932,16 +2444,6 @@ impl App {
                 .unwrap_or(700);
             let mut parts = mode.split(':');
             let kind = parts.next().unwrap_or("open");
-            // quality-tight[:<MB>[:<MB later>]], 900 MB by default
-            let tight = (kind == "quality-tight").then(|| {
-                let mut mb = mode.split(':').skip(1).map(|v| v.trim().parse::<u64>().ok());
-                DemoTight {
-                    room: mb.next().flatten().unwrap_or(900),
-                    later: mb.next().flatten(),
-                    base: None,
-                }
-            });
-            // save-quality: the same with the photo quality on
             let save = kind.starts_with("save").then(|| {
                 let size = parts
                     .next()
@@ -2992,12 +2494,9 @@ impl App {
                 postcard: kind.starts_with("postcard"),
                 dof: kind.ends_with("dof") && kind != "prefs-dof",
                 prefs_dof: kind == "prefs-dof",
-                quality: kind.ends_with("quality") || tight.is_some(),
-                tight,
                 light: kind == "light",
                 windlight: kind.starts_with("windlight").then(|| kind == "windlight-keep"),
                 frozen: words.contains(&"frozen"),
-                quality_warning: words.contains(&"qualitywarn"),
             });
         }
         let Some(demo) = self.snapshots.demo.as_ref() else {
@@ -3018,10 +2517,6 @@ impl App {
                 if inv.poor {
                     self.world.balance = Some(5);
                 }
-            }
-            if demo.quality {
-                self.settings.snapshot.quality = true;
-                self.settings.snapshot.quality_warned = true;
             }
             if demo.light {
                 let mut light = snapshot::light::PhotoLight {
@@ -3067,7 +2562,6 @@ impl App {
                 self.snapshots.ui.postcard.message = aurora_i18n::tr!("demo-photo-caption").to_owned();
             }
             self.snapshots.ui.freeze_world = demo.frozen;
-            self.snapshots.quality_ask = demo.quality_warning;
         }
         if demo.windlight == Some(true) {
             if self.frame_count == 900 {
@@ -3387,131 +2881,5 @@ mod tests {
         assert!(!just_opened(&mut was, true), "still open");
         assert!(!just_opened(&mut was, false));
         assert!(just_opened(&mut was, true), "opened again");
-    }
-
-    /// The photo quality never climbs on the figures of small 3D targets (a
-    /// paused drawing, a rebuild refused), nor on the first ones after
-    /// them: a step up waits FIT_RAISE_AFTER after they were last small,
-    /// climbing or not; the step timer still applies.
-    #[test]
-    fn photo_quality_never_raises_on_small_targets() {
-        let s = Duration::from_secs;
-        assert!(quality_may_raise(FIT_SETTLE, None, FIT_SETTLE), "never small: climbs on its timer");
-        assert!(!quality_may_raise(s(30), Some(Duration::ZERO), FIT_SETTLE), "small now");
-        assert!(!quality_may_raise(s(30), Some(Duration::from_millis(300)), FIT_SETTLE), "just back");
-        assert!(!quality_may_raise(s(30), Some(s(3)), FIT_SETTLE), "climbing: still the longer wait");
-        assert!(quality_may_raise(s(30), Some(FIT_RAISE_AFTER), FIT_SETTLE), "settled after them");
-        assert!(!quality_may_raise(s(1), None, FIT_SETTLE), "too soon after a step");
-    }
-
-    /// Turned on while the 3D targets are small, or within FIT_RAISE_AFTER
-    /// of them, the photo quality starts from the user's own settings
-    /// whatever room the figures show; otherwise from what they allow.
-    #[test]
-    fn photo_quality_turned_on_on_small_targets_starts_from_the_users_settings() {
-        assert_eq!(quality_start(None), None, "never small: from the figures");
-        assert_eq!(quality_start(Some(Duration::ZERO)), Some(usize::MAX), "small now");
-        assert_eq!(
-            quality_start(Some(Duration::from_millis(300))),
-            Some(usize::MAX),
-            "the first frames after a pause"
-        );
-        assert_eq!(quality_start(Some(FIT_RAISE_AFTER)), None, "back long enough");
-        let room = snapshot::quality::Memory {
-            budget: 32 << 30,
-            usage: 1 << 30,
-            pressure: 0,
-        };
-        let costs = [3 << 30, 2 << 30, 1 << 30, 0];
-        let made = |_: usize, _: usize| 0;
-        let step = |since| snapshot::quality::choose(Some(room), &costs, made, quality_start(since), false);
-        assert_eq!(step(None), 0, "full size: the whole boost");
-        assert_eq!(step(Some(Duration::ZERO)), 3, "small: the user's own");
-    }
-
-    /// Readings of the photo quality as `photo_quality_fit` makes them, on
-    /// fixed figures: the user's own settings take `base`, the step held its
-    /// cost on top; each entry of `allowed` is a reading, allowed to raise
-    /// or not. Gives the step each reading started from and what it left.
-    fn fit_readings(base: u64, costs: &[u64], held_start: bool, allowed: &[bool]) -> Vec<(Option<usize>, FitReading)> {
-        let last = costs.len() - 1;
-        let mut r = FitReading {
-            step: last,
-            climbing: true,
-            held_start,
-            climbed: false,
-        };
-        let mut out = Vec::new();
-        for &may_raise in allowed {
-            let memory = snapshot::quality::Memory {
-                budget: 32 << 30,
-                usage: base + costs[r.step],
-                pressure: 0,
-            };
-            let from = quality_fit_from(r.step, r.held_start, may_raise);
-            let planned = snapshot::quality::choose(Some(memory), costs, |_, _| 0, from, may_raise);
-            r = quality_fit_reading(r.step, planned, r.climbing, r.held_start, from.is_none(), may_raise);
-            out.push((from, r));
-        }
-        out
-    }
-
-    /// Came on held back, the first reading allowed to raise plans afresh
-    /// (the whole boost at once where there is room), once; a fresh plan
-    /// that finds no room at a turn-on's doubled cost does not end the
-    /// climb, the next reading tries the one step; a change of step ends
-    /// the fresh plan; a normal climb ends where no step up fits.
-    #[test]
-    fn photo_quality_held_back_plans_afresh_once_allowed_to_raise() {
-        const GB: u64 = 1 << 30;
-        let costs = [3 * GB, 2 * GB, GB, 0];
-        // room for everything
-        let r = fit_readings(GB, &costs, true, &[false, false, true, true]);
-        assert_eq!((r[0].0, r[1].0), (Some(3), Some(3)), "held: from the step held");
-        assert!(r[1].1.held_start && r[1].1.climbing, "held: still to plan afresh");
-        assert_eq!(r[2].0, None, "allowed: planned afresh");
-        assert_eq!(r[2].1.step, 0, "the whole boost at once");
-        assert!(!r[2].1.held_start && !r[2].1.climbing);
-        assert_eq!(r[3].0, Some(0), "afresh only once");
-        // a normal climb on the same figures: one step
-        assert_eq!(fit_readings(GB, &costs, false, &[true])[0].1.step, 2);
-        // a card with room for the next step at its cost, not at the doubled
-        // cost of a turn-on (budget 32 GB: 3.2 GB kept free, 3 GB of room; a
-        // step up needs its cost and 1.6 GB more, the step up costs 1 GB)
-        let tight = 32 * GB - 16 * GB / 5 - 3 * GB;
-        let memory = snapshot::quality::Memory {
-            budget: 32 << 30,
-            usage: tight,
-            pressure: 0,
-        };
-        assert_eq!(
-            snapshot::quality::choose(Some(memory), &costs, |_, _| 0, None, true),
-            3,
-            "afresh: no room"
-        );
-        assert_eq!(
-            snapshot::quality::choose(Some(memory), &costs, |_, _| 0, Some(3), true),
-            2,
-            "one step: room"
-        );
-        let r = fit_readings(tight, &costs, true, &[true, true]);
-        assert_eq!((r[0].0, r[0].1.step), (None, 3), "afresh: stays");
-        assert!(r[0].1.climbing && !r[0].1.climbed, "the climb goes on");
-        assert_eq!((r[1].0, r[1].1.step), (Some(3), 2), "then one step up");
-        // 5 GB of room: the fresh plan lands between (step 2: 2 + 1.6 GB, not
-        // step 1: 4 + 1.6 GB), the climb goes on one step (1: 2 + 1.6 GB), and
-        // ends short of the whole boost (0: 6 + 1.6 GB)
-        let r = fit_readings(32 * GB - 16 * GB / 5 - 5 * GB, &costs, true, &[true, true, true]);
-        assert_eq!((r[0].0, r[0].1.step), (None, 2), "afresh: a step between");
-        assert!(r[0].1.climbing && !r[0].1.held_start, "still climbing, from the step reached");
-        assert_eq!((r[1].0, r[1].1.step), (Some(2), 1), "then one step");
-        assert_eq!((r[2].0, r[2].1.step), (Some(1), 1));
-        assert!(r[2].1.climbed && !r[2].1.climbing, "the climb ends there");
-        // a normal climb where no step up fits ends there
-        let top = quality_fit_reading(2, 2, true, false, false, true);
-        assert!(top.climbed && !top.climbing);
-        // a step down before the hold ends: no fresh plan from that step
-        let down = quality_fit_reading(0, 2, true, true, false, false);
-        assert_eq!((down.step, down.held_start, down.climbing), (2, false, false));
     }
 }

@@ -35,7 +35,6 @@ impl App {
             sun: super::snapshot::env_view(&self.env_ui, &self.world.eep).sun,
             loading: self.world.eep.photo_loading(),
             busy: self.photo_busy(),
-            boost: self.settings.photo_held.is_some(),
         });
         let out = self.phototools_ui.show(
             ctx,
