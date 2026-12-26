@@ -275,6 +275,24 @@ fn toolbar_catalogue_holds_each_command_once_and_runs_the_ready_ones() {
     assert!(ready("a_skin_command"));
 }
 
+/// A bar saved with the entry of a removed menu drops the button; the
+/// menus that stay keep theirs.
+#[test]
+fn the_saved_buttons_of_removed_menus_are_dropped() {
+    for id in [
+        "menu:common-advanced/admin-menu/admin-object/admin-delete",
+        "menu:common-advanced/god-mode-request",
+        "menu:common-advanced/god-mode-leave",
+        "menu:common-world/ui-options-hover-tips",
+        "menu:common-world/ui-options-hover-tips/ui-options-hover-tips-land",
+    ] {
+        assert!(retired(id), "{id}");
+    }
+    for id in ["menu:common-advanced/debug-settings", "menu:common-world/ui-bars-ban-lines"] {
+        assert!(!retired(id), "{id}");
+    }
+}
+
 /// The Build modes' buttons carry short labels, "Build - " and the build
 /// window's tool, like every other button; the Build menu names them without
 /// the prefix and shows their Ctrl+3/4/5 in its keys column.

@@ -211,7 +211,10 @@ const RETIRED_PREFIXES: &[&str] = &[
     "import_",
     "separator:",
     "toolbar_",
+    "menu:common-advanced/admin-menu",
+    "menu:common-advanced/god-mode-",
     "menu:common-build/import-types",
+    "menu:common-world/ui-options-hover-tips",
     "menu:vehicle-menu",
 ];
 
