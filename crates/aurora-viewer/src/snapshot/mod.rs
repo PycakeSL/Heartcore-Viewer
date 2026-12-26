@@ -179,37 +179,6 @@ impl FileFormat {
     }
 }
 
-/// Composition guides over the preview and the full-frame view.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Guide {
-    None,
-    Thirds,
-    Golden,
-    Diagonals,
-    Center,
-}
-
-impl Guide {
-    pub const ALL: [Guide; 4] = [Guide::Thirds, Guide::Golden, Guide::Diagonals, Guide::Center];
-
-    /// Lines in unit coordinates of the frame (0..1 both ways, y down).
-    pub fn lines(self) -> Vec<[[f32; 2]; 2]> {
-        let v = |x: f32| [[x, 0.0], [x, 1.0]];
-        let h = |y: f32| [[0.0, y], [1.0, y]];
-        match self {
-            Guide::None => Vec::new(),
-            Guide::Thirds => vec![v(1.0 / 3.0), v(2.0 / 3.0), h(1.0 / 3.0), h(2.0 / 3.0)],
-            Guide::Golden => {
-                // phi grid: lines at 1/phi^2 and 1/phi of each side
-                let a = 1.0 - 1.0 / std::f32::consts::GOLDEN_RATIO;
-                vec![v(a), v(1.0 - a), h(a), h(1.0 - a)]
-            }
-            Guide::Diagonals => vec![[[0.0, 0.0], [1.0, 1.0]], [[1.0, 0.0], [0.0, 1.0]]],
-            Guide::Center => vec![v(0.5), h(0.5)],
-        }
-    }
-}
-
 /// Settings of the photo window, kept between sessions (Firestorm keeps
 /// them in its settings: LastSnapshotToDiskWidth / Height, KeepAspect-
 /// ForSnapshot, SnapshotFormat, SnapshotQuality, RenderUIInSnapshot,
@@ -240,7 +209,6 @@ pub struct Settings {
     pub remember_folder: bool,
     /// First part of the file name (SnapshotBaseName, "Snapshot").
     pub base_name: String,
-    pub guide: Guide,
     /// The shutter sound and the snapshot animation, for everyone around;
     /// off: "Quiet photos" (PlayModeUISndSnapshot on). The photo window,
     /// Preferences › Privacy and › Sound, and Advanced › Quiet photos
@@ -275,7 +243,6 @@ impl Default for Settings {
             folder: None,
             remember_folder: true,
             base_name: "Snapshot".into(),
-            guide: Guide::Thirds,
             sound: true,
             inventory_size: inventory::TextureSize::S512,
             profile_size: profile::ProfileSize::S640,

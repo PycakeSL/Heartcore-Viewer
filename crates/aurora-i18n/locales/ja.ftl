@@ -6480,11 +6480,6 @@ photo-draw-why-nothing =
     画像が返されませんでした。
 photo-open = 開く
 photo-exit-full-frame = Escでフルフレームを終了
-photo-guide-thirds = 三分割法
-photo-guide-golden = 黄金比
-photo-guide-diagonals = 対角線
-photo-guide-center = 中央
-photo-guide-off = ガイドなし
 photo-save-dialog = 写真を保存
 photo-folder-dialog = 写真のフォルダ
 photo-dialog-already-open = 「{ $dialog }」画面がすでに開いています。先に操作を終えるか閉じてください。

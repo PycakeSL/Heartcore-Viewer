@@ -6568,11 +6568,6 @@ photo-draw-why-nothing =
     Aucune image reçue.
 photo-open = Ouvrir
 photo-exit-full-frame = Échap pour quitter le plein cadre
-photo-guide-thirds = Règle des tiers
-photo-guide-golden = Nombre d'or
-photo-guide-diagonals = Diagonales
-photo-guide-center = Centre
-photo-guide-off = Sans grille
 photo-save-dialog = Enregistrer la photo
 photo-folder-dialog = Dossier des photos
 photo-dialog-already-open = La fenêtre « { $dialog } » est déjà ouverte : terminez-la ou fermez-la d’abord.

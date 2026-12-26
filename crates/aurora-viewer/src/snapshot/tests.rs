@@ -545,16 +545,6 @@ fn a_wrong_buffer_is_refused_without_a_file() {
 }
 
 #[test]
-fn guides_draw_inside_the_frame() {
-    for g in Guide::ALL {
-        let lines = g.lines();
-        assert!(!lines.is_empty());
-        assert!(lines.iter().flatten().flatten().all(|v| (0.0..=1.0).contains(v)));
-    }
-    assert!(Guide::None.lines().is_empty());
-}
-
-#[test]
 fn loaded_settings_are_brought_back_into_range() {
     let mut s = Settings {
         custom: [5, 100_000],

@@ -23,12 +23,12 @@
 //! right a large preview of the whole view, greyed where the photo's
 //! proportions leave it out, over its size and the latest photos. And the
 //! full-frame view: the interface gone but a small command strip, the world
-//! outside the photo's proportions darkened, a composition guide.
+//! outside the photo's proportions darkened.
 
 use super::widgets::{self, ActionKind, Floater};
 use crate::snapshot::inventory::TextureSize;
 use crate::snapshot::profile::ProfileSize;
-use crate::snapshot::{Aspect, FileFormat, Guide, Resolution, Settings};
+use crate::snapshot::{Aspect, FileFormat, Resolution, Settings};
 use crate::theme::Palette;
 use egui::{Color32, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use std::path::{Path, PathBuf};
@@ -319,7 +319,7 @@ impl SnapshotUi {
         shutter_row.show(&mut left, |ui| take_row(ui, p, view, out));
 
         let (mut picture, under) = widgets::above_footer(&mut right);
-        preview(&mut picture, p, s, view);
+        preview(&mut picture, p, view);
         under.show(&mut right, |ui| {
             size_line(ui, p, s, view);
             // (its room kept while there is nothing to say: the preview
@@ -655,7 +655,6 @@ impl SnapshotUi {
             painter.rect_filled(r, 0.0, mask);
         }
         painter.rect_stroke(frame, 0.0, Stroke::new(1.0, p.ink.gamma_multiply(0.7)), egui::StrokeKind::Inside);
-        guide_lines(&painter, frame, s.guide, p.ink.gamma_multiply(0.55));
 
         let tag = |id: &str, pos: Pos2, align: egui::Align2, icon: &str, text: String| {
             egui::Area::new(egui::Id::unique(id))
@@ -708,13 +707,6 @@ impl SnapshotUi {
                             let label = a.short().unwrap_or(aurora_i18n::tr!("photo-aspect-window"));
                             if chip(ui, p, label, None, s.aspect == a, true).clicked() {
                                 s.aspect = a;
-                            }
-                        }
-                        ui.add_space(8.0);
-                        for g in Guide::ALL {
-                            let (icon, tip) = guide_face(g);
-                            if widgets::icon_toggle(ui, p, icon, tip, s.guide == g) {
-                                s.guide = if s.guide == g { Guide::None } else { g };
                             }
                         }
                         ui.add_space(8.0);
@@ -1387,24 +1379,6 @@ pub fn outside(screen: Rect, frame: Rect) -> Vec<Rect> {
     v
 }
 
-/// Icon and name of a guide.
-fn guide_face(g: Guide) -> (&'static str, &'static str) {
-    match g {
-        Guide::Thirds => ("grid-3x3", aurora_i18n::tr!("photo-guide-thirds")),
-        Guide::Golden => ("spiral", aurora_i18n::tr!("photo-guide-golden")),
-        Guide::Diagonals => ("slash", aurora_i18n::tr!("photo-guide-diagonals")),
-        Guide::Center => ("focus-centered", aurora_i18n::tr!("photo-guide-center")),
-        Guide::None => ("x", aurora_i18n::tr!("photo-guide-off")),
-    }
-}
-
-pub(crate) fn guide_lines(painter: &egui::Painter, frame: Rect, guide: Guide, color: Color32) {
-    let at = |v: [f32; 2]| Pos2::new(frame.left() + v[0] * frame.width(), frame.top() + v[1] * frame.height());
-    for [a, b] in guide.lines() {
-        painter.line_segment([at(a), at(b)], Stroke::new(1.0, color));
-    }
-}
-
 /// Where the picture of the view goes in `area`, and the part of it the
 /// photo keeps: `photo` is its size, none when the picture is the photo
 /// itself. A photo is the largest frame of its proportions centred in the
@@ -1420,8 +1394,8 @@ fn preview_frames(area: Rect, picture: Vec2, photo: Option<(u32, u32)>) -> (Rect
 }
 
 /// The whole view, greyed where the photo leaves it out (as Firestorm's
-/// snapshot floater shows it), and the guide in the part it keeps.
-fn preview(ui: &mut egui::Ui, p: &Palette, s: &Settings, view: &View) {
+/// snapshot floater shows it).
+fn preview(ui: &mut egui::Ui, p: &Palette, view: &View) {
     let (area, _) = ui.allocate_exact_size(ui.available_size(), Sense::hover());
     let painter = ui.painter_at(area);
     painter.rect_filled(area, 0.0, p.field);
@@ -1454,7 +1428,6 @@ fn preview(ui: &mut egui::Ui, p: &Palette, s: &Settings, view: &View) {
     for band in outside(image, kept) {
         painter.rect_filled(band, 0.0, grey);
     }
-    guide_lines(&painter, kept, s.guide, p.ink.gamma_multiply(0.55));
     if kept != image {
         painter.rect_stroke(kept, 0.0, Stroke::new(2.0, p.navy), egui::StrokeKind::Inside);
     }

@@ -326,7 +326,6 @@ build-ui-floaters-unit-meters = Unit (metres)
 
 demo-teleport-access-neighbour = Adult neighbour (demo)
 
-photo-guide-center = Centre
 
 ui-places-all-hint = Landmarks, favourites and places visited
 

@@ -6560,11 +6560,6 @@ photo-draw-why-nothing =
     No picture came back.
 photo-open = Open
 photo-exit-full-frame = Press Esc to exit full frame
-photo-guide-thirds = Rule of thirds
-photo-guide-golden = Golden ratio
-photo-guide-diagonals = Diagonals
-photo-guide-center = Center
-photo-guide-off = No guide
 photo-save-dialog = Save the photo
 photo-folder-dialog = Folder of the photos
 photo-dialog-already-open = The “{ $dialog }” window is already open: finish or close it first.
