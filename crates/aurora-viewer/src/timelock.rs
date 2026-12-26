@@ -4,7 +4,7 @@
 //!
 //! Everything here reads or writes files: never on the frame.
 
-use aurora_timelock::{EXTENSION, Lock, file::MAX_FILE, keyholder::Secret, words};
+use aurora_timelock::{EXTENSION, Lock, beacon::time_of, file::MAX_FILE, keyholder::Secret, words};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -29,6 +29,10 @@ pub struct Note {
     pub opened: bool,
     /// The notification that it is ready was shown.
     pub told: bool,
+    /// The last round whose key was tried on a random date.
+    pub tried: u64,
+    /// The round that opens a random date, once its key was found.
+    pub found: Option<u64>,
 }
 
 /// A lock of the list.
@@ -54,7 +58,38 @@ impl Entry {
 
     /// Whether its date has come and it was not opened yet.
     pub fn ready(&self, now: u64) -> bool {
-        !self.note.opened && self.lock.as_ref().is_some_and(|lock| lock.opens() <= now)
+        !self.note.opened && self.opens_now(now)
+    }
+
+    /// Whether it opens now, for certain: a random date says so once its key is
+    /// found, or at its last moment.
+    pub fn opens_now(&self, now: u64) -> bool {
+        self.note.found.is_some() || self.lock.as_ref().is_some_and(|lock| lock.opens() <= now)
+    }
+
+    /// Whether it may open now, for all that can be known.
+    pub fn may_open(&self, now: u64) -> bool {
+        self.opens_now(now) || self.lock.as_ref().and_then(Lock::earliest).is_some_and(|earliest| earliest <= now)
+    }
+
+    /// Whether a random date has a moment that passed and was not tried yet.
+    pub fn untried(&self, now: u64) -> bool {
+        let lock = self.lock.as_ref().filter(|lock| lock.earliest().is_some());
+        !self.note.opened
+            && self.note.found.is_none()
+            && lock
+                .and_then(|lock| lock.round_after(self.note.tried))
+                .is_some_and(|round| time_of(round) <= now)
+    }
+
+    /// The round after which its key is looked for.
+    pub fn after(&self, now: u64) -> u64 {
+        match self.note.found {
+            Some(round) => round.saturating_sub(1),
+            // it is among them: none is left out
+            None if self.opens_now(now) => 0,
+            None => self.note.tried,
+        }
     }
 }
 
@@ -254,10 +289,44 @@ mod tests {
             name: name.to_owned(),
             now: 1_800_000_000,
             opens: 1_800_000_000 + wait,
+            earliest: None,
             safety_hours: 24,
             keyholder: None,
         };
         Lock::make("very secret", &rules).unwrap()
+    }
+
+    #[test]
+    fn a_random_date_is_ready_once_its_key_is_found_or_at_its_last_moment() {
+        let now = 1_800_000_000;
+        let rules = Rules {
+            name: String::new(),
+            now,
+            opens: now + 3_600,
+            earliest: Some(now + 600),
+            safety_hours: 24,
+            keyholder: None,
+        };
+        let lock = Lock::make("very secret", &rules).unwrap();
+        let first = lock.round_after(0).unwrap();
+        let mut entry = Entry {
+            number: lock.number(),
+            lock: Some(lock),
+            note: Note::default(),
+        };
+        assert!(!entry.may_open(now + 599) && !entry.untried(now + 599));
+        assert!(entry.may_open(now + 900) && entry.untried(now + 900) && !entry.ready(now + 900));
+        assert!(entry.ready(now + 3_603));
+        assert_eq!(entry.after(now + 3_603), 0);
+        // tried: not again before the next moment
+        entry.note.tried = first;
+        assert!(!entry.untried(time_of(first)) && entry.untried(now + 900));
+        assert_eq!(entry.after(now + 900), first);
+        entry.note.found = Some(first + 10);
+        assert!(entry.ready(now + 900) && !entry.untried(now + 900));
+        assert_eq!(entry.after(now + 900), first + 9);
+        entry.note.opened = true;
+        assert!(!entry.ready(now + 900));
     }
 
     #[test]

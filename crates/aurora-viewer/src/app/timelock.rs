@@ -20,6 +20,8 @@ const CLOCK_SLACK: u64 = 120;
 /// How often the network is asked again whether a lock is ready, when the
 /// computer's clock says so and the network did not.
 const ASK_AGAIN: Duration = Duration::from_secs(600);
+/// The least time between two looks for the key of a random date.
+const LOOK_AGAIN: Duration = Duration::from_secs(10);
 /// The largest backup of a keyholder's secret read.
 const MAX_BACKUP: u64 = 4 * 1024;
 
@@ -35,6 +37,10 @@ pub(super) struct TimeLock {
     /// The network's time, and when it gave it.
     clock: Option<(Instant, u64)>,
     asked: Option<Instant>,
+    /// Looking for the key of a random date.
+    looking: bool,
+    /// Not before this.
+    look: Option<Instant>,
 }
 
 fn system_now() -> u64 {
@@ -71,13 +77,12 @@ fn save_place(name: String) -> Option<PathBuf> {
 /// file.
 fn make(draft: &Draft, place: Option<PathBuf>) -> Result<Entry, &'static str> {
     let now = net::wait(net::Network::default().now()).map_err(words::no_answer)?;
+    let (earliest, opens) = draft.dates(now);
     let rules = Rules {
         name: draft.name.clone(),
         now,
-        opens: match draft.when {
-            When::After(wait) => now + wait,
-            When::At(date) => date,
-        },
+        opens,
+        earliest,
         safety_hours: draft.safety_hours,
         keyholder: draft.keyholder,
     };
@@ -178,6 +183,7 @@ impl TimeLock {
         });
         if lost {
             self.ui.busy = false;
+            self.looking = false;
             self.fail(tr!("timelock-error-system"));
         }
         for apply in news {
@@ -215,10 +221,53 @@ impl TimeLock {
             self.remember(number, |note| note.told = true);
             return Some(title);
         }
+        self.ask_clock_again();
+        None
+    }
+
+    fn ask_clock_again(&mut self) {
         if self.asked.is_none_or(|at| at.elapsed() >= ASK_AGAIN) {
             self.ask_clock();
         }
-        None
+    }
+
+    /// Try the moments of a random date that have passed since the last look:
+    /// only a key that fits says that it opens.
+    fn look(&mut self) {
+        let now = self.now();
+        let Some(entry) = self.ui.locks.iter().find(|entry| entry.untried(now)) else {
+            return;
+        };
+        if self.looking || self.look.is_some_and(|look| Instant::now() < look) {
+            return;
+        }
+        if self.clock.is_none() {
+            return self.ask_clock_again();
+        }
+        let (number, lock, after) = (entry.number.clone(), entry.lock.clone(), entry.note.tried);
+        let Some(lock) = lock else { return };
+        self.looking = true;
+        self.job(move || {
+            let asked = net::key_of(&lock, after);
+            Box::new(move |st, _| {
+                st.looking = false;
+                st.look = Some(Instant::now() + if asked.is_ok() { LOOK_AGAIN } else { ASK_AGAIN });
+                if let Ok(asked) = asked {
+                    st.tried(&number, asked.last, asked.key.map(|(round, _)| round));
+                }
+            })
+        });
+    }
+
+    fn tried(&mut self, number: &str, last: u64, found: Option<u64>) {
+        let set = move |note: &mut Note| {
+            note.tried = note.tried.max(last);
+            note.found = note.found.or(found);
+        };
+        if let Some(entry) = self.ui.locks.iter_mut().find(|entry| entry.number == number) {
+            set(&mut entry.note);
+            self.remember(number.to_owned(), set);
+        }
     }
 
     fn remember(&mut self, number: String, set: impl FnOnce(&mut Note) + Send + 'static) {
@@ -295,6 +344,7 @@ impl TimeLock {
                     text: Zeroizing::new(tr!("timelock-try-text").to_owned()),
                     name: tr!("timelock-try-name").to_owned(),
                     when: When::After(aurora_timelock::SHORTEST),
+                    random: None,
                     safety_hours: aurora_timelock::puzzle::HOURS[0],
                     keyholder: None,
                 };
@@ -322,9 +372,10 @@ impl TimeLock {
                 })
             }),
             Action::Open(number) => {
+                let after = self.entry(&number).map_or(0, |entry| entry.after(self.now()));
                 if let Some((lock, _)) = self.file(&number) {
                     self.asked(move || {
-                        let key = net::key_of(&lock).map_err(words::no_answer);
+                        let key = words::key(net::key_of(&lock, after));
                         let result = key.and_then(|key| lock.open_by_date(&key).map_err(words::refusal));
                         Box::new(move |st, _| st.opened(number, result))
                     });
@@ -466,19 +517,21 @@ impl TimeLock {
         }
     }
 
-    /// `AURORA_DEMO_TIMELOCK=new|summary|locks|opened|keyholder`: the window
+    /// `AURORA_DEMO_TIMELOCK=new|random|summary|locks|opened|keyholder`: the window
     /// with locks made for the picture, without the network nor a file.
     fn demo(&mut self, mode: &str) {
         let now = system_now();
         self.clock = Some((Instant::now(), now));
         let mine = Secret::make();
         let theirs = Secret::make().and_then(|secret| secret.card());
-        let demo_lock = |name: &str, wait: i64, keyholder| -> Option<Lock> {
-            let made = now.saturating_add_signed(wait) - 86_400;
+        // made a while ago, to open in `wait`; a random date: from `early` before
+        let demo_lock = |name: &str, (ago, wait): (u64, i64), early: Option<u64>, keyholder| -> Option<Lock> {
+            let opens = now.saturating_add_signed(wait);
             let rules = Rules {
                 name: name.to_owned(),
-                now: made,
-                opens: made + 86_400,
+                now: now - ago,
+                opens,
+                earliest: early.map(|early| opens - early),
                 safety_hours: 48,
                 keyholder,
             };
@@ -486,10 +539,14 @@ impl TimeLock {
         };
         let own = mine.as_ref().and_then(Secret::card);
         let locks = [
-            demo_lock("Diary", 9 * 86_400 + 7_200, theirs),
-            demo_lock("Console code", -600, None),
-            demo_lock("", 5_400, own),
+            demo_lock("Diary", (5 * 86_400, 9 * 86_400 + 7_200), None, theirs),
+            demo_lock("Console code", (86_400, -600), None, None),
+            demo_lock("", (6 * 3_600, 5_400), None, own),
+            demo_lock("Letter", (3 * 86_400, 7 * 86_400), Some(6 * 86_400), None),
+            demo_lock("Recipe", (3 * 86_400, 4 * 86_400), Some(5 * 86_400), None),
         ];
+        // nothing is looked for: no question to the network
+        self.looking = true;
         self.ui.locks = locks
             .into_iter()
             .flatten()
@@ -499,7 +556,7 @@ impl TimeLock {
                     name: lock.name().to_owned(),
                     file: Some(PathBuf::from("D:/Locks/mine.heartlock")),
                     told: true,
-                    opened: false,
+                    ..Default::default()
                 },
                 lock: Some(lock),
             })
@@ -524,6 +581,7 @@ impl TimeLock {
                 self.ui.name = "Holidays".to_owned();
                 self.ui.with_keyholder = true;
                 self.ui.card = theirs.map(|card| card.line()).unwrap_or_default();
+                self.ui.random = mode != "new";
                 self.ui.confirm = (mode == "summary").then_some(false);
             }
         }
@@ -556,6 +614,7 @@ impl App {
             });
         }
         st.poll(ctx);
+        st.look();
         if let Some(name) = st.just_ready() {
             let title = tr!("timelock-ready", name = name);
             self.world
@@ -598,6 +657,7 @@ mod tests {
             name: "a".to_owned(),
             now: 1_700_000_000,
             opens: 1_700_000_100,
+            earliest: None,
             safety_hours: 24,
             keyholder: None,
         };
@@ -622,6 +682,45 @@ mod tests {
         st.clock = Some((Instant::now(), 1_700_000_000));
         assert_eq!(st.just_ready(), None);
         st.clock = Some((Instant::now(), 1_700_000_200));
+        assert_eq!(st.just_ready(), Some("a".to_owned()));
+        assert_eq!(st.just_ready(), None);
+    }
+
+    #[test]
+    fn a_random_date_is_told_ready_when_its_key_is_found() {
+        let now = 1_700_000_000;
+        let rules = Rules {
+            name: "a".to_owned(),
+            now,
+            opens: now + 3_600,
+            earliest: Some(now + 60),
+            safety_hours: 24,
+            keyholder: None,
+        };
+        let lock = Lock::make("text", &rules).unwrap();
+        let (number, first) = (lock.number(), lock.round_after(0).unwrap());
+        let note = Note {
+            name: "a".to_owned(),
+            ..Default::default()
+        };
+        let mut st = TimeLock {
+            clock: Some((Instant::now(), now + 1_800)),
+            // this test asks no network
+            looking: true,
+            ..Default::default()
+        };
+        st.ui.locks.push(Entry {
+            number: number.clone(),
+            lock: Some(lock),
+            note,
+        });
+        st.look();
+        assert!(st.jobs.is_empty());
+        // what a look brings: these moments were not the one
+        st.tried(&number, first, None);
+        assert_eq!(st.just_ready(), None, "nobody knows yet");
+        st.tried(&number, first + 10, Some(first + 10));
+        assert_eq!(st.ui.locks[0].note.tried, first + 10);
         assert_eq!(st.just_ready(), Some("a".to_owned()));
         assert_eq!(st.just_ready(), None);
     }

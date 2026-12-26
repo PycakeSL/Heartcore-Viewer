@@ -3,7 +3,10 @@
 //! signature (`beacon::verify`). Nothing in a request tells who asks: no name
 //! of the viewer, and a lock's round is asked for once its time came.
 
-use crate::beacon::{self, Signature};
+use crate::{
+    Lock,
+    beacon::{self, Signature},
+};
 use std::time::Duration;
 use tokio::{task::JoinSet, time::Instant};
 
@@ -17,6 +20,8 @@ const LIMIT: Duration = Duration::from_secs(10);
 /// How long the slower servers get to give a newer time, after a first answer.
 const PATIENCE: Duration = Duration::from_secs(1);
 const MAX_ANSWER: usize = 4 * 1024;
+/// How many moments of a random date are asked for at once.
+const TOGETHER: usize = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
@@ -123,6 +128,41 @@ impl Network {
         }
         Err(if early { Error::TooEarly } else { Error::Offline })
     }
+
+    async fn key_of(&self, lock: &Lock, after: u64) -> Result<Asked, Error> {
+        let now = self.now().await?;
+        let next = |after| lock.round_after(after).filter(|round| beacon::time_of(*round) <= now);
+        if lock.earliest().is_none() {
+            let round = next(after).ok_or(Error::TooEarly)?;
+            let key = Some((round, self.key(round).await?));
+            return Ok(Asked { key, last: round });
+        }
+        // a random date can have hundreds of moments to try: a few at a time,
+        // each of one server, and of all of them when that one fails
+        let client = aurora_proxy::http_client(|builder| builder.timeout(LIMIT)).map_err(|_| Error::Offline)?;
+        let mut last = after;
+        loop {
+            let mut asked = Vec::new();
+            for server in self.servers.iter().cycle().take(TOGETHER) {
+                let Some(round) = next(last) else { break };
+                asked.push((round, tokio::spawn(ask(client.clone(), server.clone(), Some(round)))));
+                last = round;
+            }
+            if asked.is_empty() {
+                return Ok(Asked { key: None, last });
+            }
+            for (round, answer) in asked {
+                let signature = match answer.await {
+                    Ok(Ok((_, signature))) => signature,
+                    _ => self.key(round).await?,
+                };
+                if lock.fits(&signature) {
+                    let key = Some((round, signature));
+                    return Ok(Asked { key, last: round });
+                }
+            }
+        }
+    }
 }
 
 /// Run one question on the caller's thread: the Unlocker's, and the viewer's
@@ -135,20 +175,27 @@ pub fn wait<T>(question: impl Future<Output = Result<T, Error>>) -> Result<T, Er
     runtime.block_on(question)
 }
 
-/// The key of a lock's date, asked for only once the network says that its
-/// time came. Waits for the network: never on the frame.
-pub fn key_of(lock: &crate::Lock) -> Result<Signature, Error> {
-    let network = Network::default();
-    if wait(network.now())? < lock.opens() {
-        return Err(Error::TooEarly);
-    }
-    wait(network.key(lock.round()))
+/// What asking for the key of a lock gave.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Asked {
+    /// The round that opens it and its signature. `None`: a random date whose
+    /// moment has not come.
+    pub key: Option<(u64, Signature)>,
+    /// The last round tried: the next question can start after it.
+    pub last: u64,
+}
+
+/// The key of a lock's date, or of a random date's moment among those after the
+/// round `after`. Each is asked for only once the network says that its time
+/// came. Waits for the network: never on the frame.
+pub fn key_of(lock: &Lock, after: u64) -> Result<Asked, Error> {
+    wait(Network::default().key_of(lock, after))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Lock, Rules, beacon::tests::round_1000};
+    use crate::{Rules, beacon::tests::round_1000};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     /// A server of this computer that always gives the same answer.
@@ -206,6 +253,21 @@ mod tests {
         assert_eq!(Network::local(servers).key(1000).await, Err(Error::TooEarly));
     }
 
+    #[tokio::test]
+    async fn a_random_date_is_found_among_the_moments_that_have_passed() {
+        use crate::file::tests::quick_random;
+        // the only round whose signature this server has is also its time
+        let network = Network::local(vec![server("200 OK", answer(1000, &round_1000())).await]);
+        let key = Some((1000, round_1000()));
+        assert_eq!(network.key_of(&quick_random(1000), 990).await, Ok(Asked { key, last: 1000 }));
+        // 1020 has not come: 1000 is tried, and not asked for again
+        let later = quick_random(1020);
+        assert_eq!(network.key_of(&later, 990).await, Ok(Asked { key: None, last: 1000 }));
+        assert_eq!(network.key_of(&later, 1000).await, Ok(Asked { key: None, last: 1000 }));
+        // no answer for 980 is no "not yet"
+        assert_eq!(network.key_of(&later, 0).await, Err(Error::Offline));
+    }
+
     #[test]
     fn a_signature_is_96_digits() {
         assert_eq!(signature(&"0f".repeat(48)), Some([15; 48]));
@@ -225,20 +287,44 @@ mod tests {
             name: String::new(),
             now,
             opens: now + crate::SHORTEST,
+            earliest: None,
             safety_hours: 24,
             keyholder: None,
         };
         let lock = Lock::make("a real one", &rules).unwrap();
-        assert_eq!(wait(network.key(lock.round())), Err(Error::TooEarly));
-        assert_eq!(key_of(&lock), Err(Error::TooEarly));
+        let round = lock.round_after(0).unwrap();
+        assert_eq!(wait(network.key(round)), Err(Error::TooEarly));
+        assert_eq!(key_of(&lock, 0), Err(Error::TooEarly));
         let mut answer = Err(Error::TooEarly);
         for _ in 0..80 {
             std::thread::sleep(Duration::from_secs(1));
-            answer = key_of(&lock);
+            answer = key_of(&lock, 0);
             if answer.is_ok() {
                 break;
             }
         }
-        assert_eq!(*lock.open_by_date(&answer.unwrap()).unwrap().text, "a real one");
+        let (_, key) = answer.unwrap().key.unwrap();
+        assert_eq!(*lock.open_by_date(&key).unwrap().text, "a real one");
+    }
+
+    /// The real network: `cargo test --workspace the_real_network --
+    /// --ignored --nocapture`.
+    #[test]
+    #[ignore = "needs the internet"]
+    fn the_real_network_finds_the_moment_of_a_random_date_a_year_long() {
+        // a year that is over: any of its 366 days can be the one
+        let rules = Rules {
+            name: String::new(),
+            now: 1_700_000_000,
+            opens: 1_700_000_000 + crate::LONGEST,
+            earliest: Some(1_700_000_000),
+            safety_hours: 24,
+            keyholder: None,
+        };
+        let lock = Lock::make("a random date", &rules).unwrap();
+        let start = Instant::now();
+        let (round, key) = key_of(&lock, 0).unwrap().key.unwrap();
+        println!("found at {} in {:?}", crate::words::date(beacon::time_of(round)), start.elapsed());
+        assert_eq!(*lock.open_by_date(&key).unwrap().text, "a random date");
     }
 }

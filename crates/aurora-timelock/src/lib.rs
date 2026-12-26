@@ -19,12 +19,14 @@ pub mod puzzle;
 mod seal;
 pub mod words;
 
-pub use file::{Error, Lock, Opened, Rules};
+pub use file::{Error, Lock, Opened, Rules, check_dates};
 
 /// The longest a text may be, in bytes.
 pub const MAX_TEXT: usize = 64 * 1024;
 /// The shortest and the longest time before a lock opens, in seconds.
 pub const SHORTEST: u64 = 60;
 pub const LONGEST: u64 = 365 * 24 * 60 * 60;
+/// The least time between a random date's two ends, in seconds.
+pub const NARROWEST: u64 = 120;
 /// The end of a lock's file name.
 pub const EXTENSION: &str = "heartlock";

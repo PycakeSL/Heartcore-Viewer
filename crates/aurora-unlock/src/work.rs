@@ -238,6 +238,7 @@ mod tests {
             name: String::new(),
             now: 1_800_000_000,
             opens: 1_800_000_100,
+            earliest: None,
             safety_hours: 24,
             keyholder: None,
         };

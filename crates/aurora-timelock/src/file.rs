@@ -2,7 +2,7 @@
 //! encrypted text. Read as hostile: sizes and numbers are bounded before use.
 
 use crate::{
-    LONGEST, MAX_TEXT, SHORTEST, beacon,
+    LONGEST, MAX_TEXT, NARROWEST, SHORTEST, beacon,
     keyholder::{self, Card, Slot},
     puzzle::{self, Answer, Puzzle},
     seal::{self, Key, TAG},
@@ -12,6 +12,14 @@ use zeroize::Zeroizing;
 
 const FORMAT: &str = "heartlock";
 const VERSION: u32 = 1;
+/// A lock with a random date: a program that only knows single dates must
+/// refuse it, not wait for the last one.
+const VERSION_RANDOM: u32 = 2;
+/// The most steps between a random date's first moment and its last: whoever
+/// opens it tries the key of each moment that has passed.
+const MOMENTS: u64 = 365;
+/// The least time between two of them, in rounds: 30 seconds.
+const LEAST_STEP: u64 = 10;
 /// The largest file read.
 pub const MAX_FILE: usize = 1024 * 1024;
 /// The longest name, in characters.
@@ -30,6 +38,8 @@ pub enum Error {
     TooSoon,
     #[error("the date is more than a year away")]
     TooFar,
+    #[error("too little time for a random date")]
+    Narrow,
     #[error("not one of the lengths of the safety unlock")]
     Safety,
     #[error("not a lock, or a damaged one")]
@@ -57,10 +67,46 @@ pub(crate) mod base64 {
     }
 }
 
+/// The moments a random date can open at: from the round `first` to the lock's
+/// own, every `step` rounds. Which one it is stands nowhere: the encryption
+/// to a round does not tell the round.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Random {
+    first: u64,
+    step: u64,
+}
+
+impl Random {
+    /// From `first`, or a little later, to `last`.
+    fn between(first: u64, last: u64) -> Self {
+        let width = last.saturating_sub(first);
+        let step = width.div_ceil(MOMENTS).max(LEAST_STEP);
+        Self {
+            first: last - width / step * step,
+            step,
+        }
+    }
+
+    fn sound(&self, last: u64) -> bool {
+        let steps = last.checked_sub(self.first).and_then(|width| width.checked_div(self.step));
+        steps.is_some_and(|steps| (1..=MOMENTS).contains(&steps) && self.first + steps * self.step == last)
+    }
+
+    /// One of its moments, picked at random.
+    fn pick(&self, last: u64) -> Option<u64> {
+        let moments = (last - self.first) / self.step + 1;
+        // some 2^-55 from even
+        Some(self.first + u64::from_be_bytes(seal::random()?) % moments * self.step)
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 struct DatePart {
     chain: String,
+    /// The round whose signature opens it; a random date's last one.
     round: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    random: Option<Random>,
     #[serde(with = "base64")]
     seed: [u8; beacon::SEALED],
     #[serde(with = "base64")]
@@ -129,6 +175,8 @@ impl Raw {
         let (version, hours) = (self.version.to_be_bytes(), safety.hours.to_be_bytes());
         let mut fields: Vec<&[u8]> = vec![self.format.as_bytes(), &version, &self.id, self.name.as_bytes(), &created, &opens];
         fields.extend::<[&[u8]; 4]>([self.date.chain.as_bytes(), &round, &self.date.seed, &self.date.key]);
+        let random = self.date.random.map(|of| [of.first.to_be_bytes(), of.step.to_be_bytes()]);
+        fields.extend(random.iter().flatten().map(|number| number.as_slice()));
         fields.extend::<[&[u8]; 6]>([&hours, &steps, &safety.n, &safety.start, &safety.check, &safety.key]);
         if let Some(part) = &self.keyholder {
             fields.extend::<[&[u8]; 3]>([&part.card, &part.once, &part.key]);
@@ -153,6 +201,9 @@ pub struct Rules {
     /// The network's time now (`net::Network::now`), never the computer's.
     pub now: u64,
     pub opens: u64,
+    /// A random date: it opens at a secret moment between this time and
+    /// `opens`.
+    pub earliest: Option<u64>,
     /// One of `puzzle::HOURS`.
     pub safety_hours: u32,
     pub keyholder: Option<Card>,
@@ -187,6 +238,22 @@ fn clean_name(name: &str) -> String {
     line.trim().chars().take(MAX_NAME).collect::<String>().trim_end().to_owned()
 }
 
+/// Whether a lock made at `now` can open at `opens`, at random from
+/// `earliest` on.
+pub fn check_dates(now: u64, earliest: Option<u64>, opens: u64) -> Result<(), Error> {
+    let wait = opens.saturating_sub(now);
+    if wait < SHORTEST {
+        return Err(Error::TooSoon);
+    }
+    if wait > LONGEST {
+        return Err(Error::TooFar);
+    }
+    if earliest.is_some_and(|earliest| opens.saturating_sub(earliest.max(now + SHORTEST)) < NARROWEST) {
+        return Err(Error::Narrow);
+    }
+    Ok(())
+}
+
 const DATE_KEY: &str = "heartlock 1 date";
 const SAFETY_KEY: &str = "heartlock 1 safety";
 
@@ -213,22 +280,23 @@ impl Lock {
         if text.len() > MAX_TEXT {
             return Err(Error::TooLong);
         }
-        let round = beacon::round_at(rules.opens);
-        // the time the file tells is the one its key appears at
-        let (opens, wait) = (beacon::time_of(round), rules.opens.saturating_sub(rules.now));
-        if wait < SHORTEST {
-            return Err(Error::TooSoon);
-        }
-        if wait > LONGEST {
-            return Err(Error::TooFar);
-        }
+        check_dates(rules.now, rules.earliest, rules.opens)?;
         if !puzzle::HOURS.contains(&rules.safety_hours) {
             return Err(Error::Safety);
         }
-        Self::with_steps(text, rules, round, opens, puzzle::steps(rules.safety_hours)).ok_or(Error::System)
+        let round = beacon::round_at(rules.opens);
+        let random = rules.earliest.map(|earliest| {
+            let first = beacon::round_at(earliest.max(rules.now + SHORTEST));
+            Random::between(first, round)
+        });
+        let moment = random.map_or(Some(round), |random| random.pick(round)).ok_or(Error::System)?;
+        let steps = puzzle::steps(rules.safety_hours);
+        Self::with_steps(text, rules, (round, random, moment), steps).ok_or(Error::System)
     }
 
-    fn with_steps(text: &str, rules: &Rules, round: u64, opens: u64, steps: u64) -> Option<Self> {
+    /// `moment`: the round it is encrypted to, which a random date never tells.
+    fn with_steps(text: &str, rules: &Rules, (round, random, moment): (u64, Option<Random>, u64), steps: u64) -> Option<Self> {
+        let opens = beacon::time_of(round);
         let (id, file_key) = (seal::random::<16>()?, Key::new(seal::random()?));
         let seed = Zeroizing::new(seal::random::<16>()?);
         let (puzzle, answer) = Puzzle::make(steps)?;
@@ -250,7 +318,7 @@ impl Lock {
         };
         let mut raw = Raw {
             format: FORMAT.to_owned(),
-            version: VERSION,
+            version: if random.is_some() { VERSION_RANDOM } else { VERSION },
             id,
             name: clean_name(&rules.name),
             created: rules.now,
@@ -258,7 +326,8 @@ impl Lock {
             date: DatePart {
                 chain: beacon::CHAIN.to_owned(),
                 round,
-                seed: beacon::encrypt(round, &seed)?,
+                random,
+                seed: beacon::encrypt(moment, &seed)?,
                 key: wrap(seed.as_slice(), DATE_KEY)?,
             },
             safety: SafetyPart {
@@ -286,13 +355,19 @@ impl Lock {
         if header.format != FORMAT {
             return Err(Error::Damaged);
         }
-        if header.version != VERSION {
-            return Err(if header.version > VERSION { Error::Version } else { Error::Damaged });
+        if header.version > VERSION_RANDOM {
+            return Err(Error::Version);
         }
         let raw: Raw = serde_json::from_slice(bytes).map_err(|_| Error::Damaged)?;
         let lock = Self(raw);
         let raw = &lock.0;
-        let sound = raw.date.chain == beacon::CHAIN
+        let date = match raw.version {
+            VERSION => raw.date.random.is_none(),
+            VERSION_RANDOM => raw.date.random.is_some_and(|random| random.sound(raw.date.round)),
+            _ => false,
+        };
+        let sound = date
+            && raw.date.chain == beacon::CHAIN
             && lock.puzzle().sound()
             && raw.safety.steps <= puzzle::steps(puzzle::HOURS[puzzle::HOURS.len() - 1])
             && raw.name.chars().count() <= MAX_NAME
@@ -322,14 +397,32 @@ impl Lock {
         self.0.created
     }
 
-    /// When the date opens it: read from the round, which is what counts.
+    /// When the date opens it, at the latest for a random date: read from the
+    /// round, which is what counts.
     pub fn opens(&self) -> u64 {
         beacon::time_of(self.0.date.round)
     }
 
-    /// The round whose signature opens it.
-    pub fn round(&self) -> u64 {
-        self.0.date.round
+    /// The first moment a random date can open at; `None`: its date is known.
+    pub fn earliest(&self) -> Option<u64> {
+        self.0.date.random.map(|random| beacon::time_of(random.first))
+    }
+
+    /// The next round after `after` whose signature may open it: its only
+    /// one, or a random date's next moment.
+    pub fn round_after(&self, after: u64) -> Option<u64> {
+        let last = self.0.date.round;
+        let next = match self.0.date.random {
+            Some(Random { first, step }) if after >= first => first + ((after - first) / step + 1) * step,
+            Some(Random { first, .. }) => first,
+            None => last,
+        };
+        (after < next && next <= last).then_some(next)
+    }
+
+    /// Whether this signature is the one its date waits for.
+    pub(crate) fn fits(&self, signature: &beacon::Signature) -> bool {
+        beacon::decrypt(&self.0.date.seed, signature).is_some()
     }
 
     pub fn safety_hours(&self) -> u32 {
@@ -414,10 +507,10 @@ impl Lock {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::{
-        beacon::tests::round_1000,
+        beacon::tests::{hex, round_1000},
         keyholder::{Request, Secret},
         puzzle::Solver,
     };
@@ -429,6 +522,7 @@ mod tests {
             name: "  my\nlock ".to_owned(),
             now: NOW,
             opens: NOW + wait,
+            earliest: None,
             safety_hours: 24,
             keyholder: None,
         }
@@ -437,7 +531,116 @@ mod tests {
     /// A lock to a round whose signature is known, with a puzzle of a moment.
     fn quick(text: &str, keyholder: Option<Card>) -> Lock {
         let rules = Rules { keyholder, ..rules(0) };
-        Lock::with_steps(text, &rules, 1000, beacon::time_of(1000), 500).unwrap()
+        Lock::with_steps(text, &rules, (1000, None, 1000), 500).unwrap()
+    }
+
+    /// One that can open at the rounds 980 to 1040, and does at `moment`.
+    pub(crate) fn quick_random(moment: u64) -> Lock {
+        let random = Random { first: 980, step: 20 };
+        Lock::with_steps("text", &rules(0), (1040, Some(random), moment), 500).unwrap()
+    }
+
+    #[test]
+    fn a_random_date_opens_at_its_moment_and_never_tells_which() {
+        let lock = Lock::read(quick_random(1000).write().as_bytes()).unwrap();
+        assert!(lock.intact() && lock.fits(&round_1000()));
+        let opened = lock.open_by_date(&round_1000()).unwrap();
+        assert_eq!((opened.text.as_str(), opened.changed), ("text", false));
+        assert_eq!((lock.earliest(), lock.opens()), (Some(beacon::time_of(980)), beacon::time_of(1040)));
+        // another moment: the same readable fields, and this key is wrong
+        let other = quick_random(1020);
+        assert!(!other.fits(&round_1000()));
+        assert_eq!(other.open_by_date(&round_1000()).unwrap_err(), Error::WrongKey);
+        let readable = |lock: &Lock| {
+            let mut raw = lock.0.clone();
+            (raw.id, raw.date.seed, raw.date.key, raw.sum) = ([0; 16], [0; beacon::SEALED], [0; 48], [0; 32]);
+            (raw.safety.n, raw.safety.start, raw.safety.check, raw.safety.key) = (Vec::new(), Vec::new(), [0; 8], [0; 48]);
+            raw.text = vec![0; raw.text.len()];
+            Lock(raw).write()
+        };
+        assert_eq!(readable(&lock), readable(&other));
+    }
+
+    /// Files of every version stay readable: one that the first version
+    /// made, and the key the network gave at its date.
+    #[test]
+    fn a_lock_of_the_first_version_still_opens() {
+        let lock = Lock::read(include_bytes!("../tests/files/version-1.heartlock")).unwrap();
+        assert_eq!((lock.name(), lock.earliest(), lock.opens()), ("Test soon", None, 1_798_320_906));
+        assert!(lock.intact() && lock.keyholder().is_some());
+        assert_eq!(lock.round_after(0), Some(35_172_514));
+        let key = hex("967a869488cdf89ae30b1f3f19b2a72507e466171fb0f30d77b38930469a859f2ebe0e4b3c2ac1c729e6c8db6f46d0b6");
+        let opened = lock.open_by_date(&key).unwrap();
+        assert!(opened.text.starts_with("The text of the test.") && !opened.changed);
+    }
+
+    #[test]
+    fn the_rounds_of_a_lock_come_one_after_the_other() {
+        let rounds = |lock: &Lock| -> Vec<u64> { std::iter::successors(lock.round_after(0), |round| lock.round_after(*round)).collect() };
+        assert_eq!(rounds(&quick("text", None)), [1000]);
+        assert_eq!(rounds(&quick_random(1000)), [980, 1000, 1020, 1040]);
+        assert_eq!(quick_random(1000).round_after(990), Some(1000));
+    }
+
+    #[test]
+    fn a_random_date_covers_the_time_it_was_given() {
+        let make = |wait, earliest| {
+            let rules = Rules {
+                earliest: Some(NOW + earliest),
+                ..rules(wait)
+            };
+            Lock::make("text", &rules)
+        };
+        for (wait, earliest) in [(600, 0), (600, 450), (86_400, 43_200), (LONGEST, 0)] {
+            let lock = make(wait, earliest).unwrap();
+            let (first, last) = (lock.earliest().unwrap(), lock.opens());
+            assert!((NOW + wait..NOW + wait + 3).contains(&last));
+            let step = lock.0.date.random.unwrap().step * 3;
+            let from = NOW + earliest.max(SHORTEST);
+            assert!((from..from + step + 3).contains(&first), "{wait}: {}", first - NOW);
+            assert!((last - first) / step <= MOMENTS && step <= 86_500);
+            assert!(Lock::read(lock.write().as_bytes()).is_ok());
+        }
+        // the narrowest, whatever its rounds
+        for now in 0..3 {
+            let rules = Rules {
+                now: NOW + now,
+                opens: NOW + now + 180,
+                earliest: Some(NOW),
+                ..rules(0)
+            };
+            assert!(Lock::read(Lock::make("text", &rules).unwrap().write().as_bytes()).is_ok());
+        }
+        assert_eq!(make(179, 0).unwrap_err(), Error::Narrow);
+        assert_eq!(make(600, 900).unwrap_err(), Error::Narrow);
+        assert_eq!(make(LONGEST + 1, 0).unwrap_err(), Error::TooFar);
+        // every moment is picked, the first and the last too
+        let random = Random { first: 980, step: 20 };
+        let picked: std::collections::BTreeSet<_> = (0..500).filter_map(|_| random.pick(1040)).collect();
+        assert_eq!(picked.into_iter().collect::<Vec<_>>(), [980, 1000, 1020, 1040]);
+    }
+
+    #[test]
+    fn a_random_date_that_makes_no_sense_is_refused() {
+        let read = |change: fn(&mut Raw)| {
+            let mut raw = quick_random(1000).0;
+            change(&mut raw);
+            raw.sum = raw.total();
+            Lock::read(Lock(raw).write().as_bytes()).map(|_| ()).unwrap_err()
+        };
+        let of = |first, step| Some(Random { first, step });
+        assert_eq!(read(|raw| raw.date.random = None), Error::Damaged);
+        assert_eq!(read(|raw| raw.version = 1), Error::Damaged);
+        assert_eq!(read(|raw| raw.version = 0), Error::Damaged);
+        let mut raw = quick_random(1000).0;
+        for wrong in [of(980, 0), of(981, 20), of(1040, 20), of(2000, 20), of(0, 1), of(0, u64::MAX)] {
+            raw.date.random = wrong;
+            assert_eq!(
+                Lock::read(Lock(raw.clone()).write().as_bytes()).unwrap_err(),
+                Error::Damaged,
+                "{wrong:?}"
+            );
+        }
     }
 
     #[test]
@@ -454,7 +657,7 @@ mod tests {
 
     #[test]
     fn the_key_of_the_round_before_opens_nothing() {
-        let lock = Lock::with_steps("text", &rules(0), 1001, beacon::time_of(1001), 1).unwrap();
+        let lock = Lock::with_steps("text", &rules(0), (1001, None, 1001), 1).unwrap();
         assert_eq!(lock.open_by_date(&round_1000()).unwrap_err(), Error::WrongKey);
     }
 
@@ -547,7 +750,7 @@ mod tests {
         assert_eq!(Lock::read(b"").unwrap_err(), Error::Damaged);
         assert_eq!(Lock::read(&vec![b'['; MAX_FILE]).unwrap_err(), Error::Damaged);
         assert_eq!(Lock::read(&vec![b' '; MAX_FILE + 1]).unwrap_err(), Error::Damaged);
-        assert_eq!(Lock::read(br#"{"format":"heartlock","version":2}"#).unwrap_err(), Error::Version);
+        assert_eq!(Lock::read(br#"{"format":"heartlock","version":3}"#).unwrap_err(), Error::Version);
         assert_eq!(Lock::read(br#"{"format":"other","version":2}"#).unwrap_err(), Error::Damaged);
         for cut in (0..file.len()).step_by(7) {
             assert!(Lock::read(&file.as_bytes()[..cut]).is_err());

@@ -41,7 +41,9 @@ Each of these sees your IP address, as any website does:
 - **The drand time network** (`api.drand.sh` and `drand.cloudflare.com`), only
   if you use Time lock: the real time when you open its window, lock something
   or a lock is due, and the public key of a lock's date once that date has come.
-  It learns that date. The text, its name and the lock are never sent.
+  For a lock with a random date, the keys of its possible moments, each once
+  it has passed, until one fits. It learns those dates. The text, its name and
+  the lock are never sent.
 
 ## What other residents and their objects can see
 

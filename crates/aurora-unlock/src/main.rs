@@ -35,7 +35,7 @@ use zeroize::Zeroizing;
 /// What a thread of its own brings back.
 enum News {
     File(PathBuf),
-    Key(Result<Signature, net::Error>),
+    Key(Result<Signature, &'static str>),
     /// A dialog that was closed.
     Nothing,
 }
@@ -122,7 +122,7 @@ impl App {
             Action::OpenByDate => {
                 if let Some(lock) = self.model.lock.clone() {
                     self.model.problem = None;
-                    self.ask(move || News::Key(net::key_of(&lock)));
+                    self.ask(move || News::Key(words::key(net::key_of(&lock, 0))));
                     self.model.asking = true;
                 }
             }
@@ -200,7 +200,7 @@ impl App {
                         self.opened(result);
                     }
                 }
-                News::Key(Err(error)) => self.model.problem = Some(words::no_answer(error)),
+                News::Key(Err(problem)) => self.model.problem = Some(problem),
                 News::Nothing => {}
             }
         }

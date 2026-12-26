@@ -1,6 +1,6 @@
 # Time lock: specification
 
-Status: **step 1 of section 15 is built**, steps 2 and 3 are planned.
+Status: **all of it is built**; the tests by hand of section 14 are left.
 Written on 26 December 2026.
 
 Time lock turns a text into a locked file that nobody can open before a date:
@@ -40,6 +40,8 @@ Menu: **Me › Time lock**, tab **New lock**.
    or a date and time of your own.
    - Shortest: 1 minute. Longest: 365 days.
    - Shown in your own time and in Second Life time.
+   - **Random date** (optional): the lock opens at a secret moment up to that
+     date, see section 6.
 4. **Safety unlock**: 24 hours (the default and the shortest), 48 hours,
    72 hours, 1 week, 2 weeks or 30 days.
    - Chosen when locking. It cannot be changed afterwards.
@@ -62,7 +64,7 @@ the network's time.
 ## 3. Opening a lock at its date
 
 Tab **My locks** lists each lock with its name, date, countdown and state:
-*Waiting*, *Ready*, *Opened* or *File missing*.
+*Waiting*, *Any time now* (a random date), *Ready*, *Opened* or *File missing*.
 
 - A notification says when a lock is ready. Nothing opens by itself.
 - **Open** fetches the key, opens the file and shows the text, with **Copy** and
@@ -126,30 +128,27 @@ answer to send back. You paste it, and the file opens.
 You can name yourself keyholder with a second card. That is a back door you
 chose, and the summary says so when the card is your own.
 
-## 6. More, in later steps
+## 6. The random date (optional)
 
-**Secret code maker** (step 2). The viewer makes a password or a number and locks
-it without showing it.
+You choose the latest date as usual, and turn on **Random date**. The lock then
+opens at a random moment between **Not before**, which you choose too, and that
+date.
 
-1. Choose its length and characters, or a number of 3 to 10 digits.
-2. The lock is saved *first*, so a crash cannot lose the code.
-3. The code goes to the clipboard for 60 seconds, marked so that Windows does not
-   keep it in its clipboard history or send it to other devices.
-4. The window asks whether the site accepted it. If not, start again.
-
-A number for a dial has to be seen once: **Show once** exists for numbers only.
-
-**Lock for someone else** (step 2). A box "I am locking this for someone": the
-viewer then keeps no copy, and the file is yours to send.
-
-**Surprise date** (step 3). You choose the earliest and the latest date. The
-viewer picks one at random, never shows it and forgets it. The list says "between
-… and …". It picks whole hours for a range of up to 7 days, whole days beyond.
-
-**Time in the viewer** (step 3). An extra condition: a number of hours logged in.
-It is a rule between you and the viewer only, since an edited viewer can lie
-about it, and the window says so. The date still holds. It is dropped one year
-after locking, so a lost counter can never lock a text for good.
+- *Not before* is a part of the time: from none of it to three quarters, half
+  when you do not change it. A 10-day lock at half opens between day 5 and day
+  10, and never in the first minute.
+- The viewer picks one of up to 366 moments, spread evenly over that time, with
+  the system's random numbers, and forgets it. For a day-long range they are 4
+  minutes apart, for a year about a day.
+- **Nobody can see which one it is**: not you, not someone who edits the viewer
+  or reads the file, not your keyholder. The file only says "between … and …".
+- While the viewer runs, it tries the key of each moment that has passed, and
+  the notification says when one fits. The next start tries those it missed.
+- **Open** can be pressed any time after *Not before*: it opens, or says that the
+  moment has not come yet. The Unlocker does the same.
+- The latest date always opens it. The safety unlock and the keyholder work as
+  usual; the keyholder sees the latest date.
+- There must be 2 minutes or more between the two ends.
 
 ## 7. What it does and does not stop
 
@@ -158,12 +157,13 @@ after locking, so a lost counter can never lock a text for good.
 | change the computer's clock | nothing: the clock is not used to open |
 | edit the viewer, or write their own | nothing: the key does not exist yet |
 | edit the date in the file | the file still needs the key of the real date; a changed file is reported |
+| find the moment of a random date in the file | nothing: it is not there, and the encryption does not tell which key it needs |
 | run a fake time server | refused: every key is checked against the network's signature |
 | ask the makers of Heartcore | they have no key and no way to make one |
 | copy the file to other computers | the same waiting everywhere |
 | start the safety unlock on the first day | **works, by design**, after its hours of computing |
 | use special hardware for the safety unlock | **much faster**: for a puzzle of the same kind, a special chip took about 2 months where a home computer took 3.5 years, some 20 times less |
-| keep a copy of the text before locking | **cannot be stopped**; the secret code maker and locking for someone else help |
+| keep a copy of the text before locking | **cannot be stopped** |
 | make a lock longer than a year with an edited viewer | **cannot be stopped**; it only affects their own lock |
 | bribe the time network | needs more than half of its independent operators |
 
@@ -195,7 +195,9 @@ These are part of the feature, not options.
   file yourself.
 - The time network's servers see an IP address and which moment's key is asked
   for. The request carries nothing about you, the lock or Second Life. A key is
-  never asked for before its date.
+  never asked for before its time.
+- For a random date, the viewer asks for the key of each possible moment, once
+  it has passed, until one fits.
 - The text is never written to the logs, the crash reports, the settings or the
   chat history. The field has no autosave.
 - [PRIVACY.md](../PRIVACY.md) says the same.
@@ -221,6 +223,11 @@ Each lock has a random 32-byte **file key**. The text is encrypted with it once
 
 A random 16-byte seed is encrypted to the round; HKDF-SHA256 of the seed wraps
 the file key. The chain's public key is built into the program.
+
+**Random date.** The same, to one round picked at random among the evenly
+spaced ones the file lists. The encryption is anonymous (Boneh and Franklin's):
+without the key of a round, nobody can tell which round it was made for. With the
+key, a check inside the encrypted seed says whether it fits.
 
 **Safety.** The time-lock puzzle of Rivest, Shamir and Wagner:
 
@@ -253,11 +260,11 @@ UTF-8 text holding one JSON object, at most 1 MB; binary values are base64.
 
 | Field | Content |
 |---|---|
-| `format`, `version` | `heartlock`, `1` |
+| `format`, `version` | `heartlock`, `1`, or `2` with a random date |
 | `id` | 16 random bytes |
 | `name` | optional, readable by anyone |
 | `created`, `opens` | Unix time, UTC |
-| `date` | chain hash, round, encrypted seed, wrapped file key |
+| `date` | chain hash, round, encrypted seed, wrapped file key; for a random date also `random`: its first round and the rounds between two moments |
 | `safety` | hours, `T` (`steps`), `N` (`n`), `a` (`start`), `c` (`check`), wrapped file key |
 | `keyholder` | absent, or: card fingerprint, one-time public key, wrapped file key |
 | `text` | encrypted text, tag |
@@ -269,8 +276,10 @@ UTF-8 text holding one JSON object, at most 1 MB; binary values are base64.
 - Every readable field is authenticated with the text, so a change is reported.
 - The text is padded to 256 bytes, 1 KB, 4 KB, 16 KB or 64 KB before
   encryption, so the size does not tell the length of a password.
-- A surprise date (step 3) leaves out `opens` and the round, and has `between`
-  instead. The reader tries the key of each hour or day of the range.
+- In a lock with a random date, `opens` and the round are the latest ones. The
+  reader tries the key of each moment that has passed, 8 at a time. Version 2
+  makes an older program refuse the file with a clear message, where it would
+  have waited for the last moment.
 - The reader treats the file as hostile: sizes and numbers are bounded before
   use, and an unknown version is refused with a clear message.
 
@@ -307,7 +316,8 @@ UTF-8 text holding one JSON object, at most 1 MB; binary values are base64.
 - Texts and keys are wiped from memory after use, as far as Windows and the
   interface library allow; the text field's undo history is cleared.
 - Nothing runs on the frame: the network and the encryption are off the main
-  thread. Without the window open, the viewer only compares dates.
+  thread. Without the window open, the viewer only compares dates, and looks for
+  the key of a random date when one of its moments has passed.
 - Interface texts through `tr!`, in English, French and Japanese.
 - `scripts/package.ps1` adds the Unlocker; `scripts/release.ps1` checks it like
   the viewer.
@@ -324,6 +334,9 @@ By program:
   and a deliberately damaged progress file all end right;
 - the keyholder's request, answer, wrong answer and an answer for another lock;
 - 365 days is accepted and one second more is refused;
+- a random date opens with the key of its moment and no other, two locks with
+  different moments read the same, every moment can be picked, and a range that
+  makes no sense is refused;
 - the text never appears in the logs, crash reports or settings;
 - random and oversized files never crash the reader.
 
@@ -334,21 +347,27 @@ By hand, before it is published:
 3. A lock opens on another computer with the Unlocker alone.
 4. A complete 24-hour safety unlock, with a pause and a restart of the computer.
 5. A keyholder on another computer releases a lock.
+6. A random date within 10 minutes: the notification comes by itself between
+   the two times, and *Open* says "not yet" before it.
 
 ## 15. Steps
 
-| Step | What | Published when |
-|---|---|---|
-| **1** | locking, the date, the list, the safety unlock and the Unlocker, the keyholder | the five tests by hand pass |
-| **2** | the secret code maker, locking for someone else | step 1 has been used for a while |
-| **3** | the surprise date, time in the viewer | wanted after step 2 |
+| Step | What |
+|---|---|
+| **1** | locking, the date, the list, the safety unlock and the Unlocker, the keyholder |
+| **2** | the random date |
 
-Step 1 started with the two risky parts alone, and both hold: a real 1-minute
-lock was refused before its time and opened after it, by the real network; and the
-puzzle runs at the speed section 10 gives.
+It is published when the tests by hand pass. Step 1 started with the two risky
+parts alone, and both hold: a real 1-minute lock was refused before its time and
+opened after it, by the real network; and the puzzle runs at the speed section 10
+gives.
 
 ## 16. Left out, and why
 
+- **A secret code maker** (a password locked without anyone seeing it) and **a
+  lock made for someone else.** Thought of, and not wanted.
+- **Time spent in the viewer** as a condition. An edited viewer can lie about it,
+  so it would be weaker than a date.
 - **Adding time to a lock.** An old copy of the file would still open on the old
   date.
 - **A keyholder who must agree even after the date.** If they vanish, the text is
@@ -358,7 +377,7 @@ puzzle runs at the speed section 10 gives.
   it.
 - **Sending locks through Second Life by the viewer.** Nothing of Heartcore's own
   goes into what Second Life stores.
-- **Pictures and other files.** Text only in version 1; the format can grow.
+- **Pictures and other files.** Text only; the format can grow.
 
 ## 17. References
 

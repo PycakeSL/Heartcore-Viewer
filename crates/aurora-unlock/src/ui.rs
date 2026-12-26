@@ -66,8 +66,8 @@ pub fn show(ui: &mut egui::Ui, model: &mut Model) -> Option<Action> {
                 if model.text.is_some() {
                     opened(ui, model, &mut action);
                 } else if let Some(lock) = &model.lock {
-                    let (opens, hours, held) = (lock.opens(), lock.safety_hours(), lock.keyholder().is_some());
-                    date(ui, model, opens, &mut action);
+                    let (hours, held) = (lock.safety_hours(), lock.keyholder().is_some());
+                    date(ui, model, lock, &mut action);
                     if held {
                         keyholder(ui, model, &mut action);
                     }
@@ -118,14 +118,21 @@ fn file(ui: &mut egui::Ui, model: &Model, action: &mut Option<Action>) {
     }
 }
 
-fn date(ui: &mut egui::Ui, model: &Model, opens: u64, action: &mut Option<Action>) {
+fn date(ui: &mut egui::Ui, model: &Model, lock: &Lock, action: &mut Option<Action>) {
     section(ui, tr!("unlock-date"), |ui| {
-        let date = words::date(opens);
-        let left = opens.saturating_sub(model.now);
-        if left > 0 {
-            ui.label(tr!("unlock-opens-on", date = date, left = words::span(left)));
-        } else {
-            ui.label(RichText::new(tr!("unlock-date-passed", date = date)).color(SUCCESS));
+        let date = words::date(lock.opens());
+        let left = lock.opens().saturating_sub(model.now);
+        match lock.earliest() {
+            _ if left == 0 => {
+                ui.label(RichText::new(tr!("unlock-date-passed", date = date)).color(SUCCESS));
+            }
+            Some(earliest) => {
+                ui.label(words::between(earliest, lock.opens()));
+                note(ui, tr!("timelock-random-note"));
+            }
+            None => {
+                ui.label(tr!("unlock-opens-on", date = date, left = words::span(left)));
+            }
         }
         ui.horizontal(|ui| {
             let label = tr!("common-open");
@@ -246,24 +253,32 @@ mod tests {
             name: "New year".to_owned(),
             now: 1_800_000_000,
             opens: 1_800_400_000,
+            earliest: None,
             safety_hours: 72,
             keyholder: Secret::make().unwrap().card(),
         };
         let lock = Lock::make("text", &rules).unwrap();
+        let random = Rules {
+            earliest: Some(1_800_200_000),
+            keyholder: None,
+            ..rules
+        };
+        let random = Lock::make("text", &random).unwrap();
         let model = |lock: Option<&Lock>| Model {
             path: "C:/Locks/New year.heartlock".into(),
             lock: lock.cloned(),
-            now: rules.now,
+            now: 1_800_000_000,
             ..Default::default()
         };
         let states = || {
             vec![
                 ("empty", model(None)),
                 ("closed", model(Some(&lock))),
+                ("random", model(Some(&random))),
                 (
                     "working",
                     Model {
-                        now: rules.opens,
+                        now: 1_800_400_003,
                         safety: Safety::Working(Some(200_000)),
                         part: 0.123_456,
                         problem: Some(tr!("timelock-error-offline")),

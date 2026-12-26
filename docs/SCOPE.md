@@ -22,10 +22,11 @@ This page is the list the rules of [AGENTS.md](../AGENTS.md) refer to
 ## Heartcore's own
 
 - **Time lock** (Me › Time lock, [TIMELOCK.md](TIMELOCK.md)): a text in a file
-  nobody can open before its date, with a safety unlock and an optional
-  keyholder. It is separate from RLVa on purpose: no script makes, reads or
+  nobody can open before its date, or before a random one, with a safety
+  unlock and an optional keyholder. It is separate from RLVa on purpose: no script makes, reads or
   releases a lock, and no restriction blocks its window. A small second program,
-  the Unlocker, opens locks without the viewer.
+  the Unlocker, opens locks without the viewer. Not wanted: a secret code maker,
+  locking for someone else, a condition of time spent in the viewer.
 
 ## Removed from Aurora
 

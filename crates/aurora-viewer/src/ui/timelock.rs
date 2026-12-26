@@ -22,6 +22,10 @@ pub const WINDOW: &str = "time_lock";
 const BUTTON: Vec2 = Vec2::new(0.0, 26.0);
 /// The choices of "Opens in", in seconds; the last one is the longest.
 const WAITS: [u64; 7] = [600, 3_600, 86_400, 7 * 86_400, 30 * 86_400, 90 * 86_400, aurora_timelock::LONGEST];
+/// How late a random date can begin, in percent of the time chosen, and the step
+/// of that choice.
+const NOT_BEFORE: std::ops::RangeInclusive<u32> = 0..=75;
+const NOT_BEFORE_STEP: f64 = 5.0;
 /// How the date of one's own is written, and read.
 const DATE: &str = "%Y-%m-%d %H:%M";
 
@@ -39,8 +43,26 @@ pub struct Draft {
     pub text: Zeroizing<String>,
     pub name: String,
     pub when: When,
+    /// A random date: it begins after this part of the time, in percent.
+    pub random: Option<u32>,
     pub safety_hours: u32,
     pub keyholder: Option<keyholder::Card>,
+}
+
+impl Draft {
+    /// The first moment a random date can open at, and the date.
+    pub fn dates(&self, now: u64) -> (Option<u64>, u64) {
+        dates(self.when, self.random, now)
+    }
+}
+
+fn dates(when: When, random: Option<u32>, now: u64) -> (Option<u64>, u64) {
+    let opens = match when {
+        When::After(wait) => now + wait,
+        When::At(at) => at,
+    };
+    let earliest = random.map(|percent| now + opens.saturating_sub(now) * u64::from(percent) / 100);
+    (earliest, opens)
 }
 
 /// The keyholder's secret in the system's password store.
@@ -92,6 +114,9 @@ pub struct TimeLockUi {
     /// Its place in `WAITS`; past the end: `own_date`.
     pub wait: usize,
     pub own_date: String,
+    pub random: bool,
+    /// Where a random date begins, in percent of the time.
+    not_before: u32,
     pub safety: usize,
     pub with_keyholder: bool,
     pub card: String,
@@ -129,6 +154,8 @@ impl Default for TimeLockUi {
             name: String::new(),
             wait: 2,
             own_date: String::new(),
+            random: false,
+            not_before: 50,
             safety: 0,
             with_keyholder: false,
             card: String::new(),
@@ -169,22 +196,24 @@ fn read_date(text: &str) -> Option<u64> {
 }
 
 impl TimeLockUi {
+    /// When it opens, as chosen; `None`: the date typed is not one.
+    fn when(&self) -> Option<When> {
+        match WAITS.get(self.wait) {
+            Some(wait) => Some(When::After(*wait)),
+            None => read_date(&self.own_date).map(When::At),
+        }
+    }
+
+    fn random_after(&self) -> Option<u32> {
+        self.random.then_some(self.not_before)
+    }
+
     /// The lock the fields describe, or what is wrong with them; `Ok(None)`
     /// while there is no text yet.
     fn draft(&self, now: u64) -> Result<Option<Draft>, &'static str> {
-        let when = match WAITS.get(self.wait) {
-            Some(wait) => When::After(*wait),
-            None => {
-                let at = read_date(&self.own_date).ok_or_else(|| tr!("timelock-error-date"))?;
-                if at < now + aurora_timelock::SHORTEST {
-                    return Err(tr!("timelock-error-too-soon"));
-                }
-                if at > now + aurora_timelock::LONGEST {
-                    return Err(tr!("timelock-error-too-far"));
-                }
-                When::At(at)
-            }
-        };
+        let when = self.when().ok_or_else(|| tr!("timelock-error-date"))?;
+        let (earliest, opens) = dates(when, self.random_after(), now);
+        aurora_timelock::check_dates(now, earliest, opens).map_err(words::refusal)?;
         if self.text.len() > MAX_TEXT {
             return Err(tr!("timelock-error-too-long"));
         }
@@ -197,6 +226,7 @@ impl TimeLockUi {
             text: self.text.clone(),
             name: self.name.clone(),
             when,
+            random: self.random_after(),
             safety_hours: HOURS.get(self.safety).copied().unwrap_or(HOURS[0]),
             keyholder,
         }))
@@ -363,12 +393,22 @@ impl TimeLockUi {
                     .on_hover_text(tr!("timelock-own-date-tip"));
             }
         });
-        let opens = match WAITS.get(self.wait) {
-            Some(wait) => Some(now + wait),
-            None => read_date(&self.own_date),
+        let (earliest, opens) = match self.when() {
+            Some(when) => dates(when, self.random_after(), now),
+            None => return,
         };
-        if let Some(opens) = opens {
-            note(ui, p, tr!("timelock-opens-on", date = date(opens), grid = grid_date(opens)));
+        note(ui, p, opening(earliest, opens));
+        widgets::checkbox(ui, p, &mut self.random, tr!("timelock-random")).on_hover_text(tr!("timelock-random-note"));
+        if let Some(earliest) = earliest {
+            ui.horizontal(|ui| {
+                ui.label(tr!("timelock-not-before"));
+                ui.add(
+                    egui::Slider::new(&mut self.not_before, NOT_BEFORE)
+                        .step_by(NOT_BEFORE_STEP)
+                        .show_value(false),
+                );
+                ui.label(date(earliest));
+            });
         }
     }
 
@@ -443,11 +483,7 @@ impl TimeLockUi {
             }
             return;
         };
-        note(
-            ui,
-            p,
-            tr!("timelock-opens-on", date = date(lock.opens()), grid = grid_date(lock.opens())),
-        );
+        note(ui, p, opening(lock.earliest(), lock.opens()));
         note(ui, p, tr!("timelock-safety-is", time = words::hours(lock.safety_hours())));
         if let Some(file) = &entry.note.file {
             note(ui, p, tr!("timelock-saved-in", file = file.display().to_string()));
@@ -455,11 +491,11 @@ impl TimeLockUi {
         if !lock.intact() {
             ui.add(egui::Label::new(RichText::new(tr!("timelock-not-intact")).color(p.warn)).wrap());
         }
-        let ready = lock.opens() <= now;
+        let (ready, may_open) = (entry.opens_now(now), entry.may_open(now));
         let shown = self.shown.as_ref().is_some_and(|shown| shown.number == entry.number);
         ui.horizontal_wrapped(|ui| {
             let kind = if ready { ActionKind::Primary } else { ActionKind::Flat };
-            if !shown && action_button_if(ui, p, "lock-open", tr!("common-open"), kind, BUTTON, ready && !self.busy).clicked() {
+            if !shown && action_button_if(ui, p, "lock-open", tr!("common-open"), kind, BUTTON, may_open && !self.busy).clicked() {
                 *action = Some(Action::Open(number()));
             }
             for (icon, label, asked) in [
@@ -670,6 +706,14 @@ fn line(text: &mut String) -> egui::TextEdit<'_> {
         .desired_width(f32::INFINITY)
 }
 
+/// When a lock opens; its date in Second Life's time too.
+fn opening(earliest: Option<u64>, opens: u64) -> String {
+    match earliest {
+        Some(earliest) => words::between(earliest, opens),
+        None => tr!("timelock-opens-on", date = date(opens), grid = grid_date(opens)),
+    }
+}
+
 fn title(ui: &mut egui::Ui, p: &Palette, text: &str) {
     ui.label(RichText::new(text).size(13.0).strong().color(p.ink));
 }
@@ -682,9 +726,22 @@ fn state(p: &Palette, entry: &Entry, now: u64) -> (&'static str, egui::Color32) 
         (tr!("timelock-state-opened"), p.muted)
     } else if entry.ready(now) {
         (tr!("timelock-state-ready"), p.success)
+    } else if entry.may_open(now) {
+        (tr!("timelock-state-any-time"), p.amber)
     } else {
         (tr!("timelock-state-waiting"), p.amber)
     }
+}
+
+/// The time left, the longest it can be for a random date.
+fn left(entry: &Entry, now: u64) -> Option<String> {
+    let lock = entry.lock.as_ref().filter(|_| !entry.opens_now(now))?;
+    let left = span(lock.opens().saturating_sub(now));
+    Some(if lock.earliest().is_some() {
+        tr!("timelock-at-most", time = left)
+    } else {
+        left
+    })
 }
 
 /// A lock's line; whether it was clicked.
@@ -697,13 +754,8 @@ fn lock_row(ui: &mut egui::Ui, p: &Palette, entry: &Entry, now: u64, chosen: boo
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let (word, color) = state(p, entry, now);
             ui.label(RichText::new(word).size(12.0).color(color));
-            if let Some(left) = entry
-                .lock
-                .as_ref()
-                .map(|lock| lock.opens().saturating_sub(now))
-                .filter(|left| *left > 0)
-            {
-                ui.label(RichText::new(span(left)).size(12.0).color(p.muted));
+            if let Some(left) = left(entry, now) {
+                ui.label(RichText::new(left).size(12.0).color(p.muted));
             }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 ui.add(egui::Label::new(RichText::new(entry.title()).size(13.0).strong().color(p.ink)).truncate());
@@ -723,9 +775,10 @@ fn summary(ctx: &egui::Context, p: &Palette, draft: &Draft, now: u64, own: Optio
         ui.set_width(460.0);
         ui.label(RichText::new(tr!("timelock-summary")).size(15.0).strong().color(p.ink));
         ui.add_space(8.0);
-        let opens = match draft.when {
-            When::After(wait) => now + wait,
-            When::At(at) => at,
+        let (earliest, opens) = draft.dates(now);
+        let opens = match earliest {
+            Some(earliest) => words::between(earliest, opens),
+            None => tr!("timelock-both-times", date = date(opens), grid = grid_date(opens)),
         };
         let safety = words::hours(draft.safety_hours);
         let holder = match draft.keyholder {
@@ -738,10 +791,7 @@ fn summary(ctx: &egui::Context, p: &Palette, draft: &Draft, now: u64, own: Optio
             .spacing([14.0, 6.0])
             .show(ui, |ui| {
                 for (label, value) in [
-                    (
-                        tr!("timelock-summary-opens"),
-                        tr!("timelock-both-times", date = date(opens), grid = grid_date(opens)),
-                    ),
+                    (tr!("timelock-summary-opens"), opens),
                     (tr!("timelock-safety"), safety.clone()),
                     (tr!("timelock-tab-keyholder"), holder),
                 ] {
@@ -847,6 +897,28 @@ mod tests {
     }
 
     #[test]
+    fn a_random_date_begins_after_a_part_of_the_time() {
+        let with = |wait, not_before| TimeLockUi {
+            wait,
+            random: true,
+            not_before,
+            ..ui("text")
+        };
+        let dates = |st: &TimeLockUi| st.draft(NOW).unwrap().unwrap().dates(NOW);
+        assert_eq!(dates(&with(2, 50)), (Some(NOW + 43_200), NOW + 86_400));
+        assert_eq!(dates(&with(2, 0)).0, Some(NOW));
+        // every choice of the window makes a lock
+        for wait in 0..WAITS.len() {
+            assert!(with(wait, *NOT_BEFORE.end()).draft(NOW).is_ok());
+        }
+        let own = TimeLockUi {
+            own_date: date(NOW + 180),
+            ..with(WAITS.len(), 50)
+        };
+        assert!(own.draft(NOW).is_err(), "too little time for a random date");
+    }
+
+    #[test]
     fn a_keyholder_needs_a_whole_card() {
         let card = keyholder::Secret::make().unwrap().card().unwrap();
         let with = |card: &str| TimeLockUi {
@@ -883,12 +955,12 @@ mod tests {
 
     #[test]
     fn the_window_keeps_its_size_on_every_tab() {
-        for tab in 0..3 {
+        for (tab, random) in [(0, false), (0, true), (1, false), (2, false)] {
             crate::ui::widgets::steady_tests::assert_window_steady(
                 WINDOW,
                 &[Vec2::new(560.0, 640.0), Vec2::new(420.0, 320.0)],
                 tr!("timelock-tab-new"),
-                || TimeLockUi { tab, ..ui("text") },
+                || TimeLockUi { tab, random, ..ui("text") },
                 |st, ctx, p| {
                     let mut open = true;
                     assert_eq!(st.show(ctx, p, &mut open, NOW), None);
