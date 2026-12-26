@@ -312,7 +312,7 @@ pub fn demo(st: &mut OptionsUi, value: &str) {
         "power-saving" => row(Page::Graphics, 5, tr!("ui-options-heat-limit")),
         "name-tags" => row(Page::Avatars, 0, tr!("ui-options-show-own-tag")),
         "group-titles" => row(Page::Avatars, 1, tr!("ui-options-group-titles")),
-        "plates" => row(Page::Avatars, 0, tr!("ui-options-plates-hover-expand")),
+        "plates" => row(Page::Avatars, 0, tr!("ui-options-full-plates-friends-only")),
         "attention" => row(Page::Chat, 1, tr!("ui-options-flash-on-message")),
         "keywords" => row(Page::Chat, 2, tr!("ui-options-keywords-on")),
         "spelling" => row(Page::Chat, 6, tr!("ui-options-spelling-on")),

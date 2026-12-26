@@ -115,8 +115,8 @@ pub fn friends_level(level: Level, c: &Content, friends_only: bool) -> Level {
     }
 }
 
-/// Set sizes are preferences at close range, not a way to defeat distance,
-/// crowd limits or hover expansion. Expanded also admits a non-friend set
+/// Set sizes are preferences at close range, not a way to defeat distance
+/// or crowd limits. Expanded also admits a non-friend set
 /// member to the full-plate candidates, as the friend eligibility rule does.
 pub fn preferred_level(level: Level, c: &Content, friends_only: bool) -> Level {
     use crate::world::contact_sets::PlateSize;
@@ -127,41 +127,8 @@ pub fn preferred_level(level: Level, c: &Content, friends_only: bool) -> Level {
     }
 }
 
-/// Seconds a plate stays full after the pointer has left it: along its edge
-/// the pointer goes in and out without the plate blinking.
-pub const HOVER_LINGER: f64 = 0.3;
-
-/// "Expand a plate on hover" (on by default, the human's request of
-/// 2026-10-14): the plate under the pointer is full whatever its distance,
-/// the crowd or "full plates for friends only".
-pub fn hover_level(level: Level, hovered: bool, expand_on_hover: bool) -> Level {
-    if expand_on_hover && hovered { Level::Full } else { level }
-}
-
-/// Whether the plate last under the pointer at `seen` still counts as
-/// hovered at `now`.
-pub fn hover_holds(seen: f64, now: f64) -> bool {
-    now - seen <= HOVER_LINGER
-}
-
 /// Seconds the light of a hovered plate takes to come and to go.
 pub const HOVER_EASE: f64 = 0.12;
-/// Seconds of the bounce of a plate the pointer reaches (#473), and the
-/// points its surface grows on each side at most: a plate already full
-/// answers the pointer too.
-pub const BOUNCE: f64 = 0.36;
-pub const BOUNCE_GROW: f32 = 3.0;
-
-/// Points the surface of a plate reached `t` seconds ago has grown on each
-/// side: a short damped spring, out about two points, half a point in, then
-/// still. Only the surface moves: the text and the picture stay sharp.
-pub fn bounce_grow(t: f64) -> f32 {
-    if !(0.0..BOUNCE).contains(&t) {
-        return 0.0;
-    }
-    let u = (t / BOUNCE) as f32;
-    BOUNCE_GROW * (1.0 - u).powi(2) * (3.0 * std::f32::consts::PI * u).sin()
-}
 
 /// Level of a plate among the others: `level` is what its distance gives,
 /// `rank` its place among the plates near enough to be complete (0 for the
@@ -397,7 +364,6 @@ pub fn preview(ui: &mut egui::Ui, p: &Palette, appearance: std::sync::Arc<crate:
         halo: None,
         glass: 0.0,
         hover: 0.0,
-        grow: Vec2::ZERO,
         still: false,
     };
     paint::plate(&env, &tag, &state, &mut paint::Cache::default());
@@ -868,9 +834,6 @@ struct Entry {
     glass: f32,
     /// 1 while the pointer is on it (lighter surface and border), eased.
     hover: f32,
-    hovered: bool,
-    /// When its last bounce started.
-    bounced: f64,
     picture_asked: bool,
     seen: f64,
     /// Its geometry, kept while its state does not change.
@@ -917,15 +880,10 @@ pub struct Plates {
     /// Preferences › Avatars › "Tint friends’ plates": the friends' color
     /// of Preferences › Colors, read each frame so a new color shows at once.
     pub friend_tint: bool,
-    /// Preferences › Avatars › "Expand a plate on hover".
-    pub expand_on_hover: bool,
     /// The avatar whose plate is under the pointer this frame (set by the
     /// viewer from the plates of the last frame, outside the windows).
     pub hovered: Option<Uuid>,
-    /// The last plate under the pointer, and when: it lingers a moment.
-    hover_seen: Option<(Uuid, f64)>,
-    /// Preferences › "Reduce animations": a hovered plate lights up without
-    /// bouncing.
+    /// Preferences › "Reduce animations": the light of a mark holds still.
     pub still: bool,
     /// The plate whose voice goes to the log (`level_log`): our own.
     pub probe: Option<Uuid>,
@@ -955,10 +913,6 @@ impl Plates {
         let mut levels = std::mem::take(&mut self.levels);
         levels.clear();
         levels.resize(tags.len(), Level::Far);
-        if let Some(id) = self.hovered {
-            self.hover_seen = Some((id, now));
-        }
-        let hover = self.hover_seen.filter(|&(_, seen)| hover_holds(seen, now)).map(|(id, _)| id);
         let mut rank = 0;
         for (i, tag) in tags.iter().enumerate().rev() {
             let previous = self.entries.get(&tag.id).map(|e| e.level);
@@ -967,7 +921,6 @@ impl Plates {
                 level = crowd_level(level, rank, previous == Some(Level::Full));
                 rank += 1;
             }
-            level = hover_level(level, hover == Some(tag.id), self.expand_on_hover);
             levels[i] = level;
             if level != Level::Far && glass_left > 0 {
                 glass_left -= 1;
@@ -984,8 +937,6 @@ impl Plates {
                 voice: VoiceEnvelope::default(),
                 glass: if glass { 1.0 } else { 0.0 },
                 hover: 0.0,
-                hovered: false,
-                bounced: f64::NEG_INFINITY,
                 picture_asked: false,
                 seen: now,
                 cache: paint::Cache::default(),
@@ -1011,24 +962,14 @@ impl Plates {
             } else {
                 (entry.glass - step).max(0.0)
             };
-            let hovered = hover == Some(tag.id);
-            if hovered && !entry.hovered && !self.still {
-                entry.bounced = now;
-            }
-            entry.hovered = hovered;
             let step = dt / HOVER_EASE as f32;
-            entry.hover = if hovered {
+            entry.hover = if self.hovered == Some(tag.id) {
                 (entry.hover + step).min(1.0)
             } else {
                 (entry.hover - step).max(0.0)
             };
             let progress = ((now - entry.changed) / LEVEL_EASE).clamp(0.0, 1.0) as f32;
             let smooth = progress * progress * (3.0 - 2.0 * progress);
-            let grow = if self.still {
-                Vec2::ZERO
-            } else {
-                Vec2::splat(bounce_grow(now - entry.bounced))
-            };
             let state = paint::State {
                 level: entry.level,
                 from: (progress < 1.0).then_some(entry.from),
@@ -1036,7 +977,6 @@ impl Plates {
                 halo: entry.voice.halo(),
                 glass: entry.glass,
                 hover: entry.hover * entry.hover * (3.0 - 2.0 * entry.hover),
-                grow,
                 still: self.still,
             };
             // (frame generation follows each avatar's plate from frame to

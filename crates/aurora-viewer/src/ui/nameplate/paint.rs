@@ -189,9 +189,6 @@ pub(super) struct State {
     pub glass: f32,
     /// 1 under the pointer: a lighter surface and border.
     pub hover: f32,
-    /// Points the surface grows on each side, across and up, in its bounce
-    /// (`bounce_grow`).
-    pub grow: Vec2,
     /// Preferences › "Reduce animations": a team member's light holds still.
     pub still: bool,
 }
@@ -403,10 +400,6 @@ pub(super) fn plate(env: &Env<'_>, tag: &Tag<'_>, st: &State, cache: &mut Cache)
     let min = Pos2::new(tag.anchor.x - size.x * 0.5, tag.anchor.y - size.y);
     let rect = Rect::from_min_size(Pos2::new((min.x * ppp).round() / ppp, (min.y * ppp).round() / ppp), size);
     let alpha = tag.fade * if c.blocked { BLOCKED_OPACITY } else { 1.0 };
-    // the bounce moves the surface alone, on whole pixels too; the plate
-    // keeps its rectangle for the pointer, which does not chase the bounce
-    let grow = (st.grow * ppp).round() / ppp;
-    let surface = rect.expand2(grow);
     // a staff member's light rises from behind the plate, its border over it
     let look = c.mark.map(Look::new);
     let light = |build: &dyn Fn(&mut Mesh)| {
@@ -415,12 +408,12 @@ pub(super) fn plate(env: &Env<'_>, tag: &Tag<'_>, st: &State, cache: &mut Cache)
         env.painter.add(Shape::mesh(mesh));
     };
     if let Some(look) = look {
-        light(&|mesh| look.above(mesh, env.p, surface, t, alpha));
+        light(&|mesh| look.above(mesh, env.p, rect, t, alpha));
     }
-    background(env, surface, st, alpha, farness, c, &mut cache.surface);
+    background(env, rect, st, alpha, farness, c, &mut cache.surface);
     if let Some(look) = look {
         let width = (2.0 * SCALE).max(1.0 / ppp);
-        light(&|mesh| look.border(mesh, env.p, surface, ppp, t, alpha, width, SCALE));
+        light(&|mesh| look.border(mesh, env.p, rect, ppp, t, alpha, width, SCALE));
     }
     match from {
         None => contents(env, env.painter, rect, &to, tag, alpha, &mut cache.marks),

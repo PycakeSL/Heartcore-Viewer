@@ -13,8 +13,8 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! The name plate under the pointer: expanded while it stays there, and a
-//! click on it is a click on its avatar, as in the Legacy Viewer.
+//! The name plate under the pointer: a click on it is a click on its avatar,
+//! as in the Legacy Viewer.
 use super::*;
 use uuid::Uuid;
 
@@ -82,7 +82,6 @@ impl App {
     pub(super) fn update_plate_hover(&mut self, ctx: &egui::Context) {
         self.plate_hover = self.plate_pointer(ctx).and_then(|pointer| plate_at(&self.name_tags, pointer));
         self.plates.hovered = self.plate_hover;
-        self.plates.expand_on_hover = self.settings.plates_hover_expand;
         self.plates.friend_tint = self.settings.plates_friend_tint;
         self.plates.still = self.settings.reduce_motion;
     }

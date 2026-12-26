@@ -1064,9 +1064,6 @@ pub struct Settings {
     /// A friend's name plate takes a light tint of the friends' color of
     /// Preferences › Colors (on by default): friends stand out in a crowd.
     pub plates_friend_tint: bool,
-    /// A name plate under the pointer shows full while it stays there (on
-    /// by default).
-    pub plates_hover_expand: bool,
     /// A friend's rights on the Info card of the Aurora profile (on by
     /// default); off, they stay in the Contacts window.
     pub profile_rights: bool,
@@ -2296,7 +2293,6 @@ impl Default for Settings {
             interface_colors: Default::default(),
             plates_friends_only_full: false,
             plates_friend_tint: true,
-            plates_hover_expand: true,
             chat_column_collapsed: false,
             link_previews: Default::default(),
             conversation_options: Default::default(),

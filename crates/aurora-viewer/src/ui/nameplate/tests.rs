@@ -49,7 +49,6 @@ fn contact_visuals_preserve_distance_crowd_hover_and_bound_badges() {
     });
     assert_eq!(preferred_level(Level::Full, &c, false), Level::Compact);
     assert_eq!(preferred_level(Level::Far, &c, false), Level::Far);
-    assert_eq!(hover_level(preferred_level(Level::Full, &c, false), true, true), Level::Full);
     let b = badges(Level::Full, &c);
     assert!(!b.iter().any(|b| b == Badge::Friend));
     assert_eq!(b.len(), 9);
@@ -1089,97 +1088,25 @@ fn a_picture_fills_its_disc_without_being_stretched() {
 }
 
 #[test]
-fn the_plate_under_the_pointer_shows_full_while_the_option_is_on() {
-    for level in [Level::Full, Level::Compact, Level::Far] {
-        assert_eq!(hover_level(level, true, true), Level::Full);
-        // off, or another plate: the level the plate had
-        assert_eq!(hover_level(level, true, false), level);
-        assert_eq!(hover_level(level, false, true), level);
-    }
-    // the pointer just gone: the plate stays full a moment
-    assert!(hover_holds(10.0, 10.0));
-    assert!(hover_holds(10.0, 10.0 + HOVER_LINGER * 0.99));
-    assert!(!hover_holds(10.0, 10.0 + HOVER_LINGER + 0.01));
-}
-
-#[test]
-fn a_hovered_pill_grows_even_with_full_plates_for_friends_only() {
-    let ctx = egui::Context::default();
-    let mut plates = Plates {
-        friends_only_full: true,
-        expand_on_hover: true,
-        ..Plates::default()
-    };
-    // a stranger close up (capped by friends only) and one far away
-    let tags = [tag(1, 30.0, content()), tag(2, 4.0, content())];
-    let level = |plates: &Plates, id: u128| plates.entries.get(&Uuid::from_u128(id)).map(|e| e.level);
-    frame(&ctx, &mut plates, &tags, 1.0);
-    assert_eq!(level(&plates, 1), Some(Level::Compact));
-    assert_eq!(level(&plates, 2), Some(Level::Compact));
-    for id in [1, 2] {
-        plates.hovered = Some(Uuid::from_u128(id));
-        frame(&ctx, &mut plates, &tags, 2.0);
-        assert_eq!(level(&plates, id), Some(Level::Full));
-        // gone: still full within the linger, back after it
-        plates.hovered = None;
-        frame(&ctx, &mut plates, &tags, 2.0 + HOVER_LINGER * 0.5);
-        assert_eq!(level(&plates, id), Some(Level::Full));
-        frame(&ctx, &mut plates, &tags, 3.0);
-        assert_eq!(level(&plates, id), Some(Level::Compact));
-    }
-    // the option off: hovering changes nothing
-    plates.expand_on_hover = false;
-    plates.hovered = Some(Uuid::from_u128(1));
-    frame(&ctx, &mut plates, &tags, 4.0);
-    assert_eq!(level(&plates, 1), Some(Level::Compact));
-}
-
-#[test]
-fn a_hovered_plate_bounces_a_few_points_then_stands_still() {
-    assert_eq!(bounce_grow(-0.01), 0.0);
-    assert_eq!(bounce_grow(0.0), 0.0);
-    // out first, a little in, then nothing
-    let samples: Vec<f32> = (0..=100).map(|i| bounce_grow(BOUNCE * i as f64 / 100.0)).collect();
-    let peak = samples.iter().copied().fold(f32::MIN, f32::max);
-    let dip = samples.iter().copied().fold(f32::MAX, f32::min);
-    assert!(peak > 1.5 && peak <= BOUNCE_GROW, "{peak}");
-    assert!(dip < 0.0 && dip > -1.0, "{dip}");
-    assert!(bounce_grow(BOUNCE * 0.1) > 0.0);
-    assert_eq!(bounce_grow(BOUNCE), 0.0);
-    assert_eq!(bounce_grow(BOUNCE + 1.0), 0.0);
-}
-
-#[test]
-fn a_full_plate_lights_up_and_bounces_under_the_pointer() {
+fn a_plate_lights_up_under_the_pointer_and_keeps_its_size() {
     let ctx = egui::Context::default();
     let mut plates = Plates::default();
-    // complete already: the level stays, the plate still answers
-    let tags = [tag(1, 4.0, content())];
-    let id = Uuid::from_u128(1);
-    let rect = |out: &(Vec<(Uuid, Rect)>, Vec<egui::Shape>)| out.0[0].1;
-    let still = rect(&frame(&ctx, &mut plates, &tags, 1.0));
-    assert_eq!(plates.entries[&id].hover, 0.0);
-    plates.hovered = Some(id);
-    let reached = rect(&frame(&ctx, &mut plates, &tags, 1.1));
-    assert_eq!(plates.entries[&id].level, Level::Full);
-    assert_eq!(plates.entries[&id].bounced, 1.1);
-    // the pointer's rectangle does not move with the bounce
-    assert_eq!(reached, still);
-    frame(&ctx, &mut plates, &tags, 1.3);
-    assert_eq!(plates.entries[&id].hover, 1.0);
-    // staying on it does not bounce again; leaving fades the light
-    frame(&ctx, &mut plates, &tags, 2.0);
-    assert_eq!(plates.entries[&id].bounced, 1.1);
-    plates.hovered = None;
-    frame(&ctx, &mut plates, &tags, 3.0);
-    assert_eq!(plates.entries[&id].hover, 0.0);
-    // "Reduce animations": the light without the bounce
-    plates.still = true;
-    plates.hovered = Some(id);
-    frame(&ctx, &mut plates, &tags, 4.0);
-    assert_eq!(plates.entries[&id].bounced, 1.1);
-    frame(&ctx, &mut plates, &tags, 4.2);
-    assert_eq!(plates.entries[&id].hover, 1.0);
+    // a full plate, and a compact one farther away
+    let tags = [tag(1, 30.0, content()), tag(2, 4.0, content())];
+    let still = frame(&ctx, &mut plates, &tags, 1.0).0;
+    for (n, level) in [(1, Level::Compact), (2, Level::Full)] {
+        let id = Uuid::from_u128(n);
+        assert_eq!(plates.entries[&id].hover, 0.0);
+        plates.hovered = Some(id);
+        let start = 2.0 * n as f64;
+        assert_eq!(frame(&ctx, &mut plates, &tags, start).0, still);
+        assert_eq!(frame(&ctx, &mut plates, &tags, start + 0.2).0, still);
+        assert_eq!(plates.entries[&id].level, level);
+        assert_eq!(plates.entries[&id].hover, 1.0);
+        plates.hovered = None;
+        frame(&ctx, &mut plates, &tags, start + 0.5);
+        assert_eq!(plates.entries[&id].hover, 0.0);
+    }
 }
 
 #[test]

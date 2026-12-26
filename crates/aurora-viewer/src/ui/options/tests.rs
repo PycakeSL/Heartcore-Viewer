@@ -414,7 +414,6 @@ const BEFORE: &[&str] = &[
     "received_items_since",
     "lookat.aim",
     "synchronize_animations",
-    "plates_hover_expand",
     "plates_friends_only_full",
     "plates_friend_tint",
     // Accessibility

@@ -88,11 +88,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
             });
             cx.group(tr!("ui-options-aurora-avatar-plates"), |cx| {
                 cx.toggle(
-                    tr!("ui-options-plates-hover-expand"),
-                    tr!("ui-options-plates-hover-expand-help"),
-                    &field!(plates_hover_expand),
-                );
-                cx.toggle(
                     tr!("ui-options-full-plates-friends-only"),
                     tr!("ui-options-full-plates-friends-only-help"),
                     &field!(plates_friends_only_full),
