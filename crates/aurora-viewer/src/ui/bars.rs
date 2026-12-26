@@ -85,10 +85,10 @@ pub enum BarAction {
     /// Same import chooser toggle as the configurable Import shortcut.
     Import,
     ImportType(crate::imports::Choice),
-    /// The toolbar's "Advanced import": the import window in its folder
+    /// Build › Import › "Advanced import": the import window in its folder
     /// mode, with every option, and no file chooser.
     ImportAdvanced,
-    /// The toolbar's "Import settings": the quick import bar's Settings.
+    /// Build › Import › "Import options": the quick import bar's Settings.
     ImportSettings,
     /// Advanced › Media streams backup (Streamlist.xml_import / xml_export).
     ImportStreamList,
@@ -1816,54 +1816,54 @@ fn build_menu(
     });
 }
 
-/// Build › Import's entries, each its toolbar command.
+/// Build › Import's entries.
 fn import_menu(ui: &mut egui::Ui, p: &Palette, action: &mut BarAction) {
+    use crate::imports::Choice;
     let types = [
-        ("import_texture", "import-menu-textures", aurora_i18n::tr!("import-menu-textures")),
         (
-            "import_animation",
+            Choice::Texture,
+            "photo-filled",
+            "import-menu-textures",
+            aurora_i18n::tr!("import-menu-textures"),
+        ),
+        (
+            Choice::Animation,
+            "run",
             "import-menu-animations",
             aurora_i18n::tr!("import-menu-animations"),
         ),
-        ("import_sound", "import-menu-sounds", aurora_i18n::tr!("import-menu-sounds")),
         (
-            "import_material",
+            Choice::Sound,
+            "file-music-filled",
+            "import-menu-sounds",
+            aurora_i18n::tr!("import-menu-sounds"),
+        ),
+        (
+            Choice::Material,
+            "droplet-filled",
             "import-menu-materials",
             aurora_i18n::tr!("import-menu-materials"),
         ),
-        ("import_mesh", "import-menu-meshes", aurora_i18n::tr!("import-menu-meshes")),
+        (
+            Choice::Mesh,
+            "cube-3d-sphere",
+            "import-menu-meshes",
+            aurora_i18n::tr!("import-menu-meshes"),
+        ),
     ];
-    for (id, key, label) in types {
-        if menu::command(ui, p, key).toolbar_command_keys_if(id, label, true, "")
-            && let Some(choice) = super::toolbar::import_choice(id)
-        {
+    for (choice, icon, key, label) in types {
+        if menu::command(ui, p, key).item(icon, label) {
             *action = BarAction::ImportType(choice);
         }
     }
     menu::separator(ui, p);
-    if menu::command(ui, p, "toolbar-import-advanced").toolbar_command_keys_if(
-        "import_advanced",
-        aurora_i18n::tr!("toolbar-import-advanced"),
-        true,
-        "",
-    ) {
+    if menu::command(ui, p, "toolbar-import-advanced").item("adjustments-filled", aurora_i18n::tr!("toolbar-import-advanced")) {
         *action = BarAction::ImportAdvanced;
     }
-    if menu::command(ui, p, "toolbar-import-local").toolbar_command_keys_if(
-        "import_local",
-        aurora_i18n::tr!("toolbar-import-local"),
-        true,
-        "",
-    ) && let Some(choice) = super::toolbar::import_choice("import_local")
-    {
-        *action = BarAction::ImportType(choice);
+    if menu::command(ui, p, "toolbar-import-local").item("eye-filled", aurora_i18n::tr!("toolbar-import-local")) {
+        *action = BarAction::ImportType(Choice::Local);
     }
-    if menu::command(ui, p, "import-menu-options").toolbar_command_keys_if(
-        "import_settings",
-        aurora_i18n::tr!("import-menu-options"),
-        true,
-        "",
-    ) {
+    if menu::command(ui, p, "import-menu-options").item("settings-filled", aurora_i18n::tr!("import-menu-options")) {
         *action = BarAction::ImportSettings;
     }
 }
@@ -2080,9 +2080,6 @@ pub struct BellState {
 
 /// Execute a toolbar command; returns an action for the app.
 pub fn run_command(ctx: &egui::Context, cmd: &str, panels: &mut Panels) -> BarAction {
-    if let Some(choice) = super::toolbar::import_choice(cmd) {
-        return BarAction::ImportType(choice);
-    }
     if cmd.starts_with(super::toolbar::commands::PREFIX) {
         super::toolbar::commands::request(ctx, cmd);
         return BarAction::None;
@@ -2192,8 +2189,6 @@ pub fn run_command(ctx: &egui::Context, cmd: &str, panels: &mut Panels) -> BarAc
         "build_land" => return BarAction::BuildButton(3),
         "edit_particles" => return BarAction::EditParticles,
         "import" => return BarAction::Import,
-        "import_advanced" => return BarAction::ImportAdvanced,
-        "import_settings" => return BarAction::ImportSettings,
         "buy_currency" => return BarAction::BuyCurrency,
         "experiences" => toggle(super::experiences::WINDOW, &mut panels.experiences),
         "stand_up" => return BarAction::StandUp,

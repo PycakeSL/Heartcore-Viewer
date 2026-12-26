@@ -57,9 +57,6 @@ impl Category {
 
 pub(super) fn category(command: &str) -> Category {
     use Category::*;
-    if super::import_choice(command).is_some() {
-        return Creation;
-    }
     if let Some(path) = command.strip_prefix(commands::PREFIX) {
         return match path.split('/').next().unwrap_or_default() {
             "common-me" | "ui-options-rlva" => Avatar,
@@ -89,9 +86,7 @@ pub(super) fn category(command: &str) -> Category {
         | "build_edit"
         | "build_land"
         | "edit_particles"
-        | "import"
-        | "import_advanced"
-        | "import_settings" => Creation,
+        | "import" => Creation,
         "preferences"
         | "graphics_preferences"
         | "quickprefs"
@@ -151,14 +146,6 @@ pub(super) fn alias(command: &str) -> Option<&'static str> {
         "menu:common-advanced/quickprefs" => "quickprefs",
         "menu:common-advanced/gaming_mode" => "gaming_mode",
         "menu:common-contents/webbrowser" => "webbrowser",
-        "menu:common-build/import-types/import-menu-textures" => "import_texture",
-        "menu:common-build/import-types/import-menu-animations" => "import_animation",
-        "menu:common-build/import-types/import-menu-sounds" => "import_sound",
-        "menu:common-build/import-types/import-menu-materials" => "import_material",
-        "menu:common-build/import-types/import-menu-meshes" => "import_mesh",
-        "menu:common-build/import-types/toolbar-import-advanced" => "import_advanced",
-        "menu:common-build/import-types/toolbar-import-local" => "import_local",
-        "menu:common-build/import-types/import-menu-options" => "import_settings",
         "menu:common-help/report-abuse-title" => "reporter",
         "menu:common-help/grid_status" => "gridstatus",
         "menu:common-advanced/debug-settings" => "settings_debug",

@@ -206,23 +206,27 @@ fn menu_toolbar_import_is_a_ready_command_that_opens_the_import_window() {
     assert!(matches!(run_command(&ctx, "import", &mut panels), BarAction::Import));
 }
 
-/// "Import settings" is a toolbar button too, "Advanced import" opens the
-/// import window with all its options, and "Import" is named for what it
-/// shows (human requests, 2026-11-25).
+/// The toolbar has one button for the imports: a bar saved with one of the
+/// former buttons, or with a copy of a Build › Import entry, drops it.
 #[test]
-fn import_advanced_import_and_import_settings_are_toolbar_buttons() {
-    let ctx = egui::Context::default();
-    let mut panels = Panels::from_settings(&crate::settings::Settings::default());
-    for (id, label, expected) in [
-        ("import", "import-menu", BarAction::Import),
-        ("import_advanced", "toolbar-import-advanced", BarAction::ImportAdvanced),
-        ("import_settings", "toolbar-import-settings", BarAction::ImportSettings),
+fn the_toolbar_has_one_import_button() {
+    use crate::ui::toolbar::{COMMANDS, retired};
+    let imports: Vec<_> = COMMANDS.iter().map(|c| c.id).filter(|id| id.starts_with("import")).collect();
+    assert_eq!(imports, ["import"]);
+    assert!(!retired("import"));
+    for id in [
+        "import_texture",
+        "import_sound",
+        "import_animation",
+        "import_material",
+        "import_mesh",
+        "import_local",
+        "import_advanced",
+        "import_settings",
+        "menu:common-build/import-types",
+        "menu:common-build/import-types/import-menu-textures",
     ] {
-        let command = crate::ui::toolbar::command(id).expect("in the catalogue");
-        assert!(command.ready, "{id}");
-        assert_eq!(command.key, label, "{id}");
-        let actual = run_command(&ctx, id, &mut panels);
-        assert_eq!(std::mem::discriminant(&actual), std::mem::discriminant(&expected), "{id}");
+        assert!(retired(id), "{id}");
     }
 }
 

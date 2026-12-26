@@ -11189,12 +11189,9 @@ local-texture-preview-hint = ローカルテクスチャ — このコンピュ�
 # Main menu and toolbar customization
 toolbar-import-textures = テクスチャをインポート
 toolbar-import-sounds = サウンドをインポート
-toolbar-import-animations = アニメーションをインポート
 toolbar-import-materials = マテリアルをインポート
-toolbar-import-meshes = メッシュをインポート
 toolbar-import-local = ローカルファイル
 toolbar-import-advanced = 詳細インポート
-toolbar-import-settings = インポート設定
 toolbar-category-all = すべてのカテゴリー
 toolbar-section-main = 基本
 toolbar-section-advanced = 詳細

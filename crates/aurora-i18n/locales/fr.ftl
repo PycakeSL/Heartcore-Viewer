@@ -11389,12 +11389,9 @@ local-texture-preview-hint = Texture locale — aperçu d’un fichier de cet or
 # Main menu and toolbar customization
 toolbar-import-textures = Importer des textures
 toolbar-import-sounds = Importer des sons
-toolbar-import-animations = Importer des animations
 toolbar-import-materials = Importer des matériaux
-toolbar-import-meshes = Importer des maillages
 toolbar-import-local = Fichiers locaux
 toolbar-import-advanced = Import avancé
-toolbar-import-settings = Paramètres d’import
 toolbar-category-all = Toutes les catégories
 toolbar-section-main = Principaux
 toolbar-section-advanced = Avancés

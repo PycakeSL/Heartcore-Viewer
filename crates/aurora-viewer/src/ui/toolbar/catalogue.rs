@@ -21,8 +21,6 @@
 //! cannot run yet stays in the list, dimmed, with "Not available in Aurora
 //! yet" (the human's decision of 2026-10-15).
 
-use crate::imports::Choice;
-
 /// One command of the catalogue.
 pub struct Command {
     pub id: &'static str,
@@ -43,14 +41,6 @@ macro_rules! commands {
 /// Every command, in no particular order (the window sorts them by their
 /// label in the interface's language, like LLFloaterToybox::postBuild).
 pub const COMMANDS: &[Command] = commands![
-    "import_texture", "photo-filled", "toolbar-import-textures", true;
-    "import_sound", "file-music-filled", "toolbar-import-sounds", true;
-    "import_animation", "run", "toolbar-import-animations", true;
-    "import_material", "droplet-filled", "toolbar-import-materials", true;
-    "import_mesh", "cube-3d-sphere", "toolbar-import-meshes", true;
-    "import_local", "eye-filled", "toolbar-import-local", true;
-    "import_advanced", "adjustments-filled", "toolbar-import-advanced", true;
-    "import_settings", "settings-filled", "toolbar-import-settings", true;
     // Aurora's toolbar before PR 6
     "conversations", "Command_Chat_Icon", "common-conversations", true;
     "speak", "Command_Speak_Icon", "ui-skin-speak", true;
@@ -212,8 +202,18 @@ const RETIRED: &[&str] = &[
 
 /// What Aurora's bars held besides buttons: the blocks of the top bar and
 /// the chat field, which have one place in Heartcore, the separators and the
-/// drawers.
-const RETIRED_PREFIXES: &[&str] = &["bar_", "divider:", "drawer:", "separator:", "toolbar_", "menu:vehicle-menu"];
+/// drawers. And the entries of Build › Import: the toolbar has one button for
+/// them, Import.
+const RETIRED_PREFIXES: &[&str] = &[
+    "bar_",
+    "divider:",
+    "drawer:",
+    "import_",
+    "separator:",
+    "toolbar_",
+    "menu:common-build/import-types",
+    "menu:vehicle-menu",
+];
 
 /// Whether `id` names a command that no longer exists.
 pub fn retired(id: &str) -> bool {
@@ -230,18 +230,4 @@ pub fn find(id: &str) -> Option<&'static Command> {
 /// Whether Aurora runs `id`: every command a skin brings is taken as one.
 pub fn ready(id: &str) -> bool {
     find(id).is_none_or(|c| c.ready)
-}
-
-/// The commands that open the import window for one type of file.
-const IMPORTS: [(&str, Choice); 6] = [
-    ("import_texture", Choice::Texture),
-    ("import_sound", Choice::Sound),
-    ("import_animation", Choice::Animation),
-    ("import_material", Choice::Material),
-    ("import_mesh", Choice::Mesh),
-    ("import_local", Choice::Local),
-];
-
-pub fn import_choice(command: &str) -> Option<Choice> {
-    IMPORTS.iter().find(|(id, _)| *id == command).map(|(_, choice)| *choice)
 }

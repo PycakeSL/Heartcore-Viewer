@@ -28,8 +28,8 @@ mod demo;
 mod editor;
 pub(crate) mod items;
 
+pub(crate) use catalogue::retired;
 pub use catalogue::{COMMANDS, find as command};
-pub(crate) use catalogue::{import_choice, retired};
 pub use demo::{demo_events, demo_settings};
 
 use super::{

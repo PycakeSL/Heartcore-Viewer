@@ -46,6 +46,7 @@ drops its changes to them.
 | The choice of the mouse pointer | its shapes, colours and size, and those of the hand over an object to touch: the system's own pointer, the hand and the action cursors stay |
 | The fades of the parcel music, and unmuting after a teleport | the music always fades (3 seconds in, 2 out) when the station changes; a teleport never turns a muted sound back on |
 | The hologram of the objects being moved | in the build tools; the hologram that shows where a new object, or "Place on surface", would go stays |
+| The toolbar buttons for each type of import | textures, sounds, animations, materials, meshes, local files, the advanced import and its options: the Import button opens the import window (Ctrl+U), and Build › Import lists them |
 | Login cards breaking into fragments | the chosen card still moves to the middle with the progress in it, and the others fade out |
 | VR view | the headset renderer and its settings |
 | Stream title window | parcel music stays, with its title in the music controls |
