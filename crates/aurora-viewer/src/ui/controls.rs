@@ -157,10 +157,10 @@ impl ControlsUi {
         let mut open = *camera || *movement;
         if open {
             let screen = ctx.content_rect();
-            let title = match (view.free, self.tab) {
-                (Some(_), _) => aurora_i18n::tr!("controls-free-title"),
-                (None, Tab::Camera) => aurora_i18n::tr!("controls-tab-camera"),
-                (None, Tab::Movement) => aurora_i18n::tr!("controls-tab-movement"),
+            let (icon, title) = match (view.free, self.tab) {
+                (Some(_), _) => ("video-filled", aurora_i18n::tr!("controls-free-title")),
+                (None, Tab::Camera) => ("video-filled", aurora_i18n::tr!("controls-tab-camera")),
+                (None, Tab::Movement) => ("walk", aurora_i18n::tr!("controls-tab-movement")),
             };
             Floater::new(
                 WINDOW,
@@ -168,6 +168,7 @@ impl ControlsUi {
                 Pos2::new(screen.left() + 24.0, screen.bottom() - 320.0),
                 Vec2::new(WIDTH + 24.0, 180.0),
             )
+            .icon(icon)
             .fixed()
             .auto_height()
             .show(ctx, p, &mut open, |ui| {

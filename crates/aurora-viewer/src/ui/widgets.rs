@@ -838,6 +838,9 @@ pub struct Floater<'a> {
     menu_actions: Vec<usize>,
     /// No open / close sounds (sound_flags="0", e.g. floater_tools).
     pub silent: bool,
+    /// The title's icon when the window's id does not tell it
+    /// (`workspace::window_icon`).
+    icon: Option<&'static str>,
     /// An inset dark title bar and edge-to-edge body for inspector layouts.
     pub framed_header: Option<&'a str>,
     /// Keep an inspector's width stable while its height follows the content.
@@ -906,6 +909,7 @@ impl<'a> Floater<'a> {
             size_actions: Vec::new(),
             menu_actions: Vec::new(),
             silent: false,
+            icon: None,
             framed_header: None,
             auto_height: false,
             compact_header: false,
@@ -932,6 +936,11 @@ impl<'a> Floater<'a> {
     /// name as a non-minimizing double-click target, but cannot rename.
     pub fn rename_title(mut self, name: impl Into<String>, can_rename: bool) -> Self {
         self.title_rename = Some((name.into(), can_rename));
+        self
+    }
+
+    pub fn icon(mut self, icon: &'static str) -> Self {
+        self.icon = Some(icon);
         self
     }
 
@@ -1472,6 +1481,7 @@ impl<'a> Floater<'a> {
             let mut title_name_rect = None;
             let mut primary_title_rect = None;
             let framed_header = self.framed_header;
+            let title_icon = self.icon.unwrap_or_else(|| workspace::window_icon(self.id));
             if framed_header.is_some() {
                 ui.spacing_mut().item_spacing.y = 0.0;
             }
@@ -1489,7 +1499,7 @@ impl<'a> Floater<'a> {
                     // titles end with an ellipsis)
                     let truncate = self.resizable || minimized || self.auto_height;
                     if !truncate {
-                        glyph(ui, workspace::window_icon(self.id), p.violet_light, 18.0);
+                        glyph(ui, title_icon, p.violet_light, 18.0);
                         title_name_rect = Some(floater_title_name(
                             ui,
                             title.clone(),
@@ -1565,7 +1575,7 @@ impl<'a> Floater<'a> {
                         if truncate {
                             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                                 {
-                                    let icon = framed_header.unwrap_or_else(|| workspace::window_icon(self.id));
+                                    let icon = framed_header.unwrap_or(title_icon);
                                     let (rect, _) = ui.allocate_exact_size(Vec2::splat(17.0), Sense::hover());
                                     if let Some(t) = super::icons::global(icon) {
                                         ui.painter().image(
