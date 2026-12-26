@@ -160,12 +160,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     tr!("ui-options-loading-and-teleport-screens-show-your-last-view-blurred"),
                     &field!(loading_backdrop),
                 );
-                // panel_preferences_UI.xml "Use stand-alone windows for:"
-                cx.toggle(
-                    tr!("ui-options-landmarks-and-place-profiles"),
-                    tr!("ui-options-separate-windows-for-landmarks-teleport-history-details-place-profiles"),
-                    &field!(standalone_place_details),
-                );
             });
             title_bars(cx);
         }

@@ -1206,8 +1206,6 @@ pub struct App {
     rlva_overlay_slots: std::collections::HashMap<uuid::Uuid, u32>,
     /// Avatar profile windows.
     profile_ui: ui::profile::ProfileUi,
-    /// "Location details" windows (standalone place profiles).
-    place_ui: ui::place_details::PlaceDetailsUi,
     /// "Places".
     places_ui: ui::places::PlacesUi,
     /// "Search".
@@ -2456,7 +2454,6 @@ impl App {
             ui_image_masks: Default::default(),
             rlva_overlay_slots: Default::default(),
             profile_ui: Default::default(),
-            place_ui: Default::default(),
             places_ui: Default::default(),
             search_ui: Default::default(),
             place_images: Default::default(),
@@ -20423,7 +20420,7 @@ impl App {
                         ui::profile::ProfileAction::Teleport(g) => self.world.map.track_location(g.x, g.y, g.z as f32, true),
                     }
                 }
-                // place profiles: standalone windows and "Places"
+                // place profiles in "Places"
                 let favorites_order = if self.panels.places {
                     self.world.favorites.list(&self.world.inventory).to_vec()
                 } else {
@@ -20438,7 +20435,6 @@ impl App {
                     wanted_images: &mut self.place_images,
                     want_groups: &mut self.place_groups,
                 };
-                let window_acts = self.place_ui.show(&ctx, &mut c);
                 let mut open = self.panels.places;
                 // the favourites in the bar's order
                 let places_env = ui::places::aurora::Env {
@@ -20450,19 +20446,6 @@ impl App {
                     .places_ui
                     .show(&ctx, &mut c, &mut open, self.settings.confirm_teleports, &places_env);
                 self.panels.places = open;
-                for pa in window_acts {
-                    match pa {
-                        // FSFloaterPlaceDetails::onTeleportButtonClicked: no
-                        // confirmation for a place (teleportViaLocation +
-                        // trackLocation), TeleportFromLandmark for a landmark
-                        ui::place_details::PlaceAction::Teleport(g) => self.world.map.track_location(g.x, g.y, g.z as f32, true),
-                        ui::place_details::PlaceAction::TeleportLandmark { asset, name } => self.places_ui.confirm_landmark(asset, name),
-                        ui::place_details::PlaceAction::ShowOnMap(g) => {
-                            self.show_on_map(g.x, g.y, g.z as f32);
-                        }
-                        ui::place_details::PlaceAction::Close(serial) => self.world.place_details.close_window(serial),
-                    }
-                }
                 for pa in places_acts {
                     use ui::places::PlacesAction;
                     match pa {
@@ -20488,11 +20471,7 @@ impl App {
                         PlacesAction::Edit(change) => self.apply_inventory_action(ui::inventory::InvAction::Edit(change)),
                         PlacesAction::ExpectFavorite => self.world.favorites.expect_added(),
                         PlacesAction::MoveFavorite(item, rank) => self.world.favorites.rearrange(&self.world.inventory, item, rank),
-                        PlacesAction::OpenWindow(source) => {
-                            let w = &mut self.world;
-                            let serial = w.place_details.open_window(source, &w.map, &mut w.landmarks, Instant::now());
-                            self.place_ui.raise(serial);
-                        }
+                        PlacesAction::ShowProfile(source) => self.show_place_profile(source),
                         PlacesAction::Sort(by) => {
                             self.settings.places_sort = by;
                             self.settings.save();
@@ -21798,10 +21777,6 @@ impl ApplicationHandler for App {
                         self.world.search.find(request, access, Instant::now());
                     }
                 }
-            }
-            // AURORA_DEMO_PLACE_WINDOW=1: the standalone windows instead
-            if std::env::var_os("AURORA_DEMO_PLACE_WINDOW").is_some() {
-                self.settings.standalone_place_details = true;
             }
             // AURORA_DEMO_PROFILE=wolf|nova|friend|self[:tab|edit|compact|narrow|stack]:
             // a profile window

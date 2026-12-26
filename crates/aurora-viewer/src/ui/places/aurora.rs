@@ -1154,7 +1154,7 @@ impl PlacesUi {
         if let Some(profile) = profile_of(place, inv, history)
             && menu::item(ui, p, "info-circle-filled", aurora_i18n::tr!("common-place-profile"))
         {
-            actions.push(PlacesAction::OpenWindow(profile));
+            actions.push(PlacesAction::ShowProfile(profile));
         }
         if place.is_landmark() {
             menu::separator(ui, p);

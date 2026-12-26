@@ -556,20 +556,13 @@ impl App {
         f
     }
 
-    /// FSFloaterPlaceDetails::showPlaceDetails: a standalone window when
-    /// FSUseStandalonePlaceDetailsFloater is on, else the profile in "Places"
-    /// (LLFloaterSidePanelContainer::showPanel("places", key)).
+    /// The profile of a place in "Places" (LLFloaterSidePanelContainer::showPanel("places", key)).
     pub(super) fn show_place_profile(&mut self, source: crate::world::place_details::Source) {
         let now = Instant::now();
         let w = &mut self.world;
-        if self.settings.standalone_place_details {
-            let serial = w.place_details.open_window(source, &w.map, &mut w.landmarks, now);
-            self.place_ui.raise(serial);
-        } else {
-            w.place_details.open_panel(source, &w.map, &mut w.landmarks, now);
-            crate::ui::widgets::open_floater(&self.egui_ctx, "places", &mut self.panels.places);
-            self.places_ui.show_profile();
-        }
+        w.place_details.open_panel(source, &w.map, &mut w.landmarks, now);
+        crate::ui::widgets::open_floater(&self.egui_ctx, "places", &mut self.panels.places);
+        self.places_ui.show_profile();
     }
 
     /// Show on map, from any button or link: the map tracks the place and

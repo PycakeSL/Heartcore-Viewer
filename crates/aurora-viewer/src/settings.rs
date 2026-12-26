@@ -753,9 +753,6 @@ pub struct Settings {
     /// LLFloaterCamera / LLFloaterMove save_visibility (their floater XML).
     pub show_camera_controls: bool,
     pub show_movement_controls: bool,
-    /// FSUseStandalonePlaceDetailsFloater: landmarks, place links and history
-    /// entries open in their own window instead of the Places window.
-    pub standalone_place_details: bool,
     /// FSInspectColumnConfig: columns of the Inspect window's Details table (ui/inspect).
     pub inspect_columns: u32,
     /// The same for what an avatar wears.
@@ -2308,7 +2305,6 @@ impl Default for Settings {
             nearby_chat_window: NearbyChatWindow::Docked,
             show_camera_controls: false,
             show_movement_controls: false,
-            standalone_place_details: false,
             inspect_columns: crate::ui::inspect::ALL_COLUMNS,
             inspect_avatar_columns: crate::ui::inspect::AVATAR_COLUMNS,
             stage_light: false,

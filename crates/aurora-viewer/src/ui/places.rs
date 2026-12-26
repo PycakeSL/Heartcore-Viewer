@@ -22,7 +22,7 @@
 // See NOTICE.md.
 
 //! "Places" window, as Firestorm shows it by default (LLFloaterSidePanelContainer
-//! "places" with LLPanelPlaces; FSUseStandalonePlaceDetailsFloater off).
+//! "places" with LLPanelPlaces).
 //! Port of LLPanelPlaces, LLLandmarksPanel / LLFavoritesPanel and
 //! LLTeleportHistoryPanel (indra/newview/llpanelplaces.cpp,
 //! llpanellandmarks.cpp, llpanelteleporthistory.cpp, floater_places.xml,
@@ -109,8 +109,8 @@ pub enum PlacesAction {
     ExpectFavorite,
     /// A favourite dropped before the one at that rank of the bar.
     MoveFavorite(Uuid, usize),
-    /// "Place profile": the standalone window of FSFloaterPlaceDetails.
-    OpenWindow(Source),
+    /// "Place profile": the whole profile, in place of the lists.
+    ShowProfile(Source),
     /// The order of Aurora's lists.
     Sort(model::PlacesSort),
     /// The history's time zone (FSTPHistoryTZ).
@@ -279,7 +279,7 @@ impl PlacesUi {
         self.aurora.opened = true;
     }
 
-    /// TeleportFromLandmark from elsewhere (a standalone landmark window).
+    /// TeleportFromLandmark asked by AURORA_DEMO_TP_CONFIRM=landmark.
     pub fn confirm_landmark(&mut self, asset: Uuid, name: String) {
         self.confirm = Some(Confirm::Landmark { asset, name });
     }
@@ -453,7 +453,6 @@ impl PlacesUi {
                             self.confirm = Some(Confirm::Landmark { asset, name });
                         }
                         place_details::PlaceAction::Teleport(g) => actions.push(PlacesAction::Teleport(g)),
-                        _ => {}
                     }
                 }
                 if place_details::map_button(

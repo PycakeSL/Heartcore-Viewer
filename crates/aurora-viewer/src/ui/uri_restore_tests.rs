@@ -12,7 +12,6 @@ enum Destination {
     Profile,
     Group,
     Places,
-    StandalonePlace,
     Experience,
     Pay,
     Report,
@@ -26,7 +25,6 @@ fn uri_destinations_restore_on_explicit_open_and_stay_minimized_otherwise() {
         Destination::Profile,
         Destination::Group,
         Destination::Places,
-        Destination::StandalonePlace,
         Destination::Experience,
         Destination::Pay,
         Destination::Report,
@@ -43,7 +41,6 @@ fn uri_destinations_restore_on_explicit_open_and_stay_minimized_otherwise() {
         let mut profile = profile::ProfileUi::default();
         let mut group = group_profile::GroupProfileUi::default();
         let mut places = places::PlacesUi::default();
-        let mut details = place_details::PlaceDetailsUi::default();
         let mut pay = pay::PayUi::default();
         let mut report = report_abuse::ReportAbuseUi::default();
         let mut marketplace = marketplace::MarketplaceUi::default();
@@ -54,12 +51,6 @@ fn uri_destinations_restore_on_explicit_open_and_stay_minimized_otherwise() {
             Destination::Profile => format!("profile-card-{DEMO_LOUP}"),
             Destination::Group => format!("group_profile-{DEMO_GROUP1}"),
             Destination::Places => "places".into(),
-            Destination::StandalonePlace => {
-                let serial = world
-                    .place_details
-                    .open_window(source.clone(), &world.map, &mut world.landmarks, Instant::now());
-                format!("place-details-{serial}")
-            }
             Destination::Experience => "experience_profile".into(),
             Destination::Pay => "pay".into(),
             Destination::Report => "report_abuse".into(),
@@ -77,12 +68,6 @@ fn uri_destinations_restore_on_explicit_open_and_stay_minimized_otherwise() {
                         .place_details
                         .open_panel(source.clone(), &world.map, &mut world.landmarks, Instant::now());
                     places.raise();
-                }
-                Destination::StandalonePlace => {
-                    let serial = world
-                        .place_details
-                        .open_window(source.clone(), &world.map, &mut world.landmarks, Instant::now());
-                    details.raise(serial);
                 }
                 Destination::Experience => world.experiences.open_profile(crate::demo::experience::EXPERIENCE),
                 Destination::Pay => pay.open(DEMO_LOUP, false),
@@ -118,7 +103,7 @@ fn uri_destinations_restore_on_explicit_open_and_stay_minimized_otherwise() {
                                     true,
                                 );
                             }
-                            Destination::Group | Destination::Places | Destination::StandalonePlace => {
+                            Destination::Group | Destination::Places => {
                                 let mut c = place_details::Ctx {
                                     p: &p,
                                     world: &world,
@@ -140,15 +125,12 @@ fn uri_destinations_restore_on_explicit_open_and_stay_minimized_otherwise() {
                                             },
                                         );
                                     }
-                                    Destination::Places => {
+                                    _ => {
                                         let env = places::aurora::Env {
                                             sort: Default::default(),
                                             favorites: &[],
                                         };
                                         places.show(ctx, &mut c, &mut true, false, &env);
-                                    }
-                                    _ => {
-                                        details.show(ctx, &mut c);
                                     }
                                 }
                             }

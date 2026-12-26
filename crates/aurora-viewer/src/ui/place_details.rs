@@ -20,9 +20,8 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! Place profiles, drawn in the Places window (`places.rs`) or in the
-//! standalone "Place Details" windows of FSFloaterPlaceDetails
-//! (FSUseStandalonePlaceDetailsFloater). Two panels, as in Firestorm
+//! Place profiles, drawn in the Places window (`places.rs`). Two panels, as
+//! in Firestorm
 //! (indra/newview/llpanelplaceinfo.cpp, llpanelplaceprofile.cpp,
 //! llpanellandmarkinfo.cpp, fsfloaterplacedetails.cpp, panel_place_profile.xml,
 //! panel_landmark_info.xml, floater_fs_placedetails.xml, originally LGPL 2.1):
@@ -38,7 +37,7 @@
 //!
 //! Network state: `world/place_details.rs`.
 
-use super::widgets::{self, Floater};
+use super::widgets;
 use crate::theme::Palette;
 use crate::world::World;
 use crate::world::place_details::{Place, PlaceError, Source, Stage};
@@ -63,13 +62,7 @@ pub enum PlaceAction {
     Teleport(DVec3),
     /// A landmark: TeleportFromLandmark confirmation, then
     /// teleport_via_landmark.
-    TeleportLandmark {
-        asset: Uuid,
-        name: String,
-    },
-    /// onShowOnMapButtonClicked: trackLocation, world map centered on it.
-    ShowOnMap(DVec3),
-    Close(u64),
+    TeleportLandmark { asset: Uuid, name: String },
 }
 
 /// What the profile panels read and what they ask for.
@@ -82,30 +75,6 @@ pub struct Ctx<'a> {
     pub wanted_images: &'a mut HashSet<Uuid>,
     /// Group names to look up (UUIDGroupNameRequest).
     pub want_groups: &'a mut HashSet<Uuid>,
-}
-
-#[derive(Default)]
-pub struct PlaceDetailsUi {
-    raise: HashSet<u64>,
-}
-
-/// The standalone window's title (FSFloaterPlaceDetails: "title_remote_place"
-/// then "title_remote_place_detail" once the parcel answered;
-/// "title_landmark" / "title_landmark_detail" with the item's name;
-/// "title_teleport_history_item").
-pub fn window_title(place: &Place, world: &World) -> String {
-    let title = match &place.source {
-        Source::Link { .. } | Source::Parcel(_) => match shown(place, world) {
-            Shown::Parcel(d) => aurora_i18n::tr!("ui-place-details-location-details-2", value0 = d.name.to_string()),
-            _ => aurora_i18n::tr!("ui-place-details-location-details").to_owned(),
-        },
-        Source::Landmark { item, .. } => match world.inventory.items.get(item) {
-            Some(it) => aurora_i18n::tr!("ui-place-details-landmark", value0 = it.name.to_string()),
-            None => aurora_i18n::tr!("common-landmark").to_owned(),
-        },
-        Source::History { title, .. } => aurora_i18n::tr!("ui-place-details-teleport-history-for", title = title.to_string()),
-    };
-    world.rlva_filter_text(&title).into_owned()
 }
 
 /// The header of the Places window's profile (LLPanelPlaceProfile::
@@ -279,105 +248,6 @@ pub fn overflow_menu(ui: &mut egui::Ui, p: &Palette, world: &World, place: &Plac
     } else {
         super::menu::todo(ui, p, "star-filled", aurora_i18n::tr!("common-create-favorite"));
     }
-}
-
-impl PlaceDetailsUi {
-    /// Bring a window to the front (opened again).
-    pub fn raise(&mut self, serial: u64) {
-        self.raise.insert(serial);
-    }
-
-    pub fn show(&mut self, ctx: &egui::Context, c: &mut Ctx) -> Vec<PlaceAction> {
-        let mut actions = Vec::new();
-        let screen = ctx.content_rect();
-        let (p, world) = (c.p, c.world);
-        for (i, place) in world.place_details.windows.iter().enumerate() {
-            let win_id = format!("place-details-{}", place.serial);
-            if self.raise.remove(&place.serial) {
-                widgets::expand_floater(ctx, &win_id);
-            }
-            // floater_fs_placedetails.xml: 322 x 590 (250 x 570 at least)
-            let size = Vec2::new(322.0, 590.0);
-            let pos = screen.center() - size * 0.5 + Vec2::splat(24.0 * (i % 6) as f32);
-            let mut floater = Floater::new(&win_id, window_title(place, world), pos, size);
-            floater.min_size = Vec2::new(250.0, 570.0);
-            let mut open = true;
-            floater.show(ctx, p, &mut open, |ui| {
-                let body = egui::Rect::from_min_max(ui.cursor().min, ui.max_rect().max);
-                ui.allocate_rect(body, egui::Sense::hover());
-                let mut child = ui.new_child(
-                    egui::UiBuilder::new()
-                        .max_rect(body)
-                        .layout(egui::Layout::bottom_up(egui::Align::Min)),
-                );
-                let ui = &mut child;
-                window_buttons(ui, p, world, place, &mut actions);
-                ui.add_space(6.0);
-                ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                    crate::ui::scroll_area::ScrollArea::vertical()
-                        .id_salt(("place-window", place.serial))
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| profile_body(ui, c, place));
-                });
-            });
-            if !open {
-                actions.push(PlaceAction::Close(place.serial));
-            }
-        }
-        actions
-    }
-}
-
-/// Bottom bar of floater_fs_placedetails.xml (updateVerbs: "Teleport" and
-/// "Map" enabled with a position; "Edit" for a landmark) and the
-/// overflow menu.
-fn window_buttons(ui: &mut egui::Ui, p: &Palette, world: &World, place: &Place, actions: &mut Vec<PlaceAction>) {
-    let global = place.global;
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = BUTTON_GAP;
-        if teleport_button(
-            ui,
-            p,
-            aurora_i18n::tr!("common-teleport-3"),
-            aurora_i18n::tr!("ui-place-details-teleport-to-the-specified-location"),
-            global.is_some() && teleport_allowed(place, world),
-        ) && let Some(a) = teleport_action(place, world)
-        {
-            actions.push(a);
-        }
-        if map_button(
-            ui,
-            p,
-            aurora_i18n::tr!("common-map"),
-            aurora_i18n::tr!("ui-place-details-show-the-corresponding-location-on-the-map"),
-            global.is_some(),
-        ) && let Some(g) = global
-        {
-            actions.push(PlaceAction::ShowOnMap(g));
-        }
-        if matches!(place.source, Source::Landmark { .. }) {
-            ui.add_enabled_ui(false, |ui| {
-                profile_button(
-                    ui,
-                    p,
-                    "",
-                    widgets::ActionKind::Flat,
-                    aurora_i18n::tr!("common-edit"),
-                    aurora_i18n::tr!("ui-place-details-edit-this-landmark"),
-                    true,
-                )
-            })
-            .response
-            .on_disabled_hover_text(super::menu::not_yet());
-        }
-        widgets::icon_menu(
-            ui,
-            p,
-            "menu-2-filled",
-            aurora_i18n::tr!("ui-place-details-show-more-options"),
-            |ui| overflow_menu(ui, p, world, place),
-        );
-    });
 }
 
 /// The space between the buttons of a place profile's bottom bar.

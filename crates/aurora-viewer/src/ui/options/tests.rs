@@ -279,7 +279,6 @@ const BEFORE: &[&str] = &[
     "place_bar_rights_text",
     "favorites_access",
     "show_balance",
-    "standalone_place_details",
     "loading_backdrop",
     "reduce_motion",
     "confirm_teleports",

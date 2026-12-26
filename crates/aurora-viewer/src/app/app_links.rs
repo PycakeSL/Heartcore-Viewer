@@ -91,10 +91,7 @@ impl App {
             }
             CtxAction::AppLink(link) => match link {
                 AppLink::Group(id) => format!("group_profile-{id}"),
-                AppLink::Parcel(_) => {
-                    self.settings.standalone_place_details = false;
-                    "places".into()
-                }
+                AppLink::Parcel(_) => "places".into(),
                 AppLink::ObjectIm(_) => "remote_object".into(),
                 AppLink::Inventory { .. } | AppLink::InventoryShow => "inventory".into(),
                 AppLink::Experience(_) => "experience_profile".into(),

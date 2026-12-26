@@ -17,9 +17,7 @@
 // See NOTICE.md.
 
 //! Place profiles: what the Places window (LLPanelPlaces) shows for a place
-//! link, a teleport history entry or a landmark, and the standalone
-//! "Location details" windows (FSFloaterPlaceDetails, used instead
-//! when FSUseStandalonePlaceDetailsFloater is on). A place link resolves its
+//! link, a teleport history entry or a landmark. A place link resolves its
 //! region by name (MapNameRequest, like LLWorldMapMessage::
 //! sendNamedRegionRequest), a landmark its asset and region handle
 //! (`landmarks.rs`); then the parcel at the point is asked with the
@@ -59,18 +57,6 @@ pub enum Source {
     Parcel(Uuid),
 }
 
-impl Source {
-    fn same(&self, other: &Source) -> bool {
-        match (self, other) {
-            (Source::Link { region: a, pos: p }, Source::Link { region: b, pos: q }) => {
-                a.trim().to_lowercase() == b.trim().to_lowercase() && p.round() == q.round()
-            }
-            (Source::Landmark { item: a, .. }, Source::Landmark { item: b, .. }) => a == b,
-            (a, b) => a == b,
-        }
-    }
-}
-
 /// Why a profile shows no parcel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlaceError {
@@ -104,7 +90,7 @@ pub enum Stage {
 /// One place profile.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Place {
-    /// Stable id (egui ids of the standalone windows, raise / close).
+    /// Stable id (the egui ids of its panel).
     pub serial: u64,
     pub source: Source,
     /// mPosGlobal: where Teleport / Map go, once known.
@@ -165,8 +151,6 @@ fn region_pos_of(global: DVec3) -> Vec3 {
 
 #[derive(Debug, Default)]
 pub struct PlaceDetails {
-    /// Standalone windows (FSFloaterPlaceDetails, one per place).
-    pub windows: Vec<Place>,
     /// The profile shown in the Places window, if any.
     pub panel: Option<Place>,
     next_serial: u64,
@@ -174,23 +158,6 @@ pub struct PlaceDetails {
 }
 
 impl PlaceDetails {
-    /// FSFloaterPlaceDetails::showPlaceDetails: one window per place
-    /// (LLFloaterReg instance per key); opening the same place again reloads
-    /// it (onOpen: resetLocation, displayParcelInfo). Returns its serial.
-    pub fn open_window(&mut self, source: Source, map: &WorldMap, landmarks: &mut Landmarks, now: Instant) -> u64 {
-        let i = match self.windows.iter().position(|p| p.source.same(&source)) {
-            Some(i) => i,
-            None => {
-                let place = self.new_place(source);
-                self.windows.push(place);
-                self.windows.len() - 1
-            }
-        };
-        let serial = self.windows[i].serial;
-        Self::start(&mut self.windows[i], map, landmarks, now, &mut self.out);
-        serial
-    }
-
     /// LLPanelPlaces::onOpen with a place key: the Places window's profile.
     pub fn open_panel(&mut self, source: Source, map: &WorldMap, landmarks: &mut Landmarks, now: Instant) {
         let mut place = self.new_place(source);
@@ -209,17 +176,9 @@ impl PlaceDetails {
         }
     }
 
-    pub fn close_window(&mut self, serial: u64) {
-        self.windows.retain(|p| p.serial != serial);
-    }
-
     /// LLPanelPlaces::onBackButtonClicked.
     pub fn close_panel(&mut self) {
         self.panel = None;
-    }
-
-    fn all(&mut self) -> impl Iterator<Item = &mut Place> {
-        self.windows.iter_mut().chain(self.panel.iter_mut())
     }
 
     /// resetLocation, then what each source needs first.
@@ -300,7 +259,7 @@ impl PlaceDetails {
     /// request; unanswered names give up after REGION_TIMEOUT.
     pub fn update(&mut self, map: &WorldMap, landmarks: &mut Landmarks, now: Instant) {
         let mut out = std::mem::take(&mut self.out);
-        for place in self.all() {
+        if let Some(place) = &mut self.panel {
             match (&place.stage, place.source.clone()) {
                 (Stage::Region { since }, _) => {
                     let since = *since;
@@ -318,36 +277,31 @@ impl PlaceDetails {
     /// RemoteParcelRequest answer: ParcelInfoRequest for the parcel
     /// (LLPanelPlaceInfo::setParcelID → sendParcelInfoRequest), or the error.
     pub fn apply_remote_parcel(&mut self, handle: RegionHandle, position: Vec3, result: Result<Uuid, RemoteParcelError>) {
-        let mut asked = false;
-        let mut out = std::mem::take(&mut self.out);
-        for place in self.all() {
-            if place.stage != (Stage::ParcelId { handle, position }) {
-                continue;
-            }
-            match result {
-                Ok(id) => {
-                    place.stage = Stage::Info(id);
-                    // several profiles of one parcel: a single request
-                    if !asked {
-                        out.push(NetCommand::ParcelInfoRequest(id));
-                        asked = true;
-                    }
-                }
-                Err(e) => place.stage = Stage::Failed(PlaceError::Remote(e)),
-            }
+        let Some(place) = &mut self.panel else {
+            return;
+        };
+        if place.stage != (Stage::ParcelId { handle, position }) {
+            return;
         }
-        self.out = out;
+        match result {
+            Ok(id) => {
+                place.stage = Stage::Info(id);
+                self.out.push(NetCommand::ParcelInfoRequest(id));
+            }
+            Err(e) => place.stage = Stage::Failed(PlaceError::Remote(e)),
+        }
     }
 
     /// ParcelInfoReply: a profile opened by its parcel learns where it is
     /// (Teleport, Map, its SLURL), as displayParcelInfo would have known.
     pub fn parcel_known(&mut self, id: Uuid, global: DVec3, map: &WorldMap) {
-        for place in self.all() {
-            if matches!(place.source, Source::Parcel(p) if p == id) && place.global.is_none() {
-                place.global = Some(global);
-                let (x, y) = map.local_xy(global.x, global.y);
-                place.region_pos = Vec3::new(x as f32, y as f32, global.z as f32);
-            }
+        if let Some(place) = &mut self.panel
+            && matches!(place.source, Source::Parcel(p) if p == id)
+            && place.global.is_none()
+        {
+            place.global = Some(global);
+            let (x, y) = map.local_xy(global.x, global.y);
+            place.region_pos = Vec3::new(x as f32, y as f32, global.z as f32);
         }
     }
 
@@ -401,25 +355,24 @@ mod tests {
         let now = Instant::now();
         let mut lm = Landmarks::default();
         let mut d = PlaceDetails::default();
-        let s = d.open_window(
+        d.open_panel(
             link("Aurora Démo", Vec3::new(140.0, 120.0, 25.0)),
             &WorldMap::default(),
             &mut lm,
             now,
         );
         assert!(matches!(&d.take_commands()[..], [NetCommand::MapNameRequest { name }] if name == "aurora démo"));
-        assert!(d.windows[0].global.is_none());
+        assert!(d.panel.as_ref().expect("profile").global.is_none());
         let map = map_with("Aurora Démo", 1000, 1000);
         d.update(&map, &mut lm, now);
-        let place = &d.windows[0];
-        assert_eq!(place.serial, s);
+        let place = d.panel.as_ref().expect("profile");
         assert_eq!(place.global, Some(DVec3::new(256_140.0, 256_120.0, 25.0)));
         let handle = aurora_net::origin_to_handle(256_000, 256_000);
         let cmds = d.take_commands();
         assert!(matches!(&cmds[..], [NetCommand::RemoteParcelRequest { handle: h, region_id, .. }] if *h == handle && region_id.is_nil()));
         let parcel = Uuid::from_u128(0x9A2C);
         d.apply_remote_parcel(handle, Vec3::new(140.0, 120.0, 25.0), Ok(parcel));
-        assert_eq!(d.windows[0].parcel(), Some(parcel));
+        assert_eq!(d.panel.as_ref().and_then(Place::parcel), Some(parcel));
         assert!(matches!(&d.take_commands()[..], [NetCommand::ParcelInfoRequest(id)] if *id == parcel));
     }
 
@@ -429,7 +382,7 @@ mod tests {
         let mut lm = Landmarks::default();
         let mut d = PlaceDetails::default();
         let pos = Vec3::new(168.0, 34.0, 21.0);
-        d.open_window(link("alphatribe island", pos), &WorldMap::default(), &mut lm, now);
+        d.open_panel(link("alphatribe island", pos), &WorldMap::default(), &mut lm, now);
         d.take_commands();
         // the match, then the closing block repeating the requested name
         // at slot 0, 0 with access 255: the parcel is asked of the match
@@ -458,16 +411,10 @@ mod tests {
         let map = map_with("Lagune Boréale", 1001, 1000);
         let mut d = PlaceDetails::default();
         let pos = Vec3::new(60.0, 200.0, 22.0);
-        let a = d.open_window(link("lagune boréale", pos), &map, &mut lm, now);
+        d.open_panel(link("lagune boréale", pos), &map, &mut lm, now);
         assert!(matches!(&d.take_commands()[..], [NetCommand::RemoteParcelRequest { .. }]));
-        let b = d.open_window(link("Lagune Boréale", pos + Vec3::splat(0.2)), &map, &mut lm, now);
-        assert_eq!(a, b, "same place, same window");
-        assert_eq!(d.windows.len(), 1);
+        d.open_panel(link("Lagune Boréale", pos), &map, &mut lm, now);
         assert!(matches!(&d.take_commands()[..], [NetCommand::RemoteParcelRequest { .. }]));
-        let c = d.open_window(link("Lagune Boréale", Vec3::new(10.0, 10.0, 10.0)), &map, &mut lm, now);
-        assert_ne!(a, c);
-        d.close_window(a);
-        assert_eq!(d.windows.len(), 1);
     }
 
     #[test]
@@ -486,7 +433,7 @@ mod tests {
 
         let map = map_with(aurora_i18n::tr!("common-flaw"), 1001, 1001);
         let mut d = PlaceDetails::default();
-        d.open_window(
+        d.open_panel(
             link(aurora_i18n::tr!("common-flaw"), Vec3::new(128.0, 128.0, 30.0)),
             &map,
             &mut lm,
@@ -497,10 +444,10 @@ mod tests {
         };
         // an answer for another point changes nothing
         d.apply_remote_parcel(handle, Vec3::ZERO, Err(RemoteParcelError::Status(404)));
-        assert!(matches!(d.windows[0].stage, Stage::ParcelId { .. }));
+        assert!(matches!(d.panel.as_ref().expect("profile").stage, Stage::ParcelId { .. }));
         d.apply_remote_parcel(handle, position, Err(RemoteParcelError::Status(404)));
         assert_eq!(
-            d.windows[0].stage,
+            d.panel.as_ref().expect("profile").stage,
             Stage::Failed(PlaceError::Remote(RemoteParcelError::Status(404)))
         );
         assert!(d.take_commands().is_empty());
