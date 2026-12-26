@@ -1012,7 +1012,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_long_roll_press_never_drags_or_snaps_its_floater() {
+    fn a_long_roll_press_never_drags_its_floater() {
         let ctx = egui::Context::default();
         let theme = crate::theme::Theme::default();
         theme.apply(&ctx, 1.0);
@@ -1045,7 +1045,7 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    super::super::layout::frame(ui.ctx(), &p, true);
+                    super::super::layout::frame(ui.ctx());
                     Floater::new("roll_hold_fixture", "Camera", Pos2::new(100.0, 100.0), Vec2::new(WIDTH, 160.0))
                         .fixed()
                         .auto_height()

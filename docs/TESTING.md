@@ -1256,7 +1256,6 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 |---|---|
 | `AURORA_DEMO_WINDOWS=<mode>` | Collapse, move and restore of the inventory title bar |
 | `AURORA_DEMO_MINIMIZED=<mode>` | Minimized Conversations: short bar, unread outline, expanded by its toolbar button |
-| `AURORA_DEMO_SNAP=<mode>` | Window snapping: Alt attachment, free move, detachment, grouped move, resize |
 | `AURORA_DEMO_RESIZE=<mode>[,<window>]` | Resize marks of a window: corner or edge hovered, corner or edge dragged or swept in and out |
 | `AURORA_DEMO_EXIT=<mode>` | Exit modal and offline choices |
 | `AURORA_DEMO_UI_LAYERS=<n>` | The demo's layout restored with `n` stale tooltip and popup layers more, like a layout used for months; the layout is not saved in that launch, a backup restored in Preferences included |

@@ -262,7 +262,6 @@ const BEFORE: &[&str] = &[
     "language_is_public",
     "ui_scale",
     "bar_scale",
-    "snap_windows",
     "window_display_recovery",
     "show_minimap",
     "show_stand_fly_panel",
@@ -1001,7 +1000,7 @@ fn keyboard_scale_survives_an_unrelated_preference_change_and_reload() {
     for key in [egui::Key::Plus, egui::Key::Minus] {
         let mut frames = Frames::new();
         let (mut s, mut st, mut r) = (Settings::default(), OptionsUi::default(), OptionsResult::default());
-        s.snap_windows = !s.snap_windows;
+        s.window_display_recovery = !s.window_display_recovery;
         let expected = if key == egui::Key::Plus { 1.1 } else { 0.9 };
         let events = [true, false]
             .into_iter()
@@ -1023,15 +1022,15 @@ fn keyboard_scale_survives_an_unrelated_preference_change_and_reload() {
         }
         let label = texts
             .iter()
-            .find(|t| t.source == aurora_i18n::tr!("ui-options-snap-windows"))
-            .expect("the snap windows preference")
+            .find(|t| t.source == aurora_i18n::tr!("ui-options-display-recovery"))
+            .expect("the display recovery preference")
             .rect;
         // Reset a real unrelated preference through its modified-setting dot.
         for events in click(egui::pos2(label.left() - 8.0, label.center().y)) {
             page_frame(&mut frames, &mut s, &mut st, &mut r, Page::Layout, 0, events);
         }
         assert!(r.changed);
-        assert_eq!(s.snap_windows, Settings::default().snap_windows);
+        assert_eq!(s.window_display_recovery, Settings::default().window_display_recovery);
         // App::frame reapplies the saved scale when any preference changes.
         crate::theme::Theme::default().apply(&frames.ctx, s.font_scale);
         frames.ctx.set_zoom_factor(s.ui_scale);

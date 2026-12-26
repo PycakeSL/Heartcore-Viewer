@@ -2025,7 +2025,6 @@ impl App {
         let mut panels = Panels::from_settings(&settings);
         if std::env::var_os("AURORA_DEMO").is_some() {
             panels.prepare_demo(
-                std::env::var_os("AURORA_DEMO_SNAP").is_some(),
                 std::env::var_os("AURORA_DEMO_MINIMIZED").is_some(),
                 std::env::var("AURORA_DEMO_RESIZE").ok().as_deref(),
             );
@@ -12586,7 +12585,6 @@ impl App {
                 self.inventory_ui.clipboard.first().copied(),
             ));
             raw.events.extend(ui::appearance::layer_demo_events(&ctx, self.frame_count));
-            raw.events.extend(ui::widgets::demo::snap_events(&ctx, self.frame_count));
             raw.events.extend(ui::widgets::demo::resize_events(&ctx, self.frame_count));
             raw.events.extend(ui::widgets::demo::minimized_events(&ctx, self.frame_count));
             raw.events.extend(ui::color_picker::demo::events(
@@ -17248,7 +17246,7 @@ impl App {
             && matches!(self.frame_count, 740 | 980)
             && std::env::var("AURORA_DEMO_OPTIONS").is_ok_and(|mode| mode == "1:scale-keys")
         {
-            self.settings.snap_windows = !self.settings.snap_windows;
+            self.settings.window_display_recovery = !self.settings.window_display_recovery;
             res.changed = true;
             log::info!("demo keyboard UI scale: unrelated preference changed");
         }
@@ -18382,7 +18380,7 @@ impl App {
                 // windows move over the whole screen; the Legacy Viewer's
                 // bars are full width, the windows stay between them
                 ui::layout::set_move_area(ui.ctx(), ui.ctx().content_rect());
-                ui::layout::frame(ui.ctx(), &p, self.settings.snap_windows);
+                ui::layout::frame(ui.ctx());
                 self.toolbar_ui.show(ui.ctx(), &p, bar_layout, toolbar_settings);
                 let toolbar_changed = self.toolbar_ui.commit(bar_layout, toolbar_settings);
                 self.toolbar_ui.restore_lock(toolbar_settings);

@@ -214,7 +214,7 @@ pub(crate) fn window_dragging(ctx: &egui::Context) -> bool {
 /// Wait for egui's click tolerance before moving a window. Area's drag-only
 /// background otherwise starts moving even while a button above it is clicked.
 /// Keep its move ID and hit-test plane: children and resize handles stay on top,
-/// and layout's snapping and grouped movement retain the same drag lifecycle.
+/// and the layout sees the same drag lifecycle.
 /// This adds the requested tolerance to LLDragHandle::handleHover's immediate
 /// movement (indra/llui/lldraghandle.cpp).
 fn window_click_tolerance(response: &egui::Response) {
@@ -1362,16 +1362,11 @@ impl<'a> Floater<'a> {
         // A window moves anywhere in the room the bars leave it
         // (`layout::move_area`: the whole screen with the islands, between
         // the Legacy Viewer's bars otherwise), past the left,
-        // right and bottom edges with its title bar within reach (`layout::reach`); a window
-        // dragged with its group has the group's limits.
+        // right and bottom edges with its title bar within reach (`layout::reach`).
         let room = super::layout::move_area(ctx);
-        // the edge dragged snaps to the other windows and to the work area
         let resized = resize_drag.map(|drag| {
-            let rect = on_pixels(
-                ctx,
-                super::layout::resizing(ctx, p, window_id, drag.rect(), drag.edges(), drag.minimum()),
-            );
-            // a window of fixed shape: the snapped rect brought back to it
+            let rect = resized_rect(ctx, window_id, drag);
+            // a window of fixed shape: the rect brought back to it
             match self.aspect {
                 Some((ratio, chrome)) => on_pixels(ctx, drag.keep_aspect(rect, ratio, chrome)),
                 None => rect,
@@ -1405,10 +1400,10 @@ impl<'a> Floater<'a> {
             // over the islands at the bottom from where it stood last frame
             // (`layout::reach_over_islands`)
             let at = egui::AreaState::load(ctx, window_id).map(|s| s.left_top_pos());
-            w.constrain_to(slot.limits.unwrap_or_else(|| match at {
+            w.constrain_to(match at {
                 Some(at) => super::layout::reach_over_islands(room, egui::Rect::from_min_size(at, size), &super::layout::islands(ctx)),
                 None => super::layout::reach(room, size),
-            }))
+            })
         };
         let placed_pos = ctx.data_mut(|d| d.remove_temp::<egui::Pos2>(window_id.with(PLACE_POS)));
         if let Some(pos) = placed_pos {
@@ -1735,7 +1730,7 @@ impl<'a> Floater<'a> {
                 };
                 ctx.data_mut(|d| d.insert_temp(scroll_id, too_tall));
             }
-            slot.shown(ctx, response.response.rect, minimized);
+            slot.shown(ctx, response.response.rect);
             if self.cascade.is_some() {
                 cascade::shown(ctx, window_id, response.response.rect, minimized, close);
             }
@@ -1963,10 +1958,10 @@ pub fn floater_expanded_size(ctx: &egui::Context, id: &str) -> Option<Vec2> {
 
 /// A window without a title bar, dragged by its whole surface (the
 /// mini-map): `frame` around `body`, which fills it. Like a floater it is
-/// placed by the layout (`layout::Slot`), snaps to the other windows when
-/// moved with Alt or resized, and is resized by the same edge handles.
+/// placed by the layout (`layout::Slot`) and is resized by the same edge
+/// handles.
 /// `locked`: the user can neither move nor resize it (it still follows the
-/// viewer's edges and the group it is glued to). `keep_in_mouselook`: stays
+/// viewer's edges). `keep_in_mouselook`: stays
 /// visible when entering mouselook (the mini-map, `LLAgent::endAnimationUpdateUI`).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bare_window(
@@ -2019,15 +2014,7 @@ pub(crate) fn bare_window(
     } else if let Some(pos) = slot.pos {
         w = w.current_pos(pos);
     }
-    if let Some(limits) = slot.limits.filter(|_| !reset) {
-        w = w.constrain_to(limits);
-    }
-    let resized = drag.map(|drag| {
-        on_pixels(
-            ctx,
-            super::layout::resizing(ctx, p, window_id, drag.rect(), drag.edges(), drag.minimum()),
-        )
-    });
+    let resized = drag.map(|drag| resized_rect(ctx, window_id, drag));
     if let Some(rect) = resized {
         // (no constraint from the last frame's size: see `Floater::show`)
         w = w.fixed_size(rect.size()).current_pos(rect.min).constrain(false);
@@ -2039,18 +2026,26 @@ pub(crate) fn bare_window(
     }) else {
         return;
     };
-    // locked: no drag on the move ID at all, or the layout would carry the
-    // windows glued to it while it stays put
+    // locked: no drag on the move ID at all
     if !locked {
         window_click_tolerance(&shown.response);
     }
-    slot.shown(ctx, shown.response.rect, false);
+    slot.shown(ctx, shown.response.rect);
     if let (Some(drag), Some(requested)) = (drag, resized) {
         drag.finish(ctx, window_id, requested, shown.response.rect);
     }
     if !locked {
         resize::handles(ctx, p, &shown.response);
     }
+}
+
+/// Where the dragged edge has the window `id`; let go, the window is anchored
+/// again where it stands.
+fn resized_rect(ctx: &egui::Context, id: egui::Id, drag: resize::Drag) -> egui::Rect {
+    if !ctx.input(|i| i.pointer.primary_down()) {
+        super::layout::reanchor(ctx, id);
+    }
+    on_pixels(ctx, drag.rect())
 }
 
 /// A resized window's rect on whole physical pixels. The pointer moves by

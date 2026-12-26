@@ -26,19 +26,16 @@
 //! the closest corresponding corners or side midpoints, retained on resize.
 //! `Slot` shares this placement with floaters, toolstrips and the mini-map.
 //!
-//! The slots also make the windows of the frame known to the gestures
-//! (`gesture`): a window moved with Alt or resized snaps to the others and to the
-//! work area (`snap`), and windows snapped side by side are glued: they
-//! move as one block, saved with the layout too.
+//! egui moves the window dragged by its title; let go, it is anchored again
+//! where it stands (`frame`).
 
 mod anchor;
-mod gesture;
 mod layers;
+#[cfg(test)]
+mod move_tests;
 
 pub(crate) use layers::keep_all as keep_all_layers;
 
-use super::snap;
-use crate::theme::Palette;
 use anchor::Anchor;
 use egui::{Id, Pos2, Rect, Vec2};
 use std::collections::{BTreeMap, BTreeSet};
@@ -230,8 +227,8 @@ pub fn forget(ctx: &egui::Context) {
 }
 
 /// "Reset window positions and sizes" (Preferences › Layout): every
-/// window goes back to its default place and size, expanded, and leaves the
-/// group it was glued to; the settings stay as they are. The Legacy Viewer
+/// window goes back to its default place and size, expanded; the settings
+/// stay as they are. The Legacy Viewer
 /// has no such button: its floater rects are settings, which only "Reset
 /// All Settings" brings back (LLFloater::storeRectControl,
 /// indra/llui/llfloater.cpp). The windows on screen go back at their next
@@ -240,7 +237,6 @@ pub fn forget(ctx: &egui::Context) {
 pub(crate) fn reset_windows(ctx: &egui::Context) {
     windows(ctx, |w| {
         w.placed.clear();
-        w.links.clear();
         w.resets += 1;
         w.reset_done.clear();
         // a window reset alone but hidden before it took that takes this
@@ -249,32 +245,21 @@ pub(crate) fn reset_windows(ctx: &egui::Context) {
         w.live.followed = None;
         w.live.follow.clear();
         w.live.settle.clear();
-        w.live.places.clear();
     });
 }
 
 /// The reset button of one window's title bar (#4756): `reset_windows` for
-/// that window alone. It forgets where the window stood, leaves the group it
-/// was glued to (the rest of the group stays glued and keeps its place), and
-/// takes its default place, size and expanded state at its next frame
+/// that window alone. It forgets where the window stood, and takes its
+/// default place, size and expanded state at its next frame
 /// (`take_reset`). The other windows and the settings are left as they are.
 /// An Aurora addition: the Legacy Viewer has no per-floater reset.
 pub(crate) fn reset_window(ctx: &egui::Context, id: Id) {
     let key = id.value();
     let frame = ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT);
     windows(ctx, |w| {
-        let neighbours: Vec<u64> = w
-            .links
-            .iter()
-            .filter_map(|&(a, b)| (a == key).then_some(b).or((b == key).then_some(a)))
-            .collect();
-        w.links.retain(|&(a, b)| a != key && b != key);
-        // what is left of its group is anchored again as a block of its own
-        w.live.reanchor.extend(neighbours);
         w.placed.remove(&key);
         w.live.follow.remove(&key);
         w.live.settle.remove(&key);
-        w.live.places.remove(&key);
         w.live.reset_one.insert(key, frame);
     });
     ctx.request_repaint();
@@ -350,9 +335,7 @@ fn discard(state: &Mutex<Written>, p: &Path, generation: u64) {
 
 /// Room left between a window and the bars or the edges of the screen, and
 /// between two windows that stand side by side, for the windows of a first
-/// launch as for the ones the user snaps (`snap`): none, their borders
-/// touch, as Firestorm's snapped floaters do (findSnapRect is called
-/// without padding).
+/// launch: none, their borders touch.
 pub(crate) const GAP: f32 = 0.0;
 
 /// The part of `screen` the windows are laid out in: between the navigation
@@ -598,42 +581,20 @@ struct Placed {
     anchor: Option<Anchor>,
 }
 
-/// A window shown this frame or the last one.
-#[derive(Clone, Copy, Debug)]
-struct Shown {
-    id: Id,
-    rect: Rect,
-    /// The frame (`Live::frame`) it was last shown in.
-    frame: u64,
-    minimized: bool,
-}
-
 /// What is known of the windows for the session only.
 #[derive(Clone, Debug, Default)]
 struct Live {
-    /// Frames counted by `frame` (the gestures); stays 0 without it.
-    frame: u64,
-    shown: BTreeMap<u64, Shown>,
     /// The screen the targets of `follow` were computed for, and where each
     /// window recorded in another screen goes in it.
     followed: Option<(Rect, Rect)>,
     follow: BTreeMap<u64, Pos2>,
-    /// Positions the gestures give this frame: the windows glued to the one
-    /// dragged, a snap applied.
-    places: BTreeMap<u64, Pos2>,
     /// Windows egui measures this frame, and where each belongs: egui keeps
     /// a window it has no size for inside the screen as if it had its
     /// default size, which pushes away from the bottom and right edges one
     /// that was left smaller. The next frame puts it back.
     settle: BTreeMap<u64, Pos2>,
-    /// Where the dragged window of a group can go (`snap::block_limits`).
-    limits: Option<(u64, Rect)>,
-    /// The setting (`Settings::snap_windows`), as of this frame.
-    snap: bool,
-    moved: Option<gesture::Move>,
-    resized: Option<gesture::Resize>,
-    /// Completed gestures or explicit placements, recorded after every
-    /// member has drawn its final rect, including any applied snap.
+    /// Windows let go after a move or a resize, or placed: anchored again
+    /// once they have drawn their final rect.
     reanchor: BTreeSet<u64>,
     /// Explicit placements may be requested before layout::frame runs;
     /// wait until Slot::shown has recorded their actual result.
@@ -651,9 +612,6 @@ struct Live {
 struct Windows {
     #[serde(default)]
     placed: BTreeMap<u64, Placed>,
-    /// Windows snapped side by side: they move together (`snap::group`).
-    #[serde(default)]
-    links: BTreeSet<snap::Link>,
     /// How many times "Reset window positions and sizes" was pressed, and
     /// the windows that went back to their defaults since the last press
     /// (`take_reset`): a window closed at the press goes back the next time
@@ -667,27 +625,19 @@ struct Windows {
 }
 
 impl Windows {
-    fn anchor_group(&mut self, window: u64, room: Rect) {
-        let members = snap::group(&self.links, window);
-        let block = members
-            .iter()
-            .filter_map(|id| self.placed.get(id))
-            .fold(Rect::NOTHING, |all, placed| all.union(placed.rect));
-        if !block.is_finite() {
-            return;
+    /// Anchors `window` to the point of `room` nearest to where it stands.
+    fn anchor(&mut self, window: u64, room: Rect) {
+        if let Some(placed) = self.placed.get_mut(&window)
+            && placed.rect.is_finite()
+        {
+            placed.anchor = Some(Anchor::nearest(room, placed.rect));
+            self.live.followed = None;
         }
-        let point = Anchor::nearest(room, block).point;
-        for id in members {
-            if let Some(placed) = self.placed.get_mut(&id) {
-                placed.anchor = Some(Anchor::new(point, room, placed.rect));
-            }
-        }
-        self.live.followed = None;
     }
 
     fn refresh_anchors(&mut self, room: Rect) {
         for id in std::mem::take(&mut self.live.reanchor) {
-            self.anchor_group(id, room);
+            self.anchor(id, room);
         }
     }
 
@@ -705,18 +655,16 @@ impl Windows {
             .map(|(id, p)| (*id, *p))
             .collect();
         for (id, placed) in missing {
-            if self.placed[&id].anchor.is_none() {
-                // Old layouts knew the screen but not the movement room.
-                // Transfer the current bar insets to that screen so migration
-                // does not add the bars' height to an existing window offset.
-                let old_room = placed.room.unwrap_or_else(|| {
-                    Rect::from_min_max(
-                        placed.screen.min + (room.min - screen.min),
-                        placed.screen.max + (room.max - screen.max),
-                    )
-                });
-                self.anchor_group(id, old_room);
-            }
+            // Old layouts knew the screen but not the movement room.
+            // Transfer the current bar insets to that screen so migration
+            // does not add the bars' height to an existing window offset.
+            let old_room = placed.room.unwrap_or_else(|| {
+                Rect::from_min_max(
+                    placed.screen.min + (room.min - screen.min),
+                    placed.screen.max + (room.max - screen.max),
+                )
+            });
+            self.anchor(id, old_room);
         }
         self.live.followed = Some((screen, room));
         self.live.follow = self
@@ -749,9 +697,8 @@ fn windows<R>(ctx: &egui::Context, read: impl FnOnce(&mut Windows) -> R) -> R {
 }
 
 /// One window of the layout for one frame: ask for it before the window is
-/// shown, give `pos` and `limits` (when there are) to
-/// `egui::Window::current_pos` and `constrain_to`, and report the rect once
-/// shown.
+/// shown, give `pos` (when there is one) to `egui::Window::current_pos`, and
+/// report the rect once shown.
 #[must_use = "report the window with Slot::shown"]
 pub(crate) struct Slot {
     id: Id,
@@ -760,13 +707,9 @@ pub(crate) struct Slot {
     /// frame only measures it, and its rect is not one to record.
     sized: bool,
     preserve_anchor: bool,
-    /// The position the window takes this frame: it follows the window it
-    /// is glued to, a snap is applied, or the screen changed since it was
-    /// last shown and it follows its edges.
+    /// The position the window takes this frame: the screen changed since it
+    /// was last shown and it follows its edges.
     pub pos: Option<Pos2>,
-    /// Where the window can be dragged this frame instead of the whole
-    /// screen: it carries a group that must stay inside with it.
-    pub limits: Option<Rect>,
 }
 
 /// The slot of window `id` (the id given to `egui::Window::id`).
@@ -775,11 +718,10 @@ pub(crate) fn slot(ctx: &egui::Context, id: Id) -> Slot {
     let room = move_area(ctx);
     let sized = egui::AreaState::load(ctx, id).is_some_and(|s| s.size.is_some());
     let key = id.value();
-    let (pos, limits, preserve_anchor) = windows(ctx, |w| {
+    let (pos, preserve_anchor) = windows(ctx, |w| {
         let followed = usable(screen).then(|| w.follow(key, screen, room)).flatten();
         let preserve_anchor = followed.is_some() || !sized || w.live.settle.contains_key(&key);
-        let limits = w.live.limits.filter(|(window, _)| *window == key).map(|(_, limits)| limits);
-        let mut pos = w.live.places.remove(&key).or(followed);
+        let mut pos = followed;
         if sized {
             // measured last frame: back where it belongs, unless it is
             // given another place now
@@ -788,22 +730,22 @@ pub(crate) fn slot(ctx: &egui::Context, id: Id) -> Slot {
         } else if let Some(target) = pos.or_else(|| w.placed.get(&key).map(|placed| placed.rect.min)) {
             w.live.settle.insert(key, target);
         }
-        (pos, limits, preserve_anchor)
+        (pos, preserve_anchor)
     });
     Slot {
         id,
         sized,
         preserve_anchor,
         pos,
-        limits,
     }
 }
 
 impl Slot {
-    /// The window was shown at `rect`; `minimized`: reduced to its title.
-    pub(crate) fn shown(self, ctx: &egui::Context, rect: Rect, minimized: bool) {
+    /// The window was shown at `rect`.
+    pub(crate) fn shown(self, ctx: &egui::Context, rect: Rect) {
         let screen = ctx.content_rect();
         let room = move_area(ctx);
+        let dropped = ctx.drag_stopped_id() == Some(move_id(self.id));
         windows(ctx, |w| {
             let key = self.id.value();
             let recorded = w.placed.get(&key).copied();
@@ -839,77 +781,35 @@ impl Slot {
             if usable(screen) && (self.sized || recorded.is_some()) && recorded != Some(new) {
                 w.placed.insert(key, new);
             }
-            if usable(screen) && self.sized && w.live.reanchor_after_show.remove(&key) {
+            if dropped || usable(screen) && self.sized && w.live.reanchor_after_show.remove(&key) {
                 w.live.reanchor.insert(key);
             }
-            let frame = w.live.frame;
-            w.live.shown.insert(
-                key,
-                Shown {
-                    id: self.id,
-                    rect,
-                    frame,
-                    minimized,
-                },
-            );
         });
     }
 }
 
-/// An explicit placement follows the same rule as a completed mouse move.
+/// The id of the widget egui drags a window by (`egui::Area`).
+fn move_id(window: Id) -> Id {
+    window.with("move")
+}
+
+/// An explicit placement, or the end of a resize, follows the same rule as a
+/// completed move.
 pub(crate) fn reanchor(ctx: &egui::Context, id: Id) {
     windows(ctx, |w| {
         w.live.reanchor_after_show.insert(id.value());
     });
 }
 
-/// The gestures of the frame on the windows: call it once per frame, after
-/// the bars (`set_work_area`) and before the windows are shown. A window
-/// dragged by its title takes the windows glued to it along, is offered a
-/// snap to the others and to the work area only while Alt is held (`snap`;
-/// `snap_enabled` is the user's setting), shown by a guide and applied when
-/// the mouse is released; Alt also takes it out of its current group.
-pub(crate) fn frame(ctx: &egui::Context, p: &Palette, snap_enabled: bool) {
-    let screen = ctx.content_rect();
-    if !usable(screen) {
+/// Call it once per frame, after the bars (`set_work_area`) and before the
+/// windows are shown: the windows let go in the last frame are anchored again
+/// where they stand.
+pub(crate) fn frame(ctx: &egui::Context) {
+    if !usable(ctx.content_rect()) || ctx.dragged_id().is_some() {
         return;
     }
-    let pointer = gesture::Pointer {
-        dragged: ctx.dragged_id(),
-        stopped: ctx.drag_stopped_id(),
-        total: ctx.input(|i| i.pointer.total_drag_delta()).unwrap_or_default(),
-        alt: ctx.input(|i| i.modifiers.alt),
-        time: ctx.input(|i| i.time),
-    };
-    let (area, room, pixels_per_point) = (work_area(ctx), move_area(ctx), ctx.pixels_per_point());
-    let overlay = windows(ctx, |w| w.drive(area, room, pixels_per_point, pointer, snap_enabled));
-    if let Some(overlay) = overlay {
-        snap::overlay::paint(ctx, p, &overlay);
-    }
-}
-
-/// Window `id` is resized by its `edges` and the pointer has it at `rect`:
-/// the rect to give it, its moving edges snapped when they come near
-/// another window or the work area. Unlike a move, a resize snaps under the
-/// pointer: the window is laid out again at each size, and its content may
-/// refuse one (`min_size` grows then, and the snap is no longer offered).
-pub(crate) fn resizing(ctx: &egui::Context, p: &Palette, id: Id, rect: Rect, edges: snap::Edges, min_size: Vec2) -> Rect {
-    let (alt, time, released) = ctx.input(|i| (i.modifiers.alt, i.time, !i.pointer.primary_down()));
-    let area = work_area(ctx);
-    let request = gesture::ResizeRequest {
-        window: id.value(),
-        rect,
-        edges,
-        min_size,
-        alt,
-        time,
-        released,
-    };
-    let (rect, overlay) = windows(ctx, |w| w.resize(request, area));
-    if let Some(overlay) = overlay {
-        snap::overlay::paint(ctx, p, &overlay);
-    }
-    rect
+    let room = move_area(ctx);
+    windows(ctx, |w| w.refresh_anchors(room));
 }
 
 #[cfg(test)]
@@ -956,7 +856,7 @@ mod tests {
             };
             let mut output = self.ctx.run_ui(input, |ui| {
                 let ctx = ui.ctx();
-                frame(ctx, &palette, false);
+                frame(ctx);
                 let size = self.size;
                 let floater = |id, pos| {
                     crate::ui::widgets::Floater::new(id, "Window", pos, size)
@@ -977,7 +877,7 @@ mod tests {
                     map = map.current_pos(pos);
                 }
                 if let Some(shown) = map.show(ctx, |ui| ui.allocate_space(ui.available_size())) {
-                    slot.shown(ctx, shown.response.rect, false);
+                    slot.shown(ctx, shown.response.rect);
                 }
             });
             output.textures_delta.clear();
@@ -1411,8 +1311,6 @@ mod tests {
         frames(&ctx);
         let other_placed = rect(&ctx, OTHER);
         assert_eq!(other_placed.min, other.min);
-        let (a, b) = (Id::unique(ONE).value(), Id::unique(OTHER).value());
-        windows(&ctx, |w| w.links.insert(snap::link(a, b)));
 
         crate::ui::widgets::reset_window(&ctx, ONE);
         assert!(reset_pending(&ctx, Id::unique(ONE)));
@@ -1421,7 +1319,6 @@ mod tests {
         assert!(!crate::ui::widgets::floater_minimized(&ctx, ONE));
         assert_eq!(rect(&ctx, ONE), first);
         assert_eq!(rect(&ctx, OTHER), other_placed, "the other window is left alone");
-        assert!(windows(&ctx, |w| w.links.is_empty()), "it leaves its group");
         assert!(!reset_pending(&ctx, Id::unique(ONE)), "taken once");
 
         // once only: moved after its reset, it stays where it is put
@@ -1444,6 +1341,15 @@ mod tests {
         frames(&ctx);
         assert_eq!(rect(&ctx, ONE), first);
         assert_ne!(rect(&ctx, OTHER).min, other.min);
+    }
+
+    /// A layout saved when windows could be glued to each other still loads.
+    #[test]
+    fn a_layout_saved_with_glued_windows_still_loads() {
+        let saved = "(placed:{},links:[(1,2)],resets:3,reset_done:[1])";
+        let windows: Windows = ron::from_str(saved).expect("an older layout");
+        assert_eq!(windows.resets, 3);
+        assert!(windows.reset_done.contains(&1));
     }
 
     #[test]

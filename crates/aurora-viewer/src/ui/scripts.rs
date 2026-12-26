@@ -1071,7 +1071,7 @@ mod tests {
                 ..Default::default()
             },
             |ui| {
-                super::super::layout::frame(ui.ctx(), &theme.palette(), false);
+                super::super::layout::frame(ui.ctx());
                 editors.show(
                     ui.ctx(),
                     &theme.palette(),
@@ -2475,7 +2475,7 @@ print(\"bye\")"
                             ..Default::default()
                         };
                         crate::ui::login::test_output(ctx.run_ui(input, |ui| {
-                            super::super::layout::frame(ui.ctx(), &theme.palette(), false);
+                            super::super::layout::frame(ui.ctx());
                             editors.show(ui.ctx(), &theme.palette(), &mut settings, &mut Default::default());
                         }));
                     };

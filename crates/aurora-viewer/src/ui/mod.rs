@@ -141,7 +141,6 @@ pub mod signup;
 pub mod sim_console;
 pub mod skin;
 pub mod sky_beacons;
-pub mod snap;
 pub mod snapshot;
 pub mod sound_cues;
 pub mod sound_explorer;
@@ -248,10 +247,10 @@ impl Panels {
     /// Leave the scene clear on demo startup, even with a saved layout.
     /// Window gestures need their targets before the first frame. Other
     /// scenarios (People, Conversations, UI…) open their own windows later.
-    pub fn prepare_demo(&mut self, snap: bool, minimized: bool, resize: Option<&str>) {
+    pub fn prepare_demo(&mut self, minimized: bool, resize: Option<&str>) {
         let target = resize.map(|value| value.split_once(',').map_or("conversations", |(_, window)| window.trim()));
-        self.people = snap || target == Some("people");
-        self.chat = snap || minimized || target == Some("conversations");
+        self.people = target == Some("people");
+        self.chat = minimized || target == Some("conversations");
     }
 
     /// The panels of a new session: those the settings recorded at the last
@@ -362,16 +361,14 @@ mod tests {
     fn demo_starts_with_people_and_conversations_closed_unless_needed_for_a_gesture() {
         let settings = Settings::default();
         let mut panels = Panels::from_settings(&settings);
-        panels.prepare_demo(false, false, None);
+        panels.prepare_demo(false, None);
         assert_eq!(open(&panels), ["minimap"]);
-        panels.prepare_demo(false, true, None);
+        panels.prepare_demo(true, None);
         assert_eq!(open(&panels), ["chat", "minimap"]);
-        panels.prepare_demo(false, false, Some("drag, people"));
+        panels.prepare_demo(false, Some("drag, people"));
         assert_eq!(open(&panels), ["people", "minimap"]);
-        panels.prepare_demo(false, false, Some("edge"));
+        panels.prepare_demo(false, Some("edge"));
         assert_eq!(open(&panels), ["chat", "minimap"]);
-        panels.prepare_demo(true, false, None);
-        assert_eq!(open(&panels), ["chat", "people", "minimap"]);
     }
 
     #[test]
