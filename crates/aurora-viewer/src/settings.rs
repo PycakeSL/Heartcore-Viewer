@@ -252,29 +252,6 @@ pub enum PlacesSort {
     Created,
 }
 
-/// What a plain, Shift or Ctrl left click on another avatar's name plate
-/// does (Preferences › Avatars). Each gesture chooses an avatar-menu action
-/// independently; Nothing, the default, leaves the click to the world.
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub enum PlateClick {
-    #[default]
-    Nothing,
-    Profile,
-    InstantMessage,
-    OfferTeleport,
-    Menu,
-}
-
-impl PlateClick {
-    pub const ALL: [PlateClick; 5] = [
-        PlateClick::Nothing,
-        PlateClick::Profile,
-        PlateClick::InstantMessage,
-        PlateClick::OfferTeleport,
-        PlateClick::Menu,
-    ];
-}
-
 /// What the crash window does with a crash report (Preferences › Privacy).
 /// It becomes a public GitHub issue in the tester's name, hence Ask by
 /// default where the Legacy Viewer always sends to its own server
@@ -1089,9 +1066,6 @@ pub struct Settings {
     /// A name plate under the pointer shows full while it stays there (on
     /// by default).
     pub plates_hover_expand: bool,
-    pub plate_click: PlateClick,
-    pub plate_shift_click: PlateClick,
-    pub plate_ctrl_click: PlateClick,
     /// A friend's rights on the Info card of the Aurora profile (on by
     /// default); off, they stay in the Contacts window.
     pub profile_rights: bool,
@@ -2350,9 +2324,6 @@ impl Default for Settings {
             plates_friends_only_full: false,
             plates_friend_tint: true,
             plates_hover_expand: true,
-            plate_click: PlateClick::Nothing,
-            plate_shift_click: PlateClick::Nothing,
-            plate_ctrl_click: PlateClick::Nothing,
             chat_column_collapsed: false,
             link_previews: Default::default(),
             conversation_options: Default::default(),
@@ -4454,28 +4425,6 @@ mod tests {
         let quiet: super::Settings =
             serde_json::from_value(serde_json::json!({ "snapshot": { "sound": false } })).expect("quiet snapshots");
         assert!(!quiet.sanitized().snapshot.sound);
-    }
-
-    #[test]
-    fn plate_click_preferences_preserve_old_settings_and_independent_choices() {
-        let old: super::Settings = serde_json::from_str(r#"{"plate_click":"Profile"}"#).expect("old plate setting");
-        assert_eq!(old.plate_click, super::PlateClick::Profile);
-        assert_eq!(old.plate_shift_click, super::PlateClick::Nothing);
-        assert_eq!(old.plate_ctrl_click, super::PlateClick::Nothing);
-        for action in super::PlateClick::ALL {
-            let original = super::Settings {
-                plate_click: super::PlateClick::Profile,
-                plate_shift_click: action,
-                plate_ctrl_click: super::PlateClick::Menu,
-                ..Default::default()
-            };
-            let bytes = serde_json::to_vec(&original).expect("synthetic plate choices");
-            let saved: super::Settings = serde_json::from_slice(&bytes).expect("read plate choices");
-            let saved = saved.sanitized();
-            assert_eq!(saved.plate_click, original.plate_click);
-            assert_eq!(saved.plate_shift_click, original.plate_shift_click);
-            assert_eq!(saved.plate_ctrl_click, original.plate_ctrl_click);
-        }
     }
 
     #[test]

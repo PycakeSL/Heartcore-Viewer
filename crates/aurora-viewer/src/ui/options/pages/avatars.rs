@@ -25,19 +25,6 @@
 
 use super::super::Page;
 use super::super::cx::{Cx, field};
-use crate::settings::PlateClick;
-
-/// The name of a plate click action in its drop-down list: the names of
-/// the avatar menu's entries they run.
-fn plate_click_label(action: PlateClick) -> &'static str {
-    match action {
-        PlateClick::Nothing => aurora_i18n::tr!("ui-options-plate-click-nothing"),
-        PlateClick::Profile => aurora_i18n::tr!("common-view-profile"),
-        PlateClick::InstantMessage => aurora_i18n::tr!("ui-context-send-im"),
-        PlateClick::OfferTeleport => aurora_i18n::tr!("common-offer-teleport"),
-        PlateClick::Menu => aurora_i18n::tr!("ui-options-plate-click-menu"),
-    }
-}
 
 /// Name formats of the crosshairs (DebugLookAtShowNames), in its order.
 fn name_formats() -> [&'static str; 5] {
@@ -129,25 +116,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     tr!("ui-options-plates-friend-tint"),
                     tr!("ui-options-plates-friend-tint-help"),
                     &field!(plates_friend_tint),
-                );
-                let choices: Vec<(PlateClick, &str)> = PlateClick::ALL.iter().map(|a| (*a, plate_click_label(*a))).collect();
-                cx.combo(
-                    tr!("ui-options-plate-click"),
-                    tr!("ui-options-plate-click-own-help"),
-                    &field!(plate_click),
-                    &choices,
-                );
-                cx.combo(
-                    tr!("ui-options-plate-shift-click"),
-                    tr!("ui-options-plate-shift-click-help"),
-                    &field!(plate_shift_click),
-                    &choices,
-                );
-                cx.combo(
-                    tr!("ui-options-plate-ctrl-click"),
-                    tr!("ui-options-plate-ctrl-click-help"),
-                    &field!(plate_ctrl_click),
-                    &choices,
                 );
             });
             // by relation (me, friends, blocked, Linden Lab) behind a switch,

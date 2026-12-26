@@ -142,15 +142,6 @@ impl App {
                     let (w, h) = g.renderer.size();
                     (w as f32 * 0.3, h as f32 * 0.85)
                 })
-            } else if mode.starts_with("plate-") {
-                self.name_tags
-                    .iter()
-                    .filter(|t| t.id != self.world.agent_id)
-                    .min_by(|a, b| a.rect.center().x.total_cmp(&b.rect.center().x))
-                    .map(|t| {
-                        let p = t.rect.center() * self.egui_ctx.pixels_per_point();
-                        (p.x, p.y)
-                    })
             } else {
                 let local = match mode {
                     "worn-other-link" => WORN_CHILD,
@@ -596,24 +587,7 @@ impl App {
             }
             return;
         }
-        let point = if mode.starts_with("plate-") {
-            self.settings.plate_click = crate::settings::PlateClick::Profile;
-            self.settings.plate_shift_click = if mode.contains("-none") {
-                crate::settings::PlateClick::Nothing
-            } else {
-                crate::settings::PlateClick::InstantMessage
-            };
-            self.settings.plate_ctrl_click = if mode.contains("-none") {
-                crate::settings::PlateClick::Nothing
-            } else {
-                crate::settings::PlateClick::Menu
-            };
-            self.name_tags
-                .iter()
-                .filter(|t| t.id != self.world.agent_id)
-                .min_by(|a, b| a.rect.center().x.total_cmp(&b.rect.center().x))
-                .map(|t| t.at)
-        } else {
+        let point = {
             let mut point = None;
             for mut event in crate::demo::action_events() {
                 if let NetEvent::ObjectUpdates { objects, .. } = &mut event {
@@ -636,7 +610,7 @@ impl App {
         let rotation = glam::Quat::from_rotation_arc(Vec3::X, direction);
         let mut overlay = if mode.starts_with("panel-") && mode.ends_with("-mask") {
             crate::demo::alpha_click_overlay("mask-zero", pos, rotation)
-        } else if mode.starts_with("plate-wall") || mode.starts_with("panel-") {
+        } else if mode.starts_with("panel-") {
             crate::demo::action_overlay(976, pos, rotation)
         } else {
             let alpha = match mode {

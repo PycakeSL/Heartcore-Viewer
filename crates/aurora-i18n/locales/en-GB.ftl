@@ -361,9 +361,7 @@ ui-options-aurora-animation-clock-synchronized = Synchronised clock
 
 ui-options-plates-friend-tint-help = Use a light shade of the friends’ colour (Name colours) to spot them in a crowd. A contact set’s background takes precedence.
 
-ui-options-plate-shift-click-help = Independent action with Shift held on someone’s plate. Alt and Ctrl+Shift keep their usual behaviour.
 
-ui-options-plate-ctrl-click-help = Independent action with Ctrl held on someone’s plate. Alt and Ctrl+Shift keep their usual behaviour.
 
 ui-options-chat-logs-legacy-append-only = Both First Last.txt and first_last.txt are recognised. Heartcore adds new lines to the existing files and never rewrites or renames them.
 

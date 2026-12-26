@@ -37,6 +37,7 @@ drops its changes to them.
 | Planet curvature | the world is drawn flat, as in Firestorm; the bloom and the motion blur stay |
 | Stochastic transparency | the order of transparent surfaces is Standard or Exact |
 | Floating objects that rock with the waves | a boat or a buoy is drawn where the region says, as in Firestorm; Enhanced water effects stay |
+| Actions of clicks on name plates | a click on a name plate is a click on its avatar, and the right-click menu has them all, as in Firestorm |
 | Login cards breaking into fragments | the chosen card still moves to the middle with the progress in it, and the others fade out |
 | VR view | the headset renderer and its settings |
 | Stream title window | parcel music stays, with its title in the music controls |

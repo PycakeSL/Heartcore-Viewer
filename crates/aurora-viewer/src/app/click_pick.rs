@@ -867,8 +867,6 @@ impl App {
         self.scene.restore_pick_slots_now_if_pending();
         self.clicks.held.clear();
         self.build.drop_press();
-        // nor does a click on our own plate run its action
-        self.own_plate_click = None;
     }
 
     /// How many releases already wait behind the current click: the

@@ -266,9 +266,8 @@ protocol, unchanged.
   Give calling card, Voice call, Invite to group, Block and Offer teleport
   while `@shownames` hides that resident (`RLV.CanShowName`,
   `Avatar.EnableAddFriend`, `Avatar.EnableCall` and `Object.EnableMute`,
-  menu_avatar_other.xml); Block voice follows Block and a name-plate click
-  that would run one of them does nothing (both stricter than the Legacy
-  Viewer, which has neither). A conversation (an IM, a group chat, its
+  menu_avatar_other.xml); Block voice follows Block
+  (stricter than the Legacy Viewer, which has it not). A conversation (an IM, a group chat, its
   members and header), the notices about them (an IM, a friendship offer),
   the friends, group and search lists, the group profile, About Land and the
   estate and region windows name their people whoever is around, and a click
