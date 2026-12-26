@@ -54,7 +54,6 @@ mod offer_hosts;
 pub mod offline_im;
 pub mod outfits;
 mod packet_loss;
-pub mod pathfinding;
 pub mod probe;
 pub mod profile;
 pub mod region_restart;

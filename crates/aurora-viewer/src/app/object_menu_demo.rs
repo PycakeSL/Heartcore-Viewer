@@ -125,10 +125,6 @@ impl App {
                     "pbr" => bell.map(CtxAction::EditPbr),
                     "profile-hud" => id_of(self, crate::demo::hud::FIRST).map(CtxAction::ObjectProfile),
                     mode if mode.starts_with("profile") => bell.map(CtxAction::ObjectProfile),
-                    "region-objects" | "characters" => bell.map(|id| CtxAction::Pathfinding {
-                        id,
-                        characters: mode == "characters",
-                    }),
                     "reset-lod" => Some(CtxAction::ResetMeshLod(self.world.agent_id)),
                     "textures" => Some(CtxAction::ShowAvatarTextures(self.world.agent_id)),
                     "scripts" | "scripts-run" => bell.map(|id| CtxAction::Scripts {

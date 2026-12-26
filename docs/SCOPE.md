@@ -139,6 +139,7 @@ drops its changes to them.
 | Other ways to show avatars that load | the grid, the particle cloud and the bar under the name, as before |
 | Extras of the restart alert (shakes, announcement on a channel) | the alert, its countdown and its sound |
 | Colors for the icons of inventory folders | the usual icons |
+| Pathfinding lists ("Show in region objects", "Show in characters") | the pathfinding line of an object in the build window |
 | Contact set extras | the badge of a set, the size of its members' name tags and its own automatic replies; a set keeps its name, colour, members, online notices, order and section of Conversations, and the usual automatic replies go to everyone |
 | Other hover heights for sitting and crouching | one height, set by hand or automatic, whatever the posture |
 | Follow window | its distance slider and "Teleport if stuck"; Follow stays 2 m behind the resident and stops when something blocks the way, and Stop following is in the same menu |

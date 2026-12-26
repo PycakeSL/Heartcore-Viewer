@@ -297,16 +297,6 @@ fn object_menu(ui: &mut Builder, f: &Facts, key: ObjKey, id: Uuid, offset: Vec3,
         );
     }
     ui.item("zoom-in-filled", aurora_i18n::tr!("common-zoom-2"), CtxAction::Zoom(point, None));
-    ui.item(
-        "list-details-filled",
-        aurora_i18n::tr!("ui-context-show-in-region-objects"),
-        CtxAction::Pathfinding { id, characters: false },
-    );
-    ui.item(
-        "walk",
-        aurora_i18n::tr!("ui-context-show-in-characters"),
-        CtxAction::Pathfinding { id, characters: true },
-    );
     ui.separator();
     put_on_submenu(ui, f, id);
     ui.submenu("alert-triangle-filled", aurora_i18n::tr!("ui-context-disturbance"), true, |ui| {

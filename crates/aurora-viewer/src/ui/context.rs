@@ -102,8 +102,6 @@ pub use avatar_textures::AvatarTexturesUi;
 mod object_profile;
 pub use object_profile::ObjectProfileUi;
 mod multi;
-mod pathfinding;
-pub use pathfinding::PathfindingUi;
 
 #[cfg(test)]
 mod group_link_tests;
@@ -408,10 +406,6 @@ pub enum CtxAction {
     /// Save as › Collada / OBJ (Object.ExportCollada) of the prim's
     /// selection.
     SaveAs(Uuid, crate::build::export::Format),
-    Pathfinding {
-        id: Uuid,
-        characters: bool,
-    },
     ResetMeshLod(Uuid),
     ShowAvatarTextures(Uuid),
     TakeOffClothing(u8),

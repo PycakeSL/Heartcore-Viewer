@@ -697,7 +697,6 @@ pub struct App {
     context_menu: Option<ui::context::ContextMenu>,
     avatar_textures: ui::context::AvatarTexturesUi,
     object_profile: ui::context::ObjectProfileUi,
-    pathfinding_ui: ui::context::PathfindingUi,
     /// What a left-button drag does (steer the avatar, orbit a focus point).
     mouse_mode: MouseMode,
     /// Build tools (selection, manipulators, create, terraform).
@@ -2116,7 +2115,6 @@ impl App {
             context_menu: None,
             avatar_textures: Default::default(),
             object_profile: Default::default(),
-            pathfinding_ui: Default::default(),
             mouse_mode: MouseMode::None,
             build: Default::default(),
             hud_drag: None,
@@ -3994,16 +3992,6 @@ impl App {
         }
         if let NetEvent::GroupCreated { group, success, message } = &ev {
             self.group_profile_ui.on_created(&mut self.world, *group, *success, message);
-            return;
-        }
-        if let NetEvent::Pathfinding {
-            request,
-            region,
-            kind,
-            result,
-        } = ev
-        {
-            self.pathfinding_ui.reply(request, region, kind, result);
             return;
         }
         if let NetEvent::ServerReleaseNotes(page) = ev {
@@ -19075,14 +19063,6 @@ impl App {
                 self.object_menu_ui(&ctx, &p);
                 self.avatar_textures.show(&ctx, &p, &self.world, &self.ui_images);
                 self.object_profile_window(&ctx, &p);
-
-                if let Some(command) = self.pathfinding_ui.show(&ctx, &p, &mut self.world) {
-                    if self.demo {
-                        self.pathfinding_ui.demo(&self.world, command);
-                    } else {
-                        self.send(command);
-                    }
-                }
                 self.land_moderation_ui(&ctx, &p);
                 if self.chat_ui.close_all_dialog(&ctx, &p, &mut self.world) {
                     self.settings.confirm_close_all_ims = false;

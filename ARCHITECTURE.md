@@ -1065,10 +1065,7 @@ and deed confirmation reuse `build/ui/floaters.rs` with separate widget IDs.
 `context/object_profile_tests.rs` exercises actual pointer/keyboard editing,
 sale and permission messages, target changes, HUD roots and selection lifetime.
 Group names use the existing cached GroupNames request and pathfinding attributes
-come from object flags. `context/pathfinding.rs`
-shows searchable, virtualized RegionObjects / CharacterProperties lists from
-`aurora-net/src/pathfinding.rs`, with correlated asynchronous requests scoped to
-the clicked object's region; this reader does not edit navmesh or terrain.
+come from object flags.
 `scene/mesh_inspection.rs` briefly requests the highest LOD for an avatar's worn
 meshes, bounds failed streaming to five seconds and restores the inspector's
 manual LOD without changing object or account preferences.
