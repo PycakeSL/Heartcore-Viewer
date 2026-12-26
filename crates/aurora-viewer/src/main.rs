@@ -118,6 +118,7 @@ mod system_info;
 mod system_notify;
 mod text_validation;
 mod theme;
+mod timelock;
 mod tolerant;
 mod ui;
 mod ui_sound;

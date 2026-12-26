@@ -972,6 +972,10 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
             },
         );
         health_menu(ui, p, &st.health);
+        // Heartcore's own (docs/TIMELOCK.md)
+        if menu::command(ui, p, "timelock-title").check("clock-filled", aurora_i18n::tr!("timelock-title"), panels.time_lock, true) {
+            super::widgets::toggle_floater(ui.ctx(), super::timelock::WINDOW, &mut panels.time_lock);
+        }
         menu::separator(ui, p);
         if menu::command(ui, p, "ui-bars-preferences").item("settings-filled", aurora_i18n::tr!("ui-bars-preferences")) {
             super::widgets::open_floater(ui.ctx(), super::options::WINDOW, &mut panels.settings);

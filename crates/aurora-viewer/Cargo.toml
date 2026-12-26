@@ -35,6 +35,7 @@ aurora-net = { version = "0.1.0", path = "../aurora-net" }
 aurora-prim = { version = "0.1.0", path = "../aurora-prim" }
 aurora-proxy = { version = "0.1.0", path = "../aurora-proxy" }
 aurora-render = { version = "0.1.0", path = "../aurora-render" }
+aurora-timelock = { version = "0.1.0", path = "../aurora-timelock" }
 aurora-voice = { version = "0.1.0", path = "../aurora-voice" }
 aurora-version = { version = "0.1.0", path = "../aurora-version" }
 crossbeam-channel = "0.5.17"
@@ -92,6 +93,8 @@ flate2 = "1.1.10"
 # Local generated mesh levels. Raw LZ4 blocks (MIT) with a separate checksum.
 lz4_flex = { version = "0.14.2", default-features = false, features = ["std", "safe-encode", "safe-decode", "checked-decode"] }
 crc32fast = "1.5.2"
+# the texts and secrets of the time locks, wiped from memory (timelock.rs)
+zeroize = "1.9.1"
 zip = { version = "9.0.1", default-features = false, features = ["deflate-flate2"] }
 tokio = { version = "1", default-features = false, features = ["rt", "sync"] }
 sysinfo = { version = "0.39.6", default-features = false, features = ["system"] }

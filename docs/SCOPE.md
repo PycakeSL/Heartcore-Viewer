@@ -19,6 +19,14 @@ This page is the list the rules of [AGENTS.md](../AGENTS.md) refer to
 | **Building** | the build window with all its modes, mesh and texture upload, materials, script editor, object export |
 | **Camera** | normal camera, the four views, mouselook, one compact camera and movement controls window |
 
+## Heartcore's own
+
+- **Time lock** (Me › Time lock, [TIMELOCK.md](TIMELOCK.md)): a text in a file
+  nobody can open before its date, with a safety unlock and an optional
+  keyholder. It is separate from RLVa on purpose: no script makes, reads or
+  releases a lock, and no restriction blocks its window. A small second program,
+  the Unlocker, opens locks without the viewer.
+
 ## Removed from Aurora
 
 Nothing below comes back without the human's word, and a merge from Aurora

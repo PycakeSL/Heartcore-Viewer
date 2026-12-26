@@ -562,6 +562,7 @@ pub(super) fn window_icon(id: &str) -> &'static str {
         "chat_history" => "history",
         // the toolbar's conversation_log command
         "conversation_log" => "file-text-filled",
+        super::super::timelock::WINDOW => "clock-filled",
         "people" | "group_picker" | "group_profile" | "contact_set_config" => "users-group",
         "group_invite_choice" => "user-plus",
         "group_titles" => "tags-filled",

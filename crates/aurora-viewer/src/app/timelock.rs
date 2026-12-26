@@ -1,0 +1,628 @@
+//! The app's side of Time lock (`timelock.rs`, `ui/timelock.rs`): the network,
+//! the encryption and the files, each on a thread of its own; the notification
+//! of a lock that is ready; its demo (`AURORA_DEMO_TIMELOCK`).
+
+use super::App;
+use crate::timelock::{self, Entry, Note};
+use crate::ui::timelock::{Action, Draft, Holder, Shown, TimeLockUi, WINDOW, When};
+use crate::world::notifications::{Data, Kind};
+use aurora_i18n::tr;
+use aurora_timelock::{EXTENSION, Lock, Opened, Rules, keyholder::Secret, net, words};
+use std::{
+    path::PathBuf,
+    sync::mpsc::{Receiver, TryRecvError, channel},
+    time::{Duration, Instant},
+};
+use zeroize::Zeroizing;
+
+/// The computer's clock may be this wrong before the window says so.
+const CLOCK_SLACK: u64 = 120;
+/// How often the network is asked again whether a lock is ready, when the
+/// computer's clock says so and the network did not.
+const ASK_AGAIN: Duration = Duration::from_secs(600);
+/// The largest backup of a keyholder's secret read.
+const MAX_BACKUP: u64 = 4 * 1024;
+
+/// What a thread brings back: a change to make on the app's own.
+type News = Box<dyn FnOnce(&mut TimeLock, &egui::Context) + Send>;
+
+#[derive(Default)]
+pub(super) struct TimeLock {
+    ui: TimeLockUi,
+    listed: bool,
+    was_open: bool,
+    jobs: Vec<Receiver<News>>,
+    /// The network's time, and when it gave it.
+    clock: Option<(Instant, u64)>,
+    asked: Option<Instant>,
+}
+
+fn system_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |time| time.as_secs())
+}
+
+/// A name of file out of a lock's name.
+fn file_name(name: &str, date: u64) -> String {
+    let name: String = name
+        .chars()
+        .map(|c| if c.is_control() || r#"<>:"/\|?*"#.contains(c) { '_' } else { c })
+        .collect();
+    let name = name.trim_matches([' ', '.']);
+    if name.is_empty() {
+        words::date(date).replace(':', "-")
+    } else {
+        name.to_owned()
+    }
+}
+
+fn dialog(title: &str) -> rfd::FileDialog {
+    rfd::FileDialog::new().set_title(title)
+}
+
+/// Where the user saves a lock.
+fn save_place(name: String) -> Option<PathBuf> {
+    let dialog = dialog(tr!("timelock-save-dialog")).add_filter("Heartlock", &[EXTENSION]);
+    dialog.set_file_name(format!("{name}.{EXTENSION}")).save_file()
+}
+
+/// Lock a draft, with the network's time. `place`: also there, the user's own
+/// file.
+fn make(draft: &Draft, place: Option<PathBuf>) -> Result<Entry, &'static str> {
+    let now = net::wait(net::Network::default().now()).map_err(words::no_answer)?;
+    let rules = Rules {
+        name: draft.name.clone(),
+        now,
+        opens: match draft.when {
+            When::After(wait) => now + wait,
+            When::At(date) => date,
+        },
+        safety_hours: draft.safety_hours,
+        keyholder: draft.keyholder,
+    };
+    let lock = Lock::make(&draft.text, &rules).map_err(words::refusal)?;
+    let saved = || {
+        if let Some(place) = &place {
+            timelock::write(place, &lock)?;
+        }
+        timelock::keep(&timelock::folder(), &lock, place.clone())
+    };
+    saved().map_err(|error| {
+        log::warn!("time lock: a file was not saved ({error})");
+        tr!("timelock-error-not-saved")
+    })
+}
+
+fn restore() -> Result<Option<Secret>, &'static str> {
+    let Some(path) = dialog(tr!("timelock-restore")).pick_file() else {
+        return Ok(None);
+    };
+    let mut line = Zeroizing::new(String::new());
+    std::fs::File::open(path)
+        .and_then(|file| std::io::Read::read_to_string(&mut std::io::Read::take(file, MAX_BACKUP), &mut line))
+        .map_err(|_| tr!("timelock-error-unreadable"))?;
+    let secret = Secret::read(&line).ok_or_else(|| tr!("timelock-error-backup"))?;
+    if timelock::store_secret(&secret) {
+        Ok(Some(secret))
+    } else {
+        Err(tr!("timelock-error-store"))
+    }
+}
+
+/// The Unlocker, next to the viewer: its name in the package, or Cargo's.
+fn unlocker() -> Option<PathBuf> {
+    let folder = std::env::current_exe().ok()?.parent()?.to_owned();
+    ["heartcore-unlock", "aurora-unlock"]
+        .map(|name| folder.join(format!("{name}{}", std::env::consts::EXE_SUFFIX)))
+        .into_iter()
+        .find(|path| path.is_file())
+}
+
+impl TimeLock {
+    /// The time: the network's once it answered, the computer's until then.
+    /// It only decides what is shown: a lock needs its key.
+    fn now(&self) -> u64 {
+        self.clock.map_or_else(system_now, |(at, time)| time + at.elapsed().as_secs())
+    }
+
+    fn job(&mut self, work: impl FnOnce() -> News + Send + 'static) {
+        let (send, receive) = channel();
+        let started = std::thread::Builder::new().name("aurora-timelock".into()).spawn(move || {
+            let _ = send.send(work());
+        });
+        match started {
+            Ok(_) => self.jobs.push(receive),
+            Err(error) => {
+                log::warn!("time lock: no thread ({error})");
+                self.ui.busy = false;
+                self.fail(tr!("timelock-error-system"));
+            }
+        }
+    }
+
+    /// A job the user asked for: the others wait until it is done.
+    fn asked(&mut self, work: impl FnOnce() -> News + Send + 'static) {
+        self.ui.busy = true;
+        self.ui.result = None;
+        self.job(move || {
+            let news = work();
+            Box::new(|st: &mut Self, ctx: &egui::Context| {
+                st.ui.busy = false;
+                news(st, ctx);
+            })
+        });
+    }
+
+    fn fail(&mut self, problem: &'static str) {
+        self.ui.result = Some((false, problem.to_owned()));
+    }
+
+    fn tell(&mut self, text: impl Into<String>) {
+        self.ui.result = Some((true, text.into()));
+    }
+
+    fn poll(&mut self, ctx: &egui::Context) {
+        let mut news = Vec::new();
+        let mut lost = false;
+        self.jobs.retain(|job| match job.try_recv() {
+            Ok(done) => {
+                news.push(done);
+                false
+            }
+            Err(TryRecvError::Empty) => true,
+            Err(TryRecvError::Disconnected) => {
+                lost = true;
+                false
+            }
+        });
+        if lost {
+            self.ui.busy = false;
+            self.fail(tr!("timelock-error-system"));
+        }
+        for apply in news {
+            apply(self, ctx);
+        }
+    }
+
+    fn ask_clock(&mut self) {
+        self.asked = Some(Instant::now());
+        self.job(|| {
+            let answer = net::wait(net::Network::default().now());
+            let (at, system) = (Instant::now(), system_now());
+            Box::new(move |st, _| match answer {
+                Ok(time) => {
+                    st.clock = Some((at, time));
+                    st.ui.offline = false;
+                    st.ui.clock_off = Some(time.abs_diff(system)).filter(|off| *off > CLOCK_SLACK);
+                }
+                Err(_) => st.ui.offline = true,
+            })
+        });
+    }
+
+    /// The name of a lock that has just become ready, once for each.
+    fn just_ready(&mut self) -> Option<String> {
+        let (now, system) = (self.now(), system_now());
+        let entry = self
+            .ui
+            .locks
+            .iter_mut()
+            .find(|entry| !entry.note.told && entry.ready(now.max(system)))?;
+        if self.clock.is_some() && entry.ready(now) {
+            entry.note.told = true;
+            let (number, title) = (entry.number.clone(), entry.title());
+            self.remember(number, |note| note.told = true);
+            return Some(title);
+        }
+        if self.asked.is_none_or(|at| at.elapsed() >= ASK_AGAIN) {
+            self.ask_clock();
+        }
+        None
+    }
+
+    fn remember(&mut self, number: String, set: impl FnOnce(&mut Note) + Send + 'static) {
+        self.job(move || {
+            if let Err(error) = timelock::note(&timelock::folder(), &number, set) {
+                log::warn!("time lock: the list was not saved ({error})");
+            }
+            Box::new(|_, _| {})
+        });
+    }
+
+    fn entry(&self, number: &str) -> Option<&Entry> {
+        self.ui.locks.iter().find(|entry| entry.number == number)
+    }
+
+    /// A lock and where a file of it is: the user's own, else the copy.
+    fn file(&self, number: &str) -> Option<(Lock, PathBuf)> {
+        let entry = self.entry(number)?;
+        let own = entry.note.file.clone().filter(|file| file.is_file());
+        let path = own.unwrap_or_else(|| timelock::copy_of(&timelock::folder(), number));
+        Some((entry.lock.clone()?, path))
+    }
+
+    /// Put a lock in the list, the next to open first, and show it.
+    fn show_entry(&mut self, entry: Entry) {
+        let opens = |entry: &Entry| entry.lock.as_ref().map_or(u64::MAX, Lock::opens);
+        self.ui.selected = Some(entry.number.clone());
+        self.ui.locks.retain(|known| known.number != entry.number);
+        self.ui.locks.push(entry);
+        self.ui.locks.sort_by_key(opens);
+        self.ui.tab = 1;
+    }
+
+    fn opened(&mut self, number: String, result: Result<Opened, &'static str>) {
+        match result {
+            Ok(opened) => {
+                if let Some(entry) = self.ui.locks.iter_mut().find(|entry| entry.number == number) {
+                    entry.note.opened = true;
+                }
+                self.remember(number.clone(), |note| note.opened = true);
+                self.ui.answer.clear();
+                self.ui.shown = Some(Shown {
+                    number,
+                    text: opened.text,
+                    changed: opened.changed,
+                });
+            }
+            Err(problem) => self.fail(problem),
+        }
+    }
+
+    fn act(&mut self, action: Action) {
+        match action {
+            Action::Lock => {
+                let now = self.now();
+                let Some(draft) = self.ui.take_draft(now) else { return };
+                self.asked(move || {
+                    let Some(place) = save_place(file_name(&draft.name, now)) else {
+                        return Box::new(|_, _| {});
+                    };
+                    let made = make(&draft, Some(place));
+                    Box::new(move |st, ctx| match made {
+                        Ok(entry) => {
+                            st.ui.forget_draft(ctx);
+                            st.show_entry(entry);
+                            st.tell(tr!("timelock-locked"));
+                        }
+                        Err(problem) => st.fail(problem),
+                    })
+                });
+            }
+            Action::Try => {
+                let draft = Draft {
+                    text: Zeroizing::new(tr!("timelock-try-text").to_owned()),
+                    name: tr!("timelock-try-name").to_owned(),
+                    when: When::After(aurora_timelock::SHORTEST),
+                    safety_hours: aurora_timelock::puzzle::HOURS[0],
+                    keyholder: None,
+                };
+                self.asked(move || {
+                    let made = make(&draft, None);
+                    Box::new(move |st, _| match made {
+                        Ok(entry) => {
+                            st.show_entry(entry);
+                            st.tell(tr!("timelock-try-made"));
+                        }
+                        Err(problem) => st.fail(problem),
+                    })
+                });
+            }
+            Action::AddFile => self.asked(|| {
+                let dialog = dialog(tr!("timelock-add-file")).add_filter("Heartlock", &[EXTENSION]);
+                let Some(path) = dialog.pick_file() else {
+                    return Box::new(|_, _| {});
+                };
+                let added = timelock::read(&path)
+                    .and_then(|lock| timelock::keep(&timelock::folder(), &lock, Some(path)).map_err(|_| tr!("timelock-error-not-saved")));
+                Box::new(move |st, _| match added {
+                    Ok(entry) => st.show_entry(entry),
+                    Err(problem) => st.fail(problem),
+                })
+            }),
+            Action::Open(number) => {
+                if let Some((lock, _)) = self.file(&number) {
+                    self.asked(move || {
+                        let key = net::key_of(&lock).map_err(words::no_answer);
+                        let result = key.and_then(|key| lock.open_by_date(&key).map_err(words::refusal));
+                        Box::new(move |st, _| st.opened(number, result))
+                    });
+                }
+            }
+            Action::OpenByAnswer(number) => {
+                let answer = Zeroizing::new(self.ui.answer.clone());
+                if let Some((lock, _)) = self.file(&number) {
+                    self.opened(number, lock.open_by_keyholder(&answer).map_err(words::refusal));
+                }
+            }
+            Action::ShowInFolder(number) => {
+                if let Some((_, path)) = self.file(&number)
+                    && let Err(error) = crate::open_path::open(path.parent().unwrap_or(&path))
+                {
+                    log::warn!("time lock: folder not opened ({error})");
+                }
+            }
+            Action::SaveCopy(number) => {
+                let Some(entry) = self.entry(&number).cloned() else { return };
+                let Some(lock) = entry.lock.clone() else { return };
+                let name = file_name(lock.name(), lock.opens());
+                self.asked(move || {
+                    let Some(place) = save_place(name) else {
+                        return Box::new(|_, _| {});
+                    };
+                    let saved = timelock::write(&place, &lock).and_then(|()| {
+                        // the user's own file is gone: this is the one now
+                        let lost = !entry.note.file.as_ref().is_some_and(|file| file.is_file());
+                        timelock::keep(&timelock::folder(), &lock, lost.then_some(place))
+                    });
+                    Box::new(move |st, _| match saved {
+                        Ok(entry) => {
+                            st.show_entry(entry);
+                            st.tell(tr!("timelock-copy-saved"));
+                        }
+                        Err(_) => st.fail(tr!("timelock-error-not-saved")),
+                    })
+                });
+            }
+            Action::Unlocker(number) => {
+                let Some((_, path)) = self.file(&number) else { return };
+                let started = unlocker().is_some_and(|program| {
+                    let mut command = std::process::Command::new(program);
+                    command.arg(format!("--language={}", aurora_i18n::language())).arg(path);
+                    crate::open_path::spawn(&mut command).is_ok()
+                });
+                if !started {
+                    self.fail(tr!("timelock-error-unlocker"));
+                }
+            }
+            Action::Remove(number) => self.asked(move || {
+                let gone = timelock::forget(&timelock::folder(), &number);
+                Box::new(move |st, _| match gone {
+                    Ok(()) => {
+                        st.ui.locks.retain(|entry| entry.number != number);
+                        if st.ui.shown.as_ref().is_some_and(|shown| shown.number == number) {
+                            st.ui.shown = None;
+                        }
+                    }
+                    Err(error) => {
+                        log::warn!("time lock: a lock was not removed ({error})");
+                        st.fail(tr!("timelock-error-not-removed"));
+                    }
+                })
+            }),
+            Action::SaveText => {
+                let Some(text) = self.ui.shown.as_ref().map(|shown| shown.text.clone()) else {
+                    return;
+                };
+                self.asked(move || {
+                    let Some(place) = dialog(tr!("timelock-save-text")).set_file_name("text.txt").save_file() else {
+                        return Box::new(|_, _| {});
+                    };
+                    let saved = crate::atomic_file::write(&place, text.as_bytes());
+                    Box::new(move |st, _| match saved {
+                        Ok(()) => st.tell(tr!("timelock-text-saved")),
+                        Err(_) => st.fail(tr!("timelock-error-not-saved")),
+                    })
+                });
+            }
+            Action::MakeCard => {
+                self.ui.holder = Holder::Busy;
+                self.asked(|| {
+                    let made = Secret::make().filter(timelock::store_secret);
+                    Box::new(move |st, _| match made {
+                        Some(secret) => st.ui.holder = Holder::Has(secret),
+                        None => {
+                            st.ui.holder = Holder::None;
+                            st.fail(tr!("timelock-error-store"));
+                        }
+                    })
+                });
+            }
+            Action::SaveBackup => {
+                let Holder::Has(secret) = &self.ui.holder else { return };
+                let line = secret.line();
+                self.asked(move || {
+                    let dialog = dialog(tr!("timelock-save-backup")).set_file_name("heartcore-keyholder-backup.txt");
+                    let Some(place) = dialog.save_file() else {
+                        return Box::new(|_, _| {});
+                    };
+                    let saved = crate::atomic_file::write(&place, line.as_bytes());
+                    Box::new(move |st, _| match saved {
+                        Ok(()) => st.tell(tr!("timelock-backup-saved")),
+                        Err(_) => st.fail(tr!("timelock-error-not-saved")),
+                    })
+                });
+            }
+            Action::Restore => self.asked(|| {
+                let restored = restore();
+                Box::new(move |st, _| match restored {
+                    Ok(Some(secret)) => {
+                        st.ui.holder = Holder::Has(secret);
+                        st.tell(tr!("timelock-restored"));
+                    }
+                    Ok(None) => {}
+                    Err(problem) => st.fail(problem),
+                })
+            }),
+        }
+    }
+
+    /// The window opened: the time, and the keyholder's secret if there is one.
+    fn window_opened(&mut self) {
+        self.ask_clock();
+        if matches!(self.ui.holder, Holder::Unknown) {
+            self.ui.holder = Holder::Busy;
+            self.job(|| {
+                let secret = timelock::load_secret();
+                Box::new(|st, _| {
+                    st.ui.holder = match secret {
+                        Ok(Some(secret)) => Holder::Has(secret),
+                        Ok(None) => Holder::None,
+                        Err(()) => Holder::Unknown,
+                    }
+                })
+            });
+        }
+    }
+
+    /// `AURORA_DEMO_TIMELOCK=new|summary|locks|opened|keyholder`: the window
+    /// with locks made for the picture, without the network nor a file.
+    fn demo(&mut self, mode: &str) {
+        let now = system_now();
+        self.clock = Some((Instant::now(), now));
+        let mine = Secret::make();
+        let theirs = Secret::make().and_then(|secret| secret.card());
+        let demo_lock = |name: &str, wait: i64, keyholder| -> Option<Lock> {
+            let made = now.saturating_add_signed(wait) - 86_400;
+            let rules = Rules {
+                name: name.to_owned(),
+                now: made,
+                opens: made + 86_400,
+                safety_hours: 48,
+                keyholder,
+            };
+            Lock::make("text", &rules).ok()
+        };
+        let own = mine.as_ref().and_then(Secret::card);
+        let locks = [
+            demo_lock("Diary", 9 * 86_400 + 7_200, theirs),
+            demo_lock("Console code", -600, None),
+            demo_lock("", 5_400, own),
+        ];
+        self.ui.locks = locks
+            .into_iter()
+            .flatten()
+            .map(|lock| Entry {
+                number: lock.number(),
+                note: Note {
+                    name: lock.name().to_owned(),
+                    file: Some(PathBuf::from("D:/Locks/mine.heartlock")),
+                    told: true,
+                    opened: false,
+                },
+                lock: Some(lock),
+            })
+            .collect();
+        self.ui.locks.sort_by_key(|entry| entry.lock.as_ref().map(Lock::opens));
+        match mode {
+            "locks" => self.ui.selected = self.ui.locks.last().map(|entry| entry.number.clone()),
+            "opened" => {
+                self.ui.selected = self.ui.locks.first().map(|entry| entry.number.clone());
+                self.ui.shown = self.ui.selected.clone().map(|number| Shown {
+                    number,
+                    text: Zeroizing::new("7 2 9 4\nAsk for the spare one at the desk.".to_owned()),
+                    changed: false,
+                });
+            }
+            "keyholder" => {
+                let request = self.ui.locks.iter().filter_map(|entry| entry.lock.as_ref()?.request()).next();
+                self.ui.request = request.unwrap_or_default();
+            }
+            _ => {
+                self.ui.text = Zeroizing::new("Do not open before the holidays.".to_owned());
+                self.ui.name = "Holidays".to_owned();
+                self.ui.with_keyholder = true;
+                self.ui.card = theirs.map(|card| card.line()).unwrap_or_default();
+                self.ui.confirm = (mode == "summary").then_some(false);
+            }
+        }
+        self.ui.tab = match mode {
+            "locks" | "opened" => 1,
+            "keyholder" => 2,
+            _ => 0,
+        };
+        self.ui.holder = mine.map_or(Holder::None, Holder::Has);
+    }
+}
+
+impl App {
+    /// Each frame, with the other windows.
+    pub(super) fn time_lock_window(&mut self, ctx: &egui::Context, p: &crate::theme::Palette) {
+        let st = &mut self.time_lock;
+        if self.demo
+            && self.frame_count == 600
+            && let Ok(mode) = std::env::var("AURORA_DEMO_TIMELOCK")
+        {
+            st.demo(&mode);
+            (st.listed, st.was_open) = (true, true);
+            crate::ui::widgets::open_floater(ctx, WINDOW, &mut self.panels.time_lock);
+        }
+        if !st.listed {
+            st.listed = true;
+            st.job(|| {
+                let locks = timelock::list(&timelock::folder());
+                Box::new(|st, _| st.ui.locks = locks)
+            });
+        }
+        st.poll(ctx);
+        if let Some(name) = st.just_ready() {
+            let title = tr!("timelock-ready", name = name);
+            self.world
+                .notifications
+                .push(Kind::Info, title, tr!("timelock-ready-text"), Data::None);
+        }
+        let open = self.panels.time_lock;
+        if open && !st.was_open {
+            st.window_opened();
+        } else if !open && st.was_open {
+            st.ui.closed();
+        }
+        st.was_open = open;
+        let now = st.now();
+        if let Some(action) = st.ui.show(ctx, p, &mut self.panels.time_lock, now) {
+            st.act(action);
+        }
+    }
+
+    /// Logged out: an opened text does not wait for the next login.
+    pub(super) fn time_lock_session_ended(&mut self) {
+        self.time_lock.ui.closed();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_locks_name_makes_a_file_name() {
+        assert_eq!(file_name("Diary: \"May/June\"?", 0), "Diary_ _May_June__");
+        assert_eq!(file_name(" .. ", 1_800_000_000).len(), 16);
+        assert!(!file_name("", 1_800_000_000).contains(':'));
+    }
+
+    #[test]
+    fn a_lock_is_told_ready_once_and_only_by_the_networks_time() {
+        let rules = Rules {
+            name: "a".to_owned(),
+            now: 1_700_000_000,
+            opens: 1_700_000_100,
+            safety_hours: 24,
+            keyholder: None,
+        };
+        let lock = Lock::make("text", &rules).unwrap();
+        let entry = Entry {
+            number: lock.number(),
+            lock: Some(lock),
+            note: Note {
+                name: "a".to_owned(),
+                ..Default::default()
+            },
+        };
+        let mut st = TimeLock {
+            // the network was just asked: it is not asked again in this test
+            asked: Some(Instant::now()),
+            ..Default::default()
+        };
+        st.ui.locks.push(entry);
+        // the computer's clock is past the date, and nothing confirms it
+        assert_eq!(st.just_ready(), None);
+        // the network says it is earlier than the date
+        st.clock = Some((Instant::now(), 1_700_000_000));
+        assert_eq!(st.just_ready(), None);
+        st.clock = Some((Instant::now(), 1_700_000_200));
+        assert_eq!(st.just_ready(), Some("a".to_owned()));
+        assert_eq!(st.just_ready(), None);
+    }
+}

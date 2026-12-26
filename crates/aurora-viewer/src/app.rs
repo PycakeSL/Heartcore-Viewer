@@ -350,6 +350,7 @@ mod teleport_lookup;
 mod teleport_screen;
 mod texture_library;
 mod texture_refresh;
+mod timelock;
 mod toolbar_items;
 mod ui_image_cache;
 mod ui_refine;
@@ -1000,6 +1001,8 @@ pub struct App {
     about: about::About,
     /// Preferences › Remove Aurora from this computer (`app/uninstall.rs`).
     uninstall: uninstall::Uninstall,
+    /// Me › Time lock (`app/timelock.rs`).
+    time_lock: timelock::TimeLock,
     buy_currency_ui: ui::buy_currency::BuyCurrencyUi,
     /// The Pay window of a resident or a group (`ui/pay.rs`).
     pay_ui: ui::pay::PayUi,
@@ -2278,6 +2281,7 @@ impl App {
             conversation_log_ui: Default::default(),
             about: Default::default(),
             uninstall: Default::default(),
+            time_lock: Default::default(),
             buy_currency_ui: Default::default(),
             pay_ui: Default::default(),
             experiences_ui: Default::default(),
@@ -3864,6 +3868,7 @@ impl App {
         self.history_ui = Default::default();
         // and the conversation log's filter and selection
         self.conversation_log_ui = Default::default();
+        self.time_lock_session_ended();
         self.chat_import_closed();
         self.chat_ui = ChatUi::default();
         self.ao_agent = uuid::Uuid::nil();
@@ -19342,6 +19347,7 @@ impl App {
                     &mut self.panels.omnifilter,
                 );
                 self.conversation_log_window(&ctx, &p);
+                self.time_lock_window(&ctx, &p);
                 if let Some(ui::voice_controls::Action::LeaveCall) = self.voice_controls_ui.show(
                     &ctx,
                     &p,

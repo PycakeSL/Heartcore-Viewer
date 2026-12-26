@@ -3,7 +3,9 @@
     Puts the built viewer and its files in a folder ready to launch (or to
     zip): exe, assets, licences. Cargo builds aurora-viewer(.exe), the name
     every merge from Aurora Viewer uses; the package calls it
-    heartcore-viewer(.exe), the name the user sees.
+    heartcore-viewer(.exe), the name the user sees. The Unlocker of the time
+    locks (docs/TIMELOCK.md) goes with it: aurora-unlock(.exe), built next to
+    the viewer, becomes heartcore-unlock(.exe).
 
 .EXAMPLE
     ./scripts/package.ps1 -Exe target/release/aurora-viewer.exe -Out Heartcore-Viewer
@@ -18,7 +20,10 @@ param(
 )
 
 New-Item -ItemType Directory -Force -Path (Join-Path $Out 'assets/emoji') -ErrorAction Stop | Out-Null
-Copy-Item -LiteralPath $Exe -Destination (Join-Path $Out "heartcore-viewer$([IO.Path]::GetExtension($Exe))") -ErrorAction Stop
+$extension = [IO.Path]::GetExtension($Exe)
+Copy-Item -LiteralPath $Exe -Destination (Join-Path $Out "heartcore-viewer$extension") -ErrorAction Stop
+$unlocker = Join-Path (Split-Path $Exe -Parent) "aurora-unlock$extension"
+Copy-Item -LiteralPath $unlocker -Destination (Join-Path $Out "heartcore-unlock$extension") -ErrorAction Stop
 # The emoji font is inside the exe; its licence ships.
 Copy-Item -LiteralPath (Join-Path $Source 'assets/emoji/LICENSE-OFL.txt') -Destination (Join-Path $Out 'assets/emoji') -ErrorAction Stop
 # The interface fonts are inside the exe as well: their licences ship, with

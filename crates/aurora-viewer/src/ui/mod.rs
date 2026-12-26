@@ -149,6 +149,7 @@ pub mod texture_library;
 pub mod texture_picker;
 #[cfg(test)]
 mod theme_guard;
+pub mod timelock;
 pub mod toolbar;
 pub mod uninstall;
 pub mod voice_controls;
@@ -227,6 +228,8 @@ pub struct Panels {
     /// The conversation log (toolbar `conversation_log`, Communicate ›
     /// Conversation log…).
     pub conversation_log: bool,
+    /// Time lock (Me menu).
+    pub time_lock: bool,
     /// "About Heartcore Viewer" (Help menu): the version, the system
     /// information and the licences.
     pub about: bool,
@@ -289,6 +292,7 @@ impl Panels {
             pose_stand: false,
             omnifilter: false,
             conversation_log: false,
+            time_lock: false,
             about: false,
             camera_controls: settings.show_camera_controls,
             movement_controls: settings.show_movement_controls,

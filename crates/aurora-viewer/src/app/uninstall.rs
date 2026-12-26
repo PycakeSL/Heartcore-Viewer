@@ -29,6 +29,8 @@ impl App {
             }))
         };
         self.uninstall.ui.confirm = Some(uninstall::plan(system.as_ref(), &logins));
+        let locks = crate::timelock::list(&crate::timelock::folder()).into_iter();
+        self.uninstall.ui.locks = locks.filter(|lock| !lock.note.opened).map(|lock| lock.title()).collect();
     }
 
     /// The confirmation and the result window, drawn with the preferences.

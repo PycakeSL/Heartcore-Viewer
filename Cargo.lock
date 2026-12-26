@@ -721,6 +721,48 @@ dependencies = [
 ]
 
 [[package]]
+name = "aurora-timelock"
+version = "0.1.0"
+dependencies = [
+ "aurora-i18n",
+ "aurora-proxy",
+ "aws-lc-rs",
+ "aws-lc-sys",
+ "base64 0.23.1",
+ "blst",
+ "chrono",
+ "log",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
+name = "aurora-unlock"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "aurora-i18n",
+ "aurora-proxy",
+ "aurora-timelock",
+ "aurora-version",
+ "egui",
+ "egui-winit",
+ "image",
+ "rfd",
+ "serde",
+ "serde_json",
+ "softbuffer",
+ "windows-sys 0.61.2",
+ "winit",
+ "winresource",
+ "zeroize",
+]
+
+[[package]]
 name = "aurora-updater"
 version = "0.1.0"
 dependencies = [
@@ -762,6 +804,7 @@ dependencies = [
  "aurora-prim",
  "aurora-proxy",
  "aurora-render",
+ "aurora-timelock",
  "aurora-updater",
  "aurora-version",
  "aurora-voice",
@@ -835,6 +878,7 @@ dependencies = [
  "x11rb",
  "xkbcommon-dl",
  "zbus",
+ "zeroize",
  "zip",
 ]
 
@@ -1018,6 +1062,18 @@ dependencies = [
  "futures-io",
  "futures-lite",
  "piper",
+]
+
+[[package]]
+name = "blst"
+version = "0.3.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c20659f9bbee16cbbd2f7393e40ab6309f5a98f76a2eb57a995ec508b72387fe"
+dependencies = [
+ "cc",
+ "glob",
+ "threadpool",
+ "zeroize",
 ]
 
 [[package]]
@@ -2620,6 +2676,12 @@ dependencies = [
  "smallvec",
  "vello_common",
 ]
+
+[[package]]
+name = "glob"
+version = "0.3.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
 
 [[package]]
 name = "glow"
@@ -6614,6 +6676,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.6",
+]
+
+[[package]]
+name = "threadpool"
+version = "1.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d050e60b33d41c19108b32cea32164033a9013fe3b46cbd4457559bfbf77afaa"
+dependencies = [
+ "num_cpus",
 ]
 
 [[package]]

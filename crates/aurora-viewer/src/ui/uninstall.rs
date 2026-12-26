@@ -16,6 +16,9 @@ const BUTTON: Vec2 = Vec2::new(0.0, 26.0);
 pub struct UninstallUi {
     /// The confirmation, open with what it will remove.
     pub confirm: Option<Plan>,
+    /// The time locks still closed, by name: their copies go with the
+    /// settings folder.
+    pub locks: Vec<String>,
     /// The result window, and its report once the removal finished.
     pub open: bool,
     pub report: Option<Report>,
@@ -55,6 +58,13 @@ fn confirm(ctx: &egui::Context, p: &Palette, st: &mut UninstallUi, actions: &mut
                 .selectable(true),
         );
         ui.add_space(8.0);
+        if !st.locks.is_empty() {
+            widgets::notice(ui, p, widgets::NoticeKind::Warning, |ui| {
+                let names = st.locks.join(", ");
+                ui.add(egui::Label::new(tr!("uninstall-time-locks", names = names)).wrap());
+            });
+            ui.add_space(8.0);
+        }
         crate::ui::scroll_area::ScrollArea::vertical()
             .max_height(280.0)
             .auto_shrink([false, true])

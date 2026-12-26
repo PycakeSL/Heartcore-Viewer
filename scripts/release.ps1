@@ -58,7 +58,7 @@ try {
     $env:CARGO_ENCODED_RUSTFLAGS = $rust -join [char]0x1f
     # read by cl.exe itself, whichever build script calls it
     $env:CL = $trim -join ' '
-    $arguments = @('build', '--release', '--locked', '-p', 'aurora-viewer', '--manifest-path', (Join-Path $root 'Cargo.toml'))
+    $arguments = @('build', '--release', '--locked', '-p', 'aurora-viewer', '-p', 'aurora-unlock', '--manifest-path', (Join-Path $root 'Cargo.toml'))
     if ($Jobs) { $arguments += '--jobs', $Jobs }
     cargo @arguments
     if ($LASTEXITCODE) { throw 'The build failed.' }

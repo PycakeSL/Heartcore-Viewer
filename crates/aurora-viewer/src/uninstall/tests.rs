@@ -87,6 +87,7 @@ fn the_plan_lists_only_what_is_ours_and_each_login_once() {
             Part::Secret(Secret::Password(login(ADITI, "Jane Resident"))),
             Part::Secret(Secret::SecondFactor(login(ADITI, "Jane Resident"))),
             Part::Secret(Secret::Proxy),
+            Part::Secret(Secret::Keyholder),
         ]
     );
     assert!(fake.calls.is_empty(), "planning removes nothing");
@@ -112,6 +113,10 @@ fn the_store_entries_are_the_ones_the_viewer_writes() {
     assert_eq!(password.1, format!("{AGNI}|jane resident"));
     assert_eq!(Secret::CacheKey.entry(), ("Heartcore Viewer cache", "disk cache key v1".to_owned()));
     assert_eq!(Secret::Proxy.entry(), ("Heartcore Viewer Proxy", "SOCKS5".to_owned()));
+    assert_eq!(
+        Secret::Keyholder.entry(),
+        ("Heartcore Viewer keyholder", "time lock card v1".to_owned())
+    );
 }
 
 #[test]
@@ -137,7 +142,9 @@ fn the_run_removes_every_part_and_reports_absent_and_failed_ones() {
             &Done::Removed,
             &Done::Failed("store locked".into()),
             &Done::Removed,
-            // never saved: the cache key and the proxy's credentials
+            // never saved: the second factor, the proxy's credentials and the
+            // time lock keyholder's card
+            &Done::Absent,
             &Done::Absent,
             &Done::Absent,
         ]

@@ -962,6 +962,9 @@ are these, each with the permission notice that follows the list:
 - Tabler Icons: Copyright (c) 2020-2026 Paweł Kuna
 - LSL and SLua keyword definitions (secondlife/lsl-definitions): Copyright (c)
   2025 Linden Research, Inc.
+- tlock-rs, the timelock encryption of drand-rs (changed: written again on
+  another curve library, `crates/aurora-timelock/src/beacon.rs`): Copyright (c)
+  2023 Thibault Meunier
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

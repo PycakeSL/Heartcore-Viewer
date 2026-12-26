@@ -38,6 +38,10 @@ Each of these sees your IP address, as any website does:
 - **Web pages** you open in the viewer's browser follow their own rules, and
   may leave cookies there.
 - **GitHub**, once: the web and media support, after the viewer has asked you.
+- **The drand time network** (`api.drand.sh` and `drand.cloudflare.com`), only
+  if you use Time lock: the real time when you open its window, lock something
+  or a lock is due, and the public key of a lock's date once that date has come.
+  It learns that date. The text, its name and the lock are never sent.
 
 ## What other residents and their objects can see
 
@@ -57,15 +61,17 @@ Each of these sees your IP address, as any website does:
 |---|---|
 | Settings, contact sets, conversations | `%APPDATA%\Heartcore\HeartcoreViewer` |
 | Cache (encrypted), logs, crash reports, web and media support | `%LOCALAPPDATA%\Heartcore\HeartcoreViewer` |
+| Second copies of your time locks (encrypted) and their list, with the names you gave them | `config\locks` in the settings folder |
 | Passwords, only if you ask it to remember them, as a hash | Windows Credential Manager |
+| The secret half of your keyholder card, only if you make one | Windows Credential Manager |
 
 The conversations are plain text files: anyone who uses your Windows account
 can read them. A crash report stays on your computer; read it before you send
 it to someone.
 
 Preferences › Language and links › "Remove Heartcore from this computer"
-deletes what Windows keeps for it (passwords, link handler) and lists the
-folders to delete.
+deletes what Windows keeps for it (passwords, link handler, keyholder card) and
+lists the folders to delete.
 
 ## Questions
 

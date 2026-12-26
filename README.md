@@ -12,6 +12,9 @@ viewer.
 - **RLVa first**: always on, with its own menu for the restrictions,
   exceptions, locks and console. What is
   implemented: [docs/RLVA.md](docs/RLVA.md).
+- **Time lock** (Me › Time lock): a text in a file that nobody can open before
+  its date, not even you. How it works, and what it cannot do:
+  [docs/TIMELOCK.md](docs/TIMELOCK.md).
 - **The picture stays**: ray tracing, FSR, LOD fading, GPU culling, PBR.
 - **The rest is small**: one way to do each thing. What was kept, removed and
   why: [docs/SCOPE.md](docs/SCOPE.md).
@@ -43,13 +46,14 @@ with Vulkan. Linux: [docs/LINUX.md](docs/LINUX.md). macOS:
 [docs/MACOS.md](docs/MACOS.md).
 
 ```powershell
-cargo build --release -p aurora-viewer
+cargo build --release -p aurora-viewer -p aurora-unlock
 ./target/release/aurora-viewer.exe
 ```
 
 The crates and the built executable keep the name `aurora-viewer`, so that
 fixes from Aurora can still be merged; `./scripts/package.ps1` makes a folder
-to keep or share, where it is called `heartcore-viewer.exe`. The window, the
+to keep or share, where it is called `heartcore-viewer.exe`. `aurora-unlock` is the Unlocker of
+the time locks, `heartcore-unlock.exe` in that folder. The window, the
 login, the settings and the logs say Heartcore, and none of its files are
 shared with an Aurora installed on the same computer.
 

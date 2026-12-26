@@ -237,7 +237,7 @@ tested yet).
 sudo pacman -S --needed git base-devel rustup cmake clang pkgconf alsa-lib libxkbcommon wayland libx11 libxcursor libxrandr libxi vulkan-icd-loader
 rustup default stable
 cd Heartcore-Viewer   # your copy of the sources
-cargo build --release -p aurora-viewer
+cargo build --release -p aurora-viewer -p aurora-unlock
 ./target/release/aurora-viewer
 ```
 

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Builds "Heartcore Viewer.app" from the built viewer: the executable in
+    Builds "Heartcore Viewer.app" from the built viewer: the executables in
     Contents/MacOS, the files of package.ps1 (licences, notices, install
     metadata) with the icon and the translated texts of Info.plist in
     Contents/Resources. The macOS job of the release runs it (PowerShell 7);
@@ -22,10 +22,12 @@ $macos = Join-Path $contents 'MacOS'
 $resources = Join-Path $contents 'Resources'
 New-Item -ItemType Directory -Force -Path $macos, $resources | Out-Null
 
-# the files every package carries, then the executable where macOS runs it
+# the files every package carries, then the executables where macOS runs them
 # (code only in Contents/MacOS: the signature seals the rest as resources)
 & (Join-Path $PSScriptRoot 'package.ps1') -Exe $Exe -Out $resources -Source $Source
-Move-Item -LiteralPath (Join-Path $resources 'heartcore-viewer') -Destination (Join-Path $macos 'heartcore-viewer')
+foreach ($program in 'heartcore-viewer', 'heartcore-unlock') {
+    Move-Item -LiteralPath (Join-Path $resources $program) -Destination (Join-Path $macos $program)
+}
 
 # MAJOR.MINOR.PATCH of the build, the only form CFBundleShortVersionString
 # takes (a beta's pre-release part and the commits since the tag are left out)

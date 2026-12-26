@@ -1,0 +1,318 @@
+//! The safety unlock at work: one thread that squares, checks itself and
+//! saves where it stands every minute, next to the lock.
+
+use crate::system;
+use aurora_timelock::{
+    Lock, Opened,
+    puzzle::{Progress, Solver},
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    io::Write,
+    path::{Path, PathBuf},
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
+    },
+    thread::JoinHandle,
+    time::{Duration, Instant},
+};
+
+const FORMAT: &str = "heartlock-progress";
+const MAX_FILE: u64 = 64 * 1024;
+/// Steps between two looks at the buttons: some 60 ms.
+const TURN: u64 = 100_000;
+const SAVE_EVERY: Duration = Duration::from_secs(60);
+/// After this many errors in a row the computer is not to be trusted.
+const MAX_FAULTS: u32 = 5;
+
+/// The progress file.
+#[derive(Serialize, Deserialize)]
+struct Saved {
+    format: String,
+    version: u32,
+    /// Its lock's number.
+    lock: String,
+    progress: Progress,
+}
+
+/// Where a lock's progress is kept: next to it, so that both can be copied to
+/// another computer.
+pub fn progress_file(lock: &Path) -> PathBuf {
+    lock.with_extension("heartprogress")
+}
+
+fn read_progress(file: &Path, lock: &Lock) -> Option<Progress> {
+    let bytes = std::fs::metadata(file)
+        .is_ok_and(|data| data.len() <= MAX_FILE)
+        .then(|| std::fs::read(file))?;
+    let saved: Saved = serde_json::from_slice(&bytes.ok()?).ok()?;
+    (saved.format == FORMAT && saved.version == 1 && saved.lock == lock.number()).then_some(saved.progress)
+}
+
+/// Replaced in one go: a power cut leaves the old progress or the new one.
+fn write_progress(file: &Path, lock: &Lock, progress: Progress) -> std::io::Result<()> {
+    let saved = Saved {
+        format: FORMAT.to_owned(),
+        version: 1,
+        lock: lock.number(),
+        progress,
+    };
+    let temporary = file.with_extension("heartprogress-new");
+    let mut out = std::fs::File::create(&temporary)?;
+    out.write_all(serde_json::to_string_pretty(&saved)?.as_bytes())?;
+    out.sync_data()?;
+    drop(out);
+    std::fs::rename(&temporary, file)
+}
+
+/// How far a lock's saved progress is, from 0 to 1.
+pub fn saved_part(lock: &Lock, path: &Path) -> f64 {
+    let puzzle = lock.puzzle();
+    read_progress(&progress_file(path), lock)
+        .and_then(|progress| Solver::resume(&puzzle, &progress))
+        .map_or(0.0, |solver| solver.done() as f64 / puzzle.steps as f64)
+}
+
+pub enum End {
+    Open(Opened),
+    Refused(aurora_timelock::Error),
+    /// The computer made the same calculation wrong again and again.
+    Faulty,
+}
+
+#[derive(Default)]
+struct Shared {
+    stop: AtomicBool,
+    battery: AtomicBool,
+    waiting: AtomicBool,
+    unsaved: AtomicBool,
+    done: AtomicU64,
+    /// Steps a second, once measured.
+    speed: AtomicU64,
+    end: Mutex<Option<End>>,
+}
+
+/// The running work. It stops and saves when dropped.
+pub struct Work {
+    shared: Arc<Shared>,
+    steps: u64,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Drop for Work {
+    fn drop(&mut self) {
+        self.shared.stop.store(true, Relaxed);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+impl Work {
+    pub fn start(lock: Lock, path: &Path, on_battery: bool) -> std::io::Result<Self> {
+        Self::every(lock, path, on_battery, SAVE_EVERY)
+    }
+
+    fn every(lock: Lock, path: &Path, on_battery: bool, save_every: Duration) -> std::io::Result<Self> {
+        let shared = Arc::new(Shared::default());
+        shared.battery.store(on_battery, Relaxed);
+        let (theirs, file, steps) = (shared.clone(), progress_file(path), lock.puzzle().steps);
+        let thread = std::thread::Builder::new().name("safety unlock".to_owned()).spawn(move || {
+            system::gentle_thread();
+            let end = run(&lock, &file, &theirs, save_every);
+            system::stay_awake(false);
+            *theirs.end.lock().unwrap_or_else(PoisonError::into_inner) = end;
+        })?;
+        Ok(Self {
+            shared,
+            steps,
+            thread: Some(thread),
+        })
+    }
+
+    pub fn set_on_battery(&self, on: bool) {
+        self.shared.battery.store(on, Relaxed);
+    }
+
+    /// Stopped by the battery, until the power is back.
+    pub fn waiting(&self) -> bool {
+        self.shared.waiting.load(Relaxed)
+    }
+
+    /// The last progress could not be written.
+    pub fn unsaved(&self) -> bool {
+        self.shared.unsaved.load(Relaxed)
+    }
+
+    pub fn part(&self) -> f64 {
+        self.shared.done.load(Relaxed) as f64 / self.steps as f64
+    }
+
+    /// Seconds left at this computer's speed, once it is known.
+    pub fn left(&self) -> Option<u64> {
+        let left = self.steps.saturating_sub(self.shared.done.load(Relaxed));
+        left.checked_div(self.shared.speed.load(Relaxed))
+    }
+
+    pub fn end(&self) -> Option<End> {
+        self.shared.end.lock().unwrap_or_else(PoisonError::into_inner).take()
+    }
+}
+
+/// `None`: stopped before the end.
+fn run(lock: &Lock, file: &Path, shared: &Shared, save_every: Duration) -> Option<End> {
+    let puzzle = lock.puzzle();
+    let start = || Solver::new(&puzzle);
+    let resumed = read_progress(file, lock).and_then(|progress| Solver::resume(&puzzle, &progress));
+    let Some(mut solver) = resumed.or_else(start) else {
+        return Some(End::Refused(aurora_timelock::Error::Damaged));
+    };
+    // the last state the check found right: where to go back to
+    let mut good = solver.progress()?;
+    let (mut faults, mut saved) = (0, Instant::now());
+    let (mut since, mut counted) = (Instant::now(), solver.done());
+    loop {
+        shared.done.store(solver.done(), Relaxed);
+        let stop = shared.stop.load(Relaxed);
+        let waiting = !stop && system::on_battery() && !shared.battery.load(Relaxed);
+        // on the way into a pause, what is done is kept too
+        let pausing = waiting && !shared.waiting.swap(waiting, Relaxed);
+        if stop || pausing || solver.finished() || saved.elapsed() >= save_every {
+            saved = Instant::now();
+            if solver.right() {
+                good = solver.progress()?;
+                faults = 0;
+                shared.unsaved.store(write_progress(file, lock, good.clone()).is_err(), Relaxed);
+            } else {
+                faults += 1;
+                if faults == MAX_FAULTS {
+                    return Some(End::Faulty);
+                }
+                solver = Solver::resume(&puzzle, &good)?;
+                counted = solver.done();
+                since = Instant::now();
+                continue;
+            }
+        }
+        if let Some(answer) = solver.answer() {
+            return Some(lock.open_by_puzzle(&answer).map_or_else(End::Refused, End::Open));
+        }
+        if stop {
+            return None;
+        }
+        system::stay_awake(!waiting);
+        if waiting {
+            std::thread::sleep(Duration::from_millis(500));
+            since = Instant::now();
+            counted = solver.done();
+            continue;
+        }
+        shared.waiting.store(false, Relaxed);
+        solver.run(TURN);
+        // the speed of the last seconds: other programs come and go
+        let measured = since.elapsed();
+        if measured >= Duration::from_secs(4) {
+            let speed = (solver.done() - counted) as f64 / measured.as_secs_f64();
+            shared.speed.store(speed as u64, Relaxed);
+            since = Instant::now();
+            counted = solver.done();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use aurora_timelock::{Rules, puzzle};
+
+    fn folder(name: &str) -> PathBuf {
+        let folder = std::env::temp_dir().join(format!("aurora-unlock-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        folder
+    }
+
+    /// A lock of the shortest kind there is: a day of work.
+    fn lock() -> Lock {
+        let rules = Rules {
+            name: String::new(),
+            now: 1_800_000_000,
+            opens: 1_800_000_100,
+            safety_hours: 24,
+            keyholder: None,
+        };
+        Lock::make("text", &rules).unwrap()
+    }
+
+    #[test]
+    fn work_that_stops_goes_on_where_it_was() {
+        let folder = folder("resume");
+        let (lock, path) = (lock(), folder.join("a.heartlock"));
+        let mut before = 0.0;
+        for _ in 0..3 {
+            let work = Work::start(lock.clone(), &path, true).unwrap();
+            while work.part() <= before {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            drop(work);
+            let part = saved_part(&lock, &path);
+            assert!(part > before, "{part} after {before}");
+            before = part;
+        }
+        // another lock does not take it
+        assert_eq!(saved_part(&self::lock(), &path), 0.0);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_damaged_progress_starts_again_from_nothing() {
+        let folder = folder("damaged");
+        let (lock, path) = (lock(), folder.join("a.heartlock"));
+        let mut solver = Solver::new(&lock.puzzle()).unwrap();
+        solver.run(1_000);
+        let mut progress = solver.progress().unwrap();
+        write_progress(&progress_file(&path), &lock, progress.clone()).unwrap();
+        assert!(saved_part(&lock, &path) > 0.0);
+        progress.value[9] ^= 1;
+        write_progress(&progress_file(&path), &lock, progress).unwrap();
+        assert_eq!(saved_part(&lock, &path), 0.0);
+        for bytes in [vec![], b"{}".to_vec(), vec![b'['; 100_000]] {
+            std::fs::write(progress_file(&path), bytes).unwrap();
+            assert_eq!(saved_part(&lock, &path), 0.0);
+        }
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn it_saves_as_it_goes_and_tells_when_it_cannot() {
+        let folder = folder("save");
+        let (lock, path) = (lock(), folder.join("a.heartlock"));
+        let work = Work::every(lock.clone(), &path, true, Duration::from_millis(50)).unwrap();
+        while saved_part(&lock, &path) == 0.0 {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(!work.unsaved() && work.end().is_none());
+        drop(work);
+        let nowhere = folder.join("missing").join("a.heartlock");
+        let work = Work::every(lock, &nowhere, true, Duration::from_millis(50)).unwrap();
+        while !work.unsaved() {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        drop(work);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    /// The speed the format counts on, against this computer's: `cargo test
+    /// --workspace speed_of_this_computer -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "a measure of ten seconds"]
+    fn speed_of_this_computer() {
+        let mut solver = Solver::new(&lock().puzzle()).unwrap();
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(10) {
+            solver.run(TURN);
+        }
+        let speed = solver.done() as f64 / start.elapsed().as_secs_f64();
+        println!("{speed:.0} steps a second, {:.2} of the format's", speed / puzzle::SPEED as f64);
+    }
+}

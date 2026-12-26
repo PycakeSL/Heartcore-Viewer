@@ -142,7 +142,7 @@ Install Apple's command line tools and Rust, then build:
 xcode-select --install
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 cd Heartcore-Viewer   # your copy of the sources
-cargo build --release --locked -p aurora-viewer
+cargo build --release --locked -p aurora-viewer -p aurora-unlock
 ./target/release/aurora-viewer
 ```
 

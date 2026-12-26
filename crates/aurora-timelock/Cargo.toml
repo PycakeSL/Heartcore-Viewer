@@ -1,0 +1,37 @@
+[package]
+name = "aurora-timelock"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+aurora-i18n = { version = "0.1.0", path = "../aurora-i18n" }
+aurora-proxy = { version = "0.1.0", path = "../aurora-proxy" }
+# AES-256-GCM, HKDF, SHA-256, X25519 and the random numbers; already in the
+# tree through rustls
+aws-lc-rs = { version = "1.18.1", default-features = false, features = ["aws-lc-sys", "alloc"] }
+# its big numbers, which aws-lc-rs does not cover: the primes and the
+# squarings of the safety unlock (bn.rs)
+aws-lc-sys = "0.45.0"
+base64 = "0.23.1"
+# BLS12-381: the time network's signatures and the lock to a date (beacon.rs).
+# `portable`: without it the build is made for the processor of the computer
+# that compiles, and stops on an older one. Apache-2.0.
+blst = { version = "0.3.17", features = ["portable"] }
+# the dates in the computer's own time (words.rs); already in the tree
+chrono = "0.4.45"
+log = "0.4.34"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"
+thiserror = "2.0.21"
+tokio = { version = "1.53.2", features = ["rt", "time"] }
+zeroize = "1.9.1"
+
+[dev-dependencies]
+tokio = { version = "1.53.2", features = ["rt", "time", "net", "io-util", "macros"] }
+
+[lints]
+workspace = true
