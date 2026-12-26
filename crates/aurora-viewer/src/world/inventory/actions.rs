@@ -295,10 +295,9 @@ pub fn asset_uuid_shown(inv: &Inventory, asset: Uuid) -> bool {
         || inv.items.values().any(|it| it.asset_id == asset && held(inv, it) & FULL == FULL)
 }
 
-/// Whether an environment item may be applied to the agent alone, and so
-/// kept for a parcel (`world/parcel_env.rs`), whatever its permissions: the
-/// Legacy Viewer's "Settings Apply Local" is never greyed for them
-/// (LLSettingsBridge::buildContextMenu and performAction
+/// Whether an environment item may be applied to the agent alone, whatever
+/// its permissions: the Legacy Viewer's "Settings Apply Local" is never
+/// greyed for them (LLSettingsBridge::buildContextMenu and performAction
 /// "apply_settings_local", indra/newview/llinventorybridge.cpp), and its
 /// local environment keeps the asset id of a no-copy or no-modify item
 /// (LLEnvironment::saveToSettings, indra/newview/llenvironment.cpp). Only an
@@ -1674,8 +1673,7 @@ mod environment_local_tests {
     #[test]
     fn an_environment_applies_to_myself_whoever_owns_it_like_the_legacy_viewer() {
         // AGENTS.md §2's owner cases: "apply_settings_local" asks nothing of
-        // the owner. A Library item is its folder's matter, owned by the
-        // Library's owner; the context menu's test covers the folder.
+        // the owner. A Library item is owned by the Library's owner.
         let me = Uuid::from_u128(1);
         let group = Uuid::from_u128(2);
         let cases = [

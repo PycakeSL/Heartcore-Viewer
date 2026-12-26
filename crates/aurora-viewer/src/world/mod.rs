@@ -217,7 +217,6 @@ pub mod omnifilter;
 pub mod outfit;
 pub mod outfit_folders;
 pub mod outfit_paste;
-pub mod parcel_env;
 pub mod parcel_visibility;
 pub mod parked;
 pub mod partial_blocks;
@@ -955,8 +954,6 @@ pub struct World {
     /// Full description of that parcel (navigation bar icons, media, voice).
     pub parcel: Option<Arc<aurora_net::ParcelInfo>>,
     pub parcel_visibility: parcel_visibility::Visibility,
-    /// Environments saved for parcels.
-    pub parcel_env: parcel_env::ParcelEnv,
     /// Inventory item of the Aurora bridge while its factory sets it up
     /// (`bridge::Bridge::update`), nil otherwise: its worn object is the
     /// Library container until the simulator applies its new look, and the
@@ -1320,7 +1317,6 @@ impl World {
             sky_bodies: SkyBodies::default(),
             parcel_name: String::new(),
             parcel_visibility: Default::default(),
-            parcel_env: Default::default(),
             concealed_attachment: Uuid::nil(),
             kept_huds: None,
             parcel: None,

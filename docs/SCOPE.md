@@ -32,6 +32,7 @@ drops its changes to them.
 | Aurora Weather | its rain, snow, fog, thunder, debris and northern lights; region environments (EEP) stay, and so do the waves and the wind on the sea (Sea window). Its shaders and passes are gone from `aurora-render` too |
 | Snow on the login screen | Aurora's, all December; the sky, its stars and its ridgelines stay |
 | Night sky settings: star hour, place, star and Milky Way brightness | the real sky is the one of Paris, its hour from the region's sun, as bright as before; the choice between it and the Legacy Viewer's random stars stays |
+| Environments saved for parcels | an environment applied to oneself stays until the user changes it, as in Firestorm |
 | Login cards breaking into fragments | the chosen card still moves to the middle with the progress in it, and the others fade out |
 | VR view | the headset renderer and its settings |
 | Stream title window | parcel music stays, with its title in the music controls |

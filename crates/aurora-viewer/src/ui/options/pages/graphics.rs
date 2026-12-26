@@ -606,7 +606,6 @@ fn parcels(cx: &mut Cx) {
             true,
         );
     });
-    cx.group(tr!("parcel-environment-title"), parcel_environments);
 }
 
 fn quality(cx: &mut Cx) {
@@ -1675,39 +1674,6 @@ fn depth_of_field(cx: &mut Cx) {
     });
 }
 
-/// The environments saved for parcels (`world/parcel_env.rs`), set from the
-/// Environment window and the inventory: this list only removes them. They
-/// are the account's on this grid, in its own file, not settings: the app
-/// lists them in `OptionsUi::parcel_environments` and removes them.
-fn parcel_environments(cx: &mut Cx) {
-    use aurora_i18n::tr;
-    let p = cx.p;
-    cx.section_body().row_with(
-        tr!("parcel-environment-title"),
-        tr!("parcel-environment-help"),
-        &Nothing,
-        |ui, _, st, r| {
-            ui.vertical(|ui| {
-                let entries = &st.parcel_environments;
-                if entries.is_empty() {
-                    ui.label(RichText::new(tr!("parcel-environment-empty")).color(p.muted));
-                    return;
-                }
-                let remove = parcel_rows(ui, &p, "parcel_environments", entries, |e| {
-                    ((e.region, e.local_id), &e.name, &e.region_name)
-                });
-                if let Some(e) = remove.and_then(|i| entries.get(i)) {
-                    r.forget_parcel_environment = Some((e.region, e.local_id));
-                }
-                if ui.button(tr!("parcel-environment-remove-all")).clicked() {
-                    st.confirm_remove_parcel_environments = true;
-                }
-            });
-            false
-        },
-    );
-}
-
 /// Scope and rendering exceptions use the same saved identities and list controls.
 fn parcel_list(
     cx: &mut Cx,
@@ -1755,8 +1721,7 @@ fn parcel_list(
 
 /// The rows of a saved parcel list: the parcel's name over its region, and a
 /// remove button. Returns the index of the row whose button was clicked.
-/// Shared by the scope and rendering exceptions (`parcel_list`) and the
-/// parcels' saved environments (`parcel_environments`).
+/// Shared by the scope and rendering exceptions (`parcel_list`).
 fn parcel_rows<'a, T, K: egui::AsIdSalt>(
     ui: &mut egui::Ui,
     p: &crate::theme::Palette,
