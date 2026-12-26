@@ -349,7 +349,6 @@ const BEFORE: &[&str] = &[
     "chat_mention_autocomplete",
     "chat_toast_seconds",
     "chat_console_max_lines",
-    "chat_lines_direction",
     "chat_bubble_opacity",
     "window_opacity_active",
     "window_opacity_inactive",

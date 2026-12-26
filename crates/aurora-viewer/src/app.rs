@@ -19511,13 +19511,12 @@ impl App {
                 if self.skin.layout.chat_toasts
                     && (crate::demo::chat_volume_comparison() || !ui::chat::nearby_chat_shown(&ctx, &self.chat_ui, self.panels.chat))
                 {
-                    // by the chat bar, wherever it was moved to; at the
-                    // bottom left when no bar draws it
+                    // above the chat bar; at the bottom left when the bars
+                    // do not draw it
                     let lines_place = match ui::bars::chrome::chat_place(&ctx) {
-                        Some(block) => {
-                            let screen = ctx.content_rect();
-                            let top = self.interface.last_room.map_or(screen.top(), |(room, _)| room.top());
-                            ui::chat::LinesPlace::by(block, self.settings.chat_lines_direction, screen, (top, bottom_top))
+                        Some(chat) => {
+                            let top = self.interface.last_room.map_or(ctx.content_rect().top(), |(room, _)| room.top());
+                            ui::chat::LinesPlace::over(chat, (top, bottom_top))
                         }
                         None => ui::chat::LinesPlace::above(bottom_top),
                     };

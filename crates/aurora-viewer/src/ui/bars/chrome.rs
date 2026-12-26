@@ -57,43 +57,21 @@ struct Slot {
     style: Style,
     locked: bool,
     placeholder: bool,
-    floating: bool,
-}
-
-/// Where the chat block was drawn in this frame, for what stands by it
-/// (the nearby chat lines over the world, `ui::chat::LinesPlace`).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct ChatPlace {
-    /// The block, its raised part included (`lift_chat`).
-    pub rect: Rect,
-    pub bar: Bar,
-    /// In a floating block, not on a bar.
-    pub floating: bool,
-    frame: u64,
-}
-
-impl ChatPlace {
-    #[cfg(test)]
-    pub fn at(rect: Rect, bar: Bar, floating: bool) -> Self {
-        Self {
-            rect,
-            bar,
-            floating,
-            frame: 0,
-        }
-    }
 }
 
 fn chat_place_id() -> Id {
     Id::unique("toolbar_chat_place")
 }
 
-/// The chat block of this frame, when a bar drew it (`show_chat`, earlier
-/// in the frame): none while the interface is hidden or edited.
-pub fn chat_place(ctx: &egui::Context) -> Option<ChatPlace> {
+/// Where the chat bar was drawn in this frame (`show_chat`, earlier in the
+/// frame), its raised part included (`lift_chat`), for the nearby chat lines
+/// over it (`ui::chat::LinesPlace`): none while the interface is hidden or
+/// edited.
+pub fn chat_place(ctx: &egui::Context) -> Option<Rect> {
     let frame = ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT);
-    ctx.data(|data| data.get_temp::<ChatPlace>(chat_place_id()))
-        .filter(|place| place.frame == frame)
+    ctx.data(|data| data.get_temp::<(Rect, u64)>(chat_place_id()))
+        .filter(|(_, drawn)| *drawn == frame)
+        .map(|(rect, _)| rect)
 }
 
 fn metrics_id() -> Id {
@@ -291,7 +269,6 @@ pub(super) fn register_at(ui: &egui::Ui, button: &ToolButton, row: &super::Row, 
         style: crate::ui::toolbar::blocks::style(ui.ctx(), &button.command, row.style),
         locked: row.locked,
         placeholder,
-        floating: row.floating,
     };
     ui.ctx()
         .data_mut(|data| data.get_temp_mut_or_default::<Vec<Slot>>(slots_id()).push(slot));
@@ -410,15 +387,11 @@ pub fn show_chat(
             None
         };
         let drawn = lifted(slot.rect, slot.bar, lift.unwrap_or(0.0));
-        let place = ChatPlace {
-            // on the screen: the chat lines over the world are at the
-            // windows' scale
-            rect: crate::ui::bar_scale::to_screen(ui.ctx(), drawn),
-            bar: slot.bar,
-            floating: slot.floating,
-            frame: ui.ctx().cumulative_frame_nr_for(egui::ViewportId::ROOT),
-        };
-        ui.ctx().data_mut(|data| data.insert_temp(chat_place_id(), place));
+        // on the screen: the chat lines over the world are at the windows'
+        // scale
+        let place = crate::ui::bar_scale::to_screen(ui.ctx(), drawn);
+        let frame = ui.ctx().cumulative_frame_nr_for(egui::ViewportId::ROOT);
+        ui.ctx().data_mut(|data| data.insert_temp(chat_place_id(), (place, frame)));
         if let Some(lift) = lift {
             out = show_lifted_chat(
                 ui.ctx(),

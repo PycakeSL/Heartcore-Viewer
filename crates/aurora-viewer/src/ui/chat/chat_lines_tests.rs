@@ -84,159 +84,44 @@ fn drawn_at(ctx: &egui::Context, world: &World, seconds: f32, frame: u32, place:
     bottom
 }
 
-/// The lines follow the chat block wherever its bar is: above it, or under
-/// it when there is more room there, unless a direction is asked for and
-/// has room.
+/// The lines stand over the bottom bar from the chat bar's left, kept on the
+/// screen, and stop under the top bar.
 #[test]
-fn the_lines_stand_by_the_chat_block_above_it_or_under_it() {
-    use crate::settings::ChatLinesDirection::{Auto, Down, Up};
-    use crate::ui::bars::chrome::ChatPlace;
-    use crate::ui::toolbar::Bar;
+fn the_lines_stand_above_the_chat_bar_from_its_left() {
     let screen = Rect::from_min_size(Pos2::ZERO, SCREEN);
-    // what the bars leave: under the top bar, over the bottom one
-    let room = (52.0, BAR);
-    let block = |x: f32, y: f32, w: f32| Rect::from_min_size(Pos2::new(x, y), Vec2::new(w, 28.0));
-
-    // the dock's block: as before, over what the bottom bar keeps, from
-    // the block's left
-    let dock = ChatPlace::at(block(12.0, 760.0, 380.0), Bar::Bottom, false);
-    let at = super::LinesPlace::by(dock, Auto, screen, room);
-    assert!(!at.down);
-    assert_eq!(at.edge, super::LinesPlace::above(BAR).edge, "the bottom the lines had");
-    assert_eq!(at.column(screen, 470.0), (8.0, false), "the left they had");
+    let chat = |x: f32| Rect::from_min_size(Pos2::new(x, 760.0), Vec2::new(380.0, 28.0));
+    let place = |x: f32| super::LinesPlace::over(chat(x), (52.0, BAR));
+    let at = place(12.0);
+    assert_eq!(at.bottom, super::LinesPlace::above(BAR).bottom);
     assert_eq!(at.ceiling, 52.0, "they stop under the top bar");
-    // asked under a bar that has nothing under it: above all the same
-    assert_eq!(super::LinesPlace::by(dock, Down, screen, room), at);
-    let centred = ChatPlace::at(block(450.0, 760.0, 380.0), Bar::Bottom, false);
-    assert_eq!(
-        super::LinesPlace::by(centred, Auto, screen, room).column(screen, 470.0),
-        (446.0, false)
-    );
-
-    // the top bar's block: hung under it, clear of what stands under the bar
-    let top = ChatPlace::at(block(300.0, 8.0, 380.0), Bar::Top, false);
-    let at = super::LinesPlace::by(top, Auto, screen, room);
-    assert!(at.down);
-    assert_eq!(at.edge, 52.0 + 6.0);
-    assert_eq!(at.limit, BAR - 6.0, "down to the bottom bar");
-    assert_eq!(at.column(screen, 470.0), (296.0, false));
-    assert_eq!(super::LinesPlace::by(top, Up, screen, room), at, "no room above the top bar");
-    // at the right end of the bar, no room from the block's left: the
-    // lines end on its right, kept on the screen
-    let right = ChatPlace::at(block(890.0, 8.0, 380.0), Bar::Top, false);
-    assert_eq!(
-        super::LinesPlace::by(right, Auto, screen, room).column(screen, 470.0),
-        (1280.0 - 8.0 - 470.0, true)
-    );
-    let right = ChatPlace::at(block(840.0, 8.0, 380.0), Bar::Top, false);
-    assert_eq!(
-        super::LinesPlace::by(right, Auto, screen, room).column(screen, 470.0),
-        (1224.0 - 470.0, true)
-    );
-
-    // a floating block: where there is more room, or as asked
-    let high = ChatPlace::at(block(300.0, 200.0, 380.0), Bar::Top, true);
-    let at = super::LinesPlace::by(high, Auto, screen, room);
-    assert!(at.down);
-    assert_eq!(at.edge, 232.0 + 8.0 + 6.0);
-    let at = super::LinesPlace::by(high, Up, screen, room);
-    assert!(!at.down, "a direction asked for is kept while it has room");
-    assert_eq!(at.edge, 196.0 - 8.0 - 6.0);
-    let low = ChatPlace::at(block(300.0, 500.0, 380.0), Bar::Top, true);
-    assert!(!super::LinesPlace::by(low, Auto, screen, room).down);
-    assert!(super::LinesPlace::by(low, Down, screen, room).down);
-
-    // a side bar's block: above it or under it too, never beside it
-    let left = ChatPlace::at(block(8.0, 600.0, 380.0), Bar::Left, false);
-    let at = super::LinesPlace::by(left, Auto, screen, room);
-    assert!(!at.down);
-    assert_eq!(at.edge, 596.0 - 8.0 - 6.0);
-    assert_eq!(at.column(screen, 470.0), (8.0, false));
-    let side = ChatPlace::at(block(892.0, 100.0, 380.0), Bar::Right, false);
-    let at = super::LinesPlace::by(side, Auto, screen, room);
-    assert!(at.down);
-    assert_eq!(at.edge, 132.0 + 8.0 + 6.0);
-    assert_eq!(
-        at.column(screen, 470.0),
-        (1280.0 - 8.0 - 470.0, true),
-        "they end on the block's right, kept on the screen"
-    );
-    assert!(
-        super::LinesPlace::by(side, Up, screen, room).down,
-        "no room for a line between the top bar and the block"
-    );
-    let lower = ChatPlace::at(block(892.0, 300.0, 380.0), Bar::Right, false);
-    let at = super::LinesPlace::by(lower, Up, screen, room);
-    assert!(!at.down, "asked above, with room there");
-    assert_eq!(at.edge, 296.0 - 8.0 - 6.0);
-    assert_eq!(at.ceiling, 52.0);
+    assert_eq!(at.column(screen, 470.0), 8.0);
+    assert_eq!(place(450.0).column(screen, 470.0), 446.0);
+    assert_eq!(place(890.0).column(screen, 470.0), 1280.0 - 8.0 - 470.0, "kept on the screen");
 }
 
-/// Lines hung under a chat bar start under it; when they reach the bottom
-/// bar, the newest stay over it and the oldest go under the chat bar's
-/// edge, cut there.
+/// More lines than their room: the newest stay on the chat bar, the oldest
+/// are cut under the top bar.
 #[test]
-fn lines_hung_under_the_chat_bar_start_there_and_stop_over_the_bottom_bar() {
+fn a_stack_higher_than_its_room_is_cut_under_the_top_bar() {
     let ctx = egui::Context::default();
     let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
-    say(&mut world, 1, "y'all still alive?", 0);
-    say(&mut world, 2, "nope", 0);
-    let place = |limit: f32| super::LinesPlace {
-        left: Some(300.0),
-        right: None,
-        edge: 58.0,
-        down: true,
-        limit,
-        ceiling: 0.0,
-    };
-    let draw = |world: &World, limit: f32| {
-        let mut drawn = None;
-        for n in 0..4 {
-            drawn = drawn_at(&ctx, world, 200.0, n, place(limit));
-        }
-        drawn.expect("lines")
-    };
-    let few = draw(&world, 734.0);
-    assert!(
-        (57.5..70.0).contains(&few.top()) && (299.0..310.0).contains(&few.left()),
-        "the lines start under the bar, at its left: {few:?}"
-    );
-    assert!(few.bottom() < 200.0, "two lines: {few:?}");
-    // by a bar of the right side: every line ends on the edge given
-    let ended = super::LinesPlace {
-        left: None,
-        right: Some(900.0),
-        ..place(734.0)
-    };
-    let mut drawn = None;
-    for n in 0..4 {
-        drawn = drawn_at(&ctx, &world, 200.0, n, ended);
-    }
-    let drawn = drawn.expect("lines");
-    assert!(
-        (895.0..=900.5).contains(&drawn.right()) && drawn.left() > 430.0,
-        "the lines end on the bar's side: {drawn:?}"
-    );
-    assert!(
-        (few.height() - drawn.height()).abs() < 0.5 && (few.width() - drawn.width()).abs() < 1.5,
-        "aligned, the lines keep their size: {few:?}, {drawn:?}"
-    );
     for who in 10..35 {
         say(&mut world, who, "one more line of the nearby chat", 0);
     }
-    // going up from a bar, the same lines stop under the top bar: the
-    // newest stay on the chat bar, the oldest are cut
-    let up = super::LinesPlace {
-        edge: 700.0,
-        down: false,
+    let place = super::LinesPlace {
+        left: Some(300.0),
+        bottom: 700.0,
         ceiling: 420.0,
-        ..place(734.0)
     };
     let mut drawn = None;
     for n in 0..4 {
-        drawn = drawn_at(&ctx, &world, 200.0, n, up);
+        drawn = drawn_at(&ctx, &world, 200.0, n, place);
     }
     let drawn = drawn.expect("lines");
+    assert!(
+        (299.0..310.0).contains(&drawn.left()),
+        "the lines start at the bar's left: {drawn:?}"
+    );
     assert!(
         drawn.top() >= 419.5 && drawn.top() < 440.0,
         "the oldest lines are cut under the top bar: {drawn:?}"
@@ -244,12 +129,6 @@ fn lines_hung_under_the_chat_bar_start_there_and_stop_over_the_bottom_bar() {
     assert!(
         (680.0..=700.5).contains(&drawn.bottom()),
         "the newest line stays on the chat bar: {drawn:?}"
-    );
-    let many = draw(&world, 400.0);
-    assert!(many.top() >= 57.5, "the oldest lines are cut under the bar: {many:?}");
-    assert!(
-        (380.0..=400.5).contains(&many.bottom()),
-        "the newest line stays over the bottom bar: {many:?}"
     );
 }
 

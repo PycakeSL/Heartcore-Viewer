@@ -4250,148 +4250,47 @@ impl Held {
     }
 }
 
-/// The lines hung under the chat bar: their top stays under it, and when
-/// they reach `limit` (the bottom bar) the oldest go under the chat bar's
-/// edge, cut there, so that the newest stay in sight. No frame to make up
-/// for as `Held` does: an area placed by its top lays its lines out from
-/// there in the frame it draws them.
-struct Hung {
-    limit: f32,
-    start: usize,
-}
-
-impl Hung {
-    /// Before the lines; `top` is where they start. The clip starts there
-    /// and reaches lower than the screen: the lines over `limit` are laid
-    /// out there before they are moved up.
-    fn new(ui: &mut egui::Ui, top: f32, limit: f32) -> Self {
-        let clip = ui.clip_rect();
-        let lower = clip.bottom() + ui.ctx().content_rect().height() * 2.0;
-        ui.set_clip_rect(egui::Rect::from_min_max(
-            egui::pos2(clip.left(), top),
-            egui::pos2(clip.right(), lower),
-        ));
-        Self { limit, start: painted(ui) }
-    }
-
-    /// After the lines: moves what they painted up by what passes `limit`,
-    /// and returns the move, for the click areas laid over them.
-    fn settle(self, ui: &egui::Ui) -> egui::Vec2 {
-        use egui::emath::GuiRounding as _;
-        let over = (ui.min_rect().bottom() - self.limit)
-            .max(0.0)
-            .round_to_pixels(ui.pixels_per_point());
-        let shift = egui::vec2(0.0, -over);
-        move_painted(ui, self.start, shift);
-        shift
-    }
-}
-
-/// Where the nearby chat lines stand over the world: by the chat bar,
-/// wherever the interface's edit mode put it, above it or hung under it.
-/// Aurora's own: the Legacy Viewer's console stays at the bottom left
-/// (`LLConsole`), where its chat bar is.
+/// Where the nearby chat lines stand over the world: above the chat bar,
+/// from its left (`LLConsole`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LinesPlace {
     /// Their left edge; None, the screen's with the usual 8 px.
     left: Option<f32>,
-    /// The edge they end on instead, each line aligned on it, when there
-    /// is no room from their left edge (a block at the right end of its
-    /// bar, or of a bar of the right side).
-    right: Option<f32>,
-    /// Their bottom, or their top when they hang `down`.
-    edge: f32,
-    down: bool,
-    /// How low lines hung down may go.
-    limit: f32,
-    /// How high lines going up may go.
+    /// Their bottom.
+    bottom: f32,
+    /// How high they may go.
     ceiling: f32,
 }
 
 impl LinesPlace {
     /// The room between the lines and what they stand by.
     const GAP: f32 = 6.0;
-    /// Less room than this is no room for a line: a direction asked for
-    /// that has less gives way to the other.
-    const ROOM: f32 = 64.0;
 
     /// At the bottom left, over `bottom` (the top of the bottom bar): where
-    /// they stand when no bar draws the chat block.
+    /// they stand when the bars do not draw the chat bar.
     pub fn above(bottom: f32) -> Self {
         Self {
             left: None,
-            right: None,
-            edge: bottom - Self::GAP,
-            down: false,
-            limit: bottom - Self::GAP,
+            bottom: bottom - Self::GAP,
             ceiling: f32::NEG_INFINITY,
         }
     }
 
-    /// By the chat `block`, on `screen`; `room` is the top and the bottom
-    /// of what the bars leave (`layout::bars_room`).
-    ///
-    /// - The lines are above the block or under it, on a side bar too,
-    ///   never beside it (the human's choice, 2026-11-27). They start at
-    ///   its left, or end on its right when there is no room from its left
-    ///   (`column`).
-    /// - Automatic: where there is more room, so under a bar moved to the
-    ///   upper half of the screen. A direction asked for is kept unless it
-    ///   has no room for a line and the other has more.
-    pub fn by(
-        block: crate::ui::bars::chrome::ChatPlace,
-        direction: crate::settings::ChatLinesDirection,
-        screen: egui::Rect,
-        room: (f32, f32),
-    ) -> Self {
-        use crate::settings::ChatLinesDirection as Direction;
-        use crate::ui::bars::islands::{MARGIN, PAD};
-        use crate::ui::toolbar::Bar;
-        let surface = block.rect.expand(PAD);
-        let docked = !block.floating;
-        let limit = room.1 - Self::GAP;
-        let up = if docked && block.bar == Bar::Bottom {
-            // what the bottom bar keeps free, its other rows included
-            limit
-        } else {
-            surface.top() - MARGIN - Self::GAP
-        };
-        let under = surface.bottom() + MARGIN;
-        let down = if docked && block.bar == Bar::Top {
-            under.max(room.0)
-        } else {
-            under
-        } + Self::GAP;
-        // going up, the lines stop under the top bar; those of a block
-        // that stands over it, at the top of the screen
-        let ceiling = if up > room.0 { room.0 } else { screen.top() };
-        let (above, below) = (up - ceiling, limit - down);
-        let down_wanted = match direction {
-            Direction::Auto => below > above,
-            Direction::Up => above < Self::ROOM && below > above,
-            Direction::Down => !(below < Self::ROOM && above > below),
-        };
+    /// Above the `chat` bar; `room` is the top and the bottom of what the
+    /// bars leave (`layout::bars_room`): the lines stop under the top bar.
+    pub fn over(chat: egui::Rect, room: (f32, f32)) -> Self {
         Self {
-            left: Some(surface.left()),
-            right: Some(surface.right()),
-            edge: if down_wanted { down } else { up },
-            down: down_wanted,
-            limit,
-            ceiling,
+            left: Some(chat.left() - crate::ui::bars::islands::PAD),
+            ceiling: room.0,
+            ..Self::above(room.1)
         }
     }
 
-    /// The left of a column `width` wide for the lines, kept on the
-    /// screen, and whether they are aligned on its right.
-    fn column(&self, screen: egui::Rect, width: f32) -> (f32, bool) {
+    /// The left of a column `width` wide for the lines, kept on the screen.
+    fn column(&self, screen: egui::Rect, width: f32) -> f32 {
         let least = screen.left() + 8.0;
         let most = (screen.right() - 8.0 - width).max(least);
-        match (self.left, self.right) {
-            (Some(left), _) if left <= most => (left.max(least), false),
-            (_, Some(right)) => ((right - width).clamp(least, most), true),
-            (Some(_), None) => (most, false),
-            (None, None) => (least, false),
-        }
+        self.left.map_or(least, |left| left.clamp(least, most))
     }
 }
 
@@ -4417,65 +4316,26 @@ fn move_painted(ui: &egui::Ui, start: usize, by: egui::Vec2) {
     });
 }
 
-/// A card or a line just laid out at `rect`, in lines aligned on `right`
-/// (`LinesPlace::column`; None, on their left as laid out): moves what it
-/// painted since `start` and the click areas it added, and returns where it
-/// stands. A layout aligned on the right would align the content of the
-/// card too.
-fn align_line(
-    ui: &egui::Ui,
-    right: Option<f32>,
-    start: usize,
-    rect: egui::Rect,
-    links: &mut [(egui::Rect, Link, Color32)],
-    names: &mut [(egui::Rect, &crate::world::ChatLine)],
-) -> egui::Rect {
-    use egui::emath::GuiRounding as _;
-    let Some(right) = right else {
-        return rect;
-    };
-    let by = egui::vec2((right - rect.right()).round_to_pixels(ui.pixels_per_point()), 0.0);
-    move_painted(ui, start, by);
-    for (r, ..) in links.iter_mut() {
-        *r = r.translate(by);
-    }
-    for (r, _) in names.iter_mut() {
-        *r = r.translate(by);
-    }
-    rect.translate(by)
-}
-
 /// The area of the nearby chat lines at `place`, at most `width` wide:
-/// `lines` draws them in it, and aligns each on the edge it is given
-/// (`align_line`). Returns what they were moved by after their layout, for
-/// the click areas laid over them.
-fn lines_area(ctx: &egui::Context, place: LinesPlace, width: f32, lines: impl FnOnce(&mut egui::Ui, Option<f32>)) -> egui::Vec2 {
+/// `lines` draws them in it. Returns what they were moved by after their
+/// layout, for the click areas laid over them.
+fn lines_area(ctx: &egui::Context, place: LinesPlace, width: f32, lines: impl FnOnce(&mut egui::Ui)) -> egui::Vec2 {
     let screen = ctx.content_rect();
-    let (left, aligned) = place.column(screen, width);
-    let right = aligned.then_some(left + width);
+    let left = place.column(screen, width);
     let mut shift = egui::Vec2::ZERO;
-    let area = egui::Area::new(egui::Id::unique("chat_toasts"))
+    let lift = place.bottom - screen.bottom();
+    egui::Area::new(egui::Id::unique("chat_toasts"))
         .interactable(false)
-        .order(egui::Order::Background);
-    if place.down {
-        area.fixed_pos(egui::pos2(left, place.edge)).constrain(false).show(ctx, |ui| {
-            let hung = Hung::new(ui, place.edge, place.limit);
+        .order(egui::Order::Background)
+        .anchor(egui::Align2::LEFT_BOTTOM, egui::vec2(left - screen.left(), lift))
+        .show(ctx, |ui| {
+            // a line that leaves or arrives moves the others in this
+            // frame only (#2544)
+            let held = Held::new(ui, lift, place.ceiling);
             ui.set_max_width(width);
-            lines(ui, right);
-            shift = hung.settle(ui);
+            lines(ui);
+            shift = held.settle(ui);
         });
-    } else {
-        let lift = place.edge - screen.bottom();
-        area.anchor(egui::Align2::LEFT_BOTTOM, egui::vec2(left - screen.left(), lift))
-            .show(ctx, |ui| {
-                // a line that leaves or arrives moves the others in this
-                // frame only (#2544)
-                let held = Held::new(ui, lift, place.ceiling);
-                ui.set_max_width(width);
-                lines(ui, right);
-                shift = held.settle(ui);
-            });
-    }
     Held::publish(ctx, shift);
     shift
 }

@@ -145,8 +145,7 @@ mod tests {
             assert!(ctx.read_response(crate::ui::chat::bar_input_id()).is_some());
             // the block says where it stands, for the chat lines that follow it
             let place = placed.get().expect("the block's place");
-            assert_eq!((place.bar, place.floating), (bar, false), "{bar:?}: the block's bar");
-            assert_eq!(place.rect.left_top(), egui::pos2(30.0, 30.0), "{bar:?}: the block's rect");
+            assert_eq!(place.left_top(), egui::pos2(30.0, 30.0), "{bar:?}: the block's rect");
             assert!(frame(bar, vec![], true, &mut chat).is_none());
             assert!(placed.get().is_none(), "{bar:?}: no block drawn while the interface is edited");
             let source = ctx
