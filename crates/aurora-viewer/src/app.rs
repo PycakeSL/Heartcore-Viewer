@@ -474,16 +474,13 @@ impl TpOverlay {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum MouseMode {
     None,
-    /// Left button held on our avatar, or the optional world chord: steer it.
+    /// Left button held on our avatar: steer it.
     Steer,
     /// Alt+left held: alt-camera drag (zoom; Ctrl orbit; Ctrl+Shift pan).
     FocusOrbit,
     /// Left on our avatar with ClickOnAvatarKeepsCamera: aim at the hit and
     /// orbit without turning until we move, then mouse steer (Legacy Viewer).
     AvatarKeepOrbit,
-    /// Left button held on our avatar with MMO-style mouse buttons: orbit
-    /// the camera around it without turning it (the default's right drag).
-    Orbit,
 }
 
 /// Aurora also uses a held right button to orbit, unlike LLToolPie::handleRightMouseDown
@@ -691,12 +688,6 @@ pub struct App {
     /// A Command-click of macOS, a right click (app/command_click.rs).
     command_click: command_click::CommandClick,
     left_down: bool,
-    /// An unhandled world press may start steering when the right button joins.
-    world_mouse_walk_pending: bool,
-    /// The steering (`MouseMode::Steer`) was started by the right button's
-    /// drag (MMO-style mouse buttons): the left button walks and the right
-    /// one's release ends it.
-    steer_by_right: bool,
     /// Clicks that wait for the depth under them, and what follows them.
     clicks: click_pick::ClickWait,
     hover_drawn: hover_pick::HoverDrawn,
@@ -2148,8 +2139,6 @@ impl App {
             modifier_levels: 0,
             command_click: Default::default(),
             left_down: false,
-            world_mouse_walk_pending: false,
-            steer_by_right: false,
             clicks: Default::default(),
             hover_drawn: Default::default(),
             script_clicks: Default::default(),
@@ -5165,8 +5154,6 @@ impl App {
             if !self.alt_cursor.free() {
                 self.camera.look(dx, dy, s, &mut self.world.agent);
             }
-        } else if self.mouse_mode == MouseMode::Orbit {
-            self.camera.orbit_drag(dx, dy, s, &mut self.world.agent);
         } else if self.mouse_mode != MouseMode::None {
             // LLToolCamera: steering is the zoom tool on our avatar; the
             // modifiers held now choose the drag (AltGr: Ctrl + Alt)
@@ -5193,10 +5180,6 @@ impl App {
         } else if self.right_drag {
             if !self.right_gesture.motion(dx, dy, self.egui_ctx.pixels_per_point()) {
                 return; // maybe a click: do not move the camera yet
-            }
-            if self.right_drag_steers() {
-                self.begin_right_steer();
-                return;
             }
             // once it orbits, the drag holds the cursor like the camera's
             // other drags (LLToolCamera): hidden and locked, so it does not
@@ -5513,16 +5496,13 @@ impl App {
         })
     }
 
-    /// The other button walks forward while one steers our avatar: the
-    /// right one by default, the left one when the right one steers
-    /// (MMO-style mouse buttons).
+    /// The right button walks forward while the left one steers our avatar.
     fn mouse_walks(&self) -> bool {
-        self.mouse_mode == MouseMode::Steer && if self.steer_by_right { self.left_down } else { self.right_drag }
+        self.mouse_mode == MouseMode::Steer && self.right_drag
     }
 
-    /// LLToolCamera's avatar steering, also used by the optional world chord.
+    /// LLToolCamera's avatar steering.
     fn begin_mouse_steer(&mut self) {
-        self.steer_by_right = false;
         self.camera.begin_drag(true);
         self.mouse_mode = MouseMode::Steer;
         if self.right_drag {
@@ -5531,75 +5511,16 @@ impl App {
         self.set_mouselook_grab(true);
     }
 
-    /// MMO-style mouse buttons: the right drag steers our avatar where it
-    /// orbits by default. Seated, in the photo's free camera or while
-    /// building it keeps looking around.
-    fn right_drag_steers(&self) -> bool {
-        self.settings.mmo_mouse_buttons
-            && self.mouse_mode == MouseMode::None
-            && self.camera.free().is_none()
-            && !self.camera.mouselook()
-            && !self.build.open
-            && !self.world.agent.is_sitting()
-    }
-
-    /// The right drag starts steering our avatar (MMO-style mouse buttons),
-    /// like the left button held on it by default; the left button held
-    /// already walks.
-    fn begin_right_steer(&mut self) {
-        // the cursor comes back where the press began, not where the drag
-        // crossed the click's jitter
-        self.hold_drag_cursor(self.right_gesture.start);
-        let s = &self.settings.camera;
-        if !s.click_avatar_keeps_camera {
-            self.camera.set_focus_on_avatar(true, true, true, &mut self.world.agent, s);
-        }
-        self.begin_mouse_steer();
-        self.steer_by_right = true;
-        if self.left_down {
-            self.walk_tap(0, true);
-        }
-    }
-
-    /// MMO-style mouse buttons: the left button held on our avatar orbits
-    /// the camera around it without turning it, as the right drag does by
-    /// default.
-    fn begin_avatar_orbit(&mut self) {
-        self.steer_by_right = false;
-        self.mouse_mode = MouseMode::Orbit;
-        self.set_mouselook_grab(true);
-    }
-
-    /// A drag of our avatar by the mouse ends (steering or the MMO-style
-    /// orbit): the camera tool and the cursor are given back.
+    /// A drag of our avatar by the mouse ends: the camera tool and the
+    /// cursor are given back.
     fn end_mouse_drag(&mut self) {
         self.mouse_mode = MouseMode::None;
-        self.steer_by_right = false;
         self.camera.end_drag();
         if !self.camera.mouselook() {
             self.set_mouselook_grab(false);
         }
         // the other button no longer walks: a double click run ends
         self.check_temp_run();
-    }
-
-    /// Called only after HUD, media and object click actions have had priority.
-    /// Unlike LLToolPie::startCameraSteering (indra/newview/lltoolpie.cpp), this
-    /// Aurora option requires both buttons; a lone world press keeps its use.
-    fn arm_world_mouse_walk(&mut self) {
-        self.world_mouse_walk_pending =
-            self.settings.world_mouse_walk && !self.alt && !self.ctrl && !self.shift && !self.build.open && !self.camera.mouselook();
-        self.start_world_mouse_walk();
-    }
-
-    fn start_world_mouse_walk(&mut self) {
-        if self.world_mouse_walk_pending && self.left_down && self.right_drag && self.mouse_mode == MouseMode::None {
-            let s = &self.settings.camera;
-            if !s.click_avatar_keeps_camera {
-                self.camera.set_focus_on_avatar(true, true, true, &mut self.world.agent, s);
-            }
-            self.begin_mouse_steer();
-        }
     }
 
     /// A walk input of `group` pressed or released: pressed twice quickly, it
@@ -5917,7 +5838,6 @@ impl App {
     /// the depth under the cursor has come back (app/click_pick.rs).
     fn world_press(&mut self) {
         self.left_down = true;
-        self.world_mouse_walk_pending = false;
         if self.hud_drag_requested()
             && self.huds_shown()
             && let Some(idx) = self.scene.hud_move_pick(&self.world, self.cursor_pos)
@@ -6078,17 +5998,9 @@ impl App {
             && let Some(target) = crate::interaction::target(&self.world, d.idx, &self.interactions.props)
         {
             if self.scripted_double_click(double, d.idx, &target, d.hit.point, on_avatar) {
-                // as the ground path below: the press may still become a
-                // both-buttons walk
-                if picked.tag.is_none() {
-                    self.arm_world_mouse_walk();
-                }
                 return;
             }
             let surface = self.scene.drawn_surface(&self.world, &d);
-            if target.action == crate::interaction::Action::Disabled {
-                self.arm_world_mouse_walk();
-            }
             self.activate_object_action_at(target, d.idx, d.hit.point, ray, surface);
             return;
         }
@@ -6107,13 +6019,7 @@ impl App {
             && let Some(target) = crate::interaction::target(&self.world, idx, &self.interactions.props)
         {
             if self.scripted_double_click(double, idx, &target, point, on_avatar) {
-                if picked.tag.is_none() {
-                    self.arm_world_mouse_walk();
-                }
                 return;
-            }
-            if target.action == crate::interaction::Action::Disabled {
-                self.arm_world_mouse_walk();
             }
             self.activate_object_action(target, idx, point, ray);
             return;
@@ -6152,9 +6058,7 @@ impl App {
                 self.camera.alt_focus(p, object, ray, &mut self.world.agent, s);
                 self.camera.set_focus_on_avatar(true, true, true, &mut self.world.agent, s);
             }
-            if self.settings.mmo_mouse_buttons {
-                self.begin_avatar_orbit();
-            } else if s.click_avatar_keeps_camera && !self.right_drag {
+            if s.click_avatar_keeps_camera && !self.right_drag {
                 self.camera.begin_drag(false);
                 self.mouse_mode = MouseMode::AvatarKeepOrbit;
                 self.set_mouselook_grab(true);
@@ -6179,13 +6083,7 @@ impl App {
             // one-click target (an object with one took the press above):
             // walk_to / teleport_to. A refused one is a plain press, below.
             self.double_click_ground(point);
-            if picked.tag.is_none() {
-                self.arm_world_mouse_walk();
-            }
         } else if !self.build.open {
-            if hit.is_some() && picked.tag.is_none() {
-                self.arm_world_mouse_walk();
-            }
             // a press nothing took (scanMouse): scripts that took the button hear it
             self.script_click_down((control::LBUTTON_DOWN, control::LBUTTON_UP));
         }
@@ -8684,12 +8582,6 @@ impl App {
                 start: self.cursor_pos,
                 ..RightGesture::default()
             };
-            self.start_world_mouse_walk();
-        }
-        if !pressed && self.mouse_mode == MouseMode::Steer && self.steer_by_right {
-            // the right button that steered lets go: steering ends, even
-            // with the left one still walking
-            self.end_mouse_drag();
         }
         if self.mouse_walks() {
             self.right_gesture.walked = true;
@@ -8844,7 +8736,6 @@ impl App {
         self.release_object_hold();
         self.script_click_up();
         self.left_down = false;
-        self.world_mouse_walk_pending = false;
         self.finish_build_release(release);
         self.media.on_release(aurora_media::Modifiers {
             control: release.mods.ctrl,
@@ -8852,11 +8743,7 @@ impl App {
             shift: release.mods.shift,
             command: release.command,
         });
-        if self.mouse_mode == MouseMode::Steer && self.steer_by_right {
-            // the right button steers (MMO-style buttons): the left one only
-            // walked, its run ends
-            self.check_temp_run();
-        } else if self.mouse_mode != MouseMode::None {
+        if self.mouse_mode != MouseMode::None {
             self.end_mouse_drag();
         }
     }
@@ -9367,11 +9254,6 @@ impl App {
             self.cam_key_since = [None; 12];
             return;
         }
-        if self.mouse_mode == MouseMode::Steer && self.steer_by_right && !self.right_drag {
-            // the right button that steered was let go without its release
-            // (exit prompt, lost focus, mouselook): steering ends with it
-            self.end_mouse_drag();
-        }
         if self.mouse_mode == MouseMode::AvatarKeepOrbit && player_movement_input {
             // Route the first walking frame through steering as well.
             self.camera.fold_orbit(&mut self.world.agent);
@@ -9387,8 +9269,7 @@ impl App {
             i.strafe_right |= i.turn_right;
             i.turn_left = false;
             i.turn_right = false;
-            // + right button = walk forward (LLToolCamera::handleRightMouseDown);
-            // the left one when the right one steers (MMO-style buttons)
+            // + right button = walk forward (LLToolCamera::handleRightMouseDown)
             i.forward |= self.mouse_walks();
         }
         i.run = temp_run;
@@ -15384,12 +15265,6 @@ impl App {
             let f = self.demo_mmo_start.map_or(u64::MAX, |s| self.frame_count - s);
             match (f, c.len()) {
                 (0, n) if n >= 2 => {
-                    if flag("world") || flag("world-off") {
-                        self.settings.world_mouse_walk = flag("world");
-                    }
-                    if flag("mmo") {
-                        self.settings.mmo_mouse_buttons = true;
-                    }
                     self.cursor_pos = (c[0], c[1]);
                     if flag("right-before-left") {
                         self.mouse_input(MouseButton::Right, true, false);
@@ -25384,35 +25259,6 @@ mod tests {
         assert!(gesture.opens_menu(), "the next independent right click still works");
         assert!(gesture.motion(20.0, 0.0, 1.0));
         assert!(!gesture.opens_menu(), "a camera orbit still consumes its release");
-    }
-
-    #[test]
-    fn world_mouse_walk_is_opt_in_and_survives_a_settings_round_trip() {
-        let old: Settings = serde_json::from_str("{}").expect("old synthetic preferences");
-        assert!(!old.world_mouse_walk);
-        let enabled = Settings {
-            world_mouse_walk: true,
-            ..old
-        };
-        let saved = serde_json::to_string(&enabled).expect("serialize synthetic preferences");
-        let restored: Settings = serde_json::from_str(&saved).expect("restore synthetic preferences");
-        assert!(restored.world_mouse_walk);
-    }
-
-    /// MMO-style mouse buttons are off in older and new settings alike, and
-    /// kept once turned on.
-    #[test]
-    fn mmo_mouse_buttons_are_opt_in_and_survive_a_settings_round_trip() {
-        let old: Settings = serde_json::from_str("{}").expect("old synthetic preferences");
-        assert!(!old.mmo_mouse_buttons);
-        assert!(!Settings::default().mmo_mouse_buttons);
-        let enabled = Settings {
-            mmo_mouse_buttons: true,
-            ..old
-        };
-        let saved = serde_json::to_string(&enabled).expect("serialize synthetic preferences");
-        let restored: Settings = serde_json::from_str(&saved).expect("restore synthetic preferences");
-        assert!(restored.mmo_mouse_buttons);
     }
 
     #[test]

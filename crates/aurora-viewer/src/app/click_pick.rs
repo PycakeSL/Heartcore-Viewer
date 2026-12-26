@@ -394,12 +394,6 @@ impl App {
     fn mouse_button(&mut self, button: MouseButton, pressed: bool, over_ui: bool) {
         match button {
             MouseButton::Right => self.on_right_button(pressed, over_ui),
-            MouseButton::Left if pressed && self.mouse_mode == MouseMode::Steer && self.steer_by_right => {
-                // MMO-style buttons: while the right button steers, the left
-                // one walks forward (a double press runs) and clicks nothing
-                self.left_down = true;
-                self.walk_tap(0, true);
-            }
             MouseButton::Left if pressed => {
                 if !over_ui && self.in_world() && self.camera.mouselook() {
                     self.double_click.reset();
@@ -936,11 +930,10 @@ impl App {
             ),
             DemoNote::Media(pos, frame) => log::info!("demo media click at {pos:?} (frame {frame}): focus {:?}", self.media.focus),
             DemoNote::Mmo => log::info!(
-                "demo mmo: mode {:?}, pos {:?}, walks={}, pending={}, consumed={}, menu={}",
+                "demo mmo: mode {:?}, pos {:?}, walks={}, consumed={}, menu={}",
                 self.mouse_mode,
                 self.world.agent.position,
                 self.mouse_walks(),
-                self.world_mouse_walk_pending,
                 self.right_gesture.walked,
                 self.context_menu.is_some()
             ),

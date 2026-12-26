@@ -39,6 +39,7 @@ drops its changes to them.
 | Floating objects that rock with the waves | a boat or a buoy is drawn where the region says, as in Firestorm; Enhanced water effects stay |
 | Actions of clicks on name plates | a click on a name plate is a click on its avatar, and the right-click menu has them all, as in Firestorm |
 | Name tags shown briefly | the name tags are on or off, each of one's own, the friends' and the others' |
+| MMO-style mouse buttons, and walking with both buttons held on the world | holding both buttons on one's own avatar walks, as in Firestorm |
 | Login cards breaking into fragments | the chosen card still moves to the middle with the progress in it, and the others fade out |
 | VR view | the headset renderer and its settings |
 | Stream title window | parcel music stays, with its title in the music controls |
