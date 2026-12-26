@@ -262,9 +262,8 @@ fn water_at(world: &World, p: Vec3) -> Option<f32> {
 }
 
 /// The prims near the water ground (`origin`, `extent`) that may shelter
-/// it: what stands still (`Scene::moves`: a boat rides the sea, it must not
-/// calm it), neither an
-/// attachment nor a HUD.
+/// it: what stands still (`Scene::moves`: a boat passing must not calm the
+/// sea), neither an attachment nor a HUD.
 fn shelter_boxes(scene: &Scene, world: &World, origin: Vec2, extent: f32) -> Vec<(usize, super::water_shelter::ShelterBox)> {
     let now = Instant::now();
     let (lo, hi) = (origin - Vec2::splat(8.0), origin + Vec2::splat(extent + 8.0));
@@ -1083,7 +1082,6 @@ impl Effects {
                         level: water,
                         surface,
                         ground,
-                        carrier: world.water_visual_shift(&o.full_id),
                         flow: sea.flow(center.truncate(), time, 4, &at),
                     });
                 }

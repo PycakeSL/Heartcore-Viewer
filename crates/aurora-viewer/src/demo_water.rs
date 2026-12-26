@@ -351,9 +351,6 @@ pub fn update(
         } else if mode.contains("sea-island") {
             // over the lagoon's island, the swell wrapping round it
             (Vec3::new(58.0, 118.0, 34.0), Vec3::new(28.0, 150.0, 19.0))
-        } else if mode.contains("sea-boat") {
-            // beside the boat and a buoy, the dock behind
-            (Vec3::new(35.0, 121.0, 22.2), Vec3::new(42.0, 131.0, 20.0))
         } else if mode.contains("sea-reef") {
             // down onto the reef: calm along its wall, not over its box
             (Vec3::new(4.0, 115.0, 31.0), Vec3::new(4.0, 134.0, 19.8))
@@ -599,63 +596,6 @@ pub fn update(
                     "",
                 ));
             }
-        }
-        // floating, physical: they ride the waves (scene/water_ride.rs) -
-        // a boat with a cabin and a mast linked to its hull, and three buoys
-        let physical = |mut o: aurora_net::objects::ObjectUpdate| {
-            o.update_flags |= crate::build::edits::FLAGS_USE_PHYSICS;
-            o
-        };
-        let heading = Quat::from_rotation_z(0.5);
-        objects.push(physical(super::prim(
-            99590,
-            Vec3::new(42.0, 131.0, 20.05),
-            heading,
-            Vec3::new(6.0, 2.2, 0.8),
-            box_shape,
-            super::te([0.92, 0.92, 0.95, 1.0], 0, false, 0.0),
-            Default::default(),
-            "",
-        )));
-        let mut cabin = super::prim(
-            99591,
-            Vec3::new(-0.8, 0.0, 0.9),
-            Quat::IDENTITY,
-            Vec3::new(2.2, 1.8, 1.0),
-            box_shape,
-            super::te([0.15, 0.35, 0.6, 1.0], 0, false, 0.0),
-            Default::default(),
-            "",
-        );
-        cabin.parent_id = 99590;
-        objects.push(cabin);
-        // and a mast, 5.5 m over the deck: the middle of the linkset's box
-        // stands some 3 m up, and the hull must still roll about its
-        // waterline, not swing sideways under it (movement::water_ride::
-        // waterline_pivot)
-        let mut mast = super::prim(
-            99597,
-            Vec3::new(0.6, 0.0, 3.15),
-            Quat::IDENTITY,
-            Vec3::new(0.12, 0.12, 5.5),
-            box_shape,
-            super::te([0.85, 0.8, 0.7, 1.0], 0, false, 0.0),
-            Default::default(),
-            "",
-        );
-        mast.parent_id = 99590;
-        objects.push(mast);
-        for (n, (x, y)) in [(38.0, 118.0), (52.0, 141.0), (24.0, 128.0)].into_iter().enumerate() {
-            objects.push(physical(super::prim(
-                99592 + n as u32,
-                Vec3::new(x, y, 20.0),
-                Quat::IDENTITY,
-                Vec3::new(0.7, 0.7, 0.9),
-                box_shape,
-                super::te([0.95, 0.4, 0.05, 1.0], 0, false, 0.0),
-                Default::default(),
-                "",
-            )));
         }
     }
     for (id, pos, scale, color) in [
@@ -971,16 +911,6 @@ pub fn update(
                 "",
             ));
         }
-    }
-    if mode.contains("sea") {
-        // someone standing on the boat's foredeck (the hull's top is 20.45 m):
-        // drawn, they ride with the deck (scene/water_ride.rs)
-        let mut avatar = super::action_avatar(false);
-        avatar.local_id = 99596;
-        avatar.full_id = Uuid::from_u128(99596);
-        avatar.position = Vec3::new(43.6, 131.9, 20.45 + avatar.scale.z.abs() * 0.5);
-        avatar.name_values = "FirstName STRING RW SV Deck\nLastName STRING RW SV Demo".into();
-        objects.push(avatar);
     }
     if let Some(handle) = world.main_region {
         world.apply(NetEvent::ObjectUpdates { handle, objects });

@@ -6871,20 +6871,6 @@ impl App {
         self.scene.update_sound_occlusion(&self.world, engine, listener.pos, occlusion, now);
     }
 
-    /// The linksets selected in Edit (their roots' object indices): they
-    /// stop riding the waves while they are (scene/water_ride.rs).
-    fn held_for_water(&self) -> Vec<usize> {
-        if !self.build.open {
-            return Vec::new();
-        }
-        self.build
-            .selection
-            .iter()
-            .filter_map(|key| self.world.objects.index_of(key))
-            .map(|i| self.world.objects.linkset_root(i))
-            .collect()
-    }
-
     /// The wind that raises the sea of enhanced water (m/s, blowing
     /// toward), as the Sea window says (`sea::SeaSettings::wind`): by
     /// default the region's at the camera. In the water demo, its own
@@ -12283,17 +12269,6 @@ impl App {
             self.scene.avatar_wet.eye = self.camera.position;
             // and the flexible prims under it sway with it (scene/flexible.rs)
             self.scene.flexi_water = Some((self.settings.water_effects.render(), world_clock()));
-            // floating objects ride the same sea (scene/water_ride.rs)
-            let held = self.held_for_water();
-            crate::scene::water_ride::update(
-                &mut self.world,
-                self.settings.water_effects.render(),
-                &self.scene.lists.water_sea,
-                &self.scene.lists.water_ground,
-                world_clock(),
-                self.camera.position,
-                &held,
-            );
         }
         // particles
         if in_world {

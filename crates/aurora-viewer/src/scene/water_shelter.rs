@@ -16,7 +16,7 @@
 //! (aurora_render::water_shore, seen from below the water) and read by
 //! their real shape once it comes back; until then a mesh shelters round
 //! the core of its box. What moves or is physical is left to the caller to
-//! leave out: a boat must not calm the water it rides.
+//! leave out: a boat must not calm the water round it.
 
 use aurora_render::water_effects::{OPEN_CLEARANCE, OPEN_DEPTH};
 use aurora_render::water_shore::{NONE, ShoreCell};

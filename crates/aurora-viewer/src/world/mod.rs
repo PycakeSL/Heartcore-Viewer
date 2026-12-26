@@ -769,8 +769,6 @@ pub struct World {
     /// Animesh drawn pulled back toward their object or shrunk
     /// (`scene::draw_limits`), by root object id; the others have none.
     pub animesh_fixups: HashMap<Uuid, crate::scene::draw_limits::Fixup>,
-    /// Floating objects drawn riding the wind's sea (scene/water_ride.rs).
-    pub water_ride: crate::movement::water_ride::Rides,
     /// Drawn body orientation per standing avatar (LLVOAvatar::updateOrientation).
     pub bodies: HashMap<Uuid, body::Body>,
     /// The seated avatars turned on purpose, drawn so until the simulator
@@ -1143,17 +1141,6 @@ impl World {
         std::mem::forget(std::mem::take(&mut self.parked));
     }
 
-    /// How far the water lifts the drawn avatar `id`: the deck of a riding
-    /// boat it stands on (scene/water_ride.rs).
-    pub fn water_visual_dz(&self, id: &Uuid) -> f32 {
-        self.water_ride.standing(id).z
-    }
-
-    /// `water_visual_dz`, and how far a riding boat's deck tilting under
-    /// them carries whoever stands on it sideways (z the first).
-    pub fn water_visual_shift(&self, id: &Uuid) -> Vec3 {
-        self.water_ride.standing(id).with_z(self.water_visual_dz(id))
-    }
     /// LLFloaterRegionInfo::refreshFromRegion on `handle`: the panels ask
     /// (estate, access, covenant, experiences, environment), then, when the
     /// window opens, RequestRegionInfo (requestRegionInfo).
@@ -1222,7 +1209,6 @@ impl World {
             avatar_models: HashMap::new(),
             avatar_shape_dz: HashMap::new(),
             animesh_fixups: HashMap::new(),
-            water_ride: Default::default(),
             bodies: HashMap::new(),
             seat_snaps: HashMap::new(),
             look_at: lookat::LookAts::default(),

@@ -108,7 +108,6 @@ struct Motion {
     splash_at: f32,
     bubble_at: f32,
     foot_armed: bool,
-    carrier: Vec3,
     /// Sprays owed while it ploughs through the surface (`PLOUGH_RATE`).
     plough: f32,
     fling_at: f32,
@@ -153,10 +152,6 @@ pub(super) struct Sample {
     pub level: f32,
     pub surface: f32,
     pub ground: f32,
-    /// How far what the body stands on carries it now (m: a riding deck,
-    /// up and down and sideways as it rocks, `World::water_visual_shift`;
-    /// a swimmer, its float): moving with it is no motion through the water.
-    pub carrier: Vec3,
     /// How fast the water here moves sideways (m/s, `Sea::flow`: a swell's
     /// orbits): a body standing in a sea has it pushing past.
     pub flow: Vec2,
@@ -184,14 +179,12 @@ impl Bodies {
             level,
             surface,
             ground,
-            carrier,
             flow,
         } = sample;
         if !matrix.is_finite()
             || !level.is_finite()
             || !surface.is_finite()
             || !ground.is_finite()
-            || !carrier.is_finite()
             || !flow.is_finite()
             || !time.is_finite()
         {
@@ -210,7 +203,6 @@ impl Bodies {
             splash_at: time - 0.4,
             bubble_at: time - 1.25,
             foot_armed: foot && bottom > surface + 0.02,
-            carrier,
             plough: 0.0,
             fling_at: time - 0.3,
         };
@@ -222,21 +214,13 @@ impl Bodies {
         if !(0.001..0.25).contains(&dt) || displacement.length() > 2.0 {
             return;
         }
-        let mut state = Motion {
-            matrix,
-            time,
-            carrier,
-            ..previous
-        };
-        let carried = (carrier - previous.carrier) / dt;
+        let mut state = Motion { matrix, time, ..previous };
         // The part's motion through the water: sideways, less the swell's
         // orbits pushing past it (a crest flowing against a standing body
         // leaves a wake round it and throws spray off it; against the still
         // water alone, waves passed through bodies as if they were not
-        // there); less what carries it (water rising over a still foot is
-        // no step, a swimmer carried with the waves disturbs nothing, nor
-        // does a body standing on a deck that heaves and rolls).
-        let water = flow.extend(0.0) + carried;
+        // there).
+        let water = flow.extend(0.0);
         // Like the independent contact transitions of updateFootstepSounds
         // (indra/newview/llvoavatar.cpp), each foot must lift before another hit.
         // The visual extension tests the water surface, with hysteresis for waves.
@@ -402,7 +386,7 @@ impl Bodies {
             state.foot_armed = false;
         }
         // One head owns air, regardless of how many limbs touch the surface.
-        let head_velocity = displacement / dt - carried;
+        let head_velocity = displacement / dt;
         if part == HEAD
             && settings.bubbles
             && matrix.w_axis.z < surface - 0.10
@@ -537,40 +521,12 @@ mod tests {
                 level: 0.0,
                 surface: 0.0,
                 ground: -2.0,
-                carrier: Vec3::ZERO,
                 flow: Vec2::ZERO,
             },
             time,
             settings,
             out,
         );
-    }
-
-    #[test]
-    fn surface_float_carried_motion_cannot_create_idle_spray_wakes_or_bubble_streams() {
-        let (mut bodies, mut events) = (Bodies::default(), Vec::new());
-        for frame in 0..600 {
-            let time = frame as f32 / 60.0;
-            let z = 0.3 * (time * 3.0).sin();
-            for part in [0, 6, HEAD] {
-                bodies.sample(
-                    Sample {
-                        id: Uuid::nil(),
-                        part,
-                        matrix: volume(Vec3::new(0.0, part as f32, z - 0.1), Vec3::splat(0.12)),
-                        level: 0.0,
-                        surface: z,
-                        ground: -3.0,
-                        carrier: Vec3::Z * z,
-                        flow: Vec2::ZERO,
-                    },
-                    time,
-                    WaterEffects::default(),
-                    &mut events,
-                );
-            }
-        }
-        assert!(events.is_empty(), "carried movement is not active splashing or exhalation");
     }
 
     #[test]
@@ -622,7 +578,6 @@ mod tests {
                         level: 0.0,
                         surface: 0.0,
                         ground,
-                        carrier: Vec3::ZERO,
                         flow: Vec2::ZERO,
                     },
                     time,
@@ -709,7 +664,6 @@ mod tests {
                         level: 0.0,
                         surface: 0.0,
                         ground: -1.0,
-                        carrier: Vec3::ZERO,
                         flow,
                     },
                     time,
@@ -767,7 +721,6 @@ mod tests {
                         level: 0.0,
                         surface: 0.0,
                         ground: -2.0,
-                        carrier: Vec3::ZERO,
                         flow: Vec2::ZERO,
                     },
                     time,
@@ -801,7 +754,6 @@ mod tests {
                         level: 0.0,
                         surface: 0.0,
                         ground: -3.0,
-                        carrier: Vec3::ZERO,
                         flow: Vec2::ZERO,
                     },
                     time,
@@ -830,7 +782,6 @@ mod tests {
                         level: 0.0,
                         surface: if moving { 0.0 } else { (time * 4.0).sin() * 0.1 },
                         ground: -0.2,
-                        carrier: Vec3::ZERO,
                         flow: Vec2::ZERO,
                     },
                     time,
@@ -862,7 +813,6 @@ mod tests {
                     level: 0.0,
                     surface: (t * 3.0).sin() * 0.1,
                     ground: -2.0,
-                    carrier: Vec3::ZERO,
                     flow: Vec2::ZERO,
                 },
                 t,

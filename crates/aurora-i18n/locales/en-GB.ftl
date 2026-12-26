@@ -502,7 +502,7 @@ ui-sea-preset-stylized = Stylised
 
 ui-sea-style-stylized = Stylised
 
-ui-sea-extreme-tip = Lets the sliders go far past any real sea: swell and chop up to six times, hurricane winds, waves tens of metres high. Boats and swimmers ride them too
+ui-sea-extreme-tip = Lets the sliders go far past any real sea: swell and chop up to six times, hurricane winds, waves tens of metres high.
 
 wearable-favorites-all = All favourites
 

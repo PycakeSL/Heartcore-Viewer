@@ -140,7 +140,6 @@ mod water_contacts;
 pub mod water_crash;
 mod water_effects;
 pub mod water_foam;
-pub mod water_ride;
 pub mod water_shelter;
 pub mod water_spindrift;
 pub mod wind_sound;
@@ -3516,9 +3515,7 @@ impl Scene {
         let (p, r, hud) = Self::object_transform_raw(world, idx, now, depth, cache)?;
         let o = world.objects.get(idx)?;
         let dz = if o.is_avatar() {
-            world.avatar_shape_dz.get(&o.full_id).copied().unwrap_or(0.0)
-                + world.appearance_hover(&o.full_id)
-                + world.water_visual_dz(&o.full_id)
+            world.avatar_shape_dz.get(&o.full_id).copied().unwrap_or(0.0) + world.appearance_hover(&o.full_id)
         } else {
             0.0
         };
@@ -3526,22 +3523,9 @@ impl Scene {
         // rotation; hover is in avatar-local space (vehicles can tilt).
         let offset = if o.is_avatar() && o.parent_id != 0 {
             r * (Vec3::Z * dz)
-        } else if o.is_avatar() {
-            // (and sideways with the deck it stands on, as it rocks)
-            world.water_visual_shift(&o.full_id).with_z(dz)
         } else {
             Vec3::Z * dz
         };
-        // a floating root rides the wind's sea, its linkset and who sits on
-        // it with it (water_ride.rs)
-        if o.parent_id == 0
-            && !o.is_avatar()
-            && let Some((heave, tilt, pivot)) = world.water_ride.pose(&o.full_id)
-        {
-            // (turned about its waterline under its hull's middle)
-            let (p, r) = crate::movement::water_ride::place(p, r, heave, tilt, pivot);
-            return Some((p, r, hud));
-        }
         Some((p + offset, r, hud))
     }
 
