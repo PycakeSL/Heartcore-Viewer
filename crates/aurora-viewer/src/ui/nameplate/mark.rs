@@ -1,25 +1,46 @@
-//! What each staff mark (`world::staff::Mark`) looks like, for the plates
-//! (`paint.rs`) and the windows (`ui/staff.rs`): Linden Lab's stars and
-//! shine (`linden.rs`), their tag's words, icon and colors.
+//! The tag of a staff mark (`world::staff::Mark`): its words, icon and
+//! colors, for the plates (`paint.rs`) and the windows (`ui/staff.rs`), and
+//! its measurements over the top left edge of a full or compact plate.
+//!
+//! The Legacy Viewer has no staff mark but the Linden color of the names.
 
-use super::{aurora, linden};
 use crate::theme::Palette;
 use crate::world::staff::Mark;
-use egui::{Color32, Mesh, Rect};
+use egui::Color32;
 
-/// A mark, with the colour it is drawn in.
+/// The tag, in mockup pixels: its height, padding, icon, the gap between
+/// the icon and the text, and the text's size.
+pub const TAG_HEIGHT: f32 = 17.0;
+pub const TAG_PAD: f32 = 7.0;
+pub const TAG_ICON: f32 = 11.0;
+pub const TAG_GAP: f32 = 4.0;
+pub const TAG_TEXT: f32 = 10.5;
+/// How far the tag's middle stands above the plate's top edge: it floats
+/// mostly outside, clear of the name.
+pub const TAG_RISE: f32 = 3.0;
+
+/// Width of the tag around a text `text` points wide, at `scale`.
+pub fn tag_width(text: f32, scale: f32) -> f32 {
+    (2.0 * TAG_PAD + TAG_ICON + TAG_GAP) * scale + text
+}
+
+/// A mark, with the color its tag is drawn in.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Look {
-    pub mark: Mark,
-    /// The Linden colour (Preferences › Colors).
-    linden: Color32,
+    mark: Mark,
+    color: Color32,
 }
 
 impl Look {
     pub fn new(mark: Mark) -> Look {
+        let colors = crate::ui::colors::get();
+        let color = match mark {
+            // the color of their names (Preferences › Colors)
+            Mark::Linden => colors.tag_linden,
+        };
         Look {
             mark,
-            linden: linden::color(),
+            color: crate::ui::colors::c(color).to_opaque(),
         }
     }
 
@@ -44,48 +65,13 @@ impl Look {
         }
     }
 
-    /// The color of the `i`th of `n` letters of the tag at `t`.
-    pub fn letter(&self, p: &Palette, i: usize, n: usize, t: f32) -> Color32 {
-        match self.mark {
-            Mark::Linden => linden::letter_color(p, self.linden, i, n, t),
-        }
+    /// The color of the tag's words and icon.
+    pub fn ink(&self, p: &Palette) -> Color32 {
+        self.color.lerp_to_gamma(p.ink, 0.3)
     }
 
-    /// The icon's color at `t`.
-    pub fn icon_color(&self, p: &Palette, t: f32) -> Color32 {
-        self.letter(p, 0, 2, t)
-    }
-
-    /// The border's color `s` of the way around (0..1) at `t`.
-    pub fn edge(&self, p: &Palette, s: f32, t: f32) -> Color32 {
-        match self.mark {
-            Mark::Linden => linden::edge(p, self.linden, s, t),
-        }
-    }
-
-    /// The light over a plate's top edge: rising stars.
-    pub fn above(&self, mesh: &mut Mesh, p: &Palette, rect: Rect, t: f32, alpha: f32) {
-        match self.mark {
-            Mark::Linden => linden::stars(mesh, p, self.linden, rect, t, alpha),
-        }
-    }
-
-    /// A plate's border, `width` points inside its edge, over its halo.
-    #[allow(clippy::too_many_arguments)]
-    pub fn border(&self, mesh: &mut Mesh, p: &Palette, rect: Rect, ppp: f32, t: f32, alpha: f32, width: f32, scale: f32) {
-        aurora::border(mesh, rect, ppp, alpha, width, scale, |s| self.edge(p, s, t));
-    }
-
-    /// The tag's surface at `rect`: `fill` inside the border.
-    #[allow(clippy::too_many_arguments)]
-    pub fn tag(&self, mesh: &mut Mesh, p: &Palette, rect: Rect, radius: f32, ppp: f32, t: f32, fill: Color32, alpha: f32, width: f32) {
-        aurora::tag(mesh, rect, radius, ppp, fill, alpha, width, |s| self.edge(p, s + 0.25, t));
-    }
-
-    /// The light over a profile's banner: stars twinkling all over it.
-    pub fn banner(&self, mesh: &mut Mesh, p: &Palette, banner: Rect, t: f32) {
-        match self.mark {
-            Mark::Linden => linden::starfield(mesh, p, self.linden, banner, t, 26.0),
-        }
+    /// The color of the tag's border.
+    pub fn edge(&self) -> Color32 {
+        self.color.gamma_multiply(0.85)
     }
 }

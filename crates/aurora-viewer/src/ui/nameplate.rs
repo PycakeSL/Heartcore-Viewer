@@ -31,8 +31,6 @@ use egui::{Color32, Pos2, Rect, Vec2};
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
-pub(crate) mod aurora;
-mod linden;
 pub(crate) mod mark;
 mod mesh;
 mod paint;
@@ -364,7 +362,6 @@ pub fn preview(ui: &mut egui::Ui, p: &Palette, appearance: std::sync::Arc<crate:
         halo: None,
         glass: 0.0,
         hover: 0.0,
-        still: false,
     };
     paint::plate(&env, &tag, &state, &mut paint::Cache::default());
 }
@@ -883,8 +880,6 @@ pub struct Plates {
     /// The avatar whose plate is under the pointer this frame (set by the
     /// viewer from the plates of the last frame, outside the windows).
     pub hovered: Option<Uuid>,
-    /// Preferences › "Reduce animations": the light of a mark holds still.
-    pub still: bool,
     /// The plate whose voice goes to the log (`level_log`): our own.
     pub probe: Option<Uuid>,
     level_probe: LevelProbe,
@@ -977,7 +972,6 @@ impl Plates {
                 halo: entry.voice.halo(),
                 glass: entry.glass,
                 hover: entry.hover * entry.hover * (3.0 - 2.0 * entry.hover),
-                still: self.still,
             };
             // (frame generation follows each avatar's plate from frame to
             // frame, its point pulled toward the eye and moving with it)

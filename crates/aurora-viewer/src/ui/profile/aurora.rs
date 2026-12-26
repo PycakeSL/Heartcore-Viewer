@@ -524,8 +524,6 @@ fn header(ui: &mut egui::Ui, env: &mut Env, w: &mut Window, f: &Facts) {
     let picture = profile.map(|pr| pr.sl_image).filter(|i| !i.is_nil());
     paint_banner(ui, p, banner, picture.and_then(|i| env.banners.get(&i)));
     hero::veil(ui, ui.painter(), p, banner);
-    let mark = crate::world::staff::mark(world, &id);
-    crate::ui::staff::banner_light(ui, p, banner, mark);
     // in edit mode, where the banner comes from; the picture in large is a
     // click on the round picture, with no second button for it
     if w.editing {
@@ -577,7 +575,7 @@ fn header(ui: &mut egui::Ui, env: &mut Env, w: &mut Window, f: &Facts) {
     // its lines are cut with "…" to the column, and a badge wider than the
     // column is clipped at its edge (#6729)
     who.set_clip_rect(Rect::from_x_y_ranges(col.x_range(), ui.clip_rect().y_range()).intersect(ui.clip_rect()));
-    who_it_is(&mut who, env, w, f, false, status, mark);
+    who_it_is(&mut who, env, w, f, false, status, crate::world::staff::mark(world, &id));
     hero::measure(ui, key, who.min_rect().height());
     let mut strip = ui.new_child(egui::UiBuilder::new().max_rect(tabs.shrink2(Vec2::new(10.0, 0.0))));
     tab_strip(&mut strip, env, w, own);
@@ -597,8 +595,6 @@ fn header_compact(ui: &mut egui::Ui, env: &mut Env, w: &mut Window, f: &Facts) {
     let banner = Rect::from_min_size(pos2(full.left(), top), Vec2::new(full.width(), 70.0));
     let picture = profile.map(|pr| pr.sl_image).filter(|i| !i.is_nil());
     paint_banner(ui, p, banner, picture.and_then(|i| env.banners.get(&i)));
-    let mark = crate::world::staff::mark(world, &id);
-    crate::ui::staff::banner_light(ui, p, banner, mark);
     let photo_rect = Rect::from_min_size(banner.min + Vec2::new(14.0, 34.0), Vec2::splat(PHOTO));
     let status = photo(ui, env, w, photo_rect, 3.0);
     let pad = 82.0;
@@ -625,7 +621,7 @@ fn header_compact(ui: &mut egui::Ui, env: &mut Env, w: &mut Window, f: &Facts) {
             .max_rect(col)
             .layout(egui::Layout::top_down(egui::Align::Min)),
     );
-    who_it_is(&mut who, env, w, f, true, status, mark);
+    who_it_is(&mut who, env, w, f, true, status, crate::world::staff::mark(world, &id));
     let mut bottom = who.min_rect().bottom().max(photo_rect.bottom()).max(y0 + BUTTON_H);
     if !own {
         // the actions in a row of icons, as wide as the window

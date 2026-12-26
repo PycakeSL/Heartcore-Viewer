@@ -15,8 +15,7 @@
 //! do not (the blur, the picture, the icons): each change of texture is a
 //! draw of its own.
 
-use super::aurora;
-use super::mark::Look;
+use super::mark::{self, Look};
 use super::mesh::{self, Border, Glow, Outline, Ring};
 use super::{Badge, Badges, Content, Halo, Layout, Level, Metrics, Picture, Presence, Role, SCALE, SubLine, Tag, TextSize};
 use crate::theme::Palette;
@@ -189,8 +188,6 @@ pub(super) struct State {
     pub glass: f32,
     /// 1 under the pointer: a lighter surface and border.
     pub hover: f32,
-    /// Preferences › "Reduce animations": a team member's light holds still.
-    pub still: bool,
 }
 
 /// A sub line: its text, and the complexity written after a username.
@@ -206,8 +203,8 @@ pub(super) struct Face {
     subs: [Option<Line>; 2],
     badges: Badges,
     dot: Option<Presence>,
-    /// A Linden Lab employee's tag, and the time of its light.
-    pub(super) staff: Option<(Arc<Galley>, Look, f32)>,
+    /// A Linden Lab employee's tag.
+    staff: Option<(Arc<Galley>, Look)>,
 }
 
 fn lerp(range: (f32, f32), t: f32) -> f32 {
@@ -222,7 +219,7 @@ fn line(env: &Env<'_>, text: &str, format: TextFormat, max_width: f32) -> Arc<Ga
     crate::ui::bidi::galley(env.painter.ctx(), job, crate::ui::bidi::Base::Auto)
 }
 
-pub(super) fn face(env: &Env<'_>, level: Level, c: &Content, t: f32) -> Face {
+fn face(env: &Env<'_>, level: Level, c: &Content) -> Face {
     let _timed = crate::frame_profile::Scope::new("plates_face");
     let p = env.p;
     let m = Metrics::of(level, SCALE);
@@ -284,13 +281,13 @@ pub(super) fn face(env: &Env<'_>, level: Level, c: &Content, t: f32) -> Face {
         subs: [subs[0].as_ref().map(size), subs[1].as_ref().map(size)],
     };
     let badges = super::badges(level, c);
-    // the staff's tag, its letters in the mark's colors; not on the far pill
-    let staff = c.mark.filter(|_| level != Level::Far).map(|mark| {
-        let look = Look::new(mark);
-        let job = crate::ui::staff::label_job(env.painter.ctx(), p, &look, aurora::TAG_TEXT * m.scale, t);
-        (env.painter.layout_job(job), look, t)
+    // the staff's tag; not on the far pill
+    let staff = c.mark.filter(|_| level != Level::Far).map(|staff| {
+        let look = Look::new(staff);
+        let format = crate::ui::fonts::semibold_format(&env.semibold, mark::TAG_TEXT * m.scale, look.ink(p));
+        (line(env, look.label(), format, f32::INFINITY), look)
     });
-    let lead = staff.as_ref().map_or(0.0, |(g, ..)| aurora::tag_width(g.size().x, m.scale));
+    let lead = staff.as_ref().map_or(0.0, |(g, _)| mark::tag_width(g.size().x, m.scale));
     Face {
         metrics: m,
         layout: super::layout_with(level, &m, &text, badges.len(), lead),
@@ -384,9 +381,8 @@ fn readable_name(mut name: Color32, background: Color32, ink: Color32) -> Color3
 /// Draw the plate of `tag` and return its rectangle.
 pub(super) fn plate(env: &Env<'_>, tag: &Tag<'_>, st: &State, cache: &mut Cache) -> Rect {
     let c = &tag.content;
-    let t = aurora::time(env.now, st.still);
-    let to = face(env, st.level, c, t);
-    let from = st.from.map(|level| (level, face(env, level, c, t)));
+    let to = face(env, st.level, c);
+    let from = st.from.map(|level| (level, face(env, level, c)));
     let far = |level: Level| if level == Level::Far { 1.0 } else { 0.0 };
     let (size, farness) = match &from {
         Some((level, f)) => (
@@ -400,21 +396,7 @@ pub(super) fn plate(env: &Env<'_>, tag: &Tag<'_>, st: &State, cache: &mut Cache)
     let min = Pos2::new(tag.anchor.x - size.x * 0.5, tag.anchor.y - size.y);
     let rect = Rect::from_min_size(Pos2::new((min.x * ppp).round() / ppp, (min.y * ppp).round() / ppp), size);
     let alpha = tag.fade * if c.blocked { BLOCKED_OPACITY } else { 1.0 };
-    // a staff member's light rises from behind the plate, its border over it
-    let look = c.mark.map(Look::new);
-    let light = |build: &dyn Fn(&mut Mesh)| {
-        let mut mesh = Mesh::default();
-        build(&mut mesh);
-        env.painter.add(Shape::mesh(mesh));
-    };
-    if let Some(look) = look {
-        light(&|mesh| look.above(mesh, env.p, rect, t, alpha));
-    }
     background(env, rect, st, alpha, farness, c, &mut cache.surface);
-    if let Some(look) = look {
-        let width = (2.0 * SCALE).max(1.0 / ppp);
-        light(&|mesh| look.border(mesh, env.p, rect, ppp, t, alpha, width, SCALE));
-    }
     match from {
         None => contents(env, env.painter, rect, &to, tag, alpha, &mut cache.marks),
         Some((_, from)) => {
@@ -764,25 +746,24 @@ fn contents(
     }
 
     // the staff's tag over the top edge, from the name's left
-    if let Some((label, look, t)) = &face.staff {
-        let size = Vec2::new(aurora::tag_width(label.size().x, s), aurora::TAG_HEIGHT * s);
-        let at = Pos2::new(origin.x + l.text_x.0 - 2.0 * s, rect.top() - aurora::TAG_RISE * s - size.y * 0.5);
+    if let Some((label, look)) = &face.staff {
+        let size = Vec2::new(mark::tag_width(label.size().x, s), mark::TAG_HEIGHT * s);
+        let at = Pos2::new(origin.x + l.text_x.0 - 2.0 * s, rect.top() - mark::TAG_RISE * s - size.y * 0.5);
         let pill = Rect::from_min_size(Pos2::new((at.x * ppp).round() / ppp, (at.y * ppp).round() / ppp), size);
-        let mut mesh = Mesh::default();
-        let fill = env.tint.gamma_multiply(BADGE_OPACITY);
-        look.tag(&mut mesh, p, pill, pill.height() * 0.5, ppp, *t, fill, alpha, 1.2 * s);
-        painter.add(Shape::mesh(mesh));
-        let icon_at = Pos2::new(pill.left() + aurora::TAG_PAD * s + aurora::TAG_ICON * s * 0.5, pill.center().y);
+        let edge = egui::Stroke::new(1.2 * s, look.edge().gamma_multiply(alpha));
+        let fill = env.tint.gamma_multiply(BADGE_OPACITY * alpha);
+        painter.rect(pill, pill.height() * 0.5, fill, edge, egui::StrokeKind::Inside);
+        let icon_at = Pos2::new(pill.left() + mark::TAG_PAD * s + mark::TAG_ICON * s * 0.5, pill.center().y);
         if let Some(icon) = env
             .icons
             .get(look.icon())
             .cloned()
             .or_else(|| crate::ui::icons::global(look.icon()))
         {
-            let size = Vec2::splat(aurora::TAG_ICON * s);
-            painter.image(icon.id(), Rect::from_center_size(icon_at, size), WHOLE, ink(look.icon_color(p, *t)));
+            let size = Vec2::splat(mark::TAG_ICON * s);
+            painter.image(icon.id(), Rect::from_center_size(icon_at, size), WHOLE, ink(look.ink(p)));
         }
-        let x = pill.left() + (aurora::TAG_PAD + aurora::TAG_ICON + aurora::TAG_GAP) * s;
+        let x = pill.left() + (mark::TAG_PAD + mark::TAG_ICON + mark::TAG_GAP) * s;
         let mut shape = TextShape::new(Pos2::new(x, pill.center().y - label.size().y * 0.5), label.clone(), p.ink);
         shape.opacity_factor = alpha;
         painter.add(shape);

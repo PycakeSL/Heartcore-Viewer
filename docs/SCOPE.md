@@ -128,7 +128,8 @@ drops its changes to them.
 | Reopening conversations at login | nothing opens by itself; a conversation opens with its first message or from Contacts, with its lines of before |
 | The large Controls window | its tabs, view buttons, saved positions and views, object view, mouselook and reset buttons, and the free camera's collisions; the compact window is the only one, for the camera and for the movement |
 | Film recording | the Director's recorder, its sound and the ffmpeg download |
-| Badge of the Aurora team | the list of its avatars; Linden Lab's mark stays, it tells real employees from the others |
+| Badge of the Aurora team | the list of its avatars; Linden Lab's tag stays, it tells real employees from the others |
+| The stars and the shine around Linden Lab's staff | on their name tag and over their profile; the "Linden Lab" tag after their name stays |
 | The customizable interface | only the buttons of the bottom toolbar are added, removed and dragged; the top bar and its islands are fixed, and the side bars, blocks, separators, drawers and floating blocks, the names, icons and shortcuts given to buttons, the ready-made and saved interfaces, their notecards and the "modular interface" notice are gone |
 | Floating import bar | Import (Ctrl+U) opens the import window |
 | Name tags that grew under the mouse | a tag keeps the size its distance gives it, and still grows as the camera comes closer; under the pointer it only lights up a little |

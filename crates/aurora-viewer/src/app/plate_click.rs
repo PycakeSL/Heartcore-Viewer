@@ -83,7 +83,6 @@ impl App {
         self.plate_hover = self.plate_pointer(ctx).and_then(|pointer| plate_at(&self.name_tags, pointer));
         self.plates.hovered = self.plate_hover;
         self.plates.friend_tint = self.settings.plates_friend_tint;
-        self.plates.still = self.settings.reduce_motion;
     }
 }
 

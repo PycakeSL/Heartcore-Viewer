@@ -9,10 +9,10 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! The staff the viewer marks: Linden Lab's employees, with twinkling stars
-//! and a running shine on their name plate (`ui/nameplate/linden.rs`), on
-//! the Second Life grids only (Agni and Aditi), and a tag next to their name
-//! in the lists, the chat and their profile (`ui/staff.rs`). It tells them
+//! The staff the viewer marks: Linden Lab's employees, with a tag over their
+//! name plate (`ui/nameplate/mark.rs`), on the Second Life grids only (Agni
+//! and Aditi), and next to their name in the lists, the chat and their
+//! profile (`ui/staff.rs`). It tells them
 //! from a resident who calls themself a Linden; nothing is sent to the grid.
 //! The Legacy Viewer only colours Linden names (`ui::colors::is_linden`).
 
