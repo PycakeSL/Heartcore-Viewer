@@ -482,9 +482,9 @@ pub(super) fn show(
                     });
                     let unread = if current { 0 } else { unread };
                     let (flash, moving) = match st.unread_mark {
-                        UnreadMark::Tick => st.flashes.wash(id, unread, now, st.flash_unread),
+                        UnreadMark::Tick => st.flashes.wash(id, unread, now),
                         UnreadMark::Pulse | UnreadMark::Glow => {
-                            st.flashes.unread_mark(id, unread, now, st.flash_unread, st.thumbnails.still())
+                            st.flashes.unread_mark(id, unread, now, st.thumbnails.still())
                         }
                     };
                     if moving {

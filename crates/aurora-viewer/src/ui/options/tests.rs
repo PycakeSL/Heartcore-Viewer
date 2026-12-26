@@ -377,7 +377,6 @@ const BEFORE: &[&str] = &[
     "type_during_emote",
     "typing_in_name_tags",
     "typing_chevron",
-    "flash_unread_conversations",
     "flash_conversations_button",
     "log_im",
     "log_nearby",
@@ -2039,7 +2038,6 @@ fn the_accessibility_page_shows_the_settings_of_other_pages() {
         tr!("ui-options-chat-bubble-duration"),
         tr!("ui-options-toast-duration"),
         tr!("ui-options-reduce-motion"),
-        tr!("ui-options-flash-unread"),
         tr!("ui-options-dof-enable"),
         tr!("ui-options-perceptual-volume"),
         tr!("ui-options-interface-sounds"),
@@ -2101,14 +2099,14 @@ fn a_borrowed_row_edits_the_setting_of_its_page() {
     // the whole page, its two scales included, without the window's scroll area
     frames.screen_size.y = 1400.0;
     let (mut s, mut st, mut r) = (Settings::default(), OptionsUi::default(), OptionsResult::default());
-    s.flash_unread_conversations = !s.flash_unread_conversations;
+    s.audio.ui_sounds = !s.audio.ui_sounds;
     s.audio.perceptual_volume = !s.audio.perceptual_volume;
     let mut texts = Vec::new();
     for _ in 0..3 {
         texts = page_frame(&mut frames, &mut s, &mut st, &mut r, Page::Accessibility, 0, Vec::new());
     }
     for key in [
-        aurora_i18n::tr!("ui-options-flash-unread"),
+        aurora_i18n::tr!("ui-options-interface-sounds"),
         aurora_i18n::tr!("ui-options-perceptual-volume"),
     ] {
         let label = texts
@@ -2121,7 +2119,7 @@ fn a_borrowed_row_edits_the_setting_of_its_page() {
         }
     }
     let d = Settings::default();
-    assert_eq!(s.flash_unread_conversations, d.flash_unread_conversations);
+    assert_eq!(s.audio.ui_sounds, d.audio.ui_sounds);
     assert_eq!(s.audio.perceptual_volume, d.audio.perceptual_volume);
     assert!(r.changed);
 

@@ -19630,7 +19630,6 @@ impl App {
                 if std::mem::take(&mut self.world.social.offline_ims) && conversation_options.open_on_offline {
                     crate::ui::notifications::open_conversations(&ctx, &mut open);
                 }
-                self.chat_ui.flash_unread = self.settings.flash_unread_conversations;
                 self.chat_ui.unread_mark = self
                     .demo
                     .then(ui::chat::sidebar::demo_unread_mark)

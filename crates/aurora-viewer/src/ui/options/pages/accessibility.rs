@@ -145,7 +145,6 @@ pub fn page(cx: &mut Cx) {
             tr!("ui-options-reduce-motion-help"),
             &field!(reduce_motion),
         );
-        cx.borrow(Page::Chat, 0, &["flash_unread_conversations"]);
         cx.borrow(Page::Graphics, 4, &["dof.enabled"]);
     });
     cx.group(tr!("ui-options-hearing"), |cx| {

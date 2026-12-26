@@ -211,13 +211,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     &field!(payment_sent_opens),
                     &opens,
                 );
-                // the tab of a conversation with news flashes
-                // (FSFloaterIMContainer::startFlashingTab), in violet and softly
-                cx.toggle(
-                    tr!("ui-options-flash-unread"),
-                    tr!("ui-options-flash-unread-hint"),
-                    &field!(flash_unread_conversations),
-                );
                 // how the list of conversations marks an unread one, wide or
                 // narrowed to its rail
                 use crate::settings::UnreadMark;

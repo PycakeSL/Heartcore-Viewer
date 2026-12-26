@@ -22,7 +22,7 @@
 //! every FlashPeriod 0.5 s, then the tab keeps the flash colour until it
 //! is opened). Here a violet wash that rises and falls softly eight times,
 //! then stays faint until the conversation is read; each new message
-//! starts it again. Preferences › Chat › Flash unread conversations.
+//! starts it again.
 //!
 //! The Conversations button flashes the same way (`ButtonFlash`).
 
@@ -86,10 +86,10 @@ impl Flashes {
     /// The violet's strength (0: none) for the entry of `id` with `unread`
     /// messages this frame (0 for the conversation shown), and whether it
     /// is still moving (a repaint is due).
-    pub(super) fn wash(&mut self, id: Uuid, unread: usize, now: f64, on: bool) -> (f32, bool) {
+    pub(super) fn wash(&mut self, id: Uuid, unread: usize, now: f64) -> (f32, bool) {
         match self.track(id, unread, now) {
-            Some(start) if on => breathe(start, now),
-            _ => (0.0, false),
+            Some(start) => breathe(start, now),
+            None => (0.0, false),
         }
     }
 
@@ -106,15 +106,13 @@ impl Flashes {
 
     /// `mark` for an entry of the list marked by a grey pulse or glow
     /// (Preferences › Chat › Unread conversations in the list): the
-    /// thumbnails' strength on the list's slower beat (`beat`), which keeps
-    /// its faint rest without a flash (`on`, Flash unread conversations,
-    /// off), as the pulse or glow is then what marks it unread.
-    pub(super) fn unread_mark(&mut self, id: Uuid, unread: usize, now: f64, on: bool, still: bool) -> (f32, bool) {
+    /// thumbnails' strength on the list's slower beat (`beat`).
+    pub(super) fn unread_mark(&mut self, id: Uuid, unread: usize, now: f64, still: bool) -> (f32, bool) {
         let Some(start) = self.track(id, unread, now) else {
             self.beats.remove(&id);
             return (0.0, false);
         };
-        let span = match start.filter(|_| on) {
+        let span = match start {
             Some(start) => Some(self.span(id, start)),
             None => {
                 self.beats.remove(&id);
@@ -383,31 +381,26 @@ mod tests {
     fn a_message_flashes_then_the_entry_stays_tinted_until_read() {
         let mut f = Flashes::default();
         f.begin(0.0);
-        assert_eq!(f.wash(A, 0, 0.0, true), (0.0, false));
+        assert_eq!(f.wash(A, 0, 0.0), (0.0, false));
         f.begin(0.1);
-        assert_eq!(f.wash(A, 1, 0.1, true), (REST, true), "starts at rest");
+        assert_eq!(f.wash(A, 1, 0.1), (REST, true), "starts at rest");
         f.begin(0.35);
-        let (top, moving) = f.wash(A, 1, 0.35, true);
+        let (top, moving) = f.wash(A, 1, 0.35);
         assert!(moving && (top - PEAK).abs() < 1e-3, "{top}");
         f.begin(4.2);
-        assert_eq!(f.wash(A, 1, 4.2, true), (REST, false), "over: faint");
+        assert_eq!(f.wash(A, 1, 4.2), (REST, false), "over: faint");
         f.begin(4.3);
-        assert!(f.wash(A, 2, 4.3, true).1, "another message flashes again");
+        assert!(f.wash(A, 2, 4.3).1, "another message flashes again");
         f.begin(4.4);
-        assert_eq!(f.wash(A, 0, 4.4, true), (0.0, false), "read");
+        assert_eq!(f.wash(A, 0, 4.4), (0.0, false), "read");
     }
 
-    /// Unread messages found when the window comes back, or with the
-    /// option off, do not flash.
+    /// Unread messages found when the window comes back do not flash.
     #[test]
-    fn no_flash_for_old_news_nor_with_the_option_off() {
+    fn no_flash_for_old_news() {
         let mut f = Flashes::default();
         f.begin(10.0);
-        assert_eq!(f.wash(A, 3, 10.0, true), (REST, false));
-        let mut f = Flashes::default();
-        f.begin(0.0);
-        f.begin(0.1);
-        assert_eq!(f.wash(A, 1, 0.1, false), (0.0, false));
+        assert_eq!(f.wash(A, 3, 10.0), (REST, false));
     }
 
     /// The list drawn frame after frame from `from` to `to`, a tenth of a
@@ -422,37 +415,33 @@ mod tests {
 
     /// A pulsing or glowing entry flashes at the thumbnails' strength on
     /// the list's slower beat: it waits at rest for the beat's next low,
-    /// rises, held still with Reduce motion, then rests faint; with the
-    /// flash off it rests at once, and it goes once read.
+    /// rises, held still with Reduce motion, then rests faint, and it goes
+    /// once read.
     #[test]
     fn a_pulsing_entry_rises_on_the_lists_beat() {
         let mut f = Flashes::default();
         f.begin(0.0);
         f.begin(0.1);
         assert_eq!(
-            f.unread_mark(A, 1, 0.1, true, false),
+            f.unread_mark(A, 1, 0.1, false),
             (MARK_REST, true),
             "waits at rest for the low"
         );
         assert_eq!(
-            f.unread_mark(A, 1, 0.1, true, true),
+            f.unread_mark(A, 1, 0.1, true),
             (BUTTON * PEAK, true),
             "Reduce motion: held from the message, while the beat is low"
         );
         // the beat's next low is at one period, its top half a period on
         let top = LIST_PERIOD * 1.5;
         draw_on(&mut f, 0.1, top);
-        let (peak, moving) = f.unread_mark(A, 1, top, true, false);
+        let (peak, moving) = f.unread_mark(A, 1, top, false);
         assert!(moving && (peak - BUTTON * PEAK).abs() < 1e-3, "{peak}");
         let end = LIST_PERIOD * (1.0 + LIST_COUNT) + 0.01;
         draw_on(&mut f, top, end);
-        assert_eq!(f.unread_mark(A, 1, end, true, false), (MARK_REST, false), "over: faint");
-        let mut f = Flashes::default();
-        f.begin(0.0);
-        f.begin(0.1);
-        assert_eq!(f.unread_mark(A, 1, 0.1, false, false), (MARK_REST, false), "the flash off");
-        f.begin(0.2);
-        assert_eq!(f.unread_mark(A, 0, 0.2, false, false), (0.0, false), "read");
+        assert_eq!(f.unread_mark(A, 1, end, false), (MARK_REST, false), "over: faint");
+        draw_on(&mut f, end, end + 0.1);
+        assert_eq!(f.unread_mark(A, 0, end + 0.1, false), (0.0, false), "read");
     }
 
     /// A message that comes while the entry's flash runs makes it last
@@ -463,19 +452,19 @@ mod tests {
         let mut f = Flashes::default();
         f.begin(0.0);
         f.begin(0.1);
-        f.unread_mark(A, 1, 0.1, true, false);
+        f.unread_mark(A, 1, 0.1, false);
         let top = LIST_PERIOD * 1.5;
         draw_on(&mut f, 0.1, top);
-        let (peak, moving) = f.unread_mark(A, 2, top, true, false);
+        let (peak, moving) = f.unread_mark(A, 2, top, false);
         assert!(moving && (peak - BUTTON * PEAK).abs() < 1e-3, "the rise goes on: {peak}");
         // the first message's flash would be over here
         let first = LIST_PERIOD * (1.0 + LIST_COUNT) + 0.01;
         draw_on(&mut f, top, first);
-        assert!(f.unread_mark(A, 2, first, true, false).1, "lasts longer");
+        assert!(f.unread_mark(A, 2, first, false).1, "lasts longer");
         // the second's: from the beat's low after it
         let end = LIST_PERIOD * (2.0 + LIST_COUNT) + 0.01;
         draw_on(&mut f, first, end);
-        assert_eq!(f.unread_mark(A, 2, end, true, false), (MARK_REST, false), "then over");
+        assert_eq!(f.unread_mark(A, 2, end, false), (MARK_REST, false), "then over");
     }
 
     /// Two unread conversations whose messages came a beat and more apart
@@ -487,17 +476,17 @@ mod tests {
         let mut f = Flashes::default();
         f.begin(0.0);
         f.begin(0.3);
-        f.unread_mark(A, 1, 0.3, true, false);
+        f.unread_mark(A, 1, 0.3, false);
         draw_on(&mut f, 0.3, 2.0);
-        f.unread_mark(A, 1, 2.0, true, false);
-        f.unread_mark(B, 1, 2.0, true, false);
+        f.unread_mark(A, 1, 2.0, false);
+        f.unread_mark(B, 1, 2.0, false);
         let mut t = 2.0;
         let mut seen = Vec::new();
         // A flashes from its low at one period to four, B from two to five
         while t + 0.3 < LIST_PERIOD * (1.0 + LIST_COUNT) {
             draw_on(&mut f, t, t + 0.3);
             t += 0.3;
-            let (a, b) = (f.unread_mark(A, 1, t, true, false), f.unread_mark(B, 1, t, true, false));
+            let (a, b) = (f.unread_mark(A, 1, t, false), f.unread_mark(B, 1, t, false));
             if t >= LIST_PERIOD * 2.0 {
                 assert_eq!(a, b, "{t}: in step");
                 assert!(a.1, "{t}: both flashing");

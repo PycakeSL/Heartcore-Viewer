@@ -267,12 +267,10 @@ pub struct ChatUi {
     /// "> " before the "… is typing" of a tab (FSTypingChevronPrefix,
     /// Preferences › Chat), given every frame by the app.
     pub typing_chevron: bool,
-    /// The entries of conversations with news flash (Preferences › Chat),
-    /// given every frame by the app; and where each flash stands.
-    pub flash_unread: bool,
     /// How the column marks an unread conversation (Preferences › Chat),
     /// given every frame by the app.
     pub unread_mark: crate::settings::UnreadMark,
+    /// Where the flash of each entry with news stands.
     flashes: flash::Flashes,
     /// The Conversations button's flash and the minimized bar's pulse,
     /// started by the app (Preferences › Chat).

@@ -1101,11 +1101,6 @@ pub struct Settings {
     pub console_opacity: f32,
     /// Opacity of the mini-map's background (FSMiniMapOpacity, 0.66).
     pub minimap_opacity: f32,
-    /// The entry of a conversation that receives a message while another
-    /// is shown flashes in violet, then stays tinted until read
-    /// (FSFloaterIMContainer::startFlashingTab, FlashCount / FlashPeriod;
-    /// Preferences > Chat, on).
-    pub flash_unread_conversations: bool,
     /// How the Conversations list marks an unread conversation: a tick at
     /// its left edge, a grey pulse behind it or a grey glow round its
     /// picture (Tick).
@@ -2545,7 +2540,6 @@ impl Default for Settings {
             menu_opacity: 1.0,
             console_opacity: crate::ui::surface_opacity::CONSOLE,
             minimap_opacity: crate::ui::surface_opacity::MINIMAP,
-            flash_unread_conversations: true,
             conversation_unread_mark: UnreadMark::Tick,
             chat_latest_button: true,
             flash_conversations_button: true,

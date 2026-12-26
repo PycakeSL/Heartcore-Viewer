@@ -579,7 +579,6 @@ notecard-lsl-demo =
 
 toolbar-title = Customise interface
 favorites-access-row = Favourites bar below the top bar
-ui-options-flash-unread-hint = Flash a conversation’s entry softly in red when it receives a message while you read another one, then keep it coloured until it is read.
 graphics-saved-help = Select a preset to apply it. Save updates that preset; Save as… stores the current rendering quality under another name. Frame rate limits, vertical synchronisation, hardware and environment stay unchanged.
 ui-options-plates-friend-tint = Colour friends’ plate backgrounds
 ui-options-spelling-extra-hint = Words in these dictionaries are also recognised as correctly spelled.
