@@ -23,12 +23,11 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 /// position of it alone, and that position. A value changed by hand while it
 /// counts makes the switch the user's too: a render scale of 80 % saved with
 /// the user's own "Match the display" would be lost at the next launch.
-const LINKED: [(&str, &str, bool); 5] = [
+const LINKED: [(&str, &str, bool); 4] = [
     ("shadows", "shadow_quality", true),
     ("render_scale_auto", "render_scale_percent", false),
     ("texture_budget_auto", "texture_budget_mb", false),
     ("fps_cap", "fps_limit", true),
-    ("planet_curvature", "planet_radius_km", true),
 ];
 
 /// A setting in the document: the keys down to it.

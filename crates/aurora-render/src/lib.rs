@@ -44,7 +44,6 @@ mod clouds;
 pub mod clouds_noise;
 mod compute_modules;
 mod contact_shadows;
-pub mod curvature;
 #[cfg(test)]
 mod shadow_plane_tests;
 // (Vulkan only: Metal textures stay with wgpu's allocator)

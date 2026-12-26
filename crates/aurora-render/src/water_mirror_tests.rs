@@ -10,7 +10,7 @@ use glam::Vec3;
 /// tracing the scene itself meets (0 the sky, 1 the boat, 2 the island).
 /// `frame.eye.w` is how far off the boat stands (0: no boat).
 const HARNESS: &str = r#"
-struct Frame { view_proj: mat4x4<f32>, inv_view_proj: mat4x4<f32>, curvature: vec4<f32>, params: vec4<f32>, eye: vec4<f32> };
+struct Frame { view_proj: mat4x4<f32>, inv_view_proj: mat4x4<f32>, params: vec4<f32>, eye: vec4<f32> };
 struct Fx { counts: vec4<u32> };
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(0) @binding(1) var<storage, read_write> results: array<vec4<f32>>;
@@ -134,7 +134,7 @@ fn run(device: &wgpu::Device, queue: &wgpu::Queue, pipeline: &wgpu::ComputePipel
     let mut words = Vec::new();
     words.extend(view_proj.to_cols_array());
     words.extend(view_proj.inverse().to_cols_array());
-    words.extend([0.0; 8]);
+    words.extend([0.0; 4]);
     words.extend([eye.x, eye.y, eye.z, boat]);
     let uniform = device.create_buffer(&wgpu::BufferDescriptor {
         label: None,

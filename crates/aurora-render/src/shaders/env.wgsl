@@ -1177,7 +1177,7 @@ fn fs_terrain_depth(in: TerrainPbrOut) {
 fn fs_terrain_depth_normal(in: TerrainPbrOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     terrain_depth_mask(in);
     // the terrain stays put: the camera's motion alone
-    let ep = curve_eye(vec4<f32>(in.world_pos - frame.eye.xyz, 1.0));
+    let ep = vec4<f32>(in.world_pos - frame.eye.xyz, 1.0);
     return depth_normal(in.normal, front, frame.motion_vp * ep, frame.motion_prev_vp * ep, 0.0);
 }
 
@@ -1396,9 +1396,7 @@ fn water_exterior(surface:vec3<f32>,direction:vec3<f32>)->vec4<f32> {
     var point=surface+direction*200.0;
     var uv=vec2<f32>(0.5);
     for(var i=0u;i<3u;i++) {
-        // the capture is drawn on the curved planet: bend the point to find
-        // it, and take the bend back from what its depth gives
-        let clip=frame.water_air_vp*vec4<f32>(apply_curvature(point,frame.curvature),1.0);
+        let clip=frame.water_air_vp*vec4<f32>(point,1.0);
         if(clip.w<=0.0001){return vec4<f32>(0.0);}
         uv=clip.xy/clip.w*vec2<f32>(0.5,-0.5)+0.5;
         if(any(uv<vec2<f32>(0.001)) || any(uv>vec2<f32>(0.999))){return vec4<f32>(0.0);}
@@ -1406,7 +1404,7 @@ fn water_exterior(surface:vec3<f32>,direction:vec3<f32>)->vec4<f32> {
         let depth=textureLoad(water_air_depth,vec2<i32>(uv*vec2<f32>(size)),0);
         if(depth<=0.0){break;}
         let world=frame.water_air_inv_vp*vec4<f32>(uv*vec2<f32>(2.0,-2.0)+vec2<f32>(-1.0,1.0),depth,1.0);
-        let source=remove_curvature(world.xyz/world.w,frame.curvature);
+        let source=world.xyz/world.w;
         let along=dot(source-surface,direction);
         if(along<=0.0){return vec4<f32>(0.0);}
         point=surface+direction*along;
@@ -1586,15 +1584,9 @@ fn water_mirror(surface: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
     let ray = vec3<f32>(dir.xy, -dir.z);
     let size = vec2<f32>(textureDimensions(water_refl_depth));
     let last = vec2<i32>(size) - 1;
-    // `world_clip` along the ray, worked out once: a line, and the planet's
-    // drop (apply_curvature), which goes with the distance squared
-    let from_eye = origin.xy - frame.curvature.xy;
-    let drop = frame.curvature.z * vec3<f32>(dot(from_eye, from_eye), 2.0 * dot(from_eye, ray.xy), dot(ray.xy, ray.xy));
-    let down = frame.view_proj[2];
-    let start = frame.view_proj * vec4<f32>(origin, 1.0) - down * drop.x;
+    // `world_clip` along the ray, worked out once
+    let start = frame.view_proj * vec4<f32>(origin, 1.0);
     let along = frame.view_proj * vec4<f32>(ray, 0.0);
-    let way = along - down * drop.y;
-    let bend = down * drop.z;
     // from 1 m to 2 km off (what is nearer is found from 0 below), 9 steps
     // at Medium water quality to 13 at Ultra (Low has no trace)
     let steps = 7u + water_fx.counts.w * 2u;
@@ -1603,7 +1595,7 @@ fn water_mirror(surface: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
     var before = 0.0;
     var reached = start.w;
     for (var i = 0u; i < steps; i++) {
-        let c = start + (way - bend * t) * t;
+        let c = start + along * t;
         if (c.w <= 0.01) { break; }
         // (a little past the picture's edge, what stands at the edge goes on:
         // ripples along the screen's sides keep their reflection)
@@ -1628,7 +1620,7 @@ fn water_mirror(surface: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
                 var hit = at;
                 for (var k = 0u; k < 4u; k++) {
                     let mid = (lo + hi) * 0.5;
-                    let m = start + (way - bend * mid) * mid;
+                    let m = start + along * mid;
                     let u = m.xy / m.w * vec2<f32>(0.5, -0.5) + 0.5;
                     let d = textureLoad(water_refl_depth, clamp(vec2<i32>(u * size), vec2<i32>(0), last), 0);
                     // (the same rule: what the ray passes behind is not met)

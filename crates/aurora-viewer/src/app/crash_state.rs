@@ -316,7 +316,6 @@ pub(super) fn effects_drawn(settings: &crate::settings::Settings, drawn: (u8, u8
     }
     word(settings.blend_order > 0, format_args!("blend-exact{}", settings.blend_order));
     word(settings.bloom, format_args!("bloom"));
-    word(settings.planet_curvature, format_args!("curvature"));
     word(settings.glow, format_args!("glow"));
     word(
         ao && settings.ao_method == 1 && settings.screen_indirect_light,
@@ -429,8 +428,6 @@ pub(super) fn options(settings: &crate::settings::Settings, gpu_cull: bool) -> S
     word(s.colored_sky_ambient, "sky-ambient", None);
     word(s.sun_rays, "sun-rays", None);
     word(s.sun_rays, "sun-rays-strength", Some(hundredths(s.sun_rays_strength)));
-    word(s.planet_curvature, "curvature", None);
-    word(s.planet_curvature, "planet-km", Some(whole(s.planet_radius_km)));
     word(s.env_persist, "env-persist", None);
     // Ray tracing: the page blocks it without shadows, and its reflections
     // without SSR
@@ -928,8 +925,6 @@ mod tests {
             night_sky: crate::world::night_sky::NightSky::Real,
             colored_sky_ambient: true,
             sun_rays: true,
-            planet_curvature: true,
-            planet_radius_km: 100_000.0,
             env_persist: true,
             ray_tracing: crate::settings::RayTracingSettings {
                 enabled: true,
@@ -1202,7 +1197,6 @@ mod tests {
             antialiasing: 6,
             bloom: true,
             screen_indirect_light: true,
-            planet_curvature: true,
             ..Default::default()
         };
         let list = effects(&settings, (settings.shadow_quality, settings.ssao));
@@ -1213,7 +1207,6 @@ mod tests {
             "ao-gtao2",
             "aa-smaa",
             "bloom",
-            "curvature",
             "indirect-light",
             "scale",
             "draw",

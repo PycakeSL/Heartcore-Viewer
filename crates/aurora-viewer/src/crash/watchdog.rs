@@ -222,8 +222,6 @@ pub const OPTION_WORDS: &[&str] = &[
     "sky-ambient",
     "sun-rays",
     "sun-rays-strength",
-    "curvature",
-    "planet-km",
     "env-persist",
     // Ray tracing
     "rt",

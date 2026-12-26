@@ -34,6 +34,7 @@ drops its changes to them.
 | Night sky settings: star hour, place, star and Milky Way brightness | the real sky is the one of Paris, its hour from the region's sun, as bright as before; the choice between it and the Legacy Viewer's random stars stays |
 | Environments saved for parcels | an environment applied to oneself stays until the user changes it, as in Firestorm |
 | Parcel filtering | the objects of every parcel in view are drawn, as in Firestorm; Rendering types and derender still hide what is not wanted |
+| Planet curvature | the world is drawn flat, as in Firestorm; the bloom and the motion blur stay |
 | Login cards breaking into fragments | the chosen card still moves to the middle with the progress in it, and the others fade out |
 | VR view | the headset renderer and its settings |
 | Stream title window | parcel music stays, with its title in the music controls |
@@ -74,7 +75,7 @@ drops its changes to them.
 | Admin tools | Request Admin Status (Ctrl+Alt+G) and the Admin menus: they are for Linden Lab's staff; an estate's owner and managers keep Region / Estate, and a teleport sent by the staff still arrives |
 | Debug traces of the scene and of worn objects | `AURORA_STILL_CHECK`, `AURORA_SYNC_CHECK`, `AURORA_SYNC_SLOW`, `AURORA_WORN_TRACE`, `AURORA_OBJECT_MOTION_TRACE` and the reports of the light probes' walk; `AURORA_PROFILE` stays |
 | Mini AO window | the AO's toolbar panel and its full window stay |
-| Far terrain | the land drawn past the draw distance, its light objects and its Saved regions window; past the draw distance there is fog, as in Firestorm. Planet curvature stays |
+| Far terrain | the land drawn past the draw distance, its light objects and its Saved regions window; past the draw distance there is fog, as in Firestorm. |
 | Commands typed in the chat bar | teleport, draw distance, dice… : menus and shortcuts do them |
 | Chat bubbles over the heads and above objects | the chat stays in its window and above the chat bar |
 | Contact set markers | the shapes over the heads of a set's members; the set's colours and badges on the name plates stay |

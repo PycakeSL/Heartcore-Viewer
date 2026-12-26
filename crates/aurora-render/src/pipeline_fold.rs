@@ -2194,7 +2194,7 @@ mod tests {
         // the accessors' own reads: each word's whole value and what slides
         let (start, end) = (
             common.find("fn frame_light_mode_w()").expect("the accessors"),
-            common.find("fn curvature_drop(").expect("what follows them"),
+            common.find("fn world_clip(").expect("what follows them"),
         );
         assert!(start < end);
         let outside = format!("{}{}", &common[..start], &common[end..]);

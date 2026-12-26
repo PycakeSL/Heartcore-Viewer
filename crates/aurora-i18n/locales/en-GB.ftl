@@ -84,9 +84,7 @@ ui-options-pbr-rendering-hint = Turn this off to save video memory. Heartcore ke
 
 ui-options-colored-sky-ambient-help = Light with the sky’s ambient colour at full strength, as the first PBR viewers did, instead of a softened ambient that linear and HDR skies turn grey: warm or tinted skies colour the interiors again. Classic skies keep their colour either way and only get a little brighter. Differs from the Legacy Viewer.
 
-ui-options-planet-curvature-help = Draw the world on a round planet: open water falls away to a real horizon instead of running out to eye level, with the sky below it. Only the view changes: regions, physics and what others see stay flat. On the Earth the drop within the draw distance is a few centimetres; it shows on the far sea. Differs from the Legacy Viewer.
 
-ui-options-planet-radius-help = Adjust the radius of the planet drawn, in kilometres. The Earth’s is 6,371 km: from 10 m up, the sea ends about 11 km away. A smaller planet brings the horizon closer.
 
 ui-options-login-favorites = Show my favourite landmarks at login
 

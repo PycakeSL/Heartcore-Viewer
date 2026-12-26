@@ -390,10 +390,7 @@ fn prev_placed_model(rec: DrawRecord, in: VsIn, eye: vec3<f32>) -> mat4x4<f32> {
 // their motion is left out.
 fn motion_clips(rec: DrawRecord, in: VsIn, rest: vec4<f32>, ep: vec4<f32>) -> mat2x4<f32> {
     let prev = prev_placed_model(rec, in, frame.eye.xyz) * rest;
-    // both on this frame's curved planet: its centre moves with the camera,
-    // which changes the drop by dÂ·Î”/R (a camera moving a metre a frame: a
-    // fifth of a millimetre at 1 km on the Earth), no motion to show
-    return mat2x4<f32>(frame.motion_vp * curve_eye(ep), frame.motion_prev_vp * curve_eye(prev));
+    return mat2x4<f32>(frame.motion_vp * ep, frame.motion_prev_vp * prev);
 }
 
 // The world-space passes do not use @invariant. Their matrix products
@@ -417,11 +414,8 @@ fn eye_model(rec: DrawRecord, in: VsIn) -> mat4x4<f32> {
 // worn layer lying exactly on the body wins on every face whatever the order
 // of the draw records. Rank 0 leaves the depth untouched. Every pass that
 // tests depth against another goes through it (prepasses and scene pass).
-// The planet's curvature bends it here (curve_eye), and only here: the
-// prepasses and the scene pass keep the same operations, and `ep` stays
-// the flat position the rest of the vertex uses.
 fn eye_clip(rec: DrawRecord, ep: vec4<f32>) -> vec4<f32> {
-    let clip = frame.eye_view_proj * curve_eye(ep);
+    let clip = frame.eye_view_proj * ep;
     let rank = (rec.flags.w >> LAYER_RANK_SHIFT) & LAYER_RANK_MAX;
     // reverse Z: a greater depth is nearer
     return vec4<f32>(clip.xy, clip.z * (1.0 + f32(rank) * LAYER_DEPTH_STEP), clip.w);
@@ -697,7 +691,7 @@ fn vs_land_overlay(in: VsIn) -> VsOut {
         out.world_pos.z = max(out.world_pos.z, rec.params.y);
     }
     out.world_pos.z += 0.025;
-    out.clip = frame.eye_view_proj * curve_eye(vec4<f32>(out.world_pos - frame.eye.xyz, 1.0));
+    out.clip = frame.eye_view_proj * vec4<f32>(out.world_pos - frame.eye.xyz, 1.0);
     return out;
 }
 

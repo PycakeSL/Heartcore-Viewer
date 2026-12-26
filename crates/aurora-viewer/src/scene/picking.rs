@@ -1937,8 +1937,8 @@ impl Scene {
         self.ignored_draws.iter().any(|&idx| {
             let object = &self.gpu[idx];
             // A deforming or anchored volume can move beyond its static
-            // bounds. A bent planet is outside the straight-ray test too.
-            self.planet_radius.is_some() || self.anchors.of(idx).is_some() || self.flexibles.contains_key(&idx) || ray_may_hit(object, ray)
+            // bounds.
+            self.anchors.of(idx).is_some() || self.flexibles.contains_key(&idx) || ray_may_hit(object, ray)
         })
     }
 

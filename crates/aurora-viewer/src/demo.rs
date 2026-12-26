@@ -47,10 +47,6 @@ pub mod texture_library;
 #[path = "demo_water.rs"]
 pub mod water;
 
-/// Planet curvature over the void sea (AURORA_DEMO_HORIZON).
-#[path = "demo_horizon.rs"]
-pub mod horizon;
-
 /// Objects at the edge of the draw distance (AURORA_DEMO_EDGE_FADE).
 #[path = "demo_edge_fade.rs"]
 pub mod edge_fade;

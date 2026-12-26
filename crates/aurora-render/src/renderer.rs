@@ -48,7 +48,6 @@
 //! (main_thread.rs): the backend only sees the handles a packet carries,
 //! and it alone uses the queue.
 
-use crate::curvature::Curvature;
 use crate::gpu_cull::{
     BIN_PROBE, BIN_PROBE_SHADOW, BIN_REFL_MIRROR, BIN_REFL_WATER, BIN_SHADOW, BIN_SHADOW_ALPHA, BIN_SPOT, BIN_WATER_EXCLUSION, COUNT_PRE1,
     COUNT_PRE2, CullFrame, GpuCull, MAIN_BINS, REGION_PRE1, REGION_PRE2, SPOT_SHADOWS, frame_flags,
@@ -273,8 +272,6 @@ struct FrameU {
     /// light size in metres for their soft shadows (0 = the 5-tap filter of
     /// before), main view only. In the pick view w excludes Ignore Object.
     soft: [f32; 4],
-    /// Planet curvature (`Curvature::uniform`): xy the main camera, z 1 / 2R.
-    curvature: [f32; 4],
 }
 
 /// Must match `ShadowParams` in object.wgsl.
@@ -2987,8 +2984,6 @@ pub(crate) struct Backend {
     /// Inverse view-projection the last frame's depth was drawn with, the
     /// temporal jitter included (picking).
     last_inv_vp: Mat4,
-    /// The planet's curvature the last frame was drawn with (picking).
-    last_curvature: Curvature,
     msaa_supported: Vec<u32>,
     /// Set by the device-lost callback: the GPU is never waited on again
     /// (device_lost.rs).
@@ -4799,10 +4794,9 @@ fn queue_outline_layers(
     prims: &crate::OutlinePrims,
     view_proj: Mat4,
     size: [u32; 2],
-    curvature: [f32; 4],
     mut append: impl FnMut(&[DrawCmd]) -> (u64, u32),
 ) -> Vec<OutlineLayer> {
-    crate::selection::outline_batches::pack(&prims.prims, view_proj, size, curvature)
+    crate::selection::outline_batches::pack(&prims.prims, view_proj, size)
         .into_iter()
         .map(|batch| {
             let roles = [true, false].map(|root| {
@@ -5885,7 +5879,6 @@ impl Backend {
             anim_now: [0; 4],
             shadow_path: crate::shadow_cull::path::NEW,
             last_inv_vp: Mat4::IDENTITY,
-            last_curvature: Curvature::FLAT,
             msaa_supported,
             lost,
             gpu_frames,
@@ -9972,9 +9965,6 @@ impl Backend {
         let inv_view = view.inverse();
         let camera_pos = inv_view.transform_point3(Vec3::ZERO);
         let mut u = FrameU::zeroed();
-        // centred on the main camera in every pass (`f` is the main view's,
-        // reflections and probes included)
-        u.curvature = Curvature::new(f.camera_pos, f.curvature).uniform();
         u.selection_color = f.selection_color;
         // (object.wgsl fs_selection_pattern; 0: its procedural stand-in)
         u.features[FEATURE_FACE_SELECT_SLOT] = f.face_select_texture;
@@ -10471,7 +10461,6 @@ impl Backend {
             &self.targets.depth_ss,
             previous_scene,
             self.last_inv_vp,
-            self.last_curvature,
             picks,
         );
         // the window and the settings as the main thread had them for this frame
@@ -11531,12 +11520,8 @@ impl Backend {
         let main_vp = Mat4::from_cols_array_2d(&main.view_proj);
         // (asked in window pixels: a photo frame answers none of them)
         let drawn_px = if snapshot.is_none() {
-            self.drawn_pick.begin(
-                (self.config.width, self.config.height),
-                main_vp.inverse(),
-                unjittered_vp.inverse(),
-                Curvature::new(f.camera_pos, f.curvature),
-            )
+            self.drawn_pick
+                .begin((self.config.width, self.config.height), main_vp.inverse(), unjittered_vp.inverse())
         } else {
             None
         };
@@ -11560,9 +11545,6 @@ impl Backend {
             // (HUD records are in screen space: nothing to take away)
             hud.eye_view_proj = hud.view_proj;
             hud.eye = [0.0; 4];
-            // nor a planet under it: the curvature would lower every HUD face
-            // by the drop at the camera's place in the region
-            hud.curvature = [0.0; 4];
             // (nothing of a HUD fades at the draw distance)
             hud.tex_lod[1] = 0.0;
             hud.screen = [
@@ -11630,13 +11612,6 @@ impl Backend {
         let mut gi_points: [Option<Vec3>; 2] = [None; 2];
         if do_water_refl {
             let mut u = refl_frame(self, Vec3::Z, -f.water_height, 0.05, false);
-            // The mirror flips z after the bend: a point bent down by the
-            // drop would come out raised by it, its reflection twice the
-            // drop too high. Bent up, it comes out as the reflection of the
-            // flat world bent down, as the water it is seen in (exact for
-            // this horizontal plane; a mirror's tilted plane is near the
-            // camera, where the drop is nothing)
-            u.curvature[2] = -u.curvature[2];
             u.sky_star_pass = star_pass(&self.targets.water_refl);
             water_vp = Mat4::from_cols_array_2d(&u.view_proj);
             paths |= paths_used(&u);
@@ -11760,8 +11735,6 @@ impl Backend {
             // eye: the card takes those of its real distance
             u.sky_ll[1] = 0.0;
             u.fog[3] = 0.0;
-            // flat: the card is bent where it stands (vs_impostor)
-            u.curvature = [0.0; 4];
             let r = IMPOSTOR_TILE as f32;
             u.screen = [r, r, 1.0 / r, 1.0 / r];
             paths |= paths_used(&u);
@@ -11992,12 +11965,11 @@ impl Backend {
             // the half extent of the cascade.
             let texel = cascades.map(|m| 2.0 / (crate::shadow_cull::cascade_scale(&m).max(1e-6) * self.shadow_size as f32));
             let reach = crate::soft_shadows::reach(self.soft_now, f.shadow_softness);
-            // Only a flat perspective view with per-pixel splits can use
+            // Only a perspective view with per-pixel splits can use
             // the distance to the nearest receiver. A mirror can read the
             // same maps outside the camera's view, as can a frozen cull eye.
             if shadow_path & crate::shadow_cull::path::PIXEL_SPLITS != 0
                 && mirror.is_none()
-                && main.curvature[2] == 0.0
                 && proj.w_axis.w == 0.0
                 && gpu
                     .as_ref()
@@ -12230,15 +12202,12 @@ impl Backend {
         rg.select_faces = push(cpu, &lists.select_faces);
         rg.select_outline_root = push(cpu, &lists.select_outline_root);
         rg.select_outline_child = push(cpu, &lists.select_outline_child);
-        let world_outline_layers = queue_outline_layers(&lists.select_outline_prims, main_vp, world_outline_size, main.curvature, |cmds| {
-            push(cpu, cmds)
-        });
+        let world_outline_layers = queue_outline_layers(&lists.select_outline_prims, main_vp, world_outline_size, |cmds| push(cpu, cmds));
         let hud_outline_layers = lists.hud_view.map_or_else(Vec::new, |view| {
             queue_outline_layers(
                 &lists.hud_select_outline_prims,
                 view.matrix(),
                 [self.config.width, self.config.height],
-                [0.0; 4],
                 |cmds| push(cpu, cmds),
             )
         });
@@ -15043,7 +15012,6 @@ impl Backend {
             &self.targets.depth_ss,
             world_size,
             unjittered_vp.inverse(),
-            Curvature::new(f.camera_pos, f.curvature),
         );
         let enc_scene = std::mem::replace(
             &mut encoder,
@@ -15308,7 +15276,6 @@ impl Backend {
         // beside the point drawn there, off the surface of a face seen at
         // an angle (#4869)
         self.last_inv_vp = (fu.proj * fu.view).inverse();
-        self.last_curvature = Curvature::new(f.camera_pos, f.curvature);
 
         // ---- automatic exposure, from the resolved scene and the glow of
         // the last frame, into the post uniforms the glow, the bloom and the
@@ -16501,7 +16468,6 @@ impl Backend {
             width: self.scene_size().0,
             height: self.scene_size().1,
             inv_view_proj: self.last_inv_vp,
-            curvature: self.last_curvature,
         };
         self.depth_pick
             .blocking(&self.device, &self.queue, &self.lost, &self.targets.depth_ss, px)

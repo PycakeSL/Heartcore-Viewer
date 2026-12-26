@@ -19,82 +19,20 @@ use aurora_render::{DrawCmd, DrawRecord, MeshAlloc, Renderer, Vertex};
 use glam::{Mat4, Vec2, Vec3};
 
 /// Void water: region-sized cells within this many regions of the main
-/// one, then four large slabs out to `VOID_EXTENT`, or as far as the
-/// horizon of a curved planet (`void_reach`).
+/// one, then four large slabs out to `VOID_EXTENT`.
 const VOID_CELLS: i32 = 4;
 const VOID_EXTENT: f32 = 16384.0;
-/// The farthest the void water reaches on a curved planet (m): the
-/// horizon from ~3 km up on the Earth. Region coordinates in single
-/// precision step by ~3 cm there, beyond the horizon.
-const VOID_EXTENT_MAX: f32 = 262_144.0;
-/// On a curved planet the slabs are grids whose lines run on from the
-/// region cells' (every 256 m) and grow apart by this factor outwards. A
-/// flat cell of side s strays from the drop's parabola by s² / 8R wherever
-/// it lies, so the cells at the region block, as fine as its own, leave no
-/// crack along it, and the far ones, about a fifth of their distance wide,
-/// stray by under a pixel's angle.
-const SLAB_GROWTH: f32 = 1.2;
-
-/// How far the void water must reach from the main region's origin: to
-/// the horizon seen from `eye` (with a margin) on a curved planet, rounded
-/// up to a power of two so that the water is rebuilt only when the camera
-/// climbs or descends a long way; `VOID_EXTENT` when flat.
-pub fn void_reach(eye: Vec3, water: f32, radius: Option<f32>) -> f32 {
-    let Some(radius) = radius else {
-        return VOID_EXTENT;
-    };
-    let height = (eye.z - water).max(2.0);
-    // the horizon plus the camera's distance from the origin, and a margin
-    let reach = aurora_render::curvature::horizon_distance(height, radius) * 1.25 + eye.truncate().length();
-    if !reach.is_finite() {
-        return VOID_EXTENT_MAX;
-    }
-    ((reach.max(VOID_EXTENT) as u64).next_power_of_two() as f32).min(VOID_EXTENT_MAX)
-}
 
 struct Tile {
     origin: Vec3,
     size: Vec2,
     record: u32,
     patches: Vec<(u32, Vec3, Vec2)>,
-    /// A slab's own graded grid (curved planet), in region metres.
-    mesh: Option<MeshAlloc>,
-}
-
-/// The lines of the slabs' grids along one axis (curved planet): the region
-/// block's, every 256 m from `lo` to `hi`, then further apart by
-/// SLAB_GROWTH out to ±`reach`. All four slabs take theirs from this list,
-/// so that their shared edges and the block's have the same vertices.
-fn slab_lines(lo: f32, hi: f32, reach: f32) -> Vec<f32> {
-    let outwards = |from: f32, sign: f32| {
-        let mut lines = Vec::new();
-        let (mut at, mut step) = (from, 256.0);
-        while (reach - at * sign) > step * 0.5 {
-            at += step * sign;
-            lines.push(at);
-            step *= SLAB_GROWTH;
-        }
-        // the last line on the edge
-        match lines.last_mut() {
-            Some(last) => *last = reach * sign,
-            None => lines.push(reach * sign),
-        }
-        lines
-    };
-    let mut lines: Vec<f32> = outwards(lo, -1.0).into_iter().rev().collect();
-    let cells = ((hi - lo) / 256.0).round() as i32;
-    lines.extend((0..=cells).map(|i| lo + i as f32 * 256.0));
-    lines.extend(outwards(hi, 1.0));
-    lines
 }
 
 #[derive(Default)]
 pub struct WaterGpu {
     quad: Option<MeshAlloc>,
-    /// The slabs' graded grids on a curved planet (`slab_lines`).
-    slabs: Vec<MeshAlloc>,
-    /// How far the void water reaches now (`void_reach`).
-    reach: f32,
     /// The patches' grids by level (`lod_level`): a whole patch's for the
     /// levels from `WHOLE_FROM` up, and each of its 16 m squares' for the
     /// finest up to `WHOLE_FROM` (16 a level), whose whole grid would pass
@@ -114,7 +52,7 @@ impl WaterGpu {
         for r in self.records.drain(..) {
             renderer.records.free(r);
         }
-        for mesh in self.quad.take().into_iter().chain(self.slabs.drain(..)) {
+        if let Some(mesh) = self.quad.take() {
             renderer.free_mesh(mesh);
         }
         for grid in self.lod.drain(..).chain(self.lod_sub.drain(..)).flatten() {
@@ -124,10 +62,9 @@ impl WaterGpu {
         self.key = 0;
     }
 
-    /// Rebuild the water records when regions, sizes or heights change, or
-    /// the void water must reach further (`radius`: planet curvature's, m).
+    /// Rebuild the water records when regions, sizes or heights change.
     /// `waves`: enhanced water draws its waves' shape (`draws`' quality).
-    pub fn sync(&mut self, renderer: &mut Renderer, world: &World, eye: Vec3, radius: Option<f32>, waves: bool) {
+    pub fn sync(&mut self, renderer: &mut Renderer, world: &World, waves: bool) {
         // the waves' grids, made the first time they are drawn: some 9 MB of
         // meshes nothing draws with them off (every patch one quad)
         if waves && self.lod.is_empty() {
@@ -136,13 +73,6 @@ impl WaterGpu {
                 .flat_map(|level| (0..16).map(move |sub| (level, sub)))
                 .map(|(level, sub)| lod_mesh(renderer, level, Some(sub)))
                 .collect();
-        }
-        let curved = radius.is_some();
-        let mut reach = void_reach(eye, world.main_water_height(), radius);
-        // kept until it is four times what is needed: a camera at the height
-        // of a threshold does not rebuild the water at each crossing
-        if curved && reach < self.reach && reach * 4.0 > self.reach {
-            reach = self.reach;
         }
         let Some(main) = world.main_region else {
             self.height = None;
@@ -168,15 +98,11 @@ impl WaterGpu {
                 ^ (hgt.to_bits() as u64).rotate_left(40);
         }
         key ^= (main_height.to_bits() as u64) << 3;
-        key ^= (reach.to_bits() as u64).rotate_left(23) ^ u64::from(curved) << 61;
         if key == self.key && self.quad.is_some() {
             return;
         }
         for r in self.records.drain(..) {
             renderer.records.free(r);
-        }
-        for slab in self.slabs.drain(..) {
-            renderer.free_mesh(slab);
         }
         if self.quad.is_none() {
             self.quad = mesh(renderer, 1);
@@ -185,7 +111,6 @@ impl WaterGpu {
             return;
         }
         self.key = key;
-        self.reach = reach;
         self.tiles.clear();
         let mut add = |renderer: &mut Renderer, x: f32, y: f32, w: f32, h: f32, z: f32| {
             let mut allocate = |x: f32, y: f32, w: f32, h: f32| {
@@ -215,7 +140,6 @@ impl WaterGpu {
                 size: Vec2::new(w, h),
                 record,
                 patches,
-                mesh: None,
             });
         };
         for (o, s, hgt) in &regions {
@@ -237,7 +161,7 @@ impl WaterGpu {
         }
         let lo = -VOID_CELLS as f32 * 256.0;
         let hi = (VOID_CELLS + 1) as f32 * 256.0;
-        let e = reach;
+        let e = VOID_EXTENT;
         // (x, y, width, height): north, south, west, east
         let slabs = [
             (-e, hi, 2.0 * e, e - hi),
@@ -245,45 +169,12 @@ impl WaterGpu {
             (-e, lo, e + lo, hi - lo),
             (hi, lo, e - hi, hi - lo),
         ];
-        if !curved {
-            for (x, y, w, h) in slabs {
-                add(renderer, x, y, w, h, main_height);
-            }
-            return;
-        }
-        // A curved planet bends them at their vertices: graded grids on
-        // shared lines, in region metres (a record placing them at the
-        // water's height only)
-        let lines = slab_lines(lo, hi, e);
         for (x, y, w, h) in slabs {
-            let within = |a: f32, b: f32| {
-                lines
-                    .iter()
-                    .copied()
-                    .filter(|&l| l >= a - 0.5 && l <= b + 0.5)
-                    .collect::<Vec<f32>>()
-            };
-            let Some(slab) = grid_mesh(renderer, &within(x, x + w), &within(y, y + h)) else {
-                continue;
-            };
-            let record = renderer.records.alloc(DrawRecord {
-                model: Mat4::from_translation(Vec3::new(0.0, 0.0, main_height)).to_cols_array_2d(),
-                ..Default::default()
-            });
-            self.records.push(record);
-            self.tiles.push(Tile {
-                origin: Vec3::new(x, y, main_height),
-                size: Vec2::new(w, h),
-                record,
-                patches: Vec::new(),
-                mesh: Some(slab),
-            });
-            self.slabs.push(slab);
+            add(renderer, x, y, w, h, main_height);
         }
     }
 
-    /// `radius`: planet curvature's (m), None when flat. `quality`: the
-    /// waves' (None: no waves, every patch one quad).
+    /// `quality`: the waves' (None: no waves, every patch one quad).
     ///
     /// The waves' shape is drawn on a ring of detail round the camera: each
     /// 64 m patch, or each 16 m square of the nearest patches, takes the
@@ -295,9 +186,8 @@ impl WaterGpu {
     /// without a crack, and nothing swims as the camera moves. (Patches by
     /// distance bands, 24, 160 and 320 m, drew the 2 to 4 m chop of a lake
     /// flat past 24 m and the waves' shape ended at a line some 300 m out.)
-    pub fn draws(&self, view: &super::CullView, quality: Option<u8>, radius: Option<f32>) -> impl Iterator<Item = DrawCmd> + '_ {
+    pub fn draws(&self, view: &super::CullView, quality: Option<u8>) -> impl Iterator<Item = DrawCmd> + '_ {
         let view = *view;
-        let curvature = aurora_render::curvature::Curvature::new(view.eye, radius);
         let quality = quality.filter(|_| !self.lod.is_empty() && self.lod_sub.len() == 16 * (WHOLE_FROM as usize + 1));
         let reach = quality.map_or(0.0, lod_reach);
         let quad = self.quad;
@@ -309,7 +199,6 @@ impl WaterGpu {
             bounds: [0.0; 4],
         };
         self.tiles.iter().flat_map(move |tile| {
-            let own = tile.mesh;
             let subdivide = quality.is_some() && !tile.patches.is_empty() && nearest(view.eye, tile.origin, tile.size) < reach;
             std::iter::once((tile.record, tile.origin, tile.size))
                 .chain(tile.patches.iter().copied())
@@ -317,19 +206,14 @@ impl WaterGpu {
                 .flat_map(move |(i, (record, origin, size))| {
                     let mut picks: [Option<MeshAlloc>; 16] = [None; 16];
                     let center = origin + size.extend(0.0) * 0.5;
-                    // drawn lower than it lies by up to the drop at its
-                    // farthest corner (the frustum test is flat)
-                    let far = (view.eye.truncate() - center.truncate()).abs() + size * 0.5;
-                    let sag = curvature.drop_at(view.eye.truncate() + far);
-                    let drawn =
-                        (i == 0) != subdivide && view.sphere_visible(center - Vec3::Z * sag * 0.5, size.length() * 0.5 + 0.7 + sag * 0.5);
+                    let drawn = (i == 0) != subdivide && view.sphere_visible(center, size.length() * 0.5 + 0.7);
                     if drawn {
-                        picks[0] = own.or(quad);
+                        picks[0] = quad;
                     }
                     // the waves' grids: a patch of the regions' 64 m lattice
                     // (a region's, or a void cell's)
                     if drawn
-                        && let (None, Some(q)) = (own, quality)
+                        && let Some(q) = quality
                         && (size - Vec2::splat(PATCH)).abs().max_element() < 0.01
                     {
                         match lod_level(nearest(view.eye, origin, size), q) {
@@ -479,29 +363,6 @@ fn lod_mesh(renderer: &mut Renderer, level: u32, sub: Option<usize>) -> Option<M
     renderer.upload_mesh(&vertices, &indices)
 }
 
-/// A grid on these lines (region metres), at z 0.
-fn grid_mesh(renderer: &mut Renderer, xs: &[f32], ys: &[f32]) -> Option<MeshAlloc> {
-    let (nx, ny) = (xs.len(), ys.len());
-    if nx < 2 || ny < 2 || nx * ny > u16::MAX as usize {
-        return None;
-    }
-    let mut vertices = Vec::with_capacity(nx * ny);
-    for &y in ys {
-        for &x in xs {
-            vertices.push(Vertex::new([x, y, 0.0], [0.0, 0.0, 1.0], [x / 256.0, y / 256.0]));
-        }
-    }
-    let mut indices = Vec::with_capacity((nx - 1) * (ny - 1) * 6);
-    for row in 0..ny - 1 {
-        for col in 0..nx - 1 {
-            let i = (row * nx + col) as u16;
-            let j = i + nx as u16;
-            indices.extend_from_slice(&[i, i + 1, j + 1, i, j + 1, j]);
-        }
-    }
-    renderer.upload_mesh(&vertices, &indices)
-}
-
 /// A unit grid `n` cells a side.
 fn mesh(renderer: &mut Renderer, n: usize) -> Option<MeshAlloc> {
     let mut vertices = Vec::with_capacity((n + 1) * (n + 1));
@@ -526,8 +387,6 @@ fn mesh(renderer: &mut Renderer, n: usize) -> Option<MeshAlloc> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const EARTH: Option<f32> = Some(aurora_render::curvature::EARTH_RADIUS);
 
     /// The finest grid by the camera, each level out to its reach, coarser
     /// with the distance, none past the waves' reach (a flat quad).
@@ -615,52 +474,5 @@ mod tests {
                 }
             }
         }
-    }
-
-    #[test]
-    fn the_slabs_lines_follow_the_cells_then_grow_out_to_the_edge() {
-        let (lo, hi) = (-1024.0, 1280.0);
-        for reach in [VOID_EXTENT, 131_072.0, VOID_EXTENT_MAX] {
-            let lines = slab_lines(lo, hi, reach);
-            assert_eq!((lines[0], *lines.last().unwrap()), (-reach, reach));
-            assert!(lines.windows(2).all(|w| w[1] > w[0]), "{lines:?}");
-            // every cell line of the block, then 256 m on both sides
-            for i in 0..=9 {
-                assert!(lines.contains(&(lo + i as f32 * 256.0)));
-            }
-            assert!(lines.contains(&(hi + 256.0)) && lines.contains(&(lo - 256.0)));
-            // a cell is at most about a fifth of its distance from the main region
-            // wide (the camera's region, around 128, 128), so that it strays
-            // from the drop by under a pixel's angle
-            for w in lines.windows(2).filter(|w| w[0] >= hi) {
-                assert!(w[1] - w[0] <= (w[0] - 128.0) * 0.3, "{w:?}");
-            }
-            // small enough for one slab's u16 indices
-            assert!(lines.len() * lines.len() / 2 < u16::MAX as usize, "{}", lines.len());
-        }
-    }
-
-    #[test]
-    fn flat_void_water_keeps_its_extent() {
-        assert_eq!(void_reach(Vec3::new(128.0, 128.0, 5000.0), 20.0, None), VOID_EXTENT);
-    }
-
-    #[test]
-    fn curved_void_water_reaches_past_the_horizon() {
-        for (z, eye) in [
-            (30.0, Vec3::new(128.0, 128.0, 30.0)),
-            (120.0, Vec3::new(700.0, -300.0, 120.0)),
-            (1020.0, Vec3::new(128.0, 128.0, 1020.0)),
-        ] {
-            let reach = void_reach(eye, 20.0, EARTH);
-            let horizon = aurora_render::curvature::horizon_distance(z - 20.0, EARTH.unwrap());
-            // every slab's far edge lies past the horizon, in every direction
-            assert!(reach - eye.x.abs().max(eye.y.abs()) > horizon, "{z} m: {reach} vs {horizon}");
-            assert!(reach >= VOID_EXTENT && reach.log2().fract() == 0.0, "{reach}");
-        }
-        // standing on the water: the regions' own extent already reaches it
-        assert_eq!(void_reach(Vec3::new(128.0, 128.0, 22.0), 20.0, EARTH), VOID_EXTENT);
-        // from very high up, capped
-        assert_eq!(void_reach(Vec3::new(0.0, 0.0, 50_000.0), 20.0, EARTH), VOID_EXTENT_MAX);
     }
 }

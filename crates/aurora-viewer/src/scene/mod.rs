@@ -1040,9 +1040,6 @@ pub struct Scene {
     /// The kinds of objects not drawn (Advanced › Rendering types), set by
     /// the app at each frame, and those the objects were last flagged for.
     pub hidden_types: render_types::Hidden,
-    /// Planet curvature's radius (m), None for the flat regions: the void
-    /// water reaches the horizon and is drawn finely enough to bend.
-    pub planet_radius: Option<f32>,
     hidden_types_applied: render_types::Hidden,
     /// `hidden_types.unloaded` the objects were last synced for: a change
     /// syncs every object again, to drop or load what it covers.
@@ -2165,7 +2162,6 @@ impl Scene {
             too_complex: Default::default(),
             water_clock: 0.0,
             hidden_types: Default::default(),
-            planet_radius: None,
             hidden_types_applied: Default::default(),
             objects_unloaded: false,
             held_at: None,
@@ -3805,8 +3801,7 @@ impl Scene {
         }
 
         self.sync_terrain(renderer, world, view.eye);
-        self.water
-            .sync(renderer, world, view.eye, self.planet_radius, self.water_effects.geometry.is_some());
+        self.water.sync(renderer, world, self.water_effects.geometry.is_some());
 
         if self.gpu.len() < world.objects.slots.len() {
             self.gpu.resize_with(world.objects.slots.len(), ObjGpu::default);
@@ -5737,9 +5732,7 @@ impl Scene {
         }
         // (a hidden water draws neither itself nor its reflection pass)
         if !self.hidden_types.water {
-            self.lists
-                .water
-                .extend(self.water.draws(view, self.water_effects.geometry, self.planet_radius));
+            self.lists.water.extend(self.water.draws(view, self.water_effects.geometry));
         }
 
         // Full avatars (our own first), then impostors. Adaptive mode

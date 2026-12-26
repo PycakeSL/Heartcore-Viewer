@@ -42,7 +42,6 @@
 //! direction of its texture coordinates (the binormal of a touch) when
 //! they lie on the same face.
 
-use crate::curvature::Curvature;
 use crate::pick::PickPixel;
 use glam::{Mat4, Vec2, Vec3};
 use std::sync::Arc;
@@ -317,7 +316,7 @@ impl DrawnPick {
     /// its pixel. One a frame; the others wait for the next.
     /// `inv_view_proj`: the camera the faces are drawn with; `pointer`: the
     /// same without the TAA jitter, the one of the pointer's rays.
-    pub fn begin(&mut self, size: (u32, u32), inv_view_proj: Mat4, pointer: Mat4, curvature: Curvature) -> Option<(u32, u32, DrawnMode)> {
+    pub fn begin(&mut self, size: (u32, u32), inv_view_proj: Mat4, pointer: Mat4) -> Option<(u32, u32, DrawnMode)> {
         while let Some(&(ticket, x, y, mode)) = self.waiting.0.first() {
             if x >= size.0 || y >= size.1 {
                 self.waiting.0.remove(0);
@@ -334,7 +333,6 @@ impl DrawnPick {
                     width: size.0,
                     height: size.1,
                     inv_view_proj,
-                    curvature,
                 },
                 pointer,
             ));
@@ -481,7 +479,6 @@ mod tests {
                     width: w,
                     height: h,
                     inv_view_proj: vp.inverse(),
-                    curvature: Curvature::FLAT,
                 };
                 let p = px.world(0.02).expect("a point in front of the camera");
                 let screen = pixel(vp * p.extend(1.0), w as f32, h as f32);
@@ -532,7 +529,6 @@ mod tests {
             width: 800,
             height: 600,
             inv_view_proj: vp.inverse(),
-            curvature: Curvature::FLAT,
         };
         // a wall facing the camera (-y), textured with s along x, t along z
         let bytes = target(41, px, vp, 2.0, |p| Vec2::new(p.x * 0.5, p.z * 0.25));
@@ -569,7 +565,6 @@ mod tests {
             width: 800,
             height: 600,
             inv_view_proj: drawn_with.inverse(),
-            curvature: Curvature::FLAT,
         };
         let mut bytes = target(41, px, drawn_with, 2.0, |_| Vec2::ZERO);
         bytes.resize(TARGET_BYTES as usize * 2, 0);

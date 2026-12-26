@@ -425,12 +425,7 @@ fn the_settings_one_variable_writes_together_are_linked() {
         from = at;
     }
     assert!(units.len() > 15, "the statements were not found");
-    let horizon = include_str!("../../demo_horizon.rs").replace("\r\n", "\n");
-    units.extend([
-        body(&app, "fn shadow_overrides("),
-        body(&app, "fn apply_test_fps_limit("),
-        body(&horizon, "pub fn apply("),
-    ]);
+    units.extend([body(&app, "fn shadow_overrides("), body(&app, "fn apply_test_fps_limit(")]);
     let mut pairs = 0;
     for unit in units {
         let names: Vec<&str> = written(unit).into_iter().filter(|name| !ALONE.contains(name)).collect();
@@ -445,11 +440,10 @@ fn the_settings_one_variable_writes_together_are_linked() {
         assert!(linked, "{names:?} are written together: add them to LINKED, or to ALONE here");
         pairs += 1;
     }
-    assert_eq!(pairs, 5, "the pairs were not all found");
+    assert_eq!(pairs, 4, "the pairs were not all found");
     // each function given the settings there is one of the above, or a choice
     // of several settings (a level, the demo's profiles)
     let known = [
-        "horizon::apply(settings",
         "saved::demo(settings",
         "level.apply(settings",
         "apply_test_fps_limit(settings",
