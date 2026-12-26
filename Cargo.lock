@@ -694,7 +694,6 @@ version = "0.1.0"
 dependencies = [
  "ash",
  "aurora-assets",
- "aurora-llsd",
  "aurora-mesh",
  "bcdec_rs",
  "block2 0.6.2",

@@ -8,7 +8,6 @@ publish.workspace = true
 
 [dependencies]
 aurora-mesh = { path = "../aurora-mesh" }
-aurora-llsd = { version = "0.1.0", path = "../aurora-llsd" }
 bytemuck = { version = "1.25.2", features = ["derive"] }
 # the cloud noise file's zlib and checksum (clouds_noise.rs) and the Milky Way map's zlib (stars.rs), already built for aurora-assets
 flate2 = "1.1.10"
