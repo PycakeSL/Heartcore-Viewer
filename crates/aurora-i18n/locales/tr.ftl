@@ -6740,7 +6740,6 @@ autotune-min-distance = En düşük çizme mesafesi
 autotune-min-distance-tip = Çizme mesafesi asla bu değerin altına inmez, sizinkinin üstüne de çıkmaz.
 autotune-safety-note = Kendi ayarlarınız ayrı tutulur: kaydedilen onlardır ve Durdur onları geri verir. Hiçbir şey kendi değerlerinizin üstüne çıkmaz.
 autotune-spared-note = Avatarınız, her zaman tam çizilecek şekilde ayarlanmış avatarlar ve arkadaşlar her zaman tam gösterildiğinde arkadaşlarınız tam çizilmeye devam eder.
-memory-kb = { $value } KB
 crash-title = Heartcore Viewer — Çökme raporu
 crash-heading = Heartcore Viewer beklenmedik şekilde durdu
 crash-explanation = Oturumunuz sona erdi. Aşağıdaki ayrıntılar sorunun tespitinde yardımcı olabilir.

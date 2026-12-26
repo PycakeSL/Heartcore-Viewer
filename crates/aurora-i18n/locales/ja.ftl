@@ -7488,7 +7488,6 @@ perf-drawn-ms = 描画{ $ms } ms
 fg-tag = FG
 fg-tag-tip-fsr = フレーム生成で表示しているフレームです。ビューアーが描画する２つのフレームの間に、ＦＳＲが１つ作ります。
 fg-tag-tip-metalfx = フレーム生成で表示しているフレームです。ビューアーが描画する２つのフレームの間に、MetalFXが１つ作ります。
-memory-kb = { $value }㎅
 
 # Independent crash recovery window
 crash-title = Heartcoreビューア‐クラッシュレポート

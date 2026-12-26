@@ -6727,7 +6727,6 @@ autotune-min-distance = Distanza di disegno minima
 autotune-min-distance-tip = La distanza di disegno non scende mai sotto questo valore, né supera quella personale.
 autotune-safety-note = Le impostazioni personali vengono tenute da parte: sono quelle che vengono salvate, e Ferma le ripristina. Nulla supera i valori personali.
 autotune-spared-note = Il proprio avatar, gli avatar impostati per essere sempre disegnati per intero e, quando gli amici sono sempre mostrati per intero, gli amici restano completi.
-memory-kb = { $value } KB
 crash-title = Heartcore Viewer — Segnalazione di arresto anomalo
 crash-heading = Heartcore Viewer si è fermato inaspettatamente
 crash-explanation = La sessione è terminata. I dettagli qui sotto possono aiutare a individuare il problema.

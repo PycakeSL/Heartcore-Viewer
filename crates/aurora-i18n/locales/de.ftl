@@ -6784,7 +6784,6 @@ autotune-min-distance = Minimale Sichtweite
 autotune-min-distance-tip = Die Sichtweite fällt nie unter diesen Wert und steigt nie über Ihre eigene Einstellung.
 autotune-safety-note = Ihre eigenen Einstellungen bleiben separat gespeichert. „Anhalten“ stellt sie wieder her. Kein Wert steigt über Ihre ursprüngliche Einstellung.
 autotune-spared-note = Ihr eigener Avatar und Avatare mit erzwungener vollständiger Darstellung bleiben vollständig sichtbar. Das gilt auch für Freunde, wenn deren vollständige Darstellung aktiviert ist.
-memory-kb = { $value } KB
 crash-title = Heartcore Viewer – Absturzbericht
 crash-heading = Heartcore Viewer wurde unerwartet beendet
 crash-explanation = Ihre Sitzung wurde beendet. Die folgenden Angaben können bei der Fehlersuche helfen.

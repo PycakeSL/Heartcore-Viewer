@@ -6784,7 +6784,6 @@ autotune-min-distance = Distância mínima de renderização
 autotune-min-distance-tip = A distância de renderização nunca fica abaixo desse valor nem acima do seu ajuste original.
 autotune-safety-note = Suas configurações são salvas separadamente. O botão Parar as restaura. Nenhum valor ultrapassa o seu ajuste original.
 autotune-spared-note = Seu avatar e os avatares marcados para renderização completa continuam em qualidade total. O mesmo vale para amigos se essa opção estiver ativada para eles.
-memory-kb = { $value } KB
 crash-title = Heartcore Viewer — Relatório de falha
 crash-heading = O Heartcore Viewer foi encerrado inesperadamente
 crash-explanation = Sua sessão foi encerrada. Os detalhes abaixo podem ajudar a identificar o problema.

@@ -6845,7 +6845,6 @@ autotune-min-distance = Najmniejsze pole widzenia
 autotune-min-distance-tip = Pole widzenia nigdy nie spada poniżej tej wartości ani nie przekracza własnego.
 autotune-safety-note = Własne ustawienia są przechowywane osobno: to one są zapisywane, a Zatrzymaj je przywraca. Nic nie przekracza własnych wartości.
 autotune-spared-note = Własny awatar, awatary ustawione na pełne renderowanie zawsze oraz – gdy znajomi są zawsze pokazywani w pełni – znajomi pozostają w pełni.
-memory-kb = { $value } KB
 crash-title = Heartcore Viewer – raport awarii
 crash-heading = Heartcore Viewer nieoczekiwanie zakończyła działanie
 crash-explanation = Sesja została zakończona. Poniższe szczegóły mogą pomóc w ustaleniu przyczyny problemu.

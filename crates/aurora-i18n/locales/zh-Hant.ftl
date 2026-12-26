@@ -6719,7 +6719,6 @@ autotune-min-distance = 最低繪製距離
 autotune-min-distance-tip = 繪製距離不會低於此值，也不會高於您自己的設定。
 autotune-safety-note = 您原有的設定已單獨保留：儲存的仍是您原本的配置，點選“停止”即可完整恢復。自動調優不會超出您設定的上限值。
 autotune-spared-note = 您的化身、設為始終完整顯示的化身，以及（當好友設為始終完整顯示時）您的好友，都會保持完整渲染。
-memory-kb = { $value } KB
 crash-title = Heartcore Viewer — 崩潰報告
 crash-heading = Heartcore Viewer 意外停止
 crash-explanation = 您的工作階段已結束。以下詳情有助於查明問題。

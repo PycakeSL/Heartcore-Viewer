@@ -7574,7 +7574,6 @@ perf-drawn-ms = drawn { $ms } ms
 fg-tag = FG
 fg-tag-tip-fsr = Frame generation shows these frames: FSR makes one between each two the viewer draws.
 fg-tag-tip-metalfx = Frame generation shows these frames: MetalFX makes one between each two the viewer draws.
-memory-kb = { $value } KB
 
 # Independent crash recovery window
 crash-title = Heartcore Viewer — Crash report

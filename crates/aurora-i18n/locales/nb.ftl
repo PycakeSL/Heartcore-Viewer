@@ -6728,7 +6728,6 @@ autotune-min-distance = Laveste visningsavstand
 autotune-min-distance-tip = Visningsavstanden går aldri under denne verdien, og heller aldri over din egen.
 autotune-safety-note = Dine egne innstillinger holdes atskilt: det er de som lagres, og Stopp gir dem tilbake. Ingenting går over dine egne verdier.
 autotune-spared-note = Avataren din, avatarer som er satt til alltid å gjengis fullt ut, og vennene dine, når venner alltid vises fullt ut, forblir tegnet fullt ut.
-memory-kb = { $value } KB
 crash-title = Heartcore Viewer – krasjrapport
 crash-heading = Heartcore Viewer stoppet uventet
 crash-explanation = Økten din er avsluttet. Detaljene nedenfor kan hjelpe med å finne problemet.

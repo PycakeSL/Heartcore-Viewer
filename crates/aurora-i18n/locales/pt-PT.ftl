@@ -6757,7 +6757,6 @@ autotune-min-distance = Distância de visão mínima
 autotune-min-distance-tip = A distância de visão nunca desce abaixo deste valor, nem sobe acima da sua.
 autotune-safety-note = As suas próprias definições ficam à parte: são elas que são guardadas, e «Parar» repõe-nas. Nada ultrapassa os seus próprios valores.
 autotune-spared-note = O seu avatar, os avatares definidos para serem sempre mostrados por completo e, quando os amigos são sempre mostrados por completo, os seus amigos ficam em qualidade total.
-memory-kb = { $value } KB
 crash-title = Heartcore Viewer — Relatório de falha
 crash-heading = O Heartcore Viewer parou inesperadamente
 crash-explanation = A sua sessão terminou. Os detalhes abaixo podem ajudar a identificar o problema.

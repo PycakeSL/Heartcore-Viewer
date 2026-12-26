@@ -7579,7 +7579,6 @@ perf-drawn-ms = dessin { $ms } ms
 fg-tag = FG
 fg-tag-tip-fsr = La génération d'images affiche ces images : FSR en crée une entre chaque paire que la visionneuse dessine.
 fg-tag-tip-metalfx = La génération d'images affiche ces images : MetalFX en crée une entre chaque paire que la visionneuse dessine.
-memory-kb = { $value } Ko
 
 # Fenêtre indépendante de récupération après plantage
 crash-title = Heartcore Viewer — Rapport de plantage
