@@ -90,6 +90,7 @@ drops its changes to them.
 | Build window layouts | taking a section or the transform block out into its own window, "Organize options…" and the layouts saved in notecards; every tool and option stays, in the default order, and Shift+click still shows two sections |
 | Three mouselook settings | mouselook is always available (RLVa can forbid it), our avatar always shows in it, and nothing on screen says how to leave |
 | Camera position, focus point, "Custom" and "Follow body part" | the exact offsets in Preferences and their window (the Position button of the Controls window); the four views stay, with the Ctrl and Shift wheel |
+| Camera settings, now one behaviour | the camera comes back behind the avatar once it moves and after a teleport inside the region, and the mouse wheel always zooms |
 | Channel selector of the nearby chat | "/5 text" says it on channel 5, as before |
 | Recent emojis under the chat fields | the row, its arrow and its two settings; the emoji button opens the picker, which keeps its favourites |
 | Small rows for the lines no person sent | objects' lines, their messages and the viewer's notices look like the others, count as unread and ask for attention |
