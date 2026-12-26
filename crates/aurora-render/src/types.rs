@@ -1945,11 +1945,6 @@ pub struct FrameParams {
     /// The bindless slot of enhanced water's foam texture (the viewer's
     /// scene/water_foam.rs), 0 for none.
     pub water_foam: u32,
-    /// The sky's rendering type is hidden (the viewer's Advanced ›
-    /// Rendering types): the view starts from `clear_color` instead.
-    pub hide_sky: bool,
-    /// Hide the water's optical effects with its surface (Advanced › Rendering types).
-    pub hide_water: bool,
     /// Volumetric clouds in the place of the Legacy Viewer's flat layer
     /// (clouds.rs); None: the Legacy layer, with nothing else running.
     pub clouds: Option<CloudsFrame>,

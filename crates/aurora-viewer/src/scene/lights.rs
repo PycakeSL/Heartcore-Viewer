@@ -315,12 +315,8 @@ impl Scene {
     }
 
     /// The lights of `objects` that may enter the frame's list, appended to
-    /// `lights` (`objects` is left empty). An object that is not loaded
-    /// (Advanced › Rendering types) gives no light: its drawing was taken
-    /// away, and with it the centre the light would be placed at. Nor does
-    /// one loaded again until the sync that draws it lists it
-    /// (`ObjGpu::is_light`) and places it, which can come frames after the
-    /// option is turned back on.
+    /// `lights` (`objects` is left empty). An object gives no light until the
+    /// sync that draws it lists it (`ObjGpu::is_light`) and places it.
     fn light_candidates(&self, world: &World, view: &LightView, now: Instant, objects: &mut Vec<usize>, lights: &mut Vec<Candidate>) {
         let eye = view.eye;
         for idx in objects.drain(..) {
@@ -333,7 +329,7 @@ impl Scene {
             let Some((center, hud, listed)) = self.gpu.get(idx).map(|g| (g.center, g.hud, g.is_light)) else {
                 continue;
             };
-            if hud || !listed || !gives_light(l.color, l.radius) || self.hidden_types.unloads_object(world, idx) {
+            if hud || !listed || !gives_light(l.color, l.radius) {
                 continue;
             }
             // the wearer is looked up only while a switch drops worn lights
@@ -690,58 +686,6 @@ mod tests {
         let far = spot_priority(Vec3::new(40.0, 0.0, 3.0), down, 10.0, &view);
         let small = spot_priority(Vec3::new(10.0, 0.0, 3.0), down, 2.0, &view);
         assert!(near > far && near > small, "{near} {far} {small}");
-    }
-
-    /// Advanced › Rendering types › "Load objects" off: an object that is
-    /// not loaded gives no light. Its drawing was taken away, and with it
-    /// the centre its light is placed at: the light went to the corner of
-    /// the region. Loaded again, it gives its light where it is.
-    #[test]
-    fn an_object_that_is_not_loaded_gives_no_light() {
-        use crate::scene::render_types::Hidden;
-        let (mut world, mut scene, prim, _) = crate::scene::picking::tests::scene_with_two_objects();
-        world.objects.get_mut_untracked(prim).unwrap().extra.light = Some(aurora_prim::extra::LightParams {
-            color: [1.0, 0.8, 0.5, 1.0],
-            radius: 5.0,
-            cutoff: 0.0,
-            falloff: 0.75,
-        });
-        // (as the sync leaves an object it draws: listed, and placed)
-        let draw = |scene: &mut Scene, center| {
-            scene.light_objects.insert(prim);
-            (scene.gpu[prim].is_light, scene.gpu[prim].center) = (true, center);
-        };
-        let center = world.objects.get(prim).unwrap().position;
-        draw(&mut scene, center);
-        // near the corner of the region, where the light of an object not
-        // loaded was placed
-        let view = camera(Vec3::new(1.0, 1.0, 2.0), Vec3::X);
-        let lit = |scene: &Scene| {
-            let (mut objects, mut lights) = (scene.light_objects.iter().copied().collect(), Vec::new());
-            scene.light_candidates(&world, &view, Instant::now(), &mut objects, &mut lights);
-            lights.iter().map(|c| (c.idx, c.light.position)).collect::<Vec<_>>()
-        };
-
-        assert_eq!(lit(&scene), [(prim, center)], "loaded");
-        scene.hidden_types = Hidden {
-            unloaded: true,
-            ..Default::default()
-        };
-        // turned off, before the sync takes its drawing away: still listed
-        // and placed, so only the option leaves it out
-        let listed = lit(&scene);
-        assert!(listed.is_empty(), "not loaded, still listed, yet lit at {listed:?}");
-        // (as `stop_drawing` leaves it)
-        scene.gpu[prim] = Default::default();
-        let off = lit(&scene);
-        assert!(off.is_empty(), "not loaded, yet lit at {off:?}");
-        // loaded again, before the full sync reaches it (frames later in a
-        // busy region): its centre is still zero
-        scene.hidden_types = Hidden::default();
-        let waiting = lit(&scene);
-        assert!(waiting.is_empty(), "not drawn again yet, yet lit at {waiting:?}");
-        draw(&mut scene, center);
-        assert_eq!(lit(&scene), [(prim, center)], "loaded again");
     }
 
     /// A linked light that comes before its root has no place yet: listed,

@@ -144,7 +144,7 @@ struct Frame {
     water_normal: vec4<f32>,    // normal scale xyz, w underwater fog density
     water_air_vp: mat4x4<f32>,
     water_air_inv_vp: mat4x4<f32>,
-    water_air: vec4<f32>,       // x: exterior capture available, y: water rendering type hidden
+    water_air: vec4<f32>,       // x: exterior capture available
     mirror_plane: vec4<f32>,    // n.xyz, d (0 normal = no mirror)
     mirror_box: mat4x4<f32>,    // world -> mirror probe box ([-0.5, 0.5]^3)
     mirror_view_proj: mat4x4<f32>, // the mirror pass's camera (mirror_tex)
@@ -260,7 +260,6 @@ const FOLD_MISC_W: f32 = 0.0;
 const FOLD_SOFT_X: f32 = 0.0;
 const FOLD_SOFT_W: f32 = 0.0;
 const FOLD_WATER_AIR_X: f32 = 0.0;
-const FOLD_WATER_AIR_Y: f32 = 0.0;
 const FOLD_MORE: u32 = 0u;
 const FOLD_LIGHT_MODE_Y: u32 = 0u;
 const FOLD_LIGHT_MODE_Z: u32 = 0u;
@@ -308,7 +307,7 @@ fn frame_photo() -> vec4<f32> {
 }
 
 fn frame_water_air() -> vec4<f32> {
-    if (FOLD_FRAME) { return vec4<f32>(FOLD_WATER_AIR_X, FOLD_WATER_AIR_Y, frame.water_air.z, frame.water_air.w); }
+    if (FOLD_FRAME) { return vec4<f32>(FOLD_WATER_AIR_X, frame.water_air.y, frame.water_air.z, frame.water_air.w); }
     return frame.water_air;
 }
 
@@ -1525,7 +1524,7 @@ fn water_fog_view(pos_rel:vec3<f32>,kd:f32)->WaterFog {
 
 fn camera_underwater() -> bool {
     if (FOLD_WATER_ABOVE) { return false; }
-    if(frame_water_air().y > 0.5 || in_reflection_pass()) { return false; }
+    if (in_reflection_pass()) { return false; }
     let depth = frame.cam_up.w-frame.camera_pos.z;
     // Outside the bounded wake height the side is already known. Ordinary
     // above-water materials need no additional texture fetch for this test.
@@ -1591,7 +1590,6 @@ fn apply_air_fog(col:vec3<f32>,world_pos:vec3<f32>)->vec3<f32> {
 // it: where a faint blended face lay just under the surface, the bed behind
 // it lost its fog, and a sheet crossing the water plane showed its triangles.
 fn water_fogs_source(world_pos: vec3<f32>) -> bool {
-    if (frame_water_air().y >= 0.5) { return false; }
     if (camera_underwater()) { return true; }
     // (with the wind's waves, under the surface drawn here:
     // water_fx_under_waves_noinline)

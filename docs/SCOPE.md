@@ -33,7 +33,7 @@ drops its changes to them.
 | Snow on the login screen | Aurora's, all December; the sky, its stars and its ridgelines stay |
 | Night sky settings: star hour, place, star and Milky Way brightness | the real sky is the one of Paris, its hour from the region's sun, as bright as before; the choice between it and the Legacy Viewer's random stars stays |
 | Environments saved for parcels | an environment applied to oneself stays until the user changes it, as in Firestorm |
-| Parcel filtering | the objects of every parcel in view are drawn, as in Firestorm; Rendering types and derender still hide what is not wanted |
+| Parcel filtering | the objects of every parcel in view are drawn, as in Firestorm; derender still hides what is not wanted |
 | Planet curvature | the world is drawn flat, as in Firestorm; the bloom and the motion blur stay |
 | Stochastic transparency | the order of transparent surfaces is Standard or Exact |
 | Floating objects that rock with the waves | a boat or a buoy is drawn where the region says, as in Firestorm; Enhanced water effects stay |
@@ -85,7 +85,7 @@ drops its changes to them.
 | GIF picker | link previews stay |
 | 3D sound for headphones and reverb | world sounds are panned between the ears, as in Firestorm; the Doppler shift, and sounds muffled behind walls (on by default), stay |
 | Other grids (OpenSim, Hypergrid, the grid manager) | Second Life and its beta grid, Aditi, stay; with the avatar baking, region settings, currencies and suitcase only the other grids have. An account saved for one of them is kept in the file, not shown |
-| Developer toolbox | with its debug drawings and copied diagnostics; "Show transparency", the rendering types and, in development builds, the RLVa self-test (main menu › RLVa) stay |
+| Developer toolbox | with its debug drawings and copied diagnostics; "Show transparency" and, in development builds, the RLVa self-test (main menu › RLVa) stay |
 | Admin tools | Request Admin Status (Ctrl+Alt+G) and the Admin menus: they are for Linden Lab's staff; an estate's owner and managers keep Region / Estate, and a teleport sent by the staff still arrives |
 | Debug traces of the scene and of worn objects | `AURORA_STILL_CHECK`, `AURORA_SYNC_CHECK`, `AURORA_SYNC_SLOW`, `AURORA_WORN_TRACE`, `AURORA_OBJECT_MOTION_TRACE` and the reports of the light probes' walk; `AURORA_PROFILE` stays |
 | Mini AO window | the AO's toolbar panel and its full window stay |
@@ -144,6 +144,7 @@ drops its changes to them.
 | My Linden Home (World menu) | Show owned land |
 | Contents menu (L$ market data, script library, browser entry) | Inventory and Gestures, in Me; the browser opens with a web link, or from its toolbar button |
 | Region console of estate managers | the estate and region tools of Region / Estate |
+| Rendering types (switches that stop drawing the water, the sky, the avatars…) | "Hide particles" in World › Show more, and derender |
 | Contact set extras | the badge of a set, the size of its members' name tags and its own automatic replies; a set keeps its name, colour, members, online notices, order and section of Conversations, and the usual automatic replies go to everyone |
 | Other hover heights for sitting and crouching | one height, set by hand or automatic, whatever the posture |
 | Follow window | its distance slider and "Teleport if stuck"; Follow stays 2 m behind the resident and stops when something blocks the way, and Stop following is in the same menu |

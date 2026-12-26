@@ -234,7 +234,7 @@ pub(super) struct Words {
 /// is read. What is left out slides and stays a uniform: `sky_ll.y` (the
 /// sky's distance multiplier), `soft.y` and `soft.z` (the shadows' intensity
 /// and softness), and the words' unused elements.
-const FLOATS: [(&str, fn(&Words) -> f32); 14] = [
+const FLOATS: [(&str, fn(&Words) -> f32); 13] = [
     ("FOLD_SKY_LL_X", |w| w.sky_ll[0]),
     ("FOLD_SKY_LL_Z", |w| w.sky_ll[2]),
     ("FOLD_SKY_LL_W", |w| w.sky_ll[3]),
@@ -248,7 +248,6 @@ const FLOATS: [(&str, fn(&Words) -> f32); 14] = [
     ("FOLD_SOFT_X", |w| w.soft[0]),
     ("FOLD_SOFT_W", |w| w.soft[3]),
     ("FOLD_WATER_AIR_X", |w| w.water_air[0]),
-    ("FOLD_WATER_AIR_Y", |w| w.water_air[1]),
 ];
 
 /// The constants of the groups of [`more`]: the name, the group, and whether
@@ -1558,7 +1557,6 @@ mod tests {
                 "FOLD_SOFT_X" => &mut other.soft[0],
                 "FOLD_SOFT_W" => &mut other.soft[3],
                 "FOLD_WATER_AIR_X" => &mut other.water_air[0],
-                "FOLD_WATER_AIR_Y" => &mut other.water_air[1],
                 _ => panic!("{name} has no element here"),
             };
             *element += 1.0;

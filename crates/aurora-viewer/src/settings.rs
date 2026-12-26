@@ -239,9 +239,8 @@ impl GridChoice {
     }
 }
 
-/// Debug views, not saved: they reset at each launch. The rendering types
-/// and the transparency are menu entries; the others are for the demo's
-/// pictures (AURORA_DEMO_DEBUG).
+/// Debug views, not saved: they reset at each launch. The transparency is a
+/// menu entry; the others are for the demo's pictures (AURORA_DEMO_DEBUG).
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct DebugView {
     /// "Show transparency" (Ctrl+Alt+T,LLDrawPoolAlpha::sShowDebugAlpha).
@@ -259,9 +258,6 @@ pub struct DebugView {
     pub check_light_sets: bool,
     /// Magenta where the sort of the reflection probes misses one.
     pub check_probe_sets: bool,
-    /// Advanced › Rendering types: what is not drawn (the Legacy Viewer's
-    /// render types, not saved there either).
-    pub hidden_types: crate::scene::render_types::Hidden,
 }
 
 impl DebugView {

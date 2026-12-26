@@ -82,10 +82,8 @@ pub mod object_flags {
     pub const POSED: u32 = 32;
     /// Attachment point marked invisible in first person by avatar_lad.xml.
     pub const FIRST_PERSON_HIDDEN: u32 = 64;
-    /// Left out by a hidden rendering type (`scene::render_types`), or
-    /// an avatar the photo's isolation leaves out (the
-    /// viewer's `snapshot::isolate`): not drawn, casting no shadow, in no
-    /// reflection.
+    /// On a preview's skeleton (the viewer's `World::on_ao_preview`): not
+    /// drawn, casting no shadow, in no reflection.
     pub const HIDDEN: u32 = 128;
 }
 

@@ -108,7 +108,6 @@ pub(crate) mod pick_accel;
 pub mod picking;
 mod plants;
 pub mod probes;
-pub mod render_types;
 pub mod rez;
 mod selection_demo;
 pub mod settings;
@@ -523,9 +522,9 @@ pub struct ObjGpu {
     /// get no record, so `faces` can be shorter).
     pub built_faces: usize,
     pub is_avatar: bool,
-    /// Left out by a hidden rendering type (`render_types`): kept, only flagged for the GPU
-    /// lists (`object_flags::HIDDEN`) and left out of the CPU ones and of
-    /// the picking, so that it comes back at once.
+    /// On a preview's skeleton (`World::on_ao_preview`): only flagged for the
+    /// GPU lists (`object_flags::HIDDEN`) and left out of the CPU ones and of
+    /// the picking.
     pub hidden: bool,
     /// What our avatar wears and RLVa's @showself or @showselfhead hide: not
     /// drawn, and not picked either, the ray going on to what is behind
@@ -1033,13 +1032,6 @@ pub struct Scene {
     /// The frame's water clock (FrameParams::time), for the camera's
     /// waterline the blended faces are split at (`build_lists`).
     pub water_clock: f32,
-    /// The kinds of objects not drawn (Advanced › Rendering types), set by
-    /// the app at each frame, and those the objects were last flagged for.
-    pub hidden_types: render_types::Hidden,
-    hidden_types_applied: render_types::Hidden,
-    /// `hidden_types.unloaded` the objects were last synced for: a change
-    /// syncs every object again, to drop or load what it covers.
-    objects_unloaded: bool,
     /// The instant a photo drawn in several frames shows
     /// (`snapshot::Hold`): the sync places and moves what it visits at it,
     /// not at the clock's.
@@ -2153,9 +2145,6 @@ impl Scene {
             avatar_complexity: HashMap::new(),
             too_complex: Default::default(),
             water_clock: 0.0,
-            hidden_types: Default::default(),
-            hidden_types_applied: Default::default(),
-            objects_unloaded: false,
             held_at: None,
             give_marks: Default::default(),
             rlva_silhouettes: Default::default(),
@@ -3590,32 +3579,16 @@ impl Scene {
         ))
     }
 
-    /// What the hidden rendering types (`render_types`) leave out is flagged,
-    /// every object again when one of them changes, else those synced this frame
-    /// (an object arriving, one attached or linked).
-    fn sync_left_out(&mut self, renderer: &mut Renderer, world: &World, synced: &[usize]) {
-        let types = self.hidden_types;
-        // (a HUD is no rendering type: it stays)
-        let preview = world.has_preview_copy();
-        let left_out = |idx: usize, hud: bool| {
-            // the AO and import previews' skeletons (world/ao_preview.rs):
-            // posed for their stages, drawn nowhere
-            (!hud && types.hides_object(world, idx)) || (preview && world.on_ao_preview(idx))
-        };
-        if self.hidden_types_applied != types {
-            self.hidden_types_applied = types;
-            for (idx, g) in self.gpu.iter_mut().enumerate() {
-                let out = left_out(idx, g.hud);
-                if g.hidden != out {
-                    g.hidden = out;
-                    renderer.cull.objects.set(idx, g.cull_object(idx, self.anchors.of(idx)));
-                }
-            }
-        } else if types.any_object() || preview {
-            for &idx in synced {
-                if let Some(g) = self.gpu.get_mut(idx) {
-                    g.hidden = left_out(idx, g.hud);
-                }
+    /// The skeletons of the AO and import previews (world/ao_preview.rs) are
+    /// posed for their stages and drawn nowhere: those synced this frame are
+    /// flagged.
+    fn sync_left_out(&mut self, world: &World, synced: &[usize]) {
+        if !world.has_preview_copy() {
+            return;
+        }
+        for &idx in synced {
+            if let Some(g) = self.gpu.get_mut(idx) {
+                g.hidden = world.on_ao_preview(idx);
             }
         }
     }
@@ -3709,15 +3682,6 @@ impl Scene {
     pub fn sync(&mut self, renderer: &mut Renderer, world: &mut World, view: &CullView) {
         self.finish_mesh_lod_resets(world, Instant::now());
         self.update_surface_protection(world);
-        if self.objects_unloaded != self.hidden_types.unloaded {
-            self.objects_unloaded = self.hidden_types.unloaded;
-            for (idx, object) in world.objects.slots.iter_mut().enumerate() {
-                if let Some(object) = object.as_mut().filter(|o| !o.is_avatar()) {
-                    object.render.needs_records = true;
-                    self.sets.dirty.insert(idx);
-                }
-            }
-        }
         let rlva_state = (
             world.rlva.camera_texture(),
             world.rlva.has("showself"),
@@ -3973,7 +3937,7 @@ impl Scene {
         self.sync_flexibles(renderer, world, &synced, now, view);
         self.sync_grass_ground(renderer, world, now, &mut synced);
         let t_part = self.parts.lap(Part::SyncFlexibles, t_part);
-        self.sync_left_out(renderer, world, &synced);
+        self.sync_left_out(world, &synced);
         // GPU object table: bounds and flags of what was synced (unchanged
         // entries are not uploaded); the same bounds for the hover search,
         // the same flags for the lists
@@ -4400,15 +4364,6 @@ impl Scene {
                 o.shape_dirty = false;
                 o.material_dirty = false;
             }
-            return;
-        }
-
-        // objects not loaded (Advanced › Rendering types): nothing drawn
-        // and nothing asked for, as for a stopped plant, synced again when
-        // the switch changes
-        if !hud && self.hidden_types.unloads_object(world, idx) {
-            self.stop_drawing(renderer, world, idx);
-            self.sets.lod.forget(idx);
             return;
         }
 
@@ -5642,10 +5597,8 @@ impl Scene {
         let debug_alpha = self.debug_alpha;
         let dd = self.draw_distance;
         let shadow_dist = dd.min(256.0);
-        // terrain (none while the Surface Patch rendering type is hidden:
-        // not drawn, casting no shadow, in no reflection)
-        let terrain_regions = if self.hidden_types.terrain { None } else { Some(&self.regions) };
-        for (&handle, r) in terrain_regions.into_iter().flatten() {
+        // terrain
+        for (&handle, r) in &self.regions {
             // all of the land there is, whatever the draw distance, as the
             // Second Life viewer, Firestorm and Alchemy (`mInfiniteFarClip`
             // of LLTerrainPartition, llvosurfacepatch.cpp): it stopped at 1.5
@@ -5692,10 +5645,7 @@ impl Scene {
                 }
             }
         }
-        // (a hidden water draws neither itself nor its reflection pass)
-        if !self.hidden_types.water {
-            self.lists.water.extend(self.water.draws(view, self.water_effects.geometry));
-        }
+        self.lists.water.extend(self.water.draws(view, self.water_effects.geometry));
 
         // Full avatars (our own first), then impostors. Adaptive mode
         // prioritises the camera's subjects within RenderAvatarMaxNonImpostors.

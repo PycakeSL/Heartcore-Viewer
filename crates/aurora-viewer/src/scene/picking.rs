@@ -286,9 +286,8 @@ impl Scene {
             // farther than `DEPTH_NEAR` behind the depth is taken only when
             // it is the surface drawn there (`drawn_at`), at the depth's
             // point (read its surface on `surface_ray`). What is not drawn is
-            // not clicked, with a depth or only the sky behind it: a hidden
-            // rendering type, or what the photo or RLVa leaves out, as
-            // `pick_objects` skips them. The Legacy Viewer casts
+            // not clicked, with a depth or only the sky behind it: what a
+            // preview or RLVa leaves out, as `pick_objects` skips them. The Legacy Viewer casts
             // a CPU ray: LLPickInfo::fetchResults (llviewerwindow.cpp) 512 m
             // whatever the draw distance, over what LLOctreeIntersect::check
             // (llspatialpartition.cpp) finds drawn (its rendering type on,
@@ -657,9 +656,8 @@ impl Scene {
             .copied()
             .chain(all)
             .filter_map(|idx| Some((idx, self.gpu.get(idx)?)))
-            // (what is not drawn is not picked: a hidden rendering type, as
-            // LLPipeline::lineSegmentIntersectInWorld skips its partitions,
-            // or what the photo leaves out)
+            // (what is not drawn is not picked: what a preview or RLVa
+            // leaves out)
             .filter(|(idx, gpu)| !gpu.hidden && !gpu.rlva_hidden && self.first_person_object_visible(*idx, gpu))
     }
 
@@ -3140,8 +3138,7 @@ pub(crate) mod tests {
                 scene.selection_pick(&world, Some(ray), Some(behind), false, false, far).1,
             )
         };
-        // A hidden rendering type, or what the photo or RLVa leaves out, is
-        // not drawn: the click goes to what is drawn behind it, within the
+        // What a preview or RLVa leaves out is not drawn: the click goes to what is drawn behind it, within the
         // draw distance or beyond it.
         assert_eq!(pick(&scene, 256.0), (Some(front), Some(front)));
         let hides: [fn(&mut ObjGpu, bool); 2] = [|g, on| g.hidden = on, |g, on| g.rlva_hidden = on];

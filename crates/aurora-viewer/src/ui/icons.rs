@@ -1118,14 +1118,6 @@ mod tests {
     }
 
     #[test]
-    fn the_rendering_types_menu_icons_are_embedded() {
-        let names: Vec<&str> = OUTLINE.iter().chain(FILLED).map(|(name, _)| *name).collect();
-        for icon in crate::ui::bars::RENDER_TYPE_ICONS {
-            assert!(names.contains(&icon), "{icon} is not embedded");
-        }
-    }
-
-    #[test]
     fn aliases_point_to_embedded_icons() {
         let names: Vec<&str> = OUTLINE.iter().chain(FILLED).map(|(name, _)| *name).collect();
         for (alias, target) in ALIASES {

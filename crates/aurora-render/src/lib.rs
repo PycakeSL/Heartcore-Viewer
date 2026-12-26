@@ -1024,7 +1024,7 @@ struct VsOut {{@builtin(position) clip:vec4<f32>,@location(0) world_pos:vec3<f32
         let source = format!(
             r#"
 struct FogFrame {{camera_pos:vec4<f32>,params:vec4<f32>,water_params:vec4<f32>,water_fog:vec4<f32>,
-    sun_color:vec4<f32>,sun_dir:vec4<f32>,sky_zenith:vec4<f32>,cam_up:vec4<f32>,water_air:vec4<f32>}};
+    sun_color:vec4<f32>,sun_dir:vec4<f32>,sky_zenith:vec4<f32>,cam_up:vec4<f32>}};
 var<private> enhanced:bool;
 var<private> fine_wake:f32;
 var<private> reflection:bool;
@@ -1037,7 +1037,6 @@ fn water_fx_under_waves_noinline(p:vec3<f32>)->bool {{return false;}}
 fn water_drawn_over(p:vec3<f32>)->i32 {{return -1;}}
 var<private> frame:FogFrame;
 @group(0) @binding(0) var<storage,read_write> result:array<vec4<f32>>;
-{}
 {}
 {}
 {}
@@ -1066,11 +1065,8 @@ fn probe(@builtin(global_invocation_id) id:vec3<u32>) {{
         enhanced = (id.x & 1u) == 0u;
         frame.camera_pos.z = select(-2.0, 2.0, id.x >= 22u);
         let bed = vec3<f32>(0.0, 0.0, -4.0);
-        frame.water_air.y = 0.0;
-        let visible = water_fogs_source(bed);
-        frame.water_air.y = 1.0;
-        result[id.x * 2u] = vec4<f32>(select(0.0, 1.0, visible),
-            select(0.0, 1.0, water_fogs_source(bed)), select(0.0, 1.0, camera_underwater()), 0.0);
+        result[id.x * 2u] = vec4<f32>(select(0.0, 1.0, water_fogs_source(bed)),
+            select(0.0, 1.0, camera_underwater()), 0.0, 0.0);
         return;
     }}
     let targets=array<vec3<f32>,20>(vec3<f32>(0.0,0.0,2.0),vec3<f32>(0.0,0.0,200.0),
@@ -1088,7 +1084,6 @@ fn probe(@builtin(global_invocation_id) id:vec3<u32>) {{
     result[id.x*2u+1u]=vec4<f32>(fog.color,water_dielectric(sin(angles[min(id.x,6u)]*0.01745329252)));
 }}
 "#,
-            crate::blend_tests::frame_accessors(common, &["frame_water_air"]),
             &function[..end],
             &common[common.find("fn water_fogs_source(").unwrap()..common.find("// Density of that fog").unwrap()],
             dielectric
@@ -1139,7 +1134,8 @@ fn probe(@builtin(global_invocation_id) id:vec3<u32>) {{
         let mapped = readback.get_mapped_range(..).expect("mapped fog samples");
         let samples = crate::readback::f32x4s(&mapped);
         for index in 20..24 {
-            assert_eq!(samples[index * 2], [1.0, 0.0, 0.0, 0.0], "water visibility case {index}");
+            let under = f32::from(u8::from(index < 22));
+            assert_eq!(samples[index * 2], [1.0, under, 0.0, 0.0], "water visibility case {index}");
         }
         for (a, b) in [(0, 1), (2, 3)] {
             for component in 0..2 {

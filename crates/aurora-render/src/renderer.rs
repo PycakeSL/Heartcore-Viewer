@@ -3804,13 +3804,6 @@ fn extra<T>(
     (!first_use(oom, what, false, refused && !lost)).then_some(made)
 }
 
-/// Whether the volumetric clouds are asked for this frame: over the sky of
-/// the main view when it is drawn (not hidden by the debug filter), and
-/// not under the water (the sky is seen through its fog).
-fn clouds_wanted(hide_sky: bool, camera_z: f32, water_level: Option<f32>) -> bool {
-    !hide_sky && water_level.is_none_or(|height| camera_z >= height)
-}
-
 /// The clouds' size-bound targets for `size` (and a still's) are made,
 /// checked: false while refused or waiting (the frame draws the Legacy
 /// layer, like `dof_targets`).
@@ -9433,7 +9426,6 @@ impl Backend {
         }
         // SL uses the clamped light norm's GL z component (world x) here
         let ks = 1.0 / f.sky.light_norm.x.max(0.3);
-        u.water_air[1] = f32::from(u8::from(f.hide_water));
         u.water_fog = lin(w.fog_color.max(Vec3::ZERO)).extend(kd.max(0.0)).to_array();
         u.water_params = [ks, w.fresnel_scale, w.fresnel_offset, w.blur_multiplier];
         u.water_waves = [w.wave1.x, w.wave1.y, w.wave2.x, w.wave2.y];
@@ -10838,7 +10830,8 @@ impl Backend {
         let cloud_params = f
             .clouds
             .as_ref()
-            .filter(|_| clouds_wanted(f.hide_sky, f.camera_pos.z, (!f.hide_water).then_some(camera_water_level)))
+            // (not under the water: the sky is seen through its fog)
+            .filter(|_| f.camera_pos.z >= camera_water_level)
             .and_then(|c| {
                 let rotation = Mat4::from_mat3(glam::Mat3::from_mat4(f.view));
                 crate::clouds::Params::new(f, c, f.proj * rotation, inv_view_proj_rot(f.proj, f.view))
@@ -11743,7 +11736,6 @@ impl Backend {
         }
 
         let mut water_settings = self.settings.water_effects;
-        water_settings.enabled &= !f.hide_water;
         water_settings.foam_texture = f.water_foam;
         water_settings.particle_budget = crate::water_effects::water_particle_budget(water_settings.particle_budget, n_particles);
         if self.water_effects.prepare(
@@ -13511,17 +13503,15 @@ impl Backend {
                 multiview_mask: None,
             });
             bind_mesh(&mut pass, &self.groups.a);
-            if !f.hide_sky {
-                pass.set_pipeline(folded.map_or(&self.pipelines.sky, |s| &s.sky));
-                pass.draw(0..3, 0..1);
-                // the clouds over the sky: dst * T + L
-                if self.clouds_now
-                    && let Some(clouds) = &self.clouds
-                {
-                    clouds.draw(&mut pass, scene_samples, scene_gbuf);
-                    // (the composite has its own group 0)
-                    pass.set_bind_group(0, &self.groups.a, &[]);
-                }
+            pass.set_pipeline(folded.map_or(&self.pipelines.sky, |s| &s.sky));
+            pass.draw(0..3, 0..1);
+            // the clouds over the sky: dst * T + L
+            if self.clouds_now
+                && let Some(clouds) = &self.clouds
+            {
+                clouds.draw(&mut pass, scene_samples, scene_gbuf);
+                // (the composite has its own group 0)
+                pass.set_bind_group(0, &self.groups.a, &[]);
             }
             pass_mark(&mut pass, MARK_SKY_END);
             // (compiled for the frame's switches where that set is made)
@@ -16304,18 +16294,6 @@ mod tests {
             inside(part, GpuElement::Effects);
         }
         inside(&[(MARK_BLOOM_BEGIN, MARK_BLOOM_END)], GpuElement::Post);
-    }
-
-    #[test]
-    fn the_clouds_are_asked_for_only_over_a_drawn_sky() {
-        assert!(clouds_wanted(false, 30.0, Some(20.0)));
-        assert!(clouds_wanted(false, 20.0, Some(20.0)));
-        assert!(!clouds_wanted(true, 30.0, Some(20.0)), "sky hidden: no trace for nothing");
-        assert!(!clouds_wanted(false, 19.0, Some(20.0)), "under the water");
-        assert!(
-            clouds_wanted(false, 19.0, None),
-            "hidden water leaves the sky visible below sea level"
-        );
     }
 
     /// Every anti-aliasing mode as `BlendMotionReader::this_frame` takes
