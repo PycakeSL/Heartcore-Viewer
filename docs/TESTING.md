@@ -232,7 +232,7 @@ Actual grid login and teleporting are performed by the human.
 | `AURORA_EMOJI_FONT=<path>` | Uses another emoji font than the built-in one (PNG bitmaps: CBDT or sbix) |
 | `AURORA_MAX_AVATARS`, `AURORA_MAX_COMPLEXITY`, `AURORA_AA`, `AURORA_PROJECTOR_SHADOWS` | Override these settings |
 | `AURORA_SHADOWS=0..4` | Override the shadow quality, the Shadows switch with it (details below) |
-| `AURORA_BLEND_ORDER=<0..5>` | Override the order of transparent surfaces: 0 sorted (Standard), 1 to 4 exact, from fast to full, 5 stochastic |
+| `AURORA_BLEND_ORDER=<0..4>` | Override the order of transparent surfaces: 0 sorted (Standard), 1 to 4 exact, from fast to full |
 | `AURORA_LOCAL_LIGHTS=0..64` | Overrides "Maximum nearby lights" (Graphics › Light) |
 | `AURORA_PROJECTOR_SHADOW_LIMIT=1..16` | Override the projector shadow budget (default 2) |
 | `AURORA_HDR=0\|1` | Overrides "HDR and Emissive" (Graphics › Image) |
@@ -371,8 +371,8 @@ switch on and raises a lower quality to High (3), over `AURORA_SHADOWS=0`
 too.
 
 `AURORA_BLEND_ORDER`: the setting Preferences › Graphics › Image ›
-Transparency, "Order of transparent surfaces" (a list of Standard, Exact
-and Stochastic; the precision of Exact is chosen beside the list while
+Transparency, "Order of transparent surfaces" (a list of Standard
+and Exact; the precision of Exact is chosen beside the list while
 Exact is the choice). 0 is Standard (the
 blended faces sorted object by object, the Potato and Low levels); 1 to
 4 compose them in the true order of their fragments at each pixel, from
@@ -633,13 +633,9 @@ their edge). A layout is only written by a normal exit, for example
 `AURORA_DEMO_EXIT=quit` without `AURORA_CAPTURE`.
 
 `AURORA_CAPTURE` shows the settings asked for: while the pipelines for new
-MSAA samples, for SSR or for the stochastic order of transparent surfaces
-(`AURORA_BLEND_ORDER=5`) compile on their worker, the screenshot waits, and is
+MSAA samples or for SSR compile on their worker, the screenshot waits, and is
 then of a later frame than `AURORA_CAPTURE_FRAMES` says, the scene having gone
-on. With warm shader caches there is next to nothing to wait for. When the
-driver refuses the stochastic order's pipelines, the screenshot is taken in
-the sorted order, and the log says so (`oit stochastic: no pipelines for …`).
-A photo (`AURORA_DEMO_SNAPSHOT`) does not wait for that order.
+on. With warm shader caches there is next to nothing to wait for.
 
 `AURORA_CAPTURE` with a sky scenario (`AURORA_DEMO_CLOUDS`,
 `AURORA_DEMO_SKY_OPTICS`, `AURORA_DEMO_NIGHT_SKY`) or `AURORA_DEMO_LAMP_ROWS`:
@@ -934,7 +930,6 @@ when unfocused") is ignored during a screenshot.
 | `AURORA_DEMO_DOF=<f>:<m>[:debug]` | Depth of field at this aperture and focus distance |
 | `AURORA_DEMO_WINDOW_SIZE_SWITCH=<frame>:<w>x<h>[,…]` | The window resized at these frames (logical pixels) |
 | `AURORA_DEMO_AA_SWITCH=<frame>:<mode>[,…]` | Anti-aliasing (or frame generation) changed at these frames, as Preferences would |
-| `AURORA_DEMO_BLEND_ORDER_SWITCH=<frame>:<order>[,…]` | Order of transparent surfaces changed at these frames, as Preferences would: the log gives the longest frame |
 | `AURORA_DEMO_STEEP_HILL=1` | A 10 m mound north-east of the plaza, its sides past 45° |
 | `AURORA_SUN_RAYS=<0..1>\|off` | The sun's and the moon's shafts at this strength, or none, whatever Preferences say |
 
@@ -961,8 +956,6 @@ when unfocused") is ignored during a screenshot.
 | `AURORA_DEMO_HAIR=<layers>[,<segments>[,<empty>[,<period>]]]` | Transparent face load: stacked shells on the avatars |
 | `AURORA_DEMO_HALO=1` | A wide translucent pane 3 m ahead of the start position, facing the camera (#556) |
 | `AURORA_DEMO_ALPHA_PLANES=<n>[,<alpha>[,<spacing>]]` | `n` translucent panes filling the view ahead of the start position: `n` blended layers on every pixel; spacing 0: coplanar |
-| `AURORA_DEMO_GLASS_PATCH=<percent>[,<alpha>]` | One translucent pane covering that part of the view (10 % by default), the rest holding no blended face: what the stochastic transparency spends outside the transparency |
-| `AURORA_DEMO_OIT_COLUMN=<tubes>[,<alpha>]` | A tall translucent column of nested tubes with a fine woven texture, left of the start view: many curved blended layers for the transparency in each anti-aliasing mode |
 | `AURORA_DEMO_BLEND_AO=1` or `layer` | A face whose two halves differ in alpha mode, under a hat brim, ahead and left of the start position (#882); `layer`: two skin spheres in niches, one under a layer that fades in soft patches |
 | `AURORA_DEMO_SOFT_BLEND=1` | A glass desk top and a pane of streaked glass over shelves, left of the start view: glass whose opacity varies within a face, under things that occlude it |
 | `AURORA_DEMO_WET_LAYER=1` | Three spheres under transparent shells, two with a shiny blended legacy material: the wet layers of mesh bodies (#1420) |
@@ -1609,7 +1602,7 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | `AURORA_PROBE_MIN_INTERVAL=<seconds>` | Minimum interval between two captures of the same completed reflection probe for this launch (0 to 60, 2 by default; the default sky probe keeps its own 2 s) |
 | `AURORA_BLEND_EARLY_DISCARD=0` or `alt` | Invisible fragments of transparent faces lit before being discarded |
 | `AURORA_LEGACY_GLARE=0` | Transparent legacy materials without their glare (wet and shine layers invisible), as before #3259 |
-| `AURORA_BLEND_FACE_RANK=0` | Blended faces of one object lying on one another without their face order in the exact and stochastic orders, as before |
+| `AURORA_BLEND_FACE_RANK=0` | Blended faces of one object lying on one another without their face order in the exact order, as before |
 | `AURORA_LEGACY_NAN=off` or `check` | Legacy highlights unguarded against a NaN as in 0.9.8, or magenta where the guard caught one |
 | `AURORA_PBR_OCCLUSION=0` or `alt` | PBR materials without their own occlusion, as before |
 | `AURORA_AO=legacy`, `gtao` or `alt` (`:<0-3>`) | Ambient occlusion method (and GTAO quality) for this launch |
@@ -1692,9 +1685,6 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | `AURORA_COLORED_AMBIENT=0`, `1` or `alt` | Sky ambient softened, grey under linear and HDR skies (Legacy Viewer), coloured at full strength like the first PBR release, or one second in two |
 | `AURORA_RIGGED_BLEND=exact`, `layers` or `exact-alt` | The order of the blended faces whatever the setting says: composed in the order of their fragments at each pixel; sorted, as the Standard choice of the setting; or the sorted order one second in three |
 | `AURORA_RIGGED_BLEND=split`, `runs`, `copy`, `depth05`, `write`, `sorted` or `alt` | Depth of the blended faces of rigged meshes: object by object, what is half covered writing its depth as drawn, then the fainter texels, then their depth from 1/255 on a copy (`layers`, the Standard order of the setting); the same without the fainter texels' depth (#1024); where nearly opaque before their colour, then point by point where half covered (#966); from 1/255 on a copy (#948); where half covered before their colour; from 1/255; none (sorted with the others); or `split` by turns |
-| `AURORA_OIT=0`, `1` or `alt` | The stochastic transparency off or on for this launch, whatever the setting "Order of transparent surfaces" says (`stochastic` is the same as `1`); `alt`: on two seconds in three, the setting's order the third |
-| `AURORA_ST_SAMPLES=4` or `8` | The most samples a stochastic pass takes (default 8), to measure the cost and the grain of 4; for measurements, not a setting |
-| `AURORA_ST_GUARDS=0` | The stochastic transparency's tests for a NaN left out of the alpha passes and of the resolve's samples, to measure what they cost; development builds only |
 | `AURORA_SHADER_PRUNE=off`, `paths`, `alt` or `alt:all` | The scene's shader modules given to the drivers with the code that cannot run, as before `shader_prune.rs`; or without the code of the compiled-out paths only, the folded sets of `AURORA_PIPELINE_FOLD` made from the generic module; or those sets with and without a fragment module of their own, five seconds each; or everything against nothing, the folded sets with their own module against the generic pipelines of the plain shaders: same image, to measure what the removal gives |
 | `AURORA_ALT_SECONDS=<n>` | How long each half of the alternations of `AURORA_PIPELINE_FOLD`, `AURORA_PIPELINE_FOLD_MORE`, `AURORA_SHADER_PRUNE`, `AURORA_RT_SUN_MORE_PASS` and `AURORA_RT_GLASS` lasts (five seconds by default), to leave the seconds that follow a change out of a measure |
 | `AURORA_SHADER_RELOAD=1` or `watch` | The scene and water shaders read from the source checkout from the start; `watch`: reloaded each time one is saved ; development builds only |

@@ -52,8 +52,7 @@ static GENERATION: AtomicU64 = AtomicU64::new(0);
 static PROMOTED: AtomicU64 = AtomicU64::new(0);
 
 /// The checkout's text of the last reload that validated: what any module
-/// made later reads (a settings change, the stochastic transparency turned
-/// on), so that it draws like the rest.
+/// made later reads (a settings change), so that it draws like the rest.
 static VALIDATED: parking_lot::Mutex<Option<HashMap<&'static str, Arc<str>>>> = parking_lot::Mutex::new(None);
 /// What the interface has not shown yet.
 static OUTCOME: parking_lot::Mutex<Option<Outcome>> = parking_lot::Mutex::new(None);
@@ -472,7 +471,6 @@ mod tests {
         assert!(reloadable("object.wgsl"));
         assert!(reloadable("water_wake.wgsl"));
         assert!(!reloadable("clouds.wgsl"));
-        assert!(!reloadable("oit_stochastic.wgsl"));
     }
 
     #[test]

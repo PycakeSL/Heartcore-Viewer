@@ -500,9 +500,6 @@ pub struct Renderer {
     pub capture_scene: bool,
     /// Last captured frame (width, height, RGBA8).
     pub captured: Option<(u32, u32, Vec<u8>)>,
-    /// `order_pending` of the frame `captured` shows: `last_stats` may be a
-    /// later frame's when the picture came late (`CAPTURE_WAIT`).
-    captured_order_pending: bool,
     /// A photo for the next frame: it is drawn offscreen at its own size,
     /// waited for, and its image put in `snapshot`.
     pub snapshot_request: Option<crate::SnapshotSpec>,
@@ -937,8 +934,6 @@ impl Renderer {
             adapter_specific,
             gpu_cull,
             tex_layout: textures.layout.clone(),
-            tex_layout_entries: textures.layout_entries.clone(),
-            instance_flags: desc().flags,
             start: start(&info),
             scene: scene_gpu(
                 &records,
@@ -1054,7 +1049,6 @@ impl Renderer {
             capture_request: false,
             capture_scene: false,
             captured: None,
-            captured_order_pending: false,
             snapshot_request: None,
             snapshot: None,
             snapshot_sent: false,
@@ -1517,20 +1511,6 @@ impl Renderer {
         self.last_stats.photo_settings == Some(self.settings)
     }
 
-    /// The last frame the backend finished had the sorted order in place of
-    /// the stochastic one, whose pipelines are still to come. Apart from
-    /// [`Self::settings_applied`] and [`Self::photo_ready`]: a photo does not
-    /// wait for them.
-    pub fn order_pending(&self) -> bool {
-        self.last_stats.order_pending
-    }
-
-    /// [`Self::order_pending`] for the frame the last picture in `captured`
-    /// shows.
-    pub fn captured_order_pending(&self) -> bool {
-        self.captured_order_pending
-    }
-
     /// Enhanced water's settings last applied (the scene's camera waterline,
     /// as the frame's: `WaterGround::camera_level`).
     pub fn water_effects(&self) -> crate::water_effects::WaterEffects {
@@ -1708,7 +1688,6 @@ impl Renderer {
             self.snapshot = Some(r.captured);
         } else if let Some(c) = r.captured {
             self.captured = Some(c);
-            self.captured_order_pending = r.stats.order_pending;
             self.capture_request = false;
             self.capture_scene = false;
         }
@@ -2539,11 +2518,6 @@ fn open_device(adapter: &wgpu::Adapter) -> Result<OpenedDevice, RenderError> {
     if afeat.contains(wgpu::Features::TEXTURE_COMPRESSION_BC) {
         features |= wgpu::Features::TEXTURE_COMPRESSION_BC;
     }
-    // depth-based stochastic transparency (oit_stochastic.rs): the triangle
-    // in the seed of a fragment's mask
-    if afeat.contains(wgpu::Features::PRIMITIVE_INDEX) {
-        features |= wgpu::Features::PRIMITIVE_INDEX;
-    }
     // GPU draw lists (gpu_cull.rs): draw counts written by the GPU
     if afeat.contains(wgpu::Features::MULTI_DRAW_INDIRECT_COUNT) {
         features |= wgpu::Features::MULTI_DRAW_INDIRECT_COUNT;
@@ -2557,8 +2531,6 @@ fn open_device(adapter: &wgpu::Adapter) -> Result<OpenedDevice, RenderError> {
     features |= afeat & crate::blend_exact::WIDE_RANGE;
     // Aurora's own pipeline cache on disk (pipeline_cache.rs)
     features |= crate::pipeline_cache::feature(afeat);
-    // naga's SampleMask built-in fixed on Vulkan (spirv_fix.rs)
-    features |= crate::spirv_fix::feature(afeat);
     let in_all_pools = descriptors_in_all_pools(adapter);
     let max_textures = texture_page_limit(&alim, in_all_pools);
     if max_textures < texture_page_limit(&alim, None) {

@@ -35,6 +35,7 @@ drops its changes to them.
 | Environments saved for parcels | an environment applied to oneself stays until the user changes it, as in Firestorm |
 | Parcel filtering | the objects of every parcel in view are drawn, as in Firestorm; Rendering types and derender still hide what is not wanted |
 | Planet curvature | the world is drawn flat, as in Firestorm; the bloom and the motion blur stay |
+| Stochastic transparency | the order of transparent surfaces is Standard or Exact |
 | Login cards breaking into fragments | the chosen card still moves to the middle with the progress in it, and the others fade out |
 | VR view | the headset renderer and its settings |
 | Stream title window | parcel music stays, with its title in the music controls |

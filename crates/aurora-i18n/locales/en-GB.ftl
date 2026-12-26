@@ -76,7 +76,7 @@ ui-place-details-add-to-favorites-bar = Add to favourites bar
 
 ui-options-synchronizes-frames-with-the-monitor-refresh-rate-no-tearing = Synchronise frames with the monitor refresh rate (no tearing, slightly higher latency). Default is off.
 
-ui-options-blend-order-help = Choose how to sort transparent surfaces. Standard sorts them object by object, as the Legacy Viewer does: surfaces that cross or sit inside one another can show in the wrong order. Exact composes them in their true order at each pixel, whatever the object, for more time on the GPU and more video memory. Its levels set how faint a layer must be to be mixed with its neighbours instead of placed one by one: Full places every layer, Fast costs the least. Stochastic estimates that order from 8 random samples per pixel averaged over the frames: close to Exact when still, with a faint grain and a softer image in motion; the only one of the two that also works with MSAA. Standard is used in place of Exact with MSAA.
+ui-options-blend-order-help = Choose how to sort transparent surfaces. Standard sorts them object by object, as the Legacy Viewer does: surfaces that cross or sit inside one another can show in the wrong order. Exact composes them in their true order at each pixel, whatever the object, for more time on the GPU and more video memory. Its levels set how faint a layer must be to be mixed with its neighbours instead of placed one by one: Full places every layer, Fast costs the least. Standard is used in place of Exact with MSAA.
 
 ui-options-colored-sky-ambient = Coloured sky ambient
 

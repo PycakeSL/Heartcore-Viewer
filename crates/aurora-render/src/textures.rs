@@ -1668,9 +1668,6 @@ pub enum ShrinkResult {
 
 pub struct TextureTable {
     pub layout: wgpu::BindGroupLayout,
-    /// its entries (the stochastic transparency's sample mask shader is
-    /// written against them, oit_stochastic.rs)
-    pub(crate) layout_entries: Vec<wgpu::BindGroupLayoutEntry>,
     pub bind_group: wgpu::BindGroup,
     sampler: wgpu::Sampler,
     /// Packed location of every slot (`tex_loc` in common.wgsl).
@@ -1740,7 +1737,7 @@ impl TextureTable {
         } else {
             stages
         };
-        let layout_entries = vec![
+        let layout_entries = [
             wgpu::BindGroupLayoutEntry {
                 binding: 0,
                 visibility: stages,
@@ -1802,7 +1799,6 @@ impl TextureTable {
         let bind_group = Self::build(device, &layout, &sampler, &loc_buffer, &store, bound);
         Self {
             layout,
-            layout_entries,
             bind_group,
             sampler,
             loc_buffer,

@@ -247,34 +247,11 @@ pub struct DrawRecord {
     /// its own in the 4 bits above (0: the frame's), z and w the world
     /// height of the object's bottom and its height (f32 bits).
     pub rez: [u32; 4],
-    /// x: the face's identity for the order-independent transparency
-    /// ([`oit_tie`]: the object's full id and the face's index hashed, the
-    /// same on every launch; the stochastic masks are seeded by it and the
-    /// triangle, oit_stochastic.rs). y: the prim's scene index plus one,
+    /// x: free (0). y: the prim's scene index plus one,
     /// shared by all its faces in the selection outline (zero is background).
     /// z: a rigged face's product range (skin_products.rs). w: its part in a change of its
     /// object's level of detail ([`lod_fade_value`], 0: none).
     pub identity: [u32; 4],
-}
-
-/// The identity of a face for the order-independent transparency
-/// (`DrawRecord::identity[0]`): a hash of the object's full id (its UUID,
-/// not the region's local id) and of the face's index, the same on every
-/// frame and every launch, whatever the order the objects were loaded in or
-/// where their geometry sits (the stochastic masks are seeded by it; the
-/// shader keeps the low 24 bits).
-pub fn oit_tie(id: [u8; 16], face: u32) -> u32 {
-    // FNV-1a over the id and the face, then a final mix so that every byte
-    // reaches the low 24 bits
-    let mut h: u32 = 0x811c_9dc5;
-    for b in id.into_iter().chain(face.to_le_bytes()) {
-        h = (h ^ u32::from(b)).wrapping_mul(0x0100_0193);
-    }
-    h ^= h >> 16;
-    h = h.wrapping_mul(0x7feb_352d);
-    h ^= h >> 15;
-    h = h.wrapping_mul(0x846c_a68b);
-    h ^ (h >> 16)
 }
 
 /// Modes of `DrawRecord::rez` (`rez_apply` in object.wgsl).
@@ -1559,13 +1536,6 @@ pub struct RenderSettings {
     pub probe_slots: u32,
     /// GPU occlusion culling (UseOcclusion).
     pub occlusion: bool,
-    /// The stochastic transparency (oit_stochastic.rs), the "Stochastic"
-    /// choice of the order of transparent surfaces: the blended faces drawn
-    /// with depth-based stochastic transparency rather than in the per-face
-    /// sorted order (`scene/blend_order.rs`, #3060) or the exact one
-    /// (blend_exact.rs), in every anti-aliasing mode. Off (the default),
-    /// nothing of the method is made, or kept.
-    pub oit: bool,
 }
 
 impl RenderSettings {
@@ -1608,7 +1578,6 @@ impl Default for RenderSettings {
             anisotropy: 8,
             probe_slots: 32,
             occlusion: true,
-            oit: false,
         }
     }
 }
@@ -2278,10 +2247,6 @@ pub struct RenderStats {
     /// the same with them (`ShaderPaths::photo_waits`): what a photo waits
     /// for.
     pub photo_settings: Option<RenderSettings>,
-    /// The frame wanted the stochastic order and drew the sorted one, its
-    /// pipelines being made or waiting for others to compile first. False
-    /// again once they are there, or cannot be made.
-    pub order_pending: bool,
     /// Pipelines are being made on a worker for a change of the settings
     /// (the scene's set, the ray tracer's), and whether the driver compiles
     /// them or loads them from the viewer's cache: the interface says so.
@@ -3002,24 +2967,6 @@ mod tests {
                 "identity"
             ]
         );
-    }
-
-    /// The OIT tie-break depends on the object's id and the face's index
-    /// only: the same value whenever they are the same, another one when
-    /// either differs, nothing else in it (no slot, no offset, no order).
-    #[test]
-    fn oit_tie_depends_on_the_id_and_the_face_only() {
-        let a = [0x11; 16];
-        let b = [0x22; 16];
-        assert_eq!(oit_tie(a, 3), oit_tie(a, 3));
-        assert_ne!(oit_tie(a, 3), oit_tie(a, 4));
-        assert_ne!(oit_tie(a, 3), oit_tie(b, 3));
-        // the shader keeps 24 bits: distinct there too for these
-        let low = |v: u32| v & 0xff_ffff;
-        assert_ne!(low(oit_tie(a, 3)), low(oit_tie(a, 4)));
-        assert_ne!(low(oit_tie(a, 3)), low(oit_tie(b, 3)));
-        // a face of a system avatar part: its own namespace of indices
-        assert_ne!(low(oit_tie(a, 0)), low(oit_tie(a, 0x8000)));
     }
 
     /// The order of the blended faces and its precision reach the frame

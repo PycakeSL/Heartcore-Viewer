@@ -349,10 +349,6 @@ impl BanLines {
                     aurora_render::textures::WHITE,
                 ],
                 flags: [flags::FULLBRIGHT | flags::ALPHA_BLEND, 0, 0, 0],
-                // the OIT tie-break: a namespace of their own and the
-                // piece's place on the wall (not its rank among the visible
-                // ones, which changes as you walk)
-                identity: [aurora_render::oit_tie(*b"aurora-ban-line!", piece.tie), 0, 0, 0],
                 ..Default::default()
             };
             let record = match self.records.get(used) {

@@ -414,7 +414,7 @@ struct DrawRecord {
     anim: vec4<u32>,          // texture animation: time origin (ms), start, length, rate (f32 bits)
     anim_xf: vec4<f32>,       // texture animation: texture entry parts it leaves alone (tex_anim.rs)
     rez: vec4<u32>,           // rez effect: x start (anim clock ms), y mode | line's length (ms) << 8 | own look << 20, z bottom, w height (f32 bits)
-    identity: vec4<u32>,      // x: stable per-face OIT tie-break (types.rs `oit_tie`); y: prim scene index + 1 for selection outlines (0 is background); z a rigged face's product range; w its part in a change of detail
+    identity: vec4<u32>,      // x: free; y: prim scene index + 1 for selection outlines (0 is background); z a rigged face's product range; w its part in a change of detail
 };
 
 const FLAG_FULLBRIGHT: u32 = 1u;

@@ -112,7 +112,6 @@ mod motion_blur;
 mod motion_debug;
 mod motion_history;
 mod occlusion;
-pub mod oit_stochastic;
 pub mod pacing;
 mod packet;
 mod pick;
@@ -150,7 +149,6 @@ mod skin_products;
 mod soft_shadows;
 #[cfg(test)]
 mod specular_aa;
-pub mod spirv_fix;
 pub mod stars;
 pub mod start_progress;
 mod sun_shafts;
@@ -316,19 +314,12 @@ pub(crate) fn common_shader_text() -> std::borrow::Cow<'static, str> {
     water_shader_source(&["common.wgsl", "shadow_plane.wgsl", "water_spectrum.wgsl"], crate::common_shader())
 }
 
-/// The common shader of the modules that compile every optional path
-/// (the stochastic transparency's): without their tests, as before
-/// the paths (`ShaderPaths::apply`).
-pub(crate) fn common_shader_source() -> std::borrow::Cow<'static, str> {
-    shader_paths::ShaderPaths::ALL.apply(&common_shader_text()).into()
-}
-
 /// object.wgsl as the device takes it: without the attributes of the early
 /// depth test (`fs_blend_once`; `fs_depth_occlusion`, which then runs for
 /// the texels the depth would have ruled out, and writes the same) where
 /// the device does not know them, as on Metal. naga refuses a whole module
 /// for one entry point it cannot read, so every module made from
-/// object.wgsl (the scene, the stochastic transparency, the impostors)
+/// object.wgsl (the scene, the impostors)
 /// takes it from here (#3751).
 pub(crate) fn object_shader_source(features: wgpu::Features) -> String {
     let source = water_shader_source(&["object.wgsl"], crate::object_wgsl());

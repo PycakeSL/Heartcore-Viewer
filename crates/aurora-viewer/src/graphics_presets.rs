@@ -517,10 +517,6 @@ fn all_lights() -> u32 {
 
 /// `Settings::blend_order`: the exact order at its finest precision.
 pub(crate) const BLEND_ORDER_FULL: u8 = 4;
-/// `Settings::blend_order`: the stochastic transparency (aurora-render
-/// oit_stochastic.rs), an estimate of the exact order that is also drawn
-/// under MSAA.
-pub(crate) const BLEND_ORDER_STOCHASTIC: u8 = 5;
 
 fn blend_order_full() -> u8 {
     BLEND_ORDER_FULL
@@ -533,14 +529,12 @@ fn blend_order_full() -> u8 {
 pub(crate) enum BlendMethod {
     Standard,
     Exact,
-    Stochastic,
 }
 
 impl BlendMethod {
     pub(crate) fn of(order: u8) -> Self {
         match order {
             0 => Self::Standard,
-            BLEND_ORDER_STOCHASTIC => Self::Stochastic,
             _ => Self::Exact,
         }
     }
@@ -552,7 +546,6 @@ impl BlendMethod {
             Self::Standard => 0,
             Self::Exact if (1..=BLEND_ORDER_FULL).contains(&precision) => precision,
             Self::Exact => BLEND_ORDER_FULL,
-            Self::Stochastic => BLEND_ORDER_STOCHASTIC,
         }
     }
 }
@@ -818,7 +811,7 @@ mod tests {
     #[test]
     fn the_exact_order_is_one_choice_that_keeps_its_precision() {
         // every saved value comes back from its method and its own precision
-        for order in 0..=BLEND_ORDER_STOCHASTIC {
+        for order in 0..=BLEND_ORDER_FULL {
             assert_eq!(BlendMethod::of(order).order(order), order);
         }
         assert_eq!(BlendMethod::of(2), BlendMethod::Exact);
@@ -826,9 +819,7 @@ mod tests {
         assert_eq!(BlendMethod::Exact.order(2), 2);
         // or the full one, the default, when none was
         assert_eq!(BlendMethod::Exact.order(0), BLEND_ORDER_FULL);
-        assert_eq!(BlendMethod::Exact.order(BLEND_ORDER_STOCHASTIC), BLEND_ORDER_FULL);
         assert_eq!(BlendMethod::Standard.order(3), 0);
-        assert_eq!(BlendMethod::Stochastic.order(3), BLEND_ORDER_STOCHASTIC);
     }
 
     #[test]

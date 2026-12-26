@@ -10760,34 +10760,14 @@ fn rule(v: vec4<f32>) -> f32 {{
     /// body, an `OpConstantNull` of `OpTypeRayQueryKHR` for a ray query:
     /// SPIR-V forbids it (an opaque type has no null), and AMD's compiler
     /// (LLPC) crashed on it in vkCreateComputePipelines (#4596, rt_gi.wgsl
-    /// `cs_gi`). Each entry point is written as wgpu-hal writes it for a
-    /// Vulkan 1.4 device with ray queries (`spirv_fix::writer_options`).
+    /// `cs_gi`). Each entry point is written with the options wgpu-hal gives
+    /// naga for a Vulkan 1.4 device with ray queries.
     #[test]
     fn rt_shaders_have_no_null_ray_query() {
         const OP_TYPE_POINTER: u32 = 32;
         const OP_CONSTANT_NULL: u32 = 46;
         const OP_VARIABLE: u32 = 59;
         const OP_TYPE_RAY_QUERY: u32 = 4472;
-        let vulkan_1_4 = (1 << 22) | (4 << 12);
-        let facts = crate::spirv_fix::VulkanFacts {
-            device_api_version: vulkan_1_4,
-            instance_api_version: vulkan_1_4,
-            vendor_id: 0x1002,
-            instance_flags: wgpu::InstanceFlags::empty(),
-            features: wgpu::Features::EXPERIMENTAL_RAY_QUERY
-                | wgpu::Features::TEXTURE_BINDING_ARRAY
-                | wgpu::Features::SAMPLED_TEXTURE_AND_STORAGE_BUFFER_ARRAY_NON_UNIFORM_INDEXING,
-            downlevel: wgpu::DownlevelFlags::all(),
-            max_mesh_workgroups_per_dimension: 0,
-            max_mesh_workgroup_total_count: 0,
-            non_semantic_info: false,
-            robust_buffer_access2: true,
-            robust_image_access: true,
-            zero_initialize_workgroup_memory: true,
-            storage_input_output_16: false,
-            shader_integer_dot_product: false,
-            shader_int8: false,
-        };
         for (name, src) in [
             ("rt_shadows", source(&[RT_VIEW, RT_SUN, include_str!("shaders/rt_shadows.wgsl")])),
             ("rt_pose", source(&[include_str!("shaders/rt_pose.wgsl")])),
@@ -10826,7 +10806,15 @@ fn rule(v: vec4<f32>) -> f32 {{
                     &Default::default(),
                 )
                 .unwrap_or_else(|e| panic!("{name} {}: {e}", entry.name));
-                let options = crate::spirv_fix::writer_options(&facts, map.clone(), None);
+                let options = naga::back::spv::Options {
+                    lang_version: (1, 6),
+                    capabilities: None,
+                    force_loop_bounding: true,
+                    ray_query_initialization_tracking: true,
+                    zero_initialize_workgroup_memory: naga::back::spv::ZeroInitializeWorkgroupMemoryMode::Native,
+                    binding_map: map.clone(),
+                    ..Default::default()
+                };
                 let pipeline = naga::back::spv::PipelineOptions {
                     shader_stage: entry.stage,
                     entry_point: entry.name.clone(),

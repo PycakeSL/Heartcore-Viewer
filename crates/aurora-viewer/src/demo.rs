@@ -86,10 +86,6 @@ pub mod auto_hover;
 /// region sends them.
 #[path = "demo_avatar_cache.rs"]
 pub mod avatar_cache;
-/// AURORA_DEMO_BLEND_ORDER_SWITCH: the order of transparent surfaces changed
-/// at given frames.
-#[path = "demo_blend_order_switch.rs"]
-pub mod blend_order_switch;
 /// Blended panes standing in the sun, for their shadows
 /// (AURORA_DEMO_BLEND_SHADOWS).
 #[path = "demo_blend_shadows.rs"]
@@ -283,9 +279,6 @@ pub mod object_menu;
 /// Boxes for the build tools' snap to objects (AURORA_DEMO_OBJECT_SNAP).
 #[path = "demo_object_snap.rs"]
 pub mod object_snap;
-/// AURORA_DEMO_OIT_COLUMN: a tall translucent textured column of nested tubes.
-#[path = "demo_oit_column.rs"]
-pub mod oit_column;
 /// The Omnifilter's own rules and messages it filters
 /// (AURORA_DEMO_OMNIFILTER).
 #[path = "demo_omnifilter.rs"]
@@ -585,20 +578,6 @@ fn alpha_planes_spec(value: Option<&str>) -> Option<(u32, f32, f32)> {
     let alpha = parts.next().and_then(|s| s.parse::<f32>().ok()).unwrap_or(0.3).clamp(0.02, 1.0);
     let spacing = parts.next().and_then(|s| s.parse::<f32>().ok()).unwrap_or(0.25).clamp(0.0, 2.0);
     Some((n, alpha, spacing))
-}
-
-/// `AURORA_DEMO_GLASS_PATCH=<percent>[,<alpha>]`: the part of the view one
-/// translucent pane covers (10 % by default, from 1 to 100) and its opacity
-/// (0.5 by default, from 0.02 to 1), or `None` without the variable: the
-/// transparency a stochastic resolve has to run over only in part.
-fn glass_patch_spec(value: Option<&str>) -> Option<(f32, f32)> {
-    let value = value?;
-    let mut parts = value.split(',').map(str::trim);
-    // (`nan` and `inf` parse as numbers: only finite values count)
-    let number = |s: &str| s.parse::<f32>().ok().filter(|v| v.is_finite());
-    let percent = parts.next().and_then(number).unwrap_or(10.0).clamp(1.0, 100.0);
-    let alpha = parts.next().and_then(number).unwrap_or(0.5).clamp(0.02, 1.0);
-    Some((percent, alpha))
 }
 
 fn te(color: [f32; 4], shiny: u8, fullbright: bool, glow: f32) -> Arc<TextureEntry> {
@@ -6990,8 +6969,7 @@ pub fn events() -> Vec<NetEvent> {
     }
     // AURORA_DEMO_SELECT_TRACES=1: a deep stack of large torus prims from
     // the start position (AURORA_DEMO_POS="x,y", else 132,126) toward the
-    // plaza centre, along the start view's ray, fixed ids 98500..
-    // (clear of the OIT column's 98100.. range): a
+    // plaza centre, along the start view's ray, fixed ids 98500..: a
     // press/search ray down the stack meets the near tori's boxes (the
     // driver aims at a point on the front torus's tube, so the ray
     // drifts off the stack axis and the trailing tori fall outside it;
@@ -7353,8 +7331,8 @@ pub fn events() -> Vec<NetEvent> {
     // ahead of the start position, facing the camera, one every 0.25 m
     // from 3 m on, each wide enough to fill the view at its distance: the
     // fog planes, glass walls and skybox panes of a club, n blended layers
-    // over nearly every pixel (the load of the order-independent
-    // transparency, aurora-render oit_stochastic.rs). A hue ramp from the
+    // over nearly every pixel (the load of the exact order,
+    // aurora-render blend_exact.rs). A hue ramp from the
     // nearest to the farthest, so that a wrong order shows.
     if let Some((n, alpha, spacing)) = alpha_planes_spec(std::env::var("AURORA_DEMO_ALPHA_PLANES").ok().as_deref()) {
         let (sx, sy) = std::env::var("AURORA_DEMO_POS")
@@ -7386,38 +7364,6 @@ pub fn events() -> Vec<NetEvent> {
             ));
             id += 1;
         }
-    }
-    // AURORA_DEMO_GLASS_PATCH=<percent>[,<alpha>]: one translucent pane 3 m
-    // ahead of the start position, facing the camera, covering that part of
-    // the view (the area of the pane that fills it, scaled): the rest of
-    // the view holds no blended face, so what the order-independent
-    // transparency spends on the empty part shows (aurora-render
-    // oit_stochastic.rs).
-    if let Some((percent, alpha)) = glass_patch_spec(std::env::var("AURORA_DEMO_GLASS_PATCH").ok().as_deref()) {
-        let (sx, sy) = std::env::var("AURORA_DEMO_POS")
-            .ok()
-            .and_then(|v| {
-                let p: Vec<f32> = v.split(',').filter_map(|s| s.trim().parse().ok()).collect();
-                (p.len() >= 2).then(|| (p[0], p[1]))
-            })
-            .unwrap_or((132.0, 126.0));
-        let (dx, dy) = (0.894_427_2, 0.447_213_6);
-        // (a pane of 8.8 x 4.4 m fills the view at 3 m, as the first of
-        // AURORA_DEMO_ALPHA_PLANES)
-        let k = (percent / 100.0).sqrt();
-        let d = 3.0;
-        let (px, py) = (sx + dx * d, sy + dy * d);
-        add(prim(
-            id,
-            Vec3::new(px, py, g(px, py) + 1.5 + 0.3 * d),
-            Quat::from_rotation_z(dy.atan2(dx)),
-            Vec3::new(0.05, 8.8 * k, 4.4 * k),
-            boxp,
-            te([0.6, 0.8, 1.0, alpha], 0, false, 0.0),
-            ExtraParams::default(),
-            "",
-        ));
-        id += 1;
     }
     // AURORA_DEMO_BLEND_AO: a face ahead of the start position, its left
     // and right halves alike but one blended (alpha 0.99, opaque to the
@@ -7893,7 +7839,6 @@ pub fn events() -> Vec<NetEvent> {
     ev.extend(lamp_walk::events());
     ev.extend(veils::events());
     ev.extend(alpha_mask_ab::events());
-    ev.extend(oit_column::events());
     ev.extend(tortured_prims::events());
     ev.extend(bom_rezzed::events());
     ev.extend(land_beside_events());
@@ -10398,18 +10343,6 @@ mod sun_tests {
         assert_eq!(alpha_planes_spec(Some("on")), Some((8, 0.3, 0.25)));
         assert_eq!(alpha_planes_spec(Some("500,0,9")), Some((64, 0.02, 2.0)));
     }
-
-    #[test]
-    fn the_glass_patch_reads_its_share_and_opacity() {
-        assert_eq!(glass_patch_spec(None), None);
-        assert_eq!(glass_patch_spec(Some("25")), Some((25.0, 0.5)));
-        assert_eq!(glass_patch_spec(Some("5, 0.3")), Some((5.0, 0.3)));
-        // not a number: the defaults; kept within 1 to 100 %, never fully
-        // transparent
-        assert_eq!(glass_patch_spec(Some("on")), Some((10.0, 0.5)));
-        assert_eq!(glass_patch_spec(Some("500,0")), Some((100.0, 0.02)));
-        assert_eq!(glass_patch_spec(Some("nan,inf")), Some((10.0, 0.5)));
-    }
 }
 
 #[cfg(test)]
@@ -11013,9 +10946,6 @@ pub fn local_texture(id: &Uuid) -> Option<(Vec<u8>, u32, u32)> {
         return Some(texture);
     }
     if let Some(texture) = skirt::texture(id) {
-        return Some(texture);
-    }
-    if let Some(texture) = oit_column::texture(id) {
         return Some(texture);
     }
     if let Some(texture) = coplanar_decal::texture(id) {

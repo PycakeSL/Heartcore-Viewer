@@ -714,7 +714,6 @@ dependencies = [
  "parking_lot 0.13.0",
  "pollster 1.0.3",
  "rayon",
- "spirv",
  "thiserror 2.0.21",
  "wgpu",
  "wgpu-naga-bridge",

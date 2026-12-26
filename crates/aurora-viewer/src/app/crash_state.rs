@@ -989,7 +989,7 @@ mod tests {
             probe_count: 256,
             probe_range: 1024.0,
             specular_aa: true,
-            blend_order: 5,
+            blend_order: 4,
             fsr_quality: 4,
             fsr_fg: true,
             metalfx_fg: true,

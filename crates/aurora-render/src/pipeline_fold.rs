@@ -463,14 +463,12 @@ pub(super) enum Slot {
 
 const SLOTS: usize = Slot::Fringe2s as usize + 1;
 
-/// Keep just the colour passes of the active method. The stochastic
-/// accumulation uses the sorted colour shader and its own render target.
+/// Keep just the colour passes of the active method.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Default, Debug)]
 pub(super) enum Blend {
     #[default]
     Exact,
     Sorted,
-    Stochastic(u32),
 }
 
 impl Blend {
@@ -481,7 +479,6 @@ impl Blend {
         match self {
             Self::Exact => i < Slot::Colour as usize,
             Self::Sorted => i >= Slot::Colour as usize,
-            Self::Stochastic(_) => (Slot::Colour as usize..Slot::Solid as usize).contains(&i),
         }
     }
 }
@@ -571,7 +568,6 @@ pub(super) enum Blended {
         solid: SidedPipelines,
         fringe: SidedPipelines,
     },
-    Stochastic(u32, SidedPipelines),
 }
 
 impl Set {
@@ -592,7 +588,6 @@ impl Set {
                     solid: [made.next()?, made.next()?],
                     fringe: [made.next()?, made.next()?],
                 },
-                Blend::Stochastic(samples) => Blended::Stochastic(samples, [made.next()?, made.next()?]),
             },
         };
         made.next().is_none().then_some(set)
@@ -827,11 +822,6 @@ fn compile(
                 let changed;
                 let desc = if broken == Some(i) {
                     changed = s.desc.without_fragment_entry();
-                    &changed
-                } else if let Blend::Stochastic(samples) = switches.blend
-                    && i >= Slot::Colour as usize
-                {
-                    changed = s.desc.with_target(samples, super::st_additive());
                     &changed
                 } else {
                     &s.desc
@@ -1247,7 +1237,6 @@ mod tests {
     fn blend_sets_only_compile_their_own_colour_passes() {
         let selected = |mode: Blend| (Slot::BlendOnce as usize..SLOTS).filter(|&i| mode.includes(i)).collect::<Vec<_>>();
         assert_eq!(selected(Blend::Exact), [Slot::BlendOnce as usize, Slot::BlendOnce2s as usize]);
-        assert_eq!(selected(Blend::Stochastic(4)), [Slot::Colour as usize, Slot::Colour2s as usize]);
         assert_eq!(
             selected(Blend::Sorted),
             [
@@ -1261,7 +1250,7 @@ mod tests {
         );
         let mut sets = Fold::default();
         let mut switches = Vec::new();
-        for blend in [Blend::Exact, Blend::Sorted, Blend::Stochastic(4), Blend::Stochastic(8)] {
+        for blend in [Blend::Exact, Blend::Sorted] {
             let key = of(&Words { blend, ..words() }).unwrap();
             assert!(!switches.contains(&key));
             assert_eq!(

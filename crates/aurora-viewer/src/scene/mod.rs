@@ -1917,9 +1917,9 @@ fn face_layer_rank(f: &FaceDraw, neither_rigged_nor_hud: bool) -> Option<u32> {
 /// (LLFace::CompareDistanceGreater in LLVolumeGeometryManager::genDrawInfo,
 /// indra/newview/llvovolume.cpp), the same for all of these, and so draws
 /// them in the order of the faces, each over those before it; the sorted
-/// order does the same (`blend_order::sort`). The exact and the stochastic
-/// orders compose the fragments of a pixel by their depth, where such layers
-/// have none between them and came out mixed, each for a share: a pupil
+/// order does the same (`blend_order::sort`). The exact order
+/// composes the fragments of a pixel by their depth, where such layers have
+/// none between them and came out mixed, each for a share: a pupil
 /// through which its iris showed. A blended face takes the rank of its
 /// number, so the later face lies over the earlier ones there too. The other
 /// passes keep rank 0: a blended face still passes the depth of an opaque or
@@ -4879,8 +4879,6 @@ impl Scene {
             if plant.is_some() {
                 rec.params[3] = PLANT_MASK_CUTOFF;
             }
-            // the OIT tie-break: the object's id and this face
-            rec.identity[0] = aurora_render::oit_tie(*o.full_id.as_bytes(), fi as u32);
             rec.identity[1] = idx as u32 + 1;
             // LLVOVolume: prims of the "light" material are fullbright
             if o.prim_material == LL_MCODE_LIGHT {
@@ -5544,9 +5542,6 @@ impl Scene {
                     model: record_model,
                     params: [0.0, 0.0, 0.8, minimum_alpha],
                     flags: [flags::SKINNED, palette, system_binds, 0],
-                    // the OIT tie-break: the avatar's id and the part, in a
-                    // range of its own above the faces of an object
-                    identity: [aurora_render::oit_tie(*o.full_id.as_bytes(), 0x8000 | pi as u32), 0, 0, 0],
                     ..Default::default()
                 };
                 if let Some((base, count, moving)) = self.live_morphs.parts.get(pi).copied().flatten() {

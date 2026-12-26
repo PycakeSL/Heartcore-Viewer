@@ -1152,7 +1152,7 @@ fn maturity_choice(ui: &mut egui::Ui, p: &Palette, access: aurora_net::search::A
 }
 
 /// The order of the transparent surfaces (`Settings::blend_order`): its
-/// three methods in a list and, beside it while the exact order is chosen,
+/// two methods in a list and, beside it while the exact order is chosen,
 /// that order's precision side by side, as the graphics levels. The
 /// precision comes back as it was left when the exact order is chosen again.
 fn blend_order_choice(ui: &mut egui::Ui, p: &Palette, order: &mut u8) -> bool {
@@ -1167,7 +1167,6 @@ fn blend_order_choice(ui: &mut egui::Ui, p: &Palette, order: &mut u8) -> bool {
     let methods = [
         (BlendMethod::Standard, tr!("ui-options-blend-order-standard")),
         (BlendMethod::Exact, tr!("ui-options-blend-order-exact")),
-        (BlendMethod::Stochastic, tr!("ui-options-blend-order-stochastic")),
     ];
     if combo(ui, &mut method, &methods) {
         let precision = ui.data(|d| d.get_temp::<u8>(kept)).unwrap_or(0);

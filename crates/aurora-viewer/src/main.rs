@@ -168,9 +168,6 @@ fn main() -> anyhow::Result<()> {
         return Ok(());
     }
     cli::get();
-    // the stochastic transparency's measurement switches that weaken it
-    // (AURORA_ST_GUARDS) are read by development builds alone
-    aurora_render::oit_stochastic::set_development_build(env!("AURORA_BUILD_PROFILE") != "release");
     // the network's measurement variables that ask the grid for more than
     // a Second Life viewer does (AURORA_THROTTLE_MAX_KBPS,
     // AURORA_FETCH_SLOTS): development builds alone

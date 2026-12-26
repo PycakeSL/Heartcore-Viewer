@@ -20,8 +20,7 @@ use rayon::prelude::*;
 use std::collections::BTreeSet;
 use wgpu::Features;
 
-/// The MSL version of the other MSL tests (oit_stochastic.rs), wgpu's Metal
-/// backend on current macOS.
+/// The MSL version of wgpu's Metal backend on current macOS.
 const MSL_VERSION: (u8, u8) = (2, 4);
 
 /// What the renderer asks of every device, whatever its optional features
@@ -44,7 +43,6 @@ fn metal() -> Features {
     bare()
         | Features::PARTIALLY_BOUND_BINDING_ARRAY
         | Features::DUAL_SOURCE_BLENDING
-        | Features::PRIMITIVE_INDEX
         | Features::SHADER_BARYCENTRICS
         | Features::DEPTH_CLIP_CONTROL
         | Features::FLOAT32_BLENDABLE
@@ -113,25 +111,6 @@ fn impostor_source(features: Features, paths: ShaderPaths) -> String {
     )
 }
 
-/// The stochastic transparency's module (`oit_stochastic::st_scene_source`,
-/// which asks a device): the index route where the device has the triangle
-/// index, every path or none.
-fn stochastic_source(features: Features, paths: ShaderPaths) -> String {
-    use crate::oit_stochastic::{enable_directive_with, st_object_source_with, with_guards};
-    let prim = features.contains(Features::PRIMITIVE_INDEX);
-    let object = with_guards(
-        st_object_source_with(&paths.apply(&crate::object_shader_source(features)), prim),
-        true,
-    );
-    format!(
-        "{}{}\n{}\n{}",
-        enable_directive_with(prim),
-        paths.apply(&crate::common_shader_text()),
-        object,
-        crate::env_shader_source(features)
-    )
-}
-
 /// SSR's module (renderer.rs, `make_pipelines`).
 fn ssr_source(paths: ShaderPaths) -> String {
     format!(
@@ -159,7 +138,7 @@ fn modules() -> Vec<Module> {
         "env.wgsl",
         "selection_wire.wgsl",
     ];
-    let st_files: &[&str] = &["common.wgsl", "water_spectrum.wgsl", "object.wgsl", "env.wgsl"];
+    let impostor_files: &[&str] = &["common.wgsl", "water_spectrum.wgsl", "object.wgsl", "env.wgsl"];
 
     vec![
         // the scene, the impostors and what is made of the same three files
@@ -169,19 +148,15 @@ fn modules() -> Vec<Module> {
         module("scene, no path", scene_files, move |f| {
             crate::renderer::scene_shader_source(f, none)
         }),
-        module("impostors, every path", st_files, move |f| impostor_source(f, all)),
-        module("impostors, no path", st_files, move |f| impostor_source(f, none)),
-        module("stochastic scene, every path", st_files, move |f| stochastic_source(f, all)),
-        module("stochastic scene, no path", st_files, move |f| stochastic_source(f, none)),
+        module("impostors, every path", impostor_files, move |f| impostor_source(f, all)),
+        module("impostors, no path", impostor_files, move |f| impostor_source(f, none)),
         module("ssr, every path", &["common.wgsl", "water_spectrum.wgsl", "ssr.wgsl"], move |_| {
             ssr_source(all)
         }),
         module("ssr, no path", &["common.wgsl", "water_spectrum.wgsl", "ssr.wgsl"], move |_| {
             ssr_source(none)
         }),
-        // the stochastic transparency's own passes, the water's compute passes
-        plain!("oit_stochastic.wgsl"),
-        plain!("oit_stochastic_expand.wgsl"),
+        // the water's compute passes
         module("water simulation", &["water_sim.wgsl"], |_| {
             crate::water_effects::sim_source().into_owned()
         }),
@@ -553,10 +528,10 @@ fn an_early_depth_test_is_refused_with_the_capabilities_of_metal() {
 
 /// The MSL step is live: a module that WGSL validates with the capabilities
 /// of Metal and that only the MSL writer refuses. A fragment shader that
-/// reads the triangle index (the stochastic transparency's index route)
+/// reads the triangle index
 /// validates on a device with `PRIMITIVE_INDEX`, and Metal's `primitive_id`
 /// exists from MSL 2.3: written for 2.2 the writer refuses it, for the
-/// version of the other MSL tests (2.4) it passes.
+/// version of the other checks (2.4) it passes.
 #[test]
 fn a_module_only_the_msl_writer_refuses_is_caught() {
     let src = "
@@ -567,7 +542,7 @@ fn fs(@builtin(primitive_index) triangle: u32) -> @location(0) vec4<f32> {
     return vec4<f32>(f32(triangle & 255u) / 255.0, tint, 0.0, 1.0);
 }
 ";
-    let caps = capabilities(metal());
+    let caps = capabilities(metal() | Features::PRIMITIVE_INDEX);
     parse_and_validate(src, caps).expect("the module is valid WGSL on Metal's capabilities");
     assert_eq!(check(src, caps), Ok(1), "MSL 2.4 writes it");
     let refused = check_for(src, caps, (2, 2)).expect_err("MSL 2.2 has no primitive_id");

@@ -829,18 +829,6 @@ mod tests {
             "blend_cut_deep visits at most 42 slots, decreasing left to zero",
         ),
         (
-            "shaders/oit_stochastic.wgsl",
-            "for (var dy = -radius; dy <= radius; dy += 1)",
-            1,
-            "an i32 count: radius is the enclosing loop's own count, from 1 to 2",
-        ),
-        (
-            "shaders/oit_stochastic.wgsl",
-            "for (var dx = -radius; dx <= radius; dx += 1)",
-            1,
-            "an i32 count: radius is the enclosing loop's own count, from 1 to 2",
-        ),
-        (
             "shaders/smaa.wgsl",
             "loop",
             6,

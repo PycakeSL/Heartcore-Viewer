@@ -163,9 +163,6 @@ pub struct Piece {
     /// The point the piece is sorted by among the blended faces: one per
     /// wall, nearer the camera for the pieces drawn over the others.
     pub sort: Vec3,
-    /// Its number for the order-independent transparency: the same from
-    /// frame to frame, whatever else shows.
-    pub tie: u32,
 }
 
 /// What the wall is worked out from.
@@ -265,7 +262,6 @@ struct Quad {
     tint: Tint,
     alpha: f32,
     layer: u8,
-    tie: u32,
 }
 
 /// One run with what places its pieces.
@@ -289,13 +285,6 @@ impl Wall<'_> {
         }
     }
 
-    /// The number of a piece: its kind, its run, and its place on the run
-    /// (a metre or a cell of the region along it, a metre up).
-    fn tie(&self, kind: u32, along: i32, up: i32) -> u32 {
-        let run = ((self.run.line as u32 & 0x3ff) << 1) | u32::from(self.run.south);
-        ((kind & 0xf) << 28) | (run << 17) | ((along as u32 & 0x1ff) << 8) | (up as u32 & 0xff)
-    }
-
     fn push(&mut self, q: Quad) {
         let axis = if self.run.south { Vec3::X } else { Vec3::Y };
         let along = axis * (q.u[1] - q.u[0]) + Vec3::Z * q.rise;
@@ -313,7 +302,6 @@ impl Wall<'_> {
             tint: q.tint,
             alpha: q.alpha,
             sort: self.sort + (self.eye - self.sort).normalize_or_zero() * (f32::from(q.layer) * SORT_GAP),
-            tie: q.tie,
         });
     }
 }
@@ -389,7 +377,6 @@ fn stretch(view: &View, run: Run, out: &mut Vec<Piece>) {
             tint: Tint::Main,
             alpha: GLOW_ALPHA * near,
             layer: layer::GLOW,
-            tie: wall.tie(0, cell, 0),
         });
         wall.push(Quad {
             u: [from, to],
@@ -402,7 +389,6 @@ fn stretch(view: &View, run: Run, out: &mut Vec<Piece>) {
             tint: Tint::Light,
             alpha: GROUND_LINE_ALPHA * near,
             layer: layer::LINE,
-            tie: wall.tie(1, cell, 0),
         });
     }
 
@@ -432,14 +418,12 @@ fn stretch(view: &View, run: Run, out: &mut Vec<Piece>) {
         tint: Tint::Main,
         alpha: FILL_ALPHA * strength,
         layer: layer::FILL,
-        tie: wall.tie(2, run.from, 0),
     });
 
     // the grid: a line each metre from the stretch's start, and each metre
     // of altitude
     let columns = (u0 - start).ceil() as i32..=(u1 - start).floor() as i32;
     let rows = z0.ceil() as i32..=z1.floor() as i32;
-    let metre = |k: i32| run.from * STEP as i32 + k;
     for k in columns.clone() {
         let u = start + k as f32;
         let alpha = LINE_ALPHA * strength * bell((u - uc) / radius);
@@ -457,7 +441,6 @@ fn stretch(view: &View, run: Run, out: &mut Vec<Piece>) {
             tint: Tint::Main,
             alpha,
             layer: layer::LINE,
-            tie: wall.tie(3, metre(k), 0),
         });
     }
     for j in rows.clone() {
@@ -478,7 +461,6 @@ fn stretch(view: &View, run: Run, out: &mut Vec<Piece>) {
             tint: Tint::Main,
             alpha,
             layer: layer::LINE,
-            tie: wall.tie(4, run.from, j),
         });
     }
     // the wall's top edge, when the bubble reaches it
@@ -496,7 +478,6 @@ fn stretch(view: &View, run: Run, out: &mut Vec<Piece>) {
                 tint: Tint::Light,
                 alpha,
                 layer: layer::LINE,
-                tie: wall.tie(5, run.from, 0),
             });
         }
     }
@@ -519,7 +500,6 @@ fn stretch(view: &View, run: Run, out: &mut Vec<Piece>) {
                 tint: Tint::Light,
                 alpha,
                 layer: layer::NODE,
-                tie: wall.tie(6, metre(k), j),
             });
         }
     }
@@ -543,7 +523,6 @@ fn stretch(view: &View, run: Run, out: &mut Vec<Piece>) {
                 tint: Tint::Main,
                 alpha,
                 layer: layer::RING,
-                tie: wall.tie(7, run.from, 0),
             });
         }
     }
@@ -566,9 +545,8 @@ fn stretch(view: &View, run: Run, out: &mut Vec<Piece>) {
         tint: Tint::Main,
         alpha: BAND_ALPHA * strength,
         layer: layer::BAND,
-        tie: wall.tie(8, run.from, 0),
     });
-    for (edge, z) in [low, high].into_iter().enumerate() {
+    for z in [low, high] {
         wall.push(Quad {
             u: [u0, u1],
             z: [z - EDGE_HALF, z + EDGE_HALF],
@@ -580,7 +558,6 @@ fn stretch(view: &View, run: Run, out: &mut Vec<Piece>) {
             tint: Tint::White,
             alpha: EDGE_ALPHA * strength,
             layer: layer::EDGE,
-            tie: wall.tie(9, run.from, edge as i32),
         });
     }
     let Some(width) = view.label.filter(|w| *w > 0.0) else {
@@ -620,7 +597,6 @@ fn stretch(view: &View, run: Run, out: &mut Vec<Piece>) {
             tint: Tint::Ink,
             alpha,
             layer: layer::LABEL,
-            tie: wall.tie(10, k, 0),
         });
     }
 }
@@ -853,10 +829,5 @@ mod tests {
         assert!(far(Art::Bubble) > far(Art::Node));
         assert!(far(Art::Node) > far(Art::Plateau));
         assert!(far(Art::Plateau) > far(Art::Label));
-        // every piece has a number of its own
-        let mut ties: Vec<u32> = all.iter().map(|p| p.tie).collect();
-        ties.sort_unstable();
-        ties.dedup();
-        assert_eq!(ties.len(), all.len());
     }
 }

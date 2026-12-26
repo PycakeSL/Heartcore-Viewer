@@ -1385,16 +1385,6 @@ pub(crate) fn blend_cull(double_sided: bool) -> Option<wgpu::Face> {
     if double_sided { None } else { Some(wgpu::Face::Back) }
 }
 
-/// The generic and folded stochastic accumulation sum the same samples.
-fn st_additive() -> wgpu::BlendState {
-    let add = wgpu::BlendComponent {
-        src_factor: wgpu::BlendFactor::One,
-        dst_factor: wgpu::BlendFactor::One,
-        operation: wgpu::BlendOperation::Add,
-    };
-    wgpu::BlendState { color: add, alpha: add }
-}
-
 /// Consecutive sidedness runs, without reordering the sorted blend list.
 fn blend_runs(sided: &[bool], range: std::ops::Range<u32>) -> impl Iterator<Item = (std::ops::Range<u32>, bool)> + '_ {
     let mut start = range.start;
@@ -1773,16 +1763,6 @@ struct GpuTimer {
     /// AURORA_MSAA_PREPASS=alt: the variant each readback slot's frame was
     /// drawn with, and the frames measured since the variant last changed.
     slot_prepass: [std::cell::Cell<bool>; 3],
-    /// The stochastic transparency's pass times summed over `st_n` frames,
-    /// logged every 120 (with `AURORA_PROFILE=1`).
-    st_sum: [f32; 4],
-    st_n: u32,
-    /// The last frame's stochastic pass times (`AURORA_PROFILE_FRAMES`).
-    last_st: Option<[f32; 4]>,
-    /// Whether each readback slot's frame drew the stochastic transparency:
-    /// its marks are written every frame (empty spans when it did not run),
-    /// so their timestamps alone cannot tell.
-    slot_st: [std::cell::Cell<bool>; 3],
     /// Whether each readback slot's frame drew its probe captures one pass
     /// a frame (`ProbeFrame::split`), and the probe face it captured.
     slot_probe: [std::cell::Cell<(bool, Option<ProbeFaceTag>)>; 3],
@@ -1854,7 +1834,7 @@ impl PrepassCompare {
 
 /// Timestamps of a frame: 0 first pass, 1 end of post / HUDs, then the marks.
 const GPU_TIMESTAMPS: u32 = 2 + GPU_MARKS;
-const GPU_MARKS: u32 = 36;
+const GPU_MARKS: u32 = 31;
 /// Where a frame's span timestamps (gpu_outside.rs) are in its readback
 /// buffer: after the frame's timestamps.
 const SPAN_AT: u64 = GPU_TIMESTAMPS as u64 * 8;
@@ -1922,34 +1902,25 @@ const MARK_CONTACT_END: u32 = 23;
 const MARK_WATER_INTERFACE_END: u32 = 24;
 const MARK_WATER_AIR_BEGIN: u32 = 25;
 const MARK_WATER_AIR_END: u32 = 26;
-/// Depth-based stochastic transparency (oit_stochastic.rs), written every
-/// frame (empty spans, after the particles, when it is off): before its passes,
-/// after the total alpha, after the stochastic depth, after the accumulation,
-/// after the resolve and the composite.
-const MARK_ST_BEGIN: u32 = 27;
-const MARK_ST_ALPHA_END: u32 = 28;
-const MARK_ST_DEPTH_END: u32 = 29;
-const MARK_ST_ACCUM_END: u32 = 30;
-const MARK_ST_COMPOSITE_END: u32 = 31;
 /// After the volumetric clouds' compute (clouds.rs); inside the terrain and
 /// sky element's range.
-const MARK_CLOUDS_END: u32 = 32;
+const MARK_CLOUDS_END: u32 = 27;
 /// After the soft sun shadows, which follow the contact shadows (written
 /// there when they are off); in the effects' range from `MARK_SSAO_END` to
 /// `MARK_WATER_AIR_BEGIN`.
-const MARK_SOFT_END: u32 = 33;
+const MARK_SOFT_END: u32 = 28;
 /// After the contact shadows, before the ray-traced passes (written
 /// right after `MARK_SSAO_END` when the contact shadows are off): splits
 /// the range up to `MARK_CONTACT_END`, which the crash report and `perf
 /// summary` gave to the contact shadows alone.
-const MARK_TRACE_BEGIN: u32 = 34;
+const MARK_TRACE_BEGIN: u32 = 29;
 /// Inside the reflection probe's range (`MARK_WATER_AIR_END` to
 /// `MARK_REFL_END`): after the probe's shadow map, after the radiance
 /// face, after the irradiance face (the filtering follows); written every
 /// frame, empty spans when the frame captures no face.
-const MARK_PROBE_SHADOW_END: u32 = 35;
-const MARK_PROBE_RADIANCE_END: u32 = 36;
-const MARK_PROBE_IRRADIANCE_END: u32 = 37;
+const MARK_PROBE_SHADOW_END: u32 = 30;
+const MARK_PROBE_RADIANCE_END: u32 = 31;
+const MARK_PROBE_IRRADIANCE_END: u32 = 32;
 /// The effects beyond the occlusion, the contact shadows and the soft
 /// shadows (`RenderStats::gpu_effects`): the planar reflections (water, mirror), with
 /// the refracted water light before them; the reflection probe face with its
@@ -1970,9 +1941,7 @@ const GPU_PROBE_PARTS: [(u32, u32); 4] = [
     (MARK_PROBE_IRRADIANCE_END, MARK_REFL_END),
 ];
 /// The frame's timestamps in the order the GPU writes them (every mark
-/// is written each frame, empty spans included), with the stochastic
-/// transparency off; on, its marks come between `MARK_GLOW_END` and
-/// `MARK_BLEND_END`, inside the same element.
+/// is written each frame, empty spans included).
 const MARK_ORDER: [u32; GPU_TIMESTAMPS as usize] = [
     0,
     MARK_SHADOW_BEGIN,
@@ -2003,11 +1972,6 @@ const MARK_ORDER: [u32; GPU_TIMESTAMPS as usize] = [
     MARK_WATER_END,
     MARK_GLOW_END,
     MARK_BLEND_END,
-    MARK_ST_BEGIN,
-    MARK_ST_ALPHA_END,
-    MARK_ST_DEPTH_END,
-    MARK_ST_ACCUM_END,
-    MARK_ST_COMPOSITE_END,
     MARK_SCENE_END,
     MARK_BLOOM_BEGIN,
     MARK_BLOOM_END,
@@ -2129,10 +2093,6 @@ impl GpuTimer {
             last_clouds: None,
             last_soft: None,
             last_bloom: None,
-            st_sum: [0.0; 4],
-            st_n: 0,
-            last_st: None,
-            slot_st: Default::default(),
             slot_probe: Default::default(),
             last_probe: None,
             probe_faces: Default::default(),
@@ -2191,34 +2151,6 @@ impl GpuTimer {
                             self.last_clouds = Some(ms(MARK_DEPTH_MSAA_END, MARK_CLOUDS_END));
                             self.last_soft = Some(ms(MARK_CONTACT_END, MARK_SOFT_END));
                             self.last_bloom = Some(ms(MARK_BLOOM_BEGIN, MARK_BLOOM_END));
-                            self.last_st = None;
-                            if self.slot_st[slot].get() {
-                                let parts = [
-                                    ms(MARK_ST_BEGIN, MARK_ST_ALPHA_END),
-                                    ms(MARK_ST_ALPHA_END, MARK_ST_DEPTH_END),
-                                    ms(MARK_ST_DEPTH_END, MARK_ST_ACCUM_END),
-                                    ms(MARK_ST_ACCUM_END, MARK_ST_COMPOSITE_END),
-                                ];
-                                self.last_st = Some(parts);
-                                for (sum, p) in self.st_sum.iter_mut().zip(parts) {
-                                    *sum += p;
-                                }
-                                self.st_n += 1;
-                                if self.st_n >= 120 {
-                                    let n = self.st_n as f32;
-                                    let p = self.st_sum.map(|v| v / n);
-                                    log::info!(
-                                        "oit stochastic gpu ms: alpha={:.3} depth={:.3} accum={:.3} resolve_composite={:.3} total={:.3}",
-                                        p[0],
-                                        p[1],
-                                        p[2],
-                                        p[3],
-                                        p.iter().sum::<f32>()
-                                    );
-                                    self.st_sum = [0.0; 4];
-                                    self.st_n = 0;
-                                }
-                            }
                             self.last_effects = Some(GPU_EFFECT_PARTS.map(sum));
                             let (split, tag) = self.slot_probe[slot].get();
                             self.last_probe = tag.map(|tag| ProbeFaceTimes {
@@ -2636,20 +2568,6 @@ impl FrameTarget {
     }
 }
 
-/// The passes of a frame and all they own. Lives on the render thread, or
-/// in the `Renderer` itself with AURORA_RENDER_THREAD=0.
-/// What the stochastic transparency is made from the first frame it is on
-/// (`Backend::ensure_st`).
-struct StInit {
-    adapter: wgpu::Adapter,
-    instance_flags: wgpu::InstanceFlags,
-    /// the sample counts the colour, depth and transmittance formats take
-    pass_supported: Vec<u32>,
-    /// the scene's bind group layouts (frame, records, textures): the sample
-    /// mask route's shader is written against them
-    scene_groups: Vec<Vec<wgpu::BindGroupLayoutEntry>>,
-}
-
 pub(crate) struct Backend {
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -2724,17 +2642,6 @@ pub(crate) struct Backend {
     post_layout: wgpu::BindGroupLayout,
     gbuf_layout: wgpu::BindGroupLayout,
     pipelines: Pipelines,
-    /// Order-independent transparency (oit_stochastic.rs): made the first
-    /// frame the method is on, with its pipelines for the scene's samples.
-    st: Option<crate::oit_stochastic::Stochastic>,
-    st_pipes: Option<crate::oit_stochastic::Pipes>,
-    /// Those pipelines being made on a worker thread, and the samples it
-    /// could not make them for: nothing more is made for those until the
-    /// method is turned off and on again or the shaders are reloaded.
-    st_build: Option<StBuild>,
-    st_failed: StFailed,
-    /// What `make_st` needs that the Backend does not keep.
-    st_init: StInit,
     ssao: Ssao,
     gtao: crate::gtao::Gtao,
     water_effects: crate::water_effects::WaterGpu,
@@ -3020,7 +2927,6 @@ impl Drop for Backend {
         // (the image the present gate kept, before the surface)
         self.present_gate.release();
         self.pipeline_build = None;
-        self.st_build = None;
         self.wait_pipeline_workers();
         // SAFETY: dropped once, here, and never used again: the backend
         // is being dropped.
@@ -3072,11 +2978,6 @@ pub(crate) struct BackendInit {
     pub adapter_specific: bool,
     pub gpu_cull: bool,
     pub tex_layout: wgpu::BindGroupLayout,
-    /// its entries (the stochastic transparency's sample mask shader)
-    pub tex_layout_entries: Vec<wgpu::BindGroupLayoutEntry>,
-    /// The flags the instance was made with (the sample mask shader's debug
-    /// information follows them).
-    pub instance_flags: wgpu::InstanceFlags,
     /// The settings the first frames are drawn with, as far as known: the
     /// pipelines of the start are compiled for them, so that the settings
     /// applied next need no second set. The rest of the renderer is made
@@ -3608,13 +3509,12 @@ pub(crate) fn fiber_depth_vertices(limits: &wgpu::Limits, src: &str) -> (&'stati
 }
 
 /// The scene's module (`Backend::make_pipelines`): common, object and env
-/// without the stochastic transparency's passes, and the selection's wires
-/// where the device has the barycentrics.
+/// and the selection's wires where the device has the barycentrics.
 pub(crate) fn scene_shader_source(features: wgpu::Features, paths: ShaderPaths) -> String {
     let src = format!(
         "{}\n{}\n{}",
         common_shader_for(paths),
-        crate::oit_stochastic::without_st(&paths.apply(&crate::object_shader_source(features))),
+        paths.apply(&crate::object_shader_source(features)),
         crate::env_shader_source(features)
     );
     let mut src = crate::blend_exact::scene_source(src, features);
@@ -4236,8 +4136,6 @@ struct Reloaded {
     scene: Pipelines,
     impostors: ImpostorPipelines,
     water: crate::water_effects::WaterShaders,
-    /// The stochastic transparency's, for the samples it had.
-    stochastic: Option<crate::oit_stochastic::Pipes>,
     changed: Vec<&'static str>,
 }
 
@@ -4260,82 +4158,6 @@ struct RtBuild {
     noticed: bool,
     started: std::time::Instant,
     done: std::sync::mpsc::Receiver<RtMade>,
-}
-
-/// The stochastic transparency's pipelines being made on a worker thread
-/// (`Backend::ensure_st`), for the scene's `samples`. Made on the render
-/// thread the first frame the method was on, they held the picture: 25 s on
-/// an RTX 4080 SUPER, with the stall notice up meanwhile. The frames draw
-/// the blended faces in the sorted order until they are there, as a photo
-/// does with the method on.
-struct StBuild {
-    /// As [`PipelineBuild`]'s: dropped with the build, it withdraws what
-    /// the worker has not started.
-    _ticket: Arc<()>,
-    samples: u32,
-    /// As [`PipelineBuild`]'s.
-    set: u64,
-    cached: bool,
-    noticed: bool,
-    started: std::time::Instant,
-    /// The pipelines, or what the device refused.
-    done: std::sync::mpsc::Receiver<Result<crate::oit_stochastic::Pipes, String>>,
-}
-
-/// The samples whose stochastic pipelines could not be made: each stays
-/// known when others fail too, or going back to it would compile it again,
-/// for nothing, and make a capture wait for it again.
-#[derive(Debug, Default)]
-struct StFailed(std::collections::BTreeSet<u32>);
-
-impl StFailed {
-    fn note(&mut self, samples: u32) {
-        self.0.insert(samples);
-    }
-
-    /// `samples`, if they are among them (as [`st_step`] takes it).
-    fn of(&self, samples: u32) -> Option<u32> {
-        self.0.get(&samples).copied()
-    }
-}
-
-/// What a frame that wants the stochastic transparency does
-/// (`Backend::ensure_st`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum StStep {
-    /// Its pipelines are there.
-    Draw,
-    /// The sorted order this frame.
-    Wait,
-    /// The same, and the pipelines are asked of a worker.
-    Start,
-}
-
-impl StStep {
-    /// The frame of `samples` has the sorted order only for now: the
-    /// pipelines are being made, or will be once what compiles first is done
-    /// (`RenderStats::order_pending`). Never after a failure, nor on a lost
-    /// device (`lost`), whose frames get none: what waits for the order
-    /// would wait for ever.
-    fn pending(self, samples: u32, failed: Option<u32>, lost: bool) -> bool {
-        match self {
-            StStep::Draw => false,
-            StStep::Start | StStep::Wait => !lost && failed != Some(samples),
-        }
-    }
-}
-
-/// The step of a frame of `samples`, from the samples the pipelines are
-/// made for, being made for and could not be made for. `free`: nothing else
-/// compiles that would have them made twice.
-fn st_step(samples: u32, made: Option<u32>, building: Option<u32>, failed: Option<u32>, free: bool) -> StStep {
-    if made == Some(samples) {
-        StStep::Draw
-    } else if !free || building == Some(samples) || failed == Some(samples) {
-        StStep::Wait
-    } else {
-        StStep::Start
-    }
 }
 
 impl Impostors {
@@ -4964,8 +4786,6 @@ impl Backend {
             adapter_specific,
             gpu_cull,
             tex_layout,
-            tex_layout_entries,
-            instance_flags,
             start,
             scene,
             anim_clock,
@@ -5065,9 +4885,7 @@ impl Backend {
         };
 
         // ---- layouts
-        // (the entries kept: the stochastic transparency's sample mask shader
-        // is written against them, oit_stochastic.rs)
-        let frame_entries = vec![
+        let frame_entries = [
             uniform_entry(0, wgpu::ShaderStages::VERTEX_FRAGMENT),
             wgpu::BindGroupLayoutEntry {
                 binding: 1,
@@ -5265,7 +5083,7 @@ impl Backend {
             label: Some("frame"),
             entries: &frame_entries,
         });
-        let records_entries = vec![
+        let records_entries = [
             wgpu::BindGroupLayoutEntry {
                 binding: 0,
                 visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
@@ -5527,30 +5345,6 @@ impl Backend {
         };
         let gbuf_pipelines = gbuf_wanted(&device, external, &gbuf_wide, &start, msaa_samples);
         let bloom = crate::bloom::Bloom::new(&device, &post_layout);
-        // what the stochastic transparency is made from, the first frame the
-        // method is on (`make_st`): nothing of it exists before
-        let st_init = {
-            // the stochastic passes' own sample count (oit_stochastic.rs
-            // `pass_samples`): the colour, depth and transmittance (R16Float)
-            // formats all, 2 and 8 needing the adapter's own format
-            // features as the scene's
-            let r16_features = adapter.get_texture_format_features(wgpu::TextureFormat::R16Float);
-            let pass_supported: Vec<u32> = [2u32, 4, 8]
-                .into_iter()
-                .filter(|n| *n == 4 || adapter_specific)
-                .filter(|n| {
-                    fmt_features.flags.sample_count_supported(*n)
-                        && depth_features.flags.sample_count_supported(*n)
-                        && r16_features.flags.sample_count_supported(*n)
-                })
-                .collect();
-            StInit {
-                adapter: adapter.clone(),
-                instance_flags,
-                pass_supported,
-                scene_groups: vec![frame_entries.clone(), records_entries.clone(), tex_layout_entries.clone()],
-            }
-        };
         let impostor_layout = Impostors::layout(&device);
         let water_gate = crate::water_gate::WaterGate::new(&device);
         let make = |paths| {
@@ -5751,11 +5545,6 @@ impl Backend {
             post_layout,
             gbuf_layout,
             pipelines,
-            st: None,
-            st_pipes: None,
-            st_build: None,
-            st_failed: StFailed::default(),
-            st_init,
             ssao,
             gtao,
             water_effects,
@@ -5955,360 +5744,6 @@ impl Backend {
         })
     }
 
-    /// The stochastic transparency's own: made the first frame the method is
-    /// on (`ensure_st`), never while it is off. `Stochastic` (layouts,
-    /// buffers, the resolve's module) once, its pipelines for each count of
-    /// the scene's samples on a worker thread ([`StBuild`]). None when the
-    /// passes cannot run here; until those pipelines are made, not
-    /// `StStep::Draw`: the frame then draws the blended faces in the sorted
-    /// order. No worker is started while the scene's own set or a shader
-    /// reload compiles, nor on a lost device (`free` false): a set may bring
-    /// other samples, as at the start, where the first frames have the
-    /// default ones. `noticed`: as [`PipelineBuild`]'s. (The Backend's fields
-    /// apart: the frame's closures hold the others.)
-    #[allow(clippy::too_many_arguments)]
-    fn ensure_st(
-        st: &mut Option<crate::oit_stochastic::Stochastic>,
-        made: Option<u32>,
-        st_build: &mut Option<StBuild>,
-        failed: Option<u32>,
-        workers: &mut Vec<std::thread::JoinHandle<()>>,
-        init: &StInit,
-        device: &wgpu::Device,
-        layouts: [&wgpu::BindGroupLayout; 3],
-        samples: u32,
-        free: bool,
-        noticed: bool,
-    ) -> Option<StStep> {
-        if st.is_none() {
-            let started = Instant::now();
-            let masks = crate::spirv_fix::SampleMaskShaders::new(&init.adapter, device, init.instance_flags);
-            *st = Some(crate::oit_stochastic::Stochastic::new(
-                device,
-                HDR_FORMAT,
-                DEPTH_FORMAT,
-                init.pass_supported.clone(),
-                masks,
-                init.scene_groups.clone(),
-            ));
-            log::info!(
-                "oit stochastic: its layouts and modules took {:.1} ms",
-                started.elapsed().as_secs_f32() * 1000.0
-            );
-        }
-        let st = st.as_ref()?;
-        if st.shared().pass_samples(samples) < 2 {
-            return None;
-        }
-        let step = st_step(samples, made, st_build.as_ref().map(|b| b.samples), failed, free);
-        if step == StStep::Start {
-            // (one still compiling for other samples is withdrawn)
-            let (build, worker) = Self::start_st_build(st.shared(), device, layouts, samples, noticed);
-            workers.retain(|w| !w.is_finished());
-            workers.extend(worker);
-            *st_build = Some(build);
-        }
-        Some(step)
-    }
-
-    /// Make the stochastic transparency's pipelines for `samples` on a
-    /// worker thread ([`StBuild`]), as `start_pipeline_build` the scene's.
-    fn start_st_build(
-        shared: &crate::oit_stochastic::Shared,
-        device: &wgpu::Device,
-        layouts: [&wgpu::BindGroupLayout; 3],
-        samples: u32,
-        noticed: bool,
-    ) -> (StBuild, Option<std::thread::JoinHandle<()>>) {
-        let (tx, done) = std::sync::mpsc::sync_channel(1);
-        let device = device.clone();
-        let layouts = layouts.map(Clone::clone);
-        let pass_samples = shared.pass_samples(samples);
-        let shared = shared.clone();
-        // (this renderer's cache, `start_pipeline_build`)
-        let cache = crate::pipeline_cache::capture(&device);
-        let ticket = Arc::new(());
-        let waiting = Arc::downgrade(&ticket);
-        log::info!("oit stochastic: making the pipelines for {samples} sample(s) on a worker");
-        let spawned = std::thread::Builder::new().name("aurora-st-pipelines".into()).spawn(move || {
-            let schedule = pipeline_batch::Schedule::Settings(&waiting);
-            schedule.set_priority();
-            let _cache = crate::pipeline_cache::enter(&cache);
-            let [frame, records, tex] = &layouts;
-            // (a pipeline the device refuses voids every frame drawn with it)
-            let (pipes, refused) = crate::gpu_alloc::scoped_error(&device, || {
-                Self::make_st_pipes(&device, frame, records, tex, &shared, samples, schedule)
-            });
-            let Some(pipes) = pipes else { return };
-            // (refused when the renderer is gone or wants other samples)
-            let _ = tx.send(refused.map_or(Ok(pipes), Err));
-        });
-        // (the receiver reports a worker that could not start)
-        let worker = spawned
-            .inspect_err(|e| log::error!("oit stochastic: cannot start the pipeline worker: {e}"))
-            .ok();
-        let set = crate::pipeline_cache::set_key(&format!("stochastic|{samples}|{pass_samples}"));
-        let build = StBuild {
-            _ticket: ticket,
-            samples,
-            set,
-            cached: crate::pipeline_cache::set_known(set),
-            noticed,
-            started: std::time::Instant::now(),
-            done,
-        };
-        (build, worker)
-    }
-
-    /// Takes the stochastic transparency's pipelines once their worker is
-    /// done ([`StBuild`]), whatever the frame draws: with no blended face in
-    /// view, `ensure_st` is not asked. A worker that stopped, or pipelines
-    /// the device refused, leave the sorted order: made on this thread, they
-    /// would hold the picture. With the method off, the build is withdrawn.
-    fn follow_st_build(&mut self) {
-        let on = crate::oit_stochastic::alternates()
-            || crate::oit_stochastic::method(self.settings.oit) == crate::oit_stochastic::Method::Stochastic;
-        if !on {
-            self.st_build = None;
-            self.st_failed = StFailed::default();
-            return;
-        }
-        let Some(build) = &self.st_build else { return };
-        // (the samples came back meanwhile: this set would replace the one
-        // the frames draw with)
-        let samples = self.targets.depth_msaa_tex.as_ref().map_or(1, |t| t.sample_count());
-        if build.samples != samples && self.st_pipes.as_ref().is_some_and(|p| p.samples == samples) {
-            self.st_build = None;
-            return;
-        }
-        let made = match build.done.try_recv() {
-            Ok(made) => made,
-            Err(std::sync::mpsc::TryRecvError::Empty) => return,
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => Err("their worker stopped".to_owned()),
-        };
-        match made {
-            Ok(pipes) => {
-                log::info!(
-                    "oit stochastic: pipelines for {} sample(s) made in {:.0} ms on a worker{}",
-                    pipes.samples,
-                    build.started.elapsed().as_secs_f32() * 1000.0,
-                    if build.cached { ", from the pipeline cache" } else { "" }
-                );
-                crate::pipeline_cache::set_made(build.set);
-                self.st_pipes = Some(pipes);
-            }
-            Err(why) => {
-                log::error!(
-                    "oit stochastic: no pipelines for {} sample(s) ({why}): the sorted order is drawn with them until the method is turned off and on again or the shaders are reloaded",
-                    build.samples
-                );
-                self.st_failed.note(build.samples);
-            }
-        }
-        self.st_build = None;
-    }
-
-    /// Depth-based stochastic transparency's pipelines (oit_stochastic.rs):
-    /// the total alpha (the transmittance product, Zero / OneMinusSrcAlpha),
-    /// the stochastic depth (depth only, by route) and the accumulation
-    /// (fs_blend added into the samples at or in front of that depth), the
-    /// glow, and the resolve. From a scene module of their own, with the
-    /// passes in (`st_scene_source`); the sample mask route's module is
-    /// checked by a validation scope, and the index route replaces it when
-    /// the pipelines are refused. `None` once nobody waits for them
-    /// (`Schedule::Settings`).
-    fn make_st_pipes(
-        device: &wgpu::Device,
-        frame_layout: &wgpu::BindGroupLayout,
-        records_layout: &wgpu::BindGroupLayout,
-        tex_layout: &wgpu::BindGroupLayout,
-        st: &crate::oit_stochastic::Shared,
-        samples: u32,
-        schedule: pipeline_batch::Schedule<'_>,
-    ) -> Option<crate::oit_stochastic::Pipes> {
-        if schedule.cancelled() {
-            return None;
-        }
-        let src = crate::oit_stochastic::st_scene_source(device);
-        let module = crate::shader_prune::create_shader_module(device, "scene stochastic", &src);
-        let scene_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("scene stochastic"),
-            bind_group_layouts: &[Some(frame_layout), Some(records_layout), Some(tex_layout)],
-            immediate_size: 0,
-        });
-        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("scene stochastic faces"),
-            bind_group_layouts: &[Some(frame_layout), Some(records_layout), Some(tex_layout), Some(&st.face_layout)],
-            immediate_size: 0,
-        });
-        let base = |label: &'static str, vs: &'static str, fs: &'static str| PipeDesc {
-            label,
-            vs,
-            fs: Some(fs),
-            vb: Vb::Mesh,
-            cull: Some(wgpu::Face::Back),
-            blend: None,
-            write_mask: wgpu::ColorWrites::COLOR,
-            depth_write: true,
-            depth_compare: wgpu::CompareFunction::GreaterEqual,
-            a2c: false,
-            samples,
-            format: Some(HDR_FORMAT),
-            range: None,
-            gbuf: None,
-            depth_format: Some(DEPTH_FORMAT),
-            depth_bias: Default::default(),
-            constants: &[],
-            polygon_line: false,
-            unclipped_depth: false,
-        };
-        // the stochastic depth and the accumulation at the passes' own
-        // count (oit_stochastic.rs `pass_samples`), the total alpha at the
-        // scene's
-        let pass_samples = st.pass_samples(samples);
-        let alpha_samples = samples;
-        let additive = st_additive();
-        let transmittance = wgpu::BlendState {
-            color: wgpu::BlendComponent {
-                src_factor: wgpu::BlendFactor::Zero,
-                dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
-                operation: wgpu::BlendOperation::Add,
-            },
-            alpha: wgpu::BlendComponent {
-                src_factor: wgpu::BlendFactor::Zero,
-                dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
-                operation: wgpu::BlendOperation::Add,
-            },
-        };
-        // The faces of rigged meshes (the first `n_depth` of the blended
-        // range) test against the opaque depth with Greater, the others with
-        // GreaterEqual like the sorted order (#3059, #3070: a decal at the
-        // depth of the surface under it stays).
-        let compare = |rigged: usize| {
-            if rigged == 0 {
-                wgpu::CompareFunction::Greater
-            } else {
-                wgpu::CompareFunction::GreaterEqual
-            }
-        };
-        let build = |mask_module: Option<&wgpu::ShaderModule>| {
-            let (depth_module, route_fs, depth_constants): (&wgpu::ShaderModule, &str, &[(&str, f64)]) = match mask_module {
-                Some(m) => (m, "fs_st_depth_mask", &[]),
-                None => (&module, "fs_st_depth_index", &[("WATER_CLIP", 1.0)]),
-            };
-            // compiled together (pipeline_batch.rs): one after another, the
-            // driver took 25 s for them on an RTX 4080 SUPER
-            let batch = pipeline_batch::Batch::default();
-            let alpha: [[pipeline_batch::Slot; 2]; 2] = std::array::from_fn(|rigged| {
-                std::array::from_fn(|side| {
-                    batch.add(
-                        &module,
-                        &layout,
-                        PipeDesc {
-                            cull: blend_cull(side != 0),
-                            format: Some(wgpu::TextureFormat::R16Float),
-                            blend: Some(transmittance),
-                            write_mask: wgpu::ColorWrites::ALL,
-                            depth_write: false,
-                            depth_compare: compare(rigged),
-                            constants: &[("WATER_CLIP", 1.0)],
-                            samples: alpha_samples,
-                            ..base("stochastic total alpha", "vs_main", "fs_st_alpha")
-                        },
-                    )
-                })
-            });
-            let depth: [[pipeline_batch::Slot; 2]; 2] = std::array::from_fn(|rigged| {
-                std::array::from_fn(|side| {
-                    batch.add(
-                        depth_module,
-                        &layout,
-                        PipeDesc {
-                            cull: blend_cull(side != 0),
-                            format: None,
-                            blend: None,
-                            write_mask: wgpu::ColorWrites::empty(),
-                            depth_write: true,
-                            depth_compare: compare(rigged),
-                            constants: depth_constants,
-                            samples: pass_samples,
-                            ..base("stochastic depth", "vs_main", route_fs)
-                        },
-                    )
-                })
-            });
-            let accum: [pipeline_batch::Slot; 2] = std::array::from_fn(|side| {
-                batch.add(
-                    &module,
-                    &scene_layout,
-                    PipeDesc {
-                        cull: blend_cull(side != 0),
-                        blend: Some(additive),
-                        write_mask: wgpu::ColorWrites::ALL,
-                        depth_write: false,
-                        depth_compare: wgpu::CompareFunction::GreaterEqual,
-                        constants: &[("BLEND_EARLY_DISCARD", 1.0), ("WATER_CLIP", 1.0)],
-                        samples: pass_samples,
-                        ..base("stochastic accumulation", "vs_main", "fs_blend")
-                    },
-                )
-            });
-            // the glowing faces' glow, accumulated as their colour (as
-            // `glow_water`: no culling, fs_glow tests the backs; clipped to
-            // the camera's side of the water)
-            let glow = batch.add(
-                &module,
-                &scene_layout,
-                PipeDesc {
-                    cull: None,
-                    format: Some(wgpu::TextureFormat::R16Float),
-                    blend: Some(additive),
-                    write_mask: wgpu::ColorWrites::RED,
-                    depth_write: false,
-                    depth_compare: wgpu::CompareFunction::GreaterEqual,
-                    constants: &[("WATER_CLIP", 1.0)],
-                    samples: pass_samples,
-                    ..base("stochastic glow", "vs_main", "fs_st_glow")
-                },
-            );
-            let mut done = batch.compile(device, schedule)?;
-            Some(crate::oit_stochastic::ScenePipes {
-                alpha: alpha.resolve(&mut done),
-                depth: depth.resolve(&mut done),
-                accum: accum.resolve(&mut done),
-                glow: glow.resolve(&mut done),
-            })
-        };
-        // the sample mask route (the default): its own module without
-        // overrides, through spirv_fix (oit_stochastic.rs `mask_module`);
-        // the sample index route when that cannot be made, or when it or its
-        // pipelines are refused
-        // (whatever the index route meets is the caller's to see)
-        let (mask, refused) = crate::gpu_alloc::scoped_error(device, || {
-            let mask = st.mask_module(device, &src, &[("WATER_CLIP", "1u"), ("BLEND_EARLY_DISCARD", "true")])?;
-            Some(build(Some(&mask)))
-        });
-        let (scene, route) = match (mask, refused) {
-            (Some(scene), None) => (scene?, "the sample mask route"),
-            (Some(_), Some(_)) => {
-                log::warn!("oit stochastic: the sample mask pipelines were refused");
-                (build(None)?, "the sample index route")
-            }
-            (None, _) => (build(None)?, "the sample index route"),
-        };
-        log::info!("oit stochastic: {route}");
-        if schedule.cancelled() {
-            return None;
-        }
-        Some(crate::oit_stochastic::Pipes {
-            samples,
-            pass_samples,
-            scene_matches: true,
-            scene,
-            resolve: crate::oit_stochastic::make_resolve(device, st, samples),
-        })
-    }
-
     #[allow(clippy::too_many_arguments)]
     fn make_pipelines(
         device: &wgpu::Device,
@@ -6330,8 +5765,6 @@ impl Backend {
             return None;
         }
         let ssr = gbuf.is_some();
-        // (without the stochastic transparency's passes: its own module,
-        // `make_st`, when the method is first on)
         let src = scene_shader_source(device.features(), paths);
         let barycentric_wire = device.features().contains(wgpu::Features::SHADER_BARYCENTRICS);
         // (without the code the paths compiled out leave dead; `read`: for
@@ -9112,8 +8545,7 @@ impl Backend {
         let generation = crate::shader_reload::generation();
         // (a lost device makes nothing: the remade renderer reads the files)
         // (a settings change still compiling would leave it nothing to swap in)
-        // (nor the stochastic transparency's, `StBuild`)
-        let idle = self.reload_build.is_none() && self.pipeline_build.is_none() && self.st_build.is_none();
+        let idle = self.reload_build.is_none() && self.pipeline_build.is_none();
         if generation != self.reload_seen && idle && !self.lost.get() {
             self.reload_seen = generation;
             self.start_shader_reload(generation);
@@ -9162,20 +8594,7 @@ impl Backend {
             self.impostors.set_pipelines(made.impostors);
         }
         let water = self.water_effects.set_shaders(&build.water, made.water);
-        let stochastic = match (&self.st_pipes, made.stochastic) {
-            (None, _) => true,
-            (Some(now), Some(p)) if now.samples == p.samples => {
-                self.st_pipes = Some(p);
-                true
-            }
-            _ => false,
-        };
-        let done = scene && water && stochastic;
-        if let Some(pipes) = &mut self.st_pipes {
-            pipes.scene_matches = scene && stochastic;
-        }
-        // (the new files may make what the ones before could not)
-        self.st_failed = StFailed::default();
+        let done = scene && water;
         if !done {
             // what was made or asked meanwhile (a settings change, a resize
             // of the water) may come from the files before the reload
@@ -9231,12 +8650,6 @@ impl Backend {
         let cache = crate::pipeline_cache::capture(&device);
         let water = self.water_effects.bindings();
         let worker_water = water.clone();
-        // (its pipelines made again only when it has some now)
-        let stochastic = self
-            .st
-            .as_ref()
-            .zip(self.st_pipes.as_ref())
-            .map(|(st, p)| (st.shared().clone(), p.samples));
         log::info!("shader reload {generation}: compiling for {samples} sample(s)");
         let spawned = std::thread::Builder::new().name("aurora-shader-reload".into()).spawn(move || {
             let _cache = crate::pipeline_cache::enter(&cache);
@@ -9251,10 +8664,9 @@ impl Backend {
                         ("water caustics", crate::water_effects::caustics_source().into_owned()),
                         ("water wake", crate::water_wake::source().into_owned()),
                     ];
-                    // (also those made later from the same files: SSR or the
-                    // stochastic transparency turned on after)
+                    // (also those made later from the same files: SSR turned on
+                    // after)
                     modules.push(("SSR", format!("{}\n{}", common_shader_for(paths), include_str!("shaders/ssr.wgsl"))));
-                    modules.push(("stochastic transparency", crate::oit_stochastic::st_scene_source(&device)));
                     for (label, source) in &modules {
                         crate::shader_reload::validate(label, source, &candidate)?;
                     }
@@ -9285,10 +8697,6 @@ impl Backend {
                             scene,
                             impostors,
                             water: worker_water.shaders(&device),
-                            stochastic: stochastic.as_ref().and_then(|(shared, st_samples)| {
-                                let schedule = pipeline_batch::Schedule::Immediate;
-                                Self::make_st_pipes(&device, frame, records, tex, shared, *st_samples, schedule)
-                            }),
                             changed: candidate.changed.clone(),
                         }
                     });
@@ -10203,11 +9611,6 @@ impl Backend {
     fn begin_snapshot(&mut self, s: SnapshotSpec) {
         self.snapshot_id = s.id;
         self.snapshot_window = Some((self.config.width, self.config.height));
-        // the stochastic transparency's targets go before the photo's memory
-        // is taken: its tiles draw the sorted order
-        if let Some(st) = &mut self.st {
-            st.release();
-        }
         // the view's last lit frame outlives its targets: the photo's
         // traced indirect light reads it
         if let (Some(rt), Some(t)) = (&mut self.rt, &self.targets.rt) {
@@ -10486,7 +9889,6 @@ impl Backend {
         if self.rt_build.is_some() {
             self.follow_ray_tracing();
         }
-        self.follow_st_build();
         self.follow_metalfx();
         // the start is over: made, and its settings applied, with nothing
         // refused
@@ -10501,7 +9903,6 @@ impl Backend {
         stats.shader_work = ShaderWork::of(
             (self.pipeline_build.as_ref().filter(|b| b.noticed).map(|b| b.cached).into_iter())
                 .chain(self.rt_build.as_ref().filter(|b| b.noticed).map(|b| b.cached))
-                .chain(self.st_build.as_ref().filter(|b| b.noticed).map(|b| b.cached))
                 .chain(self.reload_build.as_ref().map(|_| false)),
         );
         // (the last upscale's: set here, so that a skipped frame says it too)
@@ -11480,17 +10881,9 @@ impl Backend {
         // (the probes' set, which they read too, is written further down:
         // the set is chosen after it)
         let exact_mode = matches!(lists.blend_depth_mode, RiggedBlendDepth::Exact);
-        let method = crate::oit_stochastic::method(self.settings.oit);
-        let plain_view =
-            f.photo_tile == Mat4::IDENTITY && f.photo_context == crate::types::PhotoContext::None && self.snapshot_window.is_none();
         // Keep this stable as faces enter and leave the frustum. The actual
         // draw checks the method and sample count again after allocation.
-        let blend = if method == crate::oit_stochastic::Method::Stochastic
-            && plain_view
-            && let Some(p) = &self.st_pipes
-        {
-            pipeline_fold::Blend::Stochastic(p.pass_samples)
-        } else if exact_mode && self.targets.depth_msaa.is_none() {
+        let blend = if exact_mode && self.targets.depth_msaa.is_none() {
             pipeline_fold::Blend::Exact
         } else {
             pipeline_fold::Blend::Sorted
@@ -14408,73 +13801,7 @@ impl Backend {
         let stride = std::mem::size_of::<DrawIndexedIndirect>() as u64;
         let (b0, bn) = rg.blend;
         let n_depth = (lists.blend_depth as u32).min(bn);
-        // Order-independent transparency (oit_stochastic.rs): the blended
-        // faces, rigged or not, drawn with depth-based stochastic
-        // transparency (in every anti-aliasing mode: its passes have their
-        // own multisampled targets) instead of the sorted order below. The
-        // plain main view only: a photo, its tiles and a snapshot have a
-        // size and a history of their own.
-        let want_st = crate::oit_stochastic::frame_wants_method(method, bn, plain_view);
-        // the glowing blended faces (their glow accumulated with the
-        // method, as `blended` adds it after each face in order)
-        let st_glow: Vec<u32> = if want_st && glow_on && glow_skip & 8 == 0 {
-            (0..bn)
-                .filter(|&i| lists.blend_glow.get(i as usize).copied().unwrap_or(false))
-                .collect()
-        } else {
-            Vec::new()
-        };
-        let st_on = want_st && {
-            let size = self.targets.depth_ss_tex.size();
-            let samples = self.targets.depth_msaa_tex.as_ref().map_or(1, |t| t.sample_count());
-            // the scene's own history, after the composite (FSR runs at
-            // the render size like the scene, its reactive mask comparing
-            // the scene copy with the composited colour as with the
-            // sorted order)
-            let history = match self.settings.aa {
-                AntiAliasing::Taa => crate::oit_stochastic::SceneHistory::Taa,
-                AntiAliasing::Fsr(_) => crate::oit_stochastic::SceneHistory::Fsr,
-                _ => crate::oit_stochastic::SceneHistory::None,
-            };
-            let frame = crate::oit_stochastic::Frame {
-                width: size.width,
-                height: size.height,
-                samples,
-                reproj: main.motion_reproj,
-                glow: !st_glow.is_empty(),
-                history,
-                cut: self.motion_cut,
-            };
-            let step = Self::ensure_st(
-                &mut self.st,
-                self.st_pipes.as_ref().map(|p| p.samples),
-                &mut self.st_build,
-                self.st_failed.of(samples),
-                &mut self.pipeline_workers,
-                &self.st_init,
-                &self.device,
-                [&self.frame_layout, &self.records_layout, &self.tex_layout],
-                samples,
-                self.pipeline_build.is_none() && self.reload_build.is_none() && !self.lost.get(),
-                self.settings_applied,
-            );
-            stats.order_pending = step.is_some_and(|s| s.pending(samples, self.st_failed.of(samples), self.lost.get()));
-            step == Some(StStep::Draw) && self.st.as_mut().is_some_and(|s| s.prepare(&self.device, &self.queue, &frame))
-        };
-        // the targets go with the method (as `Bloom::release`), with a photo
-        // or a snapshot (its memory is planned without them), and after a
-        // while without a blended face
-        if let Some(s) = &mut self.st {
-            if method != crate::oit_stochastic::Method::Stochastic && plain_view && crate::oit_stochastic::alternates() {
-                s.pause();
-            } else if method != crate::oit_stochastic::Method::Stochastic || !plain_view {
-                s.release();
-            } else if !st_on {
-                s.unused_frame();
-            }
-        }
-        // (without the stochastic method:) every blended face in the true
-        // order of its fragments
+        // every blended face in the true order of its fragments
         // (blend_exact.rs), in passes of their own like the rigged ones
         // (not with MSAA yet: the pass of the blended faces has targets of
         // its own, of one sample)
@@ -14482,8 +13809,8 @@ impl Backend {
             .targets
             .blend_exact
             .as_ref()
-            .filter(|_| exact_mode && bn > 0 && self.targets.depth_msaa.is_none() && !st_on);
-        let split = (n_depth > 0 || exact.is_some()) && !st_on;
+            .filter(|_| exact_mode && bn > 0 && self.targets.depth_msaa.is_none());
+        let split = n_depth > 0 || exact.is_some();
         // the first blended face the last part still draws over the others
         let rest_from = if exact.is_some() { bn } else { n_depth };
         let folded_blend = folded.map(|s| &s.blend);
@@ -14522,16 +13849,13 @@ impl Backend {
         };
         // the other blended faces, the overlays and the particles
         let rest = |pass: &mut wgpu::RenderPass| {
-            if !st_on {
-                // The local hologram leaves world depth and the SSR G-buffer
-                // untouched; transparent world faces still cover it normally.
-                // (With `st_on` or the exact order, drawn before their
-                // composite.)
-                if exact.is_none() {
-                    draw(pass, &self.pipelines.creation_preview, rg.creation_preview);
-                }
-                blended(pass, blend_pipe, rest_from, bn, Coverage::All);
+            // The local hologram leaves world depth and the SSR G-buffer
+            // untouched; transparent world faces still cover it normally.
+            // (With the exact order, drawn before its composite.)
+            if exact.is_none() {
+                draw(pass, &self.pipelines.creation_preview, rg.creation_preview);
             }
+            blended(pass, blend_pipe, rest_from, bn, Coverage::All);
             // the face-select pattern, whatever "Show highlight" gives the
             // halo: LL's renderHighlights calls renderSelectedFaces without
             // reading RenderHighlightSelections, right before renderDebug
@@ -14589,7 +13913,7 @@ impl Backend {
         // (the frame filled `Fsr::before_blend`, below)
         let fsr_before_blend;
         {
-            let last = !split && !st_on;
+            let last = !split;
             let ssr_pipe = if rt_reflect { &self.pipelines.ssr_rt } else { &self.pipelines.ssr };
             // (the mirror rays' image this frame wrote)
             let gbuf_group = self
@@ -14661,101 +13985,9 @@ impl Backend {
                 // rest of what is drawn
                 draw(&mut pass, &self.pipelines.creation_preview, rg.creation_preview);
             }
-            if !split && !st_on {
+            if !split {
                 rest(&mut pass);
             }
-        }
-        if let (true, Some(st), Some(st_pipes)) = (st_on, &self.st, &self.st_pipes) {
-            let (pipes, resolve) = (&st_pipes.scene, &st_pipes.resolve);
-            let t = &self.targets;
-            let scene_depth_tex = t.depth_msaa_tex.as_ref().unwrap_or(&t.depth_ss_tex);
-            let scene_depth = t.depth_msaa.as_ref().unwrap_or(&t.depth_ss);
-            // the rigged faces first in the blended range (Greater against
-            // the opaque depth), then the others (GreaterEqual, as the
-            // sorted order)
-            let rigged = (b0, n_depth);
-            let others = (b0 + u64::from(n_depth) * stride, bn - n_depth);
-            mark(&mut encoder, MARK_ST_BEGIN);
-            // 2. the total alpha of every sample
-            if let Some(mut pass) = st.begin_alpha(&mut encoder, scene_depth) {
-                bind_mesh(&mut pass, &self.groups.b);
-                pass.set_bind_group(3, st.face_group(), &[]);
-                draw_sided(&mut pass, &pipes.alpha[0], rigged, 0);
-                draw_sided(&mut pass, &pipes.alpha[1], others, n_depth);
-            }
-            // (the tiles with a blended face: what follows runs on those)
-            st.mark_tiles(&mut encoder, resolve);
-            mark(&mut encoder, MARK_ST_ALPHA_END);
-            // 3 and 4: the stochastic depth, then the accumulation
-            st.begin_iteration(&self.device, &mut encoder, (scene_depth_tex, scene_depth), resolve, true);
-            if let Some(mut pass) = st.begin_depth(&mut encoder) {
-                bind_mesh(&mut pass, &self.groups.b);
-                pass.set_bind_group(3, st.face_group(), &[]);
-                draw_sided(&mut pass, &pipes.depth[0], rigged, 0);
-                draw_sided(&mut pass, &pipes.depth[1], others, n_depth);
-            }
-            mark(&mut encoder, MARK_ST_DEPTH_END);
-            if let Some(mut pass) = st.begin_accum(&mut encoder) {
-                bind_mesh(&mut pass, &self.groups.b);
-                // The stochastic module includes every optional path. Keep
-                // its accumulation during a settings change or partial
-                // shader reload, and until all paths in use are back.
-                let accum = match folded_blend {
-                    Some(pipeline_fold::Blended::Stochastic(samples, accum))
-                        if *samples == st_pipes.pass_samples
-                            && st_pipes.scene_matches
-                            && !remade
-                            && self.reload_seen == crate::shader_reload::promoted()
-                            && self
-                                .shader_paths
-                                .contains(paths.with(ShaderPaths::WATER_FX, water_settings.flags() != 0)) =>
-                    {
-                        accum
-                    }
-                    _ => &pipes.accum,
-                };
-                draw_sided(&mut pass, accum, (b0, bn), 0);
-            }
-            if !st_glow.is_empty()
-                && let Some(mut pass) = st.begin_glow(&mut encoder)
-            {
-                bind_mesh(&mut pass, &self.groups.b);
-                for &g in &st_glow {
-                    draw(&mut pass, &pipes.glow, (b0 + u64::from(g) * stride, 1));
-                }
-            }
-            mark(&mut encoder, MARK_ST_ACCUM_END);
-            // 5. the resolve, then the composite over the scene (the
-            // creation preview under it, as under the blended faces)
-            st.resolve(&mut encoder, resolve);
-            {
-                let mut pass = begin_scene_b(&mut encoder, &self.targets, "scene b stochastic composite", false, false);
-                bind_mesh(&mut pass, &self.groups.b);
-                draw(&mut pass, &self.pipelines.creation_preview, rg.creation_preview);
-                st.composite(&mut pass, resolve);
-            }
-            mark(&mut encoder, MARK_ST_COMPOSITE_END);
-            // the rigged faces' depth for what follows, as the sorted
-            // order leaves it (`DrawLists::blend_depth_mode`): where at
-            // least half covered for the modes that keep the scene depth
-            // clear of the fringes (#556), from 1/255 as the Legacy Viewer
-            // for `Write` and `Split`
-            if n_depth > 0 {
-                let mut pass = begin_scene_b(&mut encoder, &self.targets, "scene b rigged blend depth", false, true);
-                bind_mesh(&mut pass, &self.groups.a);
-                let (pipe, min) = match lists.blend_depth_mode {
-                    RiggedBlendDepth::Write | RiggedBlendDepth::Split => (&self.pipelines.blend_depth_fringe_depth, Coverage::All),
-                    RiggedBlendDepth::HalfCovered
-                    | RiggedBlendDepth::Layered
-                    | RiggedBlendDepth::Runs
-                    | RiggedBlendDepth::Layers
-                    | RiggedBlendDepth::Exact => (&self.pipelines.blend_depth_mask, Coverage::Half),
-                };
-                draw_covered(&mut pass, pipe, rigged, 0, min);
-            }
-            let mut pass = begin_scene_b(&mut encoder, &self.targets, "scene b blend", true, false);
-            bind_mesh(&mut pass, &self.groups.b);
-            rest(&mut pass);
         }
         // `Exact`: every blended face once, lit and filed pixel by pixel,
         // into the targets of the haze, against the depth of the opaque
@@ -14977,24 +14209,6 @@ impl Backend {
         }
 
         prof.mark("scene_b");
-        let st_ran = st_on && self.st.is_some() && self.st_pipes.is_some();
-        if let (Some(t), Some(slot)) = (&self.timer, timer_slot) {
-            t.slot_st[slot].set(st_ran);
-        }
-        if !st_ran {
-            // every mark is written each frame (empty spans, after the particles
-            // when the stochastic transparency is off), so every timestamp
-            // is fresh each frame
-            for m in [
-                MARK_ST_BEGIN,
-                MARK_ST_ALPHA_END,
-                MARK_ST_DEPTH_END,
-                MARK_ST_ACCUM_END,
-                MARK_ST_COMPOSITE_END,
-            ] {
-                mark(&mut encoder, m);
-            }
-        }
         mark(&mut encoder, MARK_SCENE_END);
         if let Some((_, _, mode)) = drawn_px
             && !mode.through_ignored()
@@ -16204,9 +15418,6 @@ impl Backend {
         self.occlusion.after_submit();
         self.cull.after_submit();
         self.depth_pick.after_submit();
-        if let Some(st) = &self.st {
-            st.after_submit();
-        }
         self.exposure.after_submit();
         self.water_shore.after_submit();
         if let Some(fg) = &mut self.frame_gen {
@@ -16295,17 +15506,6 @@ impl Backend {
             let mut out = format!("gpu={:.3} ", stats.gpu_ms.unwrap_or(0.0));
             for (el, ms) in GpuElement::ALL.iter().zip(e) {
                 out.push_str(&format!("{}={ms:.3} ", el.key()));
-            }
-            // the stochastic transparency's passes (oit_stochastic.rs)
-            if let Some(st) = self.timer.as_ref().and_then(|t| t.last_st) {
-                out.push_str(&format!(
-                    "st={:.3} st_alpha={:.3} st_depth={:.3} st_accum={:.3} st_resolve={:.3}",
-                    st.iter().sum::<f32>(),
-                    st[0],
-                    st[1],
-                    st[2],
-                    st[3]
-                ));
             }
             // the probe face of the frame measured: its slot and face, and
             // what was drawn of it (`CapturePass`)
@@ -16477,71 +15677,6 @@ impl Backend {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_stochastic_pipelines_are_asked_of_one_worker_and_never_twice_after_a_failure() {
-        // (samples of the frame, made, building, failed, free)
-        assert_eq!(st_step(4, None, None, None, true), StStep::Start);
-        assert_eq!(st_step(4, None, Some(4), None, true), StStep::Wait);
-        assert_eq!(st_step(4, Some(4), None, None, true), StStep::Draw);
-        // refused, or the worker stopped: the sorted order stays, and other
-        // samples may still be made
-        assert_eq!(st_step(4, None, None, Some(4), true), StStep::Wait);
-        assert_eq!(st_step(1, None, None, Some(4), true), StStep::Start);
-    }
-
-    #[test]
-    fn a_second_refusal_of_the_stochastic_pipelines_keeps_the_first() {
-        let mut failed = StFailed::default();
-        let step = |failed: &StFailed, samples| st_step(samples, None, None, failed.of(samples), true);
-        failed.note(2);
-        assert_eq!(step(&failed, 4), StStep::Start, "other samples may still be made");
-        failed.note(4);
-        for samples in [2, 4] {
-            // neither compiled again nor waited for by a capture
-            let step = step(&failed, samples);
-            assert_eq!(step, StStep::Wait, "{samples} samples");
-            assert!(!step.pending(samples, failed.of(samples), false), "{samples} samples");
-        }
-        assert_eq!(step(&failed, 8), StStep::Start);
-    }
-
-    #[test]
-    fn the_stochastic_pipelines_follow_the_samples_of_the_frame() {
-        // a set for the samples before is not drawn with, nor waited for
-        assert_eq!(st_step(4, Some(1), None, None, true), StStep::Start);
-        assert_eq!(st_step(4, Some(1), Some(1), None, true), StStep::Start);
-        // back to the samples it has while others are being made
-        assert_eq!(st_step(1, Some(1), Some(4), None, true), StStep::Draw);
-        // while the scene's own set or a shader reload compiles, what is
-        // there is drawn and nothing is started
-        assert_eq!(st_step(4, None, None, None, false), StStep::Wait);
-        assert_eq!(st_step(4, Some(1), None, None, false), StStep::Wait);
-        assert_eq!(st_step(4, Some(4), None, None, false), StStep::Draw);
-    }
-
-    #[test]
-    fn a_capture_waits_for_the_stochastic_order_only_while_it_can_still_come() {
-        // (as a frame of 4 samples reports it, `RenderStats::order_pending`)
-        let pending = |made, building, failed, free, lost| st_step(4, made, building, failed, free).pending(4, failed, lost);
-        // started by this frame, or being made
-        assert!(pending(None, None, None, true, false));
-        assert!(pending(None, Some(4), None, true, false));
-        // not started yet: the scene's own set or a shader reload compiles
-        assert!(pending(None, None, None, false, false));
-        assert!(pending(Some(1), None, None, false, false));
-        // drawn
-        assert!(!pending(Some(4), None, None, true, false));
-        assert!(!pending(Some(4), None, None, false, false));
-        // refused, or the worker stopped, whatever else compiles
-        assert!(!pending(None, None, Some(4), true, false));
-        assert!(!pending(None, None, Some(4), false, false));
-        // (for other samples only: these can still be made)
-        assert!(pending(None, None, Some(1), true, false));
-        // a lost device makes none (`free` is false on it)
-        assert!(!pending(None, None, None, false, true));
-        assert!(!pending(None, Some(4), None, false, true));
-    }
 
     #[test]
     fn metalfx_tells_a_drawn_pixel_by_its_normal() {
@@ -17837,7 +16972,7 @@ mod tests {
             source: wgpu::ShaderSource::Wgsl(
                 format!(
                     "{}\n{}\n{}",
-                    crate::common_shader_source(),
+                    common_shader_for(ShaderPaths::ALL),
                     crate::object_shader_source(device.features()),
                     crate::env_shader_source(device.features())
                 )
