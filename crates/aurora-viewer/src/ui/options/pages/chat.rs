@@ -379,31 +379,10 @@ pub fn page(cx: &mut Cx, tab: usize) {
 
 /// The Legacy Viewer's conversation options of its Chat panel
 /// (panel_preferences_chat.xml), `ui/chat/conversation_options.rs`: the
-/// tabs' order and names, the moderators' lines, "(You)", the brackets.
+/// tabs' names, the moderators' lines, "(You)", the brackets.
 fn conversation_rows(cx: &mut Cx) {
-    use crate::ui::chat::conversation_options::{FontStyle, TabNames, TabOrder};
+    use crate::ui::chat::conversation_options::{FontStyle, TabNames};
     use aurora_i18n::tr;
-    // FSAutoOrderIMTabs, FSAutoOrderIMTabsPriorities, FSAutoOrderIMTabsAtTop
-    cx.toggle(
-        tr!("ui-options-im-tab-order"),
-        tr!("ui-options-im-tab-order-hint"),
-        &field!(conversation_options.auto_order),
-    );
-    let off = !cx.s.conversation_options.auto_order;
-    cx.subs(off, |cx| {
-        let orders = TabOrder::ALL.map(|o| (o, o.label()));
-        cx.combo(
-            tr!("ui-options-im-tab-order-kinds"),
-            "",
-            &field!(conversation_options.order),
-            &orders,
-        );
-        cx.toggle(
-            tr!("ui-options-im-tab-order-new-first"),
-            tr!("ui-options-im-tab-order-new-first-hint"),
-            &field!(conversation_options.new_first),
-        );
-    });
     // FSIMTabNameFormat
     cx.combo(
         tr!("ui-options-im-tab-names"),

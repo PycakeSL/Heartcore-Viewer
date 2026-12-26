@@ -97,14 +97,11 @@ pub(super) fn section(world: &World, id: &Uuid) -> Section {
 }
 
 /// The sections from top to bottom: the sets shown apart (highest
-/// priority first), the private messages, the groups, the conferences; the
-/// kinds in the order of Preferences › Chat when the tabs are ordered by
-/// kind (`conversation_options::section_kinds`).
+/// priority first), the private messages, the groups, the conferences.
 fn sections(world: &World) -> impl Iterator<Item = Section> {
-    let kinds = super::conversation_options::section_kinds(&super::conversation_options::current());
     (0..world.contact_sets.chat_sections().len())
         .map(Section::Set)
-        .chain(kinds.map(Section::Kind))
+        .chain([Kind::Private, Kind::Group, Kind::Conference].map(Section::Kind))
 }
 
 /// The insignia of a group conversation's group: our membership's, else

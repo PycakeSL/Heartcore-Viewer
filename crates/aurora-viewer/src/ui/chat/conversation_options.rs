@@ -2,14 +2,13 @@
 // Second Life viewer and Firestorm sources (indra/):
 //   newview/fschathistory.cpp, newview/fschathistory.h,
 //   newview/fsfloaterim.cpp, newview/fsfloaterim.h,
-//   newview/fsfloaterimcontainer.cpp, newview/fsfloaterimcontainer.h,
 //   newview/llimview.cpp, llui/llurlentry.cpp
 //     Copyright (C) 2010, Linden Research, Inc.
 //     originally LGPL 2.1 only
 //     with changes by Liny Odell (FS:LO, faded IM text in nearby chat), Holy
 //     Gavenkrantz (FS:HG, moderator name and text styles), Ansariel Hiller (the
-//     (You) label), Cinder Roxley (FS:CR, Conversations on offline messages;
-//     chat history format options) and Zi Ree (IM tabs grouped by type)
+//     (You) label) and Cinder Roxley (FS:CR, Conversations on offline messages;
+//     chat history format options)
 //   newview/fsfloaternearbychat.cpp, newview/fsnearbychathub.cpp
 //     Copyright (C) 2010, Linden Research, Inc.
 //     Copyright (C) 2012, Zi Ree @ Second Life
@@ -24,9 +23,6 @@
 //! Preferences › Chat (skins/default/xui/en/panel_preferences_chat.xml,
 //! defaults from app_settings/settings.xml):
 //!
-//! - FSAutoOrderIMTabs, FSAutoOrderIMTabsPriorities, FSAutoOrderIMTabsAtTop:
-//!   where the tab of a new conversation goes
-//!   (FSFloaterIMContainer::addFloater, indra/newview/fsfloaterimcontainer.cpp);
 //! - FSIMTabNameFormat: a resident's name on their tab
 //!   (FSFloaterIM::onAvatarNameCache, fsfloaterim.cpp);
 //! - FSHighlightGroupMods, FSModNameStyle, FSModTextStyle: a moderator's
@@ -48,7 +44,6 @@
 //! clock is (`bars::clock::set_chat_format`): the many places that draw a
 //! line read them without a new argument each.
 
-use super::sidebar::Kind;
 use crate::ui::fonts::TextEmphasis;
 use crate::world::names::{AvatarName, NameOptions};
 use crate::world::{ChatKind, ChatLine, Origin};
@@ -63,15 +58,6 @@ pub const FADE_MIN: f32 = 0.25;
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    /// FSAutoOrderIMTabs (off): a new conversation's tab goes among those of
-    /// its kind, the kinds in `order`; the workspace's sections follow
-    /// `order` too. Off, the tabs keep the order they opened in (the
-    /// workspace keeps its private, groups, conferences sections).
-    pub auto_order: bool,
-    /// FSAutoOrderIMTabsPriorities ("210": groups, conferences, IMs).
-    pub order: TabOrder,
-    /// FSAutoOrderIMTabsAtTop (off): first of its kind rather than last.
-    pub new_first: bool,
     /// FSIMTabNameFormat (0: the display name).
     pub tab_names: TabNames,
     /// FSHighlightGroupMods (on).
@@ -93,9 +79,6 @@ pub struct Settings {
 
 impl Settings {
     pub const DEFAULT: Settings = Settings {
-        auto_order: false,
-        order: TabOrder::GroupsConferencesIms,
-        new_first: false,
         tab_names: TabNames::DisplayName,
         highlight_moderators: true,
         moderator_name: FontStyle::Bold,
@@ -119,66 +102,6 @@ impl Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self::DEFAULT
-    }
-}
-
-/// FSAutoOrderIMTabsPriorities' six choices, the kinds from the top.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum TabOrder {
-    /// "210", the default.
-    #[default]
-    GroupsConferencesIms,
-    /// "201"
-    GroupsImsConferences,
-    /// "120"
-    ConferencesGroupsIms,
-    /// "021"
-    ConferencesImsGroups,
-    /// "102"
-    ImsGroupsConferences,
-    /// "012"
-    ImsConferencesGroups,
-}
-
-impl TabOrder {
-    pub const ALL: [TabOrder; 6] = [
-        TabOrder::GroupsConferencesIms,
-        TabOrder::GroupsImsConferences,
-        TabOrder::ConferencesGroupsIms,
-        TabOrder::ConferencesImsGroups,
-        TabOrder::ImsGroupsConferences,
-        TabOrder::ImsConferencesGroups,
-    ];
-
-    /// The kinds from the top.
-    pub(super) fn kinds(self) -> [Kind; 3] {
-        use Kind::{Conference as C, Group as G, Private as P};
-        match self {
-            TabOrder::GroupsConferencesIms => [G, C, P],
-            TabOrder::GroupsImsConferences => [G, P, C],
-            TabOrder::ConferencesGroupsIms => [C, G, P],
-            TabOrder::ConferencesImsGroups => [C, P, G],
-            TabOrder::ImsGroupsConferences => [P, G, C],
-            TabOrder::ImsConferencesGroups => [P, C, G],
-        }
-    }
-
-    /// The kind's priority: higher goes first, as the digits of the Legacy
-    /// setting.
-    fn priority(self, kind: Kind) -> usize {
-        3 - self.kinds().iter().position(|k| *k == kind).unwrap_or(2)
-    }
-
-    pub fn label(self) -> &'static str {
-        use aurora_i18n::tr;
-        match self {
-            TabOrder::GroupsConferencesIms => tr!("ui-options-im-tab-order-groups-conferences-ims"),
-            TabOrder::GroupsImsConferences => tr!("ui-options-im-tab-order-groups-ims-conferences"),
-            TabOrder::ConferencesGroupsIms => tr!("ui-options-im-tab-order-conferences-groups-ims"),
-            TabOrder::ConferencesImsGroups => tr!("ui-options-im-tab-order-conferences-ims-groups"),
-            TabOrder::ImsGroupsConferences => tr!("ui-options-im-tab-order-ims-groups-conferences"),
-            TabOrder::ImsConferencesGroups => tr!("ui-options-im-tab-order-ims-conferences-groups"),
-        }
     }
 }
 
@@ -230,35 +153,6 @@ pub fn publish(s: Settings) {
 /// The settings published last (the defaults before the first frame).
 pub(crate) fn current() -> Settings {
     CURRENT.read().map(|s| *s).unwrap_or(Settings::DEFAULT)
-}
-
-/// Where the tab of a new conversation of `new` kind goes among the tabs of
-/// `tabs` kinds (the nearby chat's locked tab left out): the loop of
-/// FSFloaterIMContainer::addFloater. Last of its kind, or first with
-/// `first`; a kind not open yet goes before the first kind of lower
-/// priority.
-pub(super) fn insertion(tabs: &[Kind], new: Kind, order: TabOrder, first: bool) -> usize {
-    let mut found = false;
-    for (i, &kind) in tabs.iter().enumerate() {
-        if kind == new {
-            if first {
-                return i;
-            }
-            found = true;
-        } else if found || order.priority(kind) < order.priority(new) {
-            return i;
-        }
-    }
-    tabs.len()
-}
-
-/// The kinds' sections of the workspace from the top.
-pub(super) fn section_kinds(s: &Settings) -> [Kind; 3] {
-    if s.auto_order {
-        s.order.kinds()
-    } else {
-        [Kind::Private, Kind::Group, Kind::Conference]
-    }
 }
 
 /// A resident's name on their tab (FSFloaterIM::onAvatarNameCache): the
@@ -328,53 +222,7 @@ pub(super) fn faded(s: &Settings, color: egui::Color32) -> egui::Color32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use Kind::{Conference as C, Group as G, Private as P};
     use std::time::SystemTime;
-
-    #[test]
-    fn a_new_tab_goes_after_its_kind_in_the_chosen_order() {
-        let order = TabOrder::GroupsConferencesIms;
-        let tabs = [G, G, C, P, P];
-        assert_eq!(insertion(&tabs, G, order, false), 2, "after the last group");
-        assert_eq!(insertion(&tabs, C, order, false), 3);
-        assert_eq!(insertion(&tabs, P, order, false), 5);
-        assert_eq!(insertion(&tabs, G, order, true), 0, "first of the groups");
-        assert_eq!(insertion(&tabs, P, order, true), 3);
-        assert_eq!(insertion(&[], P, order, false), 0);
-    }
-
-    #[test]
-    fn a_kind_not_open_yet_goes_before_the_first_lower_one() {
-        let tabs = [G, P];
-        assert_eq!(insertion(&tabs, C, TabOrder::GroupsConferencesIms, false), 1);
-        assert_eq!(insertion(&tabs, C, TabOrder::ConferencesGroupsIms, false), 0);
-        assert_eq!(insertion(&tabs, C, TabOrder::GroupsImsConferences, false), 2);
-        assert_eq!(insertion(&[P, P], G, TabOrder::ImsGroupsConferences, true), 2);
-    }
-
-    #[test]
-    fn tabs_out_of_order_keep_the_legacy_loop() {
-        // opened before the option: the loop stops at the first tab that
-        // ends its kind's run or ranks lower, as the Legacy Viewer's does
-        let tabs = [P, G, P, G];
-        assert_eq!(insertion(&tabs, G, TabOrder::GroupsConferencesIms, false), 0);
-        assert_eq!(insertion(&tabs, P, TabOrder::GroupsConferencesIms, false), 1);
-    }
-
-    #[test]
-    fn every_order_ranks_its_kinds_from_the_top() {
-        for order in TabOrder::ALL {
-            let [a, b, c] = order.kinds();
-            assert!(
-                order.priority(a) > order.priority(b) && order.priority(b) > order.priority(c),
-                "{order:?}"
-            );
-        }
-        let mut s = Settings::DEFAULT;
-        assert_eq!(section_kinds(&s), [P, G, C], "off: Aurora's sections");
-        s.auto_order = true;
-        assert_eq!(section_kinds(&s), [G, C, P]);
-    }
 
     fn name(display: &str, first: &str, last: &str, default: bool) -> AvatarName {
         AvatarName {
@@ -501,9 +349,9 @@ mod tests {
     #[test]
     fn defaults_are_the_legacy_viewers() {
         let s = Settings::default();
-        assert!(!s.auto_order && !s.new_first && !s.show_you && !s.system_brackets && !s.open_on_offline);
+        assert!(!s.show_you && !s.system_brackets && !s.open_on_offline);
         assert!(s.highlight_moderators);
-        assert_eq!((s.order, s.tab_names), (TabOrder::GroupsConferencesIms, TabNames::DisplayName));
+        assert_eq!(s.tab_names, TabNames::DisplayName);
         assert_eq!((s.moderator_name, s.moderator_text), (FontStyle::Bold, FontStyle::Bold));
         // an older file without the block reads as the defaults
         let read: Settings = serde_json::from_str("{}").expect("an empty block");

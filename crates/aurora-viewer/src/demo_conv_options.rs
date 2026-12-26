@@ -12,14 +12,13 @@
 //!   660: a conference; frame 700: Tess Touch writes privately; frame 760:
 //!   the moderator and we write in Aurora Builders.
 //!
-//! `on`: every option on for the run, nothing saved: tabs ordered by kind,
-//! names as "username (display name)", moderators' names bold and their text
+//! `on`: every option on for the run, nothing saved: names as "username (display name)", moderators' names bold and their text
 //! in italics, "(You)", brackets, history faded to 0.4, and the window
 //! opening on the offline messages. `group` or `nova` opens that
 //! conversation at frame 780.
 
 use super::{DEMO_FRIEND, DEMO_GROUP1, DEMO_GROUP3, DEMO_NOVA};
-use crate::ui::chat::conversation_options::{FontStyle, Settings, TabNames, TabOrder};
+use crate::ui::chat::conversation_options::{FontStyle, Settings, TabNames};
 use crate::world::{ChatKind, ChatLine, Origin, World};
 use aurora_net::NetEvent;
 use std::time::{Duration, SystemTime};
@@ -77,9 +76,6 @@ pub fn force(s: &mut Settings) {
         return;
     }
     *s = Settings {
-        auto_order: true,
-        order: TabOrder::GroupsConferencesIms,
-        new_first: false,
         tab_names: TabNames::UsernameAndDisplay,
         highlight_moderators: true,
         moderator_name: FontStyle::Bold,
