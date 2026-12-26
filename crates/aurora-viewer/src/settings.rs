@@ -288,6 +288,14 @@ impl GridChoice {
             GridChoice::SecondLifeBeta => aurora_net::login::SL_BETA_GRID,
         }
     }
+
+    /// The grid's web profiles (LLGridManager::getWebProfileURL).
+    pub fn web_profile(self) -> &'static str {
+        match self {
+            GridChoice::SecondLife => "https://my.secondlife.com/",
+            GridChoice::SecondLifeBeta => "https://my.secondlife-beta.com/",
+        }
+    }
 }
 
 /// Debug views, not saved: they reset at each launch. The rendering types

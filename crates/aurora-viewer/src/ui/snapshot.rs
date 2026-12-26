@@ -27,7 +27,6 @@
 
 use super::widgets::{self, ActionKind, Floater};
 use crate::snapshot::inventory::TextureSize;
-use crate::snapshot::profile::ProfileSize;
 use crate::snapshot::{Aspect, FileFormat, Resolution, Settings};
 use crate::theme::Palette;
 use egui::{Color32, Pos2, Rect, RichText, Sense, Stroke, Vec2};
@@ -63,10 +62,6 @@ pub struct SnapshotUi {
     /// Where "Take the photo" sends it (the disk each time the viewer
     /// starts: a photo that costs L$ is never one by surprise).
     pub destination: Destination,
-    /// The caption of a profile post (not kept, like Firestorm's editor).
-    pub caption: String,
-    /// The e-mail of a postcard (not kept either).
-    pub postcard: PostcardForm,
     /// The quick light, for the photo only (never saved), set in the
     /// Light section.
     pub light: crate::snapshot::light::PhotoLight,
@@ -74,50 +69,13 @@ pub struct SnapshotUi {
     pub free: crate::camera::free::FreeSettings,
 }
 
-/// Where a photo goes (Firestorm's snapshot panels; the profile feed
-/// comes later).
+/// Where a photo goes (Firestorm's snapshot panels, without the profile
+/// feed and the e-mail).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Destination {
     #[default]
     Disk,
     Inventory,
-    Profile,
-    /// A postcard (LLPanelSnapshotPostcard).
-    Email,
-}
-
-/// The e-mail of a postcard (panel_postcard_message.xml).
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct PostcardForm {
-    /// The recipients, separated by commas.
-    pub to: String,
-    /// The sender's name; the app writes ours while it is empty.
-    pub name: String,
-    pub subject: String,
-    pub message: String,
-}
-
-/// panel_postcard_message.xml's max_length_bytes / max_length.
-const POSTCARD_NAME_MAX: usize = 100;
-const POSTCARD_SUBJECT_MAX: usize = 100;
-const POSTCARD_MESSAGE_MAX: usize = 700;
-
-/// A photo sent by e-mail.
-pub struct EmailView {
-    /// The region takes postcards (SendPostcard), or the demo.
-    pub available: bool,
-    pub size: (u32, u32),
-    /// Our name, sent while "From" is empty (shown as its hint).
-    pub sender: String,
-}
-
-/// A photo for the profile feed.
-pub struct ProfileView {
-    /// Logged in (or in demo).
-    pub connected: bool,
-    /// The web profile knows who we are (the login's OpenID cookie came).
-    pub ready: bool,
-    pub size: (u32, u32),
 }
 
 /// The environment under the photo's light, for its Light section.
@@ -173,12 +131,6 @@ pub struct View<'a> {
     pub notice: bool,
     /// That notice is a refused click: what to do is said in it.
     pub refusal: bool,
-    /// The destination is the profile feed.
-    pub profile: Option<ProfileView>,
-    /// The message tells of a post to the profile feed ("View").
-    pub profile_posted: bool,
-    /// The destination is a postcard.
-    pub email: Option<EmailView>,
     /// Preferences' exposure, under the photo's own.
     pub exposure: f32,
     /// Preferences' shadow quality and ambient occlusion, under the
@@ -223,8 +175,6 @@ pub enum Action {
     Saved,
     /// Show the photo saved to the inventory.
     ShowItem,
-    /// Open our profile (its feed shows the post).
-    ShowProfile,
     /// Open the personal lighting window.
     PersonalLighting,
     /// "Keep this light": the photo's environment becomes the user's.
@@ -334,61 +284,6 @@ impl SnapshotUi {
         changed(s, &before, out);
     }
 
-    /// The postcard's e-mail (panel_postcard_message.xml) and its JPEG
-    /// quality (SnapshotQuality, shared with the disk's JPEG). An empty
-    /// subject or message is sent with the default shown in the field
-    /// (PromptMissingSubjMsg's choice, without the question).
-    pub(crate) fn postcard_form(&mut self, ui: &mut egui::Ui, p: &Palette, s: &mut Settings, mail: &EmailView) {
-        if !mail.available {
-            ui.label(RichText::new(aurora_i18n::tr!("photo-email-unavailable")).color(p.muted));
-        }
-        let form = &mut self.postcard;
-        let fields: [(&str, &mut String, &str, usize); 3] = [
-            (
-                aurora_i18n::tr!("photo-email-to"),
-                &mut form.to,
-                aurora_i18n::tr!("photo-email-to-hint"),
-                usize::MAX,
-            ),
-            (
-                aurora_i18n::tr!("photo-email-from"),
-                &mut form.name,
-                &mail.sender,
-                POSTCARD_NAME_MAX,
-            ),
-            (
-                aurora_i18n::tr!("photo-email-subject"),
-                &mut form.subject,
-                aurora_i18n::tr!("photo-email-default-subject"),
-                POSTCARD_SUBJECT_MAX,
-            ),
-        ];
-        for (label, text, hint, max) in fields {
-            ui.label(RichText::new(label).color(p.ink));
-            ui.add(
-                egui::TextEdit::singleline(text)
-                    .hint_text(hint)
-                    .char_limit(max)
-                    .desired_width(f32::INFINITY),
-            );
-        }
-        ui.label(RichText::new(aurora_i18n::tr!("photo-email-message")).color(p.ink));
-        let mut message = crate::ui::widgets::text_edit_output(
-            ui,
-            egui::TextEdit::multiline(&mut form.message)
-                .hint_text(aurora_i18n::tr!("photo-email-default-message"))
-                .char_limit(POSTCARD_MESSAGE_MAX)
-                .desired_rows(3)
-                .desired_width(f32::INFINITY),
-        );
-        // spell checked, as panel_postcard_message.xml
-        crate::ui::spelling::field(ui, p, &mut message, &mut form.message, false);
-        row(ui, p, aurora_i18n::tr!("photo-jpeg-quality"), None, |ui| {
-            ui.spacing_mut().slider_width = 130.0;
-            ui.add(egui::Slider::new(&mut s.jpeg_quality, 1..=100));
-        });
-    }
-
     #[allow(clippy::too_many_arguments)]
     fn settings(
         &mut self,
@@ -412,19 +307,15 @@ impl SnapshotUi {
             }
         });
         section(ui, p, "dimensions", aurora_i18n::tr!("photo-section-resolution"));
-        match (&view.email, &view.inventory, &view.profile) {
-            (Some(_), _, _) => long_sides(ui, p, &mut s.postcard_size),
-            (None, _, Some(_)) => long_sides(ui, p, &mut s.profile_size),
-            (None, Some(inv), None) => texture_sizes(ui, p, s, inv),
-            (None, None, None) => resolutions(ui, p, s, view),
+        match &view.inventory {
+            Some(inv) => texture_sizes(ui, p, s, inv),
+            None => resolutions(ui, p, s, view),
         }
 
         section(ui, p, "send-filled", aurora_i18n::tr!("photo-section-destination"));
         let mut dest = match self.destination {
             Destination::Disk => 0,
             Destination::Inventory => 1,
-            Destination::Profile => 2,
-            Destination::Email => 3,
         };
         if widgets::segmented(
             ui,
@@ -433,41 +324,15 @@ impl SnapshotUi {
             &[
                 (aurora_i18n::tr!("photo-destination-disk"), true),
                 (aurora_i18n::tr!("photo-destination-inventory"), true),
-                (aurora_i18n::tr!("photo-destination-profile"), true),
-                (aurora_i18n::tr!("photo-destination-email"), true),
             ],
         ) {
             self.destination = match dest {
                 1 => Destination::Inventory,
-                2 => Destination::Profile,
-                3 => Destination::Email,
                 _ => Destination::Disk,
             };
         }
-        match (&view.email, &view.inventory, &view.profile) {
-            (Some(mail), _, _) => self.postcard_form(ui, p, s, mail),
-            (None, _, Some(prof)) => {
-                if !prof.connected {
-                    ui.label(RichText::new(aurora_i18n::tr!("photo-profile-offline")).color(p.muted));
-                } else if !prof.ready {
-                    ui.label(RichText::new(aurora_i18n::tr!("photo-profile-not-ready")).color(p.muted));
-                }
-                ui.label(RichText::new(aurora_i18n::tr!("photo-profile-caption")).color(p.ink));
-                let mut caption = crate::ui::widgets::text_edit_output(
-                    ui,
-                    egui::TextEdit::multiline(&mut self.caption)
-                        .hint_text(aurora_i18n::tr!("photo-profile-caption-hint"))
-                        .char_limit(crate::snapshot::profile::MAX_CAPTION)
-                        .desired_rows(2)
-                        .desired_width(f32::INFINITY),
-                );
-                // spell checked, as panel_snapshot_profile.xml
-                crate::ui::spelling::field(ui, p, &mut caption, &mut self.caption, false);
-                row(ui, p, aurora_i18n::tr!("photo-profile-location"), None, |ui| {
-                    widgets::switch(ui, p, &mut s.profile_location);
-                });
-            }
-            (None, Some(inv), None) => {
+        match &view.inventory {
+            Some(inv) => {
                 let cost = match (inv.connected, inv.cost) {
                     (false, _) => aurora_i18n::tr!("photo-inventory-offline").to_string(),
                     (true, Some(cost)) => aurora_i18n::tr!("photo-upload-cost", cost = cost).to_string(),
@@ -475,7 +340,7 @@ impl SnapshotUi {
                 };
                 ui.label(RichText::new(cost).color(p.ink));
             }
-            (None, None, None) => {
+            None => {
                 row(ui, p, aurora_i18n::tr!("photo-file-format"), None, |ui| {
                     let mut i = FileFormat::ALL.iter().position(|f| *f == s.format).unwrap_or(0);
                     let options: Vec<(&str, bool)> = FileFormat::ALL.iter().map(|f| (f.label(), true)).collect();
@@ -739,40 +604,8 @@ impl SnapshotUi {
 /// The shutter, or the destination's button.
 fn take_row(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Vec<Action>) {
     let busy = view.busy.is_some();
-    ui.horizontal(|ui| match (&view.email, &view.inventory, &view.profile) {
-        (Some(mail), _, _) => {
-            let ready = !busy && mail.available;
-            if widgets::action_button_if(
-                ui,
-                p,
-                "mail-filled",
-                aurora_i18n::tr!("photo-email-send"),
-                ActionKind::Primary,
-                Vec2::new(ui.available_width(), 32.0),
-                ready,
-            )
-            .clicked()
-            {
-                out.push(Action::Take);
-            }
-        }
-        (None, _, Some(prof)) => {
-            let ready = !busy && prof.connected && prof.ready;
-            if widgets::action_button_if(
-                ui,
-                p,
-                "send-filled",
-                aurora_i18n::tr!("photo-profile-post"),
-                ActionKind::Primary,
-                Vec2::new(ui.available_width(), 32.0),
-                ready,
-            )
-            .clicked()
-            {
-                out.push(Action::Take);
-            }
-        }
-        (None, Some(inv), None) => {
+    ui.horizontal(|ui| match &view.inventory {
+        Some(inv) => {
             let ready = !busy && inv.connected && inv.cost.is_some();
             if widgets::action_button_if(
                 ui,
@@ -788,7 +621,7 @@ fn take_row(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Vec<Action>) 
                 out.push(Action::Take);
             }
         }
-        (None, None, None) => {
+        None => {
             let take_w = ui.available_width() - 30.0 - ui.spacing().item_spacing.x;
             ui.add_enabled_ui(!busy, |ui| {
                 if widgets::action_button(
@@ -844,7 +677,6 @@ fn outcome(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Vec<Action>) {
             let button = match () {
                 _ if view.notice => None,
                 _ if view.item_saved => Some((aurora_i18n::tr!("photo-show-in-inventory"), Action::ShowItem)),
-                _ if view.profile_posted => Some((aurora_i18n::tr!("photo-profile-show"), Action::ShowProfile)),
                 _ => view
                     .last_saved
                     .map(|path| (aurora_i18n::tr!("photo-open"), Action::OpenPhoto(path.to_path_buf()))),
@@ -1281,23 +1113,6 @@ fn strip_aperture(ui: &mut egui::Ui, p: &Palette, d: &mut crate::dof::PhotoDof) 
     });
 }
 
-/// The profile feed's and the postcard's sizes (panel_snapshot_profile.xml's
-/// and panel_snapshot_postcard.xml's combos): long sides, or the window.
-fn long_sides(ui: &mut egui::Ui, p: &Palette, current: &mut ProfileSize) {
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
-        for size in ProfileSize::ALL {
-            let label = match size.side() {
-                Some(side) => side.to_string(),
-                None => aurora_i18n::tr!("photo-resolution-window").to_string(),
-            };
-            if chip(ui, p, &label, None, *current == size, true).clicked() {
-                *current = size;
-            }
-        }
-    });
-}
-
 /// The inventory's sizes (panel_snapshot_inventory.xml's combo) and the
 /// texture the photo becomes.
 fn texture_sizes(ui: &mut egui::Ui, p: &Palette, s: &mut Settings, inv: &InventoryView) {
@@ -1437,11 +1252,9 @@ fn preview(ui: &mut egui::Ui, p: &Palette, view: &View) {
 /// how it is drawn.
 fn size_line(ui: &mut egui::Ui, p: &Palette, s: &Settings, view: &View) {
     let px = |(width, height): (u32, u32)| aurora_i18n::tr!("photo-size", width = width, height = height).to_string();
-    let left = match (&view.email, &view.inventory, &view.profile) {
-        (Some(mail), _, _) => format!("{} · JPEG", px(mail.size)),
-        (None, _, Some(prof)) => format!("{} · PNG", px(prof.size)),
-        (None, Some(inv), None) => aurora_i18n::tr!("photo-texture-size", width = inv.texture.0, height = inv.texture.1).to_string(),
-        (None, None, None) => format!("{} · {}", px(view.photo), s.format.label()),
+    let left = match &view.inventory {
+        Some(inv) => aurora_i18n::tr!("photo-texture-size", width = inv.texture.0, height = inv.texture.1).to_string(),
+        None => format!("{} · {}", px(view.photo), s.format.label()),
     };
     let proportions = s.aspect.short().unwrap_or(aurora_i18n::tr!("photo-aspect-window"));
     let right = if view.tiles <= 1 {
@@ -1728,9 +1541,6 @@ mod tests {
             item_saved: false,
             notice: false,
             refusal: false,
-            profile: None,
-            profile_posted: false,
-            email: None,
             exposure: 0.0,
             shadow_quality: 0,
             ambient_occlusion: 0,
@@ -1828,7 +1638,7 @@ mod tests {
         assert!(said(false, true) && said(false, false), "nothing in progress");
     }
 
-    /// A result has its action beside it (Show in inventory, View, Open);
+    /// A result has its action beside it (Show in inventory, Open);
     /// a refusal said in its place offers none, and the result that comes
     /// back once it ends has it again.
     #[test]
@@ -1836,31 +1646,22 @@ mod tests {
         let catalog = crate::world::env_select::SettingsCatalog::default();
         let message = ("the line".to_owned(), false);
         let photo = std::path::Path::new("photo.png");
-        let shown = |item_saved: bool, profile_posted: bool, notice: bool| {
+        let shown = |item_saved: bool, notice: bool| {
             let view = View {
                 message: Some(&message),
                 last_saved: Some(photo),
                 item_saved,
-                profile_posted,
                 notice,
                 ..test_view(&catalog)
             };
             let texts = actions_texts(&view);
             assert!(texts.iter().any(|text| text == "the line"));
-            [
-                aurora_i18n::tr!("photo-show-in-inventory"),
-                aurora_i18n::tr!("photo-profile-show"),
-                aurora_i18n::tr!("photo-open"),
-            ]
-            .map(|label| texts.iter().any(|text| text == label))
+            [aurora_i18n::tr!("photo-show-in-inventory"), aurora_i18n::tr!("photo-open")]
+                .map(|label| texts.iter().any(|text| text == label))
         };
-        for (item, profile, action) in [
-            (true, false, [true, false, false]),
-            (false, true, [false, true, false]),
-            (false, false, [false, false, true]),
-        ] {
-            assert_eq!(shown(item, profile, false), action, "a result");
-            assert_eq!(shown(item, profile, true), [false; 3], "a refusal");
+        for (item, action) in [(true, [true, false]), (false, [false, true])] {
+            assert_eq!(shown(item, false), action, "a result");
+            assert_eq!(shown(item, true), [false; 2], "a refusal");
         }
     }
 

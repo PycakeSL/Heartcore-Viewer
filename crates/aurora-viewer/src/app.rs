@@ -19662,7 +19662,7 @@ impl App {
                 let profile_base = match self.settings.grid {
                     // AURORA_DEMO_FEED=<page>: the feed browser on a local page
                     _ if self.demo => std::env::var("AURORA_DEMO_FEED").ok(),
-                    grid => Some(crate::snapshot::profile::grid_web_profile(grid).to_owned()),
+                    grid => Some(grid.web_profile().to_owned()),
                 };
                 // World › SL Marketplace: the same plugins, browser settings
                 // and OpenID cookie (LLFloaterMarketplace::postBuild)

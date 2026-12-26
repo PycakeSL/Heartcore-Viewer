@@ -23,8 +23,7 @@
 //! (`newview/llviewermedia.cpp`, originally LGPL 2.1): the login answer
 //! carries `openid_url` and `openid_token`; the token is posted to the URL
 //! and the `Set-Cookie` of the answer is given to the browsers that show
-//! my.secondlife.com, which then know who we are; the raw value is what
-//! the photo posts send to the web profile (mOpenIDCookie).
+//! my.secondlife.com, which then know who we are.
 //!
 //! The token and the cookie are session secrets: never logged.
 
@@ -32,15 +31,13 @@ use aurora_media::Cookie;
 use parking_lot::Mutex;
 use std::sync::Arc;
 
-/// The OpenID cookie of the current login: parsed (its host is the
-/// sign-in's) and the `Set-Cookie` value as received, kept together so
-/// that a reader never pairs one login's cookie with another's host.
+/// The OpenID cookie of the current login (its host is the sign-in's).
 #[derive(Default)]
 struct Current {
     /// Bumped by each login and each clear: the answer of an earlier
     /// login's sign-in, coming late, is dropped (#5142).
     login: u64,
-    cookie: Option<(Cookie, String)>,
+    cookie: Option<Cookie>,
 }
 
 #[derive(Default, Clone)]
@@ -85,7 +82,7 @@ impl OpenId {
             match parse_raw_cookie(&raw, &scheme, &authority) {
                 Some(c) => {
                     let domain = c.domain.clone();
-                    if publish(&current, login, c, raw) {
+                    if publish(&current, login, c) {
                         log::info!("OpenID: cookie received for {domain}");
                     } else {
                         log::info!("OpenID: the answer of an earlier login is dropped");
@@ -97,12 +94,6 @@ impl OpenId {
     }
 
     pub fn cookie(&self) -> Option<Cookie> {
-        self.current().map(|(c, _)| c)
-    }
-
-    /// The parsed cookie and the raw one (LLViewerMedia::getHeaders'
-    /// Cookie header), of the same login.
-    pub fn current(&self) -> Option<(Cookie, String)> {
         self.current.lock().cookie.clone()
     }
 
@@ -117,12 +108,12 @@ impl OpenId {
 }
 
 /// Keep the cookie of a sign-in if its login is still the current one.
-fn publish(current: &Mutex<Current>, login: u64, cookie: Cookie, raw: String) -> bool {
+fn publish(current: &Mutex<Current>, login: u64, cookie: Cookie) -> bool {
     let mut current = current.lock();
     if current.login != login {
         return false;
     }
-    current.cookie = Some((cookie, raw));
+    current.cookie = Some(cookie);
     true
 }
 
@@ -131,7 +122,7 @@ fn publish(current: &Mutex<Current>, login: u64, cookie: Cookie, raw: String) ->
 /// (HttpOpRequest::headerCallback starts over at each status line), and
 /// HttpCoroHandler::buildHttpResult copies them into an LLSD map, where a
 /// later `set-cookie` replaces an earlier one (llcorehttputil.cpp).
-pub fn last_set_cookie(headers: &reqwest::header::HeaderMap) -> Option<&str> {
+fn last_set_cookie(headers: &reqwest::header::HeaderMap) -> Option<&str> {
     headers
         .get_all(reqwest::header::SET_COOKIE)
         .iter()
@@ -182,29 +173,13 @@ mod tests {
         let cookie = |host: &str| parse_raw_cookie("session=abc; Path=/", "https", host).expect("cookie");
         let first = openid.clear();
         let second = openid.clear();
-        assert!(!publish(
-            &openid.current,
-            first,
-            cookie("id.one.example"),
-            "session=old; Path=/".into()
-        ));
-        assert_eq!(openid.current(), None);
-        assert!(publish(
-            &openid.current,
-            second,
-            cookie("id.two.example"),
-            "session=abc; Path=/".into()
-        ));
-        let (c, raw) = openid.current().expect("current");
-        assert_eq!((c.domain.as_str(), raw.as_str()), ("id.two.example", "session=abc; Path=/"));
+        assert!(!publish(&openid.current, first, cookie("id.one.example")));
+        assert_eq!(openid.cookie(), None);
+        assert!(publish(&openid.current, second, cookie("id.two.example")));
+        assert_eq!(openid.cookie().expect("current").domain, "id.two.example");
         // a logout forgets it, and the sign-in still running is dropped too
         openid.clear();
-        assert!(!publish(
-            &openid.current,
-            second,
-            cookie("id.two.example"),
-            "session=abc; Path=/".into()
-        ));
+        assert!(!publish(&openid.current, second, cookie("id.two.example")));
         assert_eq!(openid.cookie(), None);
     }
 

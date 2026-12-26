@@ -183,8 +183,7 @@ pub const REQUESTED_CAPS: &[&str] = &[
     // the clicks of a classified (LLPanelProfileClassified)
     "SearchStatRequest",
     "SearchStatTracking",
-    // a photo sent by e-mail (LLPanelSnapshotPostcard::sendPostcard)
-    "SendPostcard",
+    "SendPostcard", // asked like the Second Life viewer, unused
     // abuse reports, with or without their screenshot (sendReportViaCaps)
     "SendUserReport",
     "SendUserReportWithScreenshot",
@@ -348,7 +347,7 @@ mod language_tests {
     }
 
     /// The minor capabilities of llviewerregion.cpp buildCapabilityNames
-    /// (#660): without them the console, the postcard, the voice moderation,
+    /// (#660): without them the console, the voice moderation,
     /// the server keywords and the release notes have no URL.
     #[test]
     fn the_minor_simulator_capabilities_are_requested() {

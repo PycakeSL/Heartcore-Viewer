@@ -60,8 +60,6 @@ words! {
         Disk = "disk",
         Freeze = "freeze-frame",
         Inventory = "inventory",
-        Profile = "profile",
-        Postcard = "postcard",
         Outfit = "outfit",
         /// The photo window's preview.
         Preview = "preview",
@@ -78,8 +76,6 @@ impl Kind {
             Kind::Disk => "photo to disk",
             Kind::Freeze => "freeze frame",
             Kind::Inventory => "photo to the inventory",
-            Kind::Profile => "photo to the profile",
-            Kind::Postcard => "photo by e-mail",
             Kind::Outfit => "outfit picture",
             Kind::Preview => "the photo window's preview",
         }

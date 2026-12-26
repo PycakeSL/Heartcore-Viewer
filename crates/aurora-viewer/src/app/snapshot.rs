@@ -34,14 +34,12 @@
 //! size (`Renderer::snapshot_request`), stitched when it is drawn in tiles,
 //! then a preview, a held freeze frame, a file written on a worker, or a
 //! texture encoded on a worker and uploaded to the Photo Album
-//! (LLPanelSnapshotInventory::onSend, LLSnapshotLivePreview::saveTexture),
-//! or a PNG posted to the profile feed (LLPanelSnapshotProfile::onSend,
-//! LLWebProfile::uploadImage).
+//! (LLPanelSnapshotInventory::onSend, LLSnapshotLivePreview::saveTexture).
 
 use super::App;
 use crate::crash::photo as crash_photo;
-use crate::snapshot::{self, ContextPass, PausedPart, TilePass, gallery, inventory, profile, save};
-use crate::ui::snapshot::{Action, Destination, EmailView, InventoryView, ProfileView};
+use crate::snapshot::{self, ContextPass, PausedPart, TilePass, gallery, inventory, save};
+use crate::ui::snapshot::{Action, Destination, InventoryView};
 use crate::ui_sound::UiSound;
 use aurora_net::NetCommand;
 use aurora_net::inventory::upload::{self as upload, Kind, Prices, Receipt};
@@ -73,10 +71,6 @@ pub(super) enum Purpose {
     Hold,
     /// To the inventory, at the confirmed price.
     Inventory(i32),
-    /// To the profile feed.
-    Profile,
-    /// By e-mail.
-    Postcard,
     /// An outfit's picture, for the image request (#2716).
     Outfit(Uuid),
 }
@@ -90,8 +84,6 @@ impl Purpose {
             Purpose::Save(_) => Kind::Disk,
             Purpose::Hold => Kind::Freeze,
             Purpose::Inventory(_) => Kind::Inventory,
-            Purpose::Profile => Kind::Profile,
-            Purpose::Postcard => Kind::Postcard,
             Purpose::Outfit(_) => Kind::Outfit,
         }
     }
@@ -110,7 +102,7 @@ impl Purpose {
 /// The side of an outfit's picture as it is drawn, reduced to 256 afterwards.
 pub(super) const OUTFIT_PHOTO_SIDE: u32 = 512;
 
-/// A photo on its way to the inventory or the profile feed.
+/// A photo on its way to the inventory.
 enum Upload {
     /// Scaled and encoded on a worker.
     Encoding {
@@ -119,29 +111,6 @@ enum Upload {
     },
     /// Sent (`NetCommand::UploadAsset`), its answer awaited.
     Sent(Uuid),
-    /// Encoded, then posted to the web profile on the network's runtime.
-    Profile {
-        rx: crossbeam_channel::Receiver<ProfileStep>,
-        /// The PNG's size, once encoded.
-        bytes: Option<usize>,
-    },
-    /// Encoded, then sent through SendPostcard on the network's runtime.
-    Postcard {
-        rx: crossbeam_channel::Receiver<PostcardStep>,
-        encoded: bool,
-    },
-}
-
-/// How a postcard goes.
-enum PostcardStep {
-    Encoded,
-    Done(Result<(), aurora_net::postcard::Error>),
-}
-
-/// How a profile post goes.
-enum ProfileStep {
-    Encoded(usize),
-    Done(Result<(), profile::Error>),
 }
 
 struct Job {
@@ -392,8 +361,6 @@ pub(super) struct Snapshots {
     upload: Option<Upload>,
     /// The message tells of this item, saved to the inventory.
     pub(super) message_item: Option<Uuid>,
-    /// The message tells of a post to the profile feed ("View").
-    pub(super) message_profile: bool,
     /// The text of the last notice said in the message line (a refused
     /// dialog): while the message is that
     /// text, it offers no earlier result's action (`message_is_notice`).
@@ -416,11 +383,6 @@ pub(super) struct Snapshots {
     /// A graphics level was chosen from a bar: applied like a change made in
     /// Preferences (renderer, draw distance sent to the region…).
     pub(super) settings_changed: bool,
-    /// The web profile's session cookie, for the OpenID cookie it was
-    /// asked with (getOpenIDCookieCoro gives it once per login).
-    web_auth: std::sync::Arc<parking_lot::Mutex<Option<(String, String)>>>,
-    /// The demo's web profile.
-    demo_profile: Option<profile::demo::Server>,
     demo: Option<DemoPhoto>,
     /// The shadow quality and the ambient occlusion last given to the
     /// renderer (`photo_render_settings`).
@@ -468,12 +430,6 @@ struct DemoPhoto {
     full_frame: bool,
     aspect: Option<snapshot::Aspect>,
     inventory: Option<DemoInventory>,
-    /// AURORA_DEMO_SNAPSHOT=profile | profile-fail: posted to the demo's
-    /// web profile (which refuses it with -fail).
-    profile: bool,
-    /// AURORA_DEMO_SNAPSHOT=postcard | postcard-fail: sent by e-mail, the
-    /// demo answering itself (too big with -fail).
-    postcard: bool,
     /// AURORA_DEMO_SNAPSHOT=dof | full-dof: the window's depth of field on,
     /// f/1.4, focused by hand on the own avatar (3.3 m).
     dof: bool,
@@ -587,7 +543,6 @@ impl Default for Snapshots {
             short: None,
             upload: None,
             message_item: None,
-            message_profile: false,
             notice: None,
             pipeline_wait: None,
             gpu_cost: Default::default(),
@@ -596,8 +551,6 @@ impl Default for Snapshots {
             free_flying: false,
             free_opened_controls: false,
             settings_changed: false,
-            web_auth: Default::default(),
-            demo_profile: None,
             demo: None,
             quality_drawn: None,
         }
@@ -957,8 +910,6 @@ impl App {
             }
             Purpose::Save(path) => self.photo_save(job.size, job.pixels, path),
             Purpose::Inventory(cost) => self.photo_encode(job.size, job.pixels, cost),
-            Purpose::Profile => self.photo_post(job.size, job.pixels),
-            Purpose::Postcard => self.photo_postcard(job.size, job.pixels),
             Purpose::Outfit(request) => {
                 self.inventory_images.photo = None;
                 self.prepare_inventory_photo(request, job.size.0, job.size.1, job.pixels);
@@ -996,241 +947,6 @@ impl App {
         match destination {
             Destination::Disk => s.size(window),
             Destination::Inventory => inventory::capture_size(s.aspect, s.inventory_size, window),
-            Destination::Profile => profile::capture_size(s.aspect, s.profile_size, window),
-            Destination::Email => profile::capture_size(s.aspect, s.postcard_size, window),
-        }
-    }
-
-    /// The web profile a post goes to: the grid's with the login's OpenID
-    /// cookie, or the demo's server.
-    fn photo_profile_web(&mut self) -> Option<profile::Web> {
-        let user_agent = crate::media::user_agent();
-        if self.demo {
-            if self.snapshots.demo_profile.is_none() {
-                let fail = std::env::var("AURORA_DEMO_SNAPSHOT").is_ok_and(|m| m == "profile-fail");
-                match profile::demo::start(fail) {
-                    Ok(server) => self.snapshots.demo_profile = Some(server),
-                    Err(e) => log::warn!("photo: demo web profile not started: {e}"),
-                }
-            }
-            let server = self.snapshots.demo_profile.as_ref()?;
-            return Some(profile::Web {
-                profile: server.url.clone(),
-                openid: profile::demo::OPENID.into(),
-                openid_host: profile::demo::SIGN_IN_HOST.into(),
-                user_agent,
-            });
-        }
-        self.world.login.as_ref()?;
-        let base = profile::grid_web_profile(self.settings.grid);
-        let (cookie, raw) = self.media.openid.current()?;
-        Some(profile::Web {
-            profile: profile::profile_url(base)?,
-            openid: raw,
-            openid_host: cookie.domain,
-            user_agent,
-        })
-    }
-
-    /// What the window shows of a photo for the profile feed.
-    pub(super) fn photo_profile_view(&self, window: (u32, u32)) -> ProfileView {
-        ProfileView {
-            connected: self.demo || self.world.login.is_some(),
-            ready: self.demo || (self.world.login.is_some() && self.media.openid.current().is_some()),
-            size: self.photo_size(window),
-        }
-    }
-
-    /// "Post" (LLPanelSnapshotProfile::onSend): the held photo or a new one.
-    fn photo_to_profile(&mut self, renderer: &Renderer) {
-        if self.photo_busy() {
-            return;
-        }
-        if let Some(held) = &self.snapshots.held {
-            let (size, rgba) = ((held.width, held.height), held.rgba.clone());
-            self.photo_post(size, rgba);
-            return;
-        }
-        self.photo_job(Purpose::Profile, renderer);
-    }
-
-    /// Encode the PNG and post it, off the main thread: the session cookie
-    /// of the web profile first when it is not known for this login.
-    fn photo_post(&mut self, size: (u32, u32), rgba: Vec<u8>) {
-        let Some(web) = self.photo_profile_web() else {
-            self.snapshots.say(aurora_i18n::tr!("photo-profile-not-ready").to_owned(), true);
-            return;
-        };
-        let caption: String = self.snapshots.ui.caption.chars().take(profile::MAX_CAPTION).collect();
-        let add_location = self.settings.snapshot.profile_location;
-        let auth = self.snapshots.web_auth.clone();
-        let (tx, rx) = crossbeam_channel::unbounded();
-        self.net.runtime().spawn(async move {
-            let encoded = tokio::task::spawn_blocking(move || profile::encode_png(size.0, size.1, &rgba)).await;
-            let png = match encoded {
-                Ok(Ok(png)) => png,
-                Ok(Err(e)) => {
-                    log::warn!("photo: PNG not encoded: {e}");
-                    let _ = tx.send(ProfileStep::Done(Err(profile::Error::ConfigData)));
-                    return;
-                }
-                Err(_) => return,
-            };
-            let _ = tx.send(ProfileStep::Encoded(png.len()));
-            let known = auth
-                .lock()
-                .as_ref()
-                .filter(|(openid, _)| *openid == web.openid)
-                .map(|(_, a)| a.clone());
-            let cookie = match known {
-                Some(cookie) => cookie,
-                None => match profile::auth_cookie(&web).await {
-                    Ok(cookie) => {
-                        *auth.lock() = Some((web.openid.clone(), cookie.clone()));
-                        cookie
-                    }
-                    Err(e) => {
-                        let _ = tx.send(ProfileStep::Done(Err(e)));
-                        return;
-                    }
-                },
-            };
-            let result = profile::post(&web, &cookie, png, &caption, add_location).await;
-            let _ = tx.send(ProfileStep::Done(result));
-        });
-        self.snapshots.upload = Some(Upload::Profile { rx, bytes: None });
-        self.photo_shutter();
-    }
-
-    /// What the window shows of a postcard: the region takes them
-    /// (SendPostcard), or the demo.
-    pub(super) fn photo_email_view(&self, window: (u32, u32)) -> EmailView {
-        EmailView {
-            available: self.demo || self.world.main_has_cap("SendPostcard"),
-            size: self.photo_size(window),
-            sender: self.photo_postcard_sender(),
-        }
-    }
-
-    /// "Send" (LLPanelSnapshotPostcard::onSend): the recipients checked
-    /// first (PromptRecipientEmail), then the held photo or a new one.
-    fn photo_to_postcard(&mut self, renderer: &Renderer) {
-        if self.photo_busy() {
-            return;
-        }
-        if !aurora_net::postcard::valid_recipients(&self.snapshots.ui.postcard.to) {
-            let text = aurora_i18n::tr!("photo-email-bad-recipient");
-            self.snapshots.say(text.to_owned(), true);
-            return;
-        }
-        if let Some(held) = &self.snapshots.held {
-            let (size, rgba) = ((held.width, held.height), held.rgba.clone());
-            self.photo_postcard(size, rgba);
-            return;
-        }
-        self.photo_job(Purpose::Postcard, renderer);
-    }
-
-    /// Our full name, the sender's while "From" is empty
-    /// (LLAgentUI::buildFullname).
-    fn photo_postcard_sender(&self) -> String {
-        self.world
-            .legacy_name(&self.world.agent_id)
-            .unwrap_or_else(|| self.world.own_name())
-    }
-
-    /// The postcard's fields, with the defaults of an empty name, subject
-    /// or message (LLPanelSnapshotPostcard::onOpen, missingSubjMsgAlertCallback).
-    fn photo_postcard_fields(&self) -> aurora_net::postcard::Postcard {
-        let form = &self.snapshots.ui.postcard;
-        let or = |text: &str, default: &str| {
-            if text.trim().is_empty() {
-                default.to_owned()
-            } else {
-                text.to_owned()
-            }
-        };
-        let own = self.photo_postcard_sender();
-        aurora_net::postcard::Postcard {
-            to: form.to.trim().to_owned(),
-            name: or(&form.name, &own),
-            subject: or(&form.subject, aurora_i18n::tr!("photo-email-default-subject")),
-            message: or(&form.message, aurora_i18n::tr!("photo-email-default-message")),
-            pos_global: self.world.agent_global().map_or([0.0; 3], |g| g.to_array()),
-        }
-    }
-
-    /// Encode the JPEG and send the postcard, off the main thread; the
-    /// demo has no simulator and answers itself (AURORA_DEMO_SNAPSHOT=
-    /// postcard-fail: refused).
-    fn photo_postcard(&mut self, size: (u32, u32), rgba: Vec<u8>) {
-        let url = self.world.main().and_then(|r| r.caps.get("SendPostcard").cloned());
-        if url.is_none() && !self.demo {
-            self.snapshots.say(aurora_i18n::tr!("photo-email-unavailable").to_owned(), true);
-            return;
-        }
-        let postcard = self.photo_postcard_fields();
-        let quality = self.settings.snapshot.jpeg_quality;
-        let demo_fail = self.demo && std::env::var("AURORA_DEMO_SNAPSHOT").is_ok_and(|m| m == "postcard-fail");
-        let http = self.net.caps_http();
-        let (tx, rx) = crossbeam_channel::unbounded();
-        self.net.runtime().spawn(async move {
-            let encoded = tokio::task::spawn_blocking(move || save::encode_jpeg(size.0, size.1, &rgba, quality)).await;
-            let jpeg = match encoded {
-                Ok(Ok(jpeg)) => jpeg,
-                Ok(Err(e)) => {
-                    log::warn!("photo: JPEG not encoded: {e}");
-                    let _ = tx.send(PostcardStep::Done(Err(aurora_net::postcard::Error::Failed(e))));
-                    return;
-                }
-                Err(_) => return,
-            };
-            let _ = tx.send(PostcardStep::Encoded);
-            log::info!("photo: postcard of {} bytes", jpeg.len());
-            let result = match url {
-                Some(url) => aurora_net::postcard::send(&http, &url, &postcard, jpeg).await,
-                None if demo_fail => Err(aurora_net::postcard::Error::TooBig),
-                None => Ok(()),
-            };
-            let _ = tx.send(PostcardStep::Done(result));
-        });
-        self.snapshots.upload = Some(Upload::Postcard { rx, encoded: false });
-        self.photo_shutter();
-    }
-
-    /// The postcard's progress and outcome (LLPostCard::reportPostResult).
-    fn photo_postcard_poll(&mut self) {
-        let Some(Upload::Postcard { rx, encoded }) = &mut self.snapshots.upload else {
-            return;
-        };
-        let mut done = None;
-        while let Ok(step) = rx.try_recv() {
-            match step {
-                PostcardStep::Encoded => *encoded = true,
-                PostcardStep::Done(result) => done = Some(result),
-            }
-        }
-        let Some(result) = done else {
-            return;
-        };
-        self.snapshots.upload = None;
-        let s = &mut self.snapshots;
-        s.message_item = None;
-        s.message_profile = false;
-        match result {
-            Ok(()) => {
-                log::info!("photo: postcard sent");
-                s.say(aurora_i18n::tr!("photo-email-sent").to_owned(), false);
-            }
-            Err(e) => {
-                log::warn!("photo: postcard not sent: {e}");
-                // CannotUploadSnapshotEmailTooBig
-                let text = match e {
-                    aurora_net::postcard::Error::TooBig => aurora_i18n::tr!("photo-email-too-big"),
-                    aurora_net::postcard::Error::Failed(_) => aurora_i18n::tr!("photo-email-failed"),
-                };
-                s.say(text.to_owned(), true);
-            }
         }
     }
 
@@ -1442,7 +1158,6 @@ impl App {
             }
         };
         self.snapshots.message_item = None;
-        self.snapshots.message_profile = false;
         self.snapshots.saving = Some(save::Saving::start(save::Job {
             width: size.0,
             height: size.1,
@@ -1672,7 +1387,6 @@ impl App {
                 self.inventory_ui.show_original(&self.world.inventory, id);
                 self.snapshots.say(aurora_i18n::tr!("photo-uploaded").to_owned(), false);
                 self.snapshots.message_item = Some(id);
-                self.snapshots.message_profile = false;
             }
             Err(e) => {
                 log::warn!("photo: upload failed: {e}");
@@ -1686,48 +1400,6 @@ impl App {
                 };
                 self.snapshots.say(text, true);
                 self.snapshots.message_item = None;
-            }
-        }
-    }
-
-    /// The profile post's progress and outcome (reportImageUploadStatus).
-    fn photo_profile_poll(&mut self) {
-        let Some(Upload::Profile { rx, bytes }) = &mut self.snapshots.upload else {
-            return;
-        };
-        let mut done = None;
-        while let Ok(step) = rx.try_recv() {
-            match step {
-                ProfileStep::Encoded(n) => *bytes = Some(n),
-                ProfileStep::Done(result) => done = Some(result),
-            }
-        }
-        let Some(result) = done else {
-            return;
-        };
-        let too_big = bytes.is_some_and(|n| n > profile::MAX_WEB_DATASIZE);
-        self.snapshots.upload = None;
-        let s = &mut self.snapshots;
-        s.message_item = None;
-        match result {
-            Ok(()) => {
-                log::info!("photo: posted to the profile feed");
-                s.say(aurora_i18n::tr!("photo-profile-posted").to_owned(), false);
-                s.message_profile = true;
-            }
-            Err(e) => {
-                log::warn!("photo: not posted to the profile feed: {e}");
-                // the web profile's session may be the cause: the next post
-                // asks for a new one instead of failing the same way again
-                *s.web_auth.lock() = None;
-                // CannotUploadSnapshotWebTooBig when the PNG is over the limit
-                let text = if too_big {
-                    aurora_i18n::tr!("photo-profile-too-big")
-                } else {
-                    aurora_i18n::tr!("photo-profile-failed")
-                };
-                s.say(text.to_owned(), true);
-                s.message_profile = false;
             }
         }
     }
@@ -1809,8 +1481,6 @@ impl App {
                 }
             }
         }
-        self.photo_profile_poll();
-        self.photo_postcard_poll();
         let s = &mut self.snapshots;
         // the save on its worker
         if let Some(r) = s.saving.as_ref().and_then(|saving| saving.poll()) {
@@ -1967,8 +1637,6 @@ impl App {
                 match self.snapshots.ui.destination {
                     Destination::Disk => self.photo_take(renderer, None),
                     Destination::Inventory => self.photo_to_inventory(renderer),
-                    Destination::Profile => self.photo_to_profile(renderer),
-                    Destination::Email => self.photo_to_postcard(renderer),
                 }
             }
             Action::Confirm(yes) => {
@@ -1996,11 +1664,6 @@ impl App {
                     crate::ui::widgets::open_floater(&self.egui_ctx, "inventory", &mut self.panels.inventory);
                     self.inventory_ui.show_original(&self.world.inventory, id);
                 }
-            }
-            // our profile, whose Feed tab shows the post
-            Action::ShowProfile => {
-                let me = self.world.agent_id;
-                self.profile_ui.open(&mut self.world, me);
             }
             Action::SaveAs | Action::ChooseFolder => {
                 if self.photo_dialog_busy() {
@@ -2075,10 +1738,6 @@ impl App {
             Some(match upload {
                 Upload::Encoding { .. } => (0.6, aurora_i18n::tr!("photo-encoding").to_owned()),
                 Upload::Sent(_) => (0.85, aurora_i18n::tr!("photo-uploading").to_owned()),
-                Upload::Profile { bytes: None, .. } => (0.6, aurora_i18n::tr!("photo-profile-encoding").to_owned()),
-                Upload::Profile { bytes: Some(_), .. } => (0.85, aurora_i18n::tr!("photo-profile-posting").to_owned()),
-                Upload::Postcard { encoded: false, .. } => (0.6, aurora_i18n::tr!("photo-profile-encoding").to_owned()),
-                Upload::Postcard { encoded: true, .. } => (0.85, aurora_i18n::tr!("photo-email-sending").to_owned()),
             })
         } else {
             s.job.as_ref().filter(|j| !j.purpose.quiet()).map(|j| {
@@ -2114,8 +1773,6 @@ impl App {
             ));
         } else if self.panels.snapshot {
             let inventory = (self.snapshots.ui.destination == Destination::Inventory).then(|| self.photo_inventory_view(window));
-            let profile = (self.snapshots.ui.destination == Destination::Profile).then(|| self.photo_profile_view(window));
-            let email = (self.snapshots.ui.destination == Destination::Email).then(|| self.photo_email_view(window));
             // (lent to the Light section while the window draws)
             self.photo_env_lists(ctx);
             let mut state = std::mem::take(&mut self.snapshots.ui);
@@ -2140,9 +1797,6 @@ impl App {
                 item_saved: s.message_item.is_some(),
                 notice: message_is_notice(s.message.as_ref(), s.notice.as_ref()),
                 refusal: s.refusal_said(),
-                profile,
-                profile_posted: s.message_profile,
-                email,
                 exposure: self.settings.exposure,
                 shadow_quality: self.settings.shadow_quality,
                 ambient_occlusion: self.settings.ssao,
@@ -2398,11 +2052,11 @@ impl App {
     }
 
     /// AURORA_DEMO_SNAPSHOT=open | full[-<W>x<H> proportions, e.g. full-4x5, open-1x1] |
-    /// save:<W>x<H>[:png|jpg|bmp][:<folder>] | inventory… | profile[-fail] |
+    /// save:<W>x<H>[:png|jpg|bmp][:<folder>] | inventory… |
     /// dof | full-dof | prefs-dof | light |
     /// windlight[-keep] | open-frozen
     /// (AURORA_DEMO_SNAPSHOT_FRAME, 700 by default): the window at frame
-    /// 600, the photo saved, sent or posted at that frame.
+    /// 600, the photo saved or sent at that frame.
     fn photo_demo(&mut self, renderer: &Renderer) {
         if !self.demo {
             return;
@@ -2463,8 +2117,6 @@ impl App {
                 full_frame: kind.starts_with("full"),
                 aspect,
                 inventory,
-                profile: kind.starts_with("profile"),
-                postcard: kind.starts_with("postcard"),
                 dof: kind.ends_with("dof") && kind != "prefs-dof",
                 prefs_dof: kind == "prefs-dof",
                 light: kind == "light",
@@ -2529,15 +2181,6 @@ impl App {
                 self.settings.dof.focal_length = 100.0;
                 self.settings.snapshot.dof.enabled = false;
             }
-            if demo.profile {
-                self.snapshots.ui.destination = Destination::Profile;
-                self.snapshots.ui.caption = aurora_i18n::tr!("demo-photo-caption").to_owned();
-            }
-            if demo.postcard {
-                self.snapshots.ui.destination = Destination::Email;
-                self.snapshots.ui.postcard.to = "friend@example.com".into();
-                self.snapshots.ui.postcard.message = aurora_i18n::tr!("demo-photo-caption").to_owned();
-            }
             self.snapshots.ui.freeze_world = demo.frozen;
         }
         if demo.windlight == Some(true) {
@@ -2547,20 +2190,6 @@ impl App {
             }
             if self.frame_count == 960 {
                 self.panels.snapshot = false;
-            }
-            return;
-        }
-        if demo.profile {
-            if self.frame_count == demo.frame {
-                self.snapshots.quiet = false;
-                self.photo_to_profile(renderer);
-            }
-            return;
-        }
-        if demo.postcard {
-            if self.frame_count == demo.frame {
-                self.snapshots.quiet = false;
-                self.photo_to_postcard(renderer);
             }
             return;
         }
@@ -2768,27 +2397,28 @@ mod tests {
     #[test]
     fn a_refusal_goes_with_its_dialog_but_a_later_line_stays() {
         let refusal = "A file window is already open".to_owned();
-        let posted = Some(("Posted to the profile feed".to_owned(), false));
+        let saved = Some(("Saved to the inventory".to_owned(), false));
         let notice = |s: &Snapshots| message_is_notice(s.message.as_ref(), s.notice.as_ref());
         // nothing said before: the line is empty again
         let mut s = Snapshots::default();
         s.say_refusal(refusal.clone());
         s.unrefuse(&refusal, None);
         assert_eq!(s.message, None);
-        // a post's result, covered twice (two clicks, then the tables read)
-        s.say("Posted to the profile feed".to_owned(), false);
-        s.message_profile = true;
+        // an upload's result, covered twice (two clicks, then the tables read)
+        let item = Uuid::from_u128(1);
+        s.say("Saved to the inventory".to_owned(), false);
+        s.message_item = Some(item);
         s.say_refusal(refusal.clone());
         s.say_refusal(refusal.clone());
         s.say_refusal("Save as is open".to_owned());
-        assert!(notice(&s), "no View under a refusal");
+        assert!(notice(&s), "no Show in inventory under a refusal");
         assert!(s.refusal_said());
         s.unrefuse(&refusal, None);
         assert!(notice(&s), "the line says the other refusal");
         s.unrefuse("Save as is open", None);
-        assert_eq!(s.message, posted, "the result is back");
+        assert_eq!(s.message, saved, "the result is back");
         assert!(!s.refusal_said(), "and is no refusal");
-        assert!(s.message_profile && !notice(&s), "with its View");
+        assert!(s.message_item == Some(item) && !notice(&s), "with its action");
         // a line said since stays, and what was covered is forgotten
         s.say_refusal(refusal.clone());
         s.say("Photo saved".to_owned(), false);
