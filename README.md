@@ -68,6 +68,10 @@ The demo simulates a region on your computer. Its switches are in
 The Git tag is the version: `v0.1.0` gives `0.1.0`, and `0.1.0+7.gabcdef123`
 means seven commits later. Without a tag the build calls itself `0.0.0`.
 
+`./scripts/release.ps1 -Version 0.1.0` builds the Windows download of a
+version (a zip and its SHA-256, in `.scratch/release/`): it leaves the folders
+of your computer out of the executable, and publishes nothing.
+
 ## Working on it
 
 - [AGENTS.md](AGENTS.md): the rules for AI agents
