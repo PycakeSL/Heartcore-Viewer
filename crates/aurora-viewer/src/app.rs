@@ -4885,22 +4885,6 @@ impl App {
                         "camera: teleport arrival (inside the region {local}), on the avatar {}",
                         self.camera.focus_point().is_none()
                     );
-                    // a teleport to another place (TELEPORT_MOVING), not the
-                    // login nor a teleport inside the region (TELEPORT_LOCAL)
-                    if arrived_before && !local {
-                        let unmuted = audio_mute::unmute_after_teleport(&mut self.settings.audio);
-                        // (AURORA_DEMO_AUTO_UNMUTE's run saves nothing)
-                        if !unmuted.is_empty() && !(self.demo && std::env::var_os("AURORA_DEMO_AUTO_UNMUTE").is_some()) {
-                            self.settings.save();
-                        }
-                        if !unmuted.is_empty() {
-                            let names = crate::settings::audio_channels();
-                            for i in unmuted {
-                                self.world
-                                    .system_message(aurora_i18n::tr!("app-unmuted-after-teleport", channel = names[i].to_string()));
-                            }
-                        }
-                    }
                 }
                 self.scene.textures.mark_arrival();
                 self.loading_stage = aurora_i18n::tr!("app-loading-scene").into();
@@ -7014,15 +6998,10 @@ impl App {
         if !self.settings.audio.enabled[4] {
             engine.set_enabled(aurora_audio::Channel::Music, false);
         }
-        // A change of station fades (FSFadeAudioStream); a stop by hand, the
+        // A change of station fades; a stop by hand, the
         // channel turned off or leaving the world cuts at once.
         let smooth = in_world && self.settings.audio.enabled[4] && self.parcel_music.requested();
-        let times = parcel_music::FadeTimes {
-            on: self.settings.audio.music_fade,
-            fade_in: self.settings.audio.music_fade_in,
-            fade_out: self.settings.audio.music_fade_out,
-        };
-        let (change, gain) = self.music_fade.step(&want, smooth, times, Instant::now());
+        let (change, gain) = self.music_fade.step(&want, smooth, Instant::now());
         match change {
             Some(parcel_music::StreamChange::Play(url)) => {
                 log::info!("parcel music: {url}");
@@ -20913,7 +20892,6 @@ impl ApplicationHandler for App {
                     self.camera.demo_orbit(p[0], p[1], p.get(2).copied(), &self.settings.camera);
                 }
             }
-            audio_mute::apply_demo(&mut self.settings.audio);
             crate::demo::floating_text::apply_preferences(&mut self.settings);
             if crate::demo::tags::apply_name_tag_preferences(&mut self.settings) {
                 self.panels.ao = false;

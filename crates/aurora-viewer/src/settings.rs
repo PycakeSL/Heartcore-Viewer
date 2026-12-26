@@ -1870,20 +1870,9 @@ pub struct AudioSettings {
     pub muted: [bool; 7],
     /// Channel enabled (checkbox; the master has none).
     pub enabled: [bool; 7],
-    /// FSAutoUnmuteAmbient / FSAutoUnmuteSounds: a teleport unmutes the
-    /// ambient sounds / the sound effects (off, as there; a line in the
-    /// nearby chat says so).
-    pub auto_unmute_ambient: bool,
-    pub auto_unmute_sounds: bool,
     /// Play the parcel music automatically when entering a parcel
     /// (FSParcelMusicAutoPlay, off by default: the radio toggle starts it).
     pub music_autoplay: bool,
-    /// Fade the parcel music when its station changes (the Legacy Viewer's
-    /// FSFadeAudioStream, on), over these seconds in and out
-    /// (FSAudioMusicFadeIn 3, FSAudioMusicFadeOut 2; 0 to 10).
-    pub music_fade: bool,
-    pub music_fade_in: f32,
-    pub music_fade_out: f32,
     /// Play parcel media automatically.
     pub media_autoplay: bool,
     /// Cut every sound while the window is minimised (MuteWhenMinimized, off).
@@ -1959,12 +1948,7 @@ impl Default for AudioSettings {
             perceptual_volume: false,
             muted: [false; 7],
             enabled: [true; 7],
-            auto_unmute_ambient: false,
-            auto_unmute_sounds: false,
             music_autoplay: false,
-            music_fade: true,
-            music_fade_in: 3.0,
-            music_fade_out: 2.0,
             media_autoplay: false,
             mute_when_minimized: false,
             output_device: String::new(),
@@ -2829,10 +2813,6 @@ impl Settings {
         self.background_fps_limit = self.background_fps_limit.clamp(1, 120);
         for limit in [&mut self.low_power_fps_limit, &mut self.heat_fps_limit] {
             *limit = (*limit).clamp(crate::power_saving::LIMIT_MIN, crate::power_saving::LIMIT_MAX);
-        }
-        // the Legacy Viewer's sliders: 0 to 10 s
-        for (secs, default) in [(&mut self.audio.music_fade_in, 3.0), (&mut self.audio.music_fade_out, 2.0)] {
-            *secs = if secs.is_finite() { secs.clamp(0.0, 10.0) } else { default };
         }
         if !self.audio.enabled[VOICE_CHANNEL] {
             // this box used to switch a mixer channel of its own, leaving

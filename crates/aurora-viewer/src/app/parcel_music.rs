@@ -90,9 +90,8 @@ impl Radio {
 }
 
 /// Port of LLViewerAudio's stream fading (indra/newview/llvieweraudio.cpp,
-/// originally LGPL 2.1; FSFadeAudioStream, FSAudioMusicFadeIn /
-/// FSAudioMusicFadeOut): a station
-/// that changes fades out, then the next one fades in. Stopping by hand,
+/// originally LGPL 2.1): a station that changes fades out, then the next
+/// one fades in. Stopping by hand,
 /// turning the Music channel off or logging out cuts at once
 /// (stopInternetStreamWithAutoFade); starting a station, by hand or with
 /// the parcel, fades in (startInternetStreamWithAutoFade).
@@ -115,13 +114,10 @@ enum FadeState {
     In,
 }
 
-/// The fade's settings: on, fade in and fade out in seconds.
-#[derive(Clone, Copy)]
-pub(super) struct FadeTimes {
-    pub on: bool,
-    pub fade_in: f32,
-    pub fade_out: f32,
-}
+/// Their length in seconds (the defaults of FSAudioMusicFadeIn and
+/// FSAudioMusicFadeOut).
+const FADE_IN: f32 = 3.0;
+const FADE_OUT: f32 = 2.0;
 
 /// What the engine is told to do this frame.
 #[derive(Debug, PartialEq)]
@@ -129,9 +125,6 @@ pub(super) enum StreamChange {
     Play(String),
     Stop,
 }
-
-/// AUDIO_MUSIC_MINIMUM_FADE_TIME: no division by zero for a fade set to 0.
-const MINIMUM_FADE: f32 = 0.01;
 
 impl Fade {
     /// The URL the engine plays.
@@ -144,11 +137,11 @@ impl Fade {
     /// the change comes from a stop by hand, a channel turned off or a
     /// logout, which never fade. Returns the engine's change, if any, and
     /// the music's fade volume (getFadeVolume).
-    pub fn step(&mut self, want: &str, smooth: bool, times: FadeTimes, now: std::time::Instant) -> (Option<StreamChange>, f32) {
+    pub fn step(&mut self, want: &str, smooth: bool, now: std::time::Instant) -> (Option<StreamChange>, f32) {
         let mut change = None;
         if want != self.next {
             self.next = want.to_owned();
-            if !times.on || !smooth {
+            if !smooth {
                 self.state = FadeState::Idle;
                 self.started = None;
                 if self.playing != want {
@@ -160,9 +153,9 @@ impl Fade {
             if self.state == FadeState::Idle {
                 if self.playing.is_empty() {
                     change = Some(self.switch_to(self.next.clone()));
-                    self.start(FadeState::In, times, now);
+                    self.start(FadeState::In, now);
                 } else {
-                    self.start(FadeState::Out, times, now);
+                    self.start(FadeState::Out, now);
                 }
             }
         }
@@ -183,11 +176,11 @@ impl Fade {
             }
             FadeState::Out => {
                 let next = self.next.clone();
-                self.start(FadeState::In, times, now);
+                self.start(FadeState::In, now);
                 (Some(self.switch_to(next)), 0.0)
             }
             FadeState::In if self.next != self.playing => {
-                self.start(FadeState::Out, times, now);
+                self.start(FadeState::Out, now);
                 (change, 1.0)
             }
             _ => {
@@ -198,12 +191,12 @@ impl Fade {
         }
     }
 
-    fn start(&mut self, state: FadeState, times: FadeTimes, now: std::time::Instant) {
-        let length = if state == FadeState::Out { times.fade_out } else { times.fade_in };
+    fn start(&mut self, state: FadeState, now: std::time::Instant) {
+        let length = if state == FadeState::Out { FADE_OUT } else { FADE_IN };
         self.state = state;
-        self.started = Some((now, length.max(MINIMUM_FADE)));
+        self.started = Some((now, length));
         log::info!(
-            "parcel music: fade {} over {length:.2} s",
+            "parcel music: fade {} over {length} s",
             if state == FadeState::Out { "out" } else { "in" }
         );
     }
@@ -240,12 +233,6 @@ pub(super) fn first_error_notice(seen: &mut std::collections::HashSet<String>, u
 mod tests {
     use super::*;
 
-    const TIMES: FadeTimes = FadeTimes {
-        on: true,
-        fade_in: 3.0,
-        fade_out: 2.0,
-    };
-
     fn at(start: std::time::Instant, secs: f32) -> std::time::Instant {
         start + std::time::Duration::from_secs_f32(secs)
     }
@@ -255,23 +242,23 @@ mod tests {
         let t0 = std::time::Instant::now();
         let mut fade = Fade::default();
         let (a, b) = ("https://radio.example/a", "https://radio.example/b");
-        assert_eq!(fade.step(a, true, TIMES, t0), (Some(StreamChange::Play(a.into())), 0.0));
-        let (change, gain) = fade.step(a, true, TIMES, at(t0, 1.5));
+        assert_eq!(fade.step(a, true, t0), (Some(StreamChange::Play(a.into())), 0.0));
+        let (change, gain) = fade.step(a, true, at(t0, 1.5));
         assert!(change.is_none() && (gain - 0.5).abs() < 1e-3, "{gain}");
-        assert_eq!(fade.step(a, true, TIMES, at(t0, 3.0)), (None, 1.0));
+        assert_eq!(fade.step(a, true, at(t0, 3.0)), (None, 1.0));
         // the parcel changes: a fades out over 2 s, still playing
-        assert_eq!(fade.step(b, true, TIMES, at(t0, 10.0)), (None, 1.0));
-        let (change, gain) = fade.step(b, true, TIMES, at(t0, 11.0));
+        assert_eq!(fade.step(b, true, at(t0, 10.0)), (None, 1.0));
+        let (change, gain) = fade.step(b, true, at(t0, 11.0));
         assert!(change.is_none() && (gain - 0.5).abs() < 1e-3, "{gain}");
         assert_eq!(fade.playing(), a);
         // then b starts silent and fades in over 3 s
-        assert_eq!(fade.step(b, true, TIMES, at(t0, 12.0)), (Some(StreamChange::Play(b.into())), 0.0));
-        let (_, gain) = fade.step(b, true, TIMES, at(t0, 13.5));
+        assert_eq!(fade.step(b, true, at(t0, 12.0)), (Some(StreamChange::Play(b.into())), 0.0));
+        let (_, gain) = fade.step(b, true, at(t0, 13.5));
         assert!((gain - 0.5).abs() < 1e-3, "{gain}");
-        assert_eq!(fade.step(b, true, TIMES, at(t0, 15.0)), (None, 1.0));
+        assert_eq!(fade.step(b, true, at(t0, 15.0)), (None, 1.0));
         // a parcel with no music: b fades out, then stops
-        fade.step("", true, TIMES, at(t0, 20.0));
-        assert_eq!(fade.step("", true, TIMES, at(t0, 22.0)), (Some(StreamChange::Stop), 1.0));
+        fade.step("", true, at(t0, 20.0));
+        assert_eq!(fade.step("", true, at(t0, 22.0)), (Some(StreamChange::Stop), 1.0));
         assert_eq!(fade.playing(), "");
     }
 
@@ -280,32 +267,21 @@ mod tests {
         let t0 = std::time::Instant::now();
         let mut fade = Fade::default();
         let (a, b) = ("https://radio.example/a", "https://radio.example/b");
-        fade.step(a, true, TIMES, t0);
-        assert_eq!(fade.step(b, true, TIMES, at(t0, 1.0)).0, None, "a fade in goes on");
-        assert_eq!(fade.step(b, true, TIMES, at(t0, 3.0)), (None, 1.0), "then a fades out");
-        assert_eq!(fade.step(b, true, TIMES, at(t0, 5.0)).0, Some(StreamChange::Play(b.into())));
+        fade.step(a, true, t0);
+        assert_eq!(fade.step(b, true, at(t0, 1.0)).0, None, "a fade in goes on");
+        assert_eq!(fade.step(b, true, at(t0, 3.0)), (None, 1.0), "then a fades out");
+        assert_eq!(fade.step(b, true, at(t0, 5.0)).0, Some(StreamChange::Play(b.into())));
     }
 
     #[test]
-    fn a_stop_by_hand_or_the_fade_off_cut_at_once() {
+    fn a_stop_by_hand_cuts_at_once() {
         let t0 = std::time::Instant::now();
         let mut fade = Fade::default();
         let (a, b) = ("https://radio.example/a", "https://radio.example/b");
-        fade.step(a, true, TIMES, t0);
-        fade.step(b, true, TIMES, at(t0, 4.0));
-        assert_eq!(fade.step("", false, TIMES, at(t0, 4.5)), (Some(StreamChange::Stop), 1.0));
-        assert_eq!(fade.step("", true, TIMES, at(t0, 9.0)), (None, 1.0), "no fade left behind");
-        let off = FadeTimes { on: false, ..TIMES };
-        assert_eq!(fade.step(a, true, off, at(t0, 10.0)), (Some(StreamChange::Play(a.into())), 1.0));
-        assert_eq!(fade.step(b, true, off, at(t0, 10.1)), (Some(StreamChange::Play(b.into())), 1.0));
-        // a fade set to 0 s ends at the next frame
-        let zero = FadeTimes {
-            on: true,
-            fade_in: 0.0,
-            fade_out: 0.0,
-        };
-        fade.step(a, true, zero, at(t0, 11.0));
-        assert_eq!(fade.step(a, true, zero, at(t0, 11.02)).0, Some(StreamChange::Play(a.into())));
+        fade.step(a, true, t0);
+        fade.step(b, true, at(t0, 4.0));
+        assert_eq!(fade.step("", false, at(t0, 4.5)), (Some(StreamChange::Stop), 1.0));
+        assert_eq!(fade.step("", true, at(t0, 9.0)), (None, 1.0), "no fade left behind");
     }
 
     #[test]
