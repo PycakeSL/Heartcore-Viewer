@@ -361,7 +361,6 @@ const BEFORE: &[&str] = &[
     "system_notifications",
     "system_notifications_when_active",
     "warn_external_links",
-    "show_chat",
     "send_typing_state",
     "play_typing_anim",
     "type_during_emote",

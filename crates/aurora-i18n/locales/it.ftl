@@ -2010,7 +2010,6 @@ world-notifications-control-your-camera = Controllare la camera
 ui-options-controls = Controlli
 build-ui-floaters-controls = Controlli:
 common-conversations = Conversazioni
-ui-options-conversations-at-startup = Conversazioni all'avvio
 ui-options-script-errors = Errori degli script
 ui-options-script-errors-in-chat = Mostra gli errori degli script nella chat locale
 ui-options-script-errors-in-chat-hint = Gli errori degli script dei propri oggetti compaiono in rosso nella chat locale, con un segnale di avvertimento, e la finestra “Debug degli script” li conserva senza aprirsi. Se disattivato, la finestra si apre a ogni errore. Sono visibili solo al proprietario.

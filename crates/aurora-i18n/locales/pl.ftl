@@ -2051,7 +2051,6 @@ world-notifications-control-your-camera = Sterowanie kamerą
 ui-options-controls = Sterowanie
 build-ui-floaters-controls = Sterowanie:
 common-conversations = Rozmowy
-ui-options-conversations-at-startup = Rozmowy przy uruchomieniu
 ui-options-script-errors = Błędy skryptów
 ui-options-script-errors-in-chat = Pokazuj błędy skryptów w czacie w pobliżu
 ui-options-script-errors-in-chat-hint = Błędy skryptów własnych obiektów pojawiają się w czacie w pobliżu na czerwono, ze znakiem ostrzeżenia, a okno debugowania skryptów zbiera je bez otwierania się. Gdy wyłączone, okno otwiera się przy każdym błędzie. Nikt inny ich nie widzi.

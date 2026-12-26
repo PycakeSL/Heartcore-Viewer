@@ -2068,7 +2068,6 @@ world-notifications-control-your-camera = Управлять вашей каме
 ui-options-controls = Управление
 build-ui-floaters-controls = Управление:
 common-conversations = Разговоры
-ui-options-conversations-at-startup = Открывать разговоры при запуске
 ui-options-script-errors = Ошибки скриптов
 ui-options-script-errors-in-chat = Показывать ошибки скриптов в общем чате
 ui-options-script-errors-in-chat-hint = Ошибки скриптов ваших объектов отображаются в чате красным со значком предупреждения и сохраняются в окне «Отладка скриптов» без его открытия. Если настройка выключена, окно открывается при каждой ошибке. Это видно только вам.

@@ -162,7 +162,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
         }
         1 => floating_text(cx),
         _ => cx.group(tr!("ui-options-at-startup"), |cx| {
-            cx.toggle(tr!("ui-options-conversations-at-startup"), "", &field!(show_chat));
             cx.toggle(tr!("ui-options-mini-map-at-startup"), "", &field!(show_minimap));
         }),
     }

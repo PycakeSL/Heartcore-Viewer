@@ -2288,7 +2288,6 @@ world-notifications-control-your-camera = カメラを操作
 ui-options-controls = 操作
 build-ui-floaters-controls = 操作：
 common-conversations = 会話
-ui-options-conversations-at-startup = 起動時の会話
 ui-options-chat-usernames = チャットにユーザ名を表示
 ui-options-chat-usernames-hint = 近くのチャットとすべての会話で、各メッセージの表示名の横にユーザ名を表示します。名前タグと会話の上部バーには常に表示されます。「アバター › 名前 › … ユーザ名付きで」が必要です。
 ui-options-script-errors = スクリプトエラー

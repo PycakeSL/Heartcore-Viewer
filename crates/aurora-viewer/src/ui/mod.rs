@@ -260,10 +260,11 @@ impl Panels {
 
     /// The panels of a new session: those the settings recorded at the last
     /// exit, or, without a settings file, the first-launch layout of
-    /// `Settings::default` (the radar, the mini-map and Conversations).
+    /// `Settings::default` (the radar and the mini-map). Conversations never
+    /// opens by itself.
     pub fn from_settings(settings: &crate::settings::Settings) -> Panels {
         Panels {
-            chat: settings.show_chat,
+            chat: false,
             debug_settings: false,
             sim_console: false,
             group_titles: false,
@@ -316,31 +317,23 @@ impl Panels {
     }
 }
 
-/// Conversations and the mini-map as last seen by `remember`: their
-/// "at startup" settings follow a window only when it opens or closes.
+/// The mini-map as last seen by `remember`: its "at startup" setting
+/// follows the window only when it opens or closes.
 #[derive(Clone, Copy, Debug)]
 pub struct StartupWindows {
-    chat: bool,
     minimap: bool,
 }
 
 impl StartupWindows {
     pub fn new(panels: &Panels) -> StartupWindows {
-        StartupWindows {
-            chat: panels.chat,
-            minimap: panels.minimap,
-        }
+        StartupWindows { minimap: panels.minimap }
     }
 
     /// Keeps the window's state at exit, like the save_visibility of
-    /// floater_im_container.xml and floater_map.xml, but only when the
-    /// window opens or closes: in between, the switches of Preferences ›
-    /// Layout › Startup hold (#1320), until the next open or close.
+    /// floater_map.xml, but only when the window opens or closes: in between,
+    /// the switch of Preferences › Layout › Startup holds (#1320), until the
+    /// next open or close.
     pub fn remember(&mut self, panels: &Panels, settings: &mut crate::settings::Settings) {
-        if panels.chat != self.chat {
-            self.chat = panels.chat;
-            settings.show_chat = panels.chat;
-        }
         if panels.minimap != self.minimap {
             self.minimap = panels.minimap;
             settings.show_minimap = panels.minimap;
@@ -393,12 +386,12 @@ mod tests {
     }
 
     #[test]
-    fn first_launch_opens_the_radar_the_mini_map_and_conversations() {
+    fn first_launch_opens_the_radar_and_the_mini_map() {
         let missing_file = Settings::default();
         let empty_file: Settings = serde_json::from_str("{}").expect("blank settings");
         for blank in [missing_file, empty_file] {
             let panels = Panels::from_settings(&blank);
-            assert_eq!(open(&panels), ["chat", "people", "minimap"]);
+            assert_eq!(open(&panels), ["people", "minimap"]);
             assert_eq!(panels.people_tab, 0, "the radar is the first tab of People");
             assert!(
                 !blank.radar.show_minimap,
@@ -486,44 +479,40 @@ mod tests {
     #[test]
     fn a_saved_session_reopens_its_own_windows() {
         let saved: Settings = serde_json::from_str(
-            r#"{"show_chat":true,"show_people":false,"show_minimap":false,
+            r#"{"show_people":false,"show_minimap":false,
                 "show_inventory":true,"people_tab":1,"radar":{"show_minimap":true}}"#,
         )
         .expect("saved settings");
         let panels = Panels::from_settings(&saved);
-        assert_eq!(open(&panels), ["chat", "inventory"]);
+        assert_eq!(open(&panels), ["inventory"]);
         assert_eq!(panels.people_tab, 1);
         assert!(saved.radar.show_minimap);
     }
 
-    /// The Startup switches of Preferences hold while the windows stay as
-    /// they are, and a window opened or closed afterwards wins again (#1320).
+    /// The Startup switch of Preferences holds while the window stays as it
+    /// is, and a window opened or closed afterwards wins again (#1320).
     #[test]
-    fn startup_switches_hold_until_the_window_opens_or_closes() {
+    fn the_startup_switch_holds_until_the_window_opens_or_closes() {
         let mut settings = Settings::default();
         let mut panels = Panels::from_settings(&settings);
         let mut seen = super::StartupWindows::new(&panels);
-        // both windows open, both switches turned off in Preferences
-        settings.show_chat = false;
+        // the window open, its switch turned off in Preferences
         settings.show_minimap = false;
         for _ in 0..3 {
             seen.remember(&panels, &mut settings);
         }
-        assert!(!settings.show_chat && !settings.show_minimap);
-        // turned back on
-        settings.show_chat = true;
-        seen.remember(&panels, &mut settings);
-        assert!(settings.show_chat);
-        // the mini-map closed, then reopened: its state is remembered again
+        assert!(!settings.show_minimap);
+        settings.show_minimap = true;
+        // closed, then reopened: its state is remembered again
         panels.minimap = false;
         seen.remember(&panels, &mut settings);
         assert!(!settings.show_minimap);
         settings.show_minimap = true;
         seen.remember(&panels, &mut settings);
         assert!(settings.show_minimap, "the switch holds while the window stays closed");
+        settings.show_minimap = false;
         panels.minimap = true;
-        panels.chat = false;
         seen.remember(&panels, &mut settings);
-        assert!(settings.show_minimap && !settings.show_chat);
+        assert!(settings.show_minimap);
     }
 }

@@ -2348,7 +2348,6 @@ world-notifications-control-your-camera = Contrôler votre caméra
 ui-options-controls = Contrôles
 build-ui-floaters-controls = Contrôles :
 common-conversations = Conversations
-ui-options-conversations-at-startup = Conversations au démarrage
 ui-options-chat-usernames = Afficher les noms d'utilisateur dans le chat
 ui-options-chat-usernames-hint = Le nom d'utilisateur à côté du nom d'affichage sur chaque message, dans le chat local et dans toutes les conversations. Les étiquettes de nom et la barre du haut d'une conversation le gardent. Nécessite Avatars › Noms › … avec le nom d'utilisateur.
 ui-options-script-errors = Erreurs de script

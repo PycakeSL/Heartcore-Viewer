@@ -2011,7 +2011,6 @@ world-notifications-control-your-camera = Styr kameraet
 ui-options-controls = Kontroller
 build-ui-floaters-controls = Kontroller:
 common-conversations = Samtaler
-ui-options-conversations-at-startup = Samtaler ved oppstart
 ui-options-script-errors = Skriptfeil
 ui-options-script-errors-in-chat = Vis skriptfeil i chat i nærheten
 ui-options-script-errors-in-chat-hint = Skriptfeil fra objektene dine vises i rødt i chat i nærheten, med et varseltegn, og vinduet Skriptfeilsøking tar vare på dem uten å åpnes. Når dette er av, åpnes vinduet ved hver feil. Bare du ser dem.

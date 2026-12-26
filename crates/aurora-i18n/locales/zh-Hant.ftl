@@ -2002,7 +2002,6 @@ world-notifications-control-your-camera = 控制您的相機
 ui-options-controls = 控制
 build-ui-floaters-controls = 控制：
 common-conversations = 對話
-ui-options-conversations-at-startup = 啟動時開啟對話
 ui-options-script-errors = 指令碼錯誤
 ui-options-script-errors-in-chat = 在附近聊天中顯示指令碼錯誤
 ui-options-script-errors-in-chat-hint = 您物件的指令碼錯誤會以紅色帶警告標誌顯示在附近聊天中，指令碼除錯視窗會保留它們而不彈出。關閉後，每條錯誤都會開啟該視窗。只有您能看到。

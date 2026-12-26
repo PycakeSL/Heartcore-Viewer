@@ -2004,7 +2004,6 @@ world-notifications-control-your-camera = 控制您的相机
 ui-options-controls = 控制
 build-ui-floaters-controls = 控制：
 common-conversations = 对话
-ui-options-conversations-at-startup = 启动时打开对话
 ui-options-script-errors = 脚本错误
 ui-options-script-errors-in-chat = 在附近聊天中显示脚本错误
 ui-options-script-errors-in-chat-hint = 您物件的脚本错误会以红色带警告标志显示在附近聊天中，脚本调试窗口会保留它们而不弹出。关闭后，每条错误都会打开该窗口。只有您能看到。

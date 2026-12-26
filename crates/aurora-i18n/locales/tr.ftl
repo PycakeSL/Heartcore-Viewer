@@ -2011,7 +2011,6 @@ world-notifications-control-your-camera = Kameranızı kontrol etme
 ui-options-controls = Kontroller
 build-ui-floaters-controls = Kontroller:
 common-conversations = Sohbetler
-ui-options-conversations-at-startup = Başlangıçta sohbetler
 ui-options-script-errors = Komut dosyası hataları
 ui-options-script-errors-in-chat = Komut dosyası hatalarını yakındaki sohbette göster
 ui-options-script-errors-in-chat-hint = Nesnelerinizin komut dosyası hataları yakındaki sohbette kırmızı ve bir uyarı işaretiyle görünür; Komut dosyası hata ayıklama penceresi bunları açılmadan saklar. Kapalıyken pencere her hatada açılır. Bunları yalnızca siz görürsünüz.

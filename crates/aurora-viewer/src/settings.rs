@@ -737,10 +737,9 @@ pub struct Settings {
     /// Windows snap to each other and to the edges while they are moved or
     /// resized (Firestorm SnapEnabled, on).
     pub snap_windows: bool,
-    /// Conversations and the mini-map open with the session: the window's
-    /// last open or close, or the switch of Preferences › Layout › Startup
-    /// turned since (`ui::StartupWindows`).
-    pub show_chat: bool,
+    /// The mini-map opens with the session: the window's last open or
+    /// close, or the switch of Preferences › Layout › Startup turned since
+    /// (`ui::StartupWindows`).
     pub show_minimap: bool,
     /// Nearby-chat docking and visibility; geometry stays in ui_layout.ron.
     pub nearby_chat_window: NearbyChatWindow,
@@ -2293,7 +2292,6 @@ impl Default for Settings {
             // Conversations (bottom right) are open, as asked by the human;
             // the other windows wait for their button. A saved file keeps
             // what was open at exit, Performance aside (`show_perf`).
-            show_chat: true,
             show_minimap: true,
             nearby_chat_window: NearbyChatWindow::Docked,
             show_camera_controls: false,
@@ -5047,7 +5045,7 @@ mod tests {
         // no settings file (nothing read), a blank one, one without a word of the window
         assert!(window_starts_maximized(None, false, false));
         assert_eq!(state("{}"), (true, false));
-        assert_eq!(state(r#"{"language":"fr","show_chat":true}"#), (true, false));
+        assert_eq!(state(r#"{"language":"fr","show_inventory":true}"#), (true, false));
         // the state saved at exit
         assert_eq!(
             state(r#"{"window_width":1600,"window_height":900,"window_maximized":false}"#),
