@@ -12556,7 +12556,6 @@ impl App {
             raw.events
                 .extend(ui::inventory::delete_demo_events(&ctx, self.frame_count, &self.inventory_ui));
             ui::inventory::aurora_demo(&ctx, self.frame_count);
-            ui::inventory::folder_colors_demo_frame(&ctx, &mut self.inventory_ui, &self.settings.inventory, self.frame_count);
             ui::inventory::bulk_permissions_demo(self.frame_count, &mut self.inventory_ui);
             // AURORA_DEMO_CACHE_MOVE=<folder>: that folder chosen as the
             // cache's at frame 600, as the folder dialog would (#3239): the
@@ -22216,10 +22215,6 @@ impl ApplicationHandler for App {
                         | "aurora-additional"
                         | "show-original"
                         | "aurora-show-original"
-                        | "folder-colors"
-                        | "aurora-folder-colors"
-                        | "aurora-folder-colors-behind"
-                        | "aurora-folder-colors-follow"
                         | "aurora-explorer"
                         | "aurora-explorer-path"
                         | "aurora-explorer-menu"
@@ -22248,9 +22243,6 @@ impl ApplicationHandler for App {
                         self.inventory_ui
                             .show_original(&self.world.inventory, crate::world::inventory::demo::LOST_FOLDER);
                         self.inventory_ui.expand_all = Some(true);
-                    }
-                    if view.contains("folder-colors") {
-                        ui::inventory::folder_colors_demo(&mut self.inventory_ui, &mut self.settings.inventory);
                     }
                     self.inventory_ui.filters_open = view == "filters";
                     self.inventory_ui.preferences_open = view == "preferences";

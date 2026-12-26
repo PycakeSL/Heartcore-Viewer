@@ -47,7 +47,7 @@ pub(super) fn show(
     };
     if let EditDialog::Share(ids, residents) = &dialog {
         let picture = residents.first().and_then(|id| facts.pictures.get(id));
-        if !share(ctx, p, icons, inv, prefs, facts, picture, st.ui_id, ids, residents, actions) {
+        if !share(ctx, p, icons, inv, facts, picture, st.ui_id, ids, residents, actions) {
             st.dialog = Some(dialog);
         }
         return;
@@ -437,8 +437,6 @@ fn share(
     p: &Palette,
     icons: &Icons,
     inv: &Inventory,
-    // the folder colors of the list
-    prefs: &InventoryPreferences,
     facts: &Facts,
     picture: Option<&egui::TextureHandle>,
     ui_id: Uuid,
@@ -462,8 +460,7 @@ fn share(
             let icon = item.map_or_else(
                 || {
                     let kind = inv.folders.get(id).map_or(-1, |f| f.info.type_default);
-                    let tint = super::folder_colors::tint(prefs, *id).unwrap_or(p.muted);
-                    (super::tree::folder_icon(kind, false), tint)
+                    (super::tree::folder_icon(kind, false), p.muted)
                 },
                 |it| inventory_item_icon(inv, it, p),
             );

@@ -127,21 +127,6 @@ fn entry(
     selected: bool,
     left: f32,
 ) -> egui::Response {
-    entry_tinted(ui, p, icon, label, count, waiting, selected, left, None)
-}
-
-/// An entry whose icon has the user's folder color, if given.
-fn entry_tinted(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    icon: &str,
-    label: &str,
-    count: Option<usize>,
-    waiting: usize,
-    selected: bool,
-    left: f32,
-    color: Option<egui::Color32>,
-) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW), Sense::click());
     let hot = response.hovered() || response.dnd_hover_payload::<InvDrag>().is_some();
     if selected || hot {
@@ -149,7 +134,7 @@ fn entry_tinted(
         ui.painter().rect_filled(rect, ui.visuals().window_corner_radius, fill);
     }
     let icon_center = Pos2::new(rect.left() + left + ICON / 2.0, rect.center().y);
-    let tint = color.unwrap_or(if selected { p.violet_pale } else { p.muted });
+    let tint = if selected { p.violet_pale } else { p.muted };
     let size = super::super::category::row_icon_size(icon, ICON);
     widgets::paint_glyph(ui.painter(), icon, icon_center, size, tint);
     let mut end = rect.right() - 8.0;
@@ -284,7 +269,6 @@ fn quick_access(
         let Some(folder) = inv.folders.get(&id) else { continue };
         let name = folder_name(inv, id);
         let icon = tree::folder_icon(folder.info.type_default, false);
-        let color = folder_colors::tint(prefs, id);
         let selected = st.tab == 0 && st.browse == id;
         // a pin is moved by dragging it. The handle is laid out under the
         // row, and senses clicks too: egui gives the row on top its clicks
@@ -292,7 +276,7 @@ fn quick_access(
         // top would take every press for a drag (egui's hit_test)
         let at = Rect::from_min_size(ui.cursor().min, Vec2::new(ui.available_width(), ROW));
         let handle = ui.interact(at, ui.scope_id().with(("aurora_pin_drag", id)), Sense::click_and_drag());
-        let response = entry_tinted(ui, p, icon, &name, None, 0, selected, 8.0, color);
+        let response = entry(ui, p, icon, &name, None, 0, selected, 8.0);
         #[cfg(test)]
         ui.ctx()
             .data_mut(|d| d.insert_temp(egui::Id::unique(("aurora_pin", id)), response.rect));
@@ -492,8 +476,7 @@ pub(super) fn show(
             let selected = st.tab == 0 && st.browse == row.id;
             let name = folder_name(inv, row.id);
             let icon = tree::folder_icon(folder.info.type_default, row.open);
-            let color = folder_colors::tint(prefs, row.id);
-            let response = entry_tinted(ui, p, icon, &name, None, 0, selected, left, color);
+            let response = entry(ui, p, icon, &name, None, 0, selected, left);
             #[cfg(test)]
             st.side.drawn.insert(row.id, response.rect);
             let caret_center = Pos2::new(

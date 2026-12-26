@@ -49,7 +49,6 @@ pub(super) enum Command {
     Rename(Uuid),
     Image(Uuid),
     Protect(Vec<Uuid>),
-    FolderColor(Vec<Uuid>),
     Reload(Uuid),
     /// "Show in a new window": the folder's tree alone.
     ShowWindow(Uuid),
@@ -770,17 +769,6 @@ fn build_mode(inv: &Inventory, id: Uuid, st: &InventoryUi, prefs: &InventoryPref
                 Command::Protect(lockable),
             );
         }
-        if prefs.folder_colors_enabled && folder.is_some() {
-            let folders = super::folder_colors::folders(inv, &ids);
-            c.add(
-                "folder-color",
-                TEXT,
-                "palette-filled",
-                aurora_i18n::tr!("inventory-folder-color"),
-                !folders.is_empty(),
-                Command::FolderColor(folders),
-            );
-        }
     }
     let organize = c.group(
         "organize",
@@ -1371,7 +1359,6 @@ pub(super) fn execute(
                 }
             }
         }
-        Command::FolderColor(ids) => st.folder_color = Some(super::folder_colors::Picker::new(prefs, ids)),
         Command::Reload(id) => {
             st.message.clear();
             actions.push(InvAction::Preview(id, Some(clipboard::focus_id(st))));

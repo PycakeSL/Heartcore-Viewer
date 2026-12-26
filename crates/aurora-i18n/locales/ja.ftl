@@ -10730,15 +10730,6 @@ inventory-hover-pictures = ホバーで画像を表示
 inventory-hover-pictures-help = 写真や保存したアイテム、フォルダ内の画像に、しばらくカーソルを合わせるとプレビュー表示されるようにします。
 inventory-favorites-show-parent-folders = お気に入りに親フォルダを表示
 inventory-favorites-show-parent-folders-help = お気に入りを元のフォルダ階層で表示します。既定ではオフです。オフの場合、お気に入りを一覧に直接表示し、お気に入りのフォルダ内の内容は引き続き表示できます。
-inventory-folder-colors = フォルダの色
-inventory-folder-colors-help = フォルダのメニューに「フォルダの色…」を追加し、アイコンを好きな色にできるようにします。色はこのビューアにだけ保存され、ほかの人には表示されません。
-inventory-folder-color = フォルダの色…
-inventory-folder-color-title = フォルダの色
-inventory-folder-color-custom = カスタムカラー
-inventory-folder-color-restore = デフォルトに戻す
-inventory-folder-color-private = この色はあなたにだけ表示されます。
-inventory-folder-color-many = { $count }個のフォルダ
-inventory-folder-color-none = 色を付けるフォルダを選択してください。
 
 area-search-group = グループ
 area-search-last-owner = 前のオーナー

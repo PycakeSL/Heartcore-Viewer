@@ -514,9 +514,6 @@ pub struct InventoryPreferences {
     /// texture whole, a notecard's text, a sound to play. Aurora's (Windows
     /// Explorer's preview pane); off by default.
     pub preview_pane: bool,
-    /// Folder icon colors (`folder_colors.rs`): this viewer only, on by default.
-    pub folder_colors_enabled: bool,
-    pub folder_colors: std::collections::BTreeMap<Uuid, [u8; 3]>,
     /// The folders pinned to the explorer's column (Quick access), in their
     /// order. Aurora's.
     pub pinned: Vec<Uuid>,
@@ -577,8 +574,6 @@ impl Default for InventoryPreferences {
             rights: Default::default(),
             show_details: true,
             preview_pane: false,
-            folder_colors_enabled: true,
-            folder_colors: Default::default(),
             pinned: Vec::new(),
             view_per_folder: false,
             folder_views: Default::default(),

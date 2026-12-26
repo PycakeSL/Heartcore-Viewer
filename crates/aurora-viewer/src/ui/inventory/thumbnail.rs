@@ -351,7 +351,6 @@ impl ThumbnailUi {
                                         &mut self.selected,
                                         &mut self.selected_item,
                                         &reveal,
-                                        prefs,
                                     );
                                 } else {
                                     let mut items: Vec<_> = world
@@ -639,7 +638,6 @@ fn picker_folder(
     selected: &mut Option<Uuid>,
     selected_item: &mut Option<Uuid>,
     reveal: &HashSet<Uuid>,
-    prefs: &InventoryPreferences,
 ) {
     if depth > 24 {
         return;
@@ -672,8 +670,7 @@ fn picker_folder(
         .show_header(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
-                let tint = super::folder_colors::tint(prefs, id);
-                tree::icon(ui, icons, folder_icon(folder.info.type_default, folder_open), p, tint);
+                tree::icon(ui, icons, folder_icon(folder.info.type_default, folder_open), p, None);
                 ui.label(RichText::new(name).color(p.ink));
             });
         })
@@ -681,7 +678,7 @@ fn picker_folder(
             inv.request(id);
             for &item in order.children(id) {
                 if inv.folders.contains_key(&item) {
-                    picker_folder(ui, p, icons, inv, order, item, depth + 1, selected, selected_item, reveal, prefs);
+                    picker_folder(ui, p, icons, inv, order, item, depth + 1, selected, selected_item, reveal);
                 } else if let Some(it) = inv.items.get(&item)
                     && usable(inv, it)
                 {

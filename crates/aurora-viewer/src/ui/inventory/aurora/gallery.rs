@@ -679,7 +679,7 @@ fn tile(
         (Some(it), _) => inventory_item_icon(inv, it, p),
         (_, Some(f)) => (
             folder_icon(f.info.type_default, false),
-            folder_colors::tint(prefs, id).unwrap_or(if selected { p.violet_pale } else { p.muted }),
+            if selected { p.violet_pale } else { p.muted },
         ),
         _ => return,
     };
@@ -914,7 +914,7 @@ fn small_tile(
         (Some(it), _) => inventory_item_icon(inv, it, p),
         (_, Some(f)) => (
             folder_icon(f.info.type_default, false),
-            folder_colors::tint(prefs, id).unwrap_or(if selected { p.violet_pale } else { p.muted }),
+            if selected { p.violet_pale } else { p.muted },
         ),
         _ => return,
     };

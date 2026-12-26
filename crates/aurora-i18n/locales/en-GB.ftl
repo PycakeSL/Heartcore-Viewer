@@ -482,19 +482,12 @@ inventory-favorites-show-parent-folders = Show parent folders in Favourites
 
 inventory-favorites-show-parent-folders-help = Show favourites in their original folder tree. Off by default: favourites appear directly in the list; a favourite folder keeps its contents.
 
-inventory-folder-colors = Folder colours
 
-inventory-folder-colors-help = Add “Folder colour…” to a folder’s menu, to give its icon a colour of your choice. The colours are kept in this viewer only: nobody else sees them.
 
-inventory-folder-color = Folder colour…
 
-inventory-folder-color-title = Folder colour
 
-inventory-folder-color-custom = Custom colour
 
-inventory-folder-color-private = Only you see these colours.
 
-inventory-folder-color-none = Select a folder to colour it.
 
 ui-sea-preset-stylized = Stylised
 
