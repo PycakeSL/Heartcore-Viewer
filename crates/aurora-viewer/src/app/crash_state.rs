@@ -353,7 +353,7 @@ pub(super) fn effects_drawn(settings: &crate::settings::Settings, drawn: (u8, u8
 /// and the scene fits its tables); `cull-cpu` otherwise. Built with the rest of
 /// the note, every two seconds: about 130 words written, nothing measured.
 pub(super) fn options(settings: &crate::settings::Settings, gpu_cull: bool) -> String {
-    use crate::world::night_sky::{NightSky, StarHour};
+    use crate::world::night_sky::NightSky;
     use std::fmt::Write;
     // no `..`: a new option in these groups fails the build until it has
     // its word here and in OPTION_WORDS
@@ -426,12 +426,7 @@ pub(super) fn options(settings: &crate::settings::Settings, gpu_cull: bool) -> S
     // Environment
     word(true, "sky-time", Some(u32::from(s.time_of_day)));
     word(true, "sky-fade", Some(hundredths(s.env_manual_transition)));
-    // the real sky's rows are greyed under the Legacy one
-    let real_sky = s.night_sky == NightSky::Real;
-    word(!real_sky, "night-legacy", None);
-    word(real_sky && s.night_sky_hour == StarHour::RealTime, "night-clock", None);
-    word(real_sky, "night-gain", Some(hundredths(s.night_sky_gain)));
-    word(real_sky, "milky-way", Some(hundredths(s.night_sky_milky_way)));
+    word(s.night_sky == NightSky::Legacy, "night-legacy", None);
     word(s.colored_sky_ambient, "sky-ambient", None);
     word(s.sun_rays, "sun-rays", None);
     word(s.sun_rays, "sun-rays-strength", Some(hundredths(s.sun_rays_strength)));
@@ -935,9 +930,6 @@ mod tests {
             time_of_day: 5,
             env_manual_transition: 60.0,
             night_sky: crate::world::night_sky::NightSky::Real,
-            night_sky_hour: crate::world::night_sky::StarHour::RealTime,
-            night_sky_gain: 4.0,
-            night_sky_milky_way: 2.0,
             colored_sky_ambient: true,
             sun_rays: true,
             planet_curvature: true,
@@ -1136,10 +1128,10 @@ mod tests {
         // what another setting greys is left out with it: FSR under
         // another anti-aliasing, ray tracing without shadows, its
         // reflections and the normals without SSR, the tone mapping without
-        // HDR, the real sky's rows under the Legacy one
+        // HDR
         let smaa = &variants[2];
         assert!(!named(smaa, "fsr-quality") && !named(smaa, "fsr-sharpness"), "{smaa}");
-        assert!(!named(smaa, "night-gain") && has(smaa, "night-legacy"), "{smaa}");
+        assert!(has(smaa, "night-legacy"), "{smaa}");
         let no_shadows = options(
             &Settings {
                 shadow_quality: 0,

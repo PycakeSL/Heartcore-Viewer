@@ -93,8 +93,6 @@ fn environment(cx: &mut Cx) {
                     (NightSky::Legacy, tr!("ui-options-night-sky-legacy"), false),
                 ],
             );
-            let legacy = cx.s.night_sky != NightSky::Real;
-            cx.subs(legacy, night_sky_rows);
         }
         // an Aurora difference
         cx.experimental().toggle(
@@ -169,75 +167,6 @@ fn environment(cx: &mut Cx) {
             &field!(confirm_no_transfer_settings),
         );
     });
-}
-
-/// The GPU the viewer draws with (#894): automatic (discrete first) or one
-/// by name; the renderer opens it at startup, so the choice applies at the
-/// next start. `AURORA_GPU` overrides it.
-/// The real sky's rows (world/night_sky.rs): what sets its hour (first: it
-/// decides whether the longitude below counts), where it is seen from, its
-/// latitude and longitude (set by a preset, typed for Custom; moving one
-/// makes the place Custom), the stars' brightness and the Milky Way's.
-fn night_sky_rows(cx: &mut Cx) {
-    use crate::world::night_sky::{GAIN_RANGE, MILKY_WAY_RANGE, SkyPlace, StarHour};
-    let hours: Vec<(StarHour, &str)> = StarHour::ALL.iter().map(|h| (*h, h.label())).collect();
-    cx.combo(
-        aurora_i18n::tr!("ui-options-night-sky-hour"),
-        aurora_i18n::tr!("ui-options-night-sky-hour-help"),
-        &field!(night_sky_hour),
-        &hours,
-    );
-    let places: Vec<(SkyPlace, &str)> = SkyPlace::ALL.iter().map(|p| (*p, p.label())).collect();
-    if cx.combo(
-        aurora_i18n::tr!("ui-options-night-sky-place"),
-        aurora_i18n::tr!("ui-options-night-sky-place-help"),
-        &field!(night_sky_place),
-        &places,
-    ) {
-        cx.s.sync_night_sky();
-    }
-    cx.greyed(cx.s.night_sky_place != SkyPlace::Custom);
-    if cx.slider(
-        aurora_i18n::tr!("ui-options-night-sky-latitude"),
-        aurora_i18n::tr!("ui-options-night-sky-latitude-help"),
-        &field!(night_sky_latitude),
-        -90.0..=90.0,
-        "°",
-    ) {
-        cx.s.night_sky_place = SkyPlace::Custom;
-        cx.s.sync_night_sky();
-    }
-    // the longitude counts with the real time only
-    cx.greyed(cx.s.night_sky_place != SkyPlace::Custom || cx.s.night_sky_hour != StarHour::RealTime);
-    if cx.slider(
-        aurora_i18n::tr!("ui-options-night-sky-longitude"),
-        aurora_i18n::tr!("ui-options-night-sky-longitude-help"),
-        &field!(night_sky_longitude),
-        -180.0..=180.0,
-        "°",
-    ) {
-        cx.s.night_sky_place = SkyPlace::Custom;
-        cx.s.sync_night_sky();
-    }
-    cx.greyed(false);
-    if cx.slider(
-        aurora_i18n::tr!("ui-options-night-sky-brightness"),
-        aurora_i18n::tr!("ui-options-night-sky-brightness-help"),
-        &field!(night_sky_gain),
-        GAIN_RANGE,
-        "×",
-    ) {
-        cx.s.sync_night_sky();
-    }
-    if cx.slider(
-        aurora_i18n::tr!("ui-options-night-sky-milky-way"),
-        aurora_i18n::tr!("ui-options-night-sky-milky-way-help"),
-        &field!(night_sky_milky_way),
-        MILKY_WAY_RANGE,
-        "×",
-    ) {
-        cx.s.sync_night_sky();
-    }
 }
 
 /// Ray tracing (aurora-render's rt_shadows.rs): the sun's shadows, and
@@ -427,6 +356,9 @@ fn anti_aliasing(cx: &mut Cx) {
     });
 }
 
+/// The GPU the viewer draws with (#894): automatic (discrete first) or one
+/// by name; the renderer opens it at startup, so the choice applies at the
+/// next start. `AURORA_GPU` overrides it.
 fn graphics_card(cx: &mut Cx) {
     use aurora_i18n::tr;
     cx.group(tr!("ui-options-graphics-card"), |cx| {

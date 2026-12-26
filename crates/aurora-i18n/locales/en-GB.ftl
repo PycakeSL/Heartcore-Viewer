@@ -224,7 +224,6 @@ colorblind-mono = Achromatopsia (no colours)
 
 colorblind-mono-help = Everything in shades of grey, the meaningful colours at clearly different lightnesses.
 
-ui-options-night-sky-brightness-help = How bright the real stars are, from half to four times the catalogue’s. Default is twice the catalogue’s brightness, so they show over a night sky that is not quite black.
 
 build-ui-floaters-intersections-up-to-meters = Intersections up to (metres)
 
