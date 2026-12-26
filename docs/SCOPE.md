@@ -43,6 +43,7 @@ drops its changes to them.
 | Combat aids in mouselook | Firestorm's option too, off by default there: the name of who one aims at and arrows toward the others |
 | The mouselook crosshair | nothing is drawn in the middle of the screen in mouselook, as with Firestorm's ShowCrosshairs off |
 | The choice of the mouselook camera's place | it always stays between one's own eyes and follows them |
+| The choice of the mouse pointer | its shapes, colours and size, and those of the hand over an object to touch: the system's own pointer, the hand and the action cursors stay |
 | Login cards breaking into fragments | the chosen card still moves to the middle with the progress in it, and the others fade out |
 | VR view | the headset renderer and its settings |
 | Stream title window | parcel music stays, with its title in the music controls |

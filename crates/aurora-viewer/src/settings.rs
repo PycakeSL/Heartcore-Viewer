@@ -412,8 +412,6 @@ pub struct Settings {
     pub build: crate::build::BuildSettings,
     /// Camera (Firestorm "Move & View › View").
     pub camera: crate::camera::CameraSettings,
-    /// Size and appearance of the ordinary mouse pointer.
-    pub pointer: crate::cursors::Preferences,
     /// Ground foot geometry after wearing/detaching a body attachment.
     pub auto_hover_height: bool,
     /// Fixed adjustment added to each automatic grounding estimate (metres).
@@ -2048,7 +2046,6 @@ impl Default for Settings {
             debug: DebugView::default(),
             build: Default::default(),
             camera: Default::default(),
-            pointer: Default::default(),
             auto_hover_height: false,
             auto_hover_offset: 0.0,
             crouch_hover_glide: crate::world::hover_height::DEFAULT_CROUCH_GLIDE,
@@ -3017,8 +3014,6 @@ impl Settings {
         } else {
             self.ui_scale
         };
-        self.pointer.size = self.pointer.size.clamp(16, 64);
-        self.pointer.touch_size = self.pointer.touch_size.clamp(16, 64);
         self.mouse_sensitivity = self.mouse_sensitivity.clamp(0.1, 5.0);
         self.texture_budget_mb = self.texture_budget_mb.clamp(256, 32768);
         self.font_scale = self.font_scale.clamp(FONT_SCALE_MIN, FONT_SCALE_MAX);
@@ -3997,30 +3992,6 @@ mod tests {
                 let restored: Settings = serde_json::from_slice(&bytes).expect("restart");
                 assert_eq!((restored.appearance_camera_movement, restored.customize_animation), (camera, pose));
             }
-        }
-    }
-
-    #[test]
-    fn cursor_preferences_keep_defaults_and_clamp_both_saved_sizes() {
-        use super::Settings;
-        let old: Settings = serde_json::from_str("{}").expect("older preferences");
-        assert_eq!(old.pointer.size, 32);
-        assert_eq!(old.pointer.touch_size, 32);
-        assert_eq!(old.pointer.look, crate::cursors::PointerLook::System);
-        assert_eq!(old.pointer.touch_look, crate::cursors::TouchLook::Finger);
-
-        for (size, touch_size, expected_size, expected_touch_size) in [(0, 90, 16, 64), (48, 24, 48, 24), (90, 0, 64, 16)] {
-            let settings = Settings {
-                pointer: crate::cursors::Preferences {
-                    size,
-                    touch_size,
-                    ..Default::default()
-                },
-                ..Settings::default()
-            }
-            .sanitized();
-            assert_eq!(settings.pointer.size, expected_size);
-            assert_eq!(settings.pointer.touch_size, expected_touch_size);
         }
     }
 

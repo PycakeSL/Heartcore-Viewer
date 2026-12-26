@@ -1996,7 +1996,7 @@ impl App {
         apply_chat_text_scale(&egui_ctx, &settings);
         crate::crash::update(&skin.theme, &settings);
         let palette = skin.theme.palette();
-        let cursors = crate::cursors::Cursors::with_preferences(&palette, &settings.pointer);
+        let cursors = crate::cursors::Cursors::with_palette(&palette);
         apply_ui_scale(&egui_ctx, &settings);
         // last view of the previous session for the loading screen
         let mut backdrop = ui::backdrop::Backdrop::default();
@@ -13001,9 +13001,6 @@ impl App {
             // Windows substitutes arrows for the system Grabbing cursor.
             full.platform_output.cursor_image = self.cursors.hud_drag();
         }
-        if full.platform_output.cursor_icon == egui::CursorIcon::Default && full.platform_output.cursor_image.is_none() {
-            full.platform_output.cursor_image = self.cursors.pointer();
-        }
         if self.demo
             && self.frame_count == 650
             && (std::env::var_os("AURORA_DEMO_ACTIONS").is_some() || std::env::var_os("AURORA_DEMO_PLATE_HOVER").is_some())
@@ -13096,7 +13093,6 @@ impl App {
                 self.palette = self.skin.theme.palette();
                 self.cursors.set_palette(&self.palette);
             }
-            self.cursors.set_preferences(&self.palette, &self.settings.pointer);
             // before the theme, which takes the scroll bars from there
             crate::scroll_bars::set(wanted_scroll_bars(&self.settings));
             ui::object_stage::set_camera_buttons(self.settings.preview_camera_buttons);
