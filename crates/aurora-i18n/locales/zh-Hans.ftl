@@ -50,7 +50,6 @@ keybinds-render-objects = 渲染类型：物件
 keybinds-render-grass = 渲染类型：草地
 keybinds-render-clouds = 渲染类型：云
 owned-land-title = 我的土地
-linden-home-menu = 我的 Linden 家园…
 owned-land-refresh = 刷新
 owned-land-empty = 您未拥有任何地块。
 owned-land-area = { $actual } 平方米 · { $billable } 平方米 计费

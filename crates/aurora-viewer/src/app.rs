@@ -4791,8 +4791,7 @@ impl App {
                     self.draw_stepping_arrived();
                 } else {
                     self.start_draw_stepping("login");
-                    // llstartup.cpp STATE_STARTED: "look for parcels we
-                    // own", which tells World › My Linden Home its page
+                    // llstartup.cpp STATE_STARTED: "look for parcels we own"
                     self.world.group_money.request_owned_land();
                 }
                 aurora_net::transition::step(|| {
@@ -15844,10 +15843,6 @@ impl App {
             BarAction::OwnedLand => {
                 ui::widgets::open_floater(&self.egui_ctx, ui::owned_land::WINDOW, &mut self.panels.owned_land);
                 self.world.group_money.request_owned_land();
-            }
-            BarAction::LindenHome => {
-                let url = self.world.group_money.linden_home_url().to_owned();
-                self.open_web_link(url, None);
             }
             BarAction::SharedEnvironment => self.env_actions([crate::ui::environment::EnvAction::Shared]),
             BarAction::Sea => {

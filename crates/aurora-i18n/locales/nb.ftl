@@ -49,7 +49,6 @@ keybinds-render-objects = Gjengivelsestype: Objekter
 keybinds-render-grass = Gjengivelsestype: Gress
 keybinds-render-clouds = Gjengivelsestype: Skyer
 owned-land-title = Mitt land
-linden-home-menu = Mitt Linden Home…
 owned-land-refresh = Oppdater
 owned-land-empty = Du eier ingen parseller.
 owned-land-area = { $actual } m² · { $billable } m² fakturerbart

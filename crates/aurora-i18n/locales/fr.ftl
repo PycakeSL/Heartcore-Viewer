@@ -49,7 +49,6 @@ keybinds-render-clouds = Type de rendu : nuages
 render-features-menu = Fonctionnalités de rendu
 render-features-ui = Interface
 owned-land-title = Mes terrains
-linden-home-menu = Ma maison (Linden Home)…
 owned-land-refresh = Actualiser
 owned-land-empty = Vous ne possédez aucune parcelle.
 owned-land-area = { $actual } m² · { $billable } m² facturables

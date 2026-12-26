@@ -197,6 +197,7 @@ const RETIRED: &[&str] = &[
     "menu:common-me/tracker",
     "menu:common-world/common-environment/ui-bars-aurora-weather",
     "menu:common-world/photo_roll",
+    "menu:common-world/linden-home-menu",
     "menu:common-world/toolbar-command-region-tracker",
 ];
 

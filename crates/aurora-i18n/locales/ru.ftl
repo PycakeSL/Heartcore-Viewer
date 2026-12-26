@@ -48,7 +48,6 @@ keybinds-render-objects = Отрисовка объектов
 keybinds-render-grass = Отрисовка травы
 keybinds-render-clouds = Отрисовка облаков
 owned-land-title = Моя земля
-linden-home-menu = Мой дом Linden…
 owned-land-refresh = Обновить
 owned-land-empty = У вас нет собственных участков.
 owned-land-area = { $actual } м² · оплачивается { $billable } м²

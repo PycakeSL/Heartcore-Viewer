@@ -48,7 +48,6 @@ keybinds-render-objects = Resa: Oggetti
 keybinds-render-grass = Resa: Erba
 keybinds-render-clouds = Resa: Nuvole
 owned-land-title = I miei terreni
-linden-home-menu = La mia Linden Home…
 owned-land-refresh = Aggiorna
 owned-land-empty = Non possiede alcun lotto.
 owned-land-area = { $actual } m² · { $billable } m² fatturabili

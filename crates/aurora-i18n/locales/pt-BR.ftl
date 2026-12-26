@@ -49,7 +49,6 @@ keybinds-render-objects = Renderização: objetos
 keybinds-render-grass = Renderização: grama
 keybinds-render-clouds = Renderização: nuvens
 owned-land-title = Minha terra
-linden-home-menu = Minha Linden Home…
 owned-land-refresh = Atualizar
 owned-land-empty = Você não possui nenhuma parcela.
 owned-land-area = { $actual } m² · { $billable } m² faturáveis

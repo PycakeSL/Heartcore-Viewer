@@ -247,8 +247,6 @@ pub enum BarAction {
     /// particles are hidden (their own switch, World › Show more).
     RenderTypes(crate::scene::render_types::Hidden, bool),
     OwnedLand,
-    /// World › My Linden Home (LLWorldLindenHome).
-    LindenHome,
 }
 
 /// How the islands of Aurora's top bar are set (Preferences › Interface).
@@ -1273,10 +1271,6 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
         }
         if menu::command(ui, p, "owned-land-title").item("map", aurora_i18n::tr!("owned-land-title")) {
             *action = BarAction::OwnedLand;
-        }
-        // menu_viewer.xml: My Linden Home after Show Owned Land
-        if menu::command(ui, p, "linden-home-menu").item("home-2-filled", aurora_i18n::tr!("linden-home-menu")) {
-            *action = BarAction::LindenHome;
         }
         menu::command(ui, p, "world-show-more").submenu("dots-filled", aurora_i18n::tr!("world-show-more"), true, |ui| {
             menu::identified(ui, "beacons-title", |ui| {

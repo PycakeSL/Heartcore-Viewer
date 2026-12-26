@@ -48,7 +48,6 @@ keybinds-render-objects = Tipo de renderizado: Objetos
 keybinds-render-grass = Tipo de renderizado: Hierba
 keybinds-render-clouds = Tipo de renderizado: Nubes
 owned-land-title = Mi terreno
-linden-home-menu = Mi Linden Home…
 owned-land-refresh = Actualizar
 owned-land-empty = No posee ninguna parcela.
 owned-land-area = { $actual } m² · { $billable } m² facturables

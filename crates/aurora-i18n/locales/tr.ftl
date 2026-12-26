@@ -48,7 +48,6 @@ keybinds-render-objects = İşleme türü: Nesneler
 keybinds-render-grass = İşleme türü: Çim
 keybinds-render-clouds = İşleme türü: Bulutlar
 owned-land-title = Arazim
-linden-home-menu = Linden Home'um…
 owned-land-refresh = Yenile
 owned-land-empty = Hiçbir parsele sahip değilsiniz.
 owned-land-area = { $actual } m² · { $billable } m² ücretlendirilen

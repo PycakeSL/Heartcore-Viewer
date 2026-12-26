@@ -49,7 +49,6 @@ keybinds-render-objects = Тип відображення: об'єкти
 keybinds-render-grass = Тип відображення: трава
 keybinds-render-clouds = Тип відображення: хмари
 owned-land-title = Моя земля
-linden-home-menu = Мій Linden Home…
 owned-land-refresh = Оновити
 owned-land-empty = У вас немає жодної ділянки.
 owned-land-area = { $actual } м² · { $billable } м² до оплати

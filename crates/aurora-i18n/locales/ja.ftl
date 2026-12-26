@@ -49,7 +49,6 @@ keybinds-render-clouds = レンダリングタイプ：雲
 render-features-menu = レンダリング機能
 render-features-ui = ＵＩ
 owned-land-title = 所有地
-linden-home-menu = リンデンホーム…
 owned-land-refresh = リフレッシュ
 owned-land-empty = 区画を所有していません。
 owned-land-area = { $actual }㎡・課金対象{ $billable }㎡
