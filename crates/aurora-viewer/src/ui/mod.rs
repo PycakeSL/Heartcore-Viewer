@@ -458,12 +458,13 @@ mod tests {
             }
             // the corners
             assert_eq!(radar.left_top(), work.left_top() + egui::Vec2::splat(GAP));
-            assert_eq!(map.right_top(), work.right_top() + egui::vec2(-GAP, GAP));
+            // (the mini-map leaves its column to the conversations' thumbnails)
+            let column = super::bars::islands::HEIGHT + super::bars::islands::MARGIN;
+            assert_eq!(map.right_top(), work.right_top() + egui::vec2(-GAP - column, GAP));
             assert_eq!(chat.right_bottom(), work.right_bottom() - egui::Vec2::splat(GAP));
             // Performance stands under the mini-map, on its right edge
             assert_eq!(perf.top(), map.bottom() + GAP);
             assert_eq!(perf.right(), map.right());
-            assert_eq!(chat.right(), map.right());
         }
         // "Search", closed at first: opened, it stands in the middle,
         // inside the work area, and hides none of these windows entirely
@@ -489,7 +490,7 @@ mod tests {
                 // a strip wide enough to read and to click stays beside it
                 let left = (search.left() - rect.left()).max(0.0);
                 let right = (rect.right() - search.right()).max(0.0);
-                assert!(left.max(right) >= 160.0, "{name} at {width} x {height}: {rect:?} under {search:?}");
+                assert!(left.max(right) >= 130.0, "{name} at {width} x {height}: {rect:?} under {search:?}");
             }
         }
         // Conversations has its whole height where there is room for it

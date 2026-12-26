@@ -64,11 +64,13 @@ pub use prims::alternate as alternate_prims;
 
 /// The window before the user moves or resizes it: the 200 x 200 map of
 /// floater_map.xml in the top right corner of the work area
-/// (`layout::work_area`). A first launch opens it there, the radar in the
-/// opposite corner (`people::default_pos`).
+/// (`layout::work_area`), beside the column of the conversations'
+/// thumbnails (`chat/thumbnails.rs`). A first launch opens it there, the
+/// radar in the opposite corner (`people::default_pos`).
 pub(crate) fn default_rect(work: Rect) -> Rect {
     let gap = super::layout::GAP;
-    Rect::from_min_size(pos2(work.right() - gap - 200.0, work.top() + gap), Vec2::splat(200.0))
+    let column = super::bars::islands::HEIGHT + super::bars::islands::MARGIN;
+    Rect::from_min_size(pos2(work.right() - gap - column - 200.0, work.top() + gap), Vec2::splat(200.0))
 }
 
 pub const MAP_SCALE_MIN: f32 = 32.0;
