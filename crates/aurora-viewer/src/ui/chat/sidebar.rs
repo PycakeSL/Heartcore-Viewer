@@ -847,9 +847,7 @@ pub(super) fn entry_name(world: &World, id: &Uuid, kind: Kind) -> String {
     if kind == Kind::Private
         && let Some(name) = names.get_in(NameScope::Roster, id)
     {
-        // FSIMTabNameFormat (Preferences › Chat), the display name by default
-        let format = super::conversation_options::current().tab_names;
-        return super::conversation_options::tab_name(name, &names.options, format);
+        return super::conversation_options::tab_name(name, &names.options);
     }
     world.session_title(id)
 }

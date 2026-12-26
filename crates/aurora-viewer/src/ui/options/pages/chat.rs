@@ -379,22 +379,10 @@ pub fn page(cx: &mut Cx, tab: usize) {
 
 /// The Legacy Viewer's conversation options of its Chat panel
 /// (panel_preferences_chat.xml), `ui/chat/conversation_options.rs`: the
-/// tabs' names, the moderators' lines, "(You)", the brackets.
+/// moderators' lines, "(You)", the brackets.
 fn conversation_rows(cx: &mut Cx) {
-    use crate::ui::chat::conversation_options::{FontStyle, TabNames};
+    use crate::ui::chat::conversation_options::FontStyle;
     use aurora_i18n::tr;
-    // FSIMTabNameFormat
-    cx.combo(
-        tr!("ui-options-im-tab-names"),
-        tr!("ui-options-im-tab-names-hint"),
-        &field!(conversation_options.tab_names),
-        &[
-            (TabNames::DisplayName, tr!("ui-options-im-tab-names-display")),
-            (TabNames::Username, tr!("ui-options-im-tab-names-username")),
-            (TabNames::DisplayAndUsername, tr!("ui-options-im-tab-names-display-username")),
-            (TabNames::UsernameAndDisplay, tr!("ui-options-im-tab-names-username-display")),
-        ],
-    );
     // FSHighlightGroupMods, FSModNameStyle, FSModTextStyle
     cx.toggle(
         tr!("ui-options-highlight-moderators"),

@@ -23,8 +23,6 @@
 //! Preferences › Chat (skins/default/xui/en/panel_preferences_chat.xml,
 //! defaults from app_settings/settings.xml):
 //!
-//! - FSIMTabNameFormat: a resident's name on their tab
-//!   (FSFloaterIM::onAvatarNameCache, fsfloaterim.cpp);
 //! - FSHighlightGroupMods, FSModNameStyle, FSModTextStyle: a moderator's
 //!   lines (FSFloaterIM::updateMessages, FSChatHistory::appendMessage,
 //!   fschathistory.cpp);
@@ -58,8 +56,6 @@ pub const FADE_MIN: f32 = 0.25;
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    /// FSIMTabNameFormat (0: the display name).
-    pub tab_names: TabNames,
     /// FSHighlightGroupMods (on).
     pub highlight_moderators: bool,
     /// FSModNameStyle (1: bold).
@@ -79,7 +75,6 @@ pub struct Settings {
 
 impl Settings {
     pub const DEFAULT: Settings = Settings {
-        tab_names: TabNames::DisplayName,
         highlight_moderators: true,
         moderator_name: FontStyle::Bold,
         moderator_text: FontStyle::Bold,
@@ -103,20 +98,6 @@ impl Default for Settings {
     fn default() -> Self {
         Self::DEFAULT
     }
-}
-
-/// FSIMTabNameFormat.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum TabNames {
-    /// 0, the default.
-    #[default]
-    DisplayName,
-    /// 1
-    Username,
-    /// 2: "Display Name (username)", the complete name.
-    DisplayAndUsername,
-    /// 3: "Username (Display Name)".
-    UsernameAndDisplay,
 }
 
 /// FSModNameStyle and FSModTextStyle, as the panel offers them (the setting
@@ -156,17 +137,12 @@ pub(crate) fn current() -> Settings {
 }
 
 /// A resident's name on their tab (FSFloaterIM::onAvatarNameCache): the
-/// complete name without display names, else the format chosen.
-pub(crate) fn tab_name(name: &AvatarName, o: &NameOptions, format: TabNames) -> String {
-    if !o.use_display_names {
-        return name.complete(o);
-    }
-    match format {
-        TabNames::DisplayName => name.display_name.clone(),
-        TabNames::Username => name.user_name_for_display(o),
-        TabNames::DisplayAndUsername => name.complete(o),
-        TabNames::UsernameAndDisplay if name.is_default => name.user_name_for_display(o),
-        TabNames::UsernameAndDisplay => format!("{} ({})", name.user_name_for_display(o), name.display_name),
+/// display name, or the complete name without display names.
+pub(crate) fn tab_name(name: &AvatarName, o: &NameOptions) -> String {
+    if o.use_display_names {
+        name.display_name.clone()
+    } else {
+        name.complete(o)
     }
 }
 
@@ -224,40 +200,30 @@ mod tests {
     use super::*;
     use std::time::SystemTime;
 
-    fn name(display: &str, first: &str, last: &str, default: bool) -> AvatarName {
-        AvatarName {
-            username: format!("{first}.{last}").to_lowercase(),
-            display_name: display.into(),
-            legacy_first: first.into(),
-            legacy_last: last.into(),
-            is_default: default,
-            temporary: false,
-            expires: 0.0,
-            next_update: 0.0,
-        }
-    }
-
     #[test]
-    fn tab_names_follow_the_format() {
+    fn a_tab_wears_the_display_name() {
         let o = NameOptions {
             use_display_names: true,
             show_usernames: true,
             ..Default::default()
         };
-        let nova = name("Nova ♪", "Nova", "Example", false);
-        assert_eq!(tab_name(&nova, &o, TabNames::DisplayName), "Nova ♪");
-        assert_eq!(tab_name(&nova, &o, TabNames::Username), "Nova Example");
-        assert_eq!(tab_name(&nova, &o, TabNames::DisplayAndUsername), nova.complete(&o));
-        assert_eq!(tab_name(&nova, &o, TabNames::UsernameAndDisplay), "Nova Example (Nova ♪)");
-        // no display name chosen: the username alone
-        let orion = name("Orion Example", "Orion", "Example", true);
-        assert_eq!(tab_name(&orion, &o, TabNames::UsernameAndDisplay), "Orion Example");
+        let nova = AvatarName {
+            username: "nova.example".into(),
+            display_name: "Nova ♪".into(),
+            legacy_first: "Nova".into(),
+            legacy_last: "Example".into(),
+            is_default: false,
+            temporary: false,
+            expires: 0.0,
+            next_update: 0.0,
+        };
+        assert_eq!(tab_name(&nova, &o), "Nova ♪");
         // display names off: the name the viewer shows everywhere
         let off = NameOptions {
             use_display_names: false,
             ..o
         };
-        assert_eq!(tab_name(&nova, &off, TabNames::DisplayName), nova.complete(&off));
+        assert_eq!(tab_name(&nova, &off), nova.complete(&off));
     }
 
     fn line(kind: ChatKind, source: Uuid, origin: Origin, text: &str) -> ChatLine {
@@ -351,7 +317,6 @@ mod tests {
         let s = Settings::default();
         assert!(!s.show_you && !s.system_brackets && !s.open_on_offline);
         assert!(s.highlight_moderators);
-        assert_eq!(s.tab_names, TabNames::DisplayName);
         assert_eq!((s.moderator_name, s.moderator_text), (FontStyle::Bold, FontStyle::Bold));
         // an older file without the block reads as the defaults
         let read: Settings = serde_json::from_str("{}").expect("an empty block");
