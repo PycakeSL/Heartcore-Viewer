@@ -957,9 +957,6 @@ fn window_entry(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, action: &mu
 /// (without "Advanced" unless `advanced`). An entry carries the icon its
 /// function has in the bottom toolbar and in the world menus.
 fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusInfo, action: &mut BarAction, advanced: bool) {
-    if menu::command(ui, p, "toolbar-title").item("layout-bottombar-filled", aurora_i18n::tr!("toolbar-title")) {
-        *action = BarAction::CustomizeBars;
-    }
     menu::command(ui, p, "common-me").submenu("user-filled", aurora_i18n::tr!("common-me"), true, |ui| {
         let sit_locked = ui.ctx().data(|d| d.get_temp::<bool>(rlva_sit_locked_id())).unwrap_or(false);
         let appearance = aurora_i18n::tr!("ui-bars-appearance");
@@ -1084,6 +1081,10 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
         menu::separator(ui, p);
         if menu::command(ui, p, "ui-bars-preferences").item("settings-filled", aurora_i18n::tr!("ui-bars-preferences")) {
             super::widgets::open_floater(ui.ctx(), super::options::WINDOW, &mut panels.settings);
+        }
+        // menu_viewer.xml: Avatar › Toolbar Buttons, after Preferences
+        if menu::command(ui, p, "toolbar-title").item("layout-bottombar-filled", aurora_i18n::tr!("toolbar-title")) {
+            *action = BarAction::CustomizeBars;
         }
         // menu_viewer.xml: Show User Interface (alt|shift|U), after
         // Preferences, Toolbar Buttons and Show HUD Attachments

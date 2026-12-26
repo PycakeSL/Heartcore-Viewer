@@ -156,6 +156,7 @@ const RETIRED: &[&str] = &[
     "edit_interface",
     "menu:toolbar-interface-edit",
     "menu:toolbar-title",
+    "menu:common-me/toolbar-title",
     // Aurora's commands Heartcore does not have (docs/SCOPE.md)
     "360capture",
     "ao_mini",
