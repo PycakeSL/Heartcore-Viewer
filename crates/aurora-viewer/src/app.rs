@@ -292,7 +292,6 @@ mod grid_status;
 mod group_chat_moderation;
 mod group_titles;
 mod hover_height;
-mod hover_tips;
 mod hud_drag;
 mod imports;
 mod inspect;
@@ -800,8 +799,8 @@ pub struct App {
     /// The world point the cursor was over last frame, and the object it
     /// lies on (the hover pick of the cursor icon), for the look-at.
     look_hover: Option<(Option<usize>, Vec3)>,
-    /// The world's hover tips (`app/hover_tips.rs`).
-    hover_tips: hover_tips::HoverTipsState,
+    /// The parcels asked about beside our own (`hover_parcels.rs`).
+    hover_parcels: crate::hover_parcels::HoverParcels,
     /// Fade-in of the look-at targets (`ui::lookat_targets`).
     look_at_fades: ui::lookat_targets::Fades,
     /// Offline demo: eye tracking on without touching the saved settings.
@@ -2232,7 +2231,7 @@ impl App {
             static_eyes: Default::default(),
             bento_idle: Default::default(),
             look_hover: None,
-            hover_tips: Default::default(),
+            hover_parcels: Default::default(),
             look_at_fades: Default::default(),
             demo_look_at: false,
             demo_look_ahead: false,
@@ -5850,7 +5849,6 @@ impl App {
             Action::Preferences => ui::widgets::toggle_floater(&self.egui_ctx, ui::options::WINDOW, &mut self.panels.settings),
             Action::ToggleInterface => self.toggle_interface(),
             Action::ToggleUiFeature => self.toggle_ui_feature(),
-            Action::HoverTips => self.toggle_hover_tips(),
             Action::ShowHuds => self.set_show_huds(!self.settings.show_huds),
             Action::Import => self.imports.toggle_window(&self.egui_ctx),
             Action::Beacons => ui::widgets::toggle_floater(&self.egui_ctx, ui::beacons::WINDOW, &mut self.panels.beacons),
@@ -13177,8 +13175,6 @@ impl App {
             }
         }
         self.look_hover = None;
-        self.hover_tips.avatar = None;
-        let tips_on = self.hover_tips_on();
         if matches!(self.screen, Screen::World)
             && !self.build.open
             && !self.alt
@@ -13210,12 +13206,6 @@ impl App {
                 );
                 // the same pick gives the look-at its point
                 self.look_hover = point.map(|p| (idx, p));
-                // the hover tips name the avatars the search leaves out,
-                // in front of what it found
-                if tips_on && let Some(ray) = ray {
-                    let far = point.map_or(self.settings.draw_distance, |p| (p - ray.0).length() + 0.05);
-                    self.hover_tips.avatar = self.scene.avatar_on_ray(&self.world, ray, far);
-                }
                 idx
             });
             if self.demo
@@ -16385,13 +16375,6 @@ impl App {
             BarAction::ToggleImmersive => self.toggle_immersive(),
             BarAction::ToggleGamingMode => self.toggle_gaming_mode(),
             BarAction::ImmersiveHuds(visible) => self.set_immersive_huds(visible),
-            BarAction::HoverTips(menu) => {
-                let tips = &mut self.settings.hover_tips;
-                tips.enabled = menu.enabled;
-                tips.land = menu.land;
-                tips.all_objects = menu.all_objects;
-                self.settings.save();
-            }
             BarAction::SystemIsland(shown) => {
                 self.settings.system_island = shown;
                 self.settings.save();
@@ -18409,11 +18392,6 @@ impl App {
                     );
                 }
                 let tg = crate::frame_profile::step("tags_markers", tg);
-                // the hover tips of what the pointer rested on (none in
-                // mouselook nor over a held photo)
-                if let Some(action) = self.draw_hover_tips(&ctx, &p, !self.camera.mouselook() && !bare) {
-                    a.ctx_action = Some(action);
-                }
                 // (nor in an item's picture: the beacons go with render_ui
                 // too, `ImageJobs::photo_pending`)
                 if !self.inventory_images.photo_pending() {
@@ -18620,11 +18598,6 @@ impl App {
                     save_to_contents: self.build.save_to_contents_target(&self.world).is_some(),
                     build_options: crate::build::MenuOptions::of(&self.settings.build),
                     health: self.health_menu(),
-                    hover_tips: ui::bars::HoverTipsMenu {
-                        enabled: self.settings.hover_tips.enabled,
-                        land: self.settings.hover_tips.land,
-                        all_objects: self.settings.hover_tips.all_objects,
-                    },
                 };
                 let media = ui::audio::MediaState {
                     music_available: !self.parcel_music.station().is_empty() || self.parcel_music.requested(),

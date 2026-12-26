@@ -987,7 +987,7 @@ impl DemoSim {
                     compile: Some(compile),
                 }]
             }
-            // the hover tips' parcel under the pointer
+            // the parcel at a point (hover_parcels.rs)
             BuildCmd::ParcelRequest {
                 handle,
                 sequence,
@@ -995,7 +995,7 @@ impl DemoSim {
                 south,
                 ..
             } if *sequence == aurora_net::land::HOVERED_PARCEL_SEQ_ID => {
-                crate::demo::hover_tips::parcel_at(*west, *south, world.parcel.clone())
+                crate::demo::hover_parcels::parcel_at(*west, *south, world.parcel.clone())
                     .map(|parcel| NetEvent::HoverParcel { handle: *handle, parcel })
                     .into_iter()
                     .collect()

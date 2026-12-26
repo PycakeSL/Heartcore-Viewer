@@ -163,8 +163,7 @@ impl BuildRight {
 
 impl super::World {
     /// The parcel holding `local` of region `handle`, among those the viewer
-    /// knows: ours, About Land's and `known`, one the caller holds (the
-    /// hover tips' parcels).
+    /// knows: ours, About Land's and `known`, one the caller holds.
     pub fn known_parcel_at<'a>(&'a self, handle: RegionHandle, local: Vec3, known: Option<&'a ParcelInfo>) -> Option<&'a ParcelInfo> {
         let origin = aurora_net::handle_to_origin(handle);
         let global = glam::DVec3::new(

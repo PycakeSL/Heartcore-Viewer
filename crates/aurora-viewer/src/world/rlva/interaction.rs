@@ -17,8 +17,8 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! What the interface may still offer on an object: the rule the cursor,
-//! the hover tips and the one-click actions ask before showing anything
+//! What the interface may still offer on an object: the rule the cursor
+//! and the one-click actions ask before showing anything
 //! (the send boundary of `policy.rs` refuses the command anyway).
 
 use super::super::World;

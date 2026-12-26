@@ -71,7 +71,7 @@ pub fn tabs(page: Page) -> Vec<&'static str> {
         ],
         Page::Layout => vec![
             aurora_i18n::tr!("ui-options-tab-bars-and-windows"),
-            aurora_i18n::tr!("ui-options-hover-tips"),
+            aurora_i18n::tr!("ui-options-floating-text"),
             aurora_i18n::tr!("ui-options-tab-startup"),
         ],
         Page::Appearance => vec![

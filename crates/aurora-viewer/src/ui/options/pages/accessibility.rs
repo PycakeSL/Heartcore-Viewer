@@ -125,7 +125,6 @@ pub fn page(cx: &mut Cx) {
         cx.borrow(Page::Chat, 1, &["im_toast_seconds"]);
         // what the pointer is over, told in words: the world's tips and
         // their delay, the inventory's tips and pictures
-        cx.borrow(Page::Layout, 1, &["hover_tips.enabled", "hover_tips.delay"]);
         cx.borrow(
             Page::Inventory,
             0,

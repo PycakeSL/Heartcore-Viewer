@@ -77,8 +77,8 @@ pub struct LandTool {
     parcel_seq: i32,
     request_parcel: bool,
     /// The 4 m cell under the brush last asked about, and when
-    /// (LLViewerParcelMgr::setHoverParcel), as the hover tips ask theirs.
-    hover_asked: crate::hover_tips::ParcelCellAsk,
+    /// (LLViewerParcelMgr::setHoverParcel).
+    hover_asked: crate::hover_parcels::ParcelCellAsk,
 }
 
 /// Where the mouse ray meets the terrain (marching the height maps).
@@ -967,7 +967,10 @@ mod tests {
         assert_eq!((west, south, east, north), (20.0, 32.0, 24.0, 36.0));
         // same cell: not again before the retry delay
         assert!(tool.ask_hover_parcel(&world, spot + Vec3::new(1.0, 1.0, 0.0), now).is_none());
-        assert!(tool.ask_hover_parcel(&world, spot, now + crate::hover_tips::PARCEL_RETRY).is_some());
+        assert!(
+            tool.ask_hover_parcel(&world, spot, now + crate::hover_parcels::PARCEL_RETRY)
+                .is_some()
+        );
         // a known parcel is not asked for
         let mut bitmap = vec![0u8; 64 * 64 / 8];
         let cell = 8 * 64 + 5;
@@ -981,7 +984,7 @@ mod tests {
             }),
         );
         assert!(
-            tool.ask_hover_parcel(&world, spot, now + crate::hover_tips::PARCEL_RETRY * 3)
+            tool.ask_hover_parcel(&world, spot, now + crate::hover_parcels::PARCEL_RETRY * 3)
                 .is_none()
         );
     }

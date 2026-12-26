@@ -345,65 +345,6 @@ pub enum DownloadConnections {
     Custom,
 }
 
-/// The look of the world's hover tips (Preferences › Interface): a bubble
-/// next to the pointer, a card with the details and the actions (the
-/// default), or a fixed readout in a corner.
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub enum HoverTipForm {
-    Bubble,
-    #[default]
-    Card,
-    Readout,
-}
-
-impl HoverTipForm {
-    pub const ALL: [HoverTipForm; 3] = [HoverTipForm::Bubble, HoverTipForm::Card, HoverTipForm::Readout];
-}
-
-/// The world's hover tips: what is under the pointer, object, avatar or
-/// land (the Legacy Viewer's "Hover Tips" of panel_preferences_UI.xml).
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(default)]
-pub struct HoverTips {
-    /// ShowHoverTips (View › Show Tips, Ctrl+Shift+T). Off by default, the
-    /// human's choice (2026-10-21); the Legacy Viewer's is on.
-    pub enabled: bool,
-    pub form: HoverTipForm,
-    /// Avatar tips even with `enabled` off, objects and land then showing
-    /// none (#2475; the Legacy Viewer has no such switch, its avatar tips
-    /// follow ShowHoverTips alone). Off, so nothing changes for anyone.
-    pub avatars: bool,
-    /// ShowAllObjectHoverTip: every object, not only those that can be
-    /// touched, paid, bought or have media (off, as in the Legacy Viewer).
-    pub all_objects: bool,
-    /// ShowLandHoverTip: the parcel under the pointer (off, as in the
-    /// Legacy Viewer).
-    pub land: bool,
-    /// FSShowGroupTitleInTooltip: the avatars' group title above their name.
-    pub group_titles: bool,
-    /// Seconds the pointer rests before a tip shows (ObjectInspectorTooltipDelay
-    /// and AvatarInspectorTooltipDelay, one setting here).
-    pub delay: f32,
-}
-
-/// The longest hover tip delay of the preferences' slider (the Legacy
-/// Viewer's delay sliders go to 6 s).
-pub const MAX_HOVER_TIP_DELAY: f32 = 6.0;
-
-impl Default for HoverTips {
-    fn default() -> Self {
-        HoverTips {
-            enabled: false,
-            form: HoverTipForm::Card,
-            avatars: false,
-            all_objects: false,
-            land: false,
-            group_titles: true,
-            delay: 0.35,
-        }
-    }
-}
-
 /// Second Life's main grid, or its beta grid (Aditi).
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub enum GridChoice {
@@ -1293,8 +1234,6 @@ pub struct Settings {
     /// FSShowCurrencyBalanceInStatusbar, on by default; #1340): hidden, it
     /// stays out of sight on a stream.
     pub show_balance: bool,
-    /// The world's hover tips (Preferences › Interface).
-    pub hover_tips: HoverTips,
     /// Preferences › Avatars › Animations: follow the first known signal's
     /// elapsed time, including late loading and edit release. Off by default:
     /// the Legacy Viewer starts at asset activation and suspends during edits.
@@ -2541,7 +2480,6 @@ impl Default for Settings {
             immersive_name_tags: false,
             immersive_huds: true,
             show_balance: true,
-            hover_tips: HoverTips::default(),
             synchronize_animations: false,
             use_bridge: true,
             sort_received_items: false,
@@ -3320,11 +3258,6 @@ impl Settings {
             self.chat_font_scale.clamp(FONT_SCALE_MIN, FONT_SCALE_MAX)
         } else {
             1.0
-        };
-        self.hover_tips.delay = if self.hover_tips.delay.is_finite() {
-            self.hover_tips.delay.clamp(0.0, MAX_HOVER_TIP_DELAY)
-        } else {
-            HoverTips::default().delay
         };
         self.shadow_quality = self.shadow_quality.min(4);
         self.projector_shadow_limit = self
@@ -4168,17 +4101,6 @@ mod tests {
         assert!(!old.world_globe);
         let off: MapSettings = serde_json::from_str(r#"{"world_sectors":false,"world_region_borders":false}"#).expect("map preferences");
         assert!(!off.world_sectors && !off.world_region_borders);
-    }
-
-    #[test]
-    fn avatar_only_hover_tips_are_off_by_default_and_for_older_preferences() {
-        use super::HoverTips;
-        assert!(!HoverTips::default().avatars);
-        assert!(!HoverTips::default().enabled);
-        let old: HoverTips = serde_json::from_str(r#"{"enabled":true,"all_objects":false}"#).expect("older hover preferences");
-        assert!(!old.avatars);
-        assert!(old.enabled);
-        assert!(!old.all_objects);
     }
 
     #[test]

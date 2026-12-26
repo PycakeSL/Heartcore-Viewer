@@ -77,7 +77,6 @@ pub mod grid_status;
 pub mod group_profile;
 pub mod group_titles;
 pub mod hover_height;
-pub mod hover_tips;
 pub mod hud;
 pub mod icons;
 pub mod inspect;

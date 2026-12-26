@@ -96,9 +96,15 @@ impl App {
             return;
         };
         let origin = aurora_net::handle_to_origin(handle);
-        if let Some(cmd) = self.hover_tips.parcels.request(handle, local, origin, Instant::now()) {
+        if let Some(cmd) = self.hover_parcels.request(handle, local, origin, Instant::now()) {
             self.send(cmd);
         }
+    }
+
+    /// ParcelProperties of the parcel asked for.
+    pub(super) fn on_hover_parcel(&mut self, handle: aurora_net::RegionHandle, parcel: std::sync::Arc<aurora_net::ParcelInfo>) {
+        self.world.note_seen_parcel(handle, parcel.clone());
+        self.hover_parcels.on_parcel(handle, parcel);
     }
 
     /// estateKick / estateTeleportHome / estateBan: asked first, while we

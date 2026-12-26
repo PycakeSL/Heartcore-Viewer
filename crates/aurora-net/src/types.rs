@@ -1529,8 +1529,8 @@ pub enum NetEvent {
         sequence: i32,
         parcel: std::sync::Arc<ParcelInfo>,
     },
-    /// ParcelProperties of the parcel under the pointer
-    /// (HOVERED_PARCEL_SEQ_ID: the world's hover tips), any region.
+    /// ParcelProperties of the parcel at a point (HOVERED_PARCEL_SEQ_ID),
+    /// any region.
     HoverParcel {
         handle: RegionHandle,
         parcel: std::sync::Arc<ParcelInfo>,

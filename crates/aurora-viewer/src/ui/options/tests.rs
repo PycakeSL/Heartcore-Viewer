@@ -311,13 +311,6 @@ const BEFORE: &[&str] = &[
     "tag_complexity",
     "tag_complexity_too_complex_only",
     "tag_complexity_own",
-    "hover_tips.enabled",
-    "hover_tips.form",
-    "hover_tips.avatars",
-    "hover_tips.all_objects",
-    "hover_tips.land",
-    "hover_tips.group_titles",
-    "hover_tips.delay",
     "inventory.sort",
     "inventory.received_sort",
     "inventory.recent_sort",
@@ -2039,8 +2032,6 @@ fn the_accessibility_page_shows_the_settings_of_other_pages() {
         tr!("ui-options-interface-sounds"),
         tr!("voice-show-visualizers"),
         tr!("ui-options-video-subtitles"),
-        tr!("ui-options-hover-tips-show"),
-        tr!("ui-options-hover-tips-delay"),
         tr!("inventory-hover-tooltips"),
         tr!("inventory-hover-pictures"),
     ] {
@@ -2052,7 +2043,6 @@ fn the_accessibility_page_shows_the_settings_of_other_pages() {
         tr!("ui-options-dof-edit"),
         tr!("voice-show-self"),
         tr!("ui-options-all-interface-colors"),
-        tr!("ui-options-hover-tips-land"),
         tr!("inventory-folder-colors"),
     ] {
         assert!(!shows(key), "{key} stays on its page");

@@ -1036,7 +1036,6 @@ pub(crate) mod tests {
             save_to_contents: false,
             build_options: Default::default(),
             health: Default::default(),
-            hover_tips: Default::default(),
             world_overlays: Default::default(),
             show_transparency: false,
             hidden_types: Default::default(),

@@ -269,6 +269,13 @@ pub fn allow_open(world: &World, idx: usize) -> bool {
         && world.rlva_can_edit(idx)
 }
 
+/// The description of an object as it shows: "(No Description)" is the
+/// simulator's empty one.
+pub fn written(description: &str) -> &str {
+    let text = description.trim();
+    if text == "(No Description)" { "" } else { text }
+}
+
 pub fn cursor_action(world: &World, idx: usize, props: &HashMap<Uuid, ObjectProps>) -> Option<Action> {
     let action = target(world, idx, props)?.action;
     if !use_action(world, idx) {

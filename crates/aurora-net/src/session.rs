@@ -1878,7 +1878,7 @@ impl Session<'_> {
             return;
         }
         if info.sequence_id == crate::land::HOVERED_PARCEL_SEQ_ID {
-            // the hover tips' parcel (LLViewerParcelMgr::processParcelProperties
+            // the parcel at a point (LLViewerParcelMgr::processParcelProperties
             // keeps it apart from the agent's and the selection's)
             let handle = self.handle_of(sim);
             emit(

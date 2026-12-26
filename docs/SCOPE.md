@@ -74,6 +74,7 @@ drops its changes to them.
 | Commands typed in the chat bar | teleport, draw distance, dice… : menus and shortcuts do them |
 | Chat bubbles over the heads and above objects | the chat stays in its window and above the chat bar |
 | Contact set markers | the shapes over the heads of a set's members; the set's colours and badges on the name plates stay |
+| Hover tips | the information box about the object, the resident or the land under the pointer, with its shortcut (Ctrl+Shift+T), its menu and its tab in Preferences; a right click says the same |
 | Pie menu | the list menu stays |
 | Menu editor | the padlock of the right-click menus, their hidden shelf, groups and notecards; the menus keep their order |
 | "Bumps, pushes & hits" | with its nearby chat lines and its report to scripts |

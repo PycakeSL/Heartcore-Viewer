@@ -262,8 +262,6 @@ pub enum BarAction {
     ToggleImmersive,
     /// The HUDs shown or hidden in immersive mode (#1190).
     ImmersiveHuds(bool),
-    /// World › World tooltips: the three checks, as they are now.
-    HoverTips(HoverTipsMenu),
     WorldOverlays(crate::world::beacons::Overlays),
     ShowTransparency,
     /// Advanced › Rendering types: what is not drawn, and whether the
@@ -429,7 +427,6 @@ pub struct StatusInfo<'a> {
     /// Build > Options: the selection filters and displays.
     pub build_options: crate::build::MenuOptions,
     pub health: HealthMenu,
-    pub hover_tips: HoverTipsMenu,
     pub world_overlays: crate::world::beacons::Overlays,
     pub show_transparency: bool,
     /// Advanced › Rendering types (not saved), and the keys of each row's
@@ -447,15 +444,6 @@ pub struct StatusInfo<'a> {
 pub struct MenuToggles {
     pub picks: bool,
     pub gaming_mode: bool,
-}
-
-/// World › World tooltips: the Legacy Viewer's Show Tips, Show Land
-/// Tooltips and Show Tips On All Objects.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub struct HoverTipsMenu {
-    pub enabled: bool,
-    pub land: bool,
-    pub all_objects: bool,
 }
 
 /// What Me › Avatar health needs: our avatar (its skeleton resets) and the
@@ -1377,41 +1365,6 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
                 if menu::command(ui, p, format!("entry-{icon}")).check(icon, label, st.ban_lines == v, true) {
                     *action = BarAction::BanLines(v);
                 }
-            }
-        });
-        // menu_viewer.xml: Show Info › Show Tips (Ctrl+Shift+T), Show Land
-        // Tooltips, Show Tips On All Objects
-        menu::command(ui, p, "ui-options-hover-tips").submenu("pointer-filled", aurora_i18n::tr!("ui-options-hover-tips"), true, |ui| {
-            let mut tips = st.hover_tips;
-            let mut changed = menu::command(ui, p, "ui-bars-hover-tips-show").check(
-                "pointer-filled",
-                aurora_i18n::tr!("ui-bars-hover-tips-show"),
-                tips.enabled,
-                true,
-            );
-            if changed {
-                tips.enabled = !tips.enabled;
-            }
-            if menu::command(ui, p, "ui-options-hover-tips-land").check(
-                "map-pin-filled",
-                aurora_i18n::tr!("ui-options-hover-tips-land"),
-                tips.land,
-                tips.enabled,
-            ) {
-                tips.land = !tips.land;
-                changed = true;
-            }
-            if menu::command(ui, p, "ui-bars-hover-tips-all-objects").check(
-                "cube",
-                aurora_i18n::tr!("ui-bars-hover-tips-all-objects"),
-                tips.all_objects,
-                tips.enabled,
-            ) {
-                tips.all_objects = !tips.all_objects;
-                changed = true;
-            }
-            if changed {
-                *action = BarAction::HoverTips(tips);
             }
         });
         menu::command(ui, p, "common-environment").submenu("sunset-2-filled", aurora_i18n::tr!("common-environment"), true, |ui| {

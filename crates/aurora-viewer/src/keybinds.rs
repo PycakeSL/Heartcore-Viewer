@@ -521,9 +521,6 @@ pub enum Action {
     /// Advanced › Rendering Features › UI, Ctrl+Alt+F1 (Ctrl+Shift+F1 on
     /// Linux), `Advanced.ToggleFeature` "ui" (menu_viewer.xml, ToggleUI).
     ToggleUiFeature,
-    /// The world's hover tips on or off (the Legacy Viewer's Show Tips,
-    /// Ctrl+Shift+T, `View.ShowHoverTips`).
-    HoverTips,
     /// Open Aurora's batch importer and its native file picker.
     Import,
     /// Aurora's held shortcut for dragging a visible HUD with the left button.
@@ -921,7 +918,6 @@ pub fn sections() -> &'static Vec<(&'static str, Vec<(Action, &'static str)>)> {
                     (Action::Preferences, aurora_i18n::tr!("common-preferences")),
                     (Action::ToggleInterface, aurora_i18n::tr!("keybinds-hide-interface")),
                     (Action::ToggleUiFeature, aurora_i18n::tr!("keybinds-ui-feature")),
-                    (Action::HoverTips, aurora_i18n::tr!("ui-options-hover-tips")),
                     (Action::Import, aurora_i18n::tr!("keybinds-import-files")),
                     (Action::MuteAll, aurora_i18n::tr!("keybinds-mute-all-sound")),
                     (Action::DoubleClickTeleport, aurora_i18n::tr!("keybinds-double-click-teleport")),
@@ -1422,7 +1418,6 @@ impl KeyBindings {
                 ],
             ),
             // menu_viewer.xml: Show Tips, shortcut="control|shift|T"
-            (Action::HoverTips, [kmod(K::KeyT, true, true), None]),
             (Action::Import, [kmod(K::KeyU, true, false), None]),
             // menu_viewer.xml: Mute/unmute sound, DoubleClick Teleport, Show
             // Selection Outlines
