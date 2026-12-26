@@ -5196,12 +5196,9 @@ impl App {
     /// AURORA_DEMO_CAMERA: scripted camera input (camera/demo.rs).
     fn demo_camera_steps(&mut self, spec: &str) {
         use crate::camera::demo::Step;
-        if spec.ends_with("-body") {
-            self.settings.camera.mouselook_follow_eyes = spec.contains("-eyes-on");
-            if self.frame_count == 500 {
-                for event in crate::demo::first_person_visibility_events() {
-                    self.world.apply(event);
-                }
+        if spec.ends_with("-body") && self.frame_count == 500 {
+            for event in crate::demo::first_person_visibility_events() {
+                self.world.apply(event);
             }
         }
         if spec.contains("-eyes-") && self.frame_count == 540 {
@@ -10965,7 +10962,7 @@ impl App {
                 draw_distance: self.settings.draw_distance,
                 region_width: self.world.main().map_or(256.0, |r| r.heightmap.size_x as f32),
             };
-            if frame.edit_tracking.is_some() || self.camera.needs_animated_eyes(&self.world.agent, &camera_settings) {
+            if frame.edit_tracking.is_some() || self.camera.mouselook() {
                 // Evaluate the focused edit selection after the local drag,
                 // and first-person eyes after this frame's animation.
                 late_camera_frame = Some(frame);
@@ -11044,7 +11041,7 @@ impl App {
             if !self.world.agent.flying && self.world.rlva.has("jump") {
                 c.control_flags &= !control::UP_POS;
             }
-            if late_camera_frame.is_some() && self.camera.needs_animated_eyes(&self.world.agent, &camera_settings) {
+            if late_camera_frame.is_some() && self.camera.mouselook() {
                 late_controls = Some(c);
             } else {
                 self.net.set_controls(c);
@@ -11453,7 +11450,7 @@ impl App {
                 let camera_settings = late_camera_settings.unwrap_or_else(|| self.settings.camera.clone());
                 frame.eye_offset = self.scene.eyes_offset(&self.world, &self.world.agent_id);
                 frame.eye_midpoint = self.scene.eyes_midpoint_offset(&self.world, &self.world.agent_id);
-                if self.camera.needs_animated_eyes(&self.world.agent, &camera_settings) {
+                if self.camera.mouselook() {
                     frame.now = now;
                 }
                 self.camera.update(&mut self.world, &camera_settings, &frame);

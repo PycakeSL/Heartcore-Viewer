@@ -310,12 +310,11 @@ pub struct FrameInput {
     pub edit_tracking: Option<bool>,
     /// The animated left system eye relative to the rendered avatar root
     /// (LLVOAvatar::updateHeadOffset reads `mEyeLeftp` alone): the seated
-    /// and ground-sit mouselook eye, also with eye following on. Consumed
-    /// after skeleton evaluation.
+    /// and ground-sit mouselook eye. Consumed after skeleton evaluation.
     pub eye_offset: Option<Vec3>,
     /// The animated point between the eyes relative to the rendered avatar
-    /// root: the standing mouselook eye with "Attach the camera between the
-    /// eyes" on (Aurora's own option, which the Legacy Viewer does not have).
+    /// root: the standing mouselook eye (the Legacy Viewer's stands at a
+    /// fixed height and does not follow the body).
     pub eye_midpoint: Option<Vec3>,
     /// The head joint as last posed, relative to the rendered avatar root:
     /// where RLVa measures the camera's distance to the avatar from.
@@ -629,10 +628,6 @@ impl Camera {
     /// incoming transition reaches the head buffer, not on the mode request.
     pub fn first_person_view(&self) -> bool {
         self.mouselook() && self.last_mode == CameraMode::Mouselook
-    }
-
-    pub fn needs_animated_eyes(&self, agent: &AgentState, s: &CameraSettings) -> bool {
-        self.mouselook() && (agent.is_sitting() || s.mouselook_follow_eyes)
     }
 
     pub fn forward(&self) -> Vec3 {
@@ -2365,35 +2360,24 @@ impl Camera {
         Some(p + r * if eye { sit.eye } else { sit.at })
     }
 
-    fn mouselook_eye(&self, agent: &AgentState, s: &CameraSettings, f: &FrameInput) -> Vec3 {
-        // the left system eye: the Legacy Viewer's seated and ground-sit eye
-        let posed = f.eye_offset.filter(|p| p.is_finite());
-        // Requested opt-in: follow the eyes' translation, never the head's
-        // rotation. calc_focus_target keeps the mouse's world-space aim.
-        // Standing, the point between the eyes, as its label says; sitting,
-        // the left system eye the Legacy Viewer's seated camera follows, so
-        // a vehicle's periscope eye (#4606) still carries the view.
-        let followed = if agent.is_sitting() {
-            posed
-        } else {
-            f.eye_midpoint.filter(|p| p.is_finite())
-        };
-        if s.mouselook_follow_eyes
-            && let Some(eyes) = followed
-        {
+    /// The mouselook eye: the avatar's own eyes as animated, whatever the
+    /// posture. It follows their translation, never the head's rotation:
+    /// calc_focus_target keeps the mouse's world-space aim. Standing, the
+    /// point between the eyes; sitting, the left system eye the Legacy
+    /// Viewer's seated camera follows, so a vehicle's periscope eye (#4606)
+    /// still carries the view.
+    fn mouselook_eye(&self, agent: &AgentState, f: &FrameInput) -> Vec3 {
+        let eyes = if agent.is_sitting() { f.eye_offset } else { f.eye_midpoint };
+        if let Some(eyes) = eyes.filter(|p| p.is_finite()) {
             return self.avatar.render_root + self.avatar.render_rotation * eyes;
         }
+        // an avatar not posed yet: the usual height of the eyes
+        // (LLVOAvatar::updateHeadOffset / LLAgentCamera::calcCameraPositionTargetGlobal,
+        // whose seated eye is 0.1 m higher)
         if let Some(rotation) = self.avatar.rotation {
-            // LLVOAvatar::updateHeadOffset / LLAgentCamera::calcCameraPositionTargetGlobal:
-            // seated eyes follow the full animated pose through the avatar and
-            // seat rotations, including the legacy 0.1 m local eye adjustment.
-            let eyes = posed.unwrap_or(Vec3::new(0.12, 0.0, HEAD_HEIGHT));
-            self.avatar.root + rotation * (eyes + Vec3::Z * 0.1)
+            self.avatar.root + rotation * Vec3::new(0.12, 0.0, HEAD_HEIGHT + 0.1)
         } else if agent.ground_sit {
-            // Legacy Viewer's parentless sitting branch uses the posed eye
-            // height and the same 0.1 m adjustment, without head X/Y motion.
-            let height = posed.map_or(HEAD_HEIGHT, |eyes| eyes.z) + 0.1;
-            self.avatar.root + self.avatar.render_rotation * Vec3::Z * height
+            self.avatar.root + self.avatar.render_rotation * Vec3::Z * (HEAD_HEIGHT + 0.1)
         } else {
             self.avatar.position + Vec3::Z * HEAD_HEIGHT + agent.forward() * 0.12
         }
@@ -2403,7 +2387,7 @@ impl Camera {
     fn calc_camera_target(&mut self, world: &World, s: &CameraSettings, f: &FrameInput) -> Vec3 {
         let agent = &world.agent;
         let mut camera = match self.mode {
-            CameraMode::Mouselook => self.mouselook_eye(agent, s, f),
+            CameraMode::Mouselook => self.mouselook_eye(agent, f),
             CameraMode::Follow if self.focus_on_avatar => self.follow.eye,
             CameraMode::ThirdPerson if self.focus_on_avatar => match self.sit_camera_point(world, f.now, true) {
                 // a valid sit camera establishes the view without the boom
@@ -2517,7 +2501,7 @@ impl Camera {
     /// the vehicle decouples the camera; LLAgent::yaw / pitch turn it about
     /// the seat's up and left axes. The mouse's heading and pitch are then
     /// the seat's, so the aim pitches and banks with the vehicle.
-    fn mouselook_aim(&self, agent: &AgentState) -> Vec3 {
+    pub(crate) fn mouselook_aim(&self, agent: &AgentState) -> Vec3 {
         let p = agent.pitch;
         match (self.avatar.seat, self.seat) {
             (Some(seat), Some(s)) if !self.avatar.camera_decoupled => {
@@ -4878,8 +4862,7 @@ mod tests {
                 for eye_offset in [Vec3::new(0.1, 0.0, 0.7), Vec3::new(0.35, 0.2, 0.22), Vec3::new(0.6, -0.1, 0.1)] {
                     let mut input = frame(1.0 / 60.0);
                     input.eye_offset = Some(eye_offset);
-                    let height = if follow_hover { hover } else { 0.0 };
-                    let expected = position + rotation * (eye_offset + Vec3::Z * (0.17 + height + 0.1));
+                    let expected = position + rotation * (eye_offset + Vec3::Z * (0.17 + hover));
                     for (dx, dy) in [(0.0, 0.0), (40.0, -80.0), (-100.0, 140.0)] {
                         camera.look(dx, dy, 1.0, &mut world.agent);
                         camera.update(&mut world, &settings, &input);
@@ -5688,7 +5671,7 @@ mod tests {
     }
 
     #[test]
-    fn ground_mouselook_uses_the_posed_height_and_restores_standing() {
+    fn ground_mouselook_follows_the_posed_eye_and_restores_standing() {
         let mut world = hover_world(false);
         let mut settings = CameraSettings::default();
         let mut camera = Camera::default();
@@ -5700,16 +5683,15 @@ mod tests {
             world.hover_height.preview(0.3);
             for height in [-0.25, 0.1, 0.4] {
                 let mut input = frame(1.0 / 60.0);
-                input.eye_offset = Some(Vec3::new(0.5, -0.3, height));
-                assert!(camera.needs_animated_eyes(&world.agent, &settings));
+                let eye = Vec3::new(0.5, -0.3, height);
+                input.eye_offset = Some(eye);
                 camera.update(&mut world, &settings, &input);
-                let expected = camera.avatar.root + camera.avatar.render_rotation * Vec3::Z * (height + 0.1);
+                let expected = camera.avatar.render_root + camera.avatar.render_rotation * eye;
                 assert!(camera.position.abs_diff_eq(expected, 1e-5), "{:?} vs {expected:?}", camera.position);
             }
         }
         world.agent.ground_sit = false;
         camera.update(&mut world, &settings, &frame(1.0 / 60.0));
-        assert!(!camera.needs_animated_eyes(&world.agent, &settings));
         let expected = camera.avatar.position + Vec3::Z * HEAD_HEIGHT + world.agent.forward() * 0.12;
         assert!(camera.position.abs_diff_eq(expected, 1e-5));
     }
@@ -5775,7 +5757,6 @@ mod tests {
     #[test]
     fn mouselook_eye_following_moves_the_position_without_rotating_mouse_aim() {
         let mut settings = CameraSettings {
-            mouselook_follow_eyes: true,
             hover_affects_camera: true,
             ..Default::default()
         };
@@ -5798,11 +5779,10 @@ mod tests {
                 let left = eyes + Vec3::Y * 0.036;
                 input.eye_offset = Some(left);
                 input.eye_midpoint = Some(eyes);
-                assert!(camera.needs_animated_eyes(&world.agent, &settings));
                 camera.update(&mut world, &settings, &input);
                 let index = world.objects.index_of_uuid(&world.agent_id).unwrap();
                 let (root, rotation, _) = Scene::object_transform(&world, index, input.now, 0).unwrap();
-                // standing: between the eyes, as the option says; sitting
+                // standing: between the eyes; sitting
                 // (seated or on the ground): the left system eye, which the
                 // Legacy Viewer's seated camera follows (#4606)
                 let followed = if seated || ground { left } else { eyes };

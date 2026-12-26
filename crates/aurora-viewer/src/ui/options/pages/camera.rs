@@ -166,11 +166,6 @@ fn mouselook(cx: &mut Cx) {
     use aurora_i18n::tr;
     cx.group(tr!("common-mouselook"), |cx| {
         cx.toggle(
-            tr!("ui-options-camera-follow-eyes"),
-            tr!("ui-options-camera-follow-eyes-tip"),
-            &field!(camera.mouselook_follow_eyes),
-        );
-        cx.toggle(
             tr!("ui-options-camera-alt-right-click-menu"),
             tr!("ui-options-camera-alt-right-click-menu-tip"),
             &field!(camera.mouselook_alt_right_menu),

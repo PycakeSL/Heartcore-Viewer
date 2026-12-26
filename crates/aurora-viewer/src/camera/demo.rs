@@ -36,8 +36,8 @@
 //!   let go at 650 and the same motion from 655 to 670 (the view turns), out
 //!   at 700
 //! - `ground-ml-body`: ground sit at 520, enter at 600, stand at 760.
-//! - `ml-eyes-on-body|ml-eyes-off-body`: animate the head with optional
-//!   eye following; prefix `ground-` to exercise ground sitting.
+//! - `ml-eyes-body`: animate the head, whose eyes the camera follows;
+//!   prefix `ground-` to exercise ground sitting.
 //! - `wheel`: 3 wheel clicks out at 600, 12 in at 650 (into mouselook)
 //! - `wheel-chat`: the Conversations window opened at 560, its field taking
 //!   the keyboard, 12 wheel clicks in at 650 (into mouselook: the window
@@ -353,12 +353,7 @@ pub fn steps(spec: &str, frame: u64) -> Vec<Step> {
             661 => out.extend([Step::Release, Step::Log]),
             _ => {}
         },
-        mode @ ("ml-body"
-        | "ground-ml-body"
-        | "ml-eyes-on-body"
-        | "ml-eyes-off-body"
-        | "ground-ml-eyes-on-body"
-        | "ground-ml-eyes-off-body") => match frame {
+        mode @ ("ml-body" | "ground-ml-body" | "ml-eyes-body" | "ground-ml-eyes-body") => match frame {
             520 | 760 if mode.starts_with("ground-") => out.push(Step::GroundSit),
             600 | 700 => out.extend([Step::ToggleMouselook, Step::Log]),
             620..=640 => {

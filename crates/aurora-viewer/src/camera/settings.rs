@@ -47,15 +47,6 @@ mod loading_tests {
     use super::*;
 
     #[test]
-    fn eye_following_defaults_off_and_keeps_a_saved_choice() {
-        let mut settings: CameraSettings = serde_json::from_str("{}").unwrap();
-        assert!(!settings.mouselook_follow_eyes);
-        settings.mouselook_follow_eyes = true;
-        let saved = serde_json::to_string(&settings).unwrap();
-        assert!(serde_json::from_str::<CameraSettings>(&saved).unwrap().mouselook_follow_eyes);
-    }
-
-    #[test]
     fn a_file_with_the_removed_choices_loads_and_keeps_its_offsets() {
         let old = r#"{"preset":"Custom","camera_offset":[-4.0,0.5,1.0],"fov":1.2,"enable_mouselook":false,
             "show_avatar_in_mouselook":false,"show_mouselook_instructions":true,
@@ -140,8 +131,6 @@ pub struct CameraSettings {
     pub hover_affects_camera: bool,
     /// TrackFocusObject: the camera follows the moving object it is focused on.
     pub track_focus_object: bool,
-    /// Optional animated eye position; mouse aim never follows head rotation.
-    pub mouselook_follow_eyes: bool,
     /// FSScrollWheelExitsMouselook.
     pub wheel_exits_mouselook: bool,
     /// The angle of the right-button zoom in mouselook, remembered from one
@@ -183,7 +172,6 @@ impl Default for CameraSettings {
             reset_view_turns_avatar: false,
             hover_affects_camera: false,
             track_focus_object: true,
-            mouselook_follow_eyes: false,
             wheel_exits_mouselook: true,
             // no zoom until the wheel is turned once while the button is held
             mouselook_zoom_fov: None,

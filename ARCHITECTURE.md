@@ -1195,11 +1195,10 @@ transforms that offset through the avatar and seat, applying shape and optional
 hover once. Position constraints move the eye and focus together so mouse pitch
 remains independent of terrain clamping. Seated first-person AgentUpdate controls
 use that same displayed camera frame while retaining movement, script and RLVa
-flags. Ground sitting uses the same deferred pose update and the Legacy Viewer
-parentless eye-height rule. The ordinary standing view is retained by default.
-The optional `CameraSettings::mouselook_follow_eyes` preference (off) instead
-follows the complete animated eye midpoint in every posture, including rendered
-hover; it moves only the camera position, preserving mouse-controlled world-space
+flags. Standing and ground sitting use the same deferred pose update: the
+mouselook camera always follows the animated eyes (`Camera::mouselook_eye`: the
+point between them standing, the left system eye sitting), including rendered
+hover; only its position follows them, preserving mouse-controlled world-space
 aim.
 
 `world/sound_parcels.rs` applies the current parcel's bitmap/`SOUND_LOCAL` flag

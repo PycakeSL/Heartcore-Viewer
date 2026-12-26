@@ -7121,8 +7121,8 @@ impl Scene {
     }
 
     /// The animated point between the eyes relative to the avatar root,
-    /// before its world transform: the standing mouselook eye of "Attach the
-    /// camera between the eyes" (`FrameInput::eye_midpoint`).
+    /// before its world transform: the standing mouselook eye
+    /// (`FrameInput::eye_midpoint`).
     pub fn eyes_midpoint_offset(&self, world: &World, id: &Uuid) -> Option<Vec3> {
         Some(self.motions.get(id)?.eyes_pos()? - world.avatar_lib.pelvis)
     }
@@ -9043,7 +9043,7 @@ mod tests {
         let mut scene = Scene::new(Default::default(), lib.clone());
         scene.palette_base(owner);
         let mut camera = Camera::default();
-        let mut settings = CameraSettings {
+        let settings = CameraSettings {
             hover_affects_camera: true,
             ..Default::default()
         };
@@ -9090,15 +9090,9 @@ mod tests {
                 aspect: 1.0,
             };
             camera.update(&mut world, &settings, &input);
-            let index = world.objects.index_of_uuid(&owner).unwrap();
-            let rotation = Scene::object_transform(&world, index, now, 0).unwrap().1;
-            assert!(camera.position.abs_diff_eq(eyes + rotation * Vec3::Z * 0.1, 2e-5));
-            let aim = camera.forward();
-            settings.mouselook_follow_eyes = true;
-            camera.update(&mut world, &settings, &input);
             assert!(camera.position.abs_diff_eq(eyes, 2e-5), "follow the actual posed left eye");
+            let aim = camera.mouselook_aim(&world.agent);
             assert!(camera.forward().abs_diff_eq(aim, 2e-5), "head motion must not rotate the camera");
-            settings.mouselook_follow_eyes = false;
             if let Some(previous) = previous {
                 assert!(eyes.distance(previous) > 0.1, "the animation must move the eyes");
             }
@@ -9170,8 +9164,7 @@ mod tests {
     fn standing_eye_following_keeps_the_point_between_the_eyes() {
         use crate::camera::{Camera, CameraSettings, FrameInput};
 
-        // "Attach the camera between the eyes" is Aurora's own option: the
-        // Legacy Viewer's standing camera takes no eye X/Y, so the left
+        // the Legacy Viewer's standing camera takes no eye X/Y, so the left
         // system eye of the seated path (#4606) does not apply to it
         let lib = Arc::new(AvatarLibrary::load());
         let mut world = World::new(lib.clone());
@@ -9193,7 +9186,6 @@ mod tests {
         let between = (left + right) * 0.5;
         assert!(left.distance(between) > 0.02, "{left} / {between}");
         let settings = CameraSettings {
-            mouselook_follow_eyes: true,
             hover_affects_camera: true,
             ..Default::default()
         };
@@ -9246,7 +9238,7 @@ mod tests {
         let now = Instant::now();
         scene.update_poses(&mut world, Vec3::ZERO, now);
         let eyes = scene.joint_world(&world, &owner, "mEyeLeft", now).unwrap();
-        let mut settings = CameraSettings {
+        let settings = CameraSettings {
             hover_affects_camera: true,
             ..Default::default()
         };
@@ -9266,16 +9258,13 @@ mod tests {
             aspect: 1.0,
         };
         camera.update(&mut world, &settings, &input);
-        assert!((camera.position.z - eyes.z - 0.1).abs() < 1e-5);
+        assert!(camera.position.abs_diff_eq(eyes, 2e-5));
         let standing_eye = world.agent.position.z + 0.7;
         assert!(
             camera.position.z < standing_eye - 0.3,
             "the ground pose must actually lower the camera"
         );
-        let aim = camera.forward();
-        settings.mouselook_follow_eyes = true;
-        camera.update(&mut world, &settings, &input);
-        assert!(camera.position.abs_diff_eq(eyes, 2e-5));
+        let aim = camera.mouselook_aim(&world.agent);
         assert!(camera.forward().abs_diff_eq(aim, 2e-5));
     }
 
