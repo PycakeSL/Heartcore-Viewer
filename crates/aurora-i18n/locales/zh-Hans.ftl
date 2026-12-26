@@ -4686,19 +4686,7 @@ ui-bars-edit-particles = 编辑粒子
 ui-bars-save-to-object-contents = 保存回物件内容物
 ui-bars-save-to-object-contents-tip = 选择一个从其他物件内容物中生成的物件（不是附件），并关闭“编辑联结部件”。
 ui-bars-save-to-object-contents-sent = 正在把“{ $name }”的副本保存回其来源物件的内容物中。
-ui-bars-media-streams-backup = 流媒体备份
-ui-bars-import-stream-list = 导入流媒体列表…
-ui-bars-export-stream-list = 导出流媒体列表…
 ui-bars-release-keys = 释放按键
-stream-list-file-type = 流媒体列表
-stream-list-exported = 流媒体列表已导出到 { $file }。
-stream-list-imported = { $count ->
-    [0] 已导入流媒体列表：列表为空。
-    [one] 已导入流媒体列表：{ $count } 个流。
-   *[other] 已导入流媒体列表：{ $count } 个流。
-    }
-stream-list-not-a-list = 此文件不是流媒体列表：已保存的流媒体未改变。
-stream-list-failed = 无法写入或读取流媒体列表文件。
 ui-bars-market-data = L$ 市场数据
 ui-bars-script-library = 脚本库
 ui-bars-about = 关于 Heartcore Viewer

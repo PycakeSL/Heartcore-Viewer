@@ -5382,19 +5382,7 @@ ui-bars-edit-particles = Modifier les particules
 ui-bars-save-to-object-contents = Renvoyer dans le contenu de l’objet
 ui-bars-save-to-object-contents-tip = Sélectionnez un objet rezzé depuis le contenu d’un autre objet (pas un attachement), avec « Modifier les parties liées » désactivé.
 ui-bars-save-to-object-contents-sent = Une copie de « { $name } » est renvoyée dans le contenu de l’objet dont elle a été rezzée.
-ui-bars-media-streams-backup = Sauvegarde des flux média
-ui-bars-import-stream-list = Importer la liste des flux…
-ui-bars-export-stream-list = Exporter la liste des flux…
 ui-bars-release-keys = Libérer les touches
-stream-list-file-type = Liste des flux
-stream-list-exported = Liste des flux exportée dans { $file }.
-stream-list-imported = { $count ->
-    [0] Liste des flux importée : elle est vide.
-    [one] Liste des flux importée : { $count } flux.
-   *[other] Liste des flux importée : { $count } flux.
-    }
-stream-list-not-a-list = Ce fichier n'est pas une liste de flux : les flux enregistrés n'ont pas changé.
-stream-list-failed = Le fichier de la liste des flux n'a pas pu être écrit ni lu.
 ui-bars-market-data = Cours du L$
 ui-bars-script-library = Bibliothèque de scripts
 ui-bars-about = À propos de Heartcore Viewer

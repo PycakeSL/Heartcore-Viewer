@@ -90,9 +90,6 @@ pub enum BarAction {
     ImportAdvanced,
     /// Build › Import › "Import options": the quick import bar's Settings.
     ImportSettings,
-    /// Advanced › Media streams backup (Streamlist.xml_import / xml_export).
-    ImportStreamList,
-    ExportStreamList,
     ShowHuds(bool),
     HudZoom(f32),
     #[default]
@@ -1613,25 +1610,6 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
                         true,
                     ) {
                         *action = BarAction::ToggleSlowMotionAnimations;
-                    }
-                },
-            );
-            // Advanced › Media Streams Backup: the parcel stream list to
-            // and from an XML file (Streamlist.xml_import / xml_export)
-            menu::command(ui, p, "ui-bars-media-streams-backup").submenu(
-                "database-filled",
-                aurora_i18n::tr!("ui-bars-media-streams-backup"),
-                true,
-                |ui| {
-                    if menu::command(ui, p, "ui-bars-import-stream-list")
-                        .item("database-import", aurora_i18n::tr!("ui-bars-import-stream-list"))
-                    {
-                        *action = BarAction::ImportStreamList;
-                    }
-                    if menu::command(ui, p, "ui-bars-export-stream-list")
-                        .item("database-export", aurora_i18n::tr!("ui-bars-export-stream-list"))
-                    {
-                        *action = BarAction::ExportStreamList;
                     }
                 },
             );

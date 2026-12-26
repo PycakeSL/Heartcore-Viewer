@@ -4708,19 +4708,7 @@ ui-bars-edit-particles = Editar as partículas
 ui-bars-save-to-object-contents = Guardar de volta no conteúdo do objeto
 ui-bars-save-to-object-contents-tip = Selecione um objeto rezzado a partir do conteúdo de outro objeto (não um anexo), com «Editar as partes vinculadas» desativado.
 ui-bars-save-to-object-contents-sent = A guardar uma cópia de «{ $name }» no conteúdo do objeto a partir do qual foi rezzado.
-ui-bars-media-streams-backup = Cópia de segurança das emissões de multimédia
-ui-bars-import-stream-list = Importar a lista de emissões…
-ui-bars-export-stream-list = Exportar a lista de emissões…
 ui-bars-release-keys = Libertar as teclas
-stream-list-file-type = Lista de emissões
-stream-list-exported = Lista de emissões exportada para { $file }.
-stream-list-imported = { $count ->
-    [0] Lista de emissões importada: está vazia.
-    [one] Lista de emissões importada: { $count } emissão.
-   *[other] Lista de emissões importada: { $count } emissões.
-    }
-stream-list-not-a-list = Este ficheiro não é uma lista de emissões: as emissões guardadas ficam inalteradas.
-stream-list-failed = Não foi possível escrever ou ler o ficheiro da lista de emissões.
 ui-bars-market-data = Dados do mercado de L$
 ui-bars-script-library = Biblioteca de scripts
 ui-bars-about = Acerca do Heartcore Viewer

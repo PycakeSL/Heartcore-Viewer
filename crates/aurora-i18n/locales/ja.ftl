@@ -5297,19 +5297,7 @@ ui-bars-edit-particles = パーティクルの編集
 ui-bars-save-to-object-contents = オブジェクトの中身に保存し直す
 ui-bars-save-to-object-contents-tip = 別のオブジェクトの中身からRezしたオブジェクト（アタッチメント以外）を、「リンクされたパーツを編集」をオフにして選択してください。
 ui-bars-save-to-object-contents-sent = 「{ $name }」のコピーを、Rezした元のオブジェクトの中身に保存しています。
-ui-bars-media-streams-backup = メディアストリームのバックアップ
-ui-bars-import-stream-list = ストリームのリストをインポート…
-ui-bars-export-stream-list = ストリームのリストをエクスポート…
 ui-bars-release-keys = キーの制御を解除
-stream-list-file-type = ストリームのリスト
-stream-list-exported = ストリームのリストを{ $file }にエクスポートしました。
-stream-list-imported = { $count ->
-    [0] ストリームのリストをインポートしました：空です。
-    [one] ストリームのリストをインポートしました：{ $count }件のストリーム。
-   *[other] ストリームのリストをインポートしました：{ $count }件のストリーム。
-    }
-stream-list-not-a-list = このファイルはストリームのリストではありません：保存済みのストリームは変更されていません。
-stream-list-failed = ストリームのリストのファイルを書き込みまたは読み込みできませんでした。
 ui-bars-market-data = L$マーケットデータ
 ui-bars-script-library = スクリプトライブラリ
 ui-bars-about = Heartcoreビューアについて

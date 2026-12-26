@@ -4684,19 +4684,7 @@ ui-bars-edit-particles = 編輯粒子
 ui-bars-save-to-object-contents = 儲存回物件內容物
 ui-bars-save-to-object-contents-tip = 選擇一個從其他物件內容物中生成的物件（不是附件），並關閉“編輯聯結部件”。
 ui-bars-save-to-object-contents-sent = 正在把“{ $name }”的副本儲存回其來源物件的內容物中。
-ui-bars-media-streams-backup = 串流備份
-ui-bars-import-stream-list = 匯入串流清單…
-ui-bars-export-stream-list = 匯出串流清單…
 ui-bars-release-keys = 釋放按鍵
-stream-list-file-type = 串流清單
-stream-list-exported = 串流清單已匯出到 { $file }。
-stream-list-imported = { $count ->
-    [0] 已匯入串流清單：清單為空。
-    [one] 已匯入串流清單：{ $count } 個流。
-   *[other] 已匯入串流清單：{ $count } 個流。
-    }
-stream-list-not-a-list = 此檔案不是串流清單：已儲存的串流未改變。
-stream-list-failed = 無法寫入或讀取串流清單檔案。
 ui-bars-market-data = L$ 市場資料
 ui-bars-script-library = 指令碼庫
 ui-bars-about = 關於 Heartcore Viewer

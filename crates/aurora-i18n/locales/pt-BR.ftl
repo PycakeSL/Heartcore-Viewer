@@ -4732,20 +4732,7 @@ ui-bars-edit-particles = Editar partículas
 ui-bars-save-to-object-contents = Salvar de volta no conteúdo do objeto
 ui-bars-save-to-object-contents-tip = Selecione um objeto criado a partir do conteúdo de outro objeto. Ele precisa estar no mundo, sem estar anexado, e Editar partes vinculadas precisa estar desativado.
 ui-bars-save-to-object-contents-sent = Salvando uma cópia de “{ $name }” no conteúdo do objeto de origem.
-ui-bars-media-streams-backup = Backup de fluxos de mídia
-ui-bars-import-stream-list = Importar a lista de streams…
-ui-bars-export-stream-list = Exportar a lista de streams…
 ui-bars-release-keys = Liberar o controle das teclas
-stream-list-file-type = Lista de transmissões
-stream-list-exported = Lista de streams exportada para { $file }.
-stream-list-imported =
-    { $count ->
-        [0] Lista de streams importada: está vazia.
-        [one] Lista de streams importada: { $count } stream.
-       *[other] Lista de streams importada: { $count } streams.
-    }
-stream-list-not-a-list = Este arquivo não é uma lista de streams: os streams salvos permanecem inalterados.
-stream-list-failed = O arquivo da lista de streams não pôde ser gravado ou lido.
 ui-bars-market-data = Dados de mercado L$
 ui-bars-script-library = Biblioteca de scripts
 ui-bars-about = Sobre o Heartcore Viewer

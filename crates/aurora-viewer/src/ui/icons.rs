@@ -94,8 +94,6 @@ const OUTLINE: &[(&str, &[u8])] = svg_list!(
     "cube-3d-sphere",
     "cube-plus",
     "cut",
-    "database-export",
-    "database-import",
     "deselect",
     "device-desktop-analytics",
     "device-desktop-off",

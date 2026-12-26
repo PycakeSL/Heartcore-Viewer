@@ -344,7 +344,6 @@ mod snapshot;
 mod social_menu_demo;
 mod stand_fidget;
 mod stand_fly;
-mod stream_list;
 mod suggest_demo;
 mod task_notecards;
 mod teleport_lookup;
@@ -1342,8 +1341,6 @@ pub struct App {
     /// The login card's Use waiting for the settings it replaces to be kept
     /// aside (app/safe_graphics.rs).
     safe_graphics: safe_graphics::Job,
-    /// The stream list being exported or imported (app/stream_list.rs).
-    stream_list: stream_list::Job,
     /// AURORA_CAPTURE: file, frames to capture (several: one file each,
     /// `<name>-<frame>.png`), quit after the last one.
     capture: Option<(Vec<(u64, std::path::PathBuf)>, bool)>,
@@ -2479,7 +2476,6 @@ impl App {
             folders: Default::default(),
             settings_backup: Default::default(),
             safe_graphics: Default::default(),
-            stream_list: Default::default(),
             capture: std::env::var_os("AURORA_CAPTURE").map(|p| {
                 let frames = std::env::var("AURORA_CAPTURE_FRAMES").unwrap_or_default();
                 (
@@ -15644,11 +15640,8 @@ impl App {
             }
         }
         self.apply_nearby_media(std::mem::take(&mut a.nearby_media));
-        self.poll_stream_list();
         self.appearance_ui.export.poll(&mut self.world);
         match a.bar {
-            BarAction::ImportStreamList => self.import_stream_list(),
-            BarAction::ExportStreamList => self.export_stream_list(),
             BarAction::RlvaTab(tab) => {
                 self.options_ui.rlva_tools.tab = tab;
                 ui::widgets::open_floater(&self.egui_ctx, ui::rlva::WINDOW, &mut self.options_ui.rlva_tools.open);

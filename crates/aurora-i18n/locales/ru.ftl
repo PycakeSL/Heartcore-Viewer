@@ -4817,22 +4817,7 @@ ui-bars-edit-particles = Редактировать частицы
 ui-bars-save-to-object-contents = Сохранить обратно в содержимое объекта
 ui-bars-save-to-object-contents-tip = Выберите объект, размещённый из содержимого другого объекта. Вложения не подходят. Редактирование связанных частей должно быть выключено.
 ui-bars-save-to-object-contents-sent = Копия «{ $name }» сохраняется в содержимое объекта, из которого она была размещена.
-ui-bars-media-streams-backup = Резервная копия медиапотоков
-ui-bars-import-stream-list = Импортировать список потоков…
-ui-bars-export-stream-list = Экспортировать список потоков…
 ui-bars-release-keys = Освободить клавиши
-stream-list-file-type = Список потоков
-stream-list-exported = Список потоков экспортирован в { $file }.
-stream-list-imported =
-    { $count ->
-        [0] Список импортирован. Он пуст.
-        [one] Импортирован { $count } поток.
-        [few] Импортировано { $count } потока.
-        [many] Импортировано { $count } потоков.
-       *[other] Импортировано потоков: { $count }.
-    }
-stream-list-not-a-list = Файл не содержит списка потоков. Сохранённые потоки остались прежними.
-stream-list-failed = Не удалось записать или прочитать файл списка потоков.
 ui-bars-market-data = Данные рынка L$
 ui-bars-script-library = Библиотека скриптов
 ui-bars-about = О программе Heartcore Viewer

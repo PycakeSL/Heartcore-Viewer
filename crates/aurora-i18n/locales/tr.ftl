@@ -4701,20 +4701,7 @@ ui-bars-edit-particles = Parçacıkları düzenle
 ui-bars-save-to-object-contents = Nesne içeriğine geri kaydet
 ui-bars-save-to-object-contents-tip = Başka bir nesnenin içeriğinden oluşturulmuş bir nesne seçin (aksesuar değil); “Bağlı parçaları düzenle” kapalı olsun.
 ui-bars-save-to-object-contents-sent = “{ $name }” öğesinin bir kopyası, oluşturulduğu nesnenin içeriğine kaydediliyor.
-ui-bars-media-streams-backup = Medya akışları yedeği
-ui-bars-import-stream-list = Akış listesini içeri aktar…
-ui-bars-export-stream-list = Akış listesini dışa aktar…
 ui-bars-release-keys = Tuşları serbest bırak
-stream-list-file-type = Akış listesi
-stream-list-exported = Akış listesi dışa aktarıldı: { $file }.
-stream-list-imported =
-    { $count ->
-        [0] Akış listesi içeri aktarıldı: liste boş.
-        [one] Akış listesi içeri aktarıldı: { $count } akış.
-       *[other] Akış listesi içeri aktarıldı: { $count } akış.
-    }
-stream-list-not-a-list = Bu dosya bir akış listesi değil: kayıtlı akışlar değişmedi.
-stream-list-failed = Akış listesi dosyası yazılamadı veya okunamadı.
 ui-bars-market-data = L$ piyasa verileri
 ui-bars-script-library = Komut dosyası kütüphanesi
 ui-bars-about = Heartcore Viewer Hakkında

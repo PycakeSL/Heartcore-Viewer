@@ -4690,19 +4690,7 @@ ui-bars-edit-particles = Rediger partikler
 ui-bars-save-to-object-contents = Lagre tilbake i objektinnholdet
 ui-bars-save-to-object-contents-tip = Velg et objekt som er rezzet fra innholdet i et annet objekt (ikke et vedheng), med «Rediger sammenkoblede deler» av.
 ui-bars-save-to-object-contents-sent = Lagrer en kopi av «{ $name }» i innholdet i objektet det ble rezzet fra.
-ui-bars-media-streams-backup = Sikkerhetskopi av mediestrømmer
-ui-bars-import-stream-list = Importer strømlisten…
-ui-bars-export-stream-list = Eksporter strømlisten…
 ui-bars-release-keys = Slipp tastene
-stream-list-file-type = Strømliste
-stream-list-exported = Strømlisten er eksportert til { $file }.
-stream-list-imported = { $count ->
-    [0] Strømlisten er importert: den er tom.
-    [one] Strømlisten er importert: { $count } strøm.
-   *[other] Strømlisten er importert: { $count } strømmer.
-    }
-stream-list-not-a-list = Denne filen er ikke en strømliste: de lagrede strømmene er uendret.
-stream-list-failed = Strømlistefilen kunne ikke skrives eller leses.
 ui-bars-market-data = L$-markedsdata
 ui-bars-script-library = Skriptbibliotek
 ui-bars-about = Om Heartcore Viewer

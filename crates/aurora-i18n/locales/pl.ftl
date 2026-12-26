@@ -4777,21 +4777,7 @@ ui-bars-edit-particles = Edytuj cząstki
 ui-bars-save-to-object-contents = Zapisz z powrotem w zawartości obiektu
 ui-bars-save-to-object-contents-tip = Zaznacz obiekt zrezzowany z zawartości innego obiektu (nie dodatek), z wyłączoną opcją „Edytuj połączone części”.
 ui-bars-save-to-object-contents-sent = Zapisywanie kopii „{ $name }” w zawartości obiektu, z którego została zrezzowana.
-ui-bars-media-streams-backup = Kopia zapasowa strumieni mediów
-ui-bars-import-stream-list = Importuj listę strumieni…
-ui-bars-export-stream-list = Eksportuj listę strumieni…
 ui-bars-release-keys = Zwolnij klawisze
-stream-list-file-type = Lista strumieni
-stream-list-exported = Wyeksportowano listę strumieni do { $file }.
-stream-list-imported = { $count ->
-    [0] Zaimportowano listę strumieni: jest pusta.
-    [one] Zaimportowano listę strumieni: { $count } strumień.
-    [few] Zaimportowano listę strumieni: { $count } strumienie.
-    [many] Zaimportowano listę strumieni: { $count } strumieni.
-   *[other] Zaimportowano listę strumieni: { $count } strumienia.
-    }
-stream-list-not-a-list = Ten plik nie jest listą strumieni: zapisane strumienie pozostają niezmienione.
-stream-list-failed = Nie udało się zapisać ani odczytać pliku listy strumieni.
 ui-bars-market-data = Dane rynkowe L$
 ui-bars-script-library = Biblioteka skryptów
 ui-bars-about = O Heartcore Viewer

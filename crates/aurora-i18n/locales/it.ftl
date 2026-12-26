@@ -4689,19 +4689,7 @@ ui-bars-edit-particles = Modifica le particelle
 ui-bars-save-to-object-contents = Salva di nuovo nel contenuto dell'oggetto
 ui-bars-save-to-object-contents-tip = Selezionare un oggetto rezzato dal contenuto di un altro oggetto (non un attachment), con “Modifica le parti collegate” disattivato.
 ui-bars-save-to-object-contents-sent = Salvataggio di una copia di “{ $name }” nel contenuto dell'oggetto da cui è stato rezzato.
-ui-bars-media-streams-backup = Backup degli stream multimediali
-ui-bars-import-stream-list = Importa l'elenco degli stream…
-ui-bars-export-stream-list = Esporta l'elenco degli stream…
 ui-bars-release-keys = Rilascia i tasti
-stream-list-file-type = Elenco degli stream
-stream-list-exported = Elenco degli stream esportato in { $file }.
-stream-list-imported = { $count ->
-    [0] Elenco degli stream importato: è vuoto.
-    [one] Elenco degli stream importato: { $count } stream.
-   *[other] Elenco degli stream importato: { $count } stream.
-    }
-stream-list-not-a-list = Questo file non è un elenco di stream: gli stream salvati sono invariati.
-stream-list-failed = Non è stato possibile scrivere o leggere il file dell'elenco degli stream.
 ui-bars-market-data = Dati di mercato dei L$
 ui-bars-script-library = Libreria di script
 ui-bars-about = Informazioni su Heartcore Viewer
