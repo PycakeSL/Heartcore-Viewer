@@ -47,7 +47,6 @@ pub(super) struct Btn<'a> {
     kind: ActionKind,
     enabled: bool,
     /// Why it is greyed out, or what it does.
-    tip: Option<&'a str>,
     /// The button opens this menu instead of acting.
     menu: Option<&'a dyn Fn(&mut egui::Ui)>,
 }
@@ -59,7 +58,6 @@ impl<'a> Btn<'a> {
             label,
             kind: ActionKind::Flat,
             enabled: true,
-            tip: None,
             menu: None,
         }
     }
@@ -71,14 +69,6 @@ impl<'a> Btn<'a> {
 
     pub(super) fn enabled(mut self, on: bool) -> Self {
         self.enabled = on;
-        self
-    }
-
-    /// A Firestorm action Aurora does not do yet: greyed, with the tooltip
-    /// of the menus.
-    pub(super) fn not_yet(mut self) -> Self {
-        self.enabled = false;
-        self.tip = Some(menu::not_yet());
         self
     }
 
@@ -144,9 +134,6 @@ fn action_buttons(ui: &mut egui::Ui, p: &Palette, buttons: &[Btn]) -> Option<usi
                     menu::dropdown(&resp, p, egui::PopupCloseBehavior::CloseOnClick, |ui| body(ui));
                 } else if resp.clicked() {
                     clicked = Some(i);
-                }
-                if let Some(tip) = b.tip {
-                    resp.on_hover_text(tip);
                 }
             }
         });

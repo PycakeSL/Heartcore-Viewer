@@ -276,12 +276,16 @@ pub fn map_button(ui: &mut egui::Ui, p: &Palette, label: &str, tip: &str, enable
 }
 
 /// The panel of a place: landmark info for a landmark, place profile else.
-pub fn profile_body(ui: &mut egui::Ui, c: &mut Ctx, place: &Place) {
+/// Returns the landmark whose "Edit" was clicked.
+pub fn profile_body(ui: &mut egui::Ui, c: &mut Ctx, place: &Place) -> Option<Uuid> {
     let data = shown(place, c.world);
     snapshot(ui, c, &data);
     match place.source {
         Source::Landmark { item, .. } => landmark_info(ui, c, place, item, &data),
-        _ => place_profile(ui, c, place, &data),
+        _ => {
+            place_profile(ui, c, place, &data);
+            None
+        }
     }
 }
 
@@ -504,7 +508,7 @@ fn who(ui: &mut egui::Ui, c: &mut Ctx, id: Uuid, group: bool) {
 }
 
 /// panel_landmark_info.xml in LANDMARK mode, top to bottom.
-fn landmark_info(ui: &mut egui::Ui, c: &mut Ctx, place: &Place, item: Uuid, data: &Shown) {
+fn landmark_info(ui: &mut egui::Ui, c: &mut Ctx, place: &Place, item: Uuid, data: &Shown) -> Option<Uuid> {
     let p = c.p;
     // the 15 px lines of panel_landmark_info.xml
     ui.spacing_mut().item_spacing.y = 3.0;
@@ -588,7 +592,7 @@ fn landmark_info(ui: &mut egui::Ui, c: &mut Ctx, place: &Place, item: Uuid, data
         ui.label(RichText::new(text).size(12.0).color(p.ink));
     });
     ui.add_space(6.0);
-    // landmark_edit_panel, read only until "Edit" (not ported yet)
+    // landmark_edit_panel, read only: "Edit" opens the landmark's window
     ui.horizontal(|ui| {
         label(ui, p, aurora_i18n::tr!("ui-place-details-title"));
         let mut name = it.as_ref().map(|i| i.name.clone()).unwrap_or_default();
@@ -603,12 +607,18 @@ fn landmark_info(ui: &mut egui::Ui, c: &mut Ctx, place: &Place, item: Uuid, data
     });
     ui.add_space(4.0);
     // setCanEdit: an item of our inventory we may modify
-    ui.add_enabled_ui(false, |ui| {
+    use crate::world::inventory::actions as rules;
+    let inv = &c.world.inventory;
+    let editable = it
+        .as_ref()
+        .is_some_and(|i| !rules::library(inv, item) && rules::held(inv, i) & rules::MODIFY != 0);
+    ui.add_enabled_ui(editable, |ui| {
         widgets::flat_button(ui, p, aurora_i18n::tr!("common-edit"))
             .on_hover_text(aurora_i18n::tr!("ui-place-details-edit-landmark-information"))
+            .clicked()
     })
-    .response
-    .on_disabled_hover_text(super::menu::not_yet());
+    .inner
+    .then_some(item)
 }
 
 #[cfg(test)]

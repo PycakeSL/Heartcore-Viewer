@@ -7322,7 +7322,6 @@ search-aurora-price = 价格：
 search-aurora-price-per-meter = 每平方米价格：
 search-aurora-description = 描述
 search-aurora-published-on = 发布于：
-search-aurora-remind = 提醒我
 ui-context-do-not-show-again = 不再显示
 ui-options-confirm-teleports = 确认瞬间传送
 ui-options-ask-before-teleporting-to-a-landmark-a-history-entry = 瞬间传送到地标、历史记录或瞬间传送链接前询问

@@ -20471,6 +20471,7 @@ impl App {
                         PlacesAction::Edit(change) => self.apply_inventory_action(ui::inventory::InvAction::Edit(change)),
                         PlacesAction::ExpectFavorite => self.world.favorites.expect_added(),
                         PlacesAction::MoveFavorite(item, rank) => self.world.favorites.rearrange(&self.world.inventory, item, rank),
+                        PlacesAction::EditLandmark(item) => self.landmark_star(ui::bars::StarAction::Edit(item)),
                         PlacesAction::ShowProfile(source) => self.show_place_profile(source),
                         PlacesAction::Sort(by) => {
                             self.settings.places_sort = by;

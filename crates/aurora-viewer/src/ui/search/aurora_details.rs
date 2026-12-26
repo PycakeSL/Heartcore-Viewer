@@ -491,8 +491,6 @@ fn event(ui: &mut egui::Ui, c: &mut Ctx, id: u32, row_name: &str, row: Option<&R
             .primary()
             .enabled(global.is_some()),
         Btn::new("map", aurora_i18n::tr!("common-map")).enabled(global.is_some()),
-        // onBtnEventReminder: LLEventNotifier is not ported
-        Btn::new("bell-filled", aurora_i18n::tr!("search-aurora-remind")).not_yet(),
     ];
     let start = super::event_start(info.map_or(0, |e| e.date_utc), row.and_then(|r| r.values.first()));
     let clicked = pane(ui, p, ("aurora-search-event", Key::Event(id)), &buttons, |ui| {

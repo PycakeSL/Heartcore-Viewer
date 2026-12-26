@@ -109,6 +109,8 @@ pub enum PlacesAction {
     ExpectFavorite,
     /// A favourite dropped before the one at that rank of the bar.
     MoveFavorite(Uuid, usize),
+    /// "Edit" of a landmark's profile: the Edit Landmark window.
+    EditLandmark(Uuid),
     /// "Place profile": the whole profile, in place of the lists.
     ShowProfile(Source),
     /// The order of Aurora's lists.
@@ -430,10 +432,13 @@ impl PlacesUi {
         // for the buttons cut them off when the theme's spacing differed
         // from it
         let (mut body, foot) = widgets::above_footer(ui);
-        crate::ui::scroll_area::ScrollArea::vertical()
+        let edited = crate::ui::scroll_area::ScrollArea::vertical()
             .id_salt(("places-profile", place.serial))
             .auto_shrink([false, false])
-            .show(&mut body, |ui| place_details::profile_body(ui, c, place));
+            .show(&mut body, |ui| place_details::profile_body(ui, c, place))
+            .inner
+            .map(PlacesAction::EditLandmark);
+        actions.extend(edited);
         // updateVerbs with a profile shown: Teleport, Map and the
         // overflow menu (Profile hidden)
         foot.show(ui, |ui| {

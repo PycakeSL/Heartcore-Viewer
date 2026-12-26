@@ -8281,7 +8281,6 @@ search-aurora-price = Price
 search-aurora-price-per-meter = Price per m²
 search-aurora-description = Description
 search-aurora-published-on = Published on
-search-aurora-remind = Remind me
 ui-context-do-not-show-again = Do not show again
 ui-options-confirm-teleports = Ask before teleporting
 ui-options-ask-before-teleporting-to-a-landmark-a-history-entry = Ask before teleporting to a landmark, a history entry or a teleport link

@@ -7345,7 +7345,6 @@ search-aurora-price = Pris:
 search-aurora-price-per-meter = Pris per m²:
 search-aurora-description = Beskrivelse
 search-aurora-published-on = Publisert:
-search-aurora-remind = Påminn meg
 ui-context-do-not-show-again = Ikke vis igjen
 ui-options-confirm-teleports = Bekreft teleporter
 ui-options-ask-before-teleporting-to-a-landmark-a-history-entry = Spør før teleportering til et landemerke, en historikkoppføring eller en teleportlenke

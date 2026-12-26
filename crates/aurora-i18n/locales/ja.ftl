@@ -8158,7 +8158,6 @@ search-aurora-price = 価格：
 search-aurora-price-per-meter = ㎡あたりの価格：
 search-aurora-description = 説明
 search-aurora-published-on = 掲載日：
-search-aurora-remind = 予定通知
 ui-context-do-not-show-again = 今後表示しない
 ui-options-confirm-teleports = テレポートを確認
 ui-options-ask-before-teleporting-to-a-landmark-a-history-entry = ランドマーク、履歴のエントリ、テレポートリンクにテレポートする前に確認します

@@ -7354,7 +7354,6 @@ search-aurora-price = Fiyat:
 search-aurora-price-per-meter = m² başına fiyat:
 search-aurora-description = Açıklama
 search-aurora-published-on = Yayınlanma tarihi:
-search-aurora-remind = Bana hatırlat
 ui-context-do-not-show-again = Bir daha gösterme
 ui-options-confirm-teleports = Işınlanmaları onayla
 ui-options-ask-before-teleporting-to-a-landmark-a-history-entry = Bir yer imine, geçmiş kaydına veya ışınlama bağlantısına ışınlanmadan önce sor
