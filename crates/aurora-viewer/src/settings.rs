@@ -1044,9 +1044,6 @@ pub struct Settings {
     /// `@` in a chat field lists the residents of the conversation to mention
     /// (FSUseChatMentionAutoComplete, on).
     pub chat_mention_autocomplete: bool,
-    /// Show Contacts in Conversations (Preferences > Chat, on by default as
-    /// the Legacy Viewer's always-present entry; it can be hidden there).
-    pub show_contacts_tab: bool,
     /// The conversations asked for (a name's menu, a toast, the bell, a
     /// call) open in their own window instead of the Conversations window,
     /// the nearby chat excepted (#717; the Legacy Viewer's separate IM
@@ -2533,7 +2530,6 @@ impl Default for Settings {
             colon_emote: false,
             auto_close_ooc: false,
             chat_mention_autocomplete: true,
-            show_contacts_tab: true,
             conversations_own_windows: false,
             send_typing_state: true,
             play_typing_anim: true,
@@ -5156,20 +5152,6 @@ mod tests {
         };
         lost = lost.sanitized();
         assert_eq!((lost.ui_scale, lost.bar_scale), (1.0, 1.0));
-    }
-
-    #[test]
-    fn contacts_tab_is_shown_by_default_and_survives_reload() {
-        assert!(Settings::default().show_contacts_tab);
-        for show_contacts_tab in [false, true] {
-            let original = Settings {
-                show_contacts_tab,
-                ..Settings::default()
-            };
-            let saved = serde_json::to_vec(&original).expect("serialize synthetic contacts preference");
-            let loaded: Settings = serde_json::from_slice(&saved).expect("reload synthetic contacts preference");
-            assert_eq!(loaded.sanitized().show_contacts_tab, show_contacts_tab);
-        }
     }
 
     #[test]

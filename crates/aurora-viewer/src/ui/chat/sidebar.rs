@@ -304,7 +304,6 @@ pub(super) fn show(
     world: &World,
     st: &mut ChatUi,
     actions: &mut Vec<ConvAction>,
-    show_contacts_tab: bool,
     contacts_sub: ContactsSub,
     docked: bool,
     rail: bool,
@@ -378,7 +377,7 @@ pub(super) fn show(
             ui.spacing_mut().item_spacing.y = 2.0;
             two.top = ui.cursor().top();
             // Contacts and the nearby chat, pinned
-            if show_contacts_tab && docked && matches(aurora_i18n::tr!("common-contacts")) {
+            if docked && matches(aurora_i18n::tr!("common-contacts")) {
                 let e = Entry {
                     icon: Icon::Glyph("users", p.violet_pale),
                     name_color: None,

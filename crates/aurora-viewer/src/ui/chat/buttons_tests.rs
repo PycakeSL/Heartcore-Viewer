@@ -328,7 +328,6 @@ impl H {
                 st,
                 contacts,
                 contacts_settings,
-                false,
                 None,
                 &mut open,
             ));
@@ -365,7 +364,6 @@ impl H {
                 st,
                 contacts,
                 contacts_settings,
-                false,
                 None,
                 &mut open,
             ));

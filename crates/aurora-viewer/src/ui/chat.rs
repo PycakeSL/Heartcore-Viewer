@@ -3843,7 +3843,6 @@ pub fn show(
     st: &mut ChatUi,
     contacts: &mut super::contacts::ContactsUi,
     contacts_settings: &mut super::contacts::ContactsSettings,
-    show_contacts_tab: bool,
     // People's friends tab, the workspace's Contacts tab (None: the contact list as it is)
     friends: Option<super::people::FriendsPane<'_, '_>>,
     open: &mut bool,
@@ -3887,10 +3886,7 @@ pub fn show(
         }
     }
     let docked = !contacts_settings.torn_off;
-    if !show_contacts_tab && st.contacts {
-        st.selected = None;
-    }
-    if !docked || !show_contacts_tab {
+    if !docked {
         st.contacts = false;
     }
     let compact = st.demo_style.unwrap_or(st.style) == crate::settings::ChatStyle::Compact;
@@ -3907,7 +3903,7 @@ pub fn show(
         }
         match popout::main_selection(&st.popped, st.selected, &entries) {
             Some(conversation) => st.selected = conversation,
-            None if show_contacts_tab && docked => st.contacts = true,
+            None if docked => st.contacts = true,
             // LLMultiFloater::tabClose (indra/llui/llmultifloater.cpp):
             // close an empty container without reattaching its last tab.
             None => *open = false,
@@ -3986,7 +3982,6 @@ pub fn show(
             gestures,
             contacts: &mut *contacts,
             contacts_settings: &mut *contacts_settings,
-            show_contacts_tab,
             friends: friends.take(),
             docked,
             compact,
@@ -6240,7 +6235,6 @@ mod tests {
                         st,
                         &mut contacts,
                         &mut contacts_settings,
-                        false,
                         None,
                         &mut open,
                     );
@@ -6343,7 +6337,6 @@ mod tests {
                         st,
                         &mut contacts,
                         &mut contacts_settings,
-                        false,
                         None,
                         &mut open,
                     );
@@ -6469,7 +6462,6 @@ mod tests {
                     st,
                     &mut contacts,
                     &mut contacts_settings,
-                    false,
                     None,
                     &mut open,
                 );
@@ -6540,7 +6532,6 @@ mod tests {
                     st,
                     &mut contacts,
                     &mut contacts_settings,
-                    false,
                     None,
                     open,
                 );
@@ -6634,7 +6625,6 @@ mod tests {
                     st,
                     &mut contacts,
                     &mut contacts_settings,
-                    false,
                     None,
                     &mut open,
                 );
@@ -6737,7 +6727,6 @@ mod tests {
                     st,
                     &mut contacts,
                     &mut contacts_settings,
-                    false,
                     None,
                     &mut open,
                 );
@@ -6843,61 +6832,6 @@ mod tests {
         }
         frame(&mut st, vec![button(from, false)]);
         assert!(st.selection.1.is_empty(), "a drag from the strip selects nothing");
-    }
-
-    #[test]
-    fn contacts_tab_visibility_updates_the_list_and_selected_pane() {
-        for style in [crate::settings::ChatStyle::Aurora, crate::settings::ChatStyle::Compact] {
-            contacts_tab_visibility_updates_the_list_and_selected_pane_in(style);
-        }
-    }
-
-    fn contacts_tab_visibility_updates_the_list_and_selected_pane_in(style: crate::settings::ChatStyle) {
-        let mut frames = Frames::new();
-        let p = crate::theme::Theme::default().palette();
-        let icons = crate::ui::icons::Icons::load(&frames.ctx, None);
-        let mut emoji = crate::ui::emoji::Emoji::load();
-        let pics = HashMap::new();
-        let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
-        let gestures = crate::gestures::Manager::default();
-        let mut st = ChatUi {
-            style,
-            ..ChatUi::default()
-        };
-        let mut contacts = crate::ui::contacts::ContactsUi::default();
-        let mut contacts_settings = crate::ui::contacts::ContactsSettings::default();
-        let mut open = true;
-        for visible in [false, true, false, true] {
-            st.contacts = true;
-            st.selected = Some(uuid::Uuid::from_u128(42));
-            let mut texts = Vec::new();
-            for _ in 0..2 {
-                texts = frames.run(Vec::new(), |ui| {
-                    show(
-                        ui.ctx(),
-                        &p,
-                        &icons,
-                        &mut emoji,
-                        &pics,
-                        &pics,
-                        &mut world,
-                        &gestures,
-                        &mut st,
-                        &mut contacts,
-                        &mut contacts_settings,
-                        visible,
-                        None,
-                        &mut open,
-                    );
-                });
-            }
-            assert_eq!(texts.iter().any(|t| t.source == aurora_i18n::tr!("common-contacts")), visible);
-            assert_eq!(st.contacts, visible);
-            if !visible {
-                assert!(st.selected.is_none());
-                assert!(local_chat_shown(&frames.ctx, &st));
-            }
-        }
     }
 
     const USERNAME: &str = "maximilienne.wolfeschlegelsteinhausen";

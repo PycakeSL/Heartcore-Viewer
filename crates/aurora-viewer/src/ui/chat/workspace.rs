@@ -153,7 +153,6 @@ pub(super) struct Env<'a> {
     pub gestures: &'a crate::gestures::Manager,
     pub contacts: &'a mut crate::ui::contacts::ContactsUi,
     pub contacts_settings: &'a mut crate::ui::contacts::ContactsSettings,
-    pub show_contacts_tab: bool,
     /// People's friends tab, the Contacts tab;
     /// None: the contact list.
     pub friends: Option<crate::ui::people::FriendsPane<'a, 'a>>,
@@ -171,7 +170,6 @@ pub(super) fn show(ui: &mut egui::Ui, env: Env, world: &mut World, st: &mut Chat
         gestures,
         contacts,
         contacts_settings,
-        show_contacts_tab,
         mut friends,
         docked,
         compact,
@@ -213,7 +211,6 @@ pub(super) fn show(ui: &mut egui::Ui, env: Env, world: &mut World, st: &mut Chat
             world,
             st,
             actions,
-            show_contacts_tab,
             contacts_sub,
             docked,
             rail,

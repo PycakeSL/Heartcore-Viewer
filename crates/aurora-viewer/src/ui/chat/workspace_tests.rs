@@ -63,7 +63,6 @@ struct Harness {
     gestures: crate::gestures::Manager,
     actions: Vec<ConvAction>,
     /// Preferences › Chat › Show the Contacts tab.
-    show_contacts: bool,
     friends_pane: bool,
     people: crate::ui::people::PeopleUi,
     friends: crate::ui::people::FriendsSettings,
@@ -96,7 +95,6 @@ impl Harness {
             contacts_settings: Default::default(),
             gestures: Default::default(),
             actions: Vec::new(),
-            show_contacts: false,
             friends_pane: false,
             people: Default::default(),
             friends: Default::default(),
@@ -134,7 +132,6 @@ impl Harness {
             contacts_settings,
             gestures,
             actions,
-            show_contacts,
             friends_pane,
             people,
             friends,
@@ -172,7 +169,6 @@ impl Harness {
                 st,
                 contacts,
                 contacts_settings,
-                *show_contacts,
                 (*friends_pane).then_some(crate::ui::people::FriendsPane {
                     st: people,
                     data: &data,
@@ -772,7 +768,6 @@ fn conversation_drag_stays_in_its_category_and_keeps_pinned_entries() {
     const GROUP2: Uuid = Uuid::from_u128(0xC1);
     const CONFERENCE: Uuid = Uuid::from_u128(0xC2);
     let mut h = Harness::new(ChatStyle::Aurora);
-    h.show_contacts = true;
     crate::ui::widgets::place_floater(&h.frames.ctx, "conversations", egui::pos2(20.0, 20.0), egui::vec2(960.0, 650.0));
     for (id, group) in [(GROUP, true), (GROUP2, true), (CONFERENCE, false)] {
         let mut info = crate::world::groups::SessionInfo::default();
@@ -1587,11 +1582,11 @@ fn the_buttons_choice_lives_in_the_settings() {
 /// full column (`ui/chat.rs`, the floater's least size).
 #[test]
 fn the_least_window_shows_two_entries_above_the_call() {
-    // with and without the Contacts tab (Contacts pinned over Nearby chat,
-    // or Nearby chat then a section's head)
+    // with the Contacts tab and with Contacts torn off (Contacts pinned over
+    // Nearby chat, or Nearby chat then a section's head)
     for contacts in [false, true] {
         let mut h = Harness::new(ChatStyle::Aurora);
-        h.show_contacts = contacts;
+        h.contacts_settings.torn_off = !contacts;
         h.world.start_call(JANE);
         h.settle();
         // Nearby chat shown, as in AURORA_DEMO_CONV=aurora:call-away
@@ -1926,7 +1921,6 @@ fn add_friends(world: &mut World) {
 fn contacts_navigation(style: ChatStyle, width: f32) -> Harness {
     let mut h = Harness::new(style);
     add_friends(&mut h.world);
-    h.show_contacts = true;
     h.friends_pane = true;
     h.st.contacts = true;
     crate::ui::widgets::place_floater(&h.frames.ctx, "conversations", egui::pos2(20.0, 20.0), egui::vec2(width, 560.0));
@@ -2223,7 +2217,6 @@ fn contacts_navigation_narrow_sort_menu_keeps_all_choices() {
 fn the_contact_list_fills_the_contacts_pane() {
     let mut h = Harness::new(ChatStyle::Aurora);
     add_friends(&mut h.world);
-    h.show_contacts = true;
     h.st.contacts = true;
     crate::ui::widgets::place_floater(&h.frames.ctx, "conversations", egui::pos2(20.0, 20.0), egui::vec2(960.0, 560.0));
     let texts = h.settle();
@@ -2283,7 +2276,6 @@ fn the_contacts_tab_shows_peoples_friends() {
                 st,
                 contacts,
                 contacts_settings,
-                true,
                 Some(crate::ui::people::FriendsPane {
                     st: &mut people,
                     data: &data,
@@ -2376,7 +2368,6 @@ fn contacts_pane_frames(
                 st,
                 contacts,
                 contacts_settings,
-                true,
                 Some(crate::ui::people::FriendsPane {
                     st: &mut *people,
                     data: &data,

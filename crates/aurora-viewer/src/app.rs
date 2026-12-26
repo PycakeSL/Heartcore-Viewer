@@ -17920,9 +17920,6 @@ impl App {
         let mut res = ui::options::show(ctx, p, &self.skin.icons, &mut self.settings, &mut self.options_ui, &mut open);
         crate::frame_profile::step("options_show", shown);
         let _after = crate::frame_profile::Scope::new("options_after");
-        if res.show_contacts_tab_on {
-            self.dock_contacts();
-        }
         self.sync_appearance_camera();
         self.world.rlva.preserve_camera_settings(&mut self.settings.camera, &before_camera);
         // the panels hold the time of day shown and write it back to the
@@ -19804,7 +19801,6 @@ impl App {
                     &mut self.chat_ui,
                     &mut self.contacts_ui,
                     &mut self.settings.contacts,
-                    self.settings.show_contacts_tab,
                     friends,
                     &mut open,
                 );
@@ -22517,17 +22513,16 @@ impl ApplicationHandler for App {
                 self.group_profile_ui.create.demo(DemoStart { draft, then });
                 self.panels.perf = false;
             }
-            // AURORA_DEMO_CONTACTS=friends|groups|sets|detached|add|hidden|lost|sheet|collapsed|groups-sheet|groups-collapsed:
+            // AURORA_DEMO_CONTACTS=friends|groups|sets|detached|add|lost|sheet|collapsed|groups-sheet|groups-collapsed:
             // the Contacts tab of Conversations (or its torn-off window, or
             // the resident picker of "Add…", or its friends or groups in a
             // window wide enough for the sheet, shown or collapsed); `lost` starts
-            // in the state a restart used to leave: torn off, its tab hidden
-            // and its window never reopened
+            // in the state a restart used to leave: torn off, its window
+            // never reopened
             if let Ok(v) = std::env::var("AURORA_DEMO_CONTACTS") {
                 self.panels.chat = true;
                 self.panels.perf = false;
                 self.chat_ui.contacts = true;
-                self.settings.show_contacts_tab = v != "hidden";
                 self.settings.contacts.tab = match v.as_str() {
                     "groups" | "groupes" | "invite" | "groups-sheet" | "groups-collapsed" => 1,
                     "sets" | "cercles" => 2,
@@ -22537,7 +22532,6 @@ impl ApplicationHandler for App {
                 self.settings.contacts.torn_off = detached;
                 self.panels.contacts = detached;
                 if matches!(v.as_str(), "lost" | "perdu") {
-                    self.settings.show_contacts_tab = true;
                     self.settings.contacts.torn_off = true;
                     self.panels.contacts = false;
                 }

@@ -821,7 +821,6 @@ mod tests {
         actions: Vec<ConvAction>,
         /// The Conversations window is open.
         main_open: bool,
-        show_contacts_tab: bool,
         contacts_open: bool,
     }
 
@@ -860,7 +859,6 @@ mod tests {
                 gestures: Default::default(),
                 actions: Vec::new(),
                 main_open: false,
-                show_contacts_tab: false,
                 contacts_open: false,
             }
         }
@@ -882,7 +880,6 @@ mod tests {
                 &mut self.st,
                 &mut self.contacts,
                 &mut self.contacts_settings,
-                self.show_contacts_tab,
                 None,
                 &mut open,
             ));
@@ -917,7 +914,6 @@ mod tests {
     fn docking_fixture(style: ChatStyle, scale: f32) -> (Kit, crate::ui::widgets::elide_tests::Frames) {
         let mut kit = Kit::new(style);
         kit.main_open = true;
-        kit.show_contacts_tab = true;
         let mut frames = crate::ui::widgets::elide_tests::Frames::new();
         frames.ctx.set_pixels_per_point(scale);
         crate::ui::widgets::place_floater(&frames.ctx, "conversations", egui::pos2(520.0, 40.0), egui::vec2(700.0, 650.0));
@@ -1225,7 +1221,7 @@ mod tests {
                     kit.st.popped = Popped::default();
                 }
                 kit.main_open = true;
-                kit.show_contacts_tab = contacts_docked;
+                kit.contacts_settings.torn_off = !contacts_docked;
                 let mut frames = crate::ui::widgets::elide_tests::Frames::new();
                 for _ in 0..4 {
                     frames.run(Vec::new(), |ui| kit.show(ui.ctx(), &p));
