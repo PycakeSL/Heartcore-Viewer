@@ -856,7 +856,7 @@ fn bench_model(name: &str, faces: &[MeshFace], errors: &[f32], runs: usize, samp
     }
 }
 
-/// Mesh assets of a folder (whole files, as `mesh_scan` reads them): the
+/// Mesh assets of a folder (whole files): the
 /// finest level each one holds.
 fn bench_folder(folder: &std::path::Path, measure: impl Fn(&str, &[MeshFace])) {
     let Ok(entries) = std::fs::read_dir(folder) else {
