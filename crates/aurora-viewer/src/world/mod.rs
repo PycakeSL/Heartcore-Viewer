@@ -1040,8 +1040,7 @@ pub struct World {
     /// A TeleportLocal waits for its arrival (process_teleport_local).
     local_teleport: bool,
     /// The last arrival ended a teleport inside the region (TeleportLocal,
-    /// not TeleportFinish): the camera may stay where it is
-    /// (`Camera::on_teleport_arrival`).
+    /// not TeleportFinish).
     pub arrived_by_local_teleport: bool,
     /// The last arrival was in another region than the one before (a
     /// teleport away or a border crossing), not the login.
@@ -8774,7 +8773,7 @@ mod motion_tests {
         assert!(!world.teleporting && world.tp_show_progress);
         assert_eq!(world.main_region, Some(destination));
         assert!(world.parcel_name.is_empty());
-        assert!(!world.arrived_by_local_teleport, "another region: the camera comes back");
+        assert!(!world.arrived_by_local_teleport, "another region");
     }
 
     /// CouldNotTeleportReason: a simulator's refusal keeps its popup, worded

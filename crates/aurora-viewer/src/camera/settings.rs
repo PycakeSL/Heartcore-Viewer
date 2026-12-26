@@ -249,14 +249,8 @@ pub struct CameraSettings {
     pub disable_constraints: bool,
     /// FSIgnoreSimulatorCameraConstraints: ignore the simulator's push out of objects.
     pub ignore_sim_constraints: bool,
-    /// FSDisableMouseWheelCameraZoom.
-    pub disable_wheel_zoom: bool,
     /// ClickOnAvatarKeepsCamera.
     pub click_avatar_keeps_camera: bool,
-    /// FSResetCameraOnMovement.
-    pub reset_on_movement: bool,
-    /// FSResetCameraOnTP.
-    pub reset_on_teleport: bool,
     /// ResetViewTurnsAvatar: Escape turns the avatar to the camera direction.
     pub reset_view_turns_avatar: bool,
     /// HoverHeightAffectsCamera.
@@ -309,10 +303,7 @@ impl Default for CameraSettings {
             // once (`Settings::sanitized`).
             disable_constraints: false,
             ignore_sim_constraints: false,
-            disable_wheel_zoom: false,
             click_avatar_keeps_camera: false,
-            reset_on_movement: true,
-            reset_on_teleport: true,
             reset_view_turns_avatar: false,
             hover_affects_camera: false,
             track_focus_object: true,
@@ -546,10 +537,7 @@ mod reset_view_tests {
             track_focus_object: false,
             disable_constraints: true,
             ignore_sim_constraints: true,
-            disable_wheel_zoom: true,
             click_avatar_keeps_camera: true,
-            reset_on_movement: false,
-            reset_on_teleport: false,
             smoothing: 40.0,
             dynamic_strength: 0.0,
             ..Default::default()

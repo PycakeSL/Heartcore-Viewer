@@ -1287,7 +1287,7 @@ impl Camera {
             self.set_focus_on_avatar(true, true, false, agent, s);
             self.set_focus_global(None, None, None, s);
         }
-        self.reset_view(agent, s, true, true, false, false);
+        self.reset_view(agent, s, true, true, false);
     }
 
     /// A camera preset on the avatar, or one of its views (Front, Rear…),
@@ -1317,21 +1317,17 @@ impl Camera {
         }
     }
 
-    /// LLAgentCamera::resetView: back behind the avatar. `movement` = called
-    /// by a movement key (FSResetCameraOnMovement); `steering` = left button
-    /// held on the avatar.
+    /// LLAgentCamera::resetView: back behind the avatar. A movement key
+    /// calls it too, always (FSResetCameraOnMovement on). `steering` = left
+    /// button held on the avatar.
     pub fn reset_view(
         &mut self,
         agent: &mut AgentState,
         s: &CameraSettings,
         reset_camera: bool,
         change_camera: bool,
-        movement: bool,
         steering: bool,
     ) {
-        if movement && !s.reset_on_movement {
-            return;
-        }
         if change_camera {
             self.change_to_default(agent, s);
         }
@@ -1377,7 +1373,7 @@ impl Camera {
             self.focus_on_avatar = true;
             self.orbit_yaw = 0.0;
         }
-        self.reset_view(agent, s, true, true, false, false);
+        self.reset_view(agent, s, true, true, false);
     }
 
     /// The free camera, while it flies.
@@ -1458,29 +1454,13 @@ impl Camera {
     }
 
     /// Arrival of a teleport (process_agent_movement_complete): the camera
-    /// back on the avatar without animation; FSResetCameraOnTP also drops
-    /// the orbit, the pitch and the zoom.
-    ///
-    /// `local`: a teleport inside the region (process_teleport_local). There
-    /// the Legacy Viewer calls resetView only when FSResetCameraOnTP is on;
-    /// off, only the avatar turns (slamLookAt, done by the world): a camera
-    /// on a point or an object, the free camera and the zoom stay
-    /// where they are, and a camera on the avatar follows it there. A
-    /// teleport to another region always brings the camera back
-    /// (TELEPORT_START_ARRIVAL's resetView in update_tp_display); Aurora
-    /// keeps the orbit, pitch and zoom there when the switch is off.
+    /// back on the avatar without animation, its orbit, pitch and zoom
+    /// dropped, inside the region (process_teleport_local) as to another one
+    /// (TELEPORT_START_ARRIVAL's resetView in update_tp_display). Heartcore
+    /// always does what FSResetCameraOnTP on does.
     ///
     /// The camera saved to be given back later (appearance editor) takes the same arrival.
-    pub fn on_teleport_arrival(&mut self, s: &CameraSettings, local: bool) {
-        if local && !s.reset_on_teleport {
-            // the eye jumps with the avatar instead of gliding across the
-            // region; a free camera keeps its own view and its glide back
-            // when it ends
-            if self.free.is_none() {
-                self.snap();
-            }
-            return;
-        }
+    pub fn on_teleport_arrival(&mut self) {
         // a free camera stays in the region it left
         self.free = None;
         self.focus_on_avatar = true;
@@ -1490,7 +1470,7 @@ impl Camera {
         // resetView's resetCameraRoll (llagentcamera.cpp): the horizon comes
         // back level
         self.roll = 0.0;
-        if s.reset_on_teleport && self.third_person() {
+        if self.third_person() {
             self.orbit_yaw = 0.0;
             self.pitch = 0.0;
             self.zoom_fraction = 1.0;
@@ -1731,12 +1711,12 @@ impl Camera {
             return false;
         }
         if self.mode == CameraMode::Follow && self.focus_on_avatar {
-            if !s.disable_wheel_zoom && self.follow.zoom(clicks) {
+            if self.follow.zoom(clicks) {
                 self.change_to_mouselook(agent, s, false);
             }
             return false;
         }
-        if self.anim.is_some() || s.disable_wheel_zoom {
+        if self.anim.is_some() {
             return false;
         }
         let root_root_two = 2f32.sqrt().sqrt();
@@ -3574,7 +3554,7 @@ mod tests {
                 settle(&mut cam, &mut w, &s);
                 assert!(shows_the_preset(&cam, &w, &s), "scripted {scripted}: chosen again");
                 // a movement key resets the camera to the preset, not to the seat's
-                cam.reset_view(&mut w.agent, &s, true, false, true, false);
+                cam.reset_view(&mut w.agent, &s, true, false, false);
                 settle(&mut cam, &mut w, &s);
                 assert!(shows_the_preset(&cam, &w, &s), "scripted {scripted}: after a movement key");
                 if escape {
@@ -3751,7 +3731,7 @@ mod tests {
         assert!(cam.free().is_none() && cam.mouselook());
         cam.toggle_mouselook(&mut w.agent, &s);
         cam.start_free(&mut w.agent, &s);
-        cam.on_teleport_arrival(&s, false);
+        cam.on_teleport_arrival();
         assert!(cam.free().is_none());
     }
 
@@ -4334,7 +4314,7 @@ mod tests {
         // it moves the eye by well under a millimetre — settled.
         for _ in 0..180 {
             cam.dt = 1.0 / 60.0;
-            cam.reset_view(&mut w.agent, &s, true, false, true, false);
+            cam.reset_view(&mut w.agent, &s, true, false, false);
         }
         assert!(
             cam.pitch > 0.0 && cam.pitch.abs() <= ON_AVATAR_TOLERANCE,
@@ -4488,75 +4468,38 @@ mod tests {
         script(&mut w, Uuid::from_u128(123), vec![(12, 1.0), (7, 6.0)]);
         settle(&mut cam, &mut w, &s);
         w.agent.position = Vec3::new(128.0, 128.0, 2100.0);
-        cam.on_teleport_arrival(&s, false);
+        cam.on_teleport_arrival();
         cam.update(&mut w, &s, &frame(1.0 / 60.0));
         assert!(cam.position.distance(w.agent.position) < 10.0);
         assert!(cam.target.distance(w.agent.position) < 3.0);
     }
 
     /// A camera rolled with the roll keys comes back level on arrival, as
-    /// resetView's resetCameraRoll does; a teleport inside the region with
-    /// the switch off leaves it as it is. Issue #5384: a teleport home
+    /// resetView's resetCameraRoll does. Issue #5384: a teleport home
     /// levelled it before it left, and no longer resets the view.
     #[test]
     fn teleport_arrival_levels_a_rolled_camera() {
-        let off = CameraSettings {
-            reset_on_teleport: false,
-            ..Default::default()
-        };
-        let on = CameraSettings::default();
         let mut cam = Camera {
             roll: 0.4,
             ..Default::default()
         };
-        cam.on_teleport_arrival(&off, true);
-        assert_eq!(cam.roll, 0.4);
-        cam.on_teleport_arrival(&on, true);
-        assert_eq!(cam.roll, 0.0);
-        cam.roll = -0.3;
-        cam.on_teleport_arrival(&off, false);
+        cam.on_teleport_arrival();
         assert_eq!(cam.roll, 0.0);
     }
 
-    /// FSResetCameraOnTP off (issue #2828): a teleport inside the region
-    /// (process_teleport_local) leaves the camera where it is; one to
-    /// another region (TELEPORT_START_ARRIVAL's resetView) brings it back.
+    /// A teleport brings a camera on a point back on the avatar.
     #[test]
-    fn return_after_teleporting_off_keeps_the_camera_inside_the_region() {
-        let off = CameraSettings {
-            reset_on_teleport: false,
-            ..Default::default()
-        };
+    fn a_teleport_brings_the_camera_back_on_the_avatar() {
         let on = CameraSettings::default();
         let mut w = world_at(Vec3::new(128.0, 128.0, 25.0));
         let mut cam = Camera::default();
-        settle(&mut cam, &mut w, &off);
+        settle(&mut cam, &mut w, &on);
         let focus = Vec3::new(135.0, 130.0, 27.0);
-        cam.alt_focus(focus, None, (cam.position, cam.forward()), &mut w.agent, &off);
-        settle(&mut cam, &mut w, &off);
-        let view = (cam.position, cam.target);
-        // off, inside the region: the alt-camera stays on its point
-        w.agent.position = Vec3::new(40.0, 200.0, 30.0);
-        cam.on_teleport_arrival(&off, true);
-        settle(&mut cam, &mut w, &off);
-        assert!(!cam.focus_on_avatar);
-        assert!(cam.position.distance(view.0) < 0.01, "{:?} moved from {:?}", cam.position, view.0);
-        assert!(cam.target.distance(view.1) < 0.01);
-        // off, another region: back on the avatar
-        cam.on_teleport_arrival(&off, false);
-        settle(&mut cam, &mut w, &off);
-        assert!(cam.focus_on_avatar);
-        assert!(cam.target.distance(w.agent.position) < 3.0);
-        // off, a camera on the avatar follows it inside the region
-        w.agent.position = Vec3::new(200.0, 60.0, 28.0);
-        cam.on_teleport_arrival(&off, true);
-        cam.update(&mut w, &off, &frame(1.0 / 60.0));
-        assert!(cam.target.distance(w.agent.position) < 3.0);
-        // on, inside the region: back on the avatar too
         cam.alt_focus(focus, None, (cam.position, cam.forward()), &mut w.agent, &on);
         settle(&mut cam, &mut w, &on);
         assert!(!cam.focus_on_avatar);
-        cam.on_teleport_arrival(&on, true);
+        w.agent.position = Vec3::new(200.0, 60.0, 28.0);
+        cam.on_teleport_arrival();
         settle(&mut cam, &mut w, &on);
         assert!(cam.focus_on_avatar);
         assert!(cam.target.distance(w.agent.position) < 3.0);
@@ -4696,7 +4639,7 @@ mod tests {
             assert!((w.agent.yaw - expected).abs() < 0.01, "autopilot {auto_pilot}: yaw {}", w.agent.yaw);
             assert_eq!(w.agent.pitch == 0.0, auto_pilot, "autopilot {auto_pilot}: pitch {}", w.agent.pitch);
             // Escape (LLAgentCamera::resetView) keeps the heading
-            cam.reset_view(&mut w.agent, &s, true, false, false, false);
+            cam.reset_view(&mut w.agent, &s, true, false, false);
             settle(&mut cam, &mut w, &s);
             assert!(behind(&cam, &w).dot(facing) > 0.99, "autopilot {auto_pilot} after Escape");
         }
@@ -5456,7 +5399,7 @@ mod tests {
                 let pitch = cam.pitch;
                 let zoom = cam.zoom_fraction();
                 if i.resets_camera(crouch.latched()) {
-                    cam.reset_view(&mut w.agent, &s, true, false, true, false);
+                    cam.reset_view(&mut w.agent, &s, true, false, false);
                 }
                 assert_eq!(cam.focus_point(), focus, "crouching must retain the chosen focus");
                 assert_eq!(cam.orbit_yaw, orbit, "crouching must retain the chosen orbit");
@@ -5470,7 +5413,7 @@ mod tests {
             ..Default::default()
         };
         assert!(i.resets_camera(crouch.latched()), "walking still returns to the avatar");
-        cam.reset_view(&mut w.agent, &s, true, false, true, false);
+        cam.reset_view(&mut w.agent, &s, true, false, false);
         assert_eq!(cam.focus_point(), None);
         assert_eq!(cam.orbit_yaw, 0.0);
     }
@@ -5485,17 +5428,9 @@ mod tests {
         cam.orbit_drag(-200.0, 0.0, 1.0, &mut agent);
         assert!(cam.orbit_yaw > 0.5);
         let heading = agent.yaw + cam.orbit_yaw;
-        cam.reset_view(&mut agent, &s, true, false, true, false);
+        cam.reset_view(&mut agent, &s, true, false, false);
         assert_eq!(cam.orbit_yaw, 0.0);
         assert!((agent.yaw - heading).abs() < 1e-5);
-        // FSResetCameraOnMovement off: the orbit stays
-        let keep = CameraSettings {
-            reset_on_movement: false,
-            ..CameraSettings::default()
-        };
-        cam.orbit_drag(-200.0, 0.0, 1.0, &mut agent);
-        cam.reset_view(&mut agent, &keep, true, false, true, false);
-        assert!(cam.orbit_yaw > 0.5);
     }
 
     #[test]
@@ -5519,7 +5454,7 @@ mod tests {
         // a key pressed while steering: the avatar walks where the camera looks
         cam.orbit_drag(-200.0, 0.0, 1.0, &mut agent);
         let heading = agent.yaw + cam.orbit_yaw;
-        cam.reset_view(&mut agent, &s, true, false, true, true);
+        cam.reset_view(&mut agent, &s, true, false, true);
         assert_eq!(cam.orbit_yaw, 0.0);
         assert!((agent.yaw - heading).abs() < 1e-5);
     }
@@ -5597,7 +5532,7 @@ mod tests {
                     let step = Vec3::X * 0.1;
                     for _ in 0..20 {
                         if reset {
-                            camera.reset_view(&mut world.agent, &settings, true, false, true, false);
+                            camera.reset_view(&mut world.agent, &settings, true, false, false);
                         }
                         camera.apply_keys(keys, true, &mut world.agent, &settings, 0.1);
                         let target = camera.focus_target;
@@ -5635,7 +5570,7 @@ mod tests {
             };
             let dt = 1.0 / 60.0;
             for _ in 0..180 {
-                camera.reset_view(&mut world.agent, &settings, true, false, true, false);
+                camera.reset_view(&mut world.agent, &settings, true, false, false);
                 camera.apply_keys(keys, true, &mut world.agent, &settings, dt);
                 world.agent.position += Vec3::X * (2.0 * dt);
                 camera.update(&mut world, &settings, &frame(dt));

@@ -131,17 +131,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
             });
             cx.group(tr!("common-behavior"), |cx| {
                 cx.toggle(
-                    tr!("ui-options-camera-return-when-moving"),
-                    tr!("ui-options-camera-moving-your-avatar-returns-the-camera-behind-it-after"),
-                    &field!(camera.reset_on_movement),
-                );
-                // FSResetCameraOnTP: only a teleport inside the region reads it
-                cx.toggle(
-                    tr!("ui-options-camera-return-after-a-teleport-in-the-region"),
-                    tr!("ui-options-camera-after-a-teleport-in-the-region-the-camera-returns"),
-                    &field!(camera.reset_on_teleport),
-                );
-                cx.toggle(
                     tr!("ui-options-camera-esc-turns-avatar"),
                     tr!("ui-options-camera-esc-keeps-the-camera-direction-and-turns-the-avatar"),
                     &field!(camera.reset_view_turns_avatar),
@@ -160,11 +149,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     tr!("ui-options-camera-follow-hover-height"),
                     tr!("ui-options-camera-avatar-hover-height-also-moves-the-camera"),
                     &field!(camera.hover_affects_camera),
-                );
-                cx.toggle(
-                    tr!("ui-options-camera-no-mouse-wheel-zoom"),
-                    tr!("ui-options-camera-the-mouse-wheel-does-not-move-the-camera-closer"),
-                    &field!(camera.disable_wheel_zoom),
                 );
             });
             cx.group(tr!("common-limits"), |cx| {

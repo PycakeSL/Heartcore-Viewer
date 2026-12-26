@@ -5036,16 +5036,15 @@ impl App {
                 if !self.world.arrived_by_crossing {
                     let local = self.world.arrived_by_local_teleport;
                     self.keep_look_at_on_arrival();
-                    self.camera.on_teleport_arrival(&self.settings.camera, local);
+                    self.camera.on_teleport_arrival();
                     // the camera the appearance editor gives back when it lets
                     // go arrives too (a tilt kept in it would
                     // otherwise come back with it)
                     if let Some(camera) = self.shape_camera.as_mut() {
-                        camera.on_teleport_arrival(&self.settings.camera, local);
+                        camera.on_teleport_arrival();
                     }
                     log::info!(
-                        "camera: teleport arrival (inside the region {local}, return after teleport {}), on the avatar {}",
-                        self.settings.camera.reset_on_teleport,
+                        "camera: teleport arrival (inside the region {local}), on the avatar {}",
                         self.camera.focus_point().is_none()
                     );
                     // a teleport to another place (TELEPORT_MOVING), not the
@@ -9760,7 +9759,7 @@ impl App {
         if moving && self.mouse_mode != MouseMode::FocusOrbit {
             let steering = self.mouse_mode == MouseMode::Steer;
             self.camera
-                .reset_view(&mut self.world.agent, &self.settings.camera, true, false, true, steering);
+                .reset_view(&mut self.world.agent, &self.settings.camera, true, false, steering);
         }
         self.input = i;
         // camera keys (Alt + arrows...), ramping up like get_orbit_rate
@@ -15171,25 +15170,16 @@ impl App {
                 } else {
                     aurora_i18n::tr!("common-aurora-demo")
                 };
-                // AURORA_DEMO_TP_CAM=alt|alt-off: the camera on a point ahead
-                // before the teleport; `alt-off` with "Return after a
-                // teleport in the region" off for this teleport only (the
-                // local arrival is applied inside the call; never saved)
-                let cam = std::env::var("AURORA_DEMO_TP_CAM").unwrap_or_default();
-                let keep_return = self.settings.camera.reset_on_teleport;
-                if cam.starts_with("alt") {
+                // AURORA_DEMO_TP_CAM=alt: the camera on a point ahead before
+                // the teleport
+                if std::env::var("AURORA_DEMO_TP_CAM").as_deref() == Ok("alt") {
                     let ray = (self.camera.position, self.camera.forward());
                     let point = ray.0 + ray.1 * 8.0;
                     self.camera
                         .alt_focus(point, None, ray, &mut self.world.agent, &self.settings.camera);
-                    self.settings.camera.reset_on_teleport = cam != "alt-off";
-                    log::info!(
-                        "demo teleport: camera on {point:.1?}, return after teleport {}",
-                        self.settings.camera.reset_on_teleport
-                    );
+                    log::info!("demo teleport: camera on {point:.1?}");
                 }
                 self.teleport_to_location(region.into(), Vec3::new(x, y, z));
-                self.settings.camera.reset_on_teleport = keep_return;
                 log::info!(
                     "demo teleport: frame {}, showing progress {}, position {:.1?}",
                     self.frame_count,
