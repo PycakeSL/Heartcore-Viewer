@@ -199,10 +199,7 @@ fn status() -> StatusInfo<'static> {
         home_entry: true,
         release_notes: false,
         region_console: false,
-        islands: IslandsLook {
-            stretch: true,
-            rights_text: false,
-        },
+        islands: IslandsLook { stretch: true },
         own_name: "Aurora Demo",
         own_pic: None,
         recent: Vec::new(),

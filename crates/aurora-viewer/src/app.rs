@@ -16309,9 +16309,8 @@ impl App {
             // LLLocationInputCtrl::onAddLandmarkButtonClicked: nothing under @showloc
             BarAction::LandmarkStar(_) if self.world.rlva.has("showloc") => {}
             BarAction::LandmarkStar(star) => self.landmark_star(star),
-            BarAction::PlaceBar { stretch, rights_text } => {
+            BarAction::PlaceBar { stretch } => {
                 self.settings.place_bar_stretch = stretch;
-                self.settings.place_bar_rights_text = rights_text;
                 self.settings.save();
             }
             BarAction::BalanceRows(rows) => {
@@ -16781,7 +16780,6 @@ impl App {
         let demo = if self.demo { ui::bars::demo::get() } else { Default::default() };
         ui::bars::IslandsLook {
             stretch: demo.stretch.unwrap_or(s.place_bar_stretch),
-            rights_text: demo.rights_text.unwrap_or(s.place_bar_rights_text),
         }
     }
 

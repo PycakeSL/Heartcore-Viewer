@@ -1011,10 +1011,7 @@ pub(crate) mod tests {
             home_entry: true,
             release_notes: false,
             region_console: false,
-            islands: IslandsLook {
-                stretch,
-                rights_text: false,
-            },
+            islands: IslandsLook { stretch },
             own_name: "Aurora Demo",
             own_pic: None,
             recent: Vec::new(),

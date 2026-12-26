@@ -45,20 +45,17 @@ const BEFORE_RIGHTS: f32 = 20.0;
 const _: () = assert!(BEFORE_RIGHTS >= crate::ui::shader_notice::BAR_WIDTH + RIGHT_GAP);
 /// The rating badge.
 const BADGE: f32 = 15.0;
-/// Between two rights; after the name of a right.
+/// Between two rights; after the health.
 const RIGHT_GAP: f32 = 2.0;
-const NAME_AFTER: f32 = 6.0;
-const NAME_SIZE: f32 = 11.5;
+const HEALTH_AFTER: f32 = 6.0;
+const HEALTH_SIZE: f32 = 11.5;
 /// Set once the destination field of the open place menu took the focus.
 const DEST_FOCUSED: &str = "bars_place_destination_focused";
 
-/// How much the place island says, from the most to the least: every right
-/// named, the forbidden ones named, the position, the parcel and the region
-/// only. Each one drops what the previous one had when the room lacks.
+/// How much the place island says: the position too, or the parcel and the
+/// region only when the room lacks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Detail {
-    AllNamed,
-    ForbiddenNamed,
     Position,
     Bare,
 }
@@ -73,68 +70,41 @@ pub struct Widths {
     pub region: f32,
     /// The region with its position.
     pub region_position: f32,
-    /// What the names add: the forbidden rights' alone, every right's.
-    pub forbidden_names: f32,
-    pub all_names: f32,
 }
 
 impl Widths {
     pub fn natural(&self, d: Detail) -> f32 {
         let region = if d == Detail::Bare { self.region } else { self.region_position };
-        let names = match d {
-            Detail::AllNamed => self.all_names,
-            Detail::ForbiddenNamed => self.forbidden_names,
-            _ => 0.0,
-        };
-        self.fixed + self.parcel + region + names
+        self.fixed + self.parcel + region
     }
 }
 
-/// The richest level that fits in `room`; with `names` off, the rights stay
-/// icons whatever the room. The bare level when nothing fits (the parcel's
-/// name is then cut).
-pub fn choose(w: &Widths, room: f32, names: bool) -> Detail {
-    let levels: &[Detail] = if names {
-        &[Detail::AllNamed, Detail::ForbiddenNamed, Detail::Position, Detail::Bare]
+/// The richest level that fits in `room`, the bare one when none does (the
+/// parcel's name is then cut).
+pub fn choose(w: &Widths, room: f32) -> Detail {
+    if w.natural(Detail::Position) <= room {
+        Detail::Position
     } else {
-        &[Detail::Position, Detail::Bare]
-    };
-    levels.iter().copied().find(|d| w.natural(*d) <= room).unwrap_or(Detail::Bare)
-}
-
-/// Whether a right is named at `detail`.
-fn named(it: &ParcelIcon, detail: Detail) -> bool {
-    match detail {
-        Detail::AllNamed => true,
-        Detail::ForbiddenNamed => !it.ok,
-        _ => false,
+        Detail::Bare
     }
 }
 
-fn name_font() -> FontId {
-    FontId::proportional(NAME_SIZE)
+fn health_font() -> FontId {
+    FontId::proportional(HEALTH_SIZE)
 }
 
-/// The text after a right's icon: its name, the health when damage is on.
-fn right_text(it: &ParcelIcon, detail: Detail) -> Option<String> {
-    match (named(it, detail), &it.label) {
-        (true, Some(l)) => Some(format!("{} {l}", it.name)),
-        (true, None) => Some(it.name.to_owned()),
-        (false, Some(l)) => Some(l.clone()),
-        (false, None) => None,
-    }
-}
-
-fn right_width(ui: &egui::Ui, it: &ParcelIcon, detail: Detail) -> f32 {
+/// A right's icon, with the health after it when damage is on.
+fn right_width(ui: &egui::Ui, it: &ParcelIcon) -> f32 {
     SLOT_WIDTH
-        + right_text(it, detail).map_or(0.0, |t| {
-            RIGHT_GAP + ui.painter().layout_no_wrap(t, name_font(), Color32::PLACEHOLDER).size().x.ceil() + NAME_AFTER
+        + it.label.clone().map_or(0.0, |t| {
+            let text = ui.painter().layout_no_wrap(t, health_font(), Color32::PLACEHOLDER);
+            RIGHT_GAP + text.size().x.ceil() + HEALTH_AFTER
         })
 }
 
-fn rights_width(ui: &egui::Ui, items: &[ParcelIcon], detail: Detail) -> f32 {
+fn rights_width(ui: &egui::Ui, items: &[ParcelIcon]) -> f32 {
     let n = items.len() as f32;
-    items.iter().map(|it| right_width(ui, it, detail)).sum::<f32>() + RIGHT_GAP * (n - 1.0).max(0.0)
+    items.iter().map(|it| right_width(ui, it)).sum::<f32>() + RIGHT_GAP * (n - 1.0).max(0.0)
 }
 
 fn parcel_font(ctx: &egui::Context) -> FontId {
@@ -228,15 +198,13 @@ fn measure(ui: &egui::Ui, st: &StatusInfo) -> Widths {
     };
     let buttons = PAD + SLOT * 3.0 + favorites + SLOT + GAP * 4.0 + PAD;
     let place = LOC_LEFT + BADGE + LOC_GAP + LOC_GAP + BEFORE_RIGHTS + LOC_RIGHT;
-    let icons = rights_width(ui, &st.parcel_icons, Detail::Bare);
+    let icons = rights_width(ui, &st.parcel_icons);
     let rights_gap = if st.parcel_icons.is_empty() { 0.0 } else { LOC_GAP };
     Widths {
         fixed: buttons + place + icons + rights_gap,
         parcel: width(parcel, parcel_font(ui.ctx())),
         region: region_w,
         region_position: with_position,
-        forbidden_names: rights_width(ui, &st.parcel_icons, Detail::ForbiddenNamed) - icons,
-        all_names: rights_width(ui, &st.parcel_icons, Detail::AllNamed) - icons,
     }
 }
 
@@ -244,7 +212,7 @@ fn measure(ui: &egui::Ui, st: &StatusInfo) -> Widths {
 /// the account islands) and what it shows there.
 pub fn layout(ui: &egui::Ui, st: &StatusInfo, span: Rect) -> (Rect, Detail) {
     let widths = measure(ui, st);
-    let detail = choose(&widths, span.width(), st.islands.rights_text);
+    let detail = choose(&widths, span.width());
     let natural = widths.natural(detail);
     let width = if st.islands.stretch {
         span.width()
@@ -348,7 +316,7 @@ pub fn island(
     action
 }
 
-/// Right-click menu of the place island: its two settings, also in
+/// Right-click menu of the place island: its width, also in
 /// Preferences › Interface.
 fn place_options(resp: &egui::Response, p: &Palette, st: &StatusInfo, action: &mut Option<BarAction>) {
     menu::context_menu_of_button(resp, p, |ui| options_body(ui, p, st, action));
@@ -364,23 +332,7 @@ fn options_body(ui: &mut egui::Ui, p: &Palette, st: &StatusInfo, action: &mut Op
         look.stretch,
         true,
     ) {
-        *action = Some(BarAction::PlaceBar {
-            stretch: !look.stretch,
-            rights_text: look.rights_text,
-        });
-    }
-    if menu::check(
-        ui,
-        p,
-        "text-size",
-        aurora_i18n::tr!("ui-options-place-bar-rights-text"),
-        look.rights_text,
-        true,
-    ) {
-        *action = Some(BarAction::PlaceBar {
-            stretch: look.stretch,
-            rights_text: !look.rights_text,
-        });
+        *action = Some(BarAction::PlaceBar { stretch: !look.stretch });
     }
 }
 
@@ -442,7 +394,7 @@ fn place(
     let cy = rect.center().y;
 
     // from the right: the rights
-    let rights_w = rights_width(ui, &st.parcel_icons, detail);
+    let rights_w = rights_width(ui, &st.parcel_icons);
     let rights_left = rect.right() - LOC_RIGHT - rights_w;
 
     // from the left: the badge, the parcel, the region
@@ -516,7 +468,7 @@ fn place(
         crate::ui::shader_notice::bar_slot(ui, p, slot, work);
     }
     for (i, it) in st.parcel_icons.iter().enumerate() {
-        let w = right_width(ui, it, detail);
+        let w = right_width(ui, it);
         let slot = Rect::from_min_size(Pos2::new(rx, cy - SLOT_HEIGHT / 2.0), Vec2::new(w, SLOT_HEIGHT));
         rx += w + RIGHT_GAP;
         let r = ui.interact(slot, Id::unique(("bars_place_right", i)), Sense::click());
@@ -532,8 +484,8 @@ fn place(
             let bg = if r.hovered() { p.raised } else { under };
             crate::ui::parcel_icons::paint_strike(ui.painter(), glyph, bg, col);
         }
-        if let Some(t) = right_text(it, detail) {
-            let g = ui.painter().layout_no_wrap(t, name_font(), col);
+        if let Some(t) = it.label.clone() {
+            let g = ui.painter().layout_no_wrap(t, health_font(), col);
             crate::ui::widgets::paint_ink_left(ui.painter(), g, Pos2::new(glyph.right() + RIGHT_GAP, cy), col);
         }
         if r.on_hover_text(aurora_i18n::tr!("ui-parcel-icons-click-about-land", value0 = it.tip.to_string()))
@@ -898,30 +850,17 @@ mod tests {
             parcel: 220.0,
             region: 70.0,
             region_position: 160.0,
-            forbidden_names: 110.0,
-            all_names: 460.0,
         }
     }
 
-    /// The three widths of the mockup: 1280 shows the parcel and the region,
-    /// 1536 adds the position and names the forbidden rights, 1920 names
-    /// them all (with the names on).
+    /// Without the room for the position: the parcel and the region.
     #[test]
-    fn the_place_says_more_as_the_room_grows() {
+    fn the_place_says_the_position_when_it_has_the_room() {
         let w = widths();
-        assert_eq!(choose(&w, 715.0, true), Detail::Bare);
-        assert_eq!(choose(&w, 900.0, true), Detail::ForbiddenNamed);
-        assert_eq!(choose(&w, 1300.0, true), Detail::AllNamed);
-        assert_eq!(choose(&w, 800.0, true), Detail::Position);
-    }
-
-    /// Off by default: the rights stay icons, whatever the room.
-    #[test]
-    fn without_names_the_rights_stay_icons() {
-        let w = widths();
-        assert_eq!(choose(&w, 5000.0, false), Detail::Position);
-        assert_eq!(choose(&w, 700.0, false), Detail::Bare);
-        assert_eq!(choose(&w, 10.0, false), Detail::Bare);
+        assert_eq!(choose(&w, 10.0), Detail::Bare);
+        assert_eq!(choose(&w, 715.0), Detail::Bare);
+        assert_eq!(choose(&w, 800.0), Detail::Position);
+        assert_eq!(choose(&w, 5000.0), Detail::Position);
     }
 
     /// Names are drawn on one line: line breaks, tabs and runs of spaces an
@@ -1087,7 +1026,7 @@ mod tests {
         let w = widths();
         for room in (600..1600).step_by(10) {
             let room = room as f32;
-            let d = choose(&w, room, true);
+            let d = choose(&w, room);
             assert!(d == Detail::Bare || w.natural(d) <= room, "{room}: {d:?}");
         }
     }

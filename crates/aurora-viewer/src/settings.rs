@@ -1202,10 +1202,6 @@ pub struct Settings {
     /// The place island stretches to the islands on its right (on by
     /// default); off, it is as wide as its content.
     pub place_bar_stretch: bool,
-    /// The parcel rights of the place island are named next to their icons
-    /// when there is room (off by default: icons alone, named in their
-    /// tooltips).
-    pub place_bar_rights_text: bool,
     /// Where the islands show the favourites.
     pub favorites_access: FavoritesAccess,
     /// The row of favourites (`FavoritesAccess::Row`) folded to its tab.
@@ -2459,7 +2455,6 @@ impl Default for Settings {
             name_tag_show_seconds: 10.0,
             profile_rights: true,
             place_bar_stretch: true,
-            place_bar_rights_text: false,
             favorites_access: FavoritesAccess::Menu,
             favorites_row_folded: false,
             system_island: SystemIsland::default(),

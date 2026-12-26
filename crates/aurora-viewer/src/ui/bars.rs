@@ -214,7 +214,6 @@ pub enum BarAction {
     /// The settings of the place island, from its right-click menu.
     PlaceBar {
         stretch: bool,
-        rights_text: bool,
     },
     /// A click in the favourites (`favorites.rs`).
     Favorite(favorites::FavAction),
@@ -260,8 +259,6 @@ pub enum BarAction {
 pub struct IslandsLook {
     /// The place island reaches the account island.
     pub stretch: bool,
-    /// The parcel rights are named when there is room.
-    pub rights_text: bool,
 }
 
 /// The frame rate the frames are held to, for the frame rate's colour: the

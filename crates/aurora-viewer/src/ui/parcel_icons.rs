@@ -47,9 +47,6 @@ pub struct ParcelIcon {
     /// Short text drawn after the icon (health when damage is on).
     pub label: Option<String>,
     pub tip: String,
-    /// The ability in a word or two, written next to the icon by the place
-    /// island of the Aurora bars when there is room for it.
-    pub name: &'static str,
 }
 
 /// What the rules need to know about where the agent stands.
@@ -89,7 +86,6 @@ pub fn parcel_icons(s: &ParcelState) -> Vec<ParcelIcon> {
         let mut f = icon(
             "snowflake",
             false,
-            aurora_i18n::tr!("ui-parcel-icons-name-frozen"),
             aurora_i18n::tr!("ui-parcel-icons-frozen-you-cannot-move-or-interact"),
         );
         f.strike = false;
@@ -101,11 +97,6 @@ pub fn parcel_icons(s: &ParcelState) -> Vec<ParcelIcon> {
     out.push(icon(
         "microphone-filled",
         voice,
-        if voice {
-            aurora_i18n::tr!("ui-parcel-icons-name-voice")
-        } else {
-            aurora_i18n::tr!("ui-parcel-icons-name-no-voice")
-        },
         if voice {
             aurora_i18n::tr!("ui-parcel-icons-voice-allowed")
         } else if !region(rf::ALLOW_VOICE) {
@@ -121,11 +112,6 @@ pub fn parcel_icons(s: &ParcelState) -> Vec<ParcelIcon> {
         "plane-tilt-filled",
         fly,
         if fly {
-            aurora_i18n::tr!("ui-parcel-icons-name-fly")
-        } else {
-            aurora_i18n::tr!("ui-parcel-icons-name-no-fly")
-        },
-        if fly {
             aurora_i18n::tr!("ui-parcel-icons-flight-allowed")
         } else if region(rf::BLOCK_FLY) {
             aurora_i18n::tr!("ui-parcel-icons-flight-disabled-in-this-region-you-cannot-fly-here")
@@ -140,11 +126,6 @@ pub fn parcel_icons(s: &ParcelState) -> Vec<ParcelIcon> {
         "hand-stop",
         push,
         if push {
-            aurora_i18n::tr!("ui-parcel-icons-name-push")
-        } else {
-            aurora_i18n::tr!("ui-parcel-icons-name-no-push")
-        },
-        if push {
             aurora_i18n::tr!("ui-parcel-icons-pushing-allowed-other-people-s-scripts-can-push-you")
         } else {
             aurora_i18n::tr!("ui-parcel-icons-pushing-restricted-only-the-landowner-can-push-others")
@@ -155,11 +136,6 @@ pub fn parcel_icons(s: &ParcelState) -> Vec<ParcelIcon> {
     out.push(icon(
         "box",
         build,
-        if build {
-            aurora_i18n::tr!("ui-parcel-icons-name-build")
-        } else {
-            aurora_i18n::tr!("ui-parcel-icons-name-no-build")
-        },
         if build && parcel(pf::CREATE_OBJECTS) {
             aurora_i18n::tr!("ui-parcel-icons-building-allowed-for-everyone-you-can-create-and-rez")
         } else if build {
@@ -177,11 +153,6 @@ pub fn parcel_icons(s: &ParcelState) -> Vec<ParcelIcon> {
     out.push(icon(
         "code",
         scripts,
-        if scripts {
-            aurora_i18n::tr!("ui-parcel-icons-name-scripts")
-        } else {
-            aurora_i18n::tr!("ui-parcel-icons-name-no-scripts")
-        },
         if scripts {
             aurora_i18n::tr!("ui-parcel-icons-scripts-allowed")
         } else if region(rf::ESTATE_SKIP_SCRIPTS) {
@@ -201,11 +172,6 @@ pub fn parcel_icons(s: &ParcelState) -> Vec<ParcelIcon> {
     let mut d = icon(
         "heart-filled",
         !damage,
-        if damage {
-            aurora_i18n::tr!("ui-parcel-icons-name-damage")
-        } else {
-            aurora_i18n::tr!("ui-parcel-icons-name-safe")
-        },
         &if damage {
             aurora_i18n::tr!(
                 "ui-parcel-icons-damage-allowed-you-can-be-hurt-here-health-if",
@@ -225,11 +191,6 @@ pub fn parcel_icons(s: &ParcelState) -> Vec<ParcelIcon> {
         if see { "eye-filled" } else { "eye-off" },
         see,
         if see {
-            aurora_i18n::tr!("ui-parcel-icons-name-see")
-        } else {
-            aurora_i18n::tr!("ui-parcel-icons-name-isolated")
-        },
-        if see {
             aurora_i18n::tr!("ui-parcel-icons-avatars-visible-people-on-other-parcels-can-see-and")
         } else {
             aurora_i18n::tr!("ui-parcel-icons-isolated-parcel-you-cannot-see-residents-on-other-parcels")
@@ -238,14 +199,13 @@ pub fn parcel_icons(s: &ParcelState) -> Vec<ParcelIcon> {
     out
 }
 
-fn icon(icon: &'static str, ok: bool, name: &'static str, tip: &str) -> ParcelIcon {
+fn icon(icon: &'static str, ok: bool, tip: &str) -> ParcelIcon {
     ParcelIcon {
         icon,
         ok,
         strike: !ok && !icon.ends_with("-off"),
         label: None,
         tip: tip.to_owned(),
-        name,
     }
 }
 
@@ -405,10 +365,6 @@ mod tests {
             headline("Aucun script ne fonctionne dans cette région."),
             "Aucun script ne fonctionne dans cette région"
         );
-        let parcel = ParcelInfo::default();
-        for it in parcel_icons(&state(0, &parcel)) {
-            assert!(!it.name.is_empty() && it.name.len() < it.tip.len(), "{}", it.icon);
-        }
     }
 
     #[test]

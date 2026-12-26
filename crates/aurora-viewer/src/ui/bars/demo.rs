@@ -60,7 +60,6 @@ pub enum Open {
 pub struct DemoBars {
     pub on: bool,
     pub stretch: Option<bool>,
-    pub rights_text: Option<bool>,
     pub open: Option<Open>,
     /// Talking, the level at 62 % (the mockup's voice state).
     pub voice: bool,
@@ -120,8 +119,6 @@ pub fn parse(value: &str) -> DemoBars {
         match word {
             "compact" => d.stretch = Some(false),
             "stretch" => d.stretch = Some(true),
-            "rights" => d.rights_text = Some(true),
-            "icons" => d.rights_text = Some(false),
             "menu" => d.open = Some(Open::Place),
             "options" => d.open = Some(Open::PlaceOptions),
             "favorites" => d.open = Some(Open::Favorites),
@@ -195,9 +192,8 @@ mod tests {
 
     #[test]
     fn the_words_combine() {
-        let d = parse("compact,rights,menu");
+        let d = parse("compact,menu");
         assert_eq!(d.stretch, Some(false));
-        assert_eq!(d.rights_text, Some(true));
         assert_eq!(d.open, Some(Open::Place));
         let typed = parse("locations");
         assert!(typed.locations && typed.open == Some(Open::Place));

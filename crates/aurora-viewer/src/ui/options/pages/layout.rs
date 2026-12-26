@@ -45,11 +45,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     tr!("ui-options-place-bar-stretch-help"),
                     &field!(place_bar_stretch),
                 );
-                cx.toggle(
-                    tr!("ui-options-place-bar-rights-text"),
-                    tr!("ui-options-place-bar-rights-text-help"),
-                    &field!(place_bar_rights_text),
-                );
                 // also in the favourites' own menus
                 use crate::settings::FavoritesAccess;
                 cx.choice(
