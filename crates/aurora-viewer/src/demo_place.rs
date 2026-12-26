@@ -468,11 +468,6 @@ pub fn favorite_thumbnails() -> Vec<(Uuid, [[u8; 3]; 3])> {
     bar_favorites().iter().enumerate().map(|(n, f)| (thumbnail_id(n), f.4)).collect()
 }
 
-/// The item of the k-th of the bars' favourites.
-pub fn bar_favorite_item(k: usize) -> Uuid {
-    landmark_ids(BAR_FAVORITES + k).0
-}
-
 fn thumbnail_id(n: usize) -> Uuid {
     u(0x1C_0000 + n as u128)
 }

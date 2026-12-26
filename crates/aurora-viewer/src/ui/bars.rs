@@ -2778,7 +2778,7 @@ fn mic_mode(
 
 /// What lights the toolbar's buttons, besides the open windows.
 #[derive(Clone, Copy)]
-pub(crate) struct Row<'a> {
+pub(crate) struct Row {
     pub unread: usize,
     /// The conversation the chat island's button opens while there are
     /// unread lines (`Social::latest_unread`).
@@ -2791,8 +2791,6 @@ pub(crate) struct Row<'a> {
     pub mouselook: bool,
     pub ao_active: bool,
     pub locked: bool,
-    /// The favourites, for the Favorites button (F3, or added by hand).
-    pub favorites: &'a favorites::View,
 }
 
 /// The toolbar's buttons one after the other in `ui`, with their drags and
@@ -2942,9 +2940,6 @@ pub(crate) fn toolbar_row(
         } else {
             tip
         };
-        // the Favorites button: its grid of favourites opens upwards
-        let grid_id = egui::Id::unique("bars_favorites_grid_open");
-        let active = active || (b.command == "favorites" && ui.ctx().data(|d| d.get_temp::<bool>(grid_id)).unwrap_or(false));
         let rlva_locked = (b.command == "sit" || b.command == "stand_up" && row.seated) && sit_locked
             || matches!(b.command.as_str(), "build" | "build_edit" | "build_land") && build_locked
             || b.command == "fly" && fly_locked
@@ -2994,22 +2989,6 @@ pub(crate) fn toolbar_row(
             );
             continue;
         }
-        if b.command == "favorites" {
-            islands::demo_open(ui.ctx(), &response, demo::Open::Favorites);
-            let mut fav = None;
-            let open = menu::dropdown_placed(
-                &response,
-                p,
-                egui::PopupCloseBehavior::CloseOnClickOutside,
-                Some((egui::RectAlign::TOP, 12.0)),
-                |ui| favorites::grid_body(ui, p, icons, row.favorites, &mut fav),
-            );
-            ui.ctx().data_mut(|d| d.insert_temp(grid_id, open));
-            if let Some(a) = fav {
-                *action = BarAction::Favorite(a);
-            }
-            continue;
-        }
         if b.command == "ao" {
             toolbar.ao_quick.anchor(&response, egui::RectAlign::TOP);
             continue;
@@ -3051,7 +3030,6 @@ pub fn bottom_bar(
     mic: &mut MicButton,
     ao_active: bool,
     emoji: Option<&mut super::emoji::Emoji>,
-    favorites: &favorites::View,
 ) -> (Option<super::chat::OutgoingChat>, BarAction, f32, bool) {
     let (flash, flashing) = chat.button_flash.button(ui.input(|i| i.time));
     if flashing {
@@ -3066,7 +3044,6 @@ pub fn bottom_bar(
         mouselook,
         ao_active,
         locked: toolbar_settings.locked,
-        favorites,
     };
     dock::bottom(
         ui,

@@ -318,7 +318,6 @@ fn frames_with(size: Vec2, at: PresencePosition, center: Center) -> Frame {
                 &mut bars::MicButton::default(),
                 false,
                 Some(&mut emoji),
-                &bars::favorites::View::default(),
             );
             bars::top::show(
                 ui,

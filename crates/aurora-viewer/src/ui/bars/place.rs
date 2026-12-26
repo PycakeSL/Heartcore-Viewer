@@ -190,12 +190,7 @@ fn measure(ui: &egui::Ui, st: &StatusInfo) -> Widths {
     } else {
         width(format!("{region} {steady}"), FontId::proportional(12.0))
     };
-    // the Favorites button, when the favourites live in the place island
-    let favorites = if st.favorites.access == crate::settings::FavoritesAccess::Menu {
-        super::favorites::PLACE_BUTTON_W + GAP
-    } else {
-        0.0
-    };
+    let favorites = super::favorites::PLACE_BUTTON_W + GAP;
     let buttons = PAD + SLOT * 3.0 + favorites + SLOT + GAP * 4.0 + PAD;
     let place = LOC_LEFT + BADGE + LOC_GAP + LOC_GAP + BEFORE_RIGHTS + LOC_RIGHT;
     let icons = rights_width(ui, &st.parcel_icons);
@@ -295,9 +290,7 @@ pub fn island(
     if super::home_menu(&home, p, st.can_set_home) {
         action = Some(BarAction::SetHome);
     }
-    if st.favorites.access == crate::settings::FavoritesAccess::Menu
-        && let Some(a) = super::favorites::place_button(ui, p, icons, next(super::favorites::PLACE_BUTTON_W), st.favorites)
-    {
+    if let Some(a) = super::favorites::place_button(ui, p, icons, next(super::favorites::PLACE_BUTTON_W), st.favorites) {
         action = Some(a);
     }
 

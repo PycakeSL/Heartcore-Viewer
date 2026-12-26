@@ -149,18 +149,6 @@ pub enum BrowserBehavior {
     BuiltInForAll,
 }
 
-/// Where the islands show the favourites (Preferences › Interface,
-/// "Favourites access"): a button of the place island and its menu (the
-/// default), a row of pills under the islands, or a button of the dock and
-/// its grid (`ui/bars/favorites.rs`).
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub enum FavoritesAccess {
-    #[default]
-    Menu,
-    Row,
-    Dock,
-}
-
 /// The clock of the system island (its right click).
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
@@ -1202,10 +1190,6 @@ pub struct Settings {
     /// The place island stretches to the islands on its right (on by
     /// default); off, it is as wide as its content.
     pub place_bar_stretch: bool,
-    /// Where the islands show the favourites.
-    pub favorites_access: FavoritesAccess,
-    /// The row of favourites (`FavoritesAccess::Row`) folded to its tab.
-    pub favorites_row_folded: bool,
     /// What the system island shows.
     pub system_island: SystemIsland,
     /// Normal-mode visibility, applied before the individual avatar tag preferences.
@@ -2455,8 +2439,6 @@ impl Default for Settings {
             name_tag_show_seconds: 10.0,
             profile_rights: true,
             place_bar_stretch: true,
-            favorites_access: FavoritesAccess::Menu,
-            favorites_row_folded: false,
             system_island: SystemIsland::default(),
             show_name_tags: true,
             immersive_name_tags: false,

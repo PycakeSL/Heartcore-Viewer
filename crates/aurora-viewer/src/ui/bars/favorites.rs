@@ -12,20 +12,16 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! The favourites of the islands, in the three ways the human can choose
-//! (Preferences › Interface › "Favourites access"): the place island's
-//! button and its menu (F1, the default), a row of pills under the islands
-//! (F2) or the dock's Favorites button and its grid (F3). The three draw the
-//! same list (`world/favorites.rs`: the Favorites folder in its order) and
-//! act the same: a click teleports through the landmark, a drag changes the
-//! order, a right click offers Firestorm's favourites menu
-//! (menu_favorites.xml, LLFavoritesBarCtrl::doToSelected). Firestorm shows
-//! its favourites as one bar of buttons under the navigation bar
-//! (LLFavoritesBarCtrl); the menu and the grid are Aurora's.
+//! The favourites of the islands: the place island's button and its menu.
+//! The list is the Favorites folder in its order (`world/favorites.rs`): a
+//! click teleports through the landmark, a drag changes the order, a right
+//! click offers Firestorm's favourites menu (menu_favorites.xml,
+//! LLFavoritesBarCtrl::doToSelected). Firestorm shows its favourites as one
+//! bar of buttons under the navigation bar (LLFavoritesBarCtrl); the menu is
+//! Aurora's.
 
-use super::islands::{GAP, ICON, PAD, SLOT, area, slot_face, slot_ink};
+use super::islands::{ICON, slot_face, slot_ink};
 use super::{BarAction, paint_icon};
-use crate::settings::FavoritesAccess;
 use crate::theme::Palette;
 use crate::ui::icons::Icons;
 use crate::ui::menu;
@@ -58,9 +54,6 @@ pub struct View {
     pub added: Option<Uuid>,
     /// The parcel we stand on is already a favourite.
     pub here: bool,
-    pub access: FavoritesAccess,
-    /// The row (F2) folded to its tab.
-    pub folded: bool,
     /// The Favorites folder is not read yet.
     pub loading: bool,
 }
@@ -79,8 +72,6 @@ pub enum FavAction {
     AddHere,
     /// Places › Favorites.
     OpenPlaces,
-    Access(FavoritesAccess),
-    Fold(bool),
 }
 
 impl From<FavAction> for BarAction {
@@ -202,46 +193,7 @@ fn fav_menu(resp: &egui::Response, p: &Palette, fav: &Favorite, out: &mut Option
     });
 }
 
-/// The choice of where the favourites live, as a sub-menu (also the dock's
-/// Favorites button's, `toolbar.rs`): the new place when one is picked.
-pub(crate) fn access_choice(ui: &mut egui::Ui, p: &Palette, access: FavoritesAccess) -> Option<FavoritesAccess> {
-    let mut out = None;
-    menu::submenu(
-        ui,
-        p,
-        "bookmarks-filled",
-        aurora_i18n::tr!("ui-options-favorites-access"),
-        true,
-        |ui| {
-            for (value, icon, label) in [
-                (FavoritesAccess::Menu, "bookmarks-filled", aurora_i18n::tr!("favorites-access-menu")),
-                (
-                    FavoritesAccess::Row,
-                    "layout-navbar-expand-filled",
-                    aurora_i18n::tr!("favorites-access-row"),
-                ),
-                (
-                    FavoritesAccess::Dock,
-                    "layout-bottombar-filled",
-                    aurora_i18n::tr!("favorites-access-dock"),
-                ),
-            ] {
-                if menu::check(ui, p, icon, label, access == value, true) && access != value {
-                    out = Some(value);
-                }
-            }
-        },
-    );
-    out
-}
-
-fn access_menu(ui: &mut egui::Ui, p: &Palette, access: FavoritesAccess, out: &mut Option<FavAction>) {
-    if let Some(a) = access_choice(ui, p, access) {
-        *out = Some(FavAction::Access(a));
-    }
-}
-
-/// The header of the menu and of the grid: the icon, "Favorites", their
+/// The header of the menu: the icon, "Favorites", their
 /// count, and what a click does.
 fn header(ui: &mut egui::Ui, p: &Palette, icons: &Icons, count: usize) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 30.0), Sense::hover());
@@ -317,14 +269,13 @@ const MENU_ROWS: usize = 8;
 const THUMB: Vec2 = Vec2::new(40.0, 28.0);
 
 /// The rank a favourite dragged over `rects` (in order) would take, from
-/// the pointer's coordinate along the list (`y`, or `x` for the row).
-pub fn drop_rank(rects: &[Rect], at: f32, vertical: bool) -> usize {
-    let mid = |r: &Rect| if vertical { r.center().y } else { r.center().x };
-    rects.iter().position(|r| at < mid(r)).unwrap_or(rects.len())
+/// the pointer's height `at`.
+pub fn drop_rank(rects: &[Rect], at: f32) -> usize {
+    rects.iter().position(|r| at < r.center().y).unwrap_or(rects.len())
 }
 
 /// The drop marker before the rank `rank` of `rects`.
-fn paint_drop(ui: &egui::Ui, p: &Palette, rects: &[Rect], rank: usize, vertical: bool) {
+fn paint_drop(ui: &egui::Ui, p: &Palette, rects: &[Rect], rank: usize) {
     let Some(first) = rects.first() else { return };
     // over everything, on the screen: through the scale of the bar or the
     // menu the rows are in (`bar_scale`)
@@ -333,29 +284,18 @@ fn paint_drop(ui: &egui::Ui, p: &Palette, rects: &[Rect], rank: usize, vertical:
         .layer_painter(egui::LayerId::new(egui::Order::Tooltip, Id::unique("bars_favorites_drop")));
     let to = ui.ctx().layer_transform_to_global(ui.layer_id()).unwrap_or_default();
     let stroke = egui::Stroke::new(2.0 * to.scaling, p.violet_light);
-    if vertical {
-        let y = rects
-            .get(rank)
-            .map_or_else(|| rects[rects.len() - 1].bottom() + 1.0, |r| r.top() - 1.0);
-        painter.line_segment(
-            [to * Pos2::new(first.left() + 4.0, y), to * Pos2::new(first.right() - 4.0, y)],
-            stroke,
-        );
-    } else {
-        let x = rects
-            .get(rank)
-            .map_or_else(|| rects[rects.len() - 1].right() + 1.0, |r| r.left() - 1.0);
-        let r = rects[rank.min(rects.len() - 1)];
-        painter.line_segment(
-            [to * Pos2::new(x, r.center().y - 11.0), to * Pos2::new(x, r.center().y + 11.0)],
-            stroke,
-        );
-    }
+    let y = rects
+        .get(rank)
+        .map_or_else(|| rects[rects.len() - 1].bottom() + 1.0, |r| r.top() - 1.0);
+    painter.line_segment(
+        [to * Pos2::new(first.left() + 4.0, y), to * Pos2::new(first.right() - 4.0, y)],
+        stroke,
+    );
 }
 
 /// While a favourite is dragged over `zone`: the marker, and its new rank
 /// once dropped.
-fn drop_on(ui: &egui::Ui, p: &Palette, zone: Rect, rects: &[(usize, Rect)], vertical: bool) -> Option<FavAction> {
+fn drop_on(ui: &egui::Ui, p: &Palette, zone: Rect, rects: &[(usize, Rect)]) -> Option<FavAction> {
     let dragged = egui::DragAndDrop::payload::<Dragged>(ui.ctx())?.favorite?;
     // in the rows' own points: a bar's, or its menu's
     let pointer = crate::ui::bar_scale::pointer_in(ui.ctx(), ui.layer_id())?;
@@ -363,8 +303,8 @@ fn drop_on(ui: &egui::Ui, p: &Palette, zone: Rect, rects: &[(usize, Rect)], vert
         return None;
     }
     let only: Vec<Rect> = rects.iter().map(|(_, r)| *r).collect();
-    let local = drop_rank(&only, if vertical { pointer.y } else { pointer.x }, vertical);
-    paint_drop(ui, p, &only, local, vertical);
+    let local = drop_rank(&only, pointer.y);
+    paint_drop(ui, p, &only, local);
     // the rank in the whole list (a filter may hide some)
     let rank = rects.get(local).map_or_else(|| rects.last().map_or(0, |(i, _)| i + 1), |(i, _)| *i);
     if ui.input(|i| i.pointer.any_released()) {
@@ -480,9 +420,8 @@ fn menu_row(
     rect
 }
 
-/// The favourites menu (F1, and the row's "more"): header, filter, the
-/// list (eight rows, then it scrolls), "Add this place", Places and the
-/// choice of where the favourites live.
+/// The favourites menu: header, filter, the list (eight rows, then it
+/// scrolls), "Add this place" and Places.
 pub fn menu_body(ui: &mut egui::Ui, p: &Palette, icons: &Icons, view: &View, out: &mut Option<FavAction>) {
     mark_shown(ui.ctx());
     if view.list.is_empty() && !view.loading {
@@ -520,11 +459,11 @@ pub fn menu_body(ui: &mut egui::Ui, p: &Palette, icons: &Icons, view: &View, out
                     let r = menu_row(ui, p, icons, fav, view.added == Some(fav.item), dragging, out);
                     rects.push((*i, r));
                 }
-                demo_target(ui.ctx(), "row", &rects);
+                demo_target(ui.ctx(), &rects);
             });
         // the drop is only meaningful on the whole list
         if filter.trim().is_empty()
-            && let Some(a) = drop_on(ui, p, shown.inner_rect, &rects, true)
+            && let Some(a) = drop_on(ui, p, shown.inner_rect, &rects)
         {
             *out = Some(a);
         }
@@ -544,10 +483,9 @@ pub fn menu_body(ui: &mut egui::Ui, p: &Palette, icons: &Icons, view: &View, out
     if menu::item(ui, p, "map-pin-filled", aurora_i18n::tr!("ui-bars-open-favorites")) {
         *out = Some(FavAction::OpenPlaces);
     }
-    access_menu(ui, p, view.access, out);
 }
 
-/// The Favorites button of the place island (F1): the icon alone, at every
+/// The Favorites button of the place island: the icon alone, at every
 /// width, and its menu.
 pub fn place_button(ui: &mut egui::Ui, p: &Palette, icons: &Icons, rect: Rect, view: &View) -> Option<BarAction> {
     let resp = ui.interact(rect, Id::unique("bars_place_favorites"), Sense::click());
@@ -577,285 +515,6 @@ pub fn place_button(ui: &mut egui::Ui, p: &Palette, icons: &Icons, rect: Rect, v
 pub const PLACE_BUTTON_W: f32 = 6.0 + ICON + 6.0 + CARET + 6.0;
 const CARET: f32 = 12.0;
 
-/// Height of the row of favourites (F2) and its gap under the islands.
-pub const ROW_HEIGHT: f32 = 34.0;
-const PILL_H: f32 = 26.0;
-const PILL_THUMB: f32 = 16.0;
-
-/// Where the row stands under the top bar.
-pub fn row_bounds(under: Rect, folded: bool) -> Rect {
-    let top = under.bottom() + super::islands::MARGIN;
-    if folded {
-        Rect::from_min_size(Pos2::new(under.left(), top), Vec2::new(PAD * 2.0 + SLOT + 14.0, ROW_HEIGHT))
-    } else {
-        Rect::from_min_max(Pos2::new(under.left() - 1.0, top), Pos2::new(under.right() + 1.0, top + ROW_HEIGHT))
-    }
-}
-
-fn pill_width(ui: &egui::Ui, fav: &Favorite) -> f32 {
-    let w = ui
-        .painter()
-        .layout_no_wrap(fav.name.clone(), FontId::proportional(12.0), Color32::PLACEHOLDER)
-        .size()
-        .x;
-    5.0 + PILL_THUMB + 6.0 + w.ceil() + 9.0
-}
-
-/// The row of favourites under the place island (F2): one pill per
-/// favourite while they fit, "n more" (the menu with the rest), and the
-/// button that folds it; folded, a tab that unfolds it. Returns its
-/// rectangle.
-pub fn row(ctx: &egui::Context, p: &Palette, icons: &Icons, view: &View, under: Rect) -> (Rect, Option<BarAction>) {
-    let mut out = None;
-    let rect = row_bounds(under, view.folded);
-    if view.folded {
-        // a tab under the place island's left end
-        area(ctx, p, "favorites_tab", rect, |ui| {
-            let slot = rect.shrink2(Vec2::new(PAD, (ROW_HEIGHT - PILL_H) / 2.0));
-            let resp = ui.interact(slot, Id::unique("bars_favorites_unfold"), Sense::click());
-            slot_face(ui, p, slot, resp.hovered(), false);
-            let ink = slot_ink(p, resp.hovered(), true);
-            let icon = Rect::from_center_size(Pos2::new(slot.left() + 6.0 + ICON / 2.0, slot.center().y), Vec2::splat(ICON));
-            paint_icon(ui, icons, "bookmarks-filled", icon, ICON, ink);
-            let caret = Rect::from_center_size(Pos2::new(icon.right() + 4.0 + 6.0, slot.center().y), Vec2::splat(CARET));
-            paint_icon(ui, icons, "chevron-down", caret, CARET, ink);
-            row_menu(&resp, p, view, &mut out);
-            if resp.on_hover_text(aurora_i18n::tr!("favorites-row-unfold")).clicked() {
-                out = Some(FavAction::Fold(false));
-            }
-        });
-        return (rect, out.map(BarAction::from));
-    }
-    area(ctx, p, "favorites_row", rect, |ui| {
-        mark_shown(ui.ctx());
-        let back = ui.interact(rect, Id::unique("bars_favorites_row_back"), Sense::click());
-        row_menu(&back, p, view, &mut out);
-        let cy = rect.center().y;
-        let fold = Rect::from_min_size(Pos2::new(rect.right() - PAD - SLOT, cy - PILL_H / 2.0), Vec2::new(SLOT, PILL_H));
-        let r = ui.interact(fold, Id::unique("bars_favorites_fold"), Sense::click());
-        slot_face(ui, p, fold, r.hovered(), false);
-        paint_icon(
-            ui,
-            icons,
-            "layout-navbar-collapse-filled",
-            fold,
-            ICON,
-            slot_ink(p, r.hovered(), true),
-        );
-        if r.on_hover_text(aurora_i18n::tr!("favorites-row-fold")).clicked() {
-            out = Some(FavAction::Fold(true));
-        }
-        let mut x = rect.left() + PAD;
-        if view.list.is_empty() {
-            let hint = ui.painter().layout_no_wrap(
-                aurora_i18n::tr!("favorites-row-empty").to_owned(),
-                FontId::proportional(12.0),
-                p.muted_dim,
-            );
-            let icon = Rect::from_center_size(Pos2::new(x + 6.0 + 7.5, cy), Vec2::splat(15.0));
-            paint_icon(ui, icons, "bookmarks-filled", icon, 15.0, p.muted_dim);
-            crate::ui::widgets::paint_ink_left(ui.painter(), hint, Pos2::new(icon.right() + 6.0, cy), p.muted_dim);
-            return;
-        }
-        // as many pills as fit before the "more" slot and the fold button
-        let measure = ui.painter().clone();
-        let more_w = |n: usize| {
-            let t = aurora_i18n::tr!("favorites-more", n = n as i64);
-            6.0 + ICON
-                + 6.0
-                + measure
-                    .layout_no_wrap(t.to_string(), FontId::proportional(12.0), Color32::PLACEHOLDER)
-                    .size()
-                    .x
-                + 6.0
-        };
-        let end = fold.left() - GAP;
-        let widths: Vec<f32> = view.list.iter().map(|f| pill_width(ui, f)).collect();
-        let total: f32 = widths.iter().sum::<f32>() + GAP * widths.len().saturating_sub(1) as f32;
-        let fits = if x + total <= end {
-            view.list.len()
-        } else {
-            let mut n = 0;
-            let mut used = 0.0;
-            while n < widths.len() {
-                let next = used + widths[n] + if n > 0 { GAP } else { 0.0 };
-                if x + next + GAP + more_w(view.list.len() - n - 1) > end {
-                    break;
-                }
-                used = next;
-                n += 1;
-            }
-            n
-        };
-        let dragging = egui::DragAndDrop::has_payload_of_type::<Dragged>(ui.ctx());
-        let mut rects = Vec::with_capacity(fits);
-        for (i, fav) in view.list.iter().take(fits).enumerate() {
-            let pill = Rect::from_min_size(Pos2::new(x, cy - PILL_H / 2.0), Vec2::new(widths[i], PILL_H));
-            x = pill.right() + GAP;
-            rects.push((i, pill));
-            let resp = ui.interact(pill, Id::unique(("bars_favorites_pill", fav.item)), Sense::click_and_drag());
-            let moving = egui::DragAndDrop::payload::<Dragged>(ui.ctx()).is_some_and(|d| d.item == fav.item);
-            let hot = !dragging && resp.hovered();
-            slot_face(ui, p, pill, hot, false);
-            let alpha = if moving { 0.35 } else { 1.0 };
-            let t = Rect::from_min_size(Pos2::new(pill.left() + 5.0, cy - PILL_THUMB / 2.0), Vec2::splat(PILL_THUMB));
-            let mut faded = ui.new_child(egui::UiBuilder::new().max_rect(pill));
-            faded.multiply_opacity(alpha);
-            thumb(&faded, p, icons, t, fav, crate::ui::widgets::inner_radius(ui.visuals()));
-            let name = faded.painter().layout_no_wrap(fav.name.clone(), FontId::proportional(12.0), p.ink);
-            crate::ui::widgets::paint_ink_left(faded.painter(), name, Pos2::new(t.right() + 6.0, cy), p.ink);
-            if resp.drag_started() {
-                drag_source(&resp, fav);
-            }
-            fav_menu(&resp, p, fav, &mut out);
-            let rating = match fav.rating {
-                "PG" => aurora_i18n::tr!("common-general"),
-                "Mature" => aurora_i18n::tr!("common-moderate"),
-                "Adult" => aurora_i18n::tr!("common-adult"),
-                _ => "",
-            };
-            let facts: Vec<&str> = [fav.region.as_str(), rating].into_iter().filter(|s| !s.is_empty()).collect();
-            let resp = resp.on_hover_ui(|ui| {
-                ui.label(egui::RichText::new(&fav.name).font(semibold(ui, 12.0)).color(p.ink));
-                if !facts.is_empty() {
-                    ui.label(egui::RichText::new(facts.join(" · ")).size(12.0).color(p.ink));
-                }
-                ui.label(
-                    egui::RichText::new(aurora_i18n::tr!("favorites-pill-hints"))
-                        .size(11.5)
-                        .color(p.muted),
-                );
-            });
-            if resp.clicked() {
-                out = Some(FavAction::Teleport(fav.asset));
-            }
-        }
-        if fits < view.list.len() {
-            let n = view.list.len() - fits;
-            let more = Rect::from_min_size(Pos2::new(x, cy - PILL_H / 2.0), Vec2::new(more_w(n), PILL_H));
-            let resp = ui.interact(more, Id::unique("bars_favorites_more"), Sense::click());
-            let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&resp));
-            slot_face(ui, p, more, resp.hovered() || open, false);
-            let ink = slot_ink(p, resp.hovered() || open, true);
-            let icon = Rect::from_center_size(Pos2::new(more.left() + 6.0 + ICON / 2.0, cy), Vec2::splat(ICON));
-            paint_icon(ui, icons, "chevrons-right", icon, ICON, ink);
-            let t = ui.painter().layout_no_wrap(
-                aurora_i18n::tr!("favorites-more", n = n as i64).to_string(),
-                FontId::proportional(12.0),
-                ink,
-            );
-            crate::ui::widgets::paint_ink_left(ui.painter(), t, Pos2::new(icon.right() + 6.0, cy), ink);
-            menu::dropdown_placed(
-                &resp,
-                p,
-                egui::PopupCloseBehavior::CloseOnClickOutside,
-                Some((egui::RectAlign::BOTTOM_START, 10.0)),
-                |ui| menu_body(ui, p, icons, view, &mut out),
-            );
-        }
-        let zone = Rect::from_min_max(rect.min, Pos2::new(end, rect.bottom()));
-        if let Some(a) = drop_on(ui, p, zone, &rects, false) {
-            out = Some(a);
-        }
-    });
-    (rect, out.map(BarAction::from))
-}
-
-/// The right-click menu of the row and of its tab.
-fn row_menu(resp: &egui::Response, p: &Palette, view: &View, out: &mut Option<FavAction>) {
-    menu::context_menu(resp, p, |ui| {
-        let (icon, label, fold) = if view.folded {
-            ("layout-navbar-expand-filled", aurora_i18n::tr!("favorites-row-unfold"), false)
-        } else {
-            ("layout-navbar-collapse-filled", aurora_i18n::tr!("favorites-row-fold"), true)
-        };
-        if menu::item(ui, p, icon, label) {
-            *out = Some(FavAction::Fold(fold));
-        }
-        if menu::item(ui, p, "map-pin-filled", aurora_i18n::tr!("ui-bars-open-favorites")) {
-            *out = Some(FavAction::OpenPlaces);
-        }
-        access_menu(ui, p, view.access, out);
-    });
-}
-
-/// The grid of the dock's Favorites button (F3): four tiles a line, the
-/// thumbnail with its rating, the name and the region; opened upwards.
-pub fn grid_body(ui: &mut egui::Ui, p: &Palette, icons: &Icons, view: &View, out: &mut Option<FavAction>) {
-    mark_shown(ui.ctx());
-    const TILE: Vec2 = Vec2::new(124.0, 104.0);
-    const COLS: usize = 4;
-    if view.list.is_empty() && !view.loading {
-        ui.set_width(380.0 - 12.0);
-        empty(ui, p, icons, view.here, out);
-    } else {
-        ui.set_width(530.0 - 12.0);
-        header(ui, p, icons, view.list.len());
-        let lines = view.list.len().div_ceil(COLS).max(1);
-        let height = lines.min(4) as f32 * (TILE.y + 4.0);
-        let dragging = egui::DragAndDrop::has_payload_of_type::<Dragged>(ui.ctx());
-        let mut rects = Vec::with_capacity(view.list.len());
-        let shown = crate::ui::scroll_area::ScrollArea::vertical()
-            .id_salt("bars_favorites_grid")
-            .max_height(height)
-            .auto_shrink([false, true])
-            .show(ui, |ui| {
-                let left = ui.cursor().left();
-                let top = ui.cursor().top();
-                let (area_rect, _) = ui.allocate_exact_size(
-                    Vec2::new(COLS as f32 * (TILE.x + 4.0) - 4.0, lines as f32 * (TILE.y + 4.0) - 4.0),
-                    Sense::hover(),
-                );
-                let _ = area_rect;
-                for (i, fav) in view.list.iter().enumerate() {
-                    let (col, line) = (i % COLS, i / COLS);
-                    let tile = Rect::from_min_size(
-                        Pos2::new(left + col as f32 * (TILE.x + 4.0), top + line as f32 * (TILE.y + 4.0)),
-                        TILE,
-                    );
-                    rects.push((i, tile));
-                    let resp = ui.interact(tile, Id::unique(("bars_favorites_tile", fav.item)), Sense::click_and_drag());
-                    let hot = !dragging && resp.hovered();
-                    let radius = ui.visuals().window_corner_radius;
-                    if hot {
-                        ui.painter().rect_filled(tile, radius, p.raised);
-                    }
-                    let picture = Rect::from_min_size(tile.min + Vec2::splat(4.0), Vec2::new(TILE.x - 8.0, 62.0));
-                    thumb(ui, p, icons, picture, fav, radius);
-                    badge(
-                        ui,
-                        p,
-                        Rect::from_min_size(Pos2::new(picture.right() - 4.0 - 15.0, picture.top() + 4.0), Vec2::splat(15.0)),
-                        fav.rating,
-                    );
-                    let name = cut(ui, &fav.name, semibold(ui, 12.0), p.ink, picture.width());
-                    let nh = name.size().y;
-                    ui.painter().galley(Pos2::new(picture.left(), picture.bottom() + 5.0), name, p.ink);
-                    let region = cut(ui, &fav.region, FontId::proportional(11.0), p.muted, picture.width());
-                    ui.painter()
-                        .galley(Pos2::new(picture.left(), picture.bottom() + 5.0 + nh), region, p.muted);
-                    if resp.drag_started() {
-                        drag_source(&resp, fav);
-                    }
-                    fav_menu(&resp, p, fav, out);
-                    if resp.on_hover_text(&fav.name).clicked() {
-                        *out = Some(FavAction::Teleport(fav.asset));
-                        ui.close();
-                    }
-                }
-            });
-        demo_target(ui.ctx(), "tile", &rects);
-        if let Some(a) = drop_on(ui, p, shown.inner_rect, &rects, false) {
-            *out = Some(a);
-        }
-    }
-    menu::separator(ui, p);
-    if menu::item(ui, p, "map-pin-filled", aurora_i18n::tr!("ui-bars-open-favorites")) {
-        *out = Some(FavAction::OpenPlaces);
-    }
-    access_menu(ui, p, view.access, out);
-}
-
 /// A demo thumbnail: the mockup's 160° gradient through three colours
 /// (`AURORA_DEMO_BARS`'s favourites).
 pub fn demo_thumbnail(colors: [[u8; 3]; 3]) -> egui::ColorImage {
@@ -882,62 +541,28 @@ pub fn demo_thumbnail(colors: [[u8; 3]; 3]) -> egui::ColorImage {
     egui::ColorImage::new([W, H], pixels)
 }
 
-/// The rows and tiles the demo points at: the mockup's hovered ones (the
-/// second row of the menu, the sixth tile of the grid).
-fn demo_target(ctx: &egui::Context, kind: &'static str, rects: &[(usize, Rect)]) {
+/// The row the demo points at: the mockup's hovered one, the second.
+fn demo_target(ctx: &egui::Context, rects: &[(usize, Rect)]) {
     if !super::demo::get().on {
         return;
     }
-    let k = if kind == "row" { 1 } else { 5 };
-    if let Some((_, r)) = rects.iter().find(|(i, _)| *i == k) {
-        ctx.data_mut(|d| d.insert_temp(Id::unique(("bars_favorites_demo_target", kind)), *r));
+    if let Some((_, r)) = rects.iter().find(|(i, _)| *i == 1) {
+        ctx.data_mut(|d| d.insert_temp(Id::unique("bars_favorites_demo_target"), *r));
     }
 }
 
-/// `AURORA_DEMO_BARS=rowdrag`: the second pill of the row picked up at
-/// frame 650 and held after the fourth (the mockup's reorder state).
+/// `AURORA_DEMO_BARS=fav12,favorites`: the pointer on the mockup's hovered row.
 pub fn demo_events(ctx: &egui::Context, frame: u64) -> Vec<egui::Event> {
     let demo = super::demo::get();
-    // the mockup's hovered row of the menu or tile of the grid
-    if demo.open == Some(super::demo::Open::Favorites)
-        && demo.favorites == Some(super::demo::Favorites::Twelve)
-        && (700..=800).contains(&frame)
+    if demo.open != Some(super::demo::Open::Favorites)
+        || demo.favorites != Some(super::demo::Favorites::Twelve)
+        || !(700..=800).contains(&frame)
     {
-        let kind = if demo.access == Some(FavoritesAccess::Dock) {
-            "tile"
-        } else {
-            "row"
-        };
-        return ctx
-            .data(|d| d.get_temp::<Rect>(Id::unique(("bars_favorites_demo_target", kind))))
-            .map(|r| vec![egui::Event::PointerMoved(r.center())])
-            .unwrap_or_default();
-    }
-    if !demo.row_drag || !(650..=700).contains(&frame) {
         return Vec::new();
     }
-    let pill = |k: usize| {
-        ctx.read_response(Id::unique(("bars_favorites_pill", crate::demo::place::bar_favorite_item(k))))
-            .map(|r| r.rect)
-    };
-    let (Some(from), Some(to)) = (pill(1), pill(4)) else {
-        return Vec::new();
-    };
-    let start = from.center();
-    let target = Pos2::new(to.left() + 4.0, to.center().y);
-    match frame {
-        650 => vec![
-            egui::Event::PointerMoved(start),
-            egui::Event::PointerButton {
-                pos: start,
-                button: egui::PointerButton::Primary,
-                pressed: true,
-                modifiers: Default::default(),
-            },
-        ],
-        651 => vec![egui::Event::PointerMoved(start + Vec2::new(12.0, 0.0))],
-        _ => vec![egui::Event::PointerMoved(target)],
-    }
+    ctx.data(|d| d.get_temp::<Rect>(Id::unique("bars_favorites_demo_target")))
+        .map(|r| vec![egui::Event::PointerMoved(r.center())])
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -945,26 +570,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn row_bounds_follow_the_top_bar_and_fold_to_a_tab() {
-        let under = Rect::from_min_max(Pos2::new(10.0, 8.0), Pos2::new(990.0, 46.0));
-        let row = row_bounds(under, false);
-        assert_eq!(row.min, Pos2::new(9.0, 54.0));
-        assert_eq!(row.max, Pos2::new(991.0, 88.0));
-        let folded = row_bounds(under, true);
-        assert_eq!(folded.min, Pos2::new(10.0, 54.0));
-        assert_eq!(folded.height(), ROW_HEIGHT);
-        assert!(folded.width() < row.width());
-    }
-
-    #[test]
     fn a_drop_lands_before_the_first_item_past_the_pointer() {
         let rects: Vec<Rect> = (0..3)
             .map(|i| Rect::from_min_size(Pos2::new(0.0, i as f32 * 41.0), Vec2::new(100.0, 40.0)))
             .collect();
-        assert_eq!(drop_rank(&rects, 5.0, true), 0);
-        assert_eq!(drop_rank(&rects, 25.0, true), 1);
-        assert_eq!(drop_rank(&rects, 70.0, true), 2);
-        assert_eq!(drop_rank(&rects, 200.0, true), 3);
+        assert_eq!(drop_rank(&rects, 5.0), 0);
+        assert_eq!(drop_rank(&rects, 25.0), 1);
+        assert_eq!(drop_rank(&rects, 70.0), 2);
+        assert_eq!(drop_rank(&rects, 200.0), 3);
     }
 
     #[test]

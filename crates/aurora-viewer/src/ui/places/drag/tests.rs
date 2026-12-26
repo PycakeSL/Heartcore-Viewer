@@ -1,7 +1,6 @@
 use super::*;
 use crate::{
     scene::avatar::AvatarLibrary,
-    settings::FavoritesAccess,
     ui::{
         bars::favorites,
         place_details::Ctx,
@@ -27,8 +26,8 @@ fn text_position(shape: &egui::Shape, text: &str) -> Option<egui::Pos2> {
 #[test]
 fn place_drags_start_from_every_favorites_and_places_view_and_leave_reordering_to_the_list() {
     let library = Arc::new(AvatarLibrary::load());
-    // Menu, row, grid and both Places looks.
-    for mode in 0..11 {
+    // The favourites menu (0) and both Places looks.
+    for mode in [0, 3, 4, 5, 6, 7, 8, 9, 10] {
         let ctx = egui::Context::default();
         let theme = crate::theme::Theme::default();
         theme.apply(&ctx, 1.0);
@@ -68,7 +67,6 @@ fn place_drags_start_from_every_favorites_and_places_view_and_leave_reordering_t
                 }],
             }]);
         }
-        let access = [FavoritesAccess::Menu, FavoritesAccess::Row, FavoritesAccess::Dock][mode % 3];
         let view = favorites::View {
             list: vec![favorites::Favorite {
                 item: favorite,
@@ -80,7 +78,6 @@ fn place_drags_start_from_every_favorites_and_places_view_and_leave_reordering_t
                 slurl: None,
                 thumbnail: None,
             }],
-            access,
             ..Default::default()
         };
         let tab = usize::from(mode % 2 != 0);
@@ -111,39 +108,17 @@ fn place_drags_start_from_every_favorites_and_places_view_and_leave_reordering_t
                     ..Default::default()
                 },
                 |root| {
-                    if mode < 3 {
+                    if mode == 0 {
                         let mut action = None;
-                        if mode == 1 {
-                            let (_, result) = favorites::row(
-                                &ctx,
-                                &p,
-                                &icons,
-                                &view,
-                                egui::Rect::from_min_size(egui::pos2(20.0, 20.0), egui::vec2(800.0, 30.0)),
-                            );
-                            if reorder_expected.get() {
-                                reordered.set(matches!(
-                                    result,
-                                    Some(crate::ui::bars::BarAction::Favorite(favorites::FavAction::Move(..)))
-                                ));
-                            } else {
-                                assert!(result.is_none(), "a scene drop must not reorder or teleport, mode {mode}");
-                            }
+                        egui::Area::new(egui::Id::unique("favorites_test"))
+                            .fixed_pos(egui::pos2(20.0, 60.0))
+                            .show(&ctx, |ui| {
+                                favorites::menu_body(ui, &p, &icons, &view, &mut action);
+                            });
+                        if reorder_expected.get() {
+                            reordered.set(matches!(action, Some(favorites::FavAction::Move(..))));
                         } else {
-                            egui::Area::new(egui::Id::unique("favorites_test"))
-                                .fixed_pos(egui::pos2(20.0, 60.0))
-                                .show(&ctx, |ui| {
-                                    if mode == 0 {
-                                        favorites::menu_body(ui, &p, &icons, &view, &mut action);
-                                    } else {
-                                        favorites::grid_body(ui, &p, &icons, &view, &mut action);
-                                    }
-                                });
-                            if reorder_expected.get() {
-                                reordered.set(matches!(action, Some(favorites::FavAction::Move(..))));
-                            } else {
-                                assert!(action.is_none(), "a scene drop must not reorder or teleport, mode {mode}");
-                            }
+                            assert!(action.is_none(), "a scene drop must not reorder or teleport, mode {mode}");
                         }
                     } else {
                         let mut c = Ctx {
@@ -182,7 +157,7 @@ fn place_drags_start_from_every_favorites_and_places_view_and_leave_reordering_t
         for _ in 0..4 {
             frame(vec![]);
         }
-        let title = if mode < 3 || tab == 0 { "Demo favorite" } else { "Demo landmark" };
+        let title = if mode == 0 || tab == 0 { "Demo favorite" } else { "Demo landmark" };
         let output = frame(vec![]);
         let start = output
             .shapes
@@ -213,7 +188,7 @@ fn place_drags_start_from_every_favorites_and_places_view_and_leave_reordering_t
         assert_eq!(drop.item, if title == "Demo favorite" { favorite } else { landmark });
         assert!(drop.released && drop.shift && !drop.ctrl);
         assert_eq!(world.inventory.items.len(), 2, "dragging never consumes the landmark");
-        if mode < 3 || mode == 6 || mode == 8 {
+        if matches!(mode, 0 | 6 | 8) {
             frame(vec![egui::Event::PointerMoved(start), button(start, true, egui::Modifiers::NONE)]);
             let over_list = start + egui::vec2(16.0, 0.0);
             frame(vec![egui::Event::PointerMoved(over_list)]);

@@ -1,17 +1,14 @@
 //! `AURORA_DEMO_BARS=<words>`: the states of the bars for the side-by-side
 //! comparisons with the mockup, without touching the saved settings. Words,
 //! separated by commas: `compact` (the place
-//! island as wide as its content), `rights` (the rights named), and one
+//! island as wide as its content), and one
 //! menu opened at frame 300: `menu` (the place), `options` (the place
 //! island's right click), `favorites`, `star`, `status`, `emoji` (the chat
 //! island's emoji picker); `voice`: talking on the Speak button, its level at 62 %;
 //! `chatwide`: the chat island 560 px wide; `read`: no unread conversation
 //! counted. The favourites: `fav12` (the mockup's twelve), `nofav` (none),
 //! `added` (the twelve, the last one just added from the star), `favsnap`
-//! (the twelve without item thumbnails: their parcels' snapshots), and where
-//! they live: `row` (the row under the islands, `folded`: folded to its
-//! tab, `rowdrag`: a pill dragged at frame 650), `dock` (the dock's
-//! button; `favorites` then opens its grid); `chatname`: a resident's name
+//! (the twelve without item thumbnails: their parcels' snapshots); `chatname`: a resident's name
 //! of the chat pills clicked at frame 700. The balance: `nobalance` (hidden), `balancemenu` (the account island's right click).
 //! The system island: `systip`
 //! (its detailed tooltip shown), `sysmenu` (its right click),
@@ -67,11 +64,8 @@ pub struct DemoBars {
     pub chat_width: Option<f32>,
     /// No unread conversation shown (the demo's IMs count otherwise).
     pub read: bool,
-    /// The favourites of the demo, and where they live.
+    /// The favourites of the demo.
     pub favorites: Option<Favorites>,
-    pub access: Option<crate::settings::FavoritesAccess>,
-    pub folded: Option<bool>,
-    pub row_drag: bool,
     /// A resident's name of the chat pills clicked at frame 700.
     pub click_name: bool,
     /// The system island's detailed tooltip shown.
@@ -132,12 +126,6 @@ pub fn parse(value: &str) -> DemoBars {
             "nofav" => d.favorites = Some(Favorites::Empty),
             "added" => d.favorites = Some(Favorites::Added),
             "favsnap" => d.favorites = Some(Favorites::Snapshots),
-            "row" => d.access = Some(crate::settings::FavoritesAccess::Row),
-            "dock" => d.access = Some(crate::settings::FavoritesAccess::Dock),
-            "folded" => {
-                d.access = Some(crate::settings::FavoritesAccess::Row);
-                d.folded = Some(true);
-            }
             "chatname" => d.click_name = true,
             "systip" => d.tip = true,
             "profiles" => d.graphics_profiles = true,
@@ -168,10 +156,6 @@ pub fn parse(value: &str) -> DemoBars {
             "immersivehuds" => {
                 d.immersive = true;
                 d.immersive_no_huds = true;
-            }
-            "rowdrag" => {
-                d.access = Some(crate::settings::FavoritesAccess::Row);
-                d.row_drag = true;
             }
             _ => {}
         }

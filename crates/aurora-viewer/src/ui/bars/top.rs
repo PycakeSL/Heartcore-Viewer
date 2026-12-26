@@ -138,13 +138,6 @@ pub fn show(
     }) {
         action = next;
     }
-    if st.favorites.access == crate::settings::FavoritesAccess::Row {
-        let (row, next) = super::favorites::row(&ctx, p, icons, st.favorites, rect);
-        islands::set_favorites_row_bottom(&ctx, Some(row.bottom()));
-        if let Some(next) = next {
-            action = next;
-        }
-    }
 
     // the readouts share one detailed tooltip, under the one hovered last
     let tip_id = Id::unique("bars_system_tip_readout");

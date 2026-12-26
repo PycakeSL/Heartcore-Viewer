@@ -89,6 +89,7 @@ drops its changes to them.
 | Choosing the buttons of the window title bars | every button is shown; the title bar's right-click menu keeps the window's actions |
 | Conversations at startup | Conversations never opens by itself; the mini-map keeps its switch |
 | The traffic and the names of the parcel's rights in the top bar | the rights stay as icons, each with its tooltip |
+| The favourites' row under the top bar and their button in the dock | the favourites are the button of the place island, with its menu |
 | The second style of each window | Firestorm's version of the windows Aurora had redrawn (bars, inventory, chat lines, notifications, profiles, groups, search, places, land, region, map, build, controls…) and the Preferences › Aurora page that chose; the other settings of that page moved to the pages they belong to |
 | Detach and reset buttons of the window titles | Detach, Attach to Conversations and "Reset window" are in the title bar's right-click menu |
 | "Windows stop at the screen edges" | windows slide partly off the left, right and bottom, as in Firestorm |

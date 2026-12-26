@@ -631,9 +631,6 @@ pub struct App {
     toolbar_ui: ui::toolbar::ToolbarUi,
     /// The skin's toolbar as the dock of the islands has it by default.
     dock_layout: ui::bars::dock::DockLayout,
-    /// Where the favourites lived when the toolbar last followed it (the
-    /// dock's Favorites button comes and goes with `FavoritesAccess::Dock`).
-    favorites_access_applied: Option<crate::settings::FavoritesAccess>,
     /// Thumbnails of the favourites to load.
     favorite_images: std::collections::HashSet<uuid::Uuid>,
     /// The History window (a conversation's whole transcript).
@@ -2132,7 +2129,6 @@ impl App {
             chat_ui,
             toolbar_ui: Default::default(),
             dock_layout: Default::default(),
-            favorites_access_applied: None,
             favorite_images: Default::default(),
             history_ui: Default::default(),
             chat_import: Default::default(),
@@ -16594,19 +16590,9 @@ impl App {
             FavAction::Move(item, rank) => self.world.favorites.rearrange(&self.world.inventory, item, rank),
             FavAction::AddHere => self.landmark_star(ui::bars::StarAction::AddFavorite),
             FavAction::OpenPlaces => self.open_places_favorites(),
-            FavAction::Access(access) => {
-                self.settings.favorites_access = access;
-                self.settings.save();
-            }
-            FavAction::Fold(folded) => {
-                self.settings.favorites_row_folded = folded;
-                self.settings.save();
-            }
         }
     }
 
-    /// Where the favourites live: the setting, or what `AURORA_DEMO_BARS`
-    /// asks for in demo (never saved).
     /// Nearby chat flashes the Conversations button (Preferences › Chat, or
     /// that button's right-click menu); `AURORA_DEMO_CONV_BUTTON=mute` leaves
     /// it out for the run.
@@ -16614,56 +16600,11 @@ impl App {
         self.settings.flash_conversations_nearby && !(self.demo && crate::demo::conv_button::nearby_off())
     }
 
-    fn favorites_access(&self) -> crate::settings::FavoritesAccess {
-        let demo = if self.demo { ui::bars::demo::get().access } else { None };
-        demo.unwrap_or(self.settings.favorites_access)
-    }
-
-    /// The dock's Favorites button follows where the favourites live: it
-    /// comes with `FavoritesAccess::Dock` (after Places, as in the mockup)
-    /// and goes when they move elsewhere. A button added by hand stays as
-    /// long as the choice does not change.
-    fn follow_favorites_access(&mut self) {
-        use crate::settings::FavoritesAccess;
-        if self.demo && ui::bars::demo::get().access.is_some() {
-            return;
-        }
-        let access = self.settings.favorites_access;
-        let before = self.favorites_access_applied.replace(access);
-        if before.is_none() || before == Some(access) {
-            return;
-        }
-        let layout = self.dock_layout.of(&self.skin.layout).clone();
-        let toolbar = self.settings.toolbar.get_or_insert_with(ui::toolbar::ToolbarSettings::first);
-        let mut buttons = toolbar.buttons(&layout).to_vec();
-        let has = buttons.iter().any(|b| b.command == "favorites");
-        if access == FavoritesAccess::Dock && !has {
-            let at = buttons.iter().position(|b| b.command == "places").map_or(buttons.len(), |i| i + 1);
-            buttons.insert(
-                at,
-                ui::skin::ToolButton {
-                    icon: "bookmarks-filled".into(),
-                    command: "favorites".into(),
-                    tooltip: String::new(),
-                },
-            );
-        } else if access != FavoritesAccess::Dock && has {
-            buttons.retain(|b| b.command != "favorites");
-        } else {
-            return;
-        }
-        toolbar.buttons = Some(buttons);
-        self.settings.save();
-    }
-
     /// The favourites as the bars show them this frame. Their landmarks,
-    /// regions and thumbnails are asked for only while they are on screen
-    /// (the row always is), as LLFavoritesOrderStorage asks the landmarks
-    /// for its SLURLs.
+    /// regions and thumbnails are asked for only while they are on screen, as
+    /// LLFavoritesOrderStorage asks the landmarks for its SLURLs.
     fn favorites_view(&mut self, shown: bool, here: bool) -> ui::bars::favorites::View {
-        use crate::settings::FavoritesAccess;
         use crate::world::inventory::FetchState;
-        let access = self.favorites_access();
         // AURORA_DEMO_BARS=added: the last one comes from the star
         if self.demo
             && self.world.favorites.added.is_none()
@@ -16672,7 +16613,6 @@ impl App {
         {
             self.world.favorites.added = Some((id, std::time::Instant::now()));
         }
-        let shown = shown || access == FavoritesAccess::Row;
         let folder = crate::world::appearance::system_folder(&self.world.inventory, crate::world::favorites::FOLDER_FAVORITES);
         let state = folder.and_then(|f| self.world.inventory.folders.get(&f)).map(|f| f.state);
         if shown
@@ -16763,12 +16703,6 @@ impl App {
             list,
             added,
             here,
-            access,
-            folded: if self.demo {
-                ui::bars::demo::get().folded.unwrap_or(self.settings.favorites_row_folded)
-            } else {
-                self.settings.favorites_row_folded
-            },
             loading: state != Some(FetchState::Fetched),
         }
     }
@@ -18374,7 +18308,6 @@ impl App {
                 t = self.ui_parts.lap(Part::UiTags, t);
                 // (no landmark of this parcel under @showloc: its name is the place's)
                 let parcel_landmark = self.parcel_landmark().filter(|_| !self.world.rlva.has("showloc"));
-                self.follow_favorites_access();
                 let favorites_shown = ui::bars::favorites::take_shown(&ctx);
                 let here = parcel_landmark.as_ref().is_some_and(|lm| lm.favorite);
                 let favorites = self.favorites_view(favorites_shown, here);
@@ -18570,8 +18503,7 @@ impl App {
                         ctx.input(|i| i.pointer.hover_pos())
                     },
                     screen: screen_rect,
-                    top_rows: ui::bars::islands::favorites_row_bottom(&ctx)
-                        .unwrap_or(screen_rect.top() + ui::bars::islands::MARGIN + ui::bars::islands::HEIGHT),
+                    top_rows: screen_rect.top() + ui::bars::islands::MARGIN + ui::bars::islands::HEIGHT,
                     bottom_top: self.interface.last_room.map_or(screen_rect.bottom() - 56.0, |(_, bottom)| bottom),
                     menu_open: egui::Popup::is_any_open(&ctx),
                 });
@@ -18629,7 +18561,6 @@ impl App {
                     }),
                     ..Default::default()
                 };
-                self.toolbar_ui.favorites_access = self.favorites_access();
                 self.toolbar_ui.flash_nearby = self.flash_nearby();
                 self.chat_ui.flash_nearby = self.flash_nearby();
                 self.chat_ui.has_open_ims = !self.world.social.ims.is_empty();
@@ -18646,26 +18577,6 @@ impl App {
                     if let Some(t) = toolbar_items::demo_toolbar(&ctx, &self.world.inventory, &base, layout) {
                         demo_toolbar = Some(t);
                     }
-                }
-                if self.demo && ui::bars::demo::get().access == Some(crate::settings::FavoritesAccess::Dock) {
-                    let layout = self.dock_layout.of(layout).clone();
-                    let mut t = demo_toolbar
-                        .take()
-                        .unwrap_or_else(|| self.settings.toolbar.clone().unwrap_or_default());
-                    let mut buttons = t.buttons(&layout).to_vec();
-                    if !buttons.iter().any(|b| b.command == "favorites") {
-                        let at = buttons.iter().position(|b| b.command == "places").map_or(buttons.len(), |i| i + 1);
-                        buttons.insert(
-                            at,
-                            ui::skin::ToolButton {
-                                icon: "bookmarks-filled".into(),
-                                command: "favorites".into(),
-                                tooltip: String::new(),
-                            },
-                        );
-                    }
-                    t.buttons = Some(buttons);
-                    demo_toolbar = Some(t);
                 }
                 // AURORA_DEMO_GRID_STATUS / AURORA_DEMO_POSE_STAND: the Grid
                 // status or the Pose stand button at the end of the bottom
@@ -18755,7 +18666,6 @@ impl App {
                             &mut mic,
                             ao_active,
                             Some(&mut self.emoji),
-                            &favorites,
                         );
                         (chat, bar, ui::bar_scale::to_screen_coord(ui.ctx(), bottom_top), width_set)
                     })
@@ -18765,8 +18675,6 @@ impl App {
                 // snapped this frame (above the dock with the islands)
                 let mut area = ui::layout::bars_room(ui.available_rect_before_wrap(), bottom_top);
                 tb = crate::frame_profile::step("bars_room", tb);
-                // the favourites' row is there only while the top bar draws it
-                ui::bars::islands::set_favorites_row_bottom(&ctx, None);
                 if chrome.top {
                     // the bars at their own scale (`ui::bar_scale`): laid out
                     // in their own points, what they leave given back on the
@@ -18793,10 +18701,6 @@ impl App {
                     if !matches!(audio_action, ui::audio::AudioAction::None) {
                         a.audio = Some(audio_action);
                     }
-                }
-                // the favourites' row under the islands keeps the windows under it
-                if let Some(row) = ui::bars::islands::favorites_row_bottom(ui.ctx()) {
-                    area.min.y = area.min.y.max(row + ui::bars::islands::MARGIN);
                 }
                 tb = crate::frame_profile::step("bars_top", tb);
                 a.nearby_media = nearby_media::panel(
@@ -18853,11 +18757,6 @@ impl App {
                 self.toolbar_ui.restore_lock(toolbar_settings);
                 toolbar_items::demo_keep(&ctx, toolbar_settings);
                 if toolbar_changed || chat_width_set || toolbar_migrated {
-                    self.settings.save();
-                }
-                // the Favorites button's right click: where the favourites live
-                if let Some(access) = self.toolbar_ui.access_choice.take() {
-                    self.settings.favorites_access = access;
                     self.settings.save();
                 }
                 // the Conversations button's right click (the chat island's

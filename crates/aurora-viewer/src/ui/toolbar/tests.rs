@@ -262,8 +262,8 @@ fn toolbar_catalogue_holds_each_command_once_and_runs_the_ready_ones() {
         for (language, _) in aurora_i18n::available_languages() {
             assert_ne!(command.label_in(language), command.key, "{}: no label in {language}", command.id);
         }
-        // Speak and Favorites have buttons of their own
-        if matches!(command.id, "speak" | "favorites") {
+        // Speak has a button of its own
+        if command.id == "speak" {
             continue;
         }
         let mut panels = Panels::from_settings(&crate::settings::Settings::default());
@@ -392,7 +392,6 @@ impl Bench {
                     &mut bars::MicButton::default(),
                     false,
                     None,
-                    &bars::favorites::View::default(),
                 );
                 self.action = action;
                 self.state.show(ui.ctx(), &p, &layout, &self.settings);
@@ -713,21 +712,4 @@ fn toolbar_stand_up_button_is_greyed_while_standing() {
     bench.seated = true;
     bench.frames(1);
     assert!(matches!(bench.click(pos), bars::BarAction::StandUp));
-}
-
-/// The Favorites button opens its grid on a left click, its menu on a right
-/// click.
-#[test]
-fn favorites_left_grid_and_right_menu_stay_separate() {
-    let mut bench = Bench::with(&["favorites"]);
-    bench.frames(2);
-    let pos = bench.pos("favorites");
-    bench.click(pos);
-    bench.frames(1);
-    assert!(bars::favorites::take_shown(&bench.ctx), "left click opens Favorites");
-    bench.right_click(pos);
-    bars::favorites::take_shown(&bench.ctx);
-    bench.frames(1);
-    assert!(!bars::favorites::take_shown(&bench.ctx), "right click only opens the menu");
-    bench.text(aurora_i18n::tr!("toolbar-lock"));
 }

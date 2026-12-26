@@ -705,7 +705,6 @@ mod tests {
                 buttons: self.buttons.clone(),
                 ..Default::default()
             };
-            let view = super::super::favorites::View::default();
             let row = Row {
                 unread: self.unread,
                 latest_unread: self.latest,
@@ -715,7 +714,6 @@ mod tests {
                 mouselook: false,
                 ao_active: false,
                 locked: false,
-                favorites: &view,
             };
             let mut result = (None, 0.0, false);
             let mut output = self.ctx.run_ui(

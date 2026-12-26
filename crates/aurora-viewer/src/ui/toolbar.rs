@@ -200,10 +200,6 @@ pub struct ToolbarUi {
     /// The violet of the Grid status button's flash (0: none), given by
     /// the app on a new entry of the grid's status feed.
     pub grid_status_flash: f32,
-    /// Where the favourites live (given by the app), for the Favorites
-    /// button's menu, and the choice made there (taken by the app).
-    pub favorites_access: crate::settings::FavoritesAccess,
-    pub access_choice: Option<crate::settings::FavoritesAccess>,
     /// Whether nearby chat flashes the Conversations button (given by the
     /// app), for that button's menu, and the choice made there (taken by
     /// the app).
@@ -370,12 +366,6 @@ impl ToolbarUi {
             "conversations" => {
                 if let Some(choice) = super::chat::button_menu(ui, p, self.flash_nearby, self.has_open_ims) {
                     self.conversations_menu = Some(choice);
-                }
-            }
-            // where the favourites live
-            "favorites" => {
-                if let Some(access) = super::bars::favorites::access_choice(ui, p, self.favorites_access) {
-                    self.access_choice = Some(access);
                 }
             }
             _ => {}

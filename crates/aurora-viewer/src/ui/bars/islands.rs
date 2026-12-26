@@ -60,26 +60,6 @@ pub fn work_area(screen: Rect, bottom: f32) -> Rect {
     )
 }
 
-/// The bottom of the favourites' row under the islands, when it is shown
-/// (`top` this frame): the windows' work area starts 8 px under it.
-pub fn favorites_row_bottom(ctx: &egui::Context) -> Option<f32> {
-    ctx.data(|d| d.get_temp::<f32>(Id::unique("bars_favorites_row_bottom")))
-}
-
-/// Save or clear the row edge shared by both top-bar styles, on the screen
-/// (the bars may be laid out at their own scale).
-pub(crate) fn set_favorites_row_bottom(ctx: &egui::Context, bottom: Option<f32>) {
-    let id = Id::unique("bars_favorites_row_bottom");
-    let bottom = bottom.map(|bottom| crate::ui::bar_scale::to_screen_coord(ctx, bottom));
-    ctx.data_mut(|d| {
-        if let Some(bottom) = bottom {
-            d.insert_temp(id, bottom);
-        } else {
-            d.remove_temp::<f32>(id);
-        }
-    });
-}
-
 /// The slot face: the raised face under the pointer or while its menu is
 /// open, the accent while `active`, nothing at rest.
 pub(crate) fn slot_face(ui: &egui::Ui, p: &Palette, rect: Rect, hot: bool, active: bool) {
@@ -949,17 +929,6 @@ pub(crate) mod tests {
         ] {
             assert_eq!(fps_color(&p, fps, held), color, "{fps} FPS held to {held:?}");
         }
-    }
-
-    #[test]
-    fn favorites_row_bottom_is_shared_and_clears_when_hidden() {
-        let ctx = egui::Context::default();
-        assert_eq!(favorites_row_bottom(&ctx), None);
-        set_favorites_row_bottom(&ctx, Some(86.0));
-        assert_eq!(favorites_row_bottom(&ctx), Some(86.0));
-        // clearing it on a hidden row prevents a stale reservation
-        set_favorites_row_bottom(&ctx, None);
-        assert_eq!(favorites_row_bottom(&ctx), None);
     }
 
     pub(crate) fn status(stretch: bool) -> StatusInfo<'static> {

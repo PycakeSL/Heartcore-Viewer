@@ -45,18 +45,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     tr!("ui-options-place-bar-stretch-help"),
                     &field!(place_bar_stretch),
                 );
-                // also in the favourites' own menus
-                use crate::settings::FavoritesAccess;
-                cx.choice(
-                    tr!("ui-options-favorites-access"),
-                    tr!("ui-options-favorites-access-help"),
-                    &field!(favorites_access),
-                    &[
-                        (FavoritesAccess::Menu, tr!("favorites-access-menu"), false),
-                        (FavoritesAccess::Row, tr!("favorites-access-row"), false),
-                        (FavoritesAccess::Dock, tr!("favorites-access-dock"), false),
-                    ],
-                );
                 // panel_preferences_UI.xml "Show currency balance"; also the
                 // balance's right click and the account island's
                 cx.toggle(

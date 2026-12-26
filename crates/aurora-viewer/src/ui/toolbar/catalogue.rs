@@ -72,7 +72,6 @@ pub const COMMANDS: &[Command] = commands![
     "preferences", "Command_Preferences_Icon", "common-preferences", true;
     "fly", "plane-tilt-filled", "extra-fly-land-f", true;
     "home", "home-filled", "common-go-home", true;
-    "favorites", "bookmarks-filled", "common-favorites", true;
     // Firestorm's, on what Aurora already does
     "aboutland", "info-circle-filled", "common-about-land", true;
     "build", "Command_Build_Icon", "common-build", true;
@@ -171,6 +170,7 @@ const RETIRED: &[&str] = &[
     "director",
     "discord",
     "face_nearest_avatar",
+    "favorites",
     "flickr",
     "ik_edit",
     "inventory_dual",

@@ -49,9 +49,7 @@ ui-options-metalfx-fg-help = Use Apple MetalFX frame interpolation to show up to
 
 ui-options-fsr-fg-help = Use AMD FidelityFX frame interpolation to show up to twice as many frames on screen (with vertical synchronisation, the drawn frames settle at half the refresh rate). It adds about half a frame of delay, and fast motion or new particles can leave artefacts. Not used in VR or for photos.
 
-ui-options-favorites-access = Favourites access
 
-ui-options-favorites-access-help = Choose where to access favourites: from a button and menu in the place island, a favourites bar below the top bar or a button and grid in the dock.
 
 
 favorites-filter = Filter favourites
@@ -64,11 +62,8 @@ favorites-add-here = Add this place to favourites
 
 favorites-already-there = already in your favourites
 
-favorites-row-empty = No favourites yet: drag a landmark here, or click the star to add this place.
 
-favorites-row-fold = Collapse favourites bar
 
-favorites-row-unfold = Expand favourites bar
 
 favorites-no-match = No favourite matches the filter.
 
@@ -568,7 +563,6 @@ notecard-lsl-demo =
     { "}" }
     ```
 
-favorites-access-row = Favourites bar below the top bar
 graphics-saved-help = Select a preset to apply it. Save updates that preset; Save as… stores the current rendering quality under another name. Frame rate limits, vertical synchronisation, hardware and environment stay unchanged.
 ui-options-plates-friend-tint = Colour friends’ plate backgrounds
 ui-options-spelling-extra-hint = Words in these dictionaries are also recognised as correctly spelled.

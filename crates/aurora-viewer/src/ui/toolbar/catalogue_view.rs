@@ -77,8 +77,8 @@ pub(super) fn category(command: &str) -> Category {
         | "movelock_options" | "buy_currency" | "experiences" | "gestures" => Avatar,
         "conversations" | "speak" | "people" | "friends" | "contact_sets" | "block_list" | "radar" | "group_titles" | "voice"
         | "conversation_log" => Communication,
-        "home" | "places" | "favorites" | "worldmap" | "minimap" | "aboutland" | "regioninfo" | "teleport_history" | "landmark_here"
-        | "search" | "destinations" | "areasearch" | "webbrowser" => World,
+        "home" | "places" | "worldmap" | "minimap" | "aboutland" | "regioninfo" | "teleport_history" | "landmark_here" | "search"
+        | "destinations" | "areasearch" | "webbrowser" => World,
         "inventory"
         | "build"
         | "marketplacelistings"
@@ -197,7 +197,6 @@ fn primary(command: &str) -> bool {
             | "preferences"
             | "fly"
             | "home"
-            | "favorites"
             | "aboutland"
             | "build"
             | "profile"
