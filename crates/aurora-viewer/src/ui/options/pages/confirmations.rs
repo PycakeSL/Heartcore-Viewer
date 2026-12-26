@@ -24,15 +24,12 @@
 //! region (FSShowServerVersionChangeNotice, FSReportTotalScriptCountChanges,
 //! FSUseNewRegionRestartNotification…).
 //!
-//! It is also the one list of every "don't ask / don't show again" answer,
-//! as the Legacy Viewer's Alerts tab (panel_preferences_alerts.xml,
-//! `all_popups`, over the ignore state of each LLNotifications template):
-//! the questions other pages own are shown here too (`Cx::borrow`, the same
-//! rows), and the warnings and notices with no page of their own (the
-//! Debug Settings warning, ConfirmHideUI, FirstUseFlyOverride, the old graphics driver and the skipped update) can be
-//! turned back on.
+//! The warnings and notices with no page of their own (the Debug Settings
+//! warning, ConfirmHideUI, FirstUseFlyOverride, the old graphics driver and
+//! the skipped update) are turned back on here, as in the Legacy Viewer's
+//! Alerts tab (panel_preferences_alerts.xml). A question of another page is
+//! on that page.
 
-use super::super::Page;
 use super::super::cx::{Cx, field, fields};
 use crate::ui::widgets;
 
@@ -241,17 +238,6 @@ pub fn page(cx: &mut Cx) {
                 |ui, s| ui.add_enabled_ui(!silent, |ui| channel(ui, &mut s.region_restart.channel)).inner,
             );
         });
-    });
-    // the questions of other pages, their own rows: one list of them all
-    cx.group(tr!("ui-options-asked-elsewhere"), |cx| {
-        cx.borrow(
-            Page::Inventory,
-            0,
-            &["inventory.warn_task_move", "inventory.warn_scripted_task_move"],
-        );
-        cx.borrow(Page::Graphics, 2, &["confirm_no_transfer_settings"]);
-        cx.borrow(Page::Protections, 0, &["warn_external_links"]);
-        cx.borrow(Page::Chat, 5, &["group_snooze_ask"]);
     });
     let p = cx.p;
     cx.group(tr!("ui-options-warnings-and-notices"), |cx| {

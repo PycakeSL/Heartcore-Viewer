@@ -295,6 +295,8 @@ ui-options-about-camera = Viewpoint, movements, behaviour and mouselook.
 
 ui-options-about-appearance = Font, text size, colours and skin.
 
+ui-options-about-accessibility = To see and read more easily: contrast, scroll bars, colour vision and motion.
+
 ui-options-color-and-sharpness = Colour and sharpness
 
 ui-options-all-colors = Every colour

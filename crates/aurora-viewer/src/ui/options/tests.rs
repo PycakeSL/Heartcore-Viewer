@@ -1805,66 +1805,57 @@ fn deluxe_rt_says_why_the_card_cannot_take_it() {
     assert_eq!(super::deluxe_rt_blocked(Support::NotOpened), None);
 }
 
-/// Accessibility gathers rows of other pages: each one is drawn there, and
-/// only there besides its own page (the search and the counts keep it on
-/// its page).
+/// A setting shows on one page only: the pages that used to repeat rows of
+/// others draw their own ones alone.
 #[test]
-fn the_accessibility_page_shows_the_settings_of_other_pages() {
+fn a_setting_shows_on_one_page_only() {
     use aurora_i18n::tr;
-    let mut frames = Frames::new();
-    let (mut s, mut st, mut r) = (Settings::default(), OptionsUi::default(), OptionsResult::default());
-    let mut texts = Vec::new();
-    for _ in 0..3 {
-        texts = page_frame(&mut frames, &mut s, &mut st, &mut r, Page::Accessibility, 0, Vec::new());
-    }
-    let shows = |key: &str| texts.iter().any(|t| t.source == key);
-    for key in [
-        tr!("ui-options-window-scale"),
-        tr!("ui-options-bar-scale"),
-        tr!("ui-options-text-size"),
-        tr!("ui-options-bundled-fonts"),
-        tr!("ui-options-high-contrast"),
-        tr!("ui-options-disable-glass"),
-        tr!("ui-options-name-distance"),
-        tr!("ui-options-accent-color"),
-        tr!("ui-options-surface-color"),
-        tr!("ui-options-text-color"),
-        tr!("ui-options-teal-color"),
-        tr!("ui-options-color-vision"),
-        tr!("ui-options-chat-bubble-duration"),
-        tr!("ui-options-toast-duration"),
-        tr!("ui-options-reduce-motion"),
-        tr!("ui-options-dof-enable"),
-        tr!("ui-options-perceptual-volume"),
-        tr!("ui-options-interface-sounds"),
-        tr!("voice-show-visualizers"),
-        tr!("ui-options-video-subtitles"),
-        tr!("inventory-hover-tooltips"),
-        tr!("inventory-hover-pictures"),
+    let shown = |page: Page, tab: usize| {
+        let mut frames = Frames::new();
+        // the whole page, without the window's scroll area
+        frames.screen_size.y = 1400.0;
+        let (mut s, mut st, mut r) = (Settings::default(), OptionsUi::default(), OptionsResult::default());
+        let mut texts = Vec::new();
+        for _ in 0..3 {
+            texts = page_frame(&mut frames, &mut s, &mut st, &mut r, page, tab, Vec::new());
+        }
+        texts
+    };
+    let (text_size, script_errors) = (tr!("ui-options-text-size"), tr!("ui-options-script-errors-in-chat"));
+    let external_links = tr!("ui-options-warn-before-external-links");
+    for (page, tab, own, elsewhere) in [
+        (Page::Accessibility, 0, tr!("ui-options-high-contrast"), text_size),
+        (Page::Appearance, 0, text_size, tr!("ui-options-high-contrast")),
+        (
+            Page::Build,
+            pages::build::SCRIPTS_TAB,
+            tr!("script-preferences-preprocessor"),
+            script_errors,
+        ),
+        (Page::Chat, 0, script_errors, tr!("script-preferences-preprocessor")),
+        (Page::Confirmations, 0, tr!("ui-options-script-count-alert"), external_links),
+        (Page::Protections, 0, external_links, tr!("ui-options-script-count-alert")),
     ] {
-        assert!(shows(key), "{key} on Accessibility");
+        let texts = shown(page, tab);
+        let shows = |key: &str| texts.iter().any(|t| t.source == key);
+        assert!(shows(own), "{own} on {page:?}");
+        assert!(!shows(elsewhere), "{elsewhere} stays on its page, not on {page:?}");
     }
-    // the other rows of those pages stay on them
-    for key in [
-        tr!("ui-options-system-fonts"),
-        tr!("ui-options-dof-edit"),
-        tr!("voice-show-self"),
-        tr!("ui-options-all-interface-colors"),
-        tr!("inventory-folder-colors"),
-    ] {
-        assert!(!shows(key), "{key} stays on its page");
-    }
+}
 
-    // a setting keeps one page for the search and the modified counts
-    s.font_scale = 1.2;
-    s.audio.perceptual_volume = !s.audio.perceptual_volume;
-    let c = counts(&mut s, "");
-    assert_eq!(c.modified(Page::Accessibility), 0);
-    assert_eq!(c.modified(Page::Appearance), 1);
-    assert_eq!(c.modified(Page::Sound), 1);
-    let found = counts(&mut s, &cx::fold(tr!("ui-options-text-size")));
-    assert_eq!(found.hits(Page::Accessibility), 0);
-    assert!(found.hits(Page::Appearance) >= 1);
+/// The Accessibility reset puts back its own rows only.
+#[test]
+fn the_accessibility_reset_leaves_the_other_pages() {
+    let mut s = Settings {
+        font_scale: 1.2,
+        reduce_motion: true,
+        disable_glass: true,
+        ..Settings::default()
+    };
+    reset_page_settings(Page::Accessibility, &mut s);
+    assert!(!s.reduce_motion);
+    assert!(!s.disable_glass);
+    assert_eq!(s.font_scale, 1.2, "the text size is reset with Appearance");
 }
 
 /// A highlight too dark for the windows is drawn lighter: the page says so,
@@ -1882,48 +1873,6 @@ fn the_page_says_when_the_highlight_colour_was_moved() {
         }
         assert_eq!(texts.iter().any(|t| t.source == note), moved, "{teal:?}");
     }
-}
-
-/// A row shown on Accessibility edits its page's setting: its modified dot
-/// puts that setting back, and the page's reset leaves it to its page.
-#[test]
-fn a_borrowed_row_edits_the_setting_of_its_page() {
-    let mut frames = Frames::new();
-    // the whole page, its two scales included, without the window's scroll area
-    frames.screen_size.y = 1400.0;
-    let (mut s, mut st, mut r) = (Settings::default(), OptionsUi::default(), OptionsResult::default());
-    s.audio.ui_sounds = !s.audio.ui_sounds;
-    s.audio.perceptual_volume = !s.audio.perceptual_volume;
-    let mut texts = Vec::new();
-    for _ in 0..3 {
-        texts = page_frame(&mut frames, &mut s, &mut st, &mut r, Page::Accessibility, 0, Vec::new());
-    }
-    for key in [
-        aurora_i18n::tr!("ui-options-interface-sounds"),
-        aurora_i18n::tr!("ui-options-perceptual-volume"),
-    ] {
-        let label = texts
-            .iter()
-            .find(|t| t.source == key)
-            .unwrap_or_else(|| panic!("the row {key}"))
-            .rect;
-        for events in click(egui::pos2(label.left() - 8.0, label.center().y)) {
-            texts = page_frame(&mut frames, &mut s, &mut st, &mut r, Page::Accessibility, 0, events);
-        }
-    }
-    let d = Settings::default();
-    assert_eq!(s.audio.ui_sounds, d.audio.ui_sounds);
-    assert_eq!(s.audio.perceptual_volume, d.audio.perceptual_volume);
-    assert!(r.changed);
-
-    // the Accessibility reset puts back its own rows only
-    s.font_scale = 1.2;
-    s.reduce_motion = true;
-    s.disable_glass = true;
-    reset_page_settings(Page::Accessibility, &mut s);
-    assert!(!s.reduce_motion);
-    assert!(!s.disable_glass);
-    assert_eq!(s.font_scale, 1.2, "the text size is reset with Appearance");
 }
 
 /// Preferences › Build gathers the Build window's construction settings and
@@ -1962,7 +1911,7 @@ fn the_build_page_gathers_the_construction_and_script_settings() {
     }
     assert!(on(Page::Confirmations, "script_count_alert"));
 
-    // the page's reset puts its three tabs back, not the borrowed rows
+    // the page's reset puts its three tabs back, not the script rows of Chat
     let d = Settings::default();
     let mut s = Settings::default();
     s.build.limit_select_distance = !d.build.limit_select_distance;
@@ -1976,46 +1925,10 @@ fn the_build_page_gathers_the_construction_and_script_settings() {
     assert_ne!(s.script_errors_in_chat, d.script_errors_in_chat, "reset with Chat");
 }
 
-/// The Scripts tab of Preferences › Build shows the editor's settings and
-/// the script rows of Chat and Confirmations, not their other rows.
+/// Confirmations lists its questions and the dismissed warnings with no
+/// page of their own, which come back from there.
 #[test]
-fn the_build_scripts_tab_shows_the_script_rows_of_other_pages() {
-    use aurora_i18n::tr;
-    let mut frames = Frames::new();
-    frames.screen_size.y = 1400.0;
-    let (mut s, mut st, mut r) = (Settings::default(), OptionsUi::default(), OptionsResult::default());
-    let mut texts = Vec::new();
-    for _ in 0..3 {
-        texts = page_frame(
-            &mut frames,
-            &mut s,
-            &mut st,
-            &mut r,
-            Page::Build,
-            pages::build::SCRIPTS_TAB,
-            Vec::new(),
-        );
-    }
-    let shows = |key: &str| texts.iter().any(|t| t.source == key);
-    for key in [
-        tr!("script-preferences-font-size"),
-        tr!("script-preferences-preprocessor"),
-        tr!("script-preferences-websocket"),
-        tr!("ui-options-script-errors-in-chat"),
-        tr!("ui-options-script-dialog-limit"),
-        tr!("ui-options-script-count-alert"),
-    ] {
-        assert!(shows(key), "{key} on Build › Scripts");
-    }
-    assert!(!shows(tr!("ui-options-chat-usernames")), "the other Chat rows stay on Chat");
-}
-
-/// Confirmations lists every "don't ask / don't show again" answer, as the
-/// Legacy Viewer's Alerts tab: the questions of other pages (their own
-/// rows, counted on their page) and the warnings with no page of their
-/// own, which come back from there.
-#[test]
-fn the_confirmations_page_lists_every_question_and_warning() {
+fn the_confirmations_page_lists_its_questions_and_warnings() {
     use aurora_i18n::tr;
     let mut frames = Frames::new();
     // This fixture draws the entire page without the preferences window's scroll area.
@@ -2031,11 +1944,6 @@ fn the_confirmations_page_lists_every_question_and_warning() {
     let shows = |key: &str| texts.iter().any(|t| t.source == key);
     for key in [
         tr!("ui-chat-confirm-close-all-ims"),
-        tr!("task-transfer-warn-move"),
-        tr!("task-transfer-warn-scripted"),
-        tr!("ui-options-confirm-no-transfer-settings"),
-        tr!("ui-options-warn-before-external-links"),
-        tr!("ui-options-group-snooze-ask"),
         tr!("ui-options-debug-settings-warning"),
         tr!("ui-options-fly-override-caution"),
         tr!("ui-options-driver-warning"),
@@ -2045,7 +1953,7 @@ fn the_confirmations_page_lists_every_question_and_warning() {
         assert!(shows(key), "{key} on Confirmations");
     }
 
-    // the dismissals count as changes of this page, the borrowed rows on theirs
+    // the dismissals count as changes of this page
     s.warn_external_links = false;
     let c = counts(&mut s, "");
     assert_eq!(c.modified(Page::Confirmations), 3);
@@ -2083,7 +1991,7 @@ fn the_confirmations_page_lists_every_question_and_warning() {
     texts = page_frame(&mut frames, &mut s, &mut st, &mut r, Page::Confirmations, 0, Vec::new());
     assert!(!texts.iter().any(|t| t.source == "32.0.15.6094"));
 
-    // the page's reset brings back its own warnings, not the borrowed rows
+    // the page's reset brings back its own warnings, not another page's
     reset_page_settings(Page::Confirmations, &mut s);
     assert!(!s.debug_settings_warning_ignored && !s.fly_override_warned);
     assert!(!s.warn_external_links, "the link warning is reset with Protections");

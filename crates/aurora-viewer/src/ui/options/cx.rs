@@ -615,7 +615,7 @@ impl<'a> Cx<'a> {
     }
 
     /// The rows of another page's tab that edit `paths`, drawn here as well
-    /// (Accessibility gathers settings that live on other pages). They are
+    /// (the Phototools window gathers settings of several pages). They are
     /// that page's own declarations, so the same setting, help, modified
     /// dot and control; only drawn: the search, the modified view, the
     /// counts and the resets reach them on their page, a setting keeping

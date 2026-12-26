@@ -34,8 +34,7 @@
 //!   clicks on objects.
 //! - Scripts: the script editor's settings (its own settings window,
 //!   `ui/scripts/dialogs.rs`, after LLFloaterScriptEdPrefs and Firestorm's
-//!   preprocessor and outside editor options), and the script rows of the
-//!   Chat and Confirmations pages, borrowed.
+//!   preprocessor and outside editor options).
 //!
 //! The rows edit the very settings those windows edit: a change in one
 //! shows in the other at once. Working toggles that are not preferences
@@ -43,8 +42,8 @@
 //! and "Select reflection probes", which the Second Life viewer and
 //! Firestorm turn off at each start (SelectReflectionProbes, Persist=0).
 
+use super::super::SLIDER_W;
 use super::super::cx::{Cx, field};
-use super::super::{Page, SLIDER_W};
 use crate::build::face_buttons::ModifierClick;
 use crate::build::{CtrlRightClick, DISTANCE_LIMIT_RANGE, GIZMO_SCALE_RANGE};
 use crate::ui::widgets;
@@ -402,13 +401,6 @@ fn scripts(cx: &mut Cx) {
                 &field!(script_editor.websocket_forward_debug),
             );
         });
-    });
-    // the script rows of other pages, where they keep their search, reset
-    // and modified dot
-    cx.group(tr!("ui-options-scripts-messages"), |cx| {
-        cx.borrow(Page::Chat, 0, &["script_errors_in_chat"]);
-        cx.borrow(Page::Chat, 1, &["script_dialog_limit"]);
-        cx.borrow(Page::Confirmations, 0, &["script_count_alert", "script_count_threshold"]);
     });
 }
 
